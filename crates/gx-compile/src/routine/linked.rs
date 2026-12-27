@@ -283,7 +283,8 @@ fn read(
 }
 
 /// "Exile target card" on a face that reads link `link`: the exile, then the
-/// link row of the card it made (the register `EXILE` leaves it in).
+/// link row of the card it made (the register `EXILE` leaves it in). Any other
+/// object or set is exiled as one set, which [`moved`] links.
 fn write(
     s: &ObjSet,
     link: u8,
@@ -291,12 +292,12 @@ fn write(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let ObjSet::One(ObjRef::Target(i)) = s else {
-        return Err("engine:linked exile of this object".into());
-    };
     if alone {
         return Err("engine:linked exile in a batch".into());
     }
+    let ObjSet::One(ObjRef::Target(i)) = s else {
+        return super::sacrifice::move_this_way(s, Destination::Exile, c, t);
+    };
     super::each_obj(s, alone, true, t, c, |o| format!("EXILE {o}"))?;
     t.lines.push(format!("LINK r{i}, #{link}"));
     Ok(())

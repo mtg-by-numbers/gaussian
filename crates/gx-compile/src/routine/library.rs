@@ -688,6 +688,17 @@ fn put_read(
             }
         }
     }
+    read_card(reg, zone, c, t)
+}
+
+/// Leaves the card in register `reg`, which a put to `zone` moved, for a later read
+/// (`ObjSet::Moved(k)` over a single card): 0 when it is not in `zone`.
+pub(in crate::routine) fn read_card(
+    reg: u8,
+    zone: Zone,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     // The card is read only where the put sent it: a put a replacement
     // stopped, or sent elsewhere, leaves nothing to read (CR 614.1, 400.7).
     let yes = t.reg()?;

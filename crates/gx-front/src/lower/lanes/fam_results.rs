@@ -6,11 +6,15 @@
 //! | a moved set `T` (`Transition`, `TransitionWhere`, `Recorded`) inside `InZone { zone, .. }`, `Matching { filter, .. }` or `Zone { scope, filter: AllOf[.., InSet(T)] }`, in any nesting | `ObjSet::MovedWhere(i, AllOf[Zone(z), filter..])`: the objects effect `i` moved, each tested where it is now | 608.2c, 400.7j |
 //! | the same `T` whose mover is an instruction of the arm of an `If` or of the `Optional` the read is in, or that ended before it | the same, `i` the index of that `If` or `Optional` | 608.2c, 608.2d |
 //! | `InZone { zone: z, objects: One(Target(i)) }`, read by the first instruction of a body whose target `i` is chosen in `z` | `ObjSet::One(Target(i))`: a target that left `z` is illegal | 608.2b |
+//! | `One(Query { index: 0, InZone { Graveyard, One(Discarded) } })` in a trigger on each card discarded | `ObjSet::EventGroup`: the one card that trigger is about, where the discard put it | 603.6c, 701.9a |
 //! | `Discarded` in a trigger on its own card's discard | `ObjRef::Source` | 702.29c, 109.2 |
 //!
 //! [`resolve`] marks `T` with the mover's effect index; [`read`] turns the node around a marked
 //! `T` into the set. `m1_thisway` finds the reads, asks [`resolve`] for each node no other
 //! reader took, and asks [`read`] first when it lowers a set.
+//!
+//! The object of a one-object choice (`Result`) is marked by `found_read`, which reads the
+//! object a search found the same way.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -27,8 +31,20 @@ pub const KINDS: &[&str] = &["ObjectFilter::InSet", "ObjectRef::Discarded"];
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
+    set: Some(discarded),
     ..Hooks::NONE
 };
+
+/// The card whose discard triggered the ability, in the graveyard the discard put it into.
+fn discarded(v: &Value) -> Answer<ObjSet> {
+    let q = args(v);
+    let at = args(q).get("objects").filter(|_| kind(v) == Some("One") && kind(q) == Some("Query"))?;
+    let of = args(at).get("objects")?;
+    let first = args(q).get("index").and_then(Value::int) == Some(0);
+    let yard = args(at).get("zone").and_then(Value::str) == Some("Graveyard");
+    let card = kind(of) == Some("One") && kind(args(of)) == Some("Discarded");
+    (first && kind(at) == Some("InZone") && yard && card).then_some(Ok(ObjSet::EventGroup))
+}
 
 /// The member a moved set [`resolve`] marked carries beside [`EFFECT`].
 const FAM: &str = "read_where";
@@ -200,7 +216,7 @@ fn find(x: &Value, r: i64) -> Option<&Value> {
 /// An instruction inside an arm has no index of its own: what it moved is named by the
 /// index of the `If` or `Optional` it is in, which names one set only when nothing else in
 /// it leaves one.
-fn producer(ins: &[Value], j: usize, r: i64) -> Result<Option<(i64, &Value)>, Refusal> {
+pub(in crate::lower) fn producer(ins: &[Value], j: usize, r: i64) -> Result<Option<(i64, &Value)>, Refusal> {
     let upto = (j + 1).min(ins.len());
     let Some(i) = ins[..upto].iter().position(|x| find(x, r).is_some()) else {
         return Ok(None);
@@ -212,15 +228,67 @@ fn producer(ins: &[Value], j: usize, r: i64) -> Result<Option<(i64, &Value)>, Re
     if (nested && leavers(&ins[i]) != 1) || (!nested && i == j) {
         return Ok(None);
     }
+    // CR 608.2d: a choice and the move of what was chosen are one effect.
+    let pick = (!nested && picked(op).is_some_and(|s| i > 0 && chooses(&ins[i - 1], s)))
+        .then(|| i - 1)
+        .unwrap_or(i);
+    // A choice among cards just shown lowers from the copy `shown_set` marks, so its effects
+    // are counted there.
+    let shown = match ins[..=i.min(j)].iter().any(shown_choice) {
+        true => match super::shown_set::marked_copy(&ins[..=i.min(j)]) {
+            Some(copy) => copy,
+            None => return Ok(None),
+        },
+        false => ins[..=i.min(j)].to_vec(),
+    };
     // A prefix that does not lower by itself is another lane's (a look and its take are one
     // effect): that lane reads its own results.
-    let Ok(at) = results::start(&ins[..i]) else {
+    let Ok(at) = results::start(&shown[..pick]) else {
         return Ok(None);
     };
-    if i < j && results::start(&ins[..=i]) != Ok(at + 1) {
+    if i < j && results::start(&shown) != Ok(at + 1) {
         return Ok(None);
     }
     Ok(Some((i64::try_from(at).map_err(|_| shape("this way source"))?, op)))
+}
+
+/// Whether `x` is a choice among the cards of an earlier reveal.
+fn shown_choice(x: &Value) -> bool {
+    fn holds(v: &Value, k: &str) -> bool {
+        match v {
+            Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
+            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
+            _ => false,
+        }
+    }
+    let op = args(x).get("operation").filter(|o| kind(o) == Some("ChooseObjects"));
+    kind(x) == Some("Effect") && op.is_some_and(|o| holds(o, "Observed"))
+}
+
+/// The result id of the choice or the search whose objects mover `op` moves.
+fn picked(op: &Value) -> Option<i64> {
+    let o = args(op).get("objects").filter(|_| kind(op) == Some("Move"))?;
+    args(o).int().filter(|_| kind(o) == Some("Selected"))
+}
+
+/// Whether `x` is the choice of result `s`.
+fn chooses(x: &Value, s: i64) -> bool {
+    find(x, s).is_some_and(|op| kind(x) == Some("Effect") && kind(op) == Some("ChooseObjects"))
+}
+
+/// Whether `op` moved at most one object, one that an earlier instruction of `ins[..=j]`
+/// chose: the object its `Result` names.
+pub(in crate::lower) fn moved_one_choice(ins: &[Value], j: usize, op: &Value) -> bool {
+    let Some(s) = picked(op) else { return false };
+    let upto = (j + 1).min(ins.len());
+    let Some(by) = ins[..upto].iter().find_map(|x| find(x, s)) else {
+        return false;
+    };
+    let one = |k: &str| {
+        let n = args(by).get("count").and_then(|c| c.get(k));
+        n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1))
+    };
+    kind(by) == Some("ChooseObjects") && ["UpTo", "AsManyAsCan", "Exactly"].iter().any(|k| one(k))
 }
 
 /// Whether the cards `op` moved were in no zone where their characteristics could differ

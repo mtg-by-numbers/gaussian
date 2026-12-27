@@ -7,7 +7,7 @@
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped, states: [Attacking { player: null, or_planeswalker: false }]] (you control) }` | `Effect::PutAttacking { from: filter }` (CR 508.4, 506.3) |
 //! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
-//! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
+//! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n \| AnyNumber }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
 //! | the same over cards of any player's graveyard, the chooser any player; a plain arrival under the controller is `Destination::BattlefieldYours` when the chooser is not the controller | `Effect::ChooseCards { set: Zone { Graveyard, players }, to: None \| Some(BattlefieldYours) }` (CR 608.2d, 110.2a, 400.3) |
 //! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` (a creature card among the cards milled by the earlier instruction) | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: UpTo n }` then `SetTapped { Selected(r), tapped: false }` | `Effect::Untap(ObjSet::ChosenUpTo { player: You, set, n })` (CR 608.2d, 609.3, 701.26b) |
@@ -103,8 +103,12 @@ enum To<'a> {
 }
 
 /// The pick count of a `ChooseObjects`: "a"/"two" (as many as it can, CR
-/// 609.3), exactly `n`, or up to `n`, each a constant from 1.
+/// 609.3), exactly `n`, or up to `n`, each a constant from 1; any number is
+/// `(0, true)`, up to all there are.
 fn pick_count(count: &Value) -> Option<(u8, bool)> {
+    if count.str() == Some("AnyNumber") {
+        return Some((0, true));
+    }
     let (n, upto) = match count.obj()? {
         [(k, n)] if k == "AsManyAsCan" || k == "Exactly" => (n, false),
         [(k, n)] if k == "UpTo" => (n, true),

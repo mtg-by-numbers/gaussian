@@ -1,0 +1,58 @@
+# Four seats. A real artifact (Oracle id 63c04040-e109-494e-baa6-c639a6c9a996) exiles each card its controller discards
+# from the graveyard, and gives them back when it is sacrificed. The card is the one whose
+# discard triggered the ability (CR 701.9a, 400.7e): another card of the graveyard stays.
+scenario a-real-discarded-card-is-taken-from-the-graveyard
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag trigger discard graveyard exile oracle multiplayer
+def "Stand-in Engine" oracle 63c04040-e109-494e-baa6-c639a6c9a996
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Engine" as @engine
+card p1 battlefield "Stand-in Engine" as @second
+card p1 hand "Moss Bear" as @card
+card p1 graveyard "Moss Bear" as @old
+card p2 graveyard "Moss Bear" as @theirs
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @card
+
+[expect]
+zone @card graveyard
+
+[actions]
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card exile
+zone @old graveyard
+zone @theirs graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card exile
+zone @old graveyard

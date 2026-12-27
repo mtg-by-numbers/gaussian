@@ -1,0 +1,68 @@
+# Four seats. A real instant (Oracle id 06ccec61-27d2-4079-80b5-29ebd3a980ee) mills four, may put one of those cards into
+# the hand, and makes a Food if that card was a Squirrel. The condition reads the one card put
+# into the hand (CR 608.2c, 400.7j): not a Squirrel card that was only milled, whether another
+# card was taken (first cast) or none was (second cast).
+scenario a-real-spell-asks-what-the-card-put-into-the-hand-was
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag resolve mill choose oracle multiplayer
+def "Stand-in Instant" oracle 06ccec61-27d2-4079-80b5-29ebd3a980ee
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twig Squirrel" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+
+[setup]
+card p1 hand "Stand-in Instant" as @one
+card p1 hand "Stand-in Instant" as @two
+card p1 hand "Stand-in Instant" as @three
+mana p1 {3}{G}{G}{G}
+card p1 library "Twig Squirrel" as @s1
+card p1 library "Moss Bear" as @b1
+card p1 library "Moss Bear" x 2
+card p1 library "Twig Squirrel" as @s2
+card p1 library "Moss Bear" x 3
+card p1 library "Twig Squirrel" as @s3
+card p1 library "Moss Bear" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b1
+
+[expect]
+zone @b1 hand
+zone @s1 graveyard
+tokens p1 0
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @s2 graveyard
+tokens p1 0
+
+[actions]
+p1 cast @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s3
+
+[expect]
+zone @s3 hand
+tokens p1 1

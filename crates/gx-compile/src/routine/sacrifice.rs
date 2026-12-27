@@ -496,7 +496,12 @@ fn choose_move_with(
     } else {
         t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     }
-    t.lines.push(format!("MOVE_SET s{set_reg}, #1, #0"));
+    capture(set_reg, false, t)?;
+    t.lines.push(format!(
+        "MOVE_SET s{set_reg}, #1, #{}",
+        t.this_way.lki_flag()
+    ));
+    record_this_way(t);
     Ok(())
 }
 

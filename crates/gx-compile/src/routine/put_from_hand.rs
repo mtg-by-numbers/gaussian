@@ -57,7 +57,7 @@ const CHOOSE_N_MAX: u8 = 31;
 pub(super) const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
 
 /// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`), and
-/// whether `n > 1` requires the owner's library-order loop (CR 401.4).
+/// whether `n` (0: any number) requires the owner's library-order loop (CR 401.4).
 pub(super) fn set_move(
     d: Destination,
     n: u8,
@@ -69,11 +69,11 @@ pub(super) fn set_move(
         Destination::Exile => (5, 3, false),
         Destination::LibraryTop => {
             c.library = true;
-            (0, 0, n > 1)
+            (0, 0, n != 1)
         }
         Destination::LibraryBottom => {
             c.library = true;
-            (256, 0, n > 1)
+            (256, 0, n != 1)
         }
         _ => return Err("engine:choose cards destination".into()),
     })
@@ -185,14 +185,8 @@ pub(super) fn order_moved(
     if !in_s0 || sacrifice::names_set(t, 1) || crate::toggle::on("library-set-no-order") {
         return Ok(());
     }
-    let keep = if results::has_set_in(t, 0) {
-        let Some(k) = (2..sacrifice::MAX_SET).find(|&i| !sacrifice::names_set(t, i)) else {
-            return Ok(());
-        };
-        t.lines.push(format!("SET_OP s{k}, s0, #1"));
-        Some(k)
-    } else {
-        None
+    let Some(keep) = kept_apart(t) else {
+        return Ok(());
     };
     let seat = player(owner, t)?;
     let r = t.reg()?;
@@ -201,6 +195,17 @@ pub(super) fn order_moved(
         results::moved_to(t, 0, k);
     }
     Ok(())
+}
+
+/// A copy of the moved set `s0` for a later read of it, since ordering the cards leaves only
+/// the last in `s0`: `Some(None)` when nothing reads it, `None` when no register is free.
+fn kept_apart(t: &mut Text<'_>) -> Option<Option<u8>> {
+    if !results::has_set_in(t, 0) {
+        return Some(None);
+    }
+    let k = (2..sacrifice::MAX_SET).find(|&i| !sacrifice::names_set(t, i))?;
+    t.lines.push(format!("SET_OP s{k}, s0, #1"));
+    Some(Some(k))
 }
 
 /// Compiles `x`: its player picks cards of their own hand or graveyard and
@@ -555,14 +560,24 @@ fn finish_cards(
             Some(Destination::BattlefieldAttached(h)) => Some(resolve_obj(h, t)?),
             _ => None,
         };
-        return put_loop(set_reg, put_seat, (x.tapped, host), t);
+        return put_loop((set_reg, x.n == 1), put_seat, (x.tapped, host), c, t);
     };
-    super::results::capture(set_reg, x.n > 1, t)?;
-    t.lines
-        .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
+    results::capture(set_reg, x.n != 1, t)?;
+    let lki = t.this_way.lki_flag();
+    t.lines.push(format!(
+        "MOVE_SET s{set_reg}, #{zone}, #{}",
+        u16::from(cause) | lki
+    ));
+    if !order || t.this_way.read() {
+        results::leave(t, t.this_way.at, results::Place::Set(set_reg));
+    }
     super::linked::moved_kept(set_reg, zone, t)?;
     if order && !crate::toggle::on("chosen-library-no-order") {
-        order_in_library(zone, cause, order_seat, k, c, t)?;
+        let keep = kept_apart(t).ok_or("engine:choose cards beside a set register")?;
+        order_kept(zone, (cause, keep), order_seat, k, c, t)?;
+        if let Some(kept) = keep {
+            results::moved_to(t, 0, kept);
+        }
     }
     Ok(())
 }
@@ -592,7 +607,7 @@ pub(super) fn line(
     emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     t.next = mark;
-    put_loop(set_reg, &seat, (tapped, None), t)
+    put_loop((set_reg, true), &seat, (tapped, None), c, t)
 }
 
 /// Like [`line`], keeping `s0` free for `COLLECT_NEXT s0` and arming it only
@@ -630,24 +645,31 @@ pub(super) fn line_collected(
     let skip = super::flow::hole(t);
     t.next = mark;
     t.lines.push("COLLECT_NEXT s0".into());
-    put_loop(pick, &seat, (tapped, None), t)?;
+    put_loop((pick, true), &seat, (tapped, None), c, t)?;
     Ok((chosen, skip))
 }
 
 /// Puts the cards of set register `set_reg` onto the battlefield under
 /// `seat`'s control as one batch, tapped when `tapped` (CR 110.2a, 614.1d), or
-/// attached to the object operand `host` as each enters (CR 303.4h, 303.4i).
+/// attached to the object operand `host` as each enters (CR 303.4h, 303.4i). `one`: the
+/// set holds at most one card, which a later instruction reads as the permanent it became
+/// (CR 608.2c, 400.7).
 fn put_loop(
-    set_reg: u8,
+    (set_reg, one): (u8, bool),
     seat: &str,
     (tapped, host): (bool, Option<String>),
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let read = one && t.this_way.read();
+    let r = t.reg()?;
+    if read {
+        t.lines.push(format!("LOAD r{r}, #0"));
+    }
     let enter = super::entering::take(t);
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());
-    let r = t.reg()?;
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
     // card enters and is never attached.
     let host = host.filter(|_| !crate::toggle::on("choose-cards-attach-dropped"));
@@ -661,6 +683,9 @@ fn put_loop(
     t.lines.push("BATCH_CLOSE".into());
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{r}, s{set_reg}, #{end}");
+    }
+    if read {
+        super::library::read_card(r, Zone::Battlefield, c, t)?;
     }
     Ok(())
 }
