@@ -242,7 +242,6 @@ fn exempt(a: &Value, k: &str) -> bool {
         "Operation::ReorderLibrary" | "CardOrder::Random" | "SequenceEnd::Bottom" => {
             |c| !holds(c, "ReorderLibrary")
         }
-        "CostPart::PlayerAction" => |c| !holds_key(c, "PlayerAction"),
         "Condition::PaymentChosen" => |c| !holds(c, "PaymentChosen"),
         _ => return false,
     };

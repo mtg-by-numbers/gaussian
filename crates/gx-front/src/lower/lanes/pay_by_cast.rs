@@ -28,15 +28,11 @@ use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::play::PlayCards;
 
-/// None: the cost part is accepted through [`exempt`], only in a pair this lane
-/// lowers.
+/// None: this lane lowers a pair, no kind of its own.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the census exemption.
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// This lane's hooks: none; [`pair`] is called from `ability::instructions`.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 /// What the lane read: the `PlayCards` arguments and the steps of each outcome.
 struct Plan<'a> {
@@ -165,20 +161,4 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         Ok(vec![Effect::MayCast(Box::new([done, instructions(p.declined)?]))])
     });
     Some((2, res))
-}
-
-fn pairs(v: &Value) -> usize {
-    match v {
-        Value::Arr(xs) => {
-            (0..xs.len()).filter(|&i| matched(xs, i).is_some()).count()
-                + xs.iter().map(pairs).sum::<usize>()
-        }
-        Value::Obj(m) => m.iter().map(|(_, x)| pairs(x)).sum(),
-        _ => 0,
-    }
-}
-
-/// The cost part is lowered only in an ability holding a pair this lane takes.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "CostPart::PlayerAction" && pairs(a) > 0
 }

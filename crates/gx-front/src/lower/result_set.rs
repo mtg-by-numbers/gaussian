@@ -1,38 +1,35 @@
-//! `gx-front::lower::lanes::fam_results`: what an earlier instruction moved, read in any
-//! place an object set can stand (CR 608.2c, 400.7).
+//! `gx-front::lower::result_set`: the objects an earlier instruction moved or acted on, read
+//! in any place an object set can stand (CR 608.2c, 400.7, 611.2c).
 //!
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | a moved set `T` (`Transition`, `TransitionWhere`, `Recorded`) inside `InZone { zone, .. }`, `Matching { filter, .. }` or `Zone { scope, filter: AllOf[.., InSet(T)] }`, in any nesting | `ObjSet::MovedWhere(i, AllOf[Zone(z), filter..])`: the objects effect `i` moved, each tested where it is now | 608.2c, 400.7j |
 //! | the same `T` whose mover is an instruction of the arm of an `If` or of the `Optional` the read is in, or that ended before it | the same, `i` the index of that `If` or `Optional` | 608.2c, 608.2d |
 //! | `InZone { zone: z, objects: One(Target(i)) }`, read by the first instruction of a body whose target `i` is chosen in `z` | `ObjSet::One(Target(i))`: a target that left `z` is illegal | 608.2b |
+//! | `Affected(r)`, `r` an earlier `CreateContinuousEffect` or `SetTapped` of the same body that lowers to one effect | `ObjSet::Affected(i)`, `i` that effect's index: the group fixed as the effect began | 608.2c, 611.2c |
 //! | `Discarded` in a trigger on its own card's discard | `ObjRef::Source` | 702.29c, 109.2 |
 //!
 //! [`resolve`] marks `T` with the mover's effect index; [`read`] turns the node around a marked
 //! `T` into the set. `m1_thisway` finds the reads, asks [`resolve`] for each node no other
 //! reader took, and asks [`read`] first when it lowers a set.
 //!
+//! `sb_affected` answers first for `Affected`: a set nothing in between can change is read again
+//! by its description. [`body`] marks the reads of an overload's paid text (CR 702.96a). Any other
+//! instruction named by `Affected` keeps its refusal, and `gx-compile::routine::affected`
+//! refuses a group it does not keep.
+//!
 //! The object of a one-object choice (`Result`) is marked by `found_read`, which reads the
 //! object a search found the same way.
 //!
-//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use super::entered_ref::ENTERED;
-use super::m1_thisway::{EFFECT, Swap, atoms, index, lowered_copy, map_node, with};
-use super::{Answer, Hooks};
+use super::lanes::Answer;
+use super::lanes::entered_ref::ENTERED;
+use super::lanes::m1_thisway::{EFFECT, Swap, atoms, index, lowered_copy, map_node, mover, with};
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, results, shape};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{Filter, ObjSet, Zone};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["ObjectFilter::InSet", "ObjectRef::Discarded"];
-
-/// This lane's hooks.
-pub const HOOKS: Hooks = Hooks {
-    ability: Some(ability),
-    ..Hooks::NONE
-};
 
 /// The member a moved set [`resolve`] marked carries beside [`EFFECT`]: whether a token may be
 /// in it.
@@ -64,7 +61,7 @@ fn result(t: &Value) -> Option<i64> {
         .or_else(|| args(t).int())
 }
 
-/// The read node `v` is, when it holds a moved set in a place this lane reads.
+/// The read node `v` is, when it holds a moved set in a place this file reads.
 fn parse(v: &Value) -> Option<Read<'_>> {
     let a = args(v);
     match kind(v)? {
@@ -135,7 +132,10 @@ fn parse(v: &Value) -> Option<Read<'_>> {
 }
 
 /// The set `v` names when [`resolve`] marked the moved set in it.
-pub(super) fn read(v: &Value) -> Answer<ObjSet> {
+pub(in crate::lower) fn read(v: &Value) -> Answer<ObjSet> {
+    if kind(v) == Some("Affected") && v.get(EFFECT).is_some() {
+        return Some(index(v).map(ObjSet::Affected));
+    }
     let r = parse(v)?;
     let tokens = *r.of.get(FAM)? == Value::Bool(true);
     Some((|| {
@@ -179,9 +179,39 @@ fn zone(z: &str) -> Result<Zone, Refusal> {
     }
 }
 
-/// Whether `v` is a moved set only this lane reads, not marked yet.
-pub(super) fn is_read(v: &Value) -> bool {
-    kind(v) == Some("TransitionWhere") && is_moved(v) && v.get(EFFECT).is_none()
+/// Whether `v` is a moved set only this file reads, not marked yet.
+pub(in crate::lower) fn is_read(v: &Value) -> bool {
+    (kind(v) == Some("TransitionWhere") && is_moved(v) && v.get(EFFECT).is_none()) || is_affected(v)
+}
+
+/// Whether `v` is an `Affected` set not marked yet. The object `Affected` of an effect's own
+/// change has no argument and is not one.
+fn is_affected(v: &Value) -> bool {
+    kind(v) == Some("Affected") && args(v).int().is_some() && v.get(EFFECT).is_none()
+}
+
+/// The marked copy of the `Affected` set `n`, read by instruction `j` of `ins`.
+pub(in crate::lower) fn affected(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let Some(r) = args(n).int().filter(|_| is_affected(n)) else {
+        return Ok(None);
+    };
+    let acts = &["CreateContinuousEffect", "SetTapped"];
+    Ok(mover(ins, j, r, acts)?.map(|(at, _)| with(n, EFFECT, Value::Int(at))))
+}
+
+/// The body `b` of a paid branch (an overload's text) with the `Affected` reads of its own
+/// earlier instructions marked; `None` when it holds none.
+pub(in crate::lower) fn body(b: &Value) -> Swap<Value> {
+    let ins = b.get("instructions").and_then(Value::arr).unwrap_or(&[]);
+    let mut out = ins.to_vec();
+    let mut changed = false;
+    for (j, x) in out.iter_mut().enumerate() {
+        if let Some(new) = map_node(x, &mut |n| affected(ins, j, n))? {
+            *x = new;
+            changed = true;
+        }
+    }
+    Ok(changed.then(|| with(b, "instructions", Value::Arr(out))))
 }
 
 /// The operations whose moved objects are read, and how each names its objects.
@@ -309,7 +339,7 @@ pub(in crate::lower) fn producer<'a>(
     // A choice among cards just shown lowers from the copy `shown_set` marks, so its effects
     // are counted there.
     let shown = match ins[..=i.min(j)].iter().any(shown_choice) {
-        true => match super::shown_set::marked_copy(&ins[..=i.min(j)]) {
+        true => match super::lanes::shown_set::marked_copy(&ins[..=i.min(j)]) {
             Some(copy) => copy,
             None => return Ok(None),
         },
@@ -426,7 +456,7 @@ fn acted_on(n: &Value) -> Option<&Value> {
 /// The marked copy of node `n`, read by instruction `j` of `ins`: a moved set, alone or with the
 /// zone and the tests around it. `by_place` is the readers asked first, node by node.
 /// `Ok(None)` leaves the node for its own refusal.
-pub(super) fn resolve(
+pub(in crate::lower) fn resolve(
     ins: &[Value],
     j: usize,
     n: &Value,
@@ -485,7 +515,7 @@ pub(super) fn resolve(
 
 /// An ability whose text names an object by where it must still be, or the discarded card
 /// of its own discard trigger: lowered from a copy that names the object itself.
-fn ability(a: &Value) -> Answer<Ability> {
+pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     // The move itself refuses it by name (`ability::move_to`).
     if moves_discarded(a) {
         return None;

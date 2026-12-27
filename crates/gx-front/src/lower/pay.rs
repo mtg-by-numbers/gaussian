@@ -215,16 +215,6 @@ fn any_energy(c: &Value) -> Option<Result<Cost, Refusal>> {
     )
 }
 
-/// Whether `v` holds a cost [`any_energy`] lowers, anywhere inside it: the census
-/// then lets its `CostPart::PlayerAction` pass (`lanes::pay_by_doing::exempt`).
-pub fn holds_any_energy(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(holds_any_energy),
-        Value::Obj(m) => any_energy(v).is_some() || m.iter().any(|(_, x)| holds_any_energy(x)),
-        _ => false,
-    }
-}
-
 /// The cost "{X}{R}" whose X is the payer's to pick as it is paid (CR 107.3f,
 /// 118.12): one `ManaWithX` part with no defined value (`x` null), by the
 /// controller. `None` for any other cost; a defined X (`x` set) is

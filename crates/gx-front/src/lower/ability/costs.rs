@@ -163,7 +163,7 @@ pub(in crate::lower) fn is_reveal_hand_action(a: &Value) -> bool {
 
 /// Whether `a` is the `PlayerAction` cost part "forage" (CR 701.61a): the
 /// ability controller does the one `Keyword(Forage)` action, nothing else.
-pub(in crate::lower) fn is_forage_action(a: &Value) -> bool {
+fn is_forage_action(a: &Value) -> bool {
     let you = |v: &Value| kind(v) == Some("AbilityController");
     let Some([ins]) = field(field(a, "body"), "instructions").arr() else {
         return false;
@@ -182,7 +182,7 @@ pub(in crate::lower) fn is_forage_action(a: &Value) -> bool {
 /// top of your library" (CR 118.3, 400.3, 602.2b): the ability controller
 /// chooses one card from their own hand and moves it to the top of its owner's
 /// library, plain.
-pub(in crate::lower) fn is_put_hand_top_action(a: &Value) -> bool {
+fn is_put_hand_top_action(a: &Value) -> bool {
     let you = |v: &Value| kind(v) == Some("AbilityController");
     let one_you = |v: &Value| kind(v) == Some("One") && you(args(v));
     if !you(field(a, "player")) {

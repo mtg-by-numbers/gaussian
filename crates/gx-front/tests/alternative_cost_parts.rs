@@ -266,10 +266,6 @@ fn reveal_hand_cost_part_lowers_and_refuses_other_player_actions() {
     let ab = json(&format!(
         r#"{{"kind":"Casting","args":{{"If":{{"condition":{{"args":{{"left":{{"args":{{"args":{{"filter":{{"args":"Land","kind":"CardType"}},"kind":"Card","scope":{{"Players":{{"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"zone":"Hand"}}}}}},"kind":"Zone"}},"kind":"CountObjects"}},"test":{{"args":{{"comparison":"Equal","value":{{"args":0,"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"rule":{{"AlternativeCost":{{"parts":[{REVEAL_HAND}]}}}}}}}}}}"#
     ));
-    assert!(gx_front::lower::lanes::exempt(
-        &ab,
-        "CostPart::PlayerAction"
-    ));
     assert!(gx_front::lower::lanes::exempt(&ab, "Operation::Reveal"));
     assert!(!gx_front::lower::lanes::exempt(&ab, "Operation::LookAt"));
 
@@ -279,8 +275,5 @@ fn reveal_hand_cost_part_lowers_and_refuses_other_player_actions() {
     let opp = json(
         r#"{"kind":"Casting","args":{"AlternativeCost":{"parts":[{"PlayerAction":{"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"zone":"Hand"}}},"kind":"Zone"}},"kind":"Reveal"},"result":4294967295},"kind":"Effect"}]},"player":{"kind":"AbilityController"}}}]}}}"#,
     );
-    assert!(!gx_front::lower::lanes::exempt(
-        &opp,
-        "CostPart::PlayerAction"
-    ));
+    assert!(!matches!(casting::ability(&opp), Some(Ok(_))));
 }

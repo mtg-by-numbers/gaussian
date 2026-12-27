@@ -29,9 +29,7 @@ pub(in crate::lower) use unions::{acts, batch, expand_recipients};
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
-pub(in crate::lower) use costs::{
-    cost_part, count_one, is_forage_action, is_put_hand_top_action, is_reveal_hand_action,
-};
+pub(in crate::lower) use costs::{cost_part, count_one, is_reveal_hand_action};
 pub use event::trigger_event;
 pub use parts::effects_of;
 
@@ -758,8 +756,11 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         return Err(why);
     }
     let _payments = super::pay::number::enter(a);
-    // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), else today's arms.
-    if let Some(r) = super::arrived::ability(a).or_else(|| super::lanes::ability(a)) {
+    // A whole-ability rewrite, an M1 lane's ability (SEAM-M1), a named card in a zone, else today's arms.
+    let whole = super::arrived::ability(a)
+        .or_else(|| super::lanes::ability(a))
+        .or_else(|| super::result_set::ability(a));
+    if let Some(r) = whole {
         return r;
     }
     let mut a = a;

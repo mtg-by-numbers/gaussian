@@ -76,7 +76,6 @@ const KINDS_OF: [(u8, &[&str]); 5] = [
             "SequenceEnd::Bottom",
             "ObjectSet::Take",
             "Operation::MoveTopCard",
-            "CostPart::PlayerAction",
             "Condition::PaymentChosen",
         ],
     ),

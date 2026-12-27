@@ -43,6 +43,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::exile_read;
+use crate::lower::result_set;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
@@ -205,7 +206,7 @@ pub(in crate::lower) fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>
 
 /// An `ObjectSet` that reads what an earlier instruction moved.
 fn set(v: &Value) -> Answer<ObjSet> {
-    if let Some(r) = super::fam_results::read(v) {
+    if let Some(r) = result_set::read(v) {
         return Some(r);
     }
     match kind(v) {
@@ -241,7 +242,7 @@ fn number(v: &Value) -> Answer<Num> {
 }
 
 /// The effect index a resolved node carries.
-pub(super) fn index(v: &Value) -> Result<u8, Refusal> {
+pub(in crate::lower) fn index(v: &Value) -> Result<u8, Refusal> {
     v.get(EFFECT)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
@@ -335,8 +336,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
                 || is_result_prop(v)
                 || crate::lower::found_read::is_read(v)
                 || super::m1_earlier::is_read(v)
-                || super::affected_set::is_read(v)
-                || super::fam_results::is_read(v)
+                || result_set::is_read(v)
                 || m.iter().any(|(_, x)| refers(x))
         }
         Value::Arr(xs) => xs.iter().any(refers),
@@ -605,7 +605,7 @@ pub(in crate::lower) fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Va
 pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     match by_place(ins, j, n)? {
         Some(m) => Ok(Some(m)),
-        None => super::fam_results::resolve(ins, j, n, by_place),
+        None => result_set::resolve(ins, j, n, by_place),
     }
 }
 
@@ -617,7 +617,7 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = super::m1_earlier::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
-    if let Some(m) = super::affected_set::resolve(ins, j, n)? {
+    if let Some(m) = result_set::affected(ins, j, n)? {
         return Ok(Some(m));
     }
     if let Some(m) = milled_ref(ins, j, n)? {

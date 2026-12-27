@@ -6,7 +6,7 @@
 //! | `TransitionWhere { Before, result: r, from: Library, to: Graveyard }` over the rest of a look | `ObjSet::Moved(i)`, `i` the look's effect index (`library::look_read::rest_mark`) | 608.2c, 401.4, 400.7j, 701.20a |
 //! | `Matching { filter, Union { Transition { Before, result: r } } }` over the take of a look to the hand | `ObjSet::MovedWhere(i, filter)`, `i` the look's effect index: the cards it took that pass `filter` (`library::look_read::taken_mark`) | 608.2c, 400.7j, 701.20a |
 //! | `One(Result { phase: After, result: r, index: 0 })` over a `Move` of `Selected` (a search's found card) to the battlefield, a hand or a graveyard | `ObjSet::Moved(i)`, `i` the move's effect index | 400.7, 608.2c |
-//! | the same two over a `Move` of the one object of a `ChooseObjects`, the pair one effect or inside the arm of an earlier `Optional` or `If` | the same, `i` that effect's index (`lanes::fam_results::producer`) | 608.2c, 608.2d |
+//! | the same two over a `Move` of the one object of a `ChooseObjects`, the pair one effect or inside the arm of an earlier `Optional` or `If` | the same, `i` that effect's index (`lanes::result_set::producer`) | 608.2c, 608.2d |
 //! | `ObjectMatches { object: Result { After, index 0 }, filter }` over such a `Move` after a `Search` | `Cond::Compare(Count(MovedWhere(i, filter)), Ge, 1)` | 400.7, 608.2c |
 //!
 //! The release names the move by its `result` id; the node is resolved like
@@ -19,8 +19,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::lanes::fam_results;
 use super::lanes::m1_thisway::{EFFECT, Swap, with};
+use super::result_set;
 use crate::json::Value;
 use crate::lower::filter::filter;
 use crate::lower::library::look_read;
@@ -73,7 +73,7 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     let Some(id) = a.get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some((idx, op)) = fam_results::producer(ins, j, n, id)? else {
+    let Some((idx, op)) = result_set::producer(ins, j, n, id)? else {
         return Ok(None);
     };
     let m = args(op);
@@ -91,7 +91,7 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
             && args(x).get("result").and_then(Value::int) == sel
             && kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("Search")
     });
-    if !found && !fam_results::moved_one_choice(ins, j, op) {
+    if !found && !result_set::moved_one_choice(ins, j, op) {
         return Ok(None);
     }
     if test {

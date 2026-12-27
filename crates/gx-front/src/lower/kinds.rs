@@ -175,6 +175,9 @@ pub const LOWERED: &[&str] = &[
     "Instruction::Effect",
     // Costs (CR 118, 602.1a).
     "CostPart::TapSymbol",
+    // One reader, `ability::costs::cost_part`: it refuses an action it does not
+    // know by name, so no lane lets this kind through on its own.
+    "CostPart::PlayerAction",
     "CostPart::Mana",
     "CostPart::ChangeTapState",
     "CostPart::Sacrifice",
@@ -416,6 +419,10 @@ pub const LOWERED: &[&str] = &[
     "Expr::EventHistory",
     "HistoryMeasure::Occurrences",
     "HistoryWindow::ThisTurn",
+    // `lower::result_set`.
+    "ObjectSet::Affected",
+    "ObjectFilter::InSet",
+    "ObjectRef::Discarded",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

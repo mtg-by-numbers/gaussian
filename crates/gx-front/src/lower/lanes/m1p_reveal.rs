@@ -83,7 +83,7 @@ const EXILE_UNTIL: &[&str] = &[
     "ObjectSet::ExileUntilMatches",
 ];
 /// Additional kinds exempted only for the hand-fallback exile chain.
-const EXILE_HAND_EXTRA: &[&str] = &["CostPart::PlayerAction", "ObjectSet::InZone"];
+const EXILE_HAND_EXTRA: &[&str] = &["ObjectSet::InZone"];
 
 /// The value of a member, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
