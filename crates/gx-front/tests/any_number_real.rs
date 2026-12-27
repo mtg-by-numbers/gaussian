@@ -48,7 +48,7 @@ const TOTALED: [&str; 4] = [
     "d37e8f75-c7cb-4270-bb2f-0125e972ed15",
     "e790f7e6-45f5-45df-b8e5-bcbda4f69f8a",
 ];
-/// A modal trigger whose mode has a capped word: still refused, by name.
+/// A modal trigger whose mode has a capped word: lowers with its cap row too.
 const MODAL_TOTALED: &str = "85aa53e8-f062-4d02-bc69-1413f7f0dcf1";
 
 /// Cap rows the capped words lower to (CR 601.2c): none are dropped.
@@ -70,8 +70,9 @@ fn real_totaled_cards_lower_with_their_caps() {
             assert!(debug.contains("totals: [TargetTotal"), "{id}: no cap row kept");
         } else if id == MODAL_TOTALED {
             modal += 1;
-            let rs = lower::judge(&schema, f).expect_err("a capped modal word is refused");
-            assert!(rs.iter().any(|r| r == "shape:cost count"), "{id}: {rs:?}");
+            let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+            let debug = format!("{:?}", low.card);
+            assert!(debug.contains("totals: [TargetTotal"), "{id}: no cap row kept");
         }
     }
     assert_eq!((seen, modal), (4, 1), "all five cards are in the release");

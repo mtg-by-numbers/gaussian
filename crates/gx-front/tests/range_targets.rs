@@ -262,7 +262,7 @@ const REFUSED: [(&str, &str); 2] = [
     // Non-kicker cost branch site.
     ("8025313d-048d-4a43-bc01-22398939a7e7", "shape:target range site"),
     // Divided (CR 601.2d).
-    ("30812870-87c0-469c-95a5-811d5a181e72", "shape:divided target range"),
+    ("0aa2ab46-c5ad-462b-b441-dbbc4b2c3532", "shape:divided target range"),
 ];
 
 /// Red before: each of the first table refused with `Count::Between`.

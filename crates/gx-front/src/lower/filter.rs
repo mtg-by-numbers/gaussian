@@ -274,49 +274,51 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
         // `m1p_delayed` lane (never in parsed card data).
         Some(super::lanes::m1p_delayed::HELD_PLAYER) => Ok(PlayerRef::Held),
         Some("Target") => target_index(args(v)).map(PlayerRef::Target),
-        Some("ControllerOf") => match kind(args(v)) {
-            // CR 508.3a, 603.2c: on a batched attack-defender trigger, the
-            // attacking creatures' shared controller is the active player.
-            Some("EventSubject") if super::atkdef::reads_event_subject() => {
-                Ok(PlayerRef::ActivePlayer)
-            }
-            // CR 603.10a: in a zone-change trigger the controller the object had
-            // at the event, which the pending trigger carries.
-            // Wrong lowering (scenario mutant): the watcher's own controller.
-            Some("EventSubject") if super::evsubj::in_zone_change_body() => {
-                Ok(if crate::toggle::on("event-subject-controller-is-you") {
-                    PlayerRef::You
-                } else {
-                    PlayerRef::EventSubject
-                })
-            }
-            // CR 603.2, 608.2h: on a single-object trigger (including
-            // `AttacksDefender`), read the object's current controller if still
-            // live, else its last-known controller.
-            // Wrong lowering (scenario mutant): read the active player at
-            // trigger time instead of the attacking creature's resolution-time
-            // controller.
-            Some("EventSubject") if super::evsubj::in_obj_body() => {
-                Ok(if crate::toggle::on("attack-controller-is-active") {
-                    PlayerRef::ActivePlayer
-                } else {
-                    PlayerRef::ControllerOf(ObjRef::EventSubject)
-                })
-            }
-            // CR 603.2, 608.2h: in a becomes-a-target trigger the controller of
-            // the targeting spell or ability, the event's player, which the
-            // pending trigger carries.
-            Some("EventStackObject") if super::evsubj::in_target_body() => {
-                Ok(PlayerRef::EventSubject)
-            }
-            _ => obj_ref(args(v)).map(PlayerRef::ControllerOf),
-        },
+        Some("ControllerOf") => controller_of(args(v)),
         Some("OwnerOf") => obj_ref(args(v)).map(PlayerRef::OwnerOf),
         // The gifted seat (CR 702.174a); the toggle gives the gift to the caster.
         Some("GiftedPlayer") if crate::toggle::on("gift-to-caster") => Ok(PlayerRef::You),
         Some("GiftedPlayer") => Ok(PlayerRef::GiftedPlayer),
+        // CR 102.1: choosing one player from a singleton player set is that player.
+        Some("OneOf") if kind(args(v)) == Some("One") => player_ref(args(args(v))),
         // A bound or affected player: the players family, else today's refusal.
         _ => super::players::player(v).unwrap_or_else(|| refuse("PlayerRef", v)),
+    }
+}
+
+fn controller_of(a: &Value) -> Result<PlayerRef, Refusal> {
+    match kind(a) {
+        // CR 508.3a, 603.2c: on a batched attack-defender trigger, the
+        // attacking creatures' shared controller is the active player.
+        Some("EventSubject") if super::atkdef::reads_event_subject() => Ok(PlayerRef::ActivePlayer),
+        // CR 603.10a: in a zone-change trigger the controller the object had
+        // at the event, which the pending trigger carries.
+        // Wrong lowering (scenario mutant): the watcher's own controller.
+        Some("EventSubject") if super::evsubj::in_zone_change_body() => {
+            Ok(if crate::toggle::on("event-subject-controller-is-you") {
+                PlayerRef::You
+            } else {
+                PlayerRef::EventSubject
+            })
+        }
+        // CR 603.2, 608.2h: on a single-object trigger (including
+        // `AttacksDefender`), read the object's current controller if still
+        // live, else its last-known controller.
+        // Wrong lowering (scenario mutant): read the active player at
+        // trigger time instead of the attacking creature's resolution-time
+        // controller.
+        Some("EventSubject") if super::evsubj::in_obj_body() => {
+            Ok(if crate::toggle::on("attack-controller-is-active") {
+                PlayerRef::ActivePlayer
+            } else {
+                PlayerRef::ControllerOf(ObjRef::EventSubject)
+            })
+        }
+        // CR 603.2, 608.2h: in a becomes-a-target trigger the controller of
+        // the targeting spell or ability, the event's player, which the
+        // pending trigger carries.
+        Some("EventStackObject") if super::evsubj::in_target_body() => Ok(PlayerRef::EventSubject),
+        _ => obj_ref(a).map(PlayerRef::ControllerOf),
     }
 }
 
@@ -788,4 +790,40 @@ fn still_exiled(a: &Value) -> Option<&Value> {
     let shared = args(all).get("scope")?.get("Shared")?.str();
     let exile = a.get("zone")?.str() == Some("Exile") && shared == Some("Exile");
     (kind(all) == Some("Zone") && with && exile).then_some(all)
+}
+
+/// Raw member lookup on `Value::Obj` without crediting the field-read ledger (#3536).
+fn raw_field<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    let Value::Obj(m) = v else {
+        return None;
+    };
+    m.iter().find(|(n, _)| n == k).map(|(_, x)| x)
+}
+
+/// Whether `k` is `PlayerRef::OneOf` and every adjacently-tagged `OneOf` node
+/// in ability `a` wraps a singleton `PlayerSet::One` (CR 102.1).
+pub(super) fn one_of_singleton_exempt(a: &Value, k: &str) -> bool {
+    if k != "PlayerRef::OneOf" {
+        return false;
+    }
+    fn walk(v: &Value, found: &mut bool) -> bool {
+        match v {
+            Value::Obj(m) => {
+                if raw_field(v, "kind").and_then(Value::str) == Some("OneOf") {
+                    let Some(inner) = raw_field(v, "args") else {
+                        return false;
+                    };
+                    if raw_field(inner, "kind").and_then(Value::str) != Some("One") {
+                        return false;
+                    }
+                    *found = true;
+                }
+                m.iter().all(|(_, x)| walk(x, found))
+            }
+            Value::Arr(xs) => xs.iter().all(|x| walk(x, found)),
+            _ => true,
+        }
+    }
+    let mut found = false;
+    walk(a, &mut found) && found
 }

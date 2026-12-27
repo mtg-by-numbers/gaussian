@@ -499,6 +499,9 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     let take = match found {
         Ok(t) if !(may && t.mandatory) => t,
         Ok(_) => return Some((used, Err("take"))),
+        // A reveal whose chooser is not plain `AbilityController` (e.g. a
+        // singleton `OneOf` or another player) belongs to `shown_set` + `pick_set`.
+        Err("who") if head == "Reveal" => return None,
         Err(why) => return Some((used, Err(why))),
     };
     let other = !is_you(owner);
@@ -520,6 +523,17 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     let Some(rest) = rest else {
         return Some((used, Err("rest")));
     };
+    Some((used, Ok(build_look_out(head, n, owner, other, take, rest))))
+}
+
+fn build_look_out(
+    head: &str,
+    n: &Value,
+    owner: &Value,
+    other: bool,
+    take: Take<'_>,
+    rest: &str,
+) -> Vec<(&'static str, Value)> {
     let s = |v: &str| Value::Str(v.into());
     let (to, tapped) = take.to;
     let mut out = vec![
@@ -548,7 +562,7 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     if head == "Reveal" {
         out.push(("reveal_all", Value::Bool(true)));
     }
-    Some((used, Ok(out)))
+    out
 }
 
 /// Whether `n` is `TransitionWhere { Before, from: Library, to: Graveyard }`

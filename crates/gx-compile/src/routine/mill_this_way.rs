@@ -268,6 +268,27 @@ pub(super) fn move_matching(
         t.lines.push(format!("MOVE_SET s{tmp}, #{zone}, #0"));
         return Ok(());
     }
+    if d == Destination::LibraryTop
+        && *f == Filter::Zone(Zone::Library)
+        && !t.batched
+        && !crate::toggle::on("shown-rest-stays-on-top")
+    {
+        // CR 401.4, 400.7, 608.2c: collect the remaining revealed cards into
+        // `s1` and let the controller order them onto the top of their library.
+        let reg = results::moved_reg(k, t)?;
+        let dst = if reg == 1 {
+            sacrifice::free_set(t, "move matching")?
+        } else {
+            1
+        };
+        t.lines.push(format!("SET_OP s{dst}, s{dst}, #0"));
+        each_moved(k, f, false, c, t, |o| format!("SET_ADD s{dst}, {o}, #0"))?;
+        if dst != 1 {
+            t.lines.push(format!("SET_OP s1, s{dst}, #1"));
+        }
+        c.library = true;
+        return super::m1p::look::order_rest(0, "ctx.controller", c, t);
+    }
     let op = dest::move_op(d, c)?;
     each_moved(k, f, !t.batched, c, t, |o| op.replace("{o}", o))
 }

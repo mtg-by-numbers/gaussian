@@ -89,7 +89,8 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
     Ok(out)
 }
 
-/// One `Spell` branch's targets and effects (CR 702.174a).
+/// One `Spell` branch's targets and effects (CR 702.174a), spreading any
+/// "up to N" or fixed multi-target word (CR 601.2c, 702.174m).
 fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
     if kind(v) != Some("Spell") {
         return Err(shape("gift branches"));
@@ -99,9 +100,22 @@ fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
     let cur = marked.as_ref().unwrap_or(v);
     let delayed = super::lanes::m1p_delayed::branch(cur)?;
     let x = args(delayed.as_ref().unwrap_or(cur));
+    let (a, bd) = (field(x, "announcement"), field(x, "body"));
+    let spread = super::modeword::spread_mode(a, bd, None, false, false, false);
     let since = crate::fields::mark();
-    let targets = announcement(x.get("announcement"))?;
-    let effects = program(field(x, "body"))?;
+    let (targets, effects) = match &spread {
+        Some(ms) => {
+            let mut ts = announcement(Some(&ms.ann))?;
+            super::lanes::m1_t4::mark(&mut ts, &ms.places)?;
+            super::lanes::m1_t4::apply_distinct(&mut ts, &ms.distinct, 0);
+            let effects = program(&ms.body)?;
+            // #3536: what lowering the spread copy read is the branch's, read.
+            crate::fields::read_rewritten(since, a, &ms.ann);
+            crate::fields::read_rewritten(since, bd, &ms.body);
+            (ts, effects)
+        }
+        None => (announcement(x.get("announcement"))?, program(bd)?),
+    };
     // #3536: what lowering a rewritten copy read is the original's, the
     // innermost copy first (as `lanes::m1_l19`'s own abilities credit theirs).
     if let Some(d) = &delayed {
@@ -128,7 +142,9 @@ pub(super) fn program(v: &Value) -> Result<Vec<Effect>, Refusal> {
 }
 
 /// The announced targets: the unpromised ones, then the promised-only extras
-/// as [`TargetKind::GiftOnly`] slots (CR 702.174m).
+/// as [`TargetKind::GiftOnly`] slots, or as [`TargetKind::UpTo`] slots when
+/// continuing an optional word (promoted to gift-only by `gx-compile` while
+/// keeping their up-to mask, CR 702.174m, 601.2c).
 fn targets(promised: &[Target], unpromised: &[Target]) -> Result<Vec<Target>, Refusal> {
     if unpromised.len() > promised.len() || promised[..unpromised.len()] != *unpromised {
         return Err(shape("gift targets"));
@@ -136,6 +152,10 @@ fn targets(promised: &[Target], unpromised: &[Target]) -> Result<Vec<Target>, Re
     let mut out = Vec::with_capacity(promised.len());
     out.extend_from_slice(unpromised);
     for t in &promised[unpromised.len()..] {
+        if matches!(t.kind, TargetKind::UpTo(..)) {
+            out.push(t.clone());
+            continue;
+        }
         let b = base(t.kind).ok_or_else(|| shape("gift targets"))?;
         out.push(Target {
             kind: TargetKind::GiftOnly(b),

@@ -31,7 +31,7 @@ use crate::lower::ability::{announcement, body};
 use crate::lower::results;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Body, Effect, TargetCount, TargetRead};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &["Operation::ReflexiveTrigger"];
@@ -70,6 +70,115 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     (k == "ReflexiveTrigger").then(|| reflexive(a))
 }
 
+/// Raw member lookup on `Value::Obj` without crediting the field-read ledger (#3536).
+fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    let Value::Obj(m) = v else {
+        return None;
+    };
+    m.iter().find(|(n, _)| n == k).map(|(_, x)| x)
+}
+
+/// The non-constant, non-`AnnouncedX` `UpTo(<expr>)` count of target spec `t`, if any.
+fn read_expr(t: &Value) -> Option<&Value> {
+    let c = raw(raw(t, "count")?, "UpTo")?;
+    let k = raw(c, "kind")?.str()?;
+    (k != "Constant" && k != "AnnouncedX").then_some(c)
+}
+
+/// Lowers a reflexive trigger's announcement + body when its last target spec is
+/// an "up to `<read expr>` target" object word whose effects `xrun::gathers` reads
+/// as one run word (CR 601.2c, 603.12).
+fn reflexive_run(
+    ann: &Value,
+    bd: &Value,
+    max: gx_ir::value::Value,
+) -> Option<Result<Body, Refusal>> {
+    let (t, others) = raw(ann, "targets")?.arr()?.split_last()?;
+    let at = others.len();
+    let p = i64::try_from(at).ok()?;
+    let place = u8::try_from(at).ok()?;
+    let plain = |k: &str| raw(t, k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    let obj_ok = raw(t, "kind").and_then(|k| raw(k, "Object")).is_some()
+        && raw(t, "slot").and_then(Value::int) == Some(p)
+        && plain("chooser")
+        && plain("constraints")
+        && plain("distribute")
+        && read_expr(t).is_some();
+    if !obj_ok || !others.iter().enumerate().all(|(i, o)| crate::lower::xrun::one(o, i)) {
+        return None;
+    }
+    let mut spec = t.clone();
+    *m1_t4::field_mut(&mut spec, "count")? = Value::Null;
+    let mut specs = others.to_vec();
+    specs.push(spec);
+    let (mut ann_copy, mut bd_copy) = (ann.clone(), bd.clone());
+    *m1_t4::field_mut(&mut ann_copy, "targets")? = Value::Arr(specs);
+    crate::lower::xrun::rewrite(&mut bd_copy, p);
+    let since = crate::fields::mark();
+    let mut targets = match announcement(Some(&ann_copy)) {
+        Ok(ts) => ts,
+        Err(e) => return Some(Err(e)),
+    };
+    let mut places = vec![None; at];
+    places.push(Some(0));
+    if let Err(e) = m1_t4::mark(&mut targets, &places) {
+        return Some(Err(e));
+    }
+    let mut out = match body(Some(&bd_copy), targets) {
+        Ok(b) => b,
+        Err(e) => return Some(Err(e)),
+    };
+    if !crate::lower::xrun::gathers(&out.effects, out.targets.get(at), place) {
+        return None;
+    }
+    out.counts.push(TargetCount {
+        start: place,
+        places: 1,
+        min_x: false,
+        max_x: false,
+    });
+    out.read = Some(TargetRead {
+        start: place,
+        places: 1,
+        max,
+    });
+    // #3536: the rewritten copy lowered in the trigger's place; credit its reads.
+    crate::fields::read_rewritten(since, ann, &ann_copy);
+    crate::fields::read_rewritten(since, bd, &bd_copy);
+    Some(Ok(out))
+}
+
+/// Replaces a reflexive trigger's one `UpTo(<read expr>)` target spec with
+/// `UpTo(Constant room)` so `modeword::spread_mode` can spread it across the
+/// remaining places of eight, returning `(ann_copy, spec_index, start, room)`.
+fn reflexive_read_spread(ann: &Value) -> Option<(Value, usize, u8, u8)> {
+    if !raw(ann, "modes").is_none_or(Value::is_null) {
+        return None;
+    }
+    let specs = raw(ann, "targets")?.arr()?;
+    let s = specs.iter().position(|t| read_expr(t).is_some())?;
+    let allow = m1_t4::Allow {
+        per_player: true,
+        fixed: true,
+        var: false,
+        any_only: true,
+        totals: false,
+    };
+    let sum = |r: core::ops::Range<usize>| r.map(|i| m1_t4::fixed_places(specs, i, allow)).sum::<usize>();
+    let (before, after) = (sum(0..s), sum(s + 1..specs.len()));
+    let room = m1_t4::MAX_TARGETS.checked_sub(before + after).filter(|&r| r > 0)?;
+    let mut ann_copy = ann.clone();
+    let Value::Arr(ts) = m1_t4::field_mut(&mut ann_copy, "targets")? else {
+        return None;
+    };
+    let count = m1_t4::field_mut(ts.get_mut(s)?, "count")?;
+    *count = Value::Obj(vec![(
+        "UpTo".into(),
+        m1_t4::node("Constant", Value::Int(room as i64)),
+    )]);
+    Some((ann_copy, s, u8::try_from(before).ok()?, u8::try_from(room).ok()?))
+}
+
 /// CR 603.12: the controller's trigger, with its own targets, after the
 /// instruction `after` was performed.
 fn reflexive(a: &Value) -> Result<Effect, Refusal> {
@@ -81,27 +190,66 @@ fn reflexive(a: &Value) -> Result<Effect, Refusal> {
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
         .ok_or_else(|| shape("reflexive index"))?;
+    let ann_orig = a.get("announcement");
+    let bd_orig = a.get("body");
+    // CR 601.2c, 603.12: "up to <number read from the game> target ..."
+    // (including carried amounts from the instruction it follows).
+    let read_plan = ann_orig.and_then(reflexive_read_spread);
+    let read_info = match &read_plan {
+        Some((_, s, start, places)) => {
+            // Read `count.UpTo` directly on `ann_orig` so the field ledger credits it (#3536).
+            let expr = ann_orig
+                .and_then(|a| a.get("targets")?.arr()?.get(*s))
+                .and_then(|t| t.get("count")?.get("UpTo"))
+                .ok_or_else(|| shape("cost count"))?;
+            let max = crate::lower::filter::number(expr)?;
+            if let (Some(ao), Some(bo)) = (ann_orig, bd_orig)
+                && let Some(res) = reflexive_run(ao, bo, max.clone())
+            {
+                return Ok(Effect::Reflexive {
+                    after,
+                    body: Box::new(res?),
+                });
+            }
+            Some((*start, *places, max))
+        }
+        None => None,
+    };
+    let ann_in = read_plan.as_ref().map(|(c, ..)| c).or(ann_orig);
     // CR 601.2c, 603.12, 107.1c: its "up to N target", fixed multi-target,
-    // and "any number of target" words spread as a mode's do (`modeword::spread_mode`);
-    // a reflexive trigger never announces X (`any_only: true`).
-    let ann = a.get("announcement");
-    let spread = ann.zip(a.get("body")).and_then(|(ann, b)| {
-        crate::lower::modeword::spread_mode(ann, b, Some(m1_t4::MAX_TARGETS), true)
+    // per-player, totaled, and "any number of target" words spread as a mode's do
+    // (`modeword::spread_mode`); a reflexive trigger never announces X (`any_only: true`).
+    let spread = ann_in.zip(bd_orig).and_then(|(ann, b)| {
+        crate::lower::modeword::spread_mode(ann, b, Some(m1_t4::MAX_TARGETS), true, true, true)
     });
     let (ann, bd) = match &spread {
-        Some((ann, b, ..)) => (Some(ann), a.get("body").map(|_| b)),
-        None => (ann, a.get("body")),
+        Some(ms) => (Some(&ms.ann), bd_orig.map(|_| &ms.body)),
+        None => (ann_in, bd_orig),
     };
-    let mut targets = announcement(ann)?;
-    if let Some((_, _, places, distinct, _)) = &spread {
-        m1_t4::mark(&mut targets, places)?;
-        m1_t4::apply_distinct(&mut targets, distinct, 0);
-    }
     let since = crate::fields::mark();
-    let body = body(bd, targets)?;
+    let mut targets = announcement(ann)?;
+    if let Some(ms) = &spread {
+        m1_t4::mark(&mut targets, &ms.places)?;
+        m1_t4::apply_opps(&mut targets, &ms.opps);
+        m1_t4::apply_distinct(&mut targets, &ms.distinct, 0);
+    }
+    let mut body = body(bd, targets)?;
+    if let Some(ms) = &spread
+        && !crate::toggle::on("total-dropped")
+    {
+        body.totals.extend(ms.totals.iter().copied());
+    }
+    if let Some((start, places, max)) = read_info {
+        body.read = Some(TargetRead { start, places, max });
+    }
     // The spread copy lowered in the body's place: what it read is the body's (#3536).
-    if let (Some(orig), Some((_, b, ..))) = (a.get("body"), &spread) {
-        crate::fields::read_rewritten(since, orig, b);
+    if let (Some(orig), Some(ms)) = (ann_orig, &spread) {
+        crate::fields::read_rewritten(since, orig, &ms.ann);
+    } else if let (Some(orig), Some((copy, ..))) = (ann_orig, &read_plan) {
+        crate::fields::read_rewritten(since, orig, copy);
+    }
+    if let (Some(orig), Some(ms)) = (bd_orig, &spread) {
+        crate::fields::read_rewritten(since, orig, &ms.body);
     }
     Ok(Effect::Reflexive {
         after,
@@ -170,12 +318,20 @@ fn marked_effect(ins: &[Value], j: usize) -> Swap<Value> {
     let r = args(op).get("performed").and_then(Value::int);
     let i = index(ins, j, r)?;
     let op = with(op, "args", with(args(op), AFTER, Value::Int(i)));
-    // CR 608.2c, 107.1b: "that much" in the trigger's body reads what the
-    // payment it follows paid (`Expr::Performed(i)`, the payment's index).
+    // CR 608.2c, 107.1b: "that much" / "that many" in the trigger's announcement
+    // or body reads what the payment, discard, sacrifice, or die roll it follows
+    // performed (`Expr::Performed(CARRIED)`).
     let op = match r {
-        // The same of "that many" cards a pick discarded (CR 603.12, 701.9b).
-        // CR 706.4: and "the result" of the die it follows.
-        Some(r) if paid(ins, j, r) || picked(ins, j, r) || rolled(ins, j, r) => with(&op, "args", with(args(&op), "body", marked(args(&op).get("body"), r))),
+        Some(r)
+            if paid(ins, j, r)
+                || picked(ins, j, r)
+                || rolled(ins, j, r)
+                || sacrificed_any(ins, j, r) =>
+        {
+            let a = with(args(&op), "body", marked(args(&op).get("body"), r));
+            let a = with(&a, "announcement", marked(args(&op).get("announcement"), r));
+            with(&op, "args", a)
+        }
         _ => op,
     };
     Ok(Some(with(inst, "args", with(x, "operation", op))))
@@ -249,6 +405,19 @@ fn rolled(ins: &[Value], j: usize, r: i64) -> bool {
     ins[..j]
         .iter()
         .any(|x| super::dice::roll(x).is_some_and(|(.., of)| of == Some(r)))
+}
+
+/// Whether the instruction before `j` whose `result` is `r` sacrifices any number of
+/// permanents (`Effect::SacrificeAny`, CR 701.21a, 603.12).
+fn sacrificed_any(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j].iter().any(|x| {
+        kind(x) == Some("Effect")
+            && args(x).get("result").and_then(Value::int) == Some(r)
+            && args(x).get("operation").is_some_and(|op| {
+                kind(op) == Some("Sacrifice")
+                    && args(op).get("choose").and_then(Value::str) == Some("AnyNumber")
+            })
+    })
 }
 
 /// Whether `v` is the result of the die `r` rolled, or counts the objects result `r` moved, as

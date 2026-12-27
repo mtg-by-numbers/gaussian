@@ -617,6 +617,37 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
     }
 }
 
+/// Promotes trailing `UpTo` slots referenced only inside `Cond::GiftPromised`
+/// to [`TargetKind::GiftOnly`] (CR 702.174m, 601.2c) so `Row::up_to` (read from
+/// `&b.targets` beforehand) keeps their optional and continuation bits while
+/// `Target::gift_only` gates them on the promise.
+fn promote_gift(b: &Body) -> Option<Vec<gx_ir::effect::Target>> {
+    if b.targets.is_empty() {
+        return None;
+    }
+    let mut outside = 0u8;
+    walk_gift_targets(&b.effects, false, &mut outside);
+    let all = routine::targets::mask(&b.effects);
+    let gated = all & !outside;
+    let first = (0..b.targets.len().min(8)).find(|i| gated & (1 << i) != 0)?;
+    let mut changed = false;
+    let mut out = b.targets.clone();
+    for (i, t) in out.iter_mut().enumerate().skip(first) {
+        if i >= 8 || gated & (1 << i) == 0 {
+            return None;
+        }
+        match t.kind {
+            TargetKind::UpTo(base, _) => {
+                t.kind = TargetKind::GiftOnly(base);
+                changed = true;
+            }
+            TargetKind::GiftOnly(_) => {}
+            _ => return None,
+        }
+    }
+    changed.then_some(out)
+}
+
 /// Refuses a gift-only target read outside a gift-promised branch: the slot
 /// exists only when the promise was made (CR 702.174m).
 pub(super) fn check_gift_targets(b: &Body) -> Result<(), Refusal> {
@@ -648,7 +679,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
             | [gx_ir::effect::Effect::ModalPick(_) | gx_ir::effect::Effect::ModalCommander(_)]
             | [gx_ir::effect::Effect::ModalWeighted(_)]
     );
-    let promoted = super::kicked::promote(b);
+    let promoted = super::kicked::promote(b).or_else(|| promote_gift(b));
     let tgts = promoted.as_deref().unwrap_or(&b.targets);
     // The wrong compile (`cr_keywords_4`) builds the slot plain, so an unbargained cast asks for it.
     let built = if crate::toggle::on("bargained-target-always-chosen") {

@@ -6,6 +6,8 @@
 157813c8-af83-41b5-9ffb-4abd167c1bfc 8 its damage is one arm per place, since a target of the word may be a player (#4344)
 44b90948-e85a-4f69-a9e2-aba63775ba40 4 two words in one body share the eight places, and a body holds one run word (#4344)
 4f6e2e47-34df-4bf3-a546-e06b42840167 7 a kicked branch's word, beside the one target of the branch not kicked (#4344)
+7d79fb4e-2ca0-404a-9663-1f5abce6e733 8 a total over the picks bounds the word (#4344)
+85aa53e8-f062-4d02-bc69-1413f7f0dcf1 5 a total over the picks bounds the word (#4344)
 9d2b9f3b-9ba1-4f28-8cd9-490803190e24 8 a total over the picks bounds the word (#4344)
 ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44 8 a total over the picks bounds the word (#4344)
 c8de07d4-9bc1-4bfe-b5a4-0a58e05af022 8 a word in a reflexive trigger (#4344)

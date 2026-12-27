@@ -70,6 +70,7 @@ const MATCHING: &str = "ShownMatching";
 const TOPS: &str = "ShownTops";
 const AT_RANDOM: &str = "ShownAtRandom";
 const BOTTOM: &str = "ShownBottom";
+const TOP_CHOSEN: &str = "ShownTopChosen";
 
 /// The parser kinds an ability this lane lowers whole may hold.
 const OURS: &[(&str, &str)] = &[
@@ -83,7 +84,9 @@ const OURS: &[(&str, &str)] = &[
     ("ObjectSet::InZone", "InZone"),
     ("ObjectSet::Take", "Take"),
     ("CardOrder::Random", "ReorderLibrary"),
+    ("CardOrder::Chosen", "ReorderLibrary"),
     ("SequenceEnd::Bottom", "ReorderLibrary"),
+    ("SequenceEnd::Top", "ReorderLibrary"),
 ];
 
 /// A member of `v`, or null.
@@ -423,16 +426,28 @@ fn marked(c: &Ctx<'_>, tests: Vec<Value>) -> Value {
 }
 
 /// `ReorderLibrary` of the source's cards to the bottom of the library in a random order, by
-/// the library's owner, as one move (CR 401.4).
+/// the library's owner, or to the top in the controller's chosen order (CR 401.4).
 fn to_bottom(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     if kind(v) != Some("ReorderLibrary") {
         return None;
     }
     let a = args(v);
-    let theirs = field(a, "chooser") == field(a, "library_owner") && c.src.player.as_ref() == Some(field(a, "chooser"));
-    if !theirs || field(a, "end").str() != Some("Bottom") || field(a, "order").str() != Some("Random") {
-        return None;
-    }
+    let end = field(a, "end").str();
+    let order = field(a, "order").str();
+    let owner_ok = c.src.player.as_ref() == Some(field(a, "library_owner"));
+    let op = match (end, order) {
+        (Some("Bottom"), Some("Random"))
+            if owner_ok && field(a, "chooser") == field(a, "library_owner") =>
+        {
+            BOTTOM
+        }
+        (Some("Top"), Some("Chosen"))
+            if owner_ok && kind(field(a, "chooser")) == Some("AbilityController") =>
+        {
+            TOP_CHOSEN
+        }
+        _ => return None,
+    };
     let set = field(a, "objects");
     // Only cards that are still in the library are put anywhere.
     let inside = match kind(set) {
@@ -443,7 +458,7 @@ fn to_bottom(v: &Value, c: &Ctx<'_>) -> Option<Value> {
         return None;
     }
     let tests = tests(set, c, false)?;
-    Some(node(BOTTOM, obj(&[("objects", marked(c, tests))])))
+    Some(node(op, obj(&[("objects", marked(c, tests))])))
 }
 
 /// Whether `v` is the top card of each library of `players`: of one, or of all of them.
@@ -547,6 +562,9 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             let on_top = crate::toggle::on("shown-rest-stays-on-top");
             Effect::Move(s, if on_top { Destination::LibraryTop } else { Destination::LibraryBottomRandom })
         }),
+        TOP_CHOSEN => {
+            lower_set(field(a, "objects")).map(|s| Effect::Move(s, Destination::LibraryTop))
+        }
         _ => return None,
     })
 }

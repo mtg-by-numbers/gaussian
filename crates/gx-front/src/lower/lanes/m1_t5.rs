@@ -189,39 +189,185 @@ fn names_target_or_share(v: &Value) -> bool {
     }
 }
 
-/// `a` with the word spread one spec per target and each leading divided
-/// instruction once per target, followed by any trailing instructions that
-/// name no target or share; `None` for any other body shape.
-fn spread(a: &Value, w: &Word) -> Option<Value> {
+/// Whether `v` names any `Target` or `DistributedShare` node, or any `Targets(s)` with `s != 0`.
+fn names_other_target_or_share(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(names_other_target_or_share),
+        Value::Obj(m) => {
+            let k = v.get("kind").and_then(Value::str);
+            matches!(k, Some("Target" | "DistributedShare"))
+                || (k == Some("Targets") && v.get("args").and_then(Value::int) != Some(0))
+                || m.iter().any(|(_, x)| names_other_target_or_share(x))
+        }
+        _ => false,
+    }
+}
+
+/// Rewrites every `Targets(0)` in `v` into `m1_t4`'s marked union of targets `0..max`
+/// (with the whole-set mark when `max > 4`, CR 608.2c, 608.2f).
+fn rewrite_word_union(v: &mut Value, max: i64) {
+    if v.get("kind").and_then(Value::str) == Some("Targets")
+        && v.get("args").and_then(Value::int) == Some(0)
+    {
+        let arms: Vec<Value> = (0..max)
+            .map(|j| super::m1_t4::node("Targets", Value::Int(j)))
+            .collect();
+        let mut u = super::m1_t4::node("Union", Value::Arr(arms));
+        if let Value::Obj(o) = &mut u {
+            o.push((super::m1_t4::MARK.into(), Value::Bool(true)));
+            if max > super::m1_t4::MAX_WORD {
+                o.push(("up_to_set".into(), Value::Bool(true)));
+            }
+        }
+        *v = u;
+        return;
+    }
+    match v {
+        Value::Arr(xs) => xs.iter_mut().for_each(|x| rewrite_word_union(x, max)),
+        Value::Obj(m) => m.iter_mut().for_each(|(_, x)| rewrite_word_union(x, max)),
+        _ => {}
+    }
+}
+
+/// Expands divided instructions `div` once per target `0..max`, retargeting slot 0 and share 0.
+fn expand_divided(div: &[Value], max: i64) -> Option<Vec<Value>> {
+    let mut out = Vec::with_capacity(div.len() * max as usize);
+    for i in 0..max {
+        for x in div {
+            let mut x = x.clone();
+            retarget(&mut x, i).then_some(())?;
+            out.push(x);
+        }
+    }
+    Some(out)
+}
+
+/// Expands a single `Optional` or `If { otherwise: [] }` whose body/then holds only
+/// divided instructions (constant totals only, CR 601.2d, 608.2d).
+fn expand_wrapped(inst: &Value, max: i64, is_divided: &impl Fn(&Value) -> bool) -> Option<Value> {
+    let k = inst.get("kind")?.str()?;
+    let args = inst.get("args")?;
+    let key = match k {
+        "Optional" => "body",
+        "If" if !names_target_or_share(args.get("condition")?)
+            && args
+                .get("otherwise")
+                .and_then(|o| o.get("instructions"))
+                .and_then(Value::arr)
+                .is_some_and(<[_]>::is_empty) =>
+        {
+            "then"
+        }
+        _ => return None,
+    };
+    let inner = args.get(key)?.get("instructions")?.arr()?;
+    if inner.is_empty() || !inner.iter().all(is_divided) {
+        return None;
+    }
+    let expanded = expand_divided(inner, max)?;
+    let mut out = inst.clone();
+    if let Value::Obj(top) = &mut out
+        && let Some((_, Value::Obj(af))) = top.iter_mut().find(|(n, _)| n == "args")
+        && let Some((_, sub)) = af.iter_mut().find(|(n, _)| n == key)
+    {
+        set(sub, "instructions", Value::Arr(expanded));
+        return Some(out);
+    }
+    None
+}
+
+/// Credits trailing instructions of `a` that `spread` preserved after expanding
+/// the divided head instructions, including any rewritten `Targets(0)` nodes (#3536).
+fn credit_trailing(since: crate::fields::Mark, orig: &Value, copy: &Value, rest_len: usize) {
+    crate::fields::read_rewritten(since, orig, copy);
+    if rest_len == 0 {
+        return;
+    }
+    fn instrs(v: &Value) -> Option<&[Value]> {
+        v.get("args")
+            .and_then(|a| a.get("body"))
+            .and_then(|b| b.get("instructions"))
+            .and_then(Value::arr)
+    }
+    let (Some(os), Some(cs)) = (instrs(orig), instrs(copy)) else {
+        return;
+    };
+    if os.len() < rest_len || cs.len() < rest_len {
+        return;
+    }
+    for (o, c) in os[os.len() - rest_len..]
+        .iter()
+        .zip(&cs[cs.len() - rest_len..])
+    {
+        crate::fields::read_rewritten(since, o, c);
+        credit_targets_zero(o);
+    }
+}
+
+/// Credits `Targets(0)` nodes in `v` that `rewrite_word_union` replaced with a union (#3536).
+fn credit_targets_zero(v: &Value) {
+    match v {
+        Value::Obj(m) => {
+            if v.get("kind").and_then(Value::str) == Some("Targets")
+                && v.get("args").and_then(Value::int) == Some(0)
+            {
+                return;
+            }
+            m.iter().for_each(|(_, x)| credit_targets_zero(x));
+        }
+        Value::Arr(xs) => xs.iter().for_each(credit_targets_zero),
+        _ => {}
+    }
+}
+
+/// `a` with the word spread one spec per target and its divided instructions
+/// expanded once per target (leading, or inside one `Optional`/`If`), with any
+/// trailing `Targets(0)` rewritten to the word's union, plus the number of
+/// trailing instructions; `None` for any other shape.
+fn spread(a: &Value, w: &Word) -> Option<(Value, usize)> {
     let args = a.get("args")?;
     let spec = args.get("announcement")?.get("targets")?.arr()?.first()?;
     let instrs = args.get("body")?.get("instructions")?.arr()?;
     let constant = w.dynamic.is_none();
-    let divided = |x: &Value| {
+    let is_divided = |x: &Value| {
         let op = (x.get("kind").and_then(Value::str) == Some("Effect"))
             .then(|| x.get("args")?.get("operation")?.get("kind")?.str())
             .flatten();
         (op == Some("DealDamage") || (constant && op == Some("PutCounters"))) && has_share(x)
     };
-    let head = instrs.iter().take_while(|x| divided(x)).count();
-    let rest = &instrs[head..];
-    if head == 0 || (!rest.is_empty() && (!constant || rest.iter().any(names_target_or_share))) {
+    let head = instrs.iter().take_while(|x| is_divided(x)).count();
+    let mut out = Vec::new();
+    let rest = if head > 0 {
+        out.extend(expand_divided(&instrs[..head], w.max)?);
+        &instrs[head..]
+    } else if constant {
+        let pre = instrs.iter().take_while(|x| !names_target_or_share(x)).count();
+        let wrapped = expand_wrapped(instrs.get(pre)?, w.max, &is_divided)?;
+        out.extend(instrs[..pre].iter().cloned());
+        out.push(wrapped);
+        &instrs[pre + 1..]
+    } else {
         return None;
+    };
+    let rest_len = rest.len();
+    if !rest.is_empty() {
+        if !constant || rest.iter().any(names_other_target_or_share) {
+            return None;
+        }
+        for x in rest {
+            let mut x = x.clone();
+            rewrite_word_union(&mut x, w.max);
+            out.push(x);
+        }
     }
-    let (mut specs, mut out) = (vec![], vec![]);
+    let mut specs = Vec::with_capacity(w.max as usize);
     for i in 0..w.max {
         let mut s = spec.clone();
         set(&mut s, "slot", Value::Int(i));
         set(&mut s, "count", Value::Null);
         set(&mut s, "distribute", Value::Null);
         specs.push(s);
-        for x in &instrs[..head] {
-            let mut x = x.clone();
-            retarget(&mut x, i).then_some(())?;
-            out.push(x);
-        }
     }
-    out.extend(rest.iter().cloned());
     let mut a = a.clone();
     let Value::Obj(top) = &mut a else {
         return None;
@@ -236,14 +382,19 @@ fn spread(a: &Value, w: &Word) -> Option<Value> {
             _ => {}
         }
     }
-    Some(a)
+    Some((a, rest_len))
 }
 
 /// One divided spell, activated or triggered ability (see the module).
 fn ability(a: &Value) -> Answer<Ability> {
     let w = word(a)?;
-    let spread = spread(a, &w)?;
-    Some(super::super::ability::ability(&spread).and_then(|mut ab| {
+    let (spread, rest_len) = spread(a, &w)?;
+    let since = crate::fields::mark();
+    let lowered = super::super::ability::ability(&spread);
+    if lowered.is_ok() {
+        credit_trailing(since, a, &spread, rest_len);
+    }
+    Some(lowered.and_then(|mut ab| {
         let (Ability::Spell(b)
         | Ability::Activated { body: b, .. }
         | Ability::Triggered { body: b, .. }) = &mut ab

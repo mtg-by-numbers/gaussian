@@ -93,7 +93,48 @@ fn word(a: &Value) -> Option<(Value, u8, u8, Value)> {
     Some((out, u8::try_from(before).ok()?, u8::try_from(room).ok()?, max))
 }
 
+/// Raw member lookup on `Value::Obj` without crediting the field-read ledger (#3536).
+fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    let Value::Obj(m) = v else {
+        return None;
+    };
+    m.iter().find(|(n, _)| n == k).map(|(_, x)| x)
+}
+
+/// A constant "up to N target" count with `N > MAX_TARGETS` (CR 601.2c, 603.3d):
+/// too large for the eight-place spread, lowered only as a run word (`xrun::read`).
+fn big_const(t: &Value) -> Option<i32> {
+    let c = raw(raw(t, "count")?, "UpTo")?;
+    (raw(c, "kind")?.str()? == "Constant")
+        .then(|| raw(c, "args")?.int())
+        .flatten()
+        .filter(|&n| n > MAX_TARGETS as i64)
+        .and_then(|n| i32::try_from(n).ok())
+}
+
+/// The lone `big_const` cap of `a`'s last target spec, if any.
+fn big_word_cap(a: &Value) -> Option<i32> {
+    let mut x = a;
+    while raw(x, "kind").and_then(Value::str) == Some("WithPresentation") {
+        x = raw(raw(x, "args")?, "ability")?;
+    }
+    if !matches!(
+        raw(x, "kind").and_then(Value::str),
+        Some("Spell" | "Activated" | "Triggered")
+    ) {
+        return None;
+    }
+    let ann = raw(raw(x, "args")?, "announcement")?;
+    if !raw(ann, "modes").is_none_or(Value::is_null) {
+        return None;
+    }
+    big_const(raw(ann, "targets")?.arr()?.last()?)
+}
+
 fn ability(a: &Value) -> Answer<Ability> {
+    if let Some(n) = big_word_cap(a) {
+        return crate::lower::xrun::read(a, gx_ir::value::Value::Fixed(n)).map(Ok);
+    }
     let (spread, start, places, max) = word(a)?;
     let max = match crate::lower::filter::number(&max) {
         Ok(m) => m,
