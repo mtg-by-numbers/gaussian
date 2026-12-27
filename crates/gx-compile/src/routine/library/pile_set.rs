@@ -10,7 +10,7 @@
 //! | the split | `CHOOSE_HAND sA, #0, rK` in the `PILE` mode by the controller: any number of the objects, none to all, replace `sA`; `SET_OP sB, sA, #3` leaves the rest, so each object is in exactly one pile | 700.3a, 700.3d |
 //! | the chooser | a player operand (`Some`) or one of the opponents picked by the controller with the piles made ([`piles::opponent`](super::piles::opponent): `CHOOSE_SEAT`; none left ends the routine) | 608.2c, 608.2d, 700.3, 800.4a |
 //! | the pick | a choice of two options by the chooser, or a yes or no by the controller ([`piles::pick`](super::piles::pick)): 1 takes `sA`, 0 takes `sB` (swapped through `sS`) | 700.3, 800.4g |
-//! | the piles | `chosen` to `sA` then `other` to `sB`: `MOVE_SET` (destroy, exile) or a battlefield loop under the controller | 701.8a, 406.1, 400.6 |
+//! | the piles | `chosen` to `sA` then `other` to `sB`: `MOVE_SET` (destroy, exile) or a battlefield loop under the controller. The one pile destroy a card says also says they can't be regenerated, so the destroy carries cause bit 9 | 701.8a, 701.19c, 406.1, 400.6 |
 //!
 //! No object moves while the piles are made (CR 700.3c); a pile is a set register, never an
 //! object, and each of its objects takes its fate on its own (CR 700.3b). Refused by name: in
@@ -124,7 +124,8 @@ fn set(t: &mut Text<'_>) -> Result<u8, Refusal> {
 fn fate(f: Option<PileFate>, s: u8, r: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     match f {
         None => {}
-        Some(PileFate::Destroy) => t.lines.push(format!("MOVE_SET s{s}, #3, #1")),
+        // CR 701.19c: cause bit 9, no regeneration shield saves a member.
+        Some(PileFate::Destroy) => t.lines.push(format!("MOVE_SET s{s}, #3, #513")),
         Some(PileFate::Exile) => {
             t.lines.push(format!("MOVE_SET s{s}, #5, #3"));
             crate::routine::linked::moved(s, 5, t)?;
