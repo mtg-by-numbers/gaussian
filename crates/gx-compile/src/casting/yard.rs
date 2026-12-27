@@ -96,11 +96,13 @@ pub(super) fn escape(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &mut Rows) -> R
 /// (a sacrifice, say) that is no escape: its mana is the record's `pips`, the
 /// part its one `alt` leg, and what enters is not marked. Beside any other way
 /// to cast with a leg, or a second permission from the graveyard, it refuses
-/// `engine:yard cost`.
+/// `engine:yard cost`. A `mayhem` cost (CR 702.187b) is mana alone, and its record says that
+/// the card has to have been discarded this turn.
 pub(super) fn yard_cost(
     c: &gx_ir::cost::Cost,
     st: &Subtypes,
     rows: &mut Rows,
+    mayhem: bool,
 ) -> Result<(), Refusal> {
     let bad = || "engine:yard cost".to_owned();
     if rows.records.iter().any(|r| {
@@ -115,7 +117,7 @@ pub(super) fn yard_cost(
         return Err(bad());
     }
     let mut r = alternative(c, st)?;
-    if r.alt.kind == 0 {
+    if (r.alt.kind == 0) != mayhem {
         return Err(bad());
     }
     // Wrong compile (CR 118.9, 601.2h): the cost's non-mana leg is dropped.
@@ -126,6 +128,7 @@ pub(super) fn yard_cost(
         rows,
         prog::Casting {
             flags: flag::YARD_COST,
+            subtype: if mayhem { prog::Casting::MAYHEM } else { 0 },
             ..r
         },
     )

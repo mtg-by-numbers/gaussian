@@ -3,13 +3,13 @@
 //! (CR 603.4) counts the source on the battlefield, an age counter put on
 //! it, one optional payment of the cost times its age counters
 //! ([`Effect::PayPerCounter`]) and "sacrifice this" when it was not paid.
-//! A mana cost lowers, a payment of life, and the drawing of cards or counters put
-//! on the permanent, each done once as many times over; a cost of several parts or with a
+//! A mana cost lowers, a payment of life, and counters put on the permanent, each done once as
+//! many times over; a cost of several parts, the drawing of cards, or a cost with a
 //! choice per counter (CR 702.24a) refuses `engine:mechanic CumulativeUpkeep`. The
 //! wrong compiles (`cr_compile_kw2a`) pay the cost once, put no age counter,
 //! or keep the permanent unpaid.
 
-use super::super::{Refusal, args, cost, kind, mana_only, null};
+use super::super::{Refusal, cost, mana_only, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
@@ -56,18 +56,9 @@ fn each(n: i32, age: Counter) -> Num {
 /// 702.24a, 118.12); `None` for a cost this module does not take.
 fn upkeep(c: &Value, age: Counter) -> Option<Vec<Effect>> {
     let me = || ObjSet::One(ObjRef::Source);
-    // A cost anyone can pay is an act the player may do (CR 118.3, 608.2d).
+    // Counters on the permanent are an act the player may do (CR 118.3, 608.2d). Drawing cards
+    // is not: a player who can't draw could not pay it, and would keep the permanent.
     let act = |e: Effect| vec![Effect::MayElse(Box::new([vec![e], unpaid(me())]))];
-    if let Some([part]) = c.get("parts").and_then(Value::arr)
-        && let Some(d) = part.get("Draw")
-    {
-        let n = d.get("count").filter(|n| kind(n) == Some("Constant"))?;
-        let n = i32::try_from(args(n).int()?).ok()?;
-        return Some(act(Effect::Draw(
-            PlayerSet::One(PlayerRef::You),
-            each(n, age),
-        )));
-    }
     let c = cost(c).ok()?;
     let pay = |e: Effect| {
         vec![

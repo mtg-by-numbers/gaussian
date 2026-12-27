@@ -187,6 +187,15 @@ pub enum Casting {
     /// hand, and it is exiled when it leaves the stack. It is no flashback:
     /// nothing that asks for that keyword finds it.
     BeamMeUp(Box<crate::cost::Cost>),
+    // fam-mechanics
+    /// Mayhem (CR 702.187b): its owner may cast it from their graveyard for this mana
+    /// cost if they discarded it this turn; it is not exiled after.
+    Mayhem(Box<crate::cost::Cost>),
+    /// Sneak's rider on the face's one alternative cost (CR 702.190a-b): paid only during the
+    /// caster's own declare blockers step, at any time they could cast an instant, and the
+    /// permanent this spell becomes enters tapped and attacking what the creature returned
+    /// for it attacked. The cost itself is the face's [`Casting::AlternativeCost`].
+    SneakRider,
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

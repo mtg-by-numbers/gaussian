@@ -28,6 +28,15 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
     0
 }
 
+/// Whether the card `o` with mayhem was discarded this turn (CR 702.187b): its
+/// [`link::DISCARDED`] row, gone with the turn or once the card leaves the graveyard.
+pub fn discarded<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, o: u32) -> bool {
+    let r = g.regions();
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|rec| rec.link == link::DISCARDED && rec.owner == o)
+}
+
 /// Whether `seat` was declared as a player against by an attacker of the step
 /// whose turn plan `step_no` is `step` (any step for `None`; CR 508.1, 508.6), from the rows of
 /// [`link::ATTACKED_SEATS`]: matched by id and value, never by owner, so an

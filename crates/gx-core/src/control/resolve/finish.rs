@@ -6,6 +6,7 @@
 //! ability); `destination` picks where a resolved spell goes. Moved out of
 //! `resolve.rs` unchanged.
 
+use gx_state::event::emit::enter_face;
 use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -82,6 +83,7 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let ev = Event::new(K::StackWord, b).with_a(o.to_u32()).with_c(c);
         cx.emit_with(&ev, &[])?;
     }
+    let mut sneaks = None;
     if live {
         let ev = if ability {
             Event::new(K::PopStack, 0)
@@ -95,7 +97,9 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             };
             let zm = resolve_move(o, dest, pos, removed);
             if dest == zone::battlefield(cx.layout_seats()) {
-                zm.with_b(entry_b(cx, si, zm.b))
+                sneaks = cast::origin::rider::sneaks(cx, o);
+                let tapped = u32::from(sneaks.is_some()) * enter_face::TAPPED;
+                zm.with_b(entry_b(cx, si, zm.b) | tapped)
             } else {
                 zm
             }
@@ -126,8 +130,33 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         if crate::control::step::propose(cx, f.at, staged)?
             == crate::control::step::Proposed::Suspended
         {
+            if let Some(t) = sneaks {
+                cx.set(f.at as usize + super::AUX, 4, u64::from(t))?;
+                cx.set(f.at as usize + super::ITER, 2, SNEAKS)?;
+            }
             return mark(cx, f, flag::LEAVING);
         }
+        if let Some(t) = sneaks {
+            cast::origin::rider::attacks(cx, f.at, o, t)?;
+        }
+    }
+    done(cx)
+}
+
+/// The frame's `iter` while its spell, cast for its sneak cost, waits to enter (CR 702.190b):
+/// `aux` holds what the permanent will attack. No routine emits as many batches.
+const SNEAKS: u64 = 0xFFFF;
+
+/// The spell of frame `f` left the stack after a replacement choice (F8).
+pub(super) fn left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    if cx.read(at + super::ITER, 2) == SNEAKS {
+        let o = ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32);
+        let t = cx.read(at + super::AUX, 4) as u32;
+        cast::origin::rider::attacks(cx, f.at, o, t)?;
     }
     done(cx)
 }

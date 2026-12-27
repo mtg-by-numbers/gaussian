@@ -484,7 +484,7 @@ where
         }
     }
     if let Some(arr) = pre.arrived.as_ref() {
-        arrived::write::<J, L, G>((g, d, log), rows, batch, arr, &mut k)?;
+        arrived::write::<J, L, G>((g, d, log), pcx.prog, rows, batch, arr, &mut k)?;
     }
     if !pcx.prog.history_watches().is_empty() {
         write_watches::<J, L, G>((g, d, log, pcx), rows, batch, pre, k)?;

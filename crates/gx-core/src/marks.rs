@@ -90,6 +90,11 @@ pub mod link {
     /// writes it and the cast listing (`control::cast::origin::turn_permit`)
     /// reads it. M1T-7's.
     pub const CAST_THIS_TURN: u16 = 0x7E03;
+    /// Id on a card with mayhem in the graveyard its owner discarded it to this turn (CR
+    /// 702.187b, 400.7), written as it arrives (`act::tally::arrived`). Per-turn; no value:
+    /// a hand holds only its owner's cards (CR 400.3), so who discarded it is its owner, the
+    /// one player who may cast it from there.
+    pub const DISCARDED: u16 = 0x7E90;
     /// Id on a Saga with read ahead holding the chapter number its controller
     /// chose as it entered (1 to its final chapter number; CR 702.155b,
     /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
@@ -559,6 +564,7 @@ pub mod link {
         (TRIG_ONCE_GRANT, "TRIG_ONCE_GRANT"),
         (ACT_ONCE_TURN_GRANT, "ACT_ONCE_TURN_GRANT"),
         (MODES_GAME, "MODES_GAME"),
+        (DISCARDED, "DISCARDED"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (RIOT, "RIOT"),

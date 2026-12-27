@@ -34,12 +34,16 @@
 //! is posed (hold brief RS-702-27-buyback-followups). A copy (CR 707.10) or a
 //! token is never put into a hand this way.
 //!
+//! Sneak (CR 702.190b) enters tapped and attacking: [`returned`] keeps what the returned
+//! creature attacks in the spell's choice word (a permanent spell has no modes), [`sneaks`]
+//! reads it as the spell resolves, and [`attacks`] puts the permanent into the attack.
+//!
 //! Cost: one program flag test per resolved spell when no card has a rider
 //! ([`Program::has_alt_riders`] false).
 
 use gx_prog::casting::rider;
 use gx_state::event::emit::NO_LKI;
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -47,6 +51,7 @@ use gx_state::store::d08_triggers::Delayed;
 use gx_state::zone;
 use gx_view::derive::Program;
 
+use crate::control::cast::mode_of;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, WARP_EXILE};
 
@@ -130,6 +135,81 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(Some(
         Event::new(K::LinkSet, 0).with_a(me).with_b(link | 1 << 16),
     ))
+}
+
+/// What the permanent the spell `o` becomes enters attacking (CR 702.190b), when its sneak cost
+/// was paid: one more than the target of the creature returned for it (a seat or an object), or
+/// 0 for a creature that attacked nothing.
+pub(in crate::control) fn sneaks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Option<u32> {
+    let prog: &dyn Program = cx.env.derive.prog;
+    if !prog.has_alt_riders() {
+        return None;
+    }
+    let s = cx.g.regions().slots.get(usize::from(o.slot)).copied()?;
+    // CR 702.190b: only a permanent spell enters; an instant or sorcery may have modes there.
+    let permanent = prog.face(s.card, s.face).types & gx_view::sba_cand::ty::PERMANENT != 0;
+    if prog.alt_rider(s.card, s.face) != rider::SNEAK || !permanent || s.cast_as == super::MADNESS {
+        return None;
+    }
+    let facts = crate::facts::of(cx.g, None, o.to_u32());
+    (gx_state::facts::get(facts, gx_state::facts::ALT) != 0).then(|| mode_of(cx.g, o))
+}
+
+/// The permanent the resolved spell `o` became joins the attack [`sneaks`] gave as `word` (CR
+/// 702.190b, 506.3a, 508.4), if it is on the battlefield and can attack that.
+pub(in crate::control) fn attacks<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    o: ObjRef,
+    word: u32,
+) -> Result<(), StepError> {
+    let Some(target) = word.checked_sub(1) else {
+        return Ok(());
+    };
+    let me = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    };
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    if let Some(ev) = crate::exec::entered_attacker(cx.g, cx.d, me.to_u32(), target) {
+        crate::control::step::propose_one(cx, at, ev)?;
+    }
+    Ok(())
+}
+
+/// Writes what the creature in `si`, returned for the sneak cost of the spell `o`, attacks as
+/// that spell's choice word, before it leaves (CR 702.190b, 400.7j).
+pub(in crate::control::cast) fn returned<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    si: usize,
+) -> Result<(), StepError> {
+    if sneaks(cx, o).is_none() {
+        return Ok(());
+    }
+    let Some(target) = crate::exec::each::attacked_by::target(&cx.g.regions(), si) else {
+        return Ok(());
+    };
+    let b = cx.batch()?;
+    let ev = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(target.saturating_add(1))
+        .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
 
 /// CR 702.27a: where spell `o`, leaving the stack for its owner's graveyard
