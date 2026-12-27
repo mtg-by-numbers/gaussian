@@ -549,3 +549,32 @@ fn a_trigger_asks_only_a_creature_that_is_still_there_if_it_is_goaded() {
     assert_eq!(row(&damage(false)), gone);
     assert_eq!(row(&TriggerEvent::Leaves(Filter::Goaded)), gone);
 }
+
+/// CR 702.33d, 707.2: "kicked" reads the kicker from the face the object has, which a copy
+/// effect changes on a permanent, so it is asked of a spell only: a cast trigger's subject here.
+#[test]
+fn only_a_spell_is_asked_if_it_was_kicked() {
+    use gx_compile::filter::KICKED_SITE;
+    use gx_ir::ability::TriggerEvent;
+    use gx_ir::filter::Designation;
+    let (st, paid) = (Subtypes::default(), Filter::Designated(Designation::PaidOption));
+    for row in SITES.iter().filter(|r| r.fills != fills::TRIGGER) {
+        let got = compile_with(&paid, row.site, &st, row.fills);
+        assert_eq!(got.map(|_| ()), Err(KICKED_SITE.to_owned()), "{}", row.name);
+    }
+    let row = |event: &TriggerEvent| {
+        let body = gx_ir::effect::Body::default();
+        gx_compile::layout::trigger_row(event, &body, &st).map(|r| r.filter.reads_paid_option())
+    };
+    let cast = TriggerEvent::Cast {
+        players: gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
+        spells: paid.clone(),
+    };
+    assert_eq!(row(&cast), Ok(true));
+    for gone in [
+        TriggerEvent::Attacks(paid.clone()),
+        TriggerEvent::Leaves(paid.clone()),
+    ] {
+        assert_eq!(row(&gone), Err(KICKED_SITE.to_owned()));
+    }
+}

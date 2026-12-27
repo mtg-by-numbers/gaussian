@@ -240,7 +240,7 @@ fn take_dest(d: &Value) -> Option<(Take0, Option<(&Value, &Value)>)> {
 /// or the one that it can move to that place (CR 608.2d). That constraint names
 /// the take's own place, so what the take read of `dest` since `since` is the
 /// constraint's, read (#3536).
-fn allows(constraints: &Value, dest: &Value, since: crate::fields::Mark) -> bool {
+pub(super) fn allows(constraints: &Value, dest: &Value, since: crate::fields::Mark) -> bool {
     match constraints.arr().unwrap_or(&[]) {
         [] => true,
         [c] => c

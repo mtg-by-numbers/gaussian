@@ -46,5 +46,10 @@ pub(super) const AT_ROUTINE: u16 = needs::PRINTED;
 /// (CR 603.2, 601.2i): a cast event's spell is on the stack.
 pub(super) const AT_TRIGGER: u16 = needs::PRINTED;
 
+/// The refusal of "kicked" where the object may be a permanent. The kicker is read from the
+/// face the object has, and a permanent that was cast with another option paid can be a copy
+/// of a face with a kicker, or the reverse (CR 702.33d, 707.2). A spell has its own face.
+pub const KICKED_SITE: &str = "engine:kicked permanent";
+
 /// The refusal of a family atom at a site that does not fill it.
 pub(super) const SITE: &str = "engine:keyword family site";

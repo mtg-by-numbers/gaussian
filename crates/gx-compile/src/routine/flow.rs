@@ -40,10 +40,10 @@ pub(crate) mod row;
 mod union;
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;
-use gx_ir::filter::{Filter, ObjRef, PlayerRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
-use gx_ir::{discard::Discard, effect::Effect};
+use gx_ir::{discard::Discard, effect::Effect, effect::TargetKind};
 use gx_prog::filter::prop;
 pub(super) use row::{cond, members};
 use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
@@ -882,7 +882,11 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
     let here = o == ObjRef::Source && asks_where(f);
-    let (f, o, d) = (filter_ref_regs(c, f, t)?, info_obj(o, t)?, t.reg()?);
+    let f = match spell_filter(o, f, t) {
+        Some(pf) => super::place_filter(c, &pf),
+        None => filter_ref_regs(c, f, t)?,
+    };
+    let (o, d) = (info_obj(o, t)?, t.reg()?);
     t.lines.push(format!("TEST r{d}, {f}, {o}"));
     if here {
         // CR 400.7, 603.4: "if it's on the battlefield" asks where the source is, not where it
@@ -895,6 +899,19 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         t.lines.push(format!("LOAD r{d}, #0"));
     }
     Ok(format!("r{d}"))
+}
+
+/// The filter `f` when it asks if the target `o`, a spell on the stack, was kicked (CR 702.33d).
+/// `None` for any other test, which [`filter_ref_regs`] compiles or refuses.
+fn spell_filter(o: ObjRef, f: &Filter, t: &Text<'_>) -> Option<gx_prog::filter::Filter> {
+    let ObjRef::Target(i) = o else {
+        return None;
+    };
+    let spell = TargetKind::Object(Zone::Stack);
+    (t.targets.get(usize::from(i))?.kind == spell)
+        .then(|| crate::filter::compile_spell(f, t.st).ok())
+        .flatten()
+        .filter(gx_prog::filter::Filter::reads_paid_option)
 }
 
 /// The test `f` of the paid object, read from its bit of `ctx.x`: one filter

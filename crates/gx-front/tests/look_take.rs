@@ -601,6 +601,28 @@ fn reveal_found_normalizes_latest_search_and_refuses_stale_search() {
     assert_eq!(err_lower, "shape:reveal earlier search");
 }
 
+/// CR 608.2d: a take to the hand accepts the one constraint that its card can go to that hand,
+/// which no card of a library fails, and any other `CanMoveTo` refuses.
+#[test]
+fn a_take_to_the_hand_accepts_only_its_own_can_move_to() {
+    let chain = look_take_chain(5, 1, r#"{"kind":"CardType","args":"Artifact"}"#, true, HAND);
+    let own = format!(r#""constraints":[{{"CanMoveTo":{{"destination":{HAND}}}}}]"#);
+    assert_eq!(chain.matches(&own).count(), 1);
+    let s = mini_schema();
+    let schema = Schema::new(&s).expect("schema");
+    let with = |c: &str| {
+        let chain = chain.replace(&own, &format!(r#""constraints":[{c}]"#));
+        lower::judge(&schema, &spell_face(&chain)).map(|l| format!("{:?}", l.card.abilities))
+    };
+    let to = |d: &str| format!(r#"{{"CanMoveTo":{{"destination":{d}}}}}"#);
+    let taken = with(&to(HAND)).expect("the take's own place lowers");
+    assert!(taken.contains("LookTake") && taken.contains("Zone(Hand)"), "{taken}");
+    let counted = r#"{"OwnersHand":{"counters":[["P1P1",1]],"states":[]}}"#;
+    for other in [to(BF_UNTAPPED), to(counted), format!("{},{}", to(HAND), to(HAND))] {
+        assert!(with(&other).is_err(), "{other}");
+    }
+}
+
 /// CR 304.4, 307.4, 110.4a: `LookTake` with `CanMoveTo(Battlefield)` restricts
 /// `pick` to permanent card types when `pick` does not already imply one.
 #[test]

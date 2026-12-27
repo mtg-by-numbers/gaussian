@@ -225,7 +225,7 @@ fn match_look_head(inst: &Value) -> Option<(i64, i32)> {
 }
 
 /// Parses `ChooseObjects` of `UpTo` a constant from `Observed(look_res)`.
-fn match_choose(inst: &Value, look_res: i64) -> Option<(i64, u8, Option<&Value>, Option<&Value>)> {
+fn match_choose(inst: &Value, look_res: i64) -> Option<(i64, u8, Option<&Value>, &Value)> {
     let (Some(pick_res), "ChooseObjects", ca) = effect_op(inst)? else {
         return None;
     };
@@ -247,12 +247,7 @@ fn match_choose(inst: &Value, look_res: i64) -> Option<(i64, u8, Option<&Value>,
     } else {
         return None;
     };
-    let can_move_dest = match field(ca, "constraints").arr().unwrap_or(&[]) {
-        [] => None,
-        [one] => Some(one.get("CanMoveTo")?.get("destination")?),
-        _ => return None,
-    };
-    Some((pick_res, upto, pick, can_move_dest))
+    Some((pick_res, upto, pick, field(ca, "constraints")))
 }
 
 /// Whether a look-take chain of this module starts at `at`: the reader of
@@ -306,7 +301,7 @@ fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
             can_move_battlefield: false,
         });
     }
-    let (pick_res, upto, pick, can_move_dest) = match_choose(next, look_res)?;
+    let (pick_res, upto, pick, constraints) = match_choose(next, look_res)?;
     let (reveal, mv_idx) = match effect_op(ins.get(at + 2)?) {
         Some((_, "Reveal", ra)) if selected_id(field(ra, "objects")) == Some(pick_res) => {
             (true, at + 3)
@@ -319,14 +314,17 @@ fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
     if !empty(ma.get("qualifiers")) || selected_id(field(ma, "objects")) != Some(pick_res) {
         return None;
     }
-    let (to, tapped) = move_dest(field(ma, "destination"))?;
-    if let Some(cd) = can_move_dest
-        && move_dest(cd) != Some((to, tapped))
-    {
+    let since = crate::fields::mark();
+    let dest = field(ma, "destination");
+    let (to, tapped) = move_dest(dest)?;
+    // CR 608.2d: the constraint names the take's own place, or the chain refuses. It then takes
+    // no card off the offer when that place is a hand, a graveyard or exile: any card of a
+    // library can go there. Only the battlefield turns some away (CR 304.4, 307.4).
+    if !super::look_read::allows(constraints, dest, since) {
         return None;
     }
-    let can_move_battlefield =
-        can_move_dest.is_some() && matches!(to, Dest::Battlefield | Dest::BattlefieldAttacking);
+    let can_move_battlefield = constraints.arr().is_some_and(|c| !c.is_empty())
+        && matches!(to, Dest::Battlefield | Dest::BattlefieldAttacking);
     let (_, "ReorderLibrary", ra) = effect_op(ins.get(mv_idx + 1)?)? else {
         return None;
     };

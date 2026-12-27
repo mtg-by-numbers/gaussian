@@ -157,6 +157,9 @@ pub(super) fn trigger_row_with(
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
     goaded_subject(&filter, on, ev)?;
+    if filter.reads_paid_option() && on != On::Cast {
+        return Err(filter::KICKED_SITE.into());
+    }
     let once_ix = once_ix.filter(|_| limited);
     let mut c = routine_of(ev, body, st, (held, once_ix))?;
     check_routine(ev, &c, targets.len(), (batch || nth.is_some(), for_mana))?;

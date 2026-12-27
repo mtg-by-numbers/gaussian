@@ -35,6 +35,7 @@ mod family;
 pub(crate) mod host;
 use dnf::dnf;
 pub use dnf::peel_types;
+pub use family::KICKED_SITE;
 mod operand;
 pub(crate) use operand::NUMBER;
 mod operand_read;
@@ -112,6 +113,8 @@ pub(crate) struct Scratch<'a> {
     pub(crate) regs: &'a [(Value, u8)],
     /// Whether the site is a meld set, where `Filter::Named` is the partner's name.
     pub(crate) partner: bool,
+    /// Whether the site's object is a spell on the stack.
+    spell: bool,
 }
 
 /// The literal of a card or token name outside a meld set (CR 201.4, 111.4):
@@ -728,6 +731,10 @@ pub(crate) fn compile_in(
     if pf.reads_targets_of_stack() && fills != fills::TARGET {
         return Err(stack::TARGETS_SITE.into());
     }
+    // CR 702.33d: a trigger's row says itself which events are about a spell.
+    if pf.reads_paid_option() && !sx.spell && fills != fills::TRIGGER {
+        return Err(family::KICKED_SITE.into());
+    }
     // CR 701.15b: only a trigger's subject is asked whether it is goaded.
     if pf.reads_goaded() && fills != fills::TRIGGER {
         return Err(GOADED_SITE.into());
@@ -777,6 +784,15 @@ pub fn compile_regs(
 ) -> Result<pf::Filter, Refusal> {
     let sx = Scratch {
         regs,
+        ..Scratch::default()
+    };
+    compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
+}
+
+/// [`compile_regs`] of a test of a target that is a spell on the stack.
+pub fn compile_spell(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    let sx = Scratch {
+        spell: true,
         ..Scratch::default()
     };
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)

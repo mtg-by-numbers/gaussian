@@ -130,6 +130,13 @@ impl super::Filter {
         self.holds(super::atom::BLOCKED)
     }
 
+    /// Whether an atom tests [`atom::fact::PAID_OPTION`](super::atom::fact::PAID_OPTION).
+    pub fn reads_paid_option(&self) -> bool {
+        use super::atom::{FACT, fact::PAID_OPTION};
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == FACT && a.value == PAID_OPTION)
+    }
+
     /// Whether an atom tests [`GOADED`] (CR 701.15b).
     pub fn reads_goaded(&self) -> bool {
         self.holds(super::atom::GOADED)

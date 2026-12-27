@@ -65,6 +65,10 @@ fn condition(c: &StaticCond, st: &Subtypes) -> Result<gx_prog::filter::Filter, R
 /// name it ("another"), the cause's objects may not.
 fn compile(f: &gx_ir::filter::Filter, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
     let g = filter::compile_with(f, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
+    // CR 702.33d: the row's event may be about a permanent.
+    if g.reads_paid_option() {
+        return Err(filter::KICKED_SITE.into());
+    }
     // CR 508.1b, 701.15b: the row's test fills no combat fact.
     if g.reads_combat_defender() {
         return Err(filter::DEFENDER_SITE.into());
