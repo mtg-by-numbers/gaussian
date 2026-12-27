@@ -118,21 +118,27 @@ fn a_face_without_a_reader_writes_no_link() {
     assert_eq!(ops(&row, 0), text("EXILE r0\nRET"));
 }
 
-/// The refusals the slice keeps, each by name.
+/// The refusals the slice keeps, by name.
 #[test]
 fn the_unbuilt_uses_refuse() {
     // A move of the linked cards into exile again.
     let got = face(vec![return_linked(0, Destination::Exile)]).err();
     assert_eq!(got.as_deref(), Some("engine:linked set moved to exile"));
-    // A face that reads a link exiles only a target, whose card the link names.
+}
+
+/// CR 607.2a: an exile of what no target names is one set, and each card that arrives is linked.
+#[test]
+fn an_exile_without_a_target_links_each_card() {
     let this = Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile);
     let body = Body {
         targets: Vec::new(),
         effects: vec![this],
         ..Default::default()
     };
-    let got = face(vec![activated(body), return_linked(0, Destination::Hand)]).err();
-    assert_eq!(got.as_deref(), Some("engine:linked exile of this object"));
+    let row = face(vec![activated(body), return_linked(2, Destination::Hand)]).unwrap();
+    let want = "SET_OP s0, s0, #0\nSET_ADD s0, ctx.self, #0\nMOVE_SET s0, #5, #3\n\
+        FOR_EACH_IN r0, s0, #6\nLINK r0, #2\nNEXT #3\nRET";
+    assert_eq!(ops(&row, 0), text(want));
 }
 
 /// The lands `players` control.

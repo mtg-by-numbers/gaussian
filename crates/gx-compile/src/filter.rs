@@ -339,15 +339,6 @@ fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
-/// The attachment-state atom for `mask` (`neg`: the opposite).
-fn worn_lit(mask: u8, neg: bool) -> Lit {
-    Lit::Atom(
-        atom::WORN,
-        [cmp::EQ, cmp::NE][usize::from(neg)],
-        i16::from(mask),
-    )
-}
-
 /// Compiles a per-object this-turn history filter literal (CR 120.2a, 120.3,
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
 fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
@@ -435,10 +426,9 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         ),
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
-        Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
-        Filter::Equipped => worn_lit(atom::worn::EQUIPPED, neg),
-        Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
-        Filter::HasAttached(f) => worn_lit(host::has_attached(f)?, neg),
+        Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => {
+            host::worn(f, neg)?
+        }
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
         Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),

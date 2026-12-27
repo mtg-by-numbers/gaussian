@@ -40,16 +40,25 @@ fn mask(f: &Filter) -> Result<u8, Refusal> {
     })
 }
 
-/// The [`atom::worn`] bit of [`Filter::HasAttached`]`(f)`: an Aura "you" control
-/// (CR 303.4, 109.5). The state is a mask, so any other attached permanent refuses.
-pub(super) fn has_attached(f: &Filter) -> Result<u8, Refusal> {
+/// The attachment state of the candidate itself as an [`atom::WORN`] literal (CR 301.5, 303.4,
+/// 700.9). The state is a mask, so of [`Filter::HasAttached`] only "an Aura you control"
+/// (CR 109.5) has a bit; any other attached permanent refuses.
+pub(super) fn worn(f: &Filter, neg: bool) -> Result<Lit, Refusal> {
     let aura = |s: &Filter| matches!(s, Filter::Subtype(x) if x == "Aura");
-    match f {
-        Filter::AllOf(v) if matches!(v.as_slice(), [a, Filter::Controller(Relation::You)] if aura(a)) => {
-            Ok(atom::worn::YOUR_AURA)
-        }
-        _ => Err("engine:attached permanent filter".into()),
-    }
+    let mask = match f {
+        Filter::Modified => atom::worn::MODIFIED,
+        Filter::Equipped => atom::worn::EQUIPPED,
+        Filter::Enchanted => atom::worn::ENCHANTED,
+        Filter::HasAttached(x) => match &**x {
+            Filter::AllOf(v) if matches!(v.as_slice(), [a, Filter::Controller(Relation::You)] if aura(a)) => {
+                atom::worn::YOUR_AURA
+            }
+            _ => return Err("engine:attached permanent filter".into()),
+        },
+        _ => return Err("compile:filter literal".into()),
+    };
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    Ok(Lit::Atom(atom::WORN, op, i16::from(mask)))
 }
 
 /// Whether the wrong engine `name` is on: the host a routine reads is the

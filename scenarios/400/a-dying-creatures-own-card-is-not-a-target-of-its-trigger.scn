@@ -10,6 +10,7 @@ source cr-rule 400.7e
 seats 4
 format commander
 tag trigger graveyard oracle multiplayer
+engine-only "the deaths are ops: the target the trigger offers is the fact, and a removal spell would only add its cast"
 def "Stand-in Warden" oracle 90dd050d-f58d-4590-9fc7-af624ee4a13f
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 

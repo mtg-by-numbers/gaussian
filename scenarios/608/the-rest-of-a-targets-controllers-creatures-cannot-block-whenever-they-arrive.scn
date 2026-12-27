@@ -3,8 +3,8 @@
 # controller controls from blocking this turn. That changes only a rule, so it
 # holds for a creature p2 gets afterwards too (CR 611.2c); p3's may block.
 scenario the-rest-of-a-targets-controllers-creatures-cannot-block-whenever-they-arrive
-cites 611.2c 109.4
-source cr-rule 611.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag spell combat oracle multiplayer

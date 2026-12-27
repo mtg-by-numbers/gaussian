@@ -9,6 +9,7 @@ source cr-rule 603.6c
 seats 4
 format commander
 tag trigger exile mill oracle multiplayer
+engine-only "the cards are destroyed and milled by ops: where each came from is the fact, and a spell would only add its cast"
 def "Stand-in Rite" oracle 994e27e1-0bff-47c9-a1e6-b9e3ae4ffb1e
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 

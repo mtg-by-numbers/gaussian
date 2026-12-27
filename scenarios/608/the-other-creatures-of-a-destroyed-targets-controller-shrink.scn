@@ -4,7 +4,7 @@
 # controlled it as it last existed (CR 608.2h): p2's other creature shrinks,
 # those of p1 and p3 do not.
 scenario the-other-creatures-of-a-destroyed-targets-controller-shrink
-cites 608.2h 109.4
+cites 608.2h
 source cr-rule 608.2h
 seats 4
 format commander

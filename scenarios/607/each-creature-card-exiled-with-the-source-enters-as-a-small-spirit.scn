@@ -1,0 +1,53 @@
+# Four seats. A real artifact (Oracle id 4ef583ab-e0a0-4e4b-bd65-af766038b1fd)
+# exiles target card from a graveyard, then for its own sacrifice puts each creature
+# card exiled with it onto the battlefield under p1's control (CR 607.2a): each is a
+# 1/1 with a flying counter. The land card it exiled stays in exile.
+scenario each-creature-card-exiled-with-the-source-enters-as-a-small-spirit
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile oracle multiplayer
+def "Stand-in Vessel" oracle 4ef583ab-e0a0-4e4b-bd65-af766038b1fd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Vessel" as @vessel
+card p2 graveyard "Moss Bear" as @dead
+card p3 graveyard "Stand-in Field" as @land
+mana p1 {6}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 activate @vessel target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @vessel
+p1 activate @vessel target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @vessel
+p1 activate @vessel ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dead battlefield
+controller @dead p1
+power @dead 1
+toughness @dead 1
+counter @dead flying 1
+zone @land exile
+decision p1 priority

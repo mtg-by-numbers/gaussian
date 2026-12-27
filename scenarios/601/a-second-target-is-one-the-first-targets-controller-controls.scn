@@ -4,7 +4,7 @@
 # no second target and it is not offered; after p2's first creature only p2's
 # second one is offered.
 scenario a-second-target-is-one-the-first-targets-controller-controls
-cites 601.2c 109.4
+cites 601.2c
 source cr-rule 601.2c
 seats 4
 format commander

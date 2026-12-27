@@ -4,7 +4,7 @@
 # 603.10a, 608.2h): the one under p1's Aura gives p1 a card back, and the one
 # under p3's Aura gives nothing.
 scenario a-creature-that-died-is-asked-about-the-aura-it-wore
-cites 608.2h 603.10a
+cites 608.2h
 source cr-rule 608.2h
 seats 4
 format commander

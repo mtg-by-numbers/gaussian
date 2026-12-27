@@ -5,8 +5,8 @@
 # now one of the three in the graveyards of p2 and p3. A card with another name counts for
 # nothing.
 scenario cards-with-the-name-of-a-spell-are-counted-after-it-is-countered
-cites 201.2a 608.2h
-source cr-rule 201.2a
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag trigger name cast oracle multiplayer

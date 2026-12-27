@@ -2,10 +2,10 @@
 # deals damage to target player or planeswalker and 1 damage to each creature
 # that player or that planeswalker's controller controls. The target is p3's
 # planeswalker, which 4 damage kills: p3's creature is dealt 1, no other
-# player's is (CR 115.4, 109.4).
+# player's is (CR 109.4, 608.2h).
 scenario a-planeswalkers-controller-is-the-player-whose-creatures-are-hit
-cites 115.4 109.4
-source cr-rule 115.4
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag spell damage oracle multiplayer

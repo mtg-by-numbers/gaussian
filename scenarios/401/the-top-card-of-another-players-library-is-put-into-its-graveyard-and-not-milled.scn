@@ -3,7 +3,7 @@
 # It is the top card of p3's library (CR 401.1), and it goes to its owner's
 # graveyard (CR 400.3); the card below it and the other libraries stay as they were.
 scenario the-top-card-of-another-players-library-is-put-into-its-graveyard-and-not-milled
-cites 401.1 400.3
+cites 401.1
 source cr-rule 401.1
 seats 4
 format commander

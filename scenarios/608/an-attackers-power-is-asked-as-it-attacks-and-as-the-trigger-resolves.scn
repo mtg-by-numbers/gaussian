@@ -4,8 +4,8 @@
 # first attacker is a 2/2 as it attacks and a 3/3 by then, so p2 may still block
 # it.
 scenario an-attackers-power-is-asked-as-it-attacks-and-as-the-trigger-resolves
-cites 603.4
-source cr-rule 603.4
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag attack trigger aura oracle multiplayer

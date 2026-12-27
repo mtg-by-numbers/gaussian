@@ -41,7 +41,7 @@ fn player_forms_match_main_across_all_positions() {
         (j("One", &j("DefendingPlayerOf", src)), [Ok("DefendingPlayerOfSource"), def, def, def, def]),
         (j("One", &j("EnchantedBy", src)), [Ok("EnchantedPlayer"), sr, sz, sa, st]),
         (j("One", &j("Bound", "1")), [Ok("Bound(1)"), Ok("Bound(1)"), sz, sa, st]),
-        (j("One", &j("ControllerOf", src)), [sr, sr, sz, sa, st]),
+        (j("One", &j("ControllerOf", src)), [Ok("ControllerOf(Source)"), sr, sz, sa, st]),
         (j("Intersection", &format!("[{},{}]", j("OthersThan", ev), j("OpponentsOf", me))), [sr, sr, sz, sa, st]),
         (j("One", r#"{"kind":"Affected"}"#), [aff, aff, aff, aff, aff]),
         (j("OpponentsOf", t0), [sr, sr, sz, sa, st]),
