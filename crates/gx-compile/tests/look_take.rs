@@ -195,4 +195,10 @@ fn a_look_refuses_what_the_engine_does_not_build() {
     assert_eq!(refusal(&body(vec![many])), "engine:look amount");
     let top = look(6, 1, Dest::Zone(Destination::LibraryTop));
     assert_eq!(refusal(&body(vec![top])), "engine:put zone");
+    // CR 603.2, 508.7a: the player the event names is not the one a moved attack is at.
+    let attacking = look(8, 1, Dest::BattlefieldAttacking);
+    assert_eq!(
+        refusal(&body(vec![attacking])),
+        "engine:put attacking the event's player"
+    );
 }
