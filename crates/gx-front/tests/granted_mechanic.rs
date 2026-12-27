@@ -173,16 +173,23 @@ fn the_wrong_compile_toggle_drops_the_granted_rule() {
     });
 }
 
-/// A granted static of another subject (a player), or one with a layered
-/// change (a pump), keeps its refusal by name: only the rules are proved.
+/// CR 113.10, 613.1f: a granted static of a layered change lowers to
+/// `Change::GrantAbility(Ability::Static(..))`; an invalid static payload
+/// (e.g., an object rule over a player subject) still refuses.
 #[test]
-fn a_granted_static_of_a_layered_change_or_another_subject_still_refuses() {
+fn a_granted_static_of_a_layered_change_lowers_and_invalid_subject_refuses() {
     let pump = r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":1},"toughness":{"kind":"Constant","args":1}}}"#;
-    let you = r#"{"Players":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
-    for (who, what) in [(SELF, pump), (you, CANT_BE_BLOCKED)] {
-        let got = ability::ability(&grant(&granted_static(who, what)));
-        assert_eq!(got.err().as_deref(), Some("Change::GrantAbility"));
-    }
+    let all_players = r#"{"Players":{"kind":"All"}}"#;
+    let Ability::Static(s) = ability::ability(&grant(&granted_static(SELF, pump))).expect("lowers")
+    else {
+        panic!("a static")
+    };
+    assert!(
+        matches!(s.changes.as_slice(), [Change::GrantAbility(a)] if matches!(**a, Ability::Static(_))),
+        "{:?}",
+        s.changes
+    );
+    assert!(ability::ability(&grant(&granted_static(all_players, CANT_BE_BLOCKED))).is_err());
 }
 
 /// CR 702.164a-b, 613.1f: a granted `toxic N` lowers to `Change::GrantKeyword(Keyword::Toxic(N))`,

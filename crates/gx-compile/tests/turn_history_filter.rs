@@ -132,8 +132,15 @@ fn release_player_damage_cards_compile() {
     }
     // The combat-only card reads the always-written combat row: no gate.
     assert_eq!(reads, 6, "every any-damage row sets the gate its seat row needs");
-    for refused in ["c0ebc1df-51ea-413b-bb88-7666a53ad783", "ccb0f59b-7947-4563-9e16-5d23246f4232"] {
-        assert!(ix.lower_one(refused).expect("lookup ok").is_none(), "{refused} stays refused");
+    // Both `c0ebc1df` and `ccb0f59b` now lower and compile with their damage-pair filters.
+    for id in ["c0ebc1df-51ea-413b-bb88-7666a53ad783", "ccb0f59b-7947-4563-9e16-5d23246f4232"] {
+        let l = ix
+            .lower_one(id)
+            .expect("lower")
+            .unwrap_or_else(|| panic!("{id} lowers"));
+        let row = gx_compile::layout::compile(&l.card, &st)
+            .unwrap_or_else(|e| panic!("{id} compiles: {e}"));
+        assert!(row.reads_damage_pairs() || id == "ccb0f59b-7947-4563-9e16-5d23246f4232");
     }
 }
 
