@@ -318,15 +318,15 @@ fn filter_use(f: &Value) -> Result<Use, Refusal> {
         Some("Not") if kind(args(f)) == Some("CardType") => {
             (args(args(f)).str() == Some("Creature")).then_some(Use::NonCreature)
         }
+        // CR 106.6: the set has one union, of exactly these two. Every
+        // alternative is matched, so one that cannot be read is not dropped.
         Some("AnyOf") => {
-            let names: Vec<&str> = args(f)
-                .arr()
-                .unwrap_or(&[])
-                .iter()
-                .filter(|x| kind(x) == Some("CardType"))
-                .filter_map(|x| args(x).str())
-                .collect();
-            let both = names.len() == 2 && names.contains(&"Instant") && names.contains(&"Sorcery");
+            let is = |x: &Value, t| kind(x) == Some("CardType") && args(x).str() == Some(t);
+            let both = matches!(
+                args(f).arr(),
+                Some([a, b]) if (is(a, "Instant") && is(b, "Sorcery"))
+                    || (is(a, "Sorcery") && is(b, "Instant"))
+            );
             both.then_some(Use::InstantOrSorcery)
         }
         _ => None,
