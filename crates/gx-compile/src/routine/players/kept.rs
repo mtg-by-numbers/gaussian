@@ -5,6 +5,7 @@
 //! |---|---|
 //! | the loop with an `Effect::KeepPlayer` | `SUB rM, rM, rM` before it |
 //! | `Effect::KeepPlayer(p)` | `GET rB, p, #SEAT_BIT`; `ADD rM, rM, rB` |
+//! | `Effect::KeepPlayer(Target(j))` for the places of a word of players, first in the body | [`word`] |
 //! | `Cond::Kept(p)` | [`bit_of`]: 1 when the bit of `p` is in `rM` |
 //!
 //! `rM` holds one bit for each seat, the seat's own (`prop::SEAT_BIT`), since a player may
@@ -13,7 +14,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::super::{Text, player};
+use super::super::{Text, player, targets};
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
@@ -68,11 +69,41 @@ pub(super) fn open(body: &[Effect], t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The players of the word of targets the effects `list` keep first (CR 601.2c, 608.2b), and
+/// how many effects that is. Each place's register turns into its seat's bit, 0 for a target
+/// that was not chosen or is no longer legal (a dead register skips the jump), and the first
+/// becomes `rM`; the others are free again, for no later effect may read a target.
+pub(in crate::routine) fn word(list: &[Effect], t: &mut Text<'_>) -> Result<usize, Refusal> {
+    let places: Vec<u8> = list
+        .iter()
+        .map_while(|e| match e {
+            Effect::KeepPlayer(PlayerRef::Target(j)) => Some(*j),
+            _ => None,
+        })
+        .collect();
+    let [m, more @ ..] = &places[..] else {
+        return Ok(0);
+    };
+    if targets::reads_any(list.get(places.len()..).unwrap_or(&[])) {
+        return Err("engine:target beside a word of players".into());
+    }
+    for j in &places {
+        t.lines.push(format!("GET r{j}, r{j}, #{}", prop::SEAT_BIT));
+        let end = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF r{j}, #{end}"));
+        t.lines.push(format!("LOAD r{j}, #0"));
+    }
+    for j in more {
+        t.lines.push(format!("ADD r{m}, r{m}, r{j}"));
+    }
+    t.kept_players = Some(*m);
+    t.next = m + 1;
+    Ok(places.len())
+}
+
 /// `Effect::KeepPlayer(p)`: adds the bit of `p`, which is not in the set yet.
 pub(in crate::routine) fn add(p: &PlayerRef, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let m = t
-        .kept_players
-        .ok_or("compile:kept player outside its loop")?;
+    let m = t.kept_players.ok_or("engine:word of players in a mode")?;
     let s = player(p, t)?;
     let b = t.reg()?;
     t.lines.push(format!("GET r{b}, {s}, #{}", prop::SEAT_BIT));

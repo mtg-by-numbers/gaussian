@@ -90,6 +90,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-damages-only-the-opponents-who-discarded-their-hand",
             "a-real-sweeper-draws-first-for-each-player-with-a-large-creature",
             "a-real-sweeper-makes-one-token-for-each-player-with-an-artifact",
+            "a-real-permanent-mills-the-target-players-still-in-the-game",
+            "a-real-permanent-has-only-the-target-players-discard",
+            "a-real-permanent-exiles-only-the-graveyards-of-the-target-players",
+            "a-real-spell-gives-the-target-players-the-same-number-of-its-controllers",
         ],
     ),
 ];

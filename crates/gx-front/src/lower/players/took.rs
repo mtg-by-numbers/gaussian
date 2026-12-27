@@ -396,6 +396,9 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
 /// (or could not do) what a loop of the body asked of each, lowered with that number bound or
 /// those players kept; `None` for any other body.
 pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
+    if let Some(r) = super::word::body(ins) {
+        return Some(r);
+    }
     let copy = rewrite_pair(ins)
         .or_else(|| rewrite_did(ins))
         .or_else(|| rewrite_kept(ins))?;

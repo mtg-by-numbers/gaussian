@@ -772,8 +772,9 @@ fn compile_at(
     resolved::prologue(b, &mut t)?;
     value::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
+    let kept_word = players::kept::word(&b.effects, &mut t)?;
     let mark = t.next;
-    let fused = divided::run(b, &mut c, &mut t)?;
+    let fused = divided::run(b, &mut c, &mut t)?.max(kept_word);
     let kept = affected::plan(&b.effects)?;
     let list = kept.as_ref().map_or(&b.effects, |p| &p.list);
     for (i, e) in list.iter().enumerate().skip(fused) {

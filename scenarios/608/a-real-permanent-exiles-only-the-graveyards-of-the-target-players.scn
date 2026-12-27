@@ -1,0 +1,41 @@
+# Four seats. A real permanent (Oracle id a494fcee-6885-434c-aad5-6f83640c4472) exiles the graveyards
+# of any number of target players. p1 and p3 are chosen: theirs are exiled, those of p2 and p4 stay
+# (CR 601.2c, 608.2h, 406.2).
+scenario a-real-permanent-exiles-only-the-graveyards-of-the-target-players
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag spell oracle multiplayer players target
+def "Stand-in" oracle a494fcee-6885-434c-aad5-6f83640c4472
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in" as @x
+card p1 graveyard "Moss Bear" as @g1
+card p2 graveyard "Moss Bear" as @g2
+card p3 graveyard "Moss Bear" as @g3
+card p3 graveyard "Moss Bear" as @k3
+card p4 graveyard "Moss Bear" as @g4
+mana p1 {2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 1 target p1 target p3 target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g1 exile
+zone @g2 graveyard
+zone @g3 exile
+zone @k3 exile
+zone @g4 graveyard
+count p1 hand 1

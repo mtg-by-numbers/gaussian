@@ -155,6 +155,13 @@ pub(super) fn used(b: &Body) -> u8 {
     seen.hi
 }
 
+/// Whether one of `list` reads a target.
+pub(super) fn reads_any(list: &[Effect]) -> bool {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.hi > 0
+}
+
 /// Bit mask of target indexes `i` whose information the body reads: an
 /// `Expr::Of(_, ObjRef::Target(i))`, a `Cond::Is(ObjRef::Target(i), _)`, a
 /// `PlayerRef::ControllerOf` or `OwnerOf` of `ObjRef::Target(i)`, or an

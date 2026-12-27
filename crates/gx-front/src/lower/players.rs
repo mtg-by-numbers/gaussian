@@ -39,6 +39,7 @@
 pub(crate) mod chosen;
 pub(super) mod dealt;
 pub(super) mod took;
+mod word;
 
 use super::filter::{and, filter, player_ref};
 use super::lanes::m1_t4::raw;
@@ -442,13 +443,15 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
         ])
     };
     let one = swap(op, set, &node("One", node("Bound", Value::Int(n))));
+    let still = |x: &Value| name != "CreateTokens" && still(x);
     let amounts = ["amount", "tokens", "entry", "additional"];
     if !BY_KEPT.contains(&name)
         || !(earlier || found_by_count(c, n))
-        || amounts
-            .iter()
-            .filter_map(|k| raw(a, k))
-            .any(|x| OTHERS.iter().any(|k| holds(x, k)))
+        || amounts.iter().filter_map(|k| raw(a, k)).any(|x| {
+            OTHERS
+                .iter()
+                .any(|k| holds(x, k) && !(*k == "AbilityController" && still(x)))
+        })
     {
         return None;
     }
@@ -464,6 +467,22 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
                 .for_each(crate::fields::read);
         }),
     )
+}
+
+/// Whether the amount `x` counts permanents only, which none of [`BY_KEPT`] but a token
+/// changes for the next player: it is the same number for each of them.
+fn still(x: &Value) -> bool {
+    holds_word(x, "Permanent") && !["Card", "Spell"].iter().any(|k| holds_word(x, k))
+}
+
+/// Whether some member of `v` is the word `w`, read without a mark.
+fn holds_word(v: &Value, w: &str) -> bool {
+    match v {
+        Value::Str(s) => s == w,
+        Value::Arr(xs) => xs.iter().any(|x| holds_word(x, w)),
+        Value::Obj(kv) => kv.iter().any(|(_, x)| holds_word(x, w)),
+        _ => false,
+    }
 }
 
 /// The loops of [`kept`]: `one` is the operation of the loop's player.
