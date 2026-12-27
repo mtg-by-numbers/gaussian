@@ -21,6 +21,18 @@ const CARD_LINK_MAX: u16 = 0x00FF;
 /// prepare spell holds the permanent's tag (CR 723.3c).
 const PREPARED_COPY_LINK: u16 = 0x7F70;
 
+/// `gx_core::marks::link::GAME_RULE` and `UNTAP_SKIP`: a row says something of a seat for the rest of the
+/// game or until its next untap step (CR 611.2a), nothing of its owner, the object that wrote it as it
+/// resolved.
+const SEAT_RULE_LINKS: [u16; 2] = [0x7C00, 0x7C02];
+
+/// Whether the owner of a link row with id `link` is no part of the game's state: no reader asks it (mirror
+/// of `gx_core::marks::link`, pinned equal by `crates/gx-scenario/tests/blob_link_tag.rs`).
+#[inline]
+pub const fn is_seat_rule_link(link: u16) -> bool {
+    link == SEAT_RULE_LINKS[0] || link == SEAT_RULE_LINKS[1]
+}
+
 /// `gx_core::marks::link::CONVOKED`: each row holds the tag of a creature that
 /// convoked the owner spell (CR 702.51c).
 const CONVOKED_LINK: u16 = 0x7F77;
@@ -255,7 +267,12 @@ pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     rw!(o.shields, inv: source, recipient);
     rw!(o.combatants, inv: obj, target, declared_target);
     for (i, r) in o.links.iter_mut().enumerate() {
-        r.owner = re(r.owner, inv);
+        // The slot of a gone writer names nothing: two games that differ only in it are one game.
+        r.owner = if is_seat_rule_link(r.link) && used(p.links.1, i) {
+            ObjRef::NONE.to_u32()
+        } else {
+            re(r.owner, inv)
+        };
         if used(p.links.1, i) && is_tag_valued_link(r.link) {
             r.value = re_tag(r.value, inv);
         }

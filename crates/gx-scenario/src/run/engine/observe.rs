@@ -173,6 +173,18 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    /// Whether the word `w` is offered by a choice of a counter kind (CR 608.2d) or by an entry
+    /// choice (CR 614.1c); `None` at any other question.
+    fn word_offered(&mut self, w: &str) -> Result<Option<bool>, crate::run::Refusal> {
+        if let Some(c) = self.counter_kind_code(w)? {
+            return self.listed(c).map(Some);
+        }
+        if self.entry_choice_pending()?.is_none() {
+            return Ok(None);
+        }
+        self.entry_choice_offered(w).map(Some)
+    }
+
     /// Whether the pending entry choice offers the word `w`: a subtype id a
     /// `kind::TYPE` frame lists, a colour a `kind::COLOUR` frame lists
     /// (CR 614.1c, 614.12, 205.3m, 105.1), or an index a `kind::WORD` frame
@@ -361,13 +373,8 @@ impl<G: Layout> Game<G> {
                     (*verb, args.as_slice())
                     && w != "done"
                 {
-                    match self.entry_choice_pending() {
-                        Ok(Some(_)) => {
-                            return match self.entry_choice_offered(w) {
-                                Ok(got) => check(got == *want, format!("offered {got}")),
-                                Err(e) => broken("offered", e),
-                            };
-                        }
+                    match self.word_offered(w) {
+                        Ok(Some(got)) => return check(got == *want, format!("offered {got}")),
                         Ok(None) => {}
                         Err(e) => return broken("offered", e),
                     }

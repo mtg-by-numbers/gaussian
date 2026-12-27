@@ -1,0 +1,42 @@
+scenario commander-creatures-are-given-an-ability-6ebd4b3f
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6ebd4b3f-246e-475f-8cec-838eaaf597e2
+def "Card B" oracle c46d6f42-5e50-4c0d-8908-360337285f83
+def "Card C" oracle 0c367958-729e-416d-988b-098e90e7a1fd
+
+[setup]
+card p1 battlefield "Card A" as @a
+commander p1 "Card B" as @k
+card p1 battlefield "Card C" as @z
+mana p1 {R}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @k battlefield
+
+[actions]
+p1 activate @k
+p1 choose @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @z graveyard
+counter @k +1/+1 1
+count p1 hand 1

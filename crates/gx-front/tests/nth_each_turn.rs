@@ -350,3 +350,44 @@ fn an_opponents_first_loss_in_their_turn_adds_the_active_test() {
     let iff = r#"{"args":{"kind":"AbilityController"},"kind":"PlayerIsActive"}"#;
     assert!(lowered(&triggered(&format!(r#"{{"FirstEachTurn":{loses}}}"#), iff)).is_err());
 }
+
+/// CR 603.2, 603.2c: "whenever you discard one or more cards for the first time each turn" is the first
+/// batch of discards; a discard counted card by card has no such count and refuses.
+#[test]
+fn a_first_batch_of_discards_each_turn_lowers() {
+    let discard = |grouping: &str| {
+        format!(
+            r#"{{"FirstEachTurn":{{"Discard":{{"cards":{{"kind":"Any"}},"grouping":"{grouping}","kind":"Any",
+                "players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"source_only":false}}}}}}"#
+        )
+    };
+    let one = TriggerEvent::Discarded {
+        players: PlayerSet::One(PlayerRef::You),
+        cards: Filter::Any,
+        cycled: false,
+    };
+    assert_eq!(
+        ev(&discard("Player")),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Batch(Box::new(one))),
+            1
+        ))
+    );
+    assert_eq!(
+        ev(&discard("Card")),
+        Err("shape:nth each turn".to_owned())
+    );
+}
+
+/// CR 603.2, 121.2: the first and the second draw of a turn are two occurrences, so "your first or
+/// second" may be two abilities; the same place twice is one.
+#[test]
+fn two_places_of_one_count_are_disjoint() {
+    let nth = |n| {
+        let draws = TriggerEvent::Draws(PlayerSet::One(PlayerRef::You));
+        TriggerEvent::NthEachTurn(Box::new(draws), n)
+    };
+    let overlap = gx_front::lower::anyof::overlap;
+    assert!(!overlap(&nth(1), &nth(2)));
+    assert!(overlap(&nth(2), &nth(2)));
+}

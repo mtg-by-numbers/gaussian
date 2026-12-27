@@ -183,5 +183,6 @@ pub(super) fn storm_body(of: ObjRef) -> Body {
         controller: PlayerRef::You,
         times: before,
         retarget: true,
+        except: gx_ir::tokens::CopyExcept::default(),
     }))])
 }

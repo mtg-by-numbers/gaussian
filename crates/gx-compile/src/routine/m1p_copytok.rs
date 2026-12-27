@@ -128,6 +128,15 @@ fn push_except(c: &mut Compiled, ex: ProgCopyExcept, name: &str) -> Result<u16, 
     Ok(id)
 }
 
+/// The operand of the object `of` that is copied: a target that the body moved before is copied as it
+/// last existed, not as the card its register follows (CR 608.2h, 707.2).
+pub(crate) fn copied_operand(of: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match of {
+        ObjRef::Target(i) => Ok(format!("r{}", t.copy(i))),
+        of => resolve_obj(of, t),
+    }
+}
+
 /// Compiles `Effect::CreateTokenCopies`.
 pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 603.2, 608.2h: "a copy of that creature" copies the event's object,
@@ -158,7 +167,7 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
         ));
         format!("r{r}")
     } else {
-        resolve_obj(k.of, t)?
+        copied_operand(k.of, t)?
     };
     make(k, &of, c, t)
 }

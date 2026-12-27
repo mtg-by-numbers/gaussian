@@ -1,0 +1,96 @@
+# Four seats. A real creature searches out up to three instant cards as it enters and exiles
+# them. Its ability casts one of mana value X free: with X 2 only the one of mana value 2 is
+# offered, and an instant of mana value 2 that something else exiled is not. A creature card
+# is not found.
+scenario a-real-search-exiles-instants-and-x-names-the-one-that-is-cast
+cites 607.2a 107.3a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile search x oracle
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Sage" oracle 395a7bd6-7c2d-448e-842c-ca53256d7008
+def "Stand-in Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+card p1 hand "Stand-in Sage" as @c
+card p1 exile "Stand-in Balm" as @other
+card p1 library "Stand-in Balm" as @s
+card p1 library "Stand-in Study" as @t
+card p1 library "Stand-in Bolt" as @u
+card p1 library "Stand-in Bear" as @m
+mana p1 {2}{U}{U}
+card p1 battlefield "Stand-in Island" as @l1
+card p1 battlefield "Stand-in Island" as @l2
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s
+not-offered choose @m
+
+[actions]
+p1 choose @s
+p1 choose @t
+p1 choose @u
+
+[expect]
+zone @s exile
+zone @t exile
+zone @u exile
+zone @m library
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 main1
+p1 activate @c x 2 pay @l1 pay @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s
+not-offered choose @t
+not-offered choose @u
+not-offered choose @other
+offered choose done
+
+[actions]
+p1 choose @s
+
+[expect]
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+zone @t exile

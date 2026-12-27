@@ -32,6 +32,7 @@
 //! | `KeywordAct(Connive(o, Fixed(n)))` | the connive; `LOAD rD, #1` (a permanent connives even if some of it was impossible); the guard; `REFLEX` | 701.50f |
 //! | `AddMana` / `AddManaMore` / `AddManaCounted` | `POOL_COUNT` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 106.3 |
 //! | `Damage { to: Players(One(p)), .. }` | `GET LIFE` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 120.3a |
+//! | `PickedCounter` that removes from an object | as `RemoveCounters` of one, the counts being of every kind (kind 0) | 122.1, 608.2d |
 //! | `RemoveCounters(One(o), k, n)` | `COUNT_COUNTERS` before and after; `SUB`; `MAX min_need, n, #1`; `LE`; the guard; `REFLEX` | 122.1, 608.2d |
 //! | `AddCounters { on: One(Source), .. }` | `COUNT_COUNTERS` before and after; `SUB`; `LE #1`; the guard; `REFLEX` | 122.1, 603.12 |
 //! | a die roll ([`super::dice`]) | `ROLL rD`; the guard on `rD`; `REFLEX` with the result as its amount | 706.4, 603.12 |
@@ -68,7 +69,10 @@ use crate::layout::granted::Granted;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, ChooseActKind, Counter, Destination, Effect, KeywordAct, Recipient};
+use gx_ir::effect::{
+    Body, ChooseActKind, CounterAct, CounterHolder, Destination, Effect, KeywordAct, PickedCounter,
+    Recipient,
+};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::pay::Pay;
@@ -79,7 +83,8 @@ use gx_prog::filter::prop;
 /// The `Expr::Performed` index a reflexive trigger's body reads for what the
 /// instruction it follows performed ("that much"); `gx-front`
 /// `lower::lanes::m1_t12` writes it. No effect list is that long, so it never
-/// names an effect of the body itself.
+/// names an effect of the body itself. As the instruction a trigger follows it is none: the trigger
+/// is put wherever its effect is reached (CR 603.12a).
 pub const CARRIED: u8 = u8::MAX;
 
 thread_local! {
@@ -170,7 +175,20 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
     let mut n = 0;
     for (j, e) in list.iter().enumerate() {
         n += match e {
-            _ if let Some((after, body)) = trigger(e) => {
+            // CR 603.12a: it waits for the condition around it, and nothing goes along with it.
+            Effect::Reflexive {
+                after: CARRIED,
+                body,
+            } => {
+                if targets::reads_carried(body)
+                    || targets::carried_prop(body)?.is_some()
+                    || targets::reads_outer(body)
+                {
+                    return Err("compile:reflexive reads outer".into());
+                }
+                1
+            }
+            _ if let Some((after, body)) = trigger(e).filter(|x| x.0 != CARRIED) => {
                 let before = j.checked_sub(1).and_then(|i| list.get(i));
                 let before = before
                     .filter(|_| usize::from(after) + 1 == j)
@@ -391,6 +409,10 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
             ..
         }
         | Effect::RemoveCounters(ObjSet::One(ObjRef::Source | ObjRef::Target(_)), _, _)
+        | Effect::PickedCounter(PickedCounter {
+            on: CounterHolder::Object(ObjRef::Source | ObjRef::Target(_)),
+            act: CounterAct::Remove,
+        })
         | Effect::AddCounters {
             on: ObjSet::One(ObjRef::Source),
             ..
@@ -493,13 +515,18 @@ pub(crate) fn row(
 /// `after` of its list, [`check`]) into `t`: the guard on its performance,
 /// then `REFLEX`.
 pub(super) fn line(
-    _after: u8,
+    after: u8,
     body: &Body,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let part = crate::effects::next_part(t)?;
     let done = match t.done.take() {
+        _ if after == CARRIED => {
+            let r = t.reg()?;
+            t.lines.push(format!("LOAD r{r}, #1"));
+            r
+        }
         // `step`: the register of a move, a discard or a sacrifice of this.
         Some(k) => k,
         None => done_by_last(body, t)?,
@@ -679,8 +706,13 @@ fn performing(
             ..
         } => damaged(who, e, c, t),
         Effect::RemoveCounters(ObjSet::One(o), k, count) => {
-            removed_counters(*o, *k, count, e, c, t)
+            removed_counters(*o, super::counter::of(*k)?, count, e, c, t)
         }
+        // Kind 0 is the count of every kind (CR 122.1): one less, whichever was picked.
+        Effect::PickedCounter(PickedCounter {
+            on: CounterHolder::Object(o),
+            act: CounterAct::Remove,
+        }) => removed_counters(*o, 0, &Value::Fixed(1), e, c, t),
         Effect::AddCounters {
             on: ObjSet::One(o),
             counter,
@@ -863,13 +895,12 @@ fn damaged(who: &PlayerRef, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> R
 /// and after, requiring all `max(need, 1)` to be removed (CR 122.1, 608.2d).
 fn removed_counters(
     o: ObjRef,
-    k: Counter,
+    id: u8,
     count: &Value,
     e: &Effect,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let id = super::counter::of(k)?;
     let obj = super::resolve_obj(o, t)?;
     let need = super::amount(count, c, t)?;
     let (before, after, min_need) = (t.reg()?, t.reg()?, t.reg()?);

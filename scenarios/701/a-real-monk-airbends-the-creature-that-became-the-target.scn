@@ -1,0 +1,54 @@
+# Whenever another creature its controller controls becomes the target of a spell or ability, they may
+# airbend that creature (CR 701.65a): the one targeted is exiled, the other stays, and its owner may
+# cast it for {2}.
+scenario a-real-monk-airbends-the-creature-that-became-the-target
+cites 701.65a
+source cr-rule 701.65a
+seats 2
+format duel
+tag trigger target exile oracle
+def "Stand-in Monk" oracle ff92fa60-f0fe-496e-8155-d9d6f5af651b
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Monk" as @monk
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Cat" as @cat
+card p1 hand "Stand-in Growth" as @a
+mana p1 {G}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @bear
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+zone @bear exile
+zone @cat battlefield
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @bear face 6 as impulse
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield

@@ -826,6 +826,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         stage::PAY => return super::spend::list(cx, f, sink),
         stage::COSTS => return cx.costing(f, |cx| costs::list(cx, f, sink)),
         stage::ANNOUNCE | stage::DIVIDE => return announce_list(cx, f, sink),
+        stage::TOTAL => return origin::harmonize::list(cx, f, sink),
         stage::TARGETS => {}
         _ => return Ok(()),
     }
@@ -982,6 +983,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if f.pc == stage::COSTS {
         return cx.costing(f, |cx| costs::answer(cx, f, action));
+    }
+    if f.pc == stage::TOTAL {
+        return origin::harmonize::answer(cx, f, action);
     }
     if matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_answer(cx, f, action);

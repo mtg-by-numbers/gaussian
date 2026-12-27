@@ -45,7 +45,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{DistinctProp, Expr, Round};
-use gx_ir::effect::{Body, Counter, Effect, Recipient, TargetKind};
+use gx_ir::effect::{Body, Counter, CounterAct, CounterHolder, Effect, Recipient, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Measure;
 use gx_ir::value::Value;
@@ -104,7 +104,7 @@ fn counters_in(
 ) -> Result<String, Refusal> {
     let id = k.map_or(Ok(0), super::counter::of)?;
     let read = |v: u8, o: u8| format!("COUNT_COUNTERS r{v}, r{o}, #{id}");
-    fold_over(("ADD", 0), &read, s, c, t)
+    fold_over(("ADD", "#0"), &read, s, c, t)
 }
 
 /// The most objects of `s` that have one value of `p`: one name, one creature type (CR 201.2, 205.3m).
@@ -184,6 +184,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             super::m1p::history::watched_by(who, *edge, filter, c, t)
         }
         Expr::Performed(i) => performed(*i, t),
+        Expr::Excess(i, of) => super::excess::read((*i, *of), t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
         Expr::ManaSymbols(..) => Err("engine:mana symbols".into()),
         // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.
@@ -300,7 +301,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::SourceCard => return Err("compile:object property source card".into()),
         // Only a paid object's power is an operand: the leg writes it to X.
         ObjRef::Paid(_) => return Err("compile:paid object as an object (arith)".into()),
-        ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
+        ObjRef::AttachedToSourceLki => super::guards::host_lki(t)?,
         ObjRef::GrantingObject => return Err("engine:granting object as a property operand".into()),
         ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             return Err("engine:host as a property operand".into());
@@ -450,27 +451,86 @@ pub(super) fn fold(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let code = match p {
-        Prop::Power => prop::POWER,
-        Prop::Toughness => prop::TOUGHNESS,
-        Prop::ManaValue => prop::MANA_VALUE,
-        Prop::ColorCount => prop::COLOR_COUNT,
-    };
+    let code = prop_code(p);
     let from = if name == "MIN" { ABOVE_ALL } else { 0 };
     let read = |v: u8, o: u8| format!("GET r{v}, r{o}, #{code}");
-    fold_over((name, from), &read, s, c, t)
+    fold_over((name, &format!("#{from}")), &read, s, c, t)
+}
+
+/// The greatest power or toughness over `s` with its sign (CR 107.1b, 208.1), and the register of the
+/// number the fold starts at: it is under every size there is, so the two are equal for a set with no
+/// member alone.
+fn highest(
+    p: Prop,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(String, u8), Refusal> {
+    let read = |v: u8, o: u8| format!("GET r{v}, r{o}, #{}", prop_code(p));
+    let low = t.reg()?;
+    t.lines.push(format!("LOAD r{low}, #0"));
+    t.lines.push(format!("SUB r{low}, r{low}, #{ABOVE_ALL}"));
+    let best = fold_over(("MAX", &format!("r{low}")), &read, s, c, t)?;
+    Ok((best, low))
+}
+
+/// [`highest`] for a number a size is set to: 0 stands for a set with no member.
+pub(crate) fn greatest(
+    p: Prop,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let (best, low) = highest(p, s, c, t)?;
+    t.lines.push(format!("EQ r{low}, {best}, r{low}"));
+    let end = t.pc() + 2;
+    t.lines.push(format!("JUMP_IF_NOT r{low}, #{end}"));
+    t.lines.push(format!("LOAD {best}, #0"));
+    Ok(best)
+}
+
+/// The number `v` that the characteristic `p` of an object is compared with. The greatest power or
+/// toughness is taken as it is, below 0 too (CR 107.1b makes only an amount 0). The set
+/// has a member wherever something is found today, for each text looks among its own members; for two
+/// different sets the number of an empty one is 0 (CR 107.2), which this does not say.
+pub(super) fn compared(
+    p: Prop,
+    v: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if let Value::Expr(e) = v
+        && let Expr::Most(q @ (Prop::Power | Prop::Toughness), s) = &**e
+        && p == *q
+        && arms(s).iter().all(|s| matches!(s, ObjSet::Zone { .. }))
+        && !crate::toggle::on("greatest-power-counts-from-zero")
+    {
+        return highest(p, s, c, t).map(|(best, _)| best);
+    }
+    super::amount(v, c, t)
+}
+
+/// The sets `s` is made of: the arms of a union, which have no object in common, else itself.
+fn arms(s: &ObjSet) -> &[ObjSet] {
+    match s {
+        ObjSet::Union(v) => v,
+        s => std::slice::from_ref(s),
+    }
 }
 
 /// `name` over the objects of `s`, starting at `from`, of the number that the line `read` makes
 /// for the value register and the member's.
 fn fold_over(
-    (name, from): (&str, u16),
+    (name, from): (&str, &str),
     read: &dyn Fn(u8, u8) -> String,
     s: &ObjSet,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let zs = set_filter_owner(s)?;
+    let sets = arms(s)
+        .iter()
+        .map(set_filter_owner)
+        .collect::<Result<Vec<_>, _>>()?;
     // The result register comes first: the loop's own registers (the member,
     // its property, the guards' scratch) are dead once the loop ends, so the
     // next allocation reuses them and only the result stays taken.
@@ -480,20 +540,23 @@ fn fold_over(
     if crate::toggle::on("fold-result-register-reused") {
         t.next = acc;
     }
-    each_of(&zs, format!("LOAD r{acc}, #{from}"), c, t, |o, v, lines| {
-        lines.push(read(v, o));
-        lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
-    })?;
-    t.next = mark;
+    let mut first = Some(format!("LOAD r{acc}, {from}"));
+    for zs in &sets {
+        each_of(zs, first.take(), c, t, |o, v, lines| {
+            lines.push(read(v, o));
+            lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
+        })?;
+        t.next = mark;
+    }
     Ok(format!("r{acc}"))
 }
 
 /// Runs the lines of `each` for every member of `zs`, whatever guards the set needs: they get
-/// the member's register and a scratch one. `first` is the line before the loop. The loop's
+/// the member's register and a scratch one. `first` is a line before the loop. The loop's
 /// registers are free again only when the caller says so.
 fn each_of(
     zs: &ZoneSet,
-    first: String,
+    first: Option<String>,
     c: &mut Compiled,
     t: &mut Text<'_>,
     each: impl FnOnce(u8, u8, &mut Vec<String>),
@@ -513,7 +576,7 @@ fn each_of(
         filter_ref(c, &zs.filter, t)?
     };
     let (o, v) = (t.reg()?, t.reg()?);
-    t.lines.push(first);
+    t.lines.extend(first);
     let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
         t.lines.push(format!("LOAD r{o}, #0"));
         t.lines.push(format!("EQ r{o}, {who}, {who}"));
@@ -565,36 +628,40 @@ fn distinct(code: u8, s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         let reg = super::results::moved_reg(*k, t)?;
         return distinct_in(values::over(code, reg), &Filter::Any, c, t);
     }
-    let mut zs = set_filter_owner(s)?;
+    let mut sets = arms(s)
+        .iter()
+        .map(set_filter_owner)
+        .collect::<Result<Vec<_>, _>>()?;
     // CR 608.2h: a card of the event's group may have left the zone it was put into.
-    if zs.event_group {
+    if sets.iter().any(|zs| zs.event_group) {
         return Err("engine:distinct values of the event's group".into());
     }
-    let plain = zs.owner.is_none() && zs.guards.is_empty();
-    match zs.excluded[..] {
-        [] if plain => return distinct_in(code.into(), &zs.filter, c, t),
-        // "Other" permanents: the source alone may be left out, by the op's own flag.
-        [ObjRef::Source] if plain => {
-            return distinct_in((code | values::OTHER).into(), &zs.filter, c, t);
+    if let [zs] = &sets[..]
+        && zs.owner.is_none()
+        && zs.guards.is_empty()
+    {
+        match zs.excluded[..] {
+            [] => return distinct_in(code.into(), &zs.filter, c, t),
+            // "Other" permanents: the source alone may be left out, by the op's own flag.
+            [ObjRef::Source] => {
+                return distinct_in((code | values::OTHER).into(), &zs.filter, c, t);
+            }
+            _ => {}
         }
-        _ => {}
-    }
-    // Wrong compile (scenario mutant): every player's objects are collected.
-    if crate::toggle::on("distinct-set-ignores-whose") {
-        (zs.owner, zs.guards) = (None, Vec::new());
     }
     let reg = super::sacrifice::free_set(t, "distinct values")?;
     let mark = t.next;
-    each_of(
-        &zs,
-        format!("SET_OP s{reg}, s{reg}, #0"),
-        c,
-        t,
-        |o, _, lines| {
+    let mut first = Some(format!("SET_OP s{reg}, s{reg}, #0"));
+    for zs in &mut sets {
+        // Wrong compile (scenario mutant): every player's objects are collected.
+        if crate::toggle::on("distinct-set-ignores-whose") {
+            (zs.owner, zs.guards) = (None, Vec::new());
+        }
+        each_of(zs, first.take(), c, t, |o, _, lines| {
             lines.push(format!("SET_ADD s{reg}, r{o}, #0"));
-        },
-    )?;
-    t.next = mark;
+        })?;
+        t.next = mark;
+    }
     distinct_in(values::over(code, reg), &Filter::Any, c, t)
 }
 
@@ -800,6 +867,11 @@ fn counted(e: &Effect) -> Option<(ObjRef, Option<Counter>, bool)> {
     match e {
         Effect::RemoveCounters(ObjSet::One(o), k, _) => Some((*o, Some(*k), false)),
         Effect::CountersWhole(ObjSet::One(o), Counter::EachKind, true) => Some((*o, None, false)),
+        // CR 122.1: whatever kind was picked, the total changes by that one counter.
+        Effect::PickedCounter(x) => match x.on {
+            CounterHolder::Object(o) => Some((o, None, x.act == CounterAct::Another)),
+            CounterHolder::Player(_) => None,
+        },
         Effect::MoveCounters { from, counter, .. } => Some((*from, Some(*counter), false)),
         Effect::AddCounters {
             on: ObjSet::One(o),

@@ -543,4 +543,14 @@ pub enum TriggerEvent {
         /// N, 1 or more.
         nth: u8,
     },
+    // fam-events
+    /// A player taps an untapped permanent (CR 701.26a, 603.2): by the effect of a spell or an
+    /// ability they control, or their own permanent for a cost or an attack.
+    /// [`BecomesTapped`](Self::BecomesTapped) hears the same event whoever tapped it.
+    Taps {
+        /// Who taps it, whoever controls the permanent.
+        players: PlayerSet,
+        /// What the permanent must be.
+        objects: Filter,
+    },
 }

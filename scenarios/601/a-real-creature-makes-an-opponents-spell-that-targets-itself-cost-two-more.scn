@@ -1,0 +1,62 @@
+# A creature has "spells your opponents cast that target this creature cost {2} more" (CR 201.5,
+# 601.2f). A {2}{W} spell of an opponent at it and at another creature costs {4}{W}, a {G} spell at
+# the other creature costs {G} and one at it {2}{G}; with two mana left it is no target. Its own
+# controller pays {G}.
+scenario a-real-creature-makes-an-opponents-spell-that-targets-itself-cost-two-more
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Tax" oracle 3bdd3090-4503-4382-9a11-3e1cfcdffd71
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Two" oracle ce29f71a-6662-4be4-9915-5a4be87288e0
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Tax" as @own
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Two" as @w
+card p2 hand "Stand-in Growth" as @a
+card p2 hand "Stand-in Growth" as @b
+card p2 hand "Stand-in Growth" as @c
+card p1 hand "Stand-in Growth" as @mine
+mana p1 {G}
+mana p2 {W}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @w target @own target @bear
+
+[expect]
+pool p2 6
+
+[actions]
+p2 cast @a target @bear
+
+[expect]
+pool p2 5
+
+[actions]
+p2 cast @b target @own
+
+[expect]
+pool p2 2
+
+[actions]
+p2 cast @c
+
+[expect]
+not-offered target @own
+offered target @bear
+
+[actions]
+p2 choose target @bear
+p2 pass
+p1 cast @mine target @own
+
+[expect]
+pool p1 0

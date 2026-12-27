@@ -30,6 +30,7 @@ mod damage_to;
 pub(crate) mod drawn;
 mod each_token;
 mod entering;
+pub(crate) mod excess;
 mod filters;
 mod less;
 pub(crate) mod lifelink;
@@ -736,6 +737,10 @@ where
     let done = rows.ev.get(..cursor).unwrap_or(&[]);
     let n = counters::only_what_is_there(g, done, &mut out, n);
     lifelink::stage_results(rows, cursor, out.get(..n).ok_or(ReplError::Staging)?)?;
+    // CR 120.10: only a program that reads excess damage records it.
+    if pcx.prog.rare() & gx_prog::rare::EXCESS != 0 {
+        excess::stage(g, d, rows, cursor)?;
+    }
     // Engine point (CR 120.4d): wrong, the results happen but the damage event
     // does not: the row goes and its results, now at `cursor`, are probed next.
     if gx_state::mutant::on("damage-event-not-recorded") {

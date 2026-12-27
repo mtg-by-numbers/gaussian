@@ -13,6 +13,7 @@
 //! many cards and writes nothing between them: it keeps one [`Sources`], the
 //! permanents whose rules are active, and each reader filters that.
 
+use gx_prog::filter::FilterCx;
 use gx_prog::player_rule::{self, PlayerRule};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
@@ -423,43 +424,85 @@ pub(crate) fn keep_tapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     Ok(())
 }
 
-/// Whether `seat` has a rule that untaps its creatures in each other player's untap step (CR 502.3):
-/// one that always holds, or one whose condition holds now (CR 611.3a).
-pub(crate) fn untaps_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether `seat` has a rule that untaps permanents of its own in each other player's untap step
+/// (CR 502.3), whichever they are and whether or not its condition holds now.
+pub(crate) fn untaps_in_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<bool, StepError> {
+    Ok(active(cx, seat, player_rule::kind::UNTAP_OTHERS)?
+        .next()
+        .is_some())
+}
+
+/// Whether a rule of `seat` untaps its permanent `o` in each other player's untap step (CR 502.3):
+/// one whose filter `o` passes, that always holds or whose condition holds now (CR 611.3a).
+pub(crate) fn untaps_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    o: ObjRef,
+) -> Result<bool, StepError> {
+    cx.pull(ViewId::Chars)?;
+    let mut from = 0;
+    loop {
+        let (names, n) = untaps_page(cx, seat, o, from);
+        // Engine point (CR 502.3): wrong, only the first rules of a seat are read.
+        if names || n < MAX_ACTIVE || gx_state::mutant::on("untap-others-first-rules-only") {
+            return Ok(names);
+        }
+        from += n;
+    }
+}
+
+/// [`untaps_others`] of the at most [`MAX_ACTIVE`] rules of the seat after its first `from`, and how
+/// many there were: a seat may have any number, one on each of its permanents.
+fn untaps_page<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    o: ObjRef,
+    from: usize,
+) -> (bool, usize) {
     let kind = player_rule::kind::UNTAP_OTHERS;
-    let (mut always, mut held) = (false, false);
-    for r in active(cx, seat, kind)? {
-        if r.n == 0 { always = true } else { held = true }
-    }
-    if always || !held {
-        return Ok(always);
-    }
     let prog = cx.env.derive.prog;
-    let mut rows = [(0u16, 0u16, 0u8, 0u8); MAX_ACTIVE];
-    let mut n = 0;
+    let mut rows = [(0u16, Hit::default()); MAX_ACTIVE];
+    let (mut n, mut seen) = (0, 0usize);
     let v = cx.d.view();
     walk(prog, cx.g, &v, seat, |slot, (card, face), list| {
-        for r in list.iter().filter(|r| r.kind == kind) {
-            if let Some(row) = rows.get_mut(n) {
-                *row = (slot, card, face, r.n);
+        for (idx, _) in list.iter().enumerate().filter(|(_, r)| r.kind == kind) {
+            if let Some(row) = seen.checked_sub(from).and_then(|k| rows.get_mut(k)) {
+                let idx = idx as u8;
+                *row = (slot, Hit { card, face, idx });
                 n += 1;
             }
+            seen += 1;
         }
     });
-    Ok(rows.iter().take(n).any(|&(slot, card, face, k)| {
-        let src =
-            cx.g.regions()
-                .slots
-                .get(usize::from(slot))
-                .map(|s| u32::from(slot) | u32::from(s.incarnation) << 16);
-        let cond = prog.repl_cond(card, face, u16::from(k).wrapping_sub(1));
-        src.zip(cond).is_some_and(|(src, (c, _))| {
-            crate::trigger::cond::holds_view(cx.g, &v, prog, c, seat, src)
-        })
-    }))
+    let names = rows.iter().take(n).any(|&(slot, h)| {
+        let Some(rule) = rules_of(prog, h.card, h.face).get(usize::from(h.idx)) else {
+            return false;
+        };
+        let r = cx.g.regions();
+        let Some(s) = r.slots.get(usize::from(slot)) else {
+            return false;
+        };
+        let source = u32::from(slot) | u32::from(s.incarnation) << 16;
+        let fcx = FilterCx {
+            controller: seat,
+            source,
+            ..FilterCx::EMPTY
+        };
+        // Engine point (CR 502.3): wrong, which permanents the rule names is not looked at.
+        let named = gx_state::mutant::on("untap-others-any-permanent")
+            || super::combat::passes_in(&r, (&v, prog), &rule.filter, o, &fcx);
+        named
+            && (rule.n == 0
+                || prog
+                    .repl_cond(h.card, h.face, u16::from(rule.n) - 1)
+                    .is_some_and(|(c, _)| {
+                        crate::trigger::cond::holds_view(cx.g, &v, prog, c, seat, source)
+                    }))
+    });
+    (names, n)
 }
 
 /// Whether seat `to` has hexproof against a spell or ability of seat `by`: an

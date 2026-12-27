@@ -52,6 +52,7 @@ mod manatrig;
 mod nth;
 mod pending;
 mod reads;
+mod tested;
 pub mod upto;
 pub use keyword::{
     LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit, granted_bits, keyword_bit,
@@ -141,6 +142,8 @@ pub struct AbilityRow {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The body rows `created` names; no token step is among them.
+    pub created_bodies: Vec<gx_prog::repl::body::Body>,
     /// The permissions to play cards its routine gives (side table `PERMIT`).
     pub permits: Vec<gx_prog::side::Permit>,
     /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
@@ -211,6 +214,8 @@ pub struct TriggerRow {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The body rows `created` names; no token step is among them.
+    pub created_bodies: Vec<gx_prog::repl::body::Body>,
     /// The filter over the other object of its event (side table `TRIGGER_OTHER`; CR 603.2).
     pub other: Option<gx_prog::filter::Filter>,
     /// The permissions to play cards its routine gives (side table `PERMIT`).
@@ -270,6 +275,7 @@ impl Default for TriggerRow {
             tally: Box::default(),
             created: Vec::new(),
             created_filters: Vec::new(),
+            created_bodies: Vec::new(),
             other: None,
             permits: Vec::new(),
             copy_excepts: Vec::new(),
@@ -397,6 +403,8 @@ pub struct Row {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The body rows `created` names; no token step is among them.
+    pub created_bodies: Vec<gx_prog::repl::body::Body>,
     /// The permissions to play cards its routine gives (side table `PERMIT`).
     pub permits: Vec<gx_prog::side::Permit>,
     /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
@@ -575,13 +583,7 @@ impl Row {
     /// Whether any routine of this face copies a stack object
     /// (`Program::has_spell_copy`, CR 707.10).
     pub fn copies_spell(&self) -> bool {
-        let has = |ops: &[Op]| {
-            ops.iter().any(|op| {
-                op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
-                    || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
-                    || op.opcode == gx_prog::op::Opcode::CopyStackObjectTo as u8
-            })
-        };
+        let has = gx_prog::op::copies_spell;
         has(&self.ops)
             || self.abilities.iter().any(|a| has(&a.ops))
             || self.triggers.iter().any(|t| has(&t.ops))
@@ -607,15 +609,22 @@ impl Row {
         self.any_filter(|f| f.reads_damage_pair() || f.reads_damage_seats_any())
     }
 
+    /// Whether any routine of this face reads the excess damage dealt, or a trigger of it is on
+    /// being dealt some (`gx_prog::rare::EXCESS`, CR 120.10).
+    pub fn reads_excess(&self) -> bool {
+        let has = |ops: &[Op]| gets(ops, gx_prog::filter::prop::EXCESS);
+        has(&self.ops)
+            || self.abilities.iter().any(|a| has(&a.ops))
+            || self.triggers.iter().any(|t| {
+                let on = t.on == spell::On::Damage && t.this & spell::this::EXCESS != 0;
+                on || has(&t.ops)
+            })
+    }
+
     /// Whether any routine, trigger condition or entry modifier of this face
     /// reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
     pub fn reads_mana_spent(&self) -> bool {
-        let has_get = |ops: &[Op]| {
-            ops.iter().any(|op| {
-                op.opcode == gx_prog::op::Opcode::Get as u8
-                    && (op.c as u8) == gx_prog::filter::prop::MANA_SPENT
-            })
-        };
+        let has_get = |ops: &[Op]| gets(ops, gx_prog::filter::prop::MANA_SPENT);
         let cond_ms = |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT;
         // CR 601.2h: a target filter whose operand is the mana spent.
         let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.reads_mana_spent());
@@ -642,6 +651,12 @@ impl Row {
                 .as_ref()
                 .is_some_and(|pair| pair.iter().any(cond_ms))
     }
+}
+
+/// Whether `ops` read property `p` (`GET`).
+fn gets(ops: &[Op], p: u8) -> bool {
+    let get = gx_prog::op::Opcode::Get as u8;
+    ops.iter().any(|op| op.opcode == get && op.c as u8 == p)
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {

@@ -660,7 +660,8 @@ carries the tally id (`gx_prog::spell::tally`, the seat's `history` row that
 reads that tally after the event's fold, so a draw counts one per card
 (CR 121.2) and the card that makes the count fires it, while the life tally
 counts points, so count `1` holds when the tally is the gain's own amount and
-a higher count refuses `engine:nth life gain`.
+a higher count refuses `engine:nth life gain`. A test of any of several counts ("your first or second card")
+is one ability for each (`gx-front::lower::anyof`).
 
 **Static abilities.** The IR's
 `Ability::Static` holds a `StaticAbility`: a scope (`This`, `Attached`
@@ -1072,7 +1073,7 @@ table compares this with a generic zero-allocation AST evaluator.
 | Technique | Generic zero-alloc evaluator | gaussian | Why |
 |---|---|---|---|
 | node storage | flat node pool or reverse-Polish array | takes it: a routine is a flat run of 8-byte ops with jumps | one load per step; no pointers, so the program is a byte slice |
-| identifiers | interned ids | takes it: name ids u32, card, face, subtype and routine ids u16 | compares are integer compares; the program never holds text |
+| identifiers | interned ids | takes it: card, name, face, subtype and routine ids u16; an object's names are one u32 that holds up to two name ids (a split card's halves, CR 709.4a), compared by `gx-prog::table::name::shares` (CR 201.2a) | compares are integer compares; the program never holds text |
 | values | tagged value union | rejects the run-time tag: registers are 4 bytes, each typed at compile time | the compiler knows every receipt's type; no tag check per op |
 | working memory | caller-provided scratch | takes it: the per-thread `Scratch` (D2) and the frame's registers | `gx-core` has no `alloc`; a suspended routine keeps its state in the frame |
 | collections | iterators instead of slices | takes it: `FOR_EACH_*` loops over zone segments and index buckets; counts are maintained, never built | no list to allocate; "for each" is a loop |
@@ -1298,6 +1299,7 @@ memory).
 | `routine`, `filter`, `card`, `effect`, `subtype` | immediate | a program table id |
 | `zone` | immediate | zone kind code (bits 0 to 7, in [02-signature](#data)'s zone order: library 0, hand 1, battlefield 2, graveyard 3, stack 4, exile 5, command 6), never a store zone number: exec resolves it to the owner's zone of that kind (CR 400.3), so a routine is seat-count free; position code (bits 8 to 15: 0 top, 1 bottom, `0x10` top with the set's cards of a library moved in library order, for `MOVE_SET` only (a mill that fills a set register, CR 701.17a), `0x20` added to either, to exile face down and known to no player (`MOVE_SET` only, CR 406.3), 2 shuffled in, `0x80 \| k` with `k` cards above it, Nth from the top for N = k + 1, or the bottom of a library of `k` cards or fewer, CR 401.7) |
 | `zone?` | immediate, or none | a `zone`, or nothing (mode 0, value 0), written by leaving it out: where the rules put the object (CR 701.6a) |
+| `index?` | immediate, or none | an `index`, or nothing (mode 0, value 0). For `TAP`, 1: the permanent's controller taps it, not the routine's (CR 701.26a) |
 | `cause`, `counter`, `designation`, `step`, `prop`, `choice`, `index` | immediate | a code from the event payload tables of [03](03-events-journal.md) or a program table |
 | `key` | immediate | a trigger's bucket key: event kind (bits 0 to 6), `once` (bit 7), qualifier row (bits 8 to 15) |
 
@@ -1401,7 +1403,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_OBJ` | 0x32 | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_SEAT` | 0x33 | `dst` picked seat mask (`1 << seat`) | `val` candidate seat mask | `obj` chooser in bits 0-7, `min` in bits 8-15, `max` in bits 16-23 (255 any number; APNAP all-seats refused) | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
-| `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
+| `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type; 0x10 + r a kind among the counters on what register r holds | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
 | `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | `obj` seat whose hand; or `CHOOSE_HAND`'s word in mode `AMONG`: `dst` is the set register picked from; or in mode `SEATS` a mask of seats: `dst` is the seat picked | `ZONE`, `ORDER`, `RNG` | `Chance`, `FrameSet` | [705](../rules/705-706-coins-and-dice.md) | new |
 | `CHOOSE_OBJS` | 0x37 | `dst` seat mask | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL`, `SEAT_STATUS`, `COUNTERS`, `SEAT_COUNTERS` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
@@ -1438,7 +1440,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CREATE_TOKEN_SIZED` | 0x5D | `index` reg for the token, reg of the size | `card` | `obj` controller | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `COPY_STACK_OBJECT_SAME` | 0x5E | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack` | [707](../rules/707-copying.md) | new |
 | `COPY_STACK_OBJECT_TO` | 0x5F | `dst` | `obj` copied | `obj` the one object the copy targets, legal for each target of the spell; else no copy, `dst` dead; the copy's controller is the routine's | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
-| `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
+| `TAP` | 0x60 | `obj` | `index?` | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
 | `PHASE_OUT` | 0x62 | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseOut` | [702](../rules/702-b-statics.md) | new |
 | `PHASE_ALL` | 0x63 | `obj` seat | - | - | `PHASING`, `ATTACH`, `CONTROLLER` | `PhaseOut`, `PhaseIn` | [703](../rules/703-704-turn-and-state-based-actions.md) | [703](../rules/703-704-turn-and-state-based-actions.md) |
@@ -1516,6 +1518,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
 | `MAY_PLAY` | 0xB6 | `obj` a card in exile | `index` 8 it has suspend, 16 its owner plotted it this turn | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [702](../rules/702-a-zone-permissions.md) | new |
 | `SOLE_TARGET` | 0xB7 | `dst` | `obj` a stack object | - | `STACK` | none | [115](../rules/115-targets.md) | new |
+| `COPY_STACK_OBJECT_EXCEPT` | 0xDC | `index` reg, new targets may be chosen, template | `obj` the spell | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `COPY_STACK_OBJECT_FOR` | 0xB8 | `dst` (holds the copy's controller on entry) | `obj` the spell | `obj` its new target | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `RESOLVED` | 0xB9 | `dst` (the resolutions this turn, this one included) | `index` ability index | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
@@ -1531,10 +1534,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 29]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 30]
 ```
 
-172 ops, against the 120 target of the vocabulary chart below. Every op that
+173 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1574,6 +1577,10 @@ emits an event may suspend, because `act` can push a `Replace` frame
   batch (CR 122.5): high byte `c >> 8` caps how many move (`0` = every counter of
   that kind, `1..=255` = up to that many), doing nothing if either object is
   gone, if they are the same object, or if `a` has none of that kind.
+- The counter operand of `ADD_COUNTERS`, `REMOVE_COUNTERS` and `MOVE_COUNTERS` (its low byte)
+  is a counter id, or 0xF0 + r (`COUNTER_IN`): the id that register r holds, picked by
+  `CHOOSE_VALUE` (CR 608.2d). A register of 0 names no kind and the op does nothing. No counter
+  id reaches 0xF0.
 - Each draw is its own event batch (CR 121.2), so `DRAW`, and a `MOVE` that
   shuffles into a library, never sit inside `BATCH_OPEN`; batches do not nest
   ([03](03-events-journal.md)).
@@ -2328,7 +2335,9 @@ operand's value plus its constant. An operand is one of `X` (the announced X,
 CR 107.3a, 601.2b), `REG` (a routine register, CR 608.2h), `COUNT`, `PROP_OF`
 (power, toughness or mana value of the source, a target or the attached
 object), `LIFE`, `MOST` (the greatest value over a set), `SUM_GROUP` (the
-total over a trigger's event group, CR 603.2c), `TALLY` (the controller's life
+total over a trigger's event group, CR 603.2c), `EVENT_AMOUNT` (the amount of the
+event that triggered the ability, read by its targets alone: "that much" and, for the
+source's own enters trigger, the X it was cast with, CR 603.2, 107.3m), `TALLY` (the controller's life
 gained or lost this turn, CR 500.4), `MANA_SPENT` (the mana, or the colours
 of it, spent to cast the source, CR 601.2h; `Program::has_mana_spent` is then
 true) and `COUNTERS_OF` (counters of a kind or any kind on the source, CR 122.1,

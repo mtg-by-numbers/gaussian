@@ -1,0 +1,45 @@
+# A 5/4 of p1 and a 5/7 of p3 tie for the greatest power. Oracle id ec73863f asks that all creatures of
+# that power are p1's: they are not, and it does not trigger as combat begins. Oracle id c07340bb asks
+# for one of them: p1 has one, and its attack makes a Soldier (CR 603.4).
+scenario two-real-triggers-read-a-tie-for-the-greatest-power
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow multiplayer oracle
+def "Loud Rider" oracle c07340bb-04b6-4a80-9999-727b8ab3534d
+def "Red Charge" oracle ec73863f-417b-45d7-a6b7-97a69ce0196a
+def "Stone Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+card p1 battlefield "Loud Rider" as @rider
+card p1 battlefield "Red Charge"
+card p3 battlefield "Stone Dwarf" as @theirs
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @theirs +1/+1 4
+p1 pass-to p1 begin-combat
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+tokens p1 1 creature

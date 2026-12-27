@@ -42,12 +42,18 @@ pub(super) fn target(
         ))
 }
 
+/// Engine point (CR 708.2a): a face-down Room is offered the doors of its card.
+#[inline]
+pub(crate) fn face_down_reads_card() -> bool {
+    gx_state::mutant::on("unlock-offered-face-down")
+}
+
 /// CR 709.5b: the card whose halves the permanent in slot `si` has: the card
 /// of its copiable values (a copy of a Room has the Room's), else `own`.
 #[inline]
 pub(crate) fn card_of(v: &gx_view::derive::View<'_>, si: usize, own: u16) -> u16 {
-    // Engine point (CR 709.5b): the permanent's own card.
-    if gx_state::mutant::on("room-copy-reads-own-card") {
+    // Engine points: the permanent's own card, of a copy (CR 709.5b) or face down (CR 708.2a).
+    if gx_state::mutant::on("room-copy-reads-own-card") || face_down_reads_card() {
         return own;
     }
     gx_view::chars::get(v, si).map_or(own, |e| gx_view::ce::part::copy_val::card(e.copy))

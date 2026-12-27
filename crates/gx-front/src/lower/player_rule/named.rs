@@ -52,7 +52,7 @@ fn permission(a: &Value) -> Option<&Value> {
     };
     let exile = matches!(p.get("origins")?.arr()?, [Value::Str(z)] if z == "Exile");
     let cards = p.get("cards")?;
-    (exile && (moved(cards).is_some() || one_set(cards))).then_some(p)
+    (exile && (cards_of(cards).is_some() || one_set(cards))).then_some(p)
 }
 
 /// Whether `cards` is a set the reader of sets takes as it is: the one form of a move's cards, or
@@ -90,17 +90,56 @@ fn wants(a: &Value, p: &Value) -> bool {
         || player(a).and_then(kind) != Some("AbilityController")
 }
 
-/// Whether some permission in `v` is one this module takes.
-fn any(v: &Value) -> bool {
-    let own = kind(v) == Some("CreateContinuousEffect")
-        && permission(args(v)).is_some_and(|p| {
-            moved(p.get("cards").unwrap_or(&Value::Null)).is_some() && wants(args(v), p)
-        });
-    own || match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| any(x)),
-        Value::Arr(xs) => xs.iter().any(any),
+/// Whether `v` names a library.
+fn library(v: &Value) -> bool {
+    match v {
+        Value::Str(s) => s == "Library",
+        Value::Obj(m) => m.iter().any(|(_, x)| library(x)),
+        Value::Arr(xs) => xs.iter().any(library),
         _ => false,
     }
+}
+
+/// Whether the result `r` is what an instruction in `v` moved from elsewhere than a library.
+fn from_elsewhere(v: &Value, r: &Value) -> bool {
+    let own = v.get("operation").is_some_and(|op| {
+        v.get("result") == Some(r)
+            && kind(op) == Some("Move")
+            && !args(op).get("objects").is_none_or(library)
+    });
+    own || match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| from_elsewhere(x, r)),
+        Value::Arr(xs) => xs.iter().any(|x| from_elsewhere(x, r)),
+        _ => false,
+    }
+}
+
+/// Whether some permission in `v`, a part of the ability `all`, is one this module takes.
+fn any(v: &Value, all: &Value) -> bool {
+    let own = kind(v) == Some("CreateContinuousEffect")
+        && permission(args(v)).is_some_and(|p| {
+            let next = || args(v).get("duration")?.get("UntilEndOfNextTurn");
+            p.get("cards")
+                .and_then(cards_of)
+                .is_some_and(|r| wants(args(v), p) || next().is_some() && from_elsewhere(all, r))
+        });
+    own || match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| any(x, all)),
+        Value::Arr(xs) => xs.iter().any(|x| any(x, all)),
+        _ => false,
+    }
+}
+
+/// The move whose cards a permission's `cards` are: as [`moved`], or the cards in exile among them.
+fn cards_of(cards: &Value) -> Option<&Value> {
+    moved(cards).or_else(|| {
+        let z = args(cards);
+        let exile = z.get("scope")?.get("Shared")?.str()? == "Exile";
+        let set = z.get("filter").filter(|f| kind(f) == Some("InSet"))?;
+        (exile && kind(cards) == Some("Zone") && kind(z) == Some("Card"))
+            .then(|| moved(args(set)))
+            .flatten()
+    })
 }
 
 /// `v` with the cards of each permission over moved cards in the one form.
@@ -108,7 +147,7 @@ fn one_form(v: &Value) -> Value {
     if kind(v) == Some("PlayerRule")
         && let Some(("PlayPermission", p)) = only(args(v))
         && let Some(cards) = p.get("cards")
-        && let Some(r) = moved(cards)
+        && let Some(r) = cards_of(cards)
     {
         let p = with(p, "cards", in_exile(r));
         return with(v, "args", Value::Obj(vec![("PlayPermission".into(), p)]));
@@ -134,7 +173,7 @@ fn credit(v: &Value) {
 
 /// An ability with a permission of this module, lowered from a copy with it in the one form.
 pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
-    if !any(a) {
+    if !any(a, a) {
         return None;
     }
     let copy = one_form(a);

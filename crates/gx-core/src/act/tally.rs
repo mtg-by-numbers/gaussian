@@ -788,11 +788,18 @@ where
     let died = pre.watch_died.as_ref().unwrap_or(&NO_WATCH_DIED);
     for (s, (died, came)) in died.iter().zip(&came).enumerate() {
         for (w, (&a, &b)) in died.iter().zip(came).enumerate() {
-            let n = a.saturating_add(b);
+            let mut n = a.saturating_add(b);
             if n == 0 {
                 continue;
             }
             let id = u32::from(WATCH_FROM) + w as u32;
+            // CR 603.2c: "one or more" at one time is one occurrence. Engine point: each object is one.
+            if n > 1
+                && gx_prog::spell::tally::counts_batches(pcx.prog.history_watches(), id as u16)
+                && !gx_state::mutant::on("batch-watch-counts-each-object")
+            {
+                n = 1;
+            }
             let ev = Event::new(K::Tally, batch)
                 .with_seat(s as u8)
                 .with_c(id | u32::from(n) << 8);
@@ -838,7 +845,7 @@ where
         && reads & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
     cast::spell(d, usize::from(si), yard, pre);
     if !pcx.prog.history_watches().is_empty() {
-        cast::watch(g, d, pcx.prog, (ev.a, usize::from(si)), pre);
+        cast::watch(g, d, pcx.prog, (ev.a, usize::from(si), ev.cause), pre);
     }
     Ok(())
 }

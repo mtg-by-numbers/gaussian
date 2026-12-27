@@ -1,0 +1,47 @@
+# p1's planeswalker makes an effect for the turn and is gone: two tokens are four all the same (CR
+# 614.1a). In the next turn two are two.
+scenario a-real-planeswalker-doubles-the-tokens-of-the-turn-after-it-has-left
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement token planeswalker oracle
+def "Pale Walker" oracle e0edb2fc-2533-407c-85e5-4337f4233f05
+def "Two Guards" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pale Walker" as @walker counter loyalty 3
+card p1 hand "Two Guards" as @now
+card p1 hand "Two Guards" as @later
+mana p1 {W}{W}
+card p1 battlefield "White Plain" as @f1
+card p1 battlefield "White Plain" as @f2
+autopay
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 1
+p1 pass
+p2 pass
+p1 op MOVE @walker graveyard
+p1 cast @now
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 6
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p1 cast @later
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 8

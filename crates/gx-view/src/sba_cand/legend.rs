@@ -1,11 +1,13 @@
 //! The legend rule's groups (CR 704.5j): which permanents share a name and controller.
 
 use super::*;
+use gx_prog::table::name::{each, shares};
 
 /// A legend group key of slot `si`: (name, controller) for a legendary
 /// permanent the checks see (CR 704.5j), else `None`. Every object on the
 /// battlefield is a permanent (CR 110.1); a nameless one shares a name
-/// with nothing (CR 201.2a; F17); the name is the whole id.
+/// with nothing (CR 201.2a; F17). The name is the word of all
+/// its names; [`same_legend`] compares two keys.
 pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
     let s = f.slots.get(si)?;
     if !on_battlefield(f, s) {
@@ -17,6 +19,13 @@ pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
         && !legend_unread()
         && !token_unread(f, si);
     legend.then_some((e.name, e.controller()))
+}
+
+/// Whether two legend keys are of one group: one controller and a name in common (CR 704.5j, 201.2a).
+#[inline]
+pub fn same_legend(a: (u32, u8), b: (u32, u8)) -> bool {
+    a.1 == b.1
+        && (shares(a.0, b.0) && !(gx_state::mutant::on("legends-need-every-name") && a.0 != b.0))
 }
 
 /// Engine point (CR 704.5j): wrong, no permanent is legendary to the legend rule.
@@ -119,27 +128,26 @@ fn count_groups(
     for si in field.slots() {
         let (key, is_world) = group_probe(f, v, si);
         world |= is_world;
-        let Some((name, ctl)) = key else {
+        let Some((names, ctl)) = key else {
             continue;
         };
-        // The table holds the name's low 16 bits (09-legend-group); a
-        // group of two is confirmed by the whole key below (F17).
-        let short = (name as u16, ctl);
-        let at = (0..*used).find(|&g| group_key(groups, g) == Some(short));
-        let g = match at {
-            Some(g) => g,
-            None if *used < cap => {
-                *used += 1;
-                *used - 1
+        // An object is counted under each name it has (CR 201.2a).
+        for name in each(names).into_iter().filter(|&n| n != 0) {
+            let short = (name as u16, ctl);
+            let at = (0..*used).find(|&g| group_key(groups, g) == Some(short));
+            let g = match at {
+                Some(g) => g,
+                None if *used < cap => {
+                    *used += 1;
+                    *used - 1
+                }
+                None => return Err(DeriveError::Capacity(ViewId::SbaCand)),
+            };
+            if let Some([n0, n1, c, k]) = groups.get_mut(4 * g..4 * g + 4) {
+                let next = k.saturating_add(1);
+                has_dup |= next >= 2;
+                [*n0, *n1, *c, *k] = [name as u8, (name >> 8) as u8, ctl, next];
             }
-            None => return Err(DeriveError::Capacity(ViewId::SbaCand)),
-        };
-        if let Some([n0, n1, c, k]) = groups.get_mut(4 * g..4 * g + 4) {
-            let next = k.saturating_add(1);
-            if next >= 2 {
-                has_dup = true;
-            }
-            [*n0, *n1, *c, *k] = [name as u8, (name >> 8) as u8, ctl, next];
         }
     }
     if !has_dup {
@@ -149,12 +157,15 @@ fn count_groups(
         let Some(key) = legend_key(f, v, si) else {
             continue;
         };
-        let short = (key.0 as u16, key.1);
-        let many = (0..*used).any(|g| {
-            group_key(groups, g) == Some(short) && groups.get(4 * g + 3).is_some_and(|&n| n >= 2)
-        }) && field
-            .slots()
-            .any(|y| y != si && legend_key(f, v, y) == Some(key));
+        let twice = |name: u32| {
+            let short = Some((name as u16, key.1));
+            (0..*used).any(|g| {
+                group_key(groups, g) == short && groups.get(4 * g + 3).is_some_and(|&n| n >= 2)
+            })
+        };
+        let of_key = |y| legend_key(f, v, y).is_some_and(|k| same_legend(k, key));
+        let many =
+            each(key.0).into_iter().any(twice) && field.slots().any(|y| y != si && of_key(y));
         if many {
             put_bit(set, si, true);
         }

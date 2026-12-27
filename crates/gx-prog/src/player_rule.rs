@@ -72,8 +72,8 @@ pub mod kind {
     /// [`PlayerRule::filter`] passes.
     pub const REDUCE_BOAST_EACH: u8 = 13;
 
-    /// The seat's creatures untap during each other player's untap step too
-    /// (CR 502.3, 611.3a): always when `n` is 0, else only while the condition
+    /// The seat's permanents that [`PlayerRule::filter`] passes untap during each other player's
+    /// untap step too (CR 502.3, 611.3a): always when `n` is 0, else only while the condition
     /// `n - 1` of the face's `Program::repl_cond` holds.
     pub const UNTAP_OTHERS: u8 = 14;
 
@@ -95,6 +95,16 @@ pub mod kind {
     /// The permanent with the rule may stay tapped in its controller's untap step (CR 502.3): that
     /// player chooses as the step untaps.
     pub const KEEP_TAPPED: u8 = 18;
+
+    /// Players play with cards revealed (CR 401.5, 402.3, 701.20): [`shown`](super::shown) in `n` says
+    /// whose, relative to the permanent's controller, and which cards.
+    pub const SHOWN: u8 = 20;
+
+    /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
+    /// [`SHOWN`] (`Program::has_play_permits`).
+    pub const fn is_permit_or_shown(k: u8) -> bool {
+        is_permit(k) || k == SHOWN
+    }
 
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
     /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
@@ -149,6 +159,14 @@ pub mod ban {
             _ => false,
         }
     }
+}
+
+/// The bits of a [`kind::SHOWN`] rule's `n`: the players as in [`ban`], and the cards.
+pub mod shown {
+    /// The players' hands; without it the top card of their libraries.
+    pub const HAND: u8 = 4;
+    /// Each player sees only their own such cards, at any time (CR 401.5); without it every player does.
+    pub const ALONE: u8 = 8;
 }
 
 /// Packing of [`PlayerRule::n`] for [`kind::SKIP_STEP`] (CR 614.10).
@@ -214,6 +232,35 @@ pub mod limited {
     /// `n` of a rule from `zone` ([`HAND`], [`TOP`] or [`GRAVE`]) with the terms.
     pub const fn bits(zone: u8, free: bool, your_turn: bool) -> u8 {
         zone | if free { FREE } else { 0 } | if your_turn { YOUR_TURN } else { 0 }
+    }
+}
+
+/// The condition a play permission ([`kind::is_permit`]) holds under, in the top three bits of its
+/// `n`: 0 for none, else 1 plus the index into `Program::repl_cond` (CR 611.3a).
+pub mod gate {
+    /// The place of the three bits.
+    const SHIFT: u8 = 5;
+
+    /// `n` with the condition at `idx`, or `None` when the bits do not hold it.
+    pub const fn with(n: u8, idx: usize) -> Option<u8> {
+        if idx < 7 && n >> SHIFT == 0 {
+            Some(n | (idx as u8 + 1) << SHIFT)
+        } else {
+            None
+        }
+    }
+
+    /// `n` without its condition.
+    pub const fn plain(n: u8) -> u8 {
+        n & ((1 << SHIFT) - 1)
+    }
+
+    /// The index of the condition, if there is one.
+    pub const fn index(n: u8) -> Option<u16> {
+        match n >> SHIFT {
+            0 => None,
+            k => Some(k as u16 - 1),
+        }
     }
 }
 

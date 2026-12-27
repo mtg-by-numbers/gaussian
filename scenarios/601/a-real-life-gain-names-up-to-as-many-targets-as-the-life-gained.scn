@@ -1,0 +1,53 @@
+# Four seats. When its controller gains life, a real enchantment puts a +1/+1 counter on each of up to that many target
+# creatures they control (Oracle id 31cae00a). Two life: of three creatures two may be chosen, and an opponent's
+# creature is never offered. An opponent's gain of life triggers nothing.
+scenario a-real-life-gain-names-up-to-as-many-targets-as-the-life-gained
+cites 601.2c 608.2h
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Feast" oracle 31cae00a-3a74-4a59-80b0-a656f524e878
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Feast"
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Moss Bear" as @c
+card p2 battlefield "Moss Bear" as @far
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p2 1
+p1 op GAIN_LIFE p1 2
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+offered target @c
+not-offered target @far
+
+[actions]
+p1 choose target @a
+p1 choose target @b
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 1
+counter @c +1/+1 0

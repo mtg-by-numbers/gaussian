@@ -9,6 +9,7 @@ use crate::chars::{self, sig};
 use crate::derive::Program;
 use gx_prog::filter::values;
 use gx_prog::subtype_kinds::CREATURE_TYPES;
+use gx_prog::table::name::{each, shares, stays};
 use gx_state::store::d06_layers::ChEntry;
 
 /// The most different values told apart.
@@ -56,7 +57,23 @@ impl Values {
             values::COLOURS => self.mask |= (sig >> gx_prog::filter::sig::COLOURS) as u32 & 0x1F,
             // CR 201.2: the names; an object with none shares none.
             values::NAMES | values::ONE_NAME if e.name == 0 => {}
-            values::NAMES | values::ONE_NAME => return self.note(e.name, every),
+            // CR 201.2a: an object that shares a name with one counted has no new name.
+            values::NAMES => {
+                let known = |x: &&mut (u32, u16)| !every && shares(x.0, e.name);
+                match self.seen.iter_mut().take(self.n).find(known) {
+                    // Engine point (CR 201.2b): the object asked first stays.
+                    Some(x) if gx_state::mutant::on("two-names-count-in-order") => x.1 += 1,
+                    Some(x) if !stays(x.0, e.name, true) => *x = (e.name, 1),
+                    Some(_) => {}
+                    None => return self.note(e.name, every),
+                }
+            }
+            // It is in the group of each name it has.
+            values::ONE_NAME => {
+                for name in each(e.name).into_iter().filter(|&n| n != 0) {
+                    self.note(name, every)?;
+                }
+            }
             // CR 202.3: a land's is 0, a value like any other.
             values::MANA_VALUES => return self.note(u32::from(e.mana_value), every),
             // CR 205.3m: each creature type it has.

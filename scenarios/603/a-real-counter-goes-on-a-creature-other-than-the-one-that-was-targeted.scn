@@ -1,0 +1,41 @@
+# Whenever a creature its controller controls becomes the target of a spell an opponent controls, they
+# put a +1/+1 counter on target creature they control other than that creature (CR 115.1, 603.3d): the
+# source may be chosen, the targeted creature may not.
+scenario a-real-counter-goes-on-a-creature-other-than-the-one-that-was-targeted
+cites 603.3d
+source cr-rule 603.3d
+seats 2
+format duel
+tag trigger target counter oracle
+def "Stand-in Rabbit" oracle 50ab0194-c7dc-4f11-abc0-1a82393cc42e
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Rabbit" as @src
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @theirs
+card p2 hand "Stand-in Growth" as @a
+mana p2 {G}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @a target @bear
+
+[expect]
+decision p1 choose
+not-offered choose @bear
+not-offered choose @theirs
+offered choose @src
+
+[actions]
+p1 choose target @src
+p2 pass
+p1 pass
+
+[expect]
+counter @src +1/+1 1
+counter @bear +1/+1 0

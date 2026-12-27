@@ -1,0 +1,29 @@
+scenario an-ability-puts-a-counter-on-a-mount-or-vehicle-9b1d79b7
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9b1d79b7-a812-4f48-9be0-789294da3b56
+def "Card B" oracle 49136bdc-bc50-49a2-999a-1ef9c16ea130
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+mana p1 {W}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @b +1/+1 1
+pool p1 0

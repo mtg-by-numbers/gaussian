@@ -16,6 +16,8 @@ group! {
     /// A cost modifier about the spell applies again for each further target
     /// that passes it (wrong, CR 601.2f).
     CostTargetsCountedEach,
+    /// A modifier of spells that target its own source passes over that source (wrong, CR 201.5, 601.2f).
+    CostTargetIsNeverThis,
     /// The cost a target adds is not looked at when it is offered, nor when a spell
     /// that can target nothing else is listed (wrong, CR 601.2c, 601.2f, 601.2h; #7013).
     TargetTaxUnread,
@@ -93,6 +95,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostTargetsFilterIgnored, "cost-targets-filter-ignored"),
     (M::CostTargetsCountedOnce, "cost-targets-counted-once"),
     (M::CostTargetsCountedEach, "cost-targets-counted-each"),
+    (M::CostTargetIsNeverThis, "cost-target-is-never-this"),
     (M::TargetTaxUnread, "target-tax-unread"),
     (M::TargetTaxInDoubtHides, "target-tax-in-doubt-hides"),
     (M::TargetTaxFirstWayOnly, "target-tax-first-way-only"),
@@ -147,6 +150,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-tax-on-spells-at-commanders-is-paid-once-for-two-of-them",
             "a-real-reduction-of-the-spell-is-taken-once-for-two-creature-targets",
             "a-real-spell-with-two-targets-is-castable-when-the-tax-on-the-spell-can-be-paid-once",
+        ],
+    ),
+    (
+        M::CostTargetIsNeverThis,
+        &["601.2f"],
+        &[
+            "a-real-creature-makes-only-a-spell-that-targets-itself-cheaper",
+            "a-real-creature-makes-an-opponents-spell-that-targets-itself-cost-two-more",
+            "a-real-tax-stays-what-it-was-as-the-spell-was-cast-when-its-target-changes",
         ],
     ),
     (
@@ -338,6 +350,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostTargetsFilterIgnored, "gx-core::control::cast::costmods"),
     (M::CostTargetsCountedOnce, "gx-core::control::cast::costmods"),
     (M::CostTargetsCountedEach, "gx-core::control::cast::costmods"),
+    (M::CostTargetIsNeverThis, "gx-core::control::cast::costmods::targeting"),
     (M::TargetTaxUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxInDoubtHides, "gx-core::control::cast::costmods"),
     (M::TargetTaxFirstWayOnly, "gx-core::control::cast::costmods"),

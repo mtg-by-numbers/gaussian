@@ -98,11 +98,11 @@ fn paid_play_cards_clears_free_flag() {
 }
 
 #[test]
-fn refuses_non_one_count_and_non_zone_set() {
+fn refuses_a_count_past_four_and_a_set_of_no_zone() {
     let bad_count = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
         set: hand_mv5(),
         free: true,
-        count: 2,
+        count: 5,
         into_exile: false,
     })));
     assert_eq!(
@@ -125,4 +125,35 @@ fn refuses_non_one_count_and_non_zone_set() {
             .as_deref(),
         Some("engine:play cards set")
     );
+}
+
+/// The type asked for is that of the face being cast, not the card's (CR 601.3e, 712.8c).
+#[test]
+fn refuses_a_type_only_the_card_would_be_asked() {
+    use CardType::{Creature, Instant};
+    let of = |filter: Filter| {
+        let e = Effect::PlayCards(Box::new(PlayCards {
+            set: ObjSet::Zone {
+                zone: Zone::Hand,
+                players: Some(PlayerSet::One(PlayerRef::You)),
+                filter,
+            },
+            free: true,
+            count: 1,
+            into_exile: false,
+        }));
+        layout::compile(&sorcery_with(e), &Subtypes::default()).err()
+    };
+    let (instant, creature) = (Filter::Type(Instant), Filter::Type(Creature));
+    let either = Filter::AnyOf(vec![instant.clone(), creature.clone()]);
+    let beside = Filter::AllOf(vec![Filter::Zone(Zone::Hand), instant.clone()]);
+    let not = Filter::Not(Box::new(creature));
+    for (filter, refusal) in [
+        (either, Some("engine:spell type of either kind")),
+        (beside, Some("engine:spell type beside a zone")),
+        (not, Some("engine:spell not of a type")),
+        (instant, None),
+    ] {
+        assert_eq!(of(filter).as_deref(), refusal);
+    }
 }

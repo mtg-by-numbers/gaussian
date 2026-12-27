@@ -32,6 +32,10 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     let Some(idx) = t.once else {
         return Err("engine:once each turn outside a face's trigger".into());
     };
+    // CR 603.2h: only a cast uses the turn's one up, and a yes may cast nothing.
+    if steps.iter().any(casts) {
+        return Err("engine:once each turn of a cast".into());
+    }
     let mark = t.next;
     let r = t.reg()?;
     t.lines.push(format!("ONCE_TAKEN r{r}, #{idx}"));
@@ -41,6 +45,15 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     let end = t.pc();
     fill(t, taken, format!("JUMP_IF r{r}, #{end}"));
     Ok(())
+}
+
+/// Whether `e` is a cast its player may still turn down.
+fn casts(e: &Effect) -> bool {
+    match e {
+        Effect::PlayCards(_) | Effect::PlayHidden { .. } | Effect::MayCast(_) => true,
+        Effect::May(v) => v.iter().any(casts),
+        _ => false,
+    }
 }
 
 /// [`crate::routine::compile_trigger`] for the ability at face index `once`,

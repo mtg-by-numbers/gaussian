@@ -40,6 +40,7 @@
 use gx_prog::filter::{atom, cmp, sig};
 use gx_prog::spell::{Leg, leg, tally};
 use gx_prog::spell_legs;
+use gx_prog::table::name::{shares, stays};
 use gx_state::event::chars_field::FieldMask;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -455,7 +456,7 @@ pub(super) fn same_name<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         let name = named(a);
         name != 0
             && super::members(&set, 0)
-                .filter(|&b| all || named(b) == name)
+                .filter(|&b| all || shares(named(b), name))
                 .take(need)
                 .count()
                 >= need
@@ -689,8 +690,7 @@ fn different(
     let first = |a: usize| {
         name(a) != 0
             && !super::members(set, 0)
-                .take_while(|&b| b != a)
-                .any(|b| name(b) == name(a))
+                .any(|b| b != a && shares(name(b), name(a)) && stays(name(b), name(a), b < a))
     };
     super::members(set, 0).filter(|&a| first(a)).count() >= want
 }

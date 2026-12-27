@@ -1,0 +1,42 @@
+# Four seats. {5}{U}, one more for an opponent's permanent, one less for p1's own, and 3 less for the creature tapped:
+# {2}{U} (CR 601.2f). The creature that takes 1 off by being there can be tapped too, but then too little comes off.
+scenario a-real-harmonize-cost-has-an-increase-another-reduction-and-the-power-taken-together
+cites 702.180a 601.2f
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Three Stand" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Plus Stand" oracle 0c6c5336-9233-4ab1-9d55-79f20be7ea57
+def "Less Stand" oracle 81f06f84-1580-43c0-89d5-08d34541a519
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Three Stand" as @c
+card p1 battlefield "Less Stand" as @d
+card p2 battlefield "Plus Stand"
+mana p1 {U}{2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s harmonize
+
+[actions]
+p1 cast @s as harmonize
+
+[expect]
+offered choose @c
+not-offered choose @d
+not-offered choose done
+
+[actions]
+p1 choose @c
+
+[expect]
+pool p1 0

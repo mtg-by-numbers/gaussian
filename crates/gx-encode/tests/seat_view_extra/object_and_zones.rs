@@ -138,6 +138,11 @@ fn object_extra_reads_chars_and_redacts_hidden_objects() {
     assert_ne!(e_fd_opp.ch_flags & u16::from(ch_flag::CANT_ATTACK), 0);
 }
 
+/// Whether `v` knows the card of the object at position 1, and the card it reads there.
+fn card_at_1(v: &SeatView) -> Option<(bool, u16)> {
+    v.objects().find(|o| o.at == 1).map(|o| (o.known, o.card))
+}
+
 #[test]
 fn object_extra_classifies_stack_objects_and_redacts_face_down_spell() {
     let mut g = Box::new(St::EMPTY);
@@ -252,11 +257,16 @@ fn object_extra_classifies_stack_objects_and_redacts_face_down_spell() {
     assert_eq!(stack_extras[4].stack_ability, 77);
     assert_eq!(stack_extras[4].cast_x, 4);
 
-    // Controller (seat 1) sees its own face-down spell's routine and cast_x.
+    // The opponent does not learn the card of the face-down spell.
+    assert_eq!(card_at_1(&v0), Some((false, seat_view::UNKNOWN_CARD)));
+
+    // The controller (seat 1) knows the card of its own face-down spell (CR 708.5) and sees
+    // cast_x. The spell has none of the card's text (CR 708.2), so it has no routine to see.
     let v1 = SeatView::new(Board::new(&mut *g, None), 1);
     let fd_owner = v1.object_extra(1).expect("owner fd spell");
     assert_eq!(fd_owner.stack_kind, StackKind::Spell);
-    assert_eq!(fd_owner.stack_ability, 444);
+    assert_eq!(fd_owner.stack_ability, 0);
+    assert_eq!(card_at_1(&v1), Some((true, 105)));
     assert_eq!(fd_owner.cast_x, 2);
 }
 

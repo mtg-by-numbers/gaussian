@@ -1,0 +1,72 @@
+# A copy of a spell cast face down has the characteristics listed for it and no others: the token
+# it becomes is a face-up 2/2 with no name or cost, not the 7/6 creature on the card. The original
+# still turns up as that creature, unknown to the others until then; the token stays what it is and
+# is gone once it leaves the battlefield (CR 707.2, 707.10f, 708.2, 708.5, 111.7).
+scenario a-copy-of-a-face-down-spell-is-a-plain-two-two
+cites 708.5 707.10f
+source cr-rule 708.5
+seats 3
+format duel
+tag face-down copy multiplayer oracle
+def "Hidden Giant" oracle 3607d700-5a05-4e68-8863-3514c68566ef
+def "Echo Engine" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Undertow Stand-in" oracle 27ffdf11-bb7f-40bf-94c4-6bfbc41668e5
+
+[setup]
+card p2 hand "Hidden Giant" as @down
+card p2 hand "Undertow Stand-in" as @back
+card p2 battlefield "Echo Engine" as @engine
+mana p2 {7}{U}{U}{6}{G}
+await-copy @tok @down
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @down as face-down
+p2 activate @engine ability 2 target @down
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+tokens p2 1 creature
+stats @tok 2 2
+face-up @tok
+mana-value @tok 0
+zone @down stack
+not-known @down p1
+not-known @down p3
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @down battlefield
+face-down @down
+stats @down 2 2
+not-known @down p1
+
+[actions]
+p2 play @down up
+
+[expect]
+stats @down 7 6
+stats @tok 2 2
+
+[actions]
+p2 cast @back target @tok
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+tokens p2 0 creature
+stats @down 7 6

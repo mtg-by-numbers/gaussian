@@ -69,6 +69,9 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     spell: &Spell<'_>,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
+    if super::origin::harmonize::asks(cx, f)? {
+        return Ok(super::ask(cx.read(at + super::SEAT, 1) as u8));
+    }
     let Some(t) = locked(cx, f, o, spell, &[0; 8])? else {
         // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
         return super::abandon(cx, f);
@@ -88,7 +91,9 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         stage::MANA
     };
-    cx.set_pc(f.at, next).map(|()| Flow::Continue)
+    cx.set_pc(f.at, next)?;
+    super::origin::harmonize::pay(cx, f)?;
+    Ok(Flow::Continue)
 }
 
 /// Whether a total of nothing has no mana payment in it (CR 601.2g): the cast

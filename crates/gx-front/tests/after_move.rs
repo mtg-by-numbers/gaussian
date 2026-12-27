@@ -165,18 +165,16 @@ fn the_card_a_dying_source_became_is_the_source_became() {
     assert!(s.contains("Move(One(SourceBecame), Exile)"), "{s}");
 }
 
-/// Another zone, or another event, keeps the query's refusal: what another
-/// event's subject became needs an op no executor runs.
+/// CR 400.7, 608.2c: of another zone than the event's the card is asked whether it is there.
 #[test]
-fn an_event_destination_elsewhere_stays_refused() {
+fn an_event_destination_elsewhere_is_asked_where_it_is() {
     for (to, zone) in [("Exile", "Graveyard"), ("Graveyard", "Exile")] {
-        let Some(why) = refused(&dies_and_exiles(to, zone)) else {
+        let Some(read) = judge(&dies_and_exiles(to, zone)) else {
             return;
         };
-        assert!(
-            why.iter().any(|w| w == "ObjectRef::Query"),
-            "{to} {zone}: {why:?}"
-        );
+        let s = shown(&read.expect("the card lowers"));
+        let asked = format!("If {{ cond: Is(SourceBecame, Zone({zone}))");
+        assert!(s.contains(&asked), "{to} {zone}: {s}");
     }
 }
 

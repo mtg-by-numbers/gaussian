@@ -155,6 +155,7 @@ pub(super) fn trigger_row_with(
     let (modes, mode_targets, (mode_pick, mode_when)) =
         parts::trigger_modes(body, body.targets.len(), st)?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
+    manatrig::target_x(ev, &targets)?;
     let (mut this, rest) = this_of(objects);
     let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
@@ -172,9 +173,8 @@ pub(super) fn trigger_row_with(
     this |= event_bits(ev, batch, nth, group);
     // CR 107.3e: the row's amount is the X of the spell cast ([`routine::cast_x`]).
     this |= u8::from(c.reads_cast_x) * this::SPELL_X;
-    let count = (nth, once, counters, own_attack(ev));
-    let ((got, members), marks) =
-        nth::cond((on, ev), (count, from_nth), body, (st, &mut c.watches))?;
+    let count = ((nth, once, counters, own_attack(ev)), (from_nth, batch));
+    let ((got, members), marks) = nth::cond((on, ev), count, body, (st, &mut c))?;
     let got = atkwith::cond(ev, (got, marks), this, st)?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let got = blocked::pair_cond(ev, pair_other, got, st)?;
@@ -209,6 +209,7 @@ pub(super) fn trigger_row_with(
         mode_history: routine::m1p::fight::mode_history(body)?,
         created: crate::replace::finish_ability(c.created, for_mana)?,
         created_filters: c.created_filters,
+        created_bodies: c.created_bodies,
         other,
         permits: c.permits,
         copy_excepts: c.copy_excepts,
@@ -319,6 +320,10 @@ fn reflex_marks(
     if sum && (held || row || !(routine::carries_group(on) && dmgtrig_groups(ev, batch))) {
         return Err("engine:event group without a batch of objects".into());
     }
+    // CR 603.12: a held or reflexive row's stack object keeps no amount for a target to read.
+    if (held || row) && targets.iter().any(|t| t.filter.reads_event_amount()) {
+        return Err("engine:filter number".into());
+    }
     Ok(reads || sum)
 }
 
@@ -412,12 +417,25 @@ fn block_seat(ev: &TriggerEvent) -> u8 {
     }
 }
 
+/// The parts of a row for the move `on` of `objects`. A creature that enters attacking (CR 508.4) gets its attack
+/// one event after its entry, so an enter row that asks for an attacker would not hear it: refused.
+fn moved(on: On, objects: &Filter) -> Result<(On, u8, &Filter), Refusal> {
+    let attacker = match objects {
+        Filter::AllOf(v) => v.contains(&Filter::Attacking),
+        f => *f == Filter::Attacking,
+    };
+    if on == On::Enter && attacker {
+        return Err("engine:enters attacking, trigger".into());
+    }
+    Ok((on, seat::ANY, objects))
+}
+
 /// The row's event, seat relation and object filter for one trigger event
 /// (CR 603.2), batch and per-turn wrappers already taken off; `batch`: there was a batch.
 pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Filter), Refusal> {
     use TriggerEvent as T;
     Ok(match ev {
-        T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
+        T::ZoneChange { from, to, objects } => moved(zone_change(*from, *to)?, objects)?,
         T::Leaves(f) => (On::Leave, seat::ANY, f),
         T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
         // CR 506.5: the plain attack row; `atkwith::cond` adds the alone test.
@@ -436,6 +454,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::CastTargeting { .. } | T::TurnedFaceUp(_) => targeting::parts(ev)?,
         T::CastTargetingOnly { .. } => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
+        T::Taps { players, objects } => (On::Tapped, seat_of(players)?, objects),
         T::BecomesUntapped(f) => (On::Untapped, seat::ANY, f),
         T::Cast { players, spells } | T::CastGiven { players, spells } => {
             (On::Cast, seat_of(players)?, spells)

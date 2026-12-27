@@ -260,6 +260,7 @@ impl Exec<'_> {
                     .with_cause(act_kind::RING_TEMPTS);
                 Some(self.stage(ev, pc))
             }
+            gx_prog::enter::DESIGNATE_UNTAP_SKIP => Some(self.skip_types(g, seat, v as u16, pc)),
             gx_prog::enter::DESIGNATE_DAY_NIGHT => Some(self.set_day_night(g, v as u8, pc)),
             // CR 701.47b: the seat amassed, whatever the amass could do.
             gx_prog::enter::DESIGNATE_AMASSED => {
@@ -784,6 +785,27 @@ impl Exec<'_> {
                 .with_cause(act_kind::EXERTED),
             pc,
         )
+    }
+
+    /// `DESIGNATE seat, DESIGNATE_UNTAP_SKIP, v` (CR 502.3, 611.2a): a row
+    /// [`UNTAP_SKIP`](crate::marks::link::UNTAP_SKIP) that the resolving object owns.
+    fn skip_types<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        seat: u8,
+        v: u16,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        use crate::marks::link::{UNTAP_SKIP, UNTAP_SKIP_ALL};
+        let Some(owner) = self.rule_owner(g) else {
+            return Ok(());
+        };
+        let value = v & UNTAP_SKIP_ALL | (v & !UNTAP_SKIP_ALL) << 3 | u16::from(seat & 7);
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(owner)
+            .with_b(u32::from(UNTAP_SKIP) | u32::from(value) << 16)
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+        self.stage(ev, pc)
     }
 
     /// `DESIGNATE obj, OBJ_SKIP_UNTAP, #0` (CR 502.3, 611.2a): marks a live,

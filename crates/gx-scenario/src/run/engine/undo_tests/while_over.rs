@@ -10,6 +10,8 @@ fn a_duration_that_is_over_is_undone_saved_and_loaded() {
         "611/a-real-control-effect-while-you-control-its-source-is-lost-when-the-source-is-taken-and-returned",
         "611/a-real-enters-control-effect-does-nothing-when-its-source-is-taken-and-comes-back",
         "611/a-real-control-effect-is-lost-when-its-source-phases-out-and-in-before-it-begins",
+        "611/a-real-untap-ban-begins-when-its-own-ability-taps-the-source-that-was-untapped",
+        "611/a-real-untap-ban-never-begins-when-something-else-tapped-the-source-again",
         "707/a-real-copy-of-an-ability-whose-duration-is-over-has-a-duration-of-its-own",
     ] {
         each_action_undone_and_forked(name);

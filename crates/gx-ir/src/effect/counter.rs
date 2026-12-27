@@ -71,8 +71,8 @@ pub enum Counter {
     /// `gx-view` counter-pool id (`0x70..=0x7E`).
     Pt(u8),
     // SIGN: gx-d99c #4390 (appended)
-    /// Every kind an object holds, each by its own number (CR 701.10e): only
-    /// `Effect::CountersWhole(_, EachKind, false)` (doubling) takes it.
+    /// Every kind an object or player has. `Effect::CountersWhole` takes each by its own number
+    /// (CR 701.10e); a put of `n` puts `n` more of each kind that is there (CR 122.1).
     EachKind,
     // SIGN: gx-d99c #7309 (appended)
     /// Shield (CR 122.1c): removed in place of a destruction or damage.
@@ -98,4 +98,35 @@ impl Counter {
             Self::Poison | Self::Energy | Self::Rad | Self::Experience
         )
     }
+}
+
+/// One counter of a kind that the controller picks, as the spell or ability resolves, among
+/// those on one object or player (CR 122.1, 608.2d). With one kind there it is that one, with
+/// none nothing happens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PickedCounter {
+    /// What the counters are on.
+    pub on: CounterHolder,
+    /// What happens to one counter of the kind.
+    pub act: CounterAct,
+}
+
+/// What counters are on (CR 122.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CounterHolder {
+    /// An object.
+    Object(crate::filter::ObjRef),
+    /// A player.
+    Player(crate::filter::PlayerRef),
+}
+
+/// What a [`PickedCounter`] does with its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CounterAct {
+    /// Another counter of the kind is put on the same object or player.
+    Another,
+    /// One counter of the kind is removed.
+    Remove,
+    /// One counter of the kind moves onto this object (CR 122.5).
+    Move(crate::filter::ObjRef),
 }

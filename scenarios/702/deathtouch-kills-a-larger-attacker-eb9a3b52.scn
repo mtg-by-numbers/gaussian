@@ -1,0 +1,36 @@
+scenario deathtouch-kills-a-larger-attacker-eb9a3b52
+cites 702.2b
+source cr-rule 702.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle eb9a3b52-62ad-467f-b62a-0273ceee48e5
+def "Card B" oracle e56629ba-82d4-470f-9a6b-40c29d835af2
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Card B" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @b p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @a @b
+p2 pass-to p2 main2
+
+[expect]
+zone @b graveyard
+zone @a graveyard

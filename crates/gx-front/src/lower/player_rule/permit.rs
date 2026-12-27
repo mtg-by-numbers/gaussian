@@ -25,7 +25,7 @@
 //! (`shape:play permission rider`), any other term (`shape:play permission terms`), a spend-as
 //! over other spells than the permission's (`shape:spend mana as`), a
 //! `Visibility` that is not the top card of the library to its controller
-//! (`shape:library visibility`) and a permission with cast effects or a counter
+//! (`shape:library visibility`; with no permission beside it the look is `Change::PlayRevealed`, `alone`) and a permission with cast effects or a counter
 //! payment (`shape:play permission cast effects`, `shape:play permission
 //! counter payment`: its own rule until schema 238, which nothing lowers).
 //! A permission over other cards (this card, cards an instruction moved) is not read here ([`owned`]).
@@ -65,7 +65,9 @@ fn no_extras(p: &Value) -> Result<(), Refusal> {
 /// at the top card of the library, or mana spent as another kind.
 pub(super) fn owned(c: &Value) -> bool {
     match payload(c) {
-        Some(("Visibility", v)) => top_card(v.get("objects").unwrap_or(&Value::Null)),
+        Some(("Visibility", v)) => {
+            revealed(c).is_none() && top_card(v.get("objects").unwrap_or(&Value::Null))
+        }
         Some(("SpendManaAs", _)) => true,
         Some(("PlayPermission", p)) => {
             let cards = p.get("cards").unwrap_or(&Value::Null);
@@ -76,6 +78,19 @@ pub(super) fn owned(c: &Value) -> bool {
         }
         _ => false,
     }
+}
+
+/// "[Players] play with the top card of their libraries revealed", or with their hands revealed (CR
+/// 401.5, 402.3): cards of the affected player's that every player sees.
+pub(super) fn revealed(c: &Value) -> Option<Change> {
+    let ("Visibility", v) = payload(c)? else {
+        return None;
+    };
+    let all = v.obj()?.len() == 2 && v.get("audience")?.str() == Some("Everyone");
+    let cards = v.get("objects").filter(|_| all)?;
+    let hand = zone_cards(cards, "Hand");
+    let alone = false;
+    (hand || top_card(cards)).then_some(Change::PlayRevealed { hand, alone })
 }
 
 /// The one origin zone of a permission.
@@ -522,13 +537,15 @@ pub(super) fn changes<'a>(rules: impl Iterator<Item = &'a Value>) -> Result<Vec<
         .filter(on_top)
         .find(casts)
         .map(|p| core::ptr::from_ref(*p));
-    if beside.look && looks.is_none() {
-        return Err(shape("library visibility"));
-    }
     if beside.spend.is_some() && pays.is_none() {
         return Err(shape("spend mana as"));
     }
     let mut out = Vec::new();
+    // CR 401.5: a look at the top card alone, with no permission to join.
+    if beside.look && looks.is_none() {
+        let (hand, alone) = (false, true);
+        out.push(Change::PlayRevealed { hand, alone });
+    }
     for p in perms {
         let at = Some(core::ptr::from_ref(p));
         out.extend(permission(

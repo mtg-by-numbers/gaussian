@@ -21,7 +21,7 @@ use crate::lower::flow::condition;
 use crate::lower::{args, kind};
 use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::effect::Mana;
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
@@ -35,6 +35,8 @@ fn step(p: Option<&str>) -> Result<Step, Refusal> {
         Some("SecondMainPhaseBegins" | "PostcombatMainPhaseBegins") => Step::PostcombatMain,
         Some("EndStepBegins") => Step::End,
         Some("CombatEnds") => Step::EndCombat,
+        // The next main phase, marked by the `m1p_delayed` lane (never in parsed card data).
+        Some(crate::lower::lanes::m1p_delayed::NEXT_MAIN) => Step::NextMain,
         other => return Err(format!("TurnPoint::{}", other.unwrap_or("?"))),
     })
 }
@@ -127,6 +129,19 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
                     inner.as_ref(),
                     TriggerEvent::CreatesToken { players, objects }
                         if others(*players) && any_token(objects)
+                ) => {}
+        // CR 603.2, 603.2c, 701.9a, 404.1: the first time one or more cards are discarded or put into a
+        // graveyard; whose and which cards are counted is the compiler's to say.
+        TriggerEvent::Batch(inner)
+            if n == 1
+                && matches!(
+                    inner.as_ref(),
+                    TriggerEvent::Discarded { .. }
+                        | TriggerEvent::ZoneChange {
+                            from: None,
+                            to: Zone::Graveyard,
+                            ..
+                        }
                 ) => {}
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
         // counted by the object's own declared attacks (CR 508.4).
@@ -472,6 +487,21 @@ fn player_only(e: &str, p: PlayerSet, a: &Value) -> Result<TriggerEvent, Refusal
     })
 }
 
+/// "Whenever `players` tap an untapped permanent" (CR 701.26a). A tapped permanent cannot become
+/// tapped, so "untapped" is said of the time before the event and is no test on what was tapped.
+fn taps_permanent(players: PlayerSet, objects: Filter) -> Result<TriggerEvent, Refusal> {
+    let Filter::AllOf(mut all) = objects else {
+        return Err(shape("tap of a permanent not said to be untapped"));
+    };
+    let before = all.len();
+    all.retain(|f| !matches!(f, Filter::Not(x) if **x == Filter::Tapped));
+    if all.len() + 1 != before {
+        return Err(shape("tap of a permanent not said to be untapped"));
+    }
+    let objects = Filter::AllOf(all);
+    Ok(TriggerEvent::Taps { players, objects })
+}
+
 /// The event of a player (`EventSpec::Player`'s `a`), or `None` for one read elsewhere.
 fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
     let objects = || filter(field(a, "objects"));
@@ -506,6 +536,7 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
             players: players()?,
             objects: objects()?,
         },
+        "TapsPermanent" => taps_permanent(players()?, objects()?)?,
         "GainsLife" | "LosesLife" | "Draws" | "GetsEnergy" => player_only(event, players()?, a)?,
         // "Enters under your control": a move onto the battlefield whose
         // object filter names its controller (CR 603.6a).

@@ -1,0 +1,47 @@
+# The last time counter goes in p1's upkeep and p1 casts the sorcery for nothing. For the turn p1 casts a
+# spell from the graveyard, and the sorcery, that spell and a creature that dies are exiled.
+scenario a-real-suspended-sorcery-lets-the-graveyard-be-played-in-its-owners-upkeep
+cites 702.62a 614.6
+source cr-rule 702.62a
+seats 2
+format duel
+tag replacement graveyard exile suspend oracle
+def "Waiting Testament" oracle 87efff06-b6cb-4a8f-937b-e50e367fd896
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Hill" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 exile "Waiting Testament" as @will counter time 1
+card p1 graveyard "Red Bolt" as @bolt
+card p1 battlefield "Red Hill" as @hill
+card p1 battlefield "Plain Bear" as @mine
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+zone @will exile
+
+[actions]
+p1 activate @hill ability 0
+p1 cast @bolt as grave-limited target p2
+p1 pass
+p2 pass
+p1 op DESTROY @mine
+
+[expect]
+life p2 17
+zone @bolt exile
+zone @mine exile

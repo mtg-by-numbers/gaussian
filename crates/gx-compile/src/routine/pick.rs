@@ -25,7 +25,7 @@ use super::{
 use crate::filter::Refusal;
 use crate::toggle::on;
 use gx_ir::effect::{Effect, KEPT, Pick};
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation};
 use gx_ir::value::Value;
 use gx_prog::op::choose_hand;
 
@@ -36,6 +36,39 @@ const DIFFERENCE: u8 = 3;
 /// Whether `Moved(k)` names a set a [`Pick`] kept.
 pub(super) fn kept(k: u8) -> bool {
     k >= KEPT
+}
+
+/// The operand of a `TAP` of `s` that says who taps it (CR 701.26a), empty for the ability's
+/// controller: what another player picked among the permanents they control, they tap.
+pub(super) fn tapper(s: &ObjSet, t: &Text<'_>) -> Result<String, Refusal> {
+    let (ObjSet::Moved(k) | ObjSet::MovedWhere(k, _)) = s else {
+        return Ok(String::new());
+    };
+    let picks = crate::walk::all(t.effects);
+    let made = picks.iter().find_map(|e| match e {
+        Effect::Pick(x) if x.keep == *k => Some(x),
+        _ => None,
+    });
+    let Some(x) = made.filter(|x| x.by != PlayerRef::You && !x.at_random) else {
+        return Ok(String::new());
+    };
+    let theirs = match x.by {
+        PlayerRef::EventSubject => Relation::EventSubject,
+        PlayerRef::Target(p) => Relation::TargetPlayer(p),
+        _ => return Err("engine:tap by another player".into()),
+    };
+    let all_theirs = std::iter::once(&x.from).chain(&x.also).all(|set| {
+        matches!(set, ObjSet::Zone { filter, .. } if asks(filter, &Filter::Controller(theirs)))
+    });
+    match all_theirs {
+        true => Ok(format!(", #{}", gx_prog::op::TAPPED_BY_ITS_CONTROLLER)),
+        false => Err("engine:tap by another player".into()),
+    }
+}
+
+/// Whether each object `f` passes passes `one` as well: `one` is `f` or a part of it.
+fn asks(f: &Filter, one: &Filter) -> bool {
+    f == one || matches!(f, Filter::AllOf(v) if v.iter().any(|f| asks(f, one)))
 }
 
 /// Whether a total over `Moved(k)` is a loop over its register: cards milled this way, or picks.

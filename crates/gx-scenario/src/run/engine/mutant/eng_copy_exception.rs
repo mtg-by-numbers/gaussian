@@ -38,6 +38,11 @@ group! {
     CopyExceptionSupertypeNotAdded,
     /// A permanent that becomes a copy has none of the exceptions of the effect (wrong, CR 707.9).
     BecomeCopyExceptionsDropped,
+    /// A copy of a spell has none of its exceptions (wrong, CR 707.9, 707.10).
+    CopiedSpellExceptionDropped,
+    /// The patch a stack copy holds is read as a part of the row of a spell that left the stack, so that spell
+    /// is not found and no copy is made (wrong, CR 608.2h, 707.10).
+    CopyRowReadWithPatch,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -53,6 +58,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyExceptionOtherTypesKept, "copy-exception-other-types-kept"),
     (M::CopyExceptionSupertypeNotAdded, "copy-exception-supertype-not-added"),
     (M::BecomeCopyExceptionsDropped, "become-copy-exceptions-dropped"),
+    (M::CopiedSpellExceptionDropped, "copied-spell-exception-dropped"),
+    (M::CopyRowReadWithPatch, "copy-row-read-with-patch"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -132,6 +139,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-that-pays-to-become-a-copy-has-the-whole-ability-again",
         ],
     ),
+    (
+        M::CopiedSpellExceptionDropped,
+        &["702.16b", "707.10", "707.9b"],
+        &[
+            "a-copy-of-a-real-spell-copy-with-an-exception-has-the-exception",
+            "a-real-copied-artifact-spell-is-not-legendary",
+            "a-real-copied-creature-spell-is-a-spirit-with-another-size",
+            "a-real-copied-creature-spell-is-not-legendary-as-a-token-and-as-a-copy-of-it",
+            "a-real-copy-of-a-kicked-creature-spell-is-an-artifact-too-and-was-kicked",
+            "a-real-copy-with-an-exception-is-made-of-a-spell-that-was-countered",
+            "a-real-creature-spell-as-big-as-its-copier-is-copied-and-is-not-legendary",
+            "a-real-second-spell-of-a-turn-is-copied-except-it-is-not-legendary",
+            "a-real-spell-copy-that-is-red-cannot-target-a-creature-with-protection-from-red",
+        ],
+    ),
+    (
+        M::CopyRowReadWithPatch,
+        &["707.10"],
+        &["a-real-copy-with-an-exception-is-made-of-a-spell-that-was-countered"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -147,4 +174,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyExceptionOtherTypesKept, "gx-view::chars"),
     (M::CopyExceptionSupertypeNotAdded, "gx-view::chars"),
     (M::BecomeCopyExceptionsDropped, "gx-core::exec::effect::copied"),
+    (M::CopiedSpellExceptionDropped, "gx-core::exec::copy_original"),
+    (M::CopyRowReadWithPatch, "gx-core::exec::copy_original"),
 ];

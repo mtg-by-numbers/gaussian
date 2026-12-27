@@ -12,9 +12,7 @@ impl Walk<'_, '_> {
     /// 716.2c). The wrong engine `adventurer-counts-as-two-cards` counts a
     /// card with an Adventure once for each set (docs/hld/16-scenarios.md).
     pub(super) fn hand_cards(&self, hand: u8) -> i32 {
-        let n = zone::header_of(self.f.index, hand)
-            .and_then(|h| self.f.zones.get(h))
-            .map_or(0, |z| i32::from(z.len));
+        let n = self.held(hand);
         if !gx_state::mutant::on("adventurer-counts-as-two-cards") {
             return n;
         }
@@ -39,6 +37,9 @@ impl Walk<'_, '_> {
             if id == 0 {
                 return self.commander_casts(ctl);
             }
+            if arg & gx_prog::count::COUNT_OPPONENTS != 0 {
+                return self.opponents_counters(ctl, id);
+            }
             let (seats, facts) = (self.f.seats, self.f.seat_facts);
             return gx_state::event::counter::of_seat(seats, facts, usize::from(ctl), id).into();
         }
@@ -48,5 +49,16 @@ impl Walk<'_, '_> {
             .get(usize::from(ctl))
             .and_then(|h| h.get(usize::from(id)))
             .map_or(0, |&t| i32::from(t))
+    }
+
+    /// The counters of kind `id` the opponents of `ctl` have, added up (CR 122.1, 102.3). A
+    /// player who left the game is no opponent any more (CR 800.4a).
+    #[cold]
+    fn opponents_counters(&self, ctl: u8, id: u8) -> i32 {
+        let of = gx_state::event::counter::of_seat;
+        self.players(true, ctl)
+            .filter(|&s| s < self.f.seats.len())
+            .map(|s| i32::from(of(self.f.seats, self.f.seat_facts, s, id)))
+            .sum()
     }
 }

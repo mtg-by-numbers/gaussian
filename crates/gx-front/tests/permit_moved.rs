@@ -102,3 +102,28 @@ fn another_duration_or_a_term_refuses() {
     let term = format!("{MILL}, {}", permission("Either", 0, "EndOfTurn", r#"{"cost": "Free"}"#));
     assert!(effects(&term).is_err());
 }
+
+/// "Exile target card from your graveyard. You may cast it until the end of your next turn" (CR 601.3,
+/// 611.2a): the card the ability moved, for that window. From the top of a library the same words are
+/// read by the reader of exiled top cards.
+#[test]
+fn a_card_moved_from_elsewhere_than_a_library_is_castable_until_the_end_of_the_next_turn() {
+    let exiled = |result: u32| {
+        format!(
+            r#"{{"kind": "Effect", "args": {{"result": {result}, "operation": {{"kind": "Move", "args": {{
+    "destination": {{"Exile": {{"arrival": {{"counters": [], "states": []}}, "visibility": "FaceUp"}}}},
+    "objects": {{"kind": "One", "args": {{"kind": "Source"}}}}, "qualifiers": []}}}}}}}}"#
+        )
+    };
+    let may_cast = permission("CastSpell", 0, "EndOfTurn", "null")
+        .replace(r#"["Exile", "Graveyard"]"#, r#"["Exile"]"#)
+        .replace(
+            r#""EndOfTurn""#,
+            r#"{"UntilEndOfNextTurn": {"kind": "AbilityController"}}"#,
+        );
+    let got = effects(&format!("{}, {may_cast}", exiled(0))).expect("lowers");
+    let made = format!("{:?}", got[1]);
+    assert!(made.contains("EndOfNextTurn") && made.contains("MovedWhere(0"), "{made}");
+    // The permission is over the cards of another instruction.
+    assert!(effects(&format!("{}, {may_cast}", exiled(3))).is_err());
+}

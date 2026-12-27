@@ -1,0 +1,55 @@
+# Four seats. Two creatures of p2 block a creature of p1, and p1 is asked how to divide its damage
+# (CR 510.1c). p2 leaves the game and both blockers go along (CR 104.3a, 800.4a): there is nothing to
+# divide among, so the question is over. The blocked creature assigns no damage; the creature that
+# attacks p3 deals its damage, and the turn goes on.
+scenario a-division-of-combat-damage-is-over-when-both-blockers-left-with-their-player
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag combat damage leave multiplayer
+def "Bear" creature 2/2 cost {1}{G}
+
+[setup]
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @c
+card p2 battlefield "Bear" as @b1
+card p2 battlefield "Bear" as @b2
+card p1 library "Bear" x 5
+card p2 library "Bear" x 5
+card p3 library "Bear" x 5
+card p4 library "Bear" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @c p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b1 @a
+p2 block @b2 @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p2 concede
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+damage @a 0
+zone @a battlefield
+life p3 38
+life p4 40

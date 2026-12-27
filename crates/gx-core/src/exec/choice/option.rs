@@ -36,15 +36,6 @@ pub use gx_prog::op::{OPTION_BARRED, OPTION_BASE, OPTION_LIVE, OPTION_MAX};
 const MULTI_ERR: u8 = 0x10;
 
 impl Exec<'_> {
-    /// Whether `seat` has left the game (the header's left mask, CR 800.4a).
-    #[cold]
-    #[inline(never)]
-    fn left<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> bool {
-        let at = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
-        let mask = g.regions().header.seat_fields.get(at).copied().unwrap_or(0);
-        mask >> seat & 1 != 0
-    }
-
     /// Runs `CHOOSE_VALUE dst, #choice, seat` for single- or multi-pick options.
     pub(super) fn choose_option_step<G: EmitStore + Source>(
         &mut self,
@@ -90,7 +81,7 @@ impl Exec<'_> {
         };
         let seat = Self::seat(g, s & !(barred << OPTION_BARRED), pc, op)?;
         self.set(a, 0);
-        if live_only && Self::left(g, seat) {
+        if live_only && super::super::each::left(g, seat) {
             return Ok(());
         }
         if let Some(only) = only_option(n, barred) {
@@ -160,6 +151,9 @@ pub(super) fn option_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    if kind & super::counter_kind::KIND_ERR != 0 {
+        return super::counter_kind::pose(cx, f, (seat, max, reg));
+    }
     if kind & MULTI_ERR != 0 {
         pose_multi(cx, f, (seat, min & 0x0f, max, min >> 4, reg))
     } else {
@@ -186,7 +180,7 @@ pub(super) fn option_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     else {
         return Err(exec_error(e, last));
     };
-    if kind & MULTI_ERR != 0 {
+    if kind & (MULTI_ERR | super::counter_kind::KIND_ERR) != 0 {
         return Err(exec_error(e, last));
     }
     crate::control::activate::asks(cx, f, (pc, reg))?;

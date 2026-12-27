@@ -617,7 +617,8 @@ pub trait Program {
     fn has_turn_rules(&self) -> bool {
         false
     }
-    /// Whether any face has a play permission player rule (CR 601.3). False by default.
+    /// Whether any face has a play permission player rule (CR 601.3) or one that shows cards
+    /// (`player_rule::kind::SHOWN`). False by default.
     fn has_play_permits(&self) -> bool {
         false
     }

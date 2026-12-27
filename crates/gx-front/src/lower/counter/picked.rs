@@ -1,0 +1,80 @@
+//! `gx-front::lower::counter::picked`: a counter of no named kind (CR 122.1, 608.2d).
+//!
+//! | Parser | IR | CR |
+//! |---|---|---|
+//! | `RemoveCounters` of one counter, `kind: null`, on one object ("remove a counter from it") | `Effect::PickedCounter(Remove)` | 122.1, 608.2d |
+//! | `MoveCounters` of one counter, `kind: null` | `Effect::PickedCounter(Move)` | 122.5, 608.2d |
+//! | `DuplicateCounters` `One` from an object or player to itself ("choose a counter on it, put another of that kind on it") | `Effect::PickedCounter(Another)` | 122.1, 608.2d |
+//! | the same with `OneOfEachKind` ("for each kind of counter on it, another") | `AddCounters` or `PutPlayerCounters` of `EachKind`, one | 122.1 |
+//!
+//! Refused by name: several counters of kinds yet to be picked ("up to three counters", "any
+//! number of counters": `shape:counter removal kind`), and copies put on another object than the
+//! one they are counted on (`shape:counter copies elsewhere`).
+
+use super::{args, null, set, shape};
+use crate::json::Value;
+use crate::lower::{Refusal, filter, kind};
+use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, PickedCounter};
+use gx_ir::filter::{ObjSet, PlayerSet};
+use gx_ir::value::Value as Num;
+
+/// The effect of `act` on one counter, of a kind picked among those on `on`.
+pub(super) fn effect(on: CounterHolder, act: CounterAct) -> Effect {
+    Effect::PickedCounter(PickedCounter { on, act })
+}
+
+/// "Remove a counter from" one object.
+pub(super) fn one_off(on: &ObjSet, amount: &Value) -> Result<Effect, Refusal> {
+    let n = amount.get("Count").and_then(|c| c.get("Exactly"));
+    let one = match n {
+        Some(n) => filter::number(n)? == Num::Fixed(1),
+        None => false,
+    };
+    match on {
+        ObjSet::One(o) if one => Ok(effect(CounterHolder::Object(*o), CounterAct::Remove)),
+        _ => Err(shape("counter removal kind")),
+    }
+}
+
+/// `DuplicateCounters` of one counter, or of one of each kind, of those on one object or player,
+/// put on that same object or player.
+pub(super) fn more(a: &Value) -> Result<Effect, Refusal> {
+    let (Some(from), Some(to)) = (a.get("from").and_then(|f| f.get("On")), a.get("to")) else {
+        return Err(shape("counter copies"));
+    };
+    if !null(a.get("kind")) {
+        return Err(shape("counter copies"));
+    }
+    let each = match a.get("copies").and_then(Value::str) {
+        Some("OneOfEachKind") => true,
+        Some("One") => false,
+        _ => return Err(shape("counter copies")),
+    };
+    let elsewhere = || shape("counter copies elsewhere");
+    if kind(from) != kind(to) {
+        return Err(elsewhere());
+    }
+    match kind(to) {
+        Some("Objects") => match set(args(to))? {
+            on if on != set(args(from))? => Err(elsewhere()),
+            on if each => Ok(Effect::AddCounters {
+                on,
+                counter: Counter::EachKind,
+                count: Num::Fixed(1),
+            }),
+            ObjSet::One(o) => Ok(effect(CounterHolder::Object(o), CounterAct::Another)),
+            _ => Err(elsewhere()),
+        },
+        Some("Players") => match filter::player_set(args(to))? {
+            players if players != filter::player_set(args(from))? => Err(elsewhere()),
+            players if each => Ok(Effect::PutPlayerCounters {
+                players,
+                counter: Counter::EachKind,
+                count: Num::Fixed(1),
+            }),
+            PlayerSet::One(p) => Ok(effect(CounterHolder::Player(p), CounterAct::Another)),
+            _ => Err(elsewhere()),
+        },
+        _ => Err(shape("counter copies")),
+    }
+}

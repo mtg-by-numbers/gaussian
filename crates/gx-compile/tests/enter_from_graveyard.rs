@@ -8,7 +8,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::spell::{On, this};
 
@@ -25,11 +25,11 @@ fn row_of(event: TriggerEvent) -> Result<layout::TriggerRow, String> {
 }
 
 fn change(from: Option<Zone>, to: Zone) -> TriggerEvent {
-    TriggerEvent::ZoneChange {
-        from,
-        to,
-        objects: Filter::SameObject(ObjRef::Source),
-    }
+    change_of(from, to, Filter::SameObject(ObjRef::Source))
+}
+
+fn change_of(from: Option<Zone>, to: Zone, objects: Filter) -> TriggerEvent {
+    TriggerEvent::ZoneChange { from, to, objects }
 }
 
 /// CR 603.6a: a battlefield arrival from a graveyard is an enter row marked
@@ -54,4 +54,17 @@ fn enters_from_anywhere_is_unmarked() {
 fn a_move_into_a_library_stays_refused() {
     let err = row_of(change(Some(Zone::Graveyard), Zone::Library)).expect_err("refused");
     assert_eq!(err, "engine:zone change trigger to library");
+}
+
+/// CR 508.4: the engine writes the attack of a creature that enters attacking after its entry, so an
+/// enter row that asks for an attacker is refused; one that asks as the creature dies is not.
+#[test]
+fn an_attacker_as_it_enters_is_refused() {
+    let mine = || Filter::AllOf(vec![Filter::Attacking, Filter::Controller(Relation::You)]);
+    for objects in [mine(), Filter::Attacking] {
+        let err = row_of(change_of(None, Zone::Battlefield, objects)).expect_err("refused");
+        assert_eq!(err, "engine:enters attacking, trigger");
+    }
+    let dies = change_of(Some(Zone::Battlefield), Zone::Graveyard, mine());
+    assert_eq!(row_of(dies).expect("compiles").on, On::Die);
 }

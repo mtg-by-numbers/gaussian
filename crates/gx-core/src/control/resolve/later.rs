@@ -114,32 +114,30 @@ pub(super) fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     };
     // The places of the later parts' targets, and the run place bit 0 of
-    // `half_dead` is for.
-    let (from, to, base) = if let Some(card) = card {
+    // `half_dead` is for: the spliced parts', and a right half's before them.
+    let main = whole.targets.len().min(8);
+    let owed = splice::owed(cx.g, prog, o);
+    let (mut from, mut base) = (run.saturating_sub(owed).max(main), main);
+    if let Some(card) = card.filter(|_| fl & flag::SPLICED_PART == 0) {
         let now = fused::half(prog, card, fl, whole);
         if cx.read(at + ROUTINE, 2) != u64::from(now.routine) {
             cx.set(at + ROUTINE, 2, u64::from(now.routine))?;
         }
-        if fl & flag::RIGHT_HALF != 0 {
-            return Ok(());
+        if fl & flag::RIGHT_HALF == 0 {
+            let right = fused::half(prog, card, fl | flag::RIGHT_HALF, whole);
+            let b = cx.batch()?;
+            let v = u32::from(link::LATER_TEXT) | u32::from(right.routine) << 16;
+            let ev = Event::new(K::LinkSet, b).with_a(o.to_u32()).with_b(v);
+            cx.emit_with(&ev, &[])?;
+            let n1 = now.targets.len().min(8);
+            (from, base) = (n1, n1);
         }
-        let right = fused::half(prog, card, fl | flag::RIGHT_HALF, whole);
-        let b = cx.batch()?;
-        let v = u32::from(link::LATER_TEXT) | u32::from(right.routine) << 16;
-        let ev = Event::new(K::LinkSet, b).with_a(o.to_u32()).with_b(v);
-        cx.emit_with(&ev, &[])?;
-        let n1 = now.targets.len().min(8);
-        (n1, n1 + right.targets.len().min(8), n1)
-    } else {
-        let main = whole.targets.len().min(8);
-        let owed = splice::owed(cx.g, prog, o);
-        (run.saturating_sub(owed).max(main), run, main)
-    };
+    }
     let (t, half) = (
         cast::targets_of(cx.g, o, 8),
         cx.read(at + HALF_DEAD, 1) as u8,
     );
-    for i in from..to.min(run).min(t.len()) {
+    for i in from..run.min(t.len()) {
         let v = t.get(i).copied().unwrap_or(UNCHOSEN);
         if v == UNCHOSEN || u32::from(half) >> (i - base) & 1 != 0 {
             continue;
@@ -259,11 +257,8 @@ pub(super) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(None);
     };
     let n = sp.targets.len().min(8);
-    let owed = if right.is_some() {
-        n
-    } else {
-        splice::owed(cx.g, prog, o)
-    };
+    // The targets of the spliced parts not begun, after those of a right half before them.
+    let owed = splice::owed(cx.g, prog, o) + right.map_or(0, |_| n);
     let (mut regs, mut dead) = ([0u32; 8], 0u8);
     for (r, v) in regs.iter_mut().enumerate().take(n) {
         let Some((j, t)) = kept(cx.g, o, owed.saturating_sub(r)) else {

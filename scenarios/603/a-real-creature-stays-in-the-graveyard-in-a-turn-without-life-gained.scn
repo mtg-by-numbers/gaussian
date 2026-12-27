@@ -1,0 +1,28 @@
+# Four seats. The same creature in a turn in which p1 gained no life: its ability does not
+# trigger.
+scenario a-real-creature-stays-in-the-graveyard-in-a-turn-without-life-gained
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag cast graveyard life oracle
+def "Stand-in Beast" oracle d9826660-0f34-4d82-8915-cf2796ab8d9a
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 graveyard "Stand-in Beast" as @c
+card p1 battlefield "Stand-in Forest" x 9
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 0
+decision p1 priority end
+zone @c graveyard

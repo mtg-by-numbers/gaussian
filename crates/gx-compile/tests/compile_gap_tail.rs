@@ -46,35 +46,40 @@ fn battlefield(filter: Filter) -> ObjSet {
     }
 }
 
-/// CR 604.3a: a count of a colour shape the count's `ext` word cannot carry
+fn graveyards(filter: Filter) -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: None,
+        filter,
+    }
+}
+
+/// CR 604.3a: a count of cards in graveyards of a colour shape the count's `ext` word cannot carry
 /// ("multicoloured", two colours at once; one colour is a bit of it) refuses by
 /// the colour it reads.
 #[test]
 fn a_colour_count_refuses_by_name() {
-    let multi_you = Filter::AllOf(vec![
-        Filter::Permanent,
-        Filter::AllOf(vec![
-            Filter::Multicoloured,
-            Filter::Controller(Relation::You),
-        ]),
+    let multi = Filter::AllOf(vec![
+        Filter::Card,
+        Filter::Multicoloured,
     ]);
     assert_eq!(
-        refusal(&counted(battlefield(multi_you))),
+        refusal(&counted(graveyards(multi))),
         "engine:cda count colour"
     );
     let white_blue = Filter::AllOf(vec![
-        Filter::Permanent,
+        Filter::Card,
         Filter::AllOf(vec![Filter::Colour(Colour::W), Filter::Colour(Colour::U)]),
     ]);
     assert_eq!(
-        refusal(&counted(battlefield(white_blue))),
+        refusal(&counted(graveyards(white_blue))),
         "engine:cda count colour"
     );
 }
 
 /// CR 105.3, 402.1, 604.3a, 607.2d: "permanents of the chosen color your
 /// opponents control" and "cards in all players' hands" now compile as counted
-/// CDA parts (`COUNT_CHOSEN_COLOUR` and `COUNT_HAND_ALL`).
+/// CDA parts, by the filter beside the static and by `COUNT_HAND_ALL`.
 #[test]
 fn a_count_of_chosen_colour_or_every_hand_compiles() {
     let chosen = Filter::AllOf(vec![

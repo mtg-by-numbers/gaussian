@@ -738,6 +738,10 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.frame(top.at).is_none_or(|f| f.pc == top.pc),
         "a decision posed at a stage its frame has left"
     );
+    // CR 401.5: a player learns a new top card at once, so before the next question too.
+    if top.kind != FrameKind::Priority {
+        cast::origin::top_permit::look_between(cx, top)?;
+    }
     // A handler that listed the decision for its own test left the list.
     let n = match legal::take_listed(cx.env.legal_tag) {
         Some(n) => n,

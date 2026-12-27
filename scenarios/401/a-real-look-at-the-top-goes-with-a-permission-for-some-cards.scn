@@ -1,0 +1,58 @@
+# p1 may look at the top card of p1's library and may cast artifact, legendary and Saga spells from there. The
+# creature card on top is neither and is not castable; the artifact under it is, once it is on top
+# (CR 401.5).
+scenario a-real-look-at-the-top-goes-with-a-permission-for-some-cards
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Lore" oracle b1f8eb7b-7e01-4bf8-a557-64e16a6052af
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Wood" as @m2
+card p1 battlefield "Stand-in Lore" as @src
+card p1 library "Stand-in Bear" as @one
+card p1 library "Stand-in Blade" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{G}{5}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+not-known @one p2
+not-known @one p3
+not-known @one p4
+not-castable-as @one top
+
+[actions]
+p1 op DRAW p1 1
+p1 activate @m2
+
+[expect]
+known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+castable-as @two top
+
+[actions]
+p1 cast @two as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield

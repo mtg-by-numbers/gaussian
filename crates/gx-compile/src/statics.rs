@@ -19,7 +19,7 @@
 //! or commander scope is a program filter the walk tests each refresh; a
 //! power or toughness compare is one only in a rules-layer part, whose scope
 //! reads the final values (CR 611.3a, 613.11).
-//! An amount of X, or a computed amount that is not one count on both sides,
+//! An amount of X, or a computed amount that is no count on a side,
 //! refuses as `engine:static amount`, a control change over a set or the
 //! source as `engine:static control scope`, and a ninth static on a face as
 //! `engine:static count` (routine ids leave room for eight).
@@ -218,6 +218,21 @@ pub enum Op {
     Suspect(crate::rule::Suspect),
 }
 
+impl Op {
+    /// The count word of an op that counts for a size (`gx_prog::count`), `None` for any other.
+    pub const fn count_word(self) -> Option<u64> {
+        match self {
+            Self::SetPtCount(a)
+            | Self::ModPtCount(a)
+            | Self::ModPtCountBy { arg: a, .. }
+            | Self::SetPowerCount(a)
+            | Self::SetToughnessCount(a)
+            | Self::SetBasePtCount(a, _) => Some(a),
+            _ => None,
+        }
+    }
+}
+
 /// One layer part of a static.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PartRow {
@@ -238,6 +253,14 @@ impl PartRow {
 
 /// Runtime condition codes for [`StaticRow::cond`] (`cond.rs`).
 pub mod cond;
+
+/// The filter of the permanents a static size counts ([`gate::size`]).
+pub(crate) fn size_gate(
+    f: &gx_ir::filter::Filter,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    gate::size(f, st)
+}
 
 mod tree;
 pub use tree::{CondTree, cond_tree};
@@ -824,6 +847,9 @@ fn made(
         Change::PumpExpr { power, toughness } => {
             return crate::count::pump_parts(power, toughness, st, *sc).map(Some);
         }
+        Change::SetBasePtExpr { power, toughness } => {
+            return crate::count::set_parts(power.as_ref(), toughness.as_ref(), st, *sc).map(Some);
+        }
         Change::Cda(x) => crate::cda::part(x, sc, st)?,
         Change::Rule(x) if !crate::rule::for_players(x) => {
             return Ok(Some(
@@ -881,6 +907,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::PlayLandsFromGraveyard(_)
         | Change::PlayLimited { .. }
         | Change::RetainMana(_)
+        | Change::PlayRevealed { .. }
         | Change::NoLifeGain => crate::routine::m1p::change(c)?,
         // Built above (`made`), but a rule for players has no part.
         Change::GrantAbility(_) | Change::PumpExpr { .. } | Change::Cda(_) | Change::Rule(_) => {
@@ -918,12 +945,13 @@ pub fn row_with(
     // `act::entering::remove_all`), so that scope may not count them.
     counter_site(&sc, &parts)?;
     let gate = tree::gate_of(s.cond.as_ref(), &parts, tax_flags | req_flags, st)?;
+    let size = crate::count::size_filter(&s.changes, &parts, gate.cond, st)?;
     Ok(StaticRow {
         ascend: gate.cond == cond::TEN_PERMANENTS && parts.is_empty(),
         parts,
         cond: gate.cond,
         arg: gate.arg,
-        cond_filter: gate.filter,
+        cond_filter: gate.filter.or(size),
         cond_tree: gate.tree,
         watch: cond_watch(s.cond.as_ref(), st)?,
         ..StaticRow::default()

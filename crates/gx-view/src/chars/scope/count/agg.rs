@@ -8,6 +8,7 @@ use super::extra::Extra;
 use super::{counts_phased_point, distinct_counts_objects, has_subtype};
 use crate::ce::part::{COUNT_YARD, COUNT_YARDS, zone_bit};
 use crate::chars::{ChEntry, Walk, field, sig, sig_of};
+use gx_prog::table::name::{shares, stays};
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::{self, status};
 
@@ -35,7 +36,6 @@ impl Walk<'_, '_> {
             self.f.index,
             zone::battlefield(self.f.n),
         );
-        let every = distinct_counts_objects();
         let matches = |si: usize| -> Option<ChEntry> {
             if self
                 .f
@@ -66,34 +66,38 @@ impl Walk<'_, '_> {
             }
             Some(w)
         };
+        if distinct_counts_objects() {
+            let all = bf
+                .iter()
+                .filter(|&&raw| matches(usize::from(raw)).is_some());
+            return all.count() as i32;
+        }
         let mut seen = [0u32; SEEN_CAP];
         let mut len = 0usize;
         let mut count = 0i32;
         for (pos, &raw) in bf.iter().enumerate() {
-            let si = usize::from(raw);
-            let Some(w) = matches(si) else {
+            let Some(w) = matches(usize::from(raw)).filter(|w| w.name != 0) else {
                 continue;
             };
-            if every {
-                count += 1;
-                continue;
-            }
-            if w.name == 0 {
-                continue;
-            }
-            if seen.get(..len).is_some_and(|s| s.contains(&w.name)) {
+            if let Some(s) = seen.iter_mut().take(len).find(|s| shares(**s, w.name)) {
+                if !stays(*s, w.name, true) {
+                    *s = w.name;
+                }
                 continue;
             }
             if let Some(dst) = seen.get_mut(len) {
                 *dst = w.name;
                 len += 1;
                 count += 1;
-            } else if !bf
-                .get(..pos)
-                .unwrap_or(&[])
-                .iter()
-                .any(|&prev| matches(usize::from(prev)).is_some_and(|p| p.name == w.name))
-            {
+                continue;
+            }
+            // Past the buffer: no other object of the group is asked in its place.
+            let other = |(at, &raw): (usize, &u16)| {
+                at != pos
+                    && matches(usize::from(raw))
+                        .is_some_and(|p| shares(p.name, w.name) && stays(p.name, w.name, at < pos))
+            };
+            if !bf.iter().enumerate().any(other) {
                 count += 1;
             }
         }

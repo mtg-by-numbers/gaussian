@@ -1,0 +1,26 @@
+# Four seats. The only creature could make one mana or take its power off, and with two lands neither is enough: the cast
+# is not listed, for one tap does not do both.
+scenario a-real-harmonize-mana-creature-does-not-count-twice
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Land-G Stand" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Elf Stand" oracle 61324e37-4b79-4325-bf46-621b4270afe2
+def "Ramp Stand" oracle cf2355f3-11d2-4b03-b663-9fad6b07e4b2
+
+[setup]
+card p1 graveyard "Ramp Stand" as @s
+card p1 battlefield "Elf Stand" as @c
+card p1 battlefield "Land-G Stand" as @l0
+card p1 battlefield "Land-G Stand" as @l1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s harmonize

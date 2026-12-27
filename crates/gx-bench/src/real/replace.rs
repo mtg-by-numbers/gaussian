@@ -70,16 +70,16 @@ impl Replaces {
                 .collect::<Result<_, _>>()?;
             any |= !v.is_empty();
             by_card.push(v);
-            let one: Vec<ReplDef> = r.created.iter().map(def).collect::<Result<_, _>>()?;
+            let one = made(&r.created, &r.created_bodies, &mut bodies)?;
             routines |= !one.is_empty();
             created.push(one);
             ability_created.push(created_list(
-                r.abilities.iter().map(|a| a.created.as_slice()),
-                &mut routines,
+                (r.abilities.iter()).map(|a| (&a.created[..], &a.created_bodies[..])),
+                (&mut routines, &mut bodies),
             )?);
             trigger_created.push(created_list(
-                r.triggers.iter().map(|t| t.created.as_slice()),
-                &mut routines,
+                (r.triggers.iter()).map(|t| (&t.created[..], &t.created_bodies[..])),
+                (&mut routines, &mut bodies),
             )?);
         }
         Ok(Self {
@@ -187,18 +187,25 @@ pub fn cond(rows: &[Row], card: u16, k: u16) -> Option<(&gx_prog::spell::Cond, u
 /// Maps each ability or trigger row's created definitions, returning an empty
 /// vector when no row on the face creates one.
 fn created_list<'a>(
-    items: impl ExactSizeIterator<Item = &'a [c::ReplDef]> + Clone,
-    routines: &mut bool,
+    items: impl ExactSizeIterator<Item = (&'a [c::ReplDef], &'a [Body])> + Clone,
+    (routines, all): (&mut bool, &mut Vec<Body>),
 ) -> Result<Vec<Vec<ReplDef>>, String> {
-    if !items.clone().any(|x| !x.is_empty()) {
+    if !items.clone().any(|(x, _)| !x.is_empty()) {
         return Ok(Vec::new());
     }
     items
-        .map(|x| {
-            let defs: Vec<ReplDef> = x.iter().map(def).collect::<Result<_, _>>()?;
+        .map(|(x, own)| {
+            let defs = made(x, own, all)?;
             *routines |= !defs.is_empty();
             Ok(defs)
         })
+        .collect()
+}
+
+/// The definitions `of` a routine as the engine's, `own` the body rows they name.
+fn made(of: &[c::ReplDef], own: &[Body], all: &mut Vec<Body>) -> Result<Vec<ReplDef>, String> {
+    of.iter()
+        .map(|d| numbered(def(d)?, own, &[], all))
         .collect()
 }
 

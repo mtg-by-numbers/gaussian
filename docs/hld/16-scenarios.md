@@ -1686,6 +1686,25 @@ builds with debug assertions only and only on the thread that asks for it.
 
 **What it does not see.** Trials in whole games, and abilities a trial does not begin.
 
+### A game that is saved and loaded
+
+`crates/gx-scenario/tests/reloads.rs` runs every scenario of the corpus once more and saves and loads
+the game after its setup and after every action; the run goes on as the loaded game (`run::reloads`).
+Three targets play a third of the corpus each. A loaded game has no views until they are asked for,
+so a reader that takes them without asking answers otherwise there. At each load these must hold:
+
+| Check | What must hold |
+|---|---|
+| The views of the played and of the loaded game | equal |
+| The open question: who is asked, its kind, its list | equal |
+| The first, the middle and the last answer, given in copies of both games | the two boards are equal, or both refuse |
+| The loaded game, saved again | the same bytes |
+
+A load that is wrong on purpose shows that it can fail: a life total that is off, and empty views that
+count as made. The check is on in builds with debug assertions only.
+
+**What it does not see.** The other answers of a long list, and a game saved in the middle of a step.
+
 ### Failure modes
 
 <details>

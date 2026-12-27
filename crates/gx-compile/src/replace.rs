@@ -77,8 +77,10 @@ pub struct ProgFilters<'a> {
     st: &'a Subtypes,
     rows: &'a mut Vec<gx_prog::filter::Filter>,
     conds: Option<&'a mut Vec<(gx_prog::spell::Cond, u16)>>,
-    /// The face's body rows; `None` for what a routine makes.
+    /// The body rows of the face or the routine; `None` for a site that has none.
     bodies: Option<&'a mut Vec<gx_prog::repl::body::Body>>,
+    /// The rows are for an effect a routine makes ([`Self::made_affected`]).
+    made: bool,
 }
 
 impl<'a> ProgFilters<'a> {
@@ -89,6 +91,20 @@ impl<'a> ProgFilters<'a> {
             rows,
             conds: None,
             bodies: None,
+            made: false,
+        }
+    }
+
+    /// A builder for the rows a routine makes, with `bodies` for their body rows.
+    pub(crate) fn made(
+        st: &'a Subtypes,
+        rows: &'a mut Vec<gx_prog::filter::Filter>,
+        bodies: &'a mut Vec<gx_prog::repl::body::Body>,
+    ) -> Self {
+        Self {
+            bodies: Some(bodies),
+            made: true,
+            ..Self::new(st, rows)
         }
     }
 
@@ -98,6 +114,9 @@ impl<'a> ProgFilters<'a> {
     /// is compiled onto a new row (`crate::filter::compile`), refused by its
     /// own name when the compiler refuses it.
     pub fn code(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        if self.made && *f != Filter::Any {
+            return self.made_affected(f);
+        }
         self.build(f, crate::filter::fills::REPLACEMENT)
     }
 

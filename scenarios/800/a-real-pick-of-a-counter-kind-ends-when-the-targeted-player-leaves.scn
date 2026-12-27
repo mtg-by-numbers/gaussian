@@ -1,0 +1,43 @@
+# Four seats. p1 is asked which kind of counter p2 gets one more of, and p2 leaves the game. No kind
+# is left to pick (CR 608.2d, 800.4a): the question ends, and nobody else gets a counter.
+scenario a-real-pick-of-a-counter-kind-ends-when-the-targeted-player-leaves
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Forge" oracle af42079b-a3c0-448c-9bb2-b915252e87a9
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Bear" as @a counter charge 1
+card p1 battlefield "Forge" as @f
+card p1 battlefield "Forge" as @g
+poison p2 2
+energy p2 1
+poison p1 1
+poison p3 1
+mana p1 {3}{3}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p2 concede
+
+[expect]
+decision p1 priority main1
+count p1 stack 0
+poison p1 1
+poison p3 1
+energy p1 0
+counter @a charge 1

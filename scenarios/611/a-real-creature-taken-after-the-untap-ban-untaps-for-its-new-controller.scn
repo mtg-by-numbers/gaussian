@@ -1,0 +1,52 @@
+# p1 has creatures p2 controls not untap during p2's next untap step, then takes one of them. The effect
+# speaks of what p2 controls in that step: the other one stays tapped there, and the one p1 took untaps
+# in p1's untap step (CR 611.2c).
+scenario a-real-creature-taken-after-the-untap-ban-untaps-for-its-new-controller
+cites 611.2c
+source cr-rule 611.2c
+seats 4
+format commander
+tag untap turn oracle multiplayer
+def "Stand-in Lure" oracle b1bc4498-43c0-461c-afba-ef81d743e5aa
+def "Stand-in Steal" oracle 67cf6ba1-55ad-4008-ba1f-96c363a96b16
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @taken tapped
+card p2 battlefield "Stand-in Bear" as @kept tapped
+card p1 hand "Stand-in Lure" as @spell
+card p1 hand "Stand-in Steal" as @steal
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+mana p1 {4}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @steal target @taken
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @taken p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @kept
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+untapped @taken

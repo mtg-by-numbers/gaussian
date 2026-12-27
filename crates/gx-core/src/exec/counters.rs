@@ -131,6 +131,29 @@ pub(crate) fn seat_kinds_on<G: EmitStore + ?Sized>(
     n
 }
 
+/// The kinds of counter on `o`, an object or a player (`exec`'s value rule), in the order of
+/// their ids, so that the list is the same however the counters came (CR 122.1); returns how
+/// many. None on an object that is gone, phased out or an ability, or on a player who left
+/// (CR 800.4a).
+pub(crate) fn kinds_of<G: EmitStore + ?Sized>(g: &mut G, o: u32, out: &mut [u8; 256]) -> usize {
+    let n = if o < super::SEAT_LIMIT {
+        let s = o as u8;
+        if o as usize >= g.regions().n || super::each::left(g, s) {
+            return 0;
+        }
+        seat_kinds_on(g, usize::from(s), out)
+    } else {
+        match live_existing(g, o) {
+            Some(si) => kinds_on(g, si, out),
+            None => return 0,
+        }
+    };
+    if let Some(k) = out.get_mut(..n) {
+        k.sort_unstable();
+    }
+    n
+}
+
 /// Counters of kind `id` (capped by `cap`, `0` = all) that can legally move
 /// from `from` to `to` right now (CR 122.5, 122.1): `0` when either object is
 /// gone, phased out, an ability, the same object, the destination is off the
@@ -201,6 +224,11 @@ impl Exec<'_> {
         let Some((id, cap)) = counter_word(c) else {
             return Err(ExecError::Operand { pc, op });
         };
+        // CR 122.5, 608.2d: the kind the player picked; none was there, nothing moves.
+        let Some(id) = self.counter_named(routine, u16::from(id), (pc, op))? else {
+            return Ok(());
+        };
+        let id = id as u8;
         if id != 0 {
             let n = movable_counters(g, from, to, id, cap);
             return self.move_kind(from, to, (id, n), pc);

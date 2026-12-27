@@ -237,8 +237,8 @@ fn count_source_matches_casts(a: &Value) -> u32 {
 /// Exempts `PlayerRef::CasterOf` and `ObjectRef::Candidate` inside an ability
 /// `a` when every `CasterOf` and every `Candidate` in `a` sits at one of the
 /// lowered caster-zone sites: a cast trigger event (positive or negated, any
-/// caster set, hand/graveyard/library), a controller-only spell-cost modifier,
-/// or a source cast condition (CR 601.2a, 601.2f, 401.1, 402.1, 404.1, 112.2).
+/// caster set, hand/graveyard/library), a controller-only spell-cost modifier, a count of the
+/// spells cast this turn or a source cast condition (CR 601.2a, 601.2f, 401.1, 402.1, 404.1, 112.2).
 pub fn exempt(a: &Value, k: &str) -> bool {
     if !matches!(k, "PlayerRef::CasterOf" | "ObjectRef::Candidate") {
         return false;
@@ -270,6 +270,13 @@ pub fn exempt(a: &Value, k: &str) -> bool {
                         }
                     }
                 }
+            }
+            // A watch reads each spell as its caster would (`super::history`).
+            Some("EventHistory") => {
+                let of = args(v)
+                    .get("event")
+                    .and_then(|e| e.get("Spell")?.get("spells"));
+                n[2] += of.map_or(0, count_cost_filter_casts);
             }
             Some("ObjectMatches") => {
                 n[2] += count_source_matches_casts(args(v));

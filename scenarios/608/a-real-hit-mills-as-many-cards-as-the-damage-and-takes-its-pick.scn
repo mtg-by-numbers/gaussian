@@ -1,0 +1,64 @@
+# Four seats. A real creature that deals combat damage to a player has its controller mill that many cards (Oracle id
+# ade8fc6f), who may put legendary and enchantment cards among them into their hand. It deals 3 with a +1/+1 counter:
+# three cards leave p1's library and the fourth stays; the legendary one and the enchantment may be taken, the plain one
+# may not. With a card taken, it gets no counter.
+scenario a-real-hit-mills-as-many-cards-as-the-damage-and-takes-its-pick
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Ninja" oracle ade8fc6f-efaa-4a24-96d8-99ef5026cd74
+def "Stand-in Warrior" oracle 2eb2f6a2-e31a-4d3e-93ce-100394899014
+def "Stand-in Feast" oracle 31cae00a-3a74-4a59-80b0-a656f524e878
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Ninja" as @n counter +1/+1 1
+card p1 library "Stand-in Warrior" as @leg
+card p1 library "Stand-in Feast" as @ench
+card p1 library "Moss Bear" as @plain
+card p1 library "Moss Bear" as @under
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @n p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @plain graveyard
+zone @under library
+offered choose @leg
+offered choose @ench
+not-offered choose @plain
+
+[actions]
+p1 choose @leg
+p1 choose done
+
+[expect]
+zone @leg hand
+zone @ench graveyard
+counter @n +1/+1 1

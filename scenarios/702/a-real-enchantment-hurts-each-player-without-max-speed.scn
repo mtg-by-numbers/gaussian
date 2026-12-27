@@ -1,0 +1,33 @@
+# Four seats. For {2} and its sacrifice an enchantment deals 2 damage to each player who does not have
+# max speed (CR 702.179e). Its controller starts at speed 1 and nobody has 4: all four are dealt 2.
+scenario a-real-enchantment-hurts-each-player-without-max-speed
+cites 702.179e
+source cr-rule 702.179e
+seats 4
+format commander
+tag activate damage speed oracle multiplayer
+def "Stand-in Speed" oracle 4d92f48d-c851-4b71-b7fa-916459928d59
+
+[setup]
+card p1 battlefield "Stand-in Speed" as @e
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e graveyard
+life p1 38
+life p2 38
+life p3 38
+life p4 38

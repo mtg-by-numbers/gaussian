@@ -59,6 +59,10 @@ impl Program for Faces {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
+    /// No card here reads excess damage, so no batch records it (CR 120.10).
+    fn rare(&self) -> u32 {
+        self.rare_scan() & !gx_prog::rare::EXCESS
+    }
 }
 
 /// Keeps every emitted row.

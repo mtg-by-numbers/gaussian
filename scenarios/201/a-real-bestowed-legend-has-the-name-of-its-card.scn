@@ -1,0 +1,42 @@
+# A bestowed Aura has the name of its card (CR 702.103b, 201.2a). p1 casts a real legendary card
+# (Oracle id 21620bfc-8ef0-4e43-b675-d0bbad86e83d) bestowed beside another of it: the legend rule
+# makes p1 keep one (CR 704.5j). Four seats.
+scenario a-real-bestowed-legend-has-the-name-of-its-card
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag name faces legend oracle multiplayer
+def "Dusk Keeper" oracle 21620bfc-8ef0-4e43-b675-d0bbad86e83d
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{R}{R}{R}{R}{40}
+card p1 hand "Dusk Keeper" as @x
+card p1 battlefield "Dusk Keeper" as @y
+card p1 battlefield "Hill Brute" as @g
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x face 1 target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @x
+
+[expect]
+zone @y graveyard
+zone @x battlefield
+decision p1 priority

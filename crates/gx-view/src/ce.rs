@@ -585,16 +585,6 @@ fn push_static_parts(
             if p.op == part::Op::GrantActivatedOf && p.arg & part::COUNT_YARD == 0 {
                 b.dyn_codes |= head::dyn_code::LINKED_CREATURE_CARD;
             }
-            // CR 903.8, 500.4: a count of commander casts or of a this-turn
-            // tally moves with the seat's record; a layer-7a size reads it too. So does
-            // one of the seat's counters (CR 122.1).
-            let codes = p.seat_codes();
-            if codes != 0
-                && !gx_state::mutant::on("commander-casts-static-not-rewalked")
-                && !(p.cda && gx_state::mutant::on("size-tally-not-rewalked"))
-            {
-                b.dyn_codes |= codes;
-            }
         }
         b.mark(prog, Some(&p), p.layer);
         if p.layer == layer::L6 && (p.filter.attached || (!p.filter.self_only && !p.cda)) {

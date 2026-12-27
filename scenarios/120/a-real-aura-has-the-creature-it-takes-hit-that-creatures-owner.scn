@@ -1,0 +1,42 @@
+# Four seats. A real Aura gives its controller the creature it is on, and at their upkeep that creature deals 1 damage
+# to its owner (Oracle id 879ba7c4). p1's Aura is on p2's creature with lifelink: p2 loses 1, and since the
+# creature and not the Aura deals it, its controller p1 gains 1 (CR 120.3f).
+scenario a-real-aura-has-the-creature-it-takes-hit-that-creatures-owner
+cites 120.3f
+source cr-rule 120.3f
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Leash" oracle 879ba7c4-4557-4166-adb0-b52454816e5a
+def "Pale Vampire" oracle 065b8e5e-874e-4de3-9f12-41e4b1604561
+
+[setup]
+card p2 battlefield "Pale Vampire" as @b
+card p1 battlefield "Stand-in Leash" attached @b as @x
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+
+[expect]
+controller @b p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p1 41

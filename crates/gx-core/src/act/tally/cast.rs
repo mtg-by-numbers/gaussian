@@ -3,7 +3,7 @@
 //! `CAST_FROM_YARD`, `FREERUNNING_DAMAGE`). Split out of `act/tally.rs`; a
 //! behaviour-identical move.
 
-use gx_prog::filter::atom;
+use gx_prog::filter::{atom, sig};
 use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, SORCERY};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
@@ -12,6 +12,7 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Pre, edge, watch_hits_of};
 use crate::control::cast::origin::rider;
+use crate::exec::zone_code;
 
 /// CR 601.2i, 205.2a: counts a committed spell cast in its controller's
 /// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
@@ -47,19 +48,24 @@ pub(super) fn spell<D: Buffer>(d: &D, si: usize, yard: bool, pre: &mut Pre<'_>) 
 }
 
 /// CR 601.2i, 608.2h: counts the spell `obj` in `si` for its caster in each `CAST` watch it
-/// passes, as it is now that it is cast. Assumes `d` holds fresh `chars`.
+/// passes, as it is now that it is cast from the zone of code `from`. Assumes `d` holds fresh `chars`.
 pub(super) fn watch<G: EmitStore + Source>(
     g: &mut G,
     d: &G::Derived,
     prog: &dyn gx_view::derive::Program,
-    (obj, si): (u32, usize),
+    (obj, si, from): (u32, usize, u8),
     pre: &mut Pre<'_>,
 ) where
     G::Derived: Buffer,
 {
-    let Some(e) = chars::get(&d.view(), si) else {
+    let Some(mut e) = chars::get(&d.view(), si) else {
         return;
     };
+    // CR 601.2a: the zone it was cast from, as a cost modifier's filter reads it.
+    if from <= zone_code::COMMAND && !gx_state::mutant::on("cast-watch-misses-the-zone") {
+        let from = 1u128 << from << sig::CAST_FROM;
+        e.signature = (u128::from_le_bytes(e.signature) | from).to_le_bytes();
+    }
     let slot = g.regions().slots.get(si).copied();
     let by = e.controller();
     let watches = prog.history_watches();

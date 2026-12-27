@@ -115,15 +115,16 @@ pub(in crate::layout) fn ability_modal_targets(
     Ok((modes, offsets, out, extra))
 }
 
-/// A triggered ability's targets: none may read X, which a trigger does not
-/// announce (CR 603.3d).
+/// A triggered ability's targets: none may read an announced X, which a trigger
+/// has not (CR 603.3d); [`super::super::manatrig::target_x`] judges the X of its source.
 pub(in crate::layout) fn trigger_targets(
     ts: &[IrTarget],
     in_modal: bool,
     st: &Subtypes,
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
     let (out, extra) = targets(ts, Site::TriggerTarget, in_modal, st)?;
-    if reads(&out) {
+    // CR 603.3c: a mode is judged before its ability holds the event's amount.
+    if reads(&out) || in_modal && out.iter().any(|t| t.filter.reads_event_amount()) {
         return Err(NUMBER.into());
     }
     Ok((out, extra))

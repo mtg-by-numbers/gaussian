@@ -58,6 +58,7 @@ pub(super) mod lose;
 mod object;
 mod tree;
 pub(super) use tree::asked_of;
+mod affected;
 pub(super) mod yard;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
@@ -401,7 +402,10 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         .and_then(Value::arr)
         .unwrap_or(&[])
         .iter()
-        .map(|c| super::grant::expand(c, change))
+        .map(|c| match affected::size(c, &scope) {
+            Some(own) => own.map(|c| vec![c]),
+            None => super::grant::expand(c, change),
+        })
         .collect::<Result<Vec<_>, _>>()?
         .concat();
     if changes.is_empty() {

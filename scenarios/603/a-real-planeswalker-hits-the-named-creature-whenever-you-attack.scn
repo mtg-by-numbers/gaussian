@@ -1,0 +1,37 @@
+# Whenever p1 attacks this turn, the chosen creature is dealt as much damage as creatures attack: 2.
+# The other creature of p2 is dealt none (CR 603.7c).
+scenario a-real-planeswalker-hits-the-named-creature-whenever-you-attack
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed attack planeswalker oracle
+def "Stand-in Teacher" oracle 2458aa66-5b20-4811-a4a4-8375ad0a6498
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Teacher" as @walker counter loyalty 5
+card p1 battlefield "Plain Bear" as @a
+card p1 battlefield "Plain Bear" as @b
+card p2 battlefield "Plain Bear" as @named counter +1/+1 3
+card p2 battlefield "Plain Bear" as @other
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 2 target @named
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+
+[expect]
+damage @named 2
+damage @other 0

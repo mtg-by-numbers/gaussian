@@ -237,9 +237,11 @@ fn airbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     if !is_you(field(a, "actor")) {
         return Err(shape("airbend actor"));
     }
-    Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Airbend(
-        obj_ref(field(x, "object"))?,
-    )))])
+    let act = match super::filter::one(obj_ref(field(x, "object"))?) {
+        gx_ir::filter::ObjSet::One(o) => KeywordAct::Airbend(o),
+        s => KeywordAct::AirbendEach(s),
+    };
+    Ok(vec![Effect::KeywordAct(Box::new(act))])
 }
 
 /// "Forage" as an instruction (CR 701.61a): one payment of the two ways (CR 118.8).
@@ -389,7 +391,7 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     // CR 603.7c: the one object a delayed trigger holds is the set it holds.
     let held = o == gx_ir::filter::ObjRef::EventSubject && super::evsubj::in_held_body();
     let s = if !held {
-        gx_ir::filter::ObjSet::One(o)
+        super::filter::one(o)
     } else if crate::toggle::on("held-phase-out-is-the-source") {
         // Wrong engine (scenario mutant): the source phases out in its place.
         gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::Source)
@@ -632,6 +634,7 @@ pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
             next: true,
             hold: None,
             player: None,
+            number: None,
         })));
     }
     Ok(out)

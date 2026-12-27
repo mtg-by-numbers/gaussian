@@ -6,6 +6,7 @@
 //! in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 mod agg;
+mod amount;
 mod extra;
 mod filtered;
 mod yard_subtype;
@@ -21,8 +22,9 @@ use crate::chars::{ChEntry, Walk, field, has_subtype, sig, sig_of};
 use crate::derive;
 use crate::sba_cand::counter;
 use gx_prog::count::{
-    AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES,
-    DISTINCT_NAMES, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS,
+    AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, COUNT_DISTINCT_SHIFT, COUNT_TYPES_NOT_SHIFT,
+    DISTINCT_COLOURS, DISTINCT_LAND_TYPES, DISTINCT_NAMES, EXT_COUNTERS, EXT_DISTINCT_TYPES,
+    EXT_FLAGS, EXT_FORM, amount_each, amount_of,
 };
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
@@ -433,6 +435,9 @@ impl Walk<'_, '_> {
     #[cold]
     fn pt_count(&self, p: &Part, ctl: u8, e: &CeEntry) -> i32 {
         if p.arg & COUNT_CMDR_MV != 0 {
+            if amount_of(p.arg) != 0 {
+                return self.amount(p.arg, ctl, e);
+            }
             return self.commander_count(ctl, p.arg);
         }
         if p.arg & COUNT_HAND != 0 {
@@ -569,7 +574,7 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// The counters of kind `id` on `e`'s source (CR 122.1, 604.3), 0 when it
+    /// The counters of kind `id`, or of every kind, on `e`'s source (CR 122.1, 604.3), 0 when it
     /// is gone: "for each charge counter on it". The slot's counters change
     /// through `facet::COUNTERS`, which re-walks a counted entry.
     #[cold]
@@ -581,8 +586,23 @@ impl Walk<'_, '_> {
                 .and_then(|s| self.f.slots.get(s))
                 .and_then(|x| self.f.resolve(x.attached));
         }
-        src.and_then(|s| self.f.slots.get(s))
-            .map_or(0, |s| counter::counters_of(self.f, s, id) as i32)
+        src.map_or(0, |s| self.counters_on(id, s))
+    }
+
+    /// The counters of kind `id`, or of every kind, on slot `si` (CR 122.1).
+    fn counters_on(&self, id: u8, si: usize) -> i32 {
+        self.f.slots.get(si).map_or(0, |s| match id {
+                gx_prog::filter::atom::ANY_COUNTER
+                    // Engine point (CR 122.1): wrong, "each counter" is each +1/+1 counter.
+                    if gx_state::mutant::on("count-every-counter-plus-one-only") =>
+                {
+                    counter::counters_of(self.f, s, counter::PLUS_ONE) as i32
+                }
+                gx_prog::filter::atom::ANY_COUNTER => {
+                    counter::counters_total(self.f.counter_spill, s) as i32
+                }
+                _ => counter::counters_of(self.f, s, id) as i32,
+            })
     }
 
     /// The walked controller of the object `e`'s source is attached to
@@ -686,10 +706,53 @@ impl Walk<'_, '_> {
     /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or
     /// `Op::SetPtCount`).
     pub(in crate::chars) fn pt_count_delta(&self, p: &Part, ctl: u8, e: &CeEntry) -> (i16, i16) {
-        let n = if p.ext & EXT_FLAGS != 0 && p.ext & EXT_COUNTERS != 0 {
+        Self::pt_scaled(p, self.pt_number(p, ctl, e))
+    }
+
+    /// [`Self::pt_count_delta`] for the changed object `it`, `shared` the one for them all: its own
+    /// where the part's amount is one for each object ([`amount_each`], CR 613.4c).
+    pub(in crate::chars) fn pt_count_delta_of(
+        &self,
+        p: &Part,
+        it: usize,
+        shared: Option<(i16, i16)>,
+    ) -> Option<(i16, i16)> {
+        if shared.is_some() && amount_each(p.arg) {
+            // Engine point (wrong): each object's own number is not worked out.
+            if !gx_state::mutant::on("size-of-each-read-once") {
+                return Some(Self::pt_scaled(p, self.amount_of_it(p.arg, it)));
+            }
+        }
+        shared
+    }
+
+    /// The number a counted P/T part multiplies.
+    fn pt_number(&self, p: &Part, ctl: u8, e: &CeEntry) -> i32 {
+        if p.ext & EXT_FLAGS != 0 && p.ext & EXT_COUNTERS != 0 {
             self.source_counters(p.arg as u8, e)
+        } else if p.ext & EXT_FORM != 0 {
+            let arg = p.arg & !(u64::MAX << COUNT_TYPES_NOT_SHIFT);
+            let ext = p.ext & !EXT_FORM;
+            // Engine point (wrong): the count is not divided.
+            let n = self.pt_count(&Part { arg, ext, ..*p }, ctl, e);
+            if gx_state::mutant::on("size-count-not-divided") {
+                n
+            } else {
+                gx_prog::count::formed(p.arg, n)
+            }
         } else {
             self.pt_count(p, ctl, e)
+        }
+    }
+
+    /// `n` times the multipliers of a counted P/T part.
+    fn pt_scaled(p: &Part, n: i32) -> (i16, i16) {
+        // CR 107.1b: a bonus by a number below 0 is by 0 ("-X/-X, where X is your life total"); a
+        // size set to one is that number. Engine point (wrong): such a bonus is applied as it is.
+        let n = if p.op == Op::SetPtCount || gx_state::mutant::on("negative-bonus-not-zero") {
+            n
+        } else {
+            n.max(0)
         };
         let (sp, st) = if matches!(p.op, Op::ModPtCount | Op::SetPtCount) {
             gx_prog::count::unpack_scale(gx_prog::count::scale_word(p.arg, p.ext), p.p, p.t)
@@ -723,7 +786,15 @@ impl Walk<'_, '_> {
         // the battlefield, leaving the card's printed `*` as 0 elsewhere.
         let bf_only = e.flags & crate::ce::flag::CDA != 0
             && gx_state::mutant::on("cda-count-battlefield-only-zone");
+        let each = amount_each(p.arg);
         for o in derive::members(mem) {
+            // No later object reads the size an earlier one got here (CR 613.4c).
+            let (dp, dt) = if each {
+                self.pt_count_delta_of(p, o, Some((dp, dt)))
+                    .unwrap_or((dp, dt))
+            } else {
+                (dp, dt)
+            };
             if let Some(x) = self.walk.get_mut(o) {
                 if bf_only && field(sig_of(x), sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
                     continue;

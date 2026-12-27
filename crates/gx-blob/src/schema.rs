@@ -46,8 +46,9 @@ use d12_state_blob::BlobHeader;
 pub const MAGIC: [u8; 4] = *b"GXB1";
 /// Bumped by hand for a new history fact (D17), which changes what a tally id
 /// means without changing any record's shape, and for a mark's value that means
-/// another thing (3: the permission to play a card is a row of the program).
-pub const HISTORY_REV: u16 = 3;
+/// another thing (3: the permission to play a card is a row of the program; 4: a
+/// name word holds two name ids, and a permanent keeps the excess damage of the turn).
+pub const HISTORY_REV: u16 = 4;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;
@@ -255,7 +256,7 @@ record! {
     }
     Delayed = Delayed::ZERO => {
         source, named, routine, subject_filter, named_lki, expires, kind, qualifier,
-        controller, flags, player, reserve
+        controller, flags, player, reserve, number
     }
     TrigMark = TrigMark::ZERO => { source, ability, bits_last_turn }
     Shield = Shield::ZERO => {

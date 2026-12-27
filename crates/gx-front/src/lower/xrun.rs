@@ -127,6 +127,8 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
                 && !then.is_empty()
                 && arms.all(|e| on_word(e, own, p))
         }
+        // CR 608.2d: "you may attach them": one yes for the picks.
+        Effect::May(v) => !v.is_empty() && v.iter().all(|e| on_word(e, own, p)),
         _ => false,
     }
 }

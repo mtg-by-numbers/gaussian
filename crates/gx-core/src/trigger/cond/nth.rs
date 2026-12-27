@@ -5,7 +5,8 @@
 //! The tally read is the event's player's row for a draw, a spell cast and a
 //! loss of life ("whenever an opponent draws their second card", "whenever a
 //! player casts their first noncreature spell"), and the controller's for a life gain,
-//! which only the controller's own can trigger. The events of one batch are
+//! which only the controller's own can trigger; so is the count of a watch over batches, "one or
+//! more cards you discard" (CR 603.2c). The events of one batch are
 //! folded before any is observed, so a count that rises within the batch is
 //! read back to what it was at this event (a draw's later draws, a gain's
 //! later gains and losses).
@@ -62,15 +63,17 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
     {
         id = usize::from(tally::CASTS);
     }
-    let seat =
-        if id as u16 == tally::LIFE_GAINED || gx_state::mutant::on("nth-draw-reads-controller") {
-            ctl
-        } else {
-            let Some(s) = event_seat(g, v, ev) else {
-                return false;
-            };
-            s
+    let seat = if id as u16 == tally::LIFE_GAINED
+        || tally::counts_batches(prog.history_watches(), id as u16)
+        || gx_state::mutant::on("nth-draw-reads-controller")
+    {
+        ctl
+    } else {
+        let Some(s) = event_seat(g, v, ev) else {
+            return false;
         };
+        s
+    };
     tally::assert_read(prog.tally_reads(), id as u16);
     let counted = g
         .regions()

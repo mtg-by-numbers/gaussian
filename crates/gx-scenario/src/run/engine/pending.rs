@@ -74,6 +74,8 @@ pub enum Options {
     PileOf,
     /// Yes or no: act on the card just looked at (CR 608.2d).
     TopCard,
+    /// A kind among the counters on something, by its counter id (CR 122.1, 608.2d).
+    CounterKind,
 }
 
 /// A priority-decision action probed before settling the stack.

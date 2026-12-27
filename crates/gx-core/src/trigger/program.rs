@@ -505,18 +505,33 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     // CR 603.4, 603.2: the trigger-time condition, when the row has one.
     let c = prog.trigger_cond(e.ability);
+    c.kind == cond::NONE || row_condition_holds((g, d, prog), &t, &c, (e, at), ctl)
+}
+
+/// Whether the condition `c` of row `t` holds as its event occurs (CR 603.4). Outlined: most rows
+/// have no condition, and the test of a row's subject is inlined into the walk over every row.
+#[inline(never)]
+fn row_condition_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    t: &gx_prog::spell::Trigger<'_>,
+    c: &gx_prog::spell::Cond,
+    (e, at): (&TrigEntry, &Seen<'_>),
+    ctl: u8,
+) -> bool {
+    let mut test = |x: &gx_prog::spell::Cond| match x.kind {
+        cond::NONE => true,
+        cond::TESTED => {
+            super::cond::tested::holds((g, d, prog), &t.effect, x, (ctl, e.source), at.ev)
+        }
+        _ => super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later()))),
+    };
     if c.kind != cond::ANY_OF && c.kind != cond::ALL_OF {
-        return c.kind == cond::NONE
-            || super::cond::holds(g, d, prog, &c, ctl, e.source, Some((at.ev, at.later())));
+        return test(c);
     }
     // CR 603.4: a compound row holds when both members do ("and"), or when
     // either does ("or"); a missing member holds under "and" and fails under
     // "or". Engine point: "or" asks for both.
     let members = prog.trigger_cond_members(e.ability);
-    let mut test = |x: &gx_prog::spell::Cond| {
-        x.kind == cond::NONE
-            || super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later())))
-    };
     let [a, b] = &members;
     if c.kind == cond::ALL_OF && gx_state::mutant::on("compound-and-needs-either") {
         test(a) || test(b)
@@ -685,7 +700,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         if t.filter.reads_chosen() {
             crate::chosen::fill_cx(g, &mut cx);
         }
-        super::operand::fill(g, d, &t.filter, &mut cx);
+        super::operand::fill(g, &v, &t.filter, &mut cx);
         pf::test(&t.filter, &c, &cx)
     }
 }
@@ -728,6 +743,17 @@ fn owner_or<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>, other: u8) -> u
         .map_or(other, |s| s.owner())
 }
 
+/// Who tapped the permanent of the `Tap` row `ev`, which `ctl_of` controls (CR 701.26a, 603.2): the
+/// player whose effect did. A cost, an attack or an effect that has another player tap names no
+/// seat: a player taps what they control.
+fn tapper(ev: &gx_state::event::Event, ctl_of: u8) -> u8 {
+    match ev.seat() {
+        SEAT_NONE => ctl_of,
+        _ if gx_state::mutant::on("tapped-by-its-controller") => ctl_of,
+        by => by,
+    }
+}
+
 /// The seat row `t` relates its subject to: the subject's controller `ctl_of`,
 /// except for the seat a counters row staged (CR 122.6, 122.6a; a removal no
 /// player made is none) and the owner of
@@ -743,6 +769,7 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
     let ev = at.ev;
     match ev.event_kind() {
         Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
+        Some(K::Tap) => tapper(ev, ctl_of),
         // CR 122.6, 602.2b: the player who removed them, or none.
         Some(K::RemoveCounters) if ev.a != 0 => {
             // Engine point: the subject's controller removed them.

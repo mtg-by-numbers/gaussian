@@ -14,7 +14,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, status};
 use gx_view::ce;
-use gx_view::ce::part::{Op, Part, Program, Rel, copy_val, layer, layout, zone_bit};
+use gx_view::ce::part::{Op, Part, Program, Rel, copy_val, layer, zone_bit};
 use gx_view::chars::{self, ch_flag, kw};
 use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 use gx_view::emblem;
@@ -194,15 +194,12 @@ fn prospective<G: EmitStore + ?Sized>(
     };
     let v = copy_val::pack(info.card, info.face, made.id());
     let (printed, subtypes) = made.over(r.patches, |all| chars::values_patched(prog, all, v));
-    // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
-    // from its front face's mana cost.
-    let mana_value = if info.face != 0
-        && info.face & copy_val::PROFILE == 0
-        && matches!(prog.layout(info.card), layout::TRANSFORMING | layout::FLIP)
-    {
-        prog.face(info.card, 0).mana_value
-    } else {
+    // CR 712.6d, 710.1c: a back face's mana value comes from its front face's mana cost, but not
+    // where it is another permanent's that this one enters as a copy of.
+    let mana_value = if target.1.is_some() {
         printed.mana_value
+    } else {
+        made.over(r.patches, |all| chars::own_mana_value(prog, all, v))
     };
     let mut st = 1u64 << pf::status::PERMANENT;
     if info.tapped {

@@ -393,6 +393,11 @@ fn seat_masks<G: EmitStore>(g: &mut G, f: FrameRef) -> [u8; SEAT_CHECKS] {
 /// A legend group's (name, controller) key (09-legend-group).
 type LegendKey = (u32, u8);
 
+/// Whether a legend with key `y` is of the group of `k` (CR 704.5j, 201.2a).
+fn in_group(y: Option<LegendKey>, k: LegendKey) -> bool {
+    y.is_some_and(|y| sba_cand::same_legend(y, k))
+}
+
 /// Decided groups `open_legend` remembers in one pass; past this it falls
 /// back to a scan per candidate.
 const KEPT: usize = 32;
@@ -441,9 +446,9 @@ fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let decided = |k: LegendKey| {
         if overflow {
-            (0..s).any(|y| !has(set, y) && key(y) == Some(k))
+            (0..s).any(|y| !has(set, y) && in_group(key(y), k))
         } else {
-            kept.get(..nk).is_some_and(|x| x.contains(&k))
+            kept.iter().take(nk).any(|&x| sba_cand::same_legend(x, k))
         }
     };
     for seat in super::priority::apnap(facts.active, live, n) {
@@ -501,7 +506,7 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some((s, k)) = facts.slots.get(si).zip(key(si)) else {
                 continue;
             };
-            let group = (0..hi).filter(|&y| key(y) == Some(k));
+            let group = (0..hi).filter(|&y| in_group(key(y), k));
             let two = group.clone().nth(1).is_some();
             if s.controller() != k.1 {
                 moved = true;
@@ -558,7 +563,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let facts = cx.g.facts();
     let v = cx.d.view();
     for si in 0..hi.min(facts.slots.len()) {
-        if sba_cand::legend_key(&facts, &v, si) == Some(k)
+        if in_group(sba_cand::legend_key(&facts, &v, si), k)
             && !sink.push(code(class::CHOOSE, OBJECT_BASE + si as u32))
         {
             return Ok(());
@@ -591,7 +596,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let member = {
         let facts = cx.g.facts();
         let v = cx.d.view();
-        sba_cand::legend_key(&facts, &v, x) == Some(k)
+        in_group(sba_cand::legend_key(&facts, &v, x), k)
     };
     if !member {
         return Err(StepError::OutOfRange);

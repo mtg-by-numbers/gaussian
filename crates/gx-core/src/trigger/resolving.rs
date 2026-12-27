@@ -139,7 +139,8 @@ where
                 controller: ctl,
                 flags: 1,
                 player: 0,
-                reserve: [0; 3],
+                reserve: 0,
+                number: 0,
             };
             let batch =
                 next_batch(g).map_err(|e| crate::act::ActError::Trigger(TrigError::Emit(e)))?;

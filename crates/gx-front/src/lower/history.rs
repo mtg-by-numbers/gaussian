@@ -206,7 +206,9 @@ fn tally(h: &Value) -> Answer<(Expr, bool)> {
         (true, damaged(d))
     } else if let Some(s) = ev.get("Spell") {
         (at(s, "event").str() == Some("Cast")).then_some(())?;
-        (false, by(WatchEdge::Cast, s, "spells"))
+        // A watch asks each spell as its caster would (CR 112.2, 601.2i): its "you" is the caster.
+        let of = || by(WatchEdge::Cast, s, "spells");
+        (false, super::cast_filter::with_caster_is_you(true, of))
     } else if let Some(d) = ev.get("Discard") {
         (
             false,

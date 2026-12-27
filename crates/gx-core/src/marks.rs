@@ -139,6 +139,14 @@ pub mod link {
     /// reclaims a row of it, so the dead owner (the spell that resolved) does
     /// not end it. The rule is the seat's, read by seat alone.
     pub const GAME_RULE: u16 = 0x7C00;
+    /// Id on the spell or ability that resolved and said that permanents of some types don't untap during
+    /// a seat's next untap step (CR 502.3, 611.2a, 611.2c). The value is the seat in bits 0 to 2, the mask
+    /// of card types from bit 3 and [`UNTAP_SKIP_ALL`]. In [`GAME`], for the step can be turns away: the
+    /// dead owner does not end it, and no sweep and no full pool takes it. Every row of the seat goes at
+    /// the end of its next untap step that happens (`control::step::untap`), its only reader.
+    pub const UNTAP_SKIP: u16 = 0x7C02;
+    /// Bit 15 of an [`UNTAP_SKIP`] value: the permanents of every player, not only the seat's own.
+    pub const UNTAP_SKIP_ALL: u16 = 0x8000;
     /// The first of 64 ids, one for each `(ability index, controller seat)`
     /// pair (`once_taken_id(index, seat)`): the action "you may do it, but only
     /// once each turn" of a triggered ability was taken this turn by that seat
@@ -272,6 +280,10 @@ pub mod link {
     /// 601.2c, 603.2). Per-turn; written where targets are heard (`trigger::becomes_target`), in a program
     /// that asks for the first one.
     pub const TARGETED_TURN: u16 = 0x7E91;
+    /// Id on a permanent holding the excess damage dealt to it this turn (CR 120.10), up to
+    /// `u16::MAX`: written and read by `replace::excess` alone, in a program that reads excess
+    /// damage (`gx_prog::rare::EXCESS`). It stays when the permanent leaves (CR 608.2h). Per-turn.
+    pub const EXCESS_DAMAGE: u16 = 0x7E94;
     /// Which durations of this ability on the stack ended before their effect began (CR 611.2b); on a
     /// permanent, the same for a trigger of it that waits to be put there. Per-turn (the stack is empty
     /// as a turn begins); written and read by `act::while_over` alone.
@@ -478,6 +490,7 @@ pub mod link {
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
         (GAME_RULE, "GAME_RULE"),
+        (UNTAP_SKIP, "UNTAP_SKIP"),
         (once_taken_id(0, 0), "ONCE_TAKEN_0_0"),
         (once_taken_id(0, 1), "ONCE_TAKEN_0_1"),
         (once_taken_id(0, 2), "ONCE_TAKEN_0_2"),
@@ -595,6 +608,7 @@ pub mod link {
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),
+        (EXCESS_DAMAGE, "EXCESS_DAMAGE"),
         (WHILE_OVER, "WHILE_OVER"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),

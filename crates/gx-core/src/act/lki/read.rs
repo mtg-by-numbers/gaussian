@@ -95,7 +95,10 @@ pub(crate) fn resolving_controller<G: EmitStore + ?Sized>(g: &mut G) -> Option<u
 }
 
 /// [`resolving_stack_slot`], with the `stack.first()` fallback when `fallback`.
-fn resolving_slot<G: EmitStore + ?Sized>(g: &mut G, fallback: bool) -> Option<usize> {
+pub(in crate::act) fn resolving_slot<G: EmitStore + ?Sized>(
+    g: &mut G,
+    fallback: bool,
+) -> Option<usize> {
     let r = g.regions();
     let stack = zone::stack(r.n);
     let used = r.control.used as usize;
@@ -536,8 +539,7 @@ pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
 /// [`held_lki_host`], also returning the source's last-known host when that
 /// host itself left while the ability waited and the resolving ability holds
 /// its `Lki` row (`SourceLki`, cause `HOST`; CR 603.10a, 608.2h). Returns
-/// `None` when the departed source was attached to nothing as it left (CR
-/// 704.5m).
+/// `None` when the source had no host while the ability waited.
 #[cold]
 #[inline(never)]
 pub(crate) fn held_lki_host_for<G: EmitStore + ?Sized>(
@@ -557,6 +559,19 @@ pub(crate) fn held_lki_host_for<G: EmitStore + ?Sized>(
         return None;
     }
     let host = top_source_lki_row(g, obj)?.attached;
+    // CR 608.2h, 704.5m: an Aura that followed its host was attached to nothing as it left; the
+    // row the ability holds is of the host it had while the ability waited.
+    // A copy of it (`HOST_LKI`) reads the source as it left alone: with no host then, no token is
+    // made (CR 707.2).
+    if host == 0 {
+        // Engine point (CR 113.7a, 608.2h): wrong, an Aura that followed its host names none.
+        if gx_state::mutant::on("departed-host-follower-names-none") {
+            return None;
+        }
+        return (prop != gx_prog::filter::prop::HOST_LKI)
+            .then(|| resolving_host_row(g).map(|l| l.old))
+            .flatten();
+    }
     top_host_lki_row(g, host).map(|_| host)
 }
 

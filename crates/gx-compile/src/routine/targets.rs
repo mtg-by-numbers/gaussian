@@ -46,6 +46,8 @@ pub(super) struct Seen {
     live_moved: bool,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
     performed: u8,
+    /// The excess damage it reads (`Expr::Excess`), once each.
+    excess: Vec<super::excess::Key>,
     /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
     carried: bool,
     /// The body reads `Expr::EventAmount`.
@@ -62,8 +64,6 @@ pub(super) struct Seen {
     /// Bit mask of targets read as `TargetBecame` before any move of them.
     pub(super) became_early: u8,
     pub(super) info_after_return: u8,
-    /// Bit mask of targets copied after an instruction moved them ([`leaf::copied_gone`]).
-    pub(super) copied_gone: u8,
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))` (CR 400.7j).
     paid: u8,
     /// The first property `p` those reads name (the ability's X).
@@ -206,6 +206,13 @@ pub(super) fn performed_mask(list: &[Effect]) -> u8 {
     let mut seen = Seen::default();
     effects(list, &mut seen);
     seen.performed
+}
+
+/// The excess damage `list` reads as `Expr::Excess`, once each (CR 120.10).
+pub(super) fn excess_reads(list: &[Effect]) -> Vec<super::excess::Key> {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.excess
 }
 
 /// Whether the body reads the amount its reflexive trigger carries
@@ -676,6 +683,11 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::TimesResolved => seen.resolved = true,
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
+            Expr::Excess(i, of) => {
+                if !seen.excess.contains(&(*i, *of)) {
+                    seen.excess.push((*i, *of));
+                }
+            }
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
@@ -866,6 +878,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::RedirectNext { shield, dest } => redirect_next(shield, *dest, seen),
         Effect::NextTimeFrom(x) => next_time(x, seen),
         Effect::MakeReplacement(x) => made(x, seen),
+        Effect::MakePrinted(x) => x.on.iter().for_each(|p| player_ref(*p, seen)),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {

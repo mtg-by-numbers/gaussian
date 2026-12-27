@@ -31,6 +31,7 @@ use gx_view::derive::Program;
 use super::super::announce::mode_of;
 use super::super::candidates::{listed, upto};
 use super::super::modes::target_range;
+use super::super::origin::harmonize;
 use super::super::origin::target_match::{Records, passes, records};
 use super::super::{FLAGS, MAX_MODES, SLOT_BASE, X_AT, flag, total};
 use super::targeting::{Delta, Hits};
@@ -543,6 +544,12 @@ pub(in crate::control::cast) fn refused<
 ) -> Result<Option<Set>, StepError> {
     if !cx.env.derive.prog.has_cost_mods() {
         return Ok(None);
+    }
+    // CR 702.180a: a creature tapped for harmonize can pay for the target.
+    if harmonize::cast_with(cx, f) {
+        return harmonize::refused(cx, f, done, |cx, done| {
+            refused_slow(cx, f, (o, spell), place, done)
+        });
     }
     refused_slow(cx, f, (o, spell), place, done)
 }

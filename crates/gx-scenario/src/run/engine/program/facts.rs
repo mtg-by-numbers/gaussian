@@ -89,7 +89,7 @@ impl ScenarioProgram {
             play_permits: any(|r| {
                 r.player_rules
                     .iter()
-                    .any(|p| gx_prog::player_rule::kind::is_permit(p.kind))
+                    .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.kind))
             }),
             retain_mana: any(|r| {
                 r.player_rules
@@ -160,13 +160,7 @@ fn picks_source(r: &super::Row) -> bool {
 
 /// Whether any routine of `r` copies a stack object (`Program::has_spell_copy`).
 fn copies_spell(r: &super::Row) -> bool {
-    let has = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
-        ops.iter().any(|op| {
-            op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
-                || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
-                || op.opcode == gx_prog::op::Opcode::CopyStackObjectTo as u8
-        })
-    };
+    let has = gx_prog::op::copies_spell;
     has(&r.ops) || r.abilities.iter().any(|a| has(&a.ops)) || r.triggers.iter().any(|t| has(&t.ops))
 }
 

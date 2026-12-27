@@ -43,6 +43,8 @@ pub enum Step {
     // fam-periods
     /// The declare blockers step (CR 509).
     DeclareBlockers,
+    /// Either main phase (CR 505.1): only a delayed trigger that waits for the next one.
+    NextMain,
 }
 
 mod trigger_event;
@@ -796,4 +798,7 @@ pub struct DelayedTrigger {
     /// The player the trigger keeps (CR 603.7c), read as the creating ability
     /// resolves (CR 608.2h) and named in the body by `PlayerRef::Held`.
     pub player: Option<crate::filter::PlayerRef>,
+    /// The number the trigger keeps (CR 603.7c), read as the creating ability resolves
+    /// (CR 608.2h) and named in the body by `Expr::EventAmount`.
+    pub number: Option<crate::value::Value>,
 }

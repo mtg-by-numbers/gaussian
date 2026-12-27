@@ -289,6 +289,16 @@ pub struct Watch {
     pub edge: u8,
     /// What the object must be.
     pub filter: crate::filter::Filter,
+    /// The objects that pass at one time count once together, not each: "whenever you discard one
+    /// or more cards for the first time each turn" (CR 603.2c).
+    pub batches: bool,
+}
+
+/// Whether tally `id` is of a watch that counts [batches](Watch::batches).
+pub fn counts_batches(watches: &[Watch], id: u16) -> bool {
+    id.checked_sub(WATCH_FROM)
+        .and_then(|k| watches.get(usize::from(k)))
+        .is_some_and(|w| w.batches)
 }
 
 /// Whether an attacker passes `f` at each of its attacks of a turn or at none: `f` asks at most

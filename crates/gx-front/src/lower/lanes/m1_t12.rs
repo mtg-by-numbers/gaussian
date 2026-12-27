@@ -247,6 +247,13 @@ fn numbered(a: &Value) -> Result<Effect, Refusal> {
         .ok_or_else(|| shape("reflexive index"))?;
     let ann_orig = a.get("announcement");
     let bd_orig = a.get("body");
+    // CR 603.3c, 700.2: its modes are chosen as it is put on the stack, as any trigger's.
+    if let Some(body) = crate::lower::modal::trigger(a) {
+        return Ok(Effect::Reflexive {
+            after,
+            body: Box::new(body?),
+        });
+    }
     // CR 601.2c, 603.12: "up to <number read from the game> target ..."
     // (including carried amounts from the instruction it follows).
     let read_plan = ann_orig.and_then(reflexive_read_spread);
@@ -341,6 +348,7 @@ fn marked_list(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
             Some("Effect") => marked_effect(ins, j, lead)?,
             Some("Optional") => nested(inst, &["body"])?,
             Some("If") => nested(inst, &["then", "otherwise"])?,
+            Some("ChooseOne") => options(inst)?,
             _ => None,
         };
         if let Some(new) = new {
@@ -349,6 +357,23 @@ fn marked_list(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
         }
     }
     Ok(changed.then_some(out))
+}
+
+/// The choice `inst` with the list of each of its options marked (CR 608.2d).
+fn options(inst: &Value) -> Swap<Value> {
+    let a = args(inst);
+    let Some(list) = a.get("options").and_then(Value::arr) else {
+        return Ok(None);
+    };
+    let mut out = list.to_vec();
+    let mut changed = false;
+    for o in &mut out {
+        if let Some(new) = mark(o.get("instructions").and_then(Value::arr).unwrap_or(&[]))? {
+            *o = with(o, "instructions", Value::Arr(new));
+            changed = true;
+        }
+    }
+    Ok(changed.then(|| with(inst, "args", with(a, "options", Value::Arr(out)))))
 }
 
 /// The instruction `inst` with the lists under `keys` of its arguments marked.
@@ -378,6 +403,11 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
         return Ok(None);
     }
     let r = args(op).get("performed").and_then(Value::int);
+    // CR 603.12a: "when" a condition of the resolution holds: no instruction is waited for.
+    if r.is_none() {
+        let op = with(op, "args", with(args(op), AFTER, Value::Int(CARRIED)));
+        return Ok(Some(with(inst, "args", with(x, "operation", op))));
+    }
     let i = index(ins, j, r)? + i64::try_from(lead).map_err(|_| shape("reflexive index"))?;
     let op = with(op, "args", with(args(op), AFTER, Value::Int(i)));
     // CR 608.2c, 107.1b: "that much" / "that many" in the trigger's announcement

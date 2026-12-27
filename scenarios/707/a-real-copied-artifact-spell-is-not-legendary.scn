@@ -1,0 +1,44 @@
+# An artifact spell is copied, except the copy is not legendary (CR 707.9b, 704.5j): both stay.
+scenario a-real-copied-artifact-spell-is-not-legendary
+cites 707.9b
+source cr-rule 707.9b
+seats 4
+format commander
+tag copy exception oracle grant
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card S" oracle fc6e170c-820c-48bb-95c7-ee79fba634de
+def "Card A" oracle 3c756eda-4fc1-4766-99be-32d8c9f35262
+
+[setup]
+card p1 battlefield "Card S" as @s
+card p1 hand "Card A" as @a
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{30}
+await-copy @t2 @a
+card p1 library "Card B" x 8
+card p2 library "Card B" x 8
+card p3 library "Card B" x 8
+card p4 library "Card B" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+zone @a battlefield
+zone @t2 battlefield

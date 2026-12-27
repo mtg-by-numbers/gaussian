@@ -13,6 +13,7 @@ use gx_state::event::emit::{
 use gx_state::event::{EmitError, Event, EventKind as K, emit, next_batch, open_mark, rollback};
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Pos};
@@ -270,5 +271,31 @@ fn undo_of_a_copy_from_the_row_leaves_the_store_as_it_was() {
     assert_eq!(g.slots[3].zone, zone::stack(4));
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
+    assert!(*g == before, "the store's bytes are as they were");
+}
+
+/// CR 707.2, 708.2, 708.5: a copy of a face-down spell that left the stack has the profile alone:
+/// its slot holds no card number, and taking it back leaves nothing.
+#[test]
+fn a_copy_of_a_departed_face_down_spell_names_no_card() {
+    let (mut g, mut d, spell) = game(0);
+    pend_trigger(&mut g, &mut d, spell);
+    depart(&mut g, &mut d, spell, true).unwrap();
+    let at = core::mem::offset_of!(ChEntry, copy);
+    let base = u32::from(g.slots[2].card) | 0x81 << 16;
+    g.lki[0].chars_copy[at..at + 4].copy_from_slice(&base.to_le_bytes());
+    let before = *g;
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let ev = Event::new(K::CopyStack, 21)
+        .with_a(ObjRef { slot: 3, incarnation: g.slots[3].incarnation }.to_u32())
+        .with_b(spell.to_u32())
+        .with_seat(1)
+        .with_c(0)
+        .with_cause(gx_state::event::emit::copies::copy_cause::HELD);
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    let c = &g.slots[3];
+    assert_eq!((c.card, c.face, c.cast_as, c.base), (0, 0x81, 0, 0x81 << 16));
+    assert_eq!(c.status & zone::status::FACE_DOWN, 0, "a copy is face up");
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert!(*g == before, "the store's bytes are as they were");
 }

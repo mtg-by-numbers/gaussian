@@ -20,6 +20,7 @@ files! {
     canon = "canon.rs",
     canon_facts = "canon_facts.rs",
     codec = "codec.rs",
+    delayed_number = "delayed_number.rs",
     diff = "diff.rs",
     diff_fields = "diff_fields.rs",
     diff_sections = "diff_sections.rs",

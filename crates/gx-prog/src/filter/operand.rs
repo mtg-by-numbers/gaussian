@@ -35,6 +35,11 @@ pub mod kind {
     /// every kind, CR 122.1, 608.2h); with `reg` [`YOU`], counters on its controller of the
     /// seat kind `arg`.
     pub const COUNTERS_OF: u8 = 10;
+    /// The amount of the event that triggered the ability whose target this is, "that much"
+    /// (CR 603.2, 608.2h), as its stack object keeps it.
+    pub const EVENT_AMOUNT: u8 = 11;
+    /// The `reg` of an [`EVENT_AMOUNT`] that is the X its source was cast with (CR 107.3m).
+    pub const CAST_X: u8 = 1;
     /// The `reg` of a [`COUNTERS_OF`] that reads the scan's controller, not its source.
     pub const YOU: u8 = 1;
 }
@@ -91,5 +96,20 @@ impl super::Filter {
             .iter()
             .take(usize::from(self.ops_n))
             .any(|o| o.kind == kind::SUM_GROUP)
+    }
+
+    /// Whether an operand is the triggering event's amount (CR 603.2): read from the stack
+    /// object too, so a pending trigger cannot test it.
+    pub fn reads_event_amount(&self) -> bool {
+        self.ops
+            .iter()
+            .take(usize::from(self.ops_n))
+            .any(|o| o.kind == kind::EVENT_AMOUNT)
+    }
+
+    /// Whether an operand is the X the source was cast with ([`kind::CAST_X`]).
+    pub fn reads_cast_x(&self) -> bool {
+        (self.ops.iter().take(usize::from(self.ops_n)))
+            .any(|o| o.kind == kind::EVENT_AMOUNT && o.reg == kind::CAST_X)
     }
 }

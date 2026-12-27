@@ -12,18 +12,23 @@
 //! ability's target through one `SameObject(Target)` (the event's object, or a
 //! member of its top-level `AllOf`): that member is taken out of the event and
 //! kept as [`DelayedTrigger::subject`] (CR 603.7c: the trigger follows that
-//! object). Any other duration (the next end step, an indefinite one), a body
-//! that reads the creating ability's targets, a second target reference in
+//! object), and the body reads the same target as the event's object ([`followed`]). A body
+//! that reads the target while the event names none holds it ([`held_ref`]). Any other
+//! duration (the next end step, an indefinite one), a body that reads another target of
+//! the creating ability, a second target reference in
 //! the event, or one in a place the event does not name its object keeps the
 //! refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::{Answer, Hooks};
+use super::m1p_delayed::credited;
+use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
+use crate::lower::modal::shift;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::{Ability, DelayedTrigger};
 use gx_ir::effect::Effect;
+use gx_ir::filter::ObjSet;
 
 /// The parser kinds this lane lowers.
 pub const KINDS: &[&str] = &["Operation::CreateTrigger"];
@@ -53,6 +58,25 @@ fn targets_in(v: &Value) -> usize {
                 + kv.iter().map(|(_, x)| targets_in(x)).sum::<usize>()
         }
         _ => 0,
+    }
+}
+
+/// `v` with target `i`, which the event follows, read as the event's object: the trigger fires on
+/// that object's event alone, so they are one (CR 603.7c). Another slot or index is another target
+/// and stays, for the caller to refuse.
+fn followed(v: &Value, i: u8) -> Value {
+    let it = kind(v) == Some("Target") && crate::lower::filter::target_index(args(v)) == Ok(i);
+    match v {
+        // Wrong engine (scenario mutant): what the body names is the source.
+        _ if it && crate::toggle::on("followed-target-is-the-source") => {
+            Value::Obj(vec![("kind".to_owned(), Value::Str("Source".to_owned()))])
+        }
+        _ if it => Value::Obj(vec![("kind".to_owned(), Value::Str("EventSubject".to_owned()))]),
+        Value::Obj(kv) => {
+            Value::Obj(kv.iter().map(|(k, x)| (k.clone(), followed(x, i))).collect())
+        }
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| followed(x, i)).collect()),
+        other => other.clone(),
     }
 }
 
@@ -215,19 +239,15 @@ fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, 
     if until_turn && subject.is_some() {
         return Err(shape("delayed trigger duration"));
     }
-    let own = at(at(a, "announcement"), "targets")
-        .arr()
-        .map_or(0, <[Value]>::len);
-    // CR 603.7c: the creating ability's targets are not the trigger's; only
-    // the event may name one (as its subject), and a body that reads any
-    // target is refused unless the trigger has its own targets and the event
-    // names none.
-    let reads = targets_in(at(a, "body")) + targets_in(at(a, "intervening_if"));
-    if reads != 0 && (own == 0 || subject.is_some()) {
-        return Err(shape("delayed trigger reads the creating targets"));
+    let mut x = with(a, "event", event.clone());
+    if let Some(i) = subject {
+        for k in ["body", "intervening_if"] {
+            x = with(&x, k, followed(at(a, k), i));
+        }
     }
-    let x = with(a, "event", event.clone());
-    match crate::lower::ability::triggered(&x, event)? {
+    let hold = kept(&mut x, subject)?;
+    own_from_zero(&mut x);
+    match credited(a, x, |x| crate::lower::ability::triggered(x, event))? {
         Ability::Triggered { event, body } => {
             if next && once && !matches!(event, gx_ir::ability::TriggerEvent::ControlChange { .. }) {
                 return Err(shape("delayed trigger duration"));
@@ -238,10 +258,77 @@ fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, 
                 subject,
                 once,
                 next,
-                hold: None,
+                hold,
                 player: None,
+                number: None,
             })))
         }
         _ => Err(shape("delayed trigger ability")),
+    }
+}
+
+/// What the trigger `x` keeps of the creating ability's targets for its body (CR 603.7c), which
+/// then reads that. Its own targets have slots of their own; one of the creating ability's beside
+/// them, or beside the target its event follows, is refused.
+fn kept(x: &mut Value, subject: Option<u8>) -> Result<Option<ObjSet>, Refusal> {
+    let own: Vec<_> = at(at(x, "announcement"), "targets")
+        .arr()
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|t| at(t, "slot").int())
+        .collect();
+    let outer = outer_targets(at(x, "body"), &own) + outer_targets(at(x, "intervening_if"), &own);
+    if outer == 0 {
+        return Ok(None);
+    }
+    let refused = || shape("delayed trigger reads the creating targets");
+    if !own.is_empty() || subject.is_some() || held_ref::pays(at(x, "body")) {
+        return Err(refused());
+    }
+    match held_ref::keep(at(x, "body")) {
+        Some((body, hold, false)) if outer_targets(at(x, "intervening_if"), &own) == 0 => {
+            *x = with(x, "body", body);
+            Ok(Some(hold))
+        }
+        _ => Err(refused()),
+    }
+}
+
+/// The trigger's own target slots, numbered after the creating ability's in the release, from 0:
+/// its targets are the first of its own list (CR 603.3d).
+fn own_from_zero(x: &mut Value) {
+    let ann = at(x, "announcement");
+    let specs = at(ann, "targets").arr().unwrap_or(&[]);
+    let Some(first) = specs.iter().filter_map(|t| at(t, "slot").int()).min().filter(|m| *m > 0) else {
+        return;
+    };
+    let specs = specs
+        .iter()
+        .map(|t| match at(t, "slot").int() {
+            Some(s) => with(&shift(t, -first), "slot", Value::Int(s - first)),
+            None => t.clone(),
+        })
+        .collect();
+    let ann = with(ann, "targets", Value::Arr(specs));
+    *x = with(x, "announcement", ann);
+    for k in ["body", "intervening_if"] {
+        *x = with(x, k, shift(at(x, k), -first));
+    }
+}
+
+/// How many references to targets in `v` have none of the slots `own`.
+fn outer_targets(v: &Value, own: &[i64]) -> usize {
+    match v {
+        Value::Arr(xs) => xs.iter().map(|x| outer_targets(x, own)).sum(),
+        Value::Obj(kv) => {
+            let slot = match kind(v) {
+                Some("Target") => Some(at(args(v), "slot").int()),
+                Some("Targets") => Some(args(v).int()),
+                _ => None,
+            };
+            let here = slot.is_some_and(|s| !s.is_some_and(|s| own.contains(&s)));
+            usize::from(here) + kv.iter().map(|(_, x)| outer_targets(x, own)).sum::<usize>()
+        }
+        _ => 0,
     }
 }

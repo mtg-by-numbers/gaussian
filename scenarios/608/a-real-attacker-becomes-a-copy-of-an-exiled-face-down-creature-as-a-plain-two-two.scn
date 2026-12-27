@@ -1,0 +1,44 @@
+# a200daec-983c-4ea6-ae98-1c963b50fbb1 moves a face-down 3/1 and has a creature become a copy of it:
+# a 2/2 with no type but creature (CR 708.2, 707.2, 608.2h).
+scenario a-real-attacker-becomes-a-copy-of-an-exiled-face-down-creature-as-a-plain-two-two
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag copy token oracle multiplayer
+def "Quick Raider" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Veil Thief" oracle a200daec-983c-4ea6-ae98-1c963b50fbb1
+
+[setup]
+card p1 battlefield "Quick Raider" as @x face-down
+card p1 battlefield "Veil Thief" as @s
+mana p1 {W}{W}{W}{W}{W}{W}
+mana p1 {U}{U}{U}{U}{U}{U}
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @s 2 2
+not-subtype @s Goblin

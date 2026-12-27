@@ -326,6 +326,10 @@ pub const LIFE_OVER_START: u8 = 68;
 /// event's kind from below `value` to `value` or more (CR 122.7, 603.2): "when the fourth plan
 /// counter is put on this enchantment". Tested when the event occurs, never at resolution.
 pub const COUNTER_NTH: u8 = 69;
+/// The condition the row's own routine starts with, run when the event occurs by the ops the
+/// ability runs again as it resolves: the general intervening "if" (CR 603.4). The value names the
+/// ops ([`super::tested::span`]).
+pub const TESTED: u8 = 70;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -355,6 +359,8 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     CITYS_BLESSING,
     DURING_COMBAT,
     STEP,
+    PARTY_SIZE,
+    DISTINCT_COLOURS,
 ];
 
 /// The name of `kind` in [`ALL`].
@@ -437,4 +443,5 @@ pub const ALL: &[(u8, &str)] = &[
     (DISTINCT_COLOURS, "DISTINCT_COLOURS"),
     (LIFE_OVER_START, "LIFE_OVER_START"),
     (COUNTER_NTH, "COUNTER_NTH"),
+    (TESTED, "TESTED"),
 ];

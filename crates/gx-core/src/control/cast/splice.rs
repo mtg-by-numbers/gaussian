@@ -302,9 +302,11 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
                 && (gx_state::store::resolve(r.slots, o)
                     .and_then(|si| r.facts.get(usize::from(si)))
                     .is_some_and(|&w| facts::get(w, facts::SPLICED) != 0)
-                    || r.slots
-                        .get(usize::from(o.slot))
-                        .is_some_and(|s| s.cast_as == gx_state::event::emit::cast_as::FUSED));
+                    // Engine point (CR 702.47a, 702.102b): wrong, a fused spell takes no splice.
+                    || gx_state::mutant::on("fused-spell-takes-no-splice")
+                        && r.slots
+                            .get(usize::from(o.slot))
+                            .is_some_and(|s| s.cast_as == gx_state::event::emit::cast_as::FUSED));
             if skip {
                 return Ok(false);
             }

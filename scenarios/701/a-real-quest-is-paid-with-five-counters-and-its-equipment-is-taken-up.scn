@@ -1,0 +1,76 @@
+# Four seats. A real enchantment gets a quest counter when its controller casts a creature
+# spell and wants it. With five of them, removed as a cost with the enchantment sacrificed, an
+# Equipment card is searched onto the battlefield and attached to the chosen creature.
+scenario a-real-quest-is-paid-with-five-counters-and-its-equipment-is-taken-up
+cites 701.3
+source cr-rule 701.3
+seats 4
+format commander
+tag search attach counter oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Quest" oracle 0fa5803b-3604-46c7-9774-bf70e4a2b925
+
+[setup]
+card p1 battlefield "Stand-in Quest" as @c counter quest 4
+card p1 hand "Stand-in Bear" as @b
+card p1 library "Stand-in Blade" as @e
+mana p1 {1}{G}
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+counter @c quest 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+
+[actions]
+p1 activate @c
+
+[expect]
+zone @c graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @b
+
+[expect]
+attached @e @b
+stats @b 4 2

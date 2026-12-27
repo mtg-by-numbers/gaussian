@@ -203,6 +203,9 @@ pub enum Casting {
     /// Disturb (CR 702.146a): its owner may cast it from their graveyard transformed, as its back
     /// face, for this mana cost.
     Disturb(Box<crate::cost::Cost>),
+    /// Harmonize (CR 702.180a): its owner may cast it from their graveyard for this mana cost, less
+    /// generic mana for the power of one untapped creature they tap for it; then it is exiled.
+    Harmonize(Box<crate::cost::Cost>),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

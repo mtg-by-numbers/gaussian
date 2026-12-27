@@ -18,7 +18,7 @@ pub(in crate::routine) mod cast;
 mod compound;
 pub(in crate::routine) mod echo;
 pub(in crate::routine) mod renowned;
-pub(in crate::routine) mod standing;
+pub(crate) mod standing;
 mod tribute;
 
 /// A condition the trigger row tests when the event occurs, folded to one

@@ -19,7 +19,7 @@ use gx_prog::spell::{self};
 fn watch(edge: u8, subtype: u32) -> Watch {
     let mut filter = Filter::ANY;
     filter.clauses[0].want = u128::from(subtype);
-    Watch { edge, filter }
+    Watch { edge, filter, batches: false }
 }
 
 fn ops(local: u16) -> Vec<Op> {

@@ -49,10 +49,10 @@ pub const DILEMMA: u8 = 11;
 pub const FULLY_UNLOCKED: u8 = 12;
 /// A player scried (CR 701.22d): one `Act` once the scry is done, also when
 /// the library held no card to look at; a scry of 0 is none (CR 701.22b).
-/// `seat` the player. Appended.
+/// `seat` the player, `b` how many cards they looked at. Appended.
 pub const SCRIED: u8 = 13;
 /// A player surveiled (CR 701.25d): as [`SCRIED`]; a surveil of 0 is none
-/// (CR 701.25c). `seat` the player. Appended.
+/// (CR 701.25c). `seat` the player, `b` as there. Appended.
 pub const SURVEILED: u8 = 14;
 /// A permanent explored (CR 701.44b): one `Act` once the explore is done, also
 /// when the library held no card to reveal. `a` the permanent (its last

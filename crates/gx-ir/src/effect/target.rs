@@ -27,7 +27,7 @@ pub enum TargetBase {
     /// An object in a zone.
     Object(Zone),
     /// A creature, planeswalker or battle on the battlefield, or a player
-    /// (CR 115.4, "any target").
+    /// (CR 115.4, "any target"). With the filter `Filter::Permanent`, any permanent or a player.
     Any,
 }
 

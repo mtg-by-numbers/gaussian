@@ -111,8 +111,9 @@ pub mod devotion;
 pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{
-    ability_face, copies, every_creature_type, face_of, face_of_patched, marked_single_faced,
-    printed_face, rewrites_abilities, single_faced_token, values_patched,
+    ability_face, copies, every_creature_type, face_of, face_of_patched, marked_frontless,
+    marked_single_faced, own_mana_value, printed_face, rewrites_abilities, single_faced_token,
+    values_patched,
 };
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,

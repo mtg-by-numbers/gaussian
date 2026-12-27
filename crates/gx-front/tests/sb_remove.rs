@@ -78,7 +78,16 @@ fn removing_all_of_a_kind_counts_them() {
 
 #[test]
 fn other_removals_refuse_by_shape() {
-    let any = lowered(&remove("null", ONE, "null")).expect_err("refused");
+    // CR 608.2d: one counter of no named kind is of a kind its controller picks; several are not built.
+    let one = lowered(&remove("null", ONE, "null")).expect("lowers");
+    let picked = gx_ir::effect::PickedCounter {
+        on: gx_ir::effect::CounterHolder::Object(ObjRef::Source),
+        act: gx_ir::effect::CounterAct::Remove,
+    };
+    assert_eq!(one, vec![Effect::PickedCounter(picked)]);
+    let two = ONE.replace(r#""args":1"#, r#""args":2"#);
+    assert_ne!(two, ONE);
+    let any = lowered(&remove("null", &two, "null")).expect_err("refused");
     assert_eq!(any, "shape:counter removal kind");
     let chosen =
         lowered(&remove(r#"{"PowerToughness":[-1,-1]}"#, ONE, r#""Chosen""#)).expect_err("refused");
@@ -114,7 +123,7 @@ fn removing_all_of_a_kind_from_a_set_is_one_instruction() {
 }
 
 /// One object with no kind and "all" is the same whole removal; a fixed number
-/// of no kind still refuses.
+/// of no kind is a pick ([`other_removals_refuse_by_shape`]).
 #[test]
 fn removing_all_of_every_kind_from_one_object() {
     let effects = lowered(&remove("null", r#""All""#, "null")).expect("lowers");

@@ -135,6 +135,9 @@ pub const DESIGNATE_EXPLOITED: u8 = 25;
 /// `DESIGNATE obj, id`: `obj` is exiled instead of being put anywhere else from the battlefield,
 /// by the fact unearth writes, with no end step of its own (CR 614.1a).
 pub const DESIGNATE_LEAVES_EXILED: u8 = 26;
+/// `DESIGNATE seat, DESIGNATE_UNTAP_SKIP, v`: permanents don't untap during `seat`'s next untap step
+/// (CR 502.3, 611.2a): `v` is the mask of their card types, with bit 15 for those of every player.
+pub const DESIGNATE_UNTAP_SKIP: u8 = 30;
 
 /// One kind of counter an effect has a spell on the stack enter with (CR 614.1c, 614.12): the
 /// row of [`ENTERS_WITH`] that its writer (`DESIGNATE obj, code, n`) and its reader (the staging

@@ -305,7 +305,7 @@ const SAMPLE_MORPH_FLEX: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
 const SAMPLE_MUTATE: gx_prog::filter::Filter = gx_prog::filter::Filter::ANY;
 
 #[rustfmt::skip]
-const SAMPLE_WATCH: [gx_prog::spell::tally::Watch; 1] = [gx_prog::spell::tally::Watch { edge: 1, filter: gx_prog::filter::Filter::ANY }];
+const SAMPLE_WATCH: [gx_prog::spell::tally::Watch; 1] = [gx_prog::spell::tally::Watch { edge: 1, filter: gx_prog::filter::Filter::ANY, batches: false }];
 const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     kind: gx_prog::combat::Kind::BlockRequire,
     scope: gx_prog::combat::Scope::SelfOnly,

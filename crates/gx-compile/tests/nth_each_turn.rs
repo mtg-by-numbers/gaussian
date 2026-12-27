@@ -594,3 +594,41 @@ fn a_count_beside_whose_turn_it_is_and_a_count_from_the_second_on() {
     let draws = TriggerEvent::FromNthEachTurn(Box::new(TriggerEvent::Draws(you)), 2);
     assert_eq!(row_of(draws).err().as_deref(), Some("engine:nth each turn and later"));
 }
+
+/// CR 603.2, 603.2c, 404.1, 701.9a: the first time each turn of "one or more" cards discarded or put
+/// into your graveyard is a count of batches, never the once-each-turn mark; the watch leaves out what
+/// its edge says already (whose graveyard, no token). Another player's graveyard refuses.
+#[test]
+fn a_first_batch_each_turn_counts_batches() {
+    use gx_ir::filter::{Filter, Relation, Zone};
+    let first = |ev| TriggerEvent::NthEachTurn(Box::new(TriggerEvent::Batch(Box::new(ev))), 1);
+    let discards = TriggerEvent::Discarded {
+        players: PlayerSet::One(PlayerRef::You),
+        cards: Filter::Any,
+        cycled: false,
+    };
+    let yard = |whose| TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Graveyard,
+        objects: Filter::AllOf(vec![
+            Filter::Type(CardType::Land),
+            Filter::Owner(whose),
+            Filter::Not(Box::new(Filter::Token)),
+        ]),
+    };
+    for (ev, edge) in [
+        (discards, tally::edge::DISCARDED),
+        (yard(Relation::You), tally::edge::PUT_INTO_GRAVEYARD),
+    ] {
+        let row = row_of(first(ev)).expect("compiles");
+        assert_eq!(row.this & this::ONCE_EACH_TURN, 0);
+        assert_eq!((row.cond.kind, row.cond.value), (cond::TALLY_NTH, 1));
+        assert_eq!(row.cond.tally_id(), Some(tally::watch_local(0)));
+        assert_eq!(row.watches.len(), 1);
+        assert!(row.watches[0].batches && row.watches[0].edge == edge);
+    }
+    assert_eq!(
+        row_of(first(yard(Relation::Opponent))).err().as_deref(),
+        Some("engine:first time each turn of a batch")
+    );
+}

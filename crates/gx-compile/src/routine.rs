@@ -39,7 +39,7 @@ use gx_prog::spell::On;
 mod drawn_lines;
 use drawn_lines::{drawn_line, reveal_line};
 pub(crate) mod affected;
-mod arith;
+pub(crate) mod arith;
 pub mod asof;
 mod attach;
 mod carries;
@@ -65,6 +65,7 @@ mod each_object;
 mod emblem;
 mod entering;
 pub(crate) mod evmember;
+mod excess;
 mod exchange;
 mod fight;
 pub(crate) mod flow;
@@ -91,7 +92,7 @@ pub(crate) mod m1p;
 mod made;
 pub(crate) mod mana;
 mod members;
-mod mill_this_way;
+pub(crate) mod mill_this_way;
 mod reveal_set;
 mod reveal_top;
 use members::{one_obj, one_obj_ops};
@@ -161,6 +162,8 @@ pub struct Compiled {
     pub(super) closed: Vec<core::ops::Range<usize>>, // payments of closed `If` arms (`pay::close`)
     /// The ops.
     pub ops: Vec<Op>,
+    /// The ops that ask the intervening "if" as it resolves, `start..end` (CR 603.4).
+    pub asks: Option<(u16, u16)>,
     /// One `ADD_MANA` constant per entry: (mana type, amount).
     pub adds: Vec<(u8, u8)>,
     /// Constant words after the mana words: the encoded filters
@@ -198,6 +201,8 @@ pub struct Compiled {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (`gx_prog::repl::program::PROGRAM` codes).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The body rows `created` names (`gx_prog::repl::body`).
+    pub created_bodies: Vec<gx_prog::repl::body::Body>,
     /// The permissions to play cards its `PERMIT` ops give (side table `PERMIT`), by index.
     pub permits: Vec<gx_prog::side::Permit>,
     /// Copy-exception templates this routine's `CREATE_TOKEN_COPY_EXCEPT` ops
@@ -234,7 +239,7 @@ impl Compiled {
         &'a mut self,
         st: &'a crate::filter::Subtypes,
     ) -> crate::replace::ProgFilters<'a> {
-        crate::replace::ProgFilters::new(st, &mut self.created_filters)
+        crate::replace::ProgFilters::made(st, &mut self.created_filters, &mut self.created_bodies)
     }
 }
 
@@ -330,6 +335,8 @@ pub(crate) struct Text<'s> {
     entering: Vec<(usize, bool)>,
     /// The effects whose amount a later `Expr::Performed` reads (`arith`).
     performed: arith::Performed,
+    /// The excess damage a later instruction reads ([`excess`]).
+    excess: excess::Excess,
     /// The register that says whether the instruction just compiled was
     /// performed, left for the reflexive trigger that follows it
     /// (`reflexive::step`, `reflexive::line`).
@@ -466,12 +473,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
         Effect::Prepare(s) => prepared::line(s, t)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
-        Effect::AddCounters { .. }
-        | Effect::RemoveCounters(..)
-        | Effect::MoveCounters { .. }
-        | Effect::CountersWhole(..)
-        | Effect::SpellEntersWith(..)
-        | Effect::PutPlayerCounters { .. } => counters_on::line(e, alone, c, t)?,
+        e if counters_on::takes(e) => counters_on::line(e, alone, c, t)?,
         e if seats::is_seat_line(e) => seat_line(e, alone, c, t)?,
         Effect::DrawUpTo { player, n } => draw_up_to::line(player, n, c, t)?,
         // A mana ability splits per type first ([`mana_choices`]); else chosen on resolution.
@@ -568,14 +570,15 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, false, c, t)?,
-        // CR 611.2c: marking what is there now would miss what comes later.
-        Effect::SkipNextUntapLive(_) => return Err("engine:untap next live set".into()),
+        Effect::SkipNextUntapLive(s) => untap_next::types(None, s, c, t)?,
+        Effect::SkipSeatsNextUntap(p, s) => untap_next::types(Some(p), s, c, t)?,
         Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
         Effect::SeatAbility(x) => crate::effects::seat::line(x, t)?,
         Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
         Effect::MakeReplacement(x) => made::line(x, c, t)?,
+        Effect::MakePrinted(x) => made::printed(x, c, t)?,
         Effect::ExileIfLeaves(s) => made::exile_if_leaves(s, c, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
@@ -792,6 +795,7 @@ fn new_text<'s>(
         affected: Vec::new(),
         entering: Vec::new(),
         performed: arith::Performed::new(b),
+        excess: excess::Excess::new(b),
         done: None,
         pay_any: None,
         carry: None,
@@ -848,11 +852,13 @@ fn compile_at(
             t.lines.push("COLLECT_NEXT s0".into());
         }
         affected::gather(kept.as_ref(), i, &mut c, &mut t)?;
+        excess::before(i, &mut t)?;
         let open = arith::performed_before(e, i, &mut t)?;
         reflexive::step(list, i, &mut c, &mut t)?;
         if let Some(regs) = open {
             arith::performed_after(e, i, regs, &mut t)?;
         }
+        excess::after(i, &mut t)?;
         t.release(mark, &mut c);
         look_back::keep(&b.effects, i, &mut c, &mut t)?;
     }

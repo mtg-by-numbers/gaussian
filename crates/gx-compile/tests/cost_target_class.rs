@@ -15,8 +15,17 @@ const ONCE: &str = "once per spell";
 const EACH: &str = "per target";
 
 /// Oracle id, class, and whether it adds to the cost.
-const CARDS: [(&str, &str, bool); 5] = [
+const CARDS: [(&str, &str, bool); 14] = [
+    ("0cf18002-1bbe-40b3-ae15-fa51e61e9391", ONCE, true),
+    ("13979fb6-91ba-4dd2-9bb9-8dbc7307d433", ONCE, false),
+    ("3bdd3090-4503-4382-9a11-3e1cfcdffd71", ONCE, true),
+    ("68a2e371-ccf0-4c2a-aeef-c66852811e1a", ONCE, true),
+    ("6de2d53c-06e3-4c56-a5cf-c9cb2db42527", ONCE, true),
+    ("8f6a3dcf-32e0-48c7-9265-0e298df4a5e4", ONCE, true),
+    ("99c8647f-e08d-4217-b637-3f8f2bffdaa3", ONCE, false),
+    ("99c8647f-e08d-4217-b637-3f8f2bffdaa3", ONCE, true),
     ("aab55af7-8084-47b6-910f-75a75a6313a4", EACH, true),
+    ("c38cc5fe-936a-4d61-a816-9be773ae1d02", ONCE, true),
     ("ddf38a32-302a-4658-9eaf-b813ebe275c9", ONCE, true),
     ("df561b38-fe2a-4db9-a9d4-ec25b1c7572a", ONCE, true),
     ("e233cb5b-7237-4271-8157-9179cc897b6c", ONCE, false),

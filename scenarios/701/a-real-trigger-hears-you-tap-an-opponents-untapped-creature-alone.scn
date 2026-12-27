@@ -1,0 +1,80 @@
+# CR 701.26a, 603.2, 109.4. Oracle id 0828d891 grows by +2/+1 for the turn as p1 taps an opponent's
+# creature. p1's ability taps a creature of p2: once. The same ability on a creature that is tapped
+# already taps nothing, a creature p1 taps for the cost is p1's own, and p2's ability that taps a
+# creature of p3 is no tap of p1's.
+scenario a-real-trigger-hears-you-tap-an-opponents-untapped-creature-alone
+cites 701.26a
+source cr-rule 701.26a
+seats 4
+format commander
+tag trigger tap oracle multiplayer
+def "Card A" oracle 0828d891-f7c3-4e51-b42e-6ce88d48ac8b
+def "Card B" oracle 546f037b-aea8-4c7a-9b66-373f1be0bac6
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @grows
+card p1 battlefield "Card B" as @one
+card p1 battlefield "Card B" as @two
+card p2 battlefield "Card B" as @theirs
+card p2 battlefield "Bear" as @a
+card p3 battlefield "Bear" as @b
+mana p1 {W}{W}
+mana p2 {W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+power @grows 2
+
+[actions]
+p1 activate @one target @a
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Tap 2
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @grows 4
+
+[actions]
+p1 activate @two target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 activate @theirs target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events Tap 5
+events TriggerPend 1
+power @grows 4

@@ -1,0 +1,93 @@
+# Four seats. A real artifact exiles an instant that targets its controller: it does nothing.
+# Of the spells on the stack the one that targets p3 is not offered. Later the artifact is
+# sacrificed, and its controller casts the exiled card of p2 free.
+scenario a-real-artifact-exiles-a-spell-that-targets-you-and-is-sacrificed-to-cast-it
+cites 607.2a 608.2g
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile cast stack oracle
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Shell" oracle a8b24b38-019c-45e7-a5f4-a1bc3014f7a2
+
+[setup]
+card p1 battlefield "Stand-in Shell" as @c
+card p2 hand "Stand-in Bolt" as @s
+card p2 hand "Stand-in Bolt" as @t
+mana p1 {6}
+mana p2 {R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @s target p1
+p2 cast @t target p3
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @c
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+offered target @s
+not-offered target @t
+
+[actions]
+p1 choose target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p1 40
+
+[actions]
+p1 op UNTAP @c
+p1 activate @c ability 1
+
+[expect]
+zone @c graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+offered choose @s
+
+[actions]
+p1 choose @s
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @s graveyard

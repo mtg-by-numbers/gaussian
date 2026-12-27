@@ -16,7 +16,7 @@ fn samples(slot: Slot) -> Vec<Arg> {
     if slot == Slot::None {
         return vec![Arg::None];
     }
-    if slot == Slot::ZoneOr {
+    if slot.optional() {
         v.push(Arg::None);
     }
     if slot.accepts(Mode::Reg) {
@@ -175,7 +175,7 @@ fn malformed_ops_are_refused() {
             slot: Slot::Obj
         })
     );
-    let extra = Instr::new(Opcode::Tap, Arg::Reg(0), Arg::Reg(1), Arg::None);
+    let extra = Instr::new(Opcode::Untap, Arg::Reg(0), Arg::Reg(1), Arg::None);
     assert_eq!(
         extra.encode(),
         Err(EncodeError::Slot {

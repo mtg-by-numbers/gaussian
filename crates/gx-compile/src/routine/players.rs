@@ -53,6 +53,7 @@ mod gather;
 pub(super) mod kept;
 pub(super) use gather::discard_by_seats;
 mod together;
+mod unless;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -131,6 +132,7 @@ fn one_go(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refus
         };
     }
     Ok(gather::line(x, c, t)?
+        || unless::line(x, c, t)?
         || together::line(x, c, t)?
         || attacking::line(x, c, t)?
         || chosen::line(x, c, t)?
@@ -501,6 +503,18 @@ fn one_source_bound(e: &Effect, k: u8, r: u8) -> Effect {
     }
 }
 
+/// [`made_bound`] of either form of a made replacement.
+fn any_made_bound(e: &Effect, k: u8, r: u8) -> Effect {
+    match e {
+        Effect::MakeReplacement(x) => Effect::MakeReplacement(Box::new(made_bound(x, k, r))),
+        Effect::MakePrinted(x) => Effect::MakePrinted(Box::new(gx_ir::shield::MadePrinted {
+            on: x.on.as_ref().map(|p| player(p, k, r)),
+            ..(**x).clone()
+        })),
+        other => other.clone(),
+    }
+}
+
 /// A made replacement with the bound player `k` read from register `r`.
 fn made_bound(x: &gx_ir::shield::MadeReplacement, k: u8, r: u8) -> gx_ir::shield::MadeReplacement {
     use gx_ir::shield::{MadeEvent, MadeTo};
@@ -526,7 +540,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             one_source_bound(e, k, r)
         }
         Effect::RedirectNext { shield, dest } => redirect_bound(shield, *dest, k, r),
-        Effect::MakeReplacement(x) => Effect::MakeReplacement(Box::new(made_bound(x, k, r))),
+        Effect::MakeReplacement(_) | Effect::MakePrinted(_) => any_made_bound(e, k, r),
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::DrawUpTo { player: p, n } => Effect::DrawUpTo {
             player: player(p, k, r),

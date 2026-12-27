@@ -35,7 +35,7 @@ thread_local! {
 }
 
 /// Runs `f` with binding `k` naming `o`.
-fn with<R>(k: u8, o: ObjRef, f: impl FnOnce() -> R) -> R {
+pub(super) fn with<R>(k: u8, o: ObjRef, f: impl FnOnce() -> R) -> R {
     struct Restore(usize);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -48,7 +48,7 @@ fn with<R>(k: u8, o: ObjRef, f: impl FnOnce() -> R) -> R {
 }
 
 /// One fresh object binding not shadowed by any enclosing `ForEachObject`.
-fn fresh_binding() -> Result<u8, Refusal> {
+pub(super) fn fresh_binding() -> Result<u8, Refusal> {
     let next = BOUND.with(|b| {
         b.borrow()
             .iter()
@@ -93,10 +93,12 @@ pub(super) fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
 
 /// Shared per-object lowering for `ForEachObject` and `DealDamageFromEach`:
 /// a set of targets expands into one simultaneous batch (`ability::acts`),
-/// and any other set becomes [`Effect::ForEachObject`] with `ObjRef::Bound(k)`.
-fn for_each_set(
+/// and any other set becomes [`Effect::ForEachObject`] with `ObjRef::Bound(k)`; so do two targets or
+/// more when the word is read `whole`.
+pub(super) fn for_each_set(
     k: u8,
     objects: &Value,
+    whole: bool,
     mut body_for: impl FnMut(ObjRef) -> Result<Vec<Effect>, Refusal>,
 ) -> Result<Effect, Refusal> {
     let mut sets = Vec::new();
@@ -108,19 +110,23 @@ fn for_each_set(
             _ => None,
         })
         .collect();
-    if let Some(targets) = targets {
+    if let Some(targets) = targets.filter(|t| !whole || t.len() == 1) {
         // Wrong lowering (scenario mutant, CR 608.2c): the body runs for the first one only.
         let n = if crate::toggle::on("each-object-runs-once") {
             1
         } else {
             targets.len()
         };
-        let passes: Vec<Vec<Effect>> = targets
+        let mut passes: Vec<Vec<Effect>> = targets
             .into_iter()
             .take(n)
             .map(|o| with(k, o, || body_for(o)))
             .collect::<Result<_, _>>()?;
-        let mut one = super::ability::acts(passes);
+        // The one act of the one target stands by itself.
+        let mut one = match passes.as_slice() {
+            [act] if whole && act.len() == 1 => passes.remove(0),
+            _ => super::ability::acts(passes),
+        };
         return Ok(one.remove(0));
     }
     let set = match <[ObjSet; 1]>::try_from(sets) {
@@ -138,7 +144,7 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
     let k = a.get("binding").and_then(Value::int);
     let k = k.and_then(|n| u8::try_from(n).ok());
     let k = k.ok_or_else(|| shape("for each binding"))?;
-    for_each_set(k, a.get("objects").unwrap_or(&Value::Null), |_| {
+    for_each_set(k, a.get("objects").unwrap_or(&Value::Null), false, |_| {
         super::ability::body(a.get("body"), Vec::new()).map(|b| b.effects)
     })
 }
@@ -147,8 +153,16 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
 const DMG_EACH_KEYS: [&str; 3] = ["amount", "recipients", "sources"];
 
 /// Whether `v` is the bare `{"kind": "Affected"}` object reference.
-fn is_affected_ref(v: &Value) -> bool {
+pub(super) fn is_affected_ref(v: &Value) -> bool {
     kind(v) == Some("Affected") && v.obj().is_some_and(|p| p.len() == 1)
+}
+
+/// The reference `ObjectRef::Bound` to binding `k`.
+pub(super) fn bound_ref(k: u8) -> Value {
+    Value::Obj(vec![
+        ("kind".into(), Value::Str("Bound".into())),
+        ("args".into(), Value::Int(i64::from(k))),
+    ])
 }
 
 /// Whether `v` contains an `ObjectRef::Affected` outside nested filter/condition scopes.
@@ -169,10 +183,7 @@ fn has_affected(v: &Value) -> bool {
 /// Rewrites `{"kind": "Affected"}` outside nested filter/condition scopes to `{"kind": "Bound", "args": k}`.
 fn replace_affected(v: &mut Value, k: u8) {
     if is_affected_ref(v) {
-        *v = Value::Obj(vec![
-            ("kind".into(), Value::Str("Bound".into())),
-            ("args".into(), Value::Int(i64::from(k))),
-        ]);
+        *v = bound_ref(k);
         return;
     }
     match v {
@@ -220,7 +231,7 @@ fn deal_damage_from_each(a: &Value) -> Result<Effect, Refusal> {
     let recipients = a.get("recipients").unwrap_or(&Value::Null);
     let amount = a.get("amount").unwrap_or(&Value::Null);
     let k = fresh_binding()?;
-    for_each_set(k, sources, |source| {
+    for_each_set(k, sources, false, |source| {
         let tos = with_affected(recipients, k, super::ability::expand_recipients)?;
         let n = with_affected(amount, k, super::filter::number)?;
         let arms = tos

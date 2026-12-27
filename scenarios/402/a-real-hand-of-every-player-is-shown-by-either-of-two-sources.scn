@@ -1,0 +1,71 @@
+# An enchantment of p1 and a creature of p3 each make every player play with their hand revealed, so
+# all hands are seen by all seats, p1's too, and still are when one of the two is gone; with both gone a
+# card drawn is its owner's to see (CR 402.3).
+scenario a-real-hand-of-every-player-is-shown-by-either-of-two-sources
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag hand visibility static multiplayer oracle
+def "Stand-in Bare" oracle 251ff4e4-3be4-424e-8dd7-eb4ede7b415c
+def "Stand-in Shade" oracle 59015068-6868-4235-981b-96137123c685
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Wood" as @m2
+card p1 battlefield "Stand-in Wood" as @m3
+card p1 battlefield "Stand-in Bare" as @a
+card p3 battlefield "Stand-in Shade" as @b
+card p1 hand "Stand-in Bear" as @one
+card p2 hand "Stand-in Bear" as @two
+card p3 hand "Stand-in Bolt" as @three
+card p1 library "Stand-in Wood" as @next
+card p1 library "Stand-in Wood" as @last
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+known @one p2
+known @one p3
+known @one p4
+known @two p1
+known @two p2
+known @two p3
+known @two p4
+known @three p1
+known @three p2
+known @three p3
+known @three p4
+
+[actions]
+p1 op DESTROY @a
+p1 op DRAW p1 1
+p1 activate @m2
+
+[expect]
+known @next p1
+known @next p2
+known @next p3
+known @next p4
+
+[actions]
+p1 op DESTROY @b
+p1 op DRAW p1 1
+p1 activate @m3
+
+[expect]
+known @last p1
+not-known @last p2
+not-known @last p3
+not-known @last p4

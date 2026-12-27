@@ -23,7 +23,7 @@ use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{Cond, cond};
 
 /// The row of `k`, `None` when it is no such condition.
-pub(in crate::routine) fn row(k: &C, st: &Subtypes) -> Result<Option<Cond>, Refusal> {
+pub(crate) fn row(k: &C, st: &Subtypes) -> Result<Option<Cond>, Refusal> {
     let k = match k {
         C::OnEvent(x) => &**x,
         k => k,

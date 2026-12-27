@@ -83,15 +83,22 @@ fn a_granted_this_is_an_ability_of_each_grantee() {
     assert_eq!(m.spells, Filter::HasTargetMatching(Box::new(Filter::SameObject(ObjRef::Source))));
 }
 
-/// Outside a grant a battlefield set lowers as it is, and "this" has no grantee.
+/// Outside a grant a battlefield set lowers as it is, and "this" is the source of the ability
+/// itself (CR 201.5): one increase for a spell that targets it (CR 601.2f), no grant.
 #[test]
-fn an_ungranted_set_lowers_and_this_refuses() {
+fn an_ungranted_set_lowers_and_this_is_the_source() {
     let set = r#"{"kind":"Zone","args":{"filter":{"kind":"CardType","args":"Creature"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}"#;
     let Ok(Ability::CostMod(m)) = lowered(&card(&rule("Objects", set), "")) else {
         panic!("a cost modifier expected");
     };
     assert!(matches!(m.spells, Filter::HasTargetMatching(_)));
-    let e = lowered(&card(&rule("Objects", THIS), "")).unwrap_err();
+    let Ok(Ability::CostMod(m)) = lowered(&card(&rule("Objects", THIS), "")) else {
+        panic!("a cost modifier of the source expected, not a grant");
+    };
+    assert_eq!((m.who, m.increase, m.pips.clone()), (Who::Opponents, true, vec![(None, 2)]));
+    assert_eq!(m.spells, Filter::HasTargetMatching(Box::new(Filter::SameObject(ObjRef::Source))));
+    // A grant gives a cost over spells that target the grantee, and over no other set (CR 113.10b).
+    let e = lowered(&card(&rule("Objects", set), FLIERS)).unwrap_err();
     assert!(e.contains("spell targets set"), "{e}");
 }
 

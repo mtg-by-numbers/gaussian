@@ -117,6 +117,8 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 702.146a: a card with disturb, cast transformed from its owner's graveyard
         // (`gx_core::control::cast::origin::disturb`, face 1).
         "disturb" => Some((gx_state::event::emit::cast_as::TRANSFORMED, 1)),
+        // CR 702.180a: a card with harmonize, cast from its owner's graveyard for that cost.
+        "harmonize" => Some((FLASHBACK, 0)),
         // CR 702.127a: the aftermath half of a split card, cast from its owner's graveyard.
         "aftermath" => Some((AFTERMATH, 2)),
         // CR 723.3c: the copy of a prepared permanent's prepare spell, named by

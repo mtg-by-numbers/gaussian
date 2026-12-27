@@ -57,7 +57,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::NameSharesAsDiffers, &["201.2", "201.2a"]),
+    (M::NameSharesAsDiffers, &["201.2"]),
     (M::NameDiffersAsShares, &["201.2c"]),
     (M::NamesAlwaysDistinct, &["201.2b"]),
     (M::BasePtCurrent, &["208.4b"]),

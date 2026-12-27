@@ -16,7 +16,7 @@
 use super::{Refusal, args, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
-use gx_ir::arith::{Expr, History};
+use gx_ir::arith::{DistinctProp, Expr, History};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond as FlowCond;
 use gx_ir::value::{Cmp, Value as Num};
@@ -143,7 +143,9 @@ fn state_cond(c: &FlowCond) -> bool {
         FlowCond::Compare(Num::Expr(e), _, Num::Fixed(_))
         | FlowCond::Compare(Num::Fixed(_), _, Num::Expr(e)) => matches!(
             &**e,
-            Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
+            Expr::Distinct(ObjSet::Zone { .. }, DistinctProp::Colours)
+                | Expr::PartySize(PlayerRef::You)
+                | Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
                 | Expr::Life(PlayerRef::You)
                 | Expr::LowestLife
                 | Expr::Sum(Prop::Power, _)

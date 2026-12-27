@@ -26,6 +26,16 @@ pub const SHARES_SOURCE_CREATURE_TYPE: i16 = 4;
 /// object the triggering event is about ([`FilterCx::event_ref`]; CR 201.2a, 603.2, 608.2h).
 pub const SHARES_EVENT_NAME: i16 = 5;
 
+/// Whether two objects with creature types `a` and `b` have one in common (CR 205.3m).
+#[must_use]
+pub fn share_type(a: &ObjectSubtypes, b: &ObjectSubtypes) -> bool {
+    let any = |s: &ObjectSubtypes| s.iter().any(|&id| id != 0);
+    let all = |s: &ObjectSubtypes| s.contains(&ALL_CREATURE_SUBTYPE);
+    // CR 702.73a: an object with every creature type shares one with any object that has a
+    // creature type.
+    (all(a) && any(b)) || (all(b) && any(a)) || a.iter().any(|&id| id != 0 && b.contains(&id))
+}
+
 /// The host as the context holds it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct HostRef {
@@ -53,21 +63,10 @@ impl HostRef {
         }
         match value {
             IS_HOST => c.obj == self.obj,
-            SHARES_EVENT_NAME => self.name != 0 && c.name == self.name,
+            SHARES_EVENT_NAME => crate::table::name::shares(c.name, self.name),
             ATTACHED_TO_HOST => c.attached_to == self.obj,
             SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE | SHARES_SOURCE_CREATURE_TYPE => {
-                let any = |s: &ObjectSubtypes| s.iter().any(|&id| id != 0);
-                // CR 702.73a: an object with every creature type shares one with any
-                // object that has a creature type.
-                let (all_c, all_h) = (
-                    c.subtypes.contains(&ALL_CREATURE_SUBTYPE),
-                    self.creature_types.contains(&ALL_CREATURE_SUBTYPE),
-                );
-                (all_c && any(&self.creature_types))
-                    || (all_h && any(&c.subtypes))
-                    || c.subtypes
-                        .iter()
-                        .any(|&id| id != 0 && self.creature_types.contains(&id))
+                share_type(&c.subtypes, &self.creature_types)
             }
             _ => false,
         }

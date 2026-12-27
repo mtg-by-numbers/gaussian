@@ -1,0 +1,51 @@
+# A double-faced card enters as a copy of a permanent whose back face is up, with an exception: it has mana
+# value 0, as every copy of a back face (CR 202.3b). A token copy of it has two faces, but both are the copied
+# back face, which has no mana cost: 0 as well (CR 707.8a).
+scenario a-real-token-copy-of-a-double-faced-card-that-copies-a-back-face-has-mana-value-0
+cites 707.9
+source cr-rule 707.9
+seats 4
+format commander
+tag copy faces oracle multiplayer
+def "Two Faces" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Pale Guest" oracle 5768fe50-a134-492c-a725-5ed02610c39f
+def "Odd Mirror" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Two Faces" as @o back-face
+card p1 hand "Pale Guest" as @h
+await-copy @t @o
+card p1 hand "Odd Mirror" as @k
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}
+mana p1 {B}{B}{B}{B}{B}{B}
+mana p1 {R}{R}{R}{R}{R}{R}
+mana p1 {G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @o
+
+[expect]
+mana-value @h 0
+
+[actions]
+p1 cast @k target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 2 1
+mana-value @t 0

@@ -1,0 +1,48 @@
+# p1 has creatures p2 controls not untap during p2's next untap step, and p2 leaves the game. p3's
+# creature untaps in p3's untap step, p4's not yet, and p1's in p1's (CR 502.3).
+scenario a-real-untap-ban-on-a-player-who-left-holds-for-nobody
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag untap turn oracle multiplayer
+def "Stand-in Lure" oracle b1bc4498-43c0-461c-afba-ef81d743e5aa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @mine tapped
+card p3 battlefield "Stand-in Bear" as @third tapped
+card p4 battlefield "Stand-in Wood" as @far tapped
+card p1 hand "Stand-in Lure" as @spell
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+mana p1 {2}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 concede
+p1 pass-to p3 upkeep
+
+[expect]
+untapped @third
+tapped @far
+
+[actions]
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p3 attack done
+p3 pass-to p1 upkeep
+
+[expect]
+untapped @mine

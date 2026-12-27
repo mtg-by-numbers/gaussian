@@ -179,7 +179,7 @@ pub(super) fn all_sources(rows: &[Event], ev: &Event, amount: u16) -> u16 {
 /// The amount of an entry `e` that is about the whole batch of the damage at `at`, not about one
 /// occurrence: the excess damage of an excess-damage row ([`this::EXCESS`], CR 120.10), which hears
 /// nothing when it is 0, or for a "one or more" row ([`this::BATCH`]) the number of players the
-/// damage it hears is dealt to (CR 603.2c). `None` for any other row. `back` is phase 2.
+/// damage it hears is dealt to (CR 603.2c). `None` for any other row.
 #[cold]
 #[inline(never)]
 pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -188,7 +188,6 @@ pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     prog: &dyn Program,
     (e, ctl): (&TrigEntry, u8),
     at: &Seen<'_>,
-    back: bool,
 ) -> Option<u16> {
     if e.subject_filter & filter::PROGRAM == 0 {
         return None;
@@ -196,7 +195,7 @@ pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let row = e.ability & !gx_view::trig_index::ABILITY_RECORD;
     let t = (prog.trigger_by_routine(row)).filter(|t| t.on == gx_prog::spell::On::Damage)?;
     if t.this & this::EXCESS != 0 {
-        let n = excess(g, d, at.rows, at.ri, back);
+        let n = crate::replace::excess::of_batch(at.rows, at.ri);
         return Some(u16::try_from(n).unwrap_or(u16::MAX));
     }
     if t.this & this::BATCH == 0 {
@@ -218,54 +217,6 @@ pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     } else {
         dealt.count_ones().max(1) as u16
     })
-}
-
-/// The excess damage the damage row `rows[ri]`'s recipient is dealt in its
-/// batch (CR 120.10): every source's damage to it, summed, less the lethal
-/// damage it had before the batch. Only a creature with toughness has lethal
-/// damage; a player or a planeswalker has none, so 0. `back` is phase 2, when
-/// the batch is not written yet.
-#[cold]
-#[inline(never)]
-pub(super) fn excess<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    rows: &[Event],
-    ri: usize,
-    back: bool,
-) -> u32 {
-    let Some(own) = rows.get(ri) else { return 0 };
-    let to = own.b;
-    if to < SEAT_LIMIT {
-        return 0;
-    }
-    let batch = rows
-        .iter()
-        .filter(|r| r.kind == K::DamageDealt as u8 && r.b == to)
-        .fold(0u32, |s, r| s.saturating_add(r.c()));
-    // Engine point (CR 120.10): the excess is read over the one source's damage.
-    let total = if gx_state::mutant::on("excess-per-source") {
-        own.c()
-    } else {
-        batch
-    };
-    let Some(si) = slot_of(g, to) else { return 0 };
-    let Some(marked) = g.regions().slots.get(si).map(|s| u32::from(s.damage)) else {
-        return 0;
-    };
-    let Some(ch) = chars::get(&d.view(), si) else {
-        return 0;
-    };
-    if chars::types(&ch) & crate::control::combat::ty::CREATURE == 0 || ch.toughness <= 0 {
-        return 0;
-    }
-    let before = if back {
-        marked
-    } else {
-        marked.saturating_sub(batch)
-    };
-    let lethal = (ch.toughness as u32).saturating_sub(before);
-    total.saturating_sub(lethal)
 }
 
 /// The object a damage entry's pending record names for "that creature" (CR 603.2,
@@ -407,7 +358,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if t.filter.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
     }
-    super::operand::fill(g, d, &t.filter, &mut cx);
+    super::operand::fill(g, &v, &t.filter, &mut cx);
     pf::test(&t.filter, &c, &cx)
 }
 

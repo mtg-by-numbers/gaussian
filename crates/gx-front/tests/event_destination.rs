@@ -81,13 +81,15 @@ fn the_sources_own_move_keeps_its_lowering() {
     assert!(moved(&e).contains("One(SourceBecame)"), "{e:?}");
 }
 
-/// CR 400.7: the query names the zone the event moved to; another zone, a move
-/// to a hidden zone, and a move from anywhere but the battlefield keep the
+/// CR 400.7: the query names the zone the event moved to; of another zone it is asked whether the
+/// card is there. A move to a hidden zone, and a move from anywhere but the battlefield keep the
 /// refusal.
 #[test]
-fn a_zone_the_event_did_not_move_to_keeps_its_refusal() {
+fn a_zone_the_event_did_not_move_to_is_asked_or_refused() {
     let why = Some("ObjectRef::Query".to_owned());
-    assert_eq!(lower(&event(HOST, BF, "Graveyard"), "Exile").err(), why);
+    let asked = moved(&effect(lower(&event(HOST, BF, "Graveyard"), "Exile")));
+    let test = "Is(EventDestination, Zone(Exile))";
+    assert!(asked.starts_with("If") && asked.contains(test), "{asked}");
     assert!(lower(&event(HOST, BF, "Hand"), "Hand").is_err());
     assert_eq!(
         lower(&event(HOST, r#""Hand""#, "Graveyard"), "Graveyard").err(),

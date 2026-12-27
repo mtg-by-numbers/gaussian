@@ -355,17 +355,14 @@ pub(super) fn read_controller(p: PlayerRef, i: u8, seen: &mut Seen) {
     seen.ctl.read |= u8::from(i < 8 && matches!(p, PlayerRef::ControllerOf(_))) << (i & 7);
 }
 
-/// The object a token copies: an operand, and one [`copied_gone`] notes.
+/// The object that is copied (CR 707.2): an operand. A target that an instruction before moved is
+/// copied as it last existed, which is information about it (CR 608.2h).
 pub(super) fn copied(o: ObjRef, seen: &mut Seen) {
     obj_ref(o, seen);
-    copied_gone(o, seen);
-}
-
-/// Notes that object `o` is copied (CR 707.2): a target that an instruction before moved is copied
-/// as it last existed (CR 608.2h).
-fn copied_gone(o: ObjRef, seen: &mut Seen) {
-    if let ObjRef::Target(i @ 0..8) = o {
-        seen.copied_gone |= seen.moved_any & (1 << i);
+    if let ObjRef::Target(i @ 0..8) = o
+        && seen.moved_any & (1 << i) != 0
+    {
+        note_info(i, seen);
     }
 }
 
@@ -373,7 +370,7 @@ fn copied_gone(o: ObjRef, seen: &mut Seen) {
 pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
     for c in &ce.changes {
         if let gx_ir::change::Change::CopyOf(of, _) = c {
-            copied_gone(*of, seen);
+            copied(*of, seen);
         }
     }
     recipient(&ce.on, seen);
@@ -393,11 +390,15 @@ pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
         }
     }
     for ch in &ce.changes {
-        if let gx_ir::change::Change::PumpExpr { power, toughness }
-        | gx_ir::change::Change::SetBasePtExpr { power, toughness } = ch
-        {
-            value(power, seen);
-            value(toughness, seen);
+        match ch {
+            gx_ir::change::Change::PumpExpr { power, toughness } => {
+                value(power, seen);
+                value(toughness, seen);
+            }
+            gx_ir::change::Change::SetBasePtExpr { power, toughness } => {
+                power.iter().chain(toughness).for_each(|v| value(v, seen));
+            }
+            _ => {}
         }
         if let gx_ir::change::Change::Rule(r) = ch {
             match &**r {

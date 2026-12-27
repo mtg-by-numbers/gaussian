@@ -1,0 +1,38 @@
+# Four seats. Skeletons p1 controls get +X/+0, X the number of other Skeletons they control (Oracle id 93ab7462, CR
+# 613.4c). Two give each other one; another player's changeling is a Skeleton too (CR 702.73a), but is neither counted nor
+# changed. Alone, a Skeleton gets nothing.
+scenario a-real-power-counts-each-other-skeleton-its-controller-controls
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers count oracle multiplayer
+engine-only "a static size is read from the state alone: a cast would only put the same objects where they are"
+def "Stand-in Crypt" oracle 93ab7462-ceef-4bc7-a9fe-8af8ceb78e1c
+def "Stand-in Viper" oracle 7af786a0-0851-4f87-ad0d-36b40527700c
+def "Stand-in Croc" oracle 90f9440a-0bf8-46eb-9cfa-16fb88a217d8
+def "Shifting Kin" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+
+[setup]
+card p1 battlefield "Stand-in Crypt"
+card p1 battlefield "Stand-in Viper" as @a counter +1/+1 1
+card p1 battlefield "Stand-in Croc" as @b
+card p2 battlefield "Shifting Kin" as @o
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @a 4 2
+stats @b 6 1
+stats @o 2 2
+
+[actions]
+p1 op DESTROY @b
+p1 pass
+
+[expect]
+stats @a 3 2

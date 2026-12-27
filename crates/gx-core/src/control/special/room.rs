@@ -19,7 +19,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{affordable_legs, land};
@@ -109,6 +109,9 @@ pub(in crate::control) fn cost_ability<
     let src = super::frame_source(cx, f);
     let si = gx_state::store::resolve(cx.g.regions().slots, src)?;
     let own = cx.g.regions().slots.get(usize::from(si))?.card;
+    // Asked again as an answer comes in, when nothing was listed first: the characteristics may be
+    // none yet, in a game just loaded.
+    cx.pull(ViewId::Chars).ok()?;
     let card = crate::exec::faces::door::card_of(&cx.d.view(), usize::from(si), own);
     ability_of(cx.env.derive.prog, card, u8::from(key == COST_KEY_DOOR.1))
 }
@@ -178,7 +181,7 @@ fn has_halves(status: u16) -> bool {
         || (status & zone::status::PHASED_OUT != 0
             && gx_state::mutant::on("unlock-offered-phased-out"))
         || (status & zone::status::FACE_DOWN != 0
-            && gx_state::mutant::on("unlock-offered-face-down"))
+            && crate::exec::faces::door::face_down_reads_card())
 }
 
 /// Whether `seat` controls any permanent on the battlefield that could be a
@@ -264,6 +267,7 @@ pub(in crate::control) fn act<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     kind: u8,
 ) -> Result<(), StepError> {
     let door = door_of(u32::from(kind));
+    cx.pull(ViewId::Chars)?;
     if !timed(cx, seat) || !now(cx, seat, (slot, door), &mut None)? {
         return Err(StepError::OutOfRange);
     }

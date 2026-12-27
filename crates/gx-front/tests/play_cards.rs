@@ -144,40 +144,47 @@ fn non_cast_action_refuses() {
     }
 }
 
+/// CR 608.2g, 118.9: a cast the text gives no free cost is paid for; a cost that is neither refuses.
 #[test]
-fn non_free_cost_refuses() {
-    let body = FREE_HAND_MV5.replace("\"Free\"", "\"Normal\"");
+fn a_normal_cost_is_paid_and_another_cost_refuses() {
+    let paid = FREE_HAND_MV5.replace("\"Free\"", "\"Normal\"");
+    let card = lower::lower(&face_rec(&spell(&paid))).expect("lowers");
+    let s = format!("{:?}", card.abilities[0]);
+    assert!(s.contains("PlayCards") && s.contains("free: false"), "{s}");
+    let other = FREE_HAND_MV5.replace("\"Free\"", "\"Another\"");
     assert_eq!(
-        lower::lower(&face_rec(&spell(&body))).err().as_deref(),
+        lower::lower(&face_rec(&spell(&other))).err().as_deref(),
         Some("shape:play cards cost")
     );
 }
 
-/// A term beside the cost (the operation that was `PlayWith`) and a set that
-/// is not a hand's stay refused.
+/// A term beside the cost (the operation that was `PlayWith`) stays refused.
 #[test]
-fn another_term_or_zone_refuses() {
-    for (from, to, why) in [
-        (
-            "\"flash\": false",
-            "\"flash\": true",
-            "shape:play cards terms",
-        ),
-        ("\"group\": null", "\"group\": 1", "shape:play cards terms"),
-        (
-            "\"zone\": \"Hand\"",
-            "\"zone\": \"Graveyard\"",
-            "shape:play cards zone",
-        ),
+fn another_term_refuses() {
+    for (from, to) in [
+        ("\"flash\": false", "\"flash\": true"),
+        ("\"group\": null", "\"group\": 1"),
     ] {
         let body = FREE_HAND_MV5.replace(from, to);
         assert_ne!(body, FREE_HAND_MV5, "{from}");
         assert_eq!(
             lower::lower(&face_rec(&spell(&body))).err().as_deref(),
-            Some(why),
+            Some("shape:play cards terms"),
             "{from}"
         );
     }
+}
+
+/// CR 608.2g, 404.1: a cast from a graveyard whose spell goes back to it is read as its zone.
+#[test]
+fn a_cast_from_a_graveyard_lowers() {
+    let body = FREE_HAND_MV5.replace("\"zone\": \"Hand\"", "\"zone\": \"Graveyard\"");
+    let card = lower::lower(&face_rec(&spell(&body))).expect("lowers");
+    let s = format!("{:?}", card.abilities[0]);
+    assert!(
+        s.contains("zone: Graveyard") && s.contains("into_exile: false"),
+        "{s}"
+    );
 }
 
 /// "If that spell would be put into your graveyard, exile it instead" (CR 614.1a): a cast that says

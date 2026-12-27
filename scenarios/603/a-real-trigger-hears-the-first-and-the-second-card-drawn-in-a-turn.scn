@@ -1,0 +1,47 @@
+# CR 603.2, 121.2. Oracle id 8e51fdb8 gets an ingenuity counter for the first card its controller draws
+# in a turn and for the second. p1 draws three cards, one at a time: the first two trigger it, once
+# each, the third does not.
+scenario a-real-trigger-hears-the-first-and-the-second-card-drawn-in-a-turn
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger draw counters oracle multiplayer
+def "Card A" oracle 8e51fdb8-4f83-4e94-b36c-40a501075ecb
+def "Card B" oracle a3d287ec-1a39-4f91-acf1-7c1d2c00ed89
+
+[setup]
+card p1 battlefield "Card A" as @octo
+card p1 hand "Card B" as @mine
+mana p1 {2}{U}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @octo ingenuity 2

@@ -131,6 +131,9 @@ impl<G: Layout> Game<G> {
         if multi {
             return Options::SomeOf;
         }
+        if gx_core::control::choose::option::is_counter_kind(r.frames, r.control.used, dec.frame) {
+            return Options::CounterKind;
+        }
         if mana {
             return Options::OneOf;
         }

@@ -1,0 +1,33 @@
+# Four seats. The creature of Oracle id 577eb51d pays 2 life and removes a counter of a picked kind
+# from a nonland permanent of p4 (CR 118.8, 608.2d).
+scenario a-real-counter-is-taken-from-a-nonland-permanent-for-two-life
+cites 118.3b
+source cr-rule 118.3b
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Thrull" oracle 577eb51d-7979-4f97-a8b1-e31242720611
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Thrull" as @t
+card p4 battlefield "Bear" as @b counter page 2 counter lore 1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose page
+
+[expect]
+life p1 38
+counter @b page 1
+counter @b lore 1

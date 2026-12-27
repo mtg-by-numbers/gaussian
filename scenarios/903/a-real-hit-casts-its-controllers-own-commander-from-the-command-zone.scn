@@ -1,0 +1,93 @@
+# Four seats. A real creature deals combat damage to p3, and its controller may cast their
+# commander from the command zone free. The commander of p2 is not offered. It was cast once
+# before, so {2} is still paid for the commander tax.
+scenario a-real-hit-casts-its-controllers-own-commander-from-the-command-zone
+cites 903.8 608.2g
+source cr-rule 903.8
+seats 4
+format commander
+tag commander cast combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Golem" oracle aaed2f39-6d5d-4880-a7c4-5a045399dab3
+
+[setup]
+commander p1 "Stand-in Bear" as @m
+commander p2 "Stand-in Bear" as @o
+card p1 battlefield "Stand-in Golem" as @c
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+mana p1 {1}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield
+
+[actions]
+p1 op MOVE @m command
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 35
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+offered choose @m
+not-offered choose @o
+
+[actions]
+p1 choose @m
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+
+[expect]
+zone @m stack
+tapped @l1
+tapped @l2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield
+zone @o command

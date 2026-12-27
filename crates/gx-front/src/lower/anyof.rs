@@ -19,7 +19,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/13";
+pub const VERSION: &str = "anyof/14";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -33,6 +33,9 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     };
     if k == "Turn" {
         return main_phases(alts).map(|alts| split(&alts));
+    }
+    if k == "NthEachTurn" {
+        return counts(alts).map(|alts| split(&alts));
     }
     if k == "Filtered" {
         let alts = filtered(alts)?;
@@ -113,6 +116,16 @@ fn filtered(f: &Value) -> Option<Vec<Value>> {
             })
             .collect(),
     )
+}
+
+/// "Your first or second each turn" (CR 603.2): an `NthEachTurn` event `e` whose test is any of
+/// several, as one alternative for each test. One occurrence is one place in the turn's count, so
+/// two different places are disjoint (`None` for a single test, which keeps today's path).
+fn counts(e: &Value) -> Option<Vec<Value>> {
+    let t = e.get("test")?;
+    let tests = (args(t).arr()).filter(|v| kind(t) == Some("AnyOf") && !v.is_empty())?;
+    let one = |t| Value::Obj(vec![("NthEachTurn".into(), with(e, "test", t))]);
+    Some(tests.iter().map(one).collect())
 }
 
 /// The trigger on the start of each of its controller's main phases (CR 505.1, 603.2): the turn
@@ -407,7 +420,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::BecomesBlocked(_) => Class::Other(18),
         // CR 509.3g: the same declaration point, but a different engine row.
         T::AttacksUnblocked(_) => Class::Other(23),
-        T::BecomesTapped(_) => Class::Other(2),
+        T::BecomesTapped(_) | T::Taps { .. } => Class::Other(2),
         // CR 701.26b: becoming untapped is its own occurrence.
         T::BecomesUntapped(_) => Class::Other(42),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
@@ -524,6 +537,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::ControlChange { objects, .. }
         | T::CreatesToken { objects, .. }
         | T::PlaysLand { objects, .. }
+        | T::Taps { objects, .. }
         | T::Exerts { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::FromNthEachTurn(inner, _) | T::OnceEachTurn(inner) => {
             objects(inner)
@@ -586,6 +600,13 @@ fn not_source(f: &Filter) -> bool {
 /// the same class of engine event and are not provably disjoint, by
 /// destination zone or by "this" against "another".
 pub fn overlap(a: &TriggerEvent, b: &TriggerEvent) -> bool {
+    // CR 603.2, 121.2: the first and the second of one count are two occurrences.
+    if let (TriggerEvent::NthEachTurn(x, n), TriggerEvent::NthEachTurn(y, m)) = (a, b)
+        && x == y
+        && n != m
+    {
+        return false;
+    }
     // One batch may hold both objects, so only a single occurrence's object
     // tells two alternatives apart by the rules below.
     let single = !matches!(a, TriggerEvent::Batch(_)) && !matches!(b, TriggerEvent::Batch(_));

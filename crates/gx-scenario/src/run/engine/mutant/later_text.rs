@@ -18,6 +18,8 @@ group! {
     SplicedChoiceSkipped,
     /// A copy of a spliced spell has none of the texts spliced onto it (wrong, CR 707.10).
     CopyDropsSplicedTexts,
+    /// A fused split spell is never offered a splice (wrong, CR 702.47a, 702.102b).
+    FusedSpellTakesNoSplice,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LaterTextTwice, "later-text-twice"),
     (M::SplicedChoiceSkipped, "spliced-choice-skipped"),
     (M::CopyDropsSplicedTexts, "copy-drops-spliced-texts"),
+    (M::FusedSpellTakesNoSplice, "fused-spell-takes-no-splice"),
 ];
 
 /// No point is rule-wide: it is claim-scoped to its scenarios.
@@ -64,7 +67,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-copy-of-a-copy-of-a-spliced-spell-does-both-texts",
         "a-spliced-spell-is-copied-for-each-other-creature-its-spliced-text-could-target",
         "a-copy-of-a-spell-with-two-spliced-cards-does-them-in-the-chosen-order",
+        "a-copy-of-a-fused-spell-with-a-splice-does-all-three-texts",
     ],
+), (
+    M::FusedSpellTakesNoSplice,
+    &["702.102d"],
+    &["fuse-a-real-fused-spell-does-left-right-and-then-the-spliced-text"],
 )];
 
 /// The module each engine point breaks.
@@ -73,4 +81,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LaterTextTwice, "gx-core::control::resolve::later"),
     (M::SplicedChoiceSkipped, "gx-core::exec::choice"),
     (M::CopyDropsSplicedTexts, "gx-core::exec"),
+    (M::FusedSpellTakesNoSplice, "gx-core::control::cast::splice"),
 ];

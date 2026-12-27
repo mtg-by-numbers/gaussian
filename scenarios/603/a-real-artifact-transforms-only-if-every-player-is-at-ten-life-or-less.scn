@@ -1,0 +1,49 @@
+# A real artifact (Oracle id 60c8a1d4) turns over in its controller's upkeep while nobody has more than
+# 10 life. Four seats. At p1's first upkeep p4 has 11 life: nothing triggers, although p4 loses a life
+# right after. At the next one all are at 10 or less, p1 too, and it transforms.
+scenario a-real-artifact-transforms-only-if-every-player-is-at-ten-life-or-less
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow multiplayer oracle
+def "Grim Prism" oracle 60c8a1d4-8d0a-4906-bcaf-d3a09d57c452
+
+[setup]
+life p1 10
+life p2 10
+life p3 9
+life p4 11
+card p1 battlefield "Grim Prism" as @prism
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op LOSE_LIFE p4 1
+p1 pass-to p1 main1
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @prism deathtouch

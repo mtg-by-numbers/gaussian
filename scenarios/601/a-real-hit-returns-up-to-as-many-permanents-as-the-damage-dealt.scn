@@ -1,0 +1,70 @@
+# Four seats. A creature that deals combat damage to a player returns up to that many target permanents of that
+# player (Oracle id a5236bf7). With a +1/+1 counter it deals 2, so of p2's three lands two may be chosen, no third, and
+# no permanent of another player. Pumped to 4 before it, it would offer all; the number is the damage dealt, which
+# a counter put on the creature afterwards does not change.
+scenario a-real-hit-returns-up-to-as-many-permanents-as-the-damage-dealt
+cites 601.2c 608.2h
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Octopus" oracle a5236bf7-c84f-4c64-bf6b-3a89c05e161a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Octopus" as @o counter +1/+1 1
+card p2 battlefield "Filler Land" as @a
+card p2 battlefield "Filler Land" as @b
+card p2 battlefield "Filler Land" as @c
+card p3 battlefield "Moss Bear" as @far
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @o p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+decision p1 choose
+offered target @a
+offered target @b
+offered target @c
+not-offered target @far
+not-offered target @o
+
+[actions]
+p1 choose target @a
+p1 choose target @b
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 op ADD_COUNTERS @o +1/+1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+zone @b hand
+zone @c battlefield
+zone @far battlefield

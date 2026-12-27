@@ -41,6 +41,7 @@ use gx_ir::arith::Expr;
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::flow::Measure;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
 
@@ -73,7 +74,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/19";
+pub const VERSION: &str = "cda/22";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -211,21 +212,28 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     Some(lower(c)?.map(|change| Change::Cda(Box::new(Cda { change, cda: false }))))
 }
 
-/// "Base power and toughness X/X" with a number the effect works out as it is
-/// made (CR 611.2c, 613.4b): a base size with both sides given and one of them
-/// not a constant lowers to `Change::SetBasePtExpr`, so the number is fixed when
-/// the effect begins. `None` for every other change.
-fn counted_base(c: &Value) -> Option<Result<Change, Refusal>> {
+/// "Base power and toughness X/X", or a base power or toughness of X alone, with a number the
+/// effect works out as it is made (CR 611.2c, 613.4b): a base size with a side that is not a
+/// constant lowers to `Change::SetBasePtExpr`, so the number is fixed when the effect begins.
+/// `None` for every other change.
+pub(super) fn counted_base(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("SetBasePowerToughness") {
         return None;
     }
     let a = args(c);
-    let (p, t) = (a.get("power")?, a.get("toughness")?);
-    if super::null(Some(p)) || super::null(Some(t)) || (constant(p).is_ok() && constant(t).is_ok())
+    let sides = [a.get("power")?, a.get("toughness")?];
+    if sides
+        .iter()
+        .all(|v| super::null(Some(v)) || constant(v).is_ok())
     {
         return None;
     }
-    let n = |v| number(v).map_err(|_| variable());
+    let n = |v: &Value| {
+        (!super::null(Some(v)))
+            .then(|| number(v).map_err(|_| variable()))
+            .transpose()
+    };
+    let [p, t] = sides;
     Some(n(p).and_then(|power| {
         Ok(Change::SetBasePtExpr {
             power,
@@ -529,10 +537,8 @@ fn base_counts(v: &Value) -> bool {
             args(v).arr(),
             Some([a, b]) if kind(a) == Some("CountObjects") && kind(b) == Some("CountObjects")
         ),
-        Some("EventHistory") => own_tally(v),
-        // CR 122.1: the counters of one kind on the source itself.
-        Some("CountCounters") => own_counters(v),
-        _ => false,
+        Some(_) => own_amount(v),
+        None => false,
     }
 }
 
@@ -554,24 +560,26 @@ fn counts(v: &Value) -> bool {
     (small(a) && base_counts(b)) || (small(b) && base_counts(a))
 }
 
-/// Whether `v` is the controller's own this-turn tally (CR 500.4, 604.3a:
-/// "equal to the number of cards you've drawn this turn"): the history lane
-/// lowers it to `Expr::TurnHistory` of the controller. Any other seat, every
-/// seat or an amount that is not a tally is not one.
-fn own_tally(v: &Value) -> bool {
-    matches!(
-        number(v),
-        Ok(Num::Expr(e)) if matches!(*e, Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _))
-    )
-}
-
-/// Whether `v` is the counters of one kind on the source ("equal to the number of time counters on
-/// it"; CR 122.1, 604.3a). Another object's, or counters of every kind, are not.
-fn own_counters(v: &Value) -> bool {
-    matches!(
-        number(v),
-        Ok(Num::Expr(e)) if matches!(*e, Expr::CountersOn(Some(_), ObjRef::Source))
-    )
+/// Whether `v` is an amount of one player or of the source that a defining size reads (CR 604.3a):
+/// the controller's own this-turn tally (CR 500.4) or life total (CR 119.1), the counters of one
+/// kind on the source itself (CR 122.1), the most cards an opponent has in hand (CR 402.1), or a
+/// number less the greatest life total. Another player's, or counters of every kind, are not.
+fn own_amount(v: &Value) -> bool {
+    let most = |e: &Expr, life: bool| match e {
+        Expr::AmongPlayers(true, Measure::Life, PlayerSet::All) => life,
+        Expr::AmongPlayers(true, Measure::Count(_), PlayerSet::Opponents(PlayerRef::You)) => !life,
+        _ => false,
+    };
+    let Ok(Num::Expr(e)) = number(v) else {
+        return false;
+    };
+    match &*e {
+        Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
+        | Expr::Life(PlayerRef::You)
+        | Expr::CountersOn(Some(_), ObjRef::Source) => true,
+        Expr::Sub(Num::Fixed(_), Num::Expr(x)) => most(x, true),
+        e => most(e, false),
+    }
 }
 
 /// One counted size as the CDA's ability: `Value::Count` for a set, or

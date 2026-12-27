@@ -71,6 +71,11 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
     .then_some(link)
 }
 
+/// Whether `ev` is the open question of a land for a card to reveal (CR 614.1c, 701.20a).
+pub(crate) fn asks_reveal(ev: &Event) -> bool {
+    link_of(ev) == Some(REVEAL_LINK)
+}
+
 /// Whether `ev` is a mark row still waiting for its controller's answer, or
 /// an Aura's host row still waiting for its choice (CR 303.4f).
 pub(crate) fn pending(ev: &Event) -> bool {

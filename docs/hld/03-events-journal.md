@@ -173,7 +173,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 4 | zone | `Reveal` | a obj or zone, b seat mask | `KNOWN` | reveal (701.20) |
 | 5 | zone | `LookAt` | a obj or zone, b seat mask | `KNOWN` | look at |
 | 6 | zone | `Conceal` | a obj or zone, b seat mask | `KNOWN` | a revealed card turned back; a player who may no longer look, or never could (406.3) |
-| 7 | status | `Tap` | a obj | `TAPPED` | tap (701.26) |
+| 7 | status | `Tap` | a obj; seat who taps it, none for its controller | `TAPPED` | tap (701.26) |
 | 8 | status | `Untap` | a obj | `TAPPED` | untap (701.26) |
 | 9 | status | `PhaseOut` | a obj | `PHASING` | phasing (702.26) |
 | 10 | status | `PhaseIn` | a obj | `PHASING` | phasing (702.26) |
@@ -912,7 +912,8 @@ Three condition kinds read history. `TALLY_NTH` is "the nth time this turn"; `TU
 tally with a number ("if a creature died this turn"); `ATTACKED_THIS_TURN` is raid, "at least one" or "none"
 only. For `TALLY_NTH` the compiler maps a draw to tally id 2 and a first life gain to id 0. A spell cast reads the fixed
 cast tally of its kind (any spell, not a creature, an instant or a sorcery), and any other kind of spell a watch can test is a
-watch of edge `CAST`. A count with no home refuses by name (`engine:nth each turn`, `engine:nth life gain`); "during each of your turns" rides on the id as a flag. At match time the
+watch of edge `CAST`. "One or more cards for the first time each turn" is a watch of edge `DISCARDED` or `PUT_INTO_GRAVEYARD`
+with `batches` set: however many of its cards pass at one time, it counts one. A count with no home refuses by name (`engine:nth each turn`, `engine:nth life gain`); "during each of your turns" rides on the id as a flag. At match time the
 trigger code reads `history[controller][id]` after the event's own fold, so a first draw sees a count of 1. A compiled
 program reads any id with the `GET_TALLY` opcode, which bounds-checks it against 64.
 

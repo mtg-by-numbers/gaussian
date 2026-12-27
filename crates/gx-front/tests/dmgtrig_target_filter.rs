@@ -1,8 +1,6 @@
-//! A damage trigger's target filter is lowered outside the body, so it cannot
-//! read the damage amount (CR 603.2, 120.3). "That much" in a target filter
-//! refuses by its kind (`Expr::EventAmount`) exactly as it does in a trigger
-//! whose event deals no damage, instead of lowering to a `Filter::Compare` over
-//! a non-constant that only `gx-compile` refuses (`engine:filter number`).
+//! A damage trigger's target filter is lowered as part of its body, so "that much" there is the
+//! damage amount (CR 603.2, 120.3, 603.3d). In a trigger whose event has no amount it refuses by
+//! its kind (`Expr::EventAmount`).
 //!
 //! The samples are written by hand in the parser's shape: no card text.
 
@@ -62,13 +60,14 @@ fn untargeted(event: &str, body: &str) -> Value {
     json(&s.replace("BODY", body).replace("EVENT", event))
 }
 
-/// CR 603.2, 120.3: a target filter's "that much" is not the damage amount.
+/// CR 603.2, 120.3, 603.3d: a target filter's "that much" is the amount of the damage that
+/// triggered the ability; a trigger whose event has no amount refuses it by its kind.
 #[test]
-fn a_damage_triggers_target_filter_does_not_read_the_damage_amount() {
-    let damage = ability::ability(&triggered(DAMAGE_EVENT, BODY)).err();
+fn a_damage_triggers_target_filter_reads_the_damage_amount() {
+    let damage = ability::ability(&triggered(DAMAGE_EVENT, BODY)).expect("lowers");
+    assert!(format!("{damage:?}").contains("EventAmount"), "{damage:?}");
     let upkeep = ability::ability(&triggered(UPKEEP_EVENT, BODY)).err();
-    assert_eq!(damage, Some("Expr::EventAmount".to_owned()), "damage");
-    assert_eq!(damage, upkeep, "the same refusal a non-damage trigger gets");
+    assert_eq!(upkeep, Some("Expr::EventAmount".to_owned()));
 }
 
 /// The same filter on its own lowers a number: the refusal the two share.

@@ -297,8 +297,8 @@ pub(crate) fn row_with_watches(
             ..Default::default()
         },
         Casting::Flashback(FlashCost::Cost(c)) => yard::flashback_cost(c, st, rows)?,
-        // CR 702.196a: the way to cast is flashback's; the record says it is not that keyword.
         Casting::BeamMeUp(c) => yard::beam_me_up(c, st, rows)?,
+        Casting::Harmonize(c) => yard::harmonize(c, st, rows)?,
         Casting::ReduceSelf(m) => prog::Casting {
             flags: flag::REDUCE,
             pips: pips_of(m)?,
@@ -346,9 +346,7 @@ pub(crate) fn row_with_watches(
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider
-        | Casting::SneakRider => {
-            return pushed(x, st, rows);
-        }
+        | Casting::SneakRider => return pushed(x, st, rows),
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
         // CR 702.96a, 702.148a, 118.9: overload and cleave alternative mana costs.

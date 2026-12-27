@@ -4,7 +4,7 @@
 //! Design: [02 "Op catalogue"](../../../../docs/hld/02-ir-program-filters.md#op-catalogue);
 //! CR 400.7, 400.7e, 701.24, 701.26, 702.26b, 800.4a.
 
-use gx_prog::op::{Instr, Opcode};
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::rng::{ChanceSource, MAX_SHUFFLE};
 use gx_state::store::ObjRef;
@@ -136,7 +136,8 @@ impl Exec<'_> {
 
     /// `TAP` / `UNTAP`: CR 701.26a taps an untapped permanent or untaps a
     /// tapped permanent on the battlefield (phased-out permanents ignored,
-    /// CR 702.26b).
+    /// CR 702.26b). The `Tap` names who taps it: the routine's controller, or no seat, which is
+    /// the permanent's own controller, with `gx_prog::op::TAPPED_BY_ITS_CONTROLLER`.
     pub(super) fn tap_untap<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -169,7 +170,13 @@ impl Exec<'_> {
                     slot: si as u16,
                     incarnation: inc,
                 };
-                Event::tap(0, obj.to_u32())
+                let by_its_own = ins.args[1] == Arg::Imm(gx_prog::op::TAPPED_BY_ITS_CONTROLLER)
+                    && !gx_state::mutant::on("another-players-tap-is-yours");
+                let by = match self.ctx.slots.get(Ctx::Controller as usize) {
+                    Some(&s) if !by_its_own => s as u8,
+                    _ => gx_state::event::SEAT_NONE,
+                };
+                Event::tap(0, obj.to_u32()).with_seat(by)
             } else {
                 // CR 122.1d: a stun counter is removed instead of untapping.
                 let r = g.regions();

@@ -105,6 +105,7 @@ fn casualty(n: i32) -> Vec<Ability> {
             controller: PlayerRef::You,
             times: Num::Fixed(1),
             retarget: true,
+            except: gx_ir::tokens::CopyExcept::default(),
         })));
     }
     vec![

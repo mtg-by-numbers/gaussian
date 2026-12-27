@@ -197,7 +197,12 @@ pub(super) fn add_counters(
     c: &mut super::Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), crate::filter::Refusal> {
-    let id = of(k)?;
+    // CR 122.1: kind 0 of a put is every kind that is there, `n` more of each.
+    let id = if k == gx_ir::effect::Counter::EachKind {
+        0
+    } else {
+        of(k)?
+    };
     let n = super::amount(count, c, t)?;
     // CR 400.7, 122.1, 702.62a: counters placed on the card(s) an earlier move
     // sent to exile (tracked in a set register by `move_this_way`).
@@ -275,7 +280,11 @@ pub(super) fn add_player_counters(
     c: &mut super::Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), crate::filter::Refusal> {
-    let id = seat_of(k)?;
+    let id = if k == gx_ir::effect::Counter::EachKind {
+        0
+    } else {
+        seat_of(k)?
+    };
     let n = super::amount(count, c, t)?;
     super::each_seat(players, alone, t, |s| {
         format!("ADD_COUNTERS {s}, #{id}, {n}")

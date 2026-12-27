@@ -1,0 +1,52 @@
+# Four seats. p1's artifact creature (Oracle id c7f20899-2625-4b3a-8bd8-0bcee07ed86e) targets itself with its
+# second ability, which keeps its target tapped for as long as the creature remains tapped. With the
+# ability on the stack it is untapped, and tapped again by something else. The duration was over
+# before the effect would begin and the ability taps nothing, so the effect does nothing (CR 611.2b)
+# and the creature untaps in p1's untap step.
+scenario a-real-untap-ban-never-begins-when-something-else-tapped-the-source-again
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect status untap multiplayer oracle
+def "Plain Tick" oracle c7f20899-2625-4b3a-8bd8-0bcee07ed86e
+
+[setup]
+card p1 battlefield "Plain Tick" as @src
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main2
+priority p4
+
+[actions]
+p4 pass
+p1 activate @src target @src
+p1 op UNTAP @src
+p1 op TAP @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tapped @src
+
+[actions]
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+untapped @src

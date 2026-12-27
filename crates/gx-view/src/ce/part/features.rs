@@ -5,6 +5,7 @@
 //! move here in later slices.
 
 use super::{COUNT_HAND, Op, static_cond, zone_bit};
+use gx_prog::count::{amount, amount_of};
 
 /// What the whole program contains, so a reader skips the per-card work when
 /// a fact is false. Every field is false by default ([`Features::NONE`]).
@@ -37,6 +38,7 @@ impl Features {
 /// every static, a superset of what `ce`'s build records as read.
 pub const fn static_reads_hand_or_stack(op: Op, arg: u64, cond: u8) -> bool {
     const ZONES: u8 = zone_bit::HAND | zone_bit::STACK;
-    (op.is_pt_count() && arg & COUNT_HAND != 0)
+    let hand = arg & COUNT_HAND != 0 || matches!(amount_of(arg), amount::HAND_MOST | amount::HANDS);
+    (op.is_pt_count() && hand)
         || (cond != static_cond::NONE && static_cond::zones(cond) & ZONES != 0)
 }

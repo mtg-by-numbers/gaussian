@@ -1,7 +1,8 @@
 //! Counters of one kind moved from one object onto another lower to
 //! `Effect::MoveCounters` (CR 122.5), and the counters of one kind an object has
 //! or had, put on another, to an `AddCounters` of that many (CR 122.8). A move
-//! that names no kind, a number the player picks and a set of objects refuse.
+//! of one counter that names no kind, and one more of a kind that is there, let the player pick
+//! it (`Effect::PickedCounter`, CR 608.2d); a number the player picks and a set of objects refuse.
 
 gx_alloc::install!();
 
@@ -9,7 +10,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Counter, Effect};
+use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, PickedCounter};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::value::Value as Num;
 
@@ -69,7 +70,7 @@ fn a_move_of_one_kind_lowers() {
 fn other_moves_refuse() {
     let you = "AbilityController";
     for (op, want) in [
-        (moves(you, r#""One""#, SOURCE, "null"), "shape:moved counter kind"),
+        (moves(you, r#"{"Exactly":{"args":2,"kind":"Constant"}}"#, SOURCE, "null"), "shape:moved counter kind"),
         (moves(you, r#""AnyNumber""#, SOURCE, PLUS), "shape:moved counter amount"),
         (moves(you, r#""All""#, CREATURES, PLUS), "shape:moved counters' object"),
         (
@@ -108,7 +109,7 @@ fn the_counters_an_object_has_put_on_another_lower() {
     };
     assert_eq!(**e, Expr::CountersOn(Some(Counter::PlusOne), ObjRef::Source));
     for (op, want) in [
-        (copy("One", "null"), "shape:counter copies"),
+        (copy("One", "null"), "shape:counter copies elsewhere"),
         (copy("One", PLUS), "shape:counter copies"),
     ] {
         assert_eq!(lowered(&op), Err(want.to_owned()), "{op}");
@@ -139,6 +140,31 @@ fn a_move_of_every_kind_lowers() {
             to: ObjRef::Source,
             counter: Counter::EachKind,
             count: None,
+        }])
+    );
+}
+
+/// CR 122.1, 122.5, 608.2d: one counter of no named kind is of a kind the player picks; "one of
+/// each kind" picks nothing.
+#[test]
+fn one_counter_of_no_named_kind_is_picked() {
+    let on = CounterHolder::Object(ObjRef::Source);
+    let picked = |act| Ok(vec![Effect::PickedCounter(PickedCounter { on, act })]);
+    let op = moves("AbilityController", r#""One""#, SOURCE, "null");
+    assert_eq!(lowered(&op), picked(CounterAct::Move(ObjRef::Source)));
+    let copy = |copies: &str| {
+        format!(
+            r#"{{"kind":"DuplicateCounters","args":{{"copies":"{copies}","kind":null,
+            "from":{{"On":{{"args":{SOURCE},"kind":"Objects"}}}},"to":{{"args":{SOURCE},"kind":"Objects"}}}}}}"#
+        )
+    };
+    assert_eq!(lowered(&copy("One")), picked(CounterAct::Another));
+    assert_eq!(
+        lowered(&copy("OneOfEachKind")),
+        Ok(vec![Effect::AddCounters {
+            on: ObjSet::One(ObjRef::Source),
+            counter: Counter::EachKind,
+            count: Num::Fixed(1),
         }])
     );
 }

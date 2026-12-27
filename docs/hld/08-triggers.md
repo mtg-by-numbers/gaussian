@@ -275,12 +275,18 @@ apart.
 | `RING_BEARER` | the source is on the battlefield under the ability's controller and is the Ring-bearer (CR 701.54e) |
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
-| `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1); "the Nth time each turn", built by `spell::tally_nth` |
+| `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off), or the count of a watch over batches (`Watch::batches`, CR 603.2c, read in the controller's row: "whenever you discard one or more cards for the first time each turn"); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1); "the Nth time each turn", built by `spell::tally_nth` |
 | `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth` |
 | `COUNTER_NTH` | the put takes the counters of the event's kind on the event's object from below its value to its value or more (CR 122.7): "when the fourth plan counter is put on this" |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
+| `TESTED` | the condition the trigger's own routine starts with: the row runs those ops (`gx-core::trigger::cond::tested`) on the state right after the event, writing nothing. The general one, for a condition no other kind asks |
 
 </details>
+
+`gx_prog::spell::tested::runs` is the one list of ops a `TESTED` row may hold, read by the
+compiler (`gx-compile::layout::tested`), which refuses a condition with any other by the op's
+name, and by the engine. A look-back trigger, and "that player" of an attack or a damage event,
+refuse: the row could not read what the ability reads as it resolves.
 
 The program entry's subject test calls `trigger::cond::holds` last, with
 the ability's controller, its source and the event (a `TALLY_NTH` reads the
@@ -495,6 +501,15 @@ the creating routine reads it into a register as the trigger is made, and `DELAY
 writes `Delayed.player`, `seat + 1` (0 for none; no seat, no record, CR 608.2b).
 When it fires, the pending row's event player is that seat, which `PlayerRef::Held`
 reads as `ctx.event_a`. A kept player who has left is not asked: CR 800.4g would pass the choice on, but that player can draw nothing (CR 800.4a).
+
+A delayed trigger with `gx_prog::delayed::NUMBER` keeps a number (CR 603.7c, 608.2h), such as the mana
+value of a spell that is gone by the time the trigger resolves. The creating routine reads it into a register,
+`DELAY` writes `Delayed.number`, and the pending row has it as its amount, which the body reads as
+`ctx.event_n`. Only a trigger on a step keeps one, since another event has an amount of its own. A number
+above 65,535 fails by name with `ExecError::Staging`.
+
+The step qualifier `gx_prog::delayed::EITHER_MAIN` is "the next main phase" (CR 505.1): the record hears the
+beginning of whichever main phase comes first, so a phase that is skipped or added needs no rule of its own.
 
 A compiled card's delayed trigger (`filter == gx_prog::delayed::PROGRAM`) with
 `gx_prog::delayed::HELD` owns its own held-object set in the store's links pool

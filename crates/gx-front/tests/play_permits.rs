@@ -353,3 +353,49 @@ fn another_once_each_turn_shape_refuses() {
         assert!(!got.is_empty(), "{zone} {cost} {during} {limit} lowered");
     }
 }
+
+/// "[Players] play with [cards] revealed": the subject, the cards and who sees them.
+fn revealed(players: &str, hand: bool, audience: &str) -> String {
+    let zone = if hand { "Hand" } else { "Library" };
+    let cards = format!(
+        r#"{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{AFFECTED},"zone":"{zone}"}}}}}},"kind":"Zone"}}"#
+    );
+    let objects = if hand {
+        cards
+    } else {
+        format!(
+            r#"{{"args":{{"count":{{"args":1,"kind":"Constant"}},"from":"Top","objects":{cards}}},"kind":"Take"}}"#
+        )
+    };
+    format!(
+        r#"{{"abilities":[{{"args":{{"affected":{{"Players":{players}}},"changes":[{{"args":{{"Visibility":{{"audience":"{audience}","objects":{objects}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}],"characteristics":{{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Color":"Green"}}],"power_toughness":null,"subtypes":[],"supertypes":[]}},"name":"Stub","schema_version":246}}"#
+    )
+}
+
+/// CR 401.5, 402.3, 701.20: cards every player sees, for you, your opponents or every player; a hand
+/// that only its owner sees is no such rule, and the top card you may look at any time is one for you
+/// alone.
+#[test]
+fn cards_played_with_revealed_lower_for_each_subject() {
+    let all = r#"{"kind":"All"}"#;
+    let foes = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    for (players, set) in [
+        (MINE, PlayerSet::One(PlayerRef::You)),
+        (foes, PlayerSet::Opponents(PlayerRef::You)),
+        (all, PlayerSet::All),
+    ] {
+        for hand in [false, true] {
+            let Some((scope, changes)) = the_static(&revealed(players, hand, "Everyone")) else {
+                return;
+            };
+            assert_eq!(scope, Scope::Players(set));
+            assert_eq!(changes, [Change::PlayRevealed { hand, alone: false }]);
+        }
+    }
+    let top = the_static(&revealed(MINE, false, "AffectedPlayer")).expect("the release is there");
+    let (hand, alone) = (false, true);
+    assert_eq!(top, (you(), vec![Change::PlayRevealed { hand, alone }]));
+    for (players, hand) in [(MINE, true), (all, false), (foes, false)] {
+        assert!(judge(&revealed(players, hand, "AffectedPlayer")).is_none_or(|r| r.is_err()));
+    }
+}

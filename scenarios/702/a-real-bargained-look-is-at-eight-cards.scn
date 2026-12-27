@@ -1,0 +1,73 @@
+# Four seats. A real instant looks at the top eight cards instead of four when it was
+# bargained: an artifact was sacrificed. Two go to the hand and six to the bottom of the
+# library in a random order.
+scenario a-real-bargained-look-is-at-eight-cards
+cites 702.166b 401.4
+source cr-rule 702.166b
+seats 4
+format commander
+tag library look kicker oracle
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Sight" oracle 7de66ba3-6e97-4e0a-928e-7ce45dee278b
+
+[setup]
+card p1 hand "Stand-in Sight" as @c
+card p1 battlefield "Stand-in Ring" as @r
+card p1 library "Stand-in Bear" as @a1
+card p1 library "Stand-in Bear" as @a2
+card p1 library "Stand-in Bear" as @a3
+card p1 library "Stand-in Bear" as @a4
+card p1 library "Stand-in Bolt" as @a5
+card p1 library "Stand-in Bolt" as @a6
+card p1 library "Stand-in Bolt" as @a7
+card p1 library "Stand-in Bolt" as @a8
+card p1 library "Stand-in Balm" as @a9
+mana p1 {2}{U}{U}
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c kick 1
+p1 choose @r
+
+[expect]
+zone @r graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a1
+offered choose @a8
+not-offered choose @a9
+not-offered choose done
+
+[actions]
+p1 choose @a8
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @a1
+
+[expect]
+zone @a1 hand
+zone @a8 hand
+zone @a5 library
+decision p1 priority main1

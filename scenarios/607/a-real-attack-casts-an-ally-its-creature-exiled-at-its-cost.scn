@@ -1,0 +1,83 @@
+# Four seats. A real creature exiles a card of a graveyard when an untapped Ally is tapped for
+# it, which can be one that just came: an Ally card of p1 and one of p2. When it attacks p1
+# may cast an Ally card that p1 owns among them, at its cost {1}{W}; the one of p2 and the
+# Ally something else exiled are not offered.
+scenario a-real-attack-casts-an-ally-its-creature-exiled-at-its-cost
+cites 607.2a 608.2g
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile cast combat oracle
+def "Stand-in Friend" oracle 18fe834f-4417-4df8-a49c-98e9bf2f87d2
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Rogue" oracle 5193172c-9024-409e-bd9e-0387971d65fe
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @c
+card p1 battlefield "Stand-in Friend" as @a1
+card p1 battlefield "Stand-in Friend" as @a2
+card p1 graveyard "Stand-in Friend" as @s
+card p2 graveyard "Stand-in Friend" as @t
+card p1 exile "Stand-in Friend" as @other
+card p1 battlefield "Stand-in Plain" as @l1
+card p1 battlefield "Stand-in Plain" as @l2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c target @s
+p1 choose @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @c target @t
+p1 choose @a2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+zone @t exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s
+not-offered choose @t
+not-offered choose @other
+offered choose done
+
+[actions]
+p1 choose @s
+p1 activate @l1
+p1 activate @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+zone @t exile
+pool p1 0
+tapped @l1
+tapped @l2

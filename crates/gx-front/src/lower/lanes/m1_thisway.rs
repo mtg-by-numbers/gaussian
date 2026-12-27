@@ -57,6 +57,8 @@ pub const KINDS: &[&str] = &[
     "ObjectSet::Matching",
     "ObjectSet::InZone",
     "Expr::Performed",
+    "Expr::ExcessDamage",
+    "ObjectFilter::DealtExcessBy",
     "Expr::CountManaSymbols",
 ];
 
@@ -88,7 +90,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         .then(|| crate::lower::ability::trigger_event(args(a).get("event")?).ok())
         .flatten();
     let mapped = || match &event {
-        Some(e) => crate::lower::evsubj::body(e, mapped),
+        Some(e) => crate::lower::evsubj::body(e, || crate::lower::dmgtrig::body(e, mapped)),
         None => mapped(),
     };
     crate::lower::thisway_lki::with_targets(a, || match mapped() {
@@ -251,6 +253,7 @@ fn number(v: &Value) -> Answer<Num> {
         Some("CountersRemoved") if v.get(EFFECT).is_some() => {
             Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i)))))
         }
+        Some("ExcessDamage") if v.get(EFFECT).is_some() => Some(crate::lower::excess::number(v)),
         Some("CountManaSymbols") => Some(devotion(v)),
         _ => None,
     }
@@ -361,6 +364,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
                 && v.get(EFFECT).is_none())
                 || is_result_prop(v)
                 || crate::lower::found_read::is_read(v)
+                || crate::lower::excess::is_read(v)
                 || super::m1_earlier::is_read(v)
                 || result_set::is_read(v)
                 || crate::lower::players::willing::gives(v)
@@ -491,6 +495,13 @@ pub(in crate::lower) fn with(v: &Value, k: &str, new: Value) -> Value {
 
 /// The body's instructions with every resolvable reference marked.
 fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
+    // First, since the references are resolved by lowering the instructions before them.
+    let excess = crate::lower::excess::marked(ins)?;
+    Ok(resolved(excess.as_deref().unwrap_or(ins))?.or(excess))
+}
+
+/// [`rewrite`] of the references the lane resolves by their places.
+fn resolved(ins: &[Value]) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {

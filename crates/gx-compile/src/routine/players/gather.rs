@@ -6,6 +6,7 @@
 //! | `Move` of the bound seat's cards of one zone to `d` | the one move of every looped seat's cards of that zone (`dest::line`), whose set a later line reads | 101.4, 608.2c |
 //! | `Discard` of the bound seat's whole hand | the one discard of every looped seat's hand | 701.9a, 101.4 |
 //! | `Discard` of `n` cards by the bound seat, or "may discard a card" | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #3, #4` | 101.4, 701.9b, 608.2d |
+//! | `Discard` of a number of cards read for the bound seat ("half the cards in their hand") | the same loop, the number clamped to 127 and a seat with none passed over | 101.4, 701.9b, 609.3 |
 //! | `Discard` of all but `n` cards by the bound seat | the same loop: the seat's hand joins `sP`, and what its `CHOOSE_HAND` keeps leaves it | 101.4, 701.9b |
 //! | "may sacrifice a permanent" by the bound seat | the one optional sacrifice every looped seat chooses for (`sacrifice::line_optional`) | 101.4, 701.21a, 608.2d |
 //! | one `ChooseCards` of the bound seat | [`super::chosen`]'s, which leaves the set of what every seat moved | 101.4, 608.2c |
@@ -142,7 +143,8 @@ fn at_once(x: &ForEach) -> Option<Effect> {
         Seats::All => EachSeats::All,
         Seats::Opponents => EachSeats::Opponents,
     };
-    format!("{set:?}").contains("Bound(").then(|| {
+    let own = matches!(act, ChooseActKind::Sacrifice) && !names_seat(set);
+    (!own).then(|| {
         Effect::ChooseEach(Box::new(ChooseEach {
             seats,
             chooser: EachChooser::Seat,
@@ -183,6 +185,12 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         && c.adds.is_empty()
     {
         all_but(x, keep, c, t)?;
+        return Ok(true);
+    }
+    if let [e] = &x.body[..]
+        && let Some(n) = counted_discard(e, x.binding).filter(|_| !t.batched && c.adds.is_empty())
+    {
+        discard_counted(x, n, c, t)?;
         return Ok(true);
     }
     let read = t.this_way.read();
@@ -284,7 +292,7 @@ fn read_after(
 }
 
 /// Whether `f` tests anything of a looped player, which one set for every seat cannot.
-fn names_player(f: &Filter) -> bool {
+pub(super) fn names_player(f: &Filter) -> bool {
     format!("{f:?}").contains("Bound(")
 }
 
@@ -294,7 +302,7 @@ fn names_seat(set: &ObjSet) -> bool {
 }
 
 /// Whether `e` is a discard by `who` of every card in their hand.
-fn whole_hand(e: &Effect, who: &PlayerSet) -> bool {
+pub(super) fn whole_hand(e: &Effect, who: &PlayerSet) -> bool {
     let Effect::Discard(d) = e else { return false };
     let Discard::Cards {
         players,
@@ -414,6 +422,64 @@ fn all_but(x: &ForEach, keep: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Res
     let done = super::super::discard::hold_all_but((who, keep), (all, kept), c, t);
     t.bound.pop();
     done?;
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    t.release(mark, c);
+    discarded(all, t);
+    Ok(())
+}
+
+/// The number `e` has the looped seat discard, when it is read for that seat and is not their hand.
+fn counted_discard(e: &Effect, k: u8) -> Option<&Value> {
+    let who = PlayerSet::One(PlayerRef::Bound(k));
+    let Effect::Discard(d) = e else { return None };
+    match &**d {
+        Discard::Cards {
+            players,
+            count,
+            random: false,
+        } if *players == who && !matches!(count, Value::Fixed(_)) && !whole_hand(e, &who) => {
+            Some(count)
+        }
+        _ => None,
+    }
+}
+
+/// "Each player discards half the cards in their hand": every seat picks its own number of cards
+/// in turn order, then all are discarded (CR 101.4, 701.9b, 609.3).
+fn discard_counted(
+    x: &ForEach,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let all = last_set(t)?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let own = last_set(t)?;
+    let code = super::super::seats::code(x.seats);
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = super::open(t);
+    t.bound.push((x.binding, s));
+    let n = super::super::amount(&super::number(n, x.binding, s), c, t);
+    t.bound.pop();
+    let n = n?;
+    let any = filter_ref(c, &Filter::Any, t)?;
+    let k = t.reg()?;
+    t.lines.push(format!("MAX r{k}, {n}, #0"));
+    t.lines.push(format!("MIN r{k}, r{k}, #127"));
+    let none = flow::hole(t);
+    // `choose_hand::pack(n, n, HAND)`: the number as least and as most.
+    t.lines.push(format!("MUL r{k}, r{k}, #257"));
+    t.lines.push(format!("MUL r{k}, r{k}, #256"));
+    t.lines.push(format!("ADD r{k}, r{k}, r{s}"));
+    t.lines.push(format!("CHOOSE_HAND r{own}, {any}, r{k}"));
+    t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
+    let next = t.pc();
+    flow::fill(t, none, format!("JUMP_IF_NOT r{k}, #{next}"));
     super::close(
         head,
         |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),

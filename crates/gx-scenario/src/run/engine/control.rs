@@ -246,6 +246,10 @@ impl<G: Layout> Game<G> {
                 Some(Arg::Word(w)) if self.entry_choice_pending()?.is_some() => {
                     self.entry_choice_code(w)?
                 }
+                // `choose shield`: a kind among the counters on something (CR 608.2d).
+                Some(Arg::Word(w)) if self.counter_kind_code(w)?.is_some() => {
+                    self.counter_kind_code(w)?.unwrap_or_default()
+                }
                 Some(Arg::Word(w)) if w == "yes" => code(class::CHOOSE, 1),
                 Some(Arg::Word(w)) if w == "no" => code(class::CHOOSE, 0),
                 Some(Arg::Word(w)) if w == "done" => code(class::DONE, 0),

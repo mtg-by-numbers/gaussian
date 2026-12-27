@@ -15,6 +15,10 @@ group! {
     CrewBonusIgnored,
     /// A creature's rule to untap in each other player's untap step does nothing (CR 502.3).
     UntapOthersStepsIgnored,
+    /// That rule untaps every permanent of its controller, whichever ones it names (wrong, CR 502.3).
+    UntapOthersOfAnyPermanent,
+    /// Only the first rules of a seat with many such permanents are read (wrong, CR 502.3).
+    UntapOthersFirstRulesOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +27,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CrewedNotHeard, "crewed-not-heard"),
     (M::CrewBonusIgnored, "crew-bonus-ignored"),
     (M::UntapOthersStepsIgnored, "untap-others-steps-ignored"),
+    (M::UntapOthersOfAnyPermanent, "untap-others-any-permanent"),
+    (M::UntapOthersFirstRulesOnly, "untap-others-first-rules-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -50,6 +56,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["502.3"],
         &["a-real-creature-untaps-its-controllers-creatures-in-each-other-players-untap-step"],
     ),
+    (
+        M::UntapOthersOfAnyPermanent,
+        &["502.3"],
+        &[
+            "a-real-creature-untaps-its-controllers-creatures-in-each-other-players-untap-step",
+            "a-real-soldier-untaps-only-itself-in-each-other-players-untap-step",
+        ],
+    ),
+    (
+        M::UntapOthersFirstRulesOnly,
+        &["502.3"],
+        &["a-real-crowd-of-soldiers-untaps-each-of-them-in-another-players-untap-step"],
+    ),
 ];
 
 /// Where each wrong engine's branch lives.
@@ -58,4 +77,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CrewedNotHeard, "gx-core::exec::status"),
     (M::CrewBonusIgnored, "gx-core::control::activate::costs"),
     (M::UntapOthersStepsIgnored, "gx-core::control::step"),
+    (M::UntapOthersOfAnyPermanent, "gx-core::control::player_rules"),
+    (M::UntapOthersFirstRulesOnly, "gx-core::control::player_rules"),
 ];

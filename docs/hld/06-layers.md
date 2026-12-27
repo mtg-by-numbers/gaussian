@@ -719,13 +719,30 @@ bit 13 `EXT_ATTACHED_SOURCE` the counted object is attached to the effect's sour
 dirties the `ATTACH` facet, which the walk reads), bit 14 `EXT_TOKEN` the counted object is a
 token (111.1), bit 15 `EXT_COUNTERS` the count is the counters of the kind `arg` names (bits 0 to 7) on the
 effect's source and no set of objects (122.1, 604.3: "for each charge counter on it"; a static
-pump's alone). A counter put on or taken off the source dirties its `COUNTERS` facet, which
+pump's alone), or of every kind when that byte is `ANY_COUNTER`. The counters a player has are the
+seat word instead (`COUNT_CMDR_CASTS` with the seat counter's kind): the controller's, or with
+`COUNT_OPPONENTS` (bit 8) those of the opponents still in the game added up (102.3, 800.4a). Bits 9 to 12 of that word name
+any other amount that is no count of permanents (`gx_prog::count::amount`, bits 0 to 7 its number): the
+controller's life total, a number less the greatest one, the opponents' hands, the players, their
+graveyards, the controller's party, or the cards exiled with the source and their size (607.2a, 208.3a), the Auras and Equipment attached to
+the source's host (301.5, 303.4; their subtype ids in bits 32 to 63), or an amount of the object the part
+changes, worked out for each one (`amount_each`: the counters of a kind on it, its creature types, ten at
+most, the other creatures that share one with it, its mana value, or how many colours it is, 122.1, 205.3m,
+702.73a, 202.3, 105.2).
+A set of permanents that no bit of the word says ("modified", a chosen colour, a name, four subtypes) is counted by the filter beside the static, the place of "as long as you control a [filter]"
+(`of_it::FILTERED`, `static_cond_filter`): one filter for a static, so a condition or a second such set
+refuses (`engine:static count filter place`), and so does a filter that reads what a payment's judge of sizes
+cannot ask (`engine:static count filter reads …`). Such a count is worked out again as an attachment moves
+(700.9) by what every counted size has: `FULL_WALK`, and the attachment's dirty slot.
+`Part::seat_codes` is what each wakes on; one reader, `chars::scope::count::amount`, works it out. A counter put on or taken off the source dirties its `COUNTERS` facet, which
 `ce` reads (`SLOT_INPUTS`), and a counted entry then re-walks the battlefield as for any
 counted size. Bit 5 (`EXT_DISTINCT_TYPES`) counts different values, not objects: under `COUNT_YARD`
 the card types among the graveyard cards (205.2a), else the basic land types (305.6, one land can
 have several) or the colours (105.2, colourless is none) among the counted permanents, the property
 in `arg` bits 26 to 31 (so no keyword test then; a static pump's alone: "for each basic land type
-among lands you control"). Bit 6 is free. A walk tests `ext` only when it is not zero. The bit table is one module,
+among lands you control"). Bit 6
+(`EXT_FORM`) puts a second form in `arg` bits 48 to 56, a code and its value: code 0 divides the count by
+2 to 15, rounded up or down, before the multipliers (107.1a); codes 1 to 15 are free. A walk tests `ext` only when it is not zero. The bit table is one module,
 `gx_prog::count`; bit 22 stays where it is. A count of untapped objects reads a
 status bit, so `ce` sets `head::special::STATUS_SCOPE` for it and a tap alone re-walks the
 board rather than patching the slot's status (611.3a, 110.5). Phased-out permanents are not counted

@@ -50,3 +50,17 @@ fn copies_with_other_types_and_supertypes_are_undone_saved_and_loaded() {
         "707/a-real-vehicle-enters-as-a-copy-that-is-a-vehicle-artifact-only",
     );
 }
+
+#[test]
+fn copies_of_spells_with_exceptions_are_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "702/a-real-spell-copy-that-is-red-cannot-target-a-creature-with-protection-from-red",
+    );
+    each_action_undone_and_forked(
+        "707/a-real-copy-with-an-exception-is-made-of-a-spell-that-was-countered",
+    );
+    each_action_undone_and_forked(
+        "707/a-real-copy-of-a-kicked-creature-spell-is-an-artifact-too-and-was-kicked",
+    );
+    each_action_undone_and_forked("707/a-real-copied-creature-spell-is-a-spirit-with-another-size");
+}

@@ -1,0 +1,89 @@
+# Four seats. A real creature is cast for four mana: each player exiles the top four cards.
+# When it attacks, p1 may cast one instant or sorcery card among them free, also the one of
+# p3. The creature card and an instant that something else exiled are not offered.
+scenario a-real-attack-casts-an-instant-or-sorcery-card-its-creature-exiled
+cites 607.2a 608.2g
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile cast combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Seer" oracle a014f283-c531-415c-ac00-e6773ea5d64d
+def "Stand-in Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+card p1 hand "Stand-in Seer" as @c
+card p1 exile "Stand-in Bolt" as @other
+card p1 library "Stand-in Bear" as @m
+card p1 library "Stand-in Study" as @s
+card p3 library "Stand-in Bolt" as @t
+mana p1 {1}{U}{B}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 library 7
+count p2 library 5
+count p3 library 6
+count p4 library 5
+zone @m exile
+zone @s exile
+zone @t exile
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+offered choose @s
+offered choose @t
+not-offered choose @m
+not-offered choose @other
+
+[actions]
+p1 choose @t
+p1 choose target p2
+
+[expect]
+zone @t stack
+controller @t p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @t graveyard
+zone @s exile

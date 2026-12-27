@@ -10,7 +10,8 @@
 //! reads the total of a property over the trigger's event group
 //! ([`kind::SUM_GROUP`], CR 603.2c, 608.2h): the group is held by the stack
 //! object, so a pending trigger (checked for a legal target before it is put,
-//! CR 603.3d) leaves that target to the stage that chooses it.
+//! CR 603.3d) leaves that target to the stage that chooses it. The event's
+//! amount ([`kind::EVENT_AMOUNT`], CR 603.2) is read there in the same way.
 
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
@@ -29,6 +30,14 @@ pub(super) const AT_COMBAT: u16 = needs::OPERANDS;
 /// [`kind::COUNTERS_OF`]), read as the event is seen (CR 122.1, 603.2, 603.4).
 pub(super) const AT_TRIGGER: u16 = needs::OPERANDS;
 
+/// The X the ability's source was cast with, which the amount of its own enters trigger is
+/// (CR 107.3m): the operand's `reg` tells the two apart for the row's check alone.
+pub(super) const CAST_X: Operand = Operand {
+    kind: kind::EVENT_AMOUNT,
+    reg: kind::CAST_X,
+    ..Operand::NONE
+};
+
 /// The operand for `v` and the constant folded into the atom.
 pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, i16), Refusal> {
     // A routine op reads its values into registers first (`operand_reg`).
@@ -41,7 +50,7 @@ pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, 
     if site == Site::TriggerSubject && !matches!(o.kind, kind::PROP_OF | kind::COUNTERS_OF) {
         return Err(NUMBER.into());
     }
-    if o.kind == kind::SUM_GROUP && site != Site::TriggerTarget {
+    if matches!(o.kind, kind::SUM_GROUP | kind::EVENT_AMOUNT) && site != Site::TriggerTarget {
         return Err(NUMBER.into());
     }
     Ok((o, k))
@@ -94,6 +103,8 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             Expr::Most(p, set) => most(*p, set, st),
             // CR 603.2c, 608.2h: the total over the trigger's event group.
             Expr::Sum(p, ObjSet::EventGroup) => Ok(read(kind::SUM_GROUP, prop_atom(*p)?, 0, 0)),
+            // CR 603.2, 608.2h: the triggering event's own amount.
+            Expr::EventAmount => Ok(read(kind::EVENT_AMOUNT, 0, 0, 0)),
             // CR 119.1: the controller's life total.
             Expr::Life(PlayerRef::You) => Ok(read(kind::LIFE, 0, 0, 0)),
             // CR 500.4, 608.2h: the controller's life gained or lost this turn.

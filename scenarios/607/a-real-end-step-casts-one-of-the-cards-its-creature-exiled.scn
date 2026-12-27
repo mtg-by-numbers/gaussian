@@ -1,0 +1,88 @@
+# Four seats. As a real creature enters, each opponent exiles cards from the top of the
+# library until a nonland card: a land and an instant of p2, an artifact of p3, a creature of
+# p4. An artifact in exile that it did not exile stands beside them. At the end step, a
+# creature of p1 having died this turn, p1 may cast one of those cards free: the land and the
+# foreign card are not offered.
+scenario a-real-end-step-casts-one-of-the-cards-its-creature-exiled
+cites 607.2a 608.2g
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile cast oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Pair" oracle 2385c8fb-9c38-4ff3-8f61-4e25a8c7d46b
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+card p1 hand "Stand-in Pair" as @c
+card p1 battlefield "Stand-in Bear" as @b
+card p1 exile "Stand-in Ring" as @other
+card p2 library "Stand-in Island" as @l
+card p2 library "Stand-in Study" as @s
+card p3 library "Stand-in Ring" as @r
+card p4 library "Stand-in Bear" as @m
+mana p1 {4}
+mana p1 {U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l exile
+zone @s exile
+zone @r exile
+zone @m exile
+count p2 library 9
+
+[actions]
+p1 op DESTROY @b
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+offered choose @s
+offered choose @r
+offered choose @m
+not-offered choose @l
+not-offered choose @other
+
+[actions]
+p1 choose @s
+
+[expect]
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+zone @s graveyard
+zone @r exile
+decision p1 priority end

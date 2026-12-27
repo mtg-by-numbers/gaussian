@@ -1,6 +1,6 @@
 // group: DelayedPlayer + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::delayed_player`: wrong engines of a delayed
-//! trigger's start and its kept player (CR 603.7b, 603.7c); debug builds only.
+//! trigger's start, its kept player and its kept number (CR 603.7b, 603.7c, 505.1); debug builds only.
 
 group! {
     DelayedPlayer;
@@ -10,11 +10,19 @@ group! {
     /// The kept player is the trigger's controller, so the caster of the
     /// counterspell draws for both (wrong, CR 603.7c).
     TheCasterDrawsForBoth,
+    /// "Your next main phase" is the next precombat one, so a trigger made in or before
+    /// combat waits past the postcombat one (wrong, CR 505.1).
+    NextMainIsPrecombat,
+    /// The number a delayed trigger keeps is lost with the spell it was read from
+    /// (wrong, CR 603.7c).
+    KeptNumberForgotten,
 }
 
 pub const POINTS: &[(M, &str)] = &[
     (M::NextUpkeepIsThisOne, "delayed-next-upkeep-is-this-one"),
     (M::TheCasterDrawsForBoth, "delayed-player-is-controller"),
+    (M::NextMainIsPrecombat, "next-main-is-precombat"),
+    (M::KeptNumberForgotten, "delayed-number-forgotten"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -30,9 +38,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7c"],
         &["a-countered-spells-controller-draws-up-to-two-at-the-next-upkeep"],
     ),
+    (
+        M::NextMainIsPrecombat,
+        &["505.1"],
+        &[
+            "a-real-counter-in-a-main-phase-waits-for-the-next-one",
+            "a-real-attacker-adds-mana-in-the-main-phase-after-combat",
+            "a-real-sorcery-draws-in-the-next-main-phase-for-each-player-dealt-combat-damage",
+        ],
+    ),
+    (
+        M::KeptNumberForgotten,
+        &["603.7c"],
+        &[
+            "a-real-counter-adds-the-spells-mana-value-in-your-next-main-phase",
+            "a-real-counter-of-a-wizards-master-adds-the-mana-that-was-spent",
+        ],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
     (M::NextUpkeepIsThisOne, "gx-core::exec::delay"),
     (M::TheCasterDrawsForBoth, "gx-core::trigger"),
+    (M::NextMainIsPrecombat, "gx-core::trigger::observe"),
+    (M::KeptNumberForgotten, "gx-core::trigger"),
 ];

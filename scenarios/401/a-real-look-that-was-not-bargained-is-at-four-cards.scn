@@ -1,0 +1,53 @@
+# Four seats. The same instant without the sacrifice: only the top four cards are looked at,
+# and two of them go to the hand.
+scenario a-real-look-that-was-not-bargained-is-at-four-cards
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag library look kicker oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Sight" oracle 7de66ba3-6e97-4e0a-928e-7ce45dee278b
+
+[setup]
+card p2 hand "Stand-in Sight" as @c
+card p2 battlefield "Stand-in Ring" as @r
+card p2 library "Stand-in Bear" as @a1
+card p2 library "Stand-in Bear" as @a2
+card p2 library "Stand-in Bear" as @a3
+card p2 library "Stand-in Bolt" as @a4
+card p2 library "Stand-in Bolt" as @a5
+mana p2 {2}{U}{U}
+tape pick 2 0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @c kick 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+known @a1 p2
+not-known @a1 p1
+offered choose @a4
+not-offered choose @a5
+
+[actions]
+p2 choose @a4
+p2 choose @a2
+
+[expect]
+zone @a2 hand
+zone @a4 hand
+zone @a1 library
+zone @r battlefield
+decision p2 priority main1

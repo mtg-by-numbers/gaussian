@@ -1,0 +1,36 @@
+# CR 502.3: a real creature (Oracle id 61d28182-498f-4bbc-bb7a-c5e1ef872dda) untaps all green and/or blue creatures
+# its controller controls during each other player's untap step. In p2's untap step p1's green and blue
+# creatures untap; p1's colourless creature and green-free land stay tapped.
+scenario a-real-horror-untaps-creatures-of-two-colours-in-each-other-players-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag turn untap oracle multiplayer
+def "Stand-in Waker" oracle 61d28182-498f-4bbc-bb7a-c5e1ef872dda
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Blue" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stand-in Waker" as @self
+card p1 battlefield "Stand-in Bear" as @green tapped
+card p1 battlefield "Stand-in Blue" as @blue tapped
+card p1 battlefield "Stand-in Myr" as @myr tapped
+card p1 battlefield "Stand-in Wood" as @land tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @green
+untapped @blue
+tapped @myr
+tapped @land

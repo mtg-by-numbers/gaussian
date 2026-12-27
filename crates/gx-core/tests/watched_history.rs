@@ -30,6 +30,7 @@ fn watch(edge: u8, t: CardType) -> Watch {
     Watch {
         edge,
         filter: compile(&Filter::Type(t), Site::Other, &st).expect("compiles"),
+        batches: false,
     }
 }
 

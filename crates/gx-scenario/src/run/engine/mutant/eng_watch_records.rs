@@ -38,6 +38,8 @@ group! {
     DamageWatchCountsAnySource,
     /// "Another creature entered this turn" is met by the source's own entry (CR 400.7).
     AnotherCountsItself,
+    /// A watch of spells cast from a zone does not see where a spell was cast from (CR 601.2a, 601.2i).
+    CastWatchMissesTheZone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,6 +59,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LaterSpellIsNoNth, "later-spell-is-no-nth"),
     (M::DamageWatchCountsAnySource, "damage-watch-counts-any-source"),
     (M::AnotherCountsItself, "another-counts-itself"),
+    (M::CastWatchMissesTheZone, "cast-watch-misses-the-zone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -82,6 +85,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-creature-does-not-grow-by-its-own-entry",
             "a-real-end-step-trigger-waits-for-another-creature",
+        ],
+    ),
+    (
+        M::CastWatchMissesTheZone,
+        &["601.2a"],
+        &[
+            "a-real-end-step-draw-is-lost-by-a-spell-cast-from-the-hand",
+            "a-real-draw-counts-the-spells-cast-from-a-graveyard",
         ],
     ),
     (
@@ -211,4 +222,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LaterSpellIsNoNth, "gx-core::trigger::cond::nth"),
     (M::DamageWatchCountsAnySource, "gx-core::act::tally::damage"),
     (M::AnotherCountsItself, "gx-core::act::tally::another"),
+    (M::CastWatchMissesTheZone, "gx-core::act::tally::cast"),
 ];

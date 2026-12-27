@@ -1,0 +1,51 @@
+# At p1's end step p1's real creature (Oracle id fa0a4765-5799-4464-88b6-6d1b15889eb5) makes each
+# player lose 4 life unless they sacrifice a nontoken creature. p1 declines and loses nothing until p2
+# and p3 have chosen; p2's creature waits for p3 too (CR 101.4, 608.2e, 118.12a).
+scenario life-lost-for-not-sacrificing-waits-for-the-next-players-choice
+cites 101.4
+source cr-rule 101.4
+seats 3
+format duel
+tag choice oracle multiplayer
+def "Asker" oracle fa0a4765-5799-4464-88b6-6d1b15889eb5
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Asker" as @x
+card p2 battlefield "Plain Bear" as @a2
+card p3 battlefield "Plain Bear" as @a3
+life p1 20
+life p2 20
+life p3 20
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p1 choose done
+
+[expect]
+life p1 20
+
+[actions]
+p2 choose target @a2
+
+[expect]
+zone @a2 battlefield
+
+[actions]
+p3 choose done
+
+[expect]
+zone @x battlefield
+zone @a2 graveyard
+zone @a3 battlefield
+life p1 16
+life p2 20
+life p3 16

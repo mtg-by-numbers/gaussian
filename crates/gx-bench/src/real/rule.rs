@@ -133,7 +133,7 @@ impl Players {
             permits: rows
                 .iter()
                 .flat_map(all)
-                .any(|p| gx_prog::player_rule::kind::is_permit(p.kind)),
+                .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.kind)),
         }
     }
 

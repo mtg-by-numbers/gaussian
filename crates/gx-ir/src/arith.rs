@@ -140,6 +140,9 @@ pub enum Expr {
     /// The amount the body's effect at index `i` did, as the difference
     /// before and after it: life lost, cards drawn (CR 608.2c).
     Performed(u8),
+    /// The excess damage the body's effect at index `.0` dealt (CR 120.10, 608.2c): to target
+    /// `.1`, or to every permanent together.
+    Excess(u8, Option<u8>),
     /// Devotion to the colours of the mask (WUBRG bits 0-4): the mana
     /// symbols of those colours in the mana costs of permanents the
     /// controller controls (CR 700.5).

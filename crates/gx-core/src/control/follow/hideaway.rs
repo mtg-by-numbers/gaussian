@@ -1,6 +1,8 @@
 //! `gx-core::control::follow::hideaway`: who may look at the cards a permanent
 //! with hideaway exiled, once it changes hands (CR 702.75a, 406.3).
 //!
+//! A face-down permanent itself is shown to its new controller too (CR 708.5).
+//!
 //! The player who controls the permanent may look, so a new controller is shown
 //! each card still face down in exile and linked to it. A card shown stays
 //! known to that player while it is the same object (CR 406.3).
@@ -50,7 +52,8 @@ pub(crate) fn hides(prog: &dyn Program, slot: &Slot, view: &View<'_>, si: usize)
         .any(|(c, f)| has_hideaway(prog, c, f))
 }
 
-/// Lets `seat`, the new controller of `obj`, look at the cards `obj` hid.
+/// Lets `seat`, the new controller of `obj`, look at `obj` if it is face down (CR 708.5) and at
+/// the cards `obj` hid.
 pub(super) fn new_controller_looks<
     J: Journal,
     L: FullLog + ?Sized,
@@ -62,14 +65,21 @@ pub(super) fn new_controller_looks<
     seat: u8,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let Some(si) = store::resolve(r.slots, ObjRef::from_u32(obj)).map(usize::from) else {
+        return Ok(());
+    };
+    let down = |s: &Slot| s.status & status::FACE_DOWN != 0;
+    // Engine point (CR 708.5): wrong, a new controller may not look at a face-down permanent.
+    if r.slots.get(si).is_some_and(down) && !gx_state::mutant::on("face-down-taken-unseen") {
+        let ev = Event::new(K::LookAt, 0).with_a(obj).with_b(1 << seat);
+        cx.emit_with(&ev, &[])?;
+    }
     if !prog.features().triggers {
         return Ok(());
     }
     let view = cx.d.view();
     let r = cx.g.regions();
-    let Some(si) = store::resolve(r.slots, ObjRef::from_u32(obj)).map(usize::from) else {
-        return Ok(());
-    };
     if !r.slots.get(si).is_some_and(|s| hides(prog, s, &view, si)) {
         return Ok(());
     }

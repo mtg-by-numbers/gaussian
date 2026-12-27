@@ -1,36 +1,38 @@
 //! `gx-compile::routine::operand`: a routine filter's computed right sides
 //! (CR 608.2h: "the answer is determined only once, when the effect is
 //! applied"). Each compare against a value that is not a constant is
-//! computed into a register before the op, with the routine's own `amount`,
+//! computed into a register before the op, with the routine's own `arith::compared`,
 //! and the filter's operand names that register
 //! ([`crate::filter::compile_regs`]); the engine copies the registers into
 //! the filter context when the op runs.
 
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, Prop};
 use gx_ir::value::Value;
 use gx_prog::filter::MAX_OPERANDS;
 
-use super::{Compiled, Text, amount};
+use super::{Compiled, Text};
 use crate::filter::{self, Refusal};
 
 const NUMBER: &str = "engine:filter number";
 
 /// The distinct values `f` compares against that are neither constants nor
-/// the announced X, in first-seen order.
-fn dynamic(f: &Filter, out: &mut Vec<Value>, x: bool) {
+/// the announced X, in first-seen order, each with the characteristic it is compared with.
+fn dynamic(f: &Filter, out: &mut Vec<(Prop, Value)>, x: bool) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|f| dynamic(f, out, x)),
         Filter::Not(f) => dynamic(f, out, x),
-        Filter::Compare(_, _, v)
-            if !matches!(v, Value::Fixed(_)) && (x || *v != Value::X) && !out.contains(v) =>
+        Filter::Compare(p, _, v)
+            if !matches!(v, Value::Fixed(_))
+                && (x || *v != Value::X)
+                && !out.iter().any(|(_, o)| o == v) =>
         {
-            out.push(v.clone());
+            out.push((*p, v.clone()));
         }
         _ => {}
     }
 }
 
-/// The register an [`amount`] result names. Only a number a routine register
+/// The register an [`super::amount`] result names. Only a number a routine register
 /// holds can be copied into the filter context: `ctx.x` here is a paid
 /// object's number (CR 400.7j; the carrier is not built), anything else
 /// that is not a register (a constant) is refused by name; `ctx.event_n` is copied into one by the caller.
@@ -95,7 +97,7 @@ fn filter_ref_regs_in(
         return Err(NUMBER.into());
     }
     let mut regs = Vec::with_capacity(values.len());
-    for v in values {
+    for (p, v) in values {
         let r = match shared {
             Some((s, r)) if *s == v => r,
             _ if x && v == Value::X => {
@@ -105,7 +107,7 @@ fn filter_ref_regs_in(
                 r
             }
             _ => {
-                let a = amount(&v, c, t)?;
+                let a = super::arith::compared(p, &v, c, t)?;
                 // CR 608.2h: the trigger's event amount (a damage group's
                 // sum) is read once, copied into a register the filter names.
                 if a == "ctx.event_n" {

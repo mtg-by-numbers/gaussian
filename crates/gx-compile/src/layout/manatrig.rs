@@ -47,6 +47,18 @@ fn own_enters(ev: &TriggerEvent) -> bool {
     )
 }
 
+/// Refuses a target that reads the X its source was cast with in any trigger but its own enters
+/// trigger (CR 107.3a, 107.3m).
+pub(super) fn target_x(
+    ev: &TriggerEvent,
+    targets: &[gx_prog::spell::Target],
+) -> Result<(), Refusal> {
+    if targets.iter().any(|t| t.filter.reads_cast_x()) && !own_enters(ev) {
+        return Err("engine:filter number".into());
+    }
+    Ok(())
+}
+
 /// The row's routine checks: no X in a trigger but the source's own enters
 /// trigger (CR 107.3a, 107.3m), and, for a "tapped for mana" row, no target
 /// and exactly one unit of the mana type it hears (CR 605.1b).

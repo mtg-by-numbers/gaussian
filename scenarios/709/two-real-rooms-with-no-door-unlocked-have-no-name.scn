@@ -1,0 +1,38 @@
+# Two real Rooms (Oracle id a341eb75-e6a0-468b-8c83-61102249c648) put onto the battlefield have no door
+# unlocked and no name (CR 709.5, 709.5d), and an object with no name has the same name as no
+# other, not even one with no name (CR 201.2a). A real sorcery (Oracle id
+# 95ce305f-34bc-4d6d-b7ba-ffd4b2a25336) that destroys its target and all other permanents
+# with the same name destroys one. Four seats.
+scenario two-real-rooms-with-no-door-unlocked-have-no-name
+cites 709.5
+source cr-rule 709.5
+seats 4
+format commander
+tag name faces oracle multiplayer
+def "Watcher" oracle 95ce305f-34bc-4d6d-b7ba-ffd4b2a25336
+def "Hall Way" oracle a341eb75-e6a0-468b-8c83-61102249c648
+
+[setup]
+card p1 hand "Hall Way" as @a
+card p1 hand "Hall Way" as @b
+card p1 hand "Watcher" as @w
+mana p1 {1}{B}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @a p1 0
+p1 op PUT_ONTO_BATTLEFIELD @b p1 0
+p1 cast @w target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b battlefield

@@ -102,7 +102,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/30";
+pub const VERSION: &str = "arith/31";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -448,11 +448,12 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::TargetBecame(_)
         | ObjRef::Exiled(_)
         | ObjRef::Picked(_)
+        // CR 303.4, 301.5, 608.2h: the object the source is, or was last, attached to.
+        | ObjRef::AttachedToSourceLki
         | ObjRef::Bound(_)) => o,
         // Neither is a routine operand: the source's card is a filter atom,
         // and no routine holds the object the source is attached to.
         ObjRef::AttachedToSource
-        | ObjRef::AttachedToSourceLki
         | ObjRef::SourceCard
         | ObjRef::HostOfTarget(_)
         | ObjRef::HostOfSourceHost

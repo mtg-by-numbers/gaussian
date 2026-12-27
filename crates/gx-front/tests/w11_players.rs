@@ -113,8 +113,9 @@ fn unions_and_intersections_reduce() {
 /// Every set the loop cannot express is refused by its kind, so its count is the census's.
 #[test]
 fn other_sets_are_refused_by_kind() {
+    // The condition of a set is read by itself, so what it can't read is named.
     let matching = r#"{"kind":"Matching","args":{"binding":0,"condition":{"kind":"Not"}}}"#;
-    assert_eq!(lowered(matching), Err("shape:player set Matching".into()));
+    assert_eq!(lowered(matching), Err("Condition::?".into()));
     let one = format!(r#"{{"kind":"One","args":{YOU}}}"#);
     assert_eq!(lowered(&one), Err("shape:player set One".into()));
     let others = r#"{"kind":"OthersThan","args":{"kind":"EventSubject"}}"#;

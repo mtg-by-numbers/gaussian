@@ -17,6 +17,9 @@ pub struct CopySpell {
     /// Its controller may choose new targets (CR 707.10c); `false` keeps the
     /// original's without asking.
     pub retarget: bool,
+    /// What the copy has instead of the spell's own values ("except the copy isn't legendary"):
+    /// copiable values of the copy, so of the token a permanent spell becomes too (CR 707.9, 707.10f).
+    pub except: crate::tokens::CopyExcept,
 }
 
 /// A copy of a spell that takes the objects it is given, without asking

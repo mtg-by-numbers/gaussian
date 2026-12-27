@@ -36,6 +36,7 @@ mod distinct;
 mod nth;
 mod some_player;
 mod targets;
+pub(super) mod tested;
 mod turn_count;
 
 use gx_prog::filter::{self as pf, FilterCx, cmp};
@@ -497,7 +498,8 @@ fn event_seat<G: EmitStore + ?Sized>(
     if e.event_kind() == Some(K::ZoneMove) && e.cause == zone::Cause::Create as u8 {
         return Some(crate::act::entering::create_owner(e));
     }
-    if e.seat() != gx_state::event::SEAT_NONE {
+    // The seat of a `Tap` is who tapped it, and "that player" its controller (CR 701.26a).
+    if e.seat() != gx_state::event::SEAT_NONE && e.event_kind() != Some(K::Tap) {
         return Some(e.seat());
     }
     match e.event_kind() {
@@ -717,15 +719,14 @@ fn own_total<G: Source + ?Sized>(
     compare(have, c.cmp, i16::from(n))
 }
 
-/// What the filter `f` of a condition is read against: the source of the ability, its controller `ctl`
-/// and the event `ev`.
+/// What filter `f` reads beside the object, for an ability controlled by `ctl` whose source
+/// is `source`, as event `ev` is seen (CR 603.4).
 #[inline(always)]
-fn filter_cx<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+fn context<G: EmitStore + ?Sized>(
     g: &mut G,
-    d: &D,
+    v: &gx_view::derive::View<'_>,
     f: &pf::Filter,
-    ctl: u8,
-    source: u32,
+    (ctl, source): (u8, u32),
     ev: Option<&Event>,
 ) -> FilterCx {
     let mut cx = FilterCx {
@@ -750,9 +751,8 @@ fn filter_cx<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     if f.reads_defending() {
         cx.defending = crate::control::combat::defended::defending_of_source(g, source);
     }
-    super::operand::fill(g, d, f, &mut cx); // CR 603.4: the source's own power or toughness
-    let v = d.view();
-    arms::fill_event(g, &v, ev, (f, &mut cx));
+    super::operand::fill(g, v, f, &mut cx); // CR 603.4: the source's own power or toughness
+    arms::fill_event(g, v, ev, (f, &mut cx));
     cx
 }
 
@@ -770,9 +770,10 @@ pub(super) fn spell_targets<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     ev: &Event,
     mut each: impl FnMut(u32),
 ) {
-    let cx = filter_cx(g, d, &c.filter, ctl, source, Some(ev));
+    let v = d.view();
+    let cx = context(g, &v, &c.filter, (ctl, source), Some(ev));
     let only = c.value & cond::ONLY_TARGET != 0;
-    targets::any(g, &d.view(), prog, (&c.filter, &cx), ev, only, |t| {
+    targets::any(g, &v, prog, (&c.filter, &cx), ev, only, |t| {
         each(t);
         false
     });
@@ -801,8 +802,8 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     seen: Option<(&Event, &[Event])>,
 ) -> bool {
     let ev = seen.map(|(e, _)| e);
-    let cx = filter_cx(g, d, &c.filter, ctl, source, ev);
     let v = d.view();
+    let cx = context(g, &v, &c.filter, (ctl, source), ev);
     match c.kind {
         cond::NONE => true,
         cond::COUNT => compare(tally(g, &v, prog, &c.filter, &cx, None), c.cmp, c.value),

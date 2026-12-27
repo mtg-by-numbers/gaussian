@@ -748,3 +748,29 @@ fn a_remembered_token_that_is_gone_is_listed_behind_the_members() {
         assert_eq!(w.all_held_rows(), 0);
     }
 }
+
+/// CR 603.7c, 608.2h: `DELAY` keeps the number in the register its key names, one below 0 as 0
+/// (CR 107.1b); one the record has no room for fails by name, never cut off, and leaves no record.
+#[test]
+fn a_kept_number_rides_in_the_record_and_is_never_cut_off() {
+    use delayed::{NUMBER, PROGRAM, number_of, with_number};
+    let key = with_number(delayed::ONCE, 3);
+    assert_eq!((number_of(key), number_of(key & !NUMBER)), (Some(3), None));
+    assert_eq!(number_of(key | delayed::PLAYER), None, "a seat register fills the bits");
+    let made = |lines: &str| {
+        let mut w = World::new();
+        let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
+        let r = w.run_delay(src, 0, &[], &format!("{lines}\nDELAY #0, #{PROGRAM}, #{key}\nRET"));
+        let kept: Vec<u16> = w
+            .used_delayed_rows()
+            .iter()
+            .map(|&i| w.g.delayed[i].number)
+            .collect();
+        r.map(|_| kept).map_err(|_| w.used_delayed_rows().len())
+    };
+    assert_eq!(made("LOAD r3, #7"), Ok(vec![7]));
+    let half = "LOAD r3, #32768";
+    assert_eq!(made(&format!("{half}\nADD r3, r3, #32767")), Ok(vec![u16::MAX]));
+    assert_eq!(made("LOAD r3, #0\nSUB r3, r3, #2"), Ok(vec![0]));
+    assert_eq!(made(&format!("{half}\nADD r3, r3, #32768")), Err(0));
+}

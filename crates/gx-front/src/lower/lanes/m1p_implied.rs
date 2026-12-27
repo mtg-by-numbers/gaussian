@@ -18,6 +18,10 @@
 //! `shape:implied retarget` ("change the target of target spell or ability": the
 //! parser drops what the new target must be) and `shape:implied modes` for the rest.
 //!
+//! "Target permanent or player" (CR 115.1) is an option of each: one [`TargetKind::Any`] whose
+//! filter is every permanent. Only a body of counters copied onto their own holder takes it, the
+//! one the parser writes so: `Objects` in the one option is `Players` in the other.
+//!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::ability::{ability, object_target};
@@ -122,8 +126,14 @@ pub fn credit(since: fields::Mark, orig: &Value, copy: &Value) {
         }
         match (o.get("body"), body) {
             (Some(b), Some(c)) if b == c => fields::read_rewritten(since, b, c),
-            // Alike by `same`: the body kept for all options is read in its place.
-            (Some(b), _) => fields::consume(b, "CR 115.1: one body for either kind of target"),
+            // Alike by `same`: the body kept for all options is read in its place. A body that
+            // lines up is credited member by member too, for a caller that holds a copy of `orig`.
+            (Some(b), c) => {
+                if let Some(c) = c {
+                    fields::read_rewritten(since, b, c);
+                }
+                fields::consume(b, "CR 115.1: one body for either kind of target");
+            }
             _ => {}
         }
     }
@@ -171,29 +181,53 @@ fn union(modes: &Value) -> Result<(Value, Value), Refusal> {
             return Err(no());
         }
     }
+    let player = specs.iter().any(|s| s.1 == PLAYER);
+    if player && !holds(kept.2, "DuplicateCounters") {
+        return Err(no());
+    }
     if holds(kept.2, "Retarget") {
         return Err(shape("implied retarget"));
     }
-    let Value::Obj(members) = kept.0 else {
-        return Err(no());
+    let specs: Vec<Value> = specs.iter().map(|s| s.0.clone()).collect();
+    Ok((merged(kept.0, specs, player).ok_or_else(no)?, kept.2.clone()))
+}
+
+/// The spec `kept` with the `Union` of `specs` as its kind and no filter of its own; of all
+/// players when one of them is a player.
+fn merged(kept: &Value, specs: Vec<Value>, player: bool) -> Option<Value> {
+    let Value::Obj(members) = kept else {
+        return None;
     };
+    let word = |k: &str| Value::Obj(vec![("kind".to_owned(), Value::Str(k.to_owned()))]);
+    let union = Value::Obj(vec![("Union".to_owned(), Value::Arr(specs))]);
     let spec = members.iter().map(|(k, v)| {
         let v = match k.as_str() {
-            "kind" => Value::Obj(vec![(
-                "Union".to_owned(),
-                Value::Arr(specs.iter().map(|s| s.0.clone()).collect()),
-            )]),
-            "filter" => Value::Obj(vec![("kind".to_owned(), Value::Str("Any".to_owned()))]),
+            "kind" => union.clone(),
+            "players" if player => word("All"),
+            "filter" => word("Any"),
             _ => v.clone(),
         };
         (k.clone(), v)
     });
-    Ok((Value::Obj(spec.collect()), kept.2.clone()))
+    Some(Value::Obj(spec.collect()))
 }
 
-/// The one zone of a spec of exactly one object target.
+/// What [`target_zone`] says of a spec of one player.
+const PLAYER: &str = "Player";
+
+/// Whether `t` is any one player (CR 115.1).
+fn any_player(t: &Value) -> bool {
+    is(t, "kind", PLAYER)
+        && kind(field(t, "filter")) == Some("Any")
+        && kind(field(t, "players")) == Some("All")
+}
+
+/// The one zone of a spec of exactly one object target; [`PLAYER`] of one player.
 fn target_zone(t: &Value) -> Option<&str> {
     let n = t.get("count")?.get("Exactly")?;
+    if any_player(t) {
+        return (kind(n) == Some("Constant") && args(n).int() == Some(1)).then_some(PLAYER);
+    }
     let [z] = t.get("kind")?.get("Object")?.get("zones")?.arr()? else {
         return None;
     };
@@ -202,7 +236,7 @@ fn target_zone(t: &Value) -> Option<&str> {
         .flatten()
 }
 
-/// Whether two specs differ in nothing but the kind of object and its filter.
+/// Whether two specs differ in nothing but the kind of object and its filter, or the player.
 fn alike(a: &Value, b: &Value) -> bool {
     let (Value::Obj(a), Value::Obj(b)) = (a, b) else {
         return false;
@@ -210,7 +244,10 @@ fn alike(a: &Value, b: &Value) -> bool {
     a.len() == b.len()
         && a.iter()
             .zip(b)
-            .all(|(x, y)| x.0 == y.0 && (matches!(x.0.as_str(), "kind" | "filter") || x.1 == y.1))
+            .all(|(x, y)| {
+                x.0 == y.0
+                    && (matches!(x.0.as_str(), "kind" | "filter" | "players") || x.1 == y.1)
+            })
 }
 
 /// Whether `v` is the option's own target.
@@ -233,6 +270,14 @@ fn same(kept: &Value, b: &Value, zones: (&str, &str)) -> bool {
         // CR 105.3, 613.1e, 707.10c: the effect on the spell is the one on the permanent.
         return zones == ("Stack", "Battlefield")
             && spell_change(args(b)).is_some_and(|made| made == *args(kept));
+    }
+    // CR 122.1: the counters on the player are read and put as those on the object are.
+    if zones == (PLAYER, "Battlefield") && kind(b) == Some("Players") {
+        let set = args(b);
+        return kind(kept) == Some("Objects")
+            && kind(set) == Some("One")
+            && own_target(args(set))
+            && set == args(kept);
     }
     match (kept, b) {
         (Value::Arr(x), Value::Arr(y)) => {
@@ -263,6 +308,23 @@ fn holds(v: &Value, k: &str) -> bool {
 /// The target of a `Union` of `specs`: an object that is one of them, each in its zone.
 pub fn target(specs: &[Value]) -> Result<Target, Refusal> {
     let mut parts = Vec::new();
+    if let [a, b] = specs
+        && let Some(object) = match (any_player(a), any_player(b)) {
+            (true, false) => Some(b),
+            (false, true) => Some(a),
+            _ => None,
+        }
+    {
+        let one = object_target(field(object, "kind"), filter::filter(field(object, "filter"))?)?;
+        if (one.kind, one.filter) != (TargetKind::Object(Zone::Battlefield), Filter::Any) {
+            return Err(shape("implied modes"));
+        }
+        return Ok(Target {
+            kind: TargetKind::Any,
+            filter: Filter::Permanent,
+            players: Players::All,
+        });
+    }
     for s in specs {
         let one = object_target(field(s, "kind"), filter::filter(field(s, "filter"))?)?;
         let TargetKind::Object(z) = one.kind else {

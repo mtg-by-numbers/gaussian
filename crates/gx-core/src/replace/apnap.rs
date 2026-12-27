@@ -48,6 +48,16 @@ fn creator_rank<G: EmitStore + ?Sized>(
         {
             made(g, ev.a).or_else(|| turned(ev.a))
         }
+        // The card a land asks for stands right after the question (CR 614.1c, 701.20a): they are one
+        // choice, and what is not shown is dropped with it.
+        Some(K::Reveal)
+            if prev
+                .last()
+                .is_some_and(crate::act::entering::chosen::asks_reveal)
+                && !gx_state::mutant::on("shown-card-ranked-alone") =>
+        {
+            rank.last().copied()
+        }
         _ => None,
     }
 }

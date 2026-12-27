@@ -182,14 +182,13 @@ fn a_count_of_the_white_permanents_you_control_packs_a_colour_bit() {
 }
 
 #[test]
-fn extended_cda_filtered_counts_pack_into_distinct_modes_and_hand_all() {
+fn cda_counts_pack_into_a_mode_or_count_by_the_filter_beside_the_static() {
     use gx_ir::filter::Supertype;
     use gx_prog::count::{
-        COUNT_ALL_TYPES, COUNT_CHOSEN_COLOUR, COUNT_DISTINCT_SHIFT, COUNT_EXILE,
-        COUNT_EXILE_PLUS_YARD, COUNT_HAND, COUNT_HAND_ALL, COUNT_NAMED, COUNT_NOT_SUBTYPE,
-        COUNT_NOT_SUPERTYPES, COUNT_SUBTYPES_ANY, COUNT_SUBTYPES_SUM, COUNT_YARD,
-        EXT_DISTINCT_TYPES, REL_OPPONENT, REL_YOU,
+        COUNT_DISTINCT_SHIFT, COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_HAND, COUNT_HAND_ALL,
+        COUNT_SUBTYPES_SUM, COUNT_YARD, EXT_DISTINCT_TYPES, REL_YOU, amount, amount_word, of_it,
     };
+    let by_filter = Op::SetPtCount(amount_word(amount::OF_IT, of_it::FILTERED));
     let st = Subtypes::default();
     st.set_card_names([("Stand-In Rats", 42)]);
 
@@ -203,14 +202,10 @@ fn extended_cda_filtered_counts_pack_into_distinct_modes_and_hand_all() {
     assert_eq!(row.op, Op::SetPtCount(COUNT_HAND | COUNT_HAND_ALL));
     assert_eq!(row.ext, 0);
 
-    // Chosen colour: COUNT_CHOSEN_COLOUR.
+    // Chosen colour: the filter's.
     let chosen = battlefield(you_control(Filter::ChosenColour));
     let row = cda::part(&cda_of(chosen), &self_scope(), &st).expect("chosen colour");
-    assert_eq!(
-        row.op,
-        Op::SetPtCount(REL_YOU | COUNT_CHOSEN_COLOUR << COUNT_DISTINCT_SHIFT)
-    );
-    assert_eq!(row.ext, EXT_DISTINCT_TYPES);
+    assert_eq!((row.op, row.ext), (by_filter, 0));
 
     // Exile and Exile + Graveyard.
     let ex_you = ObjSet::Zone {
@@ -262,11 +257,7 @@ fn extended_cda_filtered_counts_pack_into_distinct_modes_and_hand_all() {
         Filter::Controller(Relation::You),
     ]));
     let row = cda::part(&cda_of(art_cr), &self_scope(), &st).expect("all types");
-    let Op::SetPtCount(arg) = row.op else {
-        panic!("expected SetPtCount");
-    };
-    assert_eq!((arg >> COUNT_DISTINCT_SHIFT) & 0x3F, COUNT_ALL_TYPES);
-    assert_eq!(row.ext, EXT_DISTINCT_TYPES);
+    assert_eq!((row.op, row.ext), (by_filter, 0));
 
     // Nonbasic lands opponents control.
     let nonbasic = battlefield(Filter::AllOf(vec![
@@ -275,12 +266,7 @@ fn extended_cda_filtered_counts_pack_into_distinct_modes_and_hand_all() {
         Filter::Controller(Relation::Opponent),
     ]));
     let row = cda::part(&cda_of(nonbasic), &self_scope(), &st).expect("nonbasic");
-    let Op::SetPtCount(arg) = row.op else {
-        panic!("expected SetPtCount");
-    };
-    assert_eq!((arg >> COUNT_DISTINCT_SHIFT) & 0x3F, COUNT_NOT_SUPERTYPES);
-    assert_eq!(arg & REL_OPPONENT, REL_OPPONENT);
-    assert_eq!(row.ext, EXT_DISTINCT_TYPES | (1 << (Supertype::Basic as u8)));
+    assert_eq!((row.op, row.ext), (by_filter, 0));
 
     // Non-Wall creatures you control.
     let non_wall = battlefield(Filter::AllOf(vec![
@@ -289,11 +275,7 @@ fn extended_cda_filtered_counts_pack_into_distinct_modes_and_hand_all() {
         Filter::Controller(Relation::You),
     ]));
     let row = cda::part(&cda_of(non_wall), &self_scope(), &st).expect("not subtype");
-    let Op::SetPtCount(arg) = row.op else {
-        panic!("expected SetPtCount");
-    };
-    assert_eq!((arg >> COUNT_DISTINCT_SHIFT) & 0x3F, COUNT_NOT_SUBTYPE);
-    assert_eq!((arg >> 32) as u16, st.id("Wall").expect("wall id"));
+    assert_eq!((row.op, row.ext), (by_filter, 0));
 
     // Named creatures on battlefield.
     let named = battlefield(Filter::AllOf(vec![
@@ -301,11 +283,7 @@ fn extended_cda_filtered_counts_pack_into_distinct_modes_and_hand_all() {
         Filter::Named("Stand-In Rats".into()),
     ]));
     let row = cda::part(&cda_of(named), &self_scope(), &st).expect("named");
-    let Op::SetPtCount(arg) = row.op else {
-        panic!("expected SetPtCount");
-    };
-    assert_eq!((arg >> COUNT_DISTINCT_SHIFT) & 0x3F, COUNT_NAMED);
-    assert_eq!((arg >> 32) as u16, 42);
+    assert_eq!((row.op, row.ext), (by_filter, 0));
 
     // Subtypes disjunction (3 subtypes) and subtype sum (2 subtypes).
     let any_subs = battlefield(Filter::AllOf(vec![
@@ -317,13 +295,7 @@ fn extended_cda_filtered_counts_pack_into_distinct_modes_and_hand_all() {
         Filter::Controller(Relation::You),
     ]));
     let row = cda::part(&cda_of(any_subs), &self_scope(), &st).expect("subtypes any");
-    let Op::SetPtCount(arg) = row.op else {
-        panic!("expected SetPtCount");
-    };
-    assert_eq!((arg >> COUNT_DISTINCT_SHIFT) & 0x3F, COUNT_SUBTYPES_ANY);
-    assert_eq!(arg as u16, st.id("Crab").unwrap());
-    assert_eq!((arg >> 32) as u16, st.id("Horror").unwrap());
-    assert_eq!((arg >> 48) as u16, st.id("Ooze").unwrap());
+    assert_eq!((row.op, row.ext), (by_filter, 0));
 
     let forests = Value::Count(Box::new(battlefield(you_control(Filter::Subtype(
         "Forest".into(),

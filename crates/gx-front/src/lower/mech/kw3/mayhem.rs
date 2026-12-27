@@ -1,8 +1,9 @@
 //! Mayhem (CR 702.187b): the card may be cast from its owner's graveyard for its mayhem cost
 //! if they discarded it this turn. It is a graveyard cast for a cost of its own
 //! ([`Casting::Mayhem`]), so nothing exiles the spell after. A cost that is not mana alone
-//! refuses `engine:mechanic Mayhem`. Disturb (CR 702.146a) is read here too: the same kind of
-//! permission, for the card's back face.
+//! refuses `engine:mechanic Mayhem`. Disturb (CR 702.146a) and harmonize (CR 702.180a) are
+//! read here too: the same kind of permission, the one for the card's back face, the other with a
+//! creature tapped to make it cheaper.
 
 use super::super::{Refusal, null};
 use crate::json::Value;
@@ -12,13 +13,14 @@ use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart};
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: &[&str] = &["Mayhem", "Disturb"];
+pub const MECHANICS: &[&str] = &["Mayhem", "Disturb", "Harmonize"];
 
 /// The lowering of mechanic `name`, or `None` when this module has no such one.
 pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
     let to = match name {
         "Mayhem" => Casting::Mayhem,
         "Disturb" => Casting::Disturb,
+        "Harmonize" => Casting::Harmonize,
         _ => return None,
     };
     Some(yard_mana(name, to, x))

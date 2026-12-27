@@ -66,6 +66,7 @@ fn look_at_random_in_hand_and_next_upkeep_compile() {
         next: true,
         hold: None,
         player: None,
+        number: None,
     };
     let c = compile(
         &Body {

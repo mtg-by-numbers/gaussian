@@ -67,7 +67,7 @@ pub(super) fn line(x: &ChooseEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
             .push(format!("MOVE_SET s{picks}, #{zone}, #{cause}"));
         return crate::routine::linked::moved(picks, zone, t);
     }
-    choose_act::act_on(x.act, picks, t)?;
+    choose_act::act_on(x.act, x.chooser == EachChooser::Controller, picks, t)?;
     t.next = mark;
     Ok(())
 }

@@ -33,12 +33,21 @@ const SRC: u16 = 2;
 const RT: u16 = 40;
 
 /// "Whenever a creature enters, this gets +1/+1 for as long as you control it."
+const CONTROLLED: &str = "LOAD r0, ctx.self\nADD_EFFECT #0, r0, #4\nRET";
+/// "... tap this. It gets +1/+1 for as long as it remains tapped."
+const TAP_FIRST: &str = "LOAD r0, ctx.self\nTAP r0\nADD_EFFECT #0, r0, #8\nRET";
+/// "... this gets +1/+1 for as long as it remains tapped. Tap it."
+const TAP_LAST: &str = "LOAD r0, ctx.self\nADD_EFFECT #0, r0, #8\nTAP r0\nRET";
+/// "... this phases in. It gets +1/+1 for as long as you control it."
+const PHASE_FIRST: &str = "LOAD r0, ctx.self\nPHASE_IN r0\nADD_EFFECT #0, r0, #4\nRET";
+
+/// The card whose trigger does what the text says.
 struct Cards(Vec<Instr>);
 
 impl Cards {
-    fn new() -> Self {
-        let mut ops = [Instr::ZERO; 4];
-        let n = assemble("LOAD r0, ctx.self\nADD_EFFECT #0, r0, #4\nRET", &mut ops).expect("the text");
+    fn new(text: &str) -> Self {
+        let mut ops = [Instr::ZERO; 6];
+        let n = assemble(text, &mut ops).expect("the text");
         Self(ops[..n].to_vec())
     }
     fn row(&self) -> Trigger<'_> {
@@ -103,11 +112,14 @@ struct Table {
 impl Table {
     /// The first main phase of four players, with the source just entered and its trigger waiting.
     fn new() -> (Self, ObjRef) {
+        Self::of(CONTROLLED)
+    }
+    fn of(text: &str) -> (Self, ObjRef) {
         let mut t = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(n4::Derived::ZERO),
             x: Box::new(Scratch::ZERO),
-            prog: Cards::new(),
+            prog: Cards::new(text),
         };
         t.g.set_rng(&Xoshiro256::from_seed(7));
         let decks: [&[u16]; 4] = [&[1; 16]; 4];
@@ -162,7 +174,10 @@ impl Table {
         self.g.obj(o.slot).expect("on the battlefield")
     }
     fn phase_out_and_in(&mut self, o: ObjRef) {
-        for k in [K::PhaseOut, K::PhaseIn] {
+        self.each(o, &[K::PhaseOut, K::PhaseIn]);
+    }
+    fn each(&mut self, o: ObjRef, kinds: &[K]) {
+        for &k in kinds {
             self.act(Event::new(k, 0).with_a(o.to_u32()));
         }
     }
@@ -243,4 +258,38 @@ fn the_mark_of_a_waiting_trigger_is_undone() {
     rollback::<Undo, (), St>(&mut *t.g, &mut *t.d, &mut (), m, &mut [Event::ZERO; 8], &[]).expect("undone");
     assert!(t.marks().is_empty());
     assert_eq!(t.power_after(o), 2);
+}
+
+/// CR 611.2b, 608.2c: a duration that was over begins again when the resolving ability itself taps the
+/// source before the effect would begin. Tapped after that moment, or tapped again by something else
+/// before the ability resolves, the effect does nothing.
+#[test]
+fn the_ability_that_taps_its_source_first_begins_the_duration_again() {
+    let untapped = [K::Tap, K::Untap];
+    let tapped_again = [K::Tap, K::Untap, K::Tap];
+    for (text, before, power) in [
+        (TAP_FIRST, &untapped[..], 2),
+        (TAP_LAST, &untapped[..], 1),
+        (TAP_FIRST, &tapped_again[..], 1),
+        (TAP_FIRST, &[][..], 2),
+        (TAP_LAST, &[][..], 1),
+    ] {
+        for reload in [false, true] {
+            let (mut t, o) = Table::of(text);
+            t.each(o, before);
+            assert_eq!(t.marks().len(), usize::from(!before.is_empty()), "{text}");
+            if reload {
+                t.reload();
+            }
+            assert_eq!(t.power_after(o), power, "{text} after {} changes", before.len());
+        }
+    }
+}
+
+/// A source that is phased in already phases in no more, so the duration that was over stays over.
+#[test]
+fn phasing_in_what_is_there_begins_nothing_again() {
+    let (mut t, o) = Table::of(PHASE_FIRST);
+    t.phase_out_and_in(o);
+    assert_eq!(t.power_after(o), 1);
 }

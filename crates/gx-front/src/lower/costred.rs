@@ -24,8 +24,8 @@
 //! (CR 613.1f, 113.10) is a static that grants the cost change over spells that
 //! target "this": each grantee has its own ability, so it applies once for each
 //! distinct grantee a spell targets, where the ungranted form is one effect about
-//! the spell (CR 601.2f). Any other set (a player, a spell,
-//! this object) keeps its refusal.
+//! the spell (CR 601.2f). Spells that target this object are one effect of its own ability. Any
+//! other set (a player, a spell) keeps its refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -164,13 +164,13 @@ fn who(affected: &Value) -> Result<Who, Refusal> {
     }
 }
 
-/// The spell filter of a `SpellCost` rule. Spells that target "this" are the grantee's, so
-/// only a `granted` rule reads them, and it reads nothing else (CR 113.10b).
+/// The spell filter of a `SpellCost` rule. Of a `granted` rule only spells that target "this",
+/// the grantee, are read (CR 113.10b).
 fn spells_of(v: &Value, granted: bool) -> Result<Filter, Refusal> {
     let f = filter(v)?;
     let this = Filter::SameObject(ObjRef::Source);
     let ok = match &f {
-        Filter::HasTargetMatching(t) => (**t == this) == granted,
+        Filter::HasTargetMatching(t) => !granted || **t == this,
         _ => !granted,
     };
     ok.then_some(f).ok_or_else(|| shape("spell targets set"))

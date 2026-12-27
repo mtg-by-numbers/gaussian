@@ -1,0 +1,68 @@
+# A creature has "spells your opponents cast that target this creature cost {2} more". The total cost
+# is locked in as the spell is cast (CR 601.2f): an opponent pays {2}{G} for a spell at it and gets
+# nothing back when the target is changed to another creature, and pays {G} for a spell at the other
+# creature and nothing more when that one is given the first as its target.
+scenario a-real-tax-stays-what-it-was-as-the-spell-was-cast-when-its-target-changes
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target stack oracle
+def "Stand-in Tax" oracle 3bdd3090-4503-4382-9a11-3e1cfcdffd71
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Turn" oracle c68627b1-025c-48c9-9646-98eb2d268e71
+
+[setup]
+card p1 battlefield "Stand-in Tax" as @own
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Growth" as @a
+card p2 hand "Stand-in Growth" as @b
+card p2 hand "Stand-in Turn" as @ta
+card p2 hand "Stand-in Turn" as @tb
+mana p2 {U}{R}{U}{R}{G}{G}{C}{C}{C}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @a target @own
+
+[expect]
+pool p2 6
+
+[actions]
+p2 cast @ta target @a
+p2 pass
+p1 pass
+p2 choose target @bear
+
+[expect]
+pool p2 4
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+power @bear 5
+power @own 4
+
+[actions]
+p2 cast @b target @bear
+p2 cast @tb target @b
+p2 pass
+p1 pass
+p2 choose target @own
+
+[expect]
+pool p2 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+power @own 7
+power @bear 5

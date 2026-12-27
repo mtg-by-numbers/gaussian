@@ -124,14 +124,14 @@ pub enum Change {
         /// Any number of times: no use is spent.
         any_number: bool,
     },
-    /// Layer 7b: base power and toughness become computed numbers evaluated
+    /// Layer 7b: base power, base toughness or both become computed numbers evaluated
     /// when the effect is made (CR 611.2c, 613.4b), as [`Change::PumpExpr`]'s are.
     /// Appended under D-LABEL (#4988).
     SetBasePtExpr {
-        /// The base power.
-        power: crate::value::Value,
-        /// The base toughness.
-        toughness: crate::value::Value,
+        /// The base power; `None` leaves it.
+        power: Option<crate::value::Value>,
+        /// The base toughness; `None` leaves it.
+        toughness: Option<crate::value::Value>,
     },
     // SIGN: #5159 list 096 PR a, appended
     /// Boast abilities the affected player activates cost `generic` less, for
@@ -150,4 +150,12 @@ pub enum Change {
     /// Layer 6: has every activated ability of the objects of the set, read anew as it changes
     /// (CR 113.10, 613.1f, 611.3a). Appended under D-LABEL.
     GainActivatedOf(Box<crate::filter::ObjSet>),
+    /// The affected players play with cards revealed (CR 401.5, 402.3, 701.20), their hand or the top
+    /// card of their library, or each may look at those cards at any time. Appended under D-LABEL.
+    PlayRevealed {
+        /// The hand, not the top card of the library.
+        hand: bool,
+        /// Only the player whose cards they are sees them.
+        alone: bool,
+    },
 }

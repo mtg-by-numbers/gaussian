@@ -1,0 +1,46 @@
+# The target opponent reveals their hand and the caster chooses a green or white creature card from
+# it. The caster gains life equal to its toughness, then that player discards it (CR 608.2h). A blue
+# creature and a green instant are no choice.
+scenario a-real-life-follows-the-toughness-of-the-card-picked-from-a-revealed-hand
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag reveal choose discard life oracle
+def "Stand-in Peek" oracle 2a573cc3-0a2f-4f06-bbac-c762adb9bae4
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Frog" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Peek" as @spell
+card p2 hand "Stand-in Wurm" as @green
+card p2 hand "Stand-in Bear" as @small
+card p2 hand "Stand-in Frog" as @blue
+card p2 hand "Stand-in Growth" as @instant
+mana p1 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @green
+offered choose @small
+not-offered choose @blue
+not-offered choose @instant
+
+[actions]
+p1 choose @green
+
+[expect]
+life p1 24
+zone @green graveyard
+zone @small hand

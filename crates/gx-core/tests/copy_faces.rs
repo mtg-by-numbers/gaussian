@@ -374,6 +374,29 @@ fn face_down_is_a_plain_two_two_until_turned_up() {
     assert_eq!(t.g.slots[a.slot as usize].status & status::FACE_DOWN, 0);
 }
 
+/// CR 707.2, 708.2, 708.5: a token copy of a face-down permanent is a face-up 2/2 whose slot
+/// doesn't hold the number of the hidden card, also once the original is turned face up.
+#[test]
+fn a_token_copy_of_a_face_down_permanent_names_no_card() {
+    let mut t = Game::new();
+    t.card_id = 8;
+    let a = t.bf(0);
+    let down = Event::new(K::TurnFaceDown, 0).with_a(a.to_u32());
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &down, &[]).unwrap();
+    t.next = 5;
+    let (_, regs) =
+        t.run("CREATE_TOKEN_COPY r1, r0, ctx.controller", &[a.to_u32()]).unwrap();
+    let tok = ObjRef::from_u32(regs[1]);
+    for _ in 0..2 {
+        let s = t.g.slots[tok.slot as usize];
+        assert_eq!((s.card, s.face, s.status & status::FACE_DOWN), (0, 0x80, 0));
+        let (p, tg, copy) = t.chars(tok);
+        assert_eq!((p, tg, copy as u16), (2, 2, 0));
+        t.run("TURN_FACE_UP r0", &[a.to_u32()]).unwrap();
+    }
+    assert_eq!(t.chars(a).0, 4);
+}
+
 /// CR 701.58a, 701.58g: profile `CLOAK` grants ward while face down and clears
 /// on turning face up; an instant card stays face down and is revealed instead.
 #[test]

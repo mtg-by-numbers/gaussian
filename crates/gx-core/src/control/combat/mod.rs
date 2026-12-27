@@ -63,6 +63,7 @@ mod band;
 pub mod block;
 mod checks;
 pub use checks::assigns_none;
+pub(in crate::control) use checks::passes_in;
 pub mod count;
 pub mod damage;
 pub mod declared;

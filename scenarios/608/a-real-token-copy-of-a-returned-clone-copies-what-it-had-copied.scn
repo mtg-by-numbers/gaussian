@@ -1,0 +1,44 @@
+# 7e49f689-996a-477e-a327-32b69fbc0d85 makes a token copy of the creature it has just moved.
+# The target is a clone of a 3/1, so the copy shows what it last was (CR 608.2h, 707.2).
+scenario a-real-token-copy-of-a-returned-clone-copies-what-it-had-copied
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag copy token oracle multiplayer
+def "Quick Raider" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Recall Echo" oracle 7e49f689-996a-477e-a327-32b69fbc0d85
+def "Stand-in Clone" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "Quick Raider" as @b
+card p1 hand "Stand-in Clone" as @x
+card p1 hand "Recall Echo" as @s
+mana p1 {W}{W}{W}{W}{W}{W}
+mana p1 {U}{U}{U}{U}{U}{U}
+mana p1 {B}{B}{B}{B}{B}{B}
+await-copy @t @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 cast @s target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 3 1
+subtype @t Goblin
+not-subtype @t Shapeshifter

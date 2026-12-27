@@ -79,7 +79,8 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
         | Effect::CreateTokensAttached(..)
         | Effect::CreateTokenCopies(_)
         | Effect::Damage { .. }
-        | Effect::DamageFrom { .. } => true,
+        | Effect::DamageFrom { .. }
+        | Effect::Attach { .. } => true,
         Effect::Draw(..) | Effect::GainLife(..) | Effect::LoseLife(..) => false,
         _ => return Err("engine:each object body".into()),
     })
@@ -103,13 +104,23 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     if once && kinds.iter().any(|k| !*k) {
         return Err("engine:each object body".into());
     }
-    // The word's loop holds the pick in its own register and has the batch open: no draw in it.
-    if let ObjSet::One(ObjRef::Target(i)) = x.set {
+    // The word's loop holds the pick in its own register and has the batch open: no draw in it. So
+    // does one card an earlier instruction left in a register, if there is one (CR 608.2c).
+    let (one, found) = match &x.set {
+        ObjSet::One(ObjRef::Target(i)) => (Some(*i), false),
+        s => (results::plain(s).and_then(|r| r.card(t)), true),
+    };
+    if let Some(i) = one {
         if !once {
             return Err("engine:each object body".into());
         }
         let outer = core::mem::replace(&mut t.batched, true);
+        let none = found.then(|| flow::hole(t));
         let done = pass(x, i, None, c, t);
+        if let Some(at) = none {
+            let end = t.pc();
+            flow::fill(t, at, format!("JUMP_IF_NOT r{i}, #{end}"));
+        }
         t.batched = outer;
         return done;
     }
@@ -207,8 +218,8 @@ fn members<'a>(
             super::created::ready(t)?;
             Ok((0, None, false))
         }
-        // The picks of an "X target" word: `routine::word` gathers them and loops.
-        ObjSet::RunWord => Err("compile:one object as a set".into()),
+        // The picks of an "X target" word, or the targets of one: `routine::word` gathers them and loops.
+        ObjSet::RunWord | ObjSet::Union(_) => Err("compile:one object as a set".into()),
         _ => Err("engine:each object set".into()),
     }
 }

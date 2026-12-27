@@ -1,8 +1,8 @@
 // group: EngEscape + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_escape`: wrong engines for escape
-//! (CR 702.138) and disturb (CR 702.146). Each variant turns on a cold `gx_state::mutant::on` point in
-//! `gx-core`'s cast origin that breaks one half of what the id says. Compiled
-//! in a debug build only.
+//! (CR 702.138), disturb (CR 702.146) and harmonize (CR 702.180). Each variant turns on a cold
+//! `gx_state::mutant::on` point in `gx-core`'s cast origin that breaks one half of what the id says.
+//! Compiled in a debug build only.
 
 group! {
     EngEscape;
@@ -21,6 +21,12 @@ group! {
     /// A card with disturb is tested as its front face, so its back Aura is offered with nothing
     /// to enchant (CR 702.146a, 712.8c).
     DisturbTestsFrontFace,
+    /// The creature tapped for harmonize takes nothing off the cost (CR 702.180a).
+    HarmonizeReducesNothing,
+    /// The creature tapped for harmonize still makes mana for the cast (CR 702.180a, 601.2h).
+    HarmonizeTapMakesMana,
+    /// A target whose tax only the tapped creature's power pays is not offered (CR 702.180a).
+    HarmonizeTargetIgnoresTap,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +37,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NotMarked, "escape-not-marked"),
     (M::MarkedFromHand, "escape-marked-from-hand"),
     (M::DisturbTestsFrontFace, "disturb-tests-front-face"),
+    (M::HarmonizeReducesNothing, "harmonize-tap-reduces-nothing"),
+    (M::HarmonizeTapMakesMana, "harmonize-tap-makes-mana"),
+    (M::HarmonizeTargetIgnoresTap, "harmonize-target-ignores-tap"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -86,6 +95,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.146a"],
         &["a-real-disturb-aura-needs-a-creature-to-target"],
     ),
+    (
+        M::HarmonizeReducesNothing,
+        &["702.180a"],
+        &["a-real-harmonize-spell-is-cast-with-a-creature-its-mana-cannot-do-without"],
+    ),
+    (
+        M::HarmonizeTapMakesMana,
+        &["702.180a"],
+        &["a-real-harmonize-creature-tapped-is-not-sacrificed-for-the-mana-of-the-same-cast"],
+    ),
+    (
+        M::HarmonizeTargetIgnoresTap,
+        &["702.180a"],
+        &["a-real-harmonize-spell-can-target-what-the-tapped-creature-pays-the-tax-of"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -96,4 +120,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NotMarked, "gx-core::control::cast::origin"),
     (M::MarkedFromHand, "gx-core::control::cast::origin"),
     (M::DisturbTestsFrontFace, "gx-core::control::cast::origin"),
+    (M::HarmonizeReducesNothing, "gx-core::control::cast::origin"),
+    (M::HarmonizeTapMakesMana, "gx-core::control::cast::origin"),
+    (M::HarmonizeTargetIgnoresTap, "gx-core::control::cast::origin"),
 ];

@@ -284,8 +284,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0x9ed8` (40664,
-  replacing `0x7ac7`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0x7bbd` (31677,
+  replacing `0x9ed8`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -328,7 +328,9 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   bytes, and `gx-view::seat_view` over the store (`sees`, `hidden`,
   `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
   read only `ZONE` and `KNOWN`: no separate face-down test, since the
-  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5). The
+  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5), a face-down cast
+  keeps who knew the card and adds the controller, and a new controller of a face-down
+  permanent is shown it by a `LookAt`. The
   controller of a controlled seat (CR 724.4, seat fact `ctl_by`) needs no reader
   of its own: wherever a fold grants a seat a `known` bit (`ZoneMove` into a
   hand, `LookAt`, `Reveal`, `TurnFaceDown`) `zone::widen_known` grants the

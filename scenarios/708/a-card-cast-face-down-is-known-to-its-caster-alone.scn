@@ -1,0 +1,47 @@
+# A card cast face down is a card only its controller may look at, on the stack and as the
+# permanent it becomes; turned face up, everyone knows it (CR 708.4, 708.5, 708.8).
+scenario a-card-cast-face-down-is-known-to-its-caster-alone
+cites 708.5 708.4 708.8
+source cr-rule 708.5
+seats 3
+format duel
+tag face-down multiplayer oracle
+def "Hidden Brute" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+
+[setup]
+card p2 hand "Hidden Brute" as @down
+mana p2 {3}{3}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @down as face-down
+
+[expect]
+zone @down stack
+known @down p2
+not-known @down p1
+not-known @down p3
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @down battlefield
+face-down @down
+known @down p2
+not-known @down p1
+not-known @down p3
+
+[actions]
+p2 play @down up
+
+[expect]
+face-up @down
+known @down p1
+known @down p3

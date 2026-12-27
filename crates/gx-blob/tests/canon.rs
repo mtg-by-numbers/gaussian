@@ -862,6 +862,42 @@ macro_rules! suite {
                 assert_eq!(f.links[6].value, 0x0007);
             }
 
+            /// CR 400.7, 611.2a: a row about a player's next untap step outlives the object that wrote
+            /// it, whose slot another object takes. Which slot that was is no part of the game: the
+            /// canonical bytes are the same, once and after a save and a load, with two such rows too.
+            #[test]
+            fn a_row_about_the_game_forgets_the_slot_of_its_gone_writer() {
+                let build = |writers: [u32; 2]| {
+                    let (mut g, mut d) = base();
+                    for (i, s) in [FIRST, FIRST + 1, FIRST + 2].into_iter().enumerate() {
+                        create(&mut g, &mut d, s, BF, 500 + i as u32, 0);
+                    }
+                    for (w, value) in writers.into_iter().zip([0x0008u32, 0x8011]) {
+                        let owner = obj(&g, w);
+                        em(
+                            &mut g,
+                            &mut d,
+                            Event::new(EventKind::LinkSet, 1)
+                                .with_a(owner)
+                                .with_b(0x7C02 | value << 16)
+                                .with_cause(gx_state::event::emit::LINK_BY_VALUE),
+                        );
+                    }
+                    // Another object is in each writer's old slot.
+                    for s in [FIRST, FIRST + 1, FIRST + 2] {
+                        g.slots[s as usize].incarnation = 7;
+                    }
+                    export(&g).0
+                };
+                let a = build([FIRST, FIRST + 1]);
+                assert!(a == build([FIRST + 2, FIRST]), "the writers' slots");
+                assert!(a == build([FIRST + 1, FIRST + 1]), "one slot for both");
+                let mut f = Box::new(St::EMPTY);
+                f.decode(&a).unwrap();
+                assert_eq!((f.links[0].value, f.links[1].value), (0x0008, 0x8011));
+                assert!(export(&f).0 == a, "after a load");
+            }
+
             /// CR 607.2a: two slot layouts of one linked state (both `LINK` and
             /// `HIDEAWAY` orientations, plus a twin permanent distinguished only by
             /// its link) export byte-for-byte identical canonical blobs.

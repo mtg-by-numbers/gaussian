@@ -1,0 +1,66 @@
+# p1 activates an enchantment: the next draw of the turn is 5 life instead (CR 614.6, 614.11), so of
+# two cards drawn one at a time (CR 121.2) the second is drawn. Activated twice, one draw uses up one
+# of the two effects and the next draw the other; the third card is drawn. One more activation has met
+# no draw as the turn ends, and p1 draws in the next turn.
+scenario a-real-enchantment-gains-life-in-place-of-the-next-draw-of-the-turn
+cites 614.6 614.11 121.2
+source cr-rule 614.6
+seats 2
+format duel
+tag replacement draw oracle
+def "Slow Tide" oracle f1fad5ab-d087-4912-b1b9-42733fa34707
+def "Small Reading" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Slow Tide" as @tide
+card p1 hand "Small Reading" as @one
+mana p1 {U}{8}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @tide ability 0
+p1 pass
+p2 pass
+p1 op DRAW p1 2
+
+[expect]
+life p1 25
+count p1 hand 2
+
+[actions]
+p1 activate @tide ability 0
+p1 pass
+p2 pass
+p1 activate @tide ability 0
+p1 pass
+p2 pass
+p1 cast @one
+p1 pass
+p2 pass
+p1 choose 0
+
+[expect]
+life p1 30
+count p1 hand 1
+
+[actions]
+p1 op DRAW p1 2
+
+[expect]
+life p1 35
+count p1 hand 2
+
+[actions]
+p1 activate @tide ability 0
+p1 pass
+p2 pass
+p1 pass-to p2 main1
+p2 op DRAW p1 1
+
+[expect]
+life p1 35
+count p1 hand 3

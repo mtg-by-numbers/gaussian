@@ -80,6 +80,9 @@ pub const ENTRY_COND: u16 = counters::AT_COUNT;
 /// The permanents an "as long as you control" gate counts in the layer walk
 /// (CR 611.3a, `gx-view::chars::scope::count`).
 pub const GATE: u16 = counters::AT_SCOPE;
+/// The permanents a static's size counts, in the same walk ([`GATE`]), with what is attached to
+/// its source (CR 301.5, 303.4) and the choice the source made as it entered (CR 105.3, 607.2d).
+pub const SIZE: u16 = GATE | needs::ATTACHED | needs::CHOSEN;
 /// The facts every site fills, so no `fills` word names them: the
 /// candidate builder (`gx-view::chars::candidate`) reads the subtype cells
 /// and the commander mark for any filter that asks (CR 205.3, 903.3).

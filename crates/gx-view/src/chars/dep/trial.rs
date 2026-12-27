@@ -169,7 +169,8 @@ pub(super) fn applies_in(
             return Err(DeriveError::Capacity(ID));
         };
         let mut after = base;
-        apply_part(w, &py, &mut after, ctl, regs, pt_delta)?;
+        let own = w.pt_count_delta_of(&py, si, pt_delta);
+        apply_part(w, &py, &mut after, ctl, regs, own)?;
         *dst = Copy {
             slot: si as u16,
             entry: after,
@@ -200,7 +201,8 @@ fn apply_group_part(
         .flatten();
     for si in derive::members(mem) {
         if let Some(existing) = out.iter_mut().take(*n).find(|c| usize::from(c.slot) == si) {
-            apply_part(w, py, &mut existing.entry, ctl, regs, pt_delta)?;
+            let own = w.pt_count_delta_of(py, si, pt_delta);
+            apply_part(w, py, &mut existing.entry, ctl, regs, own)?;
             continue;
         }
         let Some(&base) = w.walk.get(si) else {
@@ -210,7 +212,8 @@ fn apply_group_part(
             return Err(DeriveError::Capacity(ID));
         };
         let mut after = base;
-        apply_part(w, py, &mut after, ctl, regs, pt_delta)?;
+        let own = w.pt_count_delta_of(py, si, pt_delta);
+        apply_part(w, py, &mut after, ctl, regs, own)?;
         *dst = Copy {
             slot: si as u16,
             entry: after,
@@ -353,7 +356,8 @@ fn any_copy_single(
             continue;
         };
         let mut after = base;
-        apply_part(w, &py, &mut after, ctl, regs, pt_delta)?;
+        let own = w.pt_count_delta_of(&py, si, pt_delta);
+        apply_part(w, &py, &mut after, ctl, regs, own)?;
         let copy = Copy {
             slot: si as u16,
             entry: after,

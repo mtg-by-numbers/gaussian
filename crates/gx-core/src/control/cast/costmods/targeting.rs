@@ -176,9 +176,11 @@ impl Active {
         let (cand, _) = self.object_candidate(cx, r)?;
         for ((h, m), row) in hits.iter_mut().zip(mods).zip(&self.rows) {
             let Some(m) = m else { continue };
+            // CR 115.1, 201.5: "spells that target this creature": the row's own source.
+            let this = r.slot == row.slot && !gx_state::mutant::on("cost-target-is-never-this");
             let mut fx = FilterCx {
                 controller: row.ctl,
-                source: 0,
+                source: if this { r.to_u32() } else { 0 },
                 attached: 0,
                 source_card: 0,
                 ..FilterCx::default()

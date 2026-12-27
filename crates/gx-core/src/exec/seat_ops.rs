@@ -394,7 +394,10 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        let raw = Self::imm(b);
+        // CR 608.2d: the kind a player picked; none was there, nothing happens.
+        let Some(raw) = self.counter_named(routine, Self::imm(b), (pc, op))? else {
+            return Ok(());
+        };
         if raw == KINDS_OF_COUNTER && op == Opcode::AddCounters {
             return self.put_counters_of(g, (o, n), pc);
         }

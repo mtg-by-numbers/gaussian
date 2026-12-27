@@ -132,19 +132,19 @@ fn barred(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    if lists.iter().any(|l| {
-        matches!(
-            l.first(),
-            Some(Effect::Sacrifice { .. } | Effect::Discard(_) | Effect::Transform(_))
-        )
-        // With no option left the first list runs and does nothing: true of one step alone.
-        || l.len() > 1 && l.first().is_some_and(can_be_impossible)
-    }) {
+    let first = |l: &Vec<Effect>| l.first().is_some_and(can_be_impossible);
+    // With no option left the first list runs and does nothing: true of one step alone.
+    if lists.iter().all(first) && lists[0].len() > 1
+        || lists.iter().flat_map(|l| l.first()).any(|e| {
+            matches!(
+                e,
+                Effect::Sacrifice { .. } | Effect::Discard(_) | Effect::Transform(_)
+            )
+        })
+    {
         return Err("compile:option that can be impossible".into());
     }
-    if !lists.iter().flat_map(|l| l.first()).any(can_be_impossible)
-        || crate::toggle::on("impossible-option-offered")
-    {
+    if !lists.iter().any(first) || crate::toggle::on("impossible-option-offered") {
         return Ok(seat);
     }
     let word = t.reg()?;

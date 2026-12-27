@@ -11,7 +11,8 @@ use gx_compile::layout::{self, types};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, Prop, Relation, Zone};
+use gx_ir::value::{Cmp, Value as Num};
 use gx_prog::filter::{self as pf, Candidate, FilterCx, sig};
 
 fn candidate_with(types_mask: u16, colours_byte: u8) -> Candidate {
@@ -314,4 +315,37 @@ fn six_permanent_types_disjunction_folds_to_one_clause() {
         &candidate_with(types::INSTANT, 1),
         &fx
     ));
+}
+
+/// CR 208.3: a set of permanents asked its power or toughness is one of creatures, said or not; one
+/// asked its mana value is of any permanents, and a card elsewhere has the power printed on it.
+#[test]
+fn a_set_asked_for_its_power_is_of_creatures() {
+    let of = |zone: Zone, p: Prop, creature: bool| {
+        let mut parts = vec![
+            Filter::Permanent,
+            Filter::Compare(p, Cmp::Eq, Num::Fixed(0)),
+        ];
+        parts.extend(creature.then_some(Filter::Type(CardType::Creature)));
+        let set = ObjSet::Zone {
+            zone,
+            players: None,
+            filter: Filter::AllOf(parts),
+        };
+        let body = Body {
+            effects: vec![Effect::Destroy(set)],
+            ..Default::default()
+        };
+        let c = gx_compile::routine::compile(&body, &Subtypes::default()).expect("compiles");
+        (c.ops, c.words)
+    };
+    for p in [Prop::Power, Prop::Toughness] {
+        assert_eq!(
+            of(Zone::Battlefield, p, false),
+            of(Zone::Battlefield, p, true)
+        );
+        assert_ne!(of(Zone::Graveyard, p, false), of(Zone::Graveyard, p, true));
+    }
+    let mana_value = |creature| of(Zone::Battlefield, Prop::ManaValue, creature);
+    assert_ne!(mana_value(false), mana_value(true));
 }

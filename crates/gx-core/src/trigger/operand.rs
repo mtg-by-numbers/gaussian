@@ -12,35 +12,33 @@ use gx_prog::filter::operand::kind;
 use gx_prog::filter::{Filter, FilterCx, X_DEAD, needs};
 use gx_state::event::EmitStore;
 use gx_view::chars::{self, count};
-use gx_view::derive::Buffer;
 
 /// Fills the source reads `f` compares against into `cx` (operand slot 0 into
 /// [`FilterCx::x`], slot 1 into [`FilterCx::x1`]); a filter with no computed
 /// operand pays one bit test.
 #[inline]
-pub(super) fn fill<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+pub(super) fn fill<G: EmitStore + ?Sized>(
     g: &mut G,
-    d: &D,
+    v: &gx_view::derive::View<'_>,
     f: &Filter,
     cx: &mut FilterCx,
 ) {
     // Engine point (CR 603.2): the trigger path leaves the operands unread.
     if f.needs & needs::OPERANDS != 0 && !gx_state::mutant::on("trigger-operand-unread") {
-        fill_slow(g, d, f, cx);
+        fill_slow(g, v, f, cx);
     }
 }
 
 #[cold]
 #[inline(never)]
-fn fill_slow<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+fn fill_slow<G: EmitStore + ?Sized>(
     g: &mut G,
-    d: &D,
+    v: &gx_view::derive::View<'_>,
     f: &Filter,
     cx: &mut FilterCx,
 ) {
-    let v = d.view();
     let slot = super::slot_of(g, cx.source);
-    let source = slot.and_then(|si| chars::get(&v, si));
+    let source = slot.and_then(|si| chars::get(v, si));
     for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
         if o.kind == kind::COUNTERS_OF {
             // CR 122.1, 603.2: counters of kind `arg` on the trigger's source or its controller.

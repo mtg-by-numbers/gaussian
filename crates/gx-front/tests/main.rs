@@ -357,6 +357,7 @@ files! {
     start_engines = "start_engines.rs",
     state_trigger = "state_trigger.rs",
     state_trigger_count = "state_trigger_count.rs",
+    static_affected = "static_affected.rs",
     static_conditions = "static_conditions.rs",
     static_keys = "static_keys.rs",
     static_replacements = "static_replacements.rs",

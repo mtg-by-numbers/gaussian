@@ -1,0 +1,52 @@
+# p1's creatures would untap in each other player's untap step. An effect says that creatures don't
+# untap during p2's next untap step, whoever controls them: p1's stay tapped in p2's step and untap in
+# p3's (CR 502.3).
+scenario a-real-untap-ban-on-all-creatures-holds-those-another-player-would-untap
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag untap turn oracle multiplayer
+def "Stand-in Hush" oracle 0766cf02-ea55-4271-8c73-213c93b0baac
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Drum" oracle 03dee43b-6377-4f7b-956b-a384160322e4
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Drum" as @drum
+card p1 battlefield "Stand-in Bear" as @bear tapped
+card p2 battlefield "Stand-in Wood" as @own tapped
+card p3 battlefield "Stand-in Wood" as @far tapped
+card p1 hand "Stand-in Hush" as @spell
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+mana p1 {2}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell mode 1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @bear
+untapped @own
+tapped @far
+
+[actions]
+p1 pass-to p3 upkeep
+
+[expect]
+untapped @bear

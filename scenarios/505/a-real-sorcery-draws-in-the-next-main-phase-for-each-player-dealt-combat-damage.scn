@@ -1,0 +1,39 @@
+# The sorcery is cast in the first main phase; in the second one p1 draws for the one player dealt combat damage.
+scenario a-real-sorcery-draws-in-the-next-main-phase-for-each-player-dealt-combat-damage
+cites 505.1
+source cr-rule 505.1
+seats 2
+format duel
+tag trigger delayed draw combat oracle
+def "Wide Roar" oracle b0700c79-f948-4235-ad87-f8c6079a368a
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Wide Roar" as @roar
+card p1 battlefield "Plain Bear" as @mine
+mana p1 {W}{W}{U}{U}{U}{B}{R}{R}{G}{G}{G}{3}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @roar
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @mine p2
+p1 pass-to p1 main2
+
+[expect]
+count p1 hand 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1

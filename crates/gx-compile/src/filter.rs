@@ -48,7 +48,7 @@ pub(crate) mod stack;
 mod subtypes;
 use clause::{clause, simplify};
 mod word;
-pub use subtypes::{RiderKey, Subtypes};
+pub use subtypes::{EXTRA_NAME_BASE, EXTRA_NAME_CAP, RiderKey, Subtypes};
 
 /// A compile refusal: an `engine:` or `compile:` kind name.
 pub type Refusal = String;
@@ -603,8 +603,9 @@ pub(super) fn literal(
             relation::shares(f, neg, site)?
         }
         Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
-        // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
-        Filter::CastFrom(z) if site == Site::SpellCost => {
+        // CR 601.2a, 601.2f, 601.2i: the zone a spell is cast from, read only where a cost is set
+        // and as the spell becomes cast.
+        Filter::CastFrom(z) if matches!(site, Site::SpellCost | Site::CastWatch) => {
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
         }
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),

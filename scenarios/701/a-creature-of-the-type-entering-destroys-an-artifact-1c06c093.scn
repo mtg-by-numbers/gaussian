@@ -1,0 +1,36 @@
+scenario a-creature-of-the-type-entering-destroys-an-artifact-1c06c093
+cites 701.8
+source cr-rule 701.8
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 1c06c093-18ab-49e6-a82d-38e826d25016
+def "Card B" oracle 110e5695-a9df-4201-9230-99f6abe9978f
+def "Card C" oracle 0c367958-729e-416d-988b-098e90e7a1fd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card B" as @b
+card p2 battlefield "Card C" as @x
+mana p1 {R}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @b battlefield
+zone @x graveyard

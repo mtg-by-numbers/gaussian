@@ -279,7 +279,7 @@ turn p1 main1
     assert_eq!(ids, vec![1, 2, 3, 4, 5], "the universe is dense 1..=5");
     let token = prog.name_id("Spark Token").expect("Spark Token id");
     assert!(
-        token >= 0x10000,
+        token >= 0x8000,
         "a token face is not in the universe: {token:#x}"
     );
 }

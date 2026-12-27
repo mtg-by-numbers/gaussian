@@ -840,4 +840,16 @@ pub enum Effect {
     /// 614.12), whatever else gives it some. `Charge` is what sunburst puts: charge counters, or
     /// +1/+1 counters if it enters as a creature (CR 702.44a).
     SpellEntersWith(ObjRef, Counter, Value),
+    // fam-replace (appended)
+    /// The spell or ability makes a replacement effect that a permanent could have printed on it
+    /// (CR 611.2, 614.1).
+    MakePrinted(Box<crate::shield::MadePrinted>),
+    // fam-counters (appended)
+    /// The controller picks a kind among the counters on an object or player, and one counter of
+    /// that kind is put, removed or moved (CR 122.1, 608.2d).
+    PickedCounter(PickedCounter),
+    // fam-periods (appended)
+    /// The permanents of the set don't untap during that player's next untap step (CR 502.3, 611.2a).
+    /// The set is read in that step, so it holds what came into it later (CR 611.2c).
+    SkipSeatsNextUntap(PlayerRef, ObjSet),
 }

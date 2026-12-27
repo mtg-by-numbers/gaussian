@@ -1,0 +1,39 @@
+# p1 exiles a creature as a cost: until end of turn p1 casts from the graveyard and p1's cards that
+# would go there are exiled. The source is long gone.
+scenario a-real-creature-exiled-as-a-cost-has-the-graveyard-played-and-exiled-for-the-turn
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replacement graveyard exile activate oracle
+def "Quiet Scribe" oracle f32c5530-6692-4d47-8789-c73da23fd5b7
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Scribe" as @mage
+card p1 graveyard "Red Bolt" as @bolt
+card p1 battlefield "Plain Bear" as @mine
+mana p1 {2}{B}{R}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-yard @bolt
+
+[actions]
+p1 activate @mage ability 0
+p1 pass
+p2 pass
+p1 cast @bolt as grave-limited target p2
+p1 pass
+p2 pass
+p1 op DESTROY @mine
+
+[expect]
+zone @mage exile
+life p2 17
+zone @bolt exile
+zone @mine exile
