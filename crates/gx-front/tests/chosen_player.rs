@@ -41,7 +41,7 @@ fn lower(ins: &[String]) -> Result<Vec<Effect>, String> {
 
 fn pick(e: &Effect) -> (u8, PlayerRef, PlayerSet) {
     let Effect::KeywordAct(k) = e else { panic!("a choice, got {e:?}") };
-    let KeywordAct::ChosePlayer { binding, chooser, from } = &**k else {
+    let KeywordAct::ChosePlayer { binding, chooser, from, .. } = &**k else {
         panic!("a choice, got {k:?}")
     };
     (*binding, *chooser, *from)
@@ -82,4 +82,24 @@ fn what_is_no_single_open_choice_refuses() {
     assert!(lower(&[draw(THEM, 1), choose("All", 1, "")]).is_err());
     assert!(lower(&[choose("All", 2, ""), draw(THEM, 1)]).is_err());
     assert!(lower(&[choose("All", 1, r#","secret":true"#), draw(THEM, 1)]).is_err());
+}
+
+/// "Choose an opponent at random": the same bound player, whom nobody chooses. Any other set
+/// of players refuses.
+#[test]
+fn a_player_chosen_at_random_is_named_the_same_way() {
+    let random = |set: &str| {
+        format!(
+            r#"{{"kind":"Effect","args":{{"operation":{{"kind":"ChooseAtRandom","args":{{"kind":"Player","options":[{{"kind":"Players","args":{set}}}]}}}},"result":4294967295}}}}"#
+        )
+    };
+    let e = lower(&[random(&set("OpponentsOf")), draw(THEM, 1)]).expect("lowers");
+    let (binding, _, from) = pick(&e[0]);
+    assert_eq!(from, PlayerSet::Opponents(PlayerRef::You));
+    assert_eq!(drawer(&e[1]), PlayerSet::One(PlayerRef::Bound(binding)));
+    let by_chance = |e: &Effect| matches!(e, Effect::KeywordAct(k) if matches!(**k, KeywordAct::ChosePlayer { at_random: true, .. }));
+    assert!(by_chance(&e[0]));
+    assert!(!by_chance(&lower(&[choose("All", 1, ""), draw(THEM, 1)]).expect("lowers")[0]));
+    let one = format!(r#"{{"kind":"One","args":{YOU}}}"#);
+    assert!(lower(&[random(&one), draw(THEM, 1)]).is_err());
 }

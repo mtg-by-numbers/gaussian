@@ -56,6 +56,9 @@ pub mod choose_hand {
     /// From `min` to `max` of the objects of set register `reg`, in any zone
     /// (CR 608.2d): the pick replaces the register.
     pub const AMONG: u8 = 4;
+    /// `CHOOSE_RANDOM` only: one player among the seats of the mask in bits 0 to 7
+    /// (CR 102.3, 608.2c); `dst` is the seat.
+    pub const SEATS: u8 = 5;
 
     pub const fn pack(min: u8, max: u8, mode: u8) -> u32 {
         ((min as u32) << 8) | ((max as u32) << 16) | ((mode as u32) << 24)

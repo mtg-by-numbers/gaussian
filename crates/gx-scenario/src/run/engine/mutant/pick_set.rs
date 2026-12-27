@@ -38,8 +38,12 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PickAtRandomTakesFirst,
-        &["608.2h"],
-        &["a-real-spell-returns-two-cards-drawn-at-random"],
+        &["608.2h", "118.12"],
+        &[
+            "a-real-spell-returns-two-cards-drawn-at-random",
+            "a-real-creature-attacks-the-opponent-chance-named",
+            "a-real-opponent-chance-named-may-sacrifice-to-take-no-damage",
+        ],
     ),
     (
         M::PickAtRandomRepeats,

@@ -507,6 +507,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::Warped",
     // fam-chosen: `players::chosen`; `filter::player_ref` refuses them anywhere else.
     "ValueKind::Player",
+    "Operation::ChooseAtRandom",
     "Operand::Players",
     "PlayerRef::Chosen",
     // fam-replace: `lower::replace_made`, and every battlefield replacement (CR 614.1): one no

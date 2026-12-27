@@ -85,7 +85,11 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
             binding,
             chooser,
             from,
+            at_random: false,
         } => pick_player::bind(*binding, chooser, from, t),
+        KeywordAct::ChosePlayer { binding, from, .. } => {
+            pick_player::bind_random(*binding, from, t)
+        }
         KeywordAct::AttackNextTurn { player, object } => attack_next_turn(player, *object, t),
         KeywordAct::CountersOnChosen { set, counter, n } => {
             chosen::counters_on(set, *counter, n, c, t)

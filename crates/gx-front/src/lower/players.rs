@@ -54,7 +54,7 @@ use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/14";
+pub const VERSION: &str = "players/15";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {

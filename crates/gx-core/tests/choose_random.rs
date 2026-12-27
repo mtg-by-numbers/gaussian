@@ -51,6 +51,9 @@ impl Program for Book {
     }
 }
 
+/// The word of the mode `SEATS`, without its mask.
+const SEATS: u32 = (gx_prog::op::choose_hand::SEATS as u32) << 24;
+
 /// The `Chance` rows the run appended (purpose, bound, value, source flag).
 #[derive(Default)]
 struct Rows {
@@ -244,6 +247,73 @@ fn undo_and_replay_give_the_same_pick() {
     let (fork, _) = run::<Full, _>(&mut fg, &mut fd, &mut (), &any(), Some(0)).unwrap();
     assert_eq!((live, fork), (first, first), "the fork's pick");
     // The `Chance` row is on the tape; the replay refolds the log's hash.
+    assert!(!rec.tape().is_empty(), "the draw is taped");
+    verify(&rec, &g).expect("replay verifies");
+}
+
+/// With the mode `SEATS`, one of the seats of the mask is the generator's own draw, each
+/// about as often, and no other seat (CR 608.2c).
+#[test]
+fn a_random_seat_is_the_seeded_draw_among_the_mask() {
+    let mut hits = [0u32; 4];
+    for seed in 0..900 {
+        let (mut g, mut d, _) = game(seed, &[]);
+        g.header.seat_fields[0] = 4;
+        let mut rows = Rows::default();
+        let who = Some(SEATS | 0b1101);
+        let (s, dead) = run::<Full, _>(&mut g, &mut d, &mut rows, &any(), who).unwrap();
+        let x = Rng::new(Xoshiro256::from_seed(seed))
+            .chance(Purpose::Pick, 3)
+            .unwrap();
+        assert_eq!((s, dead), ([0, 2, 3][x as usize], false), "seed {seed}");
+        assert_eq!((rows.n, rows.chance[0].1, rows.chance[0].2), (1, 3, x));
+        hits[s as usize] += 1;
+    }
+    assert_eq!(hits[1], 0, "a seat outside the mask");
+    for s in [0, 2, 3] {
+        assert!((230..=370).contains(&hits[s]), "seat {s}: {} of 900", hits[s]);
+    }
+}
+
+/// A seat that has left the game is not picked (CR 800.4a), and with nobody left nothing is
+/// drawn and `dst` is dead.
+#[test]
+fn a_random_seat_is_one_still_in_the_game() {
+    let at = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+    for seed in 0..64 {
+        let (mut g, mut d, _) = game(seed, &[]);
+        g.header.seat_fields[0] = 4;
+        g.header.seat_fields[at] = 0b0100;
+        let mut rows = Rows::default();
+        let who = Some(SEATS | 0b1110);
+        let (s, dead) = run::<Full, _>(&mut g, &mut d, &mut rows, &any(), who).unwrap();
+        assert!(!dead && (s == 1 || s == 3), "seat {s} left");
+        assert_eq!(rows.chance[0].1, 2, "two candidates");
+    }
+    let (mut g, mut d, _) = game(3, &[]);
+    g.header.seat_fields[0] = 4;
+    g.header.seat_fields[at] = 0b0100;
+    let (start, mut rows) = (g.header.rng, Rows::default());
+    let who = Some(SEATS | 0b0100);
+    let (_, dead) = run::<Full, _>(&mut g, &mut d, &mut rows, &any(), who).unwrap();
+    assert!(dead, "nobody left");
+    assert_eq!((rows.n, g.header.rng), (0, start), "no draw");
+}
+
+/// Undo and a replay give the same random seat.
+#[test]
+fn undo_and_replay_give_the_same_seat() {
+    let who = Some(SEATS | 0b1111);
+    let (mut g, mut d, _) = game(11, &[]);
+    g.header.seat_fields[0] = 4;
+    let mut rec = Record::new(*g);
+    let start = g.header.rng;
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let first = run::<Undo, _>(&mut g, &mut d, &mut (), &any(), who).unwrap();
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(g.header.rng, start, "undo restores the generator");
+    let again = run::<Full, _>(&mut g, &mut d, &mut rec, &any(), who).unwrap();
+    assert_eq!(first, again, "the same seat");
     assert!(!rec.tape().is_empty(), "the draw is taped");
     verify(&rec, &g).expect("replay verifies");
 }

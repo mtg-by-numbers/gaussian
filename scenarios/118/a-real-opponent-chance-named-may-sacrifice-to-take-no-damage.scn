@@ -1,0 +1,81 @@
+# Four seats. Whenever a real creature (Oracle id 0dd4bc7b-2ddf-4ca4-912c-59685c41c3b5) is
+# dealt damage, an opponent chosen at random may sacrifice a nontoken creature; if that
+# player does not, they are dealt damage equal to its power (CR 118.12), as it last was
+# (608.2h). A real spell (Oracle id 4457ed35-7c10-48c8-9776-456485fdf070) hits each of two:
+# for p1's, the pick is p4, who declines and is dealt 3; for p3's, chosen among the
+# opponents of p3, it is p2, who sacrifices.
+scenario a-real-opponent-chance-named-may-sacrifice-to-take-no-damage
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger random damage sacrifice multiplayer oracle
+def "Raging Raptor" oracle 0dd4bc7b-2ddf-4ca4-912c-59685c41c3b5
+def "Plain Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Raging Raptor" as @a
+card p3 battlefield "Raging Raptor" as @b
+card p1 hand "Plain Bolt" as @one
+card p1 hand "Plain Bolt" as @two
+card p2 battlefield "Plain Bear" as @bear2
+card p3 battlefield "Plain Bear" as @bear3
+card p4 battlefield "Plain Bear" as @bear4
+mana p1 {R}{R}
+tape pick 3 2
+tape pick 3 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+decision p4 choose
+
+[actions]
+p4 choose no
+
+[expect]
+life p4 37
+zone @bear4 battlefield
+
+[actions]
+p1 cast @two target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 choose @bear2
+
+[expect]
+tape-empty
+life p2 40
+life p3 40
+life p4 37
+zone @bear2 graveyard
+zone @bear3 battlefield

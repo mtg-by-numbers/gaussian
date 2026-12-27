@@ -14,6 +14,9 @@
 //! goes dead (CR 608.2b), as it does when the seat operand is dead (an
 //! illegal target).
 //!
+//! With the mode `SEATS` the word holds a mask of players in place of a hand's seat: one of
+//! those still in the game is picked and `dst` gets the seat.
+//!
 //! With the mode `AMONG` in the seat word the picks are among the members of a set register
 //! (`choice::random_among`).
 //!
@@ -21,7 +24,7 @@
 //! the hand (a filter test a card each) and one draw.
 
 use gx_prog::filter as pf;
-use gx_prog::op::{Arg, Opcode, choose_hand};
+use gx_prog::op::{Arg, Ctx, Opcode, choose_hand};
 use gx_state::event::{EmitStore, Event, Purpose};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -58,6 +61,9 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
+        if let (mask, _, _, choose_hand::SEATS) = choose_hand::unpack(s) {
+            return self.random_seat(g, chance, a, mask, pc);
+        }
         if let (seat, _, n, choose_hand::AMONG) = choose_hand::unpack(s) {
             let Arg::Reg(reg) = a else {
                 return Err(ExecError::Operand { pc, op });
@@ -88,6 +94,42 @@ impl Exec<'_> {
                 });
             }
         }
+        Ok(())
+    }
+
+    /// One of the seats of `mask` still in the game goes into `dst`, dead with none
+    /// left (CR 800.4a). One left is certain and draws nothing.
+    fn random_seat<G: EmitStore + Source, C: ChanceSource>(
+        &mut self,
+        g: &mut G,
+        chance: &mut C,
+        dst: Arg,
+        mask: u8,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let mut left = Self::playing(g) & mask;
+        let n = left.count_ones();
+        if n == 0 {
+            self.kill(dst);
+            return Ok(());
+        }
+        if n > 1 {
+            let (x, next) = self.chance(g, chance, Purpose::Pick, n, pc)?;
+            let me = self.ctx_of(Ctx::Controller) as u8;
+            let row = Event::chance(0, Purpose::Pick, n, x, C::FLAG).with_seat(me);
+            self.stage(row, pc)?;
+            self.commit(0, next);
+            // Engine point (CR 608.2d): wrong, the first is taken, whatever was drawn.
+            let x = if gx_state::mutant::on("random-pick-takes-first") {
+                0
+            } else {
+                x
+            };
+            for _ in 0..x {
+                left &= left - 1;
+            }
+        }
+        self.set(dst, left.trailing_zeros());
         Ok(())
     }
 

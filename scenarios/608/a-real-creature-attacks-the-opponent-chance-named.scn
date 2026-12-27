@@ -1,0 +1,66 @@
+# Four seats. As combat begins on its controller's turn, a real creature (Oracle id
+# 82d109ea-3421-46eb-9bbf-f7f28b548ea6) has an opponent chosen at random and must attack
+# that player if able (CR 508.1d, 608.2h). The pick is the second of p2, p3 and p4, so it may
+# attack p3 only; nobody is asked, and the bear beside it is free.
+scenario a-real-creature-attacks-the-opponent-chance-named
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat attack random multiplayer oracle
+def "Dice Dragon" oracle 82d109ea-3421-46eb-9bbf-f7f28b548ea6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dice Dragon" as @s
+card p1 battlefield "Plain Bear" as @bear
+tape pick 3 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @s p3
+not-offered attack @s p2
+not-offered attack @s p4
+
+[actions]
+p1 attack @s p3
+
+[expect]
+done-offered
+offered attack @bear p2
+
+[actions]
+p1 attack done
+
+[expect]
+attacking @s
+out-of-combat @bear
