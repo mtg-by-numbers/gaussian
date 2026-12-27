@@ -237,16 +237,27 @@ impl Facts {
     }
 }
 
-/// `base` with the face bytes of `r`'s keyword mechanics: attachment kind,
-/// enchant restriction, protection colours, landwalk types, toxic total.
-pub fn face(r: &Row, base: Face) -> Face {
+/// Row `r`'s layer-0 face under name id `name`: its characteristics and its keyword mechanics'
+/// bytes. Every field is written here, with no `..` and no default behind it: a field added to
+/// [`Face`] that a card's row does not fill stops the build (CR 702.19c was lost that way).
+fn face(r: &Row, name: u32) -> Face {
     Face {
+        types: r.types,
+        supertypes: r.supertypes,
+        colours: r.colours,
+        keywords: r.keywords,
+        power: r.power,
+        toughness: r.toughness,
+        name,
+        mana_value: r.mana_value,
         attach: r.mech.attach,
         enchant: r.mech.enchant,
         protection: r.mech.protection,
         landwalk: r.mech.landwalk,
         toxic: r.mech.toxic,
-        ..base
+        no_cost: r.no_cost,
+        trample_over_planeswalkers: r.mech.trample_over_planeswalkers,
+        sorcery_timed: sorcery_timed(r),
     }
 }
 
@@ -268,25 +279,8 @@ pub(super) fn faces(rows: &[Row], tokens: &[u32], cards: usize) -> Vec<Face> {
     rows.iter()
         .enumerate()
         .map(|(i, r)| {
-            face(
-                r,
-                Face {
-                    types: r.types,
-                    supertypes: r.supertypes,
-                    colours: r.colours,
-                    keywords: r.keywords,
-                    power: r.power,
-                    toughness: r.toughness,
-                    name: i
-                        .checked_sub(first)
-                        .and_then(|k| tokens.get(k).copied())
-                        .unwrap_or(i as u32 + 1),
-                    mana_value: r.mana_value,
-                    no_cost: r.no_cost,
-                    sorcery_timed: sorcery_timed(r),
-                    ..Face::default()
-                },
-            )
+            let token = i.checked_sub(first).and_then(|k| tokens.get(k).copied());
+            face(r, token.unwrap_or(i as u32 + 1))
         })
         .collect()
 }
