@@ -339,6 +339,9 @@ pub(crate) struct Text<'s> {
     /// emitted on the current path (`library::look::guard`); saved/restored
     /// across mutually exclusive `ChooseAmong` arms.
     pub(super) look_used: bool,
+    /// The library sets of the lines before this one are all put away: `library::split_found`
+    /// moved every card of them, so a later search, look or scry is not beside one (CR 608.2c).
+    pub(super) library_done: usize,
     /// Payments made by a pick among a mill's cards (`pay_chosen`): (payment number, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// Result registers in body order: manifests, single-card top exiles, returns, picks.
@@ -736,6 +739,7 @@ fn new_text<'s>(
         last_search: None,
         library_asked: None,
         look_used: false,
+        library_done: 0,
         chosen_pays: Vec::new(),
         made: Vec::new(),
         exiled: Vec::new(),

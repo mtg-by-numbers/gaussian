@@ -10,17 +10,19 @@
 //! | `LookAt(Take(n, Top, your library))` + optional (`ChooseObjects(UpTo k, [Matching] Observed)` + optional `Reveal(Selected)` + `Move(Selected -> Hand\|Battlefield)`) + `ReorderLibrary(Random, Bottom, Difference\|Observed)` | `Library::LookTake` | 701.20e, 701.20a, 401.4 |
 //! | `RevealUntil(count 1, at_most null, filter, you)` + `Move(Matching(filter, Observed) -> Hand\|Battlefield)` + `ReorderLibrary(Random, Bottom, Difference)` | `Library::RevealUntil` | 701.20a, 401.4 |
 //! | `Reveal(Selected(i))` after the most recent `Search` with result `i` | `Library::RevealFound(0)` | 701.20a |
+//! | `ChooseObjects(k, Selected(i))` by you into `r` + `Move(Selected(r))` + `Move(Selected(i)\|Unselected(r))`, `i` the most recent `Search` | `Library::SplitFound` | 701.23a, 608.2d, 400.6 |
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::filter::filter;
+use super::super::lanes::m1_thisway::with;
 use super::super::lanes::token_attacking::defender_or_walker;
 use super::super::{Refusal, args, empty, kind, null, shape};
 use super::{bf_tapped, field, plain};
 use crate::json::Value;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef};
-use gx_ir::library::{Dest, Library};
+use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value as Amount;
 use std::collections::BTreeSet;
 
@@ -73,6 +75,13 @@ enum Match<'a> {
         into: u8,
     },
     RevealFoundStale,
+    SplitFound {
+        take: u8,
+        /// The move of the chosen cards, and that of the others.
+        moves: [&'a Value; 2],
+        /// The search's result.
+        found: u8,
+    },
 }
 
 pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
@@ -465,10 +474,89 @@ pub(crate) fn permanent_cards(set: ObjSet) -> ObjSet {
     }
 }
 
-fn match_at<'a>(ins: &'a [Value], at: usize, searched: &[u8]) -> Option<Match<'a>> {
+fn match_at<'a>(
+    ins: &'a [Value],
+    at: usize,
+    searched: &[u8],
+    live: &dyn Fn(u8) -> bool,
+) -> Option<Match<'a>> {
     match_look_take(ins, at)
         .or_else(|| match_reveal_until(ins, at))
         .or_else(|| match_reveal_found(ins, at, searched))
+        .or_else(|| match_split_found(ins, at, live))
+}
+
+/// The controller's choice of a set number of the cards a `live` search found, the move of the
+/// chosen and the move of the others (CR 608.2d, 701.23a).
+fn match_split_found<'a>(
+    ins: &'a [Value],
+    at: usize,
+    live: &dyn Fn(u8) -> bool,
+) -> Option<Match<'a>> {
+    let (Some(chosen), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let found = selected_id(field(ca, "objects"))?;
+    let into = u8::try_from(found).ok().filter(|f| live(*f))?;
+    let count = field(ca, "count");
+    let count = count.get("AsManyAsCan").or_else(|| count.get("Exactly"))?;
+    let mv = |i: usize| match effect_op(ins.get(i)?)? {
+        (_, "Move", a) if empty(a.get("qualifiers")) => Some(a),
+        _ => None,
+    };
+    let (first, second) = (mv(at + 1)?, mv(at + 2)?);
+    let rest = field(second, "objects");
+    let others = selected_id(rest) == Some(found)
+        || (kind(rest) == Some("Unselected") && args(rest).int() == Some(chosen));
+    (chosen != found
+        && is_you(field(ca, "player"))
+        && empty(ca.get("constraints"))
+        && selected_id(field(first, "objects")) == Some(chosen)
+        && others)
+        .then_some(Match::SplitFound {
+            take: u8::try_from(const_i64(count)?).ok()?,
+            moves: [first, second],
+            found: into,
+        })
+}
+
+/// [`Match::SplitFound`]'s instruction: each move is lowered as the family lowers a move of the
+/// found cards, so a destination that one does not put into is refused.
+fn split_found(take: u8, moves: [&Value; 2], found: u8) -> Result<Library, Refusal> {
+    let cards = Value::Obj(vec![
+        ("kind".to_owned(), Value::Str("Selected".to_owned())),
+        ("args".to_owned(), Value::Int(i64::from(found))),
+    ]);
+    let put = |a: &Value| {
+        let since = crate::fields::mark();
+        let of = with(a, "objects", cards.clone());
+        let lowered = super::effect("Move", &of);
+        crate::fields::read_rewritten(since, a, &of);
+        match lowered {
+            Some(Ok(Effect::Library(l))) => match *l {
+                Library::Put {
+                    from: Chosen::Selected(0),
+                    to,
+                    tapped,
+                    controller,
+                } => Ok((to, tapped, controller)),
+                _ => Err(shape("split found destination")),
+            },
+            Some(Err(e)) => Err(e),
+            _ => Err(shape("split found destination")),
+        }
+    };
+    let (to, tapped, controller) = put(moves[0])?;
+    let (rest, false, _) = put(moves[1])? else {
+        return Err(shape("split found rest"));
+    };
+    Ok(Library::SplitFound {
+        take,
+        to,
+        tapped,
+        controller,
+        rest,
+    })
 }
 
 /// Records a `Search` instruction's result id for later `RevealFound` matching.
@@ -487,7 +575,7 @@ pub(crate) fn lower_at(
     at: usize,
     searched: &[u8],
 ) -> Option<(usize, Result<Effect, Refusal>)> {
-    let m = match_at(ins, at, searched)?;
+    let m = match_at(ins, at, searched, &super::live_search)?;
     let (consumed, lib) = match m {
         Match::LookTake {
             consumed,
@@ -541,6 +629,7 @@ pub(crate) fn lower_at(
         }
         Match::RevealFound { into } => (1, Ok(Library::RevealFound(into))),
         Match::RevealFoundStale => (1, Err(shape("reveal earlier search"))),
+        Match::SplitFound { take, moves, found } => (3, split_found(take, moves, found)),
     };
     Some((consumed, lib.map(|l| Effect::Library(Box::new(l)))))
 }
@@ -548,13 +637,20 @@ pub(crate) fn lower_at(
 /// Replaces matched chain instructions inside an `instructions` array with
 /// nothing and collects their inner `ObjectFilter` nodes so `judge` still
 /// checks those filters for unlowered kinds.
-fn scrub_instructions<'a>(ins: &'a [Value], filters: &mut Vec<&'a Value>) -> Option<Vec<Value>> {
+///
+/// `outer` holds the results of the searches walked before this list, in the lists around it.
+fn scrub_instructions<'a>(
+    ins: &'a [Value],
+    outer: &[u8],
+    filters: &mut Vec<&'a Value>,
+) -> Option<Vec<Value>> {
     let mut out = Vec::with_capacity(ins.len());
     let mut searched = Vec::new();
     let mut changed = false;
     let mut i = 0;
     while i < ins.len() {
-        if let Some(m) = match_at(ins, i, &searched) {
+        let live = |r| searched.last().or(outer.last()) == Some(&r);
+        if let Some(m) = match_at(ins, i, &searched, &live) {
             changed = true;
             match m {
                 Match::LookTake { consumed, pick, .. } => {
@@ -570,11 +666,13 @@ fn scrub_instructions<'a>(ins: &'a [Value], filters: &mut Vec<&'a Value>) -> Opt
                     i += consumed;
                 }
                 Match::RevealFound { .. } | Match::RevealFoundStale => i += 1,
+                Match::SplitFound { .. } => i += 3,
             }
             continue;
         }
         note_search(&ins[i], &mut searched);
-        if let Some(v) = scrub_value(&ins[i], filters) {
+        let around = [outer, &searched].concat();
+        if let Some(v) = scrub_value(&ins[i], &around, filters) {
             changed = true;
             out.push(v);
         } else {
@@ -585,7 +683,7 @@ fn scrub_instructions<'a>(ins: &'a [Value], filters: &mut Vec<&'a Value>) -> Opt
     changed.then_some(out)
 }
 
-fn scrub_value<'a>(v: &'a Value, filters: &mut Vec<&'a Value>) -> Option<Value> {
+fn scrub_value<'a>(v: &'a Value, outer: &[u8], filters: &mut Vec<&'a Value>) -> Option<Value> {
     match v {
         Value::Obj(entries) => {
             let mut out = Vec::with_capacity(entries.len());
@@ -594,9 +692,9 @@ fn scrub_value<'a>(v: &'a Value, filters: &mut Vec<&'a Value>) -> Option<Value> 
                 let next = if k == "instructions"
                     && let Some(ins) = val.arr()
                 {
-                    scrub_instructions(ins, filters).map(Value::Arr)
+                    scrub_instructions(ins, outer, filters).map(Value::Arr)
                 } else {
-                    scrub_value(val, filters)
+                    scrub_value(val, outer, filters)
                 };
                 if let Some(nv) = next {
                     changed = true;
@@ -611,7 +709,7 @@ fn scrub_value<'a>(v: &'a Value, filters: &mut Vec<&'a Value>) -> Option<Value> 
             let mut out = Vec::with_capacity(items.len());
             let mut changed = false;
             for item in items {
-                if let Some(nv) = scrub_value(item, filters) {
+                if let Some(nv) = scrub_value(item, outer, filters) {
                     changed = true;
                     out.push(nv);
                 } else {
@@ -629,6 +727,6 @@ fn scrub_value<'a>(v: &'a Value, filters: &mut Vec<&'a Value>) -> Option<Value> 
 /// `ObjectFilter` nodes so `judge` still validates those filters' kinds.
 pub(crate) fn scrub_ability(a: &Value) -> Option<(Value, Vec<&Value>)> {
     let mut filters = Vec::new();
-    let scrubbed = scrub_value(a, &mut filters)?;
+    let scrubbed = scrub_value(a, &[], &mut filters)?;
     Some((scrubbed, filters))
 }

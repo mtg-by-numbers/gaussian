@@ -1,0 +1,55 @@
+# Four seats. A real creature's enters trigger (Oracle id a3a6c024-43de-4f5c-a1d6-c48a0c96a43b)
+# finds an Equipment card and shows it. The one of the name it looks for (Oracle id
+# e3955573-3db5-490e-903e-65e0172a9202) is put onto the battlefield, any other goes to hand:
+# p1 finds the named one, and p2, with the same creature, another (CR 701.23a, 201.2).
+scenario a-real-found-equipment-of-one-name-goes-onto-the-battlefield
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag search trigger oracle multiplayer
+def "Stand-in Smith" oracle a3a6c024-43de-4f5c-a1d6-c48a0c96a43b
+def "Named Maul" oracle e3955573-3db5-490e-903e-65e0172a9202
+def "Bone Blade" oracle 04979f18-1ba8-47a3-a078-ab6b84bfac72
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 hand "Stand-in Smith" as @smith
+card p1 library "Named Maul" as @maul
+card p1 library "Bone Blade" as @blade
+card p1 library "Moss Bear" as @bear
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+mana p1 {4}{G}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @smith
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @maul
+offered choose @blade
+not-offered choose @bear
+known @bear p1
+not-known @bear p2
+
+[actions]
+p1 choose @maul
+
+[expect]
+zone @maul battlefield
+zone @blade library
+zone @smith battlefield
+decision p1 choose

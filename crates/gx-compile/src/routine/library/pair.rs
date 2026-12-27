@@ -97,6 +97,7 @@ pub(super) fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     t.found_live = true;
     t.last_search = Some((most as u8, *searcher));
+    super::super::results::found(t);
     t.library_asked = Some(None);
     Ok(())
 }

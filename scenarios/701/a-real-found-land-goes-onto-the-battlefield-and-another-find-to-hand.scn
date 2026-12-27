@@ -1,0 +1,66 @@
+# Four seats. A real spell (Oracle id 3c1ef404-e2c6-486d-a5a2-d5779c71d498) finds a creature or
+# land card and shows it. A land is put onto the battlefield tapped; any other find goes to
+# hand. The test reads the card found while it is still in the library (CR 701.23a): p1 finds a
+# creature first, then a land, and other lands in play or in hand do not count.
+scenario a-real-found-land-goes-onto-the-battlefield-and-another-find-to-hand
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag search modal oracle multiplayer
+def "Stand-in Charm" oracle 3c1ef404-e2c6-486d-a5a2-d5779c71d498
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 7 6 5 4 3 2 1
+tape shuffle p1 6 5 4 3 2 1
+card p1 hand "Stand-in Charm" as @one
+card p1 hand "Stand-in Charm" as @two
+mana p1 {G}{G}{G}{G}{G}{G}
+card p1 battlefield "Green Wood" as @inplay
+card p1 library "Green Wood" as @land
+card p1 library "Moss Bear" as @bear
+card p2 library "Green Wood" as @theirs
+card p1 library "Stand-in Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one mode 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @land
+offered choose @bear
+not-offered choose @theirs
+not-offered choose @charm
+known @charm p1
+not-known @charm p2
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear hand
+zone @land library
+
+[actions]
+p1 cast @two mode 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @land
+
+[expect]
+zone @land battlefield
+tapped @land
+zone @bear hand

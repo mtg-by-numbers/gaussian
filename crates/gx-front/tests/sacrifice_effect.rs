@@ -264,7 +264,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         // "Search your library for a card": an exact search (CR 701.23d).
         // "Put one onto the battlefield and the other into your hand": the
         // split's `take` is that count of the found cards, all of them when
-        // fewer were found (CR 608.2d, 609.3; `lanes::sb_split`).
+        // fewer were found (CR 608.2d, 609.3; `library::look`).
         // "Put one of them into your hand": a look's mandatory take
         // (`library::look_read`, CR 608.2d).
         Effect::Library(l) => matches!(
