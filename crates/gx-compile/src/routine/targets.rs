@@ -180,11 +180,15 @@ pub(super) fn performed_mask(b: &Body) -> u8 {
 }
 
 /// Whether the body reads the amount its reflexive trigger carries
-/// (`Expr::Performed(reflexive::CARRIED)`, CR 603.12).
+/// (`Expr::Performed(reflexive::CARRIED)` in its effects or `read`, or
+/// `TotalCap::X` in its `totals`, CR 603.12).
 pub(super) fn reads_carried(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
-    seen.carried
+    if let Some(r) = &b.read {
+        value(&r.max, &mut seen);
+    }
+    seen.carried || b.totals.iter().any(|t| t.cap == gx_ir::effect::TotalCap::X)
 }
 
 /// Whether the body reads `Expr::TimesResolved` (CR 603.7h).
@@ -200,6 +204,9 @@ pub(super) fn reads_resolved(b: &Body) -> bool {
 pub(super) fn reads_outer(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
+    if let Some(r) = &b.read {
+        value(&r.max, &mut seen);
+    }
     seen.outer
 }
 

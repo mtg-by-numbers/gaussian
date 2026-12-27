@@ -68,6 +68,10 @@ fn cap_of(a: &Value, triggered: bool) -> Option<TotalCap> {
                 TotalCap::X
             })
         }
+        // CR 603.12, 706.4: a reflexive trigger's carried amount (die roll) rides in `event_n`.
+        "Performed" if triggered && a.get("effect").and_then(Value::int) == Some(255) => {
+            Some(TotalCap::X)
+        }
         _ => None,
     }
 }

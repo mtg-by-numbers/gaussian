@@ -1,0 +1,57 @@
+# A seat with no commander, and one whose commander is colourless, have no
+# colour to choose (CR 106.5, 903.4f): the ability that adds one mana of a
+# colour in the identity may still be activated, taps its permanent and adds
+# nothing. The engine lists that as an ability of its own, after the five that
+# add a colour; a seat with a colour is not offered it.
+scenario an-identity-mana-ability-with-no-colour-activates-and-adds-none
+cites 903.4f
+source cr-rule 903.4f
+seats 4
+format commander
+tag mana oracle commander
+def "Tower" oracle 0895c9b7-ae7d-4bb3-af17-3b75deb50a25
+def "Sphere" oracle 0b67c4e2-f88b-4e01-85a1-9d5f5b8db13b
+def "Blank Golem" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Wyrm Druid" oracle 13b96709-0e88-476b-9485-956e682bb818
+
+[setup]
+commander p2 "Blank Golem"
+commander p3 "Wyrm Druid"
+card p1 battlefield "Tower" as @none
+card p2 battlefield "Sphere" as @colourless
+card p3 battlefield "Tower" as @green
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @none 5
+not-offered activate @none 0
+
+[actions]
+p1 activate @none ability 5
+
+[expect]
+tapped @none
+pool p1 0
+count p1 stack 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+offered activate @colourless 5
+offered activate @colourless 6
+not-offered activate @colourless 4
+
+[actions]
+p2 pass
+
+[expect]
+decision p3 priority
+offered activate @green 4
+not-offered activate @green 5

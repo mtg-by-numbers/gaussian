@@ -109,9 +109,10 @@ impl Takes {
         met: Option<&activate::Met>,
     ) -> bool {
         // Two abilities that tap what they choose, or take life, share it with each other, whatever the
-        // play takes.
+        // play takes; so does a "tapped for mana" trigger with an ability that can give up its source.
         met.is_some_and(|m| {
             m.life_tight
+                || m.hears_beside_legs() && activate::hearer_given_up(cx, m)
                 || if self.objects {
                     m.took_any()
                 } else {

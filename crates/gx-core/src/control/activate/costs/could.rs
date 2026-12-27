@@ -403,14 +403,15 @@ fn note_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(Some((w, id))) = cx.env.derive.prog.plain_mana_word(card, face, i) else {
         return false;
     };
-    if w == plain::NO_WORD {
-        return false;
-    }
     if id != 0 {
         *cacheable = false;
+        // Before the word test: an ability the identity bars needs no decode.
         if !identity::identity_ok(cx.g, ctrl, id) {
             return true;
         }
+    }
+    if w == plain::NO_WORD {
+        return false;
     }
     if (w >> 16) & 0xff != 0 {
         let ty = usize::from(unit::ty(unit::key_of(w)));

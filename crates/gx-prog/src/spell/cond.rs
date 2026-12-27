@@ -266,6 +266,42 @@ pub const EVENT_DAMAGE_BY: u8 = 59;
 /// The game is in the combat phase, from beginning of combat through end of combat (CR 506.1).
 pub const DURING_COMBAT: u8 = 60;
 
+/// The kinds answered for a condition read outside a trigger, where no event
+/// stands: a cast's, a cast ban's, a player rule's and a replacement's
+/// (`gx-core::trigger::cond::view::holds_view_for`). That evaluator answers no
+/// other, so a compiler refuses by name a row of any other kind for those
+/// positions: a false there would read as "the condition is not met".
+pub const OUTSIDE_TRIGGER: &[u8] = &[
+    NONE,
+    COUNT,
+    SOURCE,
+    ATTACHED,
+    OPP_MORE_LIFE,
+    OPP_MORE_COUNT,
+    HIGHEST_OF,
+    SUM_POWER_AT_LEAST,
+    LIFE,
+    OPPONENTS,
+    MONARCH,
+    TURN_HISTORY,
+    ACTIVE,
+    DEFENDER_MOST_LIFE,
+    RENOWNED,
+    MAX_SPEED,
+    LOWEST_LIFE,
+    OPP_COUNT,
+    DEFENDER_COUNT,
+    CITYS_BLESSING,
+    DURING_COMBAT,
+];
+
+/// The name of `kind` in [`ALL`].
+pub fn name(kind: u8) -> &'static str {
+    ALL.iter()
+        .find(|(k, _)| *k == kind)
+        .map_or("unknown", |(_, n)| n)
+}
+
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
 pub const ALL: &[(u8, &str)] = &[

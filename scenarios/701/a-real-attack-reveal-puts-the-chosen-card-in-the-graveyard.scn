@@ -1,0 +1,53 @@
+# CR 701.20a: An attack trigger reveals the top cards of another player's
+# library to every player; the chosen one goes to the graveyard and the other
+# stays on top.
+scenario a-real-attack-reveal-puts-the-chosen-card-in-the-graveyard
+cites 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "beguiler" oracle 928a7fbc-ba34-42a9-947e-0f3bf1cba152
+
+[setup]
+card p1 battlefield "beguiler" as @k
+card p2 library "bear" as @a
+card p2 library "ring" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p2
+p1 pass-to p1 blockers
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+known @a p1
+known @a p2
+known @a p3
+offered choose @a
+offered choose @b
+[actions]
+p1 choose @b
+[expect]
+zone @b graveyard
+zone @a library
+library p2 @a

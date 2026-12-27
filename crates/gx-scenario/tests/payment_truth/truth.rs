@@ -269,11 +269,19 @@ impl Table<'_> {
             Made::OneOf(all) => all.clone(),
             Made::GreatestPower => greatest(),
         };
+        // CR 605.4a, 106.12a: what hears the tap adds its mana at once, if the cost has not taken it.
+        let there = || self.all().filter(|&j| has(s.on, j)).map(|j| self.perms[j]);
+        let is = |t: u8| {
+            let turned = |p: &Perm| p.turns.is_some_and(|(of, to)| to == t && self.is(h.of, of));
+            self.is(h.of, t) || there().any(turned)
+        };
+        let heard = there().filter_map(|p| p.hears).filter(|&(t, _)| h.a.cost.tap && is(t));
+        let heard = heard.fold(Pool::default(), |a, (_, m)| std::array::from_fn(|i| a[i] + m[i]));
         for m in made {
             let mut t = s;
             t.life += life;
-            for (p, n) in t.pool.iter_mut().zip(m) {
-                *p += n;
+            for (p, n) in t.pool.iter_mut().zip(m.into_iter().zip(heard)) {
+                *p += n.0 + n.1;
             }
             out.push(t);
         }

@@ -221,23 +221,24 @@ fn branch(
         && only_keys(args(v), &["announcement", "body"])
         && only_keys(a, &["modes", "targets"])
         && only_keys(bd, &["instructions"]);
-    if let Some((mut ann, mut bd, places, distinct, _)) = ok
-        .then(|| super::modeword::spread_mode(a, bd, paid.then_some(room), true))
+    if let Some(mut ms) = ok
+        .then(|| super::modeword::spread_mode(a, bd, paid.then_some(room), true, true, false))
         .flatten()
     {
         if shift > 0 {
-            ann = shift_from(&ann, from as i64, shift as i64);
-            bd = shift_from(&bd, from as i64, shift as i64);
+            ms.ann = shift_from(&ms.ann, from as i64, shift as i64);
+            ms.body = shift_from(&ms.body, from as i64, shift as i64);
         }
         let since = crate::fields::mark();
-        let mut ts = announcement(Some(&ann))?;
-        super::lanes::m1_t4::mark(&mut ts, &places)?;
-        super::lanes::m1_t4::apply_distinct(&mut ts, &distinct, shift as u8);
-        let effects = program(&bd)?;
+        let mut ts = announcement(Some(&ms.ann))?;
+        super::lanes::m1_t4::mark(&mut ts, &ms.places)?;
+        super::lanes::m1_t4::apply_opps(&mut ts, &ms.opps);
+        super::lanes::m1_t4::apply_distinct(&mut ts, &ms.distinct, shift as u8);
+        let effects = program(&ms.body)?;
         // #3536: the copy with the word's targets spread and shifted lowered in the
         // branch's place (CR 601.2c, 702.33d): what it read is the branch's, read.
-        crate::fields::read_rewritten(since, a, &ann);
-        crate::fields::read_rewritten(since, field(args(v), "body"), &bd);
+        crate::fields::read_rewritten(since, a, &ms.ann);
+        crate::fields::read_rewritten(since, field(args(v), "body"), &ms.body);
         return Ok((ts, effects));
     }
     let delayed = super::lanes::m1p_delayed::branch(v)?;

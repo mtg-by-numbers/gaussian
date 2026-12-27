@@ -122,7 +122,7 @@ fn surely<
     let recs = cx.env.derive.prog.casting(card, face);
     let most = at_most(cx, memo, (seat, slot, card, face), recs);
     // With no helper and no cost of its own only the mana abilities could share.
-    let shares = |m: &Met| m.life_tight || m.taps_twice();
+    let shares = |m: &Met| m.life_tight || m.taps_twice() || m.hears_beside_legs();
     let alone = takes.n == 0 && takes.life == 0 && !memo.met.as_ref().is_some_and(shares);
     if alone && memo.pays(&most, 0) {
         return true;

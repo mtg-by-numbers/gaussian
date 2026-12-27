@@ -57,6 +57,26 @@ pub(crate) fn in_play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(for_mana_rows(cx, None)?.1 != 0)
 }
 
+/// Whether the walk counted the mana of a "tapped for mana" trigger whose source it also looked at as something
+/// that a mana ability's cost can take (CR 118.3, 605.4a): the source adds nothing once it is given up.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn given_up<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    met: &super::Met,
+) -> bool {
+    let Ok((rows, n)) = in_play_rows(cx) else {
+        return false;
+    };
+    let mut rows = rows.iter().take(n);
+    n == MAX_FOR_MANA || rows.any(|r| met.saw(ObjRef::from_u32(r.entry.source).slot))
+}
+
 /// Whether a "tapped for mana" trigger of `seat` is in play (CR 106.12a): what a
 /// tap adds is then more than its ability says.
 pub(in crate::control::activate) fn adds_on_tap<

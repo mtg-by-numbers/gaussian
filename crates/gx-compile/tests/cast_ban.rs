@@ -27,7 +27,11 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
         let mut row = Row::default();
         player_rule::ban((who, &CREATURE), None, &st, &mut row).expect("compiles");
         assert_eq!(
-            (row.player_rules.len(), row.player_rules[0].kind, row.player_rules[0].n),
+            (
+                row.player_rules.len(),
+                row.player_rules[0].kind,
+                row.player_rules[0].n
+            ),
             (1, kind::CANT_CAST, n)
         );
         assert!(bans(&row.player_rules));
@@ -43,7 +47,10 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
     );
     for (ir, want_kind) in [
         (Cond::ActivePlayerIs(PlayerRef::You), cond::ACTIVE),
-        (Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::EventSubject))), cond::ACTIVE),
+        (
+            Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::EventSubject))),
+            cond::ACTIVE,
+        ),
         (Cond::DuringCombat, cond::DURING_COMBAT),
         (cast_one.clone(), cond::TURN_HISTORY),
     ] {
@@ -56,8 +63,12 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
         assert_eq!(row.repl_conds[0].0.kind, want_kind);
     }
     let mut row = Row::default();
-    player_rule::ban((PlayerSet::All, &CREATURE), Some(&cast_one), &st, &mut row).expect("compiles");
-    assert_eq!(row.repl_conds[0].0.tally_id(), Some(tally::CASTS | tally::EVENT_SEAT));
+    player_rule::ban((PlayerSet::All, &CREATURE), Some(&cast_one), &st, &mut row)
+        .expect("compiles");
+    assert_eq!(
+        row.repl_conds[0].0.tally_id(),
+        Some(tally::CASTS | tally::EVENT_SEAT)
+    );
     assert!(row.tally_clamp().of(usize::from(tally::CASTS)) >= 2);
     assert_ne!(row.tally_clamp().reads() & (1 << tally::CASTS), 0);
     // Whom each number binds, seat 1 being the controller; 0 is no player set.
@@ -92,4 +103,37 @@ fn another_player_set_a_full_face_and_another_site_refuse() {
         Err("engine:cast ban site".to_owned())
     );
     assert!(defs.is_empty());
+}
+
+#[test]
+fn a_condition_no_evaluator_answers_outside_a_trigger_is_refused_by_name() {
+    let st = Subtypes::default();
+    // "If its alternative cost was paid" is a trigger's row: a ban that asked it
+    // would read every answer as "not met" (CR 101.2).
+    let paid = Cond::AltCostPaid;
+    let mut row = Row::default();
+    assert_eq!(
+        player_rule::ban((PlayerSet::All, &CREATURE), Some(&paid), &st, &mut row),
+        Err("engine:condition ALT_PAID outside a trigger".to_owned())
+    );
+    assert!(row.player_rules.is_empty() && row.repl_conds.is_empty());
+}
+
+#[test]
+fn a_ban_may_ask_how_the_opponents_compare() {
+    let st = Subtypes::default();
+    for (ir, want) in [
+        (
+            Cond::OpponentCount(CREATURE, Cmp::Ge, Value::Fixed(3)),
+            cond::OPP_COUNT,
+        ),
+        (
+            Cond::OpponentHasMore(gx_ir::flow::Measure::Life),
+            cond::OPP_MORE_LIFE,
+        ),
+    ] {
+        let mut row = Row::default();
+        player_rule::ban((PlayerSet::All, &CREATURE), Some(&ir), &st, &mut row).expect("compiles");
+        assert_eq!(row.repl_conds[0].0.kind, want);
+    }
 }

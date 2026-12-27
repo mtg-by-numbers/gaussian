@@ -46,6 +46,11 @@ pub(crate) fn holds_view_for<G: EmitStore + ?Sized>(
     if c.filter.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
     }
+    debug_assert!(
+        cond::OUTSIDE_TRIGGER.contains(&c.kind),
+        "condition kind {} outside a trigger",
+        c.kind
+    );
     match c.kind {
         cond::NONE => true,
         cond::COUNT => compare(tally(g, v, prog, &c.filter, &cx, false), c.cmp, c.value),
@@ -72,6 +77,17 @@ pub(crate) fn holds_view_for<G: EmitStore + ?Sized>(
             some_player::turn_history(g, c, ctl, actor, id)
         }),
         cond::MAX_SPEED => max_speed_holds(g, v, c, ctl, None),
-        _ => false,
+        cond::OPP_MORE_LIFE
+        | cond::OPP_MORE_COUNT
+        | cond::HIGHEST_OF
+        | cond::OPP_COUNT
+        | cond::DEFENDER_MOST_LIFE
+        | cond::DEFENDER_COUNT => compare::holds(g, v, prog, c, &cx, ctl),
+        // A kind of `cond::OUTSIDE_TRIGGER` without an arm would read as "the
+        // condition is not met".
+        _ => {
+            debug_assert!(false, "no arm for condition kind {}", c.kind);
+            false
+        }
     }
 }

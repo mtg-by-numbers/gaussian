@@ -10,7 +10,7 @@ use gx_compile::layout::compile;
 use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual, routine};
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{DamageEdit, DamageHow, FromThen};
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
@@ -612,6 +612,40 @@ fn a_draw_that_becomes_something_else_compiles() {
     let refused = Err("engine:replaced draw count".to_string());
     assert_eq!(of(DrawnInstead::Draw(8)), refused);
     assert_eq!(of(DrawnInstead::DrawAndLose(2, 16)), refused);
+}
+
+/// CR 614.11a: a replaced draw corrects a count of hand or library for the
+/// earlier draws of its batch, and no comparison between the seats, which
+/// refuses by name rather than read a stale hand on the second draw.
+#[test]
+fn a_replaced_draw_under_a_seat_comparison_is_refused() {
+    use gx_ir::ability::DrawnInstead;
+    use gx_ir::flow::{Cond, Measure};
+    use gx_ir::value::{Cmp, Value};
+    let hand = Filter::Zone(Zone::Hand);
+    for (cond, name) in [
+        (
+            Cond::OpponentHasMore(Measure::Count(hand.clone())),
+            "OPP_MORE_COUNT",
+        ),
+        (
+            Cond::OpponentCount(hand.clone(), Cmp::Ge, Value::Fixed(6)),
+            "OPP_COUNT",
+        ),
+    ] {
+        let inner = Repl::DrawInstead {
+            players: PlayerSet::One(PlayerRef::You),
+            instead: DrawnInstead::Draw(2),
+        };
+        assert_eq!(
+            compile_repl(Repl::When {
+                cond: Box::new(cond),
+                repl: Box::new(inner),
+            })
+            .map(|rows| rows.len()),
+            Err(format!("engine:condition {name} on a replaced draw"))
+        );
+    }
 }
 
 /// CR 122.6, 614.12: "if counters would be put on this permanent" also applies

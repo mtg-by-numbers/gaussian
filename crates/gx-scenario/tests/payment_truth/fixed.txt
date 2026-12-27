@@ -106,3 +106,8 @@
 7639 no cast 333555d6 life 2 : 1861e642 695ce90b
 7639 no use 87e65e36 life 5 : 0fe16212 420290d9 68e1f7e0 6a462a69
 7639 no cast 837182db dear life 4 : 239fea8d 756b4bc9 feb4fcec
+7641 no cast 162572f2 life 20 : 1861e642 238b270c 8dd5f5af
+7641 no cast 655a2b78 dear life 20 : 1861e642 238b270c 8dd5f5af
+7641 yes cast 655a2b78 dear life 20 : 05d24b0c 1861e642 238b270c 8dd5f5af
+7641 yes cast 162572f2 life 20 : 05d24b0c 1861e642 238b270c 8dd5f5af
+7641 yes use 03fe19bb life 20 : 1861e642 238b270c 8dd5f5af
