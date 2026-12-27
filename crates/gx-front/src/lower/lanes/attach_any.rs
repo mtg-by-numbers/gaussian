@@ -38,9 +38,8 @@ pub const HOOKS: Hooks = Hooks {
 const OP: &str = "GxAttachAny";
 
 /// The kinds a matched pair is exempted for.
-const KINDS_OF: [&str; 4] = [
+const KINDS_OF: [&str; 3] = [
     "Count::AnyNumber",
-    "CostPart::PlayerAction",
     "Operation::ChooseObjects",
     "Operation::AttachChosen",
 ];

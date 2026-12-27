@@ -81,10 +81,10 @@ fn targets_match(a: &Value) -> Result<gx_ir::flow::Cond, Refusal> {
     Ok(gx_ir::flow::Cond::Is(ObjRef::Target(0), f))
 }
 
-/// Exempts `CostPart::PlayerAction` and `Operation::Reveal` inside a `Casting`
+/// Exempts `Operation::Reveal` inside a `Casting`
 /// ability when every occurrence belongs to a lowered `CostPart::RevealHand`.
 fn exempt(mut cur: &Value, k: &str) -> bool {
-    if !matches!(k, "CostPart::PlayerAction" | "Operation::Reveal") {
+    if k != "Operation::Reveal" {
         return false;
     }
     while kind(cur) == Some("WithPresentation") {

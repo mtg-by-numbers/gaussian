@@ -585,7 +585,6 @@ fn exempt(a: &Value, k: &str) -> bool {
         (n[5], n[6], n[7], n[9], n[10]);
     let m_dis = m_rev_dis + m_look_dis + m_rev_pay;
     let m_rev = m_rev_dis + m_exile + m_rev_pay;
-    let m_act = m_look_exile + m_rev_pay;
     let m = m_dis + m_exile + m_look_exile;
     m > 0
         && match k {
@@ -596,7 +595,6 @@ fn exempt(a: &Value, k: &str) -> bool {
             "Operation::LookAt" => {
                 (m_look_dis + m_look_exile) > 0 && n[4] == m_look_dis + 2 * m_look_exile
             }
-            "CostPart::PlayerAction" => m_act > 0 && n[8] == m_act,
             _ => false,
         }
 }

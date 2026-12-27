@@ -77,8 +77,8 @@ use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 
-/// None: the two cost parts are accepted through [`exempt`], only in a pair
-/// this lane lowers.
+/// None: `CostPart::Draw` and `PutCounters` are accepted through [`exempt`],
+/// only in a pair this lane lowers.
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: the census exemption (`pair` is called from
@@ -851,37 +851,5 @@ fn pairs(v: &Value) -> usize {
 /// The two cost parts are lowered only in an ability holding a pair this lane
 /// takes; a part left over keeps the shared lowering's refusal.
 fn exempt(a: &Value, k: &str) -> bool {
-    (matches!(k, "CostPart::Draw" | "CostPart::PlayerAction" | "CostPart::PutCounters") && pairs(a) > 0)
-        || (k == "CostPart::PlayerAction"
-            && (crate::lower::pay::holds_any_energy(a)
-                || holds_forage(a)
-                || holds_put_hand_top(a)))
-}
-
-/// Whether `a` is an activated ability whose cost puts a card from the
-/// controller's hand on top of their library (CR 118.3, 400.3, 602.2b), which
-/// the shared cost lowering takes as `CostPart::Move` to `LibraryTop`.
-fn holds_put_hand_top(a: &Value) -> bool {
-    kind(a) == Some("Activated")
-        && field(field(args(a), "cost"), "parts")
-            .arr()
-            .is_some_and(|ps| {
-                ps.iter().any(|p| {
-                    p.get("PlayerAction")
-                        .is_some_and(crate::lower::ability::is_put_hand_top_action)
-                })
-            })
-}
-
-/// Whether `v` holds a `PlayerAction` cost part that is the forage keyword
-/// (CR 701.61a), which the shared cost lowering takes as the forage cost part.
-fn holds_forage(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(holds_forage),
-        Value::Obj(m) => {
-            v.get("PlayerAction").is_some_and(crate::lower::ability::is_forage_action)
-                || m.iter().any(|(_, x)| holds_forage(x))
-        }
-        _ => false,
-    }
+    matches!(k, "CostPart::Draw" | "CostPart::PutCounters") && pairs(a) > 0
 }
