@@ -657,11 +657,20 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     {
         return r;
     }
-    Ok(super::mostlife::compared(
-        number(left)?,
+    let (cmp, right) = (
         comparison(field(args(t), "comparison"))?,
         number(field(args(t), "value"))?,
-    ))
+    );
+    // CR 508.1a: the tally counts attackers, the text the times their player attacked: only "none"
+    // and "some" are the same of both.
+    let some = matches!(
+        (cmp, &right),
+        (Cmp::Ge | Cmp::Lt, Num::Fixed(1)) | (Cmp::Gt | Cmp::Le | Cmp::Eq, Num::Fixed(0))
+    );
+    if !some && super::lanes::m1p_raid::attack_history(left).is_some() {
+        return Err(shape("attack count"));
+    }
+    Ok(super::mostlife::compared(number(left)?, cmp, right))
 }
 
 /// Lowers an `ObjectMatches` condition `a` (kicker and counter look-back

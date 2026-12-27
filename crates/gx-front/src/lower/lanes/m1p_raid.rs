@@ -164,7 +164,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
 }
 
 /// The `EventHistory` arguments `h`, if they count the player's attacks.
-fn attack_history(v: &Value) -> Option<&Value> {
+pub(in crate::lower) fn attack_history(v: &Value) -> Option<&Value> {
     (kind(v) == Some("EventHistory"))
         .then(|| args(v))
         .filter(|h| player_attacks(at(h, "event")).is_some())

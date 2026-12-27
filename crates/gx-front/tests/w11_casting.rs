@@ -175,7 +175,7 @@ fn an_additional_cost_with_other_parts_is_refused() {
 #[test]
 fn conditional_costs_are_refused() {
     let cond = r#"{"If":{"condition":{"kind":"Always"},"rule":{"ReduceCost":[]}}}"#;
-    assert_eq!(refusal(cond), "shape:conditional cast cost");
+    assert_eq!(refusal(cond), "Condition::Always");
     let branch = r#"{"cost":{"parts":[]},"keyword":"Kicker","paid":{}}"#;
     assert_eq!(refusal(branch), "shape:conditional cast cost");
 }

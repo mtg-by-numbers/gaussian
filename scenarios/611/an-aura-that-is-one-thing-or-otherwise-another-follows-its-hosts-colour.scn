@@ -8,9 +8,9 @@ seats 2
 format duel
 tag static layers attach oracle
 def "Either Aura" oracle 1521f26b-9972-4e95-9e14-3ccbb078a1c8
-def "Pale Fox" creature 2/2 colour W
-def "Moss Fox" creature 3/3 colour G
-def "Dye Spell" instant cost {W} target creature colour-set W target eot
+def "Pale Fox" oracle 1adc4691-20cf-4f55-af85-3132fe1ff2a8
+def "Moss Fox" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Dye Spell" oracle 3773001a-8868-49ec-a406-298cf72359c2
 
 [setup]
 card p1 battlefield "Pale Fox" as @pale

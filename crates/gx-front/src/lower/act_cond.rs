@@ -274,8 +274,8 @@ fn counts(set: ObjSet, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
     Ok(if less { ActCond::Not(Box::new(c)) } else { c })
 }
 
-/// "Only if A or B" (CR 602.5b) as one count: "an X card in your graveyard or you control an X"
-/// ([`ActCond::YardAndBoard`]), or arms that each ask for one of the activator's permanents or
+/// One of two conditions (CR 602.5b) as one count: a card of the activator's graveyard or a
+/// permanent of theirs that passes one filter ([`ActCond::YardAndBoard`]), or arms that each ask for one of the activator's permanents or
 /// test the source, which is one of them.
 fn any_of(v: Vec<Cond>) -> Result<ActCond, Refusal> {
     let mut arms = v.into_iter().map(of).collect::<Result<Vec<_>, _>>()?;

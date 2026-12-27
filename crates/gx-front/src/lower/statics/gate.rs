@@ -56,7 +56,11 @@ fn at_least(left: &Num, n: u8) -> Result<StaticCond, Refusal> {
             _ => return Err(shape("static card types")),
         },
         // CR 500.4: the seat's own tally of this turn.
-        Expr::TurnHistory(who, h) if *who == you => tally(*h, n),
+        Expr::TurnHistory(who, h)
+            if *who == you || crate::toggle::on("sacrifice-history-every-seat") =>
+        {
+            tally(*h, n)
+        }
         // CR 500.4: this turn's count of an event over objects of a kind.
         Expr::Watched { edge, filter } => StaticCond::Watched(*edge, filter.clone(), n),
         Expr::TurnHistory(..) => return Err(shape("static turn history players")),

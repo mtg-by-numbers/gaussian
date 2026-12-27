@@ -70,7 +70,7 @@ fn an_equip_with_a_condition_refuses() {
     let limits = r#"{"activators":null,"condition":{"kind":"YourTurn"},"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true}"#;
     assert_eq!(
         lower(&equip_ability(limits, ATTACH_EFFECT)),
-        Err("shape:activation limits".to_owned())
+        Err("Condition::YourTurn".to_owned())
     );
 }
 

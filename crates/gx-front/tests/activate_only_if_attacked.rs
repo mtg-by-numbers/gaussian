@@ -8,8 +8,8 @@
 gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, ActCond, Limits};
-use gx_front::ir::arith::History;
-use gx_front::ir::filter::{PlayerRef, PlayerSet};
+use gx_front::ir::arith::{History, WatchEdge};
+use gx_front::ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
 use gx_front::ir::scoped::ScopeZone;
 use gx_front::ir::value::Cmp;
 use gx_front::json::{Value as J, parse};
@@ -96,7 +96,14 @@ fn attacked(n: u8) -> Option<ActCond> {
 fn you_attacked_this_turn_is_one_attacker_or_more() {
     let you = history(&player_attacks(YOU), "Occurrences", "ThisTurn");
     assert_eq!(limits(&compare(&you, "GreaterOrEqual", 1)).cond, attacked(1));
-    assert_eq!(limits(&compare(&you, "Greater", 0)).cond, attacked(1));
+    // "More than none" is the same count, kept as it is written.
+    let more = ActCond::TurnHistory {
+        who: PlayerSet::One(PlayerRef::You),
+        history: History::Attacked,
+        cmp: Cmp::Gt,
+        n: 0,
+    };
+    assert_eq!(limits(&compare(&you, "Greater", 0)).cond, Some(more));
 }
 
 #[test]
@@ -108,29 +115,40 @@ fn you_attacked_with_n_creatures_is_n_attackers_or_more() {
 
 #[test]
 fn another_attack_history_refuses() {
-    let refused = |c: &str| {
-        assert_eq!(
-            lower(c).err().as_deref(),
-            Some("shape:activation limits"),
-            "{c}"
-        );
-    };
+    let refused = |c: &str, why: &str| assert_eq!(lower(c).err().as_deref(), Some(why), "{c}");
     let you = history(&player_attacks(YOU), "Occurrences", "ThisTurn");
-    // "Attacked twice" is not two attackers; "didn't attack" is no minimum.
-    refused(&compare(&you, "GreaterOrEqual", 2));
-    refused(&compare(&you, "Less", 1));
+    // CR 508.1a: "attacked twice" is not two attackers; "didn't attack" is no attacker.
+    refused(&compare(&you, "GreaterOrEqual", 2), "shape:attack count");
+    refused(&compare(&you, "Equal", 1), "shape:attack count");
+    let counted = |who, cmp, n| {
+        Some(ActCond::TurnHistory {
+            who,
+            history: History::Attacked,
+            cmp,
+            n,
+        })
+    };
+    let me = PlayerSet::One(PlayerRef::You);
+    assert_eq!(limits(&compare(&you, "Less", 1)).cond, counted(me, Cmp::Lt, 1));
     let yours = history(&objects_attack(YOUR_CREATURES), "Occurrences", "ThisTurn");
-    refused(&compare(&yours, "Equal", 2));
-    refused(&compare(&yours, "GreaterOrEqual", 0));
-    // Another window or another set of attackers.
+    assert_eq!(limits(&compare(&yours, "Equal", 2)).cond, counted(me, Cmp::Eq, 2));
+    // Another window.
     let combat = history(&objects_attack(YOUR_CREATURES), "Occurrences", "ThisCombat");
-    refused(&compare(&combat, "GreaterOrEqual", 2));
+    refused(&compare(&combat, "GreaterOrEqual", 2), "shape:attack count window");
+    // Creatures of no named player: every player's attackers.
     let any = history(
         &objects_attack(r#"{"kind":"CardType","args":"Creature"}"#),
         "Occurrences",
         "ThisTurn",
     );
-    refused(&compare(&any, "GreaterOrEqual", 2));
+    let every = ActCond::Watched {
+        who: PlayerSet::All,
+        edge: WatchEdge::Attacked,
+        filter: Box::new(Filter::Type(CardType::Creature)),
+        cmp: Cmp::Ge,
+        n: 2,
+    };
+    assert_eq!(limits(&compare(&any, "GreaterOrEqual", 2)).cond, Some(every));
     // Any player activating it: the tally read is the controller's.
     let one = compare(&you, "GreaterOrEqual", 1);
     let any_player = ability::ability(&activated(ONE_MANA, &one, true));

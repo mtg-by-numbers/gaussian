@@ -78,14 +78,20 @@ fn a_reflexive_trigger_follows_the_exile_it_names() {
 /// the trigger triggers and again as it resolves.
 #[test]
 fn a_reflexive_condition_is_asked_twice() {
-    let card = edited(
-        DIES_AND_RETURNS,
-        r#""condition":null,"performed":0"#,
-        r#""condition":{"args":{"filter":{"args":"Creature","kind":"CardType"},"object":{"kind":"Source"}},"kind":"ObjectMatches"},"performed":0"#,
-    );
-    let Some(r) = judge(&card) else { return };
+    let with = |c: &str| {
+        let c = format!(r#""condition":{c},"performed":0"#);
+        edited(DIES_AND_RETURNS, r#""condition":null,"performed":0"#, &c)
+    };
+    let turn = with(r#"{"args":{"kind":"AbilityController"},"kind":"PlayerIsActive"}"#);
+    let Some(r) = judge(&turn) else { return };
     let s = format!("{:?}", r.expect("the card lowers").card.abilities);
-    assert_eq!(s.matches("If { cond: Is(Source, ").count(), 2, "{s}");
+    assert_eq!(s.matches("If { cond: ActivePlayerIs(You)").count(), 2, "{s}");
+    // CR 603.10a, 608.2h: the source left the battlefield, so a test of it is no test of now.
+    let source = with(
+        r#"{"args":{"filter":{"args":"Creature","kind":"CardType"},"object":{"kind":"Source"}},"kind":"ObjectMatches"}"#,
+    );
+    let why = refused(&source).expect("the release is there");
+    assert_eq!(why, ["shape:source test on a look-back trigger"]);
 }
 
 /// A trigger naming an instruction no earlier one made refuses.
