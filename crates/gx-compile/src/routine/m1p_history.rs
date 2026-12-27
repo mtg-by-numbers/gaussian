@@ -140,6 +140,7 @@ pub(crate) fn watch_in(
             WatchEdge::Created => watch_tally::edge::CREATED,
             WatchEdge::Cast => watch_tally::edge::CAST,
             WatchEdge::Discarded => watch_tally::edge::DISCARDED,
+            WatchEdge::Sacrificed => watch_tally::edge::SACRIFICED,
         },
         filter: crate::filter::compile(f, crate::filter::Site::Other, st)?,
     };

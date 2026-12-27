@@ -239,7 +239,8 @@ fn opponent_sacrifices(h: &Value, p: &Value, t: &Value, b: i64) -> Result<Cond, 
         return Err(shape("history recipient"));
     }
     if !any_object(at(p, "objects")) {
-        return Err(shape("history sacrifice filter"));
+        let f = crate::lower::filter::filter(at(p, "objects"))?;
+        return some_opponent(WatchEdge::Sacrificed, f, t);
     }
     opponent_cmp(History::Sacrifices, t)
 }
@@ -561,7 +562,7 @@ fn sacrifices(h: &Value, p: &Value, allow_toggle: bool) -> Result<Expr, Refusal>
     is(h, "window", "ThisTurn", "history window")?;
     is(p, "event", "Sacrifices", "history event")?;
     if !any_object(at(p, "objects")) {
-        return Err(shape("history sacrifice filter"));
+        return super::fam_records::sacrificed(h, p);
     }
     let who = history_players(at(p, "players"))?;
     // Wrong compile (CR 701.21a, 500.4): reads every seat's sacrifices instead

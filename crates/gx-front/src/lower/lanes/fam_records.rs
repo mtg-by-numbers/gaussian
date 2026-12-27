@@ -7,7 +7,8 @@
 //!
 //! Another player's casts, a count over the game or an ordinal that is no constant of 1 or more
 //! refuses by shape. The other counts are the watches of an event of the turn ([`counted`],
-//! [`WatchEdge`]), which `m1p_history` asks for: "the cards you've discarded this turn". The compile path reads the filter where a spell's cost is set
+//! [`WatchEdge`]), which `m1p_history` asks for: "the cards you've discarded this turn",
+//! "if you've sacrificed an artifact this turn". The compile path reads the filter where a spell's cost is set
 //! (`gx_compile::costred`) and refuses it by name at every other site.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
@@ -34,6 +35,11 @@ pub const HOOKS: Hooks = Hooks {
 pub(super) fn counted(h: &Value) -> Answer<Expr> {
     let d = at(h, "event").get("Discard")?;
     Some(discarded(d).and_then(|f| count(h, WatchEdge::Discarded, at(d, "players"), f)))
+}
+
+/// The permanents of one kind that the players of the event `p` sacrificed this turn (CR 701.21a).
+pub(super) fn sacrificed(h: &Value, p: &Value) -> Result<Expr, Refusal> {
+    count(h, WatchEdge::Sacrificed, at(p, "players"), filter(at(p, "objects"))?)
 }
 
 /// The kind of card a discard event `d` names, one event a card (CR 701.9a). One that is only a

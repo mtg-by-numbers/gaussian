@@ -314,6 +314,9 @@ pub enum WatchEdge {
     /// A card discarded (CR 701.9a, "the cards you've discarded this turn"): counted for the
     /// player who discarded it, as it was in that player's hand.
     Discarded,
+    /// A permanent sacrificed (CR 701.21a, "if you've sacrificed an artifact this turn"): counted
+    /// for its controller, who alone can sacrifice it, as it last existed on the battlefield.
+    Sacrificed,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

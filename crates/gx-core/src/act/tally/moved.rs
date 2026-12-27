@@ -1,5 +1,5 @@
 //! `gx-core::act::tally::moved`: the watches of what moved a card or a permanent (CR 400.7):
-//! `gx_prog::spell::tally::edge::DISCARDED`. One look at each `ZoneMove` row of a batch, and
+//! `gx_prog::spell::tally::edge::DISCARDED` and `SACRIFICED`. One look at each `ZoneMove` row of a batch, and
 //! none in a program that watches no such edge.
 
 use gx_state::event::{EmitStore, Event};
@@ -25,6 +25,7 @@ where
     let watches = pcx.prog.history_watches();
     let what = match Cause::from_u8(ev.cause) {
         Some(Cause::Discard) => edge::DISCARDED,
+        Some(Cause::Sacrifice) => edge::SACRIFICED,
         _ => return Ok(()),
     };
     if !watches.iter().any(|w| w.edge == what) || gx_state::mutant::on("move-watch-counts-nothing")
@@ -42,9 +43,12 @@ where
     let Some(e) = chars::get(&d.view(), si) else {
         return Ok(());
     };
-    // CR 701.9a: a player discards a card of their own hand.
+    // CR 701.9a, 701.21a: a player discards a card of their own hand and sacrifices a permanent
+    // they control.
     let by = if gx_state::mutant::on("move-watch-counts-for-the-active-player") {
         active
+    } else if what == edge::SACRIFICED && !gx_state::mutant::on("sacrifice-watch-reads-owner") {
+        e.controller()
     } else {
         slot.owner()
     };

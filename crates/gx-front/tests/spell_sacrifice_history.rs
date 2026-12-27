@@ -142,9 +142,8 @@ fn out_of_scope_spell_and_sacrifice_histories_refuse() {
         spell_ev(YOU, r#"{"args":"Blue","kind":"Color"}"#, "TotalAmount", "ThisTurn"),
         spell_ev(YOU, r#"{"args":"Blue","kind":"Color"}"#, "Occurrences", "LastTurn"),
         spell_ev(ALL, r#"{"args":"Warped","kind":"State"}"#, "Occurrences", "ThisTurn"),
-        sac_ev(YOU, r#"{"args":"Artifact","kind":"CardType"}"#, "Occurrences", "ThisTurn"),
-        sac_ev(YOU, r#"{"args":"Food","kind":"Subtype"}"#, "Occurrences", "ThisTurn"),
-        sac_ev(YOU, r#"{"args":{"kind":"Token"},"kind":"Not"}"#, "Occurrences", "ThisTurn"),
+        sac_ev(YOU, r#"{"args":"Artifact","kind":"CardType"}"#, "Occurrences", "LastTurn"),
+        sac_ev(YOU, r#"{"args":"Artifact","kind":"CardType"}"#, "TotalAmount", "ThisTurn"),
         spell_ev(r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#, ANY, "Occurrences", "ThisTurn"),
     ];
     for raw in &bad {
@@ -180,9 +179,21 @@ fn a_kind_of_spell_is_a_watch_of_the_casts() {
     assert!(opp(2).is_err(), "two by one opponent is not two by them all");
 }
 
+/// CR 701.21a: a sacrifice of one kind of permanent is a watch of the sacrifices.
+#[test]
+fn a_kind_of_sacrifice_is_a_watch() {
+    use gx_front::ir::arith::{Expr, WatchEdge};
+    use gx_front::ir::filter::{CardType, Filter};
+    let artifact = r#"{"args":"Artifact","kind":"CardType"}"#;
+    let (edge, filter) = (WatchEdge::Sacrificed, Box::new(Filter::Type(CardType::Artifact)));
+    assert_eq!(
+        number(&json(&sac_ev(YOU, artifact, "Occurrences", "ThisTurn"))),
+        Ok(Num::Expr(Box::new(Expr::Watched { edge, filter })))
+    );
+}
+
 /// CR 500.4, 601.2i, 608.2c, 701.21a: representative sole-blocker release
-/// faces lower through `Index::open`, while out-of-scope filtered faces stay
-/// refused.
+/// faces lower through `Index::open`; a sacrifice of one kind is a watch.
 #[test]
 fn release_spell_cast_and_sacrifice_history_faces_lower() {
     let Some(dir) = ogram::default_dir() else {
@@ -205,6 +216,7 @@ fn release_spell_cast_and_sacrifice_history_faces_lower() {
         ("7f42a05c-9e6d-4cbc-92f1-4433cd22f149", "Sacrifices"),
         ("8b69da01-3ba5-4a61-9e26-e879b6d8b63e", "Sacrifices"),
         ("96fd3ee0-84fb-439b-9e2d-b55afe6850a7", "Sacrifices"),
+        ("91f7672c-3090-48f4-8586-0426341c3159", "Watched"),
     ] {
         let lowered = ix
             .lower_one(id)
@@ -213,6 +225,4 @@ fn release_spell_cast_and_sacrifice_history_faces_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    let id = "91f7672c-3090-48f4-8586-0426341c3159";
-    assert!(ix.lower_one(id).expect("lookup ok").is_none(), "{id} should stay refused");
 }

@@ -19,6 +19,8 @@ group! {
     MoveWatchCountsNothing,
     /// A watch of a card or a permanent that moved counts it for the active player.
     MoveWatchCountsForTheActivePlayer,
+    /// A watch of sacrifices counts for the permanent's owner, not its controller (CR 701.21a).
+    SacrificeWatchReadsOwner,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +31,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NthSpellCostChangesEverySpell, "nth-spell-cost-changes-every-spell"),
     (M::MoveWatchCountsNothing, "move-watch-counts-nothing"),
     (M::MoveWatchCountsForTheActivePlayer, "move-watch-counts-for-the-active-player"),
+    (M::SacrificeWatchReadsOwner, "sacrifice-watch-reads-owner"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -88,6 +91,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-draw-counts-the-cards-the-target-discarded-this-turn",
         ],
     ),
+    (
+        M::SacrificeWatchReadsOwner,
+        &["608.2h"],
+        &[
+            "a-real-spell-costs-less-after-its-caster-sacrificed-a-borrowed-artifact",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -98,4 +108,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NthSpellCostChangesEverySpell, "gx-core::control::cast::costmods"),
     (M::MoveWatchCountsNothing, "gx-core::act::tally::moved"),
     (M::MoveWatchCountsForTheActivePlayer, "gx-core::act::tally::moved"),
+    (M::SacrificeWatchReadsOwner, "gx-core::act::tally::moved"),
 ];

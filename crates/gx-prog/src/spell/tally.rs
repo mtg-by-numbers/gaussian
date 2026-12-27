@@ -206,7 +206,7 @@ pub const fn watch_local(k: usize) -> u16 {
 pub mod edge {
     /// Whether an event of the edge is an action of the player it counts for (CR 800.4i).
     pub const fn done_by_a_player(edge: u8) -> bool {
-        matches!(edge, ATTACKED | CREATED | CAST | DISCARDED)
+        matches!(edge, ATTACKED | CREATED | CAST | DISCARDED | SACRIFICED)
     }
 
     /// A permanent entering the battlefield (CR 603.6a): read after the batch.
@@ -230,6 +230,9 @@ pub mod edge {
     /// A card discarded, for the player who discarded it (CR 701.9a), as it was in that player's
     /// hand, wherever it went (CR 701.9c).
     pub const DISCARDED: u8 = 5;
+    /// A permanent sacrificed (CR 701.21a), for the player who controlled it, as it last existed
+    /// on the battlefield, wherever it went (CR 614.6).
+    pub const SACRIFICED: u8 = 6;
 }
 
 /// One watched filter: the objects that cross `edge` under a seat's control
