@@ -31,16 +31,17 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// Whether `c` is "this permanent has a +1/+1 counter on it".
 fn has_counter(c: &Value) -> bool {
     let f = field(args(c), "filter");
-    let k = field(args(f), "kind")
-        .get("PowerToughness")
-        .and_then(Value::arr);
     kind(c) == Some("ObjectMatches")
         && kind(field(args(c), "object")) == Some("Source")
         && kind(f) == Some("Counters")
-        && field(args(f), "comparison").str() == Some("Greater")
-        && k.is_some_and(|a| a.len() == 2 && a.iter().all(|n| n.int() == Some(1)))
-        && kind(field(args(f), "value")) == Some("Constant")
-        && args(field(args(f), "value")).int() == Some(0)
+        && matches!(
+            super::counter::filter(args(f)),
+            Ok(Filter::Counters {
+                kind: PLUS_ONE,
+                cmp: Cmp::Gt,
+                value: Num::Fixed(0)
+            })
+        )
 }
 
 /// Whether `c` is "it is your turn" (the ability's controller is the active player).

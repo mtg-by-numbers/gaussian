@@ -702,6 +702,10 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         // CR 113.7: an ability on the stack of a source that passes the filter.
         Some("AbilityOf") => Filter::AbilityOf(Box::new(filter(a)?)),
         Some("TargetsAny") => targets_any(a)?,
+        // CR 122.1. With no comparison it is no filter the parser makes.
+        Some("Counters") if a.get("comparison").and_then(Value::str).is_some() => {
+            super::counter::filter(a)?
+        }
         _ => return refuse("ObjectFilter", v),
     })
 }

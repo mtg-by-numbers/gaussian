@@ -9,7 +9,7 @@
 
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
-use crate::lower::lanes::m1_l25::counter_id;
+use crate::lower::counter::counter_id;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;

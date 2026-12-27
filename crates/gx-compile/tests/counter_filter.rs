@@ -10,7 +10,7 @@ gx_alloc::install!();
 use gx_compile::filter::{Site, Subtypes, compile, compile_with, compile_x, fills};
 use gx_compile::layout;
 use gx_compile::routine::compile as compile_body;
-use gx_front::lower::lanes::m1_l25::counter_id;
+use gx_front::lower::counter::counter_id;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};

@@ -484,6 +484,10 @@ pub const LOWERED: &[&str] = &[
     "StackTrait::Triggered",
     "StackTrait::Spell",
     "StackTrait::SingleTarget",
+    // Counters on an object (CR 122.1), `counter::filter`; who blocks together, `rule`.
+    "ObjectFilter::Counters",
+    "RuleChange::CombatGroup",
+    "CombatRole::BlockedAttacker",
     // fam-numbers: `lower::arith`, `lower::dice`.
     "KeywordAction::RollDie",
     "Expr::DieResult",

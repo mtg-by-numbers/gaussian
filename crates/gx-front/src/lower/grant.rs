@@ -309,8 +309,10 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
 /// (`shape:granted <mechanic>`).
 fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
     match super::mech::ability(inner) {
-        // CR 702.22a, 613.1f: granted banding is a layer-6 keyword bit.
-        Some(Ok(Ability::Keyword(Keyword::Banding))) => Ok(Change::GrantKeyword(Keyword::Banding)),
+        // CR 702.22a, 702.83a-b, 613.1f: granted banding and exalted are layer-6 keywords.
+        Some(Ok(Ability::Keyword(k @ (Keyword::Banding | Keyword::Exalted)))) => {
+            Ok(Change::GrantKeyword(k))
+        }
         Some(Ok(
             ab @ (Ability::Triggered { .. }
             | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad)),

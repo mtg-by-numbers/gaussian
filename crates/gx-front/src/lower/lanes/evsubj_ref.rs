@@ -73,11 +73,11 @@ fn moment(ev: &Value) -> Option<Moment> {
 }
 
 /// The filter of an intervening `ObjectMatches(EventSubject, f)`, `None` for any other
-/// condition. A test for a counter of any kind is `flow::had_counters`'s.
+/// condition. A test for a counter of any kind is `counter::had_any`'s.
 pub(super) fn subject_filter(ii: &Value) -> Option<&Value> {
     if kind(ii) != Some("ObjectMatches")
         || kind(args(ii).get("object")?) != Some("EventSubject")
-        || crate::lower::flow::had_counters(args(ii))
+        || crate::lower::counter::had_any(args(ii))
     {
         return None;
     }

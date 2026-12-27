@@ -28,7 +28,7 @@
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::lanes::m1_l25::counter_id;
+use super::counter::counter_id;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, ActCond, Limits, Repl};
