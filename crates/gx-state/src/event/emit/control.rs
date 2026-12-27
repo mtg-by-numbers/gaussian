@@ -533,8 +533,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// casts, which count for the game, CR 903.8) of every seat, and the
     /// combat header when a seat attacked this turn. Returns the seats whose
     /// tallies it will clear and the seats whose attacked-seats byte it will
-    /// clear, each as a seat mask. Cost: each seat's 48 tallies are read as
-    /// 12 u64 words and a zero word is skipped; a save only for a non-zero
+    /// clear, each as a seat mask. Cost: each seat's 60 tallies are read as
+    /// 15 u64 words and a zero word is skipped; a save only for a non-zero
     /// tally and only when a mark is open.
     fn this_turn_save(&mut self, ev: u16) -> Result<(u8, u8), EmitError> {
         let open = self.mb.is_open();

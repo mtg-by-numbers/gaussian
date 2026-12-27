@@ -876,7 +876,7 @@ placement rule (D-ARCH1) sends each fact to a home by its shape.
 
 | Fact shape | Home | Cleared | Why |
 |---|---|---|---|
-| a count per seat, this turn | the seat's history row: 64 `u16` tallies, 128 B (512 B at four seats) | `TurnBegin` zeroes ids 0 to 47, keeping the commander-cast count (CR 903.8) | hot and dense, one sweep clears it |
+| a count per seat, this turn | the seat's history row: 64 `u16` tallies, 128 B (512 B at four seats) | `TurnBegin` zeroes ids 0 to 59, keeping the commander-cast count (CR 903.8) | hot and dense, one sweep clears it |
 | a mask per attacker | the combat header: one byte per seat (4 B at four seats) | `TurnBegin` | already open during combat |
 | one object, this turn, any width | a links-pool row under a per-turn id (8 B a row, S/2 rows, 2,560 B at four seats) | `clear_turn_marks` frees every live per-turn row | no per-object field |
 | one object, the life of the object, 8 bits | the facts word (8 B a slot, 5,120 B at four seats) | a zone move keeps only the fields marked carried | read without a scan |
@@ -887,7 +887,7 @@ journalled and undone with the rest of the turn. The sweep reads each seat's 48 
 
 **Combat.** Declaring an attack ORs the defender's bit into the attacker's byte of the combat header;
 "if you attacked this turn" tests that the controller's byte is non-zero (`attacked_this_turn`,
-`trigger/cond.rs`). History ids 48 to 63 are reserved for such facts and nothing writes them.
+`trigger/cond.rs`). History ids 60 to 63 are reserved for such facts and nothing writes them.
 
 **Per-object marks.** The per-turn class is the id range `0x7E00-0x7EFF` of one registry (`gx-core/src/marks.rs`).
 Id `0x7E02` on a source holds the seat mask it dealt combat damage to; writing each combat damage row rewrites
@@ -920,7 +920,7 @@ The front end reaches the same row through `Expr::TurnHistory` (one seat's tally
 `gx-ir/src/arith.rs`, and a shape with no home refuses by name, for example `engine:turn history over opponents`.
 A count of the tokens of one predefined kind a player created this turn ("the Treasure tokens you created this
 turn", CR 111.2, 111.10; owner decision 12-15, #5512) takes no fixed id: the this-turn range is full (ids 0 to 24 are
-named, 25 to 47 are the program's watched filters, and 48 to 63 are history a turn's start does not clear), and a kind
+named, 28 to 58 are the program's watched filters (31 at most), 59 is spare, and 60 to 63 are history a turn's start does not clear), and a kind
 is a subtype id of the program's own table, which a fixed id cannot name. The front end reads it as `Expr::Watched` of
 the appended `WatchEdge::Created` over the kind's subtype (Treasure, Food, Clue or Blood); `act` counts a
 `Cause::Create` token row that enters, once for the creator whoever it enters under, in the watch's id (`edge::CREATED`).

@@ -184,12 +184,13 @@ pub fn assert_read(reads: u64, id: u16) {
 
 /// The first id of the watched filters (#4400): watch `k` of the program counts
 /// in id `WATCH_FROM + k`. Ids from
-/// `gx_state::event::tally::HISTORY_FROM` (48) are other history, which the
+/// `gx_state::event::tally::HISTORY_FROM` (60) are other history, which the
 /// `Tally` fold rejects and a turn's start does not clear (gx-core asserts
 /// `WATCH_FROM + MAX_WATCHES <= HISTORY_FROM`).
 pub const WATCH_FROM: u16 = 28;
-/// Most watched filters one program holds; more is a build error, never a wrap.
-pub const MAX_WATCHES: usize = 20;
+/// Most watched filters one program holds (ids 28 to 58); more is a build error, never a wrap. The
+/// index plus one must fit the 5-bit fields of [`super::impulse_bits`], so 31 is the most there is.
+pub const MAX_WATCHES: usize = 31;
 /// A flag on the id of a watch in a routine or row the compiler built: the
 /// low byte is `WATCH_FROM` plus the watch's index in that routine's own list
 /// (`Row::watches`); the program's link rewrites it to the program's id and
