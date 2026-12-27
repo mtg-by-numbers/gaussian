@@ -6,7 +6,6 @@
 //! | a moved set `T` (`Transition`, `TransitionWhere`, `Recorded`) inside `InZone { zone, .. }`, `Matching { filter, .. }` or `Zone { scope, filter: AllOf[.., InSet(T)] }`, in any nesting | `ObjSet::MovedWhere(i, AllOf[Zone(z), filter..])`: the objects effect `i` moved, each tested where it is now | 608.2c, 400.7j |
 //! | the same `T` whose mover is an instruction of the arm of an `If` or of the `Optional` the read is in, or that ended before it | the same, `i` the index of that `If` or `Optional` | 608.2c, 608.2d |
 //! | `InZone { zone: z, objects: One(Target(i)) }`, read by the first instruction of a body whose target `i` is chosen in `z` | `ObjSet::One(Target(i))`: a target that left `z` is illegal | 608.2b |
-//! | `One(Query { index: 0, InZone { Graveyard, One(Discarded) } })` in a trigger on each card discarded | `ObjSet::EventGroup`: the one card that trigger is about, where the discard put it | 603.6c, 701.9a |
 //! | `Discarded` in a trigger on its own card's discard | `ObjRef::Source` | 702.29c, 109.2 |
 //!
 //! [`resolve`] marks `T` with the mover's effect index; [`read`] turns the node around a marked
@@ -32,24 +31,11 @@ pub const KINDS: &[&str] = &["ObjectFilter::InSet", "ObjectRef::Discarded"];
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    set: Some(discarded),
     ..Hooks::NONE
 };
 
-/// The card whose discard triggered the ability, in the graveyard the discard put it into.
-fn discarded(v: &Value) -> Answer<ObjSet> {
-    let q = args(v);
-    let at = args(q)
-        .get("objects")
-        .filter(|_| kind(v) == Some("One") && kind(q) == Some("Query"))?;
-    let of = args(at).get("objects")?;
-    let first = args(q).get("index").and_then(Value::int) == Some(0);
-    let yard = args(at).get("zone").and_then(Value::str) == Some("Graveyard");
-    let card = kind(of) == Some("One") && kind(args(of)) == Some("Discarded");
-    (first && kind(at) == Some("InZone") && yard && card).then_some(Ok(ObjSet::EventGroup))
-}
-
-/// The member a moved set [`resolve`] marked carries beside [`EFFECT`].
+/// The member a moved set [`resolve`] marked carries beside [`EFFECT`]: whether a token may be
+/// in it.
 const FAM: &str = "read_where";
 
 /// A read of a moved set: the set `T` itself, the zones and the filters around it.
@@ -57,6 +43,8 @@ struct Read<'a> {
     of: &'a Value,
     zones: Vec<&'a str>,
     tests: Vec<&'a Value>,
+    /// The text says "card": a token is none (CR 108.2b).
+    card: bool,
 }
 
 /// Whether `v` is a moved set, marked or not.
@@ -125,6 +113,7 @@ fn parse(v: &Value) -> Option<Read<'_>> {
             };
             let mut r = parse(args(set))?;
             r.zones.push(zone);
+            r.card |= want == "Card";
             r.tests.extend(all.into_iter().filter(|x| !member(x)));
             Some(r)
         }
@@ -139,6 +128,7 @@ fn parse(v: &Value) -> Option<Read<'_>> {
                 of: v,
                 zones,
                 tests: Vec::new(),
+                card: false,
             }
         }),
     }
@@ -147,7 +137,7 @@ fn parse(v: &Value) -> Option<Read<'_>> {
 /// The set `v` names when [`resolve`] marked the moved set in it.
 pub(super) fn read(v: &Value) -> Answer<ObjSet> {
     let r = parse(v)?;
-    r.of.get(FAM)?;
+    let tokens = *r.of.get(FAM)? == Value::Bool(true);
     Some((|| {
         let i = index(r.of)?;
         let mut fs = Vec::new();
@@ -163,6 +153,9 @@ pub(super) fn read(v: &Value) -> Answer<ObjSet> {
                 Filter::AllOf(v) => fs.extend(v),
                 f => fs.push(f),
             }
+        }
+        if r.card && tokens {
+            fs.push(Filter::Not(Box::new(Filter::Token)));
         }
         Ok(match (fs.pop(), fs.is_empty()) {
             (None, _) => ObjSet::Moved(i),
@@ -476,8 +469,12 @@ pub(super) fn resolve(
     }
     // The arrivals counters are put on are collected as they enter (CR 400.7).
     let arrivals = whole && to == Some("Battlefield") && kind(n) == Some("Objects");
-    let mark = if arrivals { ENTERED } else { FAM };
-    let marked = with(&with(r.of, EFFECT, Value::Int(at)), mark, Value::Bool(true));
+    let of = with(r.of, EFFECT, Value::Int(at));
+    let marked = if arrivals {
+        with(&of, ENTERED, Value::Bool(true))
+    } else {
+        with(&of, FAM, Value::Bool(!cards_only(op)))
+    };
     map_node(
         n,
         &mut |x| Ok(std::ptr::eq(x, r.of).then(|| marked.clone())),
@@ -487,8 +484,32 @@ pub(super) fn resolve(
 /// An ability whose text names an object by where it must still be, or the discarded card
 /// of its own discard trigger: lowered from a copy that names the object itself.
 fn ability(a: &Value) -> Answer<Ability> {
+    if moves_discarded(a) {
+        return Some(Err(shape("discarded cards by zone")));
+    }
     let copy = plain(a)?;
     Some(lowered_copy(a, &copy))
+}
+
+/// Whether `v` is a trigger on discarded cards that moves them. The reading does not say that
+/// they must still be in the graveyard, and a replacement may have put them elsewhere (CR 614.6),
+/// where they are not the cards the text means (CR 400.7).
+fn moves_discarded(v: &Value) -> bool {
+    fn moves(v: &Value) -> bool {
+        match v {
+            Value::Obj(m) => {
+                (kind(v) == Some("Move")
+                    && args(v).get("objects").and_then(kind) == Some("EventGroup"))
+                    || m.iter().any(|(_, x)| moves(x))
+            }
+            Value::Arr(xs) => xs.iter().any(moves),
+            _ => false,
+        }
+    }
+    let a = args(v);
+    kind(v) == Some("Triggered")
+        && a.get("event").is_some_and(|e| e.get("Discard").is_some())
+        && a.get("body").is_some_and(moves)
 }
 
 /// `v` with each read of [`ability`] replaced by the object it is; `None` when it has none.
