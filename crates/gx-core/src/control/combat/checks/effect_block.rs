@@ -113,6 +113,10 @@ impl Active {
             {
                 self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
             }
+            // CR 611.2c: it changes no characteristic, so it reads the creatures as they are.
+            if c.kind == Kind::AssignAsUnblocked {
+                self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
+            }
             return;
         };
         if matches!(c.kind, Kind::BlockRequire | Kind::LureRequire)

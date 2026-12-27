@@ -352,6 +352,7 @@ fn blocker_check(
         Rule::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
         Rule::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
         Rule::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
+        Rule::AssignAsUnblocked { may } => crate::combat::as_unblocked(*may, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
     }
 }

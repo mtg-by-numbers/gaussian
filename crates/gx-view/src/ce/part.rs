@@ -582,6 +582,11 @@ pub trait Program {
     fn has_combat_checks(&self) -> bool {
         false
     }
+    /// Whether some check is [`AssignAsUnblocked`](gx_prog::combat::Kind::AssignAsUnblocked): the
+    /// damage of a blocked attacker reads nothing when false (CR 510.1c, 609.4). By default, any check.
+    fn has_as_unblocked(&self) -> bool {
+        self.has_combat_checks()
+    }
     /// The combat requirement and cost checks of face `face` of card `card`
     /// (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f). Empty by default.
     fn combat_checks(&self, card: u16, face: u8) -> &[gx_prog::combat::Check] {

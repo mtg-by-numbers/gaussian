@@ -383,6 +383,23 @@ pub fn min_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal
     blocker_limit(Kind::MinBlockers, n, sc, st)
 }
 
+/// The check a `Rule::AssignAsUnblocked` over `sc` compiles to (CR 510.1c, 609.4): 1 for one
+/// that is no choice.
+pub fn as_unblocked(may: bool, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    blocker_limit(Kind::AssignAsUnblocked, u8::from(!may), sc, st)
+}
+
+/// The same check of a resolving effect on `scope`: its one locked object, or a set read as the
+/// damage is assigned (CR 611.2a, 611.2c).
+pub fn as_unblocked_effect(may: bool, scope: CheckScope) -> Check {
+    Check {
+        kind: Kind::AssignAsUnblocked,
+        scope,
+        pips: [u8::from(!may), 0, 0, 0, 0, 0, 0, 0],
+        ..Check::NONE
+    }
+}
+
 /// The check a `Rule::BlockExtra(n)` over `sc` compiles to (CR 509.1a): the creatures in scope
 /// can block `n` creatures more than one, [`gx_prog::combat::ANY_NUMBER`] any number.
 pub fn block_extra(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {

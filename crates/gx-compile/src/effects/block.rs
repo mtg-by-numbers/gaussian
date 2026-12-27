@@ -101,6 +101,19 @@ pub(super) fn emit_event_subject_add(
     Ok(())
 }
 
+/// The creatures a live set of effect `x` names, all of a side's (CR 611.2c), or the refusal `err`.
+fn live_creatures(x: &Continuous, err: &str) -> Result<CheckScope, Refusal> {
+    match &x.on {
+        Recipient::Live(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) => crate::combat::plain_creatures_scope(filter),
+        _ => None,
+    }
+    .ok_or_else(|| err.to_owned())
+}
+
 /// The part of effect `x` for its rule `r` (CR 611.2c).
 pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<EffectPart, Refusal> {
     if let Some(op) = crate::rule::effect_op(r) {
@@ -127,18 +140,16 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
         Rule::BlockedBy(by) => crate::combat::blocked_by_effect(by, st)?,
         Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
         Rule::NoCombatDamage => crate::combat::no_combat_damage(),
+        Rule::AssignAsUnblocked { may } if one => {
+            crate::combat::as_unblocked_effect(*may, CheckScope::SelfOnly)
+        }
+        Rule::AssignAsUnblocked { may } => {
+            crate::combat::as_unblocked_effect(*may, live_creatures(x, "engine:as unblocked set")?)
+        }
         Rule::MustBlock if one => crate::combat::block_require(CheckScope::SelfOnly),
-        Rule::MustBlock => match &x.on {
-            Recipient::Live(ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter,
-            }) => match crate::combat::plain_creatures_scope(filter) {
-                Some(sc) => crate::combat::block_require(sc),
-                None => return Err("engine:must block effect set".to_owned()),
-            },
-            _ => return Err("engine:must block effect set".to_owned()),
-        },
+        Rule::MustBlock => {
+            crate::combat::block_require(live_creatures(x, "engine:must block effect set")?)
+        }
         Rule::MustBlockObject(_) if !one => {
             return Err("engine:must block object effect set".to_owned());
         }
@@ -162,13 +173,14 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
 }
 
 impl Rows {
-    /// Whether some part of any of the card's routines is a blocker effect's
-    /// (`Program::has_combat_checks`).
-    pub fn any_block(&self) -> bool {
+    /// The combat checks of the effects that the card's routines make
+    /// (`Program::has_combat_checks`, `Program::has_as_unblocked`).
+    pub fn block_checks(&self) -> impl Iterator<Item = &gx_prog::combat::Check> {
         std::iter::once(&self.spell)
             .chain(&self.abilities)
             .chain(&self.triggers)
-            .any(|t| t.iter().flatten().any(|p| p.block.is_some()))
+            .flat_map(|t| t.iter().flatten())
+            .filter_map(|p| p.block.as_deref())
     }
 
     /// Part `part` of the table `t`, by reference.

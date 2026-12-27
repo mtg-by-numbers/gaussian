@@ -82,6 +82,9 @@ pub enum Kind {
     /// The creature assigns no combat damage (CR 510.1a): from a resolving
     /// effect's one locked object only (`Program::effect_block`).
     NoCombatDamage = 16,
+    /// A creature in scope that passes [`Check::who`] assigns its combat damage as though it
+    /// weren't blocked (CR 510.1c, 609.4): `pips[0]` 1 always, 0 if its controller so chooses.
+    AssignAsUnblocked = 17,
 }
 
 /// The count of a [`Kind::BlockExtra`] check of a creature that can block any number of

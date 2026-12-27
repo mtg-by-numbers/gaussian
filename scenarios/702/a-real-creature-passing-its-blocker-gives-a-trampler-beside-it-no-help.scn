@@ -1,0 +1,59 @@
+# A creature its controller may have assign its combat damage as though it weren't blocked
+# (oracle id f77dfcb6-72b0-4d50-8177-6f6c57a034b9) and a 5/5 trampler are blocked by one 1/4.
+# The first assigns nothing to the blocker, so the trampler still needs all 4 for it before
+# the player is dealt any, and may give it all 5 (CR 702.19b, 510.1c).
+scenario a-real-creature-passing-its-blocker-gives-a-trampler-beside-it-no-help
+cites 702.19b
+source cr-rule 702.19b
+seats 4
+format commander
+tag combat static oracle multiplayer
+def "Bold Wolf" oracle f77dfcb6-72b0-4d50-8177-6f6c57a034b9
+def "Wide Guard" oracle 5c92f375-ae6a-4be5-a499-ab87d6bdc49b
+def "Big Worm" oracle 0eb41c36-5910-41fd-97fc-1cae2332e5c5
+
+[setup]
+card p1 battlefield "Bold Wolf" as @wolf
+card p1 battlefield "Big Worm" as @worm
+card p2 battlefield "Wide Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wolf p2
+p1 attack @worm p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @guard @wolf
+p2 block @guard @worm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+[actions]
+p1 choose 1
+[expect]
+decision p1 choose
+not-offered amount 2
+not-offered amount 3
+offered amount 4
+offered amount 5
+[actions]
+p1 choose 5
+p2 choose 0
+[expect]
+decision p1 priority
+life p2 38

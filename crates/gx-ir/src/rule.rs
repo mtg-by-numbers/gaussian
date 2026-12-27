@@ -125,6 +125,10 @@ pub enum Rule {
     /// The attacker's controller may tap another creature as it attacks, and
     /// then it gets that creature's power (CR 702.154a, 508.1g).
     MayEnlist,
+    // fam-combat
+    /// Each object assigns its combat damage as though it weren't blocked (CR 510.1c, 609.4); with
+    /// `may`, its controller chooses that as the damage is assigned.
+    AssignAsUnblocked { may: bool },
 }
 
 /// Deterministic FNV-1a fold of `x`'s derived [`core::hash::Hash`] into `i32`.
@@ -197,6 +201,7 @@ impl Rule {
             Self::MustBlockObject(o) => (26, hash_of(o)),
             Self::MustAttackPlayer(p) => (27, hash_of(p)),
             Self::MayEnlist => (28, 0),
+            Self::AssignAsUnblocked { may } => (29, i32::from(*may)),
         };
         (4, a, b, None)
     }

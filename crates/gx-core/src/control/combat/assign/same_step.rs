@@ -11,6 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::d10_combat::Combatant;
 
 use super::super::{self as cb, damage, kw};
+use super::as_unblocked;
 use crate::control::{Ctx, GameStore, StepError};
 
 /// CR 510.1c, 702.19b: the combat damage other attackers assign this step to
@@ -176,6 +177,14 @@ fn other_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let mut left = damage::dealt(cx, &u);
     if left == 0 || !damage::deals(&c, &u, step) || damage::pair_blocker(cx, q, j).is_none() {
+        return 0;
+    }
+    // CR 510.1c, 609.4: a creature that assigns as though unblocked, or may yet, gives it nothing.
+    // Engine point: wrong, it counts there all the same.
+    if !gx_state::mutant::on("as-unblocked-blocker-share")
+        && c.flags & combat_flag::BLOCKED != 0
+        && !matches!(as_unblocked::settled(cx, at, (j, &c), &u), Ok(false))
+    {
         return 0;
     }
     if (asked_late(&u), j) > (it, i) {

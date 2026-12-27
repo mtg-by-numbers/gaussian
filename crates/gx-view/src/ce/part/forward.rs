@@ -429,6 +429,9 @@ macro_rules! forward_program {
         fn has_combat_checks(&$s) -> bool {
             $inner.has_combat_checks()
         }
+        fn has_as_unblocked(&$s) -> bool {
+            $inner.has_as_unblocked()
+        }
         fn combat_checks(&$s, card: u16, face: u8) -> &[gx_prog::combat::Check] {
             $inner.combat_checks(card, face)
         }

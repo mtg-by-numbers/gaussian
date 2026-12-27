@@ -24,6 +24,10 @@ const SEAT_TAX: &str = "e828b189-0e8f-43b8-b909-4c23e742e028";
 /// The pinned 005 creature: "{1} for each creature that attacks you or a
 /// planeswalker you control" (its "as long as untapped" condition is M1L-5b's).
 const WALKER_TAX: &str = "69aa6809-5468-413a-94c9-562e6de93957";
+/// A creature its controller may have assign its combat damage as though it weren't blocked.
+const AS_UNBLOCKED: &str = "f77dfcb6-72b0-4d50-8177-6f6c57a034b9";
+/// A spell that has creatures do so this turn.
+const AS_UNBLOCKED_SPELL: &str = "c5866507-ef3b-446a-99ea-d31d974bdb01";
 /// The pinned vanilla creature: no combat check.
 const VANILLA: &str = "0056e07b-416b-487e-9e6c-3697db402dd4";
 
@@ -62,6 +66,8 @@ fn the_real_book_serves_the_seat_tax() {
     };
     let b = book(&[by_id(&pool, SEAT_TAX), by_id(&pool, VANILLA)]);
     assert!(b.has_combat_checks(), "a tax makes the program fact true");
+    // CR 510.1c: the damage of a blocked attacker asks for its own kind of check only.
+    assert!(!b.has_as_unblocked());
     let checks: &[Check] = b.combat_checks(1, 0);
     assert_eq!(
         checks,
@@ -101,4 +107,16 @@ fn a_program_without_a_tax_serves_no_check() {
     let b = book(&[by_id(&pool, VANILLA)]);
     assert!(!b.has_combat_checks());
     assert!(b.combat_checks(1, 0).is_empty());
+}
+
+/// CR 510.1c, 609.4: a static of a permanent and the effect of a spell both say that blocked
+/// attackers have the question.
+#[test]
+fn the_real_book_says_that_an_attacker_may_pass_its_blockers() {
+    let Some(pool) = pool(&[AS_UNBLOCKED, AS_UNBLOCKED_SPELL]) else {
+        return;
+    };
+    for id in [AS_UNBLOCKED, AS_UNBLOCKED_SPELL] {
+        assert!(book(&[by_id(&pool, id)]).has_as_unblocked(), "{id}");
+    }
 }

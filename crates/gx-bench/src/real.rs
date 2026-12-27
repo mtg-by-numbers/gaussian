@@ -541,6 +541,9 @@ impl Program for RealBook {
     fn has_combat_checks(&self) -> bool {
         self.combat.any()
     }
+    fn has_as_unblocked(&self) -> bool {
+        self.combat.as_unblocked()
+    }
     fn has_repl_defs(&self) -> bool {
         self.replace.any()
     }
