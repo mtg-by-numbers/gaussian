@@ -10,11 +10,10 @@
 //! `Either`, and every other action, keeps the shared refusal
 //! `shape:play cards action` (CR 118.9, 305.2).
 //!
-//! The `ObjectFilter::ExiledWith` kind is exempted inside the one ability
-//! that carries this play ([`exempt`]) because the census walks the
-//! `PlayCards` operands before this lowering absorbs them: the query is not
-//! a filter the engine runs, so no `Filter::ExiledWith` exists. A card with
-//! that filter anywhere else is still refused.
+//! The census walks the `PlayCards` operands before this lowering absorbs
+//! them: the query is not a filter the engine runs, so no `Filter::ExiledWith`
+//! exists. The kind `ObjectFilter::ExiledWith` is listed by the linked-exile
+//! set's reader; that filter anywhere else is for its reader to refuse.
 
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
@@ -27,28 +26,8 @@ pub const KINDS: &[&str] = &["CardPlayAction::Either"];
 /// This lane's hooks: `PlayCards` with the hidden card's query.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(play_hidden),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// Whether `v` holds this lane's hidden-card `PlayCards`.
-fn holds_hidden(v: &Value) -> bool {
-    if kind(v) == Some("PlayCards") {
-        let a = args(v);
-        return a.get("action").and_then(Value::str) == Some("Either") && hidden_card(a);
-    }
-    match v {
-        Value::Arr(xs) => xs.iter().any(holds_hidden),
-        Value::Obj(m) => m.iter().any(|(_, x)| holds_hidden(x)),
-        _ => false,
-    }
-}
-
-/// Exempt the `ExiledWith` query kind inside the one ability this lane
-/// absorbs it from (CR 607.2a); any other ability keeps today's refusal.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "ObjectFilter::ExiledWith" && holds_hidden(a)
-}
 
 /// The one `PlayCards` argument object this lane lowers: an `Either` over
 /// the card exiled with the source, cast free, exactly one, not into exile.
