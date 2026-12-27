@@ -1,0 +1,233 @@
+//! `gx-compile::statics::tree`: a static's condition made of others ("as long as you control
+//! an artifact and an enchantment", "as long as an opponent has ten or less life"; CR 611.3a,
+//! 608.2c) as one `COMPOUND` row: a [`Tree`] over conditions the layer walk decides.
+//!
+//! Each leaf is the row the same condition has alone (`cond_arg`, `cond_gate`). A leaf that is
+//! decided elsewhere refuses by name. The walk decides the tree as it applies the static, so
+//! every part must sit in layer 6 or later, when what the leaves read is final (CR 613.1,
+//! 613.8): a static that would write what a leaf reads refuses `engine:static tree layer`.
+
+use super::{Op, PartRow, StaticCond, cond, cond_arg, cond_gate, gate};
+use crate::filter::{Refusal, Subtypes};
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_prog::cond_tree::{Group, Node, Tree};
+use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
+use gx_prog::static_cond::{Compound, Leaf, When};
+
+/// The tree of a `COMPOUND` row and its conditions, by number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CondTree {
+    /// The tree.
+    pub tree: Tree,
+    /// The conditions.
+    pub leaves: Vec<Leaf>,
+}
+
+impl CondTree {
+    /// What `Program::static_cond_tree` answers.
+    pub fn compound(&self) -> Compound<'_> {
+        Compound {
+            tree: &self.tree,
+            leaves: &self.leaves,
+        }
+    }
+}
+
+/// What gates a static's row.
+pub(super) struct Gate {
+    /// The condition code.
+    pub cond: u8,
+    /// Its argument.
+    pub arg: (u16, u8),
+    /// The filter beside it.
+    pub filter: Option<gx_prog::filter::Filter>,
+    /// The tree of a `COMPOUND` row.
+    pub tree: Option<Box<CondTree>>,
+}
+
+/// The gate of a static with condition `c`, layer parts `parts` and combat check flags `flags`:
+/// a tree, or the one row of `c`.
+pub(super) fn gate_of(
+    c: Option<&StaticCond>,
+    parts: &[PartRow],
+    flags: u8,
+    st: &Subtypes,
+) -> Result<Gate, Refusal> {
+    if let Some(t) = tree(c, parts, st)? {
+        return Ok(Gate {
+            cond: cond::COMPOUND,
+            arg: (0, 0),
+            filter: None,
+            tree: Some(Box::new(t)),
+        });
+    }
+    let (cond, arg) = cond_arg(c, parts.is_empty(), flags, st)?;
+    Ok(Gate {
+        cond,
+        arg,
+        filter: cond_gate(c, parts, st)?,
+        tree: None,
+    })
+}
+
+/// The tree of condition `c`, or `None` when it is one row of its own.
+fn tree(
+    c: Option<&StaticCond>,
+    parts: &[PartRow],
+    st: &Subtypes,
+) -> Result<Option<CondTree>, Refusal> {
+    let Some(c) = c.filter(|c| is_tree(c, st)) else {
+        return Ok(None);
+    };
+    if parts.is_empty() || !parts.iter().all(|p| gate::late(p.op)) {
+        return Err("engine:static tree layer".to_owned());
+    }
+    // The readers that count the instances of a keyword and that test an entering permanent
+    // against "loses all abilities" go over the entries by code, and would take a tree for met.
+    let counted = kw::WARD | kw::EXALTED | kw::FLANKING;
+    let by_code = |op: Op| match op {
+        Op::AddKeywords(k) | Op::RemoveKeywords(k) => k & counted != 0,
+        op => matches!(op, Op::RemoveAll),
+    };
+    if parts.iter().any(|p| by_code(p.op)) {
+        return Err("engine:static tree part".to_owned());
+    }
+    let mut b = Builder {
+        parts,
+        st,
+        nodes: Vec::new(),
+        leaves: Vec::new(),
+    };
+    b.push(c, false)?;
+    let tree = Tree::new(&b.nodes).ok_or("engine:static tree size")?;
+    Ok(Some(CondTree {
+        tree,
+        leaves: b.leaves,
+    }))
+}
+
+/// Whether `c` needs a tree: more than one condition, another player's, or the negation of one
+/// whose row has no place for the flag.
+fn is_tree(c: &StaticCond, st: &Subtypes) -> bool {
+    match c {
+        StaticCond::All(_) | StaticCond::Any(_) | StaticCond::SomePlayer(..) => true,
+        StaticCond::Not(x) => {
+            let flagless = |code| cond::gate(code).when == When::Walk && !cond::negatable(code);
+            is_tree(x, st) || code(x, st).is_some_and(flagless)
+        }
+        _ => false,
+    }
+}
+
+struct Builder<'a> {
+    parts: &'a [PartRow],
+    st: &'a Subtypes,
+    nodes: Vec<Node>,
+    leaves: Vec<Leaf>,
+}
+
+impl Builder<'_> {
+    /// Adds `c`; `each` says that it is asked of a player of a group.
+    fn push(&mut self, c: &StaticCond, each: bool) -> Result<(), Refusal> {
+        let size = || -> Refusal { "engine:static tree size".to_owned() };
+        match c {
+            StaticCond::All(v) | StaticCond::Any(v) => {
+                let n = u8::try_from(v.len()).map_err(|_| size())?;
+                let all = matches!(c, StaticCond::All(_));
+                self.nodes
+                    .push(if all { Node::All(n) } else { Node::Any(n) });
+                v.iter().try_for_each(|x| self.push(x, each))
+            }
+            StaticCond::SomePlayer(set, x) => {
+                let group = match set {
+                    PlayerSet::Opponents(PlayerRef::You) => Group::Opponents,
+                    PlayerSet::All => Group::Everyone,
+                    _ => return Err("engine:static tree players".to_owned()),
+                };
+                self.nodes.push(Node::SomePlayer(group));
+                self.push(x, true)
+            }
+            StaticCond::Not(x) if !negates_in_row(x, self.st) => {
+                // With no host there is nothing the negation could hold of.
+                let hosted = |c: &StaticCond| {
+                    matches!(
+                        c,
+                        StaticCond::HostMatches(_)
+                            | StaticCond::HostControllerIsMonarch
+                            | StaticCond::HostControllerNotMonarch
+                    )
+                };
+                if any_leaf(x, &hosted) {
+                    return Err("engine:static tree not a host".to_owned());
+                }
+                self.nodes.push(Node::Not);
+                self.push(x, each)
+            }
+            _ => self.leaf(c, each),
+        }
+    }
+
+    fn leaf(&mut self, c: &StaticCond, each: bool) -> Result<(), Refusal> {
+        let (code, arg) = cond_arg(Some(c), false, 0, self.st)?;
+        let g = cond::gate(code);
+        // A row the walk does not decide, or one nothing says what wakes, is no leaf; and a
+        // count that reaches the flag of a negation would read as one.
+        // The link of an exiled card is numbered over the rows alone (`routine::linked`).
+        if g.when != When::Walk
+            || g.wake & cond::wake::OTHER != 0
+            || code == cond::LINKED_CREATURE_CARD
+        {
+            return Err(format!("engine:static tree leaf {}", name(c)));
+        }
+        if arg.1 & cond::NOT != 0 && !matches!(c, StaticCond::Not(_)) {
+            return Err("engine:static not count".to_owned());
+        }
+        // "This permanent" is no player's: under "some player" only what a player has is asked.
+        let own = matches!(
+            code,
+            cond::SOURCE_MATCHES
+                | cond::HOST_MATCHES
+                | cond::HOST_CONTROLLER_MONARCH
+                | cond::HOST_CONTROLLER_NOT_MONARCH
+        );
+        if each && own {
+            return Err(format!("engine:static tree player {}", name(c)));
+        }
+        let k = u8::try_from(self.leaves.len()).map_err(|_| "engine:static tree size")?;
+        self.nodes.push(Node::Leaf(k));
+        self.leaves.push(Leaf {
+            code,
+            arg,
+            filter: cond_gate(Some(c), self.parts, self.st)?,
+        });
+        Ok(())
+    }
+}
+
+/// Whether the row of `c` alone may carry the flag of its negation.
+fn negates_in_row(c: &StaticCond, st: &Subtypes) -> bool {
+    !is_tree(c, st) && code(c, st).is_none_or(cond::negatable)
+}
+
+/// The code of the row `c` has alone, `None` for one that refuses.
+fn code(c: &StaticCond, st: &Subtypes) -> Option<u8> {
+    cond_arg(Some(c), false, 0, st).ok().map(|(code, _)| code)
+}
+
+/// Whether `is` holds of a condition in `c` that is no combination.
+fn any_leaf(c: &StaticCond, is: &dyn Fn(&StaticCond) -> bool) -> bool {
+    match c {
+        StaticCond::All(v) | StaticCond::Any(v) => v.iter().any(|x| any_leaf(x, is)),
+        StaticCond::Not(x) | StaticCond::SomePlayer(_, x) => any_leaf(x, is),
+        c => is(c),
+    }
+}
+
+/// The name of condition `c` for a refusal.
+fn name(c: &StaticCond) -> String {
+    let s = format!("{c:?}");
+    s.split(|x: char| !x.is_ascii_alphanumeric())
+        .next()
+        .unwrap_or("?")
+        .to_owned()
+}

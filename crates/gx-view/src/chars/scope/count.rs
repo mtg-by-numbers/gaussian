@@ -217,24 +217,20 @@ impl Walk<'_, '_> {
     }
 
     /// Whether the `YARD_AT_LEAST` condition (or the types or hand gate that
-    /// shares it, below) of entry `e` holds for its controller `ctl`: at least `n` cards of the condition's type mask (`0`:
-    /// any card) in `ctl`'s own graveyard ("your graveyard", CR 611.3a,
-    /// 404.1), counted over the graveyard segments as the walk stands. A
-    /// source slot that is gone holds nothing.
+    /// shares it, below) holds for its controller `ctl`: at least `n` cards of
+    /// the condition's type mask (`0`: any card) in `ctl`'s own graveyard ("your graveyard", CR 611.3a,
+    /// 404.1), counted over the graveyard segments as the walk stands.
     #[cold]
     #[inline(never)]
-    pub(super) fn yard_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+    pub(super) fn yard_holds(&self, q: &super::compound::Ask<'_>, ctl: u8) -> bool {
         use crate::ce::part::static_cond;
-        match e.reserve as u8 {
-            static_cond::YARD_TYPES_AT_LEAST => return self.yard_types_holds(e, ctl),
-            static_cond::HAND_AT_LEAST => return self.hand_holds(e, ctl),
-            static_cond::YARD_SUBTYPE_AT_LEAST => return self.yard_subtype_holds(e, ctl),
+        let (mask, n) = q.arg;
+        match q.code {
+            static_cond::YARD_TYPES_AT_LEAST => return self.yard_types_holds(n, ctl),
+            static_cond::HAND_AT_LEAST => return self.hand_holds(n, ctl),
+            static_cond::YARD_SUBTYPE_AT_LEAST => return self.yard_subtype_holds(q.arg, ctl),
             _ => {}
         }
-        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-            return false;
-        };
-        let (mask, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
         // Engine points: every seat's graveyard counts, not only the
         // controller's own (CR 404.1); a card of any type counts (CR 205.2a).
         let rel = if gx_state::mutant::on("static-yard-count-any-owner") {
@@ -250,18 +246,14 @@ impl Walk<'_, '_> {
         self.count_yards(mask, rel, ctl, 0) >= i32::from(n)
     }
 
-    /// Whether the `YARD_TYPES_AT_LEAST` condition of entry `e` holds for its
+    /// Whether the `YARD_TYPES_AT_LEAST` condition holds for its
     /// controller `ctl`: the cards in `ctl`'s own graveyard have at least `n`
     /// different card types among them (CR 611.3a, 205.2a, 404.1, 709.4), the
     /// types folded as a resolving `COUNT_DISTINCT` folds them
-    /// ([`sig::type_bits`]). A source slot that is gone holds nothing.
+    /// ([`sig::type_bits`]).
     #[cold]
     #[inline(never)]
-    fn yard_types_holds(&self, e: &CeEntry, ctl: u8) -> bool {
-        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-            return false;
-        };
-        let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+    fn yard_types_holds(&self, n: u8, ctl: u8) -> bool {
         // Engine point: counts the cards, not the types among them.
         if gx_state::mutant::on("card-types-counts-cards") {
             return self.count_yards(0, 1, ctl, 0) >= i32::from(n);
@@ -285,35 +277,26 @@ impl Walk<'_, '_> {
         types.get().count_ones() as i32
     }
 
-    /// Whether the `HAND_AT_LEAST` condition of entry `e` holds for its
+    /// Whether the `HAND_AT_LEAST` condition holds for its
     /// controller `ctl`: at least `n` cards in `ctl`'s hand (CR 611.3a, 402.1).
-    /// A source slot that is gone holds nothing.
     #[cold]
     #[inline(never)]
-    fn hand_holds(&self, e: &CeEntry, ctl: u8) -> bool {
-        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-            return false;
-        };
-        let (_, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+    fn hand_holds(&self, n: u8, ctl: u8) -> bool {
         let have = zone::header_of(self.f.index, zone::hand(usize::from(ctl)))
             .and_then(|h| self.f.zones.get(h))
             .map_or(0, |z| i32::from(z.len));
         have >= i32::from(n)
     }
 
-    /// Whether the `DEVOTION_AT_LEAST` condition of entry `e` holds for its
+    /// Whether the `DEVOTION_AT_LEAST` condition holds for its
     /// controller `ctl`: the mana symbols of the colours of the condition's mask
     /// among the mana costs of the permanents `ctl` controls, phased in, are at
     /// least `n` (CR 611.3a, 700.5). The copy and control layers have been
-    /// applied, and no later layer moves a mana cost (CR 700.5a, 707.2). A source
-    /// slot that is gone holds nothing.
+    /// applied, and no later layer moves a mana cost (CR 700.5a, 707.2).
     #[cold]
     #[inline(never)]
-    pub(super) fn devotion_holds(&self, e: &CeEntry, ctl: u8) -> bool {
-        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-            return false;
-        };
-        let (mask, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+    pub(super) fn devotion_holds(&self, q: &super::compound::Ask<'_>, ctl: u8) -> bool {
+        let (mask, n) = q.arg;
         // Engine point: the source's own mana cost does not count.
         let but_own = gx_state::mutant::on("static-devotion-skips-its-source");
         let mut have = 0u32;
@@ -329,7 +312,7 @@ impl Walk<'_, '_> {
                 .slots
                 .get(si)
                 .is_none_or(|s| s.status & status::PHASED_OUT != 0)
-                || but_own && si == e.src as u16 as usize
+                || but_own && si == q.e.src as u16 as usize
             {
                 continue;
             }

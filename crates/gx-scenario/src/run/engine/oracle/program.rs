@@ -566,6 +566,7 @@ impl Program for OracleBook {
         fn has_hand_stack_reads(&self) -> bool;
         fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8);
         fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
+        fn static_cond_tree(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::static_cond::Compound<'_>>;
         fn has_ascend(&self) -> bool;
         fn has_trigger_again(&self) -> bool;
         fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again>;

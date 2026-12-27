@@ -1,0 +1,48 @@
+# Four seats. At its controller's upkeep a real creature (Oracle id
+# d73df13d-942a-4104-ac9d-de7c100c086f) is destroyed unless they pay, and deals 7 damage to
+# them if it was destroyed this way. Unpaid, p1's copy is destroyed and deals 7. The count
+# reads the destruction in the same arm (CR 608.2c): a copy with an indestructible counter is
+# not destroyed (CR 702.12b), so it deals nothing.
+scenario a-real-unpaid-upkeep-deals-damage-only-if-it-destroyed-its-source
+cites 122.1b
+source cr-rule 122.1b
+seats 4
+format commander
+tag upkeep pay damage oracle multiplayer
+def "Stand-in Horror" oracle d73df13d-942a-4104-ac9d-de7c100c086f
+
+[setup]
+card p1 battlefield "Stand-in Horror" as @plain
+card p1 battlefield "Stand-in Horror" as @firm counter indestructible 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @plain graveyard
+zone @firm battlefield
+life p1 33

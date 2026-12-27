@@ -32,10 +32,7 @@ fn kept_reserve(
     monarch: bool,
 ) -> Option<u16> {
     let r = cond_reserve(f, prog, slot, at, monarch, &mut b.dyn_codes)?;
-    if r as u8 == part::static_cond::CONTROLS_AT_LEAST
-        && prog
-            .static_cond_filter(at.0, at.1, at.2)
-            .is_some_and(|g| g.self_reads & gx_state::event::facet::TAPPED != 0)
+    if super::cond::counts_status(prog, r as u8, at)
         && !gx_state::mutant::on("static-gate-status-not-rewalked")
     {
         b.special |= head::special::STATUS_SCOPE;

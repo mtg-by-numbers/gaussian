@@ -760,7 +760,7 @@ fn compile_at(
     for (i, e) in list.iter().enumerate().skip(fused) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
-        t.this_way.at = i;
+        t.this_way.begin(i, t.lines.len());
         if fight::collects(&b.effects, i) || created::collects(&b.effects, i) {
             t.lines.push("COLLECT_NEXT s0".into());
         }

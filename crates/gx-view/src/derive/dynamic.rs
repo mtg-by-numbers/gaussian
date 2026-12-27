@@ -206,7 +206,10 @@ pub(crate) fn zones(ce_orders: &[u8], ents: &[u8]) -> u8 {
     }
     let of = (0..crate::ce::count_raw(ce_orders))
         .map(|i| crate::ce::cond_at(ents, i))
-        .filter(|&c| dyn_code::bit(c) == dyn_code::YARD_AT_LEAST)
+        .filter(|&c| {
+            // A tree's leaves are not in its entry: it may read either zone.
+            dyn_code::bit(c) == dyn_code::YARD_AT_LEAST || c == static_cond::COMPOUND
+        })
         .fold(0, |z, c| z | static_cond::zones(c));
     if of == 0 {
         z | dyn_code::zones(dyn_code::YARD_AT_LEAST)

@@ -7,6 +7,7 @@ gx_alloc::install!();
 use gx_front::json;
 use gx_front::lower::ability;
 use gx_ir::ability::Ability;
+use gx_ir::filter::PlayerSet;
 use gx_ir::statics::StaticCond;
 
 const OTHERS: &str = r#"{"kind":"OthersThan","args":{"kind":"AbilityController"}}"#;
@@ -47,12 +48,13 @@ fn another_player_being_active_is_not_your_turn() {
     }
 }
 
-/// All players, a binding the test does not name, or a set not taken from the
-/// controller is no such reading.
+/// A binding the test does not name, or a set not taken from the controller, is no such reading;
+/// of all players, one is asked for whose turn it is.
 #[test]
-fn every_player_being_active_or_a_stray_binding_stays_refused() {
+fn a_stray_binding_stays_refused() {
+    let some = StaticCond::SomePlayer(PlayerSet::All, Box::new(StaticCond::DuringYourTurn));
+    assert_eq!(lower_cond(&exists_active(ALL, 0)), Ok(some));
     for c in [
-        exists_active(ALL, 0),
         exists_active(OTHERS, 1),
         exists_active(r#"{"kind":"OthersThan","args":{"kind":"Source"}}"#, 0),
     ] {

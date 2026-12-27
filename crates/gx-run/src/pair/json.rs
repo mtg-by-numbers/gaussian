@@ -618,7 +618,9 @@ mod tests {
         assert!(
             text.contains(
                 &[
-                    "\"decks\": {\"source\": \"fixed\", \"standins\": {\"picker\": 2, \
+                    "\"decks\": {\"source\": \"fixed\", \"standins\": {\"picker\": ",
+                    &gx_bench::real_cmdr::stamp::PICKER_VERSION.to_string(),
+                    ", \
                  \"per_deck\": [0, 0, 0, 0], \"commander\": [false, false, false, false], \
                  \"digest\": \"0000000000000000\"}, \
                  \"cards\": \"0000000000000000\", \"release\": \"",

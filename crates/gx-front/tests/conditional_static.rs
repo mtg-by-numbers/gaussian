@@ -12,7 +12,7 @@ use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::arith::History;
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
@@ -546,12 +546,20 @@ fn a_gate_over_an_unread_filter_refuses_by_its_part() {
     assert!(refused(c).contains("NoSuchFilter"), "{}", refused(c));
 }
 
-/// CR 611.3a: a counted set with no "you control" clause is not the
-/// controller's count.
+/// CR 611.3a, 109.2: a counted set with no "you control" clause is not the
+/// controller's count but every player's.
 #[test]
-fn a_count_without_control_refuses_by_shape() {
+fn a_count_without_control_counts_every_players() {
     let filter = fill(r#"{"kind":"AllOf","args":[@TYPE@]}"#, "@TYPE@", ARTIFACT);
-    assert_eq!(refused(&count_compare(&filter, 4)), "shape:static count");
+    let Ok(StaticCond::ControlsWhere { filter, n: 4 }) = lower_cond(&count_compare(&filter, 4))
+    else {
+        panic!("a count of permanents");
+    };
+    let either = Filter::AnyOf(vec![
+        Filter::Controller(Relation::You),
+        Filter::Controller(Relation::Opponent),
+    ]);
+    assert!(matches!(&*filter, Filter::AllOf(v) if v.contains(&either)), "{filter:?}");
 }
 
 /// CR 508.1c, 509.1b: the "unless" is a lift of the static's own attack and
@@ -726,19 +734,84 @@ fn any_player_controlling_one_counts_every_controller() {
     );
 }
 
-/// Two or more must share one controller, which one count cannot say: refused
-/// by its kind, as is a filter that names a controller of its own.
+/// Two or more must share one controller, which one count cannot say: the count is asked of each
+/// player of the group (CR 109.4). A filter that names the static's own controller beside that
+/// player is refused.
 #[test]
-fn two_or_more_and_a_named_controller_stay_refused() {
-    for c in [
-        exists_controls(OPPONENTS, ARTIFACT, 2),
-        exists_controls(ALL_PLAYERS, ARTIFACT, 0),
-        exists_controls(
-            ALL_PLAYERS,
-            r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#,
-            1,
-        ),
-    ] {
-        assert_eq!(refused(&c), "Condition::ExistsPlayer");
+fn two_or_more_is_asked_of_each_player() {
+    let two = Box::new(StaticCond::ControlsAtLeast(CardType::Artifact, 2));
+    let opponents = PlayerSet::Opponents(PlayerRef::You);
+    for (players, set) in [(OPPONENTS, opponents), (ALL_PLAYERS, PlayerSet::All)] {
+        assert_eq!(
+            lower_cond(&exists_controls(players, ARTIFACT, 2)),
+            Ok(StaticCond::SomePlayer(set, two.clone()))
+        );
     }
+    let named = exists_controls(ALL_PLAYERS, CONTROLLED_BY_YOU, 1);
+    assert_eq!(refused(&named), "Condition::ExistsPlayer");
+}
+
+/// `c`, a comparison "at least 1", with another sign and number.
+fn compared(c: &str, sign: &str, n: i32) -> String {
+    let test = r#""comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}"#;
+    let to = format!(r#""comparison":"{sign}","value":{{"kind":"Constant","args":{n}}}"#);
+    assert_eq!(c.matches(test).count(), 1);
+    c.replace(test, &to)
+}
+
+/// CR 611.3a: "and" and "or" keep their conditions in order, and one that does not lower refuses
+/// the whole by its own name.
+#[test]
+fn a_list_of_conditions_keeps_each() {
+    let turn = r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#;
+    let hand = yard_compare(YOU, "Hand", r#"{"kind":"Any"}"#, 1);
+    let of = vec![StaticCond::DuringYourTurn, StaticCond::HandAtLeast(1)];
+    let list = |kind: &str, x: &str| format!(r#"{{"kind":"{kind}","args":[{turn},{x}]}}"#);
+    assert_eq!(lower_cond(&list("AllOf", &hand)), Ok(StaticCond::All(of.clone())));
+    assert_eq!(lower_cond(&list("AnyOf", &hand)), Ok(StaticCond::Any(of)));
+    let other = r#"{"kind":"PlayerIsActive","args":{"kind":"EventSubject"}}"#;
+    assert_eq!(refused(&list("AnyOf", other)), "Condition::PlayerIsActive");
+}
+
+/// CR 611.3a: every comparison is said by "at least": exactly two is two or more and not three.
+#[test]
+fn every_sign_is_said_by_at_least() {
+    let hand = yard_compare(YOU, "Hand", r#"{"kind":"Any"}"#, 1);
+    let least = StaticCond::HandAtLeast;
+    let not = |n| StaticCond::Not(Box::new(least(n)));
+    for (sign, n, want) in [
+        ("Greater", 2, least(3)),
+        ("Less", 2, not(2)),
+        ("LessOrEqual", 2, not(3)),
+        ("Equal", 0, not(1)),
+        ("Equal", 2, StaticCond::All(vec![least(2), not(3)])),
+    ] {
+        assert_eq!(lower_cond(&compared(&hand, sign, n)), Ok(want), "{sign} {n}");
+    }
+}
+
+/// CR 102.2: no opponent, or every opponent, meets a condition: the negation of some opponent who
+/// meets it, or fails it.
+#[test]
+fn a_number_of_opponents_is_none_some_or_all() {
+    let bound = r#"{"kind":"One","args":{"kind":"Bound","args":0}}"#;
+    let one = yard_compare(bound, "Hand", r#"{"kind":"Any"}"#, 1);
+    let count = |test: &str| {
+        format!(
+            r#"{{"kind":"Compare","args":{{"left":{{"kind":"CountPlayers","args":{{"kind":"Intersection","args":[{OPPONENTS},{{"kind":"Matching","args":{{"binding":0,"condition":{one}}}}}]}}}},"test":{{"kind":"Compare","args":{test}}}}}}}"#
+        )
+    };
+    let some = |c| StaticCond::SomePlayer(PlayerSet::Opponents(PlayerRef::You), Box::new(c));
+    let not = |c| StaticCond::Not(Box::new(c));
+    let hand = || StaticCond::HandAtLeast(1);
+    let none = r#"{"comparison":"Equal","value":{"kind":"Constant","args":0}}"#;
+    assert_eq!(lower_cond(&count(none)), Ok(not(some(hand()))));
+    let least = r#"{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}"#;
+    assert_eq!(lower_cond(&count(least)), Ok(some(hand())));
+    let all = format!(
+        r#"{{"comparison":"Equal","value":{{"kind":"CountPlayers","args":{OPPONENTS}}}}}"#
+    );
+    assert_eq!(lower_cond(&count(&all)), Ok(not(some(not(hand())))));
+    let two = r#"{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":2}}"#;
+    assert_eq!(refused(&count(two)), "Condition::Compare");
 }

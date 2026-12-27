@@ -1,0 +1,57 @@
+# A bonus for some opponent at no more than ten life (CR 611.3a, 102.2) asks each
+# opponent: a real creature (Oracle id b7748ad6-a8cd-45e7-a4d6-4ee747722657) is no
+# bigger for its controller's own five life, is bigger while either of two opponents
+# is at ten, and stops as the last of them leaves the game (CR 800.4a).
+scenario a-condition-of-some-opponent-asks-each-one-who-is-in-the-game
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format duel
+tag static layers oracle multiplayer
+def "Marrow Scout" oracle b7748ad6-a8cd-45e7-a4d6-4ee747722657
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Marrow Scout" as @scout
+card p1 library "Plain Bear" x 8
+card p2 library "Plain Bear" x 8
+card p3 library "Plain Bear" x 8
+card p4 library "Plain Bear" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p1 5
+
+[expect]
+power @scout 2
+toughness @scout 1
+
+[actions]
+p1 op SET_LIFE p3 11
+p1 op LOSE_LIFE p3 1
+
+[expect]
+power @scout 4
+toughness @scout 2
+
+[actions]
+p1 op GAIN_LIFE p3 1
+
+[expect]
+power @scout 2
+
+[actions]
+p1 op LOSE_LIFE p3 1
+p1 op SET_LIFE p2 9
+p1 op SET_LIFE p3 12
+
+[expect]
+power @scout 4
+
+[actions]
+p2 concede
+
+[expect]
+power @scout 2
+toughness @scout 1

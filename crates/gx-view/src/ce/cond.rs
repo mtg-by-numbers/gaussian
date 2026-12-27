@@ -46,7 +46,9 @@ pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> boo
     };
     let (card, face) = super::statics::source_face(f, prog, slot, si);
     (0..prog.statics(card, face).len()).any(|idx| {
-        own_status_reads(static_cond::gate(prog.static_cond(card, face, idx as u8)).wake) != 0
+        any_code(prog, (card, face, idx as u8), |c| {
+            own_status_reads(static_cond::gate(c).wake) != 0
+        })
     })
 }
 
@@ -63,8 +65,81 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     };
     let (card, face) = super::statics::source_face(f, prog, slot, si);
     slot.zone == gx_state::zone::exile(f.n)
-        || (0..prog.statics(card, face).len())
-            .any(|idx| prog.static_cond(card, face, idx as u8) == static_cond::LINKED_CREATURE_CARD)
+        || (0..prog.statics(card, face).len()).any(|idx| {
+            any_code(prog, (card, face, idx as u8), |c| {
+                c == static_cond::LINKED_CREATURE_CARD
+            })
+        })
+}
+
+/// Whether `ask` answers yes for the condition code of static `(card, face, idx)`, or for one
+/// under its [`static_cond::COMPOUND`] tree: what a reader of codes asks, so that it sees the
+/// leaves.
+fn any_code(
+    prog: &dyn Program,
+    (card, face, idx): (u16, u8, u8),
+    ask: impl Fn(u8) -> bool,
+) -> bool {
+    match prog.static_cond(card, face, idx) {
+        static_cond::COMPOUND => prog
+            .static_cond_tree(card, face, idx)
+            .is_some_and(|c| c.leaves.iter().any(|l| ask(l.code))),
+        code => ask(code),
+    }
+}
+
+/// The wake bits ([`head::dyn_code`]) of condition `code` with filter `filter`. A source or
+/// host test that reads a this-turn history flag of the object is decided again when a seat's
+/// tally facets move, as a scope over the same flags is (`ce::history`; CR 611.3a, 400.7).
+fn wake(code: u8, filter: Option<&gx_prog::filter::Filter>) -> u16 {
+    let history = matches!(
+        code,
+        static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES
+    ) && filter.is_some_and(super::history::reads_history)
+        && !gx_state::mutant::on("static-gate-history-not-rewalked");
+    head::dyn_code::bit(code)
+        | if history {
+            head::dyn_code::TURN_HISTORY
+        } else {
+            0
+        }
+}
+
+/// The wake bits of the condition `code` of static `(card, face, idx)`: a tree's are those of
+/// its leaves and of the players it asks.
+pub(super) fn wake_of(prog: &dyn Program, code: u8, (card, face, idx): (u16, u8, u8)) -> u16 {
+    match code {
+        static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => {
+            wake(code, prog.static_cond_filter(card, face, idx))
+        }
+        static_cond::COMPOUND => prog.static_cond_tree(card, face, idx).map_or(0, |c| {
+            c.leaves
+                .iter()
+                .fold(c.group_wake(), |m, l| m | wake(l.code, l.filter.as_ref()))
+        }),
+        _ => head::dyn_code::bit(code),
+    }
+}
+
+/// Whether the condition `code` of static `(card, face, idx)` counts permanents by a filter
+/// that reads their tapped status (CR 110.5, 611.3a).
+pub(super) fn counts_status(
+    prog: &dyn Program,
+    code: u8,
+    (card, face, idx): (u16, u8, u8),
+) -> bool {
+    let taps = |f: &gx_prog::filter::Filter| f.self_reads & facet::TAPPED != 0;
+    match code {
+        static_cond::CONTROLS_AT_LEAST => {
+            prog.static_cond_filter(card, face, idx).is_some_and(taps)
+        }
+        static_cond::COMPOUND => prog.static_cond_tree(card, face, idx).is_some_and(|c| {
+            c.leaves.iter().any(|l| {
+                l.code == static_cond::CONTROLS_AT_LEAST && l.filter.as_ref().is_some_and(taps)
+            })
+        }),
+        _ => false,
+    }
 }
 
 /// Whether the entries of a static with condition code `code` carry
@@ -77,6 +152,9 @@ pub(super) fn walks_full(code: u8, kept: bool) -> bool {
     }
     if is_yard(code) {
         return !gx_state::mutant::on("static-yard-count-not-rewalked");
+    }
+    if code == static_cond::COMPOUND {
+        return true;
     }
     let g = static_cond::gate(code);
     kept && matches!(g.when, static_cond::When::Walk) && g.wake != 0
@@ -311,6 +389,17 @@ mod table_tests {
                 true,
                 true,
             ),
+            sc::COMPOUND => (
+                z::HAND | z::GRAVEYARD,
+                0,
+                true,
+                true,
+                2,
+                false,
+                true,
+                true,
+                true,
+            ),
             _ => (z::ALL, d::OTHER, false, false, 0, false, true, true, true),
         }
     }
@@ -363,7 +452,8 @@ mod table_tests {
             let in_reserve = walk_reserve(code, 0) != 0;
             let in_walks = walks_full(code, true);
             let has_wake = head::dyn_code::bit(code) != 0;
-            // Only CITYS_BLESSING has an entry word while omitted from walks_full and wake.
+            // Only CITYS_BLESSING has an entry word while omitted from walks_full and wake;
+            // COMPOUND has no wake bit of its own.
             assert_eq!(
                 in_reserve != in_walks,
                 code == static_cond::CITYS_BLESSING,
@@ -371,7 +461,7 @@ mod table_tests {
             );
             assert_eq!(
                 in_reserve && !has_wake,
-                code == static_cond::CITYS_BLESSING,
+                matches!(code, static_cond::CITYS_BLESSING | static_cond::COMPOUND),
                 "reserve without wake ({code})"
             );
             // is_yard is identical to sharing the YARD_AT_LEAST wake bit.

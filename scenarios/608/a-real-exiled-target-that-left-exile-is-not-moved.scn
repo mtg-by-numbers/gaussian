@@ -1,0 +1,62 @@
+# Four seats. A real instant (Oracle id 2903bd66-6948-445b-a18a-12e2ce1a86c3) puts a target
+# face-up exiled card into its owner's graveyard, and no other card is a legal target (CR
+# 115.2). Cast twice at one card: the first to resolve
+# moves it, and the second has no legal target left (CR 608.2b), since the card in the
+# graveyard is a new object (CR 400.7); both spells end in the graveyard (CR 608.2n).
+scenario a-real-exiled-target-that-left-exile-is-not-moved
+cites 608.2n
+source cr-rule 608.2n
+seats 4
+format commander
+tag target resolve exile oracle multiplayer
+def "Stand-in Instant" oracle 2903bd66-6948-445b-a18a-12e2ce1a86c3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Instant" as @one
+card p1 hand "Stand-in Instant" as @two
+mana p1 {W}{W}
+card p3 exile "Moss Bear" as @gone
+card p2 exile "Moss Bear" as @other
+card p2 graveyard "Moss Bear" as @yard
+card p2 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+
+[expect]
+offered target @gone
+offered target @other
+not-offered target @yard
+not-offered target @bear
+
+[actions]
+p1 choose target @gone
+p1 cast @two target @gone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 graveyard 1
+zone @other exile
+zone @two graveyard
+zone @one stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 graveyard 1
+zone @one graveyard
+zone @other exile

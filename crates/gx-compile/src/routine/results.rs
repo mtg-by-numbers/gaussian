@@ -38,10 +38,13 @@ pub(crate) mod fact {
 
 /// One result left by an earlier effect.
 #[derive(Clone, Copy, Debug)]
-struct Left {
+pub(super) struct Left {
     at: usize,
     place: Place,
     from: usize,
+    /// Some path through effect `at` leaves the register as it was: it is read after the
+    /// effect only when no earlier line wrote it.
+    stale: bool,
     target: Option<u8>,
 }
 
@@ -54,6 +57,8 @@ pub(super) struct ThisWay {
     lki_reads: u8,
     /// The index of the top-level effect being compiled.
     pub(super) at: usize,
+    /// The line it starts at ([`ThisWay::begin`]).
+    start: usize,
     /// Every result left by an earlier effect (sets, single cards, and target moves).
     left: Vec<Left>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
@@ -95,6 +100,11 @@ impl ThisWay {
                 .collect(),
             ..ThisWay::default()
         }
+    }
+
+    /// Begins top-level effect `i` at line `start`.
+    pub(super) fn begin(&mut self, i: usize, start: usize) {
+        (self.at, self.start) = (i, start);
     }
 
     /// Whether an earlier instruction recorded a move in a set register for a later read.
@@ -160,6 +170,21 @@ impl ThisWay {
         cap.max(drn).max(kept)
     }
 
+    /// How many results the body has left so far.
+    pub(super) fn mark(&self) -> usize {
+        self.left.len()
+    }
+
+    /// Takes out what the arm compiled since `mark` left: the other arm runs without it
+    /// (CR 608.2c). [`ThisWay::rejoin`] puts it back for what follows both.
+    pub(super) fn close_arm(&mut self, mark: usize) -> Vec<Left> {
+        self.left.split_off(mark)
+    }
+
+    pub(super) fn rejoin(&mut self, mark: usize, arm: Vec<Left>) {
+        self.left.splice(mark..mark, arm);
+    }
+
     fn first_set(&self, k: usize) -> Option<(u8, usize)> {
         self.left.iter().find_map(|l| match l.place {
             Place::Set(reg) if l.at == k => Some((reg, l.from)),
@@ -179,8 +204,29 @@ pub(crate) fn leave(t: &mut Text<'_>, at: usize, place: Place) {
         at,
         place,
         from,
+        stale: skipped(place, t),
         target: None,
     });
+}
+
+/// Whether the effect being compiled can end without writing `place` while an earlier effect
+/// wrote it: a "may" or an "if" not taken moves nothing (CR 608.2c, 608.2d), and a later read
+/// would find what the earlier effect left there.
+fn skipped(place: Place, t: &Text<'_>) -> bool {
+    // The line that empties it.
+    let (name, clear) = match place {
+        Place::Set(r) => (format!("s{r}"), format!("SET_OP s{r}, s{r}, #0")),
+        Place::Card(r) => (format!("r{r}"), format!("LOAD r{r}, #0")),
+    };
+    let (before, own) = t.lines.split_at(t.this_way.start.min(t.lines.len()));
+    let first = own
+        .iter()
+        .find(|l| **l == clear || l.is_empty() || l.starts_with("JUMP"));
+    first.is_some_and(|l| *l != clear)
+        && before.iter().any(|l| {
+            l.split(|ch: char| !ch.is_ascii_alphanumeric())
+                .any(|w| w == name)
+        })
 }
 
 /// The one target of the newest set result at the current effect (CR 400.7j).
@@ -233,6 +279,9 @@ pub(crate) fn set_at(k: usize, allow_batched: bool, t: &Text<'_>) -> Result<u8, 
     let Some((reg, from)) = t.this_way.first_set(k) else {
         return Err(THIS_WAY.into());
     };
+    if k != t.this_way.at && t.this_way.left.iter().any(|l| l.at == k && l.stale) {
+        return Err(THIS_WAY.into());
+    }
     let name = format!("s{reg}");
     let set_op_dst = format!("SET_OP {name},");
     let touched = t.lines[from..]
@@ -286,7 +335,7 @@ pub(crate) fn batched_since(k: usize, t: &Text<'_>) -> bool {
 /// The register of the one card at key `k`.
 fn card_at(k: usize, t: &Text<'_>) -> Option<u8> {
     t.this_way.left.iter().find_map(|l| match l.place {
-        Place::Card(reg) if l.at == k => Some(reg),
+        Place::Card(reg) if l.at == k && (k == t.this_way.at || !l.stale) => Some(reg),
         _ => None,
     })
 }

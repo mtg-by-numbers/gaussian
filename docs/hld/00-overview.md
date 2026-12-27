@@ -99,6 +99,7 @@ doc comment names its page.
 | | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c): the kinds, the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
 | | `repl` | the one code table of replacement and prevention entries (CR 614.1, 615.1, 616.1): `class`, `flags`, `qual`, `filter`, `program`, `routine` and their sub-codes, shared by `gx-view` and `gx-compile` | `table` |
 | | `static_cond` | the one table of static ability condition codes (`gate`; CR 611.3a): zone masks, wake bits, build vs layer-walk timing, index packing, negation, and combat tap reads, shared by `gx-compile`, `gx-view` and `gx-core` | `table` |
+| | `cond_tree` | one tree of "and", "or", "not" and "some player" over conditions the caller knows by number (CR 608.2c, 611.3a), of a fixed size and depth; names no condition code. Static conditions hang on it (`static_cond::COMPOUND`); see [06-layers.md](06-layers.md) "Static conditions" | `table` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
 | | `free_scan` | word-at-a-time free-bitmap scan for slot allocation | `table` |
 | | `zone` | zone membership, segments and order (CR 400) | `event` |

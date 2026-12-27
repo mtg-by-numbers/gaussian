@@ -193,6 +193,6 @@ fn a_look_refuses_what_the_engine_does_not_build() {
     assert_eq!(refusal(&body(vec![x])), "engine:look amount");
     let many = look(256, 1, Dest::Zone(Destination::Hand));
     assert_eq!(refusal(&body(vec![many])), "engine:look amount");
-    let exile = look(6, 1, Dest::Zone(Destination::Exile));
-    assert_eq!(refusal(&body(vec![exile])), "engine:put zone");
+    let top = look(6, 1, Dest::Zone(Destination::LibraryTop));
+    assert_eq!(refusal(&body(vec![top])), "engine:put zone");
 }

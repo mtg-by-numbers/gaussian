@@ -48,6 +48,17 @@ const DISCARD: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count"
 /// `540693f3`: sacrifice a creature.
 const SACRIFICE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Sacrifice":{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}}]},"optional":false,"repetition":"Once"}}"#;
 
+/// CR 118.3: with no number chosen a move takes every object of its set, which a cost part
+/// does not say yet: "exiles all cards from their graveyard" is refused, never one card.
+#[test]
+fn a_move_of_a_whole_zone_as_a_cost_refuses() {
+    let c = json(r#"{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":null,"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]}"#);
+    assert_eq!(
+        gx_front::lower::ability::cost(&c).expect_err("refused"),
+        "shape:cost move all"
+    );
+}
+
 /// `c82cc78b`: "sacrifice X creatures", the X announced with the spell.
 const SACRIFICE_X: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Sacrifice":{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}}]},"optional":false,"repetition":"Once"}}"#;
 

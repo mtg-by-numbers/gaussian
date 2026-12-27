@@ -701,6 +701,10 @@ pub trait Program {
     fn static_cond_filter(&self, _c: u16, _f: u8, _i: u8) -> Option<&gx_prog::filter::Filter> {
         None
     }
+    /// The tree of static `i` on `(card, face)`, for [`static_cond::COMPOUND`] alone (CR 611.3a).
+    fn static_cond_tree(&self, _c: u16, _f: u8, _i: u8) -> Option<static_cond::Compound<'_>> {
+        None
+    }
     /// Whether any face carries Ascend on a permanent (CR 702.131b).
     fn has_ascend(&self) -> bool {
         false

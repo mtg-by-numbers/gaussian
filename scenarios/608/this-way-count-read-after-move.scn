@@ -1,0 +1,38 @@
+# CR 608.2c, 608.2h: moving cards from a graveyard into a library and shuffling
+# still reports the number of cards moved this way to the mill that follows
+# (Oracle id 5f928e54-3027-4f2f-9fef-d63b9ca416aa).
+scenario this-way-count-read-after-move
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag resolve library oracle
+
+def "Vault Tide" oracle 5f928e54-3027-4f2f-9fef-d63b9ca416aa
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Vault Tide" as @tide
+card p1 graveyard "Green Vale" as @g1
+card p1 graveyard "Green Vale" as @g2
+card p1 graveyard "Green Vale" as @g3
+mana p1 {4}{U}
+card p1 library "Green Vale" x 5
+card p2 library "Green Vale" x 5
+tape shuffle p1 8 7 6 5 4 3 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @tide target p2
+p1 pass
+p2 pass
+p1 choose @g1
+p1 choose @g2
+
+[expect]
+count p1 graveyard 1
+count p1 library 8
+count p2 graveyard 3
+count p2 library 2
+tape-empty

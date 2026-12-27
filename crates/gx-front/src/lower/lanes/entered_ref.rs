@@ -43,7 +43,7 @@ pub const HOOKS: Hooks = Hooks {
 
 /// The member of a resolved `Transition` whose mover put its objects onto the
 /// battlefield: the set is the objects that arrived, read as `ObjSet::Created`.
-const ENTERED: &str = "entered";
+pub(super) const ENTERED: &str = "entered";
 
 /// The member beside [`ENTERED`] when the effect is on the objects as they
 /// enter: the set is read as `ObjSet::Entering` (CR 611.2e).

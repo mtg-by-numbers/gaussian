@@ -55,6 +55,7 @@ mod cond;
 mod gate;
 pub(super) mod lose;
 mod object;
+mod tree;
 pub(super) mod yard;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).

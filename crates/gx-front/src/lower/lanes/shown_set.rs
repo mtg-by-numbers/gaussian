@@ -279,6 +279,12 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     Ok(changed.then_some(out))
 }
 
+/// The marked copy of the instructions `ins` a body starts with, when they hold a source and
+/// every reader of it is one this lane takes.
+pub(super) fn marked_copy(ins: &[Value]) -> Option<Vec<Value>> {
+    rewrite(ins, 0).ok().flatten()
+}
+
 /// Renames the source `list[j]`, effect `at`, and marks its readers after it; `None` when one
 /// is named in a way this lane does not read.
 fn take(list: &mut [Value], j: usize, at: i64) -> Option<()> {

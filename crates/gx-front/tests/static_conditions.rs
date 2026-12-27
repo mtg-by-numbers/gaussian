@@ -108,20 +108,23 @@ fn not_life_at_least() {
     );
 }
 
-/// CR 611.3a: a negation of a negation, of a union of conditions or of a test
-/// over another player keeps the kind refusal.
+/// CR 611.3a: a negation of a negation is the condition, one of a union of conditions is not the
+/// union, and one of a test that does not lower keeps the kind refusal.
 #[test]
-fn the_other_negations_stay_refused() {
+fn the_other_negations() {
     let count = you_control(&format!(r#"{{"kind":"AllOf","args":[{CREATURE}]}}"#), 2);
     let union = format!(r#"{{"kind":"AnyOf","args":[{count},{count}]}}"#);
     let twice = not(&not(&count));
     let opp = r#"{"kind":"ExistsPlayer","args":{"players":{"kind":"Opponents"},"test":{"kind":"Anything"}}}"#;
-    for inner in [union, twice, opp.to_owned()] {
-        assert_eq!(
-            cond(&not(&inner), CANT_ATTACK),
-            Err("Condition::Not".to_owned()),
-            "{inner}"
-        );
+    let two = || StaticCond::ControlsAtLeast(CardType::Creature, 2);
+    let neither = StaticCond::Not(Box::new(StaticCond::Any(vec![two(), two()])));
+    let one = StaticCond::Not(Box::new(two()));
+    for (inner, want) in [
+        (union, Ok(neither)),
+        (twice, Ok(one)),
+        (opp.to_owned(), Err("Condition::Not".to_owned())),
+    ] {
+        assert_eq!(cond(&not(&inner), CANT_ATTACK), want, "{inner}");
     }
 }
 
@@ -195,8 +198,7 @@ fn at_most_so_many_cards_in_hand() {
         cond(&compare(&hand, "GreaterOrEqual", 3), PUMP),
         Ok(StaticCond::HandAtLeast(3))
     );
-    // Exactly two, or another seat's hand, stays refused.
-    assert!(cond(&compare(&hand, "Equal", 2), PUMP).is_err());
+    // Another seat's hand stays refused.
     let theirs = hand.replace(YOU, r#"{"kind":"Opponents"}"#);
     assert!(cond(&compare(&theirs, "LessOrEqual", 1), PUMP).is_err());
 }
@@ -235,8 +237,7 @@ fn at_most_so_much_life() {
         cond(&compare(life, "LessOrEqual", 5), PUMP),
         Ok(StaticCond::Not(Box::new(StaticCond::LifeAtLeast(6))))
     );
-    // Equal to zero, and a bound the flag cannot hold, refuse.
-    assert!(cond(&compare(life, "Equal", 0), PUMP).is_err());
+    // A bound the flag cannot hold refuses.
     assert!(cond(&compare(life, "LessOrEqual", 127), PUMP).is_err());
 }
 

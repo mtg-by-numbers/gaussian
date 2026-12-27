@@ -4,20 +4,18 @@
 //! Design: [06-layers.md](../../../../../../docs/hld/06-layers.md) ("Static conditions").
 
 use crate::chars::Walk;
-use gx_state::store::d06_layers::CeEntry;
 
 impl Walk<'_, '_> {
-    /// Whether the `YARD_SUBTYPE_AT_LEAST` condition of entry `e` holds for its
+    /// Whether the `YARD_SUBTYPE_AT_LEAST` condition holds for its
     /// controller `ctl`: at least `n` cards of the subtype in `ctl`'s own
-    /// graveyard (CR 611.3a, 404.1, 205.3), a card of any type counted. A
-    /// source slot that is gone holds nothing.
+    /// graveyard (CR 611.3a, 404.1, 205.3), a card of any type counted.
     #[cold]
     #[inline(never)]
-    pub(in crate::chars::scope) fn yard_subtype_holds(&self, e: &CeEntry, ctl: u8) -> bool {
-        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-            return false;
-        };
-        let (subtype, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+    pub(in crate::chars::scope) fn yard_subtype_holds(
+        &self,
+        (subtype, n): (u16, u8),
+        ctl: u8,
+    ) -> bool {
         // Engine point: counts every card of the graveyard, not those of the subtype.
         let subtype = if gx_state::mutant::on("static-yard-subtype-ignored") {
             0

@@ -646,6 +646,7 @@ fn start_your_engines(row: &mut Row) -> Result<(), Refusal> {
         cond: crate::statics::cond::START_YOUR_ENGINES,
         arg: (0, 0),
         cond_filter: None,
+        cond_tree: None,
         ascend: false,
         yard: false,
     });
