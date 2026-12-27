@@ -106,6 +106,7 @@ mod pay_any;
 mod pay_chosen;
 mod pay_object;
 mod pick;
+mod pick_player;
 mod pick_together;
 pub(in crate::routine) mod players;
 mod populate;
@@ -242,6 +243,9 @@ pub(crate) struct Text<'s> {
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
+    /// The players chosen by an instruction so far (`pick_player::bind`): (binding,
+    /// register), the latest last; for the rest of the routine.
+    picks: Vec<(u8, u8)>,
     /// The object of each for-each-object loop in scope ([`ObjRef::Bound`]), innermost last.
     bound_objects: Vec<each_object::At>,
     /// The register of each bound value in scope
@@ -407,6 +411,9 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(e) = players::picked(e, t) {
+        return line(&e, c, t);
+    }
     if let Some(r) = word::line(e, c, t).or_else(|| word_library::effect(e, c, t)) {
         return r;
     }
@@ -688,6 +695,7 @@ fn new_text<'s>(
         peak: base,
         st,
         bound: Vec::new(),
+        picks: Vec::new(),
         bound_objects: Vec::new(),
         bound_values: Vec::new(),
         targets: &b.targets,

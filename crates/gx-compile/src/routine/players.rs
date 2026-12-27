@@ -35,7 +35,7 @@ use super::choose_among::map as map_lists;
 use super::{Compiled, Text, filter_ref, line as effect};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Effect, Recipient};
+use gx_ir::effect::{ChooseCards, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
@@ -156,29 +156,30 @@ fn counts_history(x: &ForEach) -> Result<bool, Refusal> {
     Ok(counts && super::m1p::history::finds_who_left(*h, *cmp, n)?)
 }
 
-/// Compiles `KeywordAct::ChosenOpponent` into `t`: the controller picks an
-/// opponent (`library::piles::opponent`), then `then` runs once with the bound
-/// player read from that seat's register; with none left it is jumped over.
-pub(super) fn chosen_opponent(
-    binding: u8,
-    then: &[Effect],
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if t.batched {
-        return Err("engine:chosen opponent in a batch".into());
+/// `e` with every player an earlier instruction chose ([`Text::picks`]) read
+/// from its register, the latest choice of a binding first; `None` when `e`
+/// names none.
+pub(super) fn picked(e: &Effect, t: &Text<'_>) -> Option<Effect> {
+    let mut picks = t.picks.iter().rev();
+    let first = picks.next().map(|&(k, r)| bind_picked(e, k, r))?;
+    let all = picks.fold(first, |e, &(k, r)| bind_picked(&e, k, r));
+    (all != *e).then_some(all)
+}
+
+/// [`bind`] for a player chosen once: it also makes the choices a loop over players
+/// must gather first (CR 101.4), as here one player makes them.
+fn bind_picked(e: &Effect, k: u8, r: u8) -> Effect {
+    match e {
+        // CR 608.2d: a card that player picks, or one of theirs.
+        Effect::ChooseCards(x) => Effect::ChooseCards(Box::new(ChooseCards {
+            player: player(&x.player, k, r),
+            set: super::bound_count::set(&x.set, k, r),
+            ..(**x).clone()
+        })),
+        // A target register is counted as a target there; `player` finds the seat.
+        Effect::GainControlThen(..) => e.clone(),
+        other => bind(other, k, r),
     }
-    let mark = t.next;
-    let who = super::library::opponent(t)?;
-    for e in then {
-        effect(&bind(e, binding, who.seat), c, t)?;
-    }
-    let end = t.pc();
-    if let Some(l) = t.lines.get_mut(who.none) {
-        *l = format!("JUMP_IF_NOT r{}, #{end}", who.mask);
-    }
-    t.release(mark, c);
-    Ok(())
 }
 
 /// How many effects at the end of the body of `x` shuffle the loop's own

@@ -854,34 +854,6 @@ fn still_exiled(a: &Value) -> Option<&Value> {
     (kind(all) == Some("Zone") && with && exile).then_some(all)
 }
 
-/// Whether `k` is `PlayerRef::OneOf` and every adjacently-tagged `OneOf` node
-/// in ability `a` wraps a singleton `PlayerSet::One` (CR 102.1).
-pub(super) fn one_of_singleton_exempt(a: &Value, k: &str) -> bool {
-    if k != "PlayerRef::OneOf" {
-        return false;
-    }
-    fn walk(v: &Value, found: &mut bool) -> bool {
-        match v {
-            Value::Obj(m) => {
-                if super::lanes::m1_t4::raw(v, "kind").and_then(Value::str) == Some("OneOf") {
-                    let Some(inner) = super::lanes::m1_t4::raw(v, "args") else {
-                        return false;
-                    };
-                    if super::lanes::m1_t4::raw(inner, "kind").and_then(Value::str) != Some("One") {
-                        return false;
-                    }
-                    *found = true;
-                }
-                m.iter().all(|(_, x)| walk(x, found))
-            }
-            Value::Arr(xs) => xs.iter().all(|x| walk(x, found)),
-            _ => true,
-        }
-    }
-    let mut found = false;
-    walk(a, &mut found) && found
-}
-
 /// Whether `a` (the arguments of `ObjectSet::Zone`) is `Zone { Shared("Stack"),
 /// Spell, filter: InSet(run_word) }`, where `run_word` is an `xrun` target word
 /// (CR 601.2c, 608.2b): returns `ObjSet::RunWord` directly so variable-count

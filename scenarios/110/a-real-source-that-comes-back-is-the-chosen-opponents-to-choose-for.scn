@@ -1,0 +1,51 @@
+# Four seats. As its controller's first main phase begins, a real creature (Oracle id
+# b5fd82b9-77de-4358-9ce7-915cc809a889) has a mode that costs 2 life, exiles it and
+# returns it under an opponent's control. The controller says which (CR 608.2d, 110.2a):
+# p1 names p2.
+scenario a-real-source-that-comes-back-is-the-chosen-opponents-to-choose-for
+cites 110.2a
+source cr-rule 110.2a
+seats 4
+format commander
+tag trigger modes choice control multiplayer oracle
+def "Torn Rogue" oracle b5fd82b9-77de-4358-9ce7-915cc809a889
+
+[setup]
+card p1 battlefield "Torn Rogue" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 3
+
+[actions]
+p1 choose 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+decision p1 choose
+offered choose p2
+offered choose p3
+not-offered choose p1
+
+[actions]
+p1 choose p2
+
+[expect]
+count p2 battlefield 1
+count p1 battlefield 0

@@ -427,6 +427,11 @@ pub const LOWERED: &[&str] = &[
     "CastScope::Turn",
     "ObjectFilter::NthCast",
     "ObjectState::Warped",
+    // fam-chosen: `players::chosen`; `filter::player_ref` refuses them anywhere else.
+    "ValueKind::Player",
+    "Operand::Players",
+    "PlayerRef::Chosen",
+    "PlayerRef::OneOf",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

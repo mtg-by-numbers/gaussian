@@ -209,7 +209,7 @@ impl Text<'_> {
         for &(_, _, r) in &self.pre_counts.tests {
             floor = floor.max(r + 1);
         }
-        for &(_, r) in &self.bound {
+        for &(_, r) in self.bound.iter().chain(&self.picks) {
             floor = floor.max(r + 1);
         }
         for &(_, r) in &self.bound_values {

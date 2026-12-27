@@ -223,6 +223,7 @@ impl super::Mutation {
             Self::NoteObjects(m) => Some(super::note_objects::toggle(m)),
             Self::SearchUpTo(m) => Some(super::search_up_to::toggle(m)),
             Self::FaceDownHeld(m) => super::face_down_held::toggle(m),
+            Self::KeptPlayer(m) => super::kept_player::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::EngAttackingToken(m) => super::eng_attacking_token::toggle(m),
             Self::EngCoinFlip(m) => Some(super::eng_coin_flip::toggle(m)),

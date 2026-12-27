@@ -522,8 +522,35 @@ fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
     })
 }
 
+/// A player chosen as the ability resolves gains control of the source or of a target, for good
+/// (CR 608.2d, 613.1b, 611.2a): `GainControlThen` to that player (`players::chosen` binds them).
+/// `None` for any other effect.
+fn chosen_gains(a: &Value) -> Option<Result<Effect, Refusal>> {
+    crate::fields::attempt(|| {
+        let [ch] = a.get("changes")?.arr()? else {
+            return None;
+        };
+        let to = args(ch);
+        let ok = kind(ch) == Some("SetController")
+            && kind(to) == Some("Bound")
+            && a.get("duration").and_then(Value::str) == Some("Indefinite")
+            && a.get("evaluation").and_then(Value::str) == Some("Snapshot")
+            && kind(a.get("source")?) == Some("Source");
+        let object = match on(a.get("affected").filter(|_| ok)?).ok()? {
+            Recipient::Target(i) => ObjRef::Target(i),
+            Recipient::Objects(ObjSet::One(o @ (ObjRef::Source | ObjRef::Target(_)))) => o,
+            _ => return None,
+        };
+        let to = super::filter::player_ref(to);
+        Some(to.map(|p| Effect::GainControlThen(p, object, Vec::new())))
+    })
+}
+
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(r) = chosen_gains(a) {
+        return r;
+    }
     if let Some(r) = player_gains_one(a) {
         return r;
     }

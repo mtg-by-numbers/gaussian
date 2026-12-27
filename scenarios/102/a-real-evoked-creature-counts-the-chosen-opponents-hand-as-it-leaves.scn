@@ -1,0 +1,52 @@
+# Four seats. A real creature (Oracle id 4b6512aa-535e-4edf-8797-43df2b8463de) is cast for
+# its evoke cost and sacrificed; as it leaves, its controller chooses an opponent (CR
+# 608.2d, 102.3) and draws the difference when that player holds more cards. p2 holds one
+# card and p3 four; p1, with none, chooses p3 and draws four, not one.
+scenario a-real-evoked-creature-counts-the-chosen-opponents-hand-as-it-leaves
+cites 102.3
+source cr-rule 102.3
+seats 4
+format commander
+tag trigger choice draw multiplayer oracle
+def "Leaving Tide" oracle 4b6512aa-535e-4edf-8797-43df2b8463de
+
+[setup]
+card p1 hand "Leaving Tide" as @s
+card p2 hand "Filler Card" x 1
+card p3 hand "Filler Card" x 4
+mana p1 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+decision p1 choose
+offered choose p3
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+count p1 hand 4
+count p3 hand 4
+count p2 hand 1

@@ -430,6 +430,11 @@ pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect
             i += used;
             continue;
         }
+        // A player chosen, and the instructions that name them (`super::players::chosen`).
+        if let Some(res) = super::players::chosen::rest(ins, i, offset + out.len()) {
+            out.extend(res?);
+            break;
+        }
         // A choice of one permanent and its move (`super::lanes::m1_t15`),
         // of a colour and what it names (`super::lanes::sb_colour`), of a
         // damage source and its next-occurrence prevention

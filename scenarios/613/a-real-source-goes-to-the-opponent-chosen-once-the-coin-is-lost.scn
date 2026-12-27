@@ -1,0 +1,55 @@
+# Four seats. A real enchantment (Oracle id de21b90f-a268-46d6-b977-d5b0856176f3) deals 1
+# damage, then its controller flips a coin; once it is lost they choose an opponent, who
+# gains control of it (CR 608.2d, 613.1b). The first flip is won and nobody is asked; the
+# second is lost and p1 names p4.
+scenario a-real-source-goes-to-the-opponent-chosen-once-the-coin-is-lost
+cites 613.1b
+source cr-rule 613.1b
+seats 4
+format commander
+tag activate choice control coin multiplayer oracle
+def "Rowdy Feast" oracle de21b90f-a268-46d6-b977-d5b0856176f3
+
+[setup]
+card p1 battlefield "Rowdy Feast" as @f
+mana p1 {4}
+tape coin heads
+tape coin tails
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+controller @f p1
+decision p1 priority
+
+[actions]
+p1 activate @f target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+decision p1 choose
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p4
+
+[expect]
+controller @f p4
+tape-empty

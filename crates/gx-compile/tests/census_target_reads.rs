@@ -657,8 +657,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 player_ref(*player, seen);
                 obj_set(host, seen);
             }
-            gx_ir::effect::KeywordAct::Clash(then)
-            | gx_ir::effect::KeywordAct::ChosenOpponent { then, .. } => effects(then, seen),
+            gx_ir::effect::KeywordAct::Clash(then) => effects(then, seen),
+            gx_ir::effect::KeywordAct::ChosePlayer { chooser, from, .. } => {
+                player_ref(*chooser, seen);
+                player_set(from, seen);
+            }
             gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
                 obj_set(set, seen);
                 value(n, seen);
