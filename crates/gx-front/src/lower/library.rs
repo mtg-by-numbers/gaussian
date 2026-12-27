@@ -498,7 +498,7 @@ fn live_search(r: u8) -> bool {
     LIVE.with(|l| l.borrow().last() == Some(&r))
 }
 
-/// A `Move` of selected objects onto the battlefield, hand, or graveyard
+/// A `Move` of selected objects onto the battlefield, hand, graveyard or face up to exile
 /// (CR 400.6, 110.2a); `None` for any destination this family does not take.
 fn put_selected(sel: Option<u8>, d: &Value) -> Option<Result<Effect, Refusal>> {
     let r = (|| {
@@ -555,6 +555,11 @@ fn put_selected(sel: Option<u8>, d: &Value) -> Option<Result<Effect, Refusal>> {
             plain_zone(h, Destination::Hand)?
         } else if let Some(g) = d.get("OwnersGraveyard") {
             plain_zone(g, Destination::Graveyard)?
+        } else if let Some(x) = d.get("Exile").filter(|x| {
+            // Face down, no player may look at it (CR 406.3): that put is not built.
+            x.get("visibility").and_then(Value::str) == Some("FaceUp")
+        }) {
+            plain_zone(x, Destination::Exile)?
         } else {
             // A destination the family does not put into: today's refusal.
             return Err(String::new());

@@ -190,7 +190,7 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
     reserve(list, t);
     for i in 0..list.len() {
         if indexed {
-            t.this_way.at = i;
+            t.this_way.begin(i, t.lines.len());
         }
         if collects(list, i) {
             t.lines.push(COLLECT.into());

@@ -496,6 +496,8 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
 /// library order (`gx-core::exec::position::IN_LIBRARY_ORDER`, bit 4 of the
 /// position byte; CR 401.1, 406.1, 406.2).
 const EXILE_IN_ORDER: u16 = 0x10 << 8 | 5;
+/// `MOVE_SET`'s zone operand for exile.
+const EXILED: u16 = 5;
 /// `MOVE_SET`'s cause operand: `Cause::Exile` (`gx-state::zone`).
 const EXILE: u8 = 3;
 
@@ -642,8 +644,17 @@ fn put_read(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if t.batched || found_max(t) != Some(1) {
+    if t.batched {
         return Err("engine:found read of several cards".into());
+    }
+    if found_max(t) != Some(1) {
+        // CR 608.2c, 400.7: several cards one `MOVE_SET` moved stay in `s0`, those that arrived.
+        if !matches!(to, Dest::Zone(_)) {
+            return Err("engine:found read of several cards".into());
+        }
+        put_found(to, tapped, who, None, t)?;
+        super::results::leave(t, t.this_way.at, super::results::Place::Set(0));
+        return Ok(());
     }
     let zone = match to {
         Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed => {
@@ -651,6 +662,7 @@ fn put_read(
         }
         Dest::Zone(Destination::Hand) => Zone::Hand,
         Dest::Zone(Destination::Graveyard) => Zone::Graveyard,
+        Dest::Zone(Destination::Exile) => Zone::Exile,
         Dest::BattlefieldAttacking | Dest::Zone(_) => return Err("engine:put zone".into()),
     };
     let reg = t.reg()?;
@@ -697,8 +709,8 @@ fn put_read(
 
 /// The found cards of set register `s0` to `to` (CR 400.6): onto the
 /// battlefield (`tapped`, CR 614.1d) under `who`'s control, one batch, the
-/// loop in register `r` (a new one when `None`); or to your hand or
-/// graveyard by one `MOVE_SET`.
+/// loop in register `r` (a new one when `None`); or to your hand,
+/// graveyard or exile by one `MOVE_SET`.
 pub(in crate::routine) fn put_found(
     to: Dest,
     tapped: bool,
@@ -732,6 +744,11 @@ pub(in crate::routine) fn put_found(
         }
         Dest::Zone(Destination::Hand) => t.lines.push("MOVE_SET s0, #1, #0".into()),
         Dest::Zone(Destination::Graveyard) => t.lines.push("MOVE_SET s0, #3, #0".into()),
+        // CR 406.1, 607.2a: the found cards exiled, linked where the face reads a link.
+        Dest::Zone(Destination::Exile) => {
+            t.lines.push(format!("MOVE_SET s0, #{EXILED}, #{EXILE}"));
+            super::linked::moved(0, EXILED, t)?;
+        }
         Dest::BattlefieldAttacking | Dest::Zone(_) => return Err("engine:put zone".into()),
     }
     t.clear_found();
