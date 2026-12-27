@@ -83,7 +83,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BandingAttackerAssignIgnored,
         &["702.22j"],
-        &["a-real-banding-blocker-lets-the-defender-assign-attacker-damage"],
+        &[
+            "a-real-banding-blocker-lets-the-defender-assign-attacker-damage",
+            "a-real-banding-blocker-keeps-the-damage-of-a-creature-that-could-pass-it",
+            "a-real-banding-blocker-lets-the-defender-pass-the-damage-on-to-itself",
+        ],
     ),
     (
         M::BandingBlockerAssignIgnored,

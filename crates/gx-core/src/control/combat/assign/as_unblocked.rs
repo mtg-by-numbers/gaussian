@@ -13,7 +13,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::d10_combat::Combatant;
 
 use super::super::{Unit, checks, damage, n_pairs};
-use super::{Ask, chosen};
+use super::{Ask, blocker, chosen};
 use crate::control::{Ctx, GameStore};
 
 /// The attacker's amount word while the answer is no, and yes.
@@ -80,9 +80,9 @@ fn slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             lo: 0,
             hi: 1,
             default: u32::from(damage::recipient(cx, c.target).is_some()),
-            // The creature's controller, also while a creature with banding blocks it (CR 702.22j
-            // gives the defending player the division among the blockers, not this).
-            seat: u.controller,
+            // CR 702.22j: the defending player while a creature with banding blocks it, since this
+            // is part of how its damage is assigned.
+            seat: blocker::attacker_assigner(cx, i, u.controller),
         }),
     }
 }

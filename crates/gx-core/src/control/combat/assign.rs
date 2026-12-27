@@ -319,7 +319,9 @@ fn unblocked_trample<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         && (to as usize) >= cx.seats()
         && trample_over_pw(cx, u)
     {
-        let share = match walker_share(cx, (at, i, u.controller), to, power)? {
+        // CR 702.22j: also of a blocked one whose damage passes its blockers (`as_unblocked`).
+        let seat = blocker::attacker_assigner(cx, i, u.controller);
+        let share = match walker_share(cx, (at, i, seat), to, power)? {
             Ok(n) => n,
             Err(a) => return Ok(Walk::Ask(a)),
         };

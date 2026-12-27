@@ -370,9 +370,10 @@ blockers, or a trampler with power above lethal. The bounds
 
 "You may have it assign its combat damage as though it weren't blocked" (510.1c, 609.4) is the
 check `AssignAsUnblocked`, of a static or an effect, read as the damage is assigned
-(`assign::as_unblocked`). Its controller is asked once, yes or no, before the amounts of the blocked
-attacker; with a yes the attacker is walked as an unblocked one, and gives no blocker a share that
-counts for another attacker. The answer waits in the attacker's own tail amount until the
+(`assign::as_unblocked`). Its controller, or the defending player while a creature with banding
+blocks it (702.22j), is asked once, yes or no, before the amounts of the blocked attacker; with a
+yes the attacker is walked as an unblocked one, and gives no blocker a share that counts for
+another attacker. The answer waits in the attacker's own tail amount until the
 planeswalker's share, asked after it, takes that place. A rule that is no choice asks nothing.
 
 The decision's default, the answer of a seat that never answers otherwise,
