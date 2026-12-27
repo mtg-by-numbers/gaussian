@@ -1,0 +1,37 @@
+# p1's real creature (Oracle id 189b7c2b-81df-41c3-94ae-6b32dbd48cec) enters and each player
+# votes: two +1/+1 counters for each vote for the first word, 3 life for each vote for the second.
+# All three vote for the second, so there are no counters and p1 gains 9 life (CR 701.38).
+scenario a-word-nobody-votes-for-counts-no-votes
+cites 701.38b
+source cr-rule 701.38b
+seats 3
+format duel
+tag vote oracle multiplayer trigger
+def "Grove Speaker" oracle 189b7c2b-81df-41c3-94ae-6b32dbd48cec
+
+[setup]
+card p1 hand "Grove Speaker" as @elder
+mana p1 {G}{G}{G}{G}{G}{G}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @elder
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose 1
+p2 choose 1
+p3 choose 1
+
+[expect]
+decision p1 priority main1
+power @elder 2
+life p1 29

@@ -1,0 +1,71 @@
+# CR 201.2a, 701.23a: a real creature (Oracle id f00e4df1), cast, searches for up to five Dragon cards not
+# named as itself: a second card with its name is not found, another Dragon is. A real artifact
+# (Oracle id c4fe63e7) returns a target legendary permanent card not named as itself from a
+# graveyard: a second artifact with its name is no target, the creature card is.
+scenario a-real-search-and-a-real-return-pass-over-their-own-names
+cites 701.23 603.3d
+source cr-rule 701.23
+seats 4
+format commander
+tag search target trigger oracle multiplayer
+def "Five Heads" oracle f00e4df1-13fb-4514-8abb-92954068689a
+def "Old Staff" oracle c4fe63e7-bb4c-4aff-b74f-d385d0128def
+def "Red Wyrm" oracle c075637a-e94c-4b8d-8a9e-20ee3dfa8fe7
+
+[setup]
+tape shuffle p1 1 2
+card p1 hand "Five Heads" as @queen
+card p1 hand "Old Staff" as @staff
+card p1 library "Five Heads" as @twin
+card p1 library "Red Wyrm" as @wyrm
+card p1 library "Filler Card"
+card p2 graveyard "Old Staff" as @lost
+card p2 graveyard "Five Heads" as @buried
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @staff
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @buried
+not-offered target @lost
+
+[actions]
+p1 choose target @buried
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @buried
+p1 cast @queen
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @queen battlefield
+decision p1 choose
+offered choose @wyrm
+not-offered choose @twin
+
+[actions]
+p1 choose @wyrm
+
+[expect]
+zone @wyrm hand
+zone @twin library

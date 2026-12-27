@@ -24,6 +24,34 @@ pub mod flag {
     /// when the copy, with the exception's other changes, is a creature
     /// (CR 707.9f).
     pub const IF_CREATURE: u8 = 8;
+    /// [`super::CopyExcept::add_types`] are the only card types of the copy: "it loses all other card
+    /// types" (CR 707.9b, 205.1a). A subtype of a type it lost is lost too.
+    pub const SET_TYPES: u8 = 16;
+    /// The subtypes of [`super::CopyExcept::add_subtypes`] are the copy's only ones of their kind, the creature
+    /// types or the artifact types (CR 707.9b, 205.1a); subtypes of other card types stay.
+    pub const SET_SUBTYPES: u8 = 32;
+    /// [`super::CopyExcept::colours`] are added: "in addition to its other colors" (CR 707.9b).
+    pub const ADD_COLOURS: u8 = 64;
+}
+
+/// How many abilities one exception gives at most.
+pub const GIVEN: usize = 2;
+
+/// An ability that an exception gives, by where its routine is (CR 707.9a).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Given {
+    #[default]
+    None,
+    /// The abilities of this entry of the effect table of the routine that makes the copy: only until
+    /// the program is linked, which puts their routines here.
+    Table(u8),
+    /// The ability whose routine makes the copy ("it has this ability"): only until the program is
+    /// linked, as [`Given::Table`].
+    This,
+    /// A triggered ability, by its routine.
+    Trigger(u16),
+    /// An activated ability, by its routine.
+    Activated(u16),
 }
 
 /// One copy-exception template served by `Program::copy_except` (CR 707.9b).
@@ -38,8 +66,12 @@ pub struct CopyExcept {
     pub add_types: u16,
     /// Supertype bits removed from the face's (CR 707.9b, 205.4).
     pub remove_supertypes: u8,
+    /// Supertype bits added to the face's (CR 707.9b, 205.4).
+    pub add_supertypes: u8,
     /// Signature keyword bits added to the face's (CR 707.9a).
     pub add_keywords: u64,
+    /// The other abilities added to the face's (CR 707.9a).
+    pub given: [Given; GIVEN],
     /// The name id the copy has (CR 707.9b, 201.2), `0` for the copied name.
     pub name: u32,
 }
@@ -53,7 +85,9 @@ impl CopyExcept {
         add_subtypes: [0; SUBTYPE_CELLS],
         add_types: 0,
         remove_supertypes: 0,
+        add_supertypes: 0,
         add_keywords: 0,
+        given: [Given::None; GIVEN],
         name: 0,
     };
 }

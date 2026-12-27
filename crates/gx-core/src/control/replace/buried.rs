@@ -109,7 +109,8 @@ pub(in crate::control) fn translate_buried<
     if f.pc == super::ENTRY || repl_index::is_empty(&keys.applied_union) {
         return Ok(());
     }
-    let to = build_translation(cx, &keys.entries)?;
+    let to = build_translation((&*cx.g, &mut *cx.d, &mut cx.env.derive), &keys.entries)
+        .map_err(super::super::derive_error)?;
     let (o, runs, m, cursor_applied) = {
         let r = cx.g.regions();
         let o = Off::at(G::SLOTS);

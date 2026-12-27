@@ -21,6 +21,7 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
+mod body;
 pub(crate) mod cant;
 mod dies_rider;
 pub mod drawn;
@@ -36,6 +37,8 @@ pub mod kind {
     pub const DAMAGE_DEALT: u8 = 25;
     /// A life gain (`GainLife`).
     pub const GAIN_LIFE: u8 = 21;
+    /// A loss of life (`LoseLife`): paid and lost to damage too.
+    pub const LOSE_LIFE: u8 = 22;
     /// A counter put on an object or a seat (`AddCounters`).
     pub const ADD_COUNTERS: u8 = 19;
     /// A counter taken off an object or a seat (`RemoveCounters`).
@@ -74,6 +77,8 @@ pub struct ProgFilters<'a> {
     st: &'a Subtypes,
     rows: &'a mut Vec<gx_prog::filter::Filter>,
     conds: Option<&'a mut Vec<(gx_prog::spell::Cond, u16)>>,
+    /// The face's body rows; `None` for what a routine makes.
+    bodies: Option<&'a mut Vec<gx_prog::repl::body::Body>>,
 }
 
 impl<'a> ProgFilters<'a> {
@@ -83,6 +88,7 @@ impl<'a> ProgFilters<'a> {
             st,
             rows,
             conds: None,
+            bodies: None,
         }
     }
 
@@ -169,8 +175,14 @@ pub mod routine {
         if let Some((_, more)) = each_faces(code) {
             1 + more as usize
         } else {
-            is_rider(code) as usize
+            (is_rider(code) || is_token_body(code)) as usize
         }
+    }
+
+    /// Whether a routine word names a body row that creates a token: it takes one too.
+    const fn is_token_body(code: u16) -> bool {
+        use gx_prog::repl::body::{BODY_TOKENS, row};
+        row(code).is_some() && arg(code) >= BODY_TOKENS
     }
 
     /// Whether a routine word is an exile rider, a [`REPEAT`] token rider, or a
@@ -579,6 +591,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             then,
         } => prevent_then(*you, *dk, *then)?,
         Repl::PreventDamageFrom { .. } => return from::row(r, out, pf),
+        Repl::DamageBody(b) => return body::rows(b, out, pf),
         Repl::OnYourTurn(inner) => return turn::on_your_turn(inner, out, pf),
         Repl::When { cond, repl } => return turn::when_cond(cond, repl, out, pf),
         Repl::PreventCombatDamageToSelf => ReplDef {
@@ -602,7 +615,12 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
         Repl::PutCounters(p) => put_counters::def(p, pf)?,
         Repl::GainLifeInstead { players, lose } => less::gain_def(players, *lose)?,
-        Repl::DrawInstead { players, instead } => drawn::def(players, *instead)?,
+        Repl::LoseLifeTimes { players, factor } => less::lose_def(players, *factor)?,
+        Repl::DrawInstead {
+            players,
+            later,
+            instead,
+        } => drawn::def(players, *later, instead, out, pf)?,
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {
             kind: kind::ZONE_MOVE,

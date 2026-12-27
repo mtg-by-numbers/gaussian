@@ -7,7 +7,9 @@ gx_alloc::install!();
 use gx_compile::filter::sites::{Fact, SITES, UNGUARDED, bits};
 use gx_compile::filter::{Site, Subtypes, compile_regs, compile_with, fills};
 use gx_ir::arith::Expr;
-use gx_ir::filter::{CardType, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp};
+use gx_ir::filter::{
+    CardType, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp,
+};
 use gx_ir::value::{Cmp, Value};
 
 /// The source's own power: a value the game reads once per test, which every
@@ -63,7 +65,11 @@ fn every_needs_bit_is_classed_and_each_fact_reads_its_own() {
     for fact in Fact::ALL {
         let f = compile_with(&reading(fact), Site::Other, &st, u16::MAX)
             .unwrap_or_else(|e| panic!("{fact:?} filter does not compile anywhere: {e}"));
-        assert_eq!(f.needs & guarded & !fact.bit(), 0, "{fact:?} reads another fact");
+        assert_eq!(
+            f.needs & guarded & !fact.bit(),
+            0,
+            "{fact:?} reads another fact"
+        );
         assert_ne!(f.needs & fact.bit(), 0, "{fact:?} filter does not read it");
     }
 }
@@ -85,9 +91,17 @@ fn every_site_fills_or_refuses_every_fact() {
         for fact in Fact::ALL {
             let r = at(row, &reading(fact));
             if row.fills_fact(fact) {
-                assert!(r.is_ok(), "{} fills {fact:?}, but it refuses: {r:?}", row.name);
+                assert!(
+                    r.is_ok(),
+                    "{} fills {fact:?}, but it refuses: {r:?}",
+                    row.name
+                );
             } else {
-                assert!(r.is_err(), "{} fills no {fact:?}, but it compiles", row.name);
+                assert!(
+                    r.is_err(),
+                    "{} fills no {fact:?}, but it compiles",
+                    row.name
+                );
             }
         }
     }
@@ -147,7 +161,10 @@ fn a_target_reduction_refuses_the_facts_it_does_not_fill() {
         (all(Filter::ChosenType), "engine:chosen value site"),
         (all(Filter::AttackingPlayer(Relation::You)), attacked),
         (all(Filter::AttackedControllerThisCombat), attacked),
-        (all(Filter::AttackingPlayerOrWalker(Relation::You)), attacked),
+        (
+            all(Filter::AttackingPlayerOrWalker(Relation::You)),
+            attacked,
+        ),
         (
             all(Filter::AttachedTo(ObjRef::Source)),
             "engine:target reduction of an attachment",
@@ -166,20 +183,61 @@ fn samples() -> Vec<Filter> {
     let (o, n, r) = (ObjRef::Source, Value::Fixed(1), Relation::You);
     let t = || Box::new(F::Token);
     vec![
-        F::Any, F::AllOf(vec![F::Token]), F::AnyOf(vec![F::Token]), F::Not(t()),
-        F::Type(CardType::Creature), F::Subtype("Elf".into()), F::Supertype(Supertype::Legendary),
-        F::Colour(Colour::R), F::Colourless, F::Multicoloured, F::Controller(r), F::Owner(r),
-        F::Zone(Zone::Graveyard), F::SameObject(o), F::Compare(Prop::Power, Cmp::Ge, n.clone()),
-        F::Tapped, F::Attacking, F::Blocking, F::Token, F::Card, F::Permanent, F::Spell,
-        F::Keyword(gx_ir::keyword::Keyword::Flying), F::Commander, F::ChosenType, F::ChosenColour,
-        F::AttackingPlayer(r), F::Counters { kind: 1, cmp: Cmp::Ge, value: n },
-        F::DealtDamageToControllerBySource, F::ExiledWith { link: 0 },
-        F::AttackedControllerThisCombat, F::Transformed, F::Unblocked, F::EnteredThisTurn,
-        F::WasDealtDamageThisTurn, F::AttackedThisTurn, F::DealtDamageThisTurn, F::AttachedTo(o),
-        F::Modified, F::Equipped, F::Enchanted, F::HasFamily(KeywordFamily::Convoke),
-        F::AttackingPlayerOrWalker(r), F::Named("Stand-in".into()),
-        F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
-        F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o), F::ConvokedSource,
+        F::Any,
+        F::AllOf(vec![F::Token]),
+        F::AnyOf(vec![F::Token]),
+        F::Not(t()),
+        F::Type(CardType::Creature),
+        F::Subtype("Elf".into()),
+        F::Supertype(Supertype::Legendary),
+        F::Colour(Colour::R),
+        F::Colourless,
+        F::Multicoloured,
+        F::Controller(r),
+        F::Owner(r),
+        F::Zone(Zone::Graveyard),
+        F::SameObject(o),
+        F::Compare(Prop::Power, Cmp::Ge, n.clone()),
+        F::Tapped,
+        F::Attacking,
+        F::Blocking,
+        F::Token,
+        F::Card,
+        F::Permanent,
+        F::Spell,
+        F::Keyword(gx_ir::keyword::Keyword::Flying),
+        F::Commander,
+        F::ChosenType,
+        F::ChosenColour,
+        F::AttackingPlayer(r),
+        F::Counters {
+            kind: 1,
+            cmp: Cmp::Ge,
+            value: n,
+        },
+        F::DealtDamageToControllerBySource,
+        F::ExiledWith { link: 0 },
+        F::AttackedControllerThisCombat,
+        F::Transformed,
+        F::Unblocked,
+        F::EnteredThisTurn,
+        F::WasDealtDamageThisTurn,
+        F::AttackedThisTurn,
+        F::DealtDamageThisTurn,
+        F::AttachedTo(o),
+        F::Modified,
+        F::Equipped,
+        F::Enchanted,
+        F::HasFamily(KeywordFamily::Convoke),
+        F::AttackingPlayerOrWalker(r),
+        F::Named("Stand-in".into()),
+        F::SharesNameWith(ObjRef::Target(0)),
+        F::CastFrom(Zone::Hand),
+        F::IsAttached,
+        F::HadToAttack,
+        F::BlockedBy(o),
+        F::WasDealtDamageBy(o),
+        F::ConvokedSource,
         F::DealtDamageTo(o),
         F::BlockingObject(o),
         F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
@@ -191,6 +249,7 @@ fn samples() -> Vec<Filter> {
         F::ArrivedThisTurn(None),
         F::Not(Box::new(F::WordPlace(0))),
         F::Alike { prop: SharedProp::CreatureTypes, first: 0, none: true },
+        F::Player(Box::new(gx_ir::players::Quality::Active)),
         F::FaceDown,
         F::StackAbility(gx_ir::filter::StackAbility::Any),
         F::StackAbility(gx_ir::filter::StackAbility::Activated),
@@ -214,18 +273,58 @@ fn samples() -> Vec<Filter> {
 fn listed(f: &Filter) {
     use Filter as F;
     match f {
-        F::Any | F::AllOf(_) | F::AnyOf(_) | F::Not(_) | F::Type(_) | F::Subtype(_)
-        | F::Supertype(_) | F::Colour(_) | F::Colourless | F::Multicoloured
-        | F::Controller(_) | F::Owner(_) | F::Zone(_) | F::SameObject(_) | F::Compare(..)
-        | F::Tapped | F::Attacking | F::Blocking | F::Token | F::Card | F::Permanent
-        | F::Keyword(_) | F::Spell | F::Commander | F::ChosenType | F::ChosenColour
-        | F::AttackingPlayer(_) | F::Counters { .. } | F::DealtDamageToControllerBySource
-        | F::ExiledWith { .. } | F::AttackedControllerThisCombat | F::Transformed
-        | F::Unblocked | F::EnteredThisTurn | F::WasDealtDamageThisTurn
-        | F::AttackedThisTurn | F::DealtDamageThisTurn | F::AttachedTo(_) | F::Modified
-        | F::Equipped | F::Enchanted | F::HasFamily(_) | F::AttackingPlayerOrWalker(_)
-        | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
-        | F::Blocked | F::Goaded | F::Designated(_) | F::PowerVsToughness(_)
+        F::Any
+        | F::AllOf(_)
+        | F::AnyOf(_)
+        | F::Not(_)
+        | F::Type(_)
+        | F::Subtype(_)
+        | F::Supertype(_)
+        | F::Colour(_)
+        | F::Colourless
+        | F::Multicoloured
+        | F::Controller(_)
+        | F::Owner(_)
+        | F::Zone(_)
+        | F::SameObject(_)
+        | F::Compare(..)
+        | F::Tapped
+        | F::Attacking
+        | F::Blocking
+        | F::Token
+        | F::Card
+        | F::Permanent
+        | F::Keyword(_)
+        | F::Spell
+        | F::Commander
+        | F::ChosenType
+        | F::ChosenColour
+        | F::AttackingPlayer(_)
+        | F::Counters { .. }
+        | F::DealtDamageToControllerBySource
+        | F::ExiledWith { .. }
+        | F::AttackedControllerThisCombat
+        | F::Transformed
+        | F::Unblocked
+        | F::EnteredThisTurn
+        | F::WasDealtDamageThisTurn
+        | F::AttackedThisTurn
+        | F::DealtDamageThisTurn
+        | F::AttachedTo(_)
+        | F::Modified
+        | F::Equipped
+        | F::Enchanted
+        | F::HasFamily(_)
+        | F::AttackingPlayerOrWalker(_)
+        | F::Named(_)
+        | F::SharesNameWith(_)
+        | F::CastFrom(_)
+        | F::IsAttached
+        | F::HadToAttack
+        | F::Blocked
+        | F::Goaded
+        | F::Designated(_)
+        | F::PowerVsToughness(_)
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
         | F::BlockingObject(_)
@@ -248,6 +347,7 @@ fn listed(f: &Filter) {
         | F::OneSameTarget
         | F::WordPlace(_)
         | F::Alike { .. }
+        | F::Player(_)
         | F::FaceDown => {}
     }
 }
@@ -271,23 +371,78 @@ fn no_ir_filter_reads_the_event_group_or_the_protector() {
 fn blocked_by_compiles_evaluates_and_gates_sites() {
     use gx_compile::filter::{compile, type_bit};
     use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, blocked_by, cmp, needs, sig};
-    let (st, cx, cr) = (Subtypes::default(), FilterCx::default(), 1u128 << (sig::TYPES + type_bit(CardType::Creature)));
-    let hit = |f: &pf::Filter, b| pf::test(f, &Candidate { sig: cr, blocked_by: b, ..Candidate::default() }, &cx);
-    let (bs, bt) = (Filter::BlockedBy(ObjRef::Source), Filter::BlockedBy(ObjRef::Target(0)));
-    let pos = compile_with(&Filter::AllOf(vec![Filter::Type(CardType::Creature), bs.clone()]), Site::SpellTarget, &st, fills::TARGET).unwrap();
-    assert_eq!((pos.atoms[0].kind, pos.atoms[0].cmp, pos.needs), (atom::BLOCKED_BY_SOURCE, cmp::EQ, needs::DEFENDER));
-    assert!(pos.reads_blocked_by() && pos.reads_combat_defender() && hit(&pos, blocked_by::SOURCE) && !hit(&pos, 0));
+    let (st, cx, cr) = (
+        Subtypes::default(),
+        FilterCx::default(),
+        1u128 << (sig::TYPES + type_bit(CardType::Creature)),
+    );
+    let hit = |f: &pf::Filter, b| {
+        pf::test(
+            f,
+            &Candidate {
+                sig: cr,
+                blocked_by: b,
+                ..Candidate::default()
+            },
+            &cx,
+        )
+    };
+    let (bs, bt) = (
+        Filter::BlockedBy(ObjRef::Source),
+        Filter::BlockedBy(ObjRef::Target(0)),
+    );
+    let pos = compile_with(
+        &Filter::AllOf(vec![Filter::Type(CardType::Creature), bs.clone()]),
+        Site::SpellTarget,
+        &st,
+        fills::TARGET,
+    )
+    .unwrap();
+    assert_eq!(
+        (pos.atoms[0].kind, pos.atoms[0].cmp, pos.needs),
+        (atom::BLOCKED_BY_SOURCE, cmp::EQ, needs::DEFENDER)
+    );
+    assert!(
+        pos.reads_blocked_by()
+            && pos.reads_combat_defender()
+            && hit(&pos, blocked_by::SOURCE)
+            && !hit(&pos, 0)
+    );
     let mut w = [0u32; pf::MAX_WORDS];
     let n = pos.encode(&mut w);
     assert_eq!(pf::Filter::decode(&w[..n]), Some(pos));
-    let neg = compile_with(&Filter::Not(Box::new(bs.clone())), Site::SpellTarget, &st, fills::TARGET).unwrap();
+    let neg = compile_with(
+        &Filter::Not(Box::new(bs.clone())),
+        Site::SpellTarget,
+        &st,
+        fills::TARGET,
+    )
+    .unwrap();
     assert!(!hit(&neg, blocked_by::SOURCE) && hit(&neg, 0));
     let at = compile_with(&bt, Site::SpellTarget, &st, fills::TARGET).unwrap();
-    assert_eq!((at.atoms[0].kind, at.needs), (atom::BLOCKED_BY_TARGET, needs::DEFENDER | needs::TARGETS));
+    assert_eq!(
+        (at.atoms[0].kind, at.needs),
+        (atom::BLOCKED_BY_TARGET, needs::DEFENDER | needs::TARGETS)
+    );
     assert!(hit(&at, blocked_by::target(0)) && !hit(&at, blocked_by::SOURCE));
-    assert!(compile_with(&bt, Site::Routine, &st, fills::ROUTINE).is_ok() && compile_with(&bt, Site::Static, &st, fills::SCOPE).is_err());
-    assert!(compile(&bs, Site::Other, &st).is_err() && compile(&bt, Site::Other, &st).is_err() && compile(&Filter::BlockedBy(ObjRef::SourceCard), Site::Other, &st).is_err());
-    assert!(compile_with(&Filter::BlockedBy(ObjRef::Target(4)), Site::Routine, &st, fills::ROUTINE).is_err());
+    assert!(
+        compile_with(&bt, Site::Routine, &st, fills::ROUTINE).is_ok()
+            && compile_with(&bt, Site::Static, &st, fills::SCOPE).is_err()
+    );
+    assert!(
+        compile(&bs, Site::Other, &st).is_err()
+            && compile(&bt, Site::Other, &st).is_err()
+            && compile(&Filter::BlockedBy(ObjRef::SourceCard), Site::Other, &st).is_err()
+    );
+    assert!(
+        compile_with(
+            &Filter::BlockedBy(ObjRef::Target(4)),
+            Site::Routine,
+            &st,
+            fills::ROUTINE
+        )
+        .is_err()
+    );
 }
 
 /// CR 509.1g, 603.2: "blocking this creature", "blocking target creature" and "blocking it" of
@@ -328,7 +483,11 @@ fn was_dealt_damage_by_source_compiles_evaluates_and_gates_sites() {
     let (st, cx) = (Subtypes::default(), FilterCx::default());
     let cr = 1u128 << (sig::TYPES + type_bit(CardType::Creature));
     let hit = |f, th| {
-        let c = Candidate { sig: cr, turn_history: th, ..Default::default() };
+        let c = Candidate {
+            sig: cr,
+            turn_history: th,
+            ..Default::default()
+        };
         pf::test(f, &c, &cx)
     };
     let cw = |f: &Filter, s, fl| compile_with(f, s, &st, fl);
@@ -340,16 +499,32 @@ fn was_dealt_damage_by_source_compiles_evaluates_and_gates_sites() {
         (atom::WAS_DEALT_DAMAGE_BY_SOURCE, cmp::EQ, needs::MARK)
     );
     assert!(pos.reads_damage_pair() && pos.reads_mark());
-    assert!(hit(&pos, turn_history::DAMAGED_BY_SOURCE) && !hit(&pos, turn_history::WAS_DEALT_DAMAGE));
+    assert!(
+        hit(&pos, turn_history::DAMAGED_BY_SOURCE) && !hit(&pos, turn_history::WAS_DEALT_DAMAGE)
+    );
     let mut w = [0u32; pf::MAX_WORDS];
     let n = pos.encode(&mut w);
     assert_eq!(pf::Filter::decode(&w[..n]), Some(pos));
-    let neg = cw(&Filter::Not(Box::new(ds.clone())), Site::TriggerSubject, fills::TRIGGER).unwrap();
+    let neg = cw(
+        &Filter::Not(Box::new(ds.clone())),
+        Site::TriggerSubject,
+        fills::TRIGGER,
+    )
+    .unwrap();
     assert!(!hit(&neg, turn_history::DAMAGED_BY_SOURCE) && hit(&neg, 0));
     assert!(cw(&ds, Site::SpellTarget, fills::TARGET).is_ok());
     assert!(cw(&ds, Site::Routine, fills::ROUTINE).is_ok());
-    assert!(cw(&ds, Site::Static, fills::SCOPE).is_err() && compile(&ds, Site::Other, &st).is_err());
-    assert!(cw(&Filter::WasDealtDamageBy(ObjRef::Target(0)), Site::Routine, fills::ROUTINE).is_err());
+    assert!(
+        cw(&ds, Site::Static, fills::SCOPE).is_err() && compile(&ds, Site::Other, &st).is_err()
+    );
+    assert!(
+        cw(
+            &Filter::WasDealtDamageBy(ObjRef::Target(0)),
+            Site::Routine,
+            fills::ROUTINE
+        )
+        .is_err()
+    );
 }
 
 /// Pre-cast spell sites (cost change, cast ban, flash grant, and library/cast
@@ -365,8 +540,8 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
     use gx_ir::change::Change;
     use gx_ir::costred::{CostMod, Scale, Who};
     use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
-    use gx_ir::statics::{Scope, StaticAbility};
     use gx_ir::keyword::Keyword;
+    use gx_ir::statics::{Scope, StaticAbility};
     let st = Subtypes::default();
     let you = Scope::Players(PlayerSet::One(PlayerRef::You));
     let creature_spell = |fd: Filter| Filter::AllOf(vec![Filter::Type(CardType::Creature), fd]);
@@ -537,19 +712,19 @@ fn a_trigger_asks_only_a_creature_that_is_still_there_if_it_is_goaded() {
         gx_compile::layout::trigger_row(event, &body, &Subtypes::default())
             .map(|r| r.filter.reads_goaded())
     };
-    let damage = |combat_only| {
+    let damage = |kind| {
         TriggerEvent::Damage(Box::new(DamageEvent {
             sources: Filter::Goaded,
             recipients: Recipients::Either,
-            combat_only,
+            kind,
             subject: Subject::Source,
             per: Per::SourceRecipient,
         }))
     };
     let gone = Err("engine:goaded state of a gone object".to_owned());
     assert_eq!(row(&TriggerEvent::Attacks(Filter::Goaded)), Ok(true));
-    assert_eq!(row(&damage(true)), Ok(true));
-    assert_eq!(row(&damage(false)), gone);
+    assert_eq!(row(&damage(gx_ir::dmgtrig::DamageKind::Combat)), Ok(true));
+    assert_eq!(row(&damage(gx_ir::dmgtrig::DamageKind::Any)), gone);
     assert_eq!(row(&TriggerEvent::Leaves(Filter::Goaded)), gone);
 }
 
@@ -560,7 +735,10 @@ fn only_a_spell_is_asked_if_it_was_kicked() {
     use gx_compile::filter::KICKED_SITE;
     use gx_ir::ability::TriggerEvent;
     use gx_ir::filter::Designation;
-    let (st, paid) = (Subtypes::default(), Filter::Designated(Designation::PaidOption));
+    let (st, paid) = (
+        Subtypes::default(),
+        Filter::Designated(Designation::PaidOption),
+    );
     for row in SITES.iter().filter(|r| r.fills != fills::TRIGGER) {
         let got = compile_with(&paid, row.site, &st, row.fills);
         assert_eq!(got.map(|_| ()), Err(KICKED_SITE.to_owned()), "{}", row.name);

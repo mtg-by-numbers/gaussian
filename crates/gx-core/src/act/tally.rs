@@ -77,6 +77,9 @@
 //!   A watch of edge `COMBAT_DAMAGE` or `NONCOMBAT_DAMAGE` counts the points of damage dealt to a
 //!   player by a source that passes the filter as it deals them, for that player (CR 120.3).
 //!
+//!   A watch of edge `ANOTHER_ENTERED` counts as `ENTERED` does and marks what it counts
+//!   ([`another`]), so its source can tell its own entry from another's (CR 400.7).
+//!
 //! Cost: a program that watches nothing pays one length test a batch that holds
 //! an enter or a die. A batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
 //! to a player pays one kind test per row; a batch whose moves neither die nor
@@ -84,6 +87,7 @@
 //! holds such a move, committed spell cast, or combat damage to a player; a
 //! land play is not one.
 
+mod another;
 mod arrived;
 mod attacked;
 mod cast;
@@ -372,7 +376,7 @@ where
             _ => {}
         }
     }
-    Ok(())
+    another::fits(g, watches, &pre.enter)
 }
 
 /// Gated graveyard-related tallies (`DESCENDED`, `ARRIVED`, `LEFT_GRAVEYARD`).
@@ -694,6 +698,7 @@ fn arrivals<G: EmitStore + Source>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     pre: &Pre<'_>,
+    entries: &mut Option<another::Entries>,
 ) -> Result<WatchDied, ActError>
 where
     G::Derived: Buffer,
@@ -742,6 +747,21 @@ where
                 }
             },
         );
+        if let Some(t) = entries.as_mut().filter(|_| entering) {
+            watch_hits(
+                pcx.prog,
+                watches,
+                edge::ANOTHER_ENTERED,
+                (&e, ev.a, slot),
+                ctl,
+                |w| {
+                    another::note(t, watches, (i, w), ctl);
+                    if let Some(c) = came.get_mut(usize::from(ctl)).and_then(|r| r.get_mut(w)) {
+                        *c = c.saturating_add(1);
+                    }
+                },
+            );
+        }
         created::watch(pcx.prog, watches, (&e, ev, slot), entering, &mut came);
     }
     Ok(came)
@@ -760,7 +780,11 @@ fn write_watches<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let came = arrivals(g, d, pcx, rows, pre)?;
+    let mut entries = another::table(pcx.prog.history_watches());
+    let came = arrivals(g, d, pcx, rows, pre, &mut entries)?;
+    if let Some(t) = &entries {
+        another::write::<J, L, G>((g, d, log), rows, batch, t, &mut k)?;
+    }
     let died = pre.watch_died.as_ref().unwrap_or(&NO_WATCH_DIED);
     for (s, (died, came)) in died.iter().zip(&came).enumerate() {
         for (w, (&a, &b)) in died.iter().zip(came).enumerate() {

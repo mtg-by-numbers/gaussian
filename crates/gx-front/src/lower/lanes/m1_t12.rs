@@ -18,16 +18,19 @@
 //! the index in an `after` member. The `effect` hook reads the member; a trigger
 //! without one (no such earlier instruction, an instruction that lowers to more
 //! than one effect, a trigger inside another reflexive trigger's body) refuses
-//! `shape:reflexive index`. A condition on the trigger is read by `flow::condition` and lowers
+//! `shape:reflexive index`. Each mode of a modal ability is a list of its
+//! own, and the one effect of an intervening "if" or a filtered event before a body's raises
+//! the indices of that body's own list (CR 700.2, 603.4). A condition on the trigger is read by `flow::condition` and lowers
 //! to an `Effect::If` around the one trigger ([`reflexive`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_thisway::{EFFECT, Swap, body_map, with};
+use super::m1_thisway::{EFFECT, Swap, body_map_with, modal_map, with};
 use super::m1_t4::{self, raw};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::{announcement, body};
+use crate::lower::modal::{shift, shift_ann};
 use crate::lower::results;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
@@ -59,7 +62,13 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a) {
         return None;
     }
-    match body_map(a, mark) {
+    let own = body_map_with(a, &marked_list);
+    // CR 700.2: each mode of a modal ability is a body of its own.
+    let copy = match own {
+        Ok(None) => modal_map(a, mark),
+        own => own,
+    };
+    match copy {
         Ok(Some(copy)) => Some(super::m1_thisway::lowered_copy(a, &copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
@@ -201,8 +210,36 @@ fn asked(cond: Cond, then: Vec<Effect>) -> Effect {
     }
 }
 
-/// The trigger of `a` without its condition.
+/// The trigger of `a` without its condition. Its targets are numbered on from those of the
+/// ability that makes it, and in the IR from 0 as its own (CR 603.12, 603.3d). A text that names
+/// a target of that ability has no number here and is refused.
 fn trigger(a: &Value) -> Result<Effect, Refusal> {
+    let first = raw(a, "announcement")
+        .and_then(|n| raw(n, "targets")?.arr()?.first()?.get("slot")?.int())
+        .filter(|&s| s > 0);
+    let Some(first) = first else {
+        return numbered(a);
+    };
+    let mut copy = a.clone();
+    if let Some(ann) = m1_t4::field_mut(&mut copy, "announcement") {
+        *ann = shift_ann(ann, -first);
+        if let Some(Value::Arr(specs)) = m1_t4::field_mut(ann, "targets") {
+            for slot in specs.iter_mut().filter_map(|t| m1_t4::field_mut(t, "slot")) {
+                *slot = Value::Int(slot.int().unwrap_or(0) - first);
+            }
+        }
+    }
+    if let Some(body) = m1_t4::field_mut(&mut copy, "body") {
+        *body = shift(body, -first);
+    }
+    let since = crate::fields::mark();
+    let out = numbered(&copy)?;
+    crate::fields::read_rewritten(since, a, &copy);
+    Ok(out)
+}
+
+/// [`trigger`] with its targets numbered from 0.
+fn numbered(a: &Value) -> Result<Effect, Refusal> {
     let after = a
         .get(AFTER)
         .and_then(Value::int)
@@ -287,14 +324,21 @@ fn refers(v: &Value) -> bool {
     }
 }
 
-/// The instructions with every resolvable reflexive trigger marked, in this
-/// list and in the lists an `Optional` or an `If` holds.
+/// [`marked_list`] of a list no effect comes before.
 fn mark(ins: &[Value]) -> Swap<Vec<Value>> {
+    marked_list(ins, 0)
+}
+
+/// The instructions with every resolvable reflexive trigger marked, in this
+/// list and in the lists an `Optional` or an `If` holds. `lead` effects (an intervening
+/// "if" or a filtered event, CR 603.4) come before this list's own, so its indices are
+/// raised by it; an inner list counts from its own first effect.
+fn marked_list(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {
         let new = match kind(inst) {
-            Some("Effect") => marked_effect(ins, j)?,
+            Some("Effect") => marked_effect(ins, j, lead)?,
             Some("Optional") => nested(inst, &["body"])?,
             Some("If") => nested(inst, &["then", "otherwise"])?,
             _ => None,
@@ -326,7 +370,7 @@ fn nested(inst: &Value, keys: &[&str]) -> Swap<Value> {
 
 /// Instruction `j` of `ins` with its reflexive trigger's index set, when it is
 /// one with none.
-fn marked_effect(ins: &[Value], j: usize) -> Swap<Value> {
+fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
     let inst = &ins[j];
     let x = args(inst);
     let op = x.get("operation").unwrap_or(&Value::Null);
@@ -334,7 +378,7 @@ fn marked_effect(ins: &[Value], j: usize) -> Swap<Value> {
         return Ok(None);
     }
     let r = args(op).get("performed").and_then(Value::int);
-    let i = index(ins, j, r)?;
+    let i = index(ins, j, r)? + i64::try_from(lead).map_err(|_| shape("reflexive index"))?;
     let op = with(op, "args", with(args(op), AFTER, Value::Int(i)));
     // CR 608.2c, 107.1b: "that much" / "that many" in the trigger's announcement
     // or body reads what the payment, discard, sacrifice, or die roll it follows

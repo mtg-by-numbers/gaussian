@@ -9,7 +9,7 @@
 //! question, so the pair is the controller's `Optional` over the move of what the
 //! search found (CR 608.2d); the cards not chosen stay where they are for the
 //! instructions that follow. A chain is found in an ability's instruction
-//! lists at any depth by rewriting a copy (as `attach_any` does). Any other
+//! lists at any depth by rewriting a copy. Any other
 //! chooser, count, constraint, action or binding keeps its refusals.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).

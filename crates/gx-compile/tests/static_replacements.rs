@@ -578,6 +578,17 @@ fn a_gain_of_life_that_becomes_none_or_a_loss_compiles() {
     assert_eq!(of(true), (kind::GAIN_LIFE, filter::OPPONENT, loss));
 }
 
+/// CR 119.3, 614.1a: a loss of life made twice as much multiplies the `LoseLife` event of
+/// the players it names, and of no other event.
+#[test]
+fn a_loss_of_life_made_twice_as_much_compiles() {
+    let players = PlayerSet::Opponents(PlayerRef::You);
+    let d = compile_repl(Repl::LoseLifeTimes { players, factor: 2 }).expect("compiles")[0];
+    assert_eq!(d.kind, kind::LOSE_LIFE);
+    assert_eq!(d.affected, filter::OPPONENT);
+    assert_eq!(d.routine, routine::code(routine::MULTIPLY, 2));
+}
+
 /// CR 614.1a: damage minus a number and damage halved are the adding and the
 /// multiplying routine with the bit that turns them round.
 #[test]
@@ -606,8 +617,13 @@ fn a_draw_that_becomes_something_else_compiles() {
     use gx_ir::ability::DrawnInstead;
     let of = |instead| {
         let players = PlayerSet::One(PlayerRef::You);
-        compile_repl(Repl::DrawInstead { players, instead })
-            .map(|d| (d[0].kind, d[0].affected, d[0].routine))
+        let later = false;
+        let r = Repl::DrawInstead {
+            players,
+            later,
+            instead,
+        };
+        compile_repl(r).map(|d| (d[0].kind, d[0].affected, d[0].routine))
     };
     let row = |form, arg| Ok((kind::DRAW, filter::YOU, routine::code(form, arg)));
     assert_eq!(of(DrawnInstead::Nothing), row(routine::DROP, 0));
@@ -641,6 +657,7 @@ fn a_replaced_draw_under_a_seat_comparison_is_refused() {
     ] {
         let inner = Repl::DrawInstead {
             players: PlayerSet::One(PlayerRef::You),
+            later: false,
             instead: DrawnInstead::Draw(2),
         };
         assert_eq!(
@@ -688,4 +705,49 @@ fn another_number_of_counters_on_itself_alone_is_refused() {
         )
         .is_ok()
     );
+}
+
+/// CR 614.6, 615.5: what a permanent does in place of damage is one body row of its face, which
+/// the damage row's routine names; one with a token takes a rider index.
+#[test]
+fn damage_that_is_replaced_names_a_body_row() {
+    use gx_ir::shield::{BodyAct, BodyOn, BodyStep, DamageBody};
+    use gx_prog::repl::body::{BODY, BODY_TOKENS, Step, act, on};
+    let body = |act| {
+        Repl::DamageBody(Box::new(DamageBody {
+            sources: Filter::Any,
+            objects: Some(Filter::SameObject(ObjRef::Source)),
+            players: None,
+            kind: DamageClass::Any,
+            prevents: false,
+            steps: vec![BodyStep {
+                act,
+                times: 1,
+                fixed: 0,
+                prevented: false,
+            }],
+        }))
+    };
+    let card = Card {
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        abilities: vec![
+            Ability::Replacement(body(BodyAct::Put(
+                gx_ir::effect::Counter::MinusOne,
+                BodyOn::Source,
+            ))),
+            Ability::Replacement(body(BodyAct::Mill(BodyOn::You))),
+        ],
+        ..Card::default()
+    };
+    let row = compile(&card, &Subtypes::default()).expect("compiles");
+    let names: Vec<_> = row.repl.iter().map(|d| d.routine).collect();
+    let name = |a| routine::code(routine::PREVENT, a);
+    assert_eq!(names, [name(BODY), name(BODY | 1)]);
+    assert_eq!((row.repl[0].affected, row.repl[0].flags), (filter::SELF, 0));
+    let first = row.repl_bodies[0].steps[0];
+    assert_eq!((first.act, first.on, first.times), (act::PUT, on::SOURCE, 1));
+    assert_eq!(row.repl_bodies[1].steps[1], Step::NONE);
+    assert_eq!(routine::riders(name(BODY)), 0);
+    assert_eq!(routine::riders(name(BODY_TOKENS | 2)), 1);
 }

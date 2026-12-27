@@ -26,10 +26,11 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::ability::{Ability, Repl};
+use gx_ir::ability::{Ability, DrawnInstead, Repl};
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect, KeywordAct};
 use gx_ir::keyword::Keyword;
+use gx_ir::shield::{BodyAct, BodyStep};
 use gx_ir::tokens::TokenFace;
 use gx_ir::value::Value;
 
@@ -309,68 +310,79 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             // trigger it wraps, in the row `layout::compile` numbers it by; an
             // anchored ability of another kind carries no table and is
             // refused by `crate::anchor` where the face is compiled.
-            | Ability::Replacement(
-                Repl::PreventCombatDamageToSelf
-                | Repl::GainLifePlus(_)
-                | Repl::GainLifeTimes(_)
-                | Repl::GetEnergyTimes(_)
-                | Repl::PutCounters(_)
-                | Repl::GainLifeInstead { .. }
-                | Repl::DrawInstead { .. }
-                | Repl::TokensTimes(_)
-                | Repl::DamageMultiply { .. }
-                | Repl::DamagePlus { .. }
-                | Repl::PreventDamage { .. }
-                | Repl::PreventDamageAmount { .. }
-                | Repl::RedirectDamage { .. }
-                | Repl::PreventDamageCounters { .. }
-                | Repl::PreventDamageThen { .. }
-                | Repl::OnYourTurn(_)
-                | Repl::When { .. }
-                | Repl::PreventDamageFrom {
-                    then: gx_ir::shield::FromThen::EachOpponentMills(_),
-                    ..
-                }
-                | Repl::DamageEdit(_)
-                | Repl::EntersTapped(_)
-                | Repl::EntersUntapped(_)
-                | Repl::ToGraveyardInstead { .. }
-                | Repl::DiesInstead { .. }
-                | Repl::SelfToLibraryShuffled { .. }
-                | Repl::SelfDiscardedInstead { .. }
-                | Repl::RegenerateSelf
-                | Repl::CantEnter { .. }
-                | Repl::CantCast { .. }
-                | Repl::SkipStep { .. }
-                | Repl::UmbraArmor,
-            ) => {}
+            => {}
             Ability::Anchored { ability, .. } => {
                 if let Ability::Triggered { body: b, .. } = &**ability {
                     r.triggers.push(body(b, st)?);
                 }
             }
-            Ability::Replacement(
-                Repl::DiesExileInstead { token, .. }
-                | Repl::DiesExileInsteadReflexive { token, .. }
-                | Repl::TokensChange { token, .. }
-                | Repl::PreventDamageFrom {
-                    then: gx_ir::shield::FromThen::Tokens(token),
-                    ..
-                },
-            ) => repl_face(token, &mut r, st)?,
-            // The change a kind-limited replacement wraps takes its token's
-            // place in the same order.
-            // Each alternative of an optional replacement is a rider face, in
-            // the order the entries are made.
-            Ability::Replacement(Repl::TokensMay(faces) | Repl::TokensEach { tokens: faces, .. }) => {
-                faces.iter().try_for_each(|token| repl_face(token, &mut r, st))?;
-            }
-            Ability::Replacement(Repl::TokensOf { change, .. }) => {
-                if let Repl::TokensChange { token, .. } = &**change {
-                    repl_face(token, &mut r, st)?;
-                }
-            }
+            Ability::Replacement(x) => repl_rows(x, &mut r, st)?,
         }
     }
     Ok(r)
+}
+
+/// The token faces of a replacement, a conditional one's with those of the one it wraps.
+fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
+    match x {
+        Repl::OnYourTurn(x) | Repl::When { repl: x, .. } => repl_rows(x, r, st),
+        Repl::DiesExileInstead { token, .. }
+        | Repl::DiesExileInsteadReflexive { token, .. }
+        | Repl::TokensChange { token, .. }
+        | Repl::PreventDamageFrom {
+            then: gx_ir::shield::FromThen::Tokens(token),
+            ..
+        } => repl_face(token, r, st),
+        Repl::DamageBody(b) => b.steps.iter().try_for_each(|s| match &s.act {
+            BodyAct::Tokens(token) => repl_face(token, r, st),
+            _ => Ok(()),
+        }),
+        Repl::DrawInstead {
+            instead:
+                DrawnInstead::Step(BodyStep {
+                    act: BodyAct::Tokens(token),
+                    ..
+                }),
+            ..
+        } => repl_face(token, r, st),
+        // Each alternative of an optional replacement is a rider face, in the order the
+        // entries are made.
+        Repl::TokensMay(faces) | Repl::TokensEach { tokens: faces, .. } => {
+            faces.iter().try_for_each(|token| repl_face(token, r, st))
+        }
+        // The change a kind-limited replacement wraps takes its token's place in the same order.
+        Repl::TokensOf { change, .. } => repl_rows(change, r, st),
+        Repl::PreventCombatDamageToSelf
+        | Repl::GainLifePlus(_)
+        | Repl::GainLifeTimes(_)
+        | Repl::GetEnergyTimes(_)
+        | Repl::PutCounters(_)
+        | Repl::GainLifeInstead { .. }
+        | Repl::LoseLifeTimes { .. }
+        | Repl::DrawInstead { .. }
+        | Repl::TokensTimes(_)
+        | Repl::DamageMultiply { .. }
+        | Repl::DamagePlus { .. }
+        | Repl::PreventDamage { .. }
+        | Repl::PreventDamageAmount { .. }
+        | Repl::RedirectDamage { .. }
+        | Repl::PreventDamageCounters { .. }
+        | Repl::PreventDamageThen { .. }
+        | Repl::PreventDamageFrom {
+            then: gx_ir::shield::FromThen::EachOpponentMills(_),
+            ..
+        }
+        | Repl::DamageEdit(_)
+        | Repl::EntersTapped(_)
+        | Repl::EntersUntapped(_)
+        | Repl::ToGraveyardInstead { .. }
+        | Repl::DiesInstead { .. }
+        | Repl::SelfToLibraryShuffled { .. }
+        | Repl::SelfDiscardedInstead { .. }
+        | Repl::RegenerateSelf
+        | Repl::CantEnter { .. }
+        | Repl::CantCast { .. }
+        | Repl::SkipStep { .. }
+        | Repl::UmbraArmor => Ok(()),
+    }
 }

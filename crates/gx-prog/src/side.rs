@@ -105,6 +105,17 @@ pub struct Permit {
     pub cond: Cond,
 }
 
+impl Permit {
+    /// "You may play that card this turn."
+    pub const PLAIN: Self = Self {
+        until: until::END_OF_TURN,
+        cast_only: false,
+        price: price::OWN,
+        spells: None,
+        cond: Cond::NONE,
+    };
+}
+
 /// How long a [`Permit`] lasts, in the words of its text (CR 611.2a). "You" is its player.
 pub mod until {
     /// "This turn", "until end of turn": to the cleanup step (CR 514.2).
@@ -132,4 +143,6 @@ pub mod price {
     pub const ANY_COLOUR: u8 = 2;
     /// "Without paying its mana cost".
     pub const FREE: u8 = 3;
+    /// "{2} rather than its mana cost" (CR 118.9, 701.65a).
+    pub const TWO: u8 = 4;
 }

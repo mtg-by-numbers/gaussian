@@ -1,0 +1,46 @@
+# p1's artifact makes each draw of p1 two, except the first card drawn in p1's own draw step
+# (CR 504.1, 614.6). The step's card is one card, the next draw in it is two, and one in p2's
+# draw step is two, for it is not p1's. In p1's next draw step the first card is one again.
+scenario a-real-artifact-doubles-each-draw-but-the-first-of-its-players-draw-step
+cites 614.6 504.1
+source cr-rule 614.6
+seats 2
+format duel
+tag replacement draw turn oracle
+def "Second Glass" oracle d5c4d36c-54b3-4149-906b-a57a670260fc
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Second Glass" as @glass
+card p1 library "Plain Bear" x 30
+card p2 library "Plain Bear" x 30
+turn p1 upkeep number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority draw
+count p1 hand 1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+count p1 hand 3
+
+[actions]
+p1 pass-to p2 draw
+p2 op DRAW p1 1
+
+[expect]
+count p2 hand 1
+count p1 hand 5
+
+[actions]
+p2 pass-to p1 draw
+
+[expect]
+count p1 hand 6

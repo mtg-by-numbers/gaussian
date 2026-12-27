@@ -349,6 +349,7 @@ files! {
     recipients_union = "recipients_union.rs",
     reduce_by_count = "reduce_by_count.rs",
     reduce_by_power = "reduce_by_power.rs",
+    ref_registers = "ref_registers.rs",
     reflexive_after = "reflexive_after.rs",
     reflexive_event = "reflexive_event.rs",
     regenerate = "regenerate.rs",

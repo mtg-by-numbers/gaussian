@@ -1,0 +1,45 @@
+scenario a-matching-event-triggers-the-ability-b30edff0
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle b30edff0-3716-4dbb-b445-5329b08e36f4
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p3 battlefield "Card D" as @c4
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @c3
+not-offered target @c4
+
+[actions]
+p1 choose target @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @c3 2

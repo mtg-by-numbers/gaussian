@@ -47,6 +47,9 @@ use gx_ir::filter::{Filter, ObjSet, Zone};
 /// in it.
 const FAM: &str = "read_where";
 
+/// The member of a set of picks that says that all of them are cards, none a permanent.
+pub(in crate::lower) const CARDS: &str = "all_cards";
+
 /// A read of a moved set: the set `T` itself, the zones and the filters around it.
 struct Read<'a> {
     of: &'a Value,
@@ -608,7 +611,7 @@ fn picks_cards(ins: &[Value], s: i64) -> bool {
 }
 
 /// Whether `v` is a set of cards in a zone of some player (CR 108.2b, 400.1).
-fn player_cards(v: &Value) -> bool {
+pub(in crate::lower) fn player_cards(v: &Value) -> bool {
     let a = args(v);
     kind(v) == Some("Zone")
         && a.get("scope").and_then(|s| s.get("Players")).is_some()
@@ -621,7 +624,9 @@ fn cards_only(op: &Value) -> bool {
     let from = args(op).get("objects").unwrap_or(&Value::Null);
     match kind(op) {
         Some("Mill" | "Discard" | "Draw") => true,
-        Some("Move") => kind(from) == Some("Take") || player_cards(from),
+        Some("Move") => {
+            kind(from) == Some("Take") || player_cards(from) || from.get(CARDS).is_some()
+        }
         _ => false,
     }
 }
@@ -659,6 +664,8 @@ fn acted_on(n: &Value) -> Option<&Value> {
     }
     match kind(n)? {
         "CountObjects" | "Objects" => Some(args(n)),
+        // What a player may play (CR 608.2g).
+        "PlayCards" => args(n).get("cards"),
         k if ACTS.contains(&k) => args(n).get("objects"),
         _ => None,
     }
@@ -686,7 +693,9 @@ fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
         // A destroyed or sacrificed card is moved on only by a text that says where it is: a
         // replacement may have sent it to another zone (CR 614.6).
         let strayed = kind(n) == Some("Move") && matches!(kind(op), Some("Destroy" | "Sacrifice"));
-        act && !strayed
+        // What a card is does not change as it moves, so a number of it is read where it went.
+        (act || (cards && to != Some("Battlefield")))
+            && !strayed
             && (to != Some("Battlefield") || (!before && kind(n) != Some("CountObjects")))
     } else {
         r.zones.iter().all(|z| Some(*z) == to) && (cards || (act && !before && !r.zones.is_empty()))
@@ -722,7 +731,9 @@ pub(in crate::lower) fn resolve(
     let Some((at, op)) = producer(ins, j, n, id)? else {
         return Ok(None);
     };
-    let cards = cards_only(op) || picked(op).is_some_and(|s| picks_cards(ins, s));
+    let cards = cards_only(op)
+        || picked(op).is_some_and(|s| picks_cards(ins, s))
+        || super::thisway_lki::moves_target_cards(op);
     let whole = whole(&r);
     if !fits(n, &r, op, act, cards) || (act && map_node(v, &mut |x| by_place(ins, j, x))?.is_some())
     {

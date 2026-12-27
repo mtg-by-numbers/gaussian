@@ -5,7 +5,7 @@
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
 //! debug build only. The end of the window has its own wrong engines
-//! (`m1p_impulse::ImpulseWindowOutlives`).
+//! (`permit_row::OutlivesItsTurn`).
 
 group! {
     ImpulseNumber;

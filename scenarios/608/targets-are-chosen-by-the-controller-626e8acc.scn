@@ -1,0 +1,36 @@
+scenario targets-are-chosen-by-the-controller-626e8acc
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 626e8acc-20da-496c-9a79-bfbf7529c01d
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Card D" oracle e6fd55f2-7e26-469c-a44a-ea2eb90e19a9
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter loyalty 5
+card p1 graveyard "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p1 graveyard "Card D" as @c4
+card p2 graveyard "Card B" as @c5
+card p1 graveyard "Card E" as @c6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 2
+
+[expect]
+offered choose @c2
+offered choose @c3
+not-offered choose @c4
+not-offered choose @c5
+not-offered choose @c6
+decision p1 choose

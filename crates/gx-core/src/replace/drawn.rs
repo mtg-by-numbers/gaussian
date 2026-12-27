@@ -24,6 +24,67 @@ pub(super) fn staged<'r>(rows: &'r Rows<'_>, cursor: usize, ev: &Event) -> &'r [
     all
 }
 
+/// Whether row `cursor` is a later draw of several that took the place of one: the rows before it
+/// are carried out before it is looked at (CR 121.2, 121.6b), so that a player who is asked has seen
+/// them, and what may take its place is what they left: a card with dredge that the first draw's
+/// dredge milled, and the library under it. Rows that are done at one time with it, or that still
+/// wait on an answer of their own, stay one batch.
+#[inline(always)]
+pub(crate) fn waits(rows: &Rows<'_>, cursor: usize) -> bool {
+    cursor > 0
+        && rows
+            .rows()
+            .get(cursor)
+            .is_some_and(|e| e.kind == K::Draw as u8)
+        && apart(rows, cursor)
+}
+
+/// Engine point (CR 614.11a, wrong): every draw is asked as the first one.
+fn asked_as_first() -> bool {
+    gx_state::mutant::on("later-draw-asked-as-first")
+}
+
+/// Engine point (CR 121.2, 702.94a, wrong): a card with miracle is asked for after every draw.
+pub(crate) fn asked_after_every() -> bool {
+    gx_state::mutant::on("miracle-asked-after-every-draw")
+}
+
+/// Engine point (CR 121.6c, wrong): the card a replaced draw drew is kept for the text after it.
+#[inline(always)]
+pub(crate) fn keeps_its_card() -> bool {
+    gx_state::mutant::on("replaced-draw-keeps-its-card")
+}
+
+/// The rest of [`waits`]: only draws and their loss of life are left, and the rows before are final.
+#[cold]
+#[inline(never)]
+fn apart(rows: &Rows<'_>, cursor: usize) -> bool {
+    let (Some(done), Some(left)) = (rows.rows().get(..cursor), rows.rows().get(cursor..)) else {
+        return false;
+    };
+    let open = result::OWN_DEFERRED | result::HAS_PATCH | result::LATE;
+    // Engine point (CR 121.2): wrong, every draw is looked at before the first is made.
+    !gx_state::mutant::on("later-draw-looked-at-first")
+        // So do the ones that ask every draw as the first (CR 614.11a), and a card with miracle
+        // after all of them (CR 702.94a).
+        && !asked_as_first()
+        && !asked_after_every()
+        && rows.result & open == 0
+        && (left.iter()).all(|e| matches!(e.event_kind(), Some(K::Draw | K::LoseLife)))
+        && !done
+            .iter()
+            .any(|e| e.kind == K::DamageDealt as u8 || crate::act::entering::chosen::pending(e))
+}
+
+/// Whether the draw `ev` is not the first of its player in that player's own draw step (CR 504.1).
+/// The draws before it are done and counted, for a later draw [`waits`] for them (CR 121.2). A draw
+/// that was replaced is no draw (CR 614.6), so the next one is the first.
+#[cold]
+#[inline(never)]
+pub(super) fn later<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    crate::control::step::draws::in_own_step(g, ev.seat()).is_none_or(|done| done != 0)
+}
+
 /// Applies argument `arg` of a `GAIN_INSTEAD` to the draw `ev` at row `at`.
 pub(super) fn apply(rows: &mut Rows<'_>, at: usize, ev: &Event, arg: u16) -> Option<u8> {
     if arg == drawn::WIN {
@@ -75,8 +136,7 @@ pub(super) fn counted<G: EmitStore + ?Sized>(
     } else {
         return *c;
     };
-    // Engine point (CR 614.11a): every draw is asked as the first one.
-    if gx_state::mutant::on("later-draw-asked-as-first") {
+    if asked_as_first() {
         return *c;
     }
     let n = g.regions().n;

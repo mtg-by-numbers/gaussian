@@ -59,10 +59,10 @@ pub(in crate::layout) fn spell_targets(
 /// Refuses a target that reads the triggering event's player (CR 603.2):
 /// only a triggered ability has one.
 fn no_event_player(ts: &[spell::Target]) -> Result<(), Refusal> {
-    if ts
-        .iter()
-        .any(|t| t.filter.reads_event_player() && !t.filter.reads_named_opponent())
-    {
+    if ts.iter().any(|t| {
+        t.filter.asks_event_seat()
+            || t.filter.reads_event_player() && !t.filter.reads_named_opponent()
+    }) {
         return Err(crate::filter::EVENT_PLAYER_SITE.into());
     }
     Ok(())

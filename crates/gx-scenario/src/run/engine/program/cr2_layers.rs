@@ -31,7 +31,7 @@ fn copy_values(d: &Def, m: Mutation) -> String {
         .iter()
         .filter_map(|l| match l.op {
             LayerOp::CopyOf { index, .. } => {
-                Some(format!("COPY_VALUE r{}, r{index}\n", COPY_REGS.0))
+                Some(format!("COPY_VALUE r{}, r{index}, #0\n", COPY_REGS.0))
             }
             _ => None,
         })

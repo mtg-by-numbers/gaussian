@@ -94,6 +94,21 @@ fn a_reflexive_condition_is_asked_twice() {
     assert_eq!(why, ["shape:source test on a look-back trigger"]);
 }
 
+/// CR 603.4, 603.12: an intervening "if" is an effect before the body's own; the trigger inside the
+/// choice still names the exile by its place in the choice.
+#[test]
+fn a_reflexive_trigger_stands_behind_an_intervening_if() {
+    let card = edited(
+        DIES_AND_RETURNS,
+        r#""to":"Graveyard"}},"intervening_if":null"#,
+        r#""to":"Graveyard"}},"intervening_if":{"args":{"kind":"AbilityController"},"kind":"PlayerIsActive"}"#,
+    );
+    let Some(r) = judge(&card) else { return };
+    let s = format!("{:?}", r.expect("the card lowers").card.abilities);
+    assert!(s.contains("Intervening(ActivePlayerIs(You)), May("), "{s}");
+    assert!(s.contains("May([Move(One(SourceBecame), Exile), Reflexive { after: 0"), "{s}");
+}
+
 /// A trigger naming an instruction no earlier one made refuses.
 #[test]
 fn a_reflexive_trigger_of_no_instruction_refuses() {

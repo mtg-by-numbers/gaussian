@@ -39,6 +39,12 @@ pub const MANA_TRIGGER: u32 = 1 << 12;
 /// Some card itself says that players can't cast some spells, or the program cannot say which
 /// do. Without it a [`CAST_BAN`] stands only where an effect gave one (CR 611.2a, 113.10).
 pub const PRINTED_BAN: u32 = 1 << 13;
+/// Some card has miracle (CR 702.94): the first card a player draws in a turn can ask.
+pub const MIRACLE: u32 = 1 << 14;
+
+/// Some ability makes an effect for as long as its source remains tapped, controlled or phased in (CR
+/// 611.2b): such a duration can end before the effect begins.
+pub const SOURCE_WHILE: u32 = 1 << 15;
 
 /// The bits whose rule reads the rows of a batch.
 pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM | MANA_TRIGGER;

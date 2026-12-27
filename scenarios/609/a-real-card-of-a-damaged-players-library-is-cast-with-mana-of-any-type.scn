@@ -1,0 +1,62 @@
+# CR 609.4b, 601.3, 611.2a: the player dealt combat damage by a creature (Oracle id
+# 579f9a86-a1af-4c2a-a7e5-8fea0bd0eb61) exiles cards until one is no land. Its controller puts no
+# counter on it, so it may cast that card this turn, and mana of any type pays for it.
+scenario a-real-card-of-a-damaged-players-library-is-cast-with-mana-of-any-type
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag trigger combat exile cast mana oracle multiplayer
+def "Stand-in Spy" oracle 579f9a86-a1af-4c2a-a7e5-8fea0bd0eb61
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+
+[setup]
+card p1 battlefield "Stand-in Spy" as @spy
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Red Peak" as @r3
+card p2 library "Green Grove" as @land
+card p2 library "Quick Aid" as @aid
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @spy p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @aid exile
+
+[actions]
+p1 choose no
+p1 pass-to p1 main2
+
+[expect]
+castable-as @aid held-any
+not-castable-impulse @aid
+not-playable @land
+
+[actions]
+p1 activate @r1
+p1 activate @r2
+p1 cast @aid as held-any
+p1 pass-to p1 empty
+
+[expect]
+zone @aid graveyard

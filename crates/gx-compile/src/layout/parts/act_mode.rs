@@ -227,7 +227,7 @@ pub(in crate::layout) fn name_watches(
             continue;
         };
         let (edge, f) = asked.next().ok_or("compile:activation watch")?;
-        let own = crate::routine::m1p::history::watch_in(edge, f, watches, st)?;
+        let own = crate::routine::m1p::history::watch_of_source(edge, f, watches, st)?;
         l.filter = tally::history_filter(id & !UNNAMED | own, op);
     }
     Ok(())

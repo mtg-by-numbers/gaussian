@@ -29,7 +29,11 @@ use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["Operation::Sacrifice", "Count::AsManyAsCan"];
+pub const KINDS: &[&str] = &[
+    "Operation::Sacrifice",
+    "Operation::SacrificeAllBut",
+    "Count::AsManyAsCan",
+];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
 pub const VERSION: &str = "sacrifice/8";
@@ -68,6 +72,7 @@ fn single_counted(who: PlayerRef, from: ObjSet, count: Num) -> Effect {
                 from,
                 n: Some(count),
                 up_to: false,
+                also: Vec::new(),
                 at_random: false,
                 keep: SAC_PICK_ID,
                 rest: None,
@@ -135,10 +140,15 @@ fn is_single_sac(players: PlayerSet, objects: &ObjSet) -> bool {
             players,
             PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::EventSubject))
         );
-    // CR 701.21a: "then sacrifice it" naming a target the ability's controller
-    // controls.
-    let single_target = matches!(objects, ObjSet::One(ObjRef::Target(_)))
-        && players == PlayerSet::One(PlayerRef::You);
+    // CR 701.21a: "then sacrifice it" naming a target the ability's controller or the event's
+    // player controls, or "its controller sacrifices it".
+    let single_target = match (objects, players) {
+        (ObjSet::One(o @ ObjRef::Target(_)), PlayerSet::One(p)) => {
+            matches!(p, PlayerRef::You | PlayerRef::EventSubject)
+                || p == PlayerRef::ControllerOf(*o)
+        }
+        _ => false,
+    };
     single_self || single_host || held || single_target
 }
 

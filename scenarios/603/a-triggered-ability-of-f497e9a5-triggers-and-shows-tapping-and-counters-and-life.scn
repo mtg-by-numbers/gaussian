@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-f497e9a5-triggers-and-shows-tapping-and-counters-and-life
-cites 603
-source cr-rule 603
+cites 603.2g
+source cr-rule 603.2g
 seats 4
 format commander
 tag oracle

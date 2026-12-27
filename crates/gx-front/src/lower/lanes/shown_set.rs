@@ -10,6 +10,7 @@
 //! | `RevealUntil { count n, at_most null, filter, library }` | `Library::RevealMatching` | 701.20a |
 //! | `Reveal { LibraryTops(players) }` | `Library::RevealTops`, 1 card | 701.20a, 101.4 |
 //! | `Reveal { Take { n, from Top, a player's library } }` | `Library::RevealTops`, `n` cards | 701.20a |
+//! | `LookAt { You, Take { n, from Top, a player's library } }`, read later, by your choices only | `Effect::LookAtTop` | 701.20e |
 //! | `RevealFromHand { One(p), at_random, Any, 1 }` | `Library::RevealAtRandom` | 701.20a, 701.9b |
 //! | `Reveal { one player's whole hand }`, wherever no discard folds it (`hand_discard`, `picked_discard`) | `Effect::Reveal` | 701.20a, 402.3 |
 //!
@@ -21,6 +22,7 @@
 //! | `Difference { S, results of moves }` inside `InZone { Library }` | `S`: a card that moved is a new object, in the set no more | 400.7 |
 //! | `Difference { S, Matching { F, Observed(r) } }` | the cards of `S` that do not pass `F` | 608.2c |
 //! | `Matching { OwnedBy(p), S }`, `p` the one player who revealed | `S` | 108.3 |
+//! | the cards of `S` offered whole to a choice `c`, without what `ReorderLibrary { Selected(c) }` put on an end of the library | `Unselected(c)`, for `pick_set` | 608.2c, 400.7 |
 //!
 //! A `Move` of the top card again (a `Take`, a `LibraryTops`, or one for each of the same
 //! players) is a move of the cards revealed: "that card", "those cards" (CR 608.2c).
@@ -28,7 +30,9 @@
 //! `F` asks what a card is, never what happened to it ([`of_what_it_is`]).
 //!
 //! `ReorderLibrary { S in the library, Bottom, Random, by its owner }` is
-//! `Move(S, LibraryBottomRandom)` (CR 401.4). A set named in any other way, an order that is
+//! `Move(S, LibraryBottomRandom)` (CR 401.4), and `{ S, Top or Bottom, Chosen, by you }` the move
+//! to that end in the order you choose; `S` may be what `pick_set` keeps of a choice among the
+//! cards. `Reveal { Selected(c) }`, result `q`, makes `Observed(q)` the choice's own cards. A set named in any other way, an order that is
 //! chosen, and a second source inside one branch are for their readers to refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
@@ -70,6 +74,10 @@ const TOPS: &str = "ShownTops";
 const AT_RANDOM: &str = "ShownAtRandom";
 const BOTTOM: &str = "ShownBottom";
 const TOP_CHOSEN: &str = "ShownTopChosen";
+const BOTTOM_CHOSEN: &str = "ShownBottomChosen";
+/// The lane-private operation of a look, and the name of one left to this lane ([`to_mark`]).
+const LOOK: &str = "ShownLook";
+const LOOK_AT: &str = "ShownLookAt";
 
 /// A member of `v`, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -88,6 +96,20 @@ fn ability(a: &Value) -> Answer<Ability> {
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
+}
+
+/// The look `v`, renamed as one no chain reader takes; any other instruction as it is.
+pub(super) fn to_mark(v: &Value) -> Value {
+    match operation(v, "LookAt") {
+        Some((_, a)) => with(v, "args", with(args(v), "operation", node(LOOK_AT, a.clone()))),
+        None => v.clone(),
+    }
+}
+
+/// Ability `a`, whose copy `part` keeps the looks no chain reader takes, lowered with those marked.
+pub(super) fn looked(a: &Value, part: &Value) -> Option<Ability> {
+    let marked = copy(part).ok()??;
+    super::m1_thisway::lowered_copy(a, &marked).ok()
 }
 
 /// The marked copy of ability `a`; `None` when it has no source this lane takes.
@@ -177,6 +199,9 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
         let members = obj(&[("player", player.clone())]);
         return Some(Source { result, operation: node(AT_RANDOM, members), player: Some(player), top_of: None });
     }
+    if let Some((result, a)) = operation(v, LOOK_AT) {
+        return look_source(ins, j, result, a);
+    }
     let (result, a) = operation(v, "Reveal")?;
     let set = field(a, "objects");
     let tops = |players: &Value, n: Value| Source {
@@ -197,6 +222,41 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
         }
         _ => None,
     }
+}
+
+/// The source `ins[j]`, your look `a` at the top cards of a library, result `result`, when they are
+/// read later and nobody else is asked to choose among them (CR 701.20e).
+fn look_source(ins: &[Value], j: usize, result: i64, a: &Value) -> Option<Source> {
+    let t = field(a, "objects");
+    let (players, zone) = zone_of(field(args(t), "objects"))?;
+    let whose = one(players)?;
+    let top = kind(t) == Some("Take") && field(args(t), "from").str() == Some("Top");
+    let later = &ins[j + 1..];
+    let taken = top
+        && zone == "Library"
+        && kind(field(a, "player")) == Some("AbilityController")
+        && later.iter().any(|x| reads(x, result))
+        && !later.iter().any(|x| others_choose(x, result));
+    let count = field(args(t), "count").clone();
+    taken.then(|| Source {
+        result,
+        operation: node(LOOK, obj(&[("whose", whose.clone()), ("count", count)])),
+        player: Some(whose),
+        top_of: None,
+    })
+}
+
+/// Whether `v` holds a choice by another player than you among the cards of result `r`.
+fn others_choose(v: &Value, r: i64) -> bool {
+    let theirs = kind(v) == Some("ChooseObjects")
+        && kind(field(args(v), "player")) != Some("AbilityController")
+        && reads(v, r);
+    theirs
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| others_choose(x, r)),
+            Value::Arr(xs) => xs.iter().any(|x| others_choose(x, r)),
+            _ => false,
+        }
 }
 
 /// The body's instructions with each source renamed and its readers marked; `lead` effects
@@ -259,6 +319,7 @@ pub(in crate::lower) fn one_found(ins: &[Value], set: &Value) -> bool {
 /// is named in a way this lane does not read.
 fn take(list: &mut [Value], j: usize, at: i64) -> Option<()> {
     let src = source(list, j)?;
+    chosen(list, j, src.result)?;
     let ctx = Ctx { at, src: &src };
     for x in &mut list[j + 1..] {
         if let Some(new) = mark(x, &ctx).ok()? {
@@ -268,6 +329,181 @@ fn take(list: &mut [Value], j: usize, at: i64) -> Option<()> {
     let a = args(&list[j]).clone();
     list[j] = with(&list[j], "args", with(&a, "operation", src.operation));
     Some(())
+}
+
+/// The operations of `list`, at any depth of its branches, with their results.
+fn operations<'a>(list: &'a [Value], out: &mut Vec<(i64, &'a Value)>) {
+    for v in list {
+        let a = args(v);
+        if let (Some("Effect"), Some(r), Some(op)) = (
+            kind(v),
+            a.get("result").and_then(Value::int),
+            a.get("operation"),
+        ) {
+            out.push((r, op));
+        }
+        for l in branches(v) {
+            operations(l, out);
+        }
+    }
+}
+
+/// Rewrites the instructions after the source `list[j]`, result `r`, that name the cards by a
+/// choice among them (module docs): `Observed` of a reveal of the picks is the picks, and what an
+/// arrangement of the picks in the library leaves is what the choice left. `None` when an
+/// arrangement leaves a set this does not name.
+fn chosen(list: &mut [Value], j: usize, r: i64) -> Option<()> {
+    let before: Vec<Value> = list[j + 1..].to_vec();
+    if in_two_moves(&before) {
+        return None;
+    }
+    let mut ops = Vec::new();
+    operations(&before, &mut ops);
+    let picks = |v: &Value| (kind(v) == Some("Selected")).then(|| args(v).int()).flatten();
+    let shown: Vec<(i64, &Value)> = (ops.iter())
+        .filter(|(_, op)| kind(op) == Some("Reveal"))
+        .map(|(q, op)| (*q, field(args(op), "objects")))
+        .filter(|(_, set)| picks(set).is_some())
+        .collect();
+    for x in &mut list[j + 1..] {
+        if let Some(new) = swap(x, &|v| {
+            (shown.iter()).find_map(|(q, set)| names(v, *q).then(|| (*set).clone()))
+        }) {
+            *x = new;
+        }
+    }
+    // CR 400.7: a card that left the library is another object, so the picks of it are those still
+    // there, and what is left of the cards without picks a move took is the cards still there.
+    let mut taken = Vec::new();
+    for x in &mut list[j + 1..] {
+        if let Some(new) = swap(x, &|v| still(v, &taken)) {
+            *x = new;
+        }
+        let set = operation(x, "Move").map(|(_, a)| field(a, "objects"));
+        taken.extend(set.and_then(picks));
+    }
+    // Each arrangement of a choice's picks: its result and the choice.
+    let arranged: Vec<(i64, i64)> = (ops.iter())
+        .filter(|(_, op)| kind(op) == Some("ReorderLibrary"))
+        .filter_map(|(t, op)| Some((*t, picks(field(args(op), "objects"))?)))
+        .collect();
+    let offered = |c: i64| {
+        let mut all = ops.iter().filter(|(q, op)| *q == c && kind(op) == Some("ChooseObjects"));
+        all.next().map(|(_, op)| field(args(op), "objects"))
+    };
+    for x in &mut list[j + 1..] {
+        if let Some(new) = swap(x, &|v| {
+            let (left, t) = without(v, r, &arranged)?;
+            let c = arranged.iter().find(|a| a.0 == t)?.1;
+            (offered(c)? == &left).then(|| node("Unselected", Value::Int(c)))
+        }) {
+            *x = new;
+        }
+    }
+    let lost = |v: &Value| arranged.iter().any(|(t, _)| excludes(v, *t));
+    (!list[j + 1..].iter().any(lost)).then_some(())
+}
+
+/// `v`, picks "in the library", as the picks; or the cards in the library without picks in `taken`
+/// as the cards in the library.
+fn still(v: &Value, taken: &[i64]) -> Option<Value> {
+    let a = args(v);
+    if kind(v) != Some("InZone") || field(a, "zone").str() != Some("Library") {
+        return None;
+    }
+    let set = field(a, "objects");
+    let pick = |x: &Value| (kind(x) == Some("Selected")).then(|| args(x).int()).flatten();
+    if pick(set).is_some() {
+        return Some(set.clone());
+    }
+    let x = field(args(set), "excluding");
+    (kind(set) == Some("Difference") && taken.contains(&pick(x)?)).then(|| {
+        consume(set, "CR 400.7: a card that moved is not in the library set any more");
+        with(v, "args", with(a, "objects", field(args(set), "objects").clone()))
+    })
+}
+
+/// Whether `list` puts the picks of two choices onto the battlefield the same way, one after the
+/// other: the text moves them in one instruction, all at once (CR 608.2c, 603.6a), which a list of
+/// moves does not say.
+fn in_two_moves(list: &[Value]) -> bool {
+    let entry = |v: &Value| {
+        let (_, a) = operation(v, "Move")?;
+        let to = field(a, "destination").get("Battlefield")?.clone();
+        (kind(field(a, "objects")) == Some("Selected")).then_some(to)
+    };
+    list.windows(3).any(|w| {
+        let first = entry(&w[0]);
+        first.is_some() && operation(&w[1], "ChooseObjects").is_some() && first == entry(&w[2])
+    }) || list.iter().any(|v| branches(v).any(in_two_moves))
+}
+
+/// `v`, the cards of result `r` still in the library but for what moves took, one of them an
+/// arrangement in `arranged`: the same set with that one not taken out, and its result.
+fn without(v: &Value, r: i64, arranged: &[(i64, i64)]) -> Option<(Value, i64)> {
+    let a = args(v);
+    let d = field(a, "objects");
+    if kind(v) != Some("InZone") || kind(d) != Some("Difference") {
+        return None;
+    }
+    let all = field(args(d), "excluding");
+    let (Some("Union"), Some(list), true) =
+        (kind(all), args(all).arr(), names(field(args(d), "objects"), r))
+    else {
+        return None;
+    };
+    let of = |x: &Value| arranged.iter().map(|a| a.0).find(|t| excludes(x, *t));
+    let hit: Vec<i64> = list.iter().filter_map(of).collect();
+    let [t] = hit[..] else {
+        return None;
+    };
+    let rest: Vec<Value> = list.iter().filter(|x| of(x).is_none()).cloned().collect();
+    let objects = if rest.is_empty() {
+        field(args(d), "objects").clone()
+    } else {
+        with(d, "args", with(args(d), "excluding", with(all, "args", Value::Arr(rest))))
+    };
+    Some((with(v, "args", with(a, "objects", objects)), t))
+}
+
+/// Whether `v` holds what the operation of result `t` moved, as it was before.
+fn excludes(v: &Value, t: i64) -> bool {
+    let mine = kind(v) == Some("Transition") && field(args(v), "result").int() == Some(t);
+    mine
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| excludes(x, t)),
+            Value::Arr(xs) => xs.iter().any(|x| excludes(x, t)),
+            _ => false,
+        }
+}
+
+/// The copy of `v` with each outermost node that `new` answers for changed; `None` for no change.
+fn swap(v: &Value, new: &dyn Fn(&Value) -> Option<Value>) -> Option<Value> {
+    if let Some(n) = new(v) {
+        crate::fields::read(v);
+        return Some(n);
+    }
+    match v {
+        Value::Obj(m) => {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (_, x)) in m.iter().enumerate() {
+                if let Some(n) = swap(x, new) {
+                    out.get_or_insert_with(|| m.clone())[i].1 = n;
+                }
+            }
+            out.map(Value::Obj)
+        }
+        Value::Arr(xs) => {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
+                if let Some(n) = swap(x, new) {
+                    out.get_or_insert_with(|| xs.clone())[i] = n;
+                }
+            }
+            out.map(Value::Arr)
+        }
+        _ => None,
+    }
 }
 
 /// The members of a branching instruction that hold instructions.
@@ -382,6 +618,21 @@ fn tests(v: &Value, c: &Ctx<'_>, held: bool) -> Option<Vec<Value>> {
     }
 }
 
+/// Whether `v` is a set without what a choice took of it, the cards still there: `pick_set` reads
+/// the choice, this lane the set inside.
+fn but_picks(v: &Value) -> bool {
+    let a = args(v);
+    let picks = |x: &Value| kind(x) == Some("Selected");
+    match kind(v) {
+        Some("Matching") => but_picks(field(a, "objects")),
+        Some("Difference") => {
+            let x = field(a, "excluding");
+            picks(x) || kind(x) == Some("Union") && args(x).arr().is_some_and(|l| l.iter().all(picks))
+        }
+        _ => false,
+    }
+}
+
 /// Whether `v` is what earlier moves took, each as it was before the move.
 fn moved(v: &Value) -> bool {
     match kind(v) {
@@ -401,30 +652,28 @@ fn marked(c: &Ctx<'_>, tests: Vec<Value>) -> Value {
     ])
 }
 
-/// `ReorderLibrary` of the source's cards to the bottom of the library in a random order, by
-/// the library's owner, or to the top in the controller's chosen order (CR 401.4).
-fn to_bottom(v: &Value, c: &Ctx<'_>) -> Option<Value> {
+/// `ReorderLibrary` of the source's cards, or of a choice's, to an end of their library: to the
+/// bottom in a random order, or to either in the order its controller chooses (CR 401.4).
+fn arranged(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     if kind(v) != Some("ReorderLibrary") {
         return None;
     }
     let a = args(v);
-    let end = field(a, "end").str();
-    let order = field(a, "order").str();
-    let owner_ok = c.src.player.as_ref() == Some(field(a, "library_owner"));
-    let op = match (end, order) {
-        (Some("Bottom"), Some("Random"))
-            if owner_ok && field(a, "chooser") == field(a, "library_owner") =>
-        {
-            BOTTOM
-        }
-        (Some("Top"), Some("Chosen"))
-            if owner_ok && kind(field(a, "chooser")) == Some("AbilityController") =>
-        {
-            TOP_CHOSEN
-        }
+    if c.src.player.as_ref() != Some(field(a, "library_owner")) {
+        return None;
+    }
+    let you = kind(field(a, "chooser")) == Some("AbilityController");
+    let op = match (field(a, "end").str(), field(a, "order").str()) {
+        // Nobody orders them: whoever puts them there does the same.
+        (Some("Bottom"), Some("Random")) if you || field(a, "chooser") == field(a, "library_owner") => BOTTOM,
+        (Some("Top"), Some("Chosen")) if you => TOP_CHOSEN,
+        (Some("Bottom"), Some("Chosen")) if you => BOTTOM_CHOSEN,
         _ => return None,
     };
     let set = field(a, "objects");
+    if matches!(kind(set), Some("Selected" | "Unselected")) {
+        return Some(node(op, obj(&[("objects", set.clone())])));
+    }
     // Only cards that are still in the library are put anywhere.
     let inside = match kind(set) {
         Some("Matching") => field(args(set), "objects"),
@@ -495,10 +744,11 @@ fn again(v: &Value, c: &Ctx<'_>) -> Option<Value> {
 fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
     match v {
         Value::Obj(m) => {
-            if let Some(new) = to_bottom(v, c).or_else(|| again(v, c)) {
+            if let Some(new) = arranged(v, c).or_else(|| again(v, c)) {
                 return Ok(Some(new));
             }
-            if matches!(kind(v), Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference"))
+            if !but_picks(v)
+                && matches!(kind(v), Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference"))
                 && reads(v, c.src.result)
             {
                 return tests(v, c, false).map(|t| Some(marked(c, t))).ok_or(());
@@ -533,15 +783,25 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         "Reveal" if whole_hand(field(a, "objects")) => {
             lower_set(field(a, "objects")).map(Effect::Reveal)
         }
-        BOTTOM => lower_set(field(a, "objects")).map(|s| {
+        BOTTOM => in_library(a).map(|s| {
             // Wrong lowering (scenario mutant, CR 401.4): the rest stay on top.
             let on_top = crate::toggle::on("shown-rest-stays-on-top");
             Effect::Move(s, if on_top { Destination::LibraryTop } else { Destination::LibraryBottomRandom })
         }),
-        TOP_CHOSEN => {
-            lower_set(field(a, "objects")).map(|s| Effect::Move(s, Destination::LibraryTop))
-        }
+        TOP_CHOSEN => in_library(a).map(|s| Effect::Move(s, Destination::LibraryTop)),
+        BOTTOM_CHOSEN => in_library(a).map(|s| Effect::Move(s, Destination::LibraryBottom)),
+        LOOK => player_ref(field(a, "whose")).and_then(|whose| {
+            number(field(a, "count")).map(|n| Effect::LookAtTop { whose, n })
+        }),
         _ => return None,
+    })
+}
+
+/// The cards the arrangement `a` names, each only while it is in the library (CR 400.7).
+fn in_library(a: &Value) -> Result<ObjSet, Refusal> {
+    Ok(match lower_set(field(a, "objects"))? {
+        ObjSet::Moved(k) => ObjSet::MovedWhere(k, Box::new(Filter::Zone(Zone::Library))),
+        s => s,
     })
 }
 

@@ -85,7 +85,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/15";
+pub const VERSION: &str = "library/16";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -178,31 +178,23 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     match kind {
         "Search" => Some(search(a).map(|l| Effect::Library(Box::new(l)))),
         "Shuffle" => Some(shuffle(a).map(|l| Effect::Library(Box::new(l)))),
-        "Scry" | "Surveil" => look(a).map(|n| {
+        "Scry" | "Surveil" => look(a).map(|l| {
+            let (who, n) = l?;
             Ok(Effect::Library(Box::new(if kind == "Scry" {
-                Library::Scry(PlayerRef::You, Amount::Fixed(n))
+                Library::Scry(who, n)
             } else {
-                Library::Surveil(PlayerRef::You, Amount::Fixed(n))
+                Library::Surveil(who, n)
             })))
         }),
         _ => put(a),
     }
 }
 
-/// The most cards one scry or surveil looks at (`gx-core::exec::library`).
-const LOOK_MAX: i32 = 6;
-
-/// A scry's or surveil's constant amount, when the player is the ability's
-/// controller and the amount is 0 to [`LOOK_MAX`] (CR 701.22, 701.25).
-fn look(a: &Value) -> Option<i32> {
+/// Whose library a scry or surveil looks at, and how many cards (CR 701.22, 701.25): one
+/// player's own; how many the engine looks at is the compiler's to ask.
+fn look(a: &Value) -> Option<Result<(PlayerRef, Amount), Refusal>> {
     let who = field(a, "players");
-    let you = kind(who) == Some("One") && kind(args(who)) == Some("AbilityController");
-    let amount = field(a, "amount");
-    let n = (kind(amount) == Some("Constant"))
-        .then(|| args(amount).int())
-        .flatten()
-        .and_then(|n| i32::try_from(n).ok())?;
-    (you && (0..=LOOK_MAX).contains(&n)).then_some(n)
+    (kind(who) == Some("One")).then(|| Ok((player_ref(args(who))?, number(field(a, "amount"))?)))
 }
 
 /// A count of cards: `UpTo`, `Exactly` or `AsManyAsCan` of a constant that

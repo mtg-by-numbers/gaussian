@@ -1,0 +1,35 @@
+scenario a-matching-event-triggers-the-ability-e05f3236
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e05f3236-dc82-4353-87ab-d26ae7caa0e7
+def "Card B" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2 target @c1
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

@@ -78,9 +78,8 @@ fn real_totaled_cards_lower_with_their_caps() {
 }
 
 /// An Aura whose static makes the enchanted permanent a Vehicle with crew 5
-/// (CR 205.1a, 702.122a): it lowers whole. A Vehicle that enters as a copy with
-/// crew 3 among its exceptions still refuses, by its type change and not by the
-/// crew's count.
+/// (CR 205.1a, 702.122a): it lowers whole. So does a Vehicle that enters as a copy
+/// with crew 3 and a type change among its exceptions (CR 707.9a).
 const CREW_GIVEN: [&str; 2] = [
     "5d47e820-913f-441a-a6cc-37ab3181d79a",
     "f434e266-d9d6-4058-96ff-a1bd4029d8dc",
@@ -104,9 +103,15 @@ fn real_crew_given_beside_other_changes_drops_the_count() {
             assert!(debug.contains("Vehicle") && debug.contains("Crew"), "{id}: {debug}");
             continue;
         }
-        let rs = lower::judge(&schema, f).expect_err("the type change refuses");
-        assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
-        assert!(rs.iter().any(|r| r == "CopyException::SetCardTypes"), "{id}: {rs:?}");
+        let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+        let debug = format!("{:?}", low.card);
+        // The copy is an artifact and a Vehicle only, and has crew 3 (CR 707.9a, 702.122a).
+        assert!(
+            debug.contains(r#"add_subtypes: ["Vehicle"], subtypes_only: true"#)
+                && debug.contains("add_types: [Artifact], types_only: true")
+                && debug.contains("add_abilities: [Activated { cost: Cost { parts: [TapPower { power: 3"),
+            "{id}: {debug}"
+        );
     }
     assert_eq!(seen, 2, "both cards are in the release");
 }
@@ -144,7 +149,7 @@ fn real_any_number_cards_lower() {
 /// hand without paying their mana costs (CR 608.2g, 107.1c).
 const CAST_ANY: &str = "775617cd-7264-4365-94c4-ffae4eb9ec8b";
 /// A cast of any number of exiled cards beside a search of every player's
-/// library: the count no longer refuses, the search still does.
+/// library: the cards are what all those searches moved, one kept set (CR 608.2c).
 const CAST_ANY_SEARCH: &str = "2274c7ae-5a40-4fd4-a4ac-6f56b23034e4";
 
 #[test]
@@ -165,8 +170,10 @@ fn real_cast_of_any_number_lowers() {
             assert!(s.contains("count: 255"), "{id}: {s}");
         } else if id == CAST_ANY_SEARCH {
             seen += 1;
-            let rs = lower::judge(&schema, f).expect_err("the other library's search refuses");
-            assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
+            let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+            let s = format!("{:?}", low.card);
+            assert!(s.contains("Kept(129, Library(Put { from: Selected(0), to: Zone(Exile)"), "{id}: {s}");
+            assert!(s.contains("PlayCards { set: Moved(129), free: true, count: 255"), "{id}: {s}");
         }
     }
     assert_eq!(seen, 2, "both cards are in the release");

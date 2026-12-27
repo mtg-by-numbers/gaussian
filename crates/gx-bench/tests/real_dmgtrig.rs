@@ -14,7 +14,7 @@ use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{class, class_of};
 use gx_front::ir::ability::{Ability, TriggerEvent};
-use gx_front::ir::dmgtrig::{Recipients, Subject};
+use gx_front::ir::dmgtrig::{DamageKind, Recipients, Subject};
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{CardType, Filter, ObjRef as IrRef, PlayerRef, PlayerSet, Supertype};
 use gx_front::ir::value::Value;
@@ -157,7 +157,7 @@ fn pool() -> Option<Vec<Lowered>> {
 /// "Whenever this deals combat damage to a player": the event of the common shape.
 fn is_raider(e: &TriggerEvent) -> bool {
     matches!(e, TriggerEvent::Damage(d)
-        if d.combat_only
+        if d.kind == DamageKind::Combat
             && d.sources == Filter::SameObject(IrRef::Source)
             && d.recipients == Recipients::Players(PlayerSet::All)
             && d.subject == Subject::Source)
@@ -280,14 +280,18 @@ fn the_row_bits_for_each_shape() {
     use gx_front::ir::dmgtrig::{DamageEvent, Per};
     use gx_prog::spell::{On, seat, this};
     let me = Filter::SameObject(IrRef::Source);
-    let ev = |sources: Filter, recipients, combat_only| DamageEvent {
+    let ev = |sources: Filter, recipients, kind| DamageEvent {
         sources,
         recipients,
-        combat_only,
+        kind,
         subject: Subject::Source,
         per: Per::SourceRecipient,
     };
-    let e = ev(me.clone(), Recipients::Players(PlayerSet::All), true);
+    let e = ev(
+        me.clone(),
+        Recipients::Players(PlayerSet::All),
+        DamageKind::Combat,
+    );
     let (on, s, f) = row(&e).unwrap();
     assert_eq!(
         (on, s),
@@ -295,28 +299,36 @@ fn the_row_bits_for_each_shape() {
     );
     assert_eq!(*f, me);
     let opp = Recipients::Players(PlayerSet::Opponents(PlayerRef::You));
-    let (_, s, _) = row(&ev(Filter::Any, opp, false)).unwrap();
+    let (_, s, _) = row(&ev(Filter::Any, opp, DamageKind::Any)).unwrap();
     assert_eq!(s, bits::PLAYER | seat::OPPONENT);
     // "this is dealt damage": the row's tests are about the recipient.
-    let e = ev(Filter::Any, Recipients::Objects(me.clone()), false);
+    let e = ev(
+        Filter::Any,
+        Recipients::Objects(me.clone()),
+        DamageKind::Any,
+    );
     let (_, s, f) = row(&e).unwrap();
     assert_eq!(s, bits::OBJECT | bits::ON_RECIPIENT);
     assert_eq!(*f, me);
     // "this deals combat damage to a creature": the source is the row's, the filter the recipient's.
     let cr = Filter::Type(CardType::Creature);
-    let e = ev(me.clone(), Recipients::Objects(cr.clone()), true);
+    let e = ev(
+        me.clone(),
+        Recipients::Objects(cr.clone()),
+        DamageKind::Combat,
+    );
     let (_, s, f) = row(&e).unwrap();
     assert_eq!(
         s,
         bits::OBJECT | bits::ON_RECIPIENT | bits::SRC_SELF | bits::COMBAT
     );
     assert_eq!(*f, cr);
-    let (_, s, _) = row(&ev(cr.clone(), Recipients::Either, false)).unwrap();
+    let (_, s, _) = row(&ev(cr.clone(), Recipients::Either, DamageKind::Any)).unwrap();
     assert_eq!(s, bits::EITHER);
     assert_eq!(this::SOURCE, 1);
     // Tests on both ends: the row is about the source, the recipient's test is its condition's;
     // grouped damage refuses by name.
-    let both = ev(cr.clone(), Recipients::Objects(cr.clone()), false);
+    let both = ev(cr.clone(), Recipients::Objects(cr.clone()), DamageKind::Any);
     let (_, s, f) = row(&both).unwrap();
     assert_eq!((s, f), (bits::OBJECT, &cr));
     assert_eq!(recipient_beside(&both), Some(&cr));
@@ -328,7 +340,7 @@ fn the_row_bits_for_each_shape() {
     );
     // Damage grouped by recipient: the same `seat` byte, and the row's `this` bit
     // (CR 603.2, 510.2).
-    let mut g = ev(me, Recipients::Either, false);
+    let mut g = ev(me, Recipients::Either, DamageKind::Any);
     assert_eq!(this_bits(&g), 0);
     g.per = Per::Recipient;
     assert_eq!(row(&g).map(|(_, s, _)| s), Ok(bits::EITHER));

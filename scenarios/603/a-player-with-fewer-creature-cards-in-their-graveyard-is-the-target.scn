@@ -1,0 +1,35 @@
+# p1's real enchantment (Oracle id b9490b52-6c3f-437b-b2c2-9e81c4b43b61) targets an opponent of
+# the player whose upkeep it is with fewer creature cards in the graveyard. p2 has two creature
+# cards; p1 has one creature card and two others, and p3 has two (CR 603.3d).
+scenario a-player-with-fewer-creature-cards-in-their-graveyard-is-the-target
+cites 603.3d
+source cr-rule 603.3d
+seats 3
+format duel
+tag target oracle trigger
+def "Fewer Graves Pact" oracle b9490b52-6c3f-437b-b2c2-9e81c4b43b61
+def "Quick End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Fewer Graves Pact" as @pact
+card p1 graveyard "Plain Bear"
+card p1 graveyard "Quick End" x 2
+card p2 graveyard "Plain Bear" x 2
+card p3 graveyard "Plain Bear" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+offered choose p1
+not-offered choose p2
+not-offered choose p3

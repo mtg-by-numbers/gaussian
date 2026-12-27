@@ -1,0 +1,68 @@
+scenario storm-copies-for-earlier-spells-6f8ca795
+cites 702.40a
+source cr-rule 702.40a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6f8ca795-d6fd-4e3e-911c-c621a942acbb
+def "Card B" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {R}{R}{R}{C}{C}
+card p1 hand "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+tape pick 1 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c1
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c3
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @c3 exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @c1 graveyard

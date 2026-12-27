@@ -1,0 +1,53 @@
+scenario a-matching-event-triggers-the-ability-d5bd40fc
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle d5bd40fc-6138-4752-b3ff-b1e5fa269214
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 hand "Card C" as @c3
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @c2 3 3
+
+[actions]
+p1 cast @c3 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 39
+life p1 40

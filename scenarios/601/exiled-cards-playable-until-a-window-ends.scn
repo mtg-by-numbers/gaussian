@@ -12,8 +12,8 @@ seats 2
 format duel
 tag cast exile
 def "Brazier Alpha" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #0; RET"
-def "Brazier Beta" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #2; RET"
-def "Brazier Gamma" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #4; RET"
+def "Brazier Beta" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #64; RET"
+def "Brazier Gamma" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #128; RET"
 def "Quick Scout" creature 2/1 cost {0} keywords flash
 def "Plain Scout" creature 2/1 cost {0}
 

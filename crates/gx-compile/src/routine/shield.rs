@@ -76,9 +76,11 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Filter::SameObject(o) => resolve_obj(*o, t)?,
         _ => format!("#{SHIELD_NO_RECIPIENT}"),
     };
-    t.lines
-        .push(format!("SHIELD {recipient}, #{SHIELD_ALL}, #{idx}"));
-    Ok(())
+    super::if_there(&recipient, t, |t| {
+        t.lines
+            .push(format!("SHIELD {recipient}, #{SHIELD_ALL}, #{idx}"));
+        Ok(())
+    })
 }
 
 /// The shield of "damage target instant or sorcery spell would deal", its source

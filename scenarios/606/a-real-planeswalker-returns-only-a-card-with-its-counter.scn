@@ -1,0 +1,40 @@
+# Four seats. Two cards of p1 are in exile, one with a silver counter on it. The second ability of
+# the planeswalker of Oracle id 060209fa takes the card with the counter and not the other one
+# (CR 122.1).
+scenario a-real-planeswalker-returns-only-a-card-with-its-counter
+cites 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag counters loyalty oracle multiplayer
+def "Silver Mind" oracle 060209fa-4b7d-4e08-bf8b-8759bba5641b
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Silver Mind" as @k counter loyalty 5
+card p1 exile "Bear" as @x counter silver 1
+card p1 exile "Bear" as @y
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered choose @y
+
+[actions]
+p1 choose @x
+
+[expect]
+counter @k loyalty 4
+zone @x hand
+zone @y exile

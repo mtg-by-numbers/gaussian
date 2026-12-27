@@ -375,6 +375,14 @@ compare. Three readings of the design above:
   targets carries it, and it is compiled at a target site alone (`engine:filter targets alike`
   elsewhere, and beside an atom about the event's object, whose `FilterCx::event_ref` it uses).
   How the pair is chosen and judged: [05-cast-resolve.md](05-cast-resolve.md).
+- **A target player of some quality** (`atom::SEAT_QUALITY`, kind 67, `Filter::Player`; CR 115.1,
+  601.2c, 608.2b): the filter of a target that is a player and nothing else. `value` is one of
+  `seat_quality`: is not the other player or the source's owner, has more or fewer (by `cmp`) of
+  life or of what the rest of the filter counts, is the active player, attacked, lost life, or was
+  dealt damage by the source this turn. The other player is the controller, or with `EVENT` the one
+  the triggering event names. "Another target player" is `TARGET_REF NE k`, as it is for an object.
+  No other site compiles it, and no object is judged by it. Who answers it:
+  [05-cast-resolve.md](05-cast-resolve.md).
 - **Abilities on the stack, and what an object there targets** (`atom::STACK_FACT`,
   `atom::stack_fact`; CR 113.3, 113.7, 115.9). `Filter::StackAbility` is the status bit
   `ABILITY`, or that and `ACTIVATED` (both set in the candidate of an ability on the stack,
@@ -513,8 +521,9 @@ program). The ops built on it, in `gx-core::exec::each`:
   Phased-out objects are never members (702.26b).
 - `FOR_EACH_SEAT dst, seats, exit`: `seats` is `gx_prog::filter::seats`
   (0 every seat still in the game, 1 every opponent of `ctx.controller`, 2 the
-  opponents who left the game too, to find what a player did, 800.4i),
-  visited in turn order from `ctx.active` (101.4).
+  opponents who left the game too, to find what a player did, 800.4i, 3 every
+  seat still in the game from `ctx.controller`, "starting with you", 701.38a),
+  the others visited in turn order from `ctx.active` (101.4).
 - `COUNT dst, filter` counts the matches (107.3a); `GET dst, obj, prop`
   reads `gx_prog::filter::prop` (power, toughness, mana value, layer-2
   controller, owner; `SEAT_BIT`, a seat's own bit of a mask); a gone object leaves
@@ -752,10 +761,11 @@ player's battlefield at least a constant N, was `Controls` until schema
 238 and keeps that lowering), `ObjectMatches` (the source or a target), `Not`,
 `AllOf` and `AnyOf`; every other condition refuses by its `Condition::`
 kind, an `Optional` whose decider is not the controller by `shape:optional
-decider`, and a condition testing the source on a trigger whose event moves
-its subject off the battlefield by `shape:source test on a look-back
-trigger` (the source is gone on resolution, and the test reads no last
-known information, 608.2h). Cost: a routine pays only the ops it has; a
+decider`, and an intervening "if" testing the source on a trigger whose event
+moves its subject off the battlefield by `shape:source test on a look-back
+trigger` (the row asks the source as it is, and it may have left in the same
+event, 603.10a). The same test in the body reads the source as it is, or as it
+last existed (608.2h). Cost: a routine pays only the ops it has; a
 trigger row with no condition holds `Cond::NONE`.
 
 **Gift** (`gx-front::lower::gift`; CR 702.174, M1L-23b). `Ability::Gift`
@@ -1140,9 +1150,8 @@ test; (a) loses 22 instructions per 12-member loop and wins everything else.
 
 **Register model.** A routine has up to 8 scalar registers (`r0` to `r7`, 4
 bytes each) and up to 6 set registers (`s0` to `s5`); the routine record's
-`regs` byte holds both counts ([02-routine](#data)). A set register's type is
-fixed at compile time: an **object set** (one bit per slot) or a **tally** (4-byte
-vote rows, [Vote](#planned-ops)). A set of players is a seat mask in a scalar
+`regs` byte holds both counts ([02-routine](#data)). A set register is
+an **object set** (one bit per slot). A set of players is a seat mask in a scalar
 register (bit i is seat i, CR 102.1), so it needs no set register.
 
 ![Resolve frame set tail, 96 bytes at four seats with one set](img/04-frame-resolve-sets.svg)
@@ -1487,10 +1496,10 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `BECOME_BLOCKED` | 0x9D | `obj` attacker | - | - | `COMBAT` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | new |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
-| `COPY_VALUE` | 0xA3 | `dst` | `obj` | - | `LKI`, `CHARS_BASE`, `CHARS_COPY` | none | [707](../rules/707-copying.md) | new |
+| `COPY_VALUE` | 0xA3 | `dst` | `obj` | `index` copy-exception template (0: none; CR 707.9) | `LKI`, `CHARS_BASE`, `CHARS_COPY` | none | [707](../rules/707-copying.md) | new |
 | `REGENERATE` | 0xA4 | `obj` | `index` shield duration code (0 = this turn) | - | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [701](../rules/701-moving-cards.md) | new |
 | `DESTROY_NO_REGEN` | 0xA5 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
-| `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` mode; bit 0 choose one (only the cards of `s0`, a `SEARCH` look's pick among `TAKE_TOP s1`, get the permission); bits 13 to 15 the set register plus one that holds the cards taken (a later instruction reads them: a delayed trigger that holds "those cards", CR 603.7c); bit 7 face down, shown to the player who may play it alone | `ZONE`, `LINK` | `ZoneMove`, `TurnFaceDown`, `Conceal`, `LookAt`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
+| `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` bit 0 choose one (only the cards of `s0`, a `SEARCH` look's pick among `TAKE_TOP s1`, get the permission); bit 1 the controller plays, not `seat`; bit 2 face down, shown to the player who may play it alone; bits 3 to 5 the set register plus one that holds the cards taken (a later instruction reads them: a delayed trigger that holds "those cards", CR 603.7c); bits 6 to 13 the routine's permission (`Program::permit_made`) | `ZONE`, `LINK` | `ZoneMove`, `TurnFaceDown`, `Conceal`, `LookAt`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `LOOK_ARRANGE` | 0xA7 | `set` looked at | `index` mode | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
 | `ADD_COMBAT` | 0xA9 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `FIGHT` | 0xAA | `obj` | `obj` | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [701](../rules/701-moving-cards.md) | new |
@@ -1503,9 +1512,9 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `GRANT_RULE` | 0xB1 | `index` kind | `index` n | - | `LINK` | `LinkSet` | [611](../rules/611-612-continuous-and-text.md) | new |
 | `ONCE_TAKEN` | 0xB2 | `dst` | `index` ability index | - | `LINK` | none | [603](../rules/603-triggered-abilities.md) | new |
 | `ONCE_MARK` | 0xB3 | `index` ability index | - | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
-| `AIRBEND` | 0xB4 | `obj` | - | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
+| `AIRBEND` | 0xB4 | `obj` | `index` the routine's permission its owner gets | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
 | `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
-| `MAY_PLAY` | 0xB6 | `obj` a card in a graveyard | `index` 1 cast only | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [300](../rules/300-310-card-types.md) | new |
+| `MAY_PLAY` | 0xB6 | `obj` a card in exile | `index` 8 it has suspend, 16 its owner plotted it this turn | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [702](../rules/702-a-zone-permissions.md) | new |
 | `SOLE_TARGET` | 0xB7 | `dst` | `obj` a stack object | - | `STACK` | none | [115](../rules/115-targets.md) | new |
 | `COPY_STACK_OBJECT_FOR` | 0xB8 | `dst` (holds the copy's controller on entry) | `obj` the spell | `obj` its new target | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `RESOLVED` | 0xB9 | `dst` (the resolutions this turn, this one included) | `index` ability index | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
@@ -1600,15 +1609,13 @@ codes first, then 0xA0 (the catalogue's rule above). Operand slot **`set`** is
 new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 <details>
-<summary>Full numbers: planned ops, 5 rows</summary>
+<summary>Full numbers: planned ops, 3 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
 | `FOR_EACH_MASK` | 0x0D | `dst` seat | `val` seat mask | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#set-registers) | new |
 | `SET_FILTER` | 0x2F | `set` written | `set` source, or `#all` for every object | `filter` | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
-| `VOTE` | 0x38 | `set` tally, written | `choice` ballot row | `obj` first voter | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [701](../rules/701-choices-and-faces.md) | [701](../rules/701-choices-and-faces.md) |
 | `CREATE_TOKENS` | none reserved | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
-| `TALLY` | 0xA2 | `dst` | `set` tally | `val` option; `#0xFFFF` asks for the winner | none | none | [701](../rules/701-choices-and-faces.md) | new |
 
 </details>
 
@@ -1628,13 +1635,10 @@ Hollow dots are the design-time plan (127 ops); filled dots are the op table, 16
   destination set (`reg` 8 + i), `DONE` is offered once `min` picks are made,
   and an already picked object is not offered again ([04](04-control-stack.md#algorithms)).
   Bounds above 255 clamp to 255, which no measured card reaches.
-- `VOTE` pushes `Choose` with kind vote, voters in turn order from `c`
-  (701.38a); a seat with extra votes casts them at once, one decision each
-  (701.38d). Each vote adds to one **tally row** of the tally register: option
-  code u16, count u8, voters seat mask u8 (20 rows at four seats, 40 at eight).
-  The ballot row names words, seats or a filter for objects (701.38b).
-  `TALLY` returns votes in bits 0 to 7 and voters in bits 8 to 15, or the winning
-  option, 0xFFFF on a tie.
+- A vote for words is no op of its own (701.38a). The front end gives each word a bound number, 0
+  before a `FOR_EACH_SEAT` from the controller, and each voter's choice among the words adds one to
+  its number; "the most votes" compares the numbers. Not read: a vote for a player or an object
+  (701.38b), a secret vote, more than one vote of a player (701.38d), a tie among three words.
 - `CHANGE_TARGETS` is built for one mode, change the targets (115.7a), as 0x5B of the
   catalogue. The full design has more modes: change the targets (115.7a), change a target (115.7b),
   change any targets (115.7c), choose new targets (115.7d, 707.10c), and a fixed
@@ -1897,7 +1901,7 @@ order an implementing agent meets them; w4-cast needs the rows marked **cast**.
 | `gx-core` | `src/control/mod.rs` | `frame_size(Resolve, s, k)`: 56 when k = 0, else 64 + k x s/8 (k is already a parameter, used by `Replace`) | **cast** |
 | `gx-core` | `src/control/priority.rs` | the `Resolve` push sizes the body from the routine's k and zeroes the tail | **cast** |
 | `gx-core` | `src/control/cast.rs`, `src/control/resolve.rs` (stubs today) | a `Cast` frame whose `below` is a `Resolve` frame: no 601.3 timing test, `CastCommitted` pops back to `Resolve` with no `PriorityTo` (608.2g); stage 3 divides (601.2d) | **cast** |
-| `gx-core` | `src/control/choose.rs` | `deliver` to `reg` 8 + i sets a bit; kinds vote and targets; never offer a picked object | **cast** (targets), sets |
+| `gx-core` | `src/control/choose.rs` | `deliver` to `reg` 8 + i sets a bit; kind targets; never offer a picked object | **cast** (targets), sets |
 | `gx-core` | `src/exec.rs` | `Regs` gains a borrowed view of the set tail; the 16 planned ops; the collect byte around a set op's `act` | sets |
 | `gx-core` | `src/act.rs` | `MOVE_SET` and `CREATE_TOKENS` stage one batch from a set; `LibraryOrder` and `Chance` for positions 3 and 4 | sets |
 | `gx-core` | `src/verify.rs` | every set bit names a slot in a zone; the tail is zero when no op collects; recompute a set from the batch and compare | sets |
@@ -1974,7 +1978,7 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.69 | heal | `REMOVE_DAMAGE` |
 | 701.4, 701.16, 701.30, 701.34, 701.36, 701.37, 701.39, 701.41, 701.44, 701.46, 701.47, 701.48, 701.50, 701.53, 701.56, 701.57, 701.61, 701.62, 701.63, 701.66, 701.68, 701.70, 701.71 | behold, investigate, clash, proliferate, populate, monstrosity, bolster, support, explore, adapt, amass, learn, connive, incubate, time travel, discover, forage, manifest dread, endure, earthbend, blight, recruit, empower | a `gx-compile::keyword` routine of the ops above |
 | 701.2, 701.5, 701.18, 701.55 | activate, cast, play, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the `CAST` op, which pushes the `Cast` frame (608.2g) |
-| 701.38 | vote | the planned `VOTE` op, which pushes a `Choose` frame of kind vote and fills a tally register; read by `TALLY` ([Planned ops](#planned-ops)) |
+| 701.38 | vote | a `FOR_EACH_SEAT` from the controller whose choices add to one bound number a word ([Planned ops](#planned-ops)) |
 | 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
 | 701.31, 701.32, 701.33, 701.45, 701.51, 701.52 | planeswalk, set in motion, abandon, assemble, open an Attraction, roll to visit | deferred blocks 0xD8 to 0xEF |
 

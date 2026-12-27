@@ -1,0 +1,22 @@
+scenario the-if-clause-is-checked-twice-bfa21cbc
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle bfa21cbc-8a04-4456-bf02-bae6b514d50a
+
+[setup]
+card p1 graveyard "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 0

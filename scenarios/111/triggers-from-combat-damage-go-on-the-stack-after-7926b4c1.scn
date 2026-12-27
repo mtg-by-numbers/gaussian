@@ -1,0 +1,39 @@
+scenario triggers-from-combat-damage-go-on-the-stack-after-7926b4c1
+cites 111.2
+source cr-rule 111.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7926b4c1-9a93-4193-ae6f-e75bbcd762ec
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3
+life p2 36

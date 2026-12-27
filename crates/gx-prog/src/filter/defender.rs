@@ -250,11 +250,11 @@ impl super::Filter {
     /// ([`reads_damage_seats`](Self::reads_damage_seats) with a combat limit
     /// reads the always-written combat row).
     pub fn reads_damage_seats_any(&self) -> bool {
-        self.needs & super::needs::MARK != 0
-            && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
-                a.kind == super::atom::DEALT_DAMAGE_TO_PLAYER
-                    && a.value & super::atom::player_damage::COMBAT == 0
-            })
+        use super::atom::{DEALT_DAMAGE_TO_PLAYER, SEAT_QUALITY, player_damage, seat_quality};
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+            a.kind == DEALT_DAMAGE_TO_PLAYER && a.value & player_damage::COMBAT == 0
+                || a.kind == SEAT_QUALITY && a.value & seat_quality::WHAT == seat_quality::DAMAGED
+        })
     }
 
     /// Whether an atom tests a per-object this-turn history flag (CR 120.2a,

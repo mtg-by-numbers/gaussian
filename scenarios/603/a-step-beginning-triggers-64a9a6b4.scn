@@ -1,0 +1,37 @@
+scenario a-step-beginning-triggers-64a9a6b4
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 64a9a6b4-26b5-4d23-be86-85c54e9c4727
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter loyalty 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @c1 ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3
+
+[actions]
+p1 pass-to p2 end
+
+[expect]
+stack 0

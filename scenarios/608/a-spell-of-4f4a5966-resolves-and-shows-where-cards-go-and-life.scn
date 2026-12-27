@@ -1,6 +1,6 @@
 scenario a-spell-of-4f4a5966-resolves-and-shows-where-cards-go-and-life
-cites 608
-source cr-rule 608
+cites 608.3a
+source cr-rule 608.3a
 seats 4
 format duel
 tag resolve

@@ -1,0 +1,73 @@
+# Chapter I of p1's enchantment (Oracle id aa9a45a5-0250-465b-962e-f2d45dea26f9) would gain control of an
+# artifact for as long as p1 controls the enchantment. p2 takes the enchantment with an Aura cast as though it had flash while the
+# chapter is on the stack, so the effect never begins (the artifact creature is no choice for p1's Ring-bearer) and p2's artifact creature is p2's without a
+# break: it can still be tapped for mana (CR 611.2b, 302.6).
+scenario a-real-chapter-that-takes-an-artifact-does-nothing-when-its-source-is-taken-first
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag trigger saga control multiplayer oracle
+def "Long Scroll" oracle aa9a45a5-0250-465b-962e-f2d45dea26f9
+def "Tin Walker" oracle d2343af0-468b-42bc-8a0c-347c10f7e2f3
+def "Early Orrery" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Mind Tether" oracle d599a38c-7719-443e-bb59-55bd43a8fee6
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Plain Giant" as @mine
+card p1 hand "Long Scroll" as @src
+card p2 battlefield "Tin Walker" as @tin
+card p2 battlefield "Early Orrery"
+card p2 hand "Mind Tether" as @take
+mana p1 {2}{U}
+mana p2 {4}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @tin
+p1 pass
+p2 cast @take target @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @src p2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mine
+not-offered choose @tin
+controller @tin p2
+
+[actions]
+p1 choose @mine
+
+[expect]
+count p1 stack 0
+controller @tin p2
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @tin 0

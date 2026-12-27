@@ -37,7 +37,10 @@ const PLACEMENTS: [&str; 3] = [
 /// Two placements (of two kinds of counter) that name one object.
 const ONE_OBJECT: &str = "00f1d167-c143-471d-bd52-da2a65d087c4";
 
-fn release() -> (std::sync::Arc<Vec<lower::Lowered>>, std::sync::Arc<lower::Verdicts>) {
+fn release() -> (
+    std::sync::Arc<Vec<lower::Lowered>>,
+    std::sync::Arc<lower::Verdicts>,
+) {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     lower::cached_with_verdicts_shared(&rel).expect("the faces decode")
@@ -47,7 +50,9 @@ fn walk(es: &[Effect], f: &mut impl FnMut(&Effect)) {
     for e in es {
         f(e);
         match e {
-            Effect::If { then, otherwise, .. } => {
+            Effect::If {
+                then, otherwise, ..
+            } => {
                 walk(then, f);
                 walk(otherwise, f);
             }
@@ -89,7 +94,11 @@ fn a_subject_test_lowers_in_a_single_object_trigger() {
                 }
             });
         }
-        assert!(tests > 0, "{id}: no EventSubjectIs in {:?}", l.card.abilities);
+        assert!(
+            tests > 0,
+            "{id}: no EventSubjectIs in {:?}",
+            l.card.abilities
+        );
     }
 }
 
@@ -98,10 +107,16 @@ fn a_subject_test_lowers_in_a_single_object_trigger() {
 fn a_turn_event_keeps_its_refusal() {
     let (cards, verdicts) = release();
     for id in TURN {
-        assert!(cards.iter().all(|l| l.oracle_id != id), "{id} must not lower");
-        let v = verdicts.get(id).unwrap_or_else(|| panic!("{id} has a verdict"));
         assert!(
-            v.iter().any(|r| r == "shape:event subject outside a trigger"),
+            cards.iter().all(|l| l.oracle_id != id),
+            "{id} must not lower"
+        );
+        let v = verdicts
+            .get(id)
+            .unwrap_or_else(|| panic!("{id} has a verdict"));
+        assert!(
+            v.iter()
+                .any(|r| r == "shape:event subject outside a trigger"),
             "{id}: {v:?}"
         );
     }
@@ -153,7 +168,11 @@ fn several_placements_lower_as_one_batch_of_acts() {
                 on_card(&body.effects);
             }
         }
-        assert!(best >= 2, "{id}: no batch of two acts: {:?}", l.card.abilities);
+        assert!(
+            best >= 2,
+            "{id}: no batch of two acts: {:?}",
+            l.card.abilities
+        );
     }
 }
 
@@ -161,7 +180,7 @@ fn damage(subject: Subject, recipients: Recipients, per: Per) -> TriggerEvent {
     TriggerEvent::Damage(Box::new(DamageEvent {
         sources: Filter::Any,
         recipients,
-        combat_only: false,
+        kind: gx_ir::dmgtrig::DamageKind::Any,
         subject,
         per,
     }))
@@ -178,9 +197,16 @@ fn the_events_that_name_one_object() {
         E::BecomesTapped(Filter::Any),
         E::BecomesUntapped(Filter::Any),
         E::Leaves(Filter::Any),
-        E::Cast { players: PlayerSet::All, spells: Filter::Any },
+        E::Cast {
+            players: PlayerSet::All,
+            spells: Filter::Any,
+        },
         E::OnceEachTurn(Box::new(E::Attacks(Filter::Any))),
-        damage(Subject::Source, Recipients::Players(PlayerSet::All), Per::SourceRecipient),
+        damage(
+            Subject::Source,
+            Recipients::Players(PlayerSet::All),
+            Per::SourceRecipient,
+        ),
         damage(Subject::Recipient, objs(), Per::SourceRecipient),
     ];
     for e in &yes {
@@ -191,7 +217,11 @@ fn the_events_that_name_one_object() {
         E::Batch(Box::new(E::Attacks(Filter::Any))),
         damage(Subject::Source, objs(), Per::Recipient),
         damage(Subject::Recipient, objs(), Per::Source),
-        damage(Subject::Recipient, Recipients::Players(PlayerSet::All), Per::Recipient),
+        damage(
+            Subject::Recipient,
+            Recipients::Players(PlayerSet::All),
+            Per::Recipient,
+        ),
     ];
     for e in &no {
         assert!(!names_one_object(e), "{e:?}");

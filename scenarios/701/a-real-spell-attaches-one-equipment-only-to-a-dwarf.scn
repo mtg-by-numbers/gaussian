@@ -1,0 +1,49 @@
+# CR 701.3, 608.2d: a Dwarf is given one of its controller's Equipment, or none: one pick as the
+# spell resolves. Four seats: a 1/3 Dwarf gets +2/+2 and one of two Equipment, +0/+2; an opponent's Equipment is no choice.
+scenario a-real-spell-attaches-one-equipment-only-to-a-dwarf
+cites 701.3 608.2d
+source cr-rule 701.3
+seats 4
+format commander
+tag attach oracle multiplayer
+def "Plain Aid" oracle f8961618-ae68-4d13-84eb-8b5464ce4971
+def "Stone Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Plain Spur" oracle 04979f18-1ba8-47a3-a078-ab6b84bfac72
+
+[setup]
+autopay
+card p1 hand "Plain Aid" as @spell
+card p1 battlefield "Stone Dwarf" as @dwarf
+card p1 battlefield "Plain Spur" as @e1
+card p1 battlefield "Plain Spur" as @e2
+card p3 battlefield "Plain Spur" as @spur
+mana p1 {1}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @dwarf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @e1
+offered choose @e2
+offered choose done
+not-offered choose @spur
+
+[actions]
+p1 choose @e1
+
+[expect]
+attached @e1 @dwarf
+unattached @e2
+unattached @spur
+stats @dwarf 3 7

@@ -1,0 +1,56 @@
+# CR 603.2c, 118.12. When p1's Zombies hit opponents in combat, p1 may draw one card for every opponent
+# that was hit and then discards as many (Oracle id 485dea0d). Zombies of p1 hit p2 twice, p3 and p4: one
+# trigger, p1 draws three cards and discards three.
+scenario a-real-trigger-may-draw-a-card-for-each-opponent-its-zombies-hit
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger damage combat batch draw oracle multiplayer
+def "Card A" oracle 485dea0d-2123-4e5c-91a1-25ba73f4f3cf
+def "Shambler" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Shambler" as @a
+card p1 battlefield "Shambler" as @b
+card p1 battlefield "Shambler" as @c
+card p1 battlefield "Shambler" as @d
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p3
+p1 attack @d p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+count p1 library 9

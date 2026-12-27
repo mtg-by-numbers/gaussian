@@ -1,0 +1,68 @@
+scenario the-if-clause-is-checked-twice-539899f3
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 539899f3-f3f2-4f7a-a6f6-e80d4a39f753
+def "Card B" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+def "Card C" oracle adf41d29-403d-4936-9689-3148d103e700
+def "Card D" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p3 battlefield "Card B" as @c2
+card p2 hand "Card C" as @c3
+card p2 battlefield "Card D" as @c4
+card p2 battlefield "Card D" as @c5
+card p2 battlefield "Card D" as @c6
+card p2 battlefield "Card D" as @c7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @c3 target @c2 pay @c4 pay @c5 pay @c6 pay @c7
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p1 pass-to p1 upkeep
+
+[expect]
+untapped @c1

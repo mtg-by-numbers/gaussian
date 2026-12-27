@@ -21,7 +21,19 @@
 //! `FOR_EACH_SEAT` after the put shuffles the seats whose bit is set.
 //!
 //! A body under an [`Effect::If`] of the looped seat ("each player who discarded a
-//! card this way may") tests the seat before it is asked and jumps past the rest.
+//! card this way may", "each of them" of two target players) tests the seat before it
+//! is asked and jumps past the rest; only a seat that passed shuffles.
+//!
+//! "Shuffles and puts that card on top" (CR 401.4) is the shuffles, then `MOVE_SET sP, #0, #0`.
+//!
+//! A scry or surveil in the place of the search (CR 701.22c) is three rounds: the seats answer,
+//! all that act look (`TAKE_TOP sP, rs, #n`; a `LOOK_AT` of each), then each decides (`SCRY`).
+//! Any other loop with a scry or surveil of its own seat is refused ([`left`]): it would take the
+//! players one by one.
+//!
+//! "Each player may discard their hand and draw" (CR 608.2e) has a round for each step: the seats
+//! answer, the hands of all that said yes are discarded as one batch, then they draw one after the
+//! other (CR 121.2c).
 //!
 //! `sP` (`s2` to `s5`: `s1` is the look's) is a set register no earlier line names: each seat's pick waits there
 //! while the next seat chooses, in its library (a search suspends the
@@ -32,14 +44,17 @@
 use super::super::flow;
 use super::super::library::look::{each_in, reveal_mask};
 use super::super::{Compiled, Text, each_seat, line as effect, sacrifice};
-use super::{bind, cond, kept};
+use super::{bind, cond, gather, kept};
 use crate::filter::Refusal;
+use crate::walk;
+use gx_ir::discard::Discard;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats};
-use gx_prog::filter::{prop, seats};
+use gx_ir::value::Value;
+use gx_prog::filter::prop;
 
 /// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
 const PUT_OWNER: u8 = 32;
@@ -47,11 +62,21 @@ const PUT_OWNER: u8 = 32;
 /// Where the body puts what each seat found.
 #[derive(Clone, Copy)]
 enum Into {
-    Battlefield { tapped: bool },
-    Hand { revealed: bool },
+    Battlefield {
+        tapped: bool,
+    },
+    Hand {
+        revealed: bool,
+    },
+    /// On top of their owner's library, after the shuffle.
+    Top,
+    /// Nowhere: the act is a scry or surveil of this many cards.
+    Look(i32),
+    /// Nowhere: each step of the "may" is one round of those who said yes.
+    Rounds,
 }
 
-/// What [`shape`] found: the search and where its cards go; `may` when each
+/// What [`shape`] found: the search (or scry) and where its cards go; `may` when each
 /// seat is asked first (CR 608.2d).
 struct Found<'a> {
     search: &'a Effect,
@@ -62,12 +87,9 @@ struct Found<'a> {
     only: Option<&'a Cond>,
 }
 
-/// Whether the body of `x` is one search of the bound seat's own library, the
-/// put of what it found onto the battlefield or into its hand (revealed first
-/// or not), and any shuffles of that seat, with or without that seat's "may"
-/// around them.
-fn shape(x: &ForEach) -> Option<Found<'_>> {
-    let me = PlayerRef::Bound(x.binding);
+/// The body of `x` without what decides whether the seat acts: the test, when only some seats may
+/// or must, and whether the seat is asked.
+fn asked(x: &ForEach) -> (Option<&Cond>, bool, &[Effect]) {
     // "Each player who discarded a card this way may": the test of a seat, then its "may".
     let (only, steps) = match &x.body[..] {
         [
@@ -76,22 +98,59 @@ fn shape(x: &ForEach) -> Option<Found<'_>> {
                 then,
                 otherwise,
             },
-        ] if otherwise.is_empty() && matches!(then[..], [Effect::MayBy(..)]) => {
-            (Some(cond), &then[..])
-        }
+        ] if otherwise.is_empty() => (Some(cond), &then[..]),
         body => (None, body),
     };
-    let (may, body) = match steps {
-        [Effect::MayBy(who, steps)] if *who == me => (true, &steps[..]),
-        body => (false, body),
-    };
+    match steps {
+        [Effect::MayBy(who, steps)] if *who == PlayerRef::Bound(x.binding) => {
+            (only, true, &steps[..])
+        }
+        body => (only, false, body),
+    }
+}
+
+/// Whether the body of `x` is one search of the bound seat's own library, the
+/// put of what it found onto the battlefield or into its hand (revealed first
+/// or not), and any shuffles of that seat, with or without that seat's "may"
+/// around them.
+fn shape(x: &ForEach) -> Option<Found<'_>> {
+    let me = PlayerRef::Bound(x.binding);
+    let (only, may, body) = asked(x);
+    if may && body.len() > 1 && body.iter().all(|e| unasked(e, me)) {
+        return Some(Found {
+            search: &body[0],
+            into: Into::Rounds,
+            may,
+            shuffles: false,
+            only,
+        });
+    }
     let [found @ Effect::Library(search), rest @ ..] = body else {
         return None;
     };
+    if let (Library::Scry(who, Value::Fixed(n)) | Library::Surveil(who, Value::Fixed(n)), []) =
+        (&**search, rest)
+        && *who == me
+    {
+        return Some(Found {
+            search: found,
+            into: Into::Look(*n),
+            may,
+            shuffles: false,
+            only,
+        });
+    }
     let revealed = matches!(rest.first(), Some(Effect::Library(l))
         if matches!(**l, Library::RevealFound(0)));
-    let [Effect::Library(put), rest @ ..] = rest.get(usize::from(revealed)..)? else {
-        return None;
+    let after = rest.get(usize::from(revealed)..)?;
+    let shuffled = |e: &Effect| {
+        matches!(e, Effect::Library(l)
+            if matches!(&**l, Library::Shuffle(PlayerSet::One(p)) if *p == me))
+    };
+    let (put, rest) = match after {
+        [first, Effect::Library(put)] if shuffled(first) && !revealed => (put, &after[..1]),
+        [Effect::Library(put), rest @ ..] => (put, rest),
+        _ => return None,
     };
     let searched = match &**search {
         Library::Search {
@@ -120,19 +179,49 @@ fn shape(x: &ForEach) -> Option<Found<'_>> {
             to: Dest::Zone(Destination::Hand),
             ..
         } => Into::Hand { revealed },
+        Library::PutFoundOnTop(0) if shuffled(&after[0]) && one(search) => Into::Top,
         _ => return None,
     };
-    let shuffles = rest.iter().all(|e| {
-        matches!(e, Effect::Library(l)
-            if matches!(&**l, Library::Shuffle(PlayerSet::One(p)) if *p == me))
-    });
-    (searched && shuffles).then_some(Found {
+    (searched && rest.iter().all(shuffled)).then_some(Found {
         search: found,
         into,
         may,
         shuffles: !rest.is_empty(),
         only,
     })
+}
+
+/// Whether `e` is a draw of player `me` of a printed number of cards, or the discard of their hand: no
+/// choice of theirs. An amount that reads the discard would count what all discarded: not taken here.
+fn unasked(e: &Effect, me: PlayerRef) -> bool {
+    let own = |z: &ObjSet| matches!(z, ObjSet::Zone { zone: Zone::Hand, players: Some(PlayerSet::One(p)), filter: Filter::Card } if *p == me);
+    let hand = |n: &Value| matches!(n, Value::Count(z) if own(z));
+    match e {
+        Effect::Draw(PlayerSet::One(p), Value::Fixed(_)) => *p == me,
+        Effect::Discard(d) => {
+            matches!(&**d, Discard::Cards { players: PlayerSet::One(p), count, .. } if *p == me && hand(count))
+        }
+        _ => false,
+    }
+}
+
+/// Whether the search `s` finds one card at most, so no order is asked.
+fn one(s: &Library) -> bool {
+    matches!(s, Library::Search { max: 1, .. })
+}
+
+/// Refuses the loop `x` that [`line`] left when each player looks at their own library in it: the
+/// plain loop would let one act before the next has looked (CR 101.4, 701.22c).
+pub(super) fn left(x: &ForEach) -> Result<(), Refusal> {
+    let me = PlayerRef::Bound(x.binding);
+    let looks = |e: &&Effect| {
+        matches!(e, Effect::Library(l)
+            if matches!(&**l, Library::Scry(p, _) | Library::Surveil(p, _) if *p == me))
+    };
+    match walk::all(&x.body).iter().any(looks) {
+        true => Err("engine:several players look at once".into()),
+        false => Ok(()),
+    }
 }
 
 /// Compiles `x` as one round of choices and one simultaneous put when its body
@@ -156,13 +245,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let Some(picks) = (2..6).find(|&i| !sacrifice::names_set(t, i)) else {
         return Err("engine:each player searches beside a set register".into());
     };
-    let code = match x.seats {
-        Seats::All => seats::ALL,
-        Seats::Opponents => seats::OPPONENTS,
-    };
+    let code = super::super::seats::code(x.seats);
     let mark = t.next;
-    // The yes answers, one bit for each seat.
-    let yes = if found.may {
+    // The seats that act, one bit for each.
+    let yes = if found.may || found.only.is_some() {
         let mask = t.reg()?;
         t.lines.push(format!("SUB r{mask}, r{mask}, r{mask}"));
         Some(mask)
@@ -171,12 +257,22 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     };
     choose(x, &found, (code, picks), yes, c, t)?;
     match found.into {
+        Into::Look(n) => looks(x, &found, n, (code, picks), yes, c, t)?,
+        Into::Rounds => {
+            for step in asked(x).2 {
+                round(step, x.binding, (code, picks), yes, c, t)?;
+            }
+        }
+        Into::Top => {}
         Into::Battlefield { tapped } => put(tapped, picks, c, t)?,
         Into::Hand { revealed } => to_hand(revealed, picks, c, t)?,
     }
     match yes {
         _ if !found.shuffles => {}
-        Some(mask) => shuffle_yes(code, mask, c, t)?,
+        Some(_) => each_yes(code, yes, c, t, |s, _, t| {
+            t.lines.push(format!("SHUFFLE r{s}"));
+            Ok(())
+        })?,
         None => {
             let who = if x.seats == Seats::All {
                 PlayerSet::All
@@ -185,6 +281,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
             };
             each_seat(&who, true, t, |p| format!("SHUFFLE {p}"))?;
         }
+    }
+    if matches!(found.into, Into::Top) {
+        t.lines.push(format!("MOVE_SET s{picks}, #0, #0"));
+        t.clear_found();
     }
     t.release(mark, c);
     Ok(true)
@@ -223,8 +323,8 @@ fn choose(
         }
         None => None,
     };
-    let skip = match yes {
-        Some(_) => {
+    let skip = match found.may {
+        true => {
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, r{s}"));
             let at = t.pc();
@@ -232,19 +332,23 @@ fn choose(
             t.release(body_mark, c);
             Some((at, d))
         }
-        None => None,
+        false => None,
     };
-    t.bound.push((x.binding, s));
-    let done = effect(&bind(found.search, x.binding, s), c, t);
-    t.bound.pop();
-    done?;
-    t.release(body_mark, c);
-    t.lines.push(format!("SET_OP s{picks}, s0, #2"));
-    if let (Some(mask), Some((at, d))) = (yes, skip) {
+    if !matches!(found.into, Into::Look(_) | Into::Rounds) {
+        t.bound.push((x.binding, s));
+        let done = effect(&bind(found.search, x.binding, s), c, t);
+        t.bound.pop();
+        done?;
+        t.release(body_mark, c);
+        t.lines.push(format!("SET_OP s{picks}, s0, #2"));
+    }
+    if let Some(mask) = yes {
         let bit = t.reg()?;
         t.lines.push(seat_bit(bit, s));
         t.lines.push(format!("ADD r{mask}, r{mask}, r{bit}"));
         t.release(body_mark, c);
+    }
+    if let Some((at, d)) = skip {
         let past = t.pc();
         t.lines[at] = format!("JUMP_IF_NOT r{d}, #{past}");
     }
@@ -299,18 +403,75 @@ fn seat_bit(bit: u8, s: u8) -> String {
     format!("GET r{bit}, r{s}, #{}", prop::SEAT_BIT)
 }
 
-/// Shuffles the library of each seat whose bit of `mask` is set.
-fn shuffle_yes(code: u16, mask: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// The scry or surveil of `n` cards by each seat of `yes` (all of them without one): every one
+/// looks at the top of their library, then each in turn order decides (CR 701.22c, 101.4).
+fn looks(
+    x: &ForEach,
+    found: &Found<'_>,
+    n: i32,
+    (code, top): (u16, u8),
+    yes: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    each_yes(code, yes, c, t, |s, _, t| {
+        let o = t.reg()?;
+        t.lines.push(format!("TAKE_TOP s{top}, r{s}, #{n}"));
+        each_in(top, o, &format!("LOOK_AT {{o}}, r{s}"), t);
+        Ok(())
+    })?;
+    each_yes(code, yes, c, t, |s, c, t| {
+        effect(&bind(found.search, x.binding, s), c, t)
+    })
+}
+
+/// One `step` of a "may" by all the seats of `yes`: their hands are discarded as one batch (CR
+/// 701.9a, 608.2e); of a draw, each performs all of theirs in turn order (CR 121.2c).
+fn round(
+    step: &Effect,
+    me: u8,
+    (code, set): (u16, u8),
+    yes: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !matches!(step, Effect::Discard(_)) {
+        return each_yes(code, yes, c, t, |s, c, t| effect(&bind(step, me, s), c, t));
+    }
+    each_yes(code, yes, c, t, |s, c, t| {
+        gather::hold_hands(&PlayerSet::One(PlayerRef::Target(s)), set, c, t)
+    })?;
+    gather::discarded(set, t);
+    Ok(())
+}
+
+/// What `act` writes for the seat in a register, for each seat whose bit of `mask` is set, or for
+/// each seat of `code` when there is no mask.
+fn each_yes(
+    code: u16,
+    mask: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    act: impl FnOnce(u8, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
     let mark = t.next;
     let s = t.reg()?;
     let head = t.pc();
     t.lines.push(String::new());
-    let odd = kept::bit_of(mask, &format!("r{s}"), t)?;
-    let skip = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(format!("SHUFFLE r{s}"));
-    let next = t.pc();
-    t.lines[skip] = format!("JUMP_IF_NOT r{odd}, #{next}");
+    let skip = match mask {
+        Some(mask) => {
+            let odd = kept::bit_of(mask, &format!("r{s}"), t)?;
+            let at = t.pc();
+            t.lines.push(String::new());
+            Some((at, odd))
+        }
+        None => None,
+    };
+    act(s, c, t)?;
+    if let Some((at, odd)) = skip {
+        let next = t.pc();
+        t.lines[at] = format!("JUMP_IF_NOT r{odd}, #{next}");
+    }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     t.lines[head] = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");

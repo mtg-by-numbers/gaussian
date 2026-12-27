@@ -35,8 +35,18 @@ fn per_source_damage_lowers_with_zero_unread_fields() {
             panic!("expected TriggerEvent::Damage");
         };
         assert_eq!(
-            (d.per, d.subject, d.combat_only, d.recipients),
-            (Per::Source, Subject::Source, want_combat, Recipients::Either)
+            (
+                d.per,
+                d.subject,
+                d.kind == gx_ir::dmgtrig::DamageKind::Combat,
+                d.recipients
+            ),
+            (
+                Per::Source,
+                Subject::Source,
+                want_combat,
+                Recipients::Either
+            )
         );
         let unread = ledger.unread(&ev);
         assert!(unread.is_empty(), "unread fields: {unread:?}");
@@ -57,7 +67,10 @@ fn per_source_damage_lowers_with_zero_unread_fields() {
         else {
             panic!("expected triggered damage ability: {lowered:?}");
         };
-        assert_eq!((d.per, d.combat_only), (Per::Source, want_combat));
+        assert_eq!(
+            (d.per, d.kind == gx_ir::dmgtrig::DamageKind::Combat),
+            (Per::Source, want_combat)
+        );
         assert!(format!("{body:?}").contains("EventAmount"));
     }
 }
@@ -107,8 +120,14 @@ fn release_damage_grouping_source_cards_lower() {
             .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
             .unwrap_or_else(|| panic!("{id} should lower"));
         let dbg = format!("{:?}", lowered.card.abilities);
-        assert!(dbg.contains("per: Source"), "{id}: expected per: Source in {dbg}");
-        let want_flag = format!("combat_only: {want_combat}");
-        assert!(dbg.contains(&want_flag), "{id}: expected {want_flag} in {dbg}");
+        assert!(
+            dbg.contains("per: Source"),
+            "{id}: expected per: Source in {dbg}"
+        );
+        let want_flag = format!("kind: {}", if want_combat { "Combat" } else { "Any" });
+        assert!(
+            dbg.contains(&want_flag),
+            "{id}: expected {want_flag} in {dbg}"
+        );
     }
 }

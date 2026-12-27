@@ -3,13 +3,11 @@
 //! entries of its source, and the old-to-new translation of entry numbers.
 //! Split from [`super`] (`rebuild.rs`), which reads the frame and drops rows.
 
-use gx_state::journal::{FullLog, Journal};
-use gx_state::rng::ChanceSource;
+use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
+use gx_view::derive::{Buffer, DeriveError, PullCx, Source};
 use gx_view::repl_index::{self, Bits};
-
-use super::super::super::{Ctx, GameStore, StepError};
 
 /// Keyed applied entries of the open `Replace` frame, in ascending old-index
 /// order (and therefore monotonic in [`group_of`]).
@@ -37,17 +35,18 @@ impl Entries {
 
 /// Keys every live entry named in `applied_union` in ascending entry order,
 /// using [`PlaceTracker`] so no backwards scan is needed.
-pub(super) fn collect_entries<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+pub(super) fn collect_entries<G: EmitStore + Source + ?Sized>(
+    (g, d, pcx): (&G, &mut G::Derived, &mut PullCx<'_>),
     applied_union: &Bits,
-) -> Result<Entries, StepError> {
+) -> Result<Entries, DeriveError>
+where
+    G::Derived: Buffer,
+{
     let mut entries = Entries::EMPTY;
     if repl_index::is_empty(applied_union) {
         return Ok(entries);
     }
-    let env = &mut *cx.env;
-    let idx = repl_index::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
-        .map_err(super::super::super::derive_error)?;
+    let idx = repl_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
     let live_all = idx.live();
     let mut want = *applied_union;
     for (w, l) in want.iter_mut().zip(live_all.iter()) {
@@ -239,23 +238,62 @@ fn match_live(
 
 /// Builds the old-to-new `repl_index` entry translation table for `entries`
 /// against the index as it stands now (`u16::MAX` means the source left).
-pub(in crate::control::replace) fn build_translation<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+pub(in crate::control::replace) fn build_translation<G: EmitStore + Source + ?Sized>(
+    (g, d, pcx): (&G, &mut G::Derived, &mut PullCx<'_>),
     entries: &Entries,
-) -> Result<[u16; repl_index::MAX_E], StepError> {
+) -> Result<[u16; repl_index::MAX_E], DeriveError>
+where
+    G::Derived: Buffer,
+{
     let mut to = [u16::MAX; repl_index::MAX_E];
     if entries.len > 0 {
-        let env = &mut *cx.env;
-        let idx = repl_index::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
-            .map_err(super::super::super::derive_error)?;
+        let idx = repl_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
         match_live(&idx, entries, &mut to);
     }
     Ok(to)
+}
+
+/// The effects that were applied to rows which wait while others of their batch are written, by key:
+/// what is written may add an entry to the index or take one from it, and number the others anew.
+pub(crate) struct Waiting(Entries);
+
+impl Waiting {
+    /// Before the write. `None` when nothing was applied to `rows`.
+    pub(crate) fn of<G: EmitStore + Source + ?Sized>(
+        at: (&G, &mut G::Derived, &mut PullCx<'_>),
+        applied: &[Bits],
+    ) -> Result<Option<Self>, DeriveError>
+    where
+        G::Derived: Buffer,
+    {
+        let mut all = repl_index::EMPTY;
+        for a in applied {
+            for (u, w) in all.iter_mut().zip(a) {
+                *u |= *w;
+            }
+        }
+        // Engine point (CR 614.5): wrong, the sets keep the numbers of before the write.
+        if repl_index::is_empty(&all) || gx_state::mutant::on("waiting-draw-keeps-old-numbers") {
+            return Ok(None);
+        }
+        collect_entries(at, &all).map(|e| Some(Self(e)))
+    }
+
+    /// After the write: moves the sets to the numbers of now (CR 614.5).
+    pub(crate) fn renumber<G: EmitStore + Source + ?Sized>(
+        &self,
+        at: (&G, &mut G::Derived, &mut PullCx<'_>),
+        applied: &mut [Bits],
+    ) -> Result<(), DeriveError>
+    where
+        G::Derived: Buffer,
+    {
+        let to = build_translation(at, &self.0)?;
+        for a in applied {
+            *a = remap_set(*a, &to);
+        }
+        Ok(())
+    }
 }
 
 /// Remaps one applied set through `to`; entries mapped to `u16::MAX` drop.

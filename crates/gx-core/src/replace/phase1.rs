@@ -115,6 +115,16 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
 ) -> Result<Pass, ReplError> {
     while cursor < rows.n {
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
+        // A later draw stops the pass with nothing to choose: the caller writes the rows before it,
+        // and looks at it anew (CR 121.2).
+        if chosen.is_none() && drawn::waits(rows, cursor) {
+            return Ok(Pass::Choose(Phase1::Choose {
+                cursor,
+                cand: repl_index::EMPTY,
+                own_cand: false,
+                decider: 0,
+            }));
+        }
         // Only a damage row can meet protection: every other row skips it.
         if ev.kind == K::DamageDealt as u8 {
             match protected(g, pcx, (&idx, &ch), rows, (cursor, &ev, &mut chosen, shuf))? {
@@ -146,6 +156,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
             continue;
         }
         let (sub, cant) = narrow(&idx, &cand);
+        let sub = once_for_all(g, pcx.prog, (&idx, &ch), rows, (&ev, sub));
         let first = repl_index::first(&sub).unwrap_or(0);
         let e = idx.entry(first);
         let n = repl_index::count(&sub);
@@ -172,6 +183,22 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
         }));
     }
     Ok(Pass::Done)
+}
+
+/// The candidates `sub` of `ev`, where several of them may be one effect for all the damage of one
+/// time ([`super::body::one_for_all`]).
+#[inline(always)]
+fn once_for_all<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ic: (&ReplIndex<'_>, &View<'_>),
+    rows: &Rows<'_>,
+    (ev, sub): (&Event, Bits),
+) -> Bits {
+    if ev.kind != K::DamageDealt as u8 || repl_index::count(&sub) < 2 {
+        return sub;
+    }
+    super::body::one_for_all(g, prog, ic, rows.rows(), (ev, sub))
 }
 
 /// [`unasked`], where a "can't" effect is applied first of all (CR 614.17).
@@ -203,7 +230,7 @@ pub(super) fn unasked<G: EmitStore + Source + ?Sized>(
     cursor: usize,
     (first, e, sub, n): (usize, &ReplEntry, &Bits, u32),
 ) -> Option<(usize, u8)> {
-    if n > 1 && alike::all(reads.g, idx, ch, sub, (first, e)) {
+    if n > 1 && alike::all(reads.g, reads.prog, (idx, ch), sub, (first, e)) {
         return Some((first, 0));
     }
     if n == 1 && (e.flags() & flags::OPTIONAL != 0 || each_token::asked(e)) {
@@ -481,6 +508,7 @@ fn decide_own<G: EmitStore + Source + ?Sized>(
     shuf: Option<&dyn ShuffleSource>,
 ) -> Result<Option<Phase1>, ReplError> {
     let (sub, cant) = narrow(idx, cand);
+    let sub = once_for_all(reads.g, reads.prog, (idx, ch), rows, (ev, sub));
     let first = repl_index::first(&sub).unwrap_or(0);
     let n = repl_index::count(&sub);
     let e = idx.entry(first);

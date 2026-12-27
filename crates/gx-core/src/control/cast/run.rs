@@ -239,7 +239,7 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 601.2d: a word an amount is divided over takes no more picks than the amount.
     let most = read_cap(cx, (o, by), (spell, ability), run.place)?
         .min(room(run.start))
-        .min(divide::run_cap(cx, spell, by)?);
+        .min(divide::run_cap(spell));
     let mut have = 0usize;
     // CR 601.2c: the run is sized before any place is chosen, so a word that reads an
     // earlier place counts its candidates for the choice there that leaves it the most.
@@ -284,6 +284,31 @@ fn read_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         _ => Ok(usize::MAX),
     }
+}
+
+/// The most targets the run word of `spell` allows as `seat` casts it, stack object `o`, in the
+/// frame at `at`: the announced X or the number it reads from the game, whatever a run holds; 0
+/// when nothing bounds the word. It is the amount a [`gx_prog::spell::DIVIDE_WORD`] spell divides
+/// (CR 601.2c, 601.2d).
+pub(super) fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, seat): (ObjRef, u8),
+    spell: &Spell<'_>,
+    at: usize,
+) -> Result<u16, StepError> {
+    let Some(run) = of(cx, spell.routine, at)? else {
+        return Ok(0);
+    };
+    let n = read_cap(cx, (o, seat), (spell, false), run.place)?.min(run.x);
+    // Engine point (CR 601.2d): wrong, the amount is held to the eight places of a target word.
+    if gx_state::mutant::on("divided-amount-held-to-eight") {
+        return Ok(n.min(8) as u16);
+    }
+    Ok(if n == usize::MAX {
+        0
+    } else {
+        u16::try_from(n).unwrap_or(u16::MAX)
+    })
 }
 
 /// The run word of `spell` on stack object `o`, whose cast frame is at `at`, with its
@@ -582,7 +607,7 @@ fn grow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A run the number read from the game, or the amount divided, ended is whole, though
     // candidates are left.
     let cap = read_cap(cx, (o, by), (spell, ability), run.place)?
-        .min(divide::run_cap(cx, spell, by)?)
+        .min(divide::run_cap(spell))
         .min(run.x);
     let want = cap.saturating_sub(run.total - run.start);
     if want == 0 {

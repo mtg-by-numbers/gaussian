@@ -127,6 +127,7 @@ impl Pool {
             .collect();
         let legal = gx_bench::real::legalities(&rel).map_err(|e| format!("release: {e:?}"))?;
         let st = gx_compile::filter::Subtypes::default();
+        gx_bench::real::faces::name_cards(cards.iter(), &st);
         let mut names = BTreeMap::new();
         for (i, l) in cards.iter().enumerate() {
             let refused = match compile(&l.card, &st) {

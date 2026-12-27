@@ -484,7 +484,7 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
         return Some(r);
     }
     // "That land's controller attaches this to a land of their choice."
-    if let Some(r) = super::sb_host::pair(ins, at) {
+    if let Some(r) = crate::lower::attach::pair(ins, at) {
         return Some(r);
     }
     if create_and_attach(ins, at) {

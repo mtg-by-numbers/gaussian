@@ -1,0 +1,29 @@
+# p2 and p3 each have a creature that has them draw in place of an opponent's draw. p1, who would
+# draw, chooses p2's (CR 616.1). p2's draw is an opponent's draw for p3, so p3 draws in its place, and
+# p2's creature, which has applied, does not meet it again (CR 614.5).
+scenario two-real-creatures-of-two-players-take-one-draw-in-turn
+cites 616.1 614.5
+source cr-rule 616.1
+seats 3
+format duel
+tag replacement draw multiplayer oracle
+def "Quick Thief" oracle f8dab16e-1d50-443e-9431-8b6f1cf61c9c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Quick Thief" as @one
+card p3 battlefield "Quick Thief" as @two
+card p1 library "Plain Bear" x 30
+card p2 library "Plain Bear" x 30
+card p3 library "Plain Bear" x 30
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+p1 choose @one
+
+[expect]
+count p1 hand 0
+count p2 hand 0
+count p3 hand 1

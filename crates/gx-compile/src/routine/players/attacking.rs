@@ -14,8 +14,7 @@ use super::super::{Compiled, Text, tokens};
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
-use gx_ir::players::{ForEach, Seats};
-use gx_prog::filter::seats;
+use gx_ir::players::ForEach;
 
 /// `r{d}` = the low base-16 digit of `r{l}`, `r{l}` = the rest.
 fn pop(t: &mut Text<'_>, l: u8, d: u8, q: u8) {
@@ -41,10 +40,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     if k.count != gx_ir::value::Value::Fixed(1) || !c.adds.is_empty() {
         return Ok(false);
     }
-    let code = match x.seats {
-        Seats::All => seats::ALL,
-        Seats::Opponents => seats::OPPONENTS,
-    };
+    let code = super::super::seats::code(x.seats);
     const COLLECT: &str = "COLLECT_NEXT s0";
     if t.lines.last().map(String::as_str) != Some(COLLECT) {
         t.lines.push(COLLECT.into());

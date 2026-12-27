@@ -1,0 +1,100 @@
+scenario targets-are-announced-while-casting-78019626
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 78019626-1154-483f-b862-73982f9ddc7f
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 2b8afa9f-4236-4c02-a8d5-3c145caecfd6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c2 p2
+p1 choose @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+new-object @c3
+now-counter @c3 time 2
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @c3 time 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+count p1 graveyard 1

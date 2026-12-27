@@ -9,9 +9,11 @@
 //! | `KeywordAct::BecomeDayNight(d)` | `DESIGNATE ctx.controller, #DESIGNATE_DAY_NIGHT, #1` (day) or `#2` (night) | 732.1 |
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
-//! | `KeywordAct::Airbend(o)` | `AIRBEND o` | 701.65a |
+//! | `KeywordAct::EndTurn`, `EndCombat` | `END_TURN`, `END_COMBAT`, the last instruction ([`end_is_last`]) | 725.1, 725.2 |
+//! | `KeywordAct::TurnFaceUp(s)`, `Unattach(s)`, `BecomeBlocked(s)` | `TURN_FACE_UP o`, `UNATTACH o`, `BECOME_BLOCKED o`, in one batch over a set | 708.8, 701.3d, 509.1h |
+//! | `KeywordAct::Airbend(o)` | `AIRBEND o, #i`, `i` the permission in `Compiled::permits` | 701.65a |
 //! | `KeywordAct::Suspect(s)`, `Unsuspect(s)` | `ADD_EFFECT` of the marked parts, `UNDESIGNATE o, OBJ_SUSPECT`, one per object | 701.60a, 701.60c |
-//! | `KeywordAct::AirbendEach(s)` | `AIRBEND o`, in one batch over a set | 701.65a, 608.2f |
+//! | `KeywordAct::AirbendEach(s)` | `AIRBEND o, #i`, in one batch over a set | 701.65a, 608.2f |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //! | `KeywordAct::CountersOnChosen { set, counter, n }` | the pick, then `ADD_COUNTERS` on it (`chosen`) | 122.1, 608.2d, 701.71a |
 //! | `KeywordAct::Clash(win)` | the opponent chosen, both reveal, each may bottom, the move, the effects of `win` when the controller's value is greater (`clash`) | 701.30a-d |
@@ -23,8 +25,9 @@
 //! after). `GET` reads a permanent that has left the battlefield as it last
 //! existed, so its last controller still draws and discards (CR 701.50c); the
 //! counter on a gone object does nothing (CR 608.2b). An empty library or
-//! hand still connives (CR 701.50b). A count that is not a constant of 1 to
-//! 31, the event subject (several permanents connive at once, CR 701.50f) and
+//! hand still connives (CR 701.50f). A count read from the game is read once,
+//! before the draw, and 0 of it is no connive at all (CR 701.50e). A constant
+//! over 31, the event subject (several permanents connive at once, CR 701.50f) and
 //! a body in a batch refuse by name.
 //!
 //! An extra turn goes right after the current turn, ahead of those added
@@ -50,6 +53,7 @@ use gx_ir::flow::DayNight;
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
 use gx_prog::op::{SHIELD_SKIP_STEP_THIS_TURN, choose_hand};
+use gx_prog::side::{Permit, price, until};
 
 /// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
 const PICK_MAX: i32 = 31;
@@ -71,15 +75,13 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
         KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
         KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
-        KeywordAct::Airbend(o) => airbend(*o, t),
+        KeywordAct::Airbend(o) => airbend(*o, c, t),
         KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
         KeywordAct::BecomeCrewed => become_crewed(t),
         KeywordAct::Exploit => chosen::exploit(c, t),
         KeywordAct::Suspect(s) => suspect::suspect(s, c, t),
         KeywordAct::Unsuspect(s) => suspect::unsuspect(s, c, t),
-        KeywordAct::AttachAnyToChosen { what, player, host } => {
-            super::attach::attach_any(what, player, host, c, t)
-        }
+        KeywordAct::AttachChosen { .. } => super::attach::chosen(a, false, c, t),
         KeywordAct::Clash(win) => super::clash::line(win, c, t),
         KeywordAct::ChosePlayer {
             binding,
@@ -96,6 +98,11 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         }
         KeywordAct::SkipNext { player, part } => skip_next(player, *part, t),
         KeywordAct::SkipThisTurn { player, part } => skip_this_turn(player, *part, t),
+        KeywordAct::EndTurn => end(END_TURN, t),
+        KeywordAct::EndCombat => end(END_COMBAT, t),
+        KeywordAct::TurnFaceUp(s) => on_battlefield(s, "TURN_FACE_UP", c, t),
+        KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", c, t),
+        KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", c, t),
         KeywordAct::GetCitysBlessing(p) => {
             let s = super::player(p, t)?;
             t.lines
@@ -103,6 +110,40 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
             Ok(())
         }
     }
+}
+
+const END_TURN: &str = "END_TURN";
+const END_COMBAT: &str = "END_COMBAT";
+
+/// The turn or the combat phase ends (CR 725.1, 725.2), which is a step of its own.
+fn end(op: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("compile:end of the turn in a batch".into());
+    }
+    t.lines.push(op.into());
+    Ok(())
+}
+
+/// Refuses a routine with an instruction after the one that ends the turn or the phase: the
+/// engine follows none (CR 725.1), so an effect made after it would be lost.
+pub(super) fn end_is_last(lines: &[String]) -> Result<(), Refusal> {
+    let end = lines.iter().position(|l| l == END_TURN || l == END_COMBAT);
+    let after = end.and_then(|i| lines.get(i + 1..)).unwrap_or(&[]);
+    if after.iter().any(|l| l != "RET") {
+        return Err("compile:instruction after the end of the turn".into());
+    }
+    Ok(())
+}
+
+/// `op` for each permanent of `s`. The op does nothing to a card in another zone, so a set that
+/// is not on the battlefield refuses.
+fn on_battlefield(s: &ObjSet, op: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if matches!(s, ObjSet::Zone { zone, .. } if *zone != Zone::Battlefield)
+        || super::linked::picked_mapped(s).is_some()
+    {
+        return Err(format!("compile:{op} outside the battlefield"));
+    }
+    super::each_obj(s, t.batched, false, t, c, |o| format!("{op} {o}"))
 }
 
 /// The player `p` skips their next occurrence of `part` (CR 500.11, 614.10).
@@ -175,15 +216,16 @@ fn become_crewed(t: &mut Text<'_>) -> Result<(), Refusal> {
 /// `gx_core::control::combat::require::OBJ_CREWED`.
 pub const OBJ_CREWED: u8 = 20;
 
-/// The permanent `o` is airbent (CR 701.65a): `AIRBEND o` exiles it and marks
+/// The permanent `o` is airbent (CR 701.65a): `AIRBEND` exiles it and marks
 /// it, on its new object, for its owner to cast for {2} while it stays in
 /// exile (`gx-core::exec::airbend`). A scoped wrong compile only exiles it.
-fn airbend(o: ObjRef, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn airbend(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let card = resolve_obj(o, t)?;
     if crate::toggle::on("airbend-only-exiles") {
         t.lines.push(format!("EXILE {card}"));
     } else {
-        t.lines.push(format!("AIRBEND {card}"));
+        let i = airbent(c)?;
+        t.lines.push(format!("AIRBEND {card}, #{i}"));
     }
     Ok(())
 }
@@ -196,7 +238,19 @@ fn airbend_each(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     {
         return Ok(());
     }
-    super::each_obj(s, t.batched, false, t, c, |o| format!("AIRBEND {o}"))
+    let i = airbent(c)?;
+    super::each_obj(s, t.batched, false, t, c, |o| format!("AIRBEND {o}, #{i}"))
+}
+
+/// The permission an airbent card's owner has (CR 701.65a): to cast it for {2} while it is exiled.
+fn airbent(c: &mut Compiled) -> Result<u8, Refusal> {
+    let row = Permit {
+        until: until::WHILE_THERE,
+        cast_only: true,
+        price: price::TWO,
+        ..Permit::PLAIN
+    };
+    super::cast_permit::made(row, c)
 }
 
 /// It becomes day or night (CR 732.1): `DESIGNATE ctx.controller, DAY_NIGHT, #v`.
@@ -448,13 +502,10 @@ fn connive_shift(on: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<Optio
 
 /// The connive of the permanent `o` names, `n` times at once (CR 701.50a, 701.50b, 701.50f).
 fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let n = match n {
-        Value::Fixed(n) if (1..=PICK_MAX).contains(n) => *n,
-        _ => return Err("engine:connive count".into()),
-    };
     if t.batched {
         return Err("engine:connive in a batch".into());
     }
+    let (n, none) = connive_count(n, c, t)?;
     let on = o;
     let (o, subj_loop) = connive_subject(on, c, t)?;
     c.library = true;
@@ -467,7 +518,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         Filter::Not(Box::new(Filter::Type(CardType::Land)))
     };
     let counted = filter_ref(c, &counted, t)?;
-    let (w, k, acc, card, yes) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    let (w, acc, card, yes) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     let mut gone = None;
     // Scoped wrong compile (CR 701.50c): a permanent gone from the battlefield
     // does not connive at all (the body runs for the permanent only while it
@@ -484,12 +535,11 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     t.lines
         .push(format!("GET r{w}, {o}, #{}", prop::CONTROLLER));
     let shift = connive_shift(on, c, t)?;
-    t.lines.push(format!("DRAW r{w}, #{n}"));
+    t.lines.push(format!("DRAW r{w}, {n}"));
     if let Some(off) = shift {
         t.lines.push(format!("ADD r{w}, r{w}, r{off}"));
     }
-    let n = n as u8;
-    emit_choose_hand_word(k, &format!("r{w}"), n, n, choose_hand::HAND, c, t);
+    let k = connive_pick(&n, &format!("r{w}"), c, t)?;
     t.lines.push(format!("CHOOSE_HAND r{reg}, {any}, r{k}"));
     t.lines
         .push(format!("MOVE_SET s{reg}, #{GRAVEYARD}, #{DISCARD}"));
@@ -523,7 +573,49 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
             *l = format!("FOR_EACH_OBJ r{r}, {gf}, #{end}");
         }
     }
+    if let Some((r, at)) = none {
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(at) {
+            *l = format!("JUMP_IF_NOT r{r}, #{end}");
+        }
+    }
     Ok(())
+}
+
+/// The operand of the number `n` a permanent connives, read once before the draw, and for one
+/// read from the game its register and the line that skips the connive at 0: no connive event
+/// occurs then (CR 701.50e).
+fn connive_count(
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(String, Option<(u8, usize)>), Refusal> {
+    match n {
+        Value::Fixed(n) if (1..=PICK_MAX).contains(n) => return Ok((format!("#{n}"), None)),
+        Value::Fixed(_) => return Err("engine:connive count".into()),
+        _ => {}
+    }
+    let read = super::amount(n, c, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("MAX r{r}, {read}, #0"));
+    // Scoped wrong compile (CR 701.50e): a connive of 0 is a connive.
+    if crate::toggle::on("connive-zero-connives") {
+        return Ok((format!("r{r}"), None));
+    }
+    let at = t.lines.len();
+    t.lines.push(String::new());
+    Ok((format!("r{r}"), Some((r, at))))
+}
+
+/// The register of the seat word of the discard a connive of `n` makes: exactly `n` cards of
+/// the hand of `seat`.
+fn connive_pick(n: &str, seat: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let Some(n) = n.strip_prefix('#').and_then(|n| n.parse().ok()) else {
+        return super::discard::picked::counted_word((n, false), seat, choose_hand::HAND, c, t);
+    };
+    let k = t.reg()?;
+    emit_choose_hand_word(k, seat, n, n, choose_hand::HAND, c, t);
+    Ok(k)
 }
 
 /// The register holding 1 when the game's designation is `d` now (CR 732.1).

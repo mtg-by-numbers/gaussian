@@ -42,6 +42,7 @@ macro_rules! items {
                 | flag(self.has_sagas(), r::SAGA)
                 | flag(self.siege_subtype() != 0, r::SIEGE)
                 | flag(self.has_madness() || self.has_rebound(), r::MADNESS)
+                | flag(self.has_miracle(), r::MIRACLE)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
                 | match self.has_player_rules() {
@@ -50,6 +51,7 @@ macro_rules! items {
                     false => 0,
                 }
                 | flag(self.has_source_pick(), r::SOURCE_PICK)
+                | flag(self.has_source_while(), r::SOURCE_WHILE)
                 | flag(self.has_player_rules() && skip(), r::SKIP_STEP)
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
         }

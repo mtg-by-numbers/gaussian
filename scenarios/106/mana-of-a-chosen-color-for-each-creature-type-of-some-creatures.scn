@@ -1,0 +1,43 @@
+# CR 106.1, 608.2c: p1's real land (Oracle id de8ebef9-fa0e-42df-a1bc-5c4b86d1bdd1) is activated for
+# {5} and p1 chooses green. It adds green mana for each creature type among p1's creatures that are no
+# Borg: two Elf Druids and a Bear have three types. The Scientist is a Borg too, so its type is not
+# counted, and p2's creature is not p1's. A creature spell of {1}{G} is paid from it.
+scenario mana-of-a-chosen-color-for-each-creature-type-of-some-creatures
+cites 106.1a
+source cr-rule 106.1a
+seats 2
+format duel
+tag mana choose oracle
+def "Joined Worlds" oracle de8ebef9-fa0e-42df-a1bc-5c4b86d1bdd1
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Odd Scientist" oracle 4dc4c8a3-17d6-4c2d-bcbf-9cebf261eda6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Joined Worlds" as @land
+card p1 battlefield "Small Elf" as @one
+card p1 battlefield "Small Elf" as @two
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Odd Scientist" as @odd
+card p2 battlefield "Plain Bear" as @theirs
+card p1 hand "Plain Bear" as @spell
+mana p1 {C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 5
+
+[expect]
+pool p1 3
+tapped @land
+stack 0
+
+[actions]
+p1 cast @spell
+
+[expect]
+pool p1 1
+stack 1

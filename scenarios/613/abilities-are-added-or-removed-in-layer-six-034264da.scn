@@ -1,0 +1,21 @@
+scenario abilities-are-added-or-removed-in-layer-six-034264da
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 034264da-a404-4037-b215-b095bba77490
+def "Card B" oracle 000d5588-5a4c-434e-988d-396632ade42c
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @c1 flying

@@ -348,6 +348,7 @@ const PINNED: &[Pinned] = &[
         0,
         p::TARGETS,
     ),
+    ("SEAT_QUALITY", 0, 0, 0, 0, 0),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

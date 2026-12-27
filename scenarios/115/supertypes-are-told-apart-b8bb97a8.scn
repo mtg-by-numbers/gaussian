@@ -1,0 +1,31 @@
+scenario supertypes-are-told-apart-b8bb97a8
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle b8bb97a8-5f5d-48e9-a4c1-b4c20efe7739
+def "Card B" oracle 42d121a2-5266-483a-ab16-e0a8073cd6a3
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {B}{R}{C}{C}{C}{C}
+card p2 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p2 battlefield "Card D" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 face 2 as half
+
+[expect]
+not-offered choose @c3
+offered choose @c2
+decision p1 choose

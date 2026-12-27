@@ -1,0 +1,33 @@
+# CR 302.1: disturb changes the zone and the cost and not the time: the real card (Oracle id
+# 600db821-4210-4996-a3f7-e05a143e50c2) is not castable with a spell on the stack, and never from the graveyard
+# of another player.
+scenario a-real-disturb-creature-is-cast-at-sorcery-speed-and-only-by-its-owner
+cites 702.146a 307.5 302.1
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Dawn Watcher" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Quick Spark" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+
+[setup]
+card p1 graveyard "Dawn Watcher" as @c
+card p2 graveyard "Dawn Watcher" as @other
+card p1 hand "Quick Spark" as @s
+mana p1 {3}{W}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @c disturb
+not-castable-as @other disturb
+
+[actions]
+p1 cast @s
+
+[expect]
+not-castable-as @c disturb

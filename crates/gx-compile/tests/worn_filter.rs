@@ -5,19 +5,22 @@
 gx_alloc::install!();
 
 use gx_compile::filter::{Site, Subtypes, compile, compile_with, fills};
+use gx_compile::routine::compile as compile_body;
 use gx_compile::statics;
 use gx_ir::change::Change;
-use gx_compile::routine::compile as compile_body;
 use gx_ir::effect::{Body, Effect, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
-use gx_ir::value::Value;
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_ir::value::Value;
 use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, atom::worn, cmp, needs};
 
 fn with(worn: u8) -> Candidate {
-    Candidate { worn, ..Candidate::default() }
+    Candidate {
+        worn,
+        ..Candidate::default()
+    }
 }
 
 /// Each leaf is one atom over its mask, and the negation flips the comparison.
@@ -32,7 +35,10 @@ fn leaves_compile_to_one_masked_atom_and_evaluate() {
     ] {
         let pos = compile_with(&ir, Site::SpellTarget, &st, fills::TARGET).expect("target site");
         let a = pos.atoms[0];
-        assert_eq!((pos.atoms_n, a.kind, a.cmp, a.value), (1, atom::WORN, cmp::EQ, i16::from(mask)));
+        assert_eq!(
+            (pos.atoms_n, a.kind, a.cmp, a.value),
+            (1, atom::WORN, cmp::EQ, i16::from(mask))
+        );
         assert_eq!(pos.needs, needs::COUNTERS);
         assert!(pos.reads_worn());
         assert!(pf::test(&pos, &with(mask), &cx));
@@ -59,7 +65,10 @@ fn sites_that_do_not_fill_it_refuse() {
             "engine:counter filter site"
         );
     }
-    assert_eq!(compile(&f, Site::Other, &st).unwrap_err(), "engine:counter filter site");
+    assert_eq!(
+        compile(&f, Site::Other, &st).unwrap_err(),
+        "engine:counter filter site"
+    );
 }
 
 /// A static's scope reads the chain (the walk fills it, CR 700.9, 611.3a): it
@@ -105,17 +114,27 @@ fn a_test_of_a_gone_object_refuses() {
         let mut effects = before;
         effects.push(Effect::If {
             cond: Cond::Is(o, f),
-            then: vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+            then: vec![Effect::GainLife(
+                PlayerSet::One(PlayerRef::You),
+                Value::Fixed(1),
+            )],
             otherwise: Vec::new(),
         });
-        let body = Body { targets: vec![target; targets], effects, ..Default::default() };
+        let body = Body {
+            targets: vec![target; targets],
+            effects,
+            ..Default::default()
+        };
         compile_body(&body, &Subtypes::default()).map(|_| ())
     };
     let t0 = ObjRef::Target(0);
     for f in [Filter::Modified, Filter::Equipped, Filter::Enchanted] {
         let not = Filter::Not(Box::new(f.clone()));
         assert_eq!(tested(t0, f.clone(), Vec::new(), 1), Ok(()));
-        assert_eq!(tested(ObjRef::AttachedToSource, f.clone(), Vec::new(), 0), Ok(()));
+        assert_eq!(
+            tested(ObjRef::AttachedToSource, f.clone(), Vec::new(), 0),
+            Ok(())
+        );
         let destroy = Effect::Destroy(ObjSet::One(t0));
         assert_eq!(tested(t0, f.clone(), vec![destroy], 1), gone);
         assert_eq!(tested(t0, not.clone(), Vec::new(), 2), gone);
@@ -135,16 +154,19 @@ fn a_combat_damage_row_reads_the_worn_state_of_its_source() {
     use gx_ir::ability::{Ability, TriggerEvent};
     use gx_ir::card::Card;
     use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
-    let row = |worn: Filter, combat_only: bool, recipients: Recipients| {
+    let row = |worn: Filter, kind: gx_ir::dmgtrig::DamageKind, recipients: Recipients| {
         let event = TriggerEvent::Damage(Box::new(DamageEvent {
             sources: Filter::AllOf(vec![Filter::Type(CardType::Creature), worn]),
             recipients,
-            combat_only,
+            kind,
             subject: Subject::Source,
             per: Per::SourceRecipient,
         }));
         let body = Body {
-            effects: vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+            effects: vec![Effect::GainLife(
+                PlayerSet::One(PlayerRef::You),
+                Value::Fixed(1),
+            )],
             ..Default::default()
         };
         let card = Card {
@@ -157,7 +179,10 @@ fn a_combat_damage_row_reads_the_worn_state_of_its_source() {
     let gone = Err("engine:attachment state of a gone object".to_owned());
     let players = || Recipients::Players(PlayerSet::Opponents(PlayerRef::You));
     for f in [Filter::Modified, Filter::Enchanted, Filter::Equipped] {
-        assert_eq!(row(f.clone(), true, players()), Ok(()));
-        assert_eq!(row(f, false, players()), gone);
+        assert_eq!(
+            row(f.clone(), gx_ir::dmgtrig::DamageKind::Combat, players()),
+            Ok(())
+        );
+        assert_eq!(row(f, gx_ir::dmgtrig::DamageKind::Any, players()), gone);
     }
 }

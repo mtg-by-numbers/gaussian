@@ -51,6 +51,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
 use gx_prog::spell::{Pips, Spell, Timing};
+use gx_state::event::emit::cast_as::TRANSFORMED;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -133,6 +134,7 @@ pub const JUMP_START: u8 = 24;
 pub(super) mod aftermath;
 mod alt_ask;
 pub(super) mod alt_cast;
+pub(in crate::control::cast) mod disturb;
 pub(in crate::control) mod escape;
 pub(crate) mod exile_permit;
 mod faced;
@@ -396,6 +398,11 @@ fn record_codes<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
+    // CR 702.146a: transformed, for the disturb cost.
+    let dist = disturb::castable(cx, seat, (slot, card), memo).unwrap_or(false);
+    if dist && !sink.push(code(class::CAST, operand(slot, disturb::FACE, TRANSFORMED))) {
+        return false;
+    }
     // 702.34a: from the graveyard, as a spell of its printed face, for the
     // cost of the permission (118.9). 601.3: likewise by a permission at the
     // card's own cost, while its condition holds.
@@ -867,6 +874,7 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     match as_ {
         foretell::CAST_AS => return foretell::cost(prog, card, spell),
         escape::CAST_AS => return escape::cost(prog, card, face, spell),
+        TRANSFORMED => return disturb::cost(prog, card),
         exile_permit::HELD_CAST_AS_TWO => return Some(exile_permit::pay_two(spell.cost)),
         _ => {}
     }

@@ -887,6 +887,10 @@ refuses one): the spell's X is 0 (107.3b, 118.9). The cast's stages, the listing
 against casting read it as a spell without `{X}` (`cast::origin::x_unpaid`), so X is
 not asked for.
 
+A card with disturb is cast from its owner's graveyard as its back face (`cast::origin::disturb`;
+702.146a, 712.8c): the record is the front face's, the action names face 1 cast as `TRANSFORMED`, and
+every test of the cast reads that face. That face has no mana cost, so the record's is the only one.
+
 X can also make the spell cheaper: a cost modifier may read its mana value ("mana value 5 or
 greater costs {1} less", 202.3e, 601.2f), and then a price asked at one X says nothing of the
 next. While such a modifier applies, or a target can take something off the cost,
@@ -1998,6 +2002,13 @@ the first was is kept. That is right only where the effect does nothing with one
 a fight), so the compiler refuses a pair that must share a creature type, whose cards return the
 other (#7754). A changed target or a copy's new one must keep the property with the target
 that stays (CR 115.7, 707.10c). CR 601.2c, 608.2b.
+
+A target that must be a player of some quality ("target player who controls more creatures than
+they do", "another target player") is judged by `target::quality`, with the comparison of two
+players that trigger conditions use (`trigger::cond::compare`). The same question is asked as the
+player is chosen, as a target is changed, and on resolution (CR 608.2b), so a player who no longer
+has the quality is an illegal target. A quality that counts only as the ability is activated is not
+lowered yet.
 
 A target "of an opponent's choice" of a spell or an activated ability (`side::PickRules`,
 `cast::chooser`): with several opponents the controller names the one who chooses, just before that
@@ -3233,12 +3244,14 @@ compile step shuffles a word's set once only when every pick is the controller's
 picks.
 
 Divided amounts (#4344 design B, slice 5): `lanes::m1_t5` lowers a spell's object word with an
-amount read as it is cast ("divided as you choose among any number of target creatures", the
-amount the greatest power among its caster's creatures) to one place and an open run word, its
+amount read as it is cast ("X damage divided as you choose among any number of target
+creatures", or the amount a count or the greatest power among its caster's creatures) to one
+place and an open run word, its
 damage on `ObjSet::RunWord` with the place's `Value::Share`; an activated ability's word and a
-word that may name a player keep the seven places. The run is sized as an "any number" run and
-also at most the amount, read once as it is sized, since each target takes at least 1
-(`cast::divide::run_cap`, CR 601.2d). After the picks, the share stage asks each chosen pick its
+word that may name a player keep the seven places. The word reads the amount as its own bound, the
+announced X or a `Body::read` number, since each target takes at least 1; the amount divided is
+that same number (`Spell::divide` = `DIVIDE_WORD`, `cast::run::allowed`, CR 601.2d), so there is
+one reader. A word that may name a player has no run, and a read amount over it is refused. After the picks, the share stage asks each chosen pick its
 share in entry order (`divide::next`, `run_split`, the bounds `share_bounds` gives a place), and
 share `e` is the share of targets-run entry `e`: the choice run holds a share per entry of the
 targets run (`divide::words`, two to a word after the mode word). A divided run grows as any open
@@ -3248,7 +3261,7 @@ variant and no layout change is needed. At resolution `routine::word` loops the 
 `RUN_SHARE rK, r<place>, #n` (0xBC): the share of the entry, from `n`, that holds the loop's
 object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point
 `divided-run-held-to-seven` (`divide::run_cap`) holds the word to the seven places of the spread,
-`divide-read-uncapped` (moved to `run_cap`) lets the picks pass the amount, and
+`divided-amount-held-to-eight` (`run::allowed`) divides at most 8 whatever X is, and
 `run-shares-swapped` (`exec::run_word`) reads the neighbouring entry's share.
 
 What stays spread (#4344 design B, slice 6): every other word whose number can pass eight keeps

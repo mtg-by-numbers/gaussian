@@ -35,11 +35,11 @@ fn card(event: DamageEvent, effects: Vec<Effect>) -> Card {
 }
 
 /// "Whenever this creature deals damage, you gain that much life."
-fn deals(per: Per, combat_only: bool) -> DamageEvent {
+fn deals(per: Per, kind: gx_ir::dmgtrig::DamageKind) -> DamageEvent {
     DamageEvent {
         sources: Filter::SameObject(ObjRef::Source),
         recipients: Recipients::Either,
-        combat_only,
+        kind,
         subject: Subject::Source,
         per,
     }
@@ -47,7 +47,7 @@ fn deals(per: Per, combat_only: bool) -> DamageEvent {
 
 #[test]
 fn per_source_sets_the_this_bit_and_that_much_reads_the_event_amount() {
-    let ev = deals(Per::Source, false);
+    let ev = deals(Per::Source, gx_ir::dmgtrig::DamageKind::Any);
     assert_eq!(this_bits(&ev), this::PER_SOURCE);
     let c = card(
         ev,
@@ -65,7 +65,7 @@ fn per_source_sets_the_this_bit_and_that_much_reads_the_event_amount() {
     assert_eq!(format!("{:?}", t.ops), format!("{want:?}"));
 
     let combat = card(
-        deals(Per::Source, true),
+        deals(Per::Source, gx_ir::dmgtrig::DamageKind::Combat),
         vec![Effect::Draw(
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
@@ -89,7 +89,7 @@ fn per_source_on_source_side_allows_event_group_and_refuses_recipient_side() {
     let on_source = DamageEvent {
         sources: Filter::Type(CardType::Creature),
         recipients: Recipients::Either,
-        combat_only: false,
+        kind: gx_ir::dmgtrig::DamageKind::Any,
         subject: Subject::Source,
         per: Per::Source,
     };
@@ -104,7 +104,7 @@ fn per_source_on_source_side_allows_event_group_and_refuses_recipient_side() {
     let on_recipient = DamageEvent {
         sources: Filter::SameObject(ObjRef::Source),
         recipients: Recipients::Objects(Filter::Type(CardType::Creature)),
-        combat_only: false,
+        kind: gx_ir::dmgtrig::DamageKind::Any,
         subject: Subject::Recipient,
         per: Per::Source,
     };

@@ -1,0 +1,35 @@
+scenario an-activated-ability-of-0709e9c8-is-used-and-shows-life
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle
+
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Card C" oracle 0709e9c8-dbe7-4806-ae75-d2e2d745d6a4
+
+[setup]
+card p1 battlefield "Card C" as @c1
+card p3 battlefield "Card B" as @c2 counter loyalty 7
+card p3 battlefield "Card A" as @c3
+card p1 battlefield "Card A" as @c4
+card p1 battlefield "Card A" as @c5
+life p1 40
+tape coin heads
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 activate @c1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 40
+loyalty @c2 5

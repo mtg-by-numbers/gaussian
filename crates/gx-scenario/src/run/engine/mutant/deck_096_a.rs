@@ -13,16 +13,10 @@ group! {
     /// The `{X}` of a cost picked as it is paid is the pick, not the pick less
     /// the decline (wrong, CR 107.3f).
     PayXPickIsX,
-    /// A cast-only permission of a timed exile lets its holder play lands too
-    /// (wrong, CR 305.1).
-    CastOnlyTimedPermitPlaysLands,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::CastOnlyTimedPermitPlaysLands,
-    "cast-only-timed-permit-plays-lands",
-)];
+pub const POINTS: &[(M, &str)] = &[];
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -41,11 +35,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-when-you-do-reads-the-x-the-payment-chose",
         ],
     ),
-    (
-        M::CastOnlyTimedPermitPlaysLands,
-        &["406.1"],
-        &["a-real-combat-damage-exile-lets-its-controller-cast-but-not-play-lands"],
-    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -55,10 +44,6 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-front::lower::lanes::core_word",
     ),
     (M::PayXPickIsX, "gx-compile::routine::pay_any"),
-    (
-        M::CastOnlyTimedPermitPlaysLands,
-        "gx-core::control::cast::origin",
-    ),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -66,6 +51,5 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::AnchoredMainPhaseFirstOnly => Some("anchored-main-phase-first-only"),
         M::PayXPickIsX => Some("pay-x-off-by-one"),
-        M::CastOnlyTimedPermitPlaysLands => None,
     }
 }

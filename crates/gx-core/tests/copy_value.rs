@@ -181,7 +181,7 @@ fn want(v: u32) -> [u32; 2] {
     [u32::from(lo as u16), u32::from(hi as u16)]
 }
 
-const COPY_VALUE: &str = "COPY_VALUE r6, r0\nRET";
+const COPY_VALUE: &str = "COPY_VALUE r6, r0, #0\nRET";
 
 /// CR 707.2: a live object's copiable values, as `chars` holds them.
 #[test]

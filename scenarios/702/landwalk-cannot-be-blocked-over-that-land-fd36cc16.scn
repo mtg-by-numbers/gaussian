@@ -1,0 +1,34 @@
+scenario landwalk-cannot-be-blocked-over-that-land-fd36cc16
+cites 702.14a
+source cr-rule 702.14a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle fd36cc16-d3d9-4c9d-9d28-bbe7e5459d75
+def "Card B" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered block @c2 @c1

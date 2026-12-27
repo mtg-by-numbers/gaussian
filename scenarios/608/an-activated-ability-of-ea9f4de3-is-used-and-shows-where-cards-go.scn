@@ -1,6 +1,6 @@
 scenario an-activated-ability-of-ea9f4de3-is-used-and-shows-where-cards-go
-cites 608
-source cr-rule 608
+cites 608.3a
+source cr-rule 608.3a
 seats 4
 format commander
 tag oracle

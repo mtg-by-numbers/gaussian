@@ -1,0 +1,32 @@
+scenario an-effect-gives-an-extra-turn-59b2a90e
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 59b2a90e-542f-4fb0-b290-ac79dc2892a4
+def "Card B" oracle 2f47661e-a107-4d98-8773-0a068a63df49
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {U}{R}{C}
+card p2 battlefield "Card B" as @c2
+tape coin heads
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+
+[expect]
+zone @c1 graveyard
+life p1 40

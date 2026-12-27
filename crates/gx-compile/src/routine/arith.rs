@@ -38,6 +38,7 @@
 //! `JUMP_IF k, #next` ahead of the `GET`. A routine past its register
 //! budget refuses `compile:registers`.
 
+use super::guards::ZoneSet;
 use super::{
     Compiled, Text, amount as operand, emit_guards, eval_guards, event_group_filter_ref,
     filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner, targets,
@@ -48,7 +49,7 @@ use gx_ir::effect::{Body, Counter, Effect, Recipient, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Measure;
 use gx_ir::value::Value;
-use gx_prog::filter::{prop, seats, values};
+use gx_prog::filter::{mana_spent as spent, prop, seats, values};
 use gx_prog::spell::tally;
 
 fn moved_fold(
@@ -201,10 +202,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::CountersOn(k, o) => super::counters_on::read(*k, *o, c, t),
         Expr::CountersIn(k, s) => counters_in(*k, s, c, t),
         Expr::ManaSpent(o, mask) => mana_spent(*o, *mask, c, t),
-        Expr::ManaSpentColours(o) => mana_spent(*o, gx_prog::filter::mana_spent::COLOURS, c, t),
-        Expr::ManaSpentMaxColour(o) => {
-            mana_spent(*o, gx_prog::filter::mana_spent::MAX_COLOUR, c, t)
-        }
+        Expr::ManaSpentColours(o) => mana_spent(*o, spent::COLOURS, c, t),
+        Expr::ManaSpentMaxColour(o) => mana_spent(*o, spent::MAX_COLOUR, c, t),
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
         Expr::Distinct(s, p) => distinct(distinct_code(*p), s, c, t),
         Expr::LargestGroup(s, p) => largest_group(*p, s, c, t),
@@ -472,10 +471,6 @@ fn fold_over(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     let zs = set_filter_owner(s)?;
-    let owner_guard = zs
-        .owner
-        .as_ref()
-        .is_some_and(|(who, _)| owner_needs_live_guard(who));
     // The result register comes first: the loop's own registers (the member,
     // its property, the guards' scratch) are dead once the loop ends, so the
     // next allocation reuses them and only the result stays taken.
@@ -485,8 +480,30 @@ fn fold_over(
     if crate::toggle::on("fold-result-register-reused") {
         t.next = acc;
     }
-    let owner = match zs.owner {
-        Some((who, want_eq)) => Some((player(&who, t)?, want_eq)),
+    each_of(&zs, format!("LOAD r{acc}, #{from}"), c, t, |o, v, lines| {
+        lines.push(read(v, o));
+        lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
+    })?;
+    t.next = mark;
+    Ok(format!("r{acc}"))
+}
+
+/// Runs the lines of `each` for every member of `zs`, whatever guards the set needs: they get
+/// the member's register and a scratch one. `first` is the line before the loop. The loop's
+/// registers are free again only when the caller says so.
+fn each_of(
+    zs: &ZoneSet,
+    first: String,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    each: impl FnOnce(u8, u8, &mut Vec<String>),
+) -> Result<(), Refusal> {
+    let owner_guard = zs
+        .owner
+        .as_ref()
+        .is_some_and(|(who, _)| owner_needs_live_guard(who));
+    let owner = match &zs.owner {
+        Some((who, want_eq)) => Some((player(who, t)?, *want_eq)),
         None => None,
     };
     let eval = eval_guards(&zs.guards, c, t)?;
@@ -496,7 +513,7 @@ fn fold_over(
         filter_ref(c, &zs.filter, t)?
     };
     let (o, v) = (t.reg()?, t.reg()?);
-    t.lines.push(format!("LOAD r{acc}, #{from}"));
+    t.lines.push(first);
     let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
         t.lines.push(format!("LOAD r{o}, #0"));
         t.lines.push(format!("EQ r{o}, {who}, {who}"));
@@ -509,8 +526,7 @@ fn fold_over(
     let head = t.pc();
     t.lines.push(String::new());
     let skips = emit_guards(o, &zs.excluded, owner, &eval, t)?;
-    t.lines.push(read(v, o));
-    t.lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
+    each(o, v, &mut t.lines);
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
@@ -523,8 +539,7 @@ fn fold_over(
         *l = format!("JUMP_IF_NOT r{o}, #{end}");
     }
     patch_guards(&skips, next, t);
-    t.next = mark;
-    Ok(format!("r{acc}"))
+    Ok(())
 }
 
 /// `COUNT_DISTINCT`'s code of a property.
@@ -542,23 +557,57 @@ fn distinct_code(p: DistinctProp) -> u8 {
 
 /// What `code` (a `values` code) asks of a set: its different values, or its largest group with
 /// one in common (CR 208.1, 305.6, 205.2a, 105.2, 201.2): one `COUNT_DISTINCT` over its
-/// filter. A set that needs a loop guard (an owner, an excluded object, a
-/// dynamic comparison, the event group) is refused.
+/// filter. The set a move left (CR 608.2c) is counted in its register, and one that needs a loop
+/// guard (an owner, an excluded object, a dynamic comparison) is collected into a register
+/// first.
 fn distinct(code: u8, s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let zs = set_filter_owner(s)?;
-    // "Other" permanents: the source alone may be left out, by the op's own flag.
-    let other = match zs.excluded[..] {
-        [] => 0,
-        [ObjRef::Source] => values::OTHER,
-        _ => return Err("compile:distinct set".into()),
-    };
-    if zs.event_group || zs.owner.is_some() || !zs.guards.is_empty() {
-        return Err("compile:distinct set".into());
+    if let ObjSet::Moved(k) = s {
+        let reg = super::results::moved_reg(*k, t)?;
+        return distinct_in(values::over(code, reg), &Filter::Any, c, t);
     }
-    let f = filter_ref(c, &zs.filter, t)?;
-    let code = code | other;
+    let mut zs = set_filter_owner(s)?;
+    // CR 608.2h: a card of the event's group may have left the zone it was put into.
+    if zs.event_group {
+        return Err("engine:distinct values of the event's group".into());
+    }
+    let plain = zs.owner.is_none() && zs.guards.is_empty();
+    match zs.excluded[..] {
+        [] if plain => return distinct_in(code.into(), &zs.filter, c, t),
+        // "Other" permanents: the source alone may be left out, by the op's own flag.
+        [ObjRef::Source] if plain => {
+            return distinct_in((code | values::OTHER).into(), &zs.filter, c, t);
+        }
+        _ => {}
+    }
+    // Wrong compile (scenario mutant): every player's objects are collected.
+    if crate::toggle::on("distinct-set-ignores-whose") {
+        (zs.owner, zs.guards) = (None, Vec::new());
+    }
+    let reg = super::sacrifice::free_set(t, "distinct values")?;
+    let mark = t.next;
+    each_of(
+        &zs,
+        format!("SET_OP s{reg}, s{reg}, #0"),
+        c,
+        t,
+        |o, _, lines| {
+            lines.push(format!("SET_ADD s{reg}, r{o}, #0"));
+        },
+    )?;
+    t.next = mark;
+    distinct_in(values::over(code, reg), &Filter::Any, c, t)
+}
+
+/// One `COUNT_DISTINCT` with index word `index` over `f`.
+fn distinct_in(
+    index: u16,
+    f: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let f = filter_ref(c, f, t)?;
     let d = t.reg()?;
-    t.lines.push(format!("COUNT_DISTINCT r{d}, {f}, #{code}"));
+    t.lines.push(format!("COUNT_DISTINCT r{d}, {f}, #{index}"));
     Ok(format!("r{d}"))
 }
 

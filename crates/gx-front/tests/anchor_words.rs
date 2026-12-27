@@ -158,6 +158,7 @@ fn the_two_word_cards_of_the_pool_lower() {
     // main phases is two anchored abilities (CR 607.2m, 505.1);
     // the ninth (91596da5) since the finality counter (CR 122.1h); the tenth
     // (674e2683) since a target player loses the game (CR 104.3e); the eleventh
-    // (240a33a8) since spell-target filters lower (CR 115.9b).
-    assert_eq!(lowered.len(), 11, "{lowered:?}");
+    // (240a33a8) since spell-target filters lower (CR 115.9b); the twelfth
+    // (31061e34) since a trigger hears counters of any kind (CR 122.6).
+    assert_eq!(lowered.len(), 12, "{lowered:?}");
 }

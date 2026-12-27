@@ -1,6 +1,6 @@
 scenario a-spell-of-8d24e181-resolves-and-shows-types-and-keywords-and-control
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format commander
 tag oracle

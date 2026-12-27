@@ -18,7 +18,7 @@ group! {
     /// The pick list offers done before any colour is chosen, so none is a legal choice
     /// (wrong, CR 105.3: at least one colour).
     ColoursNoneOffered,
-    /// Whatever ability was chosen, the first one of the text is given (wrong, CR 608.2d).
+    /// Whatever ability or colour was chosen, the first of the choice is taken (wrong, CR 608.2d).
     AbilityIsTheFirst,
 }
 
@@ -28,10 +28,12 @@ const BOTH: &str = "a-real-colours-of-your-choice-are-one-pick-list-of-the-uncho
 const NONE: &str = "a-real-colours-of-your-choice-never-offer-done-before-a-colour";
 const ABILITIES: &[&str] = &[
     "a-real-attacker-and-its-target-both-gain-the-one-chosen-ability",
+    "a-real-choice-of-protection-from-artifacts-or-a-colour-is-one-pick",
     "a-real-chosen-ability-goes-to-each-creature-its-player-controls",
     "a-real-chosen-ability-with-no-end-is-kept-on-the-next-turn",
     "a-real-creature-gains-two-chosen-abilities-until-end-of-turn",
     "a-real-creature-loses-the-one-ability-chosen",
+    "a-real-mana-ability-counts-the-devotion-to-the-colour-it-makes",
     "a-real-spell-pumps-its-target-and-gives-it-the-chosen-ability",
 ];
 const KEEPS: &str = "a-real-becomes-the-colour-chosen-with-no-end-holds-next-turn";
@@ -46,7 +48,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ColoursWubDropped, &["613.1e"], &[BOTH]),
     (M::ColoursRgDropped, &["613.1e"], &[BOTH]),
     (M::ColoursNoneOffered, &["613.1e"], &[NONE]),
-    (M::AbilityIsTheFirst, &["113.1a"], ABILITIES),
+    (
+        M::AbilityIsTheFirst,
+        &["113.1a", "702.16b", "700.5"],
+        ABILITIES,
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[

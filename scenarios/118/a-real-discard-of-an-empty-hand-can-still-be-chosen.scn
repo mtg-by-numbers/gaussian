@@ -1,0 +1,46 @@
+# Four seats. A real instant (Oracle id 904f9e0c-cb7f-4611-8bf7-2e408e8ab237) counters p1's spell unless p1 discards their hand.
+# The hand is empty; a hand of no cards can still be discarded, so p1 is asked, and a yes keeps the
+# spell (CR 118.12, 608.2d).
+scenario a-real-discard-of-an-empty-hand-can-still-be-chosen
+cites 118.12 608.2d
+source cr-rule 118.12
+seats 4
+format commander
+tag choice trigger oracle multiplayer
+def "Stand-in Denial" oracle 904f9e0c-cb7f-4611-8bf7-2e408e8ab237
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Ash Bear" as @b
+card p2 hand "Stand-in Denial" as @den
+mana p1 {G}{G}
+mana p2 {1}{U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 cast @den target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield

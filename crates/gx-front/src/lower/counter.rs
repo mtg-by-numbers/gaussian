@@ -56,6 +56,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::{Cmp, Value as Num};
 
 mod cost;
+pub(in crate::lower) mod heard;
 mod put;
 pub(in crate::lower) use cost::part as cost_part;
 pub(in crate::lower) use put::placed;
@@ -100,6 +101,12 @@ pub const KINDS: &[&str] = &[
     "CostPart::RemoveCounters",
     "CounterAmount::Count",
     "KeywordAction::Proliferate",
+    "EventSpec::Counters",
+    "EventSpec::NthCounter",
+    "BatchPer::Subject",
+    "CounterChange::Put",
+    "CounterChange::Removed",
+    "CounterKind::PowerToughness",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
@@ -181,13 +188,28 @@ pub const fn pt_code(p: i64, t: i64) -> Option<u8> {
     }
 }
 
-/// Lowers a `{"PowerToughness": [dp, dt]}` counter kind (CR 122.1a, 613.4c),
-/// returning `None` when `k` is not a `PowerToughness` counter.
+/// The form of a counter kind the parser writes as an operand (a `Vocabulary` word or a `Term` of
+/// the family `CounterType`), as in the event `NthCounter`.
+fn operand(k: &Value) -> Option<&str> {
+    let of = args(k);
+    (matches!(node_kind(k), Some("Vocabulary" | "Term"))
+        && field(of, "family").str() == Some("CounterType"))
+    .then(|| field(of, "form").str())
+    .flatten()
+}
+
+/// Lowers a `{"PowerToughness": [dp, dt]}` counter kind (CR 122.1a, 613.4c), or the `PTCounter`
+/// [`operand`], returning `None` when `k` is neither.
 pub fn pt_kind(k: &Value) -> Option<Result<Counter, Refusal>> {
-    let [p, t] = k.get("PowerToughness").and_then(Value::arr)? else {
+    let pair = match operand(k) {
+        Some("PTCounter") => field(args(k), "operands"),
+        _ => k.get("PowerToughness")?,
+    };
+    let [p, t] = pair.arr()? else {
         return None;
     };
-    Some(match (p.int(), t.int()) {
+    let int = |v: &Value| v.int().or_else(|| args(v).int());
+    Some(match (int(p), int(t)) {
         (Some(1), Some(1)) => Ok(Counter::PlusOne),
         (Some(-1), Some(-1)) => Ok(Counter::MinusOne),
         (Some(dp), Some(dt)) => pt_code(dp, dt)
@@ -210,7 +232,7 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
     if let Some(res) = pt_kind(k) {
         return res;
     }
-    let Some(name) = k.get("Named").and_then(Value::str) else {
+    let Some(name) = operand(k).or_else(|| k.get("Named").and_then(Value::str)) else {
         return Err("CounterKind::Named".into());
     };
     match name {
@@ -508,10 +530,14 @@ fn copied(a: &Value) -> Result<Effect, Refusal> {
 
 /// Whether parser kind `k` is the name of a counter with no rules meaning of its own (CR 122.1;
 /// `gx_ir::effect::PLAIN_COUNTERS`) or of a keyword counter (CR 122.1b), which [`kind`] reads
-/// wherever a counter is named.
+/// wherever a counter is named, also as an [`operand`].
 pub(super) fn named(k: &str) -> bool {
-    k.strip_prefix("CounterName::")
-        .is_some_and(|n| plain(n).or_else(|| keyword(n)).is_some())
+    let operand =
+        || (k.strip_prefix("Operand::Vocabulary[CounterType/")).and_then(|n| n.strip_suffix(']'));
+    k == "Operand::Term[CounterType/PTCounter]"
+        || (k.strip_prefix("CounterName::"))
+            .or_else(operand)
+            .is_some_and(|n| plain(n).or_else(|| keyword(n)).is_some())
 }
 
 /// `ChangeSpell` of one spell to enter with more counters (CR 614.1c, 614.12), or to gain

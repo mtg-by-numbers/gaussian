@@ -114,7 +114,11 @@ impl Active {
                 self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
             }
             // CR 611.2c: it changes no characteristic, so it reads the creatures as they are.
-            if c.kind == Kind::AssignAsUnblocked {
+            // Engine point (wrong): a live "can't be blocked by" bars nobody.
+            if c.kind == Kind::AssignAsUnblocked
+                || (c.kind == Kind::CantBeBlockedBy
+                    && !gx_state::mutant::on("live-blocked-by-ignored"))
+            {
                 self.push_row(effect_row(u16::MAX, u16::MAX, rec, part, Summary::of(c)));
             }
             return;

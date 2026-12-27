@@ -4,6 +4,7 @@
 
 use super::ChooseActKind;
 use crate::filter::{ObjSet, PlayerRef};
+use crate::value::Value;
 
 /// Who chooses, and among whose permanents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -27,8 +28,9 @@ pub struct ChooseRest {
     pub pick: ObjSet,
     /// The permanents acted on unless chosen: a battlefield `Zone` set.
     pub rest: ObjSet,
-    /// How many each chooser picks.
-    pub n: u8,
+    /// How many each chooser picks; one that is not fixed is counted once, before the first
+    /// chooser picks, and never beside `up_to`.
+    pub n: Value,
     /// A chooser may pick fewer, none included.
     pub up_to: bool,
     /// What happens to each permanent of `rest` that was not chosen.

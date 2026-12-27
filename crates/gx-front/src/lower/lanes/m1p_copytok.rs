@@ -10,17 +10,23 @@
 //! |---|---|---|
 //! | `SetPowerToughness` of two constants | `set_pt` | 707.9b |
 //! | `Colors { mode: Set, colors: Listed }` | `set_colours` | 707.9b, 202.2f |
+//! | `Colors { mode: Add, colors: Listed }` | `add_colours` | 707.9b |
+//! | `Subtypes { Replace: { kind: subtypes } }` ("it's a Vehicle artifact") | `add_subtypes`, `subtypes_only` | 707.9b, 205.1a |
+//! | `SetTypes { card_types: [Creature], subtypes }` ("it's a Zombie") | `add_subtypes`, `subtypes_only` | 707.9b, 205.1a |
+//! | `SetCardTypes` ("it loses all other card types") | `add_types`, `types_only` | 707.9b, 205.1a |
+//! | `AddSupertypes` | `add_supertypes` | 707.9b, 205.4 |
 //! | `Subtypes { Add }` (four at most) | `add_subtypes` | 707.9b |
 //! | `AddCardTypes` | `add_types` | 707.9b |
 //! | `RemoveSupertypes` | `remove_supertypes` | 707.9b |
 //! | `AddAbilities` of plain keywords | `add_keywords` | 707.9a |
+//! | `AddAbilities` of any other ability that an effect may give ([`crate::lower::grant`]) | `add_abilities` | 707.9a, 113.10 |
+//! | `AddCurrentAbility` ("it has this ability") | `this_ability` | 707.9a |
 //! | `SetName` | `name` | 707.9b, 201.2 |
 //!
 //! The count lowers as any token count does (a constant, X, a count), so a
 //! kicked "create five of those tokens instead" is the kicked branch's own
 //! constant. Refused by name: any other exception (`CopyException::<kind>`:
-//! `SetTypes`, `SetCardTypes`, `RemoveManaCost`, a computed size, an
-//! ability that is not a plain keyword), several recipes (`engine:token
+//! `RemoveManaCost`, a computed size), several recipes (`engine:token
 //! several`), a set of players (`engine:token controller`) and any entry
 //! state, counters or controller (`engine:token entry`; "tapped" is allowed).
 //! Every other `CreateTokens` answers `None`, which keeps the shared lowering.
@@ -29,6 +35,8 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{card_type, number, obj_ref, player_set, supertype};
 use crate::lower::{args, empty, kind, null, Refusal};
+use gx_ir::ability::Ability;
+use gx_ir::change::Change;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerSet;
 use gx_ir::keyword::Keyword;
@@ -42,9 +50,13 @@ pub const KINDS: &[&str] = &[
     "CopyException::SetPowerToughness",
     "CopyException::Colors",
     "CopyException::Subtypes",
+    "CopyException::SetTypes",
     "CopyException::AddCardTypes",
+    "CopyException::SetCardTypes",
+    "CopyException::AddSupertypes",
     "CopyException::RemoveSupertypes",
     "CopyException::AddAbilities",
+    "CopyException::AddCurrentAbility",
     "CopyException::SetName",
     "CopyColors::Listed",
 ];
@@ -60,30 +72,92 @@ fn size(v: Option<&Value>) -> Option<i16> {
     i16::try_from(args(v).int()?).ok()
 }
 
-/// The colours of a `Colors { mode: Set, colors: Listed }` exception.
-fn colours(a: &Value) -> Option<Vec<gx_ir::filter::Colour>> {
+/// The colours of a `Colors { mode, colors: Listed }` exception: the only ones (`Set`) or added ones (`Add`).
+fn colours(a: &Value, mode: &str) -> Option<Vec<gx_ir::filter::Colour>> {
     let c = a.get("colors")?;
-    if a.get("mode").and_then(Value::str) != Some("Set") || kind(c) != Some("Listed") {
+    if a.get("mode").and_then(Value::str) != Some(mode) || kind(c) != Some("Listed") {
         return None;
     }
     names(args(c))?.into_iter().map(crate::lower::filter::colour).collect()
 }
 
-/// The one to four subtypes of a `Subtypes { Add }` exception.
-fn subtypes(a: &Value) -> Option<Vec<String>> {
-    let add = names(a.get("Add")?)?;
+/// The creature types of a `SetTypes { card_types: [Creature], subtypes }` exception.
+fn creature_types(a: &Value) -> Option<Vec<String>> {
+    (names(a.get("card_types")?)? == ["Creature"]).then(|| subtypes(a.get("subtypes")?))?
+}
+
+/// The one to four subtypes of a list.
+fn subtypes(l: &Value) -> Option<Vec<String>> {
+    let add = names(l)?;
     (1..=4).contains(&add.len()).then(|| add.into_iter().map(str::to_owned).collect())
 }
 
-/// The plain keywords of an `AddAbilities` exception, at least one.
-fn keywords(a: &Value) -> Option<Vec<Keyword>> {
-    let l = a.arr().filter(|l| !l.is_empty())?;
-    l.iter()
-        .map(|w| {
-            let n = (kind(w) == Some("Keyword")).then(|| kind(crate::lower::ability::keyword_node(args(w))))??;
-            Keyword::of(n)
-        })
-        .collect()
+/// Adds the ability `w` of an `AddAbilities` exception to `out`: a plain keyword as its bit, any
+/// other as an effect that gives it reads it (CR 113.10, 707.9a).
+fn add_ability(w: &Value, out: &mut CopyExcept) -> Result<(), Refusal> {
+    let plain = (kind(w) == Some("Keyword"))
+        .then(|| kind(crate::lower::ability::keyword_node(args(w))))
+        .flatten();
+    if let Some(k) = plain.and_then(Keyword::of) {
+        out.add_keywords.push(k);
+        return Ok(());
+    }
+    if let Some(Ok(Ability::Keyword(Keyword::Changeling))) = super::m1p_kw::ability(w) {
+        out.add_keywords.push(Keyword::Changeling);
+        return Ok(());
+    }
+    let given = Value::Obj(vec![
+        ("args".to_owned(), w.clone()),
+        ("kind".to_owned(), Value::Str("GrantAbility".to_owned())),
+    ]);
+    let since = crate::fields::mark();
+    for c in crate::lower::grant::expand(&given, crate::lower::statics::change)? {
+        let Change::GrantAbility(a) = c else {
+            return Err("CopyException::AddAbilities".into());
+        };
+        out.add_abilities.push(*a);
+    }
+    crate::fields::read_rewritten(since, w, args(&given));
+    Ok(())
+}
+
+/// The exception `k` of card types, subtypes or supertypes, as the fields it fills; `None` for any other and
+/// for a second one that fills the same field.
+fn types(k: &str, a: &Value, out: &mut CopyExcept) -> Option<()> {
+    let card_types = |free: bool| free.then(|| list(a, card_type)).flatten();
+    match k {
+        "Subtypes" if out.add_subtypes.is_empty() && a.get("Replace").is_some() => {
+            // The one kind whose subtypes the exception names the only ones of.
+            let of = a.get("Replace")?;
+            let [(kind, _)] = of.obj()? else { return None };
+            card_type(kind).ok()?;
+            out.add_subtypes = subtypes(of.get(kind)?)?;
+            out.subtypes_only = true;
+        }
+        "Subtypes" if !out.subtypes_only => {
+            out.add_subtypes.extend(subtypes(a.get("Add")?)?);
+            return (out.add_subtypes.len() <= 4).then_some(());
+        }
+        "SetTypes" if out.add_subtypes.is_empty() => {
+            out.add_subtypes = creature_types(a)?;
+            out.subtypes_only = true;
+        }
+        "AddCardTypes" => out.add_types = card_types(out.add_types.is_empty())?,
+        "SetCardTypes" => {
+            out.add_types = card_types(out.add_types.is_empty())?;
+            out.types_only = true;
+        }
+        "RemoveSupertypes" if out.remove_supertypes.is_empty() => out.remove_supertypes = list(a, supertype)?,
+        "AddSupertypes" if out.add_supertypes.is_empty() => out.add_supertypes = list(a, supertype)?,
+        _ => return None,
+    }
+    Some(())
+}
+
+/// The names of an exception's list, each read by `of`; an empty list is none.
+fn list<T>(a: &Value, of: fn(&str) -> Result<T, Refusal>) -> Option<Vec<T>> {
+    let t = names(a).filter(|t| !t.is_empty())?;
+    t.into_iter().map(|n| of(n).ok()).collect()
 }
 
 /// The copy exceptions of one recipe or of one "enters as a copy", as the template fields they fill (CR
@@ -99,26 +173,22 @@ pub(crate) fn except(list: &Value) -> Result<CopyExcept, Refusal> {
                 let (p, t) = (size(a.get("power")), size(a.get("toughness")));
                 out.set_pt = Some(p.zip(t).ok_or_else(no)?);
             }
-            "Colors" if out.set_colours.is_none() => out.set_colours = Some(colours(a).ok_or_else(no)?),
-            "Subtypes" if out.add_subtypes.is_empty() => {
-                out.add_subtypes = subtypes(a).ok_or_else(no)?;
+            "Colors" if out.set_colours.is_none() && out.add_colours.is_empty() => {
+                match colours(a, "Set") {
+                    Some(c) => out.set_colours = Some(c),
+                    None => out.add_colours = colours(a, "Add").filter(|c| !c.is_empty()).ok_or_else(no)?,
+                }
             }
-            "AddCardTypes" if out.add_types.is_empty() => {
-                let t = names(a).filter(|t| !t.is_empty()).ok_or_else(no)?;
-                out.add_types = t.into_iter().map(card_type).collect::<Result<_, _>>()?;
+            "AddAbilities" => {
+                let l = a.arr().filter(|l| !l.is_empty()).ok_or_else(no)?;
+                l.iter().try_for_each(|w| add_ability(w, &mut out))?;
             }
-            "RemoveSupertypes" if out.remove_supertypes.is_empty() => {
-                let t = names(a).filter(|t| !t.is_empty()).ok_or_else(no)?;
-                out.remove_supertypes = t.into_iter().map(supertype).collect::<Result<_, _>>()?;
-            }
-            "AddAbilities" if out.add_keywords.is_empty() => {
-                out.add_keywords = keywords(a).ok_or_else(no)?;
-            }
+            "AddCurrentAbility" => out.this_ability = true,
             "SetName" if out.name.is_none() => {
                 let n = args(x).str().filter(|n| !n.is_empty()).ok_or_else(no)?;
                 out.name = Some(n.to_owned());
             }
-            _ => return Err(no()),
+            _ => types(k, a, &mut out).ok_or_else(no)?,
         }
     }
     Ok(out)

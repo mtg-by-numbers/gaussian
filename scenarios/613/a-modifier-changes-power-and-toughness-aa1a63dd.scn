@@ -1,0 +1,31 @@
+scenario a-modifier-changes-power-and-toughness-aa1a63dd
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle aa1a63dd-acb1-465f-8970-667b8d7c57c9
+def "Card B" oracle ddb021df-ae4a-4ac1-8353-d0b375761714
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p2 battlefield "Card B" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c2 3
+toughness @c2 3
+power @c3 2
+toughness @c3 2
+power @c4 2
+toughness @c4 2
+power @c1 2
+toughness @c1 2

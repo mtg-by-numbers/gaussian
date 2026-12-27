@@ -1,0 +1,35 @@
+# Card A (Oracle id 3807e6fe-0555-4b09-aef2-efd58abaf669) and Card B (Oracle id
+# c40c823c-5954-457a-81a6-02683da57f7f) attack p2. Each one's combat damage is replaced: p2 mills 4
+# for the first, and 5 for the second, which gets five +1/+1 counters too (CR 614.6, 701.17a). p2
+# loses no life; damage outside combat is dealt.
+scenario two-real-attackers-mill-instead-of-dealing-combat-damage
+cites 614.6 701.17a
+source cr-rule 614.6
+seats 2
+format duel
+tag replace damage mill combat oracle
+def "Card A" oracle 3807e6fe-0555-4b09-aef2-efd58abaf669
+def "Card B" oracle c40c823c-5954-457a-81a6-02683da57f7f
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 30
+turn p1 begin-combat
+
+[actions]
+p1 op DEAL_DAMAGE @b p2 2
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+count p2 graveyard 9
+count p2 library 21
+count p1 library 30
+counter @b +1/+1 5
+counter @a +1/+1 0

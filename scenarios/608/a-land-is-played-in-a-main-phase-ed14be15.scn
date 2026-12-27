@@ -1,0 +1,24 @@
+scenario a-land-is-played-in-a-main-phase-ed14be15
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle ed14be15-8f8d-4fe3-a147-f5da8ed873bf
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 graveyard "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @c2
+
+[expect]
+zone @c2 battlefield

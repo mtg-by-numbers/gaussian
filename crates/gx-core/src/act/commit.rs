@@ -6,7 +6,7 @@
 //! (phases 2 and 4), [10-combat.md](../../../../docs/hld/10-combat.md)
 //! ("Combat check"). Split out of `act.rs` (#2739); a pure move.
 
-use gx_state::event::{EmitError, EmitStore, Event, commit_guard, guard, undo_guard};
+use gx_state::event::{EmitError, EmitStore, Event, commit_guard, guard, next_batch, undo_guard};
 use gx_state::journal::{FullLog, Journal};
 use gx_view::derive::{Buffer, PullCx, Source};
 
@@ -14,8 +14,11 @@ use super::quiet::{blockers_fell, emit_rows, empty_batch, leave_combat, quiet};
 use super::shuffle::Pay;
 use super::{
     ActError, Run, combat_skip, gone_token, listen, lki, observe, patch_hold, resolved, take_batch,
-    tally,
+    tally, while_over,
 };
+use crate::control::replace::Waiting;
+use crate::replace::{ReplError, Rows};
+use crate::trigger::miracle;
 
 /// Phases 2 to 4 over the final rows, each stamped with `batch` (D4, 08
 /// "Flow"). Phase 2 matches the look-back entries of the pre-batch
@@ -50,6 +53,9 @@ mod fight {
 /// rolls the whole batch back. Outside combat, or for a batch that changes
 /// no type, control or attachment, it costs one compare; a batch of moves
 /// outside play skips it too ([`combat_skip`], #394).
+///
+/// Returns the question a card drawn by the batch asks (CR 702.94a), pushed after the batch under
+/// one guard with it: whoever proposed the batch waits as for a replacement choice.
 pub(super) fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
@@ -58,6 +64,165 @@ pub(super) fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     rows: &[Event],
     batch: u16,
     run: Run<'_, O>,
+) -> Result<Option<u16>, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    let rare = pcx.prog.rare();
+    if rare & gx_prog::rare::MIRACLE != 0 && miracle::draws(rows) {
+        let mut held = crate::replace::take_rows(&mut pcx.work)?;
+        let staged = rows.iter().try_for_each(|&ev| held.push(ev));
+        let out = match staged {
+            Ok(()) => commit_asking::<J, L, G, O>(g, d, log, pcx, &mut held, batch, (run, rare)),
+            Err(e) => Err(e.into()),
+        };
+        pcx.work.put_repl(held.into_buf());
+        return out;
+    }
+    commit_now::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, rare))?;
+    Ok(None)
+}
+
+/// [`commit`] of the batch phase 1 staged in `rows`.
+pub(super) fn commit_held<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    batch: u16,
+    run: Run<'_, O>,
+) -> Result<Option<u16>, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    let rare = pcx.prog.rare();
+    if rare & gx_prog::rare::MIRACLE != 0 && miracle::draws(rows.rows()) {
+        return commit_asking::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, rare));
+    }
+    commit_now::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, (run, rare))?;
+    Ok(None)
+}
+
+/// [`commit`] of draws while some card has miracle: the batch, then the question a card it drew asks.
+/// Where the asked player draws again in the same batch (a draw replaced by several), the rows from
+/// that draw on wait under the question, phase 1 done, and are written after the answer (CR 121.2):
+/// a `Replace` frame at its entry stage with nothing left to ask, and a batch of their own.
+#[cold]
+#[inline(never)]
+fn commit_asking<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    batch: u16,
+    how: (Run<'_, O>, u32),
+) -> Result<Option<u16>, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    let Some((asks, cut)) = miracle::Asks::of(g, pcx.prog, rows.rows(), batch) else {
+        return commit_now::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, how).map(|()| None);
+    };
+    let payload = how.0.payload;
+    let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
+    let now = rows.rows().get(..cut).unwrap_or(&[]);
+    let asked = commit_now::<J, L, G, O>(g, d, log, pcx, now, batch, how)
+        .and_then(|()| wait::<J, L, G>(g, d, log, rows, cut, payload))
+        .and_then(|()| asks.pose::<J, L, G>(g, d, log).map_err(ActError::Frame));
+    if asked.is_err() {
+        undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
+        return asked;
+    }
+    commit_guard::<J, L, G>(g, log, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))?;
+    asked
+}
+
+/// Writes the rows before `cut`, final ones, as `batch`, and leaves those from `cut` on in `rows`,
+/// their replacements not looked at yet (CR 121.2). A card among the first that asks (CR 702.94a) has
+/// them wait in a frame under the question this returns.
+pub(super) fn commit_first<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (batch, cut): (u16, usize),
+    run: Run<'_, O>,
+) -> Result<Option<u16>, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    let rare = pcx.prog.rare();
+    let payload = run.payload;
+    let first = rows.rows().get(..cut).unwrap_or(&[]);
+    let asks = if rare & gx_prog::rare::MIRACLE != 0 && miracle::draws(first) {
+        miracle::Asks::of(g, pcx.prog, first, batch)
+    } else {
+        None
+    };
+    let cut = asks.as_ref().map_or(cut, |a| a.1);
+    let left = rows.applied.get(cut..rows.n).unwrap_or(&[]);
+    let held = Waiting::of((&*g, &mut *d, &mut *pcx), left).map_err(ReplError::Derive)?;
+    let now = rows.rows().get(..cut).unwrap_or(&[]);
+    commit_now::<J, L, G, O>(g, d, log, pcx, now, batch, (run, rare))?;
+    rows.drop_first(cut);
+    if let Some(h) = held {
+        let left = rows.applied.get_mut(..rows.n).unwrap_or(&mut []);
+        h.renumber((&*g, &mut *d, &mut *pcx), left)
+            .map_err(ReplError::Derive)?;
+    }
+    let Some((asks, _)) = asks else {
+        return Ok(None);
+    };
+    let batch = next_batch(g).map_err(ActError::Batch)?;
+    // Its frame offers nothing, so phase 1 goes on in it with its first row.
+    let open = crate::control::replace::Open {
+        batch,
+        cursor: 0,
+        cand: gx_view::repl_index::EMPTY,
+        own_cand: false,
+        decider: 0,
+    };
+    crate::control::replace::suspend::<J, L, G>(g, d, log, rows, &open, payload)
+        .map_err(ActError::Frame)?;
+    asks.pose::<J, L, G>(g, d, log).map_err(ActError::Frame)
+}
+
+/// Puts the rows from `cut` on under the question that is posed next.
+fn wait<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &mut Rows<'_>,
+    cut: usize,
+    payload: &[u16],
+) -> Result<(), ActError> {
+    if cut >= rows.n {
+        return Ok(());
+    }
+    rows.drop_first(cut);
+    let batch = next_batch(g).map_err(ActError::Batch)?;
+    crate::control::replace::suspend_entry::<J, L, G>(g, d, log, rows, batch, payload)
+        .map_err(ActError::Frame)?;
+    Ok(())
+}
+
+/// [`commit`] without the question a drawn card can ask.
+#[inline(always)]
+fn commit_now<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    batch: u16,
+    (run, rare): (Run<'_, O>, u32),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -71,7 +236,6 @@ where
     } else {
         0
     };
-    let rare = pcx.prog.rare();
     if tally::may_tally(rows) {
         tally::with_scan(g, d, pcx, rows, |g, d, pcx, pre| {
             commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, pre, rare))
@@ -111,8 +275,15 @@ where
         return empty_batch::<J, L, G>((g, d, log), batch);
     }
     // CR 609.7a: before the snapshots, which read the store the rows find.
-    if rare & gx_prog::rare::SOURCE_PICK != 0 {
-        gone_token::note::<J, L, G>((g, d, log), pcx, rows, batch)?;
+    if rare & (gx_prog::rare::SOURCE_PICK | gx_prog::rare::SOURCE_WHILE) != 0 {
+        if rare & gx_prog::rare::SOURCE_PICK != 0 {
+            gone_token::note::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, rows, batch)?;
+        }
+        // CR 611.2b: so are the durations the rows end before an effect begins.
+        if rare & gx_prog::rare::SOURCE_WHILE != 0 && while_over::ends_one(rows) {
+            while_over::note::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx.prog, rows, batch)
+                .map_err(|err| ActError::Emit { row: 0, err })?;
+        }
     }
     if lki::watching(g, rows, batch) {
         return lki::snapshots(g, d, pcx, rows, batch, |g, d, pcx, snaps| {

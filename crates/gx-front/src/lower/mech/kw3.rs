@@ -286,9 +286,9 @@ fn equip_token(
 }
 
 /// CR 702.123a: fabricate N is an enters trigger: N +1/+1 counters on it, or
-/// else N 1/1 colorless Servo tokens. When the permanent is gone, no counter can be put on it,
-/// so the Servos are made (CR 400.7, 608.2b). The wrong compiles always put
-/// the counters, or offer the choice when the permanent is gone.
+/// else N 1/1 colorless Servo tokens. When the permanent is gone, no counter can be put on it:
+/// the choice offers only what can be done (`gx-compile::routine::choose_among`, CR 608.2d), so the
+/// Servos are made. The wrong compile always puts the counters.
 fn fabricate(n: i32) -> Ability {
     let servos = Effect::CreateTokens(Box::new(CreateTokens {
         count: Num::Fixed(n),
@@ -305,17 +305,11 @@ fn fabricate(n: i32) -> Ability {
         },
     }));
     let counters = counter(ObjRef::Source, n);
-    let choice = Effect::ChooseOne(Box::new([vec![counters.clone()], vec![servos.clone()]]));
+    let choice = Effect::ChooseOne(Box::new([vec![counters.clone()], vec![servos]]));
     let effect = if toggle::on("fabricate-always-counters") {
         counters
-    } else if toggle::on("fabricate-choice-when-gone") {
-        choice
     } else {
-        Effect::If {
-            cond: on_battlefield(),
-            then: vec![choice],
-            otherwise: vec![servos],
-        }
+        choice
     };
     Ability::Triggered {
         event: enters(),
@@ -454,21 +448,6 @@ fn escape(x: &Value) -> Option<Result<Ability, Refusal>> {
             Casting::AlternativeCost(c) => Ok(Ability::Casting(Box::new(Casting::Escape(c)))),
             _ => Err("engine:mechanic Escape".to_owned()),
         }),
-    )
-}
-
-/// "It is still on the battlefield": the source, the same object, is one of
-/// the battlefield's (CR 400.7). A read of the source itself would see it as
-/// it last existed (CR 608.2h).
-fn on_battlefield() -> Cond {
-    Cond::Compare(
-        Num::Count(Box::new(ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter: Filter::SameObject(ObjRef::Source),
-        })),
-        Cmp::Ge,
-        Num::Fixed(1),
     )
 }
 

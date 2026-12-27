@@ -1,0 +1,22 @@
+scenario a-basic-land-type-gives-its-mana-48b891b6
+cites 305.6
+source cr-rule 305.6
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 48b891b6-3175-4864-bb98-af131098c557
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 0
+toughness @c1 2

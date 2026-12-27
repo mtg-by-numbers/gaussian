@@ -184,22 +184,29 @@ pub(super) fn scope(
         return Ok(parts);
     };
     // CR 611.2c: only a change of the rules reads its objects live.
-    // These two kinds are served live via `effect_block` on `ce_scope::NONE`.
+    // These three kinds are served live via `effect_block` on `ce_scope::NONE`; the last one's
+    // check has a filter of its own for the attackers.
     use gx_prog::combat::Kind;
-    let bad_block = parts.iter().any(|p| {
-        p.block
-            .as_deref()
-            .is_some_and(|c| !matches!(c.kind, Kind::BlockRequire | Kind::AssignAsUnblocked))
+    let kinds = || {
+        parts
+            .iter()
+            .filter_map(|p| p.block.as_deref())
+            .map(|c| c.kind)
+    };
+    let bad_block = kinds().any(|k| {
+        !matches!(
+            k,
+            Kind::BlockRequire | Kind::AssignAsUnblocked | Kind::CantBeBlockedBy
+        )
     });
+    let unfiltered = kinds().any(|k| k != Kind::CantBeBlockedBy);
     if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) || bad_block {
         return Err("engine:live effect changes".to_owned());
     }
     let (rest, seat, exclude) = split_dynamic(set);
     let sc = of(&rest, st)?;
     // A combat check's own scope has no program filter (`effect_block`).
-    if (seat.is_some() && sc.ctl != Rel::Any)
-        || (sc.prog.is_some() && parts.iter().any(|p| p.block.is_some()))
-    {
+    if (seat.is_some() && sc.ctl != Rel::Any) || (sc.prog.is_some() && unfiltered) {
         return Err("engine:live effect filter".to_owned());
     }
     let dyn_bits = if seat.is_some() { LIVE_SEAT } else { 0 }

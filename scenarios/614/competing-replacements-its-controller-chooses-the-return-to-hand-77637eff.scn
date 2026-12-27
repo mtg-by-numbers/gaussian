@@ -1,0 +1,52 @@
+scenario competing-replacements-its-controller-chooses-the-return-to-hand-77637eff
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e4d52559-7624-48b2-96ba-e52ada6c507a
+def "Card B" oracle 77637eff-2963-4402-88f3-ca346f762fc8
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @s
+mana p1 {U}{U}{C}{C}{C}{C}{C}{C}{C}
+card p1 graveyard "Card B" as @k
+card p2 battlefield "Card C" as @v
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @k
+p1 choose yes
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+
+[expect]
+decision p1 choose
+zone @k stack
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @v hand
+zone @k hand

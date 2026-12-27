@@ -1,0 +1,49 @@
+# p1's real creature (Oracle id 08992e72-49b5-4d40-8b44-cb5abfe5ce0d) enters and p1 scries X, the
+# number of creatures in p1's party: two, a Wizard and a creature of every type, so two cards are
+# looked at and the third is not (CR 700.8a, 701.22a).
+scenario a-scry-of-the-partys-size-counts-the-party-as-it-resolves
+cites 701.22a 700.8a
+source cr-rule 701.22a
+seats 2
+format duel
+tag scry oracle trigger
+def "Tide Leader" oracle 08992e72-49b5-4d40-8b44-cb5abfe5ce0d
+def "Shifting Kin" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Tide Leader" as @leader
+card p1 battlefield "Shifting Kin" as @kin
+card p1 library "Plain Bear" as @one
+card p1 library "Plain Bear" as @two
+card p1 library "Plain Bear" as @three
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+mana p1 {U}{U}{U}{U}
+autopay
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @leader
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+known @one p1
+known @two p1
+not-known @three p1
+offered choose @one
+offered choose @two
+not-offered choose @three
+
+[actions]
+p1 choose @one
+p1 choose done
+
+[expect]
+decision p1 priority main1
+not-known @three p1

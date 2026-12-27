@@ -602,7 +602,8 @@ fn reveal_found_normalizes_latest_search_and_refuses_stale_search() {
 }
 
 /// CR 608.2d: a take to the hand accepts the one constraint that its card can go to that hand,
-/// which no card of a library fails, and any other `CanMoveTo` refuses.
+/// which no card of a library fails; "can move to the battlefield" holds for every
+/// artifact card (CR 110.4a), and a hand with counters refuses.
 #[test]
 fn a_take_to_the_hand_accepts_only_its_own_can_move_to() {
     let chain = look_take_chain(5, 1, r#"{"kind":"CardType","args":"Artifact"}"#, true, HAND);
@@ -618,9 +619,12 @@ fn a_take_to_the_hand_accepts_only_its_own_can_move_to() {
     let taken = with(&to(HAND)).expect("the take's own place lowers");
     assert!(taken.contains("LookTake") && taken.contains("Zone(Hand)"), "{taken}");
     let counted = r#"{"OwnersHand":{"counters":[["P1P1",1]],"states":[]}}"#;
-    for other in [to(BF_UNTAPPED), to(counted), format!("{},{}", to(HAND), to(HAND))] {
-        assert!(with(&other).is_err(), "{other}");
-    }
+    let permanent = with(&to(BF_UNTAPPED)).expect("a card that can enter lowers");
+    assert!(permanent.contains("Type(Artifact)") && !permanent.contains("AnyOf"), "{permanent}");
+    assert!(permanent.contains("Move(Moved(129), Hand)"), "{permanent}");
+    assert!(with(&to(counted)).is_err(), "a hand with counters");
+    let twice = with(&format!("{0},{0}", to(HAND))).expect("the same constraint twice is one");
+    assert!(twice.contains("Type(Artifact)") && twice.contains("Move(Moved(129), Hand)"), "{twice}");
 }
 
 /// CR 304.4, 307.4, 110.4a: `LookTake` with `CanMoveTo(Battlefield)` restricts

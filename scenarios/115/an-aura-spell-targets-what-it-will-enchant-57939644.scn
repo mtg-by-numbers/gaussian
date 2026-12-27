@@ -1,0 +1,33 @@
+scenario an-aura-spell-targets-what-it-will-enchant-57939644
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 57939644-6f9a-4653-920b-f2d28559a9ca
+def "Card B" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Card C" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {R}{R}{R}{R}
+card p2 exile "Card B" as @c2
+card p2 exile "Card C" as @c3 counter time 2
+card p2 battlefield "Card C" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @c1
+
+[actions]
+p1 cast @c1
+
+[expect]
+offered mode 0
+not-offered mode 1
+decision p1 choose

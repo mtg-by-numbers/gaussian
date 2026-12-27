@@ -52,6 +52,17 @@ pub(super) fn note_base(walk: &[ChEntry], target: usize, out: &mut Option<(i16, 
 }
 
 impl L6Step {
+    /// The step of the ability `routine` that `op` gives, of the object `src`.
+    pub(super) fn given(op: Op, routine: u16, reaches: bool, (src, ts): (u32, u32)) -> Self {
+        Self {
+            op,
+            arg: u64::from(routine),
+            reaches,
+            ts,
+            src,
+        }
+    }
+
     /// The step of part `p` of the entry `src` made at timestamp `ts`.
     pub(super) fn new(p: &crate::ce::part::Part, reaches: bool, (src, ts): (u32, u32)) -> Self {
         Self {

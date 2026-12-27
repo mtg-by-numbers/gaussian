@@ -199,6 +199,10 @@ pub enum Casting {
     // fam-conditions (D-LABEL append)
     /// CR 601.3: cast only while the condition holds, the caster being "you".
     OnlyIf(Box<crate::flow::Cond>),
+    // keywords (D-LABEL append)
+    /// Disturb (CR 702.146a): its owner may cast it from their graveyard transformed, as its back
+    /// face, for this mana cost.
+    Disturb(Box<crate::cost::Cost>),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

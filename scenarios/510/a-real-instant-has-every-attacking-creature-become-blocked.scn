@@ -1,0 +1,54 @@
+# Four seats. In the declare blockers step p2 has all attacking creatures become blocked,
+# those that attack p3 as well. No creature blocks them, so nobody is dealt damage.
+scenario a-real-instant-has-every-attacking-creature-become-blocked
+cites 510.1c
+source cr-rule 510.1c
+seats 4
+format commander
+tag combat oracle
+def "Stand-in Card" oracle eb8ff6c1-f9b4-4dae-8f46-0f1ad4c05355
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @a2
+card p2 hand "Stand-in Card" as @c
+card p2 battlefield "Stand-in Land" as @l1
+card p2 battlefield "Stand-in Land" as @l2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @a2 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @l1
+p2 activate @l2
+p2 cast @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocked @a
+blocked @a2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+life p3 40

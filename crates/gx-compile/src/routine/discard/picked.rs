@@ -145,6 +145,17 @@ pub(in crate::routine) fn counted(
 ) -> Result<u8, Refusal> {
     let n = amount(n, c, t)?;
     let seat = player(who, t)?;
+    counted_word((&n, upto), &seat, mode, c, t)
+}
+
+/// [`counted`] for the number already in operand `n` and the seat in operand `seat`.
+pub(in crate::routine) fn counted_word(
+    (n, upto): (&str, bool),
+    seat: &str,
+    mode: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
     let k = t.reg()?;
     // The count times one in the word's least and one in its most.
     c.words.push(choose_hand::pack(u8::from(!upto), 1, 0));
@@ -167,16 +178,27 @@ pub(in crate::routine) fn all_but(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     waits(c, t)?;
-    // The hand first: its lines name its register, so the pick takes another.
     let all = sacrifice::free_set(t, "discard")?;
-    let mark = t.next;
     t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let kept = sacrifice::free_set(t, "discard")?;
+    hold_all_but((who, keep), (all, kept), c, t)?;
+    discard(all, who, t);
+    Ok(())
+}
+
+/// Adds the hand of `who` to `s{all}` but for the `keep` cards they choose, by way of `s{kept}`.
+pub(in crate::routine) fn hold_all_but(
+    (who, keep): (PlayerRef, &Value),
+    (all, kept): (u8, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mark = t.next;
     each_obj(&hand(who, Filter::Any), true, false, t, c, |o| {
         format!("SET_ADD s{all}, {o}, #0")
     })?;
     c.regs = c.regs.max(t.next);
     t.next = mark;
-    let kept = sacrifice::free_set(t, "discard")?;
     let f = filter_ref(c, &Filter::Any, t)?;
     let k = counted((keep, false), &who, choose_hand::HAND, c, t)?;
     t.lines.push(format!("CHOOSE_HAND r{kept}, {f}, r{k}"));
@@ -189,6 +211,5 @@ pub(in crate::routine) fn all_but(
         DIFFERENCE
     };
     t.lines.push(format!("SET_OP s{all}, s{kept}, #{but}"));
-    discard(all, who, t);
     Ok(())
 }

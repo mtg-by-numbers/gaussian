@@ -313,7 +313,7 @@ fn up_to_one_of_any_controller_and_the_rest_are_destroyed() {
         choose(YOU, r#"{"kind":"CardType","args":"Creature"}"#, &up_to(1)),
         rest_act("Destroy", NOT_SAME, r#""regeneration":true"#),
     ]);
-    assert_eq!((x.chooser, x.n, x.up_to), (RestChooser::Any, 1, true));
+    assert_eq!((x.chooser, x.n.clone(), x.up_to), (RestChooser::Any, Num::Fixed(1), true));
     assert_eq!((x.pick.clone(), x.rest.clone()), (creatures(), creatures()));
     assert_eq!(x.act, ChooseActKind::Destroy);
 }
@@ -327,7 +327,7 @@ fn each_player_chooses_their_own_and_the_rest_move() {
         each_choose(&creature_of(BOUND), &n_of(1)),
         rest_act("Move", NOT_CHOSEN, &format!(r#""destination":{hand},"qualifiers":[]"#)),
     ]);
-    assert_eq!((x.chooser, x.n, x.up_to), (RestChooser::EachControls, 1, false));
+    assert_eq!((x.chooser, x.n.clone(), x.up_to), (RestChooser::EachControls, Num::Fixed(1), false));
     assert_eq!(x.pick, creatures());
     assert_eq!(x.act, ChooseActKind::Move(Destination::Hand));
 }

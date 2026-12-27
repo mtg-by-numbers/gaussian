@@ -89,6 +89,7 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if t.effect.targets.iter().any(|s| {
         let f = &s.filter;
         f.reads_event_player()
+            || f.asks_event_seat()
             || f.reads_group_sum()
             || f.reads_event_object()
             || f.reads_defending()

@@ -1,6 +1,6 @@
 scenario a-spell-of-0339bd11-resolves-and-shows-counters
-cites 608
-source cr-rule 608
+cites 608.3a
+source cr-rule 608.3a
 seats 4
 format duel
 tag replace

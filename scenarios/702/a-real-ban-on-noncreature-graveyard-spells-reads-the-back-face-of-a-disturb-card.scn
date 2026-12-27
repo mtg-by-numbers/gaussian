@@ -1,0 +1,30 @@
+# CR 101.2, 712.8c: while players can't cast noncreature spells from graveyards (Oracle id
+# 7866ab01-22f3-4d87-bdb0-c0ae0e91ffc9), the card whose back is an Aura (389bcb9f) has no disturb cast and the
+# one whose back is a creature (600db821) has.
+scenario a-real-ban-on-noncreature-graveyard-spells-reads-the-back-face-of-a-disturb-card
+cites 702.146a 101.2 601.3
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Grave Trooper" oracle 389bcb9f-4e66-4704-9968-a1c1574ec2c8
+def "Dawn Watcher" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Crypt Seal" oracle 7866ab01-22f3-4d87-bdb0-c0ae0e91ffc9
+def "Ready Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 graveyard "Grave Trooper" as @a
+card p1 graveyard "Dawn Watcher" as @c
+card p1 battlefield "Ready Bear"
+card p2 battlefield "Crypt Seal"
+mana p1 {3}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a disturb
+castable-as @c disturb

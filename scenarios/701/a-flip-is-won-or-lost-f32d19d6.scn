@@ -1,0 +1,30 @@
+scenario a-flip-is-won-or-lost-f32d19d6
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle f32d19d6-8ac1-4744-b2c2-5c9d4cd0da70
+
+[setup]
+card p1 battlefield "Card A" as @c1
+mana p1 {C}
+tape coin heads
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 graveyard
+count p1 battlefield 1
+life p1 40

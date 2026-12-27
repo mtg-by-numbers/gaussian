@@ -1,0 +1,41 @@
+scenario attackers-are-declared-together-6ffbcaba
+cites 508.1
+source cr-rule 508.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6ffbcaba-5437-4fb6-a2d6-e94b1e6dc1d2
+def "Card B" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card C" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 attack @c2 p2
+p1 attack @c3 p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c1 6
+toughness @c1 6
+power @c2 2

@@ -38,7 +38,9 @@
 
 pub(crate) mod chosen;
 pub(super) mod dealt;
+pub(super) mod quality;
 pub(super) mod took;
+mod vote;
 pub(super) mod who;
 pub(super) mod willing;
 mod word;
@@ -218,9 +220,12 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         None => false,
     };
     let null = |k: &str| a.get(k).is_none_or(Value::is_null);
-    if !null("starting_with") {
-        return Err(shape("for each starting player"));
-    }
+    // CR 701.38a: "starting with you" is a set of its own; no other first player is lowered.
+    let seats = match a.get("starting_with").and_then(kind) {
+        None if null("starting_with") => seats,
+        Some("AbilityController") if seats == Seats::All => Seats::AllFromYou,
+        _ => return Err(shape("for each starting player")),
+    };
     if matches!(a.get("in_chosen_direction"), Some(Value::Bool(true))) {
         return Err(shape("for each direction"));
     }

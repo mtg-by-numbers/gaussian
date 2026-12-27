@@ -161,6 +161,10 @@ impl<G: Layout> Game<G> {
                         *id = name_key(self.prog.subtype_name(*id));
                     }
                 }
+                // A name id too: cards with one name have the id of the first (CR 201.2a).
+                if let Some(n) = self.prog.name_of(e.name) {
+                    e.name = u32::from(name_key(Some(n)));
+                }
                 ChEntry {
                     copy: Default::default(),
                     ..e

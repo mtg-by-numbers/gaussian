@@ -136,9 +136,6 @@ pub fn redact_slots(slots: &mut [Slot], seat: u8, n: usize) -> usize {
 /// - `FORETOLD`: seat and turn of the foretelling. Public.
 /// - `PLOTTED`: seat and turn of the plotting. Public.
 /// - `WARPED`: owner and turn it was exiled by warp. Public.
-/// - `EXILE_PERMIT`: seat, window and turn of a play permission. Public.
-/// - `EXILE_HELD`: seat, cast only, mana rule, watch index of a play
-///   permission held while the card stays in exile. Public.
 /// - `PLAY_PERMIT`: seat and program row of a play permission. Public.
 /// - `HELD`: the row of the delayed record that holds the object, a row
 ///   of a public table. Public.
@@ -146,9 +143,7 @@ pub const PUBLIC_LINKS: &[u16] = &[
     0x7F5B, // FORETOLD
     0x7F5A, // PLOTTED
     0x7F6E, // WARPED
-    0x7F58, // EXILE_PERMIT
-    0x7F6F, // EXILE_HELD
-    0x7FA0, // PLAY_PERMIT
+    0x7F58, // PLAY_PERMIT
     0x7F69, // HELD
 ];
 

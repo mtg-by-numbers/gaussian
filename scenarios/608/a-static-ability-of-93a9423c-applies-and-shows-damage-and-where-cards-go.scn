@@ -1,6 +1,6 @@
 scenario a-static-ability-of-93a9423c-applies-and-shows-damage-and-where-cards-go
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format commander
 tag oracle

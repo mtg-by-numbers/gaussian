@@ -142,11 +142,16 @@ fn opponents_with_poison_are_tested_in_the_loop() {
         if matches!(then[..], [Effect::LoseLife(..)]) && otherwise.is_empty()));
 }
 
-/// A loop that names its first player or runs in a chosen direction is not the engine's: it
-/// starts at the active player (CR 101.4).
+/// A loop starts at the active player (CR 101.4) or with the controller, "starting with you"
+/// (CR 701.38a); any other first player, and a chosen direction, is refused.
 #[test]
 fn a_named_start_or_direction_is_refused() {
     let a = spell(r#"{"kind":"All"}"#, &format!(r#""starting_with":{YOU},"#));
+    assert_eq!(refusal(ability::ability(&a)), "");
+    let a = spell(
+        r#"{"kind":"All"}"#,
+        r#""starting_with":{"kind":"EventSubject"},"#,
+    );
     assert_eq!(
         refusal(ability::ability(&a)),
         "shape:for each starting player"

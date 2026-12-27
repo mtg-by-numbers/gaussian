@@ -1,0 +1,40 @@
+# An artifact (Oracle id 4410e3c4) of the second player deals 2 damage to the creature with the least
+# toughness at their upkeep. No creature is on the battlefield: nothing is picked, and no player is dealt the
+# damage in its place (CR 608.2d, 609.3).
+scenario damage-to-the-creature-with-the-least-toughness-with-no-creature-is-dealt-to-no-one
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger choose damage oracle multiplayer
+def "Quake Stone" oracle 4410e3c4-b8c5-46d7-9418-7490bb69d8c4
+
+[setup]
+card p2 battlefield "Quake Stone" as @stone
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 40
+life p4 40

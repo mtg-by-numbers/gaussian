@@ -1,0 +1,27 @@
+scenario a-hexproof-player-is-not-an-opposing-target-c5bfc1b9
+cites 702.11c
+source cr-rule 702.11c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c5bfc1b9-a55d-4608-a6f7-bb62cb8dc3c6
+def "Card B" oracle 2837888c-bfa8-4955-9334-0605ad409f7e
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2
+
+[expect]
+offered choose p1
+offered choose p2
+decision p1 choose

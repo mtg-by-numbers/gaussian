@@ -1,6 +1,6 @@
 scenario a-spell-of-13f69c70-resolves-2
-cites 603
-source cr-rule 603
+cites 603.2b
+source cr-rule 603.2b
 seats 4
 format commander
 tag oracle

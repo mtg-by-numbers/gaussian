@@ -187,6 +187,12 @@ group! {
     /// A real card's "attach any number of Equipment to it" attaches at most one
     /// (wrong, CR 701.3a, 608.2d).
     AttachAnyPicksOne,
+    /// "For each of those tokens, you may attach an Equipment to it" asks for the first token
+    /// alone (wrong, CR 701.3a, 608.2c).
+    AttachEachAsksOnce,
+    /// "You may attach an Equipment to it" is asked as a yes or no and then a pick, not one pick
+    /// list with DONE (wrong, CR 701.3a, 608.2d).
+    AttachMayAsksYesNo,
     /// A real card's "an opponent separates those cards into two piles" has the card's
     /// controller separate them (wrong, CR 700.3).
     PilesYouSeparate,
@@ -527,6 +533,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-attaches-any-number-of-equipment-to-the-creature-you-choose"],
     ),
     (
+        M::AttachEachAsksOnce,
+        &["701.3"],
+        &["each-token-is-offered-an-equipment-of-its-own"],
+    ),
+    (
+        M::AttachMayAsksYesNo,
+        &["701.3"],
+        &["you-may-attach-one-equipment-of-yours-to-the-target"],
+    ),
+    (
         M::PilesYouSeparate,
         &["700.3"],
         &["a-real-spell-reveals-five-cards-and-an-opponent-separates-them-into-two-piles"],
@@ -745,6 +761,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlightAsksYesNo, "gx-compile::routine::pay_chosen"),
     (M::BlightPickOneCounter, "gx-compile::routine::pay_chosen"),
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
+    (M::AttachEachAsksOnce, "gx-compile::routine::attach"),
+    (M::AttachMayAsksYesNo, "gx-compile::routine::attach"),
     (M::PilesYouSeparate, "gx-compile::routine::piles"),
     (M::PilesOverlap, "gx-compile::routine::piles"),
     (M::PileSetYouChoose, "gx-compile::routine::pile_set"),
@@ -830,6 +848,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::BlightAsksYesNo => "blight-asks-yes-no",
         M::BlightPickOneCounter => "blight-pick-one-counter",
         M::AttachAnyPicksOne => "attach-any-picks-one",
+        M::AttachEachAsksOnce => "attach-each-asks-once",
+        M::AttachMayAsksYesNo => "attach-may-asks-yes-no",
         M::PilesYouSeparate => "piles-you-separate",
         M::PilesOverlap => "piles-overlap",
         M::PileSetYouChoose => "pile-set-you-choose",

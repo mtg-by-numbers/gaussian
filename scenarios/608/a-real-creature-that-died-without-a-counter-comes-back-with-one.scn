@@ -1,0 +1,27 @@
+# The creature of the board where it died with a death counter (Oracle id 72586a7a): here it had none,
+# so it comes back (CR 608.2h).
+scenario a-real-creature-that-died-without-a-counter-comes-back-with-one
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger last-known-information oracle
+engine-only "the death is an op: the trigger reads that the creature had no counter, not what killed it"
+def "Twice Bird" oracle 72586a7a-3c73-4012-8664-1db0f268eb60
+
+[setup]
+card p1 battlefield "Twice Bird" as @bird
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bird
+p1 pass
+p2 pass
+
+[expect]
+count p1 exile 0
+count p1 graveyard 0
+count p1 battlefield 1

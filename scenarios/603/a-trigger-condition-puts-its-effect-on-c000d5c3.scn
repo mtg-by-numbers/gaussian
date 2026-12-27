@@ -1,0 +1,40 @@
+scenario a-trigger-condition-puts-its-effect-on-c000d5c3
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c000d5c3-5b0c-4c5c-9919-76640da0a1e4
+def "Card B" oracle f6a4298c-3d9d-43e1-b32c-b168c02ad503
+
+[setup]
+card p1 battlefield "Card A" as @c1
+experience p1 1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 attack @c2 p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+experience p1 2

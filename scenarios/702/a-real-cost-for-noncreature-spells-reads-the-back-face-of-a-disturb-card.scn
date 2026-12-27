@@ -1,0 +1,36 @@
+# CR 712.8c, 601.2f: what a card costs with disturb is read from the back face. While noncreature spells cost
+# {1} more (Oracle id 0c6c5336-9233-4ab1-9d55-79f20be7ea57), the creature whose back is an Aura (389bcb9f)
+# costs {4}{W} and not {3}{W}; the one whose back is a creature (600db821) still costs {3}{W}.
+scenario a-real-cost-for-noncreature-spells-reads-the-back-face-of-a-disturb-card
+cites 702.146a 601.2f
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Grave Trooper" oracle 389bcb9f-4e66-4704-9968-a1c1574ec2c8
+def "Dawn Watcher" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Tax Prism" oracle 0c6c5336-9233-4ab1-9d55-79f20be7ea57
+def "Ready Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 graveyard "Grave Trooper" as @a
+card p1 graveyard "Dawn Watcher" as @c
+card p1 battlefield "Ready Bear"
+card p2 battlefield "Tax Prism"
+mana p1 {3}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a disturb
+castable-as @c disturb
+
+[actions]
+p1 cast @c as disturb
+
+[expect]
+pool p1 0

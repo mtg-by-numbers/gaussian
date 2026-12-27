@@ -1,0 +1,28 @@
+scenario a-static-ability-of-9fe75f56-applies-only-where-it-should
+cites 302.2
+source cr-rule 302.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9fe75f56-c2e4-4c82-8113-039b8c486fae
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Card D" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card E" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {R}{R}{R}{R}
+card p2 battlefield "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p1 hand "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @c1

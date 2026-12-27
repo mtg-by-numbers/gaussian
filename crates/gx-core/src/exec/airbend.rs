@@ -4,40 +4,36 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md)
 //! ("Op catalogue") and [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md).
 //!
-//! `AIRBEND obj`: when `obj` is a permanent on the battlefield, one batch: the
-//! `ZoneMove` to its owner's exile and a `LinkSet` of `marks::link::EXILE_HELD`
-//! on the new object (the next incarnation of the slot, as `HIDEAWAY` marks
-//! it), valued
-//! [`airbend_value`](crate::control::cast::origin::exile_permit::airbend_value):
-//! the owner, cast only, paying {2}. Several permanents (a set, CR 608.2f) are
-//! exiled in one batch, each marked as above. The permission has no window: the turn
-//! sweep frees it when the card is no longer the object it marked (CR 611.2a,
-//! 400.7). An object that has left the battlefield is a new one or gone, and
-//! nothing is exiled or marked (CR 608.2b).
+//! `AIRBEND obj, #i`: when `obj` is a permanent on the battlefield, one batch: the
+//! `ZoneMove` to its owner's exile and a `LinkSet` on the new object (the next
+//! incarnation of the slot, as `HIDEAWAY` marks it), which gives its owner
+//! permission `i` of the routine (`Program::permit_made`): cast only, for {2}, while
+//! it stays there. Several permanents (a set, CR 608.2f) are exiled in one batch,
+//! each marked as above. An object that has left the battlefield is a new one or
+//! gone, and nothing is exiled or marked (CR 608.2b).
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
 //! and `super::super` is `exec`.
 //!
 //! Cost: none until the op runs; then two staged rows.
 
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError};
 use super::At;
-use crate::control::cast::origin::exile_permit::airbend_value;
-use crate::marks::link::EXILE_HELD;
 
 impl Exec<'_> {
-    /// `AIRBEND obj`.
-    pub(super) fn airbend_step<G: EmitStore + ?Sized>(
+    /// `AIRBEND obj, #i`.
+    pub(super) fn airbend_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         at: &At<'_, '_>,
     ) -> Result<(), ExecError> {
         let (ins, pc) = (at.ins, at.pc);
-        let [a, _, _] = ins.args;
+        let [a, i, _] = ins.args;
         let Some(o) = self.val(at.routine, a, pc, ins.op)? else {
             return Ok(());
         };
@@ -64,12 +60,7 @@ impl Exec<'_> {
         if self.open && gx_state::mutant::on("airbend-batch-no-permit") {
             return Ok(());
         }
-        self.stage(
-            Event::new(K::LinkSet, 0)
-                .with_a(after.to_u32())
-                .with_b(u32::from(EXILE_HELD) | u32::from(airbend_value(owner)) << 16),
-            pc,
-        )?;
-        Ok(())
+        let ev = self.permission(g, (after.to_u32(), owner), Self::imm(i), (pc, ins.op))?;
+        self.stage(ev, pc)
     }
 }

@@ -1,0 +1,20 @@
+scenario the-total-cost-is-paid-in-full-64b1a2a2
+cites 601.2e
+source cr-rule 601.2e
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 64b1a2a2-d3ff-41c6-8d92-987ef29bb776
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {C}{C}{C}{W}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @c1

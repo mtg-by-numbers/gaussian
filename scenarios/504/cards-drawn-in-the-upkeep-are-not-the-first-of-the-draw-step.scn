@@ -1,0 +1,55 @@
+# p1 draws in the upkeep, which p1's artifact doubles: 17 draws are 34 cards. The first card of the
+# draw step is one card all the same (CR 504.1), and the one after it is two (CR 614.6). An added
+# draw step has a first card of its own.
+scenario cards-drawn-in-the-upkeep-are-not-the-first-of-the-draw-step
+cites 504.1 614.6
+source cr-rule 504.1
+seats 2
+format duel
+tag replacement draw turn oracle
+engine-only "the draws and the added step are ops: the count of draws in the step is the fact, and a cast adds nothing to it"
+def "Second Glass" oracle d5c4d36c-54b3-4149-906b-a57a670260fc
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Second Glass" as @glass
+card p1 library "Plain Bear" x 60
+card p2 library "Plain Bear" x 60
+turn p1 upkeep number 3
+priority p1
+
+[actions]
+p1 op DRAW p1 17
+
+[expect]
+count p1 hand 34
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority draw
+count p1 hand 35
+
+[actions]
+# 514 = step 2 (draw) added after step 2 (draw).
+p1 op ADD_STEP 514 p1
+p1 op DRAW p1 1
+
+[expect]
+count p1 hand 37
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority draw
+count p1 hand 38
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+count p1 hand 40

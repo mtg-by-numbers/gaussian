@@ -1,0 +1,39 @@
+scenario a-static-ability-of-80f8fb4c-applies-and-shows-where-cards-go
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 80f8fb4c-cc6d-4b41-abb3-471dc96d4b2a
+def "Card B" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card C" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 hand "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 battlefield "Card D" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @c3 target @c2  pay @c4 pay @c5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority
+zone @c2 graveyard

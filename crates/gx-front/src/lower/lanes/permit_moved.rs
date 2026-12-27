@@ -11,9 +11,6 @@
 //! instruction, so no earlier instruction shifts the index. `Either` lets the
 //! card be cast or played as a land; `CastSpell` only cast.
 //!
-//! [`of_kept`] reads the same permission over a set an earlier instruction kept
-//! (`library::until`'s exile).
-//!
 //! Every other shape keeps today's refusal: the mill is not the first
 //! instruction, the cards are not that mill's result, the controller is not the
 //! one who milled, or the permission has a term, a filter, another duration or
@@ -100,13 +97,6 @@ fn over(effect: i64, cast_only: bool) -> Value {
             ]),
         ),
     ])
-}
-
-/// `inst` as the permission to play, this turn, the cards of a set an earlier instruction kept
-/// (`gx_ir::effect::KEPT`), which `kept` finds in its `cards` (CR 611.2a, 601.3).
-pub(crate) fn of_kept(inst: &Value, kept: impl Fn(&Value) -> Option<i64>) -> Option<Value> {
-    let (cards, cast_only) = permission(inst, &["Exile"])?;
-    Some(over(kept(cards)?, cast_only))
 }
 
 /// The result id of `inst` when it is a mill of the controller.

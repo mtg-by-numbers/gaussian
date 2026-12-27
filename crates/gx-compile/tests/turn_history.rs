@@ -16,6 +16,7 @@ use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::cmp as gxcmp;
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_prog::spell::{self, tally};
 
 /// A body gaining 1 life when some opponent's tally `h` is at least 7.
@@ -363,6 +364,20 @@ fn a_static_tally_condition_notes_its_cap() {
     let row = gx_compile::layout::compile(&card, &Subtypes::default()).expect("compiles");
     assert_eq!(row.tally_clamp().of(usize::from(tally::CASTS)), 3);
     assert_eq!(row.tally_clamp().of(usize::from(tally::DRAWS)), 0);
+}
+
+/// CR 400.7: a count of "another" permanent takes its seat from a register, so the readers of a mana
+/// ability that keep no source, which know a tally of `ctx.controller` alone, do not know it.
+#[test]
+fn a_count_of_another_entry_names_its_seat_by_a_register() {
+    let seat = |edge| {
+        let k = Cond::Compare(watched(edge, "Knight"), Cmp::Ge, Value::Fixed(1));
+        let c = compile(&intervening(k), &Subtypes::default()).expect("compiles");
+        let i = c.ops.iter().find_map(|o| Instr::decode(*o).ok().filter(|i| i.op == Opcode::GetTally));
+        i.expect("reads the tally").args[1]
+    };
+    assert_eq!(seat(WatchEdge::Entered), Arg::Ctx(Ctx::Controller));
+    assert!(matches!(seat(WatchEdge::AnotherEntered), Arg::Reg(_)));
 }
 
 /// "A [subtype] died under your control this turn": the watched tally of `name`.

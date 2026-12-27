@@ -1,0 +1,26 @@
+scenario the-card-types-are-told-apart-558fe476
+cites 200.2
+source cr-rule 200.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 558fe476-edbd-4f18-86ee-6d7f61331789
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card D" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 graveyard "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p1 graveyard "Card D" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 0
+toughness @c1 4

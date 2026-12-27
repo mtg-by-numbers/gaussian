@@ -1,0 +1,84 @@
+# CR 601.2d, 107.3a: a real instant (Oracle id 37429f88) with X = 12 divides 12 damage among any number of
+# attacking creatures. Two are chosen, so 11 is the most the first may take; it takes 7 and the
+# second the 5 left. The amount is X, not the places a target word has.
+scenario a-real-x-of-twelve-is-divided-between-two-attackers
+cites 601.2d 107.3a
+source cr-rule 601.2d
+seats 4
+format commander
+tag target divide x oracle multiplayer
+def "Arrow Rain" oracle 37429f88-e29b-4b1b-90fd-23a04d703c0a
+def "Grove Brute" oracle 9cda6cb8-c254-413a-babd-0e24e7b89cc4
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Arrow Rain" as @rain
+card p2 battlefield "Grove Brute" as @b1 counter +1/+1 7
+card p2 battlefield "Grove Brute" as @b2 counter +1/+1 7
+card p2 battlefield "Grove Brute" as @home
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @b1 p1
+p2 attack @b2 p3
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+p1 cast @rain x 12
+
+[expect]
+offered target @b1
+offered target @b2
+not-offered target @home
+
+[actions]
+p1 choose target @b1
+p1 choose target @b2
+
+[expect]
+decision p1 choose
+offered amount 1..11
+not-offered amount 12
+
+[actions]
+p1 choose 7
+p1 choose 5
+
+[expect]
+share @rain 1 7
+share @rain 2 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @b1 7
+damage @b2 5
+damage @home 0

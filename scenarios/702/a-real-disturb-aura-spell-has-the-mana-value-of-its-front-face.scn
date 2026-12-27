@@ -1,0 +1,44 @@
+# CR 202.3b, 712.8c: an Aura spell cast with disturb has the mana value of its front face, {1}{W}, as it
+# waits with its target chosen. The counterspell for mana value 2 (Oracle id
+# 38877c68-b69b-4ee1-8e8f-5137a184a8f7) is castable at the back face of
+# 389bcb9f-4e66-4704-9968-a1c1574ec2c8, and the countered card is exiled.
+scenario a-real-disturb-aura-spell-has-the-mana-value-of-its-front-face
+cites 702.146a
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Grave Trooper" oracle 389bcb9f-4e66-4704-9968-a1c1574ec2c8
+def "Ready Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Small Snare" oracle 38877c68-b69b-4ee1-8e8f-5137a184a8f7
+
+[setup]
+card p1 graveyard "Grave Trooper" as @a
+card p1 battlefield "Ready Bear" as @bear
+card p2 hand "Small Snare" as @s
+mana p1 {3}{W}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a as disturb target @bear
+p1 pass
+
+[expect]
+mana-value @a 2
+castable @s
+
+[actions]
+p2 cast @s target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a exile

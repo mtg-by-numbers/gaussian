@@ -94,7 +94,7 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         Effect::CreateTokenCopies(k) => {
             match k.of {
                 ObjRef::Paid(p) if p < 8 => held_paid(p, true, seen),
-                o => obj_ref(o, seen),
+                o => super::leaf::copied(o, seen),
             }
             player_ref(k.who, seen);
             value(&k.count, seen);
@@ -104,7 +104,7 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
         }
         Effect::CreateTokenCopiesAttacking(k, at) => {
-            obj_ref(k.of, seen);
+            super::leaf::copied(k.of, seen);
             player_ref(k.who, seen);
             value(&k.count, seen);
             at.iter().for_each(|p| player_ref(*p, seen));
@@ -164,6 +164,7 @@ fn picks(picks: &[ChooseCards], seen: &mut Seen) {
 fn pick(x: &Pick, seen: &mut Seen) {
     player_ref(x.by, seen);
     obj_set(&x.from, seen);
+    x.also.iter().for_each(|s| obj_set(s, seen));
     if let Some(n) = &x.n {
         value(n, seen);
     }
@@ -207,6 +208,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
             }
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);
+            super::value(&x.n, seen);
         }
         // CR 603.7c: the target a delayed trigger's event follows or the set it
         // holds; its body is its own routine's (`routine::delayed_trigger`).
@@ -248,6 +250,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
         }
         Effect::Sacrifice { players, set, .. } | Effect::SacrificeN { players, set, .. } => {
             player_set(players, seen);
+            // CR 608.2h: "its controller sacrifices it" is a move of the target like any other.
+            super::note_moved(set, seen);
             obj_set(set, seen);
         }
         // SB-CHOOSE-CARDS: the chooser and the cards chosen among.

@@ -1,0 +1,58 @@
+scenario instead-replaces-the-event-56ba8fe5
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 56ba8fe5-8693-4783-8406-9ced99de0b2a
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 graveyard "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c3
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+zone @c3 exile
+life p2 36

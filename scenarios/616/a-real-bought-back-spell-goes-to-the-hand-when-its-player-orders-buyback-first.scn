@@ -1,0 +1,45 @@
+# Four seats. A spell whose buyback cost was paid goes to its owner's hand instead of the graveyard as
+# it resolves (CR 702.27a), and p2's permanent exiles a card that would go to a graveyard. Both
+# replace one move, so the spell's controller chooses which applies (CR 616.1), and the other has
+# nothing left to replace (CR 616.1f). Oracle ids 77953b7a-813e-45f5-ad7f-ab72a79a0112,
+# 062c8e40-dea7-4df7-bcaa-f1d696fe61c3 and 087f9ad7-e74f-40e2-8102-1ed2925d0418.
+scenario a-real-bought-back-spell-goes-to-the-hand-when-its-player-orders-buyback-first
+cites 616.1 616.1f 702.27a
+source cr-rule 616.1
+seats 4
+format commander
+tag replace keyword oracle multiplayer
+def "Shard Burst" oracle 77953b7a-813e-45f5-ad7f-ab72a79a0112
+def "Gear Wing" oracle 062c8e40-dea7-4df7-bcaa-f1d696fe61c3
+def "Stand-in Void" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 hand "Shard Burst" as @burst
+card p2 battlefield "Gear Wing" as @wing
+card p2 battlefield "Stand-in Void" as @void
+mana p1 {R}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @burst kick 1 target @wing
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wing exile
+decision p1 choose
+
+[actions]
+p1 choose @burst
+
+[expect]
+zone @burst hand
+count p1 stack 0
+count p1 graveyard 0

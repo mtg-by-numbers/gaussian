@@ -1,0 +1,102 @@
+scenario choices-are-made-in-turn-order-228cb63f
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 228cb63f-0b93-4be5-94e5-4eaae9112eeb
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card E" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card F" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card G" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Card H" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Card I" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+
+[setup]
+card p2 hand "Card A" as @c1
+mana p2 {U}{U}{U}{B}{B}{R}
+card p3 battlefield "Card B" as @c2
+card p3 battlefield "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+card p1 hand "Card F" as @c6
+card p1 hand "Card G" as @c7
+card p3 hand "Card G" as @c8
+card p3 hand "Card H" as @c9
+card p2 graveyard "Card I" as @c10
+card p2 graveyard "Card B" as @c11
+card p2 graveyard "Card F" as @c12
+card p4 hand "Card F" as @c13
+card p4 hand "Card G" as @c14
+card p2 library "Card B" as @c15
+card p2 library "Card B" as @c16
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @c1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @c2
+
+[expect]
+decision p1 choose
+zone @c2 battlefield
+
+[actions]
+p1 choose @c5
+
+[expect]
+decision p3 choose
+zone @c2 graveyard
+zone @c5 graveyard
+
+[actions]
+p3 choose @c8
+
+[expect]
+decision p4 choose
+zone @c8 hand
+
+[actions]
+p4 choose @c13
+
+[expect]
+decision p1 choose
+zone @c8 hand
+zone @c13 hand
+
+[actions]
+p1 choose @c6
+
+[expect]
+decision p2 choose
+not-offered choose @c12
+offered choose @c10
+
+[actions]
+p2 choose @c11
+
+[expect]
+zone @c6 graveyard
+zone @c8 graveyard
+zone @c13 graveyard
+zone @c11 hand
+count p2 hand 2
+zone @c3 battlefield
+zone @c4 battlefield
+zone @c1 graveyard
+life p2 40

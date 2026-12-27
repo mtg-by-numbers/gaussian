@@ -187,7 +187,7 @@ fn rest(chooser: RestChooser, n: u8, up_to: bool, act: ChooseActKind) -> Body {
             chooser,
             pick: creatures(),
             rest: creatures(),
-            n,
+            n: Value::Fixed(n.into()),
             up_to,
             act,
         }))],

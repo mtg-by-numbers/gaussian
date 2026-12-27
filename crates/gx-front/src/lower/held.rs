@@ -7,6 +7,8 @@
 //! [`DATA`], issue #7716: the card data of this release says something else than the card, so the reading of
 //! it plays wrong. `5f1e9098` exiles an artifact spell too, and it exiles an instant or a sorcery only
 //! (CR 614.1a).
+//! `3c0fe71c` gives an ability whose "if" stands after its event, and the data tests it only as the ability
+//! resolves, so it would trigger with the condition false (CR 603.4).
 //!
 //! `8ca4ca66` must choose both of its modes when it was kicked; with a legal target for only one of them the
 //! rules do not say whether that one is chosen or the ability is removed (CR 603.3c, 603.3d).
@@ -27,6 +29,7 @@ const HELD: &[(&str, &str)] = &[
         "8ca4ca66-30b1-4074-a2e3-545b7682381b",
         "rules:choose both with one legal mode: the rules do not say (CR 603.3c, 603.3d)",
     ),
+    ("3c0fe71c-bee1-41d3-aeb5-1723028eedde", DATA),
     ("5f1e9098-f554-4505-974b-cef4b4b7b23d", DATA),
     ("faffc9fb-32b3-4015-8c3f-e6b45002c050", MODE_WORD),
 ];

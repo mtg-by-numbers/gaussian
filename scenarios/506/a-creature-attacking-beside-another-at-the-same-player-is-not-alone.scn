@@ -1,11 +1,11 @@
-# CR 506.6: a creature attacking a player is not alone when another creature
-# attacks that same player. A real creature (Oracle id
+# CR 506.5: a creature is not attacking alone when another creature
+# attacks beside it. A real creature (Oracle id
 # b56c5b39-2465-4a25-b806-bb84866e576f) of p1 can't be blocked as long as it's
 # attacking alone. Four seats: it and p1's bear both attack p2, so p2's
 # creature is offered a block of it.
 scenario a-creature-attacking-beside-another-at-the-same-player-is-not-alone
-cites 506.6
-source cr-rule 506.6
+cites 506.5
+source cr-rule 506.5
 seats 4
 format commander
 tag combat block multiplayer oracle

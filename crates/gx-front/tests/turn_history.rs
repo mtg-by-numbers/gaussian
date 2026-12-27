@@ -407,6 +407,17 @@ fn a_filter_entering_or_dying_under_your_control_is_a_watch() {
     );
 }
 
+/// CR 400.7, 603.4: "another [filter] entered under your control this turn" is a watch of its own,
+/// which marks what it counts so that the source can leave its own entry out.
+#[test]
+fn another_filter_entering_under_your_control_is_its_own_watch() {
+    let another = r#"{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"}"#;
+    assert_eq!(
+        zone_count("null", "Battlefield", &all_of(&[another, &sub("Goblin"), YOURS])),
+        watched(WatchEdge::AnotherEntered, Filter::Subtype("Goblin".into()))
+    );
+}
+
 /// #4400, CR 603.4, 700.4: with no controller clause the count is every
 /// player's, with "an opponent controls" the opponents'; "owned by any player"
 /// adds nothing.
@@ -456,7 +467,11 @@ fn a_watch_with_any_other_clause_refuses() {
         all_of(&[&goblin, owned]),
         all_of(&[&goblin, opp, YOURS]),
         all_of(&[&goblin, owned, opp]),
-        all_of(&[&goblin, YOURS, another]),
+        // "Another" is known of your own entries alone, once.
+        all_of(&[&goblin, another]),
+        all_of(&[&goblin, opp, another]),
+        all_of(&[&goblin, YOURS, another, another]),
+        all_of(&[YOURS, another]),
         all_of(&[&goblin, YOURS, YOURS]),
         all_of(&[&two_any, &two_any, YOURS]),
         all_of(&[YOURS]),
@@ -466,6 +481,8 @@ fn a_watch_with_any_other_clause_refuses() {
         let e = zone_count("null", "Battlefield", o).expect_err(o);
         assert!(e.contains("history zone change"), "{o}: {e}");
     }
+    let died = zone_count("\"Battlefield\"", "Graveyard", &all_of(&[&goblin, YOURS, another]));
+    assert!(died.is_err(), "another died: {died:?}");
     let ok = all_of(&[&goblin, YOURS]);
     for (from, to) in [("\"Hand\"", "Battlefield"), ("null", "Exile"), ("\"Battlefield\"", "Hand")] {
         assert!(zone_count(from, to, &ok).is_err(), "{from} to {to}");

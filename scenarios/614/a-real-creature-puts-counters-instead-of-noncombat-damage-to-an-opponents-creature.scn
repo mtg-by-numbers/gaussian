@@ -1,0 +1,40 @@
+# Four seats. A source of p1 with Card A (Oracle id 009240f3-b7f8-4cbe-a3e9-974da66fb62c) would
+# deal noncombat damage to a creature an opponent controls: that many -1/-1 counters are put on it
+# instead (CR 614.6). A creature of p1, a player and a creature that a source of p2 hits are dealt
+# damage.
+scenario a-real-creature-puts-counters-instead-of-noncombat-damage-to-an-opponents-creature
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace damage oracle multiplayer
+engine-only "the damage is an op from a real creature: no cast takes part in what the damage meets"
+def "Card A" oracle 009240f3-b7f8-4cbe-a3e9-974da66fb62c
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card B" as @mine
+card p2 battlefield "Card B" as @theirs
+card p3 battlefield "Card B" as @third
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 30
+card p3 library "Filler Card" x 30
+card p4 library "Filler Card" x 30
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @mine @theirs 2
+p1 op DEAL_DAMAGE @mine @mine 1
+p1 op DEAL_DAMAGE @mine p2 3
+p1 op DEAL_DAMAGE @theirs @third 1
+
+[expect]
+counter @theirs -1/-1 2
+damage @theirs 0
+counter @mine -1/-1 0
+damage @mine 1
+life p2 37
+counter @third -1/-1 0
+damage @third 1

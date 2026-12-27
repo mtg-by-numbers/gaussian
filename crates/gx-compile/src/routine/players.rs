@@ -57,18 +57,13 @@ mod together;
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     kept::open(&x.body, t)?;
-    if gather::line(x, c, t)?
-        || together::line(x, c, t)?
-        || attacking::line(x, c, t)?
-        || chosen::line(x, c, t)?
-        || draws::line(x, c, t)?
-    {
+    if one_go(x, c, t)? {
         return Ok(());
     }
+    together::left(x)?;
     let code = match x.seats {
-        Seats::All => seats::ALL,
         Seats::Opponents if counts_history(x)? => seats::EVERY_OPPONENT,
-        Seats::Opponents => seats::OPPONENTS,
+        of => super::seats::code(of),
     };
     // The seat register and every temporary the body takes are dead once the
     // loop exits; any live binding or payment survives via `release`.
@@ -107,7 +102,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         return Err("engine:library read after a batched shuffle".into());
     }
     if hoist > 0 {
-        super::dest::defer_all_seats(x.seats == Seats::All, t);
+        super::dest::defer_all_seats(x.seats != Seats::Opponents, t);
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
@@ -123,6 +118,23 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     t.release(mark, c);
     Ok(())
+}
+
+/// Whether the loop is one of the forms compiled without a loop of the whole body. One that
+/// starts with you is none of them, and nothing moves while it asks (CR 701.38a).
+fn one_go(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
+    if x.seats == Seats::AllFromYou {
+        return if x.body.iter().any(makes_or_moves) {
+            Err("engine:players act starting with you".into())
+        } else {
+            Ok(false)
+        };
+    }
+    Ok(gather::line(x, c, t)?
+        || together::line(x, c, t)?
+        || attacking::line(x, c, t)?
+        || chosen::line(x, c, t)?
+        || draws::line(x, c, t)?)
 }
 
 /// The first `keep` instructions of the loop's body, for the player in register `s`.
@@ -168,8 +180,7 @@ pub(super) fn who(
     let left = own_history(&x.cond, x.binding)?;
     let code = match x.seats {
         _ if left => seats::EVERY_OPPONENT,
-        Seats::All => seats::ALL,
-        Seats::Opponents => seats::OPPONENTS,
+        of => super::seats::code(of),
     };
     let acc = t.reg()?;
     let mark = t.next;

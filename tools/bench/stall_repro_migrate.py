@@ -36,8 +36,10 @@ file does not say who defended it. Both ways the script asserts that no other by
 
 `--history` is the fourth (#7708): `gx_blob::schema::HISTORY_REV` moved and no record did. The value
 of a creature's attacks-this-turn mark now holds the count in bits 0 to 3 and flags above them, so a
-file with such a mark above 15 is refused: its count would be read as flags. Both ways the script
-asserts that nothing but the schema and the hash moved.
+file with such a mark above 15 is refused: its count would be read as flags. The marks of a play
+permission changed too: 0x7F58 and 0x7F6F held its terms and 0x7FA0 a row, and now 0x7F58 holds the
+row and the others are free, so a file with any of the three is refused. Both ways the script asserts
+that nothing but the schema and the hash moved.
 
 Decoding the migrated blobs under this build, and replaying them to their recorded
 stall, is `cargo test -p gx-bench --test tests stall_repro::` itself. Exit 1 on any failure.
@@ -259,6 +261,7 @@ def check_defending(name, old, new, schema, version):
 # The section of links, the bytes of one row (docs/hld/layouts/05-linked-ability-record.toml), and
 # the mark that counts a creature's attacks this turn (gx_core::marks::link::ATTACKS_TURN).
 LINKS, LINK, ATTACKS_TURN = 37, 8, 0x7E07
+PERMITS = (0x7F58, 0x7F6F, 0x7FA0)
 
 
 def history(old, schema):
@@ -267,7 +270,9 @@ def history(old, schema):
     assert head + pack(blob) == old, "the file packs back to its own bytes"
     ((_, payload),) = [(a, p) for t, _, a, p in frames(blob) if t == LINKS]
     assert len(payload) % LINK == 0, "whole link rows"
-    marks = [v for _, k, v in struct.iter_unpack("<IHH", payload) if k == ATTACKS_TURN]
+    links = list(struct.iter_unpack("<IHH", payload))
+    assert not any(k in PERMITS for _, k, _ in links), "a play permission, whose mark changed"
+    marks = [v for _, k, v in links if k == ATTACKS_TURN]
     assert all(v <= 15 for v in marks), f"an attack count above 15 in {marks}"
     head, blob = bytearray(head), bytearray(blob)
     struct.pack_into("<H", head, 10, schema)
@@ -283,7 +288,7 @@ def check_history(name, old, new, schema):
     (oh, ob), (nh, nb) = repro(old), repro(new)
     assert oh[:10] == nh[:10] and oh[12:] == nh[12:], "the repro header keeps all but the schema"
     assert ob[:4] == nb[:4] and ob[6:16] == nb[6:16] and ob[HEADER:] == nb[HEADER:], "only schema and hash move"
-    print(f"{name}: schema {schema}, {n} attack marks, none above 15, hash ok")
+    print(f"{name}: schema {schema}, {n} attack marks, none above 15, no permission, hash ok")
 
 
 def main(argv=None):

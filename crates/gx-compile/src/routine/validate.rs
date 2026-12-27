@@ -8,17 +8,29 @@
 //! | `FOR_EACH_OBJ` | a `CHOOSE_MAY` in its span or natural loop | its filter carries `atom::EVENT_GROUP` (for example `evmember::each` around `explore`, CR 603.2, 608.2h: the triggering event's subject) |
 //! | `FOR_EACH_IN` | a `CHOOSE_MAY` in its natural loop (to a `NEXT #head`) | one object each: every way into the head is a one-card `TAKE_TOP` into the looped set (clash's per-seat card, CR 701.30c); no `NEXT #head` (the body sees the first object only: explore, reveal until); the yes/no is the single pile pick (CR 700.3) |
 //!
+//! Refuses a `COUNT_DISTINCT` whose index word the op cannot read ([`DISTINCT_INDEX`]).
+//!
 //! Design: [27-decision-api.md](../../../../docs/hld/27-decision-api.md#pick-lists).
 
 use crate::filter::Refusal;
 use crate::layout::Row;
-use gx_prog::filter::Filter;
+use gx_prog::filter::{Filter, values};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 
 /// Refusal returned when a routine emits `CHOOSE_MAY` inside a non-`EVENT_GROUP`
 /// `FOR_EACH_OBJ` loop or a `FOR_EACH_IN` loop over more than one object.
 pub const CHOOSE_MAY_IN_OBJ_LOOP: &str = "compile:choose may in object loop";
+
+/// Refusal of a `COUNT_DISTINCT` index with an unknown property, a set register a routine does
+/// not have, or a register's number without the set flag (`gx_prog::filter::values::read`).
+pub const DISTINCT_INDEX: &str = "compile:distinct index";
+
+/// Whether op `o` is a `COUNT_DISTINCT` with an index word it cannot read.
+fn bad_distinct(o: Op) -> bool {
+    let index = Instr::decode(o).map(|i| (i.op, i.args[2]));
+    matches!(index, Ok((Opcode::CountDistinct, Arg::Imm(w))) if values::read(w).is_none())
+}
 
 /// Whether `filter_idx` decodes to a filter carrying `atom::EVENT_GROUP`.
 fn is_event_group(filter_idx: u16, adds: usize, words: &[u32]) -> bool {
@@ -196,8 +208,11 @@ fn is_pile_pick(ops: &[Op], pc: usize) -> bool {
 
 /// Refuses any `CHOOSE_MAY` inside a `FOR_EACH_OBJ` loop whose filter does not
 /// include `atom::EVENT_GROUP`, or inside a `FOR_EACH_IN` loop over more than
-/// one object that is not the single pile pick.
+/// one object that is not the single pile pick. Refuses a [`DISTINCT_INDEX`].
 pub fn check_routine(ops: &[Op], adds: usize, words: &[u32]) -> Result<(), Refusal> {
+    if ops.iter().any(|&o| bad_distinct(o)) {
+        return Err(DISTINCT_INDEX.into());
+    }
     let has = |code: Opcode| ops.iter().any(|o| o.opcode == code as u8);
     if !has(Opcode::ChooseMay) || !(has(Opcode::ForEachObj) || has(Opcode::ForEachIn)) {
         return Ok(());
@@ -234,15 +249,68 @@ pub(super) fn finish(mut c: super::Compiled, text: &str) -> Result<super::Compil
     Ok(c)
 }
 
+/// Refuses a routine that names a part its table `t` does not hold: the engine would stop the
+/// game as it resolves. An `ADD_EFFECT` reads any part (CR 611.2); a compiled card's `DELAY` and
+/// `REFLEX` read one that grants a trigger row (CR 603.7, 603.12).
+fn has_parts(ops: &[Op], t: Option<&crate::effects::Table>) -> Result<(), Refusal> {
+    use crate::effects::Rows;
+    use crate::statics::Op as Part;
+    use gx_prog::delayed::{PART, PROGRAM};
+    let part = |a: u16| t.and_then(|t| Rows::part(t, a as u8)).map(|p| p.op);
+    let held = |o: &Op| match Instr::decode(*o).map(|i| (i.op, i.args)) {
+        Ok((Opcode::AddEffect, [Arg::Imm(a), ..])) => part(a).is_some(),
+        Ok((Opcode::Delay, [Arg::Imm(a), Arg::Imm(PROGRAM), _])) => {
+            matches!(part(a), Some(Part::GrantTrigger(_)))
+        }
+        Ok((Opcode::Reflex, [Arg::Imm(a), ..])) if a & PART != 0 => {
+            matches!(part(a), Some(Part::GrantTrigger(_)))
+        }
+        _ => true,
+    };
+    match ops.iter().all(held) {
+        true => Ok(()),
+        false => Err("compile:effect without its row".into()),
+    }
+}
+
 /// Validates every routine of a compiled face [`Row`]: spell, activated
 /// abilities and triggered abilities (including hand-lowered mechanic routines).
 pub(crate) fn finish_row(row: Row) -> Result<Row, Refusal> {
     check_routine(&row.ops, row.adds.len(), &row.words)?;
-    for a in &row.abilities {
+    has_parts(&row.ops, Some(&row.effects.spell))?;
+    for (i, a) in row.abilities.iter().enumerate() {
         check_routine(&a.ops, a.adds.len(), &a.words)?;
+        has_parts(&a.ops, row.effects.abilities.get(i))?;
     }
-    for t in &row.triggers {
+    for (i, t) in row.triggers.iter().enumerate() {
         check_routine(&t.ops, t.adds.len(), &t.words)?;
+        has_parts(&t.ops, row.effects.triggers.get(i))?;
     }
     Ok(row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_parts;
+    use crate::effects::{EffectPart, Table};
+    use crate::statics::Op;
+
+    #[test]
+    fn a_part_a_routine_names_is_in_its_table() {
+        let ops = |s: &str| crate::routine::assemble_text(s).expect("assembles");
+        let grant: Table = vec![vec![EffectPart::new(Op::GrantTrigger(0), false)]];
+        let other: Table = vec![vec![EffectPart::new(Op::Control, false)]];
+        let add = ops("ADD_EFFECT #0, r0, #0\nRET");
+        assert!(has_parts(&add, Some(&other)).is_ok());
+        assert!(has_parts(&add, Some(&Table::new())).is_err());
+        assert!(has_parts(&add, None).is_err());
+        for row in ["DELAY #0, #32768, #0\nRET", "REFLEX #32768\nRET"] {
+            assert!(has_parts(&ops(row), Some(&grant)).is_ok(), "{row}");
+            assert!(has_parts(&ops(row), Some(&other)).is_err(), "{row}");
+            assert!(has_parts(&ops(row), None).is_err(), "{row}");
+        }
+        // A fixed routine's number is no part of a table.
+        let fixed = ops("DELAY #0, #0, #0\nREFLEX #0\nRET");
+        assert!(has_parts(&fixed, None).is_ok());
+    }
 }

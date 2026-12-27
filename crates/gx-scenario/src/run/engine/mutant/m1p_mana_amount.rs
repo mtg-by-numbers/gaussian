@@ -77,7 +77,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OwnNameUnreadByPotential,
         &["601.2g"],
-        &["a-real-source-that-counts-permanents-by-name-lists-the-spell-only-it-can-pay-for"],
+        &["a-source-that-counts-its-own-namesakes-lists-the-spell-only-it-can-pay-for"],
     ),
     (
         M::OwnTapUnreadByPotential,

@@ -1,0 +1,42 @@
+scenario the-if-clause-is-checked-twice-6f34ee2c
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6f34ee2c-6e0b-4c71-9bdd-6ac55a323849
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card B" as @c4
+card p1 battlefield "Card B" as @c5
+card p1 battlefield "Card B" as @c6
+card p1 battlefield "Card B" as @c7
+card p1 battlefield "Card B" as @c8
+card p1 battlefield "Card B" as @c9
+card p1 battlefield "Card B" as @c10
+card p1 battlefield "Card B" as @c11
+card p1 battlefield "Card B" as @c12
+card p1 battlefield "Card B" as @c13
+card p1 battlefield "Card B" as @c14
+card p1 battlefield "Card B" as @c15
+card p1 battlefield "Card B" as @c16
+card p1 battlefield "Card B" as @c17
+card p1 battlefield "Card B" as @c18
+card p1 battlefield "Card B" as @c19
+card p1 battlefield "Card B" as @c20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 0

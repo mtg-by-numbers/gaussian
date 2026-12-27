@@ -1,0 +1,71 @@
+# Four seats. A permanent (Oracle id 692a6833) replaces the first player's draw with two, and a card with
+# dredge 5 (Oracle id e005bc76) is in their graveyard. The first card drawn has miracle, and they leave at
+# its question: the second draw is not made and nobody is asked about it, and the next player has priority
+# (CR 800.4a, 800.4j, 121.2, 702.94a).
+scenario a-player-who-leaves-at-a-miracle-question-takes-the-draw-after-it-with-them
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag leave miracle draw replacement oracle multiplayer
+def "Idle Rock" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Stand-in Two" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Dredging Imp Five" oracle e005bc76-4985-4ec6-b9f6-cf6d0d9f5df4
+def "Stand-in Bolt" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+def "Plain Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Idle Rock" as @o
+mana p1 {1}
+card p1 battlefield "Stand-in Two" as @tr
+card p1 graveyard "Dredging Imp Five" as @k
+card p1 library "Stand-in Bolt" as @m
+card p1 library "Plain Green Land" as @l0
+card p1 library "Plain Green Land" as @l1
+card p1 library "Plain Green Land" as @l2
+card p1 library "Plain Green Land" as @l3
+card p1 library "Plain Green Land" as @l4
+card p1 library "Plain Green Land" as @l5
+card p1 library "Plain Green Land" as @l6
+card p1 library "Plain Green Land" as @l7
+card p1 library "Plain Green Land" as @l8
+card p1 library "Plain Green Land" as @l9
+card p1 library "Plain Green Land" as @l10
+card p1 library "Plain Green Land" as @l11
+card p1 library "Plain Green Land" as @l12
+card p1 library "Plain Green Land" as @l13
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @tr
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 32769
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 concede
+
+[expect]
+decision p2 priority
+alive p2

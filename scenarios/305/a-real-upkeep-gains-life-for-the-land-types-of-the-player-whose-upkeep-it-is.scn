@@ -1,0 +1,50 @@
+# CR 305.6, 608.2h: "that player gains 1 life for each basic land type among lands they control. Then
+# this enchantment deals 3 damage to that player" (Oracle id 9fea3f42). p2's two Forests and one
+# land of two types are three types: 40 + 3 - 3. p3 has no land and loses 3. p1's lands never count.
+scenario a-real-upkeep-gains-life-for-the-land-types-of-the-player-whose-upkeep-it-is
+cites 305.6 608.2h
+source cr-rule 305.6
+seats 4
+format commander
+tag trigger upkeep land-types life oracle multiplayer
+def "Twin Isle" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Red Crag" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Tally Wind" oracle 9fea3f42-643f-43c8-a9a9-4516dd72af5b
+
+[setup]
+card p1 battlefield "Tally Wind"
+card p1 battlefield "Twin Isle"
+card p1 battlefield "Red Crag"
+card p1 battlefield "Green Wood"
+card p1 battlefield "Black Fen"
+card p2 battlefield "Green Wood"
+card p2 battlefield "Green Wood"
+card p2 battlefield "Twin Isle"
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 40
+
+[actions]
+p1 pass-to p3 upkeep
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p3 37

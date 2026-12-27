@@ -1,0 +1,60 @@
+scenario choices-are-made-in-turn-order-9c2f25af
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9c2f25af-0b16-488d-9249-026a84bdb27f
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p3 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p4 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p3 battlefield "Card B" as @c2
+card p4 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 battlefield 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose done
+p3 choose @c2
+p4 choose @c3
+
+[expect]
+tapped @c1
+life p1 43
+count p1 hand 1
+zone @c2 graveyard
+zone @c3 graveyard

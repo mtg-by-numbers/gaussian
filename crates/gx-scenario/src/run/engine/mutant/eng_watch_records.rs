@@ -36,6 +36,8 @@ group! {
     LaterSpellIsNoNth,
     /// A watch of damage dealt to a player counts it whatever dealt it (CR 608.2h).
     DamageWatchCountsAnySource,
+    /// "Another creature entered this turn" is met by the source's own entry (CR 400.7).
+    AnotherCountsItself,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -54,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PhasedOutLeaverCounted, "phased-out-leaver-counted"),
     (M::LaterSpellIsNoNth, "later-spell-is-no-nth"),
     (M::DamageWatchCountsAnySource, "damage-watch-counts-any-source"),
+    (M::AnotherCountsItself, "another-counts-itself"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -71,6 +74,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-arrival-looks-only-if-an-opponent-cast-a-spell-of-the-colours",
             "a-real-attacker-does-not-count-a-cheaper-spell",
             "a-real-end-step-token-needs-no-creature-spell-of-that-player",
+        ],
+    ),
+    (
+        M::AnotherCountsItself,
+        &["400.7"],
+        &[
+            "a-real-creature-does-not-grow-by-its-own-entry",
+            "a-real-end-step-trigger-waits-for-another-creature",
         ],
     ),
     (
@@ -199,4 +210,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PhasedOutLeaverCounted, "gx-core::act::tally"),
     (M::LaterSpellIsNoNth, "gx-core::trigger::cond::nth"),
     (M::DamageWatchCountsAnySource, "gx-core::act::tally::damage"),
+    (M::AnotherCountsItself, "gx-core::act::tally::another"),
 ];

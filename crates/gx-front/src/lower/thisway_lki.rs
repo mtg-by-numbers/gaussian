@@ -34,6 +34,11 @@ pub(crate) fn is_target_word(v: &Value) -> bool {
     v.get("up_to_word").is_some()
 }
 
+/// The slot of the first target of the word `objects` that was spread into one target each.
+fn word_slot(objects: &Value) -> Option<i64> {
+    args(objects).arr()?.first()?.get("args")?.int()
+}
+
 fn bf_filter(objects: &Value) -> Option<Value> {
     if kind(objects) == Some("Zone") {
         let a = args(objects);
@@ -41,8 +46,7 @@ fn bf_filter(objects: &Value) -> Option<Value> {
         return (scope.and_then(Value::str) == Some("Battlefield"))
             .then(|| a.get("filter").cloned().unwrap_or(Value::Null));
     }
-    let slot =
-        is_target_word(objects).then(|| args(objects).arr()?.first()?.get("args")?.int())??;
+    let slot = is_target_word(objects).then(|| word_slot(objects))??;
     TARGETS.with(|c| {
         let ts = c.borrow();
         let spec = ts
@@ -61,6 +65,33 @@ fn bf_filter(objects: &Value) -> Option<Value> {
 /// targets that are.
 pub(crate) fn moves_permanents(objects: &Value) -> bool {
     bf_filter(objects).is_some()
+}
+
+/// Whether `op` moves the targets of one slot, each a card in a zone that holds no permanent and no
+/// spell (CR 108.2b, 400.7j): what they are does not change as they move.
+pub(crate) fn moves_target_cards(op: &Value) -> bool {
+    let objects = args(op).get("objects").filter(|_| kind(op) == Some("Move"));
+    let slot = objects.and_then(|o| match kind(o) {
+        Some("Targets") => args(o).int(),
+        _ if is_target_word(o) => word_slot(o),
+        _ => None,
+    });
+    TARGETS.with(|c| {
+        c.borrow().iter().any(|s| {
+            let of = s.get("kind").and_then(|k| k.get("Object"));
+            let zones = of
+                .and_then(|o| o.get("zones"))
+                .and_then(Value::arr)
+                .unwrap_or(&[]);
+            slot.is_some()
+                && s.get("slot").and_then(Value::int) == slot
+                && of.and_then(|o| o.get("kind")).and_then(Value::str) == Some("Card")
+                && !zones.is_empty()
+                && zones
+                    .iter()
+                    .all(|z| matches!(z.str(), Some("Graveyard" | "Exile")))
+        })
+    })
 }
 
 pub(crate) fn match_before(

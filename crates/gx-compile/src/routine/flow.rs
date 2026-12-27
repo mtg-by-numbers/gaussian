@@ -40,11 +40,13 @@ pub(crate) mod row;
 mod union;
 use super::{Compiled, Text, amount, filter_ref, resolve_obj};
 use crate::filter::Refusal;
+use gx_ir::discard::Discard;
+use gx_ir::effect::{Effect, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
-use gx_ir::{discard::Discard, effect::Effect, effect::TargetKind};
 use gx_prog::filter::prop;
+pub(super) use may::{can, can_be_impossible};
 pub(super) use row::cast::prologue as cast_prologue;
 pub(super) use row::{cond, members};
 use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
@@ -189,6 +191,17 @@ fn may_by(
         return super::created::lines(steps, c, t);
     }
     // A mana ability refuses a `MayBy` in `layout` (CR 605.1a).
+    // CR 608.2d: nobody is asked to pick from a kept set that is empty.
+    let none = match steps {
+        [Effect::Pick(_), ..] => may::possible(steps, false, c, t)?,
+        _ => None,
+    };
+    let none = none.map(|(can, mark)| {
+        let at = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF {can}, #{at}"));
+        t.release(mark, c);
+        hole(t)
+    });
     let mark = t.next;
     let seat = super::player(who, t)?;
     // Wrong compile (scenario mutant): the controller is asked.
@@ -206,6 +219,9 @@ fn may_by(
     t.found_live |= found_before;
     let end = t.pc();
     fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+    if let Some(none) = none {
+        fill(t, none, format!("JUMP #{end}"));
+    }
     Ok(())
 }
 
@@ -353,6 +369,8 @@ fn try_may_pick(
             player: PlayerRef::You,
             ..
         } => super::attach::choose_host(first, true, c, t),
+        // CR 608.2d: "you may attach" is the pick, of none too.
+        Effect::KeywordAct(a) => return super::attach::may(a, rest, c, t),
         // CR 608.2d: one card of the hand to a zone, then more steps: the pick
         // list is the question, and what follows runs only when a card moved.
         Effect::ChooseCards(x) if x.n == 1 && x.player == PlayerRef::You && !rest.is_empty() => {

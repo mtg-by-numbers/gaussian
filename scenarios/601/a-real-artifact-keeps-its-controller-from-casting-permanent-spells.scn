@@ -1,0 +1,36 @@
+# CR 101.2, 601.3a: a creature (Oracle id 67a9357c-4713-4e01-a60d-532bf0dd80b6) lets its controller
+# cast no permanent spell; an instant and the other players' spells are not held back.
+scenario a-real-artifact-keeps-its-controller-from-casting-permanent-spells
+cites 601.3 101.2
+source cr-rule 601.3
+seats 4
+format commander
+tag static cast prohibit oracle multiplayer
+def "Stand-in Book" oracle 67a9357c-4713-4e01-a60d-532bf0dd80b6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Book" as @book
+card p1 hand "Moss Bear" as @bear
+card p1 hand "Quick Aid" as @aid
+card p2 hand "Moss Bear" as @theirs
+mana p1 {G}{W}{1}
+card p2 battlefield "Green Grove" x 2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main2
+priority p1
+
+[expect]
+not-offered cast @bear
+offered cast @aid
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+offered cast @theirs

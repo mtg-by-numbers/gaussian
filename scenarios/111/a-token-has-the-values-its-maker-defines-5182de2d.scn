@@ -1,0 +1,34 @@
+scenario a-token-has-the-values-its-maker-defines-5182de2d
+cites 111.2
+source cr-rule 111.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 5182de2d-aceb-450e-bd20-8bc7db124334
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+count p1 hand 0
+tapped @c1

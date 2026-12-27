@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-9dc61ef6-triggers-and-shows-where-cards-go-and-life
-cites 603
-source cr-rule 603
+cites 603.1
+source cr-rule 603.1
 seats 4
 format duel
 tag resolve

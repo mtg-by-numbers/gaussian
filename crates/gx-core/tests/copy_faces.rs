@@ -572,7 +572,7 @@ fn copy_exceptions_lki_chain_layer1a_and_batch() {
     let text = format!(
         "CREATE_TOKEN_COPY_EXCEPT #{}, ctx.self, ctx.controller\nBASE_PT r4, r1, #0\n\
          CREATE_TOKEN_COPY_EXCEPT #{}, ctx.self, ctx.controller\n\
-         CREATE_TOKEN_COPY_EXCEPT #{}, r1, ctx.controller\nCOPY_VALUE r6, r3\nADD_EFFECT #0, r0, #0\nRET",
+         CREATE_TOKEN_COPY_EXCEPT #{}, r1, ctx.controller\nCOPY_VALUE r6, r3, #0\nADD_EFFECT #0, r0, #0\nRET",
         p(1, 1), p(2, 2), p(3, 3),
     );
     let (_, r) = t.run(&text, &[clone.to_u32()]).unwrap();
@@ -769,7 +769,7 @@ fn a_single_faced_mark_is_not_added_twice() {
     t.source = dfc.to_u32();
     let ab = Event::new(K::PushAbility, 0).with_a(3).with_b(dfc.to_u32()).with_c(99).with_seat(0);
     emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
-    let copy = "COPY_VALUE r6, r0\nADD_EFFECT #0, r1, #0\nCREATE_TOKEN_COPY r2, r1, ctx.controller\nRET";
+    let copy = "COPY_VALUE r6, r0, #0\nADD_EFFECT #0, r1, #0\nCREATE_TOKEN_COPY r2, r1, ctx.controller\nRET";
     let (_, r) = t.run(copy, &[dfc.to_u32(), first.to_u32()]).unwrap();
     let tok = ObjRef::from_u32(r[2]);
     let (_, r) = t.run(copy, &[tok.to_u32(), second.to_u32()]).unwrap();

@@ -135,15 +135,19 @@ fn any_colour(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
 }
 
 /// Whether `e` is a choice among bundles of mana: every arm one `AddMana`
-/// (what the front lowers "two of A, one each of A and B, or two of B" to).
+/// (what the front lowers "two of A, one each of A and B, or two of B" to), or every arm one
+/// counted amount or one amount with a use ("choose a color, add that much mana of that color").
 fn bundle_arms(e: &Effect) -> Option<&[Vec<Effect>]> {
     let Effect::ChooseAmong(arms) = e else {
         return None;
     };
     let all = arms.len() > 1
-        && arms
-            .iter()
-            .all(|a| matches!(a.as_slice(), [Effect::AddMana(_)]));
+        && arms.iter().all(|a| {
+            matches!(
+                a.as_slice(),
+                [Effect::AddMana(_) | Effect::AddManaCounted { .. } | Effect::AddManaMore(_)]
+            )
+        });
     all.then_some(arms.as_slice())
 }
 

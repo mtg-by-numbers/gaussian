@@ -156,7 +156,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             .filter(|c| (*c as u8) < 5)
             .fold(0, |b, c| b | 1u8 << (c as u8)),
         Ability::Enter(e) => {
-            let mut bits = 0u8;
+            let mut bits = e.copy.as_ref().map_or(0, |c| copied_colours(&c.except));
             for (_, v) in &e.counters {
                 bits |= value_mana_spent_colours(v);
             }
@@ -178,6 +178,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Foretell(m)
             | Keyword::Plot(m)
             | Keyword::Madness(m)
+            | Keyword::Miracle(m)
             | Keyword::Suspend(_, m),
         ) => cost_colours(m),
         // CR 903.4: the mana symbols of an equip or ward cost with more than mana.
@@ -234,13 +235,15 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         }
         E::CreateTokensBlocking(t, _) => value_mana_spent_colours(&t.count),
         E::CreateTokenCopies(t) | E::CreateTokenCopiesAttacking(t, _) => {
-            value_mana_spent_colours(&t.count)
+            value_mana_spent_colours(&t.count) | copied_colours(&t.except)
         }
+        E::CreateTokenCopiesEach(t) => copied_colours(&t.except),
         E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
             gx_ir::change::Change::PumpExpr { power, toughness }
             | gx_ir::change::Change::SetBasePtExpr { power, toughness } => {
                 b | value_mana_spent_colours(power) | value_mana_spent_colours(toughness)
             }
+            gx_ir::change::Change::CopyOf(_, except) => b | copied_colours(except),
             _ => b,
         }),
         _ => 0,
@@ -276,6 +279,13 @@ fn value_mana_spent_colours(v: &gx_ir::value::Value) -> u8 {
         },
         _ => 0,
     }
+}
+
+/// The colours of the mana symbols in the abilities an exception gives a copy (CR 903.4).
+fn copied_colours(e: &gx_ir::tokens::CopyExcept) -> u8 {
+    e.add_abilities
+        .iter()
+        .fold(0, |id, a| id | ability_colours(a))
 }
 
 /// The colours of the mana symbols in the abilities `changes` grant (CR
@@ -334,6 +344,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::YardCost(c)
         | Casting::BeamMeUp(c)
         | Casting::Mayhem(c)
+        | Casting::Disturb(c)
         | Casting::PerTarget { cost: c, .. } => parts_colours(&c.parts),
         // M1P-13b: a condition on a way to cast adds no symbol.
         Casting::If(_, inner) => casting_colours(inner),

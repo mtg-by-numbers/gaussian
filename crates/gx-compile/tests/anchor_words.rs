@@ -1,6 +1,6 @@
 //! An ability preceded by a word (CR 607.2m, 614.12b) as a program row: the
-//! entry choice flag, the trigger-time condition kind and its value, the two
-//! refusals, and how many of the pool's two-word cards reach a program row.
+//! entry choice flag, the trigger-time condition kind and its value, the
+//! refusal, and how many of the pool's two-word cards reach a program row.
 //! Hand-built IR, and the pinned release for the reach.
 
 gx_alloc::install!();
@@ -120,11 +120,11 @@ fn an_anchored_trigger_carries_the_word_condition() {
     assert_eq!(anchored_cond(1).kind, cond::CHOSEN_WORD);
 }
 
-/// CR 607.2m: an anchored ability that is not a triggered ability, and an
-/// anchored trigger that already tests a condition of its own, are refused by
-/// name — never lowered as an approximation.
+/// CR 607.2m: an anchored ability that is not a triggered ability is refused by
+/// name, never lowered as an approximation; an anchored trigger with a condition of
+/// its own tests both.
 #[test]
-fn the_two_anchor_refusals() {
+fn an_anchored_static_is_refused_and_a_condition_is_kept() {
     let s = StaticAbility {
         scope: Scope::This,
         changes: vec![Change::Pump {
@@ -141,14 +141,16 @@ fn the_two_anchor_refusals() {
         compile(&card(a), &Subtypes::default()).unwrap_err(),
         "shape:anchor word on Static"
     );
+    // CR 603.4: the trigger's own condition stands beside the word's.
     let a = Ability::Anchored {
-        word: 0,
+        word: 1,
         ability: Box::new(at_the_end(true)),
     };
-    assert_eq!(
-        compile(&card(a), &Subtypes::default()).unwrap_err(),
-        "shape:anchor word with a trigger condition"
-    );
+    let row = compile(&card(a), &Subtypes::default()).expect("one condition beside the word's");
+    let t = &row.triggers[0];
+    assert_eq!(t.cond.kind, cond::ALL_OF);
+    assert_eq!(t.members[0].kind, cond::CHOSEN_WORD);
+    assert_eq!((t.members[0].value, t.members[1].kind), (1, cond::COUNT));
 }
 
 /// The pool's two-word cards that the front lowers: the one whose two anchors
@@ -192,4 +194,40 @@ fn the_lowered_two_word_cards_compile() {
     .expect("faces decode");
     assert_eq!(seen, 2, "both lowered cards are in the release");
     assert_eq!(compiled, 1, "one anchors only triggered abilities");
+}
+
+/// CR 607.2m, 611.2a: each trigger row holds the effects of its own text, an anchored one and
+/// the plain one printed after it. A row that adds an effect it does not hold is a compile error
+/// (`routine::validate`), so the pool's digest shows any such card as refused.
+#[test]
+fn an_anchored_trigger_holds_its_own_effects() {
+    use gx_ir::continuous::{Continuous, Duration};
+    use gx_ir::effect::Recipient;
+    use gx_ir::filter::ObjRef;
+    let grants = |k| {
+        let on = Recipient::Objects(ObjSet::One(ObjRef::Source));
+        let changes = vec![Change::GrantKeyword(k)];
+        let duration = Duration::EndOfTurn;
+        let Ability::Triggered { event, mut body } = at_the_end(false) else {
+            panic!("a trigger");
+        };
+        body.effects = vec![Effect::Continuous(Continuous {
+            duration,
+            changes,
+            on,
+        })];
+        Ability::Triggered { event, body }
+    };
+    use gx_ir::keyword::Keyword::{Haste, Menace};
+    let mut c = card(Ability::Anchored {
+        word: 0,
+        ability: Box::new(grants(Menace)),
+    });
+    c.abilities.push(grants(Haste));
+    let row = compile(&c, &Subtypes::default()).expect("both compile");
+    let [first, second] = &row.effects.triggers[..] else {
+        panic!("two tables: {:?}", row.effects.triggers);
+    };
+    assert_eq!((first.len(), second.len()), (1, 1));
+    assert_ne!(first, second);
 }

@@ -495,6 +495,9 @@ pub enum Filter {
         /// They must have none in common.
         none: bool,
     },
+    /// The candidate is a player with this quality (CR 115.1, 601.2c). Only in the filter of a
+    /// target that is a player.
+    Player(Box<crate::players::Quality>),
     // #2365 damage-pair history filter, the damager side (D-LABEL append)
     /// The object dealt damage to the referenced object this turn (CR 120.3,
     /// 603.10a): "if it dealt damage to that creature this turn" reads the

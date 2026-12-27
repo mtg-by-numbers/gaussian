@@ -16,8 +16,7 @@ use super::super::{Compiled, Text, put_from_hand, results, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::players::{ForEach, Seats};
-use gx_prog::filter::seats;
+use gx_ir::players::ForEach;
 
 /// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
 const PUT_OWNER: u8 = 32;
@@ -58,10 +57,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let Some(all) = (1..6).find(|&i| !sacrifice::names_set(t, i)) else {
         return Err("engine:each player chooses cards beside a set register".into());
     };
-    let code = match x.seats {
-        Seats::All => seats::ALL,
-        Seats::Opponents => seats::OPPONENTS,
-    };
+    let code = super::super::seats::code(x.seats);
     // Wrong compile (scenario mutant, CR 101.4): each seat's cards move
     // before the next one chooses.
     let in_turn = crate::toggle::on("each-choose-move-in-turn");

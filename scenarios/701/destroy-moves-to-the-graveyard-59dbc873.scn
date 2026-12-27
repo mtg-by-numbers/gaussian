@@ -1,0 +1,41 @@
+scenario destroy-moves-to-the-graveyard-59dbc873
+cites 701.8a
+source cr-rule 701.8a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 59dbc873-72d9-4e7b-9442-2c7b8e8523e1
+def "Card B" oracle 09a70ae8-3859-4a09-901d-dce063fa3b5f
+def "Card C" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card E" oracle 8dc067bf-f78f-4ac4-b6e7-b305c42cf0bc
+def "Card F" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {C}{C}{C}{R}
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p3 battlefield "Card D" as @c4
+card p4 battlefield "Card E" as @c5
+card p2 battlefield "Card F" as @c6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard
+zone @c3 graveyard
+zone @c4 battlefield
+zone @c5 battlefield
+zone @c6 battlefield

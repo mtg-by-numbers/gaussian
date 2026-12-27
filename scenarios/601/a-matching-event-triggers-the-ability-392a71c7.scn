@@ -1,0 +1,31 @@
+scenario a-matching-event-triggers-the-ability-392a71c7
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 392a71c7-8f6d-46b8-bcc3-613e086d86ed
+def "Card B" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0

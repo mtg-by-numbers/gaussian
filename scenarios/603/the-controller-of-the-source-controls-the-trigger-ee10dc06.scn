@@ -1,0 +1,31 @@
+scenario the-controller-of-the-source-controls-the-trigger-ee10dc06
+cites 603.2b
+source cr-rule 603.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle ee10dc06-26e1-4f50-a0a6-6d039e71b75f
+def "Card B" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end-combat
+priority p4
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+life p2 40

@@ -6,6 +6,9 @@
 //! picks among what it controls, the active seat first, CR 101.4), or the one
 //! seat, or `CHOOSE_OBJS` (`routine::chosen`) for up to `n` of any player's.
 //!
+//! A number that is not fixed ("the number of lands controlled by the player who controls the
+//! fewest") is counted once before the choice, which is jumped over when it is none.
+//!
 //! Then `SET_OP sA, sA, #0`, a loop adding every permanent of `rest` to `sA`,
 //! `SET_OP sA, sP, #3` (the picks leave), and `MOVE_SET sA` or one batch of the
 //! act over `sA` (`choose_act::act_on`). Refusals: `engine:choose rest in a mana
@@ -13,10 +16,11 @@
 //! rest set`.
 
 use super as choose_act;
-use super::super::{Compiled, Text, chosen, filter_ref, mill_this_way, player, sacrifice};
+use super::super::{Compiled, Text, amount, chosen, filter_ref, mill_this_way, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseActKind, ChooseRest, RestChooser};
 use gx_ir::filter::{ChosenUpTo, ObjSet, PlayerRef, Zone};
+use gx_ir::value::Value;
 
 /// The seat operand of "every live seat" (`gx-core::control::choose::ALL_SEATS`).
 pub(super) const ALL_SEATS: u32 = 255;
@@ -49,20 +53,35 @@ pub(super) fn line(x: &ChooseRest, c: &mut Compiled, t: &mut Text<'_>) -> Result
     };
     let moved = choose_act::moved_to(x.act, c)?;
     let mark = t.next;
-    let picks = match x.chooser {
-        RestChooser::Any => {
+    let fixed = match x.n {
+        Value::Fixed(n) => Some(u8::try_from(n).map_err(|_| "engine:choose rest count")?),
+        _ => None,
+    };
+    let picks = match (x.chooser, fixed) {
+        (RestChooser::EachControls, None) if !x.up_to => {
+            let reg = sacrifice::free_set(t, "choose rest")?;
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            let n = amount(&x.n, c, t)?;
+            let seat = format!("#{ALL_SEATS}");
+            sacrifice::emit_counted_choose(&n, &seat, pick, reg, None, c, t)?;
+            c.regs = c.regs.max(t.next);
+            t.next = mark;
+            reg
+        }
+        (_, None) => return Err("engine:choose rest count".into()),
+        (RestChooser::Any, Some(n)) => {
             let up = ChosenUpTo {
                 player: PlayerRef::You,
                 set: x.pick.clone(),
-                n: x.n,
+                n,
             };
             chosen::choose(&up, false, c, t)?;
             0
         }
-        RestChooser::Controls(_) | RestChooser::EachControls => {
+        (RestChooser::Controls(_) | RestChooser::EachControls, Some(n)) => {
             let reg = sacrifice::free_set(t, "choose rest")?;
             let f = filter_ref(c, pick, t)?;
-            let bits = (u32::from(x.n) << 8) | if x.up_to { UP_TO } else { 0 };
+            let bits = (u32::from(n) << 8) | if x.up_to { UP_TO } else { 0 };
             let word = match x.chooser {
                 RestChooser::Controls(p) if bits == 0x100 => player(&p, t)?,
                 RestChooser::Controls(p) => {

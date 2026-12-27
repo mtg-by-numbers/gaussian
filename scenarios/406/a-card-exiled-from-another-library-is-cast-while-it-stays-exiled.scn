@@ -13,8 +13,8 @@ source cr-rule 406.1
 seats 4
 format commander
 tag exile cast mana
-def "Seizing Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #54; RET"
-def "Plain Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #38; RET"
+def "Seizing Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #258; RET"
+def "Plain Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #194; RET"
 def "Verdant Imp" creature 2/2 colour G cost {G}
 def "Verdant Cub" creature 2/2 colour G cost {G}
 def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"

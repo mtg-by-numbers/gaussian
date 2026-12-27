@@ -1,0 +1,95 @@
+# Four seats. In p2's turn an instant has each player draw two cards. The first card of the
+# turn counts for each player on its own: p1 and p3 are both asked. The trigger of p3 lets it
+# cast a sorcery (Oracle id 3dd196b6-a85a-4e3e-bb57-ec34241f8117) at once, in the turn of
+# another player.
+scenario real-miracle-cards-drawn-in-another-players-turn-are-asked-and-cast-there
+cites 702.94 702.94a 101.4
+source cr-rule 702.94
+seats 4
+format commander
+tag keyword miracle oracle multiplayer
+def "Stand-in Bolt" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+def "Stand-in Sweep" oracle 3dd196b6-a85a-4e3e-bb57-ec34241f8117
+def "Stand-in Each" oracle 6d42dff5-97ec-4768-b112-84a3584d0b87
+def "Stand-in White" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Stand-in Each" as @d
+mana p2 {1}{U}
+card p1 library "Stand-in Bolt" as @m
+card p3 library "Stand-in Sweep" as @n
+mana p3 {W}
+mana p1 {R}
+card p2 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p2 priority main1
+count p1 stack 1
+count p3 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @m hand
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+zone @n stack
+pool p3 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b library
+zone @n graveyard

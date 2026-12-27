@@ -75,7 +75,10 @@ pub(super) fn amount_after(k: K, id: u16, n: u32) -> Option<u32> {
             less::left(id, n).map(|left| if off { n } else { left })
         }
         routine::PREVENT
-            if counters::is_rider(id) || then::is_then(id) || then_from::is_from(id) =>
+            if counters::is_rider(id)
+                || then::is_then(id)
+                || then_from::is_from(id)
+                || super::body::is_body(id) =>
         {
             None
         }

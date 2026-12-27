@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-4d81db0d-stays-silent-and-shows-where-cards-go
-cites 603
-source cr-rule 603
+cites 603.3b
+source cr-rule 603.3b
 seats 4
 format commander
 tag oracle

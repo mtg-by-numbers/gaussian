@@ -1,0 +1,27 @@
+scenario entering-with-something-is-a-replacement-8255b408
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 8255b408-cc8c-453f-982c-f361b5559cec
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 oil 3

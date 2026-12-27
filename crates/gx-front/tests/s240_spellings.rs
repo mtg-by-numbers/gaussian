@@ -129,7 +129,7 @@ fn exile_library_until_lowers_with_the_cast_of_the_found_card_or_alone() {
 }
 
 #[test]
-fn choose_objects_can_move_to_battlefield_lowers_and_mismatch_refuses() {
+fn choose_objects_can_move_to_battlefield_offers_permanent_cards_wherever_they_go() {
     let bf = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
     let paired = spell(&format!(
         r#"{{"args":{{"operation":{{"args":{{"amount":{{"args":4,"kind":"Constant"}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"kind":"Mill"}},"result":0}},"kind":"Effect"}},{{"args":{{"operation":{{"args":{{"constraints":[{{"CanMoveTo":{{"destination":{bf}}}}}],"count":{{"AsManyAsCan":{{"args":1,"kind":"Constant"}}}},"objects":{{"args":{{"filter":{{"kind":"Any"}},"objects":{{"args":{{"phase":"After","result":0}},"kind":"Transition"}}}},"kind":"Matching"}},"player":{{"kind":"AbilityController"}}}},"kind":"ChooseObjects"}},"result":1}},"kind":"Effect"}},{{"args":{{"operation":{{"args":{{"destination":{bf},"objects":{{"args":1,"kind":"Selected"}},"qualifiers":[]}},"kind":"Move"}},"result":2}},"kind":"Effect"}}"#
@@ -141,13 +141,17 @@ fn choose_objects_can_move_to_battlefield_lowers_and_mismatch_refuses() {
         &body.effects[1],
         Effect::ChooseCards(cc) if matches!(&cc.set, ObjSet::MovedWhere(0, f) if matches!(**f, Filter::AnyOf(_)))
     ));
-    let mismatch = spell(&format!(
+    // CR 110.4a, 608.2d: the constraint says which cards are offered, the move where the card goes.
+    let elsewhere = spell(&format!(
         r#"{{"args":{{"operation":{{"args":{{"constraints":[{{"CanMoveTo":{{"destination":{bf}}}}}],"count":{{"AsManyAsCan":{{"args":1,"kind":"Constant"}}}},"objects":{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"zone":"Hand"}}}}}},"kind":"Zone"}},"player":{{"kind":"AbilityController"}}}},"kind":"ChooseObjects"}},"result":0}},"kind":"Effect"}},{{"args":{{"operation":{{"args":{{"destination":{{"OwnersGraveyard":{{"counters":[],"states":[]}}}},"objects":{{"args":0,"kind":"Selected"}},"qualifiers":[]}},"kind":"Move"}},"result":1}},"kind":"Effect"}}"#
     ));
-    assert_eq!(
-        lower::lower(&face(&mismatch)).expect_err("mismatch refuses"),
-        "SelectionConstraint::CanMoveTo"
-    );
+    let Ability::Spell(body) = &lower::lower(&face(&elsewhere)).expect("elsewhere").abilities[0]
+    else {
+        panic!("expected spell");
+    };
+    let shown = format!("{:?}", body.effects);
+    assert!(shown.contains("Type(Planeswalker)") && !shown.contains("Type(Sorcery)"), "{shown}");
+    assert!(shown.ends_with("Move(Moved(128), Graveyard)]"), "{shown}");
 }
 
 #[test]

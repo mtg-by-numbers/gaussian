@@ -113,11 +113,11 @@ fn gated(change: Change, c: C) -> Result<CondTree, String> {
     let s = StaticAbility {
         scope: Scope::This,
         changes: vec![change],
-        cond: Some(c),
+        cond: None,
     };
-    let row = statics::row(&s, &Subtypes::default(), &mut Vec::new())?;
-    assert_eq!(row.cond, static_cond::COMPOUND);
-    Ok(*row.cond_tree.expect("a tree"))
+    let st = Subtypes::default();
+    let row = statics::row(&s, &st, &mut Vec::new())?;
+    statics::cond_tree(&c, &row.parts, &st)
 }
 
 impl World {

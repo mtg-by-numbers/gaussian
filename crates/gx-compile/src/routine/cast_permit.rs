@@ -4,10 +4,9 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `MayCastThisTurn(o)` | `MAY_CAST o` | 601.3 |
-//! | `MayPlayThisTurn(Moved(k) \| MovedWhere(k, f), cast_only)` after a mill `k` | `MAY_PLAY o, #cast_only` for each card the mill put in a graveyard that passes `f` | 305.1, 601.3, 701.17a |
-//! | the same over a set an `ExileUntil` or a pick kept | the same, for each card of the set | 611.2a, 601.3 |
-//! | `Library::MayPlayLinked { link, until, cast_only, owned }` | `LINKED_SET s0, #link`; for each card (that the controller owns, when `owned`) `MAY_PLAY o, #flags` | 607.2a, 305.1, 601.3, 611.2a |
-//! | `PlayGrant(x)` | `PERMIT o, seat, #i` for each card of the set, `i` the permission in `Compiled::permits` | 601.3, 611.2a |
+//! | `MayPlayThisTurn(Moved(k) \| MovedWhere(k, f), cast_only)` after a mill `k` | `PERMIT o, ctx.controller, #i` for each card the mill put in a graveyard that passes `f` | 305.1, 601.3, 701.17a |
+//! | `Library::MayPlayLinked { link, until, cast_only, owned }` | `LINKED_SET s0, #link`; for each card (that the controller owns, when `owned`) `PERMIT o, ctx.controller, #i` | 607.2a, 305.1, 601.3, 611.2a |
+//! | `PlayGrant(x)` | `PERMIT o, seat, #i` for each card of the set (a move's, or one an `ExileUntil` or a pick kept), `i` the permission in `Compiled::permits` | 601.3, 611.2a |
 //! | `ExiledGains(set, Suspend \| Plotted)` | `MAY_PLAY o, #8` or `#16` for each card of the set | 702.62a, 702.170d |
 //!
 //! The permission's one instruction records that its controller may cast the
@@ -40,6 +39,28 @@ pub(super) fn line(o: ObjRef, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     Ok(())
 }
 
+/// The number of permission `row` in its routine (`Compiled::permits`).
+pub(super) fn made(row: Permit, c: &mut Compiled) -> Result<u8, Refusal> {
+    // The loop fingerprint tells apart what its condition does (CR 104.4b, 733.4).
+    c.tally.row(&row.cond);
+    let i = u8::try_from(c.permits.len()).map_err(|_| "engine:play permissions of a routine")?;
+    c.permits.push(row);
+    Ok(i)
+}
+
+/// The permission to play a card for its own cost until `until`.
+pub(super) fn own(until: PlayUntil, cast_only: bool) -> Permit {
+    Permit {
+        until: match until {
+            PlayUntil::ThisTurn => until::END_OF_TURN,
+            PlayUntil::EndOfYourNextTurn => until::END_OF_YOUR_NEXT_TURN,
+            PlayUntil::YourNextEndStep => until::YOUR_NEXT_END_STEP,
+        },
+        cast_only,
+        ..Permit::PLAIN
+    }
+}
+
 /// Compiles `PlayGrant`: the permission is a row of the program, and each card of the set gets a
 /// mark that names it.
 pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -70,9 +91,7 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
             None => Cond::NONE,
         },
     };
-    c.tally.row(&row.cond);
-    let i = u8::try_from(c.permits.len()).map_err(|_| "engine:play permissions of a routine")?;
-    c.permits.push(row);
+    let i = made(row, c)?;
     let who = super::value::player(&x.player, t)?;
     super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {
         format!("PERMIT {o}, {who}, #{i}")
@@ -99,13 +118,13 @@ pub(super) fn gains(
 pub(super) fn permit(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
         Library::MayPlayLinked { .. } => play_linked(x, c, t),
-        _ => play_until(x, t),
+        _ => play_until(x, c, t),
     }
 }
 
 /// Compiles `Library::MayPlayUntil` (CR 305.1, 601.3, 611.2a): marks one card
-/// in exile (or a graveyard) playable for `until` with `MAY_PLAY`.
-fn play_until(x: &Library, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// in exile (or a graveyard) playable for `until`.
+fn play_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let Library::MayPlayUntil {
         card,
         until,
@@ -116,33 +135,20 @@ fn play_until(x: &Library, t: &mut Text<'_>) -> Result<(), Refusal> {
     };
     let obj = resolve_obj(card, t)?;
     // Wrong compile (CR 611.2a): permission expires this turn instead of later.
-    let window = if crate::toggle::on("may-play-until-this-turn") {
-        0u8
-    } else {
-        match until {
-            PlayUntil::ThisTurn => 0,
-            PlayUntil::EndOfYourNextTurn => 1,
-            PlayUntil::YourNextEndStep => 2,
-        }
+    let until = match crate::toggle::on("may-play-until-this-turn") {
+        true => PlayUntil::ThisTurn,
+        false => until,
     };
-    let flags = (window << 1) | u8::from(cast_only);
-    t.lines.push(format!("MAY_PLAY {obj}, #{flags}"));
-    Ok(())
-}
-
-/// `MAY_PLAY`'s flags: the window in bits 1-2, cast only in bit 0.
-fn flags(until: PlayUntil, cast_only: bool) -> u8 {
-    let window = match until {
-        PlayUntil::ThisTurn => 0u8,
-        PlayUntil::EndOfYourNextTurn => 1,
-        PlayUntil::YourNextEndStep => 2,
-    };
-    (window << 1) | u8::from(cast_only)
+    let i = made(own(until, cast_only), c)?;
+    super::if_there(&obj, t, |t| {
+        t.lines.push(format!("PERMIT {obj}, ctx.controller, #{i}"));
+        Ok(())
+    })
 }
 
 /// Compiles `Library::MayPlayLinked` (CR 607.2a, 305.1, 601.3, 611.2a): the
 /// cards in exile linked to the source under `link` as it resolves, each
-/// (the controller's own, when `owned`) marked playable with `MAY_PLAY`.
+/// (the controller's own, when `owned`) with one permission.
 fn play_linked(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let Library::MayPlayLinked {
         link,
@@ -173,8 +179,8 @@ fn play_linked(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
         t.lines.push(String::new());
     }
-    t.lines
-        .push(format!("MAY_PLAY r{o}, #{}", flags(until, cast_only)));
+    let i = made(own(until, cast_only), c)?;
+    t.lines.push(format!("PERMIT r{o}, ctx.controller, #{i}"));
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
@@ -192,7 +198,7 @@ fn play_linked(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
 }
 
 /// Compiles the play permission over the cards a mill moved (CR 305.1, 601.3):
-/// one `MAY_PLAY` per card still in the public zone it went to (CR 701.17c).
+/// one `PERMIT` per card still in the public zone it went to (CR 701.17c).
 /// Any other set refuses.
 pub(super) fn play(
     set: &ObjSet,
@@ -200,12 +206,13 @@ pub(super) fn play(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let Some(r) = super::results::read(set).filter(|r| {
-        super::pick::kept(r.k) || super::results::facts(r.k, t) & super::results::fact::MILLED != 0
-    }) else {
+    let Some(r) = super::results::read(set)
+        .filter(|r| super::results::facts(r.k, t) & super::results::fact::MILLED != 0)
+    else {
         return Err(super::results::THIS_WAY.into());
     };
+    let i = made(own(PlayUntil::ThisTurn, cast_only), c)?;
     super::mill_this_way::each_moved(r.k, r.filter_or_any(), false, c, t, |o| {
-        format!("MAY_PLAY {o}, #{}", u8::from(cast_only))
+        format!("PERMIT {o}, ctx.controller, #{i}")
     })
 }

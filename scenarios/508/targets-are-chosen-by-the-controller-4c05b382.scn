@@ -1,0 +1,34 @@
+scenario targets-are-chosen-by-the-controller-4c05b382
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 4c05b382-58ab-4a2d-a81c-408ea273b6b6
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle f34b9bc4-7bfe-47fd-ba23-4eeeb46026eb
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 graveyard "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p2 graveyard "Card B" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+
+[expect]
+offered choose @c2
+not-offered choose @c3
+not-offered choose @c4
+decision p1 choose

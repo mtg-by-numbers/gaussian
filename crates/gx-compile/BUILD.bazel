@@ -38,6 +38,8 @@ gx_unit_test(
 gx_tests(
     lib = ":gx_compile",
     card_data = [
+        "copy_of",
+        "ref_registers",
         "chosen_type_set",
         "cost_target_class",
         "finish_decks_095",

@@ -5,6 +5,10 @@
 //! |---|---|
 //! | `attachments: One(r)`, `host: h` | `Effect::Attach { what: r, to: h }` |
 //! | `attachments: Targets(i)` (one target spec) | `what: Target(i)` |
+//! | `ChooseObjects { player: you \| ControllerOf(..), objects: battlefield set, count: AsManyAsCan 1 }`, then `Attach { attachments: One(Source \| Target(i)), host: Result(choice) }` | `Effect::AttachToChosen { what, player, set }`: one pick list, no target (CR 608.2d, 115.10) |
+//! | `AttachChosen { attachments: battlefield set, count, hosts }` | `KeywordAct::AttachChosen`: the things are picked as it resolves (CR 608.2d) |
+//! | `PayCost(PlayerAction(ChooseObjects(you, one, battlefield set)))`, then `If(PaymentChosen)` of `AttachChosen` to the choice and nothing otherwise | the same with a host picked first: the parser spells "choose a creature" as a payment made by choosing |
+//! | `AttachEach { .., each_host: true, hosts: Objects(s) }` | the same for each object of `s`, a choice for each |
 //! | `attachments: One(EventSubject)` or `host: EventSubject`, in a zone-change trigger's body | `ObjRef::EventSubject` (CR 603.2, 608.2h) |
 //!
 //! An Equipment that attaches itself to a creature of yours as it enters, one
@@ -17,15 +21,235 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::obj_ref;
-use super::{Refusal, args, kind, shape};
+use super::filter::{obj_ref, player_ref, player_set, set};
+use super::lanes::m1_thisway::with;
+use super::{Refusal, args, empty, kind, shape};
 use crate::json::Value;
-use gx_ir::effect::Effect;
-use gx_ir::filter::ObjRef;
+use gx_ir::effect::{AttachHost, Effect, KeywordAct};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerSet, Zone};
 
-/// `Operation::Attach` as an instruction; `None` for any other operation.
+/// `Operation::Attach`, `AttachChosen` or `AttachEach` as an instruction; `None` for any other operation.
 pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
-    (k == "Attach").then(|| attach(a))
+    match k {
+        "Attach" => Some(attach(a)),
+        "AttachChosen" => Some(host(field(a, "hosts")).and_then(|h| attach_chosen(a, h))),
+        "AttachEach" => Some(each(a).and_then(|h| attach_chosen(a, h))),
+        _ => None,
+    }
+}
+
+/// `AttachEach`: a choice of its own for each host. One choice of several attachments among
+/// several hosts, a set that is attached with no choice, and a player as the host are not read.
+fn each(a: &Value) -> Result<AttachHost, Refusal> {
+    let hosts = field(a, "hosts");
+    match (field(a, "each_host"), kind(hosts)) {
+        (Value::Bool(true), Some("Objects")) => set(args(hosts)).map(AttachHost::Each),
+        _ => Err(shape("attach each")),
+    }
+}
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// `s` when it is a set of permanents anywhere on the battlefield.
+fn permanents(s: ObjSet) -> Result<ObjSet, Refusal> {
+    match s {
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            ..
+        } => Ok(s),
+        _ => Err(shape("attach any set")),
+    }
+}
+
+/// What the picks are attached to: one object, one of the objects just created (CR 111.1), or a
+/// permanent chosen among a set.
+fn host(v: &Value) -> Result<AttachHost, Refusal> {
+    match kind(v) {
+        Some("One") => object(args(v)).map(AttachHost::Object),
+        _ => Ok(AttachHost::Among(match set(v)? {
+            s @ ObjSet::Created(_) => s,
+            s => permanents(s)?,
+        })),
+    }
+}
+
+/// `AttachChosen`'s arguments `a`: its actor picks how many the count says of the attachments.
+fn attach_chosen(a: &Value, host: AttachHost) -> Result<Effect, Refusal> {
+    let PlayerSet::One(player) = player_set(field(a, "actor"))? else {
+        return Err(shape("attach actor"));
+    };
+    let count = field(a, "count");
+    let n = |k: &str| {
+        let v = count.get(k).filter(|v| kind(v) == Some("Constant"))?;
+        args(v)
+            .int()
+            .and_then(|n| u8::try_from(n).ok())
+            .filter(|&n| (1..u8::MAX).contains(&n))
+    };
+    let picks = match (count.str(), n("Exactly"), n("UpTo")) {
+        (Some("AnyNumber"), ..) => (0, u8::MAX),
+        (_, Some(n), _) => (n, n),
+        (_, _, Some(n)) => (0, n),
+        _ => return Err(shape("attach count")),
+    };
+    let what = permanents(set(field(a, "attachments"))?)?;
+    Ok(Effect::KeywordAct(Box::new(KeywordAct::AttachChosen {
+        what,
+        player,
+        picks,
+        host,
+    })))
+}
+
+/// The effect the instructions at `ins[at]` that choose a permanent and attach to it lower to, and
+/// how many they are; `None` for any other instruction (CR 608.2d, 701.3a).
+pub(super) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    to_chosen(ins, at).or_else(|| paid_choice(ins, at))
+}
+
+/// An `Effect` instruction's `(result, operation kind, operation arguments)`.
+fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = field(a, "operation");
+    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
+}
+
+/// "Choose a [permanent]. Attach [things] to it", the choice spelled as a payment.
+fn paid_choice(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    let (Some(res), "PayCost", pay) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let [part] = field(field(pay, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let act = part.get("PlayerAction")?;
+    let [choose] = field(field(act, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let (Some(chosen), "ChooseObjects", ch) = effect_op(choose)? else {
+        return None;
+    };
+    let iff = ins
+        .get(at + 1)
+        .filter(|i| kind(i) == Some("If"))
+        .map(args)?;
+    let cond = field(iff, "condition");
+    let [attach] = field(field(iff, "then"), "instructions").arr()? else {
+        return None;
+    };
+    let (_, "AttachChosen", aa) = effect_op(attach)? else {
+        return None;
+    };
+    let hosts = field(aa, "hosts");
+    let to = args(args(hosts));
+    let one = field(ch, "count").get("AsManyAsCan").map(|c| args(c).int());
+    let you = |v: &Value| kind(v) == Some("AbilityController");
+    (matches!(field(pay, "optional"), Value::Bool(false))
+        && you(field(pay, "player"))
+        && you(field(act, "player"))
+        && you(field(ch, "player"))
+        && empty(ch.get("constraints"))
+        && one == Some(Some(1))
+        && kind(cond) == Some("PaymentChosen")
+        && args(cond).int() == Some(res)
+        && empty(field(iff, "otherwise").get("instructions"))
+        && kind(hosts) == Some("One")
+        && kind(args(hosts)) == Some("Result")
+        && field(to, "result").int() == Some(chosen)
+        && field(to, "index").int() == Some(0))
+    .then(|| {
+        let among = set(field(ch, "objects")).and_then(permanents);
+        (
+            2,
+            among.and_then(|s| attach_chosen(aa, AttachHost::Among(s))),
+        )
+    })
+}
+
+/// The pieces of the pair at `ins[at]`: the choice's arguments and what is
+/// attached.
+fn host_choice(ins: &[Value], at: usize) -> Option<(&Value, &Value)> {
+    let (Some(res), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let (_, "Attach", aa) = effect_op(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let host = field(aa, "host");
+    let what = field(aa, "attachments");
+    let objects = field(ca, "objects");
+    let one = field(ca, "count").get("AsManyAsCan").map(|c| args(c).int());
+    (field(ca, "constraints")
+        .arr()
+        .is_some_and(<[Value]>::is_empty)
+        && one == Some(Some(1))
+        && kind(objects) == Some("Zone")
+        && field(args(objects), "scope")
+            .get("Shared")
+            .and_then(Value::str)
+            == Some("Battlefield")
+        && kind(what) == Some("One")
+        && matches!(kind(args(what)), Some("Source" | "Target"))
+        && kind(host) == Some("Result")
+        && field(args(host), "result").int() == Some(res)
+        && field(args(host), "index").int() == Some(0))
+    .then_some((ca, what))
+}
+
+/// `objects` without the conjunct `CouldBeEnchantedBy(what)`: the choice of a host offers only what
+/// the attached object can be attached to (CR 303.4j, 701.3a). `None` when it has no such conjunct.
+fn hosts(objects: &Value, what: &Value) -> Option<Value> {
+    let zone = args(objects);
+    let filter = field(zone, "filter");
+    let all = args(filter)
+        .arr()
+        .filter(|_| kind(filter) == Some("AllOf"))?;
+    let said = |f: &Value| kind(f) == Some("CouldBeEnchantedBy") && args(f) == args(what);
+    let rest: Vec<Value> = all.iter().filter(|f| !said(f)).cloned().collect();
+    (rest.len() < all.len()).then(|| {
+        with(
+            objects,
+            "args",
+            with(zone, "filter", with(filter, "args", Value::Arr(rest))),
+        )
+    })
+}
+
+/// "Choose a permanent, attach this to it" at `ins[at]`, or `None`.
+fn to_chosen(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    let (ca, what) = host_choice(ins, at)?;
+    let lowered = || {
+        let player = player_ref(field(ca, "player"))?;
+        let objects = field(ca, "objects");
+        let since = crate::fields::mark();
+        let set = match hosts(objects, what) {
+            Some(rest) => {
+                let s = set(&rest)?;
+                crate::fields::read_rewritten(since, objects, &rest);
+                s
+            }
+            None => set(objects)?,
+        };
+        if !matches!(
+            set,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ..
+            }
+        ) {
+            return Err(shape("choose host set"));
+        }
+        let what: ObjRef = obj_ref(args(what))?;
+        Ok(Effect::AttachToChosen { what, player, set })
+    };
+    Some((2, lowered()))
 }
 
 fn attach(a: &Value) -> Result<Effect, Refusal> {

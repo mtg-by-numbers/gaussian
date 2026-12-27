@@ -5,10 +5,20 @@ use gx_ir::effect::{Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
+use gx_ir::players::Seats;
 use gx_prog::filter::seats;
 
 use super::{Text, arm_hole, one_obj, patch_arm, patch_skips, player, skip_hole};
 use crate::filter::Refusal;
+
+/// The seat set a `FOR_EACH_SEAT` over `s` visits (`gx_prog::filter::seats`).
+pub(super) const fn code(s: Seats) -> u16 {
+    match s {
+        Seats::All => seats::ALL,
+        Seats::Opponents => seats::OPPONENTS,
+        Seats::AllFromYou => seats::FROM_YOU,
+    }
+}
 
 /// Whether target `i` may name a player (CR 115.1, 115.4).
 fn names_player(i: u8, targets: &[Target]) -> bool {
@@ -246,8 +256,9 @@ pub(super) fn each_seat(
         }
         PlayerSet::All => seats::ALL,
         PlayerSet::Opponents(PlayerRef::You) => seats::OPPONENTS,
-        PlayerSet::Opponents(_) => return Err("engine:opponents of another player".into()),
-        PlayerSet::OpponentsExcept(x) => return except_seat(*x, alone, t, op),
+        // CR 102.3: the opponents of the player `x` names are every player but `x`.
+        PlayerSet::Opponents(x) => return except_seat((seats::ALL, *x), alone, t, op),
+        PlayerSet::OpponentsExcept(x) => return except_seat((seats::OPPONENTS, *x), alone, t, op),
     };
     let r = t.reg()?;
     if !alone {
@@ -267,11 +278,11 @@ pub(super) fn each_seat(
     Ok(())
 }
 
-/// Emits `op` for each opponent of the controller except the player `x`
-/// names (CR 102.3, 603.2): the opponents loop, its body skipped at the
+/// Emits `op` for each seat of `among` ([`seats`]) except the player `x`
+/// names (CR 102.3, 603.2): the seat loop, its body skipped at the
 /// seat equal to `x`. `x` is read once, before the loop.
 fn except_seat(
-    x: PlayerRef,
+    (among, x): (u16, PlayerRef),
     alone: bool,
     t: &mut Text<'_>,
     op: impl Fn(&str) -> String,
@@ -296,7 +307,7 @@ fn except_seat(
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_SEAT r{r}, #{}, #{end}", seats::OPPONENTS);
+        *l = format!("FOR_EACH_SEAT r{r}, #{among}, #{end}");
     }
     if !alone {
         t.lines.push("BATCH_CLOSE".into());

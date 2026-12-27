@@ -1,0 +1,62 @@
+# A real sorcery (Oracle id f73bf7c5-e43d-4684-8588-2fb400f2ca31): the cards exiled out of ten looked at are
+# named twice after it. The opponent may choose one of them and puts it onto the battlefield, and those
+# still in exile go onto the battlefield under their owner's control (CR 608.2c, 400.7).
+scenario a-real-look-exiles-two-cards-for-an-opponent-to-take-one
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle library decision exile multiplayer
+def "Stand-in Sorcery" oracle f73bf7c5-e43d-4684-8588-2fb400f2ca31
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Sorcery" as @s
+mana p1 {3}{G}
+card p1 library "Moss Bear" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Moss Bear" as @c
+card p1 library "Green Wood" x 7
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape shuffle p1 1 2 3 4 5 6 7 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+
+[expect]
+decision p3 choose
+zone @a exile
+zone @b exile
+zone @c library
+events Shuffle 1
+
+[actions]
+p3 choose yes
+
+[expect]
+decision p3 choose
+offered choose @a
+offered choose @b
+not-offered choose @c
+
+[actions]
+p3 choose @b
+
+[expect]
+decision p1 priority main1
+zone @a battlefield
+zone @b battlefield
+controller @a p1
+controller @b p3
+zone @c library

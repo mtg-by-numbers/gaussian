@@ -96,15 +96,16 @@ fn inner(x: &Value, gate: fn(&Value) -> bool) -> Option<&Value> {
 pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(one) = inner(x, your_turn) {
         let lowered = replace::ability(args(one)).or_else(|| super::lanes::ability(one))?;
-        return Some(lowered.and_then(|ab| match ab {
-            Ability::Replacement(
+        return match lowered {
+            Ok(Ability::Replacement(
                 r @ Repl::PreventDamage {
                     sources: Filter::Any,
                     ..
                 },
-            ) => Ok(Ability::Replacement(Repl::OnYourTurn(Box::new(r)))),
-            _ => Err(shape("conditional then")),
-        }));
+            )) => Some(Ok(Ability::Replacement(Repl::OnYourTurn(Box::new(r))))),
+            Ok(_) => when_repl(x).or_else(|| Some(Err(shape("conditional then")))),
+            Err(e) => Some(Err(e)),
+        };
     }
     if let Some(one) = inner(x, exists_player) {
         return Some(entry_while(field(x, "condition"), one));
@@ -153,6 +154,7 @@ fn state_cond(c: &FlowCond) -> bool {
         | FlowCond::MaxSpeed(PlayerRef::You)
         | FlowCond::Monarch(PlayerRef::You)
         | FlowCond::CitysBlessing(PlayerRef::You)
+        | FlowCond::ActivePlayerIs(PlayerRef::You)
         | FlowCond::Renowned => true,
         FlowCond::Not(inner) => state_cond(inner),
         _ => false,

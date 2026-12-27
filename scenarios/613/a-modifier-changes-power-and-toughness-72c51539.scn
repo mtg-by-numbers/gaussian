@@ -1,0 +1,69 @@
+scenario a-modifier-changes-power-and-toughness-72c51539
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 72c51539-5f15-4636-8cb8-b688cf53f431
+def "Card B" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card C" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Card D" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card F" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card G" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+def "Card H" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+def "Card I" oracle ef2a24f5-ce5e-4054-843a-2cae0c66318a
+def "Card J" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Card K" oracle 7744bae4-a8b7-44a5-9b4c-0048ad4cc448
+def "Card L" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card M" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Card N" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+def "Card O" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Card P" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+card p1 battlefield "Card F" as @c6
+card p1 battlefield "Card G" as @c7
+card p1 battlefield "Card H" as @c8
+card p1 battlefield "Card I" as @c9
+card p1 battlefield "Card J" as @c10
+card p1 battlefield "Card K" as @c11
+card p1 battlefield "Card L" as @c12
+card p1 battlefield "Card M" as @c13
+card p1 battlefield "Card N" as @c14
+card p1 battlefield "Card O" as @c15
+card p2 battlefield "Card E" as @c16
+card p1 library "Card P" as @c17
+card p1 library "Card P" as @c18
+card p1 library "Card P" as @c19
+card p1 library "Card P" as @c20
+card p1 library "Card P" as @c21
+card p1 library "Card P" as @c22
+card p1 library "Card P" as @c23
+card p1 library "Card P" as @c24
+card p1 library "Card P" as @c25
+card p1 library "Card P" as @c26
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+counter @c1 +1/+1 2
+counter @c2 +1/+1 2
+counter @c16 +1/+1 0

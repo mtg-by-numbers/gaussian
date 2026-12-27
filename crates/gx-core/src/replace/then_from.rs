@@ -45,7 +45,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         return Ok(());
     }
     // CR 615.12: damage that can't be prevented stays.
-    let Some(at) = super::then::place(rows, at, e.routine)? else {
+    let Some(at) = super::then::place(rows, at, routine::that_many(e.routine))? else {
         return Ok(());
     };
     let n = amount(&ev);

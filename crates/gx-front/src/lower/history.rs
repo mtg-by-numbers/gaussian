@@ -468,6 +468,16 @@ pub(super) fn crossing(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     of.retain(|p| kind(p) != Some("OwnedBy") || kind(args(p)) != Some("All"));
     let any_owner = of.len() < clauses;
     let who = who.unwrap_or(PlayerSet::All);
+    // CR 400.7: "another", a permanent that is not the source, is asked of your entries alone.
+    let clauses = of.len();
+    if edge == WatchEdge::Entered && who == YOU {
+        of.retain(|p| !not_source(p));
+    }
+    let edge = match clauses - of.len() {
+        0 => edge,
+        1 => WatchEdge::AnotherEntered,
+        _ => return Err(refuse()),
+    };
     let known = match who {
         YOU | PlayerSet::All => edge != WatchEdge::Attacked || !any_owner,
         OPPONENTS | PlayerSet::One(PlayerRef::EventSubject | PlayerRef::Bound(_)) => {
@@ -487,6 +497,14 @@ pub(super) fn crossing(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
         edge => edge,
     };
     count(edge, who, all(&of)?)
+}
+
+/// `v` says "not the source".
+fn not_source(v: &Value) -> bool {
+    let same = args(v);
+    kind(v) == Some("Not")
+        && kind(same) == Some("SameObject")
+        && args(same).get("kind").and_then(Value::str) == Some("Source")
 }
 
 /// `v` says what an object is: a card type, a subtype, a colour, a token, not one of these, or any of them.

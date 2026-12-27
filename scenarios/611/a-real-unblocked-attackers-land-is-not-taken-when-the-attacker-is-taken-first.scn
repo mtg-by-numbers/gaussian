@@ -1,0 +1,65 @@
+# p1's unblocked attacker (Oracle id ce936736-915f-44bb-a709-b3bdcf90a3be) lets p1 gain control of a land
+# of the defending player for as long as p1 controls the attacker. That player takes the attacker with the
+# trigger on the stack: p1 may still say yes, but the effect never begins (CR 611.2b).
+scenario a-real-unblocked-attackers-land-is-not-taken-when-the-attacker-is-taken-first
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag trigger combat control multiplayer oracle
+def "Land Grabber" oracle ce936736-915f-44bb-a709-b3bdcf90a3be
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Hot Bribe" oracle 484b3586-c0ed-4793-a3c0-e99f265e092d
+
+[setup]
+card p1 battlefield "Land Grabber" as @src
+card p2 battlefield "Red Peak" as @peak
+card p2 battlefield "Red Peak" as @w2
+card p2 battlefield "Red Peak" as @w3
+card p2 battlefield "Red Peak" as @w4
+card p2 battlefield "Red Peak" as @w5
+card p2 battlefield "Red Peak" as @w6
+card p2 hand "Hot Bribe" as @take
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @src p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @peak
+p1 pass
+p2 activate @w2
+p2 activate @w3
+p2 activate @w4
+p2 activate @w5
+p2 activate @w6
+p2 cast @take target @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @src p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+controller @peak p2
+life p2 40

@@ -1,0 +1,38 @@
+scenario any-target-takes-a-creature-or-a-player-813c19f5
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 813c19f5-3580-488d-9eee-c7a563def532
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter loyalty 3
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+
+[expect]
+not-offered target @c1
+not-offered target @c3
+offered target @c2
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+counter @c1 loyalty 4

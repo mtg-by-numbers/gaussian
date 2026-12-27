@@ -4,8 +4,8 @@
 //! A resolving effect's `PERMIT` marks a card in exile or a graveyard for a seat with one link row
 //! ([`PLAY_PERMIT`]): the seat, the index of the permission (`Program::permit`) and whether its last
 //! turn has begun. Everything else is a field of [`Permit`]; this file is the one reader of both.
-//! `exile_permit`, which reads the marks that hold their terms themselves, asks here for the cards
-//! ([`slots`]), for the terms of one ([`terms`]) and for what a new turn does to a row ([`turned`]).
+//! `exile_permit`, which makes the pass over the marks, asks here for the cards ([`slots`]), for the
+//! terms of one ([`terms`]) and for what a new turn does to a row ([`turned`]).
 //!
 //! - A mark names an object: a card that left and came back is another (CR 400.7).
 //! - Each permission on a card counts by itself: two players may each have one, and one player two.
@@ -33,7 +33,7 @@ use super::super::SlotWalk;
 use super::spend::Spend;
 use crate::control::land::land_faces;
 use crate::control::{Ctx, GameStore, step};
-use crate::marks::link::PLAY_PERMIT;
+use crate::marks::link::{PLAY_PERMIT, play_permit};
 
 /// The mark's bit that says its last turn has begun.
 const LAST: u16 = 1 << 15;
@@ -53,7 +53,7 @@ pub(crate) fn mark(p: &Permit, at: u16, seat: u8, (active, cursor): (u8, u8)) ->
         until::YOUR_NEXT_END_STEP => active == seat && cursor < step::id::END,
         _ => false,
     };
-    u16::from(seat & 7) | (at & ROW) << 3 | if last { LAST } else { 0 }
+    play_permit(seat, at, last)
 }
 
 /// The seat and the row index of a mark.
@@ -108,6 +108,8 @@ pub(super) fn turned(
     }
     let (last, own) = (rec.value & LAST != 0, seat == active);
     match p.until {
+        // The wrong engine (`held-permit-ends-with-turn`) ends it with the turn.
+        until::WHILE_THERE if gx_state::mutant::on("held-permit-ends-with-turn") => Turned::Ends,
         until::WHILE_THERE => Turned::Stays,
         until::YOUR_NEXT_TURN if own => Turned::Ends,
         _ if last => Turned::Ends,
@@ -126,6 +128,8 @@ pub(super) struct Terms {
     pub own: Option<Spend>,
     /// Without paying its mana cost.
     pub free: bool,
+    /// For {2} rather than its mana cost, which is then its own cost (CR 701.65a).
+    pub two: bool,
 }
 
 /// The card a row marks while it is still the same object in exile or a graveyard (CR 400.7).
@@ -155,7 +159,9 @@ fn held<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return None;
     }
     let card = marked(cx.g, &rec)?;
-    (p.cond.kind == cond::NONE || holds(cx, p, (seat, rec.owner))).then_some((p, card))
+    // The wrong engine (`held-permit-condition-ignored`) never asks.
+    let asked = p.cond.kind != cond::NONE && !gx_state::mutant::on("held-permit-condition-ignored");
+    (!asked || holds(cx, p, (seat, rec.owner))).then_some((p, card))
 }
 
 /// Whether the condition of `p` holds for `seat` (CR 611.2a). Views that can't be made now hold
@@ -230,8 +236,13 @@ pub(super) fn terms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let prog = cx.env.derive.prog;
     let mut out = None;
     for i in 0..cx.g.regions().links.len() {
-        let here = (cx.g.regions().links.get(i))
-            .is_some_and(|r| r.link == PLAY_PERMIT && ObjRef::from_u32(r.owner).slot == slot);
+        // The wrong engine (`held-permit-any-mana-everywhere`) gives the terms of one card to every
+        // card of the seat.
+        let here = (cx.g.regions().links.get(i)).is_some_and(|r| {
+            r.link == PLAY_PERMIT
+                && (ObjRef::from_u32(r.owner).slot == slot
+                    || gx_state::mutant::on("held-permit-any-mana-everywhere"))
+        });
         if !here {
             continue;
         }
@@ -246,6 +257,10 @@ pub(super) fn terms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             price::FREE if !gx_state::mutant::on("permit-row-free-pays") => {
                 t.free = true;
                 continue;
+            }
+            price::TWO => {
+                t.two = true;
+                Spend::No
             }
             price::ANY_TYPE => Spend::Type,
             price::ANY_COLOUR => Spend::Colour,

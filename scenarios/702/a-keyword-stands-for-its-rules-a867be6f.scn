@@ -1,0 +1,20 @@
+scenario a-keyword-stands-for-its-rules-a867be6f
+cites 702.1
+source cr-rule 702.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a867be6f-46ce-4a12-a827-9429bd94243f
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @c1 menace
+has-keyword @c1 lifelink

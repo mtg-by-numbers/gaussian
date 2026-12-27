@@ -764,6 +764,7 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
 fn each_op(row: &mut Row, f: impl Fn(&mut Op)) {
     let statics = row.statics.iter_mut().flat_map(|s| s.parts.iter_mut());
     statics.for_each(|p| f(&mut p.op));
+    row.enter.copy_given.iter_mut().for_each(&f);
     let x = &mut row.effects;
     let tables = x.triggers.iter_mut().chain(&mut x.abilities);
     let all = tables.chain(core::iter::once(&mut x.spell));

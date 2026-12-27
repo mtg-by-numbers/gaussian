@@ -1,0 +1,46 @@
+scenario a-static-ability-of-42bede0a-applies-and-shows-life-2
+cites 703.4i
+source cr-rule 703.4i
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 42bede0a-de6d-4de3-90ea-9d92b0fe8c64
+def "Card B" oracle aa5e6894-8c97-46f8-a0fd-07c6db51e9a7
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle b4c404d8-9f2d-4429-ac36-449ae319abb7
+
+[setup]
+card p1 command "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p2 battlefield "Card D" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @c5 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 37

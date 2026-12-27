@@ -1,0 +1,32 @@
+scenario a-turn-runs-its-phases-in-order-1d88014b
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 1d88014b-8189-4a88-bee3-c2310d36f6e8
+def "Card B" oracle 49136bdc-bc50-49a2-999a-1ef9c16ea130
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+def "Card E" oracle d26b27db-a567-4631-b4b6-7294222fbdd1
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p2 hand "Card D" as @c4
+mana p2 {C}{G}
+card p2 battlefield "Card E" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @c4
+
+[expect]
+offered choose @c2
+decision p2 choose

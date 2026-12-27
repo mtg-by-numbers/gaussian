@@ -1,0 +1,64 @@
+# p4 has no land and no card and leaves the game before the spell resolves: the fewest is counted among
+# the three who are left, of whom two are tied, and p4 is not asked (CR 800.4a, 101.4, 608.2h).
+scenario a-player-who-left-is-not-the-one-with-the-fewest
+cites 101.4 608.2h
+source cr-rule 101.4
+seats 4
+format duel
+tag oracle multiplayer
+def "Even Hand" oracle 17fa98cd-ed8f-483f-9525-7e989a82ebb2
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Even Hand" as @even
+mana p1 {W}{W}
+card p1 battlefield "Plain Forest" as @l1a
+card p2 battlefield "Plain Forest" as @l2a
+card p2 battlefield "Plain Forest" as @l2b
+card p3 battlefield "Plain Forest" as @l3a
+card p1 hand "Plain Bear" as @h1a
+card p2 hand "Plain Bear" as @h2a
+card p3 hand "Plain Bear" as @h3a
+card p3 hand "Plain Bear" as @h3b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @even
+p1 pass
+p2 pass
+p3 pass
+p4 concede
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @l1a
+p2 choose @l2b
+p3 choose @l3a
+
+[expect]
+zone @l1a battlefield
+zone @l2a graveyard
+zone @l2b battlefield
+zone @l3a battlefield
+decision p1 choose
+
+[actions]
+p1 choose @h1a
+p2 choose @h2a
+p3 choose @h3b
+
+[expect]
+zone @h1a hand
+zone @h2a hand
+zone @h3a graveyard
+zone @h3b hand
+decision p1 priority
+stack 0

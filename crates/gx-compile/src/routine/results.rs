@@ -84,6 +84,8 @@ pub(super) struct ThisWay {
     pub(super) quiet: bool,
     /// The effect being compiled is an `Effect::Kept`'s: its move is read whatever its index.
     keep: bool,
+    /// The sets a loop over players gathers its kept moves in, each with its id ([`gather`]).
+    gathers: Vec<(u8, u8)>,
     /// The players whose libraries the instruction after the one being compiled shuffles, when
     /// that one puts cards into a library ([`ThisWay::shuffled_next`]).
     shuffles: Option<PlayerSet>,
@@ -134,6 +136,13 @@ impl ThisWay {
     /// Whether an earlier instruction recorded a move in a set register for a later read.
     pub(crate) fn has_moves(&self) -> bool {
         self.left.iter().any(|l| matches!(l.place, Place::Set(_)))
+    }
+
+    /// Whether register `r` holds the one card an earlier effect put, or 0 for none.
+    pub(super) fn holds_card(&self, r: u8) -> bool {
+        self.left
+            .iter()
+            .any(|l| matches!(l.place, Place::Card(x) if x == r))
     }
 
     /// Whether a later return reads the exile of the effect being compiled.
@@ -246,7 +255,8 @@ pub(super) fn keep(
     body: impl FnOnce(&mut Text<'_>) -> Result<(), Refusal>,
 ) -> Result<(), Refusal> {
     // A loop over players would leave the last pass's objects alone in the register.
-    if !t.bound.is_empty() || t.batched || has_set(usize::from(id), t) {
+    let into = t.this_way.gathers.iter().find(|g| g.0 == id).map(|g| g.1);
+    if (!t.bound.is_empty() && into.is_none()) || t.batched || has_set(usize::from(id), t) {
         return Err("engine:kept move in a loop or batch".into());
     }
     let (mark, start) = (t.this_way.mark(), t.this_way.start);
@@ -258,6 +268,19 @@ pub(super) fn keep(
         return Err("engine:kept move".into());
     };
     let place = match left.place {
+        // The set stays unrecorded until the loop ends ([`gather`]).
+        Place::Set(r) if into.is_some() => {
+            let into = into.unwrap_or(r);
+            t.lines.push(format!("SET_OP s{into}, s{r}, #2"));
+            t.this_way.left.truncate(mark);
+            return Ok(());
+        }
+        Place::Card(r) if into.is_some() => {
+            let into = into.unwrap_or(r);
+            t.lines.push(format!("SET_ADD s{into}, r{r}, #0"));
+            t.this_way.left.truncate(mark);
+            return Ok(());
+        }
         Place::Set(_) => left.place,
         // One card, or none: a set of it, for a count or a read of the card as it was.
         Place::Card(r) => {
@@ -268,6 +291,32 @@ pub(super) fn keep(
         }
     };
     leave(t, usize::from(id), place);
+    Ok(())
+}
+
+/// Compiles a loop over players with `body` as its instructions: each `Effect::Kept` in it adds what
+/// it moved to one set, emptied before the first pass, that holds what all passes moved once the
+/// loop is done (CR 608.2c).
+pub(super) fn gather(
+    body: &[Effect],
+    t: &mut Text<'_>,
+    run: impl FnOnce(&mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    let outer = t.this_way.gathers.len();
+    for e in crate::walk::all(body) {
+        if let Effect::Kept(id, _) = e {
+            // Never `s0` or `s1`: a search, a choice or a look in the loop writes them in each pass.
+            let s = super::sacrifice::free_set_past_library(t, "kept move")?;
+            t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+            t.this_way.gathers.push((*id, s));
+        }
+    }
+    let done = run(t);
+    let kept = t.this_way.gathers.split_off(outer);
+    done?;
+    for (id, s) in kept {
+        leave(t, usize::from(id), Place::Set(s));
+    }
     Ok(())
 }
 

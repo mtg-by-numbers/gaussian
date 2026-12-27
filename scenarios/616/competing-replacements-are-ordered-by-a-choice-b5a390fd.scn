@@ -1,0 +1,71 @@
+scenario competing-replacements-are-ordered-by-a-choice-b5a390fd
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle b5a390fd-2864-4481-84b4-41e8fac91a80
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{4}
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @c2 5 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @c1
+
+[actions]
+p1 choose @c1
+
+[expect]
+tapped @c1
+stats @c2 5 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose done
+
+[expect]
+untapped @c1
+stats @c2 3 3

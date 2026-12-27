@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-228fe7f0-triggers-and-shows-life-and-where-cards-go
-cites 603
-source cr-rule 603
+cites 603.3d
+source cr-rule 603.3d
 seats 4
 format commander
 tag oracle

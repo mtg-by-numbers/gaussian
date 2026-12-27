@@ -13,7 +13,7 @@ use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
-use gx_prog::op::Opcode;
+use gx_prog::op::{Arg, Instr, Opcode};
 
 fn exile_top(player: PlayerRef, n: Value) -> Effect {
     Effect::Library(Box::new(Library::ExileTop { player, n }))
@@ -286,9 +286,11 @@ fn exiled_result_register_and_may_play_until() {
     let play = ok
         .ops
         .iter()
-        .find(|o| o.code() == Opcode::MayPlay as u16)
-        .expect("MAY_PLAY emitted");
-    assert_eq!(play.b, 3, "EndOfYourNextTurn (1 << 1) | cast_only (1)");
+        .find(|o| o.code() == Opcode::Permit as u16)
+        .expect("PERMIT emitted");
+    assert!(matches!(Instr::decode(*play).expect("decodes").args[2], Arg::Imm(0)));
+    let row = &ok.permits[0];
+    assert_eq!((row.until, row.cast_only), (gx_prog::side::until::END_OF_YOUR_NEXT_TURN, true));
 
     let err = compile(vec![Effect::Library(Box::new(Library::MayPlayUntil {
         card: ObjRef::Exiled(0),

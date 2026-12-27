@@ -142,7 +142,8 @@ pub enum ExecError {
         kind: u8,
         /// The seat that chooses.
         seat: u8,
-        /// The fewest picks.
+        /// The fewest picks; of one pick among options, a bit for each that can't be done
+        /// (`choice::option::one`).
         min: u8,
         /// The most picks.
         max: u8,

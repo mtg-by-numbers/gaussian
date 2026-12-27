@@ -24,10 +24,16 @@ group! {
     /// whatever replaced the draw (CR 121.6c, 614.11b broken). An engine
     /// point in `gx-core::exec::seat_ops`.
     ReplacedDrawKeepsItsCard,
+    /// The draw of an optional replacement that its player declined leaves no card for the action
+    /// that follows it (CR 121.6c broken: the draw was not replaced).
+    DeclinedReplacementLosesTheCard,
 }
 
 /// The `gx_state::mutant::on` name each point variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::ReplacedDrawKeepsItsCard, "replaced-draw-keeps-its-card")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::ReplacedDrawKeepsItsCard, "replaced-draw-keeps-its-card"),
+    (M::DeclinedReplacementLosesTheCard, "declined-replacement-loses-the-drawn-card"),
+];
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -56,13 +62,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-draw-replaced-by-a-non-draw-skips-the-action-on-the-top-card",
             "a-sequence-of-replaced-draws-skips-the-action-on-every-card-drawn",
             "a-real-card-with-a-replaced-draw-skips-its-reveal-and-discard",
+            "a-real-draw-replaced-by-the-answer-to-a-question-skips-the-discard",
         ],
+    ),
+    (
+        M::DeclinedReplacementLosesTheCard,
+        &["121.6c"],
+        &["a-real-draw-whose-dredge-is-declined-still-discards-the-card-it-drew"],
     )];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[(M::ShieldMadeTooLate, "gx-core::exec::effect"),
     (M::ReplacedDrawEndsSequence, "gx-core::exec"),
     (M::ReplacedDrawKeepsItsCard, "gx-core::exec::seat_ops"),
+    (M::DeclinedReplacementLosesTheCard, "gx-core::exec::seat_ops"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

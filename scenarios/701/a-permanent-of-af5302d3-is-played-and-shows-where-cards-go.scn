@@ -1,0 +1,41 @@
+scenario a-permanent-of-af5302d3-is-played-and-shows-where-cards-go
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format duel
+tag replace
+def "Card A" oracle 1f499d39-b963-45c0-9604-d3cab98c9e05
+def "Card B" oracle af5302d3-782b-4d92-bc97-dccbfc76ac95
+def "Card C" oracle 142d2063-d692-42a6-b828-42d998914589
+def "Card D" oracle 0eb41c36-5910-41fd-97fc-1cae2332e5c5
+def "Card E" oracle 7d6f6ee4-77c2-4986-91c7-7dee962fc1a7
+
+[setup]
+card p2 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+mana p2 {W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c5 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @c2 @c5
+p2 block done
+p1 pass-to p1 main2
+[expect]
+zone @c2 graveyard

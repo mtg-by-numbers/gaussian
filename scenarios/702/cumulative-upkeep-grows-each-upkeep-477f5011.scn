@@ -1,0 +1,30 @@
+scenario cumulative-upkeep-grows-each-upkeep-477f5011
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 477f5011-aaeb-4a5f-8a65-5fb45cb06389
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose

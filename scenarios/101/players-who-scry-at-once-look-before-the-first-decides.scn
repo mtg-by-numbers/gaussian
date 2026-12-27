@@ -1,0 +1,80 @@
+# "Each player may scry 1": all say whether they do, then all of them look, and only then does the
+# first one decide (CR 101.4, 701.22c). A player who said no neither looks nor decides.
+scenario players-who-scry-at-once-look-before-the-first-decides
+cites 101.4 701.22c
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 39363190-7f79-4fae-bcfc-b17ec4e07bfe
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @x
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Card B" as @a1
+card p2 library "Card B" as @a2
+card p3 library "Card B" as @a3
+card p4 library "Card B" as @a4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p2 choose
+not-known @a1 p1
+
+[actions]
+p2 choose yes
+p3 choose no
+p4 choose yes
+
+[expect]
+decision p1 choose
+known @a1 p1
+known @a2 p2
+known @a4 p4
+not-known @a3 p3
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose done
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @a4
+
+[expect]
+decision p1 priority
+library p2 @a2
+library p3 @a3
+zone @a1 library
+zone @a4 library
+stack 0

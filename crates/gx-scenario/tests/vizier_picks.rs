@@ -71,6 +71,18 @@ fn two_booleans_or_a_cancel_pick_among_tap_untap_and_decline() {
         assert_eq!(code, Code::Legal, "{answers}\n{out}");
         has(&out, &[fact, "stack.objects = []"]);
     }
+    // An untapped creature can't be untapped: only the first word can name something to do.
+    let state = state.replace("tapped = true", "tapped = false");
+    for (answers, fact) in [
+        ("A choose for $c choice 0 = true;", "$bear.tapped = true"),
+        ("A choose for $c choice 0 = false;", "$bear.tapped = false"),
+        ("A choose for $c choice 0 = false;\nA choose for $c choice 0 = false;", "$bear.tapped = false"),
+        ("A cancel decision;", "$bear.tapped = false"),
+    ] {
+        let (code, out) = run(&state, &format!("A cast $c targeting $bear;\n{answers}"));
+        assert_eq!(code, Code::Legal, "{answers}\n{out}");
+        has(&out, &[fact, "stack.objects = []"]);
+    }
 }
 
 /// A white instant: you gain 5 life.

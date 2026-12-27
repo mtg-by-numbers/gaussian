@@ -778,7 +778,7 @@ pub(super) fn rebuilt_ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             let frame =
                 super::suspend_ahead::<J, L, G>(cx.g, cx.d, cx.log, rows, at, cx.env.staging)
                     .map_err(crate::act::ActError::Frame)?;
-            Ok(crate::act::Acted::Suspended { frame, batch })
+            Ok(crate::act::Acted::waits(rows, frame, batch))
         })
         .map_err(|e| step_error(e, f)),
     }

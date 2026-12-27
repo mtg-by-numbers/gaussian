@@ -4,7 +4,8 @@
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | `ChooseObjects { player, objects, count, constraints: [] or [AtRandom] }`, result `r` | `Effect::Pick`, one pick list or random draws; the picks are kept as the set `KEPT + r` | 608.2c, 608.2d |
+//! | `ChooseObjects { player, objects, count, constraints: AtRandom, CanMoveTo or none }`, result `r` | `Effect::Pick`, one pick list or random draws; the picks are kept as the set `KEPT + r` | 608.2c, 608.2d |
+//! | the same with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
 //! | `WithSelections { steps, action }`, a step's chooser `Chance` or one player | one `Effect::Pick` for each step, then the action | 608.2c, 608.2d |
 //! | `Selected(r)`, `Prepared(k)`, `One(Result r)` after it | `ObjSet::Moved(id)` | 608.2c |
 //! | `Unselected(r)`, or the offered set "other than" `Result r` | `ObjSet::Moved(id + 64)`: what was offered and not picked | 608.2c |
@@ -20,13 +21,16 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
+use super::m1_thisway::with;
+use super::m1p_look::permanent;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::instructions_at;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
+use crate::lower::result_set::{CARDS, player_cards};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{Effect, KEPT, Pick};
-use gx_ir::filter::{ObjSet, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerSet, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -153,12 +157,24 @@ struct Reads<'a> {
     id: i64,
     /// The objects offered.
     from: &'a Value,
+    /// More than one may be picked: "that card" of them is none this lane can name.
+    many: bool,
+    /// The results of the picks after this one that are kept with it, each out of its own set.
+    also: &'a [i64],
+    /// Only one that can be put onto the battlefield may be picked.
+    enters: bool,
 }
 
 impl Reads<'_> {
+    /// The results of every pick kept in the one set.
+    fn all(&self) -> Vec<i64> {
+        std::iter::once(self.r).chain(self.also.iter().copied()).collect()
+    }
+
     fn result(&self, v: &Value) -> bool {
         let a = args(v);
         !self.prepared
+            && !self.many
             && kind(v) == Some("Result")
             && field(a, "result").int() == Some(self.r)
             && field(a, "phase").str() == Some("After")
@@ -167,13 +183,17 @@ impl Reads<'_> {
 
     /// The kept set `v` names.
     fn names(&self, v: &Value) -> Option<Value> {
-        let at = |id: i64| Some(node(KEPT_SET, Value::Int(id)));
+        let at = |id: i64| {
+            let set = node(KEPT_SET, Value::Int(id));
+            Some(if of_cards(self.from) { with(&set, CARDS, Value::Bool(true)) } else { set })
+        };
         let mine = args(v).int() == Some(self.r);
         match kind(v)? {
             "Prepared" if self.prepared && mine => at(self.id),
             "Selected" if !self.prepared && mine => at(self.id),
             "Unselected" if !self.prepared && mine => at(self.id + IDS),
             "One" if self.result(args(v)) => at(self.id),
+            "Union" if !self.also.is_empty() && selections(v)? == self.all() => at(self.id),
             "Zone" if self.others(v) => at(self.id + IDS),
             _ => None,
         }
@@ -270,7 +290,7 @@ impl Reads<'_> {
         let own = match kind(v) {
             Some("Prepared") => self.prepared && a.int() == Some(self.r),
             Some("Selected" | "Unselected" | "Observed" | "Recorded") => {
-                !self.prepared && a.int() == Some(self.r)
+                !self.prepared && a.int().is_some_and(|r| r == self.r || self.also.contains(&r))
             }
             Some("Result" | "Transition") => {
                 !self.prepared && field(a, "result").int() == Some(self.r)
@@ -282,6 +302,16 @@ impl Reads<'_> {
             Value::Arr(xs) => xs.iter().any(|x| self.left(x)),
             _ => false,
         }
+    }
+}
+
+/// Whether every object of the offered set `v` is a card and no permanent: cards of a player's zone,
+/// or cards revealed or looked at (CR 108.2b).
+fn of_cards(v: &Value) -> bool {
+    match kind(v) {
+        Some("Observed") => true,
+        Some("Matching" | "InZone") => of_cards(field(args(v), "objects")),
+        _ => player_cards(v),
     }
 }
 
@@ -320,14 +350,116 @@ pub(crate) fn run(
 /// A `ChooseObjects` with result `r`, then `rest`.
 fn chosen(x: &Value, r: Option<i64>, rest: &[Value], base: usize) -> Result<Vec<Effect>, Refusal> {
     let r = r.filter(|r| (0..STEPS).contains(r)).ok_or_else(|| shape("pick read"))?;
-    let at_random = match field(x, "constraints").arr().unwrap_or(&[]) {
-        [] => false,
-        [c] if c.str() == Some("AtRandom") => true,
-        [c, ..] => return Err(constraint(c)),
-    };
+    let (mut at_random, mut enters, mut kinds) = (false, false, None);
+    for c in field(x, "constraints").arr().unwrap_or(&[]) {
+        match (c.str(), c.get("CanMoveTo")) {
+            (Some("AtRandom"), _) => at_random = true,
+            // A hand with counters is no place a card is asked to be able to go to.
+            (_, Some(to)) if (field(field(to, "destination"), "OwnersHand").get("counters"))
+                .and_then(Value::arr).is_some_and(|n| !n.is_empty()) => return Err(constraint(c)),
+            (_, Some(to)) => {
+                enters |= field(to, "destination").get("Battlefield").is_some();
+                crate::fields::consume(to, "CR 608.2d, 400.6: a pick has to be able to go there");
+            }
+            _ if c.get("OneForEach").is_some() => kinds = field(c, "OneForEach").arr(),
+            _ => return Err(constraint(c)),
+        }
+    }
     let from = field(x, "objects");
-    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from };
-    picked(field(x, "player"), (field(x, "count"), at_random), reads, rest, base)
+    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters };
+    if let Some(kinds) = kinds {
+        let sets = of_each(x, kinds).filter(|_| !at_random).ok_or_else(|| shape("pick for each"))?;
+        return picked(field(x, "player"), (&one_or_none(), false), (reads, sets), rest, base);
+    }
+    let (then, sets) = then_picks(x, r, rest);
+    if then.is_empty() || at_random || enters {
+        let count = (field(x, "count"), at_random);
+        return picked(field(x, "player"), count, (reads, Vec::new()), rest, base);
+    }
+    let reads = Reads { also: &then, many: true, ..reads };
+    let count = (field(x, "count"), false);
+    let out = picked(field(x, "player"), count, (reads, sets), &rest[then.len()..], base);
+    if out.is_ok() {
+        for y in &rest[..then.len()] {
+            crate::fields::consume(y, "CR 608.2d: one pick of several kinds, kept as one set");
+        }
+    }
+    out
+}
+
+/// The number `v` is, when it is written.
+fn constant(v: Option<&Value>) -> Option<i64> {
+    v.filter(|n| kind(n) == Some("Constant")).and_then(|n| args(n).int())
+}
+
+/// "Up to one".
+fn one_or_none() -> Value {
+    obj(vec![("UpTo", node("Constant", Value::Int(1)))])
+}
+
+/// The selections `v` is: one's, or a union's.
+fn selections(v: &Value) -> Option<Vec<i64>> {
+    match kind(v)? {
+        "Selected" => Some(vec![args(v).int()?]),
+        "Union" => args(v).arr()?.iter().map(|x| selections(x).filter(|l| l.len() == 1)).try_fold(
+            Vec::new(),
+            |mut all, l| {
+                all.extend(l?);
+                Some(all)
+            },
+        ),
+        _ => None,
+    }
+}
+
+/// "A creature card and/or a land card" of the choice `x`: the offered objects of each of `kinds`,
+/// when up to one of each is chosen.
+fn of_each(x: &Value, kinds: &[Value]) -> Option<Vec<ObjSet>> {
+    let n = constant(field(x, "count").get("UpTo"))?;
+    if i64::try_from(kinds.len()) != Ok(n) || kinds.iter().any(by_name) {
+        return None;
+    }
+    let from = lower_set(field(x, "objects")).ok()?;
+    kinds.iter().map(|k| narrowed(from.clone(), |f| both(f, filter(k).ok()?))).collect()
+}
+
+/// The choices right after `x`, result `r`, of one more object each, "from among them" but for the
+/// objects chosen before: their results and what each is out of.
+fn then_picks(x: &Value, r: i64, rest: &[Value]) -> (Vec<i64>, Vec<ObjSet>) {
+    let (mut results, mut sets) = (vec![r], Vec::new());
+    if constant(field(x, "count").get("UpTo")) != Some(1) {
+        return (Vec::new(), sets);
+    }
+    let next = |inst: &Value, before: &[i64]| {
+        let a = (kind(inst) == Some("Effect")).then(|| args(inst))?;
+        let y = field(a, "operation");
+        let y = (kind(y) == Some("ChooseObjects")).then(|| args(y))?;
+        let q = field(a, "result").int().filter(|q| (0..STEPS).contains(q))?;
+        let set = field(y, "objects");
+        let left = field(args(set), "objects");
+        let goes = |c: &Value| {
+            c.get("CanMoveTo").is_some_and(|to| field(to, "destination").get("Battlefield").is_none())
+        };
+        let same = field(y, "player") == field(x, "player")
+            && field(y, "count") == field(x, "count")
+            && field(y, "constraints").arr().unwrap_or(&[]).iter().all(goes)
+            && kind(set) == Some("Matching")
+            && kind(left) == Some("Difference")
+            && selections(field(args(left), "excluding"))? == before
+            && !by_name(set);
+        let f = filter(field(args(set), "filter")).ok().filter(|_| same)?;
+        let from = lower_set(field(args(left), "objects")).ok()?;
+        Some((q, narrowed(from, |g| both(g, f))?))
+    };
+    for inst in rest {
+        let Some((q, set)) = next(inst, &results) else {
+            break;
+        };
+        results.push(q);
+        sets.push(set);
+    }
+    results.remove(0);
+    (results, sets)
 }
 
 fn constraint(c: &Value) -> Refusal {
@@ -379,18 +511,22 @@ fn steps_from(
         prepared: true,
         id: i64::from(KEPT) + STEPS + i,
         from: field(step, "objects"),
+        many: many(field(step, "count")),
+        also: &[],
+        enters: false,
     };
     if later.is_empty() {
-        return picked(by, (field(step, "count"), at_random), reads, rest, base);
+        return picked(by, (field(step, "count"), at_random), (reads, Vec::new()), rest, base);
     }
     Err(shape("pick in several steps"))
 }
 
-/// The pick and the instructions of `rest`, each read of it marked.
+/// The pick and the instructions of `rest`, each read of it marked. `sets`: what each pick kept as
+/// one set is out of, the first in place of `reads.from` unless `reads.also` counts the others.
 fn picked(
     by: &Value,
     (count, at_random): (&Value, bool),
-    reads: Reads<'_>,
+    (reads, mut sets): (Reads<'_>, Vec<ObjSet>),
     rest: &[Value],
     base: usize,
 ) -> Result<Vec<Effect>, Refusal> {
@@ -404,20 +540,31 @@ fn picked(
         return Err("Operation::ChooseObjects".into());
     }
     let by = player_ref(by)?;
-    let from = lower_set(reads.from)?;
+    if sets.len() == reads.also.len() {
+        sets.insert(0, lower_set(reads.from)?);
+    }
+    if reads.enters {
+        let enter = |s| narrowed(s, |f| Some(permanent(f)));
+        sets = sets.into_iter().map(enter).collect::<Option<_>>().ok_or_else(|| shape("pick set"))?;
+    }
+    if sets.len() > 1 && holds(&marked, reads.id + IDS) {
+        return Err(shape("pick read"));
+    }
     // CR 201.4: inside a token's ability a card's name is read as the token's own, so a pick by
     // name would offer nothing.
     if by_name(reads.from) {
         return Err(shape("pick name"));
     }
-    if !open(&from, by, at_random) {
+    if !sets.iter().all(|s| open(s, by, at_random)) {
         return Err(shape("pick set"));
     }
     let id = |n: i64| u8::try_from(n).map_err(|_| shape("pick read"));
     let (n, up_to) = counted(count)?;
+    let mut sets = sets.into_iter();
     let mut out = vec![Effect::Pick(Box::new(Pick {
         by,
-        from,
+        from: sets.next().ok_or_else(|| shape("pick set"))?,
+        also: sets.collect(),
         n,
         up_to,
         at_random,
@@ -444,6 +591,32 @@ fn counted(c: &Value) -> Result<(Option<gx_ir::value::Value>, bool), Refusal> {
         }
     }
     Err(shape("pick count"))
+}
+
+/// Whether the count `c` lets more than one be picked.
+fn many(c: &Value) -> bool {
+    !["UpTo", "Exactly", "AsManyAsCan"].iter().any(|k| {
+        c.get(k).is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1))
+    })
+}
+
+/// Both tests.
+fn both(f: Filter, g: Filter) -> Option<Filter> {
+    Some(match f {
+        Filter::Any => g,
+        f => Filter::AllOf(vec![f, g]),
+    })
+}
+
+/// The objects of `s` with its test changed by `f`: of those that can be put onto the battlefield,
+/// the permanent cards (CR 400.6), or those of one kind.
+fn narrowed(s: ObjSet, f: impl FnOnce(Filter) -> Option<Filter>) -> Option<ObjSet> {
+    Some(match s {
+        ObjSet::Moved(k) => ObjSet::MovedWhere(k, Box::new(f(Filter::Any)?)),
+        ObjSet::MovedWhere(k, g) => ObjSet::MovedWhere(k, Box::new(f(*g)?)),
+        ObjSet::Zone { zone, players, filter } => ObjSet::Zone { zone, players, filter: f(filter)? },
+        _ => return None,
+    })
 }
 
 /// Whether the set `v` tests a card name.

@@ -1,0 +1,24 @@
+scenario a-static-effect-is-never-locked-in-0fb2c61a
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 0fb2c61a-9e74-4ee2-810a-b77a3b45f446
+def "Card B" oracle 09ff28b1-b6c9-48e6-b12e-2f0e644f709f
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c2 3
+power @c3 2
+power @c1 3

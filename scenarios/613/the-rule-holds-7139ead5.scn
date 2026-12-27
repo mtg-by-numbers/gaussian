@@ -1,0 +1,39 @@
+scenario the-rule-holds-7139ead5
+cites 613.1g
+source cr-rule 613.1g
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7139ead5-86f0-46ae-8a6d-ad66d0408f73
+
+[setup]
+card p1 battlefield "Card A" as @c1
+experience p1 2
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @c1 5 5
+has-keyword @c1 menace
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stats @c1 5 5

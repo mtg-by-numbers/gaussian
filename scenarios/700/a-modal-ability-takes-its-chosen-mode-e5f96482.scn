@@ -1,0 +1,32 @@
+scenario a-modal-ability-takes-its-chosen-mode-e5f96482
+cites 700.2
+source cr-rule 700.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e5f96482-4bae-4d1b-97b2-dcc09676eb6e
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {C}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 +1/+1 1

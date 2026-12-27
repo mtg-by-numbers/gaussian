@@ -141,6 +141,16 @@ pub const PLAIN_COUNTERS: &[&str] = &[
     "Training",
     "Treasure",
     "Valor",
+    // fam-counters
+    "Plan",
+    "Hour",
+    "Silver",
+    "Film",
+    "Chorus",
+    "Component",
+    "Eon",
+    "Currency",
+    "Mannequin",
 ];
 
 /// The first counter-pool id of a [`super::Counter::Plain`]: the named kinds below

@@ -1,0 +1,25 @@
+scenario a-granted-ability-keeps-its-activation-instructions-9655569d
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9655569d-bfa5-4665-9371-9f275b8d223e
+def "Card B" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 battlefield "Card C" as @c4
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c4

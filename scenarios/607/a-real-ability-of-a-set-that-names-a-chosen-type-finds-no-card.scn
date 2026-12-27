@@ -1,0 +1,43 @@
+# A creature with the abilities of the artifact cards in its controller's graveyard uses one that
+# looks for a card "of the chosen type". No type was chosen for that ability, so no card is one; the
+# cards looked at go to the bottom in a random order all the same (CR 607.5, 607.2d).
+scenario a-real-ability-of-a-set-that-names-a-chosen-type-finds-no-card
+cites 607.5a
+source cr-rule 607.5a
+seats 4
+format commander
+tag oracle grant activate
+def "Card A" oracle 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c
+def "Card B" oracle 2b4973cc-83b0-4986-a19e-b4252706527e
+def "Card D" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Card A" as @holder
+card p1 graveyard "Card B" as @herald
+mana p1 {3}
+card p1 library "Card D" as @one
+card p1 library "Card D" as @two
+card p1 library "Card D" as @three
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @holder ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tapped @holder
+zone @one library
+zone @two library
+zone @three library
+count p1 hand 0
+count p1 stack 0

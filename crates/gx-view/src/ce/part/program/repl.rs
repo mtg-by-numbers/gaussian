@@ -56,6 +56,12 @@ macro_rules! items {
             let _ = (card, rider);
             0
         }
+        /// Body row `k`: what a replacement whose routine names it does in place of damage
+        /// (`gx_prog::repl::body`; CR 614.1a, 615.5).
+        fn repl_body(&self, k: u8) -> Option<&gx_prog::repl::body::Body> {
+            let _ = k;
+            None
+        }
         /// Whether any routine serves a created replacement def (D-M1S-3).
         fn has_repl_routines(&self) -> bool {
             false

@@ -1,0 +1,72 @@
+# A creature becomes a copy when its controller pays, and the copy keeps the ability that did it. That ability is the
+# one that asks for the payment (CR 707.9a), not the part that the payment triggers (CR 603.12), so the copy asks again
+# next turn.
+scenario a-real-creature-that-pays-to-become-a-copy-has-the-whole-ability-again
+cites 707.9a
+source cr-rule 707.9a
+seats 4
+format commander
+tag copy exception oracle grant
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card O" oracle 00185f3b-2777-4417-a8e0-4691f41c0ec1
+def "Card H" oracle d499e473-aed8-4c8b-8cf0-a43bcc5f40cf
+
+[setup]
+card p1 battlefield "Card H" as @thief
+card p1 battlefield "Card B" as @bear
+card p1 battlefield "Card O" as @wolf
+energy p1 4
+card p1 library "Card B" x 8
+card p2 library "Card B" x 8
+card p3 library "Card B" x 8
+card p4 library "Card B" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+same-name @thief @bear
+energy p1 2
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose @wolf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+same-name @thief @wolf
+energy p1 0

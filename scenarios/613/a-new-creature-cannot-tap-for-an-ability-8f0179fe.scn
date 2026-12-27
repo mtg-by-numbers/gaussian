@@ -1,0 +1,27 @@
+scenario a-new-creature-cannot-tap-for-an-ability-8f0179fe
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 8f0179fe-6d7d-49cc-ab06-d3b402c6fc8d
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 2837888c-bfa8-4955-9334-0605ad409f7e
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p1 hand "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @c2
+
+[expect]
+has-type @c2 creature
+not-offered activate @c2

@@ -1,0 +1,37 @@
+scenario becomes-blocked-triggers-once-51571fa8
+cites 509.3c
+source cr-rule 509.3c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 51571fa8-fd52-4439-8331-4eb4f651e764
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p2 battlefield "Card B" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+
+[expect]
+power @c2 2
+stack 0

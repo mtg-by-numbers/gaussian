@@ -4,7 +4,8 @@
 # 52e439d0-a263-4d53-9ae3-fa1f8aa8293e.
 # A second copy, p3's, takes the first copy; p1 no longer controls its source, so
 # the effect ends and the creature is p2's again at once, though the source
-# stays on the battlefield (CR 611.2b, 613.1b).
+# stays on the battlefield (CR 611.2b, 613.1b). p3 now has two legendary permanents of
+# one name and must choose which to keep.
 scenario a-real-control-effect-for-as-long-as-you-control-its-source-ends-when-it-changes-hands
 cites 611.2b 613.1b
 source cr-rule 611.2b
@@ -86,3 +87,4 @@ p2 pass
 controller @src p3
 controller @pup p2
 zone @src battlefield
+decision p3 choose

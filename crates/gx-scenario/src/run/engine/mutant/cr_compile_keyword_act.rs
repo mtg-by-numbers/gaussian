@@ -25,6 +25,8 @@ group! {
     /// A completed connive emits no connive event, so connive triggers never
     /// fire (wrong, CR 701.50f).
     ConniveNoEvent,
+    /// A connive of 0 is a connive: its triggers fire (wrong, CR 701.50e).
+    ConniveZeroConnives,
     /// A connive trigger requires the conniving permanent to still be on the
     /// battlefield, ignoring last known information (wrong, CR 701.50b).
     ConniveTriggerNeedsLivePermanent,
@@ -97,6 +99,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-connive-trigger-fires-for-live-and-gone-creatures"],
     ),
     (
+        M::ConniveZeroConnives,
+        &["701.50e"],
+        &["a-real-connive-of-zero-is-no-connive"],
+    ),
+    (
         M::ConniveTriggerNeedsLivePermanent,
         &["701.50b"],
         &["a-real-connive-trigger-fires-for-live-and-gone-creatures"],
@@ -166,6 +173,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::trigger::program::keyword",
     ),
     (M::ConniveNoEvent, "gx-compile::routine::keyword_act"),
+    (M::ConniveZeroConnives, "gx-compile::routine::keyword_act"),
     (
         M::ConniveTriggerNeedsLivePermanent,
         "gx-core::trigger::program::keyword",
@@ -199,9 +207,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::BecomeNightIsDay => Some("become-night-is-day"),
         M::NightReadsAsDay => Some("night-reads-as-day"),
         M::ConniveNoEvent => Some("connive-no-event"),
-        M::BecomesMonstrousDropped
-        | M::ConniveTriggerNeedsLivePermanent
-        | M::FightNotAnAct => None,
+        M::ConniveZeroConnives => Some("connive-zero-connives"),
+        M::BecomesMonstrousDropped | M::ConniveTriggerNeedsLivePermanent | M::FightNotAnAct => None,
         M::AirbendOnlyExiles => Some("airbend-only-exiles"),
         M::AirbendFirstTargetOnly => Some("airbend-first-target-only"),
         M::ClashEveryPlayer => Some("clash-every-player"),

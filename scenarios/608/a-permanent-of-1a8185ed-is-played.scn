@@ -1,6 +1,6 @@
 scenario a-permanent-of-1a8185ed-is-played
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format commander
 tag oracle

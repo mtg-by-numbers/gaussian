@@ -1,0 +1,23 @@
+scenario daybound-follows-day-and-night-a64ecae7
+cites 702.145b
+source cr-rule 702.145b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a64ecae7-0b09-48e1-8108-89442547ffda
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+
+[expect]
+pool p1 1
+power @c1 2

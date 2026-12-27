@@ -1,0 +1,49 @@
+# A real artifact (Oracle id c9b1557b-70b1-44f2-9fc2-7aa0b035b187) reveals two nonland cards and a Mountain:
+# the damage is twice two, read from the cards as they were revealed (CR 608.2c, 608.2h), though they are
+# under the library when it is dealt. Between the order of the cards and the damage nobody has priority: the
+# next decision is the first after the ability (CR 608.2c, 117.3b).
+scenario a-real-reveal-to-a-mountain-deals-twice-the-nonland-cards-revealed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle library reveal multiplayer
+def "Stand-in Charm" oracle c9b1557b-70b1-44f2-9fc2-7aa0b035b187
+def "Card Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Charm" as @charm
+mana p1 {3}
+card p1 library "Moss Bear" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Card Land" as @w
+card p1 library "Moss Bear" as @under
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @charm target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events Reveal 3
+life p2 40
+offered choose @a
+offered choose @w
+not-offered choose @under
+
+[actions]
+p1 choose @w
+p1 choose @a
+
+[expect]
+decision p1 priority main1
+life p2 36
+library p1 @under @w @a @b

@@ -1,0 +1,32 @@
+scenario choices-are-made-as-it-resolves-8537fc2c
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 8537fc2c-c027-4440-bff4-d046fc198428
+def "Card B" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+has-keyword @c2 flying
+not-keyword @c2 trample
+has-keyword @c2 haste

@@ -149,7 +149,7 @@ pub(super) fn trigger_row_with(
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
-    let (on, seat, objects) = event_parts(ev)?;
+    let (on, seat, objects) = event_parts(ev, batch)?;
     let seat = blocked::once(ev, pair_other, seat);
     refuse_shapes(body)?;
     let (modes, mode_targets, (mode_pick, mode_when)) =
@@ -167,7 +167,9 @@ pub(super) fn trigger_row_with(
     check_event_reads(ev, &c, (&on, seat), (batch, held || row))?;
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
-    this |= event_bits(ev, batch, nth, (c.reads_group || reads) && !held && !row);
+    let group = (c.reads_group || reads) && !held && !row;
+    let (on, counters) = counters::grouped(ev, on, (group, counters))?;
+    this |= event_bits(ev, batch, nth, group);
     // CR 107.3e: the row's amount is the X of the spell cast ([`routine::cast_x`]).
     this |= u8::from(c.reads_cast_x) * this::SPELL_X;
     let count = (nth, once, counters, own_attack(ev));
@@ -370,9 +372,8 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::Discarded { .. } => crate::discard::this_bits(ev),
-            TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, false, nth),
-            TriggerEvent::EachCounterPut { counter, .. } => {
-                counters::this_bits(*counter, true, nth)
+            TriggerEvent::CountersPut { .. } | TriggerEvent::EachCounterPut { .. } => {
+                counters::put_bits(ev, batch || group, nth)
             }
             TriggerEvent::LastCounterRemoved { .. } => counters::last_bits(nth),
             // Checked by `event_parts`, which refuses a kind with no code.
@@ -412,8 +413,8 @@ fn block_seat(ev: &TriggerEvent) -> u8 {
 }
 
 /// The row's event, seat relation and object filter for one trigger event
-/// (CR 603.2), batch and per-turn wrappers already taken off.
-pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+/// (CR 603.2), batch and per-turn wrappers already taken off; `batch`: there was a batch.
+pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Filter), Refusal> {
     use TriggerEvent as T;
     Ok(match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
@@ -482,19 +483,12 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::Damage(x) => crate::dmgtrig::row(x)?,
         // CR 701.9a, 702.29c: the discarder is the row's seat relation.
         T::Discards(_) | T::Discarded { .. } => crate::discard::row(ev, seat_of)?,
-        // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
-        // `counters` marker bits; `gx-view::trig_index` reads them as the
-        // `K::AddCounters` event and the counter id.
-        T::CountersPut { objects, by, .. } | T::EachCounterPut { objects, by, .. } => (
-            On::Enter,
-            match by {
-                Some(p) => seat_of(p)?,
-                None => seat::ANY,
-            },
-            objects,
-        ),
-        // CR 603.2, 122.1, 122.6: the same inert carrier with a removal mark.
-        T::LastCounterRemoved { .. } | T::CountersRemoved { .. } => counters::removed_parts(ev)?,
+        // CR 603.2, 122.1, 122.6: put, or the last or any of a kind removed.
+        T::CountersPut { .. }
+        | T::EachCounterPut { .. }
+        | T::NthCounterPut { .. }
+        | T::LastCounterRemoved { .. }
+        | T::CountersRemoved { .. } => counters::parts(ev, batch)?,
         // CR 717.2a: the level itself is the row's `trigger_min` (see
         // `class::compile_class`, which checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
@@ -506,7 +500,9 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
-        T::Batch(_) | T::PairOther(..) => return Err("engine:nested batch trigger".into()),
+        T::Batch(_) | T::PairOther(..) | T::OnceEachTurn(..) | T::Mutates(_) => {
+            return Err(no_row(ev));
+        }
         T::NthEachTurn(..) | T::FromNthEachTurn(..) => return Err("engine:nested nth".into()),
         // CR 715.2b: a chapter ability is about its own Saga.
         T::Chapter(_) => (On::Chapter, seat::ANY, &ME),
@@ -523,9 +519,6 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 709.5i: another Room becoming fully unlocked is the `Act` the engine
         // observes (`gx-core::trigger::door`); the filter names the Room.
         T::FullyUnlocks(f) => (On::FullyUnlock, seat::ANY, f),
-        // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
-        T::Mutates(_) => return Err(pending::trigger(ev)),
-        T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
         T::AttacksDefender { .. }
         | T::AttacksPlayer { .. }
         | T::AttacksEachDefender { .. }
@@ -534,6 +527,18 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         | T::AttacksWith { .. }
         | T::AttacksTogether { .. } => attack_parts(ev)?,
     })
+}
+
+/// The refusal of an event that is no row of its own: a wrapper inside another, or one the layout
+/// lanes build (seam 12-04, SEAM-LAY-1).
+fn no_row(ev: &TriggerEvent) -> Refusal {
+    match ev {
+        TriggerEvent::Batch(_) | TriggerEvent::PairOther(..) => {
+            "engine:nested batch trigger".into()
+        }
+        TriggerEvent::OnceEachTurn(..) => "engine:nested once each turn".into(),
+        _ => pending::trigger(ev),
+    }
 }
 
 /// The tallies the conditions `rows` of a trigger read, and those its event needs.
@@ -711,7 +716,7 @@ fn goaded_subject(
 /// attachments and counters live. Damage that is not combat damage, and a row
 /// that tests the recipient, are not read that way.
 fn live_source(x: &gx_ir::dmgtrig::DamageEvent) -> bool {
-    x.combat_only
+    x.kind == gx_ir::dmgtrig::DamageKind::Combat
         && x.subject == gx_ir::dmgtrig::Subject::Source
         && crate::dmgtrig::row(x)
             .is_ok_and(|(_, seat, _)| seat & crate::dmgtrig::bits::ON_RECIPIENT == 0)
@@ -729,14 +734,14 @@ fn live_subject(x: &gx_ir::dmgtrig::DamageEvent) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+    use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients, Subject};
     use gx_ir::filter::CardType;
 
     fn damage() -> TriggerEvent {
         TriggerEvent::Damage(Box::new(DamageEvent {
             sources: Filter::Any,
             recipients: Recipients::Either,
-            combat_only: true,
+            kind: DamageKind::Combat,
             subject: Subject::Source,
             per: Per::SourceRecipient,
         }))
@@ -771,7 +776,7 @@ mod tests {
         let refused = Err("engine:attachment state of a gone object".to_owned());
         let mut noncombat = damage();
         if let TriggerEvent::Damage(n) = &mut noncombat {
-            n.combat_only = false;
+            n.kind = DamageKind::Any;
         }
         assert_eq!(worn_subject(&site(&worn), &noncombat), refused);
         let mut on_recipient = damage();

@@ -1,0 +1,32 @@
+scenario a-matching-event-triggers-the-ability-885c47cb
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 885c47cb-64fb-4c83-a9ca-4f2eecb7d3e5
+def "Card B" oracle a64656b2-0f0c-4239-9dfe-a9ddc7ada733
+def "Card C" oracle 96d0e4dd-6cc2-4349-ac44-785b50f8dd90
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c2 ability 0
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 +1/+1 0
+stack 0

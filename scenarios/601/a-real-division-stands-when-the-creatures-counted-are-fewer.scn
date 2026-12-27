@@ -1,0 +1,56 @@
+# CR 601.2d, 608.2b: a real sorcery (Oracle id baa85b14) divides as much damage as there are creatures as it
+# is cast: five, of three players. p1 gives 3 to one of p2's, 1 to p3's and 1 to its own. In
+# response p3's is destroyed. Four creatures are left, yet the division stands: the first is
+# dealt 3, p1's own 1, and the share of the target that is gone is dealt to nobody.
+scenario a-real-division-stands-when-the-creatures-counted-are-fewer
+cites 601.2d 601.2c
+source cr-rule 601.2d
+seats 4
+format commander
+tag target divide count oracle multiplayer
+def "Ash Wind" oracle baa85b14-1c9f-4a19-9f07-93e3192c597d
+def "Grove Brute" oracle 9cda6cb8-c254-413a-babd-0e24e7b89cc4
+
+[setup]
+card p1 hand "Ash Wind" as @wind
+card p1 battlefield "Grove Brute" as @own
+card p2 battlefield "Grove Brute" as @a2 counter +1/+1 2
+card p2 battlefield "Grove Brute" as @b2
+card p3 battlefield "Grove Brute" as @a3
+card p4 battlefield "Grove Brute" as @a4
+mana p1 {4}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wind
+p1 choose target @a2
+p1 choose target @a3
+p1 choose target @own
+p1 choose done
+
+[expect]
+decision p1 choose
+offered amount 1..3
+not-offered amount 4
+
+[actions]
+p1 choose 3
+p1 choose 1
+p1 choose 1
+p1 op DESTROY @a3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wind graveyard
+damage @a2 3
+damage @own 1
+damage @b2 0
+damage @a4 0

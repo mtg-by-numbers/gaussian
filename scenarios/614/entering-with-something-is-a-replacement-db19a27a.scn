@@ -1,0 +1,23 @@
+scenario entering-with-something-is-a-replacement-db19a27a
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle db19a27a-ee22-4931-ae3c-0ce21f456ea6
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @c1 face 1
+
+[expect]
+zone @c1 battlefield
+tapped @c1

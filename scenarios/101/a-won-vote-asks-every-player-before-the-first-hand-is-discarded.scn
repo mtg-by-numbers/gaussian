@@ -1,0 +1,58 @@
+# p1's real instant (Oracle id
+# 0a8956d0-bd37-4305-8443-4df043796f6e) lets each player discard their hand and draw 7. All
+# three answer in turn order before a card moves: p1's hand is still there when p2 is asked. Then
+# those who said yes discard and draw (CR 101.4, 608.2e).
+scenario a-won-vote-asks-every-player-before-the-first-hand-is-discarded
+cites 101.4
+source cr-rule 101.4
+seats 3
+format duel
+tag discard draw oracle multiplayer
+def "Wheel" oracle 0a8956d0-bd37-4305-8443-4df043796f6e
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Wheel" as @x
+card p1 hand "Plain Bear" as @h1
+card p2 hand "Plain Bear" as @h2
+card p3 hand "Plain Bear" as @h3
+card p3 hand "Plain Bear" as @i3
+mana p1 {2}{G}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p1 choose 1
+p2 choose 0
+p3 choose 1
+p1 choose 1
+
+[expect]
+zone @h1 hand
+count p1 hand 1
+
+[actions]
+p2 choose 0
+
+[expect]
+zone @h1 hand
+
+[actions]
+p3 choose 1
+
+[expect]
+decision p1 priority main1
+zone @h1 graveyard
+zone @h2 hand
+zone @h3 graveyard
+zone @i3 graveyard
+count p1 hand 7
+count p2 hand 1
+count p3 hand 7

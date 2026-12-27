@@ -38,8 +38,9 @@ pub enum Change {
     ProhibitGameEnd { win: bool },
     // CORE-1 (seam CORE)
     /// Layer 1a: the affected objects' copiable values become those of the
-    /// named object, taken when the effect begins (CR 707.2, 613.1a, 613.2a).
-    CopyOf(crate::filter::ObjRef),
+    /// named object, taken when the effect begins (CR 707.2, 613.1a, 613.2a),
+    /// with these exceptions (CR 707.9).
+    CopyOf(crate::filter::ObjRef, Box<crate::tokens::CopyExcept>),
     // GT-Q1 (D-GT1)
     /// Layer 6: the affected objects gain the ability (CR 613.1f, 113.10). The
     /// payload is an activated or a triggered ability; it is the grantee that

@@ -13,10 +13,12 @@
 //!
 //! Beside it, the entry of a spell whose cast said "if that spell would be put into a graveyard,
 //! exile it instead" (CR 614.1a; `facts::INTO_EXILE`): the same redirect with no trigger, however
-//! the spell leaves the stack for a graveyard, countered or resolved.
+//! the spell leaves the stack for a graveyard, countered or resolved. And the entry of a spell
+//! whose buyback cost was paid (CR 702.27a; `facts::BUYBACK`): "put this spell into its owner's hand instead of into
+//! that player's graveyard as it resolves" ([`buyback_def`]).
 //!
-//! Cost: one zone compare per slot rebuilt, and the program flag test only for a
-//! slot on the stack, while no card has rebound.
+//! Cost: one zone compare per slot rebuilt, and the program's flag tests only for a
+//! slot on the stack, while no card has rebound or an alternative cost's rider.
 
 pub use super::qual::{FROM_GRAVEYARD, FROM_LIBRARY, RESOLVED};
 use super::{Build, NIL, ReplDef, class, entry_of, filter, flags, routine};
@@ -76,17 +78,26 @@ pub fn instead_ignored() -> bool {
     gx_state::mutant::on("leaves-exiled-ignored")
 }
 
-/// Whether slot `si` holds a spell with [`into_exile_def`], not a copy or a token, which was not
+/// The entry of a spell with its buyback cost paid: as it resolves it goes to its owner's hand
+/// instead of the graveyard (CR 702.27a). One that does not resolve does not (CR 608.2b).
+pub fn buyback_def() -> ReplDef {
+    // The wrong engine (scoped point `BuybackIgnoresResolution`) returns one that did not resolve.
+    let resolved = !gx_state::mutant::on("buyback-ignores-resolution");
+    ReplDef {
+        qualifier: if resolved { RESOLVED } else { super::qual::ANY },
+        routine: routine::code(routine::ZONE_REPL, routine::SPELL_TO_HAND),
+        ..into_exile_def()
+    }
+}
+
+/// The facts word of the spell in slot `si`: 0 off the stack, and for a copy or a token, which was not
 /// the card cast (CR 707.10).
 #[inline]
-fn into_exile(facts: &Facts<'_>, slot: &Slot, si: usize) -> bool {
-    slot.zone == zone::stack(facts.n)
-        && slot.status & (status::TOKEN | status::COPY) == 0
-        && facts
-            .slot_facts
-            .get(si)
-            .is_some_and(|w| gx_state::facts::get(*w, gx_state::facts::INTO_EXILE) != 0)
-        && !instead_ignored()
+fn cast_facts(facts: &Facts<'_>, slot: &Slot, si: usize) -> u64 {
+    if slot.zone != zone::stack(facts.n) || slot.status & (status::TOKEN | status::COPY) != 0 {
+        return 0;
+    }
+    facts.slot_facts.get(si).copied().unwrap_or(0)
 }
 
 /// Whether slot `si` holds a spell with an entry of this file.
@@ -103,9 +114,12 @@ pub fn own(
     slot: &Slot,
     si: usize,
 ) -> impl Iterator<Item = ReplDef> {
+    let word = cast_facts(facts, slot, si);
+    let fact = |f| gx_state::facts::get(word, f) != 0;
     [
         rebounds(prog, facts, slot, si).then(def),
-        into_exile(facts, slot, si).then(into_exile_def),
+        (fact(gx_state::facts::INTO_EXILE) && !instead_ignored()).then(into_exile_def),
+        fact(gx_state::facts::BUYBACK).then(buyback_def),
     ]
     .into_iter()
     .flatten()

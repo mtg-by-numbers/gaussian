@@ -1,0 +1,30 @@
+scenario you-means-the-controller-71f3168d
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 71f3168d-9eeb-4570-8437-a3ffc39667e9
+def "Card B" oracle f82a4e85-526d-4456-b700-7760043a31be
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 graveyard "Card D" as @c4
+card p2 graveyard "Card D" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c2 ability 0
+p1 choose @c3
+
+[expect]
+stack 1

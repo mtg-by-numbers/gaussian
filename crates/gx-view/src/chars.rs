@@ -111,8 +111,8 @@ pub mod devotion;
 pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{
-    ability_face, copies, face_of, face_of_patched, marked_single_faced, printed_face,
-    rewrites_abilities, single_faced_token, values_patched,
+    ability_face, copies, every_creature_type, face_of, face_of_patched, marked_single_faced,
+    printed_face, rewrites_abilities, single_faced_token, values_patched,
 };
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
@@ -640,11 +640,21 @@ pub(super) fn walk_layers<'a>(
     stride: usize,
     r_words: usize,
     _rlist: &[u16],
-    visit: Option<trace::Visit<'a>>,
+    mut visit: Option<trace::Visit<'a>>,
 ) -> Result<(), DeriveError> {
     // No `ce` entries: only layer 6's keyword counters and layer 7c's P/T
     // counters can apply, without zeroing `Walk.fixed` or a member buffer.
     if n_entries == 0 {
+        if r.prog.has_copy_abilities() {
+            let set = r.work.sets.get(..r_words).unwrap_or(&[]);
+            copy::give_abilities(
+                r.facts,
+                r.prog,
+                (&*r.work.walk, set),
+                r.work.grants,
+                visit.as_mut(),
+            )?;
+        }
         if let Some(trace::Visit::Base(target, out)) = visit {
             trace::note_base(r.work.walk, target, out);
         }
@@ -729,6 +739,10 @@ fn copy_pass(
         let at = CeEntry::SIZE * if newest { n - 1 - k } else { k };
         let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));
         w.apply_entry(&e, mem)?;
+    }
+    if w.prog.has_copy_abilities() {
+        let set = w.sets.get(..w.words).unwrap_or(&[]);
+        copy::give_abilities(w.f, w.prog, (w.walk, set), w.grants, w.visit.as_mut())?;
     }
     Ok(n)
 }

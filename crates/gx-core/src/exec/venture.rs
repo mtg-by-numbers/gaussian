@@ -20,7 +20,6 @@ use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, each};
 use super::At;
-use crate::control::choose::kind;
 
 /// The register the option pick lands in.
 const ANSWER: u8 = (REGS - 1) as u8;
@@ -176,13 +175,7 @@ impl Exec<'_> {
         self.iter = (saved & 0xFFFF) as u16;
         self.aux = ASKED | if dead { WAS_DEAD } else { 0 } | (saved >> 16);
         self.set(Arg::Reg(ANSWER), 0);
-        ExecError::Choose {
-            pc,
-            kind: kind::OPTION,
-            seat,
-            min: 1,
-            max,
-            reg: ANSWER,
-        }
+        // Each room can be entered.
+        crate::exec::choice::option::one(pc, seat, (max, 0), ANSWER)
     }
 }

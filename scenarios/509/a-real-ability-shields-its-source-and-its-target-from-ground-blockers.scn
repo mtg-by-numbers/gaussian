@@ -1,0 +1,59 @@
+# CR 509.1b, 611.2c: a real creature (Oracle id e87be082) and a target Frog p1 controls can't be blocked this turn
+# except by creatures with flying or reach. The two are fixed as the ability resolves: another
+# attacker, not named, may be blocked by a creature on the ground.
+scenario a-real-ability-shields-its-source-and-its-target-from-ground-blockers
+cites 509.1b 611.2c
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat target oracle multiplayer
+def "Mist Rider" oracle e87be082-eafd-480e-b150-d27fd937e1b1
+def "Bog Frog" oracle 788897f5-d49d-4294-8006-0009a3124ad0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Wing" oracle 1f9efad1-9f51-47aa-a5a7-9c8103435a01
+
+[setup]
+card p1 battlefield "Mist Rider" as @rider
+card p1 battlefield "Bog Frog" as @frog
+card p1 battlefield "Moss Bear" as @other
+card p2 battlefield "Small Wing" as @wing
+card p2 battlefield "Moss Bear" as @ground
+mana p1 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @rider ability 0
+p1 choose 1
+p1 choose target @frog
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+p1 attack @frog p2
+p1 attack @other p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @wing @rider
+offered block @wing @frog
+not-offered block @ground @rider
+not-offered block @ground @frog
+offered block @ground @other

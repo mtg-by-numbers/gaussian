@@ -32,7 +32,6 @@ use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
 use super::At;
-use crate::control::choose::kind;
 use crate::control::combat::{defended, reselect};
 
 /// The register the option pick lands in.
@@ -192,13 +191,7 @@ impl Exec<'_> {
         self.iter = (saved & 0xFFFF) as u16;
         self.aux = ASKED | if dead { WAS_DEAD } else { 0 } | (saved >> 16);
         self.set(Arg::Reg(ANSWER), 0);
-        Err(ExecError::Choose {
-            pc,
-            kind: kind::OPTION,
-            seat,
-            min: 1,
-            max,
-            reg: ANSWER,
-        })
+        // Each defender listed can be attacked.
+        Err(crate::exec::choice::option::one(pc, seat, (max, 0), ANSWER))
     }
 }

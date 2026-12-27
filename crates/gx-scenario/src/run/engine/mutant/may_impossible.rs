@@ -26,8 +26,8 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MayTapOfGoneAsked,
-        &["701.26a"],
-        &["a-real-may-tap-is-not-asked-once-the-permanent-has-left"],
+        &["701.26b"],
+        &["a-real-may-untap-is-not-asked-once-the-permanent-has-left"],
     ),
     (
         M::MayHiddenUncastableAsked,

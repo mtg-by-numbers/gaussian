@@ -1,0 +1,26 @@
+scenario a-triggered-mana-ability-uses-the-stack-rules-6dff1def
+cites 605.4
+source cr-rule 605.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6dff1def-5b94-40c8-a942-dea8743ab47c
+def "Card B" oracle a3c8d817-7949-4dae-b9f5-f9d952479270
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c3
+
+[expect]
+pool p1 3

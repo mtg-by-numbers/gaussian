@@ -49,7 +49,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::Unattached
         | On::ControlChange
         | On::CreatesToken
-        | On::PlaysLand => true,
+        | On::PlaysLand
+        | On::Counter(_) => true,
         On::Step(_)
         | On::Draw
         | On::GainLife

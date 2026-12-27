@@ -1,0 +1,24 @@
+scenario vigilance-changes-the-attack-declaration-cc545c68
+cites 702.20a
+source cr-rule 702.20a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle cc545c68-829f-4c57-94d2-cd1edf2667a7
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle fd6e1967-237a-41f6-bbf4-2c869f9447c8
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @c1 vigilance

@@ -1,0 +1,38 @@
+scenario you-means-the-controller-968f0edb
+cites 106.1b
+source cr-rule 106.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 968f0edb-b81f-465a-84b2-f077af61e51b
+def "Card B" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p2 hand "Card C" as @c3
+mana p1 {C}{U}{U}{C}{G}{G}
+mana p2 {C}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c1
+p1 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c2 loyalty 3

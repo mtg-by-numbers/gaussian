@@ -132,7 +132,8 @@ fn each_seat(ops: &[Op], consts: &[u32], pc: usize) -> Option<(Gives, usize)> {
     };
     let end = usize::from(end);
     let others = number(n, consts)?;
-    let own = if set == seats::ALL { others } else { 0 };
+    let all = matches!(set, seats::ALL | seats::FROM_YOU);
+    let own = if all { others } else { 0 };
     let plain = to == who && usize::from(head) == pc && end == pc + 3;
     plain.then_some((Gives { own, others }, end))
 }

@@ -1,0 +1,56 @@
+# A creature that becomes a copy of the copy has the ability of the exception (CR 707.9a), and the copy
+# that becomes a copy of something else has it no longer (CR 707.2, 613.7).
+scenario a-real-permanent-that-becomes-a-copy-of-a-copy-has-the-ability-of-its-exception
+cites 707.9a
+source cr-rule 707.9a
+seats 4
+format commander
+tag copy exception oracle grant
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 07d0bd24-7731-4abb-9dc6-912aa17943f2
+def "Card E" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+
+[setup]
+card p1 battlefield "Card B" as @bear
+card p1 battlefield "Card B" as @second
+card p1 hand "Card C" as @copy
+card p1 hand "Card E" as @one
+card p1 hand "Card E" as @two
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{U}{U}{U}{U}{U}{10}
+card p1 library "Card B" x 8
+card p2 library "Card B" x 8
+card p3 library "Card B" x 8
+card p4 library "Card B" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+
+[expect]
+offered activate @copy
+not-offered activate @second
+
+[actions]
+p1 cast @one target @second target @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+offered activate @second
+
+[actions]
+p1 cast @two target @copy target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+not-offered activate @copy
+offered activate @second

@@ -1,11 +1,11 @@
-//! `IMPULSE_EXILE` face down (window bit 7, CR 406.3, 406.3a): the card is known
+//! `IMPULSE_EXILE` face down (CR 406.3, 406.3a): the card is known
 //! to the one seat that may look at it and play it, and what every other seat
 //! reads and is offered is the same whatever the card is.
 
 use super::*;
 
 /// The window operand's face-down bit.
-const DOWN: u16 = 1 << 7;
+const DOWN: u16 = win_bits::FACE_DOWN.put(1);
 
 /// Everything `seat` may read of the game and every play it is offered, in
 /// its main phase or not: the slots and links as the seat view redacts them, and
@@ -30,7 +30,7 @@ fn a_face_down_held_card_is_shown_to_its_player_alone() {
             let mut w = World::new();
             w.main1();
             let o = w.on_top(3, card);
-            w.held(1, 3, 1, HELD | ANY | DOWN);
+            w.held(1, 3, 1, HELD_ANY | DOWN);
             let s = w.g.slots[usize::from(o.slot)];
             assert_ne!(s.status & zone::status::FACE_DOWN, 0);
             assert_eq!((s.zone, s.known), (zone::exile(4), 1 << 1), "seat 1 alone");
@@ -60,7 +60,7 @@ fn a_face_down_held_card_is_turned_up_to_be_cast() {
     let mut w = World::new();
     w.main1();
     let o = w.on_top(3, GREEN);
-    w.held(1, 3, 1, HELD | ANY | DOWN);
+    w.held(1, 3, 1, HELD_ANY | DOWN);
     w.mana(1, 3);
     let face = cast::operand(o.slot, 3, EXILE_PERMIT);
     assert_eq!(w.casts(1), [code(class::CAST, face)]);
@@ -76,16 +76,17 @@ fn a_face_down_held_card_is_turned_up_to_be_cast() {
     assert_eq!(s.known, 0b1111, "a spell on the stack is public");
 }
 
-/// CR 121.6a: an empty library exiles nothing. Face down needs the held window,
-/// and a bit above the watch field (bit 13) is refused by name.
+/// CR 121.6a: an empty library exiles nothing. A bit above the window's fields, and a permission the
+/// routine does not have, are refused by name.
 #[test]
-fn the_face_down_bit_is_the_held_windows() {
+fn a_window_that_names_nothing_is_refused() {
     let mut w = World::new();
-    w.held(1, 3, 99, 3 << 1);
+    w.held(1, 3, 99, HELD);
     let exiled = w.g.zones[usize::from(zone::exile(4))].len;
     w.held(1, 3, 1, HELD | DOWN);
     assert_eq!(w.g.zones[usize::from(zone::exile(4))].len, exiled);
-    for window in [NEXT_TURN | DOWN, HELD | 1 << 13] {
+    let none = win_bits::PERMIT.put(permit::ROWS.len() as u16);
+    for window in [none, HELD | 1 << gx_prog::spell::impulse_bits::WINDOW_END] {
         let r = w.try_impulse(1, 1, window);
         assert!(matches!(r, Err(ExecError::Operand { .. })), "{window}");
     }

@@ -1,0 +1,51 @@
+# p2's creature has p2 draw in place of each draw of an opponent (CR 121.6, 614.6), except the first
+# in that player's own draw step. p1's draw step gives p1 a card; p3 draws in it and p2 gets the
+# card, for it is not p3's draw step. p2's own draws are p2's. Moved to p4, the creature serves p4,
+# and once it is gone each player draws again.
+scenario a-real-creature-draws-in-place-of-each-draw-of-an-opponent
+cites 614.6 121.6
+source cr-rule 614.6
+seats 4
+format duel
+tag replacement draw multiplayer oracle
+engine-only "the draws are ops: whose draw is replaced and in which step is the fact, and a cast adds nothing"
+def "Quick Thief" oracle f8dab16e-1d50-443e-9431-8b6f1cf61c9c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Quick Thief" as @thief
+card p1 library "Plain Bear" x 30
+card p2 library "Plain Bear" x 30
+card p3 library "Plain Bear" x 30
+card p4 library "Plain Bear" x 30
+turn p1 upkeep number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority draw
+count p1 hand 1
+count p2 hand 0
+
+[actions]
+p1 op DRAW p3 1
+p1 op DRAW p1 1
+p1 op DRAW p2 1
+
+[expect]
+count p1 hand 1
+count p2 hand 3
+count p3 hand 0
+
+[actions]
+p1 op MOVE @thief graveyard
+p1 op DRAW p3 1
+
+[expect]
+count p2 hand 3
+count p3 hand 1

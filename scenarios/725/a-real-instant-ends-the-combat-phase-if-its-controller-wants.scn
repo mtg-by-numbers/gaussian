@@ -1,0 +1,50 @@
+# Four seats. p2 answers an attack on p3: its creatures untap and, since this is a combat
+# phase, it may end that phase. The attacker deals no damage and the main phase of p1 follows.
+scenario a-real-instant-ends-the-combat-phase-if-its-controller-wants
+cites 725.2 725.2d
+source cr-rule 725.2
+seats 4
+format commander
+tag turn combat oracle
+def "Stand-in Card" oracle 201269a1-8f11-485a-a9be-6447b189b4df
+def "Stand-in Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @t tapped
+card p2 hand "Stand-in Card" as @c
+card p2 battlefield "Stand-in Land" as @l1
+card p2 battlefield "Stand-in Land" as @l2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 pass
+p2 activate @l1
+p2 activate @l2
+p2 cast @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+decision p1 priority main2
+zone @c exile
+untapped @t
+life p3 40

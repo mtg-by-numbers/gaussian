@@ -1,0 +1,38 @@
+scenario the-ring-tempts-and-a-bearer-is-chosen-2dc6637a
+cites 701.54a
+source cr-rule 701.54a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 2dc6637a-0b51-462b-9f18-571146bb4558
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {G}{C}
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 hand "Card C" as @c4
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c2
+
+[expect]
+ring-bearer @c2

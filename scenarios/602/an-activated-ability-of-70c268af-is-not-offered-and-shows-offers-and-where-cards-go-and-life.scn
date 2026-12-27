@@ -1,6 +1,6 @@
 scenario an-activated-ability-of-70c268af-is-not-offered-and-shows-offers-and-where-cards-go-and-life
-cites 602
-source cr-rule 602
+cites 602.1b
+source cr-rule 602.1b
 seats 4
 format commander
 tag oracle

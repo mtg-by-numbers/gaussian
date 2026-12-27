@@ -1,0 +1,79 @@
+# CR 603.2c. One ability hears p1 put +1/+1 counters on its other Heroes, however many at a time
+# (Oracle id e9d20b6d); one hears them put on p1's Humans, and only once in a turn (Oracle id
+# 08a40717). A real spell of p1 puts two +1/+1 counters on each of
+# two of them at once: one trigger each. The same spell again in the turn is heard by the first alone, and
+# counters of another kind by neither.
+scenario a-real-counters-trigger-on-one-or-more-creatures-is-heard-once
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag trigger counters batch tokens oracle multiplayer
+def "Card A" oracle e9d20b6d-fa4f-473b-9866-230fd92a1319
+def "Card B" oracle 08a40717-c272-42e6-adb1-0148614b1202
+def "Champion" oracle fc8ee6e1-a2e1-4033-a164-7968fc79dd27
+def "Twin Growth" oracle 54bfd255-cce6-4c67-8a18-2bc01400f4b6
+
+[setup]
+card p1 battlefield "Card A" as @wall
+card p1 battlefield "Card B" as @draws
+card p1 battlefield "Champion" as @a
+card p1 battlefield "Champion" as @b
+card p1 hand "Twin Growth" as @one
+card p1 hand "Twin Growth" as @two
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 op ADD_COUNTERS @a shield 1
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 cast @one target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 2
+counter @b +1/+1 2
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 battlefield 5
+count p1 hand 2
+
+[actions]
+p1 cast @two target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 3

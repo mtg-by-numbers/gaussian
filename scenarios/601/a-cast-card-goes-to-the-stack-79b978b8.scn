@@ -1,0 +1,50 @@
+scenario a-cast-card-goes-to-the-stack-79b978b8
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 79b978b8-44c8-4ca8-bdd5-10490145398d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card E" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card F" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{B}{R}{G}{9}{9}
+card p1 hand "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 library "Card B" as @c3
+card p2 library "Card C" as @c4
+card p2 library "Card B" as @c5
+card p2 library "Card D" as @c6
+card p2 library "Card E" as @c7
+card p2 library "Card F" as @c8
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p2 1 2 3 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 choose 0
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @c5
+not-offered choose @c6
+offered choose done
+
+[actions]
+p1 choose @c5
+
+[expect]
+count p1 battlefield 1
+count p2 battlefield 1

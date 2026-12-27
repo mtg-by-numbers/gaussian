@@ -306,6 +306,8 @@ fn apply_where(
         Where::SourceCard => push_atom(f, atom::SOURCE_CARD, cmp::EQ, 1)?,
         // CR 701.42b: the name of the card `Program::meld_pair` gives the source.
         Where::MeldPartner => push_atom(f, atom::MELD_PARTNER, cmp::EQ, 1)?,
+        // CR 201.2a, 201.5: the source's own name, which the tester reads off the source.
+        Where::SameName => push_atom(f, atom::SOURCE_NAME, cmp::EQ, 1)?,
         Where::ChosenType | Where::ChosenColour | Where::WithPlusOne => chosen_or_counter(f, w, m)?,
     }
     Ok(())

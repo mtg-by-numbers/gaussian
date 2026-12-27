@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-dcbf8d72-stays-silent-and-shows-offers-and-where-cards-go
-cites 608
-source cr-rule 608
+cites 608.3a
+source cr-rule 608.3a
 seats 4
 format commander
 tag oracle

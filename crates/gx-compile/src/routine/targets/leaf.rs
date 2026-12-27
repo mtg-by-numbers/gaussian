@@ -355,8 +355,27 @@ pub(super) fn read_controller(p: PlayerRef, i: u8, seen: &mut Seen) {
     seen.ctl.read |= u8::from(i < 8 && matches!(p, PlayerRef::ControllerOf(_))) << (i & 7);
 }
 
+/// The object a token copies: an operand, and one [`copied_gone`] notes.
+pub(super) fn copied(o: ObjRef, seen: &mut Seen) {
+    obj_ref(o, seen);
+    copied_gone(o, seen);
+}
+
+/// Notes that object `o` is copied (CR 707.2): a target that an instruction before moved is copied
+/// as it last existed (CR 608.2h).
+fn copied_gone(o: ObjRef, seen: &mut Seen) {
+    if let ObjRef::Target(i @ 0..8) = o {
+        seen.copied_gone |= seen.moved_any & (1 << i);
+    }
+}
+
 /// A continuous effect's recipients and its computed pumps.
 pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
+    for c in &ce.changes {
+        if let gx_ir::change::Change::CopyOf(of, _) = c {
+            copied_gone(*of, seen);
+        }
+    }
     recipient(&ce.on, seen);
     if ce
         .changes

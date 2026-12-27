@@ -1,0 +1,48 @@
+# Four seats. Card A (Oracle id 655ae8e7-372b-4d8d-b33f-4aca46831abb) gets a depletion counter for
+# each 1 damage p1 would be dealt, instead (CR 614.6), and is sacrificed at four. p2 is dealt
+# damage, and so is p1 once it is gone.
+scenario a-real-enchantment-gets-counters-instead-of-damage-to-its-controller
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace damage oracle multiplayer
+engine-only "the damage is an op from a real creature: no cast takes part in what the damage meets"
+def "Card A" oracle 655ae8e7-372b-4d8d-b33f-4aca46831abb
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A" as @ward
+card p2 battlefield "Card B" as @drake
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 30
+card p3 library "Filler Card" x 30
+card p4 library "Filler Card" x 30
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @drake p1 3
+p1 op DEAL_DAMAGE @drake p2 2
+
+[expect]
+life p1 40
+life p2 38
+counter @ward depletion 3
+
+[actions]
+p1 op DEAL_DAMAGE @drake p1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ward graveyard
+life p1 40
+
+[actions]
+p1 op DEAL_DAMAGE @drake p1 1
+
+[expect]
+life p1 39

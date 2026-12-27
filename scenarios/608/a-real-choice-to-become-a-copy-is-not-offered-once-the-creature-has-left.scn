@@ -1,0 +1,48 @@
+# The trigger of A is on the stack as A returns to hand. A cannot become a copy, so its controller is not
+# asked, and what follows "if you do" does not happen: B has no bonus and no haste (CR 608.2d, 118.12).
+scenario a-real-choice-to-become-a-copy-is-not-offered-once-the-creature-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6fdcb563-9279-4365-8a78-26e75fbfd917
+def "Card B" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Card C" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Card D" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Card A" as @k
+card p1 battlefield "Card B" as @a
+card p2 hand "Card C" as @u
+card p2 battlefield "Card D" as @i
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 pass
+p2 cast @u target @k
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k hand
+decision p1 priority
+stats @a 4 4
+not-keyword @a haste

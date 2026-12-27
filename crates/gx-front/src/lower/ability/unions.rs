@@ -354,7 +354,7 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
         Some("CreateContinuousEffect")
             if a.get("affected")
                 .and_then(|x| x.get("Objects"))
-                .is_some_and(is_union) =>
+                .is_some_and(|o| is_union(o) || super::super::effects::each_named(o).is_some()) =>
         {
             if super::super::untap_next::lasts_to_next_untap(a) {
                 return super::super::untap_next::effects_of(a).map(batch);

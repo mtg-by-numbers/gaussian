@@ -41,16 +41,25 @@ pub(super) fn rider_skipped() -> bool {
     gx_state::mutant::on("prevention-rider-skipped-when-unpreventable")
 }
 
-/// The row that what follows prevention `id` takes the place of: damage row `at`, or a copy behind
+/// Engine point (CR 615.12, wrong): the damage "prevented this way" is the damage there was, also
+/// when it can't be prevented.
+pub(super) fn all_prevented() -> bool {
+    gx_state::mutant::on("unpreventable-counts-as-prevented")
+}
+
+/// The row that what follows a prevention takes the place of: damage row `at`, or a copy behind
 /// it when the damage can't be prevented and so stays (CR 615.12). `None` when nothing follows
-/// then: what counts the damage "prevented this way" counts none.
-pub(super) fn place(rows: &mut Rows<'_>, at: usize, id: u16) -> Result<Option<usize>, ReplError> {
+/// then: what counts the damage "prevented this way" counts none, and `there` says whether anything
+/// else follows.
+pub(super) fn place(
+    rows: &mut Rows<'_>,
+    at: usize,
+    there: bool,
+) -> Result<Option<usize>, ReplError> {
     if !shield::unpreventable(rows.ev.get(at)) {
         return Ok(Some(at));
     }
-    // Engine point (CR 615.12, wrong): the damage "prevented this way" is the damage there was.
-    let every = gx_state::mutant::on("unpreventable-counts-as-prevented");
-    if rider_skipped() || !(routine::that_many(id) || every) {
+    if rider_skipped() || !(there || all_prevented()) {
         return Ok(None);
     }
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
@@ -73,9 +82,10 @@ pub(super) fn unprevented<G: EmitStore + Source + ?Sized>(
     if routine::form(id) == routine::COUNTER_INSTEAD || routine::arg(id) == ALL_REMOVE_COUNTER {
         return counters::unprevented(rows, at, id);
     }
-    // The rows of the others are staged once the entry is applied ([`then_from::after`]).
+    // The rows of the others are staged once the entry is applied ([`super::rider::after`]).
     if !then_from::is_from(id)
-        && let Some(at) = place(rows, at, id)?
+        && !super::body::is_body(id)
+        && let Some(at) = place(rows, at, routine::that_many(id))?
     {
         super::apply_rewrite(g, ch, rows, at, e)?;
     }

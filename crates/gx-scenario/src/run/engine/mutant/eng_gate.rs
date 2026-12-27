@@ -119,10 +119,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SourceNameUnread,
         &["611.3a"],
-        &[
-            "a-real-same-named-static-applies-while-an-opponent-controls-a-red-permanent",
-            "a-real-same-named-static-with-one-gate-open-raises-both-once",
-        ],
+        &["a-static-over-its-sources-own-name-reaches-each-namesake"],
     ),
 ];
 

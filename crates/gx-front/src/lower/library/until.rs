@@ -25,7 +25,6 @@ use super::look::effect_op;
 use crate::json::Value;
 use crate::lower::filter::{filter, player_ref};
 use crate::lower::lanes::m1p_reveal::obj;
-use crate::lower::lanes::permit_moved;
 use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::arith::Expr;
@@ -323,17 +322,9 @@ fn exiled(a: &Value, r: Option<i64>, after: &[Value], base: usize) -> Result<Vec
     // A result nothing reads has an id past the kept sets'.
     let r = r.filter(|r| (0..IDS).contains(r));
     let mut seen = Reads::default();
-    let since = crate::fields::mark();
     let mut list = Vec::with_capacity(after.len());
     for o in after {
-        let x = r.and_then(|r| seen.mark(o, r)).unwrap_or_else(|| o.clone());
-        let kept = |c: &Value| (kind(c) == Some(KEPT_SET)).then(|| args(c).int())?;
-        let permit = permit_moved::of_kept(&x, kept);
-        if permit.is_some() {
-            // What the permission read of the marked copy is read of the text (#3536).
-            crate::fields::read_rewritten(since, o, &x);
-        }
-        list.push(permit.unwrap_or(x));
+        list.push(r.and_then(|r| seen.mark(o, r)).unwrap_or_else(|| o.clone()));
     }
     if r.is_some_and(|r| list.iter().any(|x| names(x, r))) || (seen.others && seen.all) {
         return Err(shape("exile until read"));

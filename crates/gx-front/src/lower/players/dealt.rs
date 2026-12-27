@@ -34,14 +34,18 @@ fn bound_zero(v: &Value, why: &str) -> Result<(), String> {
     ok.then_some(()).ok_or_else(|| shape(why))
 }
 
-/// The source's combat damage to the bound player: `Damage` of the grouping
-/// `SourceRecipient`, kind `Combat`, from the permanent `Source` to `Bound 0`.
-fn damage(ev: &Value) -> Result<(), String> {
+/// The source's damage to the bound player: `Damage` of the grouping `SourceRecipient` from the
+/// permanent `Source` to `Bound 0`, and whether only combat damage counts (CR 510.2).
+fn damage(ev: &Value) -> Result<bool, String> {
     let d = ev.get("Damage").ok_or_else(|| shape("history event"))?;
     if !by_hit(d, false) {
         return Err(shape("history grouping"));
     }
-    is(d, "kind", "Combat", "history event")?;
+    let combat = match at(d, "kind").str() {
+        Some("Combat") => true,
+        Some("Any") => false,
+        _ => return Err(shape("history event")),
+    };
     is(d, "source_kind", "Permanent", "history source")?;
     is(d, "subject", "Recipient", "history event")?;
     let s = at(d, "sources");
@@ -50,11 +54,20 @@ fn damage(ev: &Value) -> Result<(), String> {
     }
     let r = at(d, "recipients");
     let one = r.get("Players").ok_or_else(|| shape("history recipient"))?;
-    bound_zero(one, "history recipient")
+    bound_zero(one, "history recipient").map(|()| combat)
+}
+
+/// Whether the history `h` with the test `t` is "was dealt damage by the source this turn" of the
+/// bound player 0 (CR 120.3a), and whether only combat damage counts.
+pub(super) fn by_source(h: &Value, t: &Value) -> Result<bool, String> {
+    is(h, "measure", "Occurrences", "history measure")?;
+    is(h, "window", "ThisTurn", "history window")?;
+    at_least_one(t)?;
+    damage(at(h, "event"))
 }
 
 /// "At least one": `Compare { comparison GreaterOrEqual, value Constant 1 }`.
-fn at_least_one(t: &Value) -> Result<(), String> {
+pub(super) fn at_least_one(t: &Value) -> Result<(), String> {
     let a = args(t);
     let one = kind(at(a, "value")) == Some("Constant") && args(at(a, "value")).int() == Some(1);
     if kind(t) == Some("Compare") && at(a, "comparison").str() == Some("GreaterOrEqual") && one {
@@ -87,6 +100,9 @@ fn lower(m: &Value, c: &Value, h: &Value) -> Result<(), String> {
     }
     is(h, "measure", "Occurrences", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
-    damage(at(h, "event"))?;
+    // The atom reads combat damage alone (CR 510.2).
+    if !damage(at(h, "event"))? {
+        return Err(shape("history event"));
+    }
     at_least_one(at(args(c), "test"))
 }

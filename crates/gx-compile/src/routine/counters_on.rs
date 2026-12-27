@@ -74,25 +74,16 @@ pub(super) fn line(
     }
 }
 
-/// `put`, jumped over when `on` is a pick that found no candidate: its
-/// register holds 0, which `ADD_COUNTERS` reads as the first seat (CR 609.3).
+/// `put`, a step on `on` that reads it first, jumped over when `on` is a pick that found none.
 fn on_the_pick(
     on: &ObjSet,
     t: &mut Text<'_>,
     put: impl FnOnce(&mut Text<'_>) -> Result<(), Refusal>,
 ) -> Result<(), Refusal> {
-    let ObjSet::One(ObjRef::Picked(k)) = on else {
-        return put(t);
-    };
-    let r = t.picked_operand(*k)?;
-    let at = t.lines.len();
-    t.lines.push(String::new());
-    put(t)?;
-    let after = t.pc();
-    if let Some(l) = t.lines.get_mut(at) {
-        *l = format!("JUMP_IF_NOT {r}, #{after}");
+    match on {
+        ObjSet::One(ObjRef::Picked(k)) => super::if_there(&t.picked_operand(*k)?, t, put),
+        _ => put(t),
     }
-    Ok(())
 }
 
 fn add_counters(

@@ -224,6 +224,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::SharesWith(_, o) => {
             obj_ref(*o, seen);
         }
+        Filter::Player(q) => {
+ if let gx_ir::players::Quality::Than(gx_ir::flow::Measure::Count(x), ..) = &**q { filter(x, seen); } },
         Filter::WordPlace(k) | Filter::Alike { first: k, .. } => {
             obj_ref(ObjRef::Target(*k), seen)
         }
@@ -661,10 +663,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
             | gx_ir::effect::KeywordAct::Exploit
+            | gx_ir::effect::KeywordAct::EndTurn
+            | gx_ir::effect::KeywordAct::EndCombat
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::Suspect(s)
+            | gx_ir::effect::KeywordAct::TurnFaceUp(s)
+            | gx_ir::effect::KeywordAct::Unattach(s)
+            | gx_ir::effect::KeywordAct::BecomeBlocked(s)
             | gx_ir::effect::KeywordAct::Unsuspect(s)
             | gx_ir::effect::KeywordAct::PhaseOut(s)
             | gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
@@ -672,10 +679,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 player_ref(*who, seen);
                 value(count, seen);
             }
-            gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {
+            gx_ir::effect::KeywordAct::AttachChosen {
+                what, player, host, ..
+            } => {
                 obj_set(what, seen);
                 player_ref(*player, seen);
-                obj_set(host, seen);
+                match host {
+                    gx_ir::effect::AttachHost::Object(o) => obj_ref(*o, seen),
+                    gx_ir::effect::AttachHost::Among(s) | gx_ir::effect::AttachHost::Each(s) => obj_set(s, seen),
+                }
             }
             gx_ir::effect::KeywordAct::Clash(then) => effects(then, seen),
             gx_ir::effect::KeywordAct::ChosePlayer { chooser, from, .. } => {
@@ -844,6 +856,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Pick(x) => {
             player_ref(x.by, seen);
             obj_set(&x.from, seen);
+            x.also.iter().for_each(|s| obj_set(s, seen));
             if let Some(n) = &x.n {
                 value(n, seen);
             }

@@ -1,0 +1,45 @@
+scenario a-blocked-creature-assigns-to-its-blockers-9b844a0c
+cites 702.90c
+source cr-rule 702.90c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9b844a0c-590f-46c7-b53e-c99398e0d8c0
+def "Card B" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Card B" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass-to p1 end-combat
+
+[expect]
+damage @w 0
+poison p2 3

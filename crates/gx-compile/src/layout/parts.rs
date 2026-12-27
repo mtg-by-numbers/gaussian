@@ -64,7 +64,10 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
             filter: filter::compile_with(&t.filter, site, st, filter::fills::TARGET)?,
             ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
-        TargetKind::Player => return Err("compile:player target filter".into()),
+        TargetKind::Player => spell::Target {
+            filter: super::quality::filter(&t.filter, site, st)?,
+            ..spell::Target::plain(0, opp, true)
+        },
         TargetKind::Object(_) | TargetKind::Either(..) | TargetKind::Among(_) => {
             let zones = match kind {
                 TargetKind::Object(z) => 1 << zone_code(z),
@@ -324,6 +327,33 @@ pub(super) fn check_mana_limits(
     // CR 702.193a: the mana potential reads a cost as it is written.
     if mana && legs.iter().any(spell::leg::by_own_cost) {
         return Err("engine:power up mana ability".into());
+    }
+    Ok(())
+}
+
+/// A mana ability's amount may count only what the mana potential can count: the seat's and the source's
+/// name (`gx_prog::filter::parts::MANA_COUNT`, CR 601.2g, 605.3a). A count of the type the source chose is
+/// "not known" there, so no spell would be offered for that mana.
+pub(super) fn check_mana_counts(mana: bool, c: &routine::Compiled) -> Result<(), Refusal> {
+    use gx_prog::filter::{Filter as Counted, parts::MANA_COUNT};
+    use gx_prog::op::{Arg, Instr, Opcode};
+    let unknown = |ins: &Instr| match ins.args.get(1) {
+        Some(&Arg::Imm(k)) if matches!(ins.op, Opcode::Count | Opcode::ForEachObj) => {
+            // The filter words follow the mana words ([`routine::Compiled::words`]).
+            let off = usize::from(k).checked_sub(c.adds.len());
+            off.and_then(|o| c.words.get(o..))
+                .and_then(Counted::decode)
+                .is_none_or(|f| f.parts() & !MANA_COUNT != 0)
+        }
+        _ => false,
+    };
+    if mana
+        && c.ops
+            .iter()
+            .filter_map(|&o| Instr::decode(o).ok())
+            .any(|i| unknown(&i))
+    {
+        return Err("engine:count in a mana ability".into());
     }
     Ok(())
 }

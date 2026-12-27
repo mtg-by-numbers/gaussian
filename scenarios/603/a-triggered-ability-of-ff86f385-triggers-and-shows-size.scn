@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-ff86f385-triggers-and-shows-size
-cites 603
-source cr-rule 603
+cites 603.3d
+source cr-rule 603.3d
 seats 4
 format duel
 tag resolve

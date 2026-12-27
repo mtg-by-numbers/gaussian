@@ -47,7 +47,7 @@ fn game(card: u32, conceal: bool) -> Box<St> {
         em(&mut g, &mut d, seat(K::Conceal, OWNER));
     }
     em(&mut g, &mut d, seat(K::LookAt, PLAYER));
-    let held = 0x7F6F | (u32::from(PLAYER) | 1 << 4) << 16;
+    let held = 0x7F58 | (u32::from(PLAYER) | 1 << 3) << 16;
     em(&mut g, &mut d, Event::new(K::LinkSet, 0).with_a(a).with_b(held));
     g
 }

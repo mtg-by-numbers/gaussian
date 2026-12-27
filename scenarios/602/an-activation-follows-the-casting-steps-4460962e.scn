@@ -1,0 +1,41 @@
+scenario an-activation-follows-the-casting-steps-4460962e
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 4460962e-c9cd-4cfd-b227-4278ee636206
+def "Card B" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card E" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card F" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card G" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{B}{R}{G}{9}{9}
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card B" as @c4
+card p1 battlefield "Card B" as @c5
+card p1 library "Card C" as @c6
+card p2 library "Card D" as @c7
+card p2 library "Card C" as @c8
+card p2 library "Card E" as @c9
+card p2 library "Card F" as @c10
+card p2 library "Card G" as @c11
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p2 1 2 3 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 target p2
+
+[expect]
+decision p1 choose
+offered choose @c2
+offered choose @c1

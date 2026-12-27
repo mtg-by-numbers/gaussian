@@ -1,0 +1,39 @@
+# Four seats. p2 casts an instant in the turn of p1. p1 ends the turn with an artifact in
+# answer: the instant is exiled and does nothing, and the next thing is the upkeep of p2.
+scenario a-real-artifact-ends-the-turn-and-the-spell-in-answer-to-which-it-acts-is-exiled
+cites 725.1 725.1b
+source cr-rule 725.1
+seats 4
+format commander
+tag turn oracle
+def "Stand-in Card" oracle 79d46e09-2548-440f-9c02-3c3dc39a0cd1
+def "Stand-in Gift" oracle 6d42dff5-97ec-4768-b112-84a3584d0b87
+
+[setup]
+card p1 battlefield "Stand-in Card" as @c
+mana p1 {1}
+card p2 hand "Stand-in Gift" as @s
+mana p2 {1}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+zone @s exile
+count p1 hand 0

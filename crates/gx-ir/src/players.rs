@@ -9,7 +9,7 @@
 
 use crate::effect::Effect;
 
-/// Which seats a for-each instruction visits: the two sets the engine's
+/// Which seats a for-each instruction visits: the sets the engine's
 /// `FOR_EACH_SEAT` takes (`gx_prog::filter::seats`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Seats {
@@ -17,6 +17,8 @@ pub enum Seats {
     All,
     /// Every opponent of the ability's controller (CR 102.2, 102.3).
     Opponents,
+    /// Every player still in the game, "starting with you" (CR 701.38a).
+    AllFromYou,
 }
 
 /// The players of some seats of whom a condition is true (CR 102.1, 603.4, 608.2h): "an
@@ -31,12 +33,34 @@ pub struct Who {
     pub cond: crate::flow::Cond,
 }
 
+/// What a player must be to be a target (CR 115.1, 601.2c, 608.2b): "target player who ...".
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Quality {
+    /// Another player than this one.
+    Not(crate::filter::PlayerRef),
+    /// Has more (`Gt`) or fewer (`Lt`) of something than the other player.
+    Than(
+        crate::flow::Measure,
+        crate::value::Cmp,
+        crate::filter::PlayerRef,
+    ),
+    /// It is their turn (CR 102.1).
+    Active,
+    /// They attacked this turn (CR 508.1).
+    Attacked,
+    /// They lost life this turn (CR 119.3).
+    LostLife,
+    /// The ability's source dealt them damage this turn (CR 120.3a), combat damage only when true
+    /// (CR 510.2).
+    DamagedBySource(bool),
+}
+
 /// An instruction done for each player.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ForEach {
     /// The number the body's [`crate::filter::PlayerRef::Bound`] names this loop's player by.
     pub binding: u8,
-    /// The seats it visits, in turn order from the active player (CR 101.4).
+    /// The seats it visits, in turn order from the active player (CR 101.4) or from you.
     pub seats: Seats,
     /// The effects done at each seat, in order.
     pub body: Vec<Effect>,

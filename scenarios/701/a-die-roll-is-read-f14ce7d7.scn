@@ -1,0 +1,37 @@
+scenario a-die-roll-is-read-f14ce7d7
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle f14ce7d7-6cfa-4f88-a381-d6e912c18b5d
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle b4c404d8-9f2d-4429-ac36-449ae319abb7
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card B" as @c4
+card p1 battlefield "Card B" as @c5
+card p1 battlefield "Card B" as @c6
+card p1 library "Card C" as @c7
+card p1 library "Card D" as @c8
+card p1 library "Card E" as @c9
+tape die 8 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1  pay @c2 pay @c3 pay @c4 pay @c5 pay @c6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c8 battlefield
+zone @c7 library
+count p1 library 2

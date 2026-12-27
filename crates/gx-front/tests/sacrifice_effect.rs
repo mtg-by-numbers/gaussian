@@ -242,13 +242,13 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         Effect::Meld { .. } => true,
         // "Create a token, then attach this to it": the one token created.
         Effect::CreateTokenAndAttach(_) => true,
-        // "Attach this to a permanent of your choice": the one pick (`lanes::sb_host`).
+        // "Attach this to a permanent of your choice": the one pick (`lower::attach`).
         Effect::AttachToChosen { .. } | Effect::ChoosePermanent(..) => true,
         // "Choose a Dwarf. Attach any number of Equipment to it": the one host
-        // (`lanes::attach_any`).
+        // (`lower::attach`).
         Effect::KeywordAct(k) => matches!(
             **k,
-            gx_front::ir::effect::KeywordAct::AttachAnyToChosen { .. }
+            gx_front::ir::effect::KeywordAct::AttachChosen { .. }
         ),
         // `Reveal`/`LookAt` + `ChooseObjects` + `DiscardObjects` (`lanes::hand_discard`):
         // picks up to `count` (as many as possible, CR 609.3).

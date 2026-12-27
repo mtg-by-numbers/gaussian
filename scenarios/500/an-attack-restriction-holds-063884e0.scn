@@ -1,0 +1,31 @@
+scenario an-attack-restriction-holds-063884e0
+cites 500.2
+source cr-rule 500.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 063884e0-1f5e-4be9-930b-e73895b2fa41
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @c1 p2
+not-offered attack @c1 p3
+decision p1 attackers

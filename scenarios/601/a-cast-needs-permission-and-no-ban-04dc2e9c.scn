@@ -1,0 +1,24 @@
+scenario a-cast-needs-permission-and-no-ban-04dc2e9c
+cites 601.3
+source cr-rule 601.3
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 04dc2e9c-312c-4af8-950c-6a7ed859c9be
+def "Card B" oracle 3778e06c-62c7-4b8f-90ff-b2fc2d2e213c
+def "Card C" oracle 992ddd9f-e0db-4383-909c-6dacca41d188
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {U}{U}{C}{C}{C}{C}
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @c1

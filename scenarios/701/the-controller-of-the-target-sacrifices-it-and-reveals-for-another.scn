@@ -1,0 +1,37 @@
+# p1's real sorcery (Oracle id 21b7cf4f-1c86-4700-be71-68c974d143b0) targets p2's artifact: p2
+# sacrifices it, then reveals cards from the top of their library until an artifact card,
+# which p2 puts onto the battlefield (CR 701.21a).
+scenario the-controller-of-the-target-sacrifices-it-and-reveals-for-another
+cites 701.21a
+source cr-rule 701.21a
+seats 3
+format duel
+tag spell sacrifice oracle multiplayer
+def "Old Forge" oracle 21b7cf4f-1c86-4700-be71-68c974d143b0
+def "Plain Spur" oracle 04979f18-1ba8-47a3-a078-ab6b84bfac72
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Old Forge" as @spell
+card p2 battlefield "Plain Spur" as @old
+card p2 library "Plain Bear" as @skipped
+card p2 library "Plain Spur" as @new
+mana p1 {U}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+tape shuffle p2 1 2 3 4 5 6 7 8 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @old
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @old graveyard
+zone @new battlefield
+controller @new p2
+zone @skipped library

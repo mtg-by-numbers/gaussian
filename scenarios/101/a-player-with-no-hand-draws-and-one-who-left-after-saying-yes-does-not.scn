@@ -1,0 +1,44 @@
+# p1's real instant (Oracle id f58a5f8b-254c-4206-bdbe-55a23798ed2d) lets each player discard their hand
+# and draw seven. p2 has no card in hand, says yes and draws seven. p3 says yes and leaves while p4
+# is asked: p3 discards and draws nothing, and the others do (CR 101.4, 608.2e, 800.4a).
+scenario a-player-with-no-hand-draws-and-one-who-left-after-saying-yes-does-not
+cites 101.4
+source cr-rule 101.4
+seats 4
+format duel
+tag discard draw oracle multiplayer
+def "Wheel" oracle f58a5f8b-254c-4206-bdbe-55a23798ed2d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Wheel" as @x
+card p1 hand "Plain Bear" as @h1
+card p3 hand "Plain Bear" as @h3
+card p4 hand "Plain Bear" as @h4
+mana p1 {4}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p2 choose 1
+p3 choose 1
+p3 concede
+p4 choose 1
+
+[expect]
+decision p1 priority main1
+zone @h1 graveyard
+zone @h4 graveyard
+count p1 hand 7
+count p2 hand 7
+count p4 hand 7

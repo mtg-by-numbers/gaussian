@@ -1,0 +1,63 @@
+# Four seats. The enchantment of Oracle id 0bbceb51 has two plan counters. A creature of p1 enters:
+# its own ability puts the third. Then p1 proliferates (CR 701.34a) and chooses it: the fourth comes
+# from another source in the same turn, and the ability for the fourth triggers one time (CR 122.7).
+scenario a-real-plan-gets-its-third-and-fourth-counter-from-two-sources-in-one-turn
+cites 122.7
+source cr-rule 122.7
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Scry Plan" oracle 0bbceb51-1fb8-44d7-8afc-b4746d292262
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Spread" oracle 2fc6de19-9d04-422b-90bc-eee2f9f8c84c
+
+[setup]
+card p1 battlefield "Scry Plan" as @e counter plan 2
+card p1 hand "Bear" as @a
+card p1 hand "Spread" as @g
+mana p1 {G}{G}{U}{1}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+counter @e plan 3
+count p1 stack 0
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e
+
+[expect]
+counter @e plan 4
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e graveyard
+count p1 stack 0
+counter @a +1/+1 1

@@ -135,6 +135,7 @@ pub(crate) fn ability_row(
     if mana && c.regs >> 4 != 0 {
         return Err("engine:set in a mana ability".into());
     }
+    parts::check_mana_counts(mana, &c)?;
     // CR 602.5b, 500.4: an activation condition that compares a this-turn
     // tally with a constant reads it like a row does (CR 104.4b, 733.4).
     let mut tally = c.tally;
@@ -243,10 +244,15 @@ impl TrigTables {
             t.once_with_prev = limit && same;
         }
         self.last_limit = limit.then(|| (idx, body.clone()));
-        self.tt.push(self.tok.next().unwrap_or_default());
-        self.et.push(self.eff.next().unwrap_or_default());
+        self.take_next();
         chapter::note(event, row);
         Ok(())
+    }
+    /// The token and effect tables of the trigger row just pushed: the next of each, for every
+    /// kind of ability whose body `tokens::rows` and `effects::rows` read as a trigger's.
+    fn take_next(&mut self) {
+        self.tt.push(self.tok.next().unwrap_or_default());
+        self.et.push(self.eff.next().unwrap_or_default());
     }
     fn finish(self, row: &mut Row) {
         (row.tokens.triggers, row.effects.triggers) = (self.tt, self.et);
@@ -365,6 +371,10 @@ pub(super) fn abilities<'a>(
             Ability::Static(s) => static_row(s, st, row, granted)?,
             Ability::Enter(x) => {
                 crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
+                if let Some(c) = &x.copy {
+                    let given = &c.except.add_abilities;
+                    row.enter.copy_given = crate::effects::copy_ops(given, st, granted)?;
+                }
             }
             Ability::Anchored { word, ability } => anchored(*word, ability, st, row, &mut trig)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
@@ -396,7 +406,27 @@ pub(super) fn abilities<'a>(
     row.tokens.abilities = ta;
     row.effects.abilities = ea;
     trig.finish(row);
+    one_this_ability(row)?;
     Ok(spell_body)
+}
+
+/// "It has this ability" names one row (CR 707.9a): an ability that takes several rows is refused.
+fn one_this_ability(row: &Row) -> Result<(), Refusal> {
+    let this = |l: &[gx_prog::copy::CopyExcept]| {
+        l.iter()
+            .any(|x| x.given.contains(&gx_prog::copy::Given::This))
+    };
+    let triggers = row.triggers.iter().filter(|t| this(&t.copy_excepts));
+    let n = triggers.count()
+        + row
+            .abilities
+            .iter()
+            .filter(|a| this(&a.copy_excepts))
+            .count();
+    if n > 1 || this(&row.copy_excepts) {
+        return Err("engine:copy exception this ability".into());
+    }
+    Ok(())
 }
 
 /// Gives the once-only limits of `r` the `key` that the parts of one split ability share.
@@ -418,9 +448,7 @@ fn anchored(
     trig: &mut TrigTables,
 ) -> Result<(), Refusal> {
     crate::anchor::row(word, ability, st, row)?;
-    if matches!(ability, Ability::Triggered { .. }) {
-        trig.tt.push(trig.tok.next().unwrap_or_default());
-    }
+    trig.take_next();
     trig.pad(row.triggers.len());
     Ok(())
 }
@@ -444,8 +472,12 @@ fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<()
     {
         return crate::player_rule::skip_step((*who, *step), Some(cond), st, row);
     }
-    let mut pf =
-        crate::replace::ProgFilters::with_conds(st, &mut row.repl_filters, &mut row.repl_conds);
+    let mut pf = crate::replace::ProgFilters::with_conds(
+        st,
+        &mut row.repl_filters,
+        &mut row.repl_conds,
+        &mut row.repl_bodies,
+    );
     crate::replace::row(r, &mut row.repl, &mut pf)
 }
 

@@ -479,7 +479,9 @@ impl<'w> Exec<'w> {
                     self.work.derive.prog.tally_reads(),
                     Self::imm(c),
                 );
-                let n = tally::read(g, s, Self::imm(c)).ok_or(bad)?;
+                let source = self.ctx_of(gx_prog::op::Ctx::Source);
+                let n = tally::read_for(g, self.work.derive.prog, (s, Self::imm(c)), source)
+                    .ok_or(bad)?;
                 self.set(a, n);
             }
             // ---------------- zone moves (CR 400, 701)
@@ -682,7 +684,7 @@ impl<'w> Exec<'w> {
             | Opcode::PutOntoBattlefield
             | Opcode::PutAttached => self.library_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 611.2, 614.1: continuous effect or created shield (`effect`).
-            Opcode::AddEffect | Opcode::Shield => self.effect_step(g, routine, ins, pc)?,
+            Opcode::AddEffect | Opcode::Shield => self.effect_step(g, d, routine, ins, pc)?,
             // CR 118.1: a payment an instruction makes (`pay`; the pay family's).
             Opcode::PayCost => self.pay_step(g, d, routine, ins, pc)?,
             // Any op no arm names: its family's (`route`), else `mana`'s.

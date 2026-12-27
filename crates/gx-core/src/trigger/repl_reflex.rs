@@ -38,10 +38,11 @@ pub fn card_operand(b: Arg) -> Arg {
     }
 }
 
-/// The built-in routine of the trigger `ability` (madness or [`REPL_REFLEX`]).
+/// The built-in routine of the trigger `ability` (madness, miracle or [`REPL_REFLEX`]).
 pub fn spell_of(ability: u16) -> Option<Spell<'static>> {
     match ability {
         super::madness::MADNESS => Some(super::madness::spell()),
+        super::miracle::MIRACLE => Some(super::miracle::spell()),
         REPL_REFLEX => Some(spell()),
         _ => None,
     }

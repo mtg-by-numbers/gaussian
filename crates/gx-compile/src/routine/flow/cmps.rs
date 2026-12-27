@@ -105,7 +105,7 @@ fn monarchs(k: &C) -> Option<(i16, bool)> {
     use gx_prog::spell::cond::monarch;
     let who = |w: &gx_ir::players::Who| {
         (w.cond == C::Monarch(PlayerRef::Bound(w.binding))).then_some(match w.seats {
-            Seats::All => monarch::ANY,
+            Seats::All | Seats::AllFromYou => monarch::ANY,
             Seats::Opponents => monarch::OPPONENT,
         })
     };

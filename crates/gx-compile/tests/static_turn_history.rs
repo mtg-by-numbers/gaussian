@@ -91,6 +91,10 @@ fn a_watched_count_lists_its_watch_and_refuses_in_a_tree() {
     let r = gated(artifact()).expect("compiles");
     assert_eq!((r.cond, r.arg.1), (cond::TURN_HISTORY, 1));
     assert!(r.watch.is_some());
+    let of = Box::new(Filter::Type(CardType::Artifact));
+    let r = gated(StaticCond::Watched(WatchEdge::AnotherEntered, of, 1)).expect("compiles");
+    let edge = r.watch.map(|w| w.edge);
+    assert_eq!(edge, Some(gx_prog::spell::tally::edge::ANOTHER_ENTERED));
     for tree in [
         StaticCond::All(vec![StaticCond::DuringYourTurn, artifact()]),
         StaticCond::Any(vec![StaticCond::Not(Box::new(artifact())), StaticCond::DuringYourTurn]),

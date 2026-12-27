@@ -108,12 +108,59 @@ fn a_tapped_copy_lowers_with_its_flag() {
     assert_eq!(copy_with("[]", false).map(|k| k.tapped), Ok(false));
 }
 
-/// Types replaced, a name, a mana cost removed, a computed size, an ability
+/// "It's an Elf", "it loses all other card types", "in addition to its other colors" and "it's legendary" (CR
+/// 707.9b, 205.1a, 205.4).
+#[test]
+fn replaced_types_an_added_colour_and_a_supertype_lower() {
+    let list = r#"[{"args":{"card_types":["Creature"],"subtypes":["Elf"]},"kind":"SetTypes"},
+        {"args":["Artifact"],"kind":"SetCardTypes"},{"args":["Legendary"],"kind":"AddSupertypes"},
+        {"args":{"colors":{"args":["Black"],"kind":"Listed"},"mode":"Add"},"kind":"Colors"}]"#;
+    let want = CopyExcept {
+        add_colours: vec![Colour::B],
+        add_subtypes: vec!["Elf".into()],
+        subtypes_only: true,
+        add_types: vec![CardType::Artifact],
+        types_only: true,
+        add_supertypes: vec![Supertype::Legendary],
+        ..CopyExcept::default()
+    };
+    assert_eq!(one(list), Ok(want));
+}
+
+/// "It's a Vehicle artifact and it loses all other card types" (CR 707.9b, 205.1a): the subtypes named are the only
+/// ones of one kind. Two kinds, a second list and an unknown kind refuse.
+#[test]
+fn a_replaced_list_of_one_kind_of_subtype_lowers() {
+    let list = r#"[{"args":{"Replace":{"Artifact":["Vehicle"]}},"kind":"Subtypes"},
+        {"args":["Artifact"],"kind":"SetCardTypes"}]"#;
+    let want = CopyExcept {
+        add_subtypes: vec!["Vehicle".into()],
+        subtypes_only: true,
+        add_types: vec![CardType::Artifact],
+        types_only: true,
+        ..CopyExcept::default()
+    };
+    assert_eq!(one(list), Ok(want));
+    for list in [
+        r#"[{"args":{"Replace":{"Artifact":["Food"],"Creature":["Elf"]}},"kind":"Subtypes"}]"#,
+        r#"[{"args":{"Replace":{"Nothing":["Food"]}},"kind":"Subtypes"}]"#,
+        r#"[{"args":{"Add":["Elf"]},"kind":"Subtypes"},{"args":{"Replace":{"Artifact":["Food"]}},"kind":"Subtypes"}]"#,
+        r#"[{"args":{"Replace":{"Artifact":["Food"]}},"kind":"Subtypes"},{"args":{"Add":["Elf"]},"kind":"Subtypes"}]"#,
+    ] {
+        assert_eq!(one(list), Err("CopyException::Subtypes".to_owned()), "{list}");
+    }
+}
+
+/// A second list of types, a list of artifact types, a mana cost removed, a computed size, an ability
 /// that is no plain keyword and a second exception of one kind refuse by kind.
 #[test]
 fn the_other_exceptions_refuse_by_their_kind() {
     let cases = [
-        (r#"[{"args":["Creature"],"kind":"SetCardTypes"}]"#, "SetCardTypes"),
+        (
+            r#"[{"args":["Creature"],"kind":"AddCardTypes"},{"args":["Artifact"],"kind":"SetCardTypes"}]"#,
+            "SetCardTypes",
+        ),
+        (r#"[{"args":{"card_types":["Artifact"],"subtypes":["Food"]},"kind":"SetTypes"}]"#, "SetTypes"),
         (r#"[{"args":["Elf"],"kind":"SetTypes"}]"#, "SetTypes"),
         (r#"[{"args":7,"kind":"SetName"}]"#, "SetName"),
         (r#"[{"kind":"RemoveManaCost"}]"#, "RemoveManaCost"),
@@ -121,10 +168,6 @@ fn the_other_exceptions_refuse_by_their_kind() {
             r#"[{"args":{"power":{"args":{"kind":"Count"},"kind":"Computed"},"toughness":
             {"args":1,"kind":"Constant"}},"kind":"SetPowerToughness"}]"#,
             "SetPowerToughness",
-        ),
-        (
-            r#"[{"args":[{"args":{"kind":"Ward"},"kind":"Keyword"}],"kind":"AddAbilities"}]"#,
-            "AddAbilities",
         ),
         (r#"[{"args":{"Add":["A","B","C","D","E"]},"kind":"Subtypes"}]"#, "Subtypes"),
         (
@@ -135,6 +178,9 @@ fn the_other_exceptions_refuse_by_their_kind() {
     for (list, k) in cases {
         assert_eq!(one(list), Err(format!("CopyException::{k}")), "{list}");
     }
+    // An ability is read where a granted one is, and refused by its name.
+    let ward = r#"[{"args":[{"args":{"kind":"Ward"},"kind":"Keyword"}],"kind":"AddAbilities"}]"#;
+    assert_eq!(one(ward), Err("Change::GrantAbility".to_owned()));
 }
 
 #[test]

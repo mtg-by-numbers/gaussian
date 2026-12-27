@@ -1,0 +1,38 @@
+# p1 returns a creature card with dredge from the graveyard in place of the draw of p1's draw
+# step: no card is drawn (CR 614.6). p1 is then told to draw two. They are drawn one at a
+# time (CR 121.2): the first is the first one of the step, and p2's creature has p2 draw in place
+# of the other.
+scenario a-real-creature-leaves-the-first-card-drawn-after-a-replaced-draw-of-the-draw-step
+cites 121.2 614.6
+source cr-rule 121.2
+seats 2
+format duel
+tag replacement draw turn oracle
+def "Quick Thief" oracle f8dab16e-1d50-443e-9431-8b6f1cf61c9c
+def "Mire Imp" oracle e005bc76-4985-4ec6-b9f6-cf6d0d9f5df4
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Mire Imp" as @imp
+card p2 battlefield "Quick Thief" as @thief
+card p1 library "Plain Bear" x 9
+card p2 library "Plain Bear" x 9
+turn p1 upkeep number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose @imp
+
+[expect]
+decision p1 priority draw
+count p1 hand 1
+
+[actions]
+p1 op DRAW p1 2
+
+[expect]
+count p1 hand 2
+count p1 library 3
+count p2 hand 1

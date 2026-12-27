@@ -1,0 +1,33 @@
+scenario the-discarding-player-chooses-e82308d5
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e82308d5-29ee-48eb-9d1c-f24897ef191c
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {B}{R}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+decision p1 priority

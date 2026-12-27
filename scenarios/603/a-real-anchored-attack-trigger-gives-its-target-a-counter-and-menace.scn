@@ -1,0 +1,63 @@
+# CR 607.2m, 611.2a. The second word of Oracle id 31061e34 gives an attack trigger: one attacker gets a
+# +1/+1 counter, and menace for the turn. With that word chosen the counter it puts is not
+# heard by the ability of the first word, so p1 draws nothing.
+scenario a-real-anchored-attack-trigger-gives-its-target-a-counter-and-menace
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger counters choice entry combat oracle multiplayer
+def "Card A" oracle 31061e34-042e-40c3-99ab-752795ab4324
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @war
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+mana p1 {B}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @war
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 0
+has-keyword @a menace
+not-keyword @b menace
+events TriggerPend 1
+count p1 hand 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+counter @a +1/+1 1
+not-keyword @a menace

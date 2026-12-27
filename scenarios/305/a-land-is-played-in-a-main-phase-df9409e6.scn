@@ -1,0 +1,37 @@
+scenario a-land-is-played-in-a-main-phase-df9409e6
+cites 305.1
+source cr-rule 305.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle df9409e6-bd6d-4b5b-b807-fcf347ee940a
+def "Card B" oracle 745633e6-8635-4d99-8a4e-edc5d500bb3d
+def "Card C" oracle 2e5675d3-3fb0-43b5-a65c-95aacbe48bf9
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card E" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card F" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 library "Card D" as @c4
+card p1 library "Card E" as @c5
+card p1 library "Card F" as @c6
+card p1 battlefield "Card D"
+card p1 battlefield "Card D"
+card p1 hand "Card D" as @c7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 play @c4
+
+[expect]
+not-playable @c7
+known @c5 p1

@@ -1,0 +1,22 @@
+scenario a-cost-without-the-resources-cannot-be-paid-69143645
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 69143645-97b6-4c7c-9fa2-844fb3b99822
+def "Card B" oracle 3346a585-d35a-4f8b-b9ab-7e453ebd15f4
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter time 11
+mana p1 {U}{C}
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c1 1

@@ -72,7 +72,7 @@ fn the_release_lowers_to_one_counters_put_each_turn() {
         event,
         TriggerEvent::OnceEachTurn(Box::new(TriggerEvent::CountersPut {
             objects: Filter::SameObject(ObjRef::Source),
-            counter: Counter::PlusOne,
+            counter: Some(Counter::PlusOne),
             by: Some(PlayerSet::One(PlayerRef::You)),
         }))
     );
@@ -91,7 +91,7 @@ fn a_counters_put_without_a_limit_lowers_plain() {
         event,
         TriggerEvent::CountersPut {
             objects: Filter::SameObject(ObjRef::Source),
-            counter: Counter::PlusOne,
+            counter: Some(Counter::PlusOne),
             by: Some(PlayerSet::One(PlayerRef::You)),
         }
     );
@@ -119,16 +119,30 @@ fn a_counter_put_lowers_to_each_counter() {
         panic!("not a triggered ability");
     };
     let each = trigger_event(&json(COUNTERS_PUT)).expect("the event lowers");
-    assert!(matches!(each, TriggerEvent::EachCounterPut { counter: Counter::PlusOne, .. }));
+    assert!(matches!(
+        each,
+        TriggerEvent::EachCounterPut {
+            counter: Counter::PlusOne,
+            ..
+        }
+    ));
     assert_eq!(event, TriggerEvent::OnceEachTurn(Box::new(each)));
 }
 
-/// CR 122.1a: a counter of a named kind has no place yet (M1L-9b).
+/// CR 122.1, 122.6: a counter of a named kind is heard as any other; an unknown name refuses.
 #[test]
-fn a_named_counter_refuses() {
+fn a_named_counter_lowers_and_an_unknown_name_refuses() {
     assert_eq!(
         trigger_event(&json(&counters("Put", r#"{"Named":"StunCounter"}"#))),
-        Err("CounterKind::Named".to_owned())
+        Ok(TriggerEvent::EachCounterPut {
+            objects: Filter::SameObject(ObjRef::Source),
+            counter: Counter::Stun,
+            by: Some(PlayerSet::One(PlayerRef::You)),
+        })
+    );
+    assert_eq!(
+        trigger_event(&json(&counters("Put", r#"{"Named":"NoSuchCounter"}"#))),
+        Err("CounterName::NoSuchCounter".to_owned())
     );
 }
 
@@ -158,10 +172,26 @@ fn non_source_subject_batch_counters_put_lowers() {
     let c = r#"{"Counters":{"by":null,"change":"Put","kind":{"PowerToughness":[1,1]},"objects":{"kind":"CardType","args":"Creature"}}}"#;
     assert_eq!(
         trigger_event(&json(&batch_subject(c))),
-        Ok(TriggerEvent::CountersPut { objects: Filter::Type(gx_ir::filter::CardType::Creature), counter: Counter::PlusOne, by: None })
+        Ok(TriggerEvent::CountersPut {
+            objects: Filter::Type(gx_ir::filter::CardType::Creature),
+            counter: Some(Counter::PlusOne),
+            by: None
+        })
     );
     let untyped = r#"{"Counters":{"by":null,"change":"Put","kind":null,"objects":{"kind":"CardType","args":"Creature"}}}"#;
-    assert_eq!(trigger_event(&json(&batch_subject(untyped))), Err("BatchPer::Subject".to_owned()));
+    // Counters of any kind, several kinds at once included (CR 603.2c).
+    assert_eq!(
+        trigger_event(&json(&batch_subject(untyped))),
+        Ok(TriggerEvent::CountersPut {
+            objects: Filter::Type(gx_ir::filter::CardType::Creature),
+            counter: None,
+            by: None
+        })
+    );
+    assert_eq!(
+        trigger_event(&json(untyped)),
+        Err("shape:each counter of any kind".to_owned())
+    );
 }
 
 /// CR 603.2h: only "once each turn" is the wrapper; a larger limit has no

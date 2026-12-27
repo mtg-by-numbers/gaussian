@@ -67,7 +67,7 @@ pub(super) mod yard;
 /// ([`starting_bonus`]); it is never a number expression in the IR (CR
 /// 119.1, 103.4).
 pub const KINDS: [&str; 46] = [
-    // "As long as it's attacking alone" (CR 506.6), `object::matches`.
+    // "As long as it's attacking alone" (CR 506.5), `object::matches`.
     "ObjectState::AttackingAlone",
     "Ability::Static",
     "Ability::Conditional",
@@ -231,7 +231,7 @@ pub(super) fn grantable(k: Keyword) -> Result<Keyword, Refusal> {
 }
 
 /// One `Change`.
-fn change(c: &Value) -> Result<Change, Refusal> {
+pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
     let a = args(c);
     match kind(c) {
         Some("Pump") => {

@@ -1,0 +1,31 @@
+scenario the-if-clause-is-checked-twice-22e36922
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 22e36922-a81a-4a0c-b698-51b48bd91ce6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card E" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 graveyard "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p1 graveyard "Card D" as @c4
+card p1 graveyard "Card E" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end-combat
+priority p4
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 0
+count p1 hand 0

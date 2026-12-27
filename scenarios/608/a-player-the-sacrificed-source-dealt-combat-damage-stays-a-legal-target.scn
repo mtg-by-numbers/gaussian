@@ -1,0 +1,52 @@
+# The ability of p1's real creature (Oracle id 1a20e805-c80b-4710-917b-706d29ec395e) targets a
+# player it dealt combat damage this turn, and the creature is sacrificed for it. The damage was
+# dealt all the same: p2 is a legal target as the ability resolves, and p2 can't cast an instant
+# (CR 608.2b, 510.2).
+scenario a-player-the-sacrificed-source-dealt-combat-damage-stays-a-legal-target
+cites 608.1 602.2b
+source cr-rule 608.1
+seats 3
+format duel
+tag target oracle combat
+def "Lost Hope" oracle 1a20e805-c80b-4710-917b-706d29ec395e
+def "Quiet Ward" oracle 489a60f1-83f8-465b-918f-7d63d4f76d14
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 battlefield "White Meadow"
+card p1 battlefield "Lost Hope" as @hope
+card p2 hand "Quiet Ward" as @ward
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[expect]
+not-offered activate @hope 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @hope p2
+p1 pass-to p1 damage
+p1 activate @hope ability 0
+
+[expect]
+decision p1 choose
+offered choose p2
+not-offered choose p1
+not-offered choose p3
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @hope graveyard
+not-castable @ward

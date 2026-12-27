@@ -1,8 +1,8 @@
 # An artifact takes the top card of another player's library into exile, hidden,
 # and its controller alone sees it and has it to play, paying with any colour. At
 # four seats p1 uses it twice on p3: p1 knows both cards, and neither p2, p4 nor
-# p3, who owns them and never saw them, does (CR 406.3). The op's window is 230:
-# held (6), the controller plays (32), any colour (64), face down (128). On its own
+# p3, who owns them and never saw them, does (CR 406.3). The op holds the card
+# for its controller, for mana of any colour, face down. On its own
 # turn p3 has no way to play either. Red mana pays {G}, and the card is turned
 # face up just before it is cast (CR 406.3a); the land enters face up.
 scenario a-card-exiled-face-down-is-shown-to-the-player-who-may-play-it-alone
@@ -11,7 +11,7 @@ source cr-rule 406.3
 seats 4
 format commander
 tag exile cast zone view multiplayer
-def "Veiled Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #230; RET"
+def "Veiled Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #326; RET"
 def "Verdant Imp" creature 2/2 colour G cost {G}
 def "Ember Plot" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
 

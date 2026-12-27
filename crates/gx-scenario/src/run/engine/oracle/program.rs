@@ -391,6 +391,11 @@ impl Program for OracleBook {
         self.book.rare() & gx_prog::rare::SOURCE_PICK != 0
     }
 
+    /// As `has_source_pick`.
+    fn has_source_while(&self) -> bool {
+        self.book.rare() & gx_prog::rare::SOURCE_WHILE != 0
+    }
+
     fn has_turn_rules(&self) -> bool {
         // The wrong engine that drops every attack requirement reads no row of one either.
         self.mutation != Mutation::Cr2Combat(mutant::cr2_combat::M::MustAttackDropped)
@@ -521,6 +526,8 @@ impl Program for OracleBook {
         fn has_madness(&self) -> bool;
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
         fn madness_x(&self, card: u16, face: u8) -> u8;
+        fn has_miracle(&self) -> bool;
+        fn miracle(&self, card: u16, face: u8) -> bool;
         fn has_rebound(&self) -> bool;
         fn rebound(&self, card: u16, face: u8) -> bool;
         fn reads_cast_from(&self, card: u16, face: u8) -> bool;
@@ -580,6 +587,7 @@ impl Program for OracleBook {
         fn repl_token(&self, card: u16, rider: u16) -> u16;
         fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&Filter>;
         fn repl_cond(&self, card: u16, face: u8, k: u16) -> Option<(&gx_prog::spell::Cond, u16)>;
+        fn repl_body(&self, k: u8) -> Option<&gx_prog::repl::body::Body>;
         fn has_repl_routines(&self) -> bool;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;
@@ -596,5 +604,6 @@ impl Program for OracleBook {
         fn has_mutate(&self) -> bool;
         fn mutate_target(&self, card: u16) -> Option<&Filter>;
         fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept;
+        fn has_copy_abilities(&self) -> bool;
     }
 }

@@ -58,16 +58,15 @@ fn one_copy_change_over_a_set_lowers() {
         effect(&mirrorweave()),
         Ok(Effect::Continuous(Continuous {
             duration: gx_ir::continuous::Duration::EndOfTurn,
-            changes: vec![Change::CopyOf(ObjRef::Target(0))],
+            changes: vec![Change::CopyOf(ObjRef::Target(0), Box::default())],
             on: Recipient::Objects(others_than_target()),
         }))
     );
 }
 
-/// Any `CopyException` keeps today's lowering: the effect is not the lane's,
-/// so the shared refusal stands and the census names the exception.
+/// The exceptions are read where a token copy's are: one that nobody reads is refused by its name.
 #[test]
-fn an_exception_keeps_the_shared_refusal() {
+fn an_exception_nobody_reads_is_refused_by_name() {
     let args = r#"{"source":{"kind":"Source"},"duration":"EndOfTurn","evaluation":"Snapshot",
         "affected":{"Objects":{"kind":"One","args":{"kind":"Target",
         "args":{"slot":0,"index":0}}}},
@@ -76,7 +75,7 @@ fn an_exception_keeps_the_shared_refusal() {
         "exceptions":[{"kind":"RemoveManaCost"}]}}]}"#;
     let v = parse(format!(r#"{{"kind":"CreateContinuousEffect","args":{args}}}"#).as_bytes())
         .expect("sample JSON parses");
-    assert_eq!(effect(&v), Err("Change::CopyOf".to_owned()));
+    assert_eq!(effect(&v), Err("CopyException::RemoveManaCost".to_owned()));
 }
 
 /// Two changes are not one copy: the shared lowering still refuses the copy.

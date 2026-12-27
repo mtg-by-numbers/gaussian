@@ -18,7 +18,7 @@
 
 use crate::filter::{Refusal, Subtypes};
 use crate::routine::{Compiled, Text, amount, guards::resolve_obj, player};
-use gx_ir::filter::ObjRef;
+use gx_ir::filter::{ObjRef, Supertype};
 use gx_ir::tokens::{CopyEach, CopyExcept, CopyTokens};
 use gx_ir::value::Value;
 use gx_prog::copy::{self, CopyExcept as ProgCopyExcept};
@@ -34,9 +34,24 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
 /// Compiles IR copy exceptions into a program [`ProgCopyExcept`] (CR 707.9b).
 pub(crate) fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyExcept, Refusal> {
     let mut out = ProgCopyExcept::NONE;
-    if let Some(cols) = &e.set_colours {
-        out.flags |= copy::flag::SET_COLOURS;
-        out.colours = cols.iter().fold(0u8, |m, &c| m | (1 << (c as u8)));
+    let colours = |cs: &[gx_ir::filter::Colour]| cs.iter().fold(0u8, |m, &c| m | (1 << (c as u8)));
+    match (&e.set_colours, e.add_colours.as_slice()) {
+        (Some(cs), []) => {
+            out.flags |= copy::flag::SET_COLOURS;
+            out.colours = colours(cs);
+        }
+        (None, []) => {}
+        (None, cs) => {
+            out.flags |= copy::flag::ADD_COLOURS;
+            out.colours = colours(cs);
+        }
+        _ => return Err("engine:copy exception colours".into()),
+    }
+    for (on, bit) in [
+        (e.types_only, copy::flag::SET_TYPES),
+        (e.subtypes_only, copy::flag::SET_SUBTYPES),
+    ] {
+        out.flags |= if on { bit } else { 0 };
     }
     if let Some((p, t)) = e.set_pt {
         out.flags |= copy::flag::SET_PT;
@@ -50,10 +65,9 @@ pub(crate) fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyEx
         .add_types
         .iter()
         .fold(0u16, |m, &t| m | 1 << crate::filter::type_bit(t));
-    out.remove_supertypes = e
-        .remove_supertypes
-        .iter()
-        .fold(0u8, |m, &s| m | 1 << s as u8);
+    let supertypes = |l: &[Supertype]| l.iter().fold(0u8, |m, &s| m | 1 << s as u8);
+    out.remove_supertypes = supertypes(&e.remove_supertypes);
+    out.add_supertypes = supertypes(&e.add_supertypes);
     for k in &e.add_keywords {
         // A keyword with no signature bit (ward, landwalk with a payload) is no plain keyword.
         match crate::layout::keyword_bit(k.clone()) {
@@ -68,6 +82,33 @@ pub(crate) fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyEx
         *dst = st.id(name)?;
     }
     Ok(out)
+}
+
+/// The template of the copies that one instruction makes, among the routine's (CR 707.9b); the abilities it
+/// gives are `past` places after the next one of the effect table.
+pub(crate) fn template(
+    e: &CopyExcept,
+    past: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u16, Refusal> {
+    use copy::Given;
+    let mut ex = compile_except(e, t.st)?;
+    let mut given = ex.given.iter_mut();
+    if !e.add_abilities.is_empty() {
+        let part = crate::effects::next_part(t)? + past * crate::effects::SLOT;
+        let at = u8::try_from(part / crate::effects::SLOT).map_err(|_| "engine:effect count")?;
+        if let Some(g) = given.next() {
+            *g = Given::Table(at);
+        }
+        t.copies_given += 1;
+    }
+    if e.this_ability
+        && let Some(g) = given.next()
+    {
+        *g = Given::This;
+    }
+    push_except(c, ex, e.name.as_deref().unwrap_or(""))
 }
 
 fn push_except(c: &mut Compiled, ex: ProgCopyExcept, name: &str) -> Result<u16, Refusal> {
@@ -154,8 +195,7 @@ fn make(k: &CopyTokens, of: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         let tapped = if k.tapped { "_TAPPED" } else { "" };
         format!("CREATE_TOKEN_COPY{tapped} r{d}, {of}, {who}")
     } else {
-        let ex = compile_except(&k.except, t.st)?;
-        let tmpl = push_except(c, ex, k.except.name.as_deref().unwrap_or(""))?;
+        let tmpl = template(&k.except, 0, c, t)?;
         let packed = copy::pack_op(d, k.tapped, tmpl);
         format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, {of}, {who}")
     };
@@ -211,8 +251,7 @@ pub(crate) fn each(k: &CopyEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     let tapped = if k.tapped { "_TAPPED" } else { "" };
     let ex = (!k.except.is_empty())
         .then(|| {
-            let ex = compile_except(&k.except, t.st)?;
-            let tmpl = push_except(c, ex, k.except.name.as_deref().unwrap_or(""))?;
+            let tmpl = template(&k.except, 0, c, t)?;
             Ok::<_, Refusal>(copy::pack_op(d, k.tapped, tmpl))
         })
         .transpose()?;

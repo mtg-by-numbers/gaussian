@@ -274,6 +274,10 @@ pub mod edge {
     pub const COMBAT_DAMAGE: u8 = 12;
     /// Any other damage dealt to a player (CR 120.2b), counted as [`COMBAT_DAMAGE`] is.
     pub const NONCOMBAT_DAMAGE: u8 = 14;
+    /// A permanent entering the battlefield, for a text that asks for another than its source: it
+    /// counts as [`ENTERED`] does, and each permanent it counts carries [`super::OWN_ENTRY`], which
+    /// the read takes off for the source ([`super::own_entry`]).
+    pub const ANOTHER_ENTERED: u8 = 9;
 }
 
 /// One watched filter: the objects that cross `edge` under a seat's control
@@ -319,6 +323,36 @@ pub fn attack_flag(watches: &[Watch], k: usize) -> Option<u16> {
         .filter(|w| changing_attack(w))
         .count();
     (i < MAX_CHANGING_ATTACKS).then(|| 1 << i)
+}
+
+/// The mark (`gx-core::marks::link::OWN_ENTRY`) on a permanent that a watch of edge
+/// [`edge::ANOTHER_ENTERED`] counted as it entered: the seat it counted for in bits 0 to 2 and the
+/// watches' flags ([`another_flag`]) above them. What the permanent is, and who controls it, may
+/// change later in the turn; the mark says how it was counted (CR 603.6a, 400.7). It is gone as
+/// the next turn begins.
+pub const OWN_ENTRY: u16 = 0x7E92;
+/// Bits of the mark's value that hold the seat.
+const OWN_SEAT_BITS: u32 = 3;
+/// Most [`edge::ANOTHER_ENTERED`] watches one program holds, a flag each in the 16-bit mark. One
+/// more is a build error, never a wrap.
+pub const MAX_ANOTHER: usize = (u16::BITS - OWN_SEAT_BITS) as usize;
+
+/// The bit watch `k` of the program's `watches` sets in the [`OWN_ENTRY`] mark of a permanent it
+/// counts, `None` for a watch of any other edge.
+pub fn another_flag(watches: &[Watch], k: usize) -> Option<u16> {
+    let is = |w: &&Watch| w.edge == edge::ANOTHER_ENTERED;
+    watches.get(k).filter(is)?;
+    let i = watches.iter().take(k).filter(is).count();
+    (i < MAX_ANOTHER).then(|| 1 << (i as u32 + OWN_SEAT_BITS))
+}
+
+/// Whether tally `id` holds an entry of a source whose [`OWN_ENTRY`] mark is `value`, read for
+/// `seat`: it was counted there and by that watch.
+pub fn own_entry(watches: &[Watch], id: u16, seat: u8, value: u16) -> bool {
+    (id & 0xFF)
+        .checked_sub(WATCH_FROM)
+        .and_then(|k| another_flag(watches, usize::from(k)))
+        .is_some_and(|f| value & f != 0 && value & ((1 << OWN_SEAT_BITS) - 1) == u16::from(seat))
 }
 
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:

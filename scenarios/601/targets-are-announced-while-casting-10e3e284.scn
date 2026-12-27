@@ -1,0 +1,71 @@
+scenario targets-are-announced-while-casting-10e3e284
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 10e3e284-943a-45aa-accb-bb7d2a420098
+def "Card B" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+
+[setup]
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{4}
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @c2 4 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @c1
+
+[actions]
+p1 choose @c1
+
+[expect]
+tapped @c1
+stats @c2 4 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose done
+
+[expect]
+untapped @c1
+stats @c2 2 2

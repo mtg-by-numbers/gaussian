@@ -12,7 +12,7 @@ use super::{Refusal, args, kind, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients, Subject};
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::Cond;
@@ -48,7 +48,7 @@ pub(super) fn renown(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability
         event: TriggerEvent::Damage(Box::new(DamageEvent {
             sources: Filter::SameObject(ObjRef::Source),
             recipients: Recipients::Players(PlayerSet::All),
-            combat_only: true,
+            kind: DamageKind::Combat,
             subject: Subject::Source,
             per: Per::SourceRecipient,
         })),

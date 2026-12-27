@@ -1,0 +1,38 @@
+# p1's real creature (Oracle id b194f277-5045-4391-8b48-d555a6d657a7) triggers on each player's
+# first spell in a turn and targets another player than the caster. With two players p2's spell
+# leaves p1 alone, so p1 is dealt the damage of p1's own ability (CR 603.3d).
+scenario a-player-other-than-the-one-who-cast-the-spell-may-be-you
+cites 603.3d
+source cr-rule 603.3d
+seats 2
+format duel
+tag target oracle trigger
+def "Pain Dealer" oracle b194f277-5045-4391-8b48-d555a6d657a7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pain Dealer" as @lord
+card p2 hand "Plain Bear" as @bear
+mana p2 {G}{G}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bear
+
+[expect]
+decision p1 choose
+offered choose p1
+not-offered choose p2
+
+[actions]
+p1 choose p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 18
+life p2 20

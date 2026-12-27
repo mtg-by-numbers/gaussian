@@ -136,6 +136,8 @@ pub enum Where {
     /// Is the meld partner of the source's card, as `Program::meld_pair` names it
     /// (CR 701.42b, 201.2a): the `MELD_PARTNER` atom, `EQ`.
     MeldPartner,
+    /// Has the source's own name (CR 201.2a, 201.5): the `SOURCE_NAME` atom, `EQ`.
+    SameName,
     /// Is an attacking creature (CR 506.4, 611.3a): the signature's
     /// attacking status bit.
     Attacking,

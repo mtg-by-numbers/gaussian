@@ -1,0 +1,52 @@
+# The target of p1's real enchantment (Oracle id 2b749918-f425-4243-aabb-7350bb74403c) must have
+# more life than the player whose upkeep it is. p2 gains 7 life in response and has 17 against
+# p1's 15: p1 is an illegal target on resolution and the ability does nothing (CR 608.2b).
+scenario a-player-who-no-longer-has-more-life-is-an-illegal-target
+cites 608.1 603.3d
+source cr-rule 608.1
+seats 3
+format duel
+tag target oracle trigger
+def "Life Pact" oracle 2b749918-f425-4243-aabb-7350bb74403c
+def "Green Balm" oracle beab66e0-2b6c-478f-ba42-8c0c216a527e
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 battlefield "White Meadow"
+card p2 battlefield "Green Glade"
+card p1 battlefield "Life Pact" as @pact
+card p2 hand "Green Balm" as @balm
+life p1 15
+life p2 10
+life p3 10
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p2 choose p1
+p2 cast @balm target p2
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+life p2 17
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+stack 0
+decision p2 priority upkeep
+life p1 15

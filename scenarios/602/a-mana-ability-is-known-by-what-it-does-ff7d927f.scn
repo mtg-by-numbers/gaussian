@@ -1,0 +1,25 @@
+scenario a-mana-ability-is-known-by-what-it-does-ff7d927f
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle ff7d927f-0a01-4243-ad00-c65686ee86bb
+
+[setup]
+card p1 battlefield "Card A" as @c1
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+
+[expect]
+pool p1 3
+zone @c1 graveyard
+stack 0

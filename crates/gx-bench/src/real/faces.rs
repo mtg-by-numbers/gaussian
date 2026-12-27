@@ -122,15 +122,25 @@ pub fn siege(rows: &[Row], st: &Subtypes) -> Result<u16, Refusal> {
     }
 }
 
-/// Gives `st` the program's card names (CR 201.4): a card's name id is its card id, so a
-/// granted "named X" resolves to the first card of that name.
-pub fn name_cards(cards: &[&Lowered], st: &gx_compile::filter::Subtypes) {
+/// Gives `st` the program's card names (CR 201.4): a name's id is the card id of the first card
+/// with it ([`name_ids`]).
+pub fn name_cards<'a>(
+    cards: impl IntoIterator<Item = &'a Lowered>,
+    st: &gx_compile::filter::Subtypes,
+) {
     st.set_card_names(
         cards
-            .iter()
+            .into_iter()
             .enumerate()
             .map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
     );
+}
+
+/// The name id of each card, as [`name_cards`] gave them to `st`: cards with one name have one id
+/// (CR 201.2a), also when a program holds the same card twice.
+pub(super) fn name_ids(cards: &[&Lowered], st: &gx_compile::filter::Subtypes) -> Vec<u32> {
+    let of = |(i, l): (usize, &&Lowered)| st.card_name(&l.name).map_or(i as u32 + 1, u32::from);
+    cards.iter().enumerate().map(of).collect()
 }
 
 /// The meld pair of each card, by card id - 1 (`(0, 0)` for none), and the layout code of the

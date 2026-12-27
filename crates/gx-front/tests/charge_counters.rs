@@ -97,13 +97,13 @@ fn a_kicked_count_entry_amount_and_the_counted_mana_lower() {
 /// A name the lane does not map still refuses by name (never dropped).
 #[test]
 fn an_unmapped_counter_name_still_refuses() {
-    let other = ENTERS_AND_PUTS.replace("ChargeCounter", "EonCounter");
+    let other = ENTERS_AND_PUTS.replace("ChargeCounter", "NoSuchCounter");
     let Some(r) = judge(&other) else {
         return;
     };
     let why = r.expect_err("an unmapped counter name refuses");
     assert!(
-        why.iter().any(|w| w.contains("CounterName::EonCounter")),
+        why.iter().any(|w| w.contains("CounterName::NoSuchCounter")),
         "{why:?}"
     );
 }

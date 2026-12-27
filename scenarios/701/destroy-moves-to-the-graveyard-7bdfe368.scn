@@ -1,0 +1,45 @@
+scenario destroy-moves-to-the-graveyard-7bdfe368
+cites 701.8a
+source cr-rule 701.8a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7bdfe368-353c-4f8d-851f-05b7ea9f905d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle d26b27db-a567-4631-b4b6-7294222fbdd1
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card E" oracle c180ed02-07f4-4538-9bea-8c249234a8e2
+def "Card F" oracle 8dc067bf-f78f-4ac4-b6e7-b305c42cf0bc
+def "Card G" oracle 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {C}{C}{C}{C}{W}{W}{W}{W}{R}{R}{R}{R}
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p3 battlefield "Card D" as @c4
+card p2 battlefield "Card E" as @c5
+card p4 battlefield "Card F" as @c6
+card p2 battlefield "Card G" as @c7 attached @c2
+mana p2 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard
+zone @c3 graveyard
+zone @c4 graveyard
+zone @c5 graveyard
+zone @c6 battlefield
+zone @c7 graveyard

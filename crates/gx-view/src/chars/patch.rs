@@ -79,6 +79,8 @@ fn stack_mv_update(
     let [old_mv] = read(x, MANA_VALUE);
     let copy = u32::from_le_bytes(read(x, COPY));
     let face = super::face_of_patched(prog, patches, copy).mana_value;
+    // CR 712.8c, 202.3b: a spell cast transformed has its front face's.
+    let face = super::copy::front_value(prog, copy, face);
     let mv = stack_mana_value(face, slot, zone_bit::STACK, prog, copy);
     if mv != old_mv {
         write(x, MANA_VALUE, [mv]);

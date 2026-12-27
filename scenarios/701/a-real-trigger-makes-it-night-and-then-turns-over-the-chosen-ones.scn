@@ -1,0 +1,59 @@
+# Four seats. A real trigger makes it night, which turns over what has day and night; then its
+# controller chooses among the others which to transform, and one is left as it is.
+scenario a-real-trigger-makes-it-night-and-then-turns-over-the-chosen-ones
+cites 701.27a 702.145d
+source cr-rule 701.27a
+seats 4
+format commander
+tag faces oracle
+def "Stand-in Card" oracle 45d49831-548a-4a0e-9a18-9f7397913895
+def "Stand-in Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Shepherd" oracle c05c5375-d0d7-4cf2-92e6-76f86cd0febf
+def "Stand-in Watch" oracle b2ecaae4-41ee-4c61-b5ce-db4364b307fc
+
+[setup]
+card p4 hand "Stand-in Flyer" as @z
+card p1 battlefield "Stand-in Card" as @c
+card p1 battlefield "Stand-in Shepherd" as @g
+card p1 battlefield "Stand-in Shepherd" as @h
+card p1 battlefield "Stand-in Watch" as @v
+card p2 battlefield "Stand-in Shepherd" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 main2
+priority p4
+
+[actions]
+p4 cast @z
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @g
+p1 choose done
+
+[expect]
+back-face-up @c
+back-face-up @v
+back-face-up @g
+front-face-up @h
+front-face-up @o

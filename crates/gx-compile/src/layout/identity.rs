@@ -101,17 +101,46 @@ fn granted_produced(changes: &[gx_ir::change::Change]) -> u8 {
     })
 }
 
-/// Whether a rule says what the token `face` is (CR 111.10).
-fn rule_defined(face: &gx_ir::tokens::TokenFace) -> bool {
-    matches!(face.subtypes.as_slice(), [s]
-        if gx_ir::tokens::NAMED_ARTIFACT_TOKENS.contains(&s.as_str()))
+/// Whether `e` is a choice of any one colour of mana (CR 106.1): five lists, each one production,
+/// in the order W U B R G.
+fn any_one_colour(e: &gx_ir::effect::Effect) -> bool {
+    use gx_ir::effect::{Effect, Mana};
+    let Effect::ChooseAmong(lists) = e else {
+        return false;
+    };
+    let of = |l: &[Effect]| match l {
+        [Effect::AddMana(v)] => v.first().map(|(m, _)| *m),
+        [Effect::AddManaCounted { mana, .. }] => Some(*mana),
+        [Effect::AddManaMore(x)] => x.mana.first().map(|(m, _)| *m),
+        _ => None,
+    };
+    let made = lists.iter().map(|l| of(l));
+    made.eq([Mana::W, Mana::U, Mana::B, Mana::R, Mana::G].map(Some))
+}
+
+/// [`abilities_produced`] of the token `face`. The symbols of a token that a rule defines stand in
+/// reminder text, so they are no part of an identity (CR 111.10, 903.4c).
+fn token_produced(face: &gx_ir::tokens::TokenFace, choices: bool) -> u8 {
+    let by_rule = matches!(face.subtypes.as_slice(), [s]
+        if gx_ir::tokens::NAMED_ARTIFACT_TOKENS.contains(&s.as_str()));
+    if by_rule && !choices {
+        return 0;
+    }
+    abilities_produced(&face.abilities, subtype_lands(&face.subtypes), choices)
 }
 
 /// [`abilities_produced`] of one body.
 fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
     use gx_ir::effect::{Effect, Mana};
     let mut out = 0u8;
-    for e in crate::walk::all(&body.effects) {
+    let mut all = crate::walk::all(&body.effects).into_iter();
+    while let Some(e) = all.next() {
+        // CR 903.4: "choose a color, add that much mana of that color" prints no symbol. Its lists
+        // are the next five effects of the walk.
+        if !choices && any_one_colour(e) {
+            all.nth(4);
+            continue;
+        }
         let types: Vec<Mana> = match e {
             Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
             // CR 903.4: "any color" and "any combination of colors" print no symbol.
@@ -131,17 +160,10 @@ fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
             Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
                 vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
             }
-            // CR 111.10, 903.4c: the symbols of a token that a rule defines stand in reminder text.
-            Effect::CreateTokens(t) | Effect::CreateTokensTapped(t)
-                if !choices && rule_defined(&t.face) =>
-            {
-                continue;
-            }
             Effect::CreateTokens(t)
             | Effect::CreateTokensTapped(t)
             | Effect::CreateTokensSized(t, ..) => {
-                out |=
-                    abilities_produced(&t.face.abilities, subtype_lands(&t.face.subtypes), choices);
+                out |= token_produced(&t.face, choices);
                 continue;
             }
             // CR 903.4: printed inside this ability's text.

@@ -1,0 +1,50 @@
+# The second player's creature has been given (Oracle id 380c367f) a trigger that returns it when it dies and
+# makes a Role attached to it. The card is exiled in answer: nothing returns, so there is nothing to attach
+# the Role to and it is not created; its own trigger for going to a graveyard never happens either (CR
+# 608.2h, 303.4i).
+scenario a-role-for-a-returned-creature-whose-card-is-gone-is-not-created
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger token attach oracle multiplayer
+def "Grim Bargain" oracle 380c367f-73ea-485f-a37b-5af0ba160893
+def "Grave Taker" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Field Cub" as @cub
+card p2 hand "Grim Bargain" as @bargain
+card p3 battlefield "Grave Taker" as @taker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {B}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bargain target @cub
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op DESTROY @cub
+p2 pass
+p3 activate @taker target p2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @cub exile
+count p2 battlefield 0
+life p1 40
+life p3 40
+life p4 40

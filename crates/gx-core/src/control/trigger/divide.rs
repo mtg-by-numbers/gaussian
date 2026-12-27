@@ -16,7 +16,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use super::super::cast::{announce, divide, modes, share_of};
+use super::super::cast::{announce, modes, share_of};
 use super::targets::{self, DIVIDE_BASE, Stage};
 use super::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -63,8 +63,8 @@ fn bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         f.pc.checked_sub(DIVIDE_BASE)
             .map(usize::from)
             .ok_or(StepError::OutOfRange)?;
-    let (o, by, t) = targets::top(cx).ok_or(StepError::OutOfRange)?;
-    let total = divide::total(cx, &t.effect, by.0)?;
+    let (o, _, t) = targets::top(cx).ok_or(StepError::OutOfRange)?;
+    let total = t.effect.divide;
     let prog = cx.env.derive.prog;
     let (lo, hi) = announce::share_bounds(cx.g, prog, o, &t.effect, (i, total));
     // Wrong engine (`trigger-share-may-be-zero`): a share of 0 is offered.

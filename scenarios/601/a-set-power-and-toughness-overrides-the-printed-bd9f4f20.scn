@@ -1,0 +1,45 @@
+scenario a-set-power-and-toughness-overrides-the-printed-bd9f4f20
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle bd9f4f20-cdef-4a20-b4cb-4f25c137a786
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {U}{C}{C}
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c2
+
+[expect]
+ring-bearer @c2
+power @c2 5
+toughness @c2 5
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+power @c2 2

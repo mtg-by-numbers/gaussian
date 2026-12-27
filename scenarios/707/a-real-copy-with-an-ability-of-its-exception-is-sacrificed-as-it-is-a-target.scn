@@ -1,0 +1,62 @@
+# The copy of a creature is sacrificed as something targets it, the creature it copied is not
+# (CR 707.9a, 603.2).
+scenario a-real-copy-with-an-ability-of-its-exception-is-sacrificed-as-it-is-a-target
+cites 707.9a
+source cr-rule 707.9a
+seats 4
+format commander
+tag copy exception oracle grant
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle bde94af8-faea-41ff-8eed-ba642eac9968
+def "Card W" oracle 00185f3b-2777-4417-a8e0-4691f41c0ec1
+
+[setup]
+card p1 battlefield "Card B" as @bear
+card p1 battlefield "Card W" as @wolf
+card p1 hand "Card C" as @copy
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{U}{U}{U}{10}
+card p1 library "Card B" x 8
+card p2 library "Card B" x 8
+card p3 library "Card B" x 8
+card p4 library "Card B" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+p1 activate @wolf ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @bear battlefield
+power @bear 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p1 pass-to p1 main1
+p1 activate @wolf ability 0 target @copy
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @copy graveyard
+zone @bear battlefield

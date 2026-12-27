@@ -1,0 +1,38 @@
+scenario a-permanent-of-6cf8a502-is-played-and-shows-where-cards-go-and-counters
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format duel
+tag replace
+def "Card A" oracle fa4afcf7-9cf7-4f67-95b9-1f7fe66bf332
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 6cf8a502-6620-460f-8fab-b4ede28beb11
+def "Card D" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Card E" oracle 7022ae9a-2589-493b-a050-a230fd02f80b
+
+[setup]
+card p1 graveyard "Card A" as @c1
+card p1 graveyard "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p1 graveyard "Card D" as @c4
+card p1 hand "Card E" as @c5
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @c1 battlefield
+zone @c2 battlefield
+counter @c2 +1/+1 0
+counter @c4 +1/+1 0
+counter @c1 +1/+1 0

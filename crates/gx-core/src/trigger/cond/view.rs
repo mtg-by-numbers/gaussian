@@ -77,7 +77,7 @@ pub(crate) fn holds_view_for<G: EmitStore + ?Sized>(
         }
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
             gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
-            some_player::turn_history(g, prog, c, ctl, actor, id)
+            some_player::turn_history(g, prog, c, (ctl, source), actor, id)
         }),
         cond::MAX_SPEED => max_speed_holds(g, v, c, ctl, None),
         cond::OPP_MORE_LIFE

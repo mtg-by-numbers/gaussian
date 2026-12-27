@@ -275,6 +275,9 @@ pub enum Keyword {
     /// 702.21a: ward whose cost is more than plain mana or a life payment alone:
     /// "ward—discard a card", "ward—{2}, pay 2 life".
     WardCost(Box<crate::cost::Cost>),
+    /// 702.94a: miracle, the cost the player who draws it as their first card of a turn and
+    /// reveals it may cast it for.
+    Miracle(ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

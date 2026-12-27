@@ -23,6 +23,7 @@ use crate::routine::Text;
 use crate::statics::Op;
 use gx_ir::continuous::Continuous;
 use gx_ir::filter::ObjRef;
+use gx_ir::tokens::CopyExcept;
 use gx_prog::op::REGS;
 
 /// The registers a copy change's `CopyVal` is held in when its `ADD_EFFECT`
@@ -32,7 +33,7 @@ pub const COPY_REGS: (u8, u8) = (REGS as u8 - 2, REGS as u8 - 1);
 
 /// The layer-1a part of `Change::CopyOf` (CR 707.2, 613.1a, 613.2a): it reads
 /// the `CopyVal` [`line`] left in [`COPY_REGS`] when the effect was made.
-pub(crate) fn copy_of(_of: ObjRef) -> Result<Op, Refusal> {
+pub(crate) fn copy_of() -> Result<Op, Refusal> {
     Ok(Op::Copy {
         p: COPY_REGS.0,
         t: COPY_REGS.1,
@@ -41,14 +42,14 @@ pub(crate) fn copy_of(_of: ObjRef) -> Result<Op, Refusal> {
 
 /// The object one effect copies, refusing a second copy change: one
 /// `COPY_VALUE` fills the registers [`copy_of`]'s part reads.
-pub(crate) fn one(x: &Continuous) -> Result<Option<ObjRef>, Refusal> {
+pub(crate) fn one(x: &Continuous) -> Result<Option<(ObjRef, &CopyExcept)>, Refusal> {
     let mut found = None;
     for c in &x.changes {
-        if let gx_ir::change::Change::CopyOf(of) = c {
+        if let gx_ir::change::Change::CopyOf(of, except) = c {
             if found.is_some() {
                 return Err("shape:two copy changes".into());
             }
-            found = Some(*of);
+            found = Some((*of, &**except));
         }
     }
     Ok(found)
@@ -62,7 +63,7 @@ pub(crate) fn line(
     c: &mut crate::routine::Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let Some(of) = one(x)? else {
+    let Some((of, except)) = one(x)? else {
         return Ok(());
     };
     let (p, q) = COPY_REGS;
@@ -70,7 +71,13 @@ pub(crate) fn line(
         return Err("engine:effect copy registers".into());
     }
     let obj = crate::effects::object_operand(&of, t)?;
-    t.lines.push(format!("COPY_VALUE r{p}, {obj}"));
+    let except = if except.is_empty() {
+        0
+    } else {
+        // The abilities it gives take the place of the effect table past this effect's own.
+        crate::routine::m1p::copytok::template(except, 1, c, t)?
+    };
+    t.lines.push(format!("COPY_VALUE r{p}, {obj}, #{except}"));
     c.regs = c.regs.max(q + 1);
     Ok(())
 }

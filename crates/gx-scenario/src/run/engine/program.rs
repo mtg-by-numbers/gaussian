@@ -286,6 +286,31 @@ impl ScenarioProgram {
     }
 }
 
+/// The permissions to play a card that a scenario's own ops name, the same for every routine: this
+/// turn (the predefined Junk token's too, CR 111.10t), until the end of the player's next turn, until
+/// their next end step; and while the card stays: at its own cost, with mana of any type, with mana
+/// of any colour, cast only.
+static PERMITS: [side::Permit; 7] = {
+    use side::{Permit, price, until};
+    const fn row(until: u8, price: u8, cast_only: bool) -> Permit {
+        Permit {
+            until,
+            price,
+            cast_only,
+            ..Permit::PLAIN
+        }
+    }
+    [
+        Permit::PLAIN,
+        row(until::END_OF_YOUR_NEXT_TURN, price::OWN, false),
+        row(until::YOUR_NEXT_END_STEP, price::OWN, false),
+        row(until::WHILE_THERE, price::OWN, false),
+        row(until::WHILE_THERE, price::ANY_TYPE, false),
+        row(until::WHILE_THERE, price::ANY_COLOUR, false),
+        row(until::WHILE_THERE, price::OWN, true),
+    ]
+};
+
 impl Program for ScenarioProgram {
     fn face(&self, card: u16, face: u8) -> Face {
         self.face_row(card, face)
@@ -363,6 +388,12 @@ impl Program for ScenarioProgram {
         } else {
             side::flag(side::PART)
         }
+    }
+    fn permit_made(&self, _: u16, index: u8) -> Option<u16> {
+        Some(index.into())
+    }
+    fn permit(&self, at: u16) -> Option<&side::Permit> {
+        PERMITS.get(usize::from(at))
     }
     fn has_count_status(&self) -> bool {
         self.parts

@@ -5,9 +5,8 @@
 //! of that object" lowers here, through the shared continuous-effect helpers:
 //! the change is `Change::CopyOf(object)`, and the engine's layer-1a part
 //! applies the values `gx-compile::layout::copy` has it read as the effect is
-//! made. The lane answers only that exact shape: a `CopyOf` with no
-//! exceptions, alone in its effect. Any exception keeps today's refusal
-//! (`CopyException::*`, counted by the census), and every other shape — two
+//! made. The lane answers only that exact shape: a `CopyOf` alone in its
+//! effect. Its exceptions are read where a token copy's are (`m1p_copytok::except`), and every other shape — two
 //! changes, another duration or evaluation, players as the subject — returns
 //! `None`, which keeps the shared lowering and its refusal.
 //!
@@ -31,10 +30,10 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-/// `CreateContinuousEffect` of one `CopyOf` change, no exceptions: the
+/// `CreateContinuousEffect` of one `CopyOf` change, with the exceptions a token copy may have: the
 /// shared effect helpers, with the copy change's object as the copy source.
 fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
-    use super::super::{args, effects, empty, filter, kind};
+    use super::super::{args, effects, filter, kind};
     if k != "CreateContinuousEffect" {
         return None;
     }
@@ -45,16 +44,12 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
         return None;
     }
     let ca = args(c);
-    // `CopyException::*` has no engine home yet: the shared lowering refuses
-    // the change, and the census names each exception.
-    if !empty(ca.get("exceptions")) {
-        return None;
-    }
     let object = ca.get("object")?;
     let affected = a.get("affected")?;
     Some((|| {
         let duration = match effects::check_effect(a)? {
             d @ (gx_ir::continuous::Duration::EndOfTurn
+            | gx_ir::continuous::Duration::UntilYourNextTurn
             | gx_ir::continuous::Duration::Indefinite) => d,
             gx_ir::continuous::Duration::WhileSourcePhasedIn => {
                 return Err("Duration::WhileOnBattlefield".into());
@@ -69,17 +64,14 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             | gx_ir::continuous::Duration::WhileAffectedHasCounter(_) => {
                 return Err("Duration::WhileMatches".into());
             }
-            // A copy until your next turn keeps its own refusal (CR 611.2a, 707.2).
-            gx_ir::continuous::Duration::UntilYourNextTurn => {
-                return Err("Duration::UntilNextTurn".into());
-            }
             gx_ir::continuous::Duration::EndOfCombat => {
                 return Err("Duration::EndOfCombat".into());
             }
         };
+        let except = super::m1p_copytok::except(ca.get("exceptions").unwrap_or(&Value::Null))?;
         Ok(Effect::Continuous(Continuous {
             duration,
-            changes: vec![Change::CopyOf(filter::obj_ref(object)?)],
+            changes: vec![Change::CopyOf(filter::obj_ref(object)?, Box::new(except))],
             on: effects::on(affected)?,
         }))
     })())

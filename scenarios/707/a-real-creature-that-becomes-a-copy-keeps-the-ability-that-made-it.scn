@@ -1,0 +1,113 @@
+# "It becomes a copy of that card, except it has this ability" (CR 707.9a): the ability is used again after
+# the first copy, twice on cards of one name, and a creature that becomes a copy of this one and a token copy
+# of it have the ability too. Off the battlefield it is the printed card (CR 400.7, 707.2).
+scenario a-real-creature-that-becomes-a-copy-keeps-the-ability-that-made-it
+cites 707.9a
+source cr-rule 707.9a
+seats 4
+format commander
+tag copy exception oracle grant
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card O" oracle 00185f3b-2777-4417-a8e0-4691f41c0ec1
+def "Card X" oracle 1916f120-4418-404a-aed5-b95ebf60d3a3
+def "Card E" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+def "Card T" oracle 5c80d39e-f3af-4d24-bca0-19f0bd0f5082
+
+[setup]
+card p1 battlefield "Card X" as @shape
+card p1 battlefield "Card O" as @other
+card p1 graveyard "Card B" as @first
+card p2 graveyard "Card O" as @second
+card p2 graveyard "Card O" as @third
+card p1 graveyard "Card B" as @fourth
+card p1 graveyard "Card B" as @fifth
+card p2 graveyard "Card B" as @sixth
+card p1 hand "Card E" as @become
+card p1 hand "Card T" as @tokens
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{U}{U}{U}{U}{20}
+await-copy @token @other
+card p1 library "Card B" x 8
+card p2 library "Card B" x 8
+card p3 library "Card B" x 8
+card p4 library "Card B" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @shape ability 0 target @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @shape
+zone @first exile
+power @shape 2
+toughness @shape 2
+subtype @shape Bear
+not-subtype @shape Shapeshifter
+
+[actions]
+p1 activate @shape ability 0 target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @shape Wolf
+not-subtype @shape Bear
+power @shape 1
+
+[actions]
+p1 cast @become target @other target @shape
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @other ability 1 target @fourth
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @shape ability 1 target @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @other Bear
+subtype @shape Wolf
+same-name @shape @third
+offered activate @other
+offered activate @shape
+
+[actions]
+p1 cast @tokens target @shape
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @token ability 1 target @fifth
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @token Bear
+subtype @shape Wolf
+offered activate @token
+not-keyword @token haste
+
+[actions]
+p1 op DESTROY @shape
+p1 op DESTROY @token
+
+[expect]
+subtype @shape Shapeshifter
+not-subtype @shape Wolf
+power @shape 0
+tokens p1 0 creature

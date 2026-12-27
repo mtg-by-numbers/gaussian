@@ -30,6 +30,7 @@ mod view;
 pub(crate) use arms::source_cast_x;
 pub(crate) use view::{holds_view, holds_view_for};
 pub(crate) mod compare;
+mod counter_nth;
 mod damage;
 mod distinct;
 mod nth;
@@ -777,6 +778,12 @@ pub(super) fn spell_targets<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     });
 }
 
+/// The most spells one player cast in the turn before, against the row's number (CR 603.4, 601.2i).
+fn spells_last_turn_max<G: EmitStore + ?Sized>(g: &mut G, c: &Cond) -> bool {
+    let most = i32::from(g.regions().header.spells_prev_max);
+    compare(most, c.cmp, c.value)
+}
+
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never. `seen` is
@@ -812,14 +819,10 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         cond::EVENT_DAMAGE | cond::EVENT_DAMAGE_TO | cond::EVENT_DAMAGE_BY => {
             seen.is_some_and(|(e, later)| damage::holds(c, e, later))
         }
+        cond::COUNTER_NTH => seen.is_some_and(|(e, later)| counter_nth::holds(g, c, e, later)),
         cond::OPP_POISON => some_player::opponent_poison(g, c, ctl),
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
-        // CR 603.4, 601.2i: the most spells one player cast in the turn before.
-        cond::SPELLS_LAST_TURN_MAX => compare(
-            i32::from(g.regions().header.spells_prev_max),
-            c.cmp,
-            c.value,
-        ),
+        cond::SPELLS_LAST_TURN_MAX => spells_last_turn_max(g, c),
         // CR 603.4: "that player" is the filter's "you".
         cond::EVENT_COUNT => event_count((g, &v, prog), c, cx, ev),
         // CR 603.4, 603.2: "that player" against the controller, the one
@@ -886,7 +889,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // same bit on resolution). Engine point: the test always holds.
         cond::MONARCH => monarch_row(g, c, ctl),
         cond::CITYS_BLESSING => blessed_row(g, ctl),
-        cond::TURN_HISTORY => some_player::row_holds(g, &v, prog, c, ctl, ev),
+        cond::TURN_HISTORY => some_player::row_holds(g, &v, prog, c, (ctl, source), ev),
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.
         cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),

@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_bench::real::watches::link;
-use gx_compile::layout::{Row, TriggerRow};
+use gx_compile::layout::{AbilityRow, Row, TriggerRow};
 use gx_compile::routine::assemble_text;
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -123,37 +123,41 @@ fn a_thirteenth_changing_attack_watch_fails_the_build_with_a_clear_text() {
     link(&mut rows(edge::DIED, most + 1), &mut []).expect("another edge has no such cap");
 }
 
-/// #4402: a held permission's window names its watch (routine-local index plus
-/// one) in the window's watch field; the link rewrites it to the program's and
-/// leaves every other field of the window alone.
+/// The mark of a permanent has thirteen flags for the watches of another's entry: a fourteenth is
+/// refused by name, and the same filters of another edge fit.
 #[test]
-fn an_impulse_window_moves_its_watch_field() {
-    use gx_prog::spell::impulse_bits::window;
+fn a_fourteenth_watch_of_anothers_entry_fails_the_build_with_a_clear_text() {
+    let most = tally::MAX_ANOTHER as u32;
+    let rows = |edge: u8, n: u32| -> Vec<Row> { (0..n).map(|s| row(0, watch(edge, s))).collect() };
+    link(&mut rows(edge::ANOTHER_ENTERED, most), &mut []).expect("thirteen fit");
+    let over = link(&mut rows(edge::ANOTHER_ENTERED, most + 1), &mut []);
+    let err = over.err().expect("one more does not");
+    assert!(err.contains("more than 13 watched filters of another"), "{err}");
+    link(&mut rows(edge::ENTERED, most + 1), &mut []).expect("another edge has no such cap");
+}
+
+/// #4402: the condition of a permission a routine gives names its watch (routine-local); the link
+/// rewrites it to the program's, in a spell, an ability and a trigger alike.
+#[test]
+fn a_permissions_condition_moves_its_watch() {
+    use gx_prog::side::Permit;
+    use gx_prog::spell::{tally::{WATCH_FROM, watch_local}, turn_history};
     let (a, b) = (watch(edge::ATTACKED, 7), watch(edge::ATTACKED, 9));
-    let flags = window::UNTIL.put(3) | window::CAST_ONLY.put(1) | window::FACE_DOWN.put(1);
-    let imp = |k: u16, watches: Vec<_>| {
-        let text = format!(
-            "IMPULSE_EXILE ctx.controller, #1, #{}\nRET",
-            flags | window::WATCH.put(k + 1)
-        );
-        Row { ops: assemble_text(&text).expect("assembles"), watches, ..Row::default() }
+    let permits = |k| {
+        let cond = turn_history(watch_local(k), gx_prog::filter::cmp::GE, 1);
+        vec![Permit::PLAIN, Permit { cond, ..Permit::PLAIN }]
     };
-    let mut rows = vec![row(0, a), imp(0, vec![a, b]), imp(1, vec![a, b]), imp(0, vec![b, a])];
+    let spell = Row { permits: permits(1), watches: vec![a, b], ..Row::default() };
+    let ability = AbilityRow { permits: permits(1), watches: vec![b, a], ..AbilityRow::default() };
+    let trigger = TriggerRow { permits: permits(0), watches: vec![b], ..TriggerRow::default() };
+    let mixed = Row { abilities: vec![ability], triggers: vec![trigger], ..Row::default() };
+    let mut rows = vec![row(0, a), spell, mixed];
     link(&mut rows, &mut []).expect("links");
-    let win = |r: &Row| {
-        let ins = r.ops.iter().filter_map(|o| Instr::decode(*o).ok()).find(|i| i.op == Opcode::ImpulseExile);
-        match ins.and_then(|i| i.args.get(2).copied()) {
-            Some(Arg::Imm(w)) => w,
-            other => panic!("window operand: {other:?}"),
-        }
-    };
-    // Program order is a, b: watch 0 is a, watch 1 is b.
-    assert_eq!(window::WATCH.get(win(&rows[1])), 1);
-    assert_eq!(window::WATCH.get(win(&rows[2])), 2);
-    assert_eq!(window::WATCH.get(win(&rows[3])), 2, "local watch 0 of this routine is b");
-    for r in &rows[1..] {
-        assert_eq!(win(r) & !window::WATCH.mask(), flags, "the other fields stay");
-    }
+    // Program order is a, b.
+    let ids = [&rows[1].permits, &rows[2].abilities[0].permits, &rows[2].triggers[0].permits]
+        .map(|p| (p[0].cond.tally_id(), p[1].cond.tally_id()));
+    let (a, b) = (Some(WATCH_FROM), Some(WATCH_FROM + 1));
+    assert_eq!(ids, [(None, b), (None, a), (None, b)]);
 }
 
 /// An activation condition's leg (`tally::ACT_HISTORY`, CR 602.5b: "activate

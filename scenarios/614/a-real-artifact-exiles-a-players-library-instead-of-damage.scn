@@ -1,0 +1,38 @@
+# Four seats, Card A (Oracle id f9269fda-e1e6-4e10-9a64-26e8c0f38b0c) of p1. Whoever would be dealt
+# damage exiles that many cards from the top of their own library instead (CR 614.6): p2 five for
+# an attacker, p1 two. A library of three is all exiled for four damage. A creature is dealt
+# damage.
+scenario a-real-artifact-exiles-a-players-library-instead-of-damage
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace damage oracle multiplayer
+engine-only "the damage is an op from a real creature: no cast takes part in what the damage meets"
+def "Card A" oracle f9269fda-e1e6-4e10-9a64-26e8c0f38b0c
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card B" as @a
+card p2 battlefield "Card B" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @b p1 2
+p1 op DEAL_DAMAGE @a @b 1
+p1 op DEAL_DAMAGE @a p2 4
+p1 op DEAL_DAMAGE @a p2 4
+
+[expect]
+life p1 40
+life p2 40
+damage @b 1
+count p1 library 4
+count p2 library 0
+count p3 library 6

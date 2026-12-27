@@ -105,6 +105,10 @@ pub mod link {
     /// a hand holds only its owner's cards (CR 400.3), so who discarded it is its owner, the
     /// one player who may cast it from there.
     pub const DISCARDED: u16 = 0x7E90;
+    /// Id on a permanent that a text asking for "another" counted as it entered this turn
+    /// (`gx_prog::spell::tally::OWN_ENTRY`, which says what the value holds), written by
+    /// `act::tally::another`. Per-turn; no row in a game without such a text.
+    pub const OWN_ENTRY: u16 = gx_prog::spell::tally::OWN_ENTRY;
     /// Id on a Saga with read ahead holding the chapter number its controller
     /// chose as it entered (1 to its final chapter number; CR 702.155b,
     /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
@@ -239,28 +243,18 @@ pub mod link {
     /// Per-turn: freed when the next turn begins.
     pub const ACT_ONCE_TURN_GRANT: u16 = 0x7E0F;
 
-    /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
-    /// 611.2a), holding the seat, the window and the turn it opened in
-    /// (`control::cast::origin::exile_permit`): the `IMPULSE_EXILE` op writes
-    /// it, the cast and land listings read it and the turn sweep ends or
-    /// promotes it. An object-lifetime mark: the owner is the card's `ObjRef`,
-    /// so CR 400.7 ends it when the card leaves exile. M1P-1's.
-    pub const EXILE_PERMIT: u16 = 0x7F58;
-    /// Id on a card in exile its player may play for as long as it stays there
-    /// (CR 611.2a, 400.7), holding the seat (3 bits), "cast only" (bit 3) and
-    /// "mana of any type" (bit 4; CR 609.4b); bits 5 to 7 are for a condition,
-    /// and no window is kept: `EXILE_PERMIT` has no bit left for these.
-    /// `IMPULSE_EXILE` with window 3 writes it
-    /// (`control::cast::origin::exile_permit`); an object-lifetime mark, so
-    /// CR 400.7 ends it when the card leaves exile and the turn sweep frees
-    /// the row. M1P-1b's.
-    pub const EXILE_HELD: u16 = 0x7F6F;
     /// Id on a card in exile or a graveyard that a player may play (CR 601.3, 611.2a): the seat in
     /// bits 0 to 2, the row of the program that says how and how long (`Program::permit`) in bits
     /// 3 to 14, and in bit 15 that its last turn has begun. `PERMIT` writes it, one row for each
     /// permission (`LINK_BY_VALUE`); `control::cast::origin::permit` is its one reader. An
     /// object-lifetime mark: CR 400.7 ends it when the card moves.
-    pub const PLAY_PERMIT: u16 = 0x7FA0;
+    /// Its id is within 64 of [`FORETOLD`]'s and the other marks of a playable card in exile, so that
+    /// `exile_permit::any` tests a row for all of them at once.
+    pub const PLAY_PERMIT: u16 = 0x7F58;
+    /// The value of a [`PLAY_PERMIT`] mark: its player, its row, and whether its last turn has begun.
+    pub const fn play_permit(seat: u8, row: u16, last: bool) -> u16 {
+        (seat & 7) as u16 | (row & 0xFFF) << 3 | (last as u16) << 15
+    }
     /// Id on the source of a modal trigger that remembers its chosen modes
     /// this game, holding the mode bits chosen (CR 700.2b, 603.3c): an
     /// object-lifetime mark, so CR 400.7 ends it with the object. M1P-12b's.
@@ -278,6 +272,10 @@ pub mod link {
     /// 601.2c, 603.2). Per-turn; written where targets are heard (`trigger::becomes_target`), in a program
     /// that asks for the first one.
     pub const TARGETED_TURN: u16 = 0x7E91;
+    /// Which durations of this ability on the stack ended before their effect began (CR 611.2b); on a
+    /// permanent, the same for a trigger of it that waits to be put there. Per-turn (the stack is empty
+    /// as a turn begins); written and read by `act::while_over` alone.
+    pub const WHILE_OVER: u16 = 0x7E95;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
@@ -476,8 +474,6 @@ pub mod link {
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
         (CAST_THIS_TURN, "CAST_THIS_TURN"),
         (READ_AHEAD, "READ_AHEAD"),
-        (EXILE_PERMIT, "EXILE_PERMIT"),
-        (EXILE_HELD, "EXILE_HELD"),
         (PLAY_PERMIT, "PLAY_PERMIT"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
@@ -595,9 +591,11 @@ pub mod link {
         (ACT_ONCE_TURN_GRANT, "ACT_ONCE_TURN_GRANT"),
         (MODES_GAME, "MODES_GAME"),
         (DISCARDED, "DISCARDED"),
+        (OWN_ENTRY, "OWN_ENTRY"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),
+        (WHILE_OVER, "WHILE_OVER"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),
         (ENTER_PRICE, "ENTER_PRICE"),
@@ -725,6 +723,9 @@ pub mod routine {
     /// The madness trigger (CR 702.35a): its owner may cast the exiled card
     /// for its madness cost, else puts it into their graveyard.
     pub const MADNESS: u16 = 0x7F41;
+    /// The miracle trigger (CR 702.94a): the player who revealed the card may cast it from their
+    /// hand for its miracle cost.
+    pub const MIRACLE: u16 = 0x7F4F;
     /// The rebound trigger (CR 702.88a): at the beginning of its controller's
     /// next upkeep, they may cast the exiled card without paying its mana cost.
     pub const REBOUND: u16 = 0x7F42;
@@ -797,6 +798,7 @@ pub mod routine {
         (ENCORE_SAC, ENCORE_SAC, "ENCORE_SAC"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
+        (MIRACLE, MIRACLE, "MIRACLE"),
         (REBOUND, REBOUND, "REBOUND"),
         (REPL_REFLEX, REPL_REFLEX, "REPL_REFLEX"),
         (DASH_RETURN, DASH_RETURN, "DASH_RETURN"),

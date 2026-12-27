@@ -779,6 +779,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         // CR 702.47a: one splice casting record the cast path reads.
         Keyword::Splice { onto, cost } => return splice::keyword(onto, cost, st, row),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),
+        Keyword::Miracle(m) => return crate::cycling::madness::miracle(m, row),
         Keyword::Suspend(n, m) => return suspend::keyword(*n, m, row),
         Keyword::Bestow(m) => return crate::bestow::keyword(m, c, row),
         Keyword::EnchantWhere(f) => return enchant_where(f, c, row, st),

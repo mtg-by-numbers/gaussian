@@ -1,0 +1,94 @@
+# CR 607.2m, 603.4. An enchantment enters with a choice of two words (Oracle id 228d3307). The ability of the
+# second works only in a turn in which a creature of its controller died. With that word chosen the end step has
+# no trigger while no creature died, and one when a creature of p1 died: each opponent sacrifices a
+# creature. The ability of the first word never triggers.
+scenario a-real-anchored-trigger-with-a-condition-of-its-own-tests-both
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger choice entry oracle multiplayer
+def "Card A" oracle 228d3307-69a9-45ce-a610-77754ed50877
+def "Hot Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Card A" as @war
+card p1 battlefield "Bear" as @one
+card p1 battlefield "Bear" as @keep
+card p2 battlefield "Bear" as @two
+card p3 battlefield "Bear" as @three
+card p1 hand "Hot Bolt" as @bolt
+card p1 battlefield "Red Ridge" as @m
+mana p1 {W}{B}{2}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @war
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+events TriggerPend 0
+counter @keep +1/+1 0
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p1 main1
+p1 cast @bolt target @one pay @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+zone @one graveyard
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @two
+p3 choose @three
+
+[expect]
+zone @two graveyard
+zone @three graveyard
+zone @keep battlefield
+counter @keep +1/+1 0

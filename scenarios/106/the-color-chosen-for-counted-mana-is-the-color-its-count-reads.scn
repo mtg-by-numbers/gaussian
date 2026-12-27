@@ -1,0 +1,33 @@
+# p1's real artifact (Oracle id cfb8cdde-11f6-441a-942b-32d8c191fc90) has p1 choose a color and
+# adds as much mana of it as p1's devotion to it. Two creatures of one green symbol each make two
+# green mana, and p2's creatures count for nothing (CR 700.5, 106.4).
+scenario the-color-chosen-for-counted-mana-is-the-color-its-count-reads
+cites 106.4 605.3b 700.5
+source cr-rule 106.4
+seats 2
+format duel
+tag mana oracle
+def "Bloom Relic" oracle cfb8cdde-11f6-441a-942b-32d8c191fc90
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Bloom Relic" as @relic
+card p1 hand "Plain Bear" as @bear
+card p1 battlefield "Plain Bear" x 2
+card p2 battlefield "Plain Bear" x 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @bear
+
+[actions]
+p1 activate @relic ability 4
+
+[expect]
+pool p1 2
+tapped @relic
+stack 0
+castable @bear

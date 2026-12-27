@@ -355,6 +355,9 @@ pub enum WatchEdge {
     CombatDamage,
     /// The points of any other damage dealt to a player (CR 120.2b), as `CombatDamage` counts.
     NoncombatDamage,
+    /// A permanent other than the source entering the battlefield (CR 603.6a, "another creature
+    /// entered"): counted as `Entered` is, less the source's own entry (CR 400.7).
+    AnotherEntered,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

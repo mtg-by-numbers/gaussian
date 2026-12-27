@@ -1,0 +1,51 @@
+# Four seats. A real Vehicle (Oracle id 544c9ad2-86f9-483e-a53c-f64c8602c393) deals combat damage to p2, who faces a villainous
+# choice: a sacrifice, or a loss of life and cards for p1. p2 has no creature and may choose the
+# sacrifice all the same (CR 701.55b, the exception to 608.2d): nothing is sacrificed, no card drawn.
+scenario a-real-villainous-choice-to-sacrifice-is-open-to-a-player-with-no-creature
+cites 701.55b
+source cr-rule 701.55b
+seats 4
+format commander
+tag choice trigger oracle multiplayer
+def "Old Crewed Barge" oracle 544c9ad2-86f9-483e-a53c-f64c8602c393
+def "Crew Hand" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+
+[setup]
+card p1 battlefield "Old Crewed Barge" as @v
+card p1 battlefield "Crew Hand" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @v
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @v p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose no
+offered choose yes
+
+[actions]
+p2 choose 0
+
+[expect]
+decision p1 priority
+count p1 hand 0

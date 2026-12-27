@@ -1,0 +1,75 @@
+# As a creature (Oracle id 4d5fd9f0-ecb3-4b91-ae55-f02336d7cf37) enters p1 would gain control of another for
+# as long as p1 controls the first. p2 takes the source and p1 takes it back, all with the trigger on the
+# stack: the duration ended before the effect would begin and does not begin again during the
+# resolution, so the effect does nothing (CR 611.2b).
+scenario a-real-enters-control-effect-does-nothing-when-its-source-is-taken-and-comes-back
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag trigger control multiplayer oracle
+def "Tin Walker" oracle d2343af0-468b-42bc-8a0c-347c10f7e2f3
+def "Hot Bribe" oracle 484b3586-c0ed-4793-a3c0-e99f265e092d
+def "Cold Bribe" oracle 484b3586-c0ed-4793-a3c0-e99f265e092d
+def "Ring Ranger" oracle 4d5fd9f0-ecb3-4b91-ae55-f02336d7cf37
+
+[setup]
+card p1 hand "Ring Ranger" as @src
+card p2 battlefield "Tin Walker" as @tin
+card p2 hand "Hot Bribe" as @take
+card p1 hand "Cold Bribe" as @back
+mana p1 {2}{U}{U}{4}{R}
+mana p2 {4}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @tin
+p1 pass
+p2 cast @take target @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @src p2
+count p1 stack 1
+
+[actions]
+p1 cast @back target @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @src p1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @src
+
+[expect]
+count p1 stack 0
+controller @src p1
+controller @tin p2
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @tin 0

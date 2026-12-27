@@ -69,6 +69,58 @@ fn set_size(f: &mut Face, size: Option<(i16, i16)>) {
     }
 }
 
+/// The card types whose subtypes the exceptions `ex` name as the only ones (CR 707.9b, 205.1a); 0 for none.
+fn only_kinds(prog: &dyn Program, ex: &gx_prog::copy::CopyExcept) -> u16 {
+    if ex.flags & copy_flag::SET_SUBTYPES == 0 {
+        return 0;
+    }
+    let named = ex.add_subtypes.iter().filter(|&&id| id != 0);
+    named.fold(0, |k, &id| k | prog.subtype_types(id))
+}
+
+/// Leaves out of `cur` the subtypes that the exceptions `ex` take: those of a card type `f` no longer has,
+/// and every one of a kind that the exceptions name the only ones of (CR 707.9b, 205.1a). Whether any went.
+fn drop_subtypes(
+    prog: &dyn Program,
+    ex: &gx_prog::copy::CopyExcept,
+    f: &Face,
+    cur: &mut [u16; OBJECT_SUBTYPE_CELLS],
+) -> bool {
+    if ex.flags & (copy_flag::SET_TYPES | copy_flag::SET_SUBTYPES) == 0 {
+        return false;
+    }
+    let only = only_kinds(prog, ex);
+    let old = *cur;
+    let kept = old.into_iter().filter(|&id| {
+        let kind = prog.subtype_types(id);
+        id != 0 && (kind == 0 || kind & f.types != 0) && kind & only == 0
+    });
+    *cur = [0; OBJECT_SUBTYPE_CELLS];
+    cur.iter_mut().zip(kept).for_each(|(c, id)| *c = id);
+    *cur != old
+}
+
+/// The colours, card types and creature types of `f` that the exceptions `ex` replace or add to, before
+/// anything is added (CR 707.9b).
+fn set_values(prog: &dyn Program, ex: &gx_prog::copy::CopyExcept, f: &mut Face) {
+    if ex.flags & copy_flag::SET_COLOURS != 0 {
+        f.colours = ex.colours;
+    }
+    if ex.flags & copy_flag::ADD_COLOURS != 0 {
+        f.colours |= ex.colours;
+    }
+    if ex.flags & copy_flag::SET_TYPES != 0 {
+        f.types = 0;
+    }
+    // CR 707.9d: the exceptions name the creature types, so an ability that defines them is not copied.
+    if only_kinds(prog, ex) & gx_prog::subtype_kinds::ty::CREATURE != 0 {
+        f.keywords &= !super::kw::CHANGELING;
+    }
+    if !gx_state::mutant::on("copy-exception-supertype-not-added") {
+        f.supertypes |= ex.add_supertypes;
+    }
+}
+
 /// Types and keywords added, supertypes removed (CR 707.9b), before the
 /// subtypes are tested against `f.types`.
 fn add_values(ex: &gx_prog::copy::CopyExcept, f: &mut Face, shared: bool) {
@@ -150,10 +202,12 @@ pub(super) fn apply_patch_face(
         // CR 111.3, 707.2: a size set when the token was made, in chain order.
         set_size(f, size);
         // Template 0 is none: every program answers it with no exception.
-        let ex = prog.copy_except(tmpl);
-        if ex.flags & copy_flag::SET_COLOURS != 0 {
-            f.colours = ex.colours;
+        let mut ex = prog.copy_except(tmpl);
+        // Engine point (CR 205.1a): wrong, the copy keeps the types that the exception replaces.
+        if gx_state::mutant::on("copy-exception-other-types-kept") {
+            ex.flags &= !(copy_flag::SET_TYPES | copy_flag::SET_SUBTYPES);
         }
+        set_values(prog, &ex, f);
         if ex.flags & copy_flag::SET_PT != 0 {
             (f.power, f.toughness) = (ex.power, ex.toughness);
         }
@@ -162,6 +216,7 @@ pub(super) fn apply_patch_face(
         }
         add_values(&ex, f, shared);
         if x.is_some() {
+            changed |= drop_subtypes(prog, &ex, f, &mut cur);
             for id in ex.add_subtypes.into_iter().filter(|&i| i != 0) {
                 let kind = prog.subtype_types(id);
                 if !cur.contains(&id)
@@ -178,6 +233,62 @@ pub(super) fn apply_patch_face(
         e.subtypes = cur;
         e.flags |= super::ch_flag::SUBTYPES;
     }
+}
+
+/// Gives each object of `set` the abilities that the exceptions of the copy it is give it (CR 707.9a,
+/// 613.2c). They are copiable values, so they come before every ability an effect gives in layer 6,
+/// and a removal there takes them too (CR 613.1f). `walk` holds the values after layer 1.
+#[cold]
+#[inline(never)]
+pub(super) fn give_abilities(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (walk, set): (&[ChEntry], &[u32]),
+    grants: &mut [u32],
+    mut visit: Option<&mut super::trace::Visit<'_>>,
+) -> Result<(), crate::derive::DeriveError> {
+    use crate::ce::part::Op;
+    use gx_prog::copy::Given;
+    // Engine point (CR 707.9a): wrong, the copy has none of them.
+    if gx_state::mutant::on("copy-exception-ability-dropped") {
+        return Ok(());
+    }
+    for si in crate::derive::members(set) {
+        let (Some(x), Some(slot)) = (walk.get(si), f.slots.get(si)) else {
+            continue;
+        };
+        let patch = copy_val::patch(x.copy);
+        // Engine point (CR 707.9a): wrong, a copy of the copy does not have them.
+        let shared = || {
+            f.patches
+                .get(usize::from(patch) - 1)
+                .is_some_and(|p| p.refs > 1)
+        };
+        if patch == 0 || gx_state::mutant::on("copy-exception-ability-lost-on-recopy") && shared() {
+            continue;
+        }
+        let me = gx_state::store::ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        };
+        let by = (me.to_u32(), slot.timestamp);
+        let (chain, len) = patch_chain(f.patches, patch);
+        for &(tmpl, _) in chain.get(..len).unwrap_or(&[]).iter().rev() {
+            for g in prog.copy_except(tmpl).given {
+                let (op, routine) = match g {
+                    Given::Trigger(r) => (Op::GrantTrigger, r),
+                    Given::Activated(r) => (Op::GrantActivated, r),
+                    Given::None | Given::Table(_) | Given::This => continue,
+                };
+                let given = super::granted::grant_for(prog, op, routine, by);
+                super::granted::record(grants, si, given, None, None)?;
+                if let Some(super::trace::Visit::Layer6(target, visit)) = visit.as_deref_mut() {
+                    visit(super::trace::L6Step::given(op, routine, *target == si, by));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Layer 0 and 1b of `slot`: dispatches piled permanents to `pile_layer0`.
@@ -294,15 +405,22 @@ pub(super) fn layer0(n: usize, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     };
     let v = copy_val::pack(slot.card, face_mutants(prog, slot), patch);
     let mut f = face_of(prog, v);
-    // CR 712.6d, 710.1c: a transformed or flipped permanent's mana value
-    // comes from its front face's mana cost (a copy has its own values).
-    if slot.face != 0
-        && patch == 0
-        && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::FLIP)
-    {
-        f.mana_value = prog.face(slot.card, 0).mana_value;
-    }
+    f.mana_value = front_value(prog, v, f.mana_value);
     (f, v)
+}
+
+/// The mana value of a spell or permanent whose layer-0 copy value is `v` and whose shown face has
+/// `own`: the back of a double-faced card and a flipped one take it from the front face's mana cost
+/// (CR 202.3b, 712.6d, 710.1c); one with copy exceptions has its own values.
+#[inline]
+pub(super) fn front_value(prog: &dyn Program, v: u32, own: u8) -> u8 {
+    let (card, face) = (copy_val::card(v), copy_val::face(v));
+    let back = face != 0 && face & copy_val::PROFILE == 0 && copy_val::patch(v) == 0;
+    if back && matches!(prog.layout(card), layout::TRANSFORMING | layout::FLIP) {
+        prog.face(card, 0).mana_value
+    } else {
+        own
+    }
 }
 
 /// The face slot `slot` shows at layer 0: its own, but for four wrong engines.
@@ -428,6 +546,13 @@ pub fn face_of_patched(prog: &dyn Program, patches: &[Patch], v: u32) -> Face {
     f
 }
 
+/// Whether an object with the values `f` has every creature type: it has changeling (CR 702.73a) and is a
+/// creature or kindred, for no other object has a creature type (CR 205.3d).
+pub fn every_creature_type(f: &Face) -> bool {
+    use gx_prog::subtype_kinds::ty::{CREATURE, KINDRED};
+    f.keywords & super::kw::CHANGELING != 0 && f.types & (CREATURE | KINDRED) != 0
+}
+
 /// The face a copy value names with its copy exceptions applied, and its subtypes with the
 /// exceptions' (CR 707.9b, 707.9d): what a permanent entering as that copy has (CR 614.12).
 pub fn values_patched(
@@ -485,7 +610,7 @@ pub(super) fn apply(
         0
     };
     // CR 702.73a, 707.2: changeling CDA follows the copied face's keywords.
-    if f.keywords & super::kw::CHANGELING != 0 {
+    if every_creature_type(&f) {
         x.flags |= super::ch_flag::ALL_CREATURE_TYPES;
     } else {
         x.flags &= !super::ch_flag::ALL_CREATURE_TYPES;

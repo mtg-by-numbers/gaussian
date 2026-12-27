@@ -527,6 +527,33 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
 }
 
+/// Whether a counters row `on` asks something else than the object path of `ev`: a chapter row
+/// fires on the lore counters put on its Saga (CR 715.2b), an energy row on those put on a seat
+/// (CR 107.14), and a player's counters are put on no object (CR 122.1).
+fn counters_of_their_own(on: On, ev: &gx_state::event::Event) -> bool {
+    match on {
+        On::Chapter | On::GetsEnergy => true,
+        On::Counter(_) => ev.a == 0,
+        _ => false,
+    }
+}
+
+/// Whether a row that asks something of its own ([`counters_of_their_own`]) fires.
+fn counters_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    t: &gx_prog::spell::Trigger<'_>,
+    (e, at): (&TrigEntry, &Seen<'_>),
+    ctl: u8,
+) -> bool {
+    match t.on {
+        On::Chapter => chapter::fires(g, d, prog, t, e, at),
+        On::GetsEnergy => energy::gets(g, t.seat, at.ev, ctl),
+        _ => false,
+    }
+}
+
 /// The event and subject tests of row `t` (everything before its
 /// condition).
 pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -569,10 +596,9 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::SetFace) if ev.cause == face_change::CLASS_LEVEL => {
             return class_level_ok(g, d, prog, t, e, at);
         }
-        // CR 715.2b: a chapter row fires on the lore counters put on its Saga;
-        // CR 107.14: an energy row, on those put on a seat.
-        Some(K::AddCounters) if t.on == On::Chapter => return chapter::fires(g, d, prog, t, e, at),
-        Some(K::AddCounters) if t.on == On::GetsEnergy => return energy::gets(g, t.seat, ev, ctl),
+        Some(K::AddCounters) if counters_of_their_own(t.on, ev) => {
+            return counters_ok(g, d, prog, t, (e, at), ctl);
+        }
         // CR 732.1: a looking-back row, so the store still holds the old one.
         Some(K::SetFace) if t.on.hears_day_night() => return super::daynight::changed(g, ev),
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
@@ -915,14 +941,18 @@ fn fill_subject<B: ?Sized>(
     }
 }
 
-/// CR 109.2, 603.2: a "becomes the target" row's subject is a permanent, so a
-/// card in another zone never matches it. Engine point: the zone is not tested.
+/// CR 109.2, 603.2: the subject of a "becomes the target" row and of a "counters are put on" row
+/// is a permanent, so a card in another zone (one suspended in exile gets time counters, CR
+/// 702.62a) never matches it. Engine points: the zone is not tested.
 fn permanent_ok(
     t: &gx_prog::spell::Trigger<'_>,
     ch: &gx_state::store::d06_layers::ChEntry,
 ) -> bool {
+    let any_zone = match t.on {
+        On::BecomesTarget => gx_state::mutant::on("becomes-target-any-zone"),
+        On::Counter(_) => gx_state::mutant::on("counter-put-any-zone"),
+        _ => true,
+    };
     let sig = u128::from_le_bytes(ch.signature);
-    t.on != gx_prog::spell::On::BecomesTarget
-        || gx_state::mutant::on("becomes-target-any-zone")
-        || ((sig >> chars::sig::ZONE) & 0xFF) as u8 == gx_view::ce::part::zone_bit::BATTLEFIELD
+    any_zone || ((sig >> chars::sig::ZONE) & 0xFF) as u8 == gx_view::ce::part::zone_bit::BATTLEFIELD
 }

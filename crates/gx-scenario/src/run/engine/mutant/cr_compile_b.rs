@@ -91,6 +91,9 @@ group! {
     /// Several chosen cards put into a library skip the owner's order choice
     /// and stay in slot order (wrong, CR 401.4).
     ChosenLibraryNoOrder,
+    /// Cards chosen to be shuffled into a library stay on top of it: nobody shuffles
+    /// (wrong, CR 701.24a).
+    ChosenCardsLibraryUnshuffled,
     /// Only the exile of a target is linked to the ability that refers to "the
     /// exiled card": one chosen as the ability resolves is not, so nothing
     /// returns (wrong, CR 607.2a).
@@ -380,6 +383,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         ],
     ),
     (
+        M::ChosenCardsLibraryUnshuffled,
+        &["701.24a"],
+        &["a-real-card-chosen-from-the-hand-is-shuffled-into-the-library"],
+    ),
+    (
         M::ChosenExileUnlinked,
         &["607.2a"],
         &[
@@ -609,7 +617,14 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::DamageMultiplyRecipientsRestricted,
         "gx-compile::routine::m1p_dmgrepl",
     ),
-    (M::ChosenLibraryNoOrder, "gx-compile::routine::put_from_hand"),
+    (
+        M::ChosenLibraryNoOrder,
+        "gx-compile::routine::put_from_hand",
+    ),
+    (
+        M::ChosenCardsLibraryUnshuffled,
+        "gx-compile::routine::put_from_hand",
+    ),
     (M::ChosenExileUnlinked, "gx-compile::routine::linked"),
     (M::LookOrderIgnored, "gx-compile::routine::m1p_look"),
     (M::EveryCardTakeIsOptional, "gx-front::lower::library::look_read"),
@@ -734,6 +749,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LeftHistoryEverySeat => "left-history-every-seat",
         M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
+        M::ChosenCardsLibraryUnshuffled => "chosen-cards-library-unshuffled",
         M::ChosenExileUnlinked => "chosen-exile-unlinked",
         M::LookOrderIgnored => "look-order-ignored",
         M::EveryCardTakeIsOptional => "every-card-take-is-optional",

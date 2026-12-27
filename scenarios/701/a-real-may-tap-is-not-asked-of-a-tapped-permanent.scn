@@ -1,0 +1,39 @@
+# Four seats. As a real Vehicle (Oracle id 3d4b9d71-4275-4c18-a4dc-9aad234eb92c) enters, p1 may tap it and then destroy a
+# creature. It is tapped before the ability resolves; only an untapped permanent can be tapped (CR
+# 701.26a), so nothing is asked (CR 608.2d) and nothing is destroyed (CR 118.12).
+scenario a-real-may-tap-is-not-asked-of-a-tapped-permanent
+cites 701.26a 608.2d 118.12
+source cr-rule 701.26a
+seats 4
+format commander
+tag choice trigger oracle multiplayer
+def "Deep Auger" oracle 3d4b9d71-4275-4c18-a4dc-9aad234eb92c
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Deep Auger" as @c
+mana p1 {8}{B}{B}{R}{R}{G}{G}
+card p2 battlefield "Ash Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op TAP @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+count p1 stack 0
+zone @b battlefield

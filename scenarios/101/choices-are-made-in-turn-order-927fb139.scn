@@ -1,0 +1,41 @@
+scenario choices-are-made-in-turn-order-927fb139
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 927fb139-0493-48be-8cc4-2c7d854d6a55
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card E" oracle f25351e3-539b-4bbc-b92d-6480acf4d722
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B"
+card p1 library "Card C" as @c2
+card p1 library "Card D" as @c3
+card p1 library "Card C" as @c4
+card p1 battlefield "Card E"
+card p1 battlefield "Card E"
+card p1 battlefield "Card E"
+card p1 battlefield "Card E"
+card p1 battlefield "Card E"
+card p1 battlefield "Card E"
+card p1 battlefield "Card E"
+card p1 battlefield "Card E"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+known @c2 p1
+not-known @c2 p2
+not-known @c3 p1
+not-castable-as @c2 top

@@ -1,6 +1,6 @@
 scenario a-spell-of-67a82d5e-resolves-and-shows-mana-and-counters
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format commander
 tag oracle

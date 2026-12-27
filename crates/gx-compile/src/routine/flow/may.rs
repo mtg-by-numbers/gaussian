@@ -11,8 +11,11 @@ mod pick;
 mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
-use gx_ir::effect::{Effect, TargetBase, TargetKind};
-use gx_ir::filter::PlayerSet;
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Effect, KeywordAct, Recipient, TargetBase, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
+use gx_ir::flow::Cond as C;
+use gx_ir::value::{Cmp, Value};
 
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
 /// skipped (CR 608.2d).
@@ -50,7 +53,6 @@ pub(super) fn line_else(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Resul
 /// from your hand without paying its mana cost" is one `CAST` with `ONE | MAY`,
 /// one pick list with none on it and no yes or no before it; `None` otherwise.
 fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
-    use gx_ir::filter::{ObjRef, ObjSet};
     let [Effect::PlayCards(x)] = steps else {
         return None;
     };
@@ -340,7 +342,6 @@ fn became_guard(
 /// (`ObjRef::SourceBecame`, CR 400.7e), or its source with steps that follow from the move
 /// (CR 118.12): once the object has gone the move is impossible, so nothing is asked.
 fn became_first(steps: &[Effect]) -> bool {
-    use gx_ir::filter::{ObjRef, ObjSet};
     if let [Effect::Move(ObjSet::One(ObjRef::Source), _), _, ..] = steps {
         return true;
     }
@@ -396,19 +397,112 @@ fn hidden_link(steps: &[Effect]) -> Option<u8> {
     }
 }
 
+/// Whether [`can`] has a test for `e`: an action the state of one named permanent can make
+/// impossible. An action on all of a set never is: it applies to however many there are, none too
+/// (CR 608.2d, as the discard of an empty hand). The wrong compile asks about a set as well.
+pub(in crate::routine) fn can_be_impossible(e: &Effect) -> bool {
+    match e {
+        Effect::Tap(s) | Effect::Untap(s) => {
+            matches!(s, ObjSet::One(_)) || crate::toggle::on("all-of-none-is-impossible")
+        }
+        Effect::RemoveCounters(ObjSet::One(_), ..) => true,
+        Effect::AddCounters { on, .. } => *on == ObjSet::One(ObjRef::Source),
+        Effect::KeywordAct(k) => matches!(**k, KeywordAct::TurnFaceUp(_)),
+        Effect::Continuous(_) => source_copies(e).is_some(),
+        _ => false,
+    }
+}
+
+/// The object of a "this becomes a copy of it", `None` for any other effect.
+fn source_copies(e: &Effect) -> Option<ObjRef> {
+    match e {
+        Effect::Continuous(x) if x.on == Recipient::Objects(ObjSet::One(ObjRef::Source)) => {
+            crate::layout::copy::one(x).ok()?.map(|(of, _)| of)
+        }
+        _ => None,
+    }
+}
+
+/// The register that says whether the action `e` can be done, for one [`can_be_impossible`] names
+/// (CR 608.2d: an impossible option can't be chosen). Only an untapped permanent can be tapped and
+/// only a tapped one untapped (CR 701.26a, 701.26b), only a face-down one turned face up (CR
+/// 708.8), counters are removed where that many are (CR 122.1), and are put on the source, or it
+/// becomes a copy of what is there, while it is on the battlefield (CR 400.7).
+pub(in crate::routine) fn can(
+    e: &Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let not = |f| Filter::Not(Box::new(f));
+    let there = || C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield));
+    let cond = match e {
+        Effect::Tap(s) => some_member(s, not(Filter::Tapped)),
+        Effect::Untap(s) => some_member(s, Filter::Tapped),
+        Effect::RemoveCounters(ObjSet::One(o), k, n) => {
+            let have = Value::Expr(Box::new(Expr::CountersOn(Some(*k), *o)));
+            let enough = C::Compare(have, Cmp::Ge, n.clone());
+            Some(match o {
+                ObjRef::Source => C::All(vec![there(), enough]),
+                _ => enough,
+            })
+        }
+        Effect::AddCounters { .. } => Some(there()),
+        Effect::Continuous(_) => source_copies(e).map(|of| match of {
+            // An "up to one" target may be none.
+            ObjRef::Target(i) if up_to(i, t) => C::All(vec![there(), C::Is(of, Filter::Any)]),
+            _ => there(),
+        }),
+        Effect::KeywordAct(k) => match &**k {
+            KeywordAct::TurnFaceUp(ObjSet::EventGroup) => {
+                return super::super::evmember::any(&Filter::FaceDown, c, t);
+            }
+            KeywordAct::TurnFaceUp(s) => some_member(s, Filter::FaceDown),
+            _ => None,
+        },
+        _ => None,
+    };
+    let cond = cond.ok_or("compile:option that can be impossible")?;
+    super::test(&cond, c, t)
+}
+
+/// "A member of `s` that passes `f` is on the battlefield"; `None` for a set not counted here.
+fn some_member(s: &ObjSet, f: Filter) -> Option<C> {
+    let on = |f| Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), f]);
+    match s {
+        ObjSet::One(ObjRef::Source) => Some(C::Is(ObjRef::Source, on(f))),
+        ObjSet::One(o) => Some(C::Is(*o, f)),
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players,
+            filter,
+        } => {
+            let set = ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: *players,
+                filter: Filter::AllOf(vec![filter.clone(), f]),
+            };
+            Some(C::Compare(
+                Value::Count(Box::new(set)),
+                Cmp::Ge,
+                Value::Fixed(1),
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// The register that says whether the first step of a "you may" can be done, and the first
 /// register to free, for a step the state of the game can make impossible (CR 608.2d): the
 /// destruction of one permanent when something hangs on the answer (`read`, or a later step),
 /// which none with indestructible allows (CR 702.12b), and putting the card a search found, when
-/// it found none. `None` for any other step. A destruction replaced after a yes was still chosen
+/// it found none, or a pick from a kept set that is empty. `None` for any other step. A destruction replaced after a yes was still chosen
 /// (CR 118.12): the question alone is stopped, and what became of the permanent is not read.
-fn possible(
+pub(super) fn possible(
     steps: &[Effect],
     read: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<(String, u8)>, Refusal> {
-    use gx_ir::filter::{Filter, ObjSet};
     use gx_ir::library::{Chosen, Library};
     let mark = t.next;
     let can = match steps {
@@ -436,6 +530,26 @@ fn possible(
             let n = t.reg()?;
             t.lines.push(format!("COUNT_SET r{n}, s0, #0"));
             format!("r{n}")
+        }
+        [Effect::Pick(x), ..]
+            if !x.up_to
+                && x.also.is_empty()
+                && crate::routine::results::read(&x.from).is_some()
+                && !crate::toggle::on("may-put-nothing-asks") =>
+        {
+            let n = gx_ir::value::Value::Count(Box::new(x.from.clone()));
+            crate::routine::amount(&n, c, t)?
+        }
+        // "If you do", "when you do" and "if you don't" ask whether it was done: CR 118.12.
+        [e, rest @ ..]
+            if can_be_impossible(e)
+                && (read
+                    || matches!(rest.first(), Some(Effect::Reflexive { .. }))
+                    || matches!((e, rest), (Effect::AddCounters { .. }, [_, ..]))
+                    || source_copies(e).is_some())
+                && !crate::toggle::on("impossible-option-offered") =>
+        {
+            self::can(e, c, t)?
         }
         _ => return Ok(None),
     };
@@ -477,14 +591,18 @@ fn may_targets(steps: &[Effect], t: &Text<'_>) -> Option<Vec<u8>> {
         if all >> i & 1 == 0 {
             continue;
         }
-        let kind = t.targets.get(usize::from(i))?.kind;
-        let object = matches!(kind, TargetKind::UpTo(TargetBase::Object(_), _));
-        if !object {
+        if !up_to(i, t) {
             return None;
         }
         regs.push(i);
     }
     Some(regs)
+}
+
+/// Whether target `i` is an "up to" object target.
+fn up_to(i: u8, t: &Text<'_>) -> bool {
+    let kind = t.targets.get(usize::from(i)).map(|x| x.kind);
+    matches!(kind, Some(TargetKind::UpTo(TargetBase::Object(_), _)))
 }
 
 /// The seat asked: the controller's, or `decider`'s (wrong compile, scenario

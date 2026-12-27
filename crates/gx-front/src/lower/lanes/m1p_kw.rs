@@ -38,7 +38,7 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-fn ability(a: &Value) -> Answer<Ability> {
+pub(super) fn ability(a: &Value) -> Answer<Ability> {
     match kind(a)? {
         "Static" => changeling(args(a)).or_else(|| devoid(args(a))),
         "Keyword" => hexproof_from(args(a)),

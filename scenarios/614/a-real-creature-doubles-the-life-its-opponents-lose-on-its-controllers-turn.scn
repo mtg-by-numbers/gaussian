@@ -1,0 +1,38 @@
+# Four seats. An opponent of Card A's controller p1 (Oracle id
+# 469956a2-7cd4-4695-b8f4-c841526f160d) loses twice the life on p1's turn, whether an effect takes it
+# or damage does (CR 120.3a): 3 is 6, and 2 damage is 4 life. p1 is no opponent of their own and
+# loses 3. On p2's turn p3 loses 3 as well.
+scenario a-real-creature-doubles-the-life-its-opponents-lose-on-its-controllers-turn
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replacement life turn oracle multiplayer
+def "Card A" oracle 469956a2-7cd4-4695-b8f4-c841526f160d
+
+[setup]
+card p1 battlefield "Card A" as @demon tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 3
+p1 op LOSE_LIFE p1 3
+p1 op DEAL_DAMAGE @demon p3 2
+
+[expect]
+life p2 34
+life p1 37
+life p3 36
+
+[actions]
+p1 pass-to p2 main1
+p2 op LOSE_LIFE p3 3
+
+[expect]
+life p3 33
+life p2 34

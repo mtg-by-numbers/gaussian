@@ -118,6 +118,13 @@ impl Target {
     /// names no zone (a player-only target).
     pub const OPPONENTS: u16 = 0x8000;
 
+    /// Whether a player must have some quality to be this target (CR 115.1): a spec of players
+    /// alone whose filter asks something ([`crate::filter::atom::SEAT_QUALITY`], or "another
+    /// target player", [`crate::filter::atom::TARGET_REF`]).
+    pub const fn asks_seat(&self) -> bool {
+        self.zones == 0 && self.filter.atoms_n != 0
+    }
+
     /// The seats of `live` the spec may name for a controller `by`: all of
     /// them, or all but `by` for "target opponent" (CR 102.2, 115.1c).
     pub const fn seats(&self, live: u8, by: u8) -> u8 {
@@ -176,8 +183,7 @@ pub struct Spell<'a> {
     /// stack mana value count X this many times (CR 107.3a, 202.3e).
     pub x: u8,
     /// The amount divided among its targets at 601.2d (CR 601.2d); 0 for
-    /// none. A value with [`DIVIDE_READ`] set names an amount read as the
-    /// spell is cast (see [`DIVIDE_MAX_POWER`]).
+    /// none, [`DIVIDE_WORD`] for an amount read as the spell is cast.
     pub divide: u16,
     /// The spell has gift: 601.2b may promise a gift to an opponent (CR
     /// 702.174a).
@@ -187,9 +193,10 @@ pub struct Spell<'a> {
 /// A [`Spell::divide`] with this bit set is not an amount: the amount divided
 /// is read as the spell is cast, and its other bits name what is read (CR 601.2d).
 pub const DIVIDE_READ: u16 = 0x8000;
-/// The amount divided is the greatest power among the creatures its caster
-/// controls (CR 208.1, 601.2d); its targets are "any number" up to that amount.
-pub const DIVIDE_MAX_POWER: u16 = DIVIDE_READ | 1;
+/// The amount divided is the most targets the spell's own run word allows as it is cast (CR
+/// 601.2c, 601.2d): the announced X, or the number the word reads from the game. "X damage
+/// divided as you choose among any number of targets" takes no more targets than X.
+pub const DIVIDE_WORD: u16 = DIVIDE_READ | 2;
 
 /// Whether the text `ops` of an ability names the object that gave it (CR 113.10, 201.5a): only
 /// for such an ability is the giver kept as it goes on the stack.
@@ -497,9 +504,16 @@ pub enum On {
     /// A permanent becomes untapped (CR 701.26b): an `Untap` row, which a stun
     /// counter removed instead (CR 122.1d) never makes. Appended.
     Untapped,
+    /// One or more counters of the kind with this counter-pool id are put on a permanent
+    /// (CR 122.6, 603.2): an `AddCounters` row of an object, `seat` the player who puts them.
+    /// [`On::ANY_COUNTER`] hears every kind. Most +1/+1 and -1/-1 rows ride on [`On::Enter`] (`gx-compile::layout::counters`). Appended.
+    Counter(u8),
 }
 
 impl On {
+    /// The kind of an [`On::Counter`] row that hears counters of every kind (no kind has the id 0).
+    pub const ANY_COUNTER: u8 = 0;
+
     /// The event leaves the battlefield or unattaches by leaving, so the
     /// ability looks back in time (CR 603.10a, 603.10c): it is matched against
     /// the state before the event. [`On::ToGraveyard`] is not listed: a card put

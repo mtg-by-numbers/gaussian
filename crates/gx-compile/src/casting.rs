@@ -341,6 +341,7 @@ pub(crate) fn row_with_watches(
         | Casting::Escape(_)
         | Casting::YardCost(_)
         | Casting::Mayhem(_)
+        | Casting::Disturb(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
@@ -410,8 +411,9 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Retrace => yard::retrace(rows),
         Casting::JumpStart => yard::jump_start(rows),
         Casting::Escape(c) => yard::escape(c, st, rows),
-        Casting::YardCost(c) => yard::yard_cost(c, st, rows, false),
-        Casting::Mayhem(c) => yard::yard_cost(c, st, rows, true),
+        Casting::YardCost(c) => yard::yard_cost(c, st, rows, 0),
+        Casting::Mayhem(c) => yard::yard_cost(c, st, rows, prog::Casting::MAYHEM),
+        Casting::Disturb(c) => yard::yard_cost(c, st, rows, prog::Casting::DISTURB),
         _ => rider(x, rows),
     }
 }

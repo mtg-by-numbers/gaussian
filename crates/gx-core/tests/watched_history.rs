@@ -367,3 +367,83 @@ fn damage_dealt_to_a_player_counts_by_its_kind_and_source() {
     assert_eq!(counts(&r, 1), (3, 1, 4), "a creature was hit, no player");
     assert_eq!(counts(&r, 0), (0, 0, 0));
 }
+
+/// CR 603.6a, 400.7: a watch of another permanent's entry marks each permanent it counts with the
+/// seat and the watches it passed as it entered. Two that enter together have a mark each; a
+/// watch of any other edge writes none, and undo takes the marks back with the counts.
+#[test]
+fn an_entry_counted_for_another_marks_the_permanent() {
+    use gx_core::marks::{link::OWN_ENTRY, link_value};
+    use gx_prog::spell::tally::{another_flag, own_entry};
+    let watches = vec![
+        watch(edge::ENTERED, CardType::Creature),
+        watch(edge::ANOTHER_ENTERED, CardType::Creature),
+        watch(edge::ANOTHER_ENTERED, CardType::Land),
+    ];
+    let mut r = Rig::new(watches.clone());
+    let (bf, id) = (zone::battlefield(n4::N), |k: u16| WATCH_FROM + k);
+    let (a, b) = (r.put(0, BEAR, 1, zone::hand(1)), r.put(1, FOREST, 1, zone::hand(1)));
+    let enter =
+        |o: ObjRef| Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Effect);
+    let snap = *r.g;
+    let m = open_mark::<J, (), St>(&mut r.g, &()).unwrap();
+    r.act(&[enter(a), enter(b)]);
+    assert_eq!((r.tally(1, 0), r.tally(1, 1), r.tally(1, 2)), (1, 1, 1));
+    // CR 400.7: the permanents are new objects.
+    let mut mark = |slot: u16| {
+        let incarnation = r.g.slots[usize::from(slot)].incarnation;
+        link_value(&mut *r.g, ObjRef { slot, incarnation }.to_u32(), OWN_ENTRY)
+    };
+    let (va, vb) = (mark(0), mark(1));
+    assert!(own_entry(&watches, id(1), 1, va) && own_entry(&watches, id(2), 1, vb));
+    assert!(!own_entry(&watches, id(2), 1, va), "the creature is no land");
+    assert!(!own_entry(&watches, id(1), 0, va), "it counted for the other seat");
+    assert!(!own_entry(&watches, id(0), 1, va), "the plain watch leaves nothing out");
+    assert_eq!((another_flag(&watches, 0), another_flag(&watches, 1)), (None, Some(8)));
+    rollback::<J, (), St>(&mut r.g, &mut r.d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*r.g == snap, "the marks are undone with the counts");
+}
+
+/// A program that asks for no "another" writes no mark.
+#[test]
+fn a_plain_entry_watch_marks_nothing() {
+    let mut r = Rig::new(vec![watch(edge::ENTERED, CardType::Creature)]);
+    let a = r.put(0, BEAR, 0, zone::hand(0));
+    let to = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    r.act(&[Event::zone_move(0, a.to_u32(), to, Cause::Effect)]);
+    assert_eq!(r.tally(0, 0), 1);
+    assert!(!gx_core::marks::any_mark(&mut *r.g, gx_core::marks::link::OWN_ENTRY));
+}
+
+/// A swarm that enters in one batch has a mark each, and one that the link pool has no room for is
+/// a capacity stall before anything is written, not a creature that takes itself for another.
+#[test]
+fn a_swarm_marks_each_and_a_full_pool_is_a_stall() {
+    let rows = |r: &mut Rig, n: u16| -> Vec<Event> {
+        let to = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+        (0..n)
+            .map(|i| Event::zone_move(0, r.put(i, BEAR, 0, zone::hand(0)).to_u32(), to, Cause::Effect))
+            .collect()
+    };
+    let another = || Rig::new(vec![watch(edge::ANOTHER_ENTERED, CardType::Creature)]);
+    let marks = |r: &Rig| {
+        let own = |l: &&_| -> bool {
+            let l: &gx_state::store::d05_cast_resolve::LinkedAbilityRecord = l;
+            l.link == gx_core::marks::link::OWN_ENTRY
+        };
+        r.g.links.iter().filter(own).count()
+    };
+    let mut r = another();
+    let all = rows(&mut r, 200);
+    r.act(&all);
+    assert_eq!((r.tally(0, 0), marks(&r)), (200, 200));
+
+    let mut r = another();
+    let room = r.g.links.len() as u16;
+    let all = rows(&mut r, room + 1);
+    let before = *r.g;
+    let mut pcx = PullCx::new(&r.prog, &mut *r.x);
+    let res = act::act::<J, (), St>(&mut r.g, &mut r.d, &mut (), &mut pcx, &all, &[], &[]);
+    assert!(matches!(res, Err(act::ActError::Replace(gx_core::replace::ReplError::Staging))), "{res:?}");
+    assert!(*r.g == before, "nothing was written");
+}

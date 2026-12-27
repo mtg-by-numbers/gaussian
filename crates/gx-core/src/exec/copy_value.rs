@@ -14,8 +14,10 @@ use super::super::{Exec, ExecError, derive_err, live};
 use super::At;
 
 impl Exec<'_> {
-    /// `COPY_VALUE a, b` (CR 707.2): registers `a` and `a + 1` get the
-    /// copiable values of object `b`, from `chars` while it is live and from
+    /// `COPY_VALUE a, b, c` (CR 707.2): registers `a` and `a + 1` get the
+    /// copiable values of object `b`, and the high half of `a + 1` the
+    /// copy-exception template `c` (0: none), which the effect that reads them
+    /// puts on them (CR 707.9), from `chars` while it is live and from
     /// its held last-known information once it has left (CR 608.2h, 707.2).
     /// Neither: `a` is dead, and the effect adds nothing (CR 608.2b).
     pub(super) fn copy_value_step<G, D>(
@@ -56,7 +58,8 @@ impl Exec<'_> {
         if let Arg::Reg(r) = a
             && let Some(next) = r.checked_add(1)
         {
-            self.set(Arg::Reg(next), u32::from(hi as u16));
+            let except = u32::from(Self::imm(at.ins.args[2])) << 16;
+            self.set(Arg::Reg(next), u32::from(hi as u16) | except);
         }
         Ok(())
     }

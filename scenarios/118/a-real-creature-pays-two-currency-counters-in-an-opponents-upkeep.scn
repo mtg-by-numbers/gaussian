@@ -1,0 +1,39 @@
+# Four seats. The creature of Oracle id 8faccd56 has two currency counters. In p2's upkeep p1 removes
+# both as a cost (CR 118.3) and a basic land is untapped.
+scenario a-real-creature-pays-two-currency-counters-in-an-opponents-upkeep
+cites 118.1
+source cr-rule 118.1
+seats 4
+format commander
+tag counters cost oracle multiplayer
+def "Coin Nomad" oracle 8faccd56-dfc2-4cfc-880c-db40b935336a
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Coin Nomad" as @n counter currency 2
+card p1 battlefield "Wood" as @w tapped
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n ability 0 target @w
+
+[expect]
+counter @n currency 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @w

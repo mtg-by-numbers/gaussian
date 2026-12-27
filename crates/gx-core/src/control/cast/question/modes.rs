@@ -60,6 +60,10 @@ fn by(
         (2, origin::AFTERMATH) if yard && origin::aftermath::has(prog, card) => (None, 2, true),
         (f, origin::given::CAST_AS) if yard => (None, f, true),
         (f, origin::escape::CAST_AS) if yard => (Some(active(f, Casting::legged)?), f, false),
+        (f, cast_as::TRANSFORMED) if yard => {
+            let c = origin::disturb::record(prog, card).ok_or(Skip::NoPlay)?;
+            (Some(c), f, false)
+        }
         (0, origin::RETRACE) if yard => {
             active(0, Casting::retrace)?;
             (None, 0, true)

@@ -308,6 +308,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
             // CR 715.2b: chapter waits for lore counters on its Saga.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
+            // CR 122.6: counters of one kind put on an object.
+            On::Counter(k) => (EventKind::AddCounters, k),
             // CR 107.14: the seat counter row (not an object's counter of that id).
             On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
             // Engine point: the bucket also hears a face change.

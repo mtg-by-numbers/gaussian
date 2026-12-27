@@ -81,14 +81,26 @@ fn a_look_take_put_tapped_and_attacking_the_event_player_lowers() {
     assert_eq!((*upto, *reveal, *to, *tapped), (1, false, Dest::BattlefieldAttacking, true));
 }
 
-/// CR 508.4: an untapped arrival, "or a planeswalker", a chosen defender and a
-/// named player other than the event's keep the refusal.
+/// CR 508.4: an arrival that is not tapped enters untapped, and with no player named its
+/// controller chooses whom it attacks; the look and the pick are effects of their own.
+#[test]
+fn an_attacking_arrival_keeps_its_tapped_word_and_its_player() {
+    for (label, dest, put) in [
+        ("untapped", arrival(false, false, EVENT_SUBJECT), "tapped: false, counters: None, at: Some(EventSubject)"),
+        ("no player named", arrival(true, false, "null"), "tapped: true, counters: None, at: None"),
+    ] {
+        let c = lower::lower(&card(&dest)).unwrap_or_else(|e| panic!("{label}: {e}"));
+        let s = format!("{:?}", c.abilities);
+        let want = format!("PutAttacking {{ from: Set(Moved(129)), controller: You, {put} }}");
+        assert!(s.contains(&want), "{label}: {s}");
+    }
+}
+
+/// CR 508.4: "or a planeswalker" and a named player other than the event's keep the refusal.
 #[test]
 fn every_other_attacking_arrival_of_a_look_take_refuses() {
     for (label, dest) in [
-        ("untapped", arrival(false, false, EVENT_SUBJECT)),
         ("or a planeswalker", arrival(true, true, EVENT_SUBJECT)),
-        ("no player named", arrival(true, false, "null")),
         ("you", arrival(true, false, YOU)),
     ] {
         assert!(lower::lower(&card(&dest)).is_err(), "{label} refuses");

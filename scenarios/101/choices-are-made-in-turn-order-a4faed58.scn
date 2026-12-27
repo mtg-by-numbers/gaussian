@@ -1,0 +1,29 @@
+scenario choices-are-made-in-turn-order-a4faed58
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a4faed58-4b1b-4cab-8a12-4fcd20b320ab
+def "Card B" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{4}
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+
+[expect]
+offered choose @c2
+not-offered choose @c3
+not-offered choose @c1
+decision p1 choose

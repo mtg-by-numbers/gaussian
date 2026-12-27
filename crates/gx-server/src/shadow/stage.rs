@@ -594,8 +594,11 @@ impl<'a> Stager<'a> {
                 let prior = (turn.wrapping_sub(1) & 0x1FFF) as u16;
                 (mark_link::PLOTTED, u16::from(seat & 7) | (prior << 3))
             } else {
-                let t = (turn & 0x3FF) as u16;
-                (mark_link::EXILE_PERMIT, u16::from(seat & 7) | (t << 5))
+                let row = crate::shadow::prog::STAGED_PERMIT;
+                (
+                    mark_link::PLAY_PERMIT,
+                    mark_link::play_permit(seat, row, true),
+                )
             };
             let b = u32::from(link) | (u32::from(val) << 16);
             let _ = self.emit(

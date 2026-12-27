@@ -21,7 +21,7 @@ use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::{Cond, DayNight};
 use gx_ir::value::{Cmp, Value as Num};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -288,7 +288,7 @@ fn choice(
 
 /// Whether doing `e` never depends on what a player has: a counter put, an object moved, a token
 /// made, an effect begun, a card drawn (CR 608.2d names drawing from an empty library) or life
-/// changed.
+/// changed, a number counted.
 fn always_possible(e: &Effect) -> bool {
     matches!(
         e,
@@ -299,6 +299,7 @@ fn always_possible(e: &Effect) -> bool {
             | Effect::Draw(..)
             | Effect::GainLife(..)
             | Effect::LoseLife(..)
+            | Effect::BindValue(..)
     )
 }
 
@@ -340,27 +341,6 @@ pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
             )
         }),
     )
-}
-
-thread_local! {
-    /// Whether the m1_z13 lane is lowering a body whose source tests it turns
-    /// into the event subject's: [`check_event`] is asked again once it has.
-    static SUBJECT_TESTS: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Restores [`SUBJECT_TESTS`] when dropped.
-pub struct SubjectTests(bool);
-
-impl Drop for SubjectTests {
-    fn drop(&mut self) {
-        SUBJECT_TESTS.with(|c| c.set(self.0));
-    }
-}
-
-/// Defers [`check_event`] for the rest of the caller's scope (CR 603.10a: the
-/// lane's `EventSubjectIs` is read from the object as the event names it).
-pub fn defer_event_check() -> SubjectTests {
-    SubjectTests(SUBJECT_TESTS.with(|c| c.replace(true)))
 }
 
 /// A `Cast` or `Not(Cast)` member of a cast trigger's spell filter: its `Cast`
@@ -502,17 +482,11 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
     Some(Ok((inner, lead)))
 }
 
-/// Refuses a condition that tests the source on a trigger whose event
-/// moves its subject off the battlefield (CR 603.10a): the source may be
-/// gone when the ability resolves, and an object test on a gone object
-/// fails (608.2b), where the card means the object as it last existed
-/// (608.2h). `effects` is the lowered body, the leading effect included.
+/// Refuses the intervening "if" that tests the source of a trigger that looks back (CR 603.10a):
+/// the row asks it of the source as it is, and the source may have left in the same event. A test
+/// the body makes reads the source as it is, or as it last existed (CR 608.2h).
 pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refusal> {
-    if SUBJECT_TESTS.with(Cell::get) {
-        return Ok(());
-    }
     let back = match event {
-        // To the graveyard compiles to `On::ToGraveyard`, a look-back too.
         TriggerEvent::ZoneChange { from, to, .. } => {
             *from == Some(Zone::Battlefield) || *to == Zone::Graveyard
         }
@@ -520,87 +494,93 @@ pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refus
         TriggerEvent::Batch(inner) => return check_event(inner, effects),
         _ => false,
     };
-    if back && effects.iter().any(tests_source) {
-        return Err(shape("source test on a look-back trigger"));
+    match effects.first() {
+        Some(Effect::Intervening(c)) if back && tests_source(c) => {}
+        // CR 603.12: a reflexive trigger is made once the source has left, and keeps no copy of it.
+        _ if back && effects.iter().any(reflexive_source) => {}
+        _ => return Ok(()),
     }
-    Ok(())
+    Err(shape("source test on a look-back trigger"))
 }
 
-/// Whether `e` (or an effect nested in it) tests the source in a condition.
-fn tests_source(e: &Effect) -> bool {
-    fn cond(c: &Cond) -> bool {
-        match c {
-            Cond::Is(ObjRef::Source, _) | Cond::Kicked | Cond::KickedWith(_) => true,
-            Cond::Is(..)
-            | Cond::Compare(..)
-            | Cond::GiftPromised
-            | Cond::AltCostPaid
-            | Cond::SourceCast(_)
-            | Cond::SpellCastFrom(_)
-            | Cond::SpellCastFromCaster(_) => false,
-            // Tested only when the event occurs, while the source exists.
-            Cond::OnEvent(_) => false,
-            Cond::Paid(_) => false,
-            // Seam M1-IR2 (M1L-17, M1L-22): none reads the source.
-            Cond::OpponentHasMore(_)
-            | Cond::Monarch(_)
-            | Cond::CitysBlessing(_)
-            | Cond::EnduringStory(_)
-            | Cond::LibrarySearched
-            | Cond::Kept(_)
-            | Cond::MaxSpeed(_)
-            | Cond::DayNight(_)
-            | Cond::FlipWon
-            | Cond::FlipWonBy(_)
-            | Cond::HighestAmong(..)
-            | Cond::SubjectHadCounters
-            | Cond::SubjectCounters(..)
-            | Cond::EventSubjectIs(_) => false,
-            // Seam M1-combat (M1Z-8): the turn's step, not the source.
-            Cond::DuringStep(_)
-            | Cond::DuringCombat
-            | Cond::During(..)
-            | Cond::ActivePlayerIs(_)
-            | Cond::OpponentHistory(..)
-            | Cond::OpponentCounters(..)
-            | Cond::OpponentCount(..) => false,
-            // CR 702.30a, 702.112b, 702.104b: the source's echo-due mark,
-            // renowned designation or tribute mark.
-            Cond::EchoDue | Cond::Renowned | Cond::TributeNotPaid => true,
-            Cond::AttacksEnchanted(_) => true,
-            Cond::DefenderHasMostLife | Cond::DefenderCount(..) => false,
-            Cond::Not(x) => cond(x),
-            Cond::All(v) | Cond::Any(v) => v.iter().any(cond),
-            Cond::SomePlayer(x) => cond(&x.cond),
-        }
-    }
+/// Whether `e`, or a step of its "if" or "may", is a reflexive trigger that tests the source.
+fn reflexive_source(e: &Effect) -> bool {
     match e {
+        Effect::Reflexive { body, .. } => body
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::If { cond, .. } if tests_source(cond))),
         Effect::If {
-            cond: c,
-            then,
-            otherwise,
-        } => cond(c) || then.iter().chain(otherwise).any(tests_source),
+            then, otherwise, ..
+        } => then.iter().chain(otherwise).any(reflexive_source),
         Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => {
-            v.iter().any(tests_source)
+            v.iter().any(reflexive_source)
         }
-        Effect::ChooseOne(a) => a.iter().flatten().any(tests_source),
+        Effect::ChooseOne(a) => a.iter().flatten().any(reflexive_source),
         Effect::ChooseAmong(a) | Effect::ChooseSubset(a) | Effect::ChooseAmongBy(_, a) => {
-            a.iter().flatten().any(tests_source)
+            a.iter().flatten().any(reflexive_source)
         }
-        Effect::Intervening(c) => cond(c),
-        Effect::Modal(m) => m.modes.iter().any(|(_, v)| v.iter().any(tests_source)),
+        Effect::Modal(m) => m.modes.iter().any(|(_, v)| v.iter().any(reflexive_source)),
         Effect::ModalPick(p) => p
             .modal
             .modes
             .iter()
-            .any(|(_, v)| v.iter().any(tests_source)),
+            .any(|(_, v)| v.iter().any(reflexive_source)),
         Effect::ModalWeighted(p) => p
             .pick
             .modal
             .modes
             .iter()
-            .any(|(_, v)| v.iter().any(tests_source)),
+            .any(|(_, v)| v.iter().any(reflexive_source)),
         _ => false,
+    }
+}
+
+/// Whether `c` tests the source.
+fn tests_source(c: &Cond) -> bool {
+    match c {
+        Cond::Is(ObjRef::Source, _) | Cond::Kicked | Cond::KickedWith(_) => true,
+        Cond::Is(..)
+        | Cond::Compare(..)
+        | Cond::GiftPromised
+        | Cond::AltCostPaid
+        | Cond::SourceCast(_)
+        | Cond::SpellCastFrom(_)
+        | Cond::SpellCastFromCaster(_) => false,
+        // Tested only when the event occurs, while the source exists.
+        Cond::OnEvent(_) => false,
+        Cond::Paid(_) => false,
+        // Seam M1-IR2 (M1L-17, M1L-22): none reads the source.
+        Cond::OpponentHasMore(_)
+        | Cond::Monarch(_)
+        | Cond::CitysBlessing(_)
+        | Cond::EnduringStory(_)
+        | Cond::LibrarySearched
+        | Cond::Kept(_)
+        | Cond::MaxSpeed(_)
+        | Cond::DayNight(_)
+        | Cond::FlipWon
+        | Cond::FlipWonBy(_)
+        | Cond::HighestAmong(..)
+        | Cond::SubjectHadCounters
+        | Cond::SubjectCounters(..)
+        | Cond::EventSubjectIs(_) => false,
+        // Seam M1-combat (M1Z-8): the turn's step, not the source.
+        Cond::DuringStep(_)
+        | Cond::DuringCombat
+        | Cond::During(..)
+        | Cond::ActivePlayerIs(_)
+        | Cond::OpponentHistory(..)
+        | Cond::OpponentCounters(..)
+        | Cond::OpponentCount(..) => false,
+        // CR 702.30a, 702.112b, 702.104b: the source's echo-due mark,
+        // renowned designation or tribute mark.
+        Cond::EchoDue | Cond::Renowned | Cond::TributeNotPaid => true,
+        Cond::AttacksEnchanted(_) => true,
+        Cond::DefenderHasMostLife | Cond::DefenderCount(..) => false,
+        Cond::Not(x) => tests_source(x),
+        Cond::All(v) | Cond::Any(v) => v.iter().any(tests_source),
+        Cond::SomePlayer(x) => tests_source(&x.cond),
     }
 }
 

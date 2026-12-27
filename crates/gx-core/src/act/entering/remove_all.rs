@@ -248,7 +248,7 @@ fn prospective<G: EmitStore + ?Sized>(
     Some(Prospective {
         types: printed.types,
         subtypes,
-        changeling: printed.keywords & kw::CHANGELING != 0,
+        changeling: chars::every_creature_type(&printed),
         ctl: info.ctl,
         commander: info.commander,
         alt_paid,

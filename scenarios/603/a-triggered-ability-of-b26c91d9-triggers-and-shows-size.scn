@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-b26c91d9-triggers-and-shows-size
-cites 603
-source cr-rule 603
+cites 603.10
+source cr-rule 603.10
 seats 4
 format commander
 tag oracle

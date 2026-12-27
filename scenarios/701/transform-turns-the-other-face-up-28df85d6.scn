@@ -1,0 +1,28 @@
+scenario transform-turns-the-other-face-up-28df85d6
+cites 701.10d
+source cr-rule 701.10d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 28df85d6-e13a-4178-a361-7015afd316ca
+
+[setup]
+card p1 battlefield "Card A" as @c1
+life p1 49
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 50
+tapped @c1

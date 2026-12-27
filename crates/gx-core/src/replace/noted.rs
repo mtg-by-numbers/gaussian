@@ -96,7 +96,7 @@ fn taken(
     (at, i): (usize, usize),
 ) -> Result<(), ReplError> {
     let e = idx.entry(i);
-    let n = if then_from::is_from(e.routine) {
+    let n = if then_from::is_from(e.routine) || super::body::is_body(e.routine) {
         // The row stays until its rider reads it ([`super::rider::after`]).
         rows.rows().get(at).map_or(0, amount)
     } else {

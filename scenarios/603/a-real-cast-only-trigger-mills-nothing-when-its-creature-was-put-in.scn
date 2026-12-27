@@ -1,0 +1,30 @@
+# Four seats. A creature that mills "if you cast it" is put onto the battlefield without being cast: nothing triggers (CR
+# 603.4), no card is milled, and nothing returns "when you do".
+scenario a-real-cast-only-trigger-mills-nothing-when-its-creature-was-put-in
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+engine-only "the creature is put onto the battlefield by an op: that it was not cast is the fact"
+def "Grave Warden" oracle 0c3d86b6-5dcd-4016-9b4a-d4f66b1e963f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grave Warden" as @w
+card p1 graveyard "Moss Bear" as @bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @w battlefield
+
+[expect]
+zone @w battlefield
+events TriggerPend 0
+stack 0
+count p1 graveyard 1

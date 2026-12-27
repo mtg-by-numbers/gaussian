@@ -1,0 +1,28 @@
+scenario a-counter-changes-what-it-is-put-on-3241abc1
+cites 122.3
+source cr-rule 122.3
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 3241abc1-d739-4ac3-93d1-7fc2898b943b
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter charge 2
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+counter @c1 charge 1

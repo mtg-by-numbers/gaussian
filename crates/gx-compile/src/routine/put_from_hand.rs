@@ -76,10 +76,23 @@ pub(super) fn set_move(
     })
 }
 
-/// The `MOVE_SET` operands of `x.to`; `None` for the battlefield, attached or not.
-fn zone_move(x: &ChooseCards, c: &mut Compiled) -> Result<Option<(u16, u8, bool)>, Refusal> {
+/// The `MOVE_SET` operands of `x.to`; `None` for the battlefield, attached or not. Cards
+/// shuffled into a library go to its top and [`finish_cards`] shuffles it, when `one`: they
+/// are one player's.
+fn zone_move(
+    x: &ChooseCards,
+    one: bool,
+    c: &mut Compiled,
+) -> Result<Option<(u16, u8, bool)>, Refusal> {
     match x.to {
         Some(Destination::BattlefieldAttached(_) | Destination::BattlefieldYours) => Ok(None),
+        Some(Destination::LibraryShuffled) if !one => {
+            Err("engine:chosen cards shuffled by several owners".into())
+        }
+        Some(Destination::LibraryShuffled) => {
+            c.library = true;
+            Ok(Some((0, 0, false)))
+        }
         d => d.map(|d| set_move(d, x.n, c)).transpose(),
     }
 }
@@ -314,7 +327,7 @@ fn own_cards(
     if matches!(x.player, PlayerRef::Bound(_)) {
         return Err("engine:each player chooses cards".into());
     }
-    let to = zone_move(x, c)?;
+    let to = zone_move(x, gather.is_none(), c)?;
     if gather.is_some() && matches!(to, Some((_, _, true))) {
         return Err("engine:each player orders chosen cards".into());
     }
@@ -416,7 +429,7 @@ fn yards(
     if x.n > CHOOSE_N_MAX {
         return Err("engine:choose cards count".into());
     }
-    let to = zone_move(x, c)?;
+    let to = zone_move(x, false, c)?;
     if gather.is_some() && matches!(to, Some((_, _, true))) {
         return Err("engine:each player orders chosen cards".into());
     }
@@ -482,7 +495,7 @@ pub(super) fn move_picked(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let to = zone_move(x, c)?;
+    let to = zone_move(x, false, c)?;
     let seat = player(&x.player, t)?;
     // The register is for a library's order alone, which `pick_together` refuses.
     finish_cards((all, 0), to, x, (&seat, &seat), c, t)
@@ -511,7 +524,7 @@ fn linked(
     if x.n > CHOOSE_N_MAX {
         return Err("engine:choose cards count".into());
     }
-    let to = zone_move(x, c)?;
+    let to = zone_move(x, false, c)?;
     let pool = sacrifice::free_set(t, "choose cards")?;
     t.lines.push(format!("LINKED_SET s{pool}, #{link}"));
     let f = filter_ref(c, &filter, t)?;
@@ -539,7 +552,7 @@ fn other_hand(
     if x.n > 127 {
         return Err("engine:choose cards count".into());
     }
-    let to = zone_move(x, c)?;
+    let to = zone_move(x, true, c)?;
     if sacrifice::free_set(t, "choose cards")? != 0 {
         return Err("engine:choose cards beside a set register".into());
     }
@@ -593,6 +606,12 @@ fn finish_cards(
         results::leave(t, t.this_way.at, results::Place::Set(set_reg));
     }
     super::linked::moved_kept(set_reg, zone, t)?;
+    // CR 701.24a, 701.24d: the cards' owner shuffles, also when none was chosen.
+    if x.to == Some(Destination::LibraryShuffled)
+        && !crate::toggle::on("chosen-cards-library-unshuffled")
+    {
+        t.lines.push(format!("SHUFFLE {order_seat}"));
+    }
     let order = order && !t.this_way.shuffled_next(&x.player);
     if order && !crate::toggle::on("chosen-library-no-order") {
         order_moved_set(set_reg, (zone, cause), order_seat, k, c, t)?;

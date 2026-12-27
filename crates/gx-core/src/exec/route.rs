@@ -169,7 +169,7 @@ impl Exec<'_> {
             }
             Opcode::Unearth => self.unearth_step::<J, L, G>(g, d, log, at)?,
             // CR 701.19a: a regeneration shield (`effect`).
-            Opcode::Regenerate => self.effect_step(g, routine, ins, pc)?,
+            Opcode::Regenerate => self.effect_step(g, d, routine, ins, pc)?,
             // CR 701.19c: a destroy no regeneration shield replaces.
             Opcode::DestroyNoRegen => {
                 self.destroy_no_regen_step::<J, L, G, C>(g, d, log, chance, at)?

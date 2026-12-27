@@ -1,0 +1,46 @@
+scenario a-reveal-shows-every-player-a9a17d40
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Card B" oracle a9a17d40-1675-49d9-9cbd-f6fe1b075d0c
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card F" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+mana p1 {U}{B}{B}{B}
+card p1 hand "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 battlefield "Card D" as @c5
+card p1 battlefield "Card D" as @c6
+card p1 library "Card E" as @c7
+card p1 library "Card F" as @c8
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2 target @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c3 target @c1 pay @c4 pay @c5 pay @c6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c7 library
+count p1 library 2

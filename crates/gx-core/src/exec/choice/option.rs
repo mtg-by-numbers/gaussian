@@ -5,6 +5,9 @@
 //!
 //! - Single-pick: `CHOOSE_VALUE dst, #(OPTION_BASE + n), seat`, for
 //!   `2 <= n <= OPTION_MAX`, delivers the chosen index `0..n` into `dst`.
+//!   The chooser operand is `seat | barred << OPTION_BARRED`: an option of `barred` can't be
+//!   done, so it can't be chosen (CR 608.2d) and is not listed. With one option left it is the
+//!   answer and nothing is asked; with none the answer is 0.
 //! - Multi-pick: `CHOOSE_VALUE dst, #choose_option::pack(n, min, max), seat`
 //!   (`2 <= n <= OPTION_MAX`, `0 <= min <= max <= n`, `max >= 1`) pushes a
 //!   multi-pick `kind::OPTION` frame (chosen options leave the list, `DONE`
@@ -25,7 +28,7 @@ use super::super::{Exec, ExecError, Regs, Routine};
 use crate::control::choose::kind;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
-pub use gx_prog::op::{OPTION_BASE, OPTION_LIVE, OPTION_MAX};
+pub use gx_prog::op::{OPTION_BARRED, OPTION_BASE, OPTION_LIVE, OPTION_MAX};
 
 /// Bit 4 of `ExecError::Choose.kind`: marks a multi-pick `OPTION` suspension
 /// (`min` packs `lo | (n << 4)`, `max` holds `hi`); stripped before pushing the
@@ -79,9 +82,19 @@ impl Exec<'_> {
             self.set(a, 0);
             return Ok(());
         };
-        let seat = Self::seat(g, s, pc, op)?;
+        // Bits above the options are no option: the seat's own test refuses them.
+        let barred = if multi {
+            0
+        } else {
+            s >> OPTION_BARRED & ((1 << n) - 1)
+        };
+        let seat = Self::seat(g, s & !(barred << OPTION_BARRED), pc, op)?;
         self.set(a, 0);
         if live_only && Self::left(g, seat) {
+            return Ok(());
+        }
+        if let Some(only) = only_option(n, barred) {
+            self.set(a, only);
             return Ok(());
         }
         if multi {
@@ -94,21 +107,39 @@ impl Exec<'_> {
                 reg,
             })
         } else {
-            Err(ExecError::Choose {
-                pc: pc.wrapping_add(1),
-                kind: kind::OPTION,
-                seat,
-                min: 1,
-                max: n,
-                reg,
-            })
+            Err(one(pc.wrapping_add(1), seat, (n, barred as u8), reg))
         }
+    }
+}
+
+/// The question of one pick among `n` options, without those of `barred`, going on at `pc`: the
+/// one place that raises it, since its `min` is a mask, not a count.
+pub(in crate::exec) const fn one(pc: u16, seat: u8, (n, barred): (u8, u8), reg: u8) -> ExecError {
+    ExecError::Choose {
+        pc,
+        kind: kind::OPTION,
+        seat,
+        min: barred,
+        max: n,
+        reg,
+    }
+}
+
+/// The answer of a choice among `n` options that leaves nothing to choose: the one option not in
+/// `barred`, or 0 when each is (CR 608.2d); `None` when two or more can be chosen.
+fn only_option(n: u8, barred: u32) -> Option<u32> {
+    let open = !barred & ((1 << n) - 1);
+    match open.count_ones() {
+        0 => Some(0),
+        1 => Some(open.trailing_zeros()),
+        _ => None,
     }
 }
 
 /// The option choice in a resolution: suspends the `Resolve` frame at `pc`
 /// and pushes a `kind::OPTION` `Choose` frame above it (single-pick keeps `n`
-/// in `filter`; multi-pick also sets the multi flag and frame `min`/`max`).
+/// in `filter`, and `min` is the options that can't be done; multi-pick also sets the multi flag
+/// and frame `min`/`max`).
 pub(super) fn option_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -132,7 +163,7 @@ pub(super) fn option_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if kind & MULTI_ERR != 0 {
         pose_multi(cx, f, (seat, min & 0x0f, max, min >> 4, reg))
     } else {
-        pose(cx, f, (kind, seat, max, reg))
+        pose(cx, f, (kind, seat, max, reg), min)
     }
 }
 
@@ -148,9 +179,9 @@ pub(super) fn option_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         pc,
         kind,
         seat,
+        min,
         max,
         reg,
-        ..
     } = e
     else {
         return Err(exec_error(e, last));
@@ -159,14 +190,16 @@ pub(super) fn option_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Err(exec_error(e, last));
     }
     crate::control::activate::asks(cx, f, (pc, reg))?;
-    pose(cx, f, (kind, seat, max, reg))
+    pose(cx, f, (kind, seat, max, reg), min)
 }
 
-/// Pushes a single-pick `OPTION` frame of `max` options above frame `f`.
+/// Pushes a single-pick `OPTION` frame of `max` options, without those of `barred`, above frame
+/// `f`.
 fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (kind, seat, max, reg): (u8, u8, u8, u8),
+    barred: u8,
 ) -> Result<Flow, StepError> {
     let spec = crate::control::choose::Spec {
         kind,
@@ -179,6 +212,9 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let at = crate::control::choose::push(cx, &spec)?;
     crate::control::choose::option::set_count(cx, at, max)?;
+    if barred != 0 {
+        crate::control::choose::option::bar(cx, at, barred)?;
+    }
     Ok(Flow::Continue)
 }
 

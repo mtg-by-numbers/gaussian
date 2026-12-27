@@ -1,0 +1,60 @@
+scenario menace-needs-two-blockers-035e33ab
+cites 702.111a
+source cr-rule 702.111a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 035e33ab-adfe-4831-bdbc-52f4ddc7ffe8
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+mana p1 {C}{C}
+card p2 battlefield "Card C" as @c3
+card p2 battlefield "Card B" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+p1 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c2 3
+toughness @c2 2
+has-keyword @c2 menace
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+tokens p1 1 artifact

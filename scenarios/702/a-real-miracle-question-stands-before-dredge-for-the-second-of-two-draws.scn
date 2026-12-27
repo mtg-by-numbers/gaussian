@@ -1,0 +1,61 @@
+# Four seats. A permanent (Oracle id 692a6833) replaces a draw with two, and a card with dredge 5
+# (Oracle id e005bc76) is in the graveyard. Dredge is declined for the first draw, whose card has miracle:
+# it asks before the second draw is looked at, and dredge for the second is asked after the answer
+# (CR 121.2, 702.94a, 616.1).
+scenario a-real-miracle-question-stands-before-dredge-for-the-second-of-two-draws
+cites 702.94 702.94a
+source cr-rule 702.94
+seats 4
+format commander
+tag keyword miracle replacement oracle multiplayer
+def "Stand-in Bolt" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+def "Stand-in Two" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Dredging Imp Five" oracle e005bc76-4985-4ec6-b9f6-cf6d0d9f5df4
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Bell" as @b
+card p1 battlefield "Stand-in Two" as @r
+card p1 graveyard "Dredging Imp Five" as @imp
+mana p1 {R}
+card p1 library "Stand-in Bolt" as @m
+card p1 library "Filler Card" as @n
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r
+p1 choose 32769
+
+[expect]
+decision p1 choose
+zone @m hand
+zone @n library
+zone @imp graveyard
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+zone @n library
+
+[actions]
+p1 choose @imp
+
+[expect]
+decision p1 priority main1
+zone @m hand
+zone @imp hand
+zone @n graveyard
+count p1 stack 1

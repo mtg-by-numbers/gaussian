@@ -39,7 +39,7 @@ fn dealt(per: Per) -> Card {
         DamageEvent {
             sources: Filter::Any,
             recipients: Recipients::Objects(Filter::SameObject(ObjRef::Source)),
-            combat_only: false,
+            kind: gx_ir::dmgtrig::DamageKind::Any,
             subject: Subject::Recipient,
             per,
         },
@@ -79,7 +79,7 @@ fn one_or_more_to_a_player_tests_the_sources() {
         DamageEvent {
             sources,
             recipients: Recipients::Players(PlayerSet::All),
-            combat_only: true,
+            kind: gx_ir::dmgtrig::DamageKind::Combat,
             subject: Subject::Source,
             per: Per::Recipient,
         },

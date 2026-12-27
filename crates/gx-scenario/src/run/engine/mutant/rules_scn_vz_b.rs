@@ -75,7 +75,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LeaveAbilityFollowsCard,
         &["603.6c"],
-        &["a-dies-trigger-finds-its-card-only-in-the-graveyard"],
+        &[
+            "a-dies-trigger-finds-its-card-only-in-the-graveyard",
+            "a-real-creature-whose-card-was-exiled-in-answer-does-not-come-back",
+        ],
     ),
     (
         M::OversizedMillDoesNothing,

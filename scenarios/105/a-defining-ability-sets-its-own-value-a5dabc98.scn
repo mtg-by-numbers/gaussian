@@ -1,0 +1,31 @@
+scenario a-defining-ability-sets-its-own-value-a5dabc98
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a5dabc98-0db9-4b4f-b2d2-f74dbd022d22
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle 9ed6f28f-a3db-48c5-9ab0-b90a7fba5f57
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 graveyard "Card B" as @c2
+card p1 graveyard "Card B" as @c3
+card p1 graveyard "Card B" as @c4
+card p1 graveyard "Card B" as @c5
+card p1 graveyard "Card B" as @c6
+card p1 graveyard "Card B" as @c7
+card p2 battlefield "Card C" as @c8
+card p2 battlefield "Card D" as @c9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+colour @c1 B
+not-offered activate @c1

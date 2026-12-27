@@ -1,0 +1,46 @@
+scenario an-additional-cost-is-paid-with-the-rest-d87be8c6
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle d87be8c6-7a1f-4db8-ada1-b1a030f03877
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card E" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "Card F" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {B}{G}{U}
+card p1 library "Card B" as @c2
+card p1 library "Card C" as @c3
+card p1 library "Card D" as @c4
+card p1 library "Card E" as @c5
+card p1 library "Card F" as @c6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 choose 0
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c2
+p1 choose @c3
+
+[expect]
+zone @c2 hand
+zone @c3 hand
+zone @c4 graveyard
+zone @c5 graveyard
+zone @c6 library

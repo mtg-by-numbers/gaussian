@@ -223,18 +223,22 @@ fn one_obj_direct(
 ) -> Result<(), Refusal> {
     let mut o = resolve_obj(oref, t)?;
     if !batch_one {
-        emit(&o, &mut t.lines);
-        return Ok(());
+        return super::if_there(&o, t, |t| {
+            emit(&o, &mut t.lines);
+            Ok(())
+        });
     }
     if !o.starts_with('r') {
         let tmp = t.reg()?;
         t.lines.push(format!("LOAD r{tmp}, {o}"));
         o = format!("r{tmp}");
     }
-    t.lines.push("BATCH_OPEN".into());
-    emit(&o, &mut t.lines);
-    t.lines.push("BATCH_CLOSE".into());
-    Ok(())
+    super::if_there(&o, t, |t| {
+        t.lines.push("BATCH_OPEN".into());
+        emit(&o, &mut t.lines);
+        t.lines.push("BATCH_CLOSE".into());
+        Ok(())
+    })
 }
 
 /// Multi-op single-object emission; `opts` is `(alone, moves, batch_one)`.

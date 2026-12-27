@@ -613,17 +613,30 @@ pub enum Repl {
         /// The player loses that much life; without it nothing happens.
         lose: bool,
     },
+    /// "If a player would lose life, they lose `factor` times that much instead"
+    /// (CR 119.3, 614.1a). Life paid and life lost to damage are lost too (CR 119.4, 120.3a).
+    LoseLifeTimes {
+        /// The players whose loss is replaced.
+        players: crate::filter::PlayerSet,
+        /// The multiplier, from 2.
+        factor: u8,
+    },
+    // fam-replace (appended)
+    /// Damage that is replaced, or prevented whole, and what happens then (CR 614.1a, 615.5).
+    DamageBody(Box<crate::shield::DamageBody>),
     /// "If a player would draw a card, ... instead" (CR 121.6, 614.1a, 614.11).
     DrawInstead {
         /// The players whose draws are replaced.
         players: crate::filter::PlayerSet,
+        /// Not the first card a player draws in each of their own draw steps (CR 504.1).
+        later: bool,
         /// What that player does in place of the one draw.
         instead: DrawnInstead,
     },
 }
 
 /// What replaces one draw of a player ([`Repl::DrawInstead`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DrawnInstead {
     /// The draw is skipped (CR 614.10).
     Nothing,
@@ -633,6 +646,9 @@ pub enum DrawnInstead {
     DrawAndLose(u8, u8),
     /// They win the game (CR 104.2b).
     Win,
+    // fam-replace (appended)
+    /// This is done in its place, a fixed number of it (CR 614.6).
+    Step(crate::shield::BodyStep),
 }
 
 /// One ability of a face.
