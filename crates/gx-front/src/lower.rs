@@ -72,6 +72,7 @@ pub mod flow;
 pub(crate) mod found_read;
 pub mod gift;
 pub mod grant;
+mod held;
 pub mod kicker_branch;
 pub mod lanes;
 pub mod library;
@@ -276,6 +277,7 @@ fn intrinsic(card: &mut Card) {
 type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
 
 fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
+    held::check(&f.oracle_id)?;
     // The `CardMisreadKept` wrong engine: the data's old readings are put back.
     if let Some(old) = misread::fix(f) {
         return lower_face(&old);
