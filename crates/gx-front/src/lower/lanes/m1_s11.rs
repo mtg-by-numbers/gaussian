@@ -9,16 +9,14 @@
 //! `ReturnAfter` naming that move's moved objects. `m1_thisway` resolves the
 //! `Transition` to the mover's effect index (an exile read only by this
 //! return); this lane lowers the return. Its `WhileOnBattlefield` duration is
-//! not a duration the shared lowering reads, so [`exempt`] spares it inside an
-//! ability holding such a return, and nowhere else. Any other duration or
-//! object refuses `shape:return after`.
+//! in `lower::kinds::LOWERED`; elsewhere it is for its reader to refuse. Any other duration or object refuses `shape:return after`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::filter::set;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{args, kind, shape};
+use crate::lower::{kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet};
 
@@ -29,7 +27,6 @@ pub const KINDS: &[&str] = &["Operation::ReturnAfter"];
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -59,22 +56,3 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     })
 }
 
-/// `Duration::WhileOnBattlefield` inside an ability that holds a return until
-/// its source leaves (CR 610.3): the return reads it.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "Duration::WhileOnBattlefield" && holds_return(a)
-}
-
-/// Whether `v` holds a `ReturnAfter` operation whose duration is
-/// `WhileOnBattlefield(Source)`.
-fn holds_return(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("ReturnAfter")
-                && while_source(args(v).get("duration").unwrap_or(&Value::Null)))
-                || m.iter().any(|(_, x)| holds_return(x))
-        }
-        Value::Arr(xs) => xs.iter().any(holds_return),
-        _ => false,
-    }
-}

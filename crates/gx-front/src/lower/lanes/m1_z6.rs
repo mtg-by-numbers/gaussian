@@ -14,9 +14,8 @@
 //!
 //! Only that exact shape lowers; the same condition over any other changes
 //! (another mode, another object, another property) refuses as
-//! `shape:linked creature static`. The kinds the shape carries are exempted
-//! inside that one ability ([`exempt`]); a card with them anywhere else is
-//! still refused.
+//! `shape:linked creature static`. The kinds the shape carries are in
+//! `lower::kinds::LOWERED`; anywhere else they are for their reader to refuse.
 
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
@@ -26,13 +25,12 @@ use gx_ir::change::Change;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none
-/// globally, the ones it reads are exempted per ability ([`exempt`]).
+/// here, the ones it reads are in `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the `Conditional` ability and its kind exemption.
+/// This lane's hooks: the `Conditional` ability.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(conditional),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -138,12 +136,6 @@ fn shaped(a: &Value) -> Option<&Value> {
     }
     let x = args(a);
     condition(x.get("condition")?).then_some(x)
-}
-
-/// Exempt the kinds this shape carries inside the one ability.
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(k, "Change::CreatureTypesOf" | "ObjectRef::LastLinkedExile")
-        && shaped(a).is_some()
 }
 
 /// One `Conditional` ability: this lane's shape lowers, any other is left to

@@ -12,9 +12,8 @@
 //! damages its own source by that spelling refuses `shape:attacked by`, as
 //! does `AttackedBy` of any object but the source.
 //!
-//! The `Recipients::AttackedBy` kind is exempted only inside a triggered
-//! ability whose every use is the source's own damage ([`exempt`]); in a
-//! spell or an activated ability it keeps the census refusal.
+//! The `Recipients::AttackedBy` kind is in `lower::kinds::LOWERED`; in a spell
+//! or an activated ability it is for the damage reader to refuse.
 
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
@@ -28,10 +27,9 @@ use gx_ir::filter::{ObjRef, ObjSet};
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: a triggered ability that damages what its source
-/// attacks, and the census exemption for that one recipient.
+/// attacks.
 pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -132,30 +130,6 @@ fn mark(v: &Value) -> Value {
         }
         other => other.clone(),
     }
-}
-
-/// The arguments of triggered ability `a` (a presentation wrapper aside).
-fn trigger_args(a: &Value) -> Option<&Value> {
-    match kind(a) {
-        Some("WithPresentation") => trigger_args(field(args(a), "ability")),
-        Some("Triggered") => Some(args(a)),
-        _ => None,
-    }
-}
-
-/// Whether `a` is a triggered ability every `AttackedBy` of which is its
-/// source's own damage.
-fn exempt(a: &Value, k: &str) -> bool {
-    if k != "Recipients::AttackedBy" {
-        return false;
-    }
-    let Some(x) = trigger_args(a) else {
-        return false;
-    };
-    let body = field(x, "body");
-    let (mut ok, mut bad) = (0, 0);
-    count(body, &mut ok, &mut bad);
-    ok > 0 && bad == 0 && mentions(body) == ok
 }
 
 /// Turn each damage to the marker in `es` into damage to what the source

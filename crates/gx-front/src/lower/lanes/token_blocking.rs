@@ -14,7 +14,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{number, obj_ref, player_set};
-use crate::lower::{empty, kind, null, predefined};
+use crate::lower::{empty, null, predefined};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, PlayerSet};
 use gx_ir::tokens::CreateTokens;
@@ -25,30 +25,8 @@ pub const KINDS: &[&str] = &[];
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// Whether `BattlefieldState::Blocking` sits only in the `entry` of created tokens.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "BattlefieldState::Blocking" && only_in_token_entry(a)
-}
-
-fn only_in_token_entry(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        return xs.iter().all(only_in_token_entry);
-    }
-    let token_op = kind(v) == Some("CreateTokens");
-    v.obj().is_none_or(|kv| {
-        kv.iter().all(|(k, x)| match k.as_str() {
-            "Blocking" => false,
-            "args" if token_op => x
-                .obj()
-                .is_none_or(|a| a.iter().all(|(k, x)| k == "entry" || only_in_token_entry(x))),
-            _ => only_in_token_entry(x),
-        })
-    })
-}
 
 /// `CreateTokens` whose one entry state is `Blocking`; `None` otherwise.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {

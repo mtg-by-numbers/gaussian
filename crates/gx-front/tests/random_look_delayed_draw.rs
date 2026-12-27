@@ -147,5 +147,5 @@ fn real_random_look_delayed_draw_card_lowers() {
         r#"{"kind":"One","args":{"kind":"AbilityController"}}"#,
     );
     let err = judge(&schema, &face(&bad)).expect_err("NextTurn EndStepBegins refuses");
-    assert!(err.iter().any(|k| k == "DelayedStart::NextTurn"), "{err:?}");
+    assert!(err.iter().any(|k| k == "shape:delayed return"), "{err:?}");
 }

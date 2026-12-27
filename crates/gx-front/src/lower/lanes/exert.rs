@@ -12,14 +12,13 @@ use gx_ir::effect::Body;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility};
 
-/// `PlayerEvent::Exerts` lowers globally; `RuleChange::MayExert` and
-/// `Operand::Ability` are exempted only inside a lowered exert static.
+/// `PlayerEvent::Exerts`; `RuleChange::MayExert` and `Operand::Ability` are in
+/// `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &["PlayerEvent::Exerts"];
 
-/// Hooks for `PlayerEvent::Exerts` and `MayExert` census exemption.
+/// Hooks for `PlayerEvent::Exerts` and the exert static.
 pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(exert_event),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -95,6 +94,3 @@ pub(crate) fn split(mut a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     })())
 }
 
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(k, "RuleChange::MayExert" | "Operand::Ability") && split(a).is_some_and(|r| r.is_ok())
-}
