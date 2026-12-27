@@ -141,6 +141,7 @@ pub(super) fn trigger_row_with(
     if limited && (held || once_ix.is_none_or(|i| i >= gx_prog::spell::cond::ONCE_TAKEN_N)) {
         return Err("engine:once each turn outside a face's trigger".into());
     }
+    let from_nth = matches!(ev, TriggerEvent::FromNthEachTurn(..));
     let (ev, batch, nth, once) = peel_event(ev)?;
     let (ev, pair_other) = blocked::peel(ev);
     crate::discard::unbatched(ev, batch)?;
@@ -169,10 +170,10 @@ pub(super) fn trigger_row_with(
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     this |= event_bits(ev, batch, nth, (c.reads_group || reads) && !held && !row);
     let own_attack = own_attack(ev);
-    let first_attack = own_attack && nth == Some(1) && !once;
     let count = (nth, once, counters, own_attack);
-    let got = nth::cond((on, ev), count, body, (st, &mut c.watches))?;
-    let got = atkwith::cond(ev, got, this, st)?;
+    let ((got, members), marks) =
+        nth::cond((on, ev), (count, from_nth), body, (st, &mut c.watches))?;
+    let got = atkwith::cond(ev, (got, marks), this, st)?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let got = blocked::pair_cond(ev, pair_other, got, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
@@ -182,7 +183,9 @@ pub(super) fn trigger_row_with(
     let this =
         this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
     let (mut tally, divide) = (Box::new(c.tally), trigger_divide(body, modes, this)?);
-    tally.row(&cond);
+    std::iter::once(&cond)
+        .chain(&members)
+        .for_each(|c| tally.row(c));
     expend_cap(on, &mut tally);
     Ok(TriggerRow {
         tally,
@@ -196,7 +199,7 @@ pub(super) fn trigger_row_with(
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         cond,
-        members: nth::members(on, first_attack, body, cond, st)?,
+        members,
         batch,
         modes,
         mode_targets,
@@ -261,7 +264,9 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
     // trigger-time count of the seat's this-turn tally; CR 603.2h: "only
     // once each turn" is the inner row with the once-each-turn mark.
     let (ev, nth, once) = match ev {
-        T::NthEachTurn(inner, n) => (inner.as_ref(), Some(*n), false),
+        T::NthEachTurn(inner, n) | T::FromNthEachTurn(inner, n) => {
+            (inner.as_ref(), Some(*n), false)
+        }
         T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
         other => (other, None, false),
     };
@@ -483,7 +488,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
         T::Batch(_) | T::PairOther(..) => return Err("engine:nested batch trigger".into()),
-        T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
+        T::NthEachTurn(..) | T::FromNthEachTurn(..) => return Err("engine:nested nth".into()),
         // CR 715.2b: a chapter ability is about its own Saga.
         T::Chapter(_) => (On::Chapter, seat::ANY, &ME),
         // CR 701.27f: "whenever this transforms" is about the transformed object.

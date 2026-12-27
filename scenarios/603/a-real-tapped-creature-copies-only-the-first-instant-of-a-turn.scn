@@ -1,0 +1,58 @@
+# Four seats. A real creature (Oracle id b8501a37) copies the first instant spell its controller casts
+# each turn if it is tapped, and gets a +1/+1 counter for each copy. It is tapped for two instants:
+# the first alone is copied (CR 603.2h).
+scenario a-real-tapped-creature-copies-only-the-first-instant-of-a-turn
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger cast copy history oracle multiplayer
+def "Red Jolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Echo Beast" oracle b8501a37-23e4-4873-80cb-d1c0f6c95155
+
+[setup]
+card p1 battlefield "Echo Beast" tapped as @k
+card p1 hand "Red Jolt" as @j1
+card p1 hand "Red Jolt" as @j2
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @j1 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @k +1/+1 1
+life p3 34
+
+[actions]
+p1 cast @j2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @k +1/+1 1
+life p3 31

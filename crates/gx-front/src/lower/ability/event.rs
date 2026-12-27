@@ -81,17 +81,18 @@ fn graveyard_leaver(objects: &Value) -> Result<TriggerEvent, Refusal> {
     }
 }
 
-/// The count of an `NthEachTurn` test (`{"Compare":{"comparison":"Equal",
-/// "value":N}}`): at least 1, and equal, never "the third or later".
-fn nth_count(test: &Value) -> Result<u8, Refusal> {
+/// The count `n` of an `NthEachTurn` test, and whether it hears every occurrence from the `n`th on:
+/// "equal to 2" is the second alone, "not equal to 1" is each one after the first.
+fn nth_count(test: &Value) -> Result<(u8, bool), Refusal> {
     let a = field(test, "args");
     let n = field(field(a, "value"), "args").int();
-    match (field(test, "kind").str(), field(a, "comparison").str()) {
-        (Some("Compare"), Some("Equal")) => {}
+    let after = match (field(test, "kind").str(), field(a, "comparison").str()) {
+        (Some("Compare"), Some("Equal")) => false,
+        (Some("Compare"), Some("NotEqual")) if n == Some(1) => true,
         _ => return Err(shape("nth each turn test")),
-    }
+    };
     match n.and_then(|n| u8::try_from(n).ok()) {
-        Some(n) if n >= 1 => Ok(n),
+        Some(n) if n >= 1 => Ok((n + u8::from(after), after)),
         _ => Err(shape("nth each turn count")),
     }
 }
@@ -142,8 +143,14 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
 /// An `NthEachTurn` event `a`: the Nth occurrence of its inner event, except
 /// "expend N", which is a total of mana (CR 700.14), not a count of events.
 fn nth_event(a: &Value) -> Result<TriggerEvent, Refusal> {
-    let n = nth_count(field(a, "test"))?;
+    let (n, after) = nth_count(field(a, "test"))?;
     let inner = field(a, "event");
+    if after {
+        return match trigger_event(inner)? {
+            ev @ TriggerEvent::Cast { .. } => Ok(TriggerEvent::FromNthEachTurn(Box::new(ev), n)),
+            _ => Err(shape("nth each turn test")),
+        };
+    }
     match inner.obj() {
         Some([(k, e)]) if k == "Player" && field(e, "event").str() == Some("Expends") => {
             Ok(TriggerEvent::Expends {

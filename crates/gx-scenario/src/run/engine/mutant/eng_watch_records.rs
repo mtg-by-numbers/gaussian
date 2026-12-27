@@ -32,6 +32,8 @@ group! {
     /// A phased-out permanent that leaves the game with its owner left the battlefield
     /// (CR 702.26k).
     PhasedOutLeaverCounted,
+    /// "Each spell other than your first" hears the second spell alone (CR 603.2).
+    LaterSpellIsNoNth,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -48,6 +50,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LeftWatchCountsAnyPermanent, "left-watch-counts-any-permanent"),
     (M::CastWatchMissesWarp, "cast-watch-misses-warp"),
     (M::PhasedOutLeaverCounted, "phased-out-leaver-counted"),
+    (M::LaterSpellIsNoNth, "later-spell-is-no-nth"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -161,6 +164,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-revolt-spell-does-not-count-a-phased-out-permanent-that-left-with-its-owner",
         ],
     ),
+    (
+        M::LaterSpellIsNoNth,
+        &["603.2h"],
+        &[
+            "a-real-trigger-hears-each-instant-after-an-opponents-first",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -177,4 +187,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LeftWatchCountsAnyPermanent, "gx-core::act::tally::moved"),
     (M::CastWatchMissesWarp, "gx-core::act::tally::cast"),
     (M::PhasedOutLeaverCounted, "gx-core::act::tally"),
+    (M::LaterSpellIsNoNth, "gx-core::trigger::cond::nth"),
 ];

@@ -142,6 +142,7 @@ fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
         match ev {
             TriggerEvent::OnceEachTurn(inner)
             | TriggerEvent::NthEachTurn(inner, _)
+            | TriggerEvent::FromNthEachTurn(inner, _)
             | TriggerEvent::PairOther(inner, _) => ev = inner,
             _ => return ev,
         }
