@@ -74,7 +74,9 @@ fn a_real_identity_land_pays_the_commanders_colours() {
         .expect("pinned identity source compiles");
     let bits: Vec<u8> = row.abilities.iter().map(|a| a.identity).collect();
     println!("real_cmdr_mana: abilities per source: {}", bits.len());
-    assert_eq!(bits, [1, 2, 4, 8, 16], "one ability per colour, its bit");
+    // CR 106.5, 903.4f: the last one is for an identity with no colour and adds nothing.
+    let none = gx_prog::spell::IDENTITY_NONE;
+    assert_eq!(bits, [1, 2, 4, 8, 16, none], "one per colour, its bit, then none");
     // A commander of one to four colours, whose identity the source must follow.
     let cmdr = by_id(CMDR);
     assert!(

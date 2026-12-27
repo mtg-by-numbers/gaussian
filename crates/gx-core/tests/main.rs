@@ -315,6 +315,7 @@ files! {
     on_stack_trial = "on_stack_trial.rs",
     opp_each = "opp_each.rs",
     origin_required_cost = "origin_required_cost.rs",
+    outside_cond = "outside_cond.rs",
     paid_cast = "paid_cast.rs",
     pay_by_yard = "pay_by_yard.rs",
     pay_x = "pay_x.rs",

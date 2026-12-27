@@ -94,10 +94,13 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
     Ok(out)
 }
 
+/// A branch's targets, its effects, and where its optional part starts, when it has one.
+type Branch = (Vec<Target>, Vec<Effect>, Option<usize>);
+
 /// One `Spell` branch's targets and effects (CR 702.174a), spreading any
 /// "up to N" or fixed multi-target word (CR 601.2c, 702.174m).
 /// Also gives the last required later place of a spread word, if any.
-fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>, Option<usize>), Refusal> {
+fn branch(v: &Value) -> Result<Branch, Refusal> {
     if kind(v) != Some("Spell") {
         return Err(shape("gift branches"));
     }
