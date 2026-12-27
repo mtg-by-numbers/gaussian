@@ -71,6 +71,9 @@
 //!   `ATTACKS_TURN` mark of the declaration batch) that passes the filter, for
 //!   the seat that controls it, as it is then (CR 508.1a, 608.2h).
 //!
+//!   A watch of edge `CAST` counts a spell that passes the filter as it becomes
+//!   cast, for its caster (CR 601.2i).
+//!
 //! Cost: a program that watches nothing pays one length test a batch that holds
 //! an enter or a die. A batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
 //! to a player pays one kind test per row; a batch whose moves neither die nor
@@ -607,7 +610,7 @@ fn same_each_attack(f: &pf::Filter) -> bool {
             .all(|c| c.patch == patch::NONE && c.mask & !fixed == 0)
 }
 
-/// Calls `hit(k)` for each watch `k` of `edge` that `e` (the permanent `obj`
+/// Calls `hit(k)` for each watch `k` of `edge` that `e` (the object `obj`
 /// in `slot`) passes for the controlling seat `ctl` (CR 109.4).
 fn watch_hits(
     prog: &dyn gx_view::derive::Program,
@@ -744,6 +747,9 @@ where
             let yard = ev.cause == crate::exec::zone_code::GRAVEYARD
                 && reads & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
             cast::spell(d, usize::from(si), yard, pre);
+            if !pcx.prog.history_watches().is_empty() {
+                cast::watch(g, d, pcx.prog, (ev.a, usize::from(si)), pre);
+            }
             continue;
         }
         if k == Some(K::LinkSet) {

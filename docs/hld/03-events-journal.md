@@ -923,7 +923,8 @@ turn", CR 111.2, 111.10; owner decision 12-15, #5512) takes no fixed id: the thi
 named, 28 to 58 are the program's watched filters (31 at most), 59 is spare, and 60 to 63 are history a turn's start does not clear), and a kind
 is a subtype id of the program's own table, which a fixed id cannot name. The front end reads it as `Expr::Watched` of
 the appended `WatchEdge::Created` over the kind's subtype (Treasure, Food, Clue or Blood); `act` counts a
-`Cause::Create` token row that enters, once for the creator whoever it enters under, in the watch's id (`edge::CREATED`).
+`Cause::Create` token row that enters, once for the creator whoever it enters under, in the watch's id (`edge::CREATED`). A watch of edge `CAST` counts a `CastCommitted` spell once
+for its caster, tested as it becomes cast (CR 601.2i); a copy or an ability is no cast.
 The layout is unchanged: no store field, event kind or tally id is added. "You or another player" and other windows are
 not read yet.
 

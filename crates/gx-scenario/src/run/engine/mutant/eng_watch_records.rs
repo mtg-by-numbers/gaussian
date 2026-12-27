@@ -1,0 +1,56 @@
+// group: EngWatchRecords + SCOPED + POINTS + HOMES
+//! `gx-scenario::run::engine::mutant::eng_watch_records`: the engine points of the watched
+//! filters that count what happened this turn (`gx_prog::spell::tally::edge`), one-line wrong
+//! branches behind `gx_state::mutant::on("name")` in `gx-core::act::tally`. Compiled in a debug
+//! build only.
+
+group! {
+    EngWatchRecords;
+    /// A watch of casts counts every spell its caster casts, whatever the filter says
+    /// (CR 601.2i).
+    CastWatchCountsAnySpell,
+    /// A watch of casts counts no spell (CR 601.2i).
+    CastWatchCountsNothing,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::CastWatchCountsAnySpell, "cast-watch-counts-any-spell"),
+    (M::CastWatchCountsNothing, "cast-watch-counts-nothing"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must kill on an
+/// `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CastWatchCountsAnySpell,
+        &["603.2h", "608.2h"],
+        &[
+            "a-real-first-enchantment-spell-each-turn-is-counted-by-its-kind",
+            "a-real-arrival-looks-only-if-an-opponent-cast-a-spell-of-the-colours",
+            "a-real-attacker-does-not-count-a-cheaper-spell",
+            "a-real-end-step-token-needs-no-creature-spell-of-that-player",
+        ],
+    ),
+    (
+        M::CastWatchCountsNothing,
+        &["603.2h", "608.2h"],
+        &[
+            "a-real-first-enchantment-spell-each-turn-is-counted-by-its-kind",
+            "a-real-enchantment-spell-cast-before-the-watcher-arrived-is-the-first",
+            "a-real-arrival-looks-after-an-opponents-spell-of-the-colours",
+            "a-real-attacker-counts-its-own-cast-of-a-costly-spell",
+            "a-real-end-step-token-needs-no-creature-spell-of-that-player",
+            "a-real-search-needs-two-named-spells-cast-this-turn",
+        ],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::CastWatchCountsAnySpell, "gx-core::act::tally"),
+    (M::CastWatchCountsNothing, "gx-core::act::tally"),
+];

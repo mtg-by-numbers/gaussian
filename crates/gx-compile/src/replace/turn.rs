@@ -71,8 +71,7 @@ pub(crate) fn repl_cond(
             cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
                 let actor = id & gx_prog::spell::tally::EVENT_SEAT != 0;
                 (!actor || allow_actor)
-                    && (id & !gx_prog::spell::tally::EVENT_SEAT)
-                        < gx_prog::spell::tally::WATCH_FROM
+                    && (id & !gx_prog::spell::tally::EVENT_SEAT) < gx_prog::spell::tally::WATCH_FROM
             }),
             cond::MAX_SPEED => c.value != 1,
             _ => true,
@@ -97,8 +96,8 @@ pub(super) fn when_cond(
     // the earlier ones leave, which `gx-core::replace::drawn` corrects for a
     // count alone: a seat comparison would read a stale hand.
     let drawn = out.get(n..).unwrap_or_default().iter();
-    if matches!(c.kind, cond::OPP_COUNT | cond::OPP_MORE_COUNT)
-        && { drawn }.any(|d| d.kind == super::kind::DRAW)
+    if matches!(c.kind, cond::OPP_COUNT | cond::OPP_MORE_COUNT) && { drawn }
+        .any(|d| d.kind == super::kind::DRAW)
     {
         let name = cond::name(c.kind);
         return Err(format!("engine:condition {name} on a replaced draw"));

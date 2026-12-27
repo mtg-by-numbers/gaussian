@@ -157,11 +157,17 @@ fn the_four_decks_with_the_most_watches_fit_in_one_game() {
         }
         decks.sort();
         let (names, n) = worst(&decks);
-        println!("census: watches of {} decks, worst four {names:?} {n}", decks.len());
+        println!(
+            "census: watches of {} decks, worst four {names:?} {n}",
+            decks.len()
+        );
         for (k, w) in table.iter().enumerate() {
             let on = of.values().filter(|s| s.contains(&k)).count();
             let in_decks = decks.iter().filter(|(_, s)| s.contains(&k)).count();
-            println!("census: watch {k} edge {} cards {on} decks {in_decks}", w.edge);
+            println!(
+                "census: watch {k} edge {} cards {on} decks {in_decks}",
+                w.edge
+            );
         }
     }
     assert!(!table.is_empty(), "no compiled card lists a watch");

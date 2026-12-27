@@ -240,3 +240,33 @@ fn a_created_token_counts_once_for_its_creator() {
     assert_eq!(r.tally(1, 0), 0);
     assert_eq!(r.tally(1, 2), 1);
 }
+
+/// CR 601.2i: a spell that becomes cast counts once for its caster in each `CAST` watch it passes,
+/// at four seats; an ability, a spell of another kind, a copy put onto the stack (CR 707.10) and
+/// an entering permanent count nothing, and the next turn starts at 0 (CR 500.4).
+#[test]
+fn a_cast_spell_counts_for_its_caster() {
+    use gx_state::event::EventKind as K;
+    let mut r = Rig::new(vec![
+        watch(edge::CAST, CardType::Creature),
+        watch(edge::CAST, CardType::Artifact),
+        watch(edge::ENTERED, CardType::Creature),
+    ]);
+    let stack = zone::stack(n4::N);
+    let bf = zone::battlefield(n4::N);
+    let cast = |o: ObjRef| Event::new(K::CastCommitted, 0).with_a(o.to_u32());
+    let (a, b) = (r.put(0, BEAR, 2, stack), r.put(1, BEAR, 3, stack));
+    let land = r.put(2, FOREST, 2, stack);
+    let _copy = r.put(3, BEAR, 2, stack);
+    for o in [a, b, land] {
+        r.act(&[cast(o)]);
+    }
+    assert_eq!([0, 1, 2, 3].map(|s| r.tally(s, 0)), [0, 0, 1, 1], "per caster");
+    assert_eq!([0, 1, 2, 3].map(|s| r.tally(s, 1)), [0; 4], "a bear is no artifact");
+    assert_eq!(r.tally(2, 2), 0, "cast, not entered");
+    r.act(&[Event::zone_move(0, a.to_u32(), pack_dest(bf, Pos::Bottom), Cause::Resolve)]);
+    assert_eq!((r.tally(2, 0), r.tally(2, 2)), (1, 1), "entering is no second cast");
+    let tb = Event::new(K::TurnBegin, 0).with_seat(1);
+    gx_state::event::emit::<J, (), St>(&mut r.g, &mut r.d, &mut (), &tb, &[]).unwrap();
+    assert_eq!((r.tally(2, 0), r.tally(3, 0)), (0, 0));
+}

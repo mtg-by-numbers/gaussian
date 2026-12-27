@@ -141,7 +141,7 @@ pub(super) fn trigger_row_with(
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
     let once_ix = once_ix.filter(|_| limited);
-    let c = routine_of(ev, body, st, (held, once_ix))?;
+    let mut c = routine_of(ev, body, st, (held, once_ix))?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -157,7 +157,15 @@ pub(super) fn trigger_row_with(
     let first_attack = own_attack && nth == Some(1) && !once;
     let got = atkwith::cond(
         ev,
-        nth::cond((on, ev), nth, once, counters, own_attack, body, st)?,
+        nth::cond(
+            (on, ev),
+            nth,
+            once,
+            counters,
+            own_attack,
+            body,
+            (st, &mut c.watches),
+        )?,
         this,
         st,
     )?;
@@ -259,10 +267,6 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
     } else {
         ev
     };
-    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if !nth::counted_cast(spells))
-    {
-        return Err("engine:nth each turn".into());
-    }
     Ok((ev, batch, nth, once))
 }
 

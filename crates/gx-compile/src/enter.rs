@@ -673,6 +673,14 @@ fn tests(c: &C, st: &Subtypes) -> Result<[Cond; 2], Refusal> {
                 match row.kind {
                     cond::ANY_OF => Err("engine:intervening if Any".to_string()),
                     cond::ALL_OF => Err("engine:intervening if All".to_string()),
+                    // An entry lists no watches: the row's id would stay local to it.
+                    cond::TURN_HISTORY
+                        if row
+                            .tally_id()
+                            .is_some_and(|id| id & 0xFF >= gx_prog::spell::tally::WATCH_FROM) =>
+                    {
+                        Err("engine:intervening if watched filter".to_string())
+                    }
                     _ => Ok(row),
                 }
             })

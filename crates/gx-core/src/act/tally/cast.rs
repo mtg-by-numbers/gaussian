@@ -9,7 +9,7 @@ use gx_state::store::ObjRef;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source};
 
-use super::Pre;
+use super::{NO_WATCH_DIED, Pre, edge, watch_hits};
 
 /// CR 601.2i, 205.2a: counts a committed spell cast in its controller's
 /// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
@@ -42,6 +42,47 @@ pub(super) fn spell<D: Buffer>(d: &D, si: usize, yard: bool, pre: &mut Pre<'_>) 
         *c = c.saturating_add(1);
         pre.any = true;
     }
+}
+
+/// CR 601.2i, 608.2h: counts the spell `obj` in `si` for its caster in each `CAST` watch it
+/// passes, as it is now that it is cast. Assumes `d` holds fresh `chars`.
+pub(super) fn watch<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn gx_view::derive::Program,
+    (obj, si): (u32, usize),
+    pre: &mut Pre<'_>,
+) where
+    G::Derived: Buffer,
+{
+    let Some(e) = chars::get(&d.view(), si) else {
+        return;
+    };
+    let slot = g.regions().slots.get(si);
+    let by = e.controller();
+    let watches = prog.history_watches();
+    let mut count = |k: usize| {
+        if let Some(c) = pre
+            .watch_died
+            .get_or_insert(NO_WATCH_DIED)
+            .get_mut(usize::from(by))
+            .and_then(|r| r.get_mut(k))
+        {
+            *c = c.saturating_add(1);
+            pre.any = true;
+        }
+    };
+    // Engine points: the filter is not asked, or no cast counts.
+    if gx_state::mutant::on("cast-watch-counts-any-spell") {
+        for (k, _) in (watches.iter().enumerate()).filter(|(_, w)| w.edge == edge::CAST) {
+            count(k);
+        }
+        return;
+    }
+    if gx_state::mutant::on("cast-watch-counts-nothing") {
+        return;
+    }
+    watch_hits(prog, watches, edge::CAST, (&e, obj, slot), by, count);
 }
 
 /// CR 702.173a, 510.2: counts combat damage dealt to a player by `src` for

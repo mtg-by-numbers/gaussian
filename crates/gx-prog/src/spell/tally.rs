@@ -217,16 +217,21 @@ pub mod edge {
     /// creator, whoever the token enters under, tested on the post-batch
     /// `chars` (a `Cause::Create` row only; a spell copy is none, CR 608.3f).
     pub const CREATED: u8 = 3;
+    // fam-records
+    /// A spell cast (CR 601.2i): counted for its caster, on the characteristics
+    /// it has as it becomes cast (its X counted, CR 202.3e). A copy is not cast
+    /// (CR 707.10), nor is a land played (CR 305.1).
+    pub const CAST: u8 = 4;
 }
 
-/// One watched filter: the permanents that cross `edge` under a seat's control
+/// One watched filter: the objects that cross `edge` under a seat's control
 /// and pass `filter` count once for that seat in the watch's tally id. The
 /// filter holds no controller test.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Watch {
-    /// [`edge::ENTERED`], [`edge::DIED`], [`edge::ATTACKED`] or [`edge::CREATED`].
+    /// An [`edge`] code.
     pub edge: u8,
-    /// What the permanent must be.
+    /// What the object must be.
     pub filter: crate::filter::Filter,
 }
 
