@@ -95,9 +95,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.184a | Station: tap another creature, charge counters equal to its power, sorcery timing | `gx-core::control::activate` activated ability with a one-creature leg | `frame` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read,; gx follows (4 scn): `scenarios/702/station-puts-the-tapped-creatures-power-as-charge-counters.scn`; the tapped permanent counts 0 if it is no creature now, and its last power if it left (`a-real-station-counts-no-power-of-a-permanent-that-is-no-creature-now`, `a-real-station-counts-the-last-power-of-a-creature-that-left`) |
 | 702.184b | Station: station cards and station symbols | `gx-compile::layout` station bands as statics gated on `COUNTERS` ([11](../hld/11-copy-faces.md)) | `compile` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read,; gx unbuilt |
 | 702.184c | Station: statics may count another characteristic | routine operand chosen by a `gx-view::ce` rule-modifying entry | `view` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read,; gx unbuilt |
-| 702.193 | Power-up: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.193a | Power-up: cost reduced by its mana cost if it entered this turn | `gx-core::cost` reduction reading `HISTORY` entered this turn | `op` | follows; gx unbuilt |
-| 702.193b | Power-up: reduction by mana type, excess reduces generic | `gx-core::cost` 118.7 reduction order | `op` | follows; gx unbuilt |
+| 702.193 | Power-up: group title | `gx-compile::layout` (`ActCond::PowerUp`) | `compile` | follows; gx follows (1 scn): `scenarios/702/a-real-power-up-costs-less-the-turn-its-creature-entered.scn` |
+| 702.193a | Power-up: cost reduced by its mana cost if it entered this turn | `gx-core::control::activate::costs::reduce` (`leg::BY_OWN_COST`) reading the facts bit `ENTERED_THIS_TURN`; once by `spell_legs::ONCE_EVER` | `op` | follows; gx follows (4 scn): `scenarios/702/a-real-power-up-works-once-and-again-for-a-permanent-that-returned.scn`; a hybrid symbol in the ability's cost is refused |
+| 702.193b | Power-up: reduction by mana type, excess reduces generic | `gx-core::control::activate::costs::reduce` (`own_cost`) | `op` | follows; gx follows (3 scn): `scenarios/702/a-power-up-cost-loses-generic-mana-for-the-colours-it-has-no-more-of.scn` |
 
 ## How the reference engines do it
 

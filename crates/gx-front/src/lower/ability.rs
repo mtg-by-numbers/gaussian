@@ -735,14 +735,17 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
         && !once
         && once_each_turn
         && matches!(l.get("sorcery"), Some(Value::Bool(false)));
+    // CR 702.193a: a power-up ability is once ever, and costs less the turn its source entered.
+    let power_up = kw == Some("PowerUp") && once;
     if !(null(l.get("condition"))
-        && (null(l.get("keyword")) || exhaust || boast)
+        && (null(l.get("keyword")) || exhaust || boast || power_up)
         && empty(l.get("modifiers")))
     {
         return Err(shape("activation limits"));
     }
     let cond = (boast && !crate::toggle::on("boast-attack-gate-dropped"))
-        .then_some(gx_ir::ability::ActCond::Boast);
+        .then_some(gx_ir::ability::ActCond::Boast)
+        .or(power_up.then_some(gx_ir::ability::ActCond::PowerUp));
     Ok(Limits {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true)))
             && !crate::toggle::on("sorcery-restriction-dropped"),

@@ -578,6 +578,8 @@ pub const LOWERED: &[&str] = &[
     "Ability::Tiered",
     // fam-counters: the number is read by `lanes::m1_thisway` (CR 608.2c).
     "Expr::CountersRemoved",
+    // fam-powerup: a power-up ability's limits (CR 702.193a), `ability::limits`.
+    "ActivatedKeyword::PowerUp",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

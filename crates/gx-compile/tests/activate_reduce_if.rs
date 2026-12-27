@@ -3,17 +3,18 @@
 //! `gx_ir::cost::CostPart::ReduceGenericIf` part becomes one
 //! `gx_prog::spell::leg::REDUCE_IF` leg whose `n` holds the amount in its low
 //! byte and the opponent's count in its high byte, and the ability's mana part
-//! stays whole (the engine reduces it).
+//! stays whole (the engine reduces it). A power-up ability's reduction by its
+//! source's mana cost (CR 702.193a) is the same leg with an `n` of 0.
 
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
-use gx_ir::ability::{Ability, Limits};
+use gx_ir::ability::{Ability, ActCond, Limits};
 use gx_ir::card::Card;
-use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet};
 use gx_ir::value::Value;
 use gx_prog::filter::Filter as ProgFilter;
 use gx_prog::spell::leg;
@@ -69,4 +70,33 @@ fn a_reduce_if_with_no_amount_or_count_refuses() {
         let got = compile(&card(amount, k), &Subtypes::default()).err();
         assert_eq!(got.as_deref(), Some("compile:reduce if count"));
     }
+}
+
+/// CR 702.193a: "once" and the reduction by the source's own mana cost, the ability's mana whole;
+/// a hybrid symbol in the ability's cost (CR 118.7e) refuses by name.
+#[test]
+fn a_power_up_compiles_to_the_reduction_by_its_own_cost_and_once_ever() {
+    let power_up = |mana: ManaCost| {
+        let mut c = card(2, 3);
+        if let Ability::Activated { cost, limits, .. } = &mut c.abilities[0] {
+            cost.parts = vec![CostPart::Mana(mana)];
+            limits.once = true;
+            limits.cond = Some(ActCond::PowerUp);
+        }
+        compile(&c, &Subtypes::default())
+    };
+    let generic = ManaCost {
+        generic: 5,
+        ..ManaCost::default()
+    };
+    let row = power_up(generic.clone()).expect("compiles");
+    let ab = &row.abilities[0];
+    assert_eq!(ab.legs.len(), 2);
+    assert!(leg::by_own_cost(&ab.legs[0]));
+    assert_eq!(ab.legs[1].kind, gx_prog::spell_legs::ONCE_EVER);
+    assert_eq!(ab.cost[gx_prog::spell::GENERIC], 5);
+    let mut hybrid = generic;
+    assert!(hybrid.flex.push(FlexPip::Hybrid(Colour::U, Colour::G)));
+    let why = power_up(hybrid).err();
+    assert_eq!(why.as_deref(), Some("engine:power up of a hybrid symbol"));
 }

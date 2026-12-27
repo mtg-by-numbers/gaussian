@@ -731,7 +731,16 @@ pub mod leg {
     /// one opponent of the activator controls at least `n >> 8` permanents that
     /// pass the filter, each opponent counted alone (CR 601.2f, 118.7); tested
     /// when the total is locked (`gx-core::control::activate::costs::reduce`).
+    /// With `n` [`BY_OWN_COST`] it is a power-up ability's reduction instead.
     pub use crate::part::REDUCE_IF;
+    /// The `n` of a [`REDUCE_IF`] leg that lowers the cost by the source's own
+    /// mana cost, type by type, while the source entered this turn (CR
+    /// 702.193a, 702.193b). The filter is unused.
+    pub const BY_OWN_COST: u16 = 0;
+    /// Whether `l` is a [`BY_OWN_COST`] reduction.
+    pub const fn by_own_cost(l: &super::Leg) -> bool {
+        l.kind == REDUCE_IF && l.n == BY_OWN_COST
+    }
     /// Remove `n & 0xFF` counters of the kind `n >> 8` from the source as a
     /// cost (CR 118.3, 602.2b, 122.6); unpayable while it has fewer.
     pub use crate::part::REMOVE_COUNTERS_SELF;

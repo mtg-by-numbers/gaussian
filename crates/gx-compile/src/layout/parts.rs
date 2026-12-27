@@ -235,6 +235,13 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: spell::leg::SOURCE_MATCHES | spell::leg::BOAST,
             filter: filter::compile(&Filter::AttackedThisTurn, Site::Other, st)?,
         }),
+        // CR 702.193a, 702.193b: less by the source's own mana cost while it entered this turn;
+        // paired with `spell_legs::ONCE_EVER` from `limits.once`.
+        ActCond::PowerUp => Ok(spell::Leg {
+            kind: spell::leg::REDUCE_IF,
+            n: spell::leg::BY_OWN_COST,
+            filter: gx_prog::filter::Filter::ANY,
+        }),
         ActCond::LifeAtLeastAboveStart(n) => Ok(spell::Leg {
             kind: spell::leg::REQUIRES_CONTROL,
             n: spell::leg::LIFE_ABOVE_START | u16::from(*n),
@@ -311,6 +318,10 @@ pub(super) fn check_mana_limits(
             .any(|l| l.kind == gx_prog::spell_legs::MAX_PER_TURN)
     {
         return Err("engine:max-per-turn mana ability".into());
+    }
+    // CR 702.193a: the mana potential reads a cost as it is written.
+    if mana && legs.iter().any(spell::leg::by_own_cost) {
+        return Err("engine:power up mana ability".into());
     }
     Ok(())
 }

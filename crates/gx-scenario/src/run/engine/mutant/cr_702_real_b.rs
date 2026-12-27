@@ -1,6 +1,6 @@
 // group: Cr702RealB + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::cr_702_real_b`: a wrong engine of its own
-//! for the keyword heading ids (offspring, exhaust, mobilize, station, warp)
+//! for the keyword heading ids (offspring, exhaust, power-up, mobilize, station, warp)
 //! that real compiled cards already show (#4823). The engine points are
 //! one-line wrong branches in `gx-core` behind `gx_state::mutant::on("name")`
 //! (`CoreEngine` turns the `POINTS` name on for each engine call); the rest
@@ -17,6 +17,14 @@ group! {
     /// A used exhaust ability is offered again once the next turn begins
     /// (wrong, CR 702.177a).
     ExhaustMarkSweptEachTurn,
+    /// A power-up ability costs less on every turn, not the one its permanent
+    /// entered alone (wrong, CR 702.193a).
+    PowerUpCutAlways,
+    /// A power-up ability never costs less (wrong, CR 702.193a).
+    PowerUpCutIgnored,
+    /// Mana of a type a power-up ability's cost has no more of takes nothing
+    /// off its generic part (wrong, CR 702.193b, 118.7b, 118.7c).
+    PowerUpExcessLost,
     /// Mobilize makes one Warrior token, whatever its N (wrong, CR 702.181).
     MobilizeOneWarrior,
     /// Station puts one charge counter, whatever the tapped creature's power
@@ -31,6 +39,9 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::ExhaustKeyShared, "exhaust-key-shared"),
     (M::ExhaustMarkSweptEachTurn, "exhaust-mark-swept-each-turn"),
+    (M::PowerUpCutAlways, "power-up-cut-always"),
+    (M::PowerUpCutIgnored, "power-up-cut-ignored"),
+    (M::PowerUpExcessLost, "power-up-excess-lost"),
     (M::WarpExileUnmarked, "warp-exile-unmarked"),
 ];
 
@@ -67,6 +78,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-exhaust-creature-uses-each-ability-once"],
     ),
     (
+        M::PowerUpCutAlways,
+        &["702.193a"],
+        &["a-real-power-up-costs-less-the-turn-its-creature-entered"],
+    ),
+    (
+        M::PowerUpCutIgnored,
+        &["702.193"],
+        &["a-real-power-up-costs-less-the-turn-its-creature-entered"],
+    ),
+    (
+        M::PowerUpExcessLost,
+        &["702.193b"],
+        &["a-power-up-cost-loses-generic-mana-for-the-colours-it-has-no-more-of"],
+    ),
+    (
         M::MobilizeOneWarrior,
         &["702.181"],
         &["a-real-mobilize-creature-makes-attacking-warriors-that-leave-at-the-end-step"],
@@ -88,6 +114,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OffspringCostFree, "gx-front::lower::mech::kw2::offspring"),
     (M::ExhaustKeyShared, "gx-core::control::activate::costs"),
     (M::ExhaustMarkSweptEachTurn, "gx-core::control::activate::costs::loyalty"),
+    (M::PowerUpCutAlways, "gx-core::control::activate::costs::reduce"),
+    (M::PowerUpCutIgnored, "gx-core::control::activate::costs::reduce"),
+    (M::PowerUpExcessLost, "gx-core::control::activate::costs::reduce"),
     (M::MobilizeOneWarrior, "gx-front::lower::mech::kw3::mobilize"),
     (M::StationOneCounter, "gx-front::lower::mech"),
     (M::WarpExileUnmarked, "gx-core::trigger::inherent"),

@@ -232,6 +232,11 @@ pub(in crate::layout) fn push(
                 legs.push(super::act_cond(c, st)?);
             }
         }
+        // CR 118.7e, 601.2b: which half of a hybrid symbol of the ability's own cost the
+        // source's mana cost takes away is not read.
+        ActCond::PowerUp if legs.iter().any(|l| l.kind == leg::FLEX_PIP) => {
+            return Err("engine:power up of a hybrid symbol".into());
+        }
         c => legs.push(super::act_cond(c, st)?),
     }
     Ok(())

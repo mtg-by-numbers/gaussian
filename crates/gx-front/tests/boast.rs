@@ -73,6 +73,25 @@ fn boast_standard_limits_lower_and_variants_refuse() {
     }
 }
 
+/// CR 702.193a: a power-up ability is only once ever, and says that it is one; without its
+/// "once", or with a condition of its own, it refuses.
+#[test]
+fn power_up_limits_lower_and_variants_refuse() {
+    let limits = |once: bool, condition: &str| {
+        boast_ability(&format!(
+            r#"{{"activators":null,"condition":{condition},"keyword":"PowerUp","modifiers":[],"once":{once},"once_each_turn":false,"sorcery":false}}"#
+        ))
+    };
+    let Ok(Ability::Activated { limits: ok, .. }) = limits(true, "null") else {
+        panic!("a power-up ability lowers");
+    };
+    assert!(ok.once && !ok.once_each_turn && !ok.sorcery && !ok.any_player);
+    assert_eq!(ok.cond, Some(ActCond::PowerUp));
+    assert!(limits(false, "null").is_err());
+    let mine = r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#;
+    assert!(limits(true, mine).is_err());
+}
+
 #[test]
 fn real_boast_pool_faces_lower() {
     let Some(dir) = ogram::default_dir() else {

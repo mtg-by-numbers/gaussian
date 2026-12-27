@@ -1,0 +1,60 @@
+# A power-up ability is activated only once for the life of its permanent, and a permanent that
+# was exiled and came back is a new object with a use of its own, which entered this turn (CR
+# 702.193a, 400.7). Four seats. The real creature (Oracle id 556f127f-6131-4171-b1ed-11420c21d345)
+# costs {G}, its ability {3}{G}: {3} each time here, and with mana left it is not offered a second
+# time.
+scenario a-real-power-up-works-once-and-again-for-a-permanent-that-returned
+cites 702.193a 400.7
+source cr-rule 702.193a
+seats 4
+format commander
+tag keyword activate cost zone oracle multiplayer
+def "Stand-in Coil" oracle 556f127f-6131-4171-b1ed-11420c21d345
+
+[setup]
+card p1 hand "Stand-in Coil" as @coil
+mana p1 {G}{G}{9}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @coil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @coil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @coil +1/+1 2
+pool p1 7
+not-offered activate @coil
+
+[actions]
+p1 op EXILE @coil
+p1 op MOVE @coil battlefield
+
+[expect]
+zone @coil battlefield
+counter @coil +1/+1 0
+offered activate @coil
+
+[actions]
+p1 activate @coil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @coil +1/+1 2
+pool p1 4
+not-offered activate @coil
