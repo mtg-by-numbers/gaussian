@@ -195,6 +195,16 @@ pub(super) fn add_counters(
 ) -> Result<(), crate::filter::Refusal> {
     let id = of(k)?;
     let n = super::amount(count, c, t)?;
+    // CR 400.7, 122.1, 702.62a: counters placed on the card(s) an earlier move
+    // sent to exile (tracked in a set register by `move_this_way`).
+    if let Some(r) = super::results::read(on)
+        && !super::pick::kept(r.k)
+        && super::results::has_set(usize::from(r.k), t)
+    {
+        return super::mill_this_way::each_moved(r.k, r.filter_or_any(), !alone, c, t, |o| {
+            format!("ADD_COUNTERS {o}, #{id}, {n}")
+        });
+    }
     super::each_obj(on, alone, false, t, c, |o| {
         format!("ADD_COUNTERS {o}, #{id}, {n}")
     })

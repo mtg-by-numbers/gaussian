@@ -267,6 +267,31 @@ pub(super) fn put_attached(
     c.library = true;
     if host != ObjRef::EventSubject {
         let host_op = resolve_obj(host, t)?;
+        if matches!(set, ObjSet::Found(0)) {
+            if !super::library::searched(t) {
+                return Err("compile:selected without search".into());
+            }
+            let mark = t.next;
+            let r = t.reg()?;
+            if !alone {
+                t.lines.push("BATCH_OPEN".into());
+            }
+            let head = t.pc();
+            t.lines.push(String::new());
+            t.lines.push(format!("PUT_ATTACHED r{r}, {who}, {host_op}"));
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            if !alone {
+                t.lines.push("BATCH_CLOSE".into());
+            }
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+            }
+            c.regs = c.regs.max(t.next);
+            t.next = mark;
+            t.clear_found();
+            return Ok(());
+        }
         return each_obj(set, alone, true, t, c, |o| {
             format!("PUT_ATTACHED {o}, {who}, {host_op}")
         });

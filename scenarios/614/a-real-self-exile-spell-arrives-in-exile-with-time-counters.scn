@@ -1,0 +1,33 @@
+# Four seats. p1 casts a real sorcery that draws two cards and exiles itself
+# with three time counters on it (CR 400.7, 122.1, 702.62a). On resolution the
+# card moves to exile as a new object with three time counters and two cards
+# are drawn.
+scenario a-real-self-exile-spell-arrives-in-exile-with-time-counters
+cites 614.1c 400.7
+source cr-rule 614.1c
+seats 4
+format commander
+tag exile counters suspend oracle multiplayer
+def "Card A" oracle 1773c4e8-dc08-482a-9f26-30ef96c5b200
+
+[setup]
+card p1 hand "Card A" as @spell
+mana p1 {4}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell exile
+now-counter @spell time 3
+count p1 hand 2

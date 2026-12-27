@@ -29,6 +29,9 @@ pub(super) fn effects_at(
         ENCLOSING.set(prev);
         return r.map(|e| vec![e]);
     }
+    if let Some(r) = crate::lower::library::exile_with_counters(op, enclosing.unwrap_or(base)) {
+        return r;
+    }
     let mut list = effects_of(op)?;
     if kind(op) == Some("Keyword") {
         let at = |i: u8| enclosing.unwrap_or(base + usize::from(i));
