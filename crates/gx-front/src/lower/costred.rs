@@ -57,7 +57,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/9";
+pub const VERSION: &str = "costred/10";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -95,7 +95,7 @@ fn count(v: &Value) -> Result<u8, Refusal> {
         .ok_or_else(|| shape("cost amount"))
 }
 
-/// Matches `CountCounters { kind: PowerToughness [1, 1], recipients: Objects(One(Source)),
+/// Matches `CountCounters { kind: <object counter>, recipients: Objects(One(Source)),
 /// information: CurrentOrLastKnown }` (CR 601.2f, 122.1).
 fn per_source_counter(amount: &Value) -> Option<Counter> {
     if kind(amount) != Some("CountCounters") {
@@ -108,10 +108,7 @@ fn per_source_counter(amount: &Value) -> Option<Counter> {
     if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
         return None;
     }
-    let k = a.get("kind")?.get("PowerToughness")?.arr()?;
-    if !matches!(k, [p, t] if p.int() == Some(1) && t.int() == Some(1)) {
-        return None;
-    }
+    let counter = super::counter::object_kind(a.get("kind")?).ok()?;
     let rec = a.get("recipients")?;
     if kind(rec) != Some("Objects") {
         return None;
@@ -120,7 +117,7 @@ fn per_source_counter(amount: &Value) -> Option<Counter> {
     if kind(objs) != Some("One") || kind(args(objs)) != Some("Source") {
         return None;
     }
-    Some(Counter::PlusOne)
+    Some(counter)
 }
 
 /// The reductions of a `Reduce`: constants (generic or one colour), or a single

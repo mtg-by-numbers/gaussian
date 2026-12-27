@@ -460,7 +460,11 @@ impl Row {
         self.triggers.iter().for_each(|t| all.merge(&t.tally));
         for c in &self.casting.records {
             if c.tally() {
-                all.compares(c.subtype, i32::from(c.at_least));
+                if c.at_least() {
+                    all.compares(c.subtype, i32::from(c.at_least));
+                } else {
+                    all.unbounded(c.subtype);
+                }
             }
         }
         // CR 700.10: a target that must have been activated this turn needs the

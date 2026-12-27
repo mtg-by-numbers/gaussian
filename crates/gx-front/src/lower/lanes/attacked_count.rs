@@ -10,7 +10,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::m1p_history::watched;
+use super::m1p_history_who::watched_by;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{args, kind, shape};
@@ -49,5 +49,5 @@ fn number(v: &Value) -> Answer<Num> {
     } else {
         WatchEdge::Attacked
     };
-    Some(watched(edge, at(o, "objects")).map(|e| Num::Expr(Box::new(e))))
+    Some(watched_by(edge, at(o, "objects")).map(|e| Num::Expr(Box::new(e))))
 }

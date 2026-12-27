@@ -129,3 +129,61 @@ fn a_symbol_count_that_is_not_devotion_refuses() {
     assert!(refused(format!(r#"{{"color":"Black","amount":{yours}}}"#)));
     assert!(!refused(format!(r#"{{"color":null,"amount":{yours}}}"#)));
 }
+
+/// CR 601.2f, 118.7a: living opponents, scaled graveyard counts, and this-turn
+/// history counts lower cleanly while unsupported amounts stay refused.
+#[test]
+fn reduce_by_opponents_scaled_count_and_turn_history_lower() {
+    use gx_ir::arith::{Expr, History, WatchEdge};
+    use gx_ir::value::Value as V;
+
+    let opps = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"CountPlayers","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}]}"#,
+    );
+    assert_eq!(lowered(&opps), Casting::ReducePerOpponent(vec![(None, 1)]));
+
+    let scaled_gy = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Multiply","args":[{"kind":"Constant","args":2},{"kind":"CountObjects","args":{"kind":"Zone","args":{"kind":"Card","scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}},"filter":{"kind":"CardType","args":"Creature"}}}}]}}]}"#,
+    );
+    assert!(matches!(
+        lowered(&scaled_gy),
+        Casting::ReduceByValue(V::Expr(ref e)) if matches!(&**e, Expr::Mul(V::Fixed(2), V::Count(_)))
+    ));
+
+    let died = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"EventHistory","args":{"event":{"ZoneChange":{"from":"Battlefield","objects":{"kind":"CardType","args":"Creature"},"to":"Graveyard"}},"measure":"Occurrences","window":"ThisTurn"}}}]}"#,
+    );
+    assert_eq!(
+        lowered(&died),
+        Casting::ReduceByValue(V::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::All,
+            History::CreaturesDied
+        ))))
+    );
+
+    let other_casts = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"Multiply","args":[{"kind":"Constant","args":3},{"kind":"EventHistory","args":{"event":{"Spell":{"event":"Cast","players":{"kind":"All"},"spells":{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}}}},"measure":"Occurrences","window":"ThisTurn"}}]}}]}"#,
+    );
+    assert_eq!(
+        lowered(&other_casts),
+        Casting::ReduceByValue(V::Expr(Box::new(Expr::Mul(
+            V::Fixed(3),
+            V::Expr(Box::new(Expr::TurnHistory(
+                PlayerSet::All,
+                History::SpellsCast
+            )))
+        ))))
+    );
+
+    let attacked = json(
+        r#"{"ReduceCost":[{"color":null,"amount":{"kind":"EventHistory","args":{"event":{"Object":{"event":"Attacks","objects":{"kind":"CardType","args":"Creature"}}},"measure":"Occurrences","window":"ThisTurn"}}}]}"#,
+    );
+    assert_eq!(
+        lowered(&attacked),
+        Casting::ReduceByValue(V::Expr(Box::new(Expr::WatchedBy {
+            who: PlayerSet::All,
+            edge: WatchEdge::Attacked,
+            filter: Box::new(Filter::Type(CardType::Creature)),
+        })))
+    );
+}

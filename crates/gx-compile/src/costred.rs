@@ -15,7 +15,7 @@ use crate::routine::counter;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::costred::{CostMod, Scale, Who};
-use gx_ir::effect::{Counter, Mana};
+use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::costmod::{self, flag};
@@ -221,14 +221,10 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     let filter = mod_filter(&spells, targeting, st)?;
     let per_counter = match m.scale {
         Scale::Fixed => 0,
-        Scale::PerSourceCounter(Counter::PlusOne) => counter::PLUS_ONE,
-        Scale::PerSourceCounter(Counter::MinusOne) => counter::MINUS_ONE,
-        Scale::PerSourceCounter(Counter::Pt(code))
-            if (counter::PT_FROM..=counter::PT_TO).contains(&code) =>
-        {
-            code
-        }
-        Scale::PerSourceCounter(_) => return Err("engine:cost modifier counter".into()),
+        Scale::PerSourceCounter(k) => counter::of(k)
+            .ok()
+            .filter(|&id| id != 0)
+            .ok_or_else(|| "engine:cost modifier counter".to_owned())?,
         Scale::PerControlled(_)
         | Scale::PerCommanderCast
         | Scale::GrantConvoke

@@ -695,7 +695,24 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.created = r.created;
     row.copy_excepts = r.copy_excepts;
     row.copy_names = r.copy_names;
-    row.watches = r.watches;
+    if row.watches.is_empty() {
+        row.watches = r.watches;
+    } else {
+        let shift = r.watches.len();
+        if shift + row.watches.len() > gx_prog::spell::tally::MAX_WATCHES {
+            return Err("engine:watched filters in one routine".into());
+        }
+        if shift > 0 {
+            for c in &mut row.casting.records {
+                if c.tally() && c.subtype & gx_prog::spell::tally::WATCH_LOCAL != 0 {
+                    c.subtype += shift as u16;
+                }
+            }
+        }
+        let mut all = r.watches;
+        all.append(&mut row.watches);
+        row.watches = all;
+    }
     Ok(())
 }
 
