@@ -75,15 +75,23 @@ fn discarded(players: PlayerSet, cards: Filter, cycled: bool) -> TriggerEvent {
 
 #[test]
 fn the_family_owns_the_event_and_its_kinds() {
-    for k in ["EventSpec::Discard", "DiscardGrouping::Card", "DiscardKind::Any"] {
+    for k in [
+        "EventSpec::Discard",
+        "DiscardGrouping::Card",
+        "DiscardGrouping::Player",
+        "DiscardKind::Any",
+    ] {
         assert!(discard::KINDS.contains(&k), "{k}");
     }
     let f = families::ALL.iter().find(|f| f.name == "discard").expect("the family is registered");
     assert_eq!(f.version, discard::VERSION);
-    // The kinds it refuses stay unowned, so the census names them.
-    for k in ["DiscardGrouping::Player", "DiscardKind::CausedBy"] {
-        assert!(!families::ALL.iter().any(|f| f.kinds.contains(&k)), "{k}");
-    }
+    // The kind it refuses stays unowned, so the census names it.
+    assert!(
+        !families::ALL
+            .iter()
+            .any(|f| f.kinds.contains(&"DiscardKind::CausedBy")),
+        "DiscardKind::CausedBy"
+    );
 }
 
 /// CR 701.9a, 702.29d: each card you, an opponent or any player discards.
@@ -111,12 +119,18 @@ fn a_cycle_and_this_card_lower() {
     assert_eq!(plain(r#""Any""#, YOU, creature, true), Ok(discarded(you(), Filter::AllOf(vec![me(), ty]), false)));
 }
 
-/// CR 603.2c and a named cause: refused by their kinds, never lowered as the
-/// plain event.
+/// CR 603.2c: `DiscardGrouping::Player` lowers to a `Batch` for `You`, while
+/// multi-player grouped discards and named causes keep their refusals.
 #[test]
 fn a_grouped_discard_and_a_named_cause_refuse() {
-    let grouped = event(&triggered(&discard_event("Player", r#""Any""#, YOU, ANY, false)));
-    assert_eq!(grouped, Err("DiscardGrouping::Player".into()));
+    let you = PlayerSet::One(PlayerRef::You);
+    let grouped_you = event(&triggered(&discard_event("Player", r#""Any""#, YOU, ANY, false)));
+    assert_eq!(
+        grouped_you,
+        Ok(TriggerEvent::Batch(Box::new(discarded(you, Filter::Any, false))))
+    );
+    let grouped_all = event(&triggered(&discard_event("Player", r#""Any""#, r#"{"kind":"All"}"#, ANY, false)));
+    assert_eq!(grouped_all, Err("DiscardGrouping::Player".into()));
     let cause = r#"{"CausedBy":{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}"#;
     assert_eq!(plain(cause, YOU, ANY, false), Err("DiscardKind::CausedBy".into()));
 }

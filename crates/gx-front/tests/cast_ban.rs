@@ -15,6 +15,7 @@ use gx_front::lower::{ability, lanes};
 const KIND: &str = "PlayerAction::CastSpell";
 const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
 const OPPONENTS: &str = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+const ALL: &str = r#"{"kind":"All"}"#;
 const CREATURE: &str = r#"{"args":"Creature","kind":"CardType"}"#;
 const BLUE: &str = r#"{"args":"Blue","kind":"Color"}"#;
 
@@ -165,14 +166,69 @@ fn widened_cast_ban_forms_lower() {
 }
 
 #[test]
-fn any_other_ban_keeps_its_refusal() {
+fn cast_from_zone_bans_lower() {
     let yard = r#"{"Players":{"players":{"kind":"All"},"zone":"Graveyard"}}"#;
+    let lib = r#"{"Players":{"players":{"kind":"All"},"zone":"Library"}}"#;
+    let exile = r#"{"Shared":"Exile"}"#;
+    let any = r#"{"kind":"Any"}"#;
+    let noncreature = r#"{"args":{"args":"Creature","kind":"CardType"},"kind":"Not"}"#;
+
+    let one = json(&ban(ALL, any, yard));
+    assert!(lanes::exempt(&one, KIND));
+    assert_eq!(
+        ability::ability(&one).expect("lowers"),
+        Ability::Replacement(Repl::CantCast {
+            who: PlayerSet::All,
+            spells: Filter::CastFrom(Zone::Graveyard),
+        })
+    );
+
+    let two = json(&format!(
+        r#"{{"args":{{"affected":{{"Players":{ALL}}},"changes":[{{"args":{{"Prohibit":{{"CastSpell":{{"filter":{any},"from":{yard}}}}}}},"kind":"PlayerRule"}},{{"args":{{"Prohibit":{{"CastSpell":{{"filter":{any},"from":{lib}}}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}"#
+    ));
+    assert!(lanes::exempt(&two, KIND));
+    assert_eq!(
+        ability::ability(&two).expect("lowers"),
+        Ability::Replacement(Repl::CantCast {
+            who: PlayerSet::All,
+            spells: Filter::AnyOf(vec![
+                Filter::CastFrom(Zone::Graveyard),
+                Filter::CastFrom(Zone::Library),
+            ]),
+        })
+    );
+
+    let filtered = json(&format!(
+        r#"{{"args":{{"affected":{{"Players":{ALL}}},"changes":[{{"args":{{"Prohibit":{{"CastSpell":{{"filter":{noncreature},"from":{yard}}}}}}},"kind":"PlayerRule"}},{{"args":{{"Prohibit":{{"CastSpell":{{"filter":{noncreature},"from":{exile}}}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}"#
+    ));
+    assert!(lanes::exempt(&filtered, KIND));
+    assert_eq!(
+        ability::ability(&filtered).expect("lowers"),
+        Ability::Replacement(Repl::CantCast {
+            who: PlayerSet::All,
+            spells: Filter::AnyOf(vec![
+                Filter::AllOf(vec![
+                    Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+                    Filter::CastFrom(Zone::Graveyard),
+                ]),
+                Filter::AllOf(vec![
+                    Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+                    Filter::CastFrom(Zone::Exile),
+                ]),
+            ]),
+        })
+    );
+}
+
+#[test]
+fn any_other_ban_keeps_its_refusal() {
+    let own_hand = r#"{"Players":{"players":{"args":{"kind":"Affected"},"kind":"One"},"zone":"Hand"}}"#;
     let of_host = r#"{"args":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"ControllerOf"},"kind":"One"}"#;
     let count = r#"{"args":{"kind":"Source"},"kind":"CastX"}"#;
     let goblin = r#"{"args":"Goblin","kind":"Subtype"}"#;
     let plain = ban(YOU, CREATURE, "null");
     for a in [
-        ban(YOU, CREATURE, yard),
+        ban(YOU, CREATURE, own_hand),
         ban(of_host, CREATURE, "null"),
         ban(OPPONENTS, &mana_value(count), "null"),
         ban(YOU, goblin, "null"),

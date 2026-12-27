@@ -105,25 +105,20 @@ pub(crate) fn conditional(
     if let Some(rec) = no_hand_cards(cond, rule, st, earlier)? {
         return Ok(rec);
     }
-    let Cond::Compare(Value::Count(set), Cmp::Ge, Value::Fixed(n)) = cond else {
-        return Err("engine:conditional cast cost condition".into());
-    };
-    let at_least =
-        u8::try_from(*n).map_err(|_| "engine:conditional cast cost condition".to_owned())?;
-    if at_least == 0 {
-        return Err("engine:conditional cast cost condition".into());
-    }
-    let (mine, per_types, subtype, filter) = match counted(set, st) {
+    let (set, at_least) = cond_set(cond)?;
+    let (mine, per_types, subtype, filter) = match counted(&set, st) {
         Ok((m, p, s)) => (m, p, s, None),
         // CR 601.2f, 118.7a: the caster's own graveyard, by card types; a
         // reduction only (an alternative cost under it refuses).
         Err(e)
-            if e == COUNT && matches!(rule, Casting::ReduceSelf(_)) && yard_mask(set).is_some() =>
+            if e == COUNT
+                && matches!(rule, Casting::ReduceSelf(_))
+                && yard_mask(&set).is_some() =>
         {
-            (true, yard_mask(set).unwrap_or(0), 0, None)
+            (true, yard_mask(&set).unwrap_or(0), 0, None)
         }
         // A battlefield count of more than one clause: the filter itself.
-        Err(e) if e == COUNT => (false, 0, 0, Some(filtered(set, st)?)),
+        Err(e) if e == COUNT => (false, 0, 0, Some(filtered(&set, st)?)),
         Err(e) => return Err(e),
     };
     let base = match rule {
@@ -147,7 +142,7 @@ pub(crate) fn conditional(
         },
         _ => return Err("engine:conditional cast cost rule".into()),
     };
-    let yard = if yard_mask(set).is_some() {
+    let yard = if yard_mask(&set).is_some() {
         flag::FROM_YARD
     } else {
         0
@@ -463,6 +458,91 @@ fn counted(set: &ObjSet, st: &Subtypes) -> Result<(bool, u16, u16), Refusal> {
     match rest.ok_or_else(bad)? {
         Filter::Subtype(s) => Ok((mine, 0, st.id(s)?)),
         f => Ok((mine, type_mask(f).ok_or_else(bad)?, 0)),
+    }
+}
+
+/// Extracts the counted `ObjSet` and positive threshold from a conditional
+/// cast-cost gate (`Compare(Count)` or `OpponentCount >= 1`).
+fn cond_set(cond: &Cond) -> Result<(std::borrow::Cow<'_, ObjSet>, u8), Refusal> {
+    let (set, n): (std::borrow::Cow<'_, ObjSet>, i32) = match cond {
+        Cond::Compare(Value::Count(set), Cmp::Ge, Value::Fixed(n)) => {
+            (std::borrow::Cow::Borrowed(set), *n)
+        }
+        Cond::OpponentCount(f, Cmp::Ge, Value::Fixed(1)) => {
+            (std::borrow::Cow::Owned(opponent_battlefield(f)?), 1)
+        }
+        _ => return Err("engine:conditional cast cost condition".into()),
+    };
+    let at_least =
+        u8::try_from(n).map_err(|_| "engine:conditional cast cost condition".to_owned())?;
+    if at_least == 0 {
+        return Err("engine:conditional cast cost condition".into());
+    }
+    Ok((set, at_least))
+}
+
+/// Rewrites `Cond::OpponentCount(f, Ge, 1)` on the battlefield (where "you"
+/// names the opponent) to a shared-battlefield `ObjSet` with
+/// `Filter::Controller(Relation::Opponent)` (CR 601.2f, 102.2).
+fn opponent_battlefield(f: &Filter) -> Result<ObjSet, Refusal> {
+    let mut leaves = Vec::new();
+    flatten(f, &mut leaves);
+    let has_bf = leaves.contains(&&Filter::Zone(Zone::Battlefield));
+    let has_you = leaves.contains(&&Filter::Controller(Relation::You));
+    let bad = leaves.iter().any(|x| {
+        matches!(x, Filter::Owner(_))
+            || matches!(x, Filter::Zone(z) if *z != Zone::Battlefield)
+            || matches!(x, Filter::Controller(r) if *r != Relation::You)
+    });
+    if !has_bf || !has_you || bad {
+        return Err("engine:conditional cast cost condition".into());
+    }
+    let mut rest: Vec<Filter> = leaves
+        .into_iter()
+        .filter(|x| {
+            !matches!(
+                x,
+                Filter::Zone(Zone::Battlefield)
+                    | Filter::Controller(Relation::You)
+                    | Filter::Any
+                    | Filter::Permanent
+            )
+        })
+        .cloned()
+        .collect();
+    if rest.iter().any(mentions_you) {
+        return Err("engine:conditional cast cost condition".into());
+    }
+    rest.push(Filter::Controller(Relation::Opponent));
+    let filter = if rest.len() == 1 {
+        rest.remove(0)
+    } else {
+        Filter::AllOf(rest)
+    };
+    Ok(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    })
+}
+
+/// Whether `f` mentions any player relation that would change meaning when
+/// moved from an opponent's viewpoint to the caster's.
+fn mentions_you(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(_)
+        | Filter::Owner(_)
+        | Filter::AttackingPlayer(_)
+        | Filter::AttackingPlayerOrWalker(_)
+        | Filter::DealtDamageToPlayer { .. }
+        | Filter::HasTargetPlayer(Some(_))
+        | Filter::SharesColourAmong(gx_ir::filter::ColourAmong::YourCreatures) => true,
+        Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().any(mentions_you),
+        Filter::Not(x)
+        | Filter::AttachedToMatching(x)
+        | Filter::HasTargetMatching(x)
+        | Filter::AbilityOf(x) => mentions_you(x),
+        _ => false,
     }
 }
 

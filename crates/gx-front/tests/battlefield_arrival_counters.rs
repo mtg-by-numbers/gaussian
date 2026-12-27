@@ -106,7 +106,8 @@ fn after_search(text: &str) -> Value {
 }
 
 /// A put of the found cards under a target player's control reads all its
-/// fields, and one with counters stays refused.
+/// fields, and one with counters lowers to `PutOntoBattlefieldWithCounters`
+/// over `ObjSet::Found(0)`.
 #[test]
 fn a_put_of_found_cards_reads_its_arrival() {
     let sel = r#"{"kind":"Selected","args":0}"#;
@@ -123,10 +124,18 @@ fn a_put_of_found_cards_reads_its_arrival() {
     );
     assert!(ledger.unread(&body).is_empty(), "unread fields: {:?}", ledger.unread(&body));
     let counted = after_search(&bf_move_text(sel, YOU, false, &pair(CHARGE, &k_const(7)), "[]", "null"));
+    let (res, ledger) = fields::armed(&counted, || ability::body(Some(&counted), Vec::new()));
     assert_eq!(
-        ability::body(Some(&counted), Vec::new()).unwrap_err(),
-        "shape:arrival"
+        res.expect("lowers").effects[1],
+        Effect::PutOntoBattlefieldWithCounters {
+            set: ObjSet::Found(0),
+            controller: PlayerRef::You,
+            tapped: false,
+            counter: Counter::Charge,
+            count: Num::Fixed(7),
+        }
     );
+    assert!(ledger.unread(&counted).is_empty(), "unread fields: {:?}", ledger.unread(&counted));
 }
 
 /// Out-of-scope arrivals (attacking states, multiple counter entries, arrival

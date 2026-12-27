@@ -50,6 +50,9 @@ use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill
 
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(res) = super::sacrifice::counted_if(e, c, t) {
+        return res;
+    }
     if let Some(res) = super::until::try_exile_batch(e, c, t) {
         return res;
     }
@@ -200,7 +203,7 @@ fn may_by(
     let jump = hole(t);
     t.release(mark, c);
     let found_before = t.found_live;
-    super::created::lines(steps, c, t)?;
+    may::run_steps(steps, c, t)?;
     t.found_live |= found_before;
     let end = t.pc();
     fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
@@ -355,6 +358,16 @@ fn try_may_pick(
             x.upto = true;
             super::line(&Effect::ChooseCards(x), c, t)
         }
+        // CR 608.2d, 400.6, 508.4: one card put from hand onto the battlefield
+        // (plain, tapped, or tapped and attacking), then steps reading the
+        // permanent that arrived (`Created`).
+        Effect::PutFromHand { upto: 1, .. } | Effect::PutAttacking { .. }
+            if !rest.is_empty()
+                && super::created::any_reads(rest)
+                && !super::sacrifice::names_set(t, 0) =>
+        {
+            return Some(may_put_entered(first, rest, c, t));
+        }
         Effect::Discard(x)
             if !t.this_way.read()
                 && matches!(
@@ -375,6 +388,65 @@ fn try_may_pick(
         _ => return None,
     };
     Some(run.and_then(|()| may_pick_rest(rest, c, t)))
+}
+
+/// Drops members of set register `set` that are not currently on the
+/// battlefield (CR 400.7, 614.1a: a replacement may have redirected an entering
+/// card to exile or another zone).
+fn filter_set_battlefield(set: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mark = t.next;
+    let bf = super::filter_ref(c, &Filter::Zone(gx_ir::filter::Zone::Battlefield), t.st)?;
+    let (o, ok) = (t.reg()?, t.reg()?);
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("TEST r{ok}, {bf}, r{o}"));
+    let keep = hole(t);
+    t.lines.push(format!("SET_ADD s{set}, r{o}, #1"));
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    fill(t, head, format!("FOR_EACH_IN r{o}, s{set}, #{end}"));
+    fill(t, keep, format!("JUMP_IF r{ok}, #{next}"));
+    t.release(mark, c);
+    Ok(())
+}
+
+/// Optional single-card put from hand onto the battlefield (plain, tapped, or
+/// attacking) whose following steps read `Created(0)` (CR 608.2c, 608.2d).
+/// Arms `COLLECT_NEXT s0` only inside the taken branch and filters `s0` to
+/// permanents actually on the battlefield before running `rest`.
+fn may_put_entered(
+    first: &Effect,
+    rest: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (chosen, skip) = match first {
+        Effect::PutFromHand {
+            filter,
+            upto,
+            tapped,
+        } => super::put_from_hand::line_collected(filter, *upto, *tapped, c, t)?,
+        Effect::PutAttacking { from } => super::m1p::combat::put_attacking_collected(from, c, t)?,
+        _ => return Err("engine:flow".into()),
+    };
+    filter_set_battlefield(0, c, t)?;
+    let mark = t.next;
+    let d = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{d}, s0, #0"));
+    let entered = hole(t);
+    t.release(mark, c);
+    let found_before = t.found_live;
+    let step_mark = t.next;
+    for i in 0..rest.len() {
+        super::reflexive::step(rest, i, c, t)?;
+        t.release(step_mark, c);
+    }
+    t.found_live |= found_before;
+    let end = t.pc();
+    fill(t, skip, format!("JUMP_IF_NOT r{chosen}, #{end}"));
+    fill(t, entered, format!("JUMP_IF_NOT r{d}, #{end}"));
+    Ok(())
 }
 
 /// The optional pick's discard of one card from the caster's hand (CR 701.9a): a hand pick

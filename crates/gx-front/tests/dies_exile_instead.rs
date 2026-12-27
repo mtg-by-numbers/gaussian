@@ -74,10 +74,6 @@ fn dies_exile_instead_lowers() {
 fn other_shapes_keep_the_refusal() {
     for (name, a) in [
         ("hand", replacement("Battlefield", OBJECTS, "Hand", true)),
-        (
-            "no token",
-            replacement("Battlefield", OBJECTS, "Exile", false),
-        ),
         ("from", replacement("Hand", OBJECTS, "Exile", true)),
         (
             "objects",
@@ -86,6 +82,12 @@ fn other_shapes_keep_the_refusal() {
     ] {
         assert!(ability::ability(&a).is_err(), "{name} must refuse");
     }
+    // Without a token rider, a battlefield-to-graveyard exile lowers to the plain
+    // `Repl::DiesInstead` shape (CR 614.1a, 700.4), not `DiesExileInstead`.
+    assert!(matches!(
+        ability::ability(&replacement("Battlefield", OBJECTS, "Exile", false)),
+        Ok(Ability::Replacement(Repl::DiesInstead { .. }))
+    ));
 }
 
 const ANY_OPP: &str = r#"{"args":[{"args":"Creature","kind":"CardType"},

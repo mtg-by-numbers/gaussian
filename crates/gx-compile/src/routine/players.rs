@@ -49,6 +49,7 @@ mod attacking;
 mod chosen;
 mod draws;
 mod gather;
+pub(super) use gather::discard_by_seats;
 mod together;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).

@@ -97,6 +97,26 @@ fn emit_may_ask(steps: &[Effect], d: u8, seat: &str, t: &mut Text<'_>) {
     }
 }
 
+/// Runs `steps` of an optional body. After a leading discard, move or top-card
+/// reveal/look whose result later steps read, the later steps are not read
+/// themselves (CR 608.2c).
+pub(super) fn run_steps(
+    steps: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match steps {
+        [first, rest @ ..] if !rest.is_empty() && t.this_way.read() && is_this_way_head(first) => {
+            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
+            t.this_way.quiet = true;
+            let done = crate::routine::created::lines(rest, c, t);
+            t.this_way.quiet = false;
+            done
+        }
+        _ => crate::routine::created::lines(steps, c, t),
+    }
+}
+
 /// [`line_once`] with `decider` asked in the controller's place.
 fn line_with(
     steps: &[Effect],
@@ -178,19 +198,7 @@ fn line_with(
     if let Some(idx) = once {
         t.lines.push(format!("ONCE_MARK #{idx}"));
     }
-    match steps {
-        // CR 608.2c: "discard [cards], then draw that many" or a top-card
-        // reveal/look whose later steps read what it showed: the later steps
-        // are not read themselves.
-        [first, rest @ ..] if !rest.is_empty() && t.this_way.read() && is_this_way_head(first) => {
-            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
-            t.this_way.quiet = true;
-            let done = crate::routine::created::lines(rest, c, t);
-            t.this_way.quiet = false;
-            done?;
-        }
-        _ => crate::routine::created::lines(steps, c, t)?,
-    }
+    run_steps(steps, c, t)?;
     close(
         Close {
             jump,
@@ -204,10 +212,12 @@ fn line_with(
     )
 }
 
-/// Whether `e` is a discard or top-card reveal/look whose result later steps read.
+/// Whether `e` is a discard, move or top-card reveal/look whose result later steps read.
 fn is_this_way_head(e: &Effect) -> bool {
-    matches!(e, Effect::Discard(_) | Effect::LookAtTop { .. })
-        || matches!(e, Effect::Library(l) if matches!(**l, gx_ir::library::Library::RevealTop { .. }))
+    matches!(
+        e,
+        Effect::Discard(_) | Effect::Move(..) | Effect::LookAtTop { .. }
+    ) || matches!(e, Effect::Library(l) if matches!(**l, gx_ir::library::Library::RevealTop { .. }))
 }
 
 /// The "may" forms that are one pick list and no yes or no, which have no

@@ -343,13 +343,13 @@ fn a_count_of_players_with_fewer_lowers_to_an_expression() {
         matches!(*e, Expr::OpponentsWithFewer(Measure::Count(_))),
         "{e:?}"
     );
-    // "More" over all players is another shape: it keeps its refusal.
+    // "More" over all players now lowers via ForEachPlayer counter (CR 608.2c).
     let more = format!(
         r#"{{"args":{},"kind":"CountPlayers"}}"#,
         matching_of_hand_count("Greater")
     );
     if let Some(r) = judge(&creature(&trigger(UPKEEP, "null", &gain(&more)))) {
-        assert!(r.is_err());
+        assert!(r.is_ok(), "{r:?}");
     }
 }
 
@@ -393,5 +393,43 @@ fn the_completed_dungeon_test_of_the_controller_lowers() {
             Cmp::Ge,
             Num::Fixed(1)
         )
+    );
+}
+
+/// CR 122.1f, 505.1: `PlayerState::Poisoned` lowers to poison counters >= 1
+/// (and `OpponentCounters` under `ExistsPlayer`), and `InTheirMainPhase`
+/// lowers to active player + main phase.
+#[test]
+fn poisoned_and_in_their_main_phase_player_states_lower() {
+    let poisoned = r#"{"args":{"player":{"kind":"AbilityController"},"state":"Poisoned"},"kind":"PlayerState"}"#;
+    let card = creature(&trigger(UPKEEP, "null", &monarch_if(poisoned)));
+    let Some(Effect::If { cond, .. }) = leading(&card) else {
+        panic!("not a branch");
+    };
+    assert_eq!(
+        cond,
+        Cond::Compare(
+            Num::Expr(Box::new(Expr::PlayerCounters(
+                gx_ir::effect::Counter::Poison,
+                gx_ir::filter::PlayerSet::One(PlayerRef::You),
+            ))),
+            Cmp::Ge,
+            Num::Fixed(1),
+        )
+    );
+    let main_phase = r#"{"args":{"player":{"kind":"AbilityController"},"state":"InTheirMainPhase"},"kind":"PlayerState"}"#;
+    let card = creature(&trigger(UPKEEP, "null", &monarch_if(main_phase)));
+    let Some(Effect::If { cond, .. }) = leading(&card) else {
+        panic!("not a branch");
+    };
+    assert_eq!(
+        cond,
+        Cond::All(vec![
+            Cond::ActivePlayerIs(PlayerRef::You),
+            Cond::Any(vec![
+                Cond::DuringStep(gx_ir::ability::Step::PrecombatMain),
+                Cond::DuringStep(gx_ir::ability::Step::PostcombatMain),
+            ]),
+        ])
     );
 }

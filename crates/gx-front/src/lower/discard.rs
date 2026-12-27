@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `Discard { amount, players, random }` | `Discard::Cards` (the amount is a number the lowering already reads: a constant, X, a count) |
 //! | `EventSpec::Discard { grouping: Card, kind: Any or Cycling, players, cards, source_only }` | `TriggerEvent::Discarded` ([`event`]) |
+//! | `EventSpec::Discard { grouping: Player, players: One(You), .. }` | `TriggerEvent::Batch(Box::new(TriggerEvent::Discarded { .. }))` (CR 603.2c) |
 //!
 //! "Discard your hand" is the grammar's count of the cards in that hand, so it
 //! lowers as a count that reaches every card and the engine poses no choice.
@@ -20,20 +21,21 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
     "Operation::Discard",
-    // "Whenever you discard a card", "when you cycle this card" (CR 701.9a,
-    // 702.29c, 702.29d), `TriggerEvent::Discarded`.
+    // "Whenever you discard a card", "whenever you discard one or more cards",
+    // "when you cycle this card" (CR 701.9a, 603.2c, 702.29c-d).
     "EventSpec::Discard",
     "DiscardGrouping::Card",
+    "DiscardGrouping::Player",
     "DiscardKind::Any",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "discard/3";
+pub const VERSION: &str = "discard/4";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -64,17 +66,19 @@ pub fn event(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
 }
 
 /// A discard event (CR 701.9a, 603.2): one trigger for each card a player of
-/// the set discards. A cycled card is a discarded card (CR 702.29a), so
-/// "cycle or discard" is the plain event (CR 702.29d) and "cycle" the one that
-/// asks for the cycling cost (CR 702.29c). "This card" is the source as the
-/// card to be (CR 109.2). Refused by name: one trigger for all the cards a
-/// player discards at once (`DiscardGrouping::Player`, CR 603.2c) and a
-/// discard a named spell or ability causes (`DiscardKind::CausedBy`).
+/// the set discards, or for `grouping: Player` when `players` is `One(You)`,
+/// one batched trigger (`TriggerEvent::Batch`, CR 603.2c). A cycled card is a
+/// discarded card (CR 702.29a), so "cycle or discard" is the plain event
+/// (CR 702.29d) and "cycle" the one that asks for the cycling cost (CR 702.29c).
+/// "This card" is the source as the card to be (CR 109.2). Refused by name:
+/// multi-player `DiscardGrouping::Player` (CR 603.2c) and a discard a named
+/// spell or ability causes (`DiscardKind::CausedBy`).
 fn discarded(a: &Value) -> Result<TriggerEvent, Refusal> {
-    match field(a, "grouping").str() {
-        Some("Card") => {}
+    let batch = match field(a, "grouping").str() {
+        Some("Card") => false,
+        Some("Player") => true,
         g => return Err(format!("DiscardGrouping::{}", g.unwrap_or("?"))),
-    }
+    };
     let cycled = match field(a, "kind").str() {
         Some("Any") => false,
         Some("Cycling") => true,
@@ -88,11 +92,22 @@ fn discarded(a: &Value) -> Result<TriggerEvent, Refusal> {
         (Value::Bool(true), f) => Filter::AllOf(vec![me, f]),
         _ => return Err(shape("discard source")),
     };
-    Ok(TriggerEvent::Discarded {
-        players: player_set(field(a, "players"))?,
+    let players = player_set(field(a, "players"))?;
+    let ev = TriggerEvent::Discarded {
+        players,
         cards,
         cycled,
-    })
+    };
+    if batch {
+        // CR 603.2c: per-player batching equals whole-batch batching when the
+        // trigger watches a single seat (`You`); multi-player "a player discards
+        // one or more cards" needs per-player leaders not yet built in core.
+        if players != PlayerSet::One(PlayerRef::You) {
+            return Err("DiscardGrouping::Player".into());
+        }
+        return Ok(TriggerEvent::Batch(Box::new(ev)));
+    }
+    Ok(ev)
 }
 
 /// The zones of a scope that names every zone, in the release's order.

@@ -12,6 +12,8 @@ use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// None globally: all five kinds are [`exempt`]ed only inside matched triples.
 pub const KINDS: &[&str] = &[];
@@ -233,13 +235,13 @@ fn look_hand_unused(inst: &Value) -> Option<&Value> {
     (kind(players) == Some("One")).then(|| args(players))
 }
 
-/// Matches an unused optional `PayCost` whose sole part is `PlayerAction` by `AbilityController`.
-fn optional_player_action(inst: &Value) -> Option<&[Value]> {
+/// Matches an optional `PayCost` whose sole part is `PlayerAction` by `AbilityController`,
+/// returning `(result_id, body_instructions)`.
+fn optional_player_action(inst: &Value) -> Option<(u64, &[Value])> {
     let (res, "PayCost", pa) = effect_op(inst)? else {
         return None;
     };
-    if res < UNUSED
-        || !keys(pa, &["cost", "optional", "player"])
+    if !keys(pa, &["cost", "optional", "player"])
         || !matches!(field(pa, "optional"), Value::Bool(true))
         || kind(field(pa, "player")) != Some("AbilityController")
     {
@@ -259,9 +261,25 @@ fn optional_player_action(inst: &Value) -> Option<&[Value]> {
         return None;
     }
     let body = field(act, "body");
-    keys(body, &["instructions"])
+    let ins = keys(body, &["instructions"])
         .then(|| field(body, "instructions").arr())
-        .flatten()
+        .flatten()?;
+    Some((res, ins))
+}
+
+/// Matches an unused `DiscardObjects { objects: One(Result { result: r1, index: 0, phase: "After" }) }`.
+fn discard_one_result(inst: &Value, r1: u64) -> Option<u64> {
+    let (res, "DiscardObjects", da) = effect_op(inst)? else {
+        return None;
+    };
+    let objs = (res >= UNUSED && keys(da, &["objects"])).then(|| field(da, "objects"))?;
+    let inner = (kind(objs) == Some("One")).then(|| args(objs))?;
+    let ra = (kind(inner) == Some("Result")).then(|| args(inner))?;
+    (keys(ra, &["index", "phase", "result"])
+        && ra.get("index").and_then(Value::int) == Some(0)
+        && field(ra, "phase").str() == Some("After")
+        && result_id(field(ra, "result")) == Some(r1))
+    .then_some(res)
 }
 
 fn owned_by_from(v: &Value, from: PlayerRef) -> bool {
@@ -314,6 +332,79 @@ enum Kind {
     Exile,
     RevealExileUntil,
     LookExileUntil,
+    RevealPayDiscard,
+}
+
+/// Matches `Reveal(Hand)` + optional `PayCost(PlayerAction([ChooseObjects(Observed, 1)]))` +
+/// `If(PaymentChosen, then: [DiscardObjects(One(Result)), rest_then..], otherwise)`
+/// (CR 608.2c, 608.2d, 701.20a, 701.9a).
+fn matched_reveal_pay_discard(
+    ins: &[Value],
+    at: usize,
+    base: usize,
+) -> Option<(usize, Kind, Result<Vec<Effect>, Refusal>)> {
+    let (r0, true, from_v) = reveal_or_look_hand(ins.get(at)?)? else {
+        return None;
+    };
+    let (r2, [choose_inst]) = optional_player_action(ins.get(at + 1)?)? else {
+        return None;
+    };
+    let (r1, chooser_v, 1, raw_filter) = choose_observed(choose_inst, r0, true)? else {
+        return None;
+    };
+    if r2 >= UNUSED || kind(chooser_v) != Some("AbilityController") {
+        return None;
+    }
+    let ia = ins
+        .get(at + 2)
+        .filter(|v| kind(v) == Some("If"))
+        .map(args)
+        .filter(|a| keys(a, &["condition", "otherwise", "then"]))?;
+    let cond = field(ia, "condition");
+    if kind(cond) != Some("PaymentChosen") || result_id(args(cond)) != Some(r2) {
+        return None;
+    }
+    let [disc_inst, rest_then @ ..] = field(ia, "then").get("instructions").and_then(Value::arr)?
+    else {
+        return None;
+    };
+    let otherwise_ins = field(ia, "otherwise")
+        .get("instructions")
+        .and_then(Value::arr)?;
+    discard_one_result(disc_inst, r1)?;
+    let leaks = |xs: &[Value]| xs.iter().any(|x| reads_any(x, r0, r1, Some(r2)));
+    if leaks(rest_then) || leaks(otherwise_ins) || leaks(&ins[at + 3..]) {
+        return None;
+    }
+    let lowered = (|| {
+        let from = filter::player_ref(from_v)?;
+        let filter = raw_filter.map_or(Ok(Filter::Any), |fv| lower_hand_filter(fv, from))?;
+        let idx = u8::try_from(base).map_err(|_| "shape:this way source".to_owned())?;
+        let mut out = vec![Effect::Discard(Box::new(Discard::ChosenFromShown {
+            chooser: PlayerRef::You,
+            from,
+            shown: None,
+            filter,
+            count: Num::Fixed(1),
+            upto: true,
+            reveal: true,
+        }))];
+        let then = crate::lower::ability::instructions(rest_then)?;
+        let otherwise = crate::lower::ability::instructions(otherwise_ins)?;
+        if !then.is_empty() || !otherwise.is_empty() {
+            out.push(Effect::If {
+                cond: Cond::Compare(
+                    Num::Count(Box::new(ObjSet::Moved(idx))),
+                    Cmp::Ge,
+                    Num::Fixed(1),
+                ),
+                then,
+                otherwise,
+            });
+        }
+        Ok(out)
+    })();
+    Some((3, Kind::RevealPayDiscard, lowered))
 }
 
 fn matched_look_exile_until(
@@ -322,8 +413,8 @@ fn matched_look_exile_until(
     base: usize,
 ) -> Option<(usize, Kind, Result<Vec<Effect>, Refusal>)> {
     let outer_from = look_hand_unused(ins.get(at)?)?;
-    let inner = optional_player_action(ins.get(at + 1)?)?;
-    if inner.len() != 4 {
+    let (pay_res, inner) = optional_player_action(ins.get(at + 1)?)?;
+    if pay_res < UNUSED || inner.len() != 4 {
         return None;
     }
     let (r0, false, inner_from) = reveal_or_look_hand(&inner[0])? else {
@@ -445,6 +536,9 @@ fn matched(
     if let Some(hit) = matched_look_exile_until(ins, at, base) {
         return Some(hit);
     }
+    if let Some(hit) = matched_reveal_pay_discard(ins, at, base) {
+        return Some(hit);
+    }
     let (r0, reveal, from_v) = reveal_or_look_hand(ins.get(at)?)?;
     let (r1, chooser_v, count, raw_filter) = choose_observed(ins.get(at + 1)?, r0, reveal)?;
     let (used, action, r2, r3) = if let Some(r2) = discard_selected(ins.get(at + 2)?, r1) {
@@ -485,11 +579,13 @@ pub(crate) fn triple(
 }
 
 fn exempt(a: &Value, k: &str) -> bool {
-    let mut n = [0usize; 10];
+    let mut n = [0usize; 11];
     tally(a, &mut n);
-    let (m_rev_dis, m_look_dis, m_exile, m_look_exile) = (n[5], n[6], n[7], n[9]);
-    let m_dis = m_rev_dis + m_look_dis;
-    let m_rev = m_rev_dis + m_exile;
+    let (m_rev_dis, m_look_dis, m_exile, m_look_exile, m_rev_pay) =
+        (n[5], n[6], n[7], n[9], n[10]);
+    let m_dis = m_rev_dis + m_look_dis + m_rev_pay;
+    let m_rev = m_rev_dis + m_exile + m_rev_pay;
+    let m_act = m_look_exile + m_rev_pay;
     let m = m_dis + m_exile + m_look_exile;
     m > 0
         && match k {
@@ -500,12 +596,12 @@ fn exempt(a: &Value, k: &str) -> bool {
             "Operation::LookAt" => {
                 (m_look_dis + m_look_exile) > 0 && n[4] == m_look_dis + 2 * m_look_exile
             }
-            "CostPart::PlayerAction" => m_look_exile > 0 && n[8] == m_look_exile,
+            "CostPart::PlayerAction" => m_act > 0 && n[8] == m_act,
             _ => false,
         }
 }
 
-fn tally(v: &Value, n: &mut [usize; 10]) {
+fn tally(v: &Value, n: &mut [usize; 11]) {
     match v {
         Value::Arr(xs) => {
             for (i, x) in xs.iter().enumerate() {
@@ -515,6 +611,7 @@ fn tally(v: &Value, n: &mut [usize; 10]) {
                         Kind::Discard { reveal: false } => 6,
                         Kind::Exile | Kind::RevealExileUntil => 7,
                         Kind::LookExileUntil => 9,
+                        Kind::RevealPayDiscard => 10,
                     };
                     n[slot] += 1;
                 }
