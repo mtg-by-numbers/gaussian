@@ -3,8 +3,8 @@
 # spell still happens (CR 609.3): p1 gets no counter either. Real card: Oracle
 # id 8b50de69-121a-48c4-bd7c-c8858f35f6ed.
 scenario a-real-spell-with-no-creature-to-pick-puts-its-counter-nowhere
-cites 115.10a
-source cr-rule 115.10a
+cites 608.2h
+source cr-rule 608.2h
 seats 2
 format duel
 tag counters choice oracle

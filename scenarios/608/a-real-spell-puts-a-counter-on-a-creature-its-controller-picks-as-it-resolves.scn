@@ -1,11 +1,11 @@
 # "Destroy target creature. Put a menace counter on a creature you control."
 # The second creature is picked as the spell resolves : it is no
-# target (CR 115.10a): one pick among p1's own creatures only, and p3's creature is not
+# target (CR 115.10a, 608.2h): one pick among p1's own creatures only, and p3's creature is not
 # offered. Real cards: the spell is Oracle id
 # 8b50de69-121a-48c4-bd7c-c8858f35f6ed, beside two creatures with no abilities.
 scenario a-real-spell-puts-a-counter-on-a-creature-its-controller-picks-as-it-resolves
-cites 115.10a
-source cr-rule 115.10a
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag counters choice oracle multiplayer
