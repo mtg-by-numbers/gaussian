@@ -96,6 +96,26 @@ fn doubles_group(power: &Value, on: &gx_ir::effect::Recipient) -> bool {
         if matches!(&**e, Expr::Sum(gx_ir::filter::Prop::Power, of) if *of == *set))
 }
 
+/// Whether an activated ability of `c` adds one object's power to that same object and leaves its
+/// toughness alone, the one form in which both "double its power" and "+X/+0, where X is its power"
+/// reach here. The two differ on a power below 0 (CR 107.1b, 701.10c), and the card data does not
+/// yet say which one the card means (issue 7664).
+pub(crate) fn may_double_power(c: &gx_ir::card::Card) -> bool {
+    use gx_ir::effect::{Effect, Recipient};
+    use gx_ir::filter::{ObjRef, Prop};
+    let doubles = |x: &Continuous| {
+        x.changes.iter().any(|ch| {
+            matches!((ch, &x.on),
+                (Change::PumpExpr { power: Value::Expr(e), toughness: Value::Fixed(0) }, Recipient::Target(i))
+                    if matches!(&**e, Expr::Of(Prop::Power, ObjRef::Target(k)) if k == i))
+        })
+    };
+    c.abilities.iter().any(|a| {
+        matches!(a, gx_ir::ability::Ability::Activated { body, .. }
+            if body.effects.iter().any(|e| matches!(e, Effect::Continuous(x) if doubles(x))))
+    })
+}
+
 /// Whether the effect doubles its objects' power and toughness (CR 701.10b).
 pub(super) fn has_double(x: &Continuous) -> bool {
     x.changes.iter().any(|c| matches!(c, Change::Double))

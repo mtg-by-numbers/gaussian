@@ -44,6 +44,12 @@ pub struct Rows {
     /// The records that count only while a condition holds, by their place in
     /// `records` (CR 601.2f), served by `Program::cast_extra`.
     pub conds: Vec<(u8, gx_prog::spell::Cond)>,
+    /// The record whose number the spell's own routine counts, its place in
+    /// `records`, and that number (CR 601.2f); `layout` compiles it.
+    pub amount: Option<(u8, gx_ir::value::Value)>,
+    /// Where its count ops stand in the spell's routine, served by
+    /// `Program::cast_extra`.
+    pub read: Option<gx_prog::spell::CountRead>,
 }
 
 /// The [`Pips`] index of a coloured type: W U B R G C.
@@ -173,6 +179,30 @@ pub(crate) fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Ref
     Ok(counted(flag::PER_TYPE | extra, mask, 0))
 }
 
+/// The packed record of a reduction by a number (CR 601.2f, 118.7a): a count,
+/// the party size, a devotion, a scaled count, a filtered power sum or a tally.
+/// `None` when no packed record holds the number and its count ops were added
+/// to `rows` (`castcond::amount`).
+fn reduced(
+    x: &Casting,
+    st: &Subtypes,
+    rows: &mut Rows,
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
+) -> Result<Option<prog::Casting>, Refusal> {
+    let (packed, v) = match x {
+        Casting::ReduceByCount(set) => (by_count(set, st), gx_ir::value::Value::Count(set.clone())),
+        Casting::ReduceByValue(v) => (
+            crate::routine::m1p::costred::reduce_by_value(v, st, watches),
+            v.clone(),
+        ),
+        _ => return Err("engine:casting".into()),
+    };
+    match packed {
+        Ok(r) => Ok(Some(r)),
+        Err(why) => crate::routine::m1p::castcond::amount(&v, rows, why).map(|()| None),
+    }
+}
+
 /// Most permanents an alternative cost's tap leg may ask for (`gx-core`'s
 /// `costs::TAP_SET_MAX`, CR 601.2g, 601.2h).
 const ALT_TAP_MAX: u16 = 4;
@@ -283,9 +313,12 @@ pub(crate) fn row_with_watches(
         Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
-        Casting::ReduceByCount(set) => by_count(set, st)?,
-        // CR 601.2f, 118.7a: party size, devotion, scaled counts, filtered power sum, or tallies.
-        Casting::ReduceByValue(v) => crate::routine::m1p::costred::reduce_by_value(v, st, watches)?,
+        Casting::ReduceByCount(_) | Casting::ReduceByValue(_) => {
+            match reduced(x, st, rows, watches)? {
+                Some(r) => r,
+                None => return Ok(()),
+            }
+        }
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }

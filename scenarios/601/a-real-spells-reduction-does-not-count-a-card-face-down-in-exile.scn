@@ -1,0 +1,42 @@
+# A real creature spell (Oracle id
+# 5d22ab00-b454-4407-93d7-65b47f56cbaa) costs {1} less for each instant card, sorcery card
+# and card with an Adventure its caster owns in exile and in their graveyard. A card
+# face down in exile has no characteristics (CR 406.3a), so neither the instant nor the
+# card with an Adventure face down there counts (CR 601.2f): one instant face up in
+# exile and one in the graveyard take {2} off {7}{U}{U}. Another player's do not count.
+scenario a-real-spells-reduction-does-not-count-a-card-face-down-in-exile
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost zones oracle multiplayer
+def "Stand-in Dragon" oracle 5d22ab00-b454-4407-93d7-65b47f56cbaa
+def "Stand-in Hearth" oracle f01cf0c5-0ac6-4ad3-8642-dd21c8e8563e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Dragon" as @dragon
+card p1 exile "Stand-in Bolt"
+card p1 exile "Stand-in Bolt" face-down
+card p1 exile "Stand-in Hearth" face-down
+card p1 graveyard "Stand-in Bolt"
+card p2 exile "Stand-in Bolt"
+card p2 graveyard "Stand-in Bolt"
+mana p1 {5}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dragon
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dragon battlefield
+pool p1 0

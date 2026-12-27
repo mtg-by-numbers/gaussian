@@ -621,6 +621,33 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
     compile_with(c, st, &mut |_, _, _, _, _| {})
 }
 
+/// The spell's routine with the ops of a counted cost amount at its head
+/// (`Rows::read`), the way a target count read from the game is kept
+/// (`Body::read`); a spell with such a count of its own refuses.
+fn cast_amount(c: &Card, row: &mut Row, b: Option<&Body>, st: &Subtypes) -> Result<(), Refusal> {
+    if crate::effects::may_double_power(c) {
+        return Err("compile:doubled size below 0".into());
+    }
+    let mut b = b.cloned().unwrap_or_default();
+    let Some((_, max)) = &row.casting.amount else {
+        return Ok(());
+    };
+    if b.read.is_some() {
+        return Err("engine:cast amount beside a target count".into());
+    }
+    b.read = Some(gx_ir::effect::TargetRead {
+        start: 0,
+        places: 0,
+        max: max.clone(),
+    });
+    spell_routine(row, &b, st)?;
+    row.casting.read = row.count_read.take();
+    if row.casting.read.is_none() || !row.watches.is_empty() {
+        return Err("engine:cast amount not counted".into());
+    }
+    Ok(())
+}
+
 /// The activated-ability rows each of `c.abilities` compiles to: entry
 /// `idx` is the range of `row.abilities` that `c.abilities[idx]` added
 /// (empty for an ability that adds none: a static, a trigger, a keyword
@@ -734,7 +761,9 @@ fn compile_rows(
     }
     crate::pay::row(c, st, &mut row.cost_rows)?;
     chapter::finish(c, &mut row)?;
-    if let Some(b) = spell_body {
+    if row.casting.amount.is_some() {
+        cast_amount(c, &mut row, spell_body, st)?;
+    } else if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {
         // A permanent spell has no effect of its own: the `Resolve` frame

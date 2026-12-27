@@ -2339,7 +2339,7 @@ test. There is one `Program` method for each kind of row, not one for each table
 | `PART` | `side_filter` (`part_filter`) | static routine, part, 0 | the filter of a static's scope (CR 611.3a) |
 | `SHIELD_ROW` | `side_filter` | creating routine, 0, row | a filter of a replacement or prevention effect a resolution makes (CR 611.2, 614.1, 615.1) |
 | `TRIGGER_OTHER` | `side_filter` | trigger routine, 0, 0 | the filter over the other object of the event (CR 603.2); no card yet |
-| `CAST_EXTRA` | `cast_extra` | card row, 0, record | a cost record's condition, amount and further parts (CR 601.2b, 601.2f); conditions so far ([05](05-cast-resolve.md#total-cost-6012f)) |
+| `CAST_EXTRA` | `cast_extra` | card row, 0, record | a cost record's condition, amount and further parts (CR 601.2b, 601.2f); conditions and amounts so far ([05](05-cast-resolve.md#total-cost-6012f)) |
 | `PICK_RULES` | `pick_rules` | routine, 0, 0 | rules over picks made together (CR 601.2c); no card yet |
 | `PERMIT` | `permit_printed`, `permit_made`, then `permit` | card row, 0, record; or creating routine, 0, index | a permission to play (CR 601.3); no card yet |
 

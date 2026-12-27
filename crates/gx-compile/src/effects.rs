@@ -43,6 +43,7 @@ mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
 pub(crate) use play::{face_operands, play_cards, spell_asked};
 mod live;
+pub(crate) use dynamic::may_double_power;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
 use crate::filter::{Refusal, Subtypes};

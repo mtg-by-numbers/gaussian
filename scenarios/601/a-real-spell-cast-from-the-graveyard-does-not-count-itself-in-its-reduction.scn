@@ -1,0 +1,39 @@
+# A real creature spell with an Adventure (Oracle id
+# f01cf0c5-0ac6-4ad3-8642-dd21c8e8563e) costs {1} less for each instant card,
+# sorcery card and card with an Adventure in its caster's graveyard. Cast from the
+# graveyard by a permission (Oracle id e4625704-1d52-44e4-804f-2f45644d76ac) it is on
+# the stack as the cost is determined (CR 601.2a, 601.2f), so only the instant there
+# counts: {5}{R} costs {4}{R}. Another player's card does not count.
+scenario a-real-spell-cast-from-the-graveyard-does-not-count-itself-in-its-reduction
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost zones oracle multiplayer
+def "Stand-in Permit" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Stand-in Hearth" oracle f01cf0c5-0ac6-4ad3-8642-dd21c8e8563e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Permit"
+card p1 graveyard "Stand-in Hearth" as @hearth
+card p1 graveyard "Stand-in Bolt"
+card p2 graveyard "Stand-in Bolt"
+mana p1 {4}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hearth as grave-creature
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hearth battlefield
+pool p1 0

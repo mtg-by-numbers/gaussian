@@ -2071,6 +2071,14 @@ by name. A count of a zone off the battlefield leaves the card itself out. A
 cost reads it as the total is determined; flash reads it once, as the spell is
 begun.
 
+A reduction by a number with no packed form (a greatest power, a count of
+distinct names, a sum over two zones) keeps count ops at the head of the spell's
+own routine and their place beside the record (`CastExtra::amount`): the engine
+runs them for the caster as the total is determined
+(`gx-core::control::cast::affinity`), and the card itself is left out in the
+same way. A face holds one such number; a second one, and one beside a target
+count read from the game, are refused.
+
 Hybrid (`{a/b}`, `{2/c}`, CR 107.4e, 202.3f) and Phyrexian (`{c/P}`, `{a/b/P}`,
 CR 107.4f, 202.3g) mana symbols sit in an optional side-list (`Program::flex_pips`)
 beside the fixed 8-lane `Pips` vector (`Program::has_flex_pips` guards it, so
