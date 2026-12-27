@@ -87,6 +87,7 @@ mod cast;
 mod created;
 mod descended;
 mod left_yard;
+mod moved;
 
 pub(super) use arrived::Arrived;
 
@@ -297,6 +298,9 @@ where
         if let Some(si) = si {
             if from == bf && to != bf {
                 tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
+            }
+            if !watches.is_empty() {
+                moved::scan(g, d, pcx, (ev, usize::from(si)), &mut pulled, pre)?;
             }
             if any_yard {
                 scan_yard(g, pcx.prog, ev, (usize::from(si), from, to, i), pre);

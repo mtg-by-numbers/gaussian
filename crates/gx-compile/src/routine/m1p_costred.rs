@@ -70,11 +70,12 @@ use gx_prog::casting::{self as prog, flag};
 
 /// The record of `Casting::If(cond, rule)` (CR 601.2f, 118.7, 118.9),
 /// beside the face's `earlier` records.
-pub(crate) fn conditional(
+fn conditional(
     cond: &Cond,
     rule: &Casting,
     st: &Subtypes,
     earlier: &[prog::Casting],
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
 ) -> Result<prog::Casting, Refusal> {
     if !matches!(rule, Casting::ReduceSelf(_) | Casting::AlternativeCost(_)) {
         return Err("engine:conditional cast cost rule".into());
@@ -96,7 +97,7 @@ pub(crate) fn conditional(
             ..Default::default()
         });
     }
-    if let Some(rec) = tally(cond, rule, st, earlier)? {
+    if let Some(rec) = tally(cond, rule, st, earlier, watches)? {
         return Ok(rec);
     }
     if let Some(rec) = seat_counter(cond, rule, st, earlier)? {
@@ -169,6 +170,7 @@ fn tally(
     rule: &Casting,
     st: &Subtypes,
     earlier: &[prog::Casting],
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
 ) -> Result<Option<prog::Casting>, Refusal> {
     let Some((h, mask, n)) = tally_cond(cond) else {
         return Ok(None);
@@ -181,12 +183,20 @@ fn tally(
     if at_least == 0 {
         return Err("engine:conditional cast cost condition".into());
     }
-    let tally = crate::routine::m1p::history::id(h)?;
+    let tally = match (h, watches) {
+        (Counted::Kept(h), _) => crate::routine::m1p::history::id(h)?,
+        (Counted::Watch(edge, f), Some(ws)) => {
+            crate::routine::m1p::history::watch_in(edge, f, ws, st)?
+        }
+        (Counted::Watch(..), None) => {
+            return Err("engine:conditional cast cost condition".into());
+        }
+    };
     // CR 601.2f, 118.7: a reduction while the tally reaches N, read as the
     // total cost is determined. `layout::Row::tally_clamp` registers casting
     // tally records for `LEFT_GRAVEYARD`; other gated tallies keep refusing.
     if let Casting::ReduceSelf(pips) = rule {
-        if gx_prog::spell::tally::GATED & (1 << tally) != 0
+        if tally < 32 && gx_prog::spell::tally::GATED & (1 << tally) != 0
             && tally != gx_prog::spell::tally::LEFT_GRAVEYARD
         {
             return Err("engine:conditional cast cost condition".into());
@@ -225,13 +235,14 @@ pub(crate) fn conditional_all(
     rule: &Casting,
     st: &Subtypes,
     earlier: &[prog::Casting],
+    mut watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
 ) -> Result<Vec<prog::Casting>, Refusal> {
     if conds.len() < 2 || !matches!(rule, Casting::ReduceSelf(_)) {
         return Err("engine:conditional cast cost condition".into());
     }
     let mut recs = Vec::with_capacity(conds.len());
     for c in conds {
-        let rec = conditional(c, rule, st, earlier)?;
+        let rec = conditional(c, rule, st, earlier, watches.as_deref_mut())?;
         if !rec.at_least() || !(rec.counted() || rec.seat_counter() || rec.tally()) {
             return Err("engine:conditional cast cost condition".into());
         }
@@ -252,12 +263,13 @@ pub(crate) fn conditional_row(
     rule: &Casting,
     st: &Subtypes,
     rows: &mut crate::casting::Rows,
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
 ) -> Result<(), Refusal> {
     let recs = match (cond, rule) {
         (Cond::All(cs), Casting::ReduceSelf(_)) if cs.len() >= 2 => {
-            conditional_all(cs, rule, st, &rows.records)?
+            conditional_all(cs, rule, st, &rows.records, watches)?
         }
-        _ => vec![conditional(cond, rule, st, &rows.records)?],
+        _ => vec![conditional(cond, rule, st, &rows.records, watches)?],
     };
     if rows.records.len() + recs.len() > prog::MAX_PER_FACE {
         return Err("engine:casting records".into());
@@ -318,20 +330,43 @@ fn seat_counter(
     }))
 }
 
+/// What a cost condition counts this turn: a tally kept for every game, or a watch.
+enum Counted<'c> {
+    /// A fixed tally.
+    Kept(gx_ir::arith::History),
+    /// The events of one edge that a filter passes.
+    Watch(gx_ir::arith::WatchEdge, &'c Filter),
+}
+
 /// A this-turn tally threshold condition for a tally-gated alternative cost:
-/// `(history, tally_flag_mask, threshold)` for `OpponentHistory` (CR 702.137a)
+/// `(what is counted, tally_flag_mask, threshold)` for `OpponentHistory` (CR 702.137a)
 /// or caster's own `TurnHistory` (CR 702.173a).
-fn tally_cond(cond: &Cond) -> Option<(gx_ir::arith::History, u16, i32)> {
+fn tally_cond(cond: &Cond) -> Option<(Counted<'_>, u16, i32)> {
     match cond {
         Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(n)) => {
-            Some((*h, gx_prog::spell::tally::ANY_OPPONENT, *n))
+            Some((Counted::Kept(*h), gx_prog::spell::tally::ANY_OPPONENT, *n))
         }
         Cond::Compare(Value::Expr(e), Cmp::Ge, Value::Fixed(n)) => match &**e {
-            gx_ir::arith::Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h) => Some((*h, 0, *n)),
+            gx_ir::arith::Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h) => {
+                Some((Counted::Kept(*h), 0, *n))
+            }
             // "A creature died this turn": the sum over every seat (CR 700.4).
             gx_ir::arith::Expr::TurnHistory(PlayerSet::All, h) => {
-                Some((*h, gx_prog::spell::tally::EVERY_SEAT, *n))
+                Some((Counted::Kept(*h), gx_prog::spell::tally::EVERY_SEAT, *n))
             }
+            gx_ir::arith::Expr::Watched { edge, filter } => {
+                Some((Counted::Watch(*edge, filter), 0, *n))
+            }
+            // "An opponent did it": some opponent has one exactly when their sum does.
+            gx_ir::arith::Expr::WatchedBy {
+                who: PlayerSet::Opponents(PlayerRef::You),
+                edge,
+                filter,
+            } if *n == 1 => Some((
+                Counted::Watch(*edge, filter),
+                gx_prog::spell::tally::ANY_OPPONENT,
+                *n,
+            )),
             _ => None,
         },
         _ => None,

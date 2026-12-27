@@ -206,7 +206,7 @@ pub const fn watch_local(k: usize) -> u16 {
 pub mod edge {
     /// Whether an event of the edge is an action of the player it counts for (CR 800.4i).
     pub const fn done_by_a_player(edge: u8) -> bool {
-        matches!(edge, ATTACKED | CREATED | CAST)
+        matches!(edge, ATTACKED | CREATED | CAST | DISCARDED)
     }
 
     /// A permanent entering the battlefield (CR 603.6a): read after the batch.
@@ -227,6 +227,9 @@ pub mod edge {
     /// it has as it becomes cast (its X counted, CR 202.3e). A copy is not cast
     /// (CR 707.10), nor is a land played (CR 305.1).
     pub const CAST: u8 = 4;
+    /// A card discarded, for the player who discarded it (CR 701.9a), as it was in that player's
+    /// hand, wherever it went (CR 701.9c).
+    pub const DISCARDED: u8 = 5;
 }
 
 /// One watched filter: the objects that cross `edge` under a seat's control

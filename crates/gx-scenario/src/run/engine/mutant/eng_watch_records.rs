@@ -15,6 +15,10 @@ group! {
     WatchForgetsAPlayerWhoLeft,
     /// A cost change of the nth spell of a turn changes every spell of the kind (CR 601.2f).
     NthSpellCostChangesEverySpell,
+    /// A watch of a card or a permanent that moved counts none (CR 701.9a).
+    MoveWatchCountsNothing,
+    /// A watch of a card or a permanent that moved counts it for the active player.
+    MoveWatchCountsForTheActivePlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +27,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastWatchCountsNothing, "cast-watch-counts-nothing"),
     (M::WatchForgetsAPlayerWhoLeft, "watch-forgets-a-player-who-left"),
     (M::NthSpellCostChangesEverySpell, "nth-spell-cost-changes-every-spell"),
+    (M::MoveWatchCountsNothing, "move-watch-counts-nothing"),
+    (M::MoveWatchCountsForTheActivePlayer, "move-watch-counts-for-the-active-player"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -66,6 +72,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-second-spell-each-turn-counts-the-one-cast-before-the-source",
         ],
     ),
+    (
+        M::MoveWatchCountsNothing,
+        &["608.2h"],
+        &[
+            "a-real-end-step-counts-a-card-discarded-before-the-source-arrived",
+            "a-real-draw-counts-the-cards-the-target-discarded-this-turn",
+        ],
+    ),
+    (
+        M::MoveWatchCountsForTheActivePlayer,
+        &["608.2h"],
+        &[
+            "a-real-end-step-does-not-count-a-card-another-player-discarded",
+            "a-real-draw-counts-the-cards-the-target-discarded-this-turn",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -74,4 +96,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastWatchCountsNothing, "gx-core::act::tally"),
     (M::WatchForgetsAPlayerWhoLeft, "gx-core::exec::tally"),
     (M::NthSpellCostChangesEverySpell, "gx-core::control::cast::costmods"),
+    (M::MoveWatchCountsNothing, "gx-core::act::tally::moved"),
+    (M::MoveWatchCountsForTheActivePlayer, "gx-core::act::tally::moved"),
 ];

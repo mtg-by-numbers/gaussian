@@ -311,6 +311,9 @@ pub enum WatchEdge {
     /// for its caster, as it was when it became cast (CR 608.2h). A copy put
     /// onto the stack is not cast (CR 707.10).
     Cast,
+    /// A card discarded (CR 701.9a, "the cards you've discarded this turn"): counted for the
+    /// player who discarded it, as it was in that player's hand.
+    Discarded,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

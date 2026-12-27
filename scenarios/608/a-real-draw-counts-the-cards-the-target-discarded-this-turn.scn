@@ -1,0 +1,45 @@
+# Four seats. A real instant (Oracle id a05d478c) draws a card for each card its target, an
+# opponent, discarded this turn (CR 701.9a, 608.2h). Its caster discarded none and the target one,
+# in the caster's turn.
+scenario a-real-draw-counts-the-cards-the-target-discarded-this-turn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag discard history turn draw oracle multiplayer
+def "Dream Haul" oracle a05d478c-a703-4fc4-9496-2894a6acdaef
+def "Grave Ploy" oracle cc929343-db65-43d5-9bf6-9f0bd77c2cd8
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Dream Haul" as @d
+card p2 hand "Grave Ploy" as @p
+card p2 hand "Plain Bear" as @a
+mana p1 {U}
+mana p2 {1}{U}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @p
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @a
+p1 cast @d
+p1 choose 0
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+count p1 hand 1

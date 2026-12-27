@@ -146,6 +146,13 @@ fn opponent_occ_event(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
             _ => Err(shape("history event")),
         };
     }
+    if let Some(d) = ev.get("Discard") {
+        is(h, "window", "ThisTurn", "history window")?;
+        if !bound_player(at(d, "players"), b) {
+            return Err(shape("history recipient"));
+        }
+        return some_opponent(WatchEdge::Discarded, super::fam_records::discarded(d)?, t);
+    }
     // CR 120.1, 120.8: "an opponent was dealt damage this turn"; damage is
     // never dealt in 0, so one occurrence is a total of at least 1.
     if ev.get("Damage").is_some() {
@@ -206,6 +213,12 @@ fn opponent_spell_cast(h: &Value, s: &Value, t: &Value, b: i64) -> Result<Cond, 
     if let Some(hist) = spell_history(spells) {
         return opponent_cmp(hist, t);
     }
+    some_opponent(WatchEdge::Cast, crate::lower::filter::filter(spells)?, t)
+}
+
+/// "An opponent did it this turn", with the test `t` of one or more: some opponent has one
+/// exactly when the opponents' sum has one. Any other number refuses by shape.
+pub(super) fn some_opponent(edge: WatchEdge, f: gx_ir::filter::Filter, t: &Value) -> Result<Cond, Refusal> {
     let op = comparison(at(args(t), "comparison"))?;
     match (op, number(at(args(t), "value"))?) {
         (gx_ir::value::Cmp::Ge, Num::Fixed(1)) | (gx_ir::value::Cmp::Gt, Num::Fixed(0)) => {}
@@ -213,8 +226,8 @@ fn opponent_spell_cast(h: &Value, s: &Value, t: &Value, b: i64) -> Result<Cond, 
     }
     let sum = Expr::WatchedBy {
         who: PlayerSet::Opponents(PlayerRef::You),
-        edge: WatchEdge::Cast,
-        filter: Box::new(crate::lower::filter::filter(spells)?),
+        edge,
+        filter: Box::new(f),
     };
     Ok(Cond::Compare(Num::Expr(Box::new(sum)), gx_ir::value::Cmp::Ge, Num::Fixed(1)))
 }
@@ -275,6 +288,9 @@ fn history(v: &Value) -> Answer<Num> {
     if let Some(d) = at(h, "event").get("Damage") {
         let e = super::m1p_history_who::damage_dealt(h, d);
         return Some(e.map(|e| Num::Expr(Box::new(e))));
+    }
+    if let Some(r) = super::fam_records::counted(h) {
+        return Some(r.map(|e| Num::Expr(Box::new(e))));
     }
     if let Some(s) = at(h, "event").get("Spell") {
         if at(s, "event").str() == Some("Cast") {
