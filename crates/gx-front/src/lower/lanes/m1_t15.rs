@@ -293,6 +293,15 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     }
     let can_move_battlefield = can_move_dest.is_some();
     let objects = field(ca, "objects");
+    let pair = |cards, to| Pair {
+        objects,
+        player,
+        count,
+        cards,
+        to,
+        can_move_battlefield,
+        dest,
+    };
     // CR 608.2d, 400.3: cards a player picks from a hand or graveyard go to
     // any zone `ability::destination` lowers, or onto the battlefield; any
     // other set keeps the refusal by kind.
@@ -304,15 +313,7 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             None if dest.get("Battlefield").is_some() => return None,
             None => To::Zone(dest),
         };
-        return Some(Pair {
-            objects,
-            player,
-            count,
-            cards: true,
-            to,
-            can_move_battlefield,
-            dest,
-        });
+        return Some(pair(true, to));
     }
     if players_cards(objects) && !single_hand_bf(you, one, objects, dest) {
         let to = match plain_arrival(dest) {
@@ -321,28 +322,12 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             Some(_) => return None,
             None => other_to(dest, player, you)?,
         };
-        return Some(Pair {
-            objects,
-            player,
-            count,
-            cards: true,
-            to,
-            can_move_battlefield,
-            dest,
-        });
+        return Some(pair(true, to));
     }
     if !(you && one) {
         return None;
     }
-    Some(Pair {
-        objects,
-        player,
-        count,
-        cards: false,
-        to: single_to(dest, objects)?,
-        can_move_battlefield,
-        dest,
-    })
+    Some(pair(false, single_to(dest, objects)?))
 }
 
 /// Where the controller's one pick of `objects` goes: a permanent to its

@@ -486,8 +486,9 @@ pub(super) fn resolve(
 /// An ability whose text names an object by where it must still be, or the discarded card
 /// of its own discard trigger: lowered from a copy that names the object itself.
 fn ability(a: &Value) -> Answer<Ability> {
+    // The move itself refuses it by name (`ability::move_to`).
     if moves_discarded(a) {
-        return Some(Err(shape("discarded cards by zone")));
+        return None;
     }
     let copy = plain(a)?;
     Some(lowered_copy(a, &copy))
