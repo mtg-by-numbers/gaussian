@@ -8,14 +8,15 @@
 //! view and the engine have one answer.
 //!
 //! Cost: [`marks`] returns [`Marks::EMPTY`] in O(1) when no link row is live,
-//! else one pass over the live rows; the layer walk and a filter context reach
-//! it only for an entry or a filter that reads the choice.
+//! else one pass over the live rows that ends at the last kind the reader
+//! wants; the layer walk and a filter context reach it only for an entry or a
+//! filter that reads the choice.
 
 use crate::ce::BUILTIN_ENTRY_COPY_ROUTINE;
 use crate::ce::part::{Op, Part, layer};
 use crate::derive::Facts;
 use crate::repl_index::unearth::{has_live_links, live_links};
-use gx_prog::chosen::{self as table, kind};
+use gx_prog::chosen::{self as table, Kinds, kind};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -81,19 +82,26 @@ impl<'a> From<&Facts<'a>> for Choices<'a> {
 impl Choices<'_> {
     /// The choice the abilities `obj` has now are linked to (CR 607.2): its
     /// marks, none while a copy effect gives it another card's abilities
-    /// ([`Choices::unlinked`]). One pass over the live link rows, and one over
-    /// the live `ce` records for an object that chose.
+    /// ([`Choices::unlinked`]), of the kinds a filter reads ([`table::FILTER`]).
+    /// One pass over the live link rows, and one over the live `ce` records for
+    /// an object that chose.
     pub fn marks(&self, obj: u32) -> Marks {
-        let m = self.kept(obj);
+        self.linked(obj, table::FILTER)
+    }
+
+    /// [`Choices::marks`] of the kinds `want`.
+    pub fn linked(&self, obj: u32, want: Kinds) -> Marks {
+        let m = self.kept(obj, want);
         if m != Marks::EMPTY && self.unlinked(obj) {
             return Marks::EMPTY;
         }
         m
     }
 
-    /// The marks the links pool holds for `obj`, whatever abilities it has now:
-    /// one pass over the live rows for every kind, none when no row is live.
-    pub fn kept(&self, obj: u32) -> Marks {
+    /// The marks of the kinds `want` the links pool holds for `obj`, whatever
+    /// abilities it has now: one pass over the live rows, which ends once every
+    /// kind of `want` is found, and none when no row is live.
+    pub fn kept(&self, obj: u32, mut want: Kinds) -> Marks {
         let mut m = Marks::EMPTY;
         if !has_live_links(self.links_free, self.links.len()) {
             return m;
@@ -101,8 +109,14 @@ impl Choices<'_> {
         for rec in live_links(self.links_free, self.links.len()).filter_map(|i| self.links.get(i)) {
             if rec.owner == obj
                 && let Some(k) = table::of_link(rec.link)
+                && want & table::one(k) != 0
             {
+                // The first live row of each kind wins.
                 m = m.with(k, rec.value);
+                want &= !table::one(k);
+                if want == 0 {
+                    break;
+                }
             }
         }
         m
@@ -157,14 +171,18 @@ pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
 /// The creature type the source object `src` chose as it entered, `None` when
 /// it chose none (CR 607.2, 614.12): what [`Op::AddChosenType`] adds.
 pub fn subtype_of(facts: &Facts<'_>, src: u32) -> Option<u16> {
-    Some(marks(facts, src).ty()).filter(|&t| t != 0)
+    Choices::from(facts)
+        .linked(src, table::one(kind::TYPE))
+        .get(kind::TYPE)
 }
 
 /// The colour the source object `src` chose as it entered, `None` when it
 /// chose none (CR 105.3, 607.2d, 614.12): what [`Part::CHOSEN_COLOUR`] sets or
 /// adds.
 pub fn colour_of(facts: &Facts<'_>, src: u32) -> Option<u8> {
-    marks(facts, src).col()
+    Choices::from(facts)
+        .linked(src, table::one(kind::COLOUR))
+        .col()
 }
 
 /// `p` with an [`Op::AddChosenType`] or chosen-colour ([`Part::CHOSEN_COLOUR`])
@@ -173,7 +191,7 @@ pub fn colour_of(facts: &Facts<'_>, src: u32) -> Option<u8> {
 /// 613.1e). Any other part is returned as it is.
 pub fn part_of_in(from: &Choices<'_>, src: u32, p: &Part) -> Option<Part> {
     if p.op == Op::AddChosenType {
-        let id = Some(from.marks(src).ty()).filter(|&t| t != 0)?;
+        let id = from.linked(src, table::one(kind::TYPE)).get(kind::TYPE)?;
         return Some(Part {
             op: Op::AddSubtypes,
             arg: u64::from(id),
@@ -187,7 +205,7 @@ pub fn part_of_in(from: &Choices<'_>, src: u32, p: &Part) -> Option<Part> {
         let col = if gx_state::mutant::on("static-chosen-colour-always-white") {
             0
         } else {
-            from.marks(src).col()?
+            from.linked(src, table::one(kind::COLOUR)).col()?
         };
         let op = if p.op == Op::SetColors && gx_state::mutant::on("static-chosen-colour-adds") {
             Op::AddColors

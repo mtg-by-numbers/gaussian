@@ -20,7 +20,7 @@
 //! Cost: [`chosen_type`], [`chosen_colour`] and [`chosen_word`] return `None`
 //! in O(1) when no link row is live, else one pass over the live rows.
 
-use gx_prog::chosen::kind;
+use gx_prog::chosen::{self as table, kind};
 use gx_state::event::emit::Regions;
 use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::store::ObjRef;
@@ -193,14 +193,17 @@ fn mark(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32, link: u16) 
 /// (a subtype id; CR 614.1c, 614.12, 205.3m), or `None` when it chose none.
 pub fn chosen_type<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16> {
     let obj = obj_of(g, slot)?;
-    marks(g, obj).get(kind::TYPE)
+    let r = g.regions();
+    let from = choices(&r);
+    borrowed(&from, from.linked(obj, table::one(kind::TYPE))).get(kind::TYPE)
 }
 
 /// The colour the permanent in `slot` had chosen as it entered (a
 /// [`colour`] index; CR 614.1c, 614.12, 105.1), or `None` when it chose none.
 pub fn chosen_colour<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
     let obj = obj_of(g, slot)?;
-    choices(&g.regions()).kept(obj).col()
+    let want = table::one(kind::COLOUR);
+    choices(&g.regions()).kept(obj, want).col()
 }
 
 /// The word the permanent in `slot` had chosen as it entered, as the index of
@@ -209,7 +212,7 @@ pub fn chosen_colour<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8
 /// only while the mark is its own word (`gx_prog::spell::cond::CHOSEN_WORD`).
 pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
     let obj = obj_of(g, slot)?;
-    let kept = choices(&g.regions()).kept(obj);
+    let kept = choices(&g.regions()).kept(obj, table::one(kind::WORD));
     kept.get(kind::WORD).map(|i| i as u8)
 }
 
@@ -260,8 +263,8 @@ pub(crate) fn read_ahead_of(
     mark(links, links_free, obj, crate::marks::link::READ_AHEAD).filter(|&v| v < MARK_NONE)
 }
 
-/// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): every value
-/// it chose. One pass over the live rows, and none when no row is live.
+/// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2), of the kinds a
+/// filter reads. One pass over the live rows, and none when no row is live.
 pub fn marks<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Marks {
     marks_of(&choices(&g.regions()), obj)
 }
@@ -313,7 +316,7 @@ pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     let m = if is_made_unlinked(&from, stack_obj) {
         Marks::EMPTY
     } else {
-        from.kept(source)
+        from.kept(source, table::FILTER)
     };
     borrowed(&from, m)
 }
@@ -329,7 +332,7 @@ pub(crate) fn is_made_unlinked(from: &Choices<'_>, stack_obj: u32) -> bool {
 pub(crate) fn makes_unlinked<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     let r = g.regions();
     let from = choices(&r);
-    from.kept(source).on_stack()
+    from.kept(source, table::ON_STACK).on_stack()
         && from.unlinked(source)
         // Wrong engine: the ability is put on the stack with no mark.
         && !gx_state::mutant::on("ability-made-unlinked-unmarked")

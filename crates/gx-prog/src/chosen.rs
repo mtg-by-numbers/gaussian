@@ -141,6 +141,30 @@ pub const fn of_link(link: u16) -> Option<u8> {
     None
 }
 
+/// A set of kinds, bit `k` for kind `k` ([`one`]): what a reader wants of an
+/// object, so a walk over the link rows stops once it has them.
+pub type Kinds = u8;
+
+/// The set of kind `k` alone.
+pub const fn one(k: u8) -> Kinds {
+    1 << k
+}
+
+/// The kinds a filter's atoms compare an object with.
+pub const FILTER: Kinds = one(kind::TYPE) | one(kind::COLOUR);
+
+/// The kinds an ability on the stack reads from its source ([`Row::on_stack`]).
+pub const ON_STACK: Kinds = {
+    let (mut set, mut i) = (0, 0);
+    while i < ROWS.len() {
+        if ROWS[i].on_stack {
+            set |= one(i as u8 + 1);
+        }
+        i += 1;
+    }
+    set
+};
+
 /// The values one object keeps, at most one of each kind.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Marks([u16; ROWS.len()]);
@@ -186,8 +210,8 @@ impl Marks {
     }
 
     /// Whether an ability on the stack reads one of them from its source
-    /// ([`Row::on_stack`]).
+    /// ([`ON_STACK`]).
     pub fn on_stack(&self) -> bool {
-        (self.0.iter().zip(&ROWS)).any(|(&v, r)| r.on_stack && v != MARK_NONE)
+        (1..=ROWS.len() as u8).any(|k| ON_STACK & one(k) != 0 && self.get(k).is_some())
     }
 }

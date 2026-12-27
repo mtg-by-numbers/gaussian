@@ -3,7 +3,7 @@
 
 gx_alloc::install!();
 
-use gx_prog::chosen::{MARK_NONE, Marks, ROWS, kind, link, of_link, row};
+use gx_prog::chosen::{FILTER, MARK_NONE, Marks, ON_STACK, ROWS, kind, link, of_link, one, row};
 
 #[test]
 fn a_kind_and_its_link_name_each_other() {
@@ -25,4 +25,13 @@ fn a_stored_value_is_read_by_its_question() {
     assert_eq!(Marks::EMPTY.with(kind::COLOUR, 5), Marks::EMPTY);
     let word = Marks::EMPTY.with(kind::WORD, 1);
     assert_eq!((word.get(kind::WORD), word.on_stack()), (Some(1), false));
+}
+
+/// What a reader asks for, so its walk over the link rows can stop.
+#[test]
+fn a_reader_asks_for_the_kinds_it_compares() {
+    assert_eq!(FILTER, one(kind::TYPE) | one(kind::COLOUR));
+    for k in 1..=ROWS.len() as u8 {
+        assert_eq!(row(k).unwrap().on_stack, ON_STACK & one(k) != 0);
+    }
 }
