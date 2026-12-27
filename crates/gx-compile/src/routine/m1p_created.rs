@@ -91,7 +91,10 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             sources,
             combat_only,
         } => {
-            let source = player_source(sources, players)?;
+            let source = match player_source(sources, players) {
+                Some(code) => code,
+                None => c.made_filters(t.st).made_source(sources, *combat_only)?,
+            };
             let idx = c.push_shield(prevent_def(*combat_only, filter::SELF, source))?;
             each_seat(players, alone, t, |s| {
                 format!("SHIELD {s}, #{SHIELD_ALL}, #{idx}")
@@ -168,8 +171,8 @@ fn live_affected(f: &Filter, allow_any: bool) -> Option<u16> {
 }
 
 /// Maps a player-prevention shield's source clause to its `repl_index::filter`
-/// source code (CR 615.1, 615.2).
-fn player_source(sources: &Filter, players: &PlayerSet) -> Result<u16, Refusal> {
+/// source code (CR 615.1, 615.2), or `None` for a source that needs a filter row.
+fn player_source(sources: &Filter, players: &PlayerSet) -> Option<u16> {
     let code = match sources {
         Filter::Any => filter::ANY,
         Filter::Type(CardType::Creature) => filter::CREATURE,
@@ -189,7 +192,7 @@ fn player_source(sources: &Filter, players: &PlayerSet) -> Result<u16, Refusal> 
         Filter::Controller(Relation::Opponent) if *players == PlayerSet::One(PlayerRef::You) => {
             filter::OPPONENT
         }
-        _ => return Err("engine:created shield sources".into()),
+        _ => return None,
     };
-    Ok(code)
+    Some(code)
 }

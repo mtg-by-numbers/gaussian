@@ -542,6 +542,9 @@ impl Program for RealBook {
     fn repl_routine_at(&self, routine: u16, index: u16) -> Option<gx_view::repl_index::ReplDef> {
         self.replace.created_at(routine, index)
     }
+    fn repl_routine_filter(&self, routine: u16, k: u16) -> Option<&gx_prog::filter::Filter> {
+        replace::created_filter(&self.rows, routine, k)
+    }
     fn effect_block(&self, routine: u16, part: u8) -> Option<&gx_prog::combat::Check> {
         effects::block(&self.rows, routine, part)
     }

@@ -1,0 +1,56 @@
+# p2's creature (Oracle id d4cbf16d-6da8-4018-8398-8e263ef6c69e) enters and prevents all combat
+# damage that other creatures would deal this turn. It dies as a blocker, before damage. The effect
+# is no static ability of it (CR 611.2a): the creature it blocked and the unblocked one still deal
+# nothing.
+scenario a-made-prevention-of-other-creatures-lasts-when-its-maker-has-died
+cites 615.1
+source cr-rule 615.1
+seats 4
+format duel
+tag replace combat damage triggered oracle
+def "Mire Hopper" oracle d4cbf16d-6da8-4018-8398-8e263ef6c69e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Mire Hopper" as @hopper
+mana p2 {3}{G}{G}
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 cast @hopper
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @hopper @a
+p1 op DESTROY @hopper
+p1 pass-to p1 main2
+
+[expect]
+zone @hopper graveyard
+zone @a battlefield
+life p2 20

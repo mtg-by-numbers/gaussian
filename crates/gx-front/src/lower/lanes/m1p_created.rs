@@ -167,7 +167,15 @@ fn player_sources(d: &Value) -> Option<Result<Filter, Refusal>> {
         Some("Permanent") => Some(if kind(sources) == Some("Any") {
             Ok(Filter::Permanent)
         } else {
-            filter::filter(sources)
+            // One word has a code of its own; a description of several is tested
+            // whole, and names permanents (CR 109.2).
+            filter::filter(sources).map(|f| match f {
+                Filter::AllOf(mut parts) => {
+                    parts.push(Filter::Zone(Zone::Battlefield));
+                    Filter::AllOf(parts)
+                }
+                f => f,
+            })
         }),
         _ => None,
     }

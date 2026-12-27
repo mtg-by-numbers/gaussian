@@ -568,6 +568,7 @@ impl Program for OracleBook {
         fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&Filter>;
         fn repl_cond(&self, card: u16, face: u8, k: u16) -> Option<(&gx_prog::spell::Cond, u16)>;
         fn has_repl_routines(&self) -> bool;
+        fn repl_routine_filter(&self, routine: u16, k: u16) -> Option<&Filter>;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;
         fn final_chapter(&self, card: u16, face: u8) -> u8;

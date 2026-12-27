@@ -190,6 +190,8 @@ pub struct Compiled {
     /// Definitions of the body shields this routine's `SHIELD` ops stage
     /// (D-M1S-3; CR 614.1, 615.1), indexed by each op's third operand.
     pub created: Vec<crate::replace::ReplDef>,
+    /// The filter rows `created` names (`gx_prog::repl::program::PROGRAM` codes).
+    pub created_filters: Vec<gx_prog::filter::Filter>,
     /// Copy-exception templates this routine's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
@@ -215,6 +217,16 @@ impl Compiled {
         }
         self.created.push(def);
         Ok(i)
+    }
+}
+
+impl Compiled {
+    /// The builder of the filter rows [`created`](Self::created) names.
+    pub(crate) fn made_filters<'a>(
+        &'a mut self,
+        st: &'a crate::filter::Subtypes,
+    ) -> crate::replace::ProgFilters<'a> {
+        crate::replace::ProgFilters::new(st, &mut self.created_filters)
     }
 }
 

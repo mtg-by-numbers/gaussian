@@ -1,0 +1,39 @@
+# p2 activates an artifact creature (Oracle id 58616e15-531f-4680-8294-35ab7e962c96): prevent all
+# damage that would be dealt to p2 this turn by creatures with flying. The filter row belongs to the
+# ability, and "you" is the player who activated it (CR 615.1, 609.7): a flier's damage to another
+# player and a creature's without flying are dealt.
+scenario a-made-prevention-for-you-from-flying-creatures-spares-other-sources-and-players
+cites 615.1 609.7
+source cr-rule 615.1
+seats 4
+format duel
+tag replace damage activated oracle
+def "Straw Guard" oracle 58616e15-531f-4680-8294-35ab7e962c96
+def "Sky Imp" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Straw Guard" as @guard
+card p1 battlefield "Sky Imp" as @imp
+card p1 battlefield "Moss Bear" as @bear
+mana p2 {6}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @guard ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 op DEAL_DAMAGE @imp p2 3
+p1 op DEAL_DAMAGE @imp p3 3
+p1 op DEAL_DAMAGE @bear p2 2
+
+[expect]
+life p2 18
+life p3 17

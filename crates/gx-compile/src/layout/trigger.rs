@@ -191,6 +191,7 @@ pub(super) fn trigger_row_with(
         up_to: upto::mask(&body.targets) | extra_up_to,
         mode_history: routine::m1p::fight::mode_history(body)?,
         created: crate::replace::finish_ability(c.created, for_mana)?,
+        created_filters: c.created_filters,
         copy_excepts: c.copy_excepts,
         copy_names: c.copy_names,
         watches: c.watches,

@@ -111,9 +111,13 @@ fn prevent_to_players_compiles_for_player_sets_sources_and_abilities() {
         (PlayerSet::All, Filter::Controller(Relation::Opponent)),
         (you, Filter::Subtype("Elf".into())),
     ] {
-        let err = layout::compile(&spell(vec![ptp(pl, src, false)], vec![]), &st).unwrap_err();
-        assert_eq!(err, "engine:created shield sources");
+        let r = layout::compile(&spell(vec![ptp(pl, src, false)], vec![]), &st).unwrap();
+        assert_eq!((r.created[0].source, r.created_filters.len()), (filter::PROGRAM, 1));
     }
+    // CR 608.2h: whether a source attacks is not kept once it has left; in combat it is there.
+    let attacking = |combat_only| layout::compile(&spell(vec![ptp(you, Filter::Attacking, combat_only)], vec![]), &st);
+    assert_eq!(attacking(false).unwrap_err(), "engine:damage source reads state of a source that has left");
+    assert_eq!(attacking(true).unwrap().created_filters.len(), 1);
 }
 
 #[test]

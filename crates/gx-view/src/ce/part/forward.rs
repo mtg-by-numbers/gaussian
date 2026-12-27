@@ -582,6 +582,9 @@ macro_rules! forward_program {
         fn repl_routine_at(&$s, routine: u16, index: u16) -> Option<$crate::repl_index::ReplDef> {
             $inner.repl_routine_at(routine, index)
         }
+        fn repl_routine_filter(&$s, routine: u16, k: u16) -> Option<&gx_prog::filter::Filter> {
+            $inner.repl_routine_filter(routine, k)
+        }
         fn rare(&$s) -> u32 {
             $inner.rare()
         }

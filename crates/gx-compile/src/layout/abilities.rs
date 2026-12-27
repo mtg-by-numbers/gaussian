@@ -165,6 +165,7 @@ pub(crate) fn ability_row(
         mode_targets,
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
+        created_filters: c.created_filters,
         copy_excepts: c.copy_excepts,
         copy_names: c.copy_names,
         watches: c.watches,

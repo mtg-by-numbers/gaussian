@@ -17,7 +17,7 @@
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::{CounterRider, DamageClass, DamageThen, RedirectTo, Repl};
 use gx_ir::change::Change;
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
@@ -102,13 +102,34 @@ impl<'a> ProgFilters<'a> {
         self.build(f, crate::filter::fills::CHOICE)
     }
 
+    /// The code of `f` as the source filter of a row an effect makes (CR 611.2,
+    /// 615.1). [`filter::SELF`] and [`filter::HOST`] name such a row's recipient,
+    /// so "this object" is a filter row too. Combat damage is dealt by creatures
+    /// that are in the combat then (CR 510.2), read as they are; any other source
+    /// may have left ([`source`](Self::source)). The maker's own choice is refused:
+    /// a maker that left no longer holds it (CR 608.2h).
+    pub fn made_source(&mut self, f: &Filter, combat_only: bool) -> Result<u16, Refusal> {
+        if *f == Filter::Any {
+            return Ok(filter::ANY);
+        }
+        if combat_only {
+            return self.push(f, crate::filter::fills::COMBAT_SOURCE);
+        }
+        crate::routine::m1p::dmgrepl_any::left_source(f)?;
+        self.push(f, 0)
+    }
+
     fn build(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
         match f {
-            Filter::Any => return Ok(filter::ANY),
-            Filter::SameObject(ObjRef::Source) => return Ok(filter::SELF),
-            Filter::SameObject(ObjRef::AttachedToSource) => return Ok(filter::HOST),
-            _ => {}
+            Filter::Any => Ok(filter::ANY),
+            Filter::SameObject(ObjRef::Source) => Ok(filter::SELF),
+            Filter::SameObject(ObjRef::AttachedToSource) => Ok(filter::HOST),
+            _ => self.push(f, fills),
         }
+    }
+
+    /// Compiles `f` onto a new row and names it.
+    fn push(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
         let row = crate::filter::compile_with(f, crate::filter::Site::Other, self.st, fills)?;
         // What the engine does not fill for a replacement refuses by name; it never
         // silently matches nothing (CR 614.1, 615.1).
@@ -196,17 +217,14 @@ pub(crate) const fn colour_index(c: Colour) -> u16 {
 /// Its event is a damage event of any recipient; the combat qualifier is the
 /// shield's `combat_only`, and the source clause is `sources`: creatures that
 /// are not `Spider` are `filter::NON_SUBTYPE_CREATURE` with the subtype id in
-/// the routine's argument, no source clause is `filter::ANY`, and one of the
-/// routine's targets is `filter::SELF` (the row's recorded object). Any other
-/// source filter has no code in the table yet, so the shield refuses.
-pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
+/// the routine's argument, no source clause is `filter::ANY`, and one object the
+/// routine names is `filter::SELF` (the row's recorded object). Any other source
+/// filter is a row of `pf`, the routine's own (`Program::repl_routine_filter`).
+pub fn created(x: &CreatedShield, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     // CR 615.1, 611.2c: "damage [target creature | this creature] would deal":
     // the row records that object (`SHIELD`'s recipient operand), and the
     // source clause is that object itself.
-    if matches!(
-        &x.sources,
-        Filter::SameObject(ObjRef::Target(_) | ObjRef::Source)
-    ) {
+    if matches!(&x.sources, Filter::SameObject(_)) {
         return Ok(ReplDef {
             source: filter::SELF,
             ..created_row(x, 0)
@@ -218,8 +236,15 @@ pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
         Filter::Type(CardType::Creature) => (filter::CREATURE, 0),
         // "Damage that sources of a colour would deal" (CR 105.2, 615.1).
         Filter::Colour(c) => (filter::COLOUR_W + colour_index(*c), 0),
-        Filter::AllOf(parts) => (filter::NON_SUBTYPE_CREATURE, not_subtype(parts, st)?),
-        _ => return Err("engine:created shield sources".into()),
+        Filter::AllOf(parts) if let Some(id) = not_subtype(parts, pf.st)? => {
+            (filter::NON_SUBTYPE_CREATURE, id)
+        }
+        // Every other description names permanents (CR 109.2): a card or a spell
+        // that deals damage is no "creature".
+        f => {
+            let f = Filter::AllOf(vec![f.clone(), Filter::Zone(Zone::Battlefield)]);
+            (pf.made_source(&f, x.combat_only)?, 0)
+        }
     };
     Ok(ReplDef {
         source: if arg == 0 && source == filter::NON_SUBTYPE_CREATURE {
@@ -274,9 +299,8 @@ pub(crate) fn finish_ability(
 }
 
 /// The subtype id of "creatures that are not `<subtype>`" (CR 205.3,
-/// 615.2), or `0` for a filter that names no subtype. Every other part, and
-/// any other shape, refuses.
-fn not_subtype(parts: &[Filter], st: &Subtypes) -> Result<u16, Refusal> {
+/// 615.2), or `0` for a filter that names no subtype; `None` for any other part or shape.
+fn not_subtype(parts: &[Filter], st: &Subtypes) -> Result<Option<u16>, Refusal> {
     let mut id = 0;
     for part in parts {
         match part {
@@ -286,16 +310,16 @@ fn not_subtype(parts: &[Filter], st: &Subtypes) -> Result<u16, Refusal> {
             Filter::Type(CardType::Creature) => {}
             Filter::Not(inner) => match inner.as_ref() {
                 Filter::Subtype(name) if id == 0 => id = st.id(name)?,
-                _ => return Err("engine:created shield sources".into()),
+                _ => return Ok(None),
             },
-            _ => return Err("engine:created shield sources".into()),
+            _ => return Ok(None),
         }
     }
     // The routine's argument holds 12 bits, and a subtype id is never 0.
     if id > routine::ALL {
         return Err("engine:created shield subtype".into());
     }
-    Ok(id)
+    Ok(Some(id))
 }
 
 /// Compiles the player prohibitions of a game's end (CR 101.2, 104.3a,

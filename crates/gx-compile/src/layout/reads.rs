@@ -23,15 +23,19 @@ impl Row {
         let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
         let cond = |c: &spell::Cond| reads(&c.filter);
         self.repl_filters.iter().any(reads)
+            || self.created_filters.iter().any(reads)
             || self.repl_conds.iter().any(|(c, _)| cond(c))
             || ts(&self.targets)
             || in_words(&self.words, reads)
-            || (self.abilities.iter()).any(|a| ts(&a.targets) || in_words(&a.words, reads))
+            || (self.abilities.iter()).any(|a| {
+                ts(&a.targets) || a.created_filters.iter().any(reads) || in_words(&a.words, reads)
+            })
             || self.triggers.iter().any(|t| {
                 reads(&t.filter)
                     || ts(&t.targets)
                     || cond(&t.cond)
                     || t.members.iter().any(cond)
+                    || t.created_filters.iter().any(reads)
                     || in_words(&t.words, reads)
             })
     }

@@ -593,7 +593,9 @@ seat, when the definition's filter decides, so no seat's departure ends the row)
 (`0xFFFF` = all) or one bound value for a non-prevention row, and `controller`
 holds the creating seat. `repl_index` builds the entry from
 `Program::repl_routine(rider)` when `Program::has_repl_routines()` is true and
-writes no entry when the routine is not served. Body rows share the shield
+writes no entry when the routine is not served. A definition may name filter
+rows of its routine (`Program::repl_routine_filter`): "you" in one is the row's
+`controller` and the source its `source`. Body rows share the shield
 table's existing cleanup and departure lifetimes.
 
 **Regeneration shield** (CR 614.8, 701.19): a shield row with flags bit 0 set
