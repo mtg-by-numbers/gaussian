@@ -20,6 +20,10 @@
 //! that names its first player (`starting_with`) or runs in a chosen
 //! direction is refused: the engine starts at the active seat.
 //!
+//! One operation done by the players of such a set, or whose amount is a number
+//! of the acting player (`Acting`), is the same loop with that operation as its
+//! body ([`by_each`]).
+//!
 //! The loop's player is a [`PlayerRef::Bound`] numbered by the loop's
 //! `binding` (608.2c). A player the effect "affected" is refused
 //! `shape:affected player`: its referent is not known here. The player a
@@ -31,6 +35,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md#set-registers); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{and, filter, player_ref};
+use super::lanes::m1_t4::raw;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
@@ -48,6 +53,7 @@ pub const KINDS: &[&str] = &[
     "PlayerRef::EventSubject",
     "PlayerRef::EnchantedBy",
     "PlayerRef::Active",
+    "PlayerRef::Acting",
     "PlayerNumber::Permanents",
     "PlayerNumber::CardsInHand",
     "PlayerRef::PlayerOrControllerOf",
@@ -59,7 +65,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/12";
+pub const VERSION: &str = "players/13";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -313,28 +319,69 @@ fn swap(v: &Value, from: &Value, to: &Value) -> Value {
     }
 }
 
-/// An `Effect` instruction `ins[at]` whose `players` is "each opponent attacking
-/// that player" (see [`attacking`]) as the loop it stands for: a loop over the
-/// set whose body does the one effect to the loop's player (CR 608.2c).
-pub fn attackers_loop(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    let i = ins.get(at)?;
-    let set = args(i)
-        .get("operation")
-        .and_then(|o| args(o).get("players"))?;
-    let m = match matching(set) {
-        Some((_, m)) => m,
-        None => args(Some(set).filter(|s| kind(s) == Some("Matching"))?),
+/// The operations [`by_each`] takes: each is done by one player to that player alone, so its
+/// players do it one after the other or at once with the same result.
+const BY_EACH: [&str; 4] = ["Draw", "GainLife", "LoseLife", "Mill"];
+
+/// The words for a player or players other than the one acting. An amount that holds one may
+/// read what an earlier player of the loop already changed, but every amount is found once,
+/// before anyone acts (CR 608.2h), so [`by_each`] leaves it refused.
+const OTHERS: [&str; 9] = [
+    "AbilityController",
+    "Active",
+    "All",
+    "AmongPlayers",
+    "Bound",
+    "EventSubject",
+    "OpponentsOf",
+    "OthersThan",
+    "Target",
+];
+
+/// An operation done by each player of a set only a loop can visit (a `Matching`), or
+/// whose amount is a number of the acting player (`Acting`), as the loop it stands for: over
+/// the set, with the operation done to the loop's player as its body (CR 608.2c, 608.2h).
+/// `None` for any other operation, which keeps its refusal.
+pub fn by_each(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let name = raw(op, "kind")?.str()?;
+    let a = raw(op, "args")?;
+    let set = raw(a, "players")?;
+    let own = BY_EACH.contains(&name)
+        && raw(a, "amount").is_some_and(|n| !OTHERS.iter().any(|k| holds(n, k)));
+    let acting = own
+        && matches!(raw_kind(set), Some("All" | "OpponentsOf" | "OthersThan"))
+        && raw(a, "amount").is_some_and(|n| holds(n, "Acting"));
+    let n = match binding_of(set) {
+        Some(n) => n,
+        None if acting => 0,
+        None => return None,
     };
-    let n = m.get("binding")?.int()?;
-    let own = format!(r#"{{"kind":"One","args":{{"kind":"Bound","args":{n}}}}}"#);
-    let body = Value::Obj(vec![(
-        "instructions".into(),
-        Value::Arr(vec![swap(
-            i,
-            set,
-            &crate::json::parse(own.as_bytes()).ok()?,
-        )]),
-    )]);
+    let node = |k: &str, args: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let bound = node("Bound", Value::Int(n));
+    let mut one = swap(op, set, &node("One", bound.clone()));
+    if acting {
+        // The wrong lowering reads the controller's number for every player.
+        let whose = if crate::toggle::on("acting-player-is-you") {
+            Value::Obj(vec![(
+                "kind".into(),
+                Value::Str("AbilityController".into()),
+            )])
+        } else {
+            bound
+        };
+        let word = Value::Obj(vec![("kind".into(), Value::Str("Acting".into()))]);
+        one = swap(&one, &word, &whose);
+    }
+    let inst = node(
+        "Effect",
+        Value::Obj(vec![("operation".into(), one.clone())]),
+    );
+    let body = Value::Obj(vec![("instructions".into(), Value::Arr(vec![inst]))]);
     let each = Value::Obj(vec![
         ("binding".into(), Value::Int(n)),
         ("body".into(), body),
@@ -342,9 +389,43 @@ pub fn attackers_loop(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Eff
         ("players".into(), set.clone()),
         ("starting_with".into(), Value::Null),
     ]);
-    attacking(m, &each)
-        .or_else(|| moved_by(m, &each).ok())
-        .map(|_| (1, for_each(&each).map(|e| vec![e])))
+    let since = crate::fields::mark();
+    if !acting {
+        let m = matching(set).map_or_else(|| args(set), |(_, m)| m);
+        attacking(m, &each)
+            .or_else(|| moved_by(m, &each).ok())
+            .or_else(|| own.then(|| poisoned(m, &each).ok()).flatten())?;
+    }
+    Some(for_each(&each).map(|e| {
+        crate::fields::read_rewritten(since, op, &one);
+        vec![e]
+    }))
+}
+
+/// The kind of a node, read without a mark.
+fn raw_kind(v: &Value) -> Option<&str> {
+    raw(v, "kind")?.str()
+}
+
+/// The binding of the one `Matching` a set is, or is an intersection with.
+fn binding_of(set: &Value) -> Option<i64> {
+    let of = |v: &Value| match raw_kind(v) {
+        Some("Matching") => raw(raw(v, "args")?, "binding")?.int(),
+        _ => None,
+    };
+    match raw(set, "args")? {
+        Value::Arr(xs) if raw_kind(set) == Some("Intersection") => xs.iter().find_map(of),
+        _ => of(set),
+    }
+}
+
+/// Whether some node of `v` has the kind `k`, read without a mark.
+fn holds(v: &Value, k: &str) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
+        Value::Obj(kv) => raw_kind(v) == Some(k) || kv.iter().any(|(_, x)| holds(x, k)),
+        _ => false,
+    }
 }
 
 /// Whether `e` leaves every creature attacking as it was: life, a draw, a mill,

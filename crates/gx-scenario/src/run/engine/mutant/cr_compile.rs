@@ -455,6 +455,8 @@ impl super::Mutation {
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
             Self::M1pManaEach(m) => Some(super::m1p_mana_each::toggle(m)),
             Self::Tokens(super::tokens::M::CountIgnored) => Some("token-copy-made-once"),
+            // "The next seat creates the tokens" (CR 111.2), for a real card's creation too.
+            Self::Tokens(super::tokens::M::UnderNextSeat) => Some("tokens-under-the-next-seat"),
             // The rule-wide "until" mutants (CR 610.3, 610.3b) break a real
             // card's "exile ... until this leaves the battlefield" the same
             // way (`gx-compile::routine::until`): no return, or no guard.
