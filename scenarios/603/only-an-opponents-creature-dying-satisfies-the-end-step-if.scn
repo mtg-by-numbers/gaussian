@@ -1,11 +1,11 @@
 # An end step condition that a creature an opponent controlled died this turn
-# (CR 603.4, 700.4): a death of the controller's own creature does not satisfy
+# (CR 603.4): a death of the controller's own creature does not satisfy
 # it, nor does an opponent's creature leaving for exile, which is no death; a
 # death of an opponent's creature does. Real Oracle card:
 # - a double-faced enchantment (d74f9a18-8dab-4549-be3f-9697ff68d73c): at the
 #   beginning of its controller's end step it then creates a Treasure.
 scenario only-an-opponents-creature-dying-satisfies-the-end-step-if
-cites 603.4 700.4
+cites 603.4
 source cr-rule 603.4
 seats 2
 format duel
