@@ -1,0 +1,44 @@
+# Four seats. The real sorcery (Oracle id b48a149c-aead-43b2-a99e-c964d6d28aa0) with nothing
+# that sends a card elsewhere: each destroyed creature card is found in the graveyard it went
+# to (CR 400.7j), whoever owns it, and the one its caster picks is put onto the battlefield.
+scenario a-real-creature-that-died-is-returned-from-any-graveyard
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag destroy choice resolve oracle multiplayer
+def "Husk Reckoning" oracle b48a149c-aead-43b2-a99e-c964d6d28aa0
+def "Plain Beast" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Husk Reckoning" as @pact
+card p1 battlefield "Plain Beast" as @mine
+card p2 battlefield "Plain Beast" as @theirs
+mana p1 {4}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pact
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mine
+offered choose @theirs
+
+[actions]
+p1 choose @theirs
+
+[expect]
+zone @theirs battlefield
+controller @theirs p1
+subtype @theirs Zombie
+zone @mine graveyard
