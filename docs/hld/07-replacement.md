@@ -588,8 +588,8 @@ counts once for each.
 effect created by a resolving spell or ability is staged by the `SHIELD` op
 (`ShieldAdd`) into a shield row with flags bit 3 (`shield_flag::BODY`) set.
 `rider` holds the creating routine id (the resolving stack object's
-`stack_ability`), `recipient` holds the fixed affected object or seat (or `0`
-when the definition's filter decides), `remaining` holds the prevention amount
+`stack_ability`), `recipient` holds the fixed affected object or seat (or `15`, no
+seat, when the definition's filter decides, so no seat's departure ends the row), `remaining` holds the prevention amount
 (`0xFFFF` = all) or one bound value for a non-prevention row, and `controller`
 holds the creating seat. `repl_index` builds the entry from
 `Program::repl_routine(rider)` when `Program::has_repl_routines()` is true and

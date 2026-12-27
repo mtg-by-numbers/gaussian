@@ -29,6 +29,15 @@ fn dis(ops: &[Op]) -> String {
     s
 }
 
+/// The op of a row with live affected code `code`: only a relation that reads "you"
+/// names a seat, whose departure then ends the row (CR 800.4a).
+fn keyed(code: u16) -> &'static str {
+    match code {
+        filter::ANY | filter::CREATURE => "SHIELD #15, #65535, #0",
+        _ => "SHIELD ctx.controller, #65535, #0",
+    }
+}
+
 fn bf_set(filter: Filter) -> ObjSet {
     ObjSet::Zone { zone: Zone::Battlefield, players: None, filter }
 }
@@ -122,7 +131,7 @@ fn prevent_to_object_compiles_live_filters_and_falls_back_for_other_sets() {
     ] {
         let row = layout::compile(&spell(vec![pto(f, false)], vec![]), &st).unwrap();
         let text = dis(&row.ops);
-        assert!(text.contains("SHIELD ctx.controller, #65535, #0") && !text.contains("FOR_EACH_OBJ"), "{text}");
+        assert!(text.contains(keyed(want)) && !text.contains("FOR_EACH_OBJ"), "{text}");
         assert_eq!(row.created[0].affected, want);
     }
 
@@ -151,7 +160,7 @@ fn die_exile_matching_compiles_live_filters_and_objects_and_players_pair() {
         (Filter::AllOf(vec![cr.clone(), Filter::Owner(Relation::Opponent), Filter::Not(Box::new(Filter::Token))]), filter::OPPONENT_OWNED_NONTOKEN_CREATURE),
     ] {
         let row = layout::compile(&spell(vec![Effect::DieExileMatching { objects }], vec![]), &st).unwrap();
-        assert!(dis(&row.ops).contains("SHIELD ctx.controller, #65535, #0"));
+        assert!(dis(&row.ops).contains(keyed(want)));
         let [d] = row.created.as_slice() else { panic!("one def") };
         assert_eq!(
             (d.kind, d.zq, d.routine, d.affected),
