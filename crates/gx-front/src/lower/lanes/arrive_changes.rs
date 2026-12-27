@@ -31,7 +31,7 @@ use gx_ir::library::Library;
 /// The parser kinds this lane lowers: none, the chain is [`exempt`]ed.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the census exemption of the chain's two kinds.
+/// This lane's hooks: the census exemption of the chain's kind.
 pub const HOOKS: Hooks = Hooks {
     exempt: Some(exempt),
     ..Hooks::NONE
@@ -310,7 +310,7 @@ fn has_chain(v: &Value) -> bool {
     }
 }
 
-/// Whether ability `a` holds the chain, for its two kinds.
+/// Whether ability `a` holds the chain, for its kind.
 fn exempt(a: &Value, k: &str) -> bool {
-    matches!(k, "Operation::ChooseObjects" | "BattlefieldState::Changes") && has_chain(a)
+    k == "BattlefieldState::Changes" && has_chain(a)
 }

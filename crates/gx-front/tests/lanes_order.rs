@@ -9,12 +9,11 @@ use gx_front::lower::lanes::ALL;
 
 /// The lanes in the order they were asked when the registry was hand-kept (frozen once).
 const TODAY: &str = "\
-    m1_l17 m1_l19 m1_s1 m1_s5 m1_s11 m1_t4 m1_t5 m1_t7 m1_t8 m1_t10 m1_t12 m1_t13 m1_t14b m1_t15 \
-    m1_counters m1_state m1_thisway m1_z6 m1_z8 m1_movetarget m1_z9 m1_z10 m1_z12 m1_z13 m1_z14 \
-    core_word core_copy core_trig m1p_impulse m1p_look m1p_reveal m1p_permit m1p_raid \
-    m1p_history sb_draws m1p_copytok m1p_created m1p_dmgrepl m1p_zonerepl m1p_loyalty m1p_combat \
-    m1p_kw m1p_fight m1p_addcost m1p_delayed m1p_choose sb_colour sb_ctype sb_trig sb_delayed \
-    m1p_behold";
+    m1_l17 m1_l19 m1_s1 m1_s5 m1_s11 m1_t4 m1_t5 m1_t7 m1_t10 m1_t12 m1_t14b m1_t15 m1_counters \
+    m1_thisway m1_z6 m1_z8 m1_movetarget m1_z9 m1_z10 m1_z12 m1_z13 core_word core_copy \
+    m1p_impulse m1p_look m1p_reveal m1p_permit m1p_raid m1p_history sb_draws m1p_copytok \
+    m1p_dmgrepl m1p_zonerepl m1p_loyalty m1p_combat m1p_kw m1p_fight m1p_addcost m1p_delayed \
+    m1p_choose sb_colour sb_ctype sb_trig sb_delayed m1p_behold";
 
 /// The text of `lanes/<name>` in the hashed lowering sources.
 fn source(name: &str) -> &'static str {

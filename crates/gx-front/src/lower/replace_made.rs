@@ -16,9 +16,10 @@ use super::{Refusal, args, filter, kind, shape};
 use crate::json::Value;
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{
-    DamageClass, MadeChange, MadeEvent, MadeReplacement, MadeTo, RedirectTo, RiderThen,
+    CreatedShield, DamageClass, MadeChange, MadeEvent, MadeReplacement, MadeTo, PreventToObject,
+    RedirectTo, RiderThen,
 };
 use gx_ir::value::Value as Num;
 
@@ -37,9 +38,13 @@ pub(super) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     match super::lanes::effect(k, a) {
         Some(Ok(e)) => Some(Ok(e)),
         other => (each_kind(a).is_none())
-            .then(|| made(a, field(a, "event")))
+            .then(|| {
+                made(a, field(a, "event"))
+                    .map(effect_of)
+                    .or_else(|| die_exile(a))
+            })
             .flatten()
-            .map(|x| Ok(effect_of(x)))
+            .map(Ok)
             .or(other)
             .or_else(|| read(a)),
     }
@@ -52,16 +57,26 @@ fn each_kind(a: &Value) -> Option<&Value> {
 }
 
 /// The effects of arguments `a` that are one for each part of what they name, asked before
-/// [`effect`]: "to and by it" (CR 615.1a), and "each creature and each player" (CR 615.11).
+/// [`effect`]: "to and by it" (CR 615.1a), players and permanents, sources of either colour,
+/// each of several targets, and "each creature and each player" (CR 615.11).
 pub(super) fn effects(a: &Value) -> Option<Vec<Effect>> {
     let event = field(a, "event");
+    // Damage two of them name would meet two effects, which only leaves the same when each
+    // prevents all of it (CR 616.1f).
+    let all = |e: &Value| {
+        made(a, e).filter(|x| x.change == MadeChange::Prevent(None) && x.amount.is_none())
+    };
     if let Some(alts) = event.get("Either").and_then(Value::arr) {
-        let one = |e: &Value| {
-            // Damage both name would meet two effects, which only leaves the same when each
-            // prevents all of it (CR 616.1f).
-            made(a, e).filter(|x| x.change == MadeChange::Prevent(None) && x.amount.is_none())
-        };
-        return alts.iter().map(|e| one(e).map(effect_of)).collect();
+        let mut parts = alts.iter().map(all).collect::<Option<Vec<_>>>()?;
+        // Whom it is dealt to first: the order of the rows.
+        parts.sort_by_key(|x| {
+            let MadeEvent::Damage { to, .. } = &x.event;
+            *to == anyone()
+        });
+        return Some(parts.into_iter().map(effect_of).collect());
+    }
+    if let Some(parts) = all(event).and_then(|x| in_parts(&x)) {
+        return Some(parts.into_iter().map(effect_of).collect());
     }
     let both = each_kind(a)?;
     let x = made(a, event)?;
@@ -91,10 +106,226 @@ pub(super) fn effects(a: &Value) -> Option<Vec<Effect>> {
     Some(to.into_iter().map(of).collect())
 }
 
+/// Damage to any object or player.
+fn anyone() -> MadeTo {
+    MadeTo::Described {
+        objects: Some(Filter::Any),
+        players: Some(PlayerSet::All),
+    }
+}
+
+/// `x`, a prevention of all of it this turn, as one for each part of what a row has one code
+/// for: players and permanents, the named objects, the colours of the sources (CR 105.2).
+fn in_parts(x: &MadeReplacement) -> Option<Vec<MadeReplacement>> {
+    let MadeEvent::Damage { sources, to, .. } = &x.event;
+    if x.until != Duration::EndOfTurn || x.once {
+        return None;
+    }
+    let with = |sources: &Filter, to: MadeTo| {
+        let mut y = x.clone();
+        let MadeEvent::Damage {
+            sources: s, to: t, ..
+        } = &mut y.event;
+        (*s, *t) = (sources.clone(), to);
+        y
+    };
+    if let (Filter::AnyOf(arms), true) = (sources, *to == anyone()) {
+        let colours = arms.iter().all(|f| matches!(f, Filter::Colour(_)));
+        return colours.then(|| arms.iter().map(|f| with(f, to.clone())).collect());
+    }
+    let MadeTo::Described { objects, players } = to else {
+        return None;
+    };
+    if *sources != Filter::Any || *to == anyone() {
+        return None;
+    }
+    let mut out = Vec::new();
+    if let (Some(_), Some(p)) = (objects, players) {
+        out.push(MadeTo::Described {
+            objects: None,
+            players: Some(*p),
+        });
+    }
+    // Wrong lowering (scenario mutant `PreventObjectsAndPlayersDropsObjects`): drops the
+    // permanent half.
+    let half = !out.is_empty() && crate::toggle::on("prevent-objects-and-players-drops-objects");
+    match objects {
+        Some(_) if half => {}
+        Some(Filter::AnyOf(of)) if of.iter().all(|f| matches!(f, Filter::SameObject(_))) => {
+            out.extend(of.iter().filter_map(|f| match f {
+                Filter::SameObject(o) => Some(MadeTo::Named(Recipient::Objects(ObjSet::One(*o)))),
+                _ => None,
+            }));
+        }
+        Some(f) if !out.is_empty() => out.push(MadeTo::Described {
+            objects: Some(f.clone()),
+            players: None,
+        }),
+        _ => return None,
+    }
+    Some(out.into_iter().map(|to| with(sources, to)).collect())
+}
+
 /// `x` as the effect the compiler has: a shield of one amount or a redirect of damage of any
-/// kind from any source to what the effect names is a plain row with no definition.
+/// kind from any source to what the effect names is a plain row with no definition, and a
+/// prevention of all damage this turn has an effect of its own.
 fn effect_of(x: MadeReplacement) -> Effect {
-    plain(&x).unwrap_or_else(|| Effect::MakeReplacement(Box::new(x)))
+    plain(&x)
+        .or_else(|| prevented(&x))
+        .unwrap_or_else(|| Effect::MakeReplacement(Box::new(x)))
+}
+
+/// A prevention of all of the damage this turn: to players, to one group of permanents, or
+/// by what its sources pass (CR 510.2, 615.1, 615.3).
+fn prevented(x: &MadeReplacement) -> Option<Effect> {
+    let MadeEvent::Damage { kind, sources, to } = &x.event;
+    let MadeChange::Prevent(then) = x.change else {
+        return None;
+    };
+    let combat_only = match kind {
+        DamageClass::Any => false,
+        DamageClass::Combat => true,
+        DamageClass::Noncombat => return None,
+    };
+    if x.once || x.amount.is_some() || x.until != Duration::EndOfTurn {
+        return None;
+    }
+    if *to == anyone() {
+        return Some(Effect::CreateShield(Box::new(CreatedShield {
+            // Wrong lowering (scenario mutant `ShieldFromEverySource`): the damage of every
+            // source is prevented (CR 615.1).
+            sources: if crate::toggle::on("shield-from-every-source") {
+                Filter::Any
+            } else {
+                shield_sources(sources)?
+            },
+            // Wrong lowering (scenario mutant `CreatedShieldDropsCombatOnly`): noncombat
+            // damage is prevented too.
+            combat_only: combat_only && !crate::toggle::on("created-shield-drops-combat-only"),
+            gain_prevented: match then {
+                None => false,
+                Some(RiderThen::GainLife) => true,
+                Some(_) => return None,
+            },
+        })));
+    }
+    if then.is_some() {
+        return None;
+    }
+    let set = |set| Effect::PreventToObject(Box::new(PreventToObject { set, combat_only }));
+    match to {
+        MadeTo::Named(Recipient::Objects(one)) if *sources == Filter::Any => Some(set(one.clone())),
+        MadeTo::Described {
+            objects: Some(f),
+            players: None,
+        } if *sources == Filter::Any => Some(set(match f {
+            Filter::AnyOf(of) if of.iter().all(|f| matches!(f, Filter::SameObject(_))) => {
+                ObjSet::Union(
+                    of.iter()
+                        .filter_map(|f| match f {
+                            Filter::SameObject(o) => Some(ObjSet::One(*o)),
+                            _ => None,
+                        })
+                        .collect(),
+                )
+            }
+            f => ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: f.clone(),
+            },
+        })),
+        MadeTo::Named(Recipient::Players(p))
+        | MadeTo::Described {
+            objects: None,
+            players: Some(p),
+        } if !spells(sources) => Some(to_players(p, sources, combat_only)),
+        _ => None,
+    }
+}
+
+/// Whether `f` describes spells, which are on the stack and no permanents (CR 109.2).
+fn spells(f: &Filter) -> bool {
+    matches!(f, Filter::AllOf(parts) if parts.contains(&Filter::Zone(Zone::Stack)))
+}
+
+/// A prevention for `players` by the sources that pass `sources`.
+fn to_players(players: &PlayerSet, sources: &Filter, combat_only: bool) -> Effect {
+    Effect::PreventToPlayers {
+        players: *players,
+        // Wrong lowering (scenario mutant `PreventToPlayersDropsSource`): the damage of every
+        // source is prevented.
+        sources: if crate::toggle::on("prevent-to-players-drops-source") {
+            Filter::Any
+        } else {
+            match on_battlefield(sources) {
+                Some(Filter::Any) => Filter::Permanent,
+                // A word with a code of its own is that code (CR 109.2).
+                Some(
+                    f @ (Filter::Type(CardType::Creature | CardType::Artifact)
+                    | Filter::Colour(_)
+                    | Filter::Controller(Relation::Opponent)),
+                ) => f,
+                Some(Filter::AllOf(mut parts)) => {
+                    parts.push(Filter::Zone(Zone::Battlefield));
+                    Filter::AllOf(parts)
+                }
+                _ => sources.clone(),
+            }
+        },
+        combat_only,
+    }
+}
+
+/// `f` of "`f` on the battlefield", as `damage_sources` writes it.
+fn on_battlefield(f: &Filter) -> Option<Filter> {
+    let here = Filter::Zone(Zone::Battlefield);
+    match f {
+        f if *f == here => Some(Filter::Any),
+        Filter::AllOf(parts) => match &parts[..] {
+            [f, z] if *z == here => Some(f.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The sources of a shield by its sources: permanents, one colour, every source, or one
+/// object the effect names.
+fn shield_sources(sources: &Filter) -> Option<Filter> {
+    let named = |f: &Filter| matches!(f, Filter::SameObject(_));
+    match sources {
+        Filter::Any | Filter::Colour(_) | Filter::SameObject(_) => Some(sources.clone()),
+        Filter::AnyOf(of) if of.iter().all(named) => Some(sources.clone()),
+        Filter::AllOf(parts) if named(parts.first()?) => Some(sources.clone()),
+        f => on_battlefield(f),
+    }
+}
+
+/// A death this turn that becomes an exile (CR 614.1a, 614.6), of one object or of every
+/// permanent that passes a filter as it dies.
+fn die_exile(a: &Value) -> Option<Effect> {
+    let z = field(a, "event").get("ZoneChange")?;
+    let ends = (until(field(a, "duration"))?, limit(field(a, "limit"))?);
+    let [one] = field(field(a, "body"), "instructions").arr()? else {
+        return None;
+    };
+    if ends != (Duration::EndOfTurn, (false, None))
+        || field(z, "from").str() != Some("Battlefield")
+        || field(z, "to").str() != Some("Graveyard")
+        || change(one)?.get("SetDestination")?.str() != Some("Exile")
+        || field(args(one), "result").uint()? < UNUSED
+    {
+        return None;
+    }
+    Some(match filter::filter(field(z, "objects")).ok()? {
+        Filter::SameObject(o) => Effect::DieExileThisTurn(ObjSet::One(o)),
+        // Wrong lowering (scenario mutant `DieExileMatchingDropsFilter`): every permanent.
+        _ if crate::toggle::on("die-exile-matching-drops-filter") => Effect::DieExileMatching {
+            objects: Filter::Any,
+        },
+        objects => Effect::DieExileMatching { objects },
+    })
 }
 
 fn plain(x: &MadeReplacement) -> Option<Effect> {
@@ -235,7 +466,10 @@ fn damage(d: &Value, each: bool) -> Option<MadeEvent> {
         return None;
     }
     let to = field(d, "recipients");
-    let mut sources = damage_sources(d)?;
+    let mut sources = match named_set(field(d, "sources")) {
+        Some(of) if matches!(field(d, "source_kind").str(), Some("Any" | "Permanent")) => of,
+        _ => own(damage_sources(d)?),
+    };
     if field(d, "source_kind").str() == Some("Spell") && matches!(sources, Filter::SameObject(_)) {
         // "Damage target spell would deal": the compile reads the target's own filter
         // (CR 400.7b).
@@ -285,6 +519,33 @@ fn each_of(f: &Value) -> Option<Recipient> {
     }))
 }
 
+/// The objects a set names one by one, as targets of one word do (CR 115.1).
+fn named_set(f: &Value) -> Option<Filter> {
+    if kind(f) != Some("InSet") {
+        return None;
+    }
+    let mut sets = Vec::new();
+    filter::set_list(args(f), &mut sets).ok()?;
+    let one = |s: ObjSet| match s {
+        ObjSet::One(o) => Some(own(Filter::SameObject(o))),
+        _ => None,
+    };
+    let mut of = sets.into_iter().map(one).collect::<Option<Vec<_>>>()?;
+    match of.len() {
+        0 => None,
+        1 => of.pop(),
+        _ => Some(Filter::AnyOf(of)),
+    }
+}
+
+/// `f`, where the subject of the trigger's event is its own source: that source (CR 603.2).
+fn own(f: Filter) -> Filter {
+    if f == Filter::SameObject(ObjRef::EventSubject) && super::evsubj::own_event() {
+        return Filter::SameObject(ObjRef::Source);
+    }
+    f
+}
+
 /// One object or player the effect names, or whatever passes as the damage would be dealt.
 fn recipients(r: &Value) -> Option<MadeTo> {
     if let Some(t) = r.get("Target") {
@@ -292,8 +553,11 @@ fn recipients(r: &Value) -> Option<MadeTo> {
             filter::target_index(t).ok()?,
         )));
     }
-    let (objects, players) = damage_recipients(r)?;
-    Some(match (objects, players) {
+    let (objects, players) = match r.get("Objects").and_then(named_set) {
+        Some(of) => (Some(of), None),
+        None => damage_recipients(r)?,
+    };
+    Some(match (objects.map(own), players) {
         (Some(Filter::SameObject(o)), None) => MadeTo::Named(Recipient::Objects(ObjSet::One(o))),
         (None, Some(PlayerSet::One(p))) if p != PlayerRef::You => {
             MadeTo::Named(Recipient::Players(PlayerSet::One(p)))

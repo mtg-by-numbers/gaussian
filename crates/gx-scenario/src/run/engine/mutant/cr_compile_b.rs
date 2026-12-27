@@ -610,7 +610,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::MaySetAsksYesNo, "gx-compile::routine::flow"),
     (
         M::CreatedShieldDropsCombatOnly,
-        "gx-front::lower::lanes::m1_t8",
+        "gx-front::lower::replace_made",
     ),
     (M::AbilityCreatedShieldDropped, "gx-compile::replace"),
     (M::LoseKeywordDropsBits, "gx-compile::statics"),
@@ -685,15 +685,15 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     ),
     (
         M::DieExileMatchingDropsFilter,
-        "gx-front::lower::lanes::m1p_created",
+        "gx-front::lower::replace_made",
     ),
     (
         M::PreventToPlayersDropsSource,
-        "gx-front::lower::lanes::m1p_created",
+        "gx-front::lower::replace_made",
     ),
     (
         M::PreventObjectsAndPlayersDropsObjects,
-        "gx-front::lower::lanes::m1p_created",
+        "gx-front::lower::replace_made",
     ),
     (M::MayWithoutTargetAsks, "gx-compile::routine::flow"),
 ];

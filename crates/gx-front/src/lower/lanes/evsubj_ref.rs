@@ -29,12 +29,11 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the object reference, a trigger's intervening
-/// "if" on its subject, and the census exemption for that one kind.
+/// This lane's hooks: the object reference and a trigger's intervening
+/// "if" on its subject.
 pub const HOOKS: Hooks = Hooks {
     obj_ref: Some(obj_ref),
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -82,25 +81,6 @@ pub(super) fn subject_filter(ii: &Value) -> Option<&Value> {
         return None;
     }
     args(ii).get("filter")
-}
-
-/// The census exemption: the subject named by the intervening "if" this lane
-/// lowers, on a trigger whose body does not name it.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "ObjectRef::EventSubject" && trigger_if(a)
-}
-
-/// Whether the triggered ability `a` has an intervening "if" of this lane's.
-fn trigger_if(a: &Value) -> bool {
-    let x = args(a);
-    match kind(a) {
-        Some("WithPresentation") => x.get("ability").is_some_and(trigger_if),
-        Some("Triggered") => {
-            x.get("intervening_if").is_some_and(|c| subject_filter(c).is_some())
-                && x.get("event").is_some_and(|e| moment(e).is_some())
-        }
-        _ => false,
-    }
 }
 
 /// The filter of the objects `event` is about: a zone change or a turning face up, once each

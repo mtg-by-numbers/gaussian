@@ -2,7 +2,7 @@
 //! trigger half. "Whenever you attack" (CR 508.3d: it triggers when its
 //! controller declares one or more attackers, once for the declaration)
 //! lowers to [`TriggerEvent::AttacksWith`] with any attacker and a minimum of
-//! one, the counted declaration `m1_z14` lowers for "whenever you attack with
+//! one, the counted declaration `ability::event` lowers for "whenever you attack with
 //! one or more Elves". The release spells it `Player { event: Attacks,
 //! objects: null, players }`; objects set, or players that do not lower,
 //! refuse by shape.

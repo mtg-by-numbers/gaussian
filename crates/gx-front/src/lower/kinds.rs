@@ -155,6 +155,18 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::LeavesBattlefield",
     // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.
     "ObjectEvent::LeavesGraveyard",
+    // A state trigger (CR 603.8), `TriggerEvent::State`.
+    "EventSpec::State",
+    // "Becomes the target of a spell or ability" (CR 115.1, 603.2), `TriggerEvent::BecomesTarget`.
+    "EventSpec::BecomesTarget",
+    "TargetingKind::SpellOrAbility",
+    "ObjectRef::EventStackObject",
+    "Operand::Term[SpellsAndAbilities/AnySpellOrAbility]",
+    "Operand::Term[SpellsAndAbilities/ControlledByAPlayer]",
+    // "Is tapped for mana" (CR 106.12a), `TriggerEvent::TappedForMana`.
+    "EventSpec::TappedForManaOf",
+    "ObjectEvent::TappedForMana",
+    "Operand::Term[ManaProduce/ManaProduceC]",
     // "When this phases out" (CR 603.10b), `TriggerEvent::PhasesOut`.
     "ObjectEvent::PhasesOut",
     // "When this phases in" (CR 702.26a, 702.26c, 603.10), `TriggerEvent::PhasesIn`.
@@ -580,6 +592,10 @@ pub const LOWERED: &[&str] = &[
     "ReplacementLimit::NextOccurrence",
     "ReplacementLimit::DamageToEach",
     "ReplacementEvent::Either",
+    "ReplacementEvent::ZoneChange",
+    "EventChange::SetDestination",
+    "ObjectFilter::InSet",
+    "ObjectFilter::AttackingDefender",
     "EventChange::PreventDamage",
     "EventChange::RedirectDamage",
     "EventChange::SetAmount",

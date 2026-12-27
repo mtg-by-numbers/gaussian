@@ -1,4 +1,4 @@
-//! The M1P-7 lane's lowering (`gx_front::lower::lanes::m1p_created`; CR 614.1a,
+//! The M1P-7 lane's lowering (`gx_front::lower::replace_made`; CR 614.1a,
 //! 614.6, 615.1a): a resolving spell's "if that creature would die this turn,
 //! exile it instead" lowers to `Effect::DieExileThisTurn` and its "prevent all
 //! combat damage that would be dealt to it this turn" to

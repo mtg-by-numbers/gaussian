@@ -47,10 +47,10 @@ fn not_your_turn(c: &Value) -> bool {
     }
 }
 
-/// Whether `c` is "a player other than you is the active player", how the card data writes "only if
-/// it's not your turn". That holds too while the active player has left the game (CR 800.4j), when
-/// the leg, which asks each opponent, says no. "During an opponent's turn" names the opponents and
-/// is right with that leg.
+/// Whether `c` asks for any player but the ability's controller to be the active player, as the card
+/// data writes an activation barred on one's own turn. It holds too while the active player has left
+/// the game (CR 800.4j), when the leg, which asks each opponent, says no. A condition that names the
+/// opponents is right with that leg.
 fn another_is_active(c: &Value) -> bool {
     let of = |k: &str| args(c).get(k).unwrap_or(&Value::Null);
     let who = of("players");

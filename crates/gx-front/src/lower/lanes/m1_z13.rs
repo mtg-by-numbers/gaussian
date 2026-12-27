@@ -11,9 +11,7 @@
 //! ([`evsubj::names_one_object`]: a zone change, a leave, a tap, an attack or
 //! block, a cast, damage with one source or one recipient object); any other event refuses `shape:event subject
 //! outside a trigger`, as does a body that also tests the source by filter
-//! (the two would be confused). The `ObjectRef::EventSubject` kind is exempt
-//! only inside a triggered ability whose body holds the condition; an
-//! activated ability keeps the census refusal.
+//! (the two would be confused).
 
 use super::super::{args, evsubj, flow, kind, shape};
 use super::{Answer, Hooks};
@@ -28,10 +26,9 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: a triggered ability whose body tests its event's
-/// object, and the census exemption for that one kind.
+/// object.
 pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -97,15 +94,6 @@ fn map_members(v: &Value, f: impl Fn(&str, &Value) -> Value) -> Value {
     )
 }
 
-/// The `Triggered` args of `a` (a presentation wrapper aside).
-fn trigger_args(a: &Value) -> Option<&Value> {
-    match kind(a) {
-        Some("WithPresentation") => trigger_args(args(a).get("ability")?),
-        Some("Triggered") => Some(args(a)),
-        _ => None,
-    }
-}
-
 /// Whether `v` contains a `Counters` filter node (read by `counter`).
 fn has_counters(v: &Value) -> bool {
     match v {
@@ -132,29 +120,6 @@ fn is_damage_subject_if(ii: &Value, ev: &Value) -> bool {
     subject_of(ii) == Some(true)
         && combat_damage_sources(ev).is_some()
         && args(ii).get("filter").is_some_and(|f| !has_counters(f))
-}
-
-/// Whether a triggered ability's body or leaves-battlefield intervening-if
-/// tests its event subject.
-fn exempt(a: &Value, k: &str) -> bool {
-    if k != "ObjectRef::EventSubject" {
-        return false;
-    }
-    let Some(t) = trigger_args(a) else {
-        return false;
-    };
-    if let Some(ii) = t.get("intervening_if")
-        && (super::subj_if::split(t, t.get("event").unwrap_or(&Value::Null)).is_some()
-            || is_damage_subject_if(ii, t.get("event").unwrap_or(&Value::Null)))
-    {
-        return true;
-    }
-    let Some(b) = t.get("body") else {
-        return false;
-    };
-    let (mut subject, mut source) = (0, 0);
-    count(b, &mut subject, &mut source);
-    subject > 0
 }
 
 /// Turn each `Is(Source, f)` of `c` into `EventSubjectIs(f)`; the number turned.

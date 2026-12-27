@@ -47,7 +47,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::PreventNextNumberAsOne, "gx-compile::routine::shield"),
     (M::PreventEachForgetsPlayers, "gx-front::lower::replace_made"),
-    (M::ShieldFromEverySource, "gx-front::lower::lanes::m1_t8"),
+    (M::ShieldFromEverySource, "gx-front::lower::replace_made"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` or `gx_compile::toggle`.

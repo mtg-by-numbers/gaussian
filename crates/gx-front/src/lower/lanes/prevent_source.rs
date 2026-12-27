@@ -253,7 +253,7 @@ fn named(ra: &Value) -> Option<Result<Effect, Refusal>> {
         _ => return None,
     };
     let to = recipient(field(dmg, "recipients"))?;
-    // Leave unfiltered `UntilExpired` ("all damage target creature would deal") to `m1p_created`.
+    // Leave unfiltered `UntilExpired` ("all damage target creature would deal") to `replace_made`.
     if then == NextThen::AllThisTurn && matches!(to, Ok(None)) {
         return None;
     }

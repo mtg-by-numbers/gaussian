@@ -577,8 +577,8 @@ controller" lowers to `PlayerRef::ActivePlayer` (CR 102.1, 508.1a), the
 attack with two or more creatures" and "whenever another player attacks
 with two or more creatures": one declaration by a player of `players` with
 at least `min` attacking creatures passing `attackers` triggers it once,
-and the attacking player is the event subject. `gx-front::lower::lanes::
-m1_z14` lowers the release's `Batch { count, event: Attack { by, defenders:
+and the attacking player is the event subject. `gx-front::lower::ability::
+event` lowers the release's `Batch { count, event: Attack { by, defenders:
 Any } }` with `by` set (a null count is "one or more"); any other count,
 defender, `per` or `including` refuses by shape. `gx-compile::layout::
 atkwith` compiles the plain attack row (`On::Attacks`, the attacking
@@ -593,7 +593,7 @@ name.
 `TriggerEvent::Countered { players, spells }` (IR 43) is "whenever a spell you
 cast is countered": it triggers whatever zone the counter sends the spell to,
 and looks back at the spell as it was on the stack (`On::Countered`, indexed
-by `gx-view::trig_index`). `gx-front::lower::lanes::core_trig` lowers the
+by `gx-view::trig_index`). `gx-front::lower::ability::event` lowers the
 `Cast`-by-a-player shape; "this spell is countered", a set `from` and any other
 object refuse by name.
 
