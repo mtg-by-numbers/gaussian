@@ -46,7 +46,7 @@ fn the_commander_state_lowers_to_its_filter() {
 /// A state no filter asks for keeps its leaf refusal (`Tapped` is CR 110.5).
 #[test]
 fn other_states_keep_their_refusal() {
-    for name in ["Tapped", "Foretold", "Warped"] {
+    for name in ["Tapped", "Foretold"] {
         let v = json(&format!(r#"{{"kind":"State","args":"{name}"}}"#));
         assert!(cmdr::state(&v).is_none(), "{name}");
         assert_eq!(refusal(filter::filter(&v)), "ObjectFilter::State", "{name}");

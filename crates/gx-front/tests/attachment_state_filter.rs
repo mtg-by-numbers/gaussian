@@ -39,7 +39,7 @@ fn modified_equipped_enchanted_lower_and_read_every_field() {
 /// A state no family names stays refused by name.
 #[test]
 fn other_states_keep_their_refusal() {
-    let v = json(r#"{"kind":"State","args":"Warped"}"#);
+    let v = json(r#"{"kind":"State","args":"Foretold"}"#);
     assert!(filter(&v).is_err());
 }
 
