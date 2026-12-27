@@ -87,6 +87,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-banding-blocker-lets-the-defender-assign-attacker-damage",
             "a-real-banding-blocker-keeps-the-damage-of-a-creature-that-could-pass-it",
             "a-real-banding-blocker-lets-the-defender-pass-the-damage-on-to-itself",
+            "a-real-banding-blocker-lets-the-defender-divide-the-planeswalkers-share",
         ],
     ),
     (
