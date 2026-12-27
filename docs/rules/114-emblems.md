@@ -5,7 +5,9 @@ no card types (`gx-view::emblem::is_emblem`; no store bit), a controller and an
 ability list from a program-side emblem definition; it has no other
 characteristics. Its triggered and static abilities enter `trig_index` and `ce`
 like any other object's, because those indexes include such command-zone
-slots. Its replacement and activated abilities are not indexed yet. Mechanisms: [store, identity and zones](../hld/01-store-identity-zones.md),
+slots. Its activated abilities are
+listed from there for its owner (`gx-core::control::activate::hand`); its mana abilities and its
+replacement abilities are not yet. Mechanisms: [store, identity and zones](../hld/01-store-identity-zones.md),
 [triggers](../hld/08-triggers.md), [layers](../hld/06-layers.md).
 Terms: [glossary](../glossary.md).
 
@@ -19,7 +21,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 114.1 | Effects put emblems into the command zone | `gx-state::zone` `ZoneMove{cause Create}` into the command zone | `event` | follows; gx follows |
 | 114.2 | "[Player] gets an emblem with [ability]" | `gx-compile::routine` emblem definition and `CREATE_EMBLEM` op | `compile` | follows; gx follows (1 scn): `scenarios/114/an-effect-gives-its-controller-an-emblem.scn` |
 | 114.3 | No characteristics but its abilities | `gx-view::chars` emblem entry: no types, colours, mana value or name | `view` | follows; gx follows |
-| 114.4 | Emblem abilities function in the command zone | `gx-view::emblem::functions` and `static_zones`, read by `trig_index` and `ce` | `index` | follows; gx follows |
+| 114.4 | Emblem abilities function in the command zone | `gx-view::emblem::functions` and `static_zones`, read by `trig_index` and `ce`; an emblem made after a creature type was chosen keeps its own copy of the type (CR 607.2d, `gx-core::chosen::handed_on`; `a-real-emblem-keeps-the-creature-type-chosen-as-it-was-made`, engine point `emblem-forgets-chosen-type`); its owner activates its activated ability there (`gx-core::control::activate::hand::works_in_command`; `a-real-emblem-s-activated-ability-is-its-owner-s-from-the-command-zone`, engine point `emblem-ability-for-opponents`); an ability the emblem gives to lands is the lands', not the emblem's (`a-real-emblem-gives-islands-an-ability-that-draws-a-card`, `a-real-emblem-gives-mountains-an-ability-that-deals-damage`, wrong compile `emblem-given-ability-in-command`) | `index` | follows; gx follows |
 | 114.5 | Neither a card nor a permanent | `gx-view::emblem::status_bits`: the signature's card and permanent bits are clear | `compile` | follows; gx follows |
 
 ## How the reference engines do it

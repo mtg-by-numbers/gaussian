@@ -130,7 +130,7 @@ fn count_filter_ref(c: &mut Compiled, f: &Filter, t: &mut Text<'_>) -> Result<St
     if super::linked::partner::is_meld_partner_filter(f) {
         super::operand::filter_ref_partner(c, f, t)
     } else {
-        filter_ref(c, f, t.st)
+        filter_ref(c, f, t)
     }
 }
 
@@ -152,7 +152,7 @@ fn moved_count(
     let moved = super::results::has_set(usize::from(r.k), t)
         && !crate::toggle::on("recruit-reads-the-draw");
     if let Some(reg) = r.card(t).filter(|_| !moved) {
-        let f = filter_ref(c, f, t.st)?;
+        let f = filter_ref(c, f, t)?;
         let yes = t.reg()?;
         t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
         return Ok(format!("r{yes}"));

@@ -38,7 +38,7 @@ type Offers = (&'static [(u8, u8)], &'static [(u8, u8)]);
 const FROM_HAND: Offers = (&[(0, 0), (8, 14)], &[(0, 14), (9, 14)]);
 const FROM_LIBRARY: Offers = (&[(0, 13), (1, 13), (8, 13)], &[(9, 13)]);
 // Face 1 of mode 9 is retrace (CR 702.81a), face 2 jump-start (CR 702.133a),
-// face 3 escape (CR 702.138a).
+// face 3 escape (CR 702.138a), face 4 a given flashback (CR 702.34a).
 const FROM_GRAVEYARD: Offers = (
     &[
         (0, 8),
@@ -46,6 +46,8 @@ const FROM_GRAVEYARD: Offers = (
         (1, 9),
         (2, 9),
         (3, 9),
+        // A flashback the card was given (CR 702.34a, 113.10).
+        (4, 9),
         (0, 10),
         // "You may play that card this turn" of a card in a graveyard (CR 601.3).
         (0, 12),

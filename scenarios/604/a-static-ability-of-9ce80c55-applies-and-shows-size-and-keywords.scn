@@ -1,0 +1,39 @@
+scenario a-static-ability-of-9ce80c55-applies-and-shows-size-and-keywords
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+engine-only "an op makes the event that the card under test reads"
+def "Card A" oracle 9ce80c55-a995-4226-8506-901f6cf06efc
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 graveyard "Card B" x 3
+card p1 hand "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 8
+toughness @c1 8
+has-keyword @c1 trample
+
+[actions]
+p1 op MOVE @c2 graveyard
+
+[expect]
+power @c1 4
+toughness @c1 4
+
+[actions]
+p1 op MOVE @c2 exile
+
+[expect]
+power @c1 8
+toughness @c1 8

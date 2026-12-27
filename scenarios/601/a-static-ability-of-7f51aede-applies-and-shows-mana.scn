@@ -1,0 +1,31 @@
+scenario a-static-ability-of-7f51aede-applies-and-shows-mana
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7f51aede-fb86-4b7e-9027-2ba8be62b567
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card B" as @c2
+card p2 hand "Card B" as @c3
+mana p2 {R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @c3
+
+[expect]
+pool p2 0

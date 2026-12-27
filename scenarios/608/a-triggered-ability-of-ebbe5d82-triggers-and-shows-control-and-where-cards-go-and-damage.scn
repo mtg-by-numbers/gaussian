@@ -1,0 +1,56 @@
+scenario a-triggered-ability-of-ebbe5d82-triggers-and-shows-control-and-where-cards-go-and-damage
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle ebbe5d82-a7a4-4f4b-b038-095021d9a6a8
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 95f20067-4471-4bfa-952d-dbbfbb2c2178
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p3 battlefield "Card B" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @c2 @c1
+p1 choose 1
+p1 choose target p3
+p1 choose target @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @c3 p3
+count p1 battlefield 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+zone @c2 battlefield
+damage @c1 0

@@ -1,0 +1,22 @@
+scenario a-static-ability-of-b3329240-applies-only-where-it-should-and-shows-offers
+cites 702.84a
+source cr-rule 702.84a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle b3329240-c812-45ea-a7f8-4d79cd4ed515
+
+[setup]
+card p1 graveyard "Card A" as @c1
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[expect]
+not-offered activate @c1
+decision p1 priority end

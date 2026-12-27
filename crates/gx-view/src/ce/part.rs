@@ -320,10 +320,10 @@ pub trait Program {
     /// Who chooses modal spell `routine`'s modes (CR 700.2e): a `gx_prog::spell::mode_chooser` code; the controller by default.
     #[rustfmt::skip]
     fn mode_chooser(&self, _: u16) -> u8 { gx_prog::spell::mode_chooser::CONTROLLER }
-    /// Whether modal spell `routine` takes its extra modes only while its
-    /// caster controls a commander as it is cast (CR 700.2, 903.3).
-    fn mode_commander(&self, _: u16) -> bool {
-        false
+    /// How many modes the modal spell or trigger `routine` chooses when a condition decides
+    /// it as they are chosen (CR 700.2, 601.2b, 603.3c); none by default.
+    fn mode_when(&self, _: u16) -> Option<&gx_prog::spell::ModeWhen> {
+        None
     }
     /// The weight of each mode of modal spell `routine` toward its
     /// `ModePick::budget` (CR 107.18, 700.2i), by mode bit; empty (every

@@ -26,7 +26,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{self, Refusal, Site, Subtypes};
+use crate::filter::{Refusal, Subtypes};
 pub use flow::once::compile_trigger_once;
 use gx_ir::effect::{Body, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
@@ -80,7 +80,7 @@ mod seats;
 mod tokens;
 mod turn_rule;
 pub(crate) use follow::event_destination;
-pub use follow::{became_in, counters_lki, group_pick};
+pub use follow::{became_in, cast_x, counters_lki, group_pick};
 mod clash;
 mod hidden;
 pub mod keyword_act;
@@ -144,7 +144,7 @@ pub(crate) use guards::{
     set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
-pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs};
+pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref};
 use seats::each_seat;
 pub(crate) use value::amount;
 pub(super) use value::player;
@@ -182,6 +182,11 @@ pub struct Compiled {
     /// It reads the counters the source had as it left the battlefield
     /// (`Expr::SubjectCountersLki`, CR 603.10a): `ctx.event_n`.
     pub reads_counters_lki: bool,
+    /// It reads the X of the spell a cast trigger is about (`Expr::CastSpellX`): `ctx.event_n`
+    /// of a row marked `this::SPELL_X`.
+    pub reads_cast_x: bool,
+    /// It reads the event's own amount (`Expr::EventAmount`): `ctx.event_n`.
+    pub reads_event_amount: bool,
     /// The tallies its conditions compare with a constant, and the largest
     /// constant of each ([`gx_prog::spell::tally::Clamp`]; the loop
     /// fingerprint's cap, CR 104.4b, 733.4).
@@ -384,14 +389,8 @@ pub(crate) fn event_group_filter_ref(c: &mut Compiled) -> String {
     format!("#@F{off}")
 }
 
-/// A placeholder for filter words at `off` in [`Compiled::words`]; the
+/// A placeholder for the words of filter `pf` in [`Compiled::words`]; the
 /// immediate is fixed once the mana words are counted.
-pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Refusal> {
-    let pf = filter::compile_x(f, Site::Routine, st)?;
-    Ok(place_filter(c, &pf))
-}
-
-/// [`filter_ref`] for a filter already compiled.
 pub(crate) fn place_filter(c: &mut Compiled, pf: &gx_prog::filter::Filter) -> String {
     // CR 603.2, 608.2h: "other than the event's object" reads the event group, so
     // the trigger keeps it for the body.
@@ -421,6 +420,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if let Some(e) = players::picked(e, t) {
         return line(&e, c, t);
     }
+    follow::moves_source(e, t);
     if let Some(r) = word::line(e, c, t).or_else(|| word_library::effect(e, c, t)) {
         return r;
     }
@@ -480,7 +480,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             put_counter::effect(e, c, t)?
         }
         Effect::Modal(x) => modal::line(x, c, t)?,
-        Effect::ModalPick(x) | Effect::ModalCommander(x) => modal::line(&x.modal, c, t)?,
+        Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
             pay::dispatch(e, c, t)?
         }
@@ -557,8 +557,10 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
+        Effect::SeatAbility(x) => crate::effects::seat::line(x, t)?,
         Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
         Effect::MakeReplacement(x) => made::line(x, c, t)?,
+        Effect::ExileIfLeaves(s) => made::exile_if_leaves(s, c, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?

@@ -1,0 +1,46 @@
+# Four seats. A 1/3 (Oracle id e7e41303-69a8-4617-b418-142cf41edb9b) has "{3}{G}{G}: Monstrosity X", X the number
+# of counters among creatures its controller controls (CR 701.37a, 122.1): 2 and 1 are X = 3, so it is 4/6.
+# A second activation does nothing: it is monstrous already.
+scenario a-real-creature-becomes-monstrous-by-the-counters-on-its-creatures
+cites 701.37a
+source cr-rule 701.37a
+seats 4
+format commander
+tag counters monstrosity oracle
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Master" oracle e7e41303-69a8-4617-b418-142cf41edb9b
+
+[setup]
+card p1 battlefield "Master" as @master
+card p1 battlefield "Dull Golem" as @one counter +1/+1 2
+card p1 battlefield "Dull Golem" as @two counter charge 1
+card p2 battlefield "Dull Golem" as @far counter +1/+1 4
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @master
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @master 4
+toughness @master 6
+
+[actions]
+p1 activate @master
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @master 4
+toughness @master 6

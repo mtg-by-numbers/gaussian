@@ -24,6 +24,8 @@ group! {
     SearchShowsLibraryToAll,
     /// A library that is not searched is looked at (wrong, CR 401.2).
     SearchLooksThoughDeclined,
+    /// A player whose library another player searches sees it too (wrong, CR 701.23a).
+    SearchOwnerLooks,
     /// An optional multi-zone search runs without asking (wrong, CR 608.2d, 701.24a).
     SearchMayForced,
 }
@@ -35,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::SearchLooksThoughDeclined,
         "search-looks-though-declined",
     ),
+    (M::SearchOwnerLooks, "search-owner-looks"),
 ];
 
 /// No mutation here is rule-wide: each is claim-scoped to its scenarios.
@@ -51,6 +54,7 @@ const EMPTY: &str = "an-empty-library-can-be-searched-beside-a-graveyard";
 const NOMATCH: &str = "a-search-of-two-zones-with-no-match-shuffles-only-when-library-searched";
 const ALLTHREE: &str = "a-search-of-three-zones-offers-the-same-card-in-each-zone";
 const TRIGGERS: &str = "a-card-found-in-a-graveyard-triggers-entry-and-leaving";
+const OTHER: &str = "a-real-search-of-another-library-shows-it-to-the-searcher-alone";
 const CMDR: &str = "a-commander-in-a-graveyard-is-found-while-command-zone-is-unsearched";
 const MANDATORY: &str = "a-mandatory-search-of-library-and-graveyard-must-find-a-graveyard-card";
 const MAYDEC: &str = "declining-a-may-search-asks-nothing-more-and-shuffles-nothing";
@@ -93,6 +97,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.24a"],
         &[DECLINED, NOMATCH],
     ),
+    (M::SearchOwnerLooks, &["701.23a"], &[OTHER]),
     (M::SearchMayForced, &["701.24a"], &[MAYDEC]),
 ];
 
@@ -127,6 +132,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::SearchLooksThoughDeclined,
         "gx-core::control::choose::library::zones",
     ),
+    (M::SearchOwnerLooks, "gx-core::control::choose::library"),
     (M::SearchMayForced, "gx-compile::routine::flow::may"),
 ];
 
@@ -140,6 +146,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::SearchZonesWithoutHand => Some("search-zones-without-hand"),
         M::SearchGraveyardMayFail => Some("search-graveyard-may-fail"),
         M::SearchMayForced => Some("search-may-forced"),
-        M::SearchShowsLibraryToAll | M::SearchLooksThoughDeclined => None,
+        M::SearchShowsLibraryToAll | M::SearchLooksThoughDeclined | M::SearchOwnerLooks => None,
     }
 }

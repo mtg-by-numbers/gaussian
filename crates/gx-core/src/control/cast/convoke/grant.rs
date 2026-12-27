@@ -131,8 +131,21 @@ fn row_grants<B: ?Sized>(
     out
 }
 
-fn grants_on_stack<G: GameStore>(
-    g: &mut G,
+/// Whether a static ability gives the spell `o` convoke, whatever its face has (CR 702.51a,
+/// 611.3a). `from` is the zone it was cast from. Expects fresh `chars`.
+#[cold]
+#[inline(never)]
+pub(crate) fn has_granted_convoke<B: ?Sized>(
+    r: &Regions<'_, B>,
+    v: &View<'_>,
+    prog: &dyn Program,
+    (o, from): (ObjRef, Option<u8>),
+) -> bool {
+    grants_on_stack(r, v, prog, o, from) & grant::CONVOKE != 0
+}
+
+fn grants_on_stack<B: ?Sized>(
+    r: &Regions<'_, B>,
     v: &View<'_>,
     prog: &dyn Program,
     o: ObjRef,
@@ -141,7 +154,7 @@ fn grants_on_stack<G: GameStore>(
     if !prog.has_cost_mods() {
         return 0;
     }
-    let (copies, r, mut grants) = (chars::copies(v.ce_orders), g.regions(), 0u8);
+    let (copies, mut grants) = (chars::copies(v.ce_orders), 0u8);
     let (Some(ss), Some(e)) = (
         r.slots.get(usize::from(o.slot)),
         chars::get(v, usize::from(o.slot)),
@@ -164,7 +177,7 @@ fn grants_on_stack<G: GameStore>(
         else {
             continue;
         };
-        grants |= row_grants(&r, prog, (si, s, cf, mods, ctl), (o, ss, &e, from));
+        grants |= row_grants(r, prog, (si, s, cf, mods, ctl), (o, ss, &e, from));
     }
     grants
 }
@@ -180,7 +193,10 @@ pub fn spell_records<G: GameStore>(
         return ([Casting::NONE; MAX_PER_FACE], 0);
     };
     let (c, f, p) = (s.card, s.face, s.status & status::FACE_DOWN == 0);
-    collect(prog, TapPay(c, f, p, grants_on_stack(g, v, prog, o, None)))
+    collect(
+        prog,
+        TapPay(c, f, p, grants_on_stack(&g.regions(), v, prog, o, None)),
+    )
 }
 
 /// [`TapPay`] of `Cast` frame `f` (`pull`: pull `Chars` when `has_cost_mods` is set).
@@ -206,6 +222,9 @@ pub(super) fn frame_info<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         cx.env.has_casting && s.status & status::FACE_DOWN == 0,
     );
     let from = cx.read(f.at as usize + super::super::FROM, 1) as u8;
-    let grants = grants_on_stack(cx.g, &cx.d.view(), cx.env.derive.prog, o, Some(from));
+    let grants = {
+        let prog = cx.env.derive.prog;
+        grants_on_stack(&cx.g.regions(), &cx.d.view(), prog, o, Some(from))
+    };
     Ok((p || grants != 0).then_some(TapPay(c, fa, p, grants)))
 }

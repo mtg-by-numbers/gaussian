@@ -1,0 +1,29 @@
+scenario a-spell-of-5cd99378-resolves-and-shows-where-cards-go
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 5cd99378-e8e2-43fe-80fc-13d680746a4a
+def "Card B" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+
+[setup]
+card p1 hand "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+mana p1 {B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard

@@ -41,6 +41,10 @@ group! {
     /// The active seat's permanents untap before phasing, so a permanent
     /// that phases in stays tapped (CR 703.4a).
     UntapBeforePhaseIn,
+    /// A player who may choose not to untap a permanent is not asked: it untaps (CR 502.3).
+    UntapChoiceNotAsked,
+    /// The choice of what stays tapped offers a permanent that does not untap anyway (CR 502.3).
+    UntapChoiceOfTheLocked,
     /// The untap step gives priority (CR 703.2).
     UntapGivesPriority,
     /// The draw step draws nothing (CR 703.4d).
@@ -103,6 +107,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UntapStepLost, "untap-step-lost"),
     (M::UntapNextSeat, "untap-next-seat"),
     (M::UntapBeforePhaseIn, "untap-before-phase-in"),
+    (M::UntapChoiceNotAsked, "untap-choice-not-asked"),
+    (M::UntapChoiceOfTheLocked, "untap-choice-of-the-locked"),
     (M::UntapGivesPriority, "untap-gives-priority"),
     (M::DrawStepLost, "draw-step-lost"),
     (M::HandSizeOffByOne, "hand-size-off-by-one"),
@@ -164,6 +170,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::UntapNextSeat, &["703.4c"], &["the-untap-step-untaps-the-active-seats-permanents"]),
     (M::UntapBeforePhaseIn, &["703.4a"], &["a-permanent-phases-in-and-untaps-in-the-same-step"]),
+    (
+        M::UntapChoiceNotAsked,
+        &["502.3"],
+        &["a-real-creature-kept-tapped-keeps-its-effect-and-its-stun-counter"],
+    ),
+    (
+        M::UntapChoiceOfTheLocked,
+        &["502.3"],
+        &["the-choice-of-what-stays-tapped-lists-only-what-would-untap"],
+    ),
     (M::UntapGivesPriority, &["703.2"], &["untap-and-cleanup-use-no-stack-and-no-priority"]),
     (
         M::CountNegatedTypesFirstOnly,
@@ -186,6 +202,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UntapStepLost, "gx-core::control::step"),
     (M::UntapNextSeat, "gx-core::control::step"),
     (M::UntapBeforePhaseIn, "gx-core::control::step"),
+    (M::UntapChoiceNotAsked, "gx-core::control::step"),
+    (M::UntapChoiceOfTheLocked, "gx-core::control::step"),
     (M::UntapGivesPriority, "gx-core::control::step"),
     (M::DrawStepLost, "gx-core::control::step"),
     (M::HandSizeOffByOne, "gx-core::control::step"),

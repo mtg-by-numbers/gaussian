@@ -1,0 +1,38 @@
+scenario a-static-ability-of-bfd614d5-applies-and-shows-life-and-size
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag static layers oracle multiplayer
+engine-only "an op makes the event that the card under test reads"
+def "Card A" oracle bfd614d5-4c7f-416b-9cb2-bb167c0893a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+life p1 40
+power @c1 4
+toughness @c1 4
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+life p1 41
+power @c1 5
+toughness @c1 5
+
+[actions]
+p1 op GAIN_LIFE p1 9
+
+[expect]
+life p1 50
+power @c1 10
+toughness @c1 10

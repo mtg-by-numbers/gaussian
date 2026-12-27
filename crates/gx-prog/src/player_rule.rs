@@ -92,6 +92,10 @@ pub mod kind {
     /// replacement index (`Program::repl_cond`) into `n`.
     pub const SKIP_STEP: u8 = 17;
 
+    /// The permanent with the rule may stay tapped in its controller's untap step (CR 502.3): that
+    /// player chooses as the step untaps.
+    pub const KEEP_TAPPED: u8 = 18;
+
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
     /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
     /// one no face's rule has (every other kind is taken), so no reader of a rule sees it.

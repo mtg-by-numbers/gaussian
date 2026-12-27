@@ -229,7 +229,7 @@ pub(super) fn pre_test(
         if crate::toggle::on("history-test-after-move") {
             continue;
         }
-        let fr = super::filter_ref_regs(c, &f, t)?;
+        let fr = super::filter_ref(c, &f, t)?;
         let d = t.reg()?;
         t.lines.push(format!("TEST r{d}, {fr}, r{i}"));
         t.pre_counts.tests.push((i, f, d));

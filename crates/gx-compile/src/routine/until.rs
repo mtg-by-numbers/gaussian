@@ -114,7 +114,7 @@ pub(super) fn exile(
     if end && resolved.len() > 1 && !crate::toggle::on("delayed-return-per-object") {
         return exile_held(&resolved, t);
     }
-    let in_exile = super::filter_ref_regs(c, &Filter::Zone(Zone::Exile), t)?;
+    let in_exile = super::filter_ref(c, &Filter::Zone(Zone::Exile), t)?;
     let a = t.reg()?;
     let m = if resolved.len() == 1 {
         Some(t.reg()?)
@@ -197,7 +197,7 @@ fn is_group(s: &ObjSet, d: Destination, end: bool, t: &Text<'_>) -> bool {
 /// replacement that sends one elsewhere drops only that one, CR 614.1a).
 fn exile_group(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let a = t.reg()?;
-    let in_exile = super::filter_ref_regs(c, &Filter::Zone(Zone::Exile), t)?;
+    let in_exile = super::filter_ref(c, &Filter::Zone(Zone::Exile), t)?;
     // Test-only wrong compile: the exile ignores that the source has left.
     let left = if crate::toggle::on("until-exile-unguarded") {
         None

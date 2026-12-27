@@ -343,7 +343,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         batch,
         source_lki: NO_LKI,
         subject_lki: NO_LKI,
-        controller: x.ctl & !(group::BATCH_CONT | group::MANA_NOW | group::SPELL_SOURCE),
+        controller: x.ctl & !group::MARKS,
         flags: fl,
         group_at: 0,
         reserve: player::subject_byte(e, ev, x, obj_ctl),
@@ -405,9 +405,15 @@ fn cast_amount<G: EmitStore + ?Sized>(
     g: &mut G,
     ev: &Event,
     at: (&[Event], usize),
+    x: &Match,
     p: &mut Pending,
 ) {
     if ev.kind != K::CastCommitted as u8 || p.amount != 0 {
+        return;
+    }
+    // CR 107.3e, 601.2b: the X the spell has as it becomes cast. Engine point: the count stands.
+    if x.ctl & group::SPELL_X != 0 && !gx_state::mutant::on("cast-x-reads-the-cast-count") {
+        p.amount = u16::try_from(cond::source_cast_x(g, x.subject)).unwrap_or(u16::MAX);
         return;
     }
     let col = usize::from(gx_prog::spell::tally::CASTS);
@@ -508,7 +514,7 @@ where
             // CR 120.3, 120.10: a grouped damage trigger's summed amount, or an
             // excess-damage trigger's excess, carried on the match.
             damage_amount(&ev, x, &mut p);
-            cast_amount(g, &ev, (rows, x.row as usize), &mut p);
+            cast_amount(g, &ev, (rows, x.row as usize), x, &mut p);
             keep_defender(g, &ev, left_combat, &mut p);
             (e, live_unattach, p, ev)
         };

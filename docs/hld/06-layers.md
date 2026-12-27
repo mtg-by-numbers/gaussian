@@ -415,6 +415,15 @@ capacity stall, 613.8a); a later `RemoveAll` drops unstarted ones
 keeps applying (613.6). Granted walk-made entries are never committed:
 `Op::GrantStatic` carries `FULL_WALK`, so every walk rebuilds them.
 
+A grant that would leave more than 32 entries pending is held folded: one entry
+a part, whatever the number of its objects, with two walk member sets (all its
+objects, and per part those still to come). The entry stands for the object
+whose turn is next, with that object's own timestamp, effect id and condition,
+and the next one takes its place in key order when it applies, so equal grants
+stay as many effects as they are (113.10, 613.7a). A `RemoveAll` takes only the
+objects it reaches out of the sets. A layer ordered by dependency looks at each
+effect, so there the entries are written out again and the 64 still hold.
+
 **The walk over R.** At most 25 lines; `work` is in `Scratch` (D2).
 
 ```text

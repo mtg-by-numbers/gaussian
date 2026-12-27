@@ -45,10 +45,7 @@ impl Active {
             }
             let types = chars::types(&e);
             for row in a.rows.iter_mut().take(a.n).skip(first) {
-                let Some(m) = prog
-                    .cost_mods(row.card, row.meta & 15)
-                    .get(usize::from(row.meta >> 4))
-                else {
+                let Some(m) = row.of(prog) else {
                     continue;
                 };
                 let hit = if m.flags & flag::PER_FILTER != 0 {

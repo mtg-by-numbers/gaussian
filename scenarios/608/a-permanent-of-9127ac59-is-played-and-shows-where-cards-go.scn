@@ -1,0 +1,73 @@
+scenario a-permanent-of-9127ac59-is-played-and-shows-where-cards-go
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9127ac59-4c7b-4652-b1e5-d82af47f2717
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card B" as @c4
+card p1 battlefield "Card B" as @c5
+card p1 battlefield "Card C" as @c6
+card p1 battlefield "Card C" as @c7
+card p1 battlefield "Card C" as @c8
+card p1 battlefield "Card C" as @c9
+card p2 graveyard "Card D" as @c10
+card p1 library "Card E" as @c11
+card p1 library "Card E" as @c12
+card p1 library "Card E" as @c13
+card p1 library "Card E" as @c14
+card p1 library "Card E" as @c15
+card p1 library "Card E" as @c16
+card p1 library "Card E" as @c17
+card p1 library "Card E" as @c18
+card p2 library "Card D" as @c19
+card p2 library "Card D" as @c20
+card p2 library "Card D" as @c21
+card p2 library "Card D" as @c22
+card p2 library "Card D" as @c23
+card p2 library "Card D" as @c24
+card p2 library "Card D" as @c25
+card p2 library "Card D" as @c26
+card p3 library "Card D" as @c27
+card p3 library "Card D" as @c28
+card p3 library "Card D" as @c29
+card p3 library "Card D" as @c30
+card p3 library "Card D" as @c31
+card p3 library "Card D" as @c32
+card p3 library "Card D" as @c33
+card p3 library "Card D" as @c34
+card p4 library "Card D" as @c35
+card p4 library "Card D" as @c36
+card p4 library "Card D" as @c37
+card p4 library "Card D" as @c38
+card p4 library "Card D" as @c39
+card p4 library "Card D" as @c40
+card p4 library "Card D" as @c41
+card p4 library "Card D" as @c42
+tape shuffle p1 1 2 3 4 5 6 7 8
+tape shuffle p2 1 2 3 4 5 6 7 8 9
+tape shuffle p3 1 2 3 4 5 6 7 8
+tape shuffle p4 1 2 3 4 5 6 7 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 cast @c1 pay @c2 pay @c3 pay @c4 pay @c5 pay @c6 pay @c7 pay @c8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+count p1 hand 7
+zone @c1 exile

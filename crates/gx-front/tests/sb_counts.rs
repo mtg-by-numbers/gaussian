@@ -63,12 +63,18 @@ fn a_count_of_counters_on_one_object_lowers() {
     }
 }
 
-/// A count over every creature has no one object: refused by shape.
+/// CR 122.1: a count over every creature is the sum over the set.
 #[test]
-fn a_count_over_a_set_refuses() {
+fn a_count_over_a_set_is_the_sum_over_its_objects() {
     let all = r#"{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}"#;
-    let e = lowered(&gain(r#"{"PowerToughness":[1,1]}"#, all)).expect_err("refused");
-    assert_eq!(e, "shape:counted counters' object");
+    let effects = lowered(&gain(r#"{"PowerToughness":[1,1]}"#, all)).expect("lowers");
+    let [Effect::GainLife(_, Num::Expr(e))] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert!(
+        matches!(&**e, Expr::CountersIn(Some(Counter::PlusOne), ObjSet::Zone { .. })),
+        "{e:?}"
+    );
 }
 
 /// CR 701.10e: doubling one kind on the source puts as many again; doubling

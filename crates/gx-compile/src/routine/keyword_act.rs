@@ -252,7 +252,7 @@ fn ring_tempts(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         Filter::Controller(Relation::You),
     ]);
     let mark = t.next;
-    let f = super::filter_ref_regs(c, &mine, t)?;
+    let f = super::filter_ref(c, &mine, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{set}, {f}, {seat}"));
     t.next = mark;
     let part = crate::effects::next_part(t)?;
@@ -437,7 +437,7 @@ fn connive_shift(on: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<Optio
         Filter::Zone(Zone::Battlefield),
         Filter::SameObject(on),
     ]);
-    let live = super::filter_ref_regs(c, &live, t)?;
+    let live = super::filter_ref(c, &live, t)?;
     t.lines.push(format!("LOAD r{off}, #1"));
     let at = t.lines.len();
     t.lines
@@ -459,14 +459,14 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     let (o, subj_loop) = connive_subject(on, c, t)?;
     c.library = true;
     let reg = free_set(t, "connive")?;
-    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let any = filter_ref(c, &Filter::Any, t)?;
     // Scoped wrong compile (CR 701.50a): lands count as well.
     let counted = if crate::toggle::on("connive-counts-lands") {
         Filter::Any
     } else {
         Filter::Not(Box::new(Filter::Type(CardType::Land)))
     };
-    let counted = filter_ref(c, &counted, t.st)?;
+    let counted = filter_ref(c, &counted, t)?;
     let (w, k, acc, card, yes) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     let mut gone = None;
     // Scoped wrong compile (CR 701.50c): a permanent gone from the battlefield
@@ -477,7 +477,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
             Filter::Zone(Zone::Battlefield),
             Filter::SameObject(on),
         ]);
-        let live = super::filter_ref_regs(c, &live, t)?;
+        let live = super::filter_ref(c, &live, t)?;
         gone = Some((t.lines.len(), live.clone()));
         t.lines.push(format!("FOR_EACH_OBJ r{yes}, {live}, #0"));
     }

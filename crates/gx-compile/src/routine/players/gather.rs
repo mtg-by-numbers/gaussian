@@ -354,7 +354,7 @@ pub(in crate::routine) fn discard_by_seats(
             Some(over)
         }
     };
-    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let any = filter_ref(c, &Filter::Any, t)?;
     let k = t.reg()?;
     let min = if may { 0 } else { n };
     emit_choose_hand_word(k, &format!("r{s}"), min, n, choose_hand::HAND, c, t);

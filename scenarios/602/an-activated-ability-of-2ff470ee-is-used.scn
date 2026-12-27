@@ -1,0 +1,30 @@
+scenario an-activated-ability-of-2ff470ee-is-used
+cites 602
+source cr-rule 602
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 2ff470ee-4532-4ded-a684-a2c0d1253fb3
+
+[setup]
+card p1 battlefield "Card A" as @c1
+mana p3 {U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p3 main1
+priority p3
+
+[actions]
+p3 activate @c1 ability 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 battlefield 1
+count p1 battlefield 1
+count p3 library 7
+count p1 library 8

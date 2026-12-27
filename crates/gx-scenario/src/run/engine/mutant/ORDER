@@ -13,7 +13,7 @@ moves::Moves + HOMES
 start::Start
 cast::Cast + SCOPED
 rules::Rules + HOMES + SCOPED
-replace::Replace + SCOPED
+replace::Replace + SCOPED + POINTS
 leave::Leave + SCOPED
 combat::Combat
 keyword::Keyword

@@ -2,7 +2,7 @@
 
 use super::{
     CAST_ANY, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_MAY, CAST_ONE,
-    CAST_PERMANENT_FACE, CAST_SORCERY_FACE, emit_skips, filter_ref_regs, patch_skips, set_filter,
+    CAST_PERMANENT_FACE, CAST_SORCERY_FACE, emit_skips, filter_ref, patch_skips, set_filter,
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
@@ -29,7 +29,7 @@ pub(crate) fn face_operands(
     t: &mut Text<'_>,
 ) -> Result<(u16, String), Refusal> {
     match &x.face {
-        Some(f) => Ok((CAST_FACE_FILTER, filter_ref_regs(c, f, t)?)),
+        Some(f) => Ok((CAST_FACE_FILTER, filter_ref(c, f, t)?)),
         None => Ok((x.kind, face_cap(x.cap, c, t)?)),
     }
 }
@@ -183,7 +183,7 @@ pub(crate) fn play_cards(
         filter: asked.card,
     };
     let (fl, excluded) = set_filter(&set).map_err(|_| "engine:play cards set".to_owned())?;
-    let f = filter_ref_regs(c, &fl, t)?;
+    let f = filter_ref(c, &fl, t)?;
     let r = t.reg()?;
     t.lines.push("SET_OP s0, s0, #0".into());
     let head = t.lines.len();

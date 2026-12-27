@@ -13,7 +13,7 @@
 //! over every player` and `... beside a set register`.
 
 use super as choose_act;
-use super::super::{Compiled, Text, bound_count, filter_ref_regs, player, sacrifice};
+use super::super::{Compiled, Text, bound_count, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseEach, EachChooser, EachSeats};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation, Zone};
@@ -87,7 +87,7 @@ fn by_seat(
     t.lines.push(String::new());
     let body = t.next;
     let f = bound_count::filter(filter, x.binding, bound_count::to(s));
-    let f = filter_ref_regs(c, &f, t)?;
+    let f = filter_ref(c, &f, t)?;
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
     // ability's controller chooses at every seat.
     let who = if crate::toggle::on("choose-each-controller-chooses") {
@@ -133,7 +133,7 @@ fn by_controller(
             bound_count::filter(filter, binding, rel),
             Filter::Controller(rel),
         ]);
-        let f = filter_ref_regs(c, &f, t)?;
+        let f = filter_ref(c, &f, t)?;
         let seat = player(&PlayerRef::You, t)?;
         let (k, mask) = (t.reg()?, t.reg()?);
         super::super::operand::emit_choose_objs_word(

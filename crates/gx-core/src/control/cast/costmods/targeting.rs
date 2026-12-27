@@ -120,10 +120,7 @@ impl Active {
     pub(super) fn targeting<'p>(&self, prog: &'p dyn Program) -> Mods<'p> {
         let mut mods: Mods<'p> = [None; MAX_ACTIVE];
         for (slot, r) in mods.iter_mut().zip(self.rows.iter().take(self.n)) {
-            *slot = prog
-                .cost_mods(r.card, r.meta & 15)
-                .get(usize::from(r.meta >> 4))
-                .filter(|m| m.flags & flag::TARGETING != 0);
+            *slot = r.of(prog).filter(|m| m.flags & flag::TARGETING != 0);
         }
         mods
     }

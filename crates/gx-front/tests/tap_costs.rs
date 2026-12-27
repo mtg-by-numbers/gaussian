@@ -299,10 +299,9 @@ fn a_plain_tap_cost_is_still_the_sources_own() {
     );
 }
 
-/// The kinds the lowering now has a case for. `Count::AnyNumber` is not one
-/// of them: crew's cost is the only position it lowers in, so `judge` exempts
-/// it there (`lower::ability::tapcost::handles`) and every other card keeps
-/// the count's refusal.
+/// The kinds the lowering now has a case for. `Count::AnyNumber` is not on
+/// the shared list: it stands on the pick lane's (`lanes::pick_set`), and each
+/// reader of a count refuses the positions it does not read.
 #[test]
 fn the_new_kinds_are_fully_lowered() {
     for k in [

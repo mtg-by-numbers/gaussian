@@ -421,31 +421,7 @@ impl Reader<'_> {
                 self.player_block(p, b)
             }
             (Some("card"), b) => self.card(a, b, None),
-            (Some("zone"), Some(b)) => {
-                // `zone P.library bottom_to_top|top_to_bottom { card oracle "ID" as $x; ... }`
-                let p = self.player(a.get(1))?;
-                let top_first = match a.get(2..) {
-                    Some([Tok::Sym("."), Tok::Word(z), Tok::Word(o)]) if z == "library" => {
-                        match o.as_str() {
-                            "bottom_to_top" => false,
-                            "top_to_bottom" => true,
-                            _ => return Err(uns("state:zone", s)),
-                        }
-                    }
-                    _ => return Err(uns("state:zone", s)),
-                };
-                let cards = statements(b)?;
-                if top_first {
-                    for c in &cards {
-                        self.card(&c.atoms, None, Some(p))?;
-                    }
-                } else {
-                    for c in cards.iter().rev() {
-                        self.card(&c.atoms, None, Some(p))?;
-                    }
-                }
-                Ok(())
-            }
+            (Some("zone"), Some(b)) => self.zone_block(s, b),
             (Some("mana"), Some(b)) if a.get(2) == Some(&Tok::Sym("=")) => {
                 let p = self.player(a.get(1))?;
                 let mut units = Vec::new();
@@ -555,6 +531,34 @@ impl Reader<'_> {
     }
 
     /// `card oracle "ID" as $x { owner = P; ... }`, or a library entry.
+    /// `zone P.library|graveyard bottom_to_top|top_to_bottom { card oracle "ID" as $x; ... }`
+    /// (CR 401.2, 404.2): the cards are set up top card first.
+    fn zone_block(&mut self, s: &Stmt, b: &[Tok]) -> Result<(), Refusal> {
+        let a = &s.atoms;
+        let p = self.player(a.get(1))?;
+        let Some([Tok::Sym("."), Tok::Word(z), Tok::Word(o)]) = a.get(2..) else {
+            return Err(uns("state:zone", s));
+        };
+        let held = match z.as_str() {
+            "library" => Zone::Library,
+            "graveyard" => Zone::Graveyard,
+            _ => return Err(uns("state:zone", s)),
+        };
+        let mut cards = statements(b)?;
+        match o.as_str() {
+            "bottom_to_top" => cards.reverse(),
+            "top_to_bottom" => {}
+            _ => return Err(uns("state:zone", s)),
+        }
+        for c in &cards {
+            self.card(&c.atoms, None, Some(p))?;
+            if let Some(last) = self.case.cards.last_mut() {
+                last.zone = held;
+            }
+        }
+        Ok(())
+    }
+
     fn card(
         &mut self,
         a: &[Tok],

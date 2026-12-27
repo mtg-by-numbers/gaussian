@@ -1,0 +1,43 @@
+# A creature (Oracle id c30ffe3f-ec1b-4af5-b817-7ef9a1c5d2f3) would enter as a copy of another except for
+# its size, and an effect puts it into its owner's library instead. The copy is chosen first (CR 616.1c)
+# and then the card does not enter: it is in the library as it is printed. The next one, once that effect
+# is gone, enters as a copy with its own size (CR 614.6, 707.9b).
+scenario an-entry-copy-with-an-exception-is-put-elsewhere-instead-and-leaves-nothing
+cites 616.1c
+source cr-rule 616.1c
+seats 2
+format duel
+tag replace copy entry exception oracle
+def "Stand-in Giant" oracle c30ffe3f-ec1b-4af5-b817-7ef9a1c5d2f3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Ash Bear" as @bear
+card p1 hand "Stand-in Giant" as @first
+card p1 hand "Stand-in Giant" as @second
+card p2 battlefield "Stub Enter Other To Library" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @first p1 0
+[expect]
+decision p1 choose
+offered choose @bear
+[actions]
+p1 choose @bear
+[expect]
+zone @first library
+power @bear 2
+decision p1 priority main1
+
+[actions]
+p1 op DESTROY @other
+p1 op PUT_ONTO_BATTLEFIELD @second p1 0
+p1 choose @bear
+[expect]
+zone @second battlefield
+same-name @second @bear
+power @second 7

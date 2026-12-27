@@ -163,17 +163,17 @@ impl Exec<'_> {
             // The record names the object by slot and incarnation; a stale one
             // stalled in `held_attached`, so a slot match is the object itself
             // or a card that changed zones since.
-            let was = held.as_ref().is_some_and(|(w, n)| {
-                s.zone != gx_state::zone::NONE
-                    && w.iter().take(*n).any(|&x| {
-                        let o = ObjRef::from_u32(x);
-                        // Mutant: a card that changed zones is taken for a new object.
-                        o.slot == si as u16
-                            && (o.incarnation == s.incarnation
-                                || !gx_state::mutant::on("count-attached-incarnation-only"))
-                    })
+            let was = held.as_ref().and_then(|(w, n)| {
+                w.iter().take(*n).copied().find(|&x| {
+                    let o = ObjRef::from_u32(x);
+                    // Mutant: a card that changed zones is taken for a new object.
+                    s.zone != gx_state::zone::NONE
+                        && o.slot == si as u16
+                        && (o.incarnation == s.incarnation
+                            || !gx_state::mutant::on("count-attached-incarnation-only"))
+                })
             });
-            let e = if was {
+            let e = if was.is_some() {
                 gx_view::chars::get(&v, si).map(gx_view::chars::as_on_battlefield)
             } else {
                 gx_view::chars::get_named(&v, named, si)
@@ -181,13 +181,18 @@ impl Exec<'_> {
             let Some(e) = e else {
                 continue;
             };
-            let o = ObjRef {
+            let now = ObjRef {
                 slot: si as u16,
                 incarnation: s.incarnation,
             }
             .to_u32();
+            // CR 608.2h, 400.7: it is the object that was attached, not the one its card has become,
+            // so "other than" the giver of the ability knows it (CR 201.5a). Engine point: the new one.
+            let o = was
+                .filter(|_| !gx_state::mutant::on("attached-as-it-left-is-the-new-object"))
+                .unwrap_or(now);
             let mut c = gx_view::chars::candidate(prog, &e, o, f, Some(s));
-            if was {
+            if was.is_some() {
                 c.attached_to = source;
             }
             let st = (&*r.slots, &*r.counter_spill);

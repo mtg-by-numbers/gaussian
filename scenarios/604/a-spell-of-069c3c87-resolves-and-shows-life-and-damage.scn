@@ -1,0 +1,49 @@
+scenario a-spell-of-069c3c87-resolves-and-shows-life-and-damage
+cites 604.1
+source cr-rule 604.1
+seats 4
+format duel
+tag replace
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Card C" oracle 069c3c87-81a8-4d2a-ad2f-8d3243d0e3db
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card C" as @c2
+card p3 battlefield "Card B" as @c3
+mana p2 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 cast @c2 target @c1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 block @c3 @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose 1
+[expect]
+life p3 15
+damage @c3 0

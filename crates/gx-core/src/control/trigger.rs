@@ -348,13 +348,13 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !used || !pc_in {
             return Err(StepError::OutOfRange);
         }
-        return put_rows(cx, f, row, obj, &p, program);
+        return put_rows(cx, f, row, obj, &p, (program, unlinked));
     }
     // The rows and the stage write are all or
     // nothing (D4): a stall on the second leaves no `TriggerPut` behind.
     // One savepoint (or mark) per trigger put, never per event.
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::stall)?;
-    if let Err(e) = put_rows(cx, f, row, obj, &p, program) {
+    if let Err(e) = put_rows(cx, f, row, obj, &p, (program, unlinked)) {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         return Err(e);
     }
@@ -369,7 +369,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     obj: ObjRef,
     p: &gx_state::store::d08_triggers::Pending,
-    program: bool,
+    (program, unlinked): (bool, bool),
 ) -> Result<(), StepError> {
     let b = cx.batch()?;
     // CR 603.3b: what triggers from here until the round's last trigger is
@@ -391,7 +391,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         });
     let r = cx.emit_with(&push, &[])?;
     // CR 607.5a: no choice was made for an ability a copy effect gave.
-    if crate::chosen::makes_unlinked(cx.g, p.source) {
+    if unlinked {
         cx.emit_with(&crate::chosen::unlinked_row(r.to_u32(), b), &[])?;
     }
     // The row's LKI references pass to the object (D17, CR 608.2h; F14).

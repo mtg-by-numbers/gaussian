@@ -31,6 +31,13 @@ pub(super) const MANA_NOW: u8 = 0x40;
 /// spell cast, not the permanent that lists the row.
 pub(super) const SPELL_SOURCE: u8 = 0x20;
 
+/// Bit 4 of `Match.ctl`: a cast row whose amount is the X of the spell cast
+/// (`gx_prog::spell::this::SPELL_X`, CR 107.3e), not the turn's count of casts.
+pub(super) const SPELL_X: u8 = 0x10;
+
+/// The bits of `Match.ctl` that are not the controller's seat.
+pub(super) const MARKS: u8 = BATCH_CONT | MANA_NOW | SPELL_SOURCE | SPELL_X;
+
 /// Maximum staged words for a `TriggerPend` of `n` group members: record +
 /// subject/source LKI and their facts words + count + `n` member `ObjRef`s +
 /// `n` member LKI images and their facts words.

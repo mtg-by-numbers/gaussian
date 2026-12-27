@@ -160,7 +160,7 @@ fn emit(
     if choose_one {
         // The pick is among the cards the exile takes, made as it runs.
         let k = t.reg()?;
-        let f = filter_ref(c, &Filter::Any, t.st)?;
+        let f = filter_ref(c, &Filter::Any, t)?;
         t.lines.push(format!("TAKE_TOP s1, {who}, {n}"));
         t.lines
             .push(format!("LOAD r{k}, #{}", SEARCH_LOOK | 1 << 8 | 1));

@@ -2237,8 +2237,9 @@ are always offered.
   at `max`. Each choice writes the stack object's mode word with the bits so far.
   A spell is castable when `min` of its modes can be completed. The one extra
   cost for every modal spell is the `mode_pick` compare per mode decision.
-  `Program::mode_commander(routine)` marks a spell whose `max` holds only while the
-  caster controls a commander on the battlefield (903.3); otherwise `max` is `min`.
+  `Program::mode_when(routine)` is a count a condition decides as the modes are chosen
+  (601.2b; a trigger's too, 603.3c): the condition with the pick while it holds and the
+  pick while it does not; `mode_pick` is then the least and the most of both.
 - **Cursor.** Choosing the last mode writes the frame's cursor to the first
   target of the chosen modes; the target stage skips the targets of the modes
   not chosen and ends past the last chosen one. Target `i` keeps its index
@@ -2883,7 +2884,7 @@ kind.
 | Program (`gx-prog`) | `Casting` record with `flag::SPLICE` (next free bit, `1 << 30` at `696aef7d1`), `subtype` or `per_types`, `pips`, optional `alt: Leg`; no new `Program` method |
 | Store (`gx-state`, `gx-core`) | 3-bit `spliced` field in the facts word's reserve (`01-slot-facts.toml`, bits 58 to 60 and id 52, not carried) plus six link ids `SPLICE_0..SPLICE_5` (`gx-core::marks::link`, `0x7F78..=0x7F7D`) |
 | Cast (`gx-core::control::cast`) | stage 1 after modes, before targets: `Choose` (`HAND`, min 0, `DONE`) to pick cards, then one `HAND` pick per position except the last for order; `Reveal`, `LinkSet` and `Designate` under the undo mark |
-| Resolve and copies (`gx-core`) | `Resolve` walks main then parts in mark order (`flags` bit 128 `SPLICED_PART`, generalising `fused::to_right`); `copy_to` and copy readers truncate targets to the main spell (CR 707.2) |
+| Resolve and copies (`gx-core`) | `Resolve` walks main then parts in mark order (`flags` bit 128 `SPLICED_PART`, generalising `fused::to_right`); a reader that finds the waiting op by its pc (a choice's filter) takes the running part's text (`fused::text_in`), never the host's; `copy_to` and copy readers truncate targets to the main spell (CR 707.2) |
 
 **Data.**
 
@@ -3104,7 +3105,10 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    graveyard" (each later place compares its card's owner with the first one's) is judged by
    `cast::shared`: a first card needs a card of its graveyard for every later place whose
    card still stands, and a place the change made illegal is asked with neither its old card
-   nor `DONE` (CR 115.7d). The mark tells
+   nor `DONE` (CR 115.7d). An "up to" word takes the same margin, for the number of targets
+   stays: `DONE` leaves the rest of the word as it is, so it is no answer while an earlier
+   place holds a later one's target (`cast::resolving::done_tears`, CR 115.3; engine point
+   `copy-done-keeps-a-repeat`). The mark tells
    such a word from a second word "another target" of the same spec, whose target a
    copy may leave unchanged though illegal (CR 707.10c): the lowering writes a fixed
    word's exclusions as `Filter::WordPlace` (an IR variant read as `SameObject` of that

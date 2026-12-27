@@ -65,6 +65,7 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
 fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
     match e {
         Effect::DieExileThisTurn(s)
+        | Effect::ExileIfLeaves(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
         | Effect::SkipYourNextUntap(s)
@@ -211,6 +212,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
         }
         // CR 611.2a: a rule of the controller names no object.
         Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) | Effect::GameRule(_) => {}
+        // CR 115.1, 611.2a: the player who has the ability.
+        Effect::SeatAbility(x) => player_ref(x.seat, seen),
         // CR 615.1: the sources whose damage the shield prevents.
         Effect::CreateShield(x) => filter(&x.sources, seen),
         // CR 610.3a (M1S-11, seam M1-IR2).

@@ -43,8 +43,9 @@
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::{Afford, operand, try_ready_in};
 
@@ -70,7 +71,7 @@ const HAND: u8 = 1;
 
 /// `Ability.zone` bit that adds the command zone to a hand ability
 /// (`gx_compile::cycling::COMMAND`, CR 702.49d): the commander its owner has
-/// there works it too.
+/// there works it too. Alone it is an emblem's (CR 114.4).
 pub(super) const COMMAND: u8 = 1 << 3;
 
 /// The `Ability.zone` an ability of a card in `zone` must have to work
@@ -117,6 +118,22 @@ use crate::control::cast::SlotWalk;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Held, Sink, class, code};
 
+/// Whether `seat` may activate the abilities that `s`, in the command zone, has there: its own
+/// commander's (CR 702.49d), never a token's or a copy's, and its own emblem's (CR 114.2, 114.4).
+fn works_in_command(prog: &dyn Program, s: &Slot, seat: u8, n: usize) -> bool {
+    use gx_state::event::emit::commander as cmdr;
+    use gx_state::zone::status;
+    // Engine point (CR 114.4): wrong, an emblem's activated ability is offered to its owner's
+    // opponents.
+    let theirs = gx_state::mutant::on("emblem-ability-for-opponents");
+    if gx_view::emblem::is_emblem(s, prog, n) {
+        return (s.owner() == seat) != theirs;
+    }
+    s.owner() == seat
+        && cmdr::index_of(s.cmdr).is_some()
+        && s.status & (status::TOKEN | status::COPY) == 0
+}
+
 /// The printed card and face of the card in `slot` when it is in `seat`'s
 /// hand (or graveyard, for a program with graveyard abilities) and the
 /// program gives it hand abilities (a bit per index), else `None`.
@@ -128,10 +145,9 @@ fn printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied()?;
     // CR 113.6b, 702.84a: an ability that works from a graveyard works from
-    // its owner's, and a graveyard is its owner's (CR 404.1). CR 702.49d: a
-    // commander its owner has in the command zone works one too.
-    let in_command = s.zone == zone::command(cx.g.regions().n)
-        && crate::control::commander::from_command(cx.g, seat, slot);
+    // its owner's, and a graveyard is its owner's (CR 404.1).
+    let n = cx.g.regions().n;
+    let in_command = s.zone == zone::command(n) && works_in_command(prog, &s, seat, n);
     let seat = usize::from(seat);
     if s.zone != zone::hand(seat)
         && !in_command
@@ -196,7 +212,7 @@ fn place(i: u8) -> u8 {
     i.saturating_add(1)
 }
 
-/// Pre-filters `seat`'s hand, commanders in command zone, and graveyard
+/// Pre-filters `seat`'s hand, commanders and emblems in command zone, and graveyard
 /// (when `yard`), inserting only slots that carry a hand/graveyard/command
 /// ability or (in graveyard) a granted ability. Returns `(walk, chars_pulled,
 /// has_granted_yard)`.
@@ -205,8 +221,6 @@ fn collect_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     seat: u8,
     yard: bool,
 ) -> Result<(SlotWalk, bool, bool), StepError> {
-    use gx_state::event::emit::commander as cmdr;
-    use gx_state::zone::status;
     let prog = cx.env.derive.prog;
     let mut walk = SlotWalk::empty();
     let yard_nonempty = {
@@ -219,13 +233,10 @@ fn collect_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 walk.insert(si);
             }
         }
-        // CR 702.49d: the seat's own non-token, non-copy commanders in command zone.
+        // CR 702.49d, 114.4: the seat's own commanders and emblems.
         for &si in zone::segment(r.order, r.zones, r.index, zone::command(r.n)) {
             if r.slots.get(usize::from(si)).is_some_and(|s| {
-                s.owner() == seat
-                    && cmdr::index_of(s.cmdr).is_some()
-                    && s.status & (status::TOKEN | status::COPY) == 0
-                    && prog.hand_abilities(s.card, s.face) != 0
+                prog.hand_abilities(s.card, s.face) != 0 && works_in_command(prog, s, seat, r.n)
             }) {
                 walk.insert(si);
             }

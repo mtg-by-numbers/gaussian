@@ -55,6 +55,22 @@ pub(super) fn exile_top_result(inst: &Value) -> Option<i64> {
         .flatten()
 }
 
+/// The `result` id of an instruction that exiles the source face up, or the card
+/// its own event made (the node carries the mark `own`): a later instruction finds
+/// that card as what the source became (CR 400.7, 400.7e, 406.3).
+pub(super) fn exile_self_result(inst: &Value, own: &str) -> Option<i64> {
+    let a = args(inst);
+    let op = a.get("operation")?;
+    let m = args(op);
+    let face_up = m.get("destination")?.get("Exile")?.get("visibility")?.str() == Some("FaceUp");
+    let one = m.get("objects")?;
+    let itself = kind(one) == Some("One")
+        && (kind(args(one)) == Some("Source") || args(one).get(own).is_some());
+    (kind(inst) == Some("Effect") && kind(op) == Some("Move") && face_up && itself)
+        .then(|| a.get("result")?.int())
+        .flatten()
+}
+
 /// The `result` id of an instruction that returns the source, the object
 /// the trigger's event moved, or the card a reveal of the top card showed, to the battlefield (CR 400.7, 603.6c, 608.2c): a
 /// later instruction reads the object that arrived as `ObjRef::Returned(n)`.

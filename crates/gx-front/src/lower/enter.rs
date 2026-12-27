@@ -46,10 +46,10 @@
 //! reveal and taps the land when they decline or hold none.
 //!
 //! A body of one `Optional` of its controller whose instructions are `ModifyEvent` of the entry
-//! change `CopyOf` (no exception but "it has haste", a permanent on the battlefield, no duration but
+//! change `CopyOf` (with the exceptions a token copy may have, a permanent on the battlefield, no duration but
 //! until end of turn), and then maybe `SetTapped`, lowers to [`Entry::copy`]: it may enter as a copy
-//! of a permanent that passes the filter (CR 614.1c, 614.12, 707.2, 707.9a). Another exception, zone
-//! or duration refuses `shape:enter copy exceptions`, `shape:enter copy zone`, `shape:enter copy until`.
+//! of a permanent that passes the filter (CR 614.1c, 614.12, 707.2, 707.9a). Another exception
+//! refuses by its kind, another zone or duration `shape:enter copy zone`, `shape:enter copy until`.
 //!
 //! Refused by name: a condition of another shape (`shape:enter condition`), a payment
 //! (`shape:enter payment`), a choice of another shape (`shape:enter choice`), any other
@@ -59,7 +59,6 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod escaped;
-mod haste;
 mod own;
 mod price;
 mod sums;
@@ -406,7 +405,11 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
     if !by_you {
         return Err(shape("enter copy"));
     }
-    let haste = haste::only(copy.get("exceptions"))?;
+    let except = copy
+        .get("exceptions")
+        .filter(|x| x.arr().is_some())
+        .ok_or_else(|| shape("enter copy exceptions"))
+        .and_then(super::lanes::m1p_copytok::except)?;
     let until_end_of_turn = match copy.get("until") {
         None | Some(Value::Null) => false,
         Some(u) if u.str() == Some("EndOfTurn") => true,
@@ -426,7 +429,7 @@ fn copy_entry(a: &Value) -> Result<Entry, Refusal> {
         copy: Some(CopyEntry {
             filter,
             tapped,
-            haste,
+            except,
             until_end_of_turn,
         }),
         ..Entry::default()

@@ -1,0 +1,54 @@
+# Four seats. A real creature (Oracle id 027b0223) gives 70 others of its type
+# "gets +1/+1 as long as you control a Swamp". One in the middle of them loses
+# all abilities and becomes a 1/1 (Oracle id 74c4c1e2): it alone has no +1/+1
+# (CR 613.1f, 113.10b), and the ones before and after it keep theirs. (#7702)
+scenario one-of-seventy-creatures-with-a-given-static-loses-its-abilities-and-the-rest-keep-theirs
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag ability layer multiplayer oracle
+def "Stand-in Sliver" oracle 027b0223-173f-4f8b-a38c-59bab391f472
+def "Stand-in Metal" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Frog" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+
+[setup]
+card p1 battlefield "Stand-in Sliver" as @g
+card p1 battlefield "Stand-in Metal" as @first
+card p1 battlefield "Stand-in Metal" x 33
+card p1 battlefield "Stand-in Metal" as @before
+card p1 battlefield "Stand-in Metal" as @mid
+card p1 battlefield "Stand-in Metal" as @after
+card p1 battlefield "Stand-in Metal" x 32
+card p1 battlefield "Stand-in Metal" as @last
+card p1 battlefield "Stand-in Bog" as @sw
+card p2 hand "Stand-in Frog" as @frog
+mana p2 {1}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+stats @first 2 2
+stats @mid 2 2
+stats @last 2 2
+
+[actions]
+p1 pass
+p2 cast @frog target @mid
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stats @mid 1 1
+stats @g 3 3
+stats @first 2 2
+stats @before 2 2
+stats @after 2 2
+stats @last 2 2

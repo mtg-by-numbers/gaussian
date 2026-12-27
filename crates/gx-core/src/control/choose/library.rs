@@ -171,25 +171,24 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Err(StepError::Unbuilt(d.kind))
 }
 
-/// Marks the candidates of the frame at `at`: the cards of `seat`'s library
+/// Marks the candidates of the frame at `at`: the cards of `owner`'s library
 /// that pass `f` (tested for controller `ctl` and `source`, CR 701.23a), and
-/// the searcher looks at the whole library. For a look's choice, `within` is
+/// the searcher `seat` looks at the whole library. For a look's choice, `within` is
 /// the frame byte offset of the set register of the looked-at cards: only
 /// they are candidates, and nothing more is looked at (CR 701.20e: the
 /// routine's `LOOK_AT` ops showed them).
 pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
-    seat: u8,
-    f: &pf::Filter,
-    fcx: &FilterCx,
+    (seat, owner): (u8, u8),
+    (f, fcx): (&pf::Filter, &FilterCx),
     within: Option<usize>,
 ) -> Result<(), StepError> {
-    mark(cx, at, own(seat), (f, fcx), within, None)?;
+    mark(cx, at, own(owner), (f, fcx), within, None)?;
     if within.is_some() {
         return Ok(());
     }
-    look_at_library(cx, seat)
+    look_at_library(cx, seat, owner)
 }
 
 /// Starts a pair choice: the frame at `at` keeps `n`, its filter count.
@@ -313,16 +312,16 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Copies up to `out.len()` unknown object refs from `seat`'s library starting
+/// Copies up to `out.len()` object refs `seat` does not know from `owner`'s library starting
 /// at `offset`, returning `(written, next_offset, has_more)`.
 fn library_unknown_chunk<G: EmitStore>(
     g: &mut G,
-    seat: u8,
+    (seat, owner): (u8, u8),
     offset: usize,
     out: &mut [u32],
 ) -> (usize, usize, bool) {
     let r = g.regions();
-    let seg = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+    let seg = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(owner)));
     let slice = seg.get(offset..).unwrap_or(&[]);
     let take = slice.len().min(out.len());
     let bit = 1u32 << seat;
@@ -348,17 +347,21 @@ fn library_unknown_chunk<G: EmitStore>(
     (len, next, next < seg.len())
 }
 
-/// The searcher looks at every card in its library (CR 701.23a, 401.2): one
+/// The searcher `seat` looks at every card in `owner`'s library (CR 701.23a, 401.2): one
 /// `LookAt` row per card in zone order that `seat` does not already know, in
 /// one batch, so the seat view shows it the whole library for the choice and
 /// no other seat sees it.
 pub(crate) fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    owner: u8,
 ) -> Result<(), StepError> {
     // Engine point `search-shows-library-to-all`: every seat looks (the wrong engine for CR 701.23a).
     let bit = if gx_state::mutant::on("search-shows-library-to-all") {
         (1u32 << cx.seats()) - 1
+    // Engine point `search-owner-looks`: a searched player sees their own library too.
+    } else if gx_state::mutant::on("search-owner-looks") {
+        1u32 << seat | 1u32 << owner
     } else {
         1u32 << seat
     };
@@ -366,7 +369,7 @@ pub(crate) fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let mut offset = 0usize;
     let mut objs = [0u32; 128];
     loop {
-        let (len, next, more) = library_unknown_chunk(cx.g, seat, offset, &mut objs);
+        let (len, next, more) = library_unknown_chunk(cx.g, (seat, owner), offset, &mut objs);
         offset = next;
         if len > 0 {
             let b = match batch {

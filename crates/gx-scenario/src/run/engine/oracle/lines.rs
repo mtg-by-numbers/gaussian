@@ -241,6 +241,54 @@ pub(super) fn by_text(text: &str, lines: Vec<Line>, triggers: usize) -> Vec<Line
         .collect()
 }
 
+/// `lines` with each number that names nothing to activate read by paragraph
+/// instead: the corpus counts the text's paragraphs, the lowered card may keep
+/// two abilities for one ("enters tapped and doesn't untap", "enters or
+/// attacks"), and a later ability then has a lower number. A number that
+/// already names an ability keeps it. Nothing changes unless the text has
+/// exactly one activated paragraph for each activated ability.
+pub(super) fn fill_by_paragraph(text: &str, mut lines: Vec<Line>) -> Vec<Line> {
+    let mut rows: Vec<&core::ops::Range<usize>> = Vec::new();
+    for l in lines.iter().filter(|l| !l.rows.is_empty()) {
+        if rows.last() != Some(&&l.rows) {
+            rows.push(&l.rows);
+        }
+    }
+    let mut rows = rows.into_iter().cloned();
+    let mut filled: Vec<Option<core::ops::Range<usize>>> = Vec::new();
+    for l in text.lines() {
+        let (plain, quoted) = unquoted(l);
+        let plain = plain.trim();
+        let inset = plain.starts_with('\u{2022}') || plain.starts_with("Prototype ");
+        if (plain.is_empty() && quoted == 0) || inset {
+            continue;
+        }
+        filled.extend(core::iter::repeat_n(None, quoted.saturating_sub(1)));
+        // Reconfigure is attach, then unattach (CR 702.151a).
+        let numbers = 1 + usize::from(plain.starts_with("Reconfigure "));
+        for _ in 0..numbers {
+            let row = activated_line(plain).then(|| rows.next());
+            match row {
+                Some(None) => return lines,
+                Some(Some(r)) => filled.push(Some(r)),
+                None => filled.push(None),
+            }
+        }
+    }
+    if rows.next().is_some() {
+        return lines;
+    }
+    for (line, row) in lines.iter_mut().zip(filled) {
+        if let Some(r) = row
+            && line.rows.is_empty()
+            && line.special.is_none()
+        {
+            line.rows = r;
+        }
+    }
+    lines
+}
+
 /// Whether `a` is a triggered ability.
 pub(super) fn is_triggered(a: &gx_front::ir::ability::Ability) -> bool {
     matches!(a, gx_front::ir::ability::Ability::Triggered { .. })

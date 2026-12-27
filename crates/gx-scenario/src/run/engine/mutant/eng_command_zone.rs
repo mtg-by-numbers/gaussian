@@ -35,6 +35,9 @@ group! {
     CommandCostModUnlisted,
     /// An "other" spell reduction lowers its own source card too (CR 601.2f).
     OtherSpellIncludesItsOwnSource,
+    /// An emblem's activated ability is offered to its owner's opponents and not to its owner
+    /// (CR 114.2, 114.4, 602.2).
+    EmblemAbilityForOpponents,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,6 +60,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::OtherSpellIncludesItsOwnSource,
         "other-spell-includes-its-own-source",
     ),
+    (M::EmblemAbilityForOpponents, "emblem-ability-for-opponents"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -65,6 +69,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EmblemAbilityForOpponents,
+        &["109.4c"],
+        &["a-real-emblem-s-activated-ability-is-its-owner-s-from-the-command-zone"],
+    ),
     (
         M::CommandCardListsNothing,
         &["113.6b"],
@@ -117,6 +126,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::EmblemAbilityForOpponents, "gx-core::control::activate::hand"),
     (M::CommandCardListsNothing, "gx-view::trig_index::rebuild"),
     (M::TriggerListedFromYards, "gx-view::trig_index::rebuild"),
     (M::StolenTriggerForOwner, "gx-core::trigger::observe"),

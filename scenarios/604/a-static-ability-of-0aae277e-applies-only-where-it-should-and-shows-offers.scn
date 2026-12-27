@@ -1,0 +1,45 @@
+scenario a-static-ability-of-0aae277e-applies-only-where-it-should-and-shows-offers
+cites 604
+source cr-rule 604
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e07b6988-9ee7-4f20-8aa5-7dfa87ff507b
+def "Card B" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle a4fa3052-d1ec-4442-a832-15ba36c500ee
+def "Card E" oracle fb3d438e-5e04-45a0-8d16-db63f0faff75
+def "Card F" oracle 0aae277e-e58e-4115-b5fd-0459451e17ec
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p2 battlefield "Card D" as @c4
+card p2 battlefield "Card E" as @c5
+card p2 battlefield "Card F" as @c6 face-down
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered block @c2 @c1
+offered block @c3 @c1
+not-offered block @c4 @c1
+not-offered block @c5 @c1
+offered block @c6 @c1
+decision p2 blockers

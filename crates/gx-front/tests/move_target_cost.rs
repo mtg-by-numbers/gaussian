@@ -105,15 +105,28 @@ fn a_may_move_of_the_target_is_not_a_payment() {
     }
 }
 
-/// An "up to one" target may be none, a payment that is not optional is not a
-/// "may", and a second payment shifts the numbers: each keeps the payment.
+/// What stands after the "if you do" is no part of the `May` (CR 608.2c).
+#[test]
+fn a_step_after_the_pair_stands_beside_the_may() {
+    let body = if_paid(&[GAIN]);
+    let Some(r) = judge(&card(TARGET_ONE, &[&pay(EXILE, true), &body, GAIN])) else {
+        return;
+    };
+    let l = r.expect("the face lowers through the census");
+    let [Effect::May(inner), Effect::GainLife(..)] = effects(&l) else {
+        panic!("{:?}", effects(&l));
+    };
+    assert!(matches!(inner.as_slice(), [Effect::Move(..), Effect::GainLife(..)]));
+}
+
+/// An "up to one" target may be none, and a payment that is not optional is not a
+/// "may": each keeps the payment.
 #[test]
 fn other_shapes_keep_the_payment() {
     let body = if_paid(&[GAIN]);
     let cases = [
         card(TARGET_UP_TO, &[&pay(EXILE, true), &body]),
         card(TARGET_ONE, &[&pay(EXILE, false), &body]),
-        card(TARGET_ONE, &[&pay(EXILE, true), &body, GAIN]),
     ];
     for c in &cases {
         let Some(r) = judge(c) else {

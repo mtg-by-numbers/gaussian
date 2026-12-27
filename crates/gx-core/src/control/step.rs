@@ -55,7 +55,7 @@ mod draw;
 mod ends;
 mod lore;
 mod pool;
-mod untap;
+pub(in crate::control) mod untap;
 
 pub use draw::{discard_row, max_hand};
 use draw::{discard_to_hand_size, draw, draw_after_priority};

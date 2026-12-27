@@ -41,10 +41,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::results::{self, fact};
-use super::{
-    Compiled, Text, emit_choose_hand_word, filter_ref, filter_ref_regs, player, resolve_obj,
-    sacrifice,
-};
+use super::{Compiled, Text, emit_choose_hand_word, filter_ref, player, resolve_obj, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseCards, Destination};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -121,7 +118,7 @@ pub(super) fn order_kept(
             t.lines.push(format!("SET_OP s{g}, s{from}, #2"));
         }
     };
-    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let any = filter_ref(c, &Filter::Any, t)?;
     let count = t.reg()?;
     t.lines.push(format!("COUNT_SET r{count}, s0, #0"));
     t.lines.push(format!("LE r{count}, r{count}, #1"));
@@ -301,7 +298,7 @@ fn own_cards(
         return Err("engine:each player orders chosen cards".into());
     }
     let set_reg = pick_reg(milled, matches!(to, Some((_, _, true))), t)?;
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
     // Test-only wrong compiles (docs/hld/16-scenarios.md, "Oracle faces"):
@@ -423,7 +420,7 @@ fn yards(
         t.lines.push(format!("SET_OP s{pool}, s{taken}, #3"));
     }
     t.release(mark, c);
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
     let (min, max) = bounds(choose_n(x.n), x.upto);
@@ -496,7 +493,7 @@ fn linked(
     let to = zone_move(x, c)?;
     let pool = sacrifice::free_set(t, "choose cards")?;
     t.lines.push(format!("LINKED_SET s{pool}, #{link}"));
-    let f = filter_ref_regs(c, &filter, t)?;
+    let f = filter_ref(c, &filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
     let (min, max) = bounds(choose_n(x.n), x.upto);
@@ -527,7 +524,7 @@ fn other_hand(
     }
     let from_seat = player(&from, t)?;
     let seat = player(&x.player, t)?;
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let (min, max) = bounds(choose_n(x.n), x.upto);
     let (shift, base) = (c.words.len(), c.words.len() + 1);
     c.words.push(1u32 << 28);
@@ -604,7 +601,7 @@ pub(super) fn line(
         return Err("engine:put from hand count".into());
     }
     let set_reg = sacrifice::free_set(t, "put from hand")?;
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
     let mark = t.next;
     let k = t.reg()?;
@@ -637,7 +634,7 @@ pub(super) fn line_collected(
     let pick = (1..sacrifice::MAX_SET)
         .find(|&i| !sacrifice::names_set(t, i))
         .ok_or_else(|| "engine:put from hand beside a set register".to_string())?;
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
     let mark = t.next;
     let k = t.reg()?;

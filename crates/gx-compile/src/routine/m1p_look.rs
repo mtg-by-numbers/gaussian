@@ -28,7 +28,7 @@
 //! of several cards while batched or while `s1` is already named
 //! (`engine:look arrange top order`).
 
-use super::super::{Compiled, Text, filter_ref, filter_ref_regs, player};
+use super::super::{Compiled, Text, filter_ref, player};
 use crate::filter::Refusal;
 use crate::routine::library::look::{LOOK, TAKE_MAX, each_in, guard, random_bottom, reveal_mask};
 use crate::routine::library::{put_found, searched};
@@ -172,7 +172,7 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Take::Exactly(k) => (u16::from(*k), u16::from(*k).min(LEAST_MAX)),
     };
     if most > 0 {
-        let f = filter_ref_regs(c, pick, t)?;
+        let f = filter_ref(c, pick, t)?;
         if every(take) {
             take_every(&f, r, t)?;
         } else {
@@ -241,7 +241,7 @@ pub(in crate::routine) fn not_entered(
     if crate::toggle::on("picked-card-not-entered-stays") {
         return Ok(());
     }
-    let f = filter_ref(c, &Filter::Zone(Zone::Library), t.st)?;
+    let f = filter_ref(c, &Filter::Zone(Zone::Library), t)?;
     let left = t.reg()?;
     let head = t.pc();
     t.lines.push(String::new());
@@ -371,7 +371,7 @@ fn may_put(zone: u16, seat: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if t.this_way.read() {
         return Err("compile:look rest may, read after".into());
     }
-    let f = filter_ref_regs(c, &Filter::Any, t)?;
+    let f = filter_ref(c, &Filter::Any, t)?;
     let k = t.reg()?;
     // Wrong compile (scenario mutant, CR 608.2d): the card must go.
     let least = u16::from(crate::toggle::on("top-card-rest-forced"));
@@ -434,7 +434,7 @@ pub(in crate::routine) fn order_rest(
     if crate::toggle::on("look-order-ignored") {
         return Ok(());
     }
-    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let any = filter_ref(c, &Filter::Any, t)?;
     let (count, k) = (t.reg()?, t.reg()?);
     t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
     t.lines.push(format!("LE r{count}, r{count}, #1"));
@@ -517,7 +517,7 @@ pub(in crate::routine) fn random_hand(
         return Err("engine:look random count".into());
     }
     let seat = player(who, t)?;
-    let f = filter_ref(c, &Filter::Any, t.st)?;
+    let f = filter_ref(c, &Filter::Any, t)?;
     let r = t.reg()?;
     let viewer = viewer(who, &seat);
     t.lines.push(format!("CHOOSE_RANDOM r{r}, {f}, {seat}"));

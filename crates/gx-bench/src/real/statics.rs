@@ -97,6 +97,8 @@ pub struct Statics {
     trees: Vec<(u16, CondTree)>,
     /// The player rules of the given statics that have any, by routine (CR 113.10).
     rules: Vec<(u16, Vec<PlayerRule>)>,
+    /// The changes of what spells cost of the statics given to a player, by routine (CR 611.2a).
+    costs: Vec<(u16, Vec<gx_prog::costmod::CostMod>)>,
     /// The way to cast the grantee each given static that has one gives, by routine (CR 702.34a).
     ways: Vec<(u16, gx_prog::casting::Casting)>,
     /// Every part of every static, in routine order.
@@ -202,6 +204,9 @@ impl Statics {
         if !s.player_rules.is_empty() {
             self.rules.push((routine, s.player_rules.clone()));
         }
+        if !s.cost_mods.is_empty() {
+            self.costs.push((routine, s.cost_mods.clone()));
+        }
         if let Some(c) = s.casting {
             self.ways.push((routine, c));
         }
@@ -236,13 +241,26 @@ impl Statics {
             cond_filter: row(&self.gates, routine),
             player_rules: row(&self.rules, routine).map_or(&[], Vec::as_slice),
             casting: row(&self.ways, routine),
+            cost_mods: row(&self.costs, routine).map_or(&[], Vec::as_slice),
         })
     }
 
     /// Whether some given static says something about its controller (CR 402.2, 305.2) or lets
     /// its card be cast from the graveyard (CR 702.34a).
     pub fn any_granted_rules(&self) -> bool {
-        !self.rules.is_empty() || self.any_way()
+        !self.rules.is_empty() || self.any_given_costs() || self.any_way()
+    }
+
+    /// Whether some given static bars casting (CR 101.2, 611.2a).
+    pub fn any_given_ban(&self) -> bool {
+        self.rules
+            .iter()
+            .any(|(_, r)| gx_prog::player_rule::bans(r))
+    }
+
+    /// Whether some given static changes what spells cost (CR 601.2f, 611.2a).
+    pub fn any_given_costs(&self) -> bool {
+        !self.costs.is_empty()
     }
 
     /// Whether some given static is a way to cast its card.

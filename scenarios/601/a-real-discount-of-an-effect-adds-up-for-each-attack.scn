@@ -1,0 +1,61 @@
+# Four seats. Whenever a real creature (Oracle id dffd5f0f-3a7b-47ed-864e-06c752bdcefc) attacks,
+# instant and sorcery spells its controller casts this turn cost {1} less (CR 601.2f, 611.2a). Two of
+# them attack: an instant of {2}{W} costs {W}, and a creature spell of {1}{G} still costs two mana.
+scenario a-real-discount-of-an-effect-adds-up-for-each-attack
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost effect combat oracle multiplayer
+def "Stand-in Bard" oracle dffd5f0f-3a7b-47ed-864e-06c752bdcefc
+def "Stand-in Bar" oracle 9e48eb8e-ec62-4d73-ac80-31e6fe74ec31
+def "Flash Flyer" oracle a984db23-40ea-428d-829f-e944267280f8
+def "Land W" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Land U" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Bard" as @a
+card p1 battlefield "Stand-in Bard" as @b
+card p1 hand "Stand-in Bar" as @bar
+card p1 hand "Flash Flyer" as @flash
+card p1 battlefield "Land W"
+card p2 hand "Stand-in Bar" as @theirs
+card p2 battlefield "Land W" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @bar
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @bar
+not-castable @flash
+
+[actions]
+p1 pass
+
+[expect]
+not-castable @theirs

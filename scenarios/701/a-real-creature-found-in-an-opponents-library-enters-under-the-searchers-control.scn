@@ -1,0 +1,63 @@
+# Four seats. A real spell (Oracle id 6d194882-ca37-49bb-ac9f-a751c53850a8) searches a target opponent's library for a creature
+# card and puts it onto the battlefield under its controller's control (CR 701.23a, 110.2a). A
+# land there is not a choice, but the searcher sees it. Cast again on a library with none, it finds nothing and still
+# resolves (CR 701.23b).
+scenario a-real-creature-found-in-an-opponents-library-enters-under-the-searchers-control
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag search library control oracle multiplayer
+def "Mind Thief" oracle 6d194882-ca37-49bb-ac9f-a751c53850a8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Mind Thief" as @first
+card p1 hand "Mind Thief" as @second
+card p3 library "Plain Field" as @field
+card p3 library "Moss Bear" as @bear
+card p2 library "Plain Field" x 4
+card p1 library "Moss Bear" as @mine
+card p4 library "Filler Card" x 5
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{C}{C}{C}{C}
+tape shuffle p3 1
+tape shuffle p2 4 3 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @bear
+not-offered choose @field
+not-offered choose @mine
+known-to @field p1
+hidden-from @field p3
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear battlefield
+count p1 battlefield 1
+count p3 battlefield 0
+count p3 library 1
+
+[actions]
+p1 cast @second target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second graveyard
+count p1 battlefield 1
+count p2 library 4
+decision p1 priority main1

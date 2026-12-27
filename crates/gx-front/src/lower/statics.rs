@@ -43,9 +43,9 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use cond::cond;
 use gx_ir::ability::Ability;
-use gx_ir::arith::{DistinctProp, Expr};
+use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::Value as Num;
@@ -187,87 +187,32 @@ fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
     }
 }
 
-/// A pump amount: a constant (CR 613.4c); a count or a product of one lowers
-/// through [`counted_pump`] when it is a counted pump's, else refuses by its
-/// expression kind.
-fn amount(v: &Value) -> Result<Amount, Refusal> {
-    match kind(v) {
-        Some("Constant") => args(v)
-            .int()
-            .and_then(|n| i16::try_from(n).ok())
-            .map(Amount::Fixed)
-            .ok_or_else(|| shape("pump amount")),
-        other => Err(format!("Expr::{}", other.unwrap_or("?"))),
-    }
-}
-
-/// A pump whose sides read one count with signed integer multipliers in
-/// `-8..=7` (CR 613.4c, 107.1a), including `0` on one side ("gets -1/+0 for
-/// each ..."): lowers to `Change::PumpExpr`. The count is a set of objects or
-/// the counters of one kind on the static's own source (CR 122.1, 604.3).
-/// `None` for any other pair, which keeps its own refusal.
-fn counted_pump(power: &Value, toughness: &Value) -> Option<Result<Change, Refusal>> {
-    let (sp, p_set) = scaled_count(power)?;
-    let (st, t_set) = scaled_count(toughness)?;
-    let set = match (p_set, t_set) {
-        (Some(a), Some(b)) if a == b => a,
-        (Some(a), None) | (None, Some(a)) => a,
-        _ => return None,
-    };
-    let side = |k: i8, s: Num| match k {
-        0 => Num::Fixed(0),
-        1 => s,
-        k => Num::Expr(Box::new(Expr::Mul(Num::Fixed(i32::from(k)), s))),
-    };
-    Some(Ok(Change::PumpExpr {
-        power: side(sp, set.clone()),
-        toughness: side(st, set),
-    }))
-}
-
-/// Whether `n` is a count a static pump reads: a set of objects, the counters
-/// of one kind on the source (CR 122.1; a count of every kind, or of another
-/// object, keeps its refusal), or the controller's own this-turn tally (CR
-/// 613.4c, 121.2: "for each card you've drawn this turn"; the compile admits
-/// the tallies the turn always keeps).
-fn countable(n: &Num) -> bool {
-    match n {
-        Num::Count(_) => true,
-        Num::Expr(e) => matches!(
-            **e,
-            // CR 305.6, 105.2: the basic land types or colours among a set.
-            Expr::Distinct(_, DistinctProp::BasicLandTypes | DistinctProp::Colours)
-                | Expr::CountersOn(Some(_), ObjRef::Source)
-                | Expr::CommanderCasts(PlayerRef::You)
-                | Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
-        ),
-        _ => false,
-    }
-}
-
-/// `(multiplier, Some(count))` when `v` is a count ([`countable`]) or a signed
-/// constant (`-8..=7`) times one, or `(0, None)` for constant `0` or `0 * count`.
-fn scaled_count(v: &Value) -> Option<(i8, Option<Num>)> {
-    let n = super::filter::number(v).ok()?;
-    if countable(&n) {
-        return Some((1, Some(n)));
-    }
-    match n {
-        Num::Fixed(0) => Some((0, None)),
-        Num::Expr(e) => match *e {
-            Expr::Mul(Num::Fixed(k), c) | Expr::Mul(c, Num::Fixed(k))
-                if (-8..=7).contains(&k) && countable(&c) =>
-            {
-                if k == 0 {
-                    Some((0, None))
-                } else {
-                    Some((k as i8, Some(c)))
-                }
-            }
-            _ => None,
-        },
+/// A pump of a static (CR 613.4c): two constants, or two numbers, each read by
+/// the one number reader, that the compile turns into parts or refuses.
+fn pump(p: &Value, t: &Value) -> Result<Change, Refusal> {
+    let whole = |n: &Num| match n {
+        Num::Fixed(k) => i16::try_from(*k).ok().map(Amount::Fixed),
         _ => None,
-    }
+    };
+    // CR 107.1a: "+1/+0 for each ..." is printed as nought times the count.
+    let side = |v| {
+        Ok::<_, Refusal>(match super::filter::number(v)? {
+            Num::Expr(e)
+                if matches!(
+                    *e,
+                    Expr::Mul(Num::Fixed(0), _) | Expr::Mul(_, Num::Fixed(0))
+                ) =>
+            {
+                Num::Fixed(0)
+            }
+            n => n,
+        })
+    };
+    let (power, toughness) = (side(p)?, side(t)?);
+    Ok(match (whole(&power), whole(&toughness)) {
+        (Some(power), Some(toughness)) => Change::Pump { power, toughness },
+        _ => Change::PumpExpr { power, toughness },
+    })
 }
 
 /// A keyword a static or effect may grant. Devoid (CR 702.114a) is a
@@ -295,15 +240,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             if let Some(c) = super::effects::pump_of_affected(p, t) {
                 return c;
             }
-            // A pump of one count on both sides is the same count per object
-            // (CR 613.4c).
-            if let Some(c) = counted_pump(p, t) {
-                return c;
-            }
-            Ok(Change::Pump {
-                power: amount(p)?,
-                toughness: amount(t)?,
-            })
+            pump(p, t)
         }
         // CR 702.16a: protection from colours; another quality refuses in the compile.
         Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Protection") => {

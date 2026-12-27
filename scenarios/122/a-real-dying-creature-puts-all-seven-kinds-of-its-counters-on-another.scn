@@ -1,0 +1,39 @@
+# Four seats. A real creature with seven kinds of counters is destroyed. The rules know no most
+# number of kinds: its ability puts as many of each of the seven on another creature (CR 122.2,
+# 122.8, 603.10a). (#7745)
+scenario a-real-dying-creature-puts-all-seven-kinds-of-its-counters-on-another
+cites 122.8
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Robot" oracle aa704b26-729a-4d0f-b92d-56aadb1e20b9
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Robot" as @r counter +1/+1 1 counter charge 2 counter flying 1 counter lifelink 1 counter oil 3 counter stun 1 counter time 4
+card p1 battlefield "Stand-in Vole" as @v
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @r
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r graveyard
+counter @v +1/+1 1
+counter @v charge 2
+counter @v flying 1
+counter @v lifelink 1
+counter @v oil 3
+counter @v stun 1
+counter @v time 4

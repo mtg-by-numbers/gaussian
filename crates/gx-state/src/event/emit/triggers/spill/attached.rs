@@ -154,7 +154,7 @@ impl<B: MarkOps> Regions<'_, B> {
         while let Some(e) = self
             .lki_spill
             .get(usize::from(prev))
-            .filter(|e| prev != END && e.next != END && steps < MAX_SPILL)
+            .filter(|e| prev != END && e.next != END && steps < self.lki_spill.len())
         {
             prev = e.next;
             steps += 1;

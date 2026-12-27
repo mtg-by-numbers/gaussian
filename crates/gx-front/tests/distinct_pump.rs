@@ -113,10 +113,12 @@ fn the_colours_among_a_set_lower_to_a_counted_pump() {
 }
 
 #[test]
-fn the_other_distinct_properties_keep_their_refusal() {
-    for p in ["Powers", "CardTypes", "Names"] {
+fn every_distinct_property_lowers_and_the_compile_says_which_a_static_counts() {
+    for (p, prop) in [("Powers", DistinctProp::Powers), ("Names", DistinctProp::Names)] {
         let n = distinct(p);
-        let card = lower::lower(&face(&n, &n));
-        assert!(card.is_err(), "{p} lowered: {card:?}");
+        assert_eq!(
+            lowered(&face(&n, &n)),
+            Ok((Scope::This, expr(prop), expr(prop)))
+        );
     }
 }

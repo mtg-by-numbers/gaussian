@@ -102,11 +102,11 @@ pub(super) fn is_op(op: Op) -> bool {
 }
 
 /// The part a record's registers `regs` complete: a layer-4 `SetCreatureSubtypes`
-/// marked `from_regs` is the type its effect's `CHOOSE_VALUE` wrote to
-/// `regs[0]` (CR 205.3m, 608.2d, 613.1d); any other part is unchanged.
+/// or `AddSubtypes` marked `from_regs` is the type its effect's `CHOOSE_VALUE`
+/// wrote to `regs[0]` (CR 205.3m, 608.2d, 613.1d); any other part is unchanged.
 pub(super) fn with_regs(p: &Part, regs: Option<[i16; 3]>) -> Part {
     match (p.op, p.from_regs, regs) {
-        (Op::SetCreatureSubtypes, true, Some(r)) => Part {
+        (Op::SetCreatureSubtypes | Op::AddSubtypes, true, Some(r)) => Part {
             arg: u64::from(r[0] as u16),
             ..*p
         },

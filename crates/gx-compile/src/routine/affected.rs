@@ -93,7 +93,7 @@ pub(super) fn plan(list: &[Effect]) -> Result<Option<Plan>, Refusal> {
     // CR 700.2a: the reads in a mode, or in a branch of the spell's text, name
     // effects of that mode or branch.
     let own_index = |e: &&Effect| match e {
-        Effect::Modal(_) | Effect::ModalPick(_) | Effect::ModalCommander(_) => true,
+        Effect::Modal(_) | Effect::ModalPick(_) => true,
         Effect::If { cond, .. } => super::created::own_index(cond),
         _ => false,
     };

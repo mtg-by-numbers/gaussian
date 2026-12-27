@@ -144,6 +144,16 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
     let mut t = CopyExcepts::default();
     let mut seen = BTreeMap::new();
     for r in rows.iter_mut().chain(backs.iter_mut()) {
+        // CR 614.1c, 707.9b: the exceptions of a card that may enter as a copy.
+        if let Some((mut ex, name)) = r.enter.copy_except.take() {
+            if !name.is_empty() {
+                ex.name = names.id(&name);
+            }
+            let id = t.id(&mut seen, ex)?;
+            if let Some(c) = &mut r.enter.copy {
+                c.value |= (id << gx_prog::enter::copy::TEMPLATE) as i16;
+            }
+        }
         patch(
             &mut r.ops,
             &mut r.copy_excepts,

@@ -22,7 +22,7 @@ use gx_state::event::emit::{
 };
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{Capacity, CapacityExceeded};
-use gx_state::store::ObjRef;
+use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
 use gx_state::zone::status;
 use gx_view::derive::{Buffer, Program};
 use gx_view::trig_index::{self, ABILITY_RECORD, filter};
@@ -46,13 +46,14 @@ pub struct LeftRows<'a> {
     /// One a row; none when no object of the batch had a link.
     pub(crate) rows: &'a [Left],
     /// The counters of the objects that left with some and whose leaving triggered an ability
-    /// that reads counters.
-    pub(crate) kept: &'a [KeptCells],
+    /// that reads counters: one entry of a `TriggerPend` tail each ([`KeptCells::put`]).
+    pub(crate) kept: &'a [u16],
 }
 
-/// The most objects whose counters one batch keeps: as many as the last-known spill pool of the
-/// largest store has entries, each of them taking at least one.
-pub(crate) const MAX_KEPT: usize = gx_state::store::n8::S / 8;
+/// Words for the counters one batch keeps: an entry of six kinds for as many objects as the
+/// last-known spill pool of the largest store has entries. The rows of one batch hold less in a
+/// full pool, so it is the pool that ends first.
+pub(crate) const KEPT_TAIL: usize = gx_state::store::n8::S / 8 * 15;
 
 /// Whether effect `s` reads what an object is attacking and does something else when it does
 /// not know. A creature put onto the battlefield attacking, for which the text has a defender of
@@ -154,7 +155,7 @@ fn reads_counters(s: &Spell<'_>) -> bool {
     })
 }
 
-/// The counters on `obj`, when it has some and an ability that phase 2 matched in `m`, on `obj`
+/// The slot of `obj`, when it has counters and an ability that phase 2 matched in `m`, on `obj`
 /// or of `obj`, reads counters.
 fn counted<B: ?Sized, D: Buffer + ?Sized>(
     r: &Regions<'_, B>,
@@ -162,10 +163,9 @@ fn counted<B: ?Sized, D: Buffer + ?Sized>(
     prog: &dyn Program,
     m: &Matches<'_>,
     obj: u32,
-) -> Option<KeptCells> {
+) -> Option<Slot> {
     let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))?;
     let s = r.slots.get(usize::from(si)).filter(|s| KeptCells::any(s))?;
-    let kept = KeptCells::of(obj, s, r.counter_spill)?;
     let idx = trig_index::read(d).ok()?;
     m.as_slice()
         .iter()
@@ -178,7 +178,7 @@ fn counted<B: ?Sized, D: Buffer + ?Sized>(
                     .trigger_by_routine(e.ability)
                     .is_some_and(|t| reads_counters(&t.effect))
         })
-        .then_some(kept)
+        .then_some(*s)
 }
 
 /// Whether a row moves an object whose counters a trigger of the batch reads.
@@ -212,18 +212,19 @@ fn with_kept<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     m: &mut Matches<'_>,
     f: impl FnOnce(&mut G, &mut D, &mut Matches<'_>, LeftRows<'_>) -> Result<(), ActError>,
 ) -> Result<(), ActError> {
-    let mut kept = [KeptCells::NONE; MAX_KEPT];
+    let mut kept = [0u16; KEPT_TAIL];
     let mut n = 0usize;
     let r = g.regions();
     for ev in rows.iter().filter(|ev| super::is_object_move(ev)) {
-        if let Some(k) = counted(&r, &*d, prog, m, ev.a) {
+        if let Some(s) = counted(&r, &*d, prog, m, ev.a) {
             let full = EmitError::Capacity(CapacityExceeded {
                 what: Capacity::Pool,
                 need: 1,
                 free: 0,
             });
-            *kept.get_mut(n).ok_or(ActError::Trigger(full.into()))? = k;
-            n += 1;
+            let to = kept.get_mut(n..).unwrap_or(&mut []);
+            n += KeptCells::put(ev.a, &s, r.counter_spill, to)
+                .ok_or(ActError::Trigger(full.into()))?;
         }
     }
     let kept = kept.get(..n).unwrap_or(&[]);

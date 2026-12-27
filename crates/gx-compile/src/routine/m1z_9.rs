@@ -20,7 +20,7 @@
 //! batch or a mana ability (`engine:tap any number in a batch`).
 
 use super::sacrifice::free_set;
-use super::{Compiled, Refusal, Text, emit_choose_objs_word, filter_ref_regs, set_filter_owner};
+use super::{Compiled, Refusal, Text, emit_choose_objs_word, filter_ref, set_filter_owner};
 use gx_ir::filter::{ObjSet, Zone};
 use gx_prog::op::choose_objs;
 
@@ -48,7 +48,7 @@ pub(super) fn line(
     if free_set(t, "tap any number")? != 0 {
         return Err("engine:tap any number beside a set register".into());
     }
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let (k, mask, n, o) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     emit_choose_objs_word(k, "ctx.controller", 0, u8::MAX, choose_objs::PLAIN, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));

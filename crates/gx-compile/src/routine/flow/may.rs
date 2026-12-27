@@ -321,7 +321,11 @@ fn became_guard(
     let s = crate::routine::sacrifice::free_set(t, "may move")?;
     let mark = t.next;
     t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    // The question moves nothing: the object is still to be moved by the step itself, so it is no
+    // member of the batch that step makes.
+    let ones = core::mem::take(&mut t.batch_ones);
     crate::routine::each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
+    t.batch_ones = ones;
     let n = t.reg()?;
     t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
     let at = t.pc() + 2 + usize::from(inverted);
@@ -330,13 +334,18 @@ fn became_guard(
     Ok((!inverted).then(|| hole(t)))
 }
 
-/// Whether a "you may" begins by moving the card its trigger's source became
-/// (`ObjRef::SourceBecame`, CR 400.7e): "when this dies, you may exile it".
+/// Whether a "you may" begins by moving the card its trigger's source or subject became
+/// (`ObjRef::SourceBecame`, CR 400.7e), or its source with steps that follow from the move
+/// (CR 118.12): once the object has gone the move is impossible, so nothing is asked.
 fn became_first(steps: &[Effect]) -> bool {
+    use gx_ir::filter::{ObjRef, ObjSet};
+    if let [Effect::Move(ObjSet::One(ObjRef::Source), _), _, ..] = steps {
+        return true;
+    }
     matches!(
         steps.first(),
         Some(Effect::Move(
-            gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::SourceBecame),
+            ObjSet::One(ObjRef::SourceBecame | ObjRef::EventDestination),
             _
         ))
     )

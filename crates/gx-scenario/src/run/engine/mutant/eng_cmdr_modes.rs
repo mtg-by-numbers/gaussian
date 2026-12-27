@@ -1,12 +1,12 @@
 // group: EngCmdrModes + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_cmdr_modes`: the engine point of a
-//! spell that may choose both modes while its caster controls a commander
-//! (CR 700.2, 903.3; docs/hld/16-scenarios.md, "Engine points").
+//! spell or trigger whose count of modes a condition decides, such as a commander
+//! under its controller's control (CR 700.2, 603.3c, 903.3; docs/hld/16-scenarios.md, "Engine points").
 
 group! {
     EngCmdrModes;
-    /// Every caster may choose both modes, with or without a commander under
-    /// their control (wrong, CR 700.2, 903.3).
+    /// The condition always holds, so every caster may choose both modes, with or
+    /// without a commander under their control (wrong, CR 700.2, 903.3).
     CommanderModesIgnoreCommander,
 }
 
@@ -23,8 +23,12 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::CommanderModesIgnoreCommander,
-    &["700.2a"],
-    &["a-commander-another-player-controls-does-not-offer-a-second-mode"],
+    &["700.2a", "603.3c"],
+    &[
+        "a-commander-another-player-controls-does-not-offer-a-second-mode",
+        "a-real-spell-whose-condition-fails-as-it-is-cast-chooses-one-mode",
+        "a-real-trigger-whose-condition-fails-chooses-one-mode",
+    ],
 )];
 
 /// The module each engine point breaks.

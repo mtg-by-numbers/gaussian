@@ -1,0 +1,59 @@
+scenario a-triggered-ability-of-8bca5627-triggers-and-shows-where-cards-go
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 8bca5627-27c2-4d10-85c5-2451daa94c5d
+def "Card B" oracle b4c404d8-9f2d-4429-ac36-449ae319abb7
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card F" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card G" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 graveyard "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p2 battlefield "Card D" as @c4
+card p1 hand "Card E" as @c5
+card p1 battlefield "Card F" as @c6
+card p1 battlefield "Card F" as @c7
+card p1 battlefield "Card F" as @c8
+card p1 battlefield "Card G" as @c9
+card p1 battlefield "Card G" as @c10
+card p1 battlefield "Card G" as @c11
+card p1 battlefield "Card G" as @c12
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c5 target @c4 pay @c6 pay @c7 pay @c8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c1 pay @c9 pay @c10 pay @c11 pay @c12
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 hand
+zone @c3 graveyard
+zone @c4 graveyard

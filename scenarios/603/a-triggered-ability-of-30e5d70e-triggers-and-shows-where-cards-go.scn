@@ -1,0 +1,37 @@
+scenario a-triggered-ability-of-30e5d70e-triggers-and-shows-where-cards-go
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 30e5d70e-6547-483a-a4ab-4c2eed296543
+def "Card B" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+tape pick 3 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @c2 target @c1 pay @c3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c1 hand

@@ -300,6 +300,11 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     else {
         return Err(exec_error(e, last));
     };
+    // Engine point (CR 702.47b): wrong, a spliced text's choice is passed over.
+    if gx_state::mutant::on("spliced-choice-skipped") && crate::control::resolve::in_splice(cx, f) {
+        crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+        return Ok(Flow::Continue);
+    }
     let posed = super::library::posed_filter(cx, f, last, Opcode::ChooseObj)
         .or_else(|| super::library::posed_filter(cx, f, last, Opcode::ChooseHand));
     let Some((filter, source, ctl, x)) = posed else {

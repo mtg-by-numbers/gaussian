@@ -108,19 +108,32 @@ pub(super) fn has_to_change<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     })
 }
 
-/// Whether `DONE`, which leaves place `i` and the rest of its word as they are, would leave a
-/// place that has to change. A gone card at `i` is kept alone, and the next place is asked.
-pub(super) fn done_tears<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether a place from `i` to the end of its word in `o` has to change: it is torn ([`torn`]),
+/// or an earlier place of any word took its target (CR 115.3).
+pub(super) fn rest_torn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     i: usize,
 ) -> bool {
-    let Some((lo, hi)) = word_at(cx, o, i) else {
+    if let Some((lo, hi)) = word_at(cx, o, i) {
+        let ts = targets_of(cx.g, o, hi);
+        return (i..hi).any(|k| torn(cx, &ts, (lo, k)));
+    }
+    // Engine point (CR 115.3): `DONE` leaves two places of one word on one object.
+    if gx_state::mutant::on("copy-done-keeps-a-repeat") {
         return false;
-    };
-    let ts = targets_of(cx.g, o, hi);
-    let here = ts.get(i).copied().unwrap_or(UNCHOSEN);
-    stands(cx, here).is_some_and(|(_, there)| there) && (i..hi).any(|k| torn(cx, &ts, (lo, k)))
+    }
+    let mask = upto::mask_of(cx, o.slot);
+    let mut lo = i;
+    while lo > 0 && upto::continues(mask, lo) {
+        lo -= 1;
+    }
+    let ts = targets_of(cx.g, o, 8);
+    let hi = upto::word_end(mask, i, 8);
+    (i..hi).any(|k| {
+        ts.get(k)
+            .is_some_and(|v| *v != UNCHOSEN && ts.get(lo..k).is_some_and(|w| w.contains(v)))
+    })
 }
 
 /// Offers `each` the cards place `i` of `o` may become, ascending: legal ones no earlier place

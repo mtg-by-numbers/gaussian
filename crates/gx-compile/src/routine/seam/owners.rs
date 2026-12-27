@@ -34,7 +34,7 @@ pub(in crate::routine) fn line(
     }
     let part = next_part(t)?;
     let f = Filter::AllOf(vec![f.clone(), Filter::Zone(Zone::Battlefield)]);
-    let f = filter_ref(c, &f, t.st)?;
+    let f = filter_ref(c, &f, t)?;
     // `r0` holds the seat the part reads; the others are scratch.
     let (seat, o, ctl, ends) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     let head = t.lines.len();

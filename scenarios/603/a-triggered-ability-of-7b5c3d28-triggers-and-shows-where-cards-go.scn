@@ -1,0 +1,56 @@
+scenario a-triggered-ability-of-7b5c3d28-triggers-and-shows-where-cards-go
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7b5c3d28-6d8b-488b-b088-567b24faadc7
+def "Card B" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card E" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 hand "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+card p1 battlefield "Card E" as @c6
+card p1 battlefield "Card E" as @c7
+card p1 hand "Card D" as @c8
+card p1 battlefield "Card E" as @c9
+card p1 battlefield "Card E" as @c10
+card p1 battlefield "Card E" as @c11
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c4 target @c2 pay @c5 pay @c6 pay @c7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @c2 battlefield

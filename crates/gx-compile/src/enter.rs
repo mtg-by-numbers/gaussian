@@ -85,6 +85,9 @@ pub struct Rows {
     /// It may enter as a copy of a permanent that passes this test
     /// ([`gx_prog::enter::Entry::copy`]; CR 614.1c, 707.2).
     pub copy: Option<Cond>,
+    /// The exceptions of that copy and the name it has, until the program's table gives them the number
+    /// that [`copy::TEMPLATE`] holds (CR 707.9b).
+    pub copy_except: Option<(gx_prog::copy::CopyExcept, String)>,
 }
 
 /// Whether a triggered ability's body is an echo trigger (its leading
@@ -209,10 +212,13 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
         kind: cond::COUNT,
         filter,
         value: (copy::TAPPED * i16::from(c.tapped))
-            | (copy::HASTE * i16::from(c.haste))
             | (copy::UNTIL_END_OF_TURN * i16::from(c.until_end_of_turn)),
         ..Cond::NONE
     });
+    if !c.except.is_empty() {
+        let ex = crate::routine::m1p::copytok::compile_except(&c.except, st)?;
+        rows.copy_except = Some((ex, c.except.name.clone().unwrap_or_default()));
+    }
     Ok(())
 }
 

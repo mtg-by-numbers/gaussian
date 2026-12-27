@@ -655,6 +655,14 @@ fn compile_static(
         }
         row
     };
+    Ok(vec![Op::GrantStatic(push_static(row, list)?)])
+}
+
+/// Appends `row` to the statics the card gives; its place among them.
+pub(crate) fn push_static(
+    row: crate::statics::StaticRow,
+    list: &mut Vec<Granted>,
+) -> Result<u8, Refusal> {
     let k = list
         .iter()
         .filter(|x| matches!(x.row, Kind::Static(_)))
@@ -667,7 +675,7 @@ fn compile_static(
         effects: Table::new(),
         tokens: Vec::new(),
     });
-    Ok(vec![Op::GrantStatic(k as u8)])
+    Ok(k as u8)
 }
 
 /// Appends the granted triggers, activated abilities and statics after the
@@ -741,7 +749,7 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
     let rebase = |op: &mut Op| match op {
         Op::GrantTrigger(k) => *k += own as u8,
         Op::GrantActivated(k) => *k = map[usize::from(*k)],
-        Op::GrantStatic(k) => *k += own_st as u8,
+        Op::GrantStatic(k) | Op::SeatStatic(k) => *k += own_st as u8,
         _ => {}
     };
     each_op(row, rebase);

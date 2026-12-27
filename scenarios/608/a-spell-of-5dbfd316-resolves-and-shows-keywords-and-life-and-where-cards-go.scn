@@ -1,0 +1,67 @@
+scenario a-spell-of-5dbfd316-resolves-and-shows-keywords-and-life-and-where-cards-go
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 5dbfd316-a0a9-4caa-99b1-069931d2aaa4
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card B" as @c4
+card p1 battlefield "Card B" as @c5
+card p1 battlefield "Card C" as @c6
+card p1 battlefield "Card D" as @c7
+card p2 battlefield "Card E" as @c8
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c6 p2
+p1 attack @c7 p3
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-keyword @c6 trample
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @c8 @c6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+life p3 38
+zone @c6 graveyard
+zone @c8 graveyard
+
+[actions]
+p1 op DEAL_DAMAGE @c7 p3 1
+
+[expect]
+life p3 37

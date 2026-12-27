@@ -31,7 +31,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["401.4"],
         &[
             "targeted-cards-put-on-top-together-are-ordered-by-their-owner",
-            "target-players-graveyard-cards-put-on-top-are-ordered-by-their-owner",
         ],
     ),
     (

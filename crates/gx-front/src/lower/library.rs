@@ -36,8 +36,8 @@
 //! a `top`, or an `also` that [`zones`] does not take (`shape:search <field>`); any other quality constraint
 //! (`shape:search constraint`); a count that is not a constant "up to" or
 //! "exactly" or "any number" (an "any number" elsewhere in the ability, a
-//! target's count, keeps `Count::AnyNumber`); a searcher who is not the library's owner; another
-//! player's library (`engine:search another library`); a shuffle that
+//! target's count, keeps `Count::AnyNumber`); a searcher who is neither you nor the
+//! library's owner (`shape:search searcher`, `engine:search another library`); a shuffle that
 //! excludes cards (`shape:shuffle excluding`); an arrival with states,
 //! multiple counter entries, a negative fixed count, an arrival controller
 //! override, a `Selected` move with counters, or an unsupported controller
@@ -83,49 +83,10 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/14";
+pub const VERSION: &str = "library/15";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
-}
-
-/// How many `"AnyNumber"` values the ability value `v` holds, and how many
-/// of them are a `Search` choice's count.
-fn any_number(v: &Value) -> (usize, usize) {
-    let (mut all, mut found) = (0, 0);
-    match v {
-        Value::Str(s) => all += usize::from(s == "AnyNumber"),
-        Value::Arr(items) => {
-            for x in items {
-                let (a, f) = any_number(x);
-                (all, found) = (all + a, found + f);
-            }
-        }
-        Value::Obj(entries) => {
-            for (_, x) in entries {
-                let (a, f) = any_number(x);
-                (all, found) = (all + a, found + f);
-            }
-            if kind(v) == Some("Search") {
-                let n = field(args(v), "choices").arr().unwrap_or(&[]);
-                found += n
-                    .iter()
-                    .filter(|c| field(c, "count").str() == Some("AnyNumber"))
-                    .count();
-            }
-        }
-        _ => {}
-    }
-    (all, found)
-}
-
-/// Whether the ability `a` holds a search for "any number of" cards and every
-/// `Count::AnyNumber` in it is such a search's count, the one position that
-/// count lowers here (CR 701.23a, 701.23b). A target's "any number of"
-/// (the target half) keeps the count's refusal.
-pub fn search_any_number(a: &Value) -> bool {
-    let (all, found) = any_number(a);
-    found > 0 && all == found
 }
 
 /// Whether `a`'s destination is the battlefield.
@@ -346,12 +307,12 @@ fn shared_land_type(a: &Value, choice: &Value) -> Result<Library, Refusal> {
     })
 }
 
-/// A search's searcher and the library's owner: `SEARCH` takes one seat, the
-/// searcher searching their own library.
+/// A search's searcher and the library's owner: a player searching their own
+/// library, or you searching another player's (CR 701.23a).
 fn seats(a: &Value) -> Result<(PlayerRef, PlayerRef), Refusal> {
     let searcher = player_ref(field(a, "searcher"))?;
     let owner = player_ref(field(a, "library_owner"))?;
-    if searcher != owner {
+    if searcher != owner && searcher != PlayerRef::You {
         return Err(if owner == PlayerRef::You {
             shape("search searcher")
         } else {

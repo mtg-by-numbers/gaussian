@@ -14,7 +14,8 @@
 //! exile for "when this is put into exile from the battlefield", the
 //! graveyard for "when this dies" and for an Aura whose host left (CR 400.7e,
 //! 603.6c, 603.10a). Both are public zones; a hand or a library is not, and
-//! refuses `engine:source became <zone>`.
+//! refuses `engine:source became <zone>`. Once the ability itself has exiled its source, that
+//! zone is exile ([`moves_source`]).
 //!
 //! The object the triggering event's subject became is read into a register by
 //! `FOLLOW` on the resolving trigger's subject ([`event_destination`]); the
@@ -27,6 +28,7 @@ use super::Text;
 use crate::filter::Refusal;
 use gx_ir::{
     ability::TriggerEvent,
+    effect::{Destination, Effect},
     filter::{Filter, ObjRef, ObjSet, Zone},
 };
 
@@ -56,6 +58,14 @@ pub fn became_in(ev: &TriggerEvent) -> Zone {
             *to
         }
         _ => Zone::Graveyard,
+    }
+}
+
+/// CR 400.7j: after an instruction that moves the source itself, what the source became is in the
+/// zone that instruction names, whatever the trigger's event was.
+pub(super) fn moves_source(e: &Effect, t: &mut Text<'_>) {
+    if let Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile) = e {
+        t.became = Zone::Exile;
     }
 }
 
@@ -139,6 +149,20 @@ fn own_leave(ev: &TriggerEvent) -> bool {
         } => me(objects),
         TriggerEvent::Leaves(objects) => me(objects),
         _ => false,
+    }
+}
+
+/// Whether a trigger whose routine `c` is may read the X of the spell its event is about
+/// (`Expr::CastSpellX`, CR 107.3e): only a player's cast has one spell with one X, and the
+/// waiting trigger keeps one number, so a body that reads the turn's count of casts beside it
+/// (CR 702.40a) refuses. A copy put on the stack is not cast (CR 707.10) and no such row hears it.
+pub fn cast_x(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Refusal> {
+    match c.reads_cast_x {
+        true if !matches!(ev, TriggerEvent::Cast { .. }) => {
+            Err("engine:x of a spell outside a trigger of its cast".into())
+        }
+        true if c.reads_event_amount => Err("engine:x of a spell beside the event's amount".into()),
+        _ => Ok(()),
     }
 }
 

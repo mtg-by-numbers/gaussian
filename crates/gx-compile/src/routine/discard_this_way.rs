@@ -66,7 +66,7 @@ pub(super) fn line(
     match count {
         // CR 701.9b: the card is drawn, nobody is asked.
         Value::Fixed(1) if random => {
-            let any = filter_ref(c, &Filter::Any, t.st)?;
+            let any = filter_ref(c, &Filter::Any, t)?;
             let seat = player(who, t)?;
             let k = t.reg()?;
             t.lines.push(format!("CHOOSE_RANDOM r{k}, {any}, {seat}"));
@@ -75,7 +75,7 @@ pub(super) fn line(
         }
         _ if random => return Err("engine:discard random this way".into()),
         Value::Fixed(n) if (1..=PICK_MAX).contains(n) => {
-            let any = filter_ref(c, &Filter::Any, t.st)?;
+            let any = filter_ref(c, &Filter::Any, t)?;
             let seat = player(who, t)?;
             let k = t.reg()?;
             let n = u8::try_from(*n).map_err(|_| "engine:discard this way count")?;
@@ -90,7 +90,7 @@ pub(super) fn line(
             each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
         }
         other => {
-            let any = filter_ref(c, &Filter::Any, t.st)?;
+            let any = filter_ref(c, &Filter::Any, t)?;
             let mark = t.next;
             let k = super::discard::picked::counted((other, false), who, choose_hand::HAND, c, t)?;
             t.lines.push(format!("CHOOSE_HAND r{reg}, {any}, r{k}"));

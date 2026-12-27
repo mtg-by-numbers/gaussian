@@ -1,0 +1,27 @@
+scenario a-triggered-ability-of-1dc2c213-triggers
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+engine-only "an op makes the event that the card under test reads"
+
+def "Card A" oracle 1dc2c213-72f6-4112-96a8-bf6ad553c707
+
+[setup]
+card p1 battlefield "Card A" as @c1
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 op DESTROY @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1

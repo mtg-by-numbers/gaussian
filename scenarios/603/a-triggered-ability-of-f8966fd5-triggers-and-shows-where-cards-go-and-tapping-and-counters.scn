@@ -1,0 +1,49 @@
+scenario a-triggered-ability-of-f8966fd5-triggers-and-shows-where-cards-go-and-tapping-and-counters
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle f8966fd5-2926-4ba0-b7d6-cfea40cd4e05
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p1 hand "Card A" as @c1
+mana p1 {G}{G}{G}
+card p1 battlefield "Card B" as @c2
+card p1 library "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c3
+
+[expect]
+zone @c3 battlefield
+tapped @c3
+counter @c2 +1/+1 2
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 quest 1

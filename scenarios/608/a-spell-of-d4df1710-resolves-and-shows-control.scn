@@ -1,0 +1,30 @@
+scenario a-spell-of-d4df1710-resolves-and-shows-control
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle d4df1710-7402-45a7-966f-b51ddc087fbe
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {R}{R}{R}{R}
+card p2 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @c2 p1
+decision p1 priority

@@ -19,7 +19,7 @@
 //! dealt 0 damage was not dealt damage, so there is no event). Any other
 //! instruction under the `If` keeps the shared refusal.
 //!
-//! The census kinds of the shape (`Count::AnyNumber`, `PaymentRef::Resolution`,
+//! The census kinds of the shape (`PaymentRef::Resolution`,
 //! `CostObjectView::Performed`) are exempted only inside an ability this lane
 //! lowers ([`exempt`]); a `CostObjects` read anywhere else keeps its refusal.
 
@@ -242,7 +242,7 @@ fn trigger_args(a: &Value) -> Option<&Value> {
 fn exempt(a: &Value, k: &str) -> bool {
     matches!(
         k,
-        "Count::AnyNumber" | "PaymentRef::Resolution" | "CostObjectView::Performed"
+        "PaymentRef::Resolution" | "CostObjectView::Performed"
     ) && trigger_args(a).is_some_and(|x| plan(field(x, "body")).is_some())
 }
 

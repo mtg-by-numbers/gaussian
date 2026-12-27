@@ -1,0 +1,28 @@
+scenario a-static-ability-of-3f8182e5-applies-and-shows-tapping-and-counters
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag counters oracle multiplayer untap static
+def "Card A" oracle 3f8182e5-4df5-4beb-a3b7-387ed1e86c99
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2 tapped counter ice 1
+card p1 battlefield "Card B" as @c3 tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+decision p1 priority upkeep
+tapped @c2
+untapped @c3
+counter @c2 ice 1

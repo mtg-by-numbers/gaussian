@@ -18,6 +18,9 @@ group! {
     /// "Has flashback" is also true of a face with unearth, suspend or morph
     /// (wrong, CR 702.34a, 702.84a, 702.62a, 702.37a).
     FamilyFilterFlashbackReadsOtherKeywords,
+    /// "Has convoke" reads the face alone, not what a static ability gives the spell
+    /// (wrong, CR 702.51a, 611.3a).
+    GivenConvokeUnheard,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -29,6 +32,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::FamilyFilterFlashbackReadsOtherKeywords,
         "family-filter-flashback-reads-other-keywords",
     ),
+    (M::GivenConvokeUnheard, "given-convoke-unheard"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenario.
@@ -44,6 +48,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::FamilyFilterAsksIfConvoked, &["702.51"], STEMS),
     (M::FamilyFilterFlashbackUnread, &["702.1"], SWEEP),
     (M::FamilyFilterFlashbackReadsOtherKeywords, &["702.1"], SWEEP),
+    (
+        M::GivenConvokeUnheard,
+        &["702.51"],
+        &["a-spell-given-convoke-by-a-static-ability-has-convoke"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -52,4 +61,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FamilyFilterAsksIfConvoked, "gx-core::trigger::program"),
     (M::FamilyFilterFlashbackUnread, "gx-view::chars"),
     (M::FamilyFilterFlashbackReadsOtherKeywords, "gx-view::chars"),
+    (M::GivenConvokeUnheard, "gx-core::trigger::program"),
 ];

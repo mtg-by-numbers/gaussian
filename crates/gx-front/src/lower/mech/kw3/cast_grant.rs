@@ -8,13 +8,14 @@
 //! is dropped (a copy is not cast, CR 707.10); a zone it names, a count of casts, another
 //! mechanic or another change keep their refusals (`None`). The grant works from the moment the
 //! spell is cast (CR 601.2i, 603.2). Wrong lowerings (scenario mutants): every player's
-//! casts, or every spell.
+//! casts, or every spell. [`next_spell`] is the same keyword promised to the next spell.
 
 use super::{cascade, trig};
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter::filter, kind, null};
 use crate::toggle;
-use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::ability::{Ability, DelayedTrigger, TriggerEvent};
+use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 
 /// Whether `f` is the zoneless "you cast it" (`Cast { by: you, from: null }`).
@@ -76,20 +77,10 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     let [c] = x.get("changes")?.arr()? else {
         return None;
     };
-    let m = args(c)
-        .get("args")
-        .filter(|_| kind(c) == Some("GrantAbility") && kind(args(c)) == Some("Mechanic"))?;
-    if !stack || !["amount", "cost", "filter"].iter().all(|k| null(m.get(k))) {
+    if !stack {
         return None;
     }
-    // The ability is the spell's own (CR 113.7), so its source is the spell; the event's spell
-    // is the same object, named as the given cascade does.
-    let of = ObjRef::EventSubject;
-    let body = match m.get("mechanic").and_then(Value::str)? {
-        "Cascade" => cascade::body(of),
-        "Storm" => trig::storm_body(of),
-        _ => return None,
-    };
+    let body = keyword_body(c)?;
     let sp = spells(z.get("filter")?)?;
     // Wrong lowerings (scenario mutants): every player's casts, or every spell.
     let players = if toggle::on("cast-grant-any-caster") {
@@ -111,4 +102,57 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
             body,
         }]
     }))
+}
+
+/// The body of the cascade or storm that the change `c` gives a spell, or `None` for any other
+/// change. The ability is the spell's own (CR 113.7), so its source is the spell; the event's
+/// spell is the same object, named as the given cascade does.
+fn keyword_body(c: &Value) -> Option<Body> {
+    let m = args(c)
+        .get("args")
+        .filter(|_| kind(c) == Some("GrantAbility") && kind(args(c)) == Some("Mechanic"))?;
+    if !["amount", "cost", "filter"].iter().all(|k| null(m.get(k))) {
+        return None;
+    }
+    let of = ObjRef::EventSubject;
+    match m.get("mechanic").and_then(Value::str)? {
+        "Cascade" => Some(cascade::body(of)),
+        "Storm" => Some(trig::storm_body(of)),
+        _ => None,
+    }
+}
+
+/// Cascade or storm promised to one later cast of the turn: the keyword does one thing, as
+/// that spell is cast (CR 702.85a, 702.40a), so it is a delayed trigger on the next such cast of
+/// the turn (CR 603.7b). `None` for a change that is no keyword of a cast: another part of the
+/// spell reads it.
+pub fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let [c] = a.get("changes")?.arr()? else {
+        return None;
+    };
+    let body = keyword_body(c)?;
+    let n = a.get("subject")?.get("Next")?;
+    // CR 702.85a: the ability is the caster's, and a delayed trigger is its maker's (CR 603.7d).
+    if n.get("player").and_then(kind) != Some("AbilityController")
+        || !matches!(n.get("this_turn"), Some(Value::Bool(true)))
+        || !matches!(n.get("from_hand"), Some(Value::Bool(false)))
+    {
+        return Some(Err(crate::lower::shape("next spell of another player")));
+    }
+    Some(
+        filter(n.get("spells").unwrap_or(&Value::Null)).map(|spells| {
+            Effect::DelayedTrigger(Box::new(DelayedTrigger {
+                event: TriggerEvent::Cast {
+                    players: PlayerSet::One(PlayerRef::You),
+                    spells,
+                },
+                body,
+                subject: None,
+                once: true,
+                next: false,
+                hold: None,
+                player: None,
+            }))
+        }),
+    )
 }

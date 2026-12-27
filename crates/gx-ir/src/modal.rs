@@ -39,6 +39,20 @@ pub struct ModalPick {
     pub max: u8,
     /// Mana cost added for each chosen mode past the first (zero when none).
     pub surcharge: ManaCost,
+    /// The counts by a condition asked as the modes are chosen (CR 601.2b, 603.3c, 700.2);
+    /// `min` and `max` are then the least and the most of both.
+    pub when: Option<Box<PickWhen>>,
+}
+
+/// "Choose one. If ..., choose both instead": the condition with the counts it brings.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PickWhen {
+    /// What is asked of the ability's controller and source.
+    pub cond: crate::flow::Cond,
+    /// The fewest and most modes chosen while it holds.
+    pub then: (u8, u8),
+    /// The fewest and most modes chosen while it does not.
+    pub otherwise: (u8, u8),
 }
 
 /// A modal spell whose modes carry a cost (CR 700.2h, 702.172a), a weight

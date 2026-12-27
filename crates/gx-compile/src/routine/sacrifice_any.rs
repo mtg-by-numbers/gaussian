@@ -32,7 +32,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::sacrifice::{free_set, record_this_way};
-use super::{Compiled, Text, emit_choose_objs_word, filter_ref_regs};
+use super::{Compiled, Text, emit_choose_objs_word, filter_ref};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_prog::op::choose_objs;
@@ -73,7 +73,7 @@ pub(super) fn line(
         return Err("engine:sacrifice any players".into());
     }
     let own = controlled(set).ok_or_else(|| Refusal::from("engine:sacrifice any set"))?;
-    let f = filter_ref_regs(c, &own, t)?;
+    let f = filter_ref(c, &own, t)?;
     let pick = free_set(t, "sacrifice any")?;
     // The picks always land in `s0`: an earlier set there is parked in `pick`.
     let reg = if pick == 0 {

@@ -127,7 +127,11 @@ fn the_word_has_the_cast_ban_bit_for_a_ban_and_no_other_player_rule() {
             n,
             ..PlayerRule::NONE
         }];
-        Rules { rule, masked }.rare() & rare::CAST_BAN != 0
+        let word = Rules { rule, masked }.rare();
+        // Its cards' own rules bring the bit, none that an effect gives: the two bits agree.
+        let printed = word & rare::PRINTED_BAN != 0;
+        assert_eq!(printed, word & rare::CAST_BAN != 0);
+        printed
     };
     assert!(of(kind::CANT_CAST, true));
     assert!(!of(kind::FLASH_FOR, true));

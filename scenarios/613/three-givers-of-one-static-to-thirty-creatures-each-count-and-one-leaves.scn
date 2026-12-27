@@ -1,0 +1,55 @@
+# Four seats. Three copies of a real creature (Oracle id 027b0223) each give 30
+# creatures of its type and each other "gets +1/+1 as long as you control a
+# Swamp": 99 given abilities, more than the 64 one walk once held (CR 613.1f).
+# p2's creature has them too and p2 has no Swamp, so it stays 1/1. When one
+# giver leaves, exactly its own abilities go. (#7702)
+scenario three-givers-of-one-static-to-thirty-creatures-each-count-and-one-leaves
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+engine-only "the leaving of a giver is a step the table takes; no cast is needed to count abilities"
+tag ability layer multiplayer oracle
+def "Stand-in Sliver" oracle 027b0223-173f-4f8b-a38c-59bab391f472
+def "Stand-in Metal" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Sliver" as @g1
+card p1 battlefield "Stand-in Metal" as @first
+card p1 battlefield "Stand-in Metal" x 14
+card p1 battlefield "Stand-in Sliver" as @g2
+card p1 battlefield "Stand-in Metal" x 13
+card p1 battlefield "Stand-in Sliver" as @g3
+card p1 battlefield "Stand-in Metal" as @last
+card p1 battlefield "Stand-in Bog" as @sw
+card p2 battlefield "Stand-in Metal" as @theirs
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+stats @first 4 4
+stats @last 4 4
+stats @g1 5 5
+stats @theirs 1 1
+
+[actions]
+p1 op DESTROY @g2
+
+[expect]
+zone @g2 graveyard
+stats @first 3 3
+stats @last 3 3
+stats @g1 4 4
+stats @theirs 1 1
+
+[actions]
+p1 op DESTROY @sw
+
+[expect]
+stats @first 1 1
+stats @g3 2 2

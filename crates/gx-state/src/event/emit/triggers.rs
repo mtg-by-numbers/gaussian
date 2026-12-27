@@ -398,10 +398,10 @@ pub use group_lki::group_lki_cause;
 pub(super) use restore::restore;
 pub use source_lki::{HOST_ROW, ability_host_row, ability_source_host, source_lki_cause};
 pub use spill::{
-    KEPT_WORDS, KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_CELLS, MAX_SPELL_WORDS, SpellImage,
-    attacked_kept_unread, chain_head, combat_attacked, combat_blocked_by, lki_row_attached,
-    lki_row_attacked, lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter,
-    lki_row_facts, lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
+    KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage, attacked_kept_unread,
+    chain_head, combat_attacked, combat_blocked_by, lki_row_attached, lki_row_attacked,
+    lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
+    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
 };
 pub(in crate::event::emit) use spill::{Spills, kept_row, kept_tail};
 pub(super) use sweep::Sweep;

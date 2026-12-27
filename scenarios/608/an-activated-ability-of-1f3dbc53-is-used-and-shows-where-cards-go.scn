@@ -1,0 +1,30 @@
+scenario an-activated-ability-of-1f3dbc53-is-used-and-shows-where-cards-go
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 1f3dbc53-4075-40b8-b70d-ce74d3ff5f6d
+def "Card B" oracle 2d3998fc-a68a-4923-a456-b3e43ab6decb
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter loyalty 3
+card p1 graveyard "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 choose @c2
+
+[expect]
+zone @c2 hand

@@ -38,7 +38,7 @@ mod may;
 pub(in crate::routine) mod once;
 pub(crate) mod row;
 mod union;
-use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
+use super::{Compiled, Text, amount, filter_ref, resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::flow::Cond as C;
@@ -405,7 +405,7 @@ fn try_may_pick(
 /// card to exile or another zone).
 fn filter_set_battlefield(set: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
-    let bf = super::filter_ref(c, &Filter::Zone(gx_ir::filter::Zone::Battlefield), t.st)?;
+    let bf = super::filter_ref(c, &Filter::Zone(gx_ir::filter::Zone::Battlefield), t)?;
     let (o, ok) = (t.reg()?, t.reg()?);
     let head = t.pc();
     t.lines.push(String::new());
@@ -464,7 +464,7 @@ fn may_put_entered(
 fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let set = super::sacrifice::free_set(t, "discard")?;
     let mark = t.next;
-    let f = filter_ref_regs(c, &Filter::Any, t)?;
+    let f = filter_ref(c, &Filter::Any, t)?;
     let seat = super::player(&PlayerRef::You, t)?;
     let k = t.reg()?;
     super::emit_choose_hand_word(k, &seat, 0, 1, gx_prog::op::choose_hand::HAND, c, t);
@@ -722,7 +722,7 @@ fn drawn_not_test(x: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<St
         return Ok(None);
     };
     let nf = Filter::Not(Box::new(f.clone()));
-    let f = filter_ref_regs(c, &nf, t)?;
+    let f = filter_ref(c, &nf, t)?;
     let d = t.reg()?;
     t.lines.push(format!("TEST r{d}, {f}, r{reg}"));
     Ok(Some(format!("r{d}")))
@@ -876,7 +876,7 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let here = o == ObjRef::Source && asks_where(f);
     let f = match spell_filter(o, f, t) {
         Some(pf) => super::place_filter(c, &pf),
-        None => filter_ref_regs(c, f, t)?,
+        None => filter_ref(c, f, t)?,
     };
     let (o, d) = (info_obj(o, t)?, t.reg()?);
     t.lines.push(format!("TEST r{d}, {f}, {o}"));
@@ -894,7 +894,7 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
 }
 
 /// The filter `f` when it asks if the target `o`, a spell on the stack, was kicked (CR 702.33d).
-/// `None` for any other test, which [`filter_ref_regs`] compiles or refuses.
+/// `None` for any other test, which [`filter_ref`] compiles or refuses.
 fn spell_filter(o: ObjRef, f: &Filter, t: &Text<'_>) -> Option<gx_prog::filter::Filter> {
     let ObjRef::Target(i) = o else {
         return None;

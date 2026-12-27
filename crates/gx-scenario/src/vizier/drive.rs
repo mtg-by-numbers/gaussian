@@ -355,7 +355,7 @@ impl Driver<'_> {
     pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         self.at = at;
         let resume = self.prepare_act(a)?;
-        self.name_copies(a)?;
+        self.name_made(a)?;
         self.pay_before_answer(at, a)?;
         let held = self.holds_choice_payment(at, a);
         let res = match a {

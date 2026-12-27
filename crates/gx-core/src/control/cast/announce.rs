@@ -328,7 +328,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         match announcing(&spell, cx.read(at + PART, 1) as u8, lx) {
             Some(Announce::Mode) => {
                 // 700.2, 700.2d: a spell that chooses several modes.
-                if let Some(pick) = modes::several::of(cx, prog, &spell, seat)? {
+                if let Some(pick) = modes::several::of(cx, prog, &spell, (o, seat))? {
                     return modes::several::list(cx, f, (&spell, o, seat), pick, sink);
                 }
                 return list_mode(cx, f, (&spell, o, seat), sink);
@@ -445,7 +445,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let v = arg_of(action);
     if class_of(action) != class::CHOOSE {
         // 601.2b: `DONE` ends the choice of several modes.
-        return match modes::several::of(cx, prog, &spell, seat)? {
+        return match modes::several::of(cx, prog, &spell, (o, seat))? {
             Some(pick) => modes::several::done(cx, f, &spell, pick, action),
             None => Err(StepError::OutOfRange),
         };
@@ -492,7 +492,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                         return Ok(());
                     }
                     Some(Announce::Mode)
-                        if let Some(pick) = modes::several::of(cx, prog, &spell, seat)? =>
+                        if let Some(pick) = modes::several::of(cx, prog, &spell, (o, seat))? =>
                     {
                         let word = modes::several::choose(cx, f, (&spell, o, seat), pick, v)?;
                         (stack_word::CHOICES, 0, words, word)

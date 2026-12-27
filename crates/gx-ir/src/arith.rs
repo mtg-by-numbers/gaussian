@@ -294,9 +294,18 @@ pub enum Expr {
     /// objects each of them controls or owns. The filter of
     /// [`Measure::Count`](crate::flow::Measure::Count) names the player as "you".
     AmongPlayers(bool, crate::flow::Measure, PlayerSet),
+    // fam-numbers
+    /// The X of the spell a cast trigger's event is about (CR 107.3e, 601.2b, 603.2), taken as
+    /// the spell is cast; 0 for a spell with no X.
+    CastSpellX,
     // fam-conditions
     /// The size of the largest group of objects of the set that share one name (CR 201.2).
     LargestOfOneName(ObjSet),
+    // numbers (D-LABEL append)
+    /// The counters of a kind (`None`: of every kind) on all the objects of a set together
+    /// (CR 122.1: "the number of +1/+1 counters on creatures you control"), each as it is now
+    /// or, for a member of an event's group that left, as it last existed (CR 608.2h).
+    CountersIn(Option<crate::effect::Counter>, ObjSet),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

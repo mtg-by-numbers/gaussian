@@ -30,6 +30,7 @@
 //! | `Performed(i)`, effect `i` damage to an object target (the damage it marked) | the effect's own ops between `GET #DAMAGE` of the target before and after; the reader is the difference, never below 0 | 608.2c, 120.3e |
 //! | `Performed(i)`, effect `i` a payment of any amount | the register holding the number the payer picked, 0 when nothing was paid (`routine::pay_any`) | 107.1b, 608.2c |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
+//! | `CastSpellX` | `ctx.event_n` of a cast row marked `this::SPELL_X`, the X of the spell cast | 107.3e, 601.2b |
 //! | `SubjectCountersLki(PlusOne)` | `ctx.event_n`, the +1/+1 counters the source had as its own leaves-the-battlefield event occurred (the pending row's amount) | 603.10a, 702.43a |
 //! | `CountersOn(k, o)` | `routine::counters_on`: `COUNT_COUNTERS` of a lone target, or `ctx.event_n` for the source's own +1/+1 counters on its leave | 122.1, 603.10a |
 //!
@@ -39,8 +40,7 @@
 
 use super::{
     Compiled, Text, amount as operand, emit_guards, eval_guards, event_group_filter_ref,
-    filter_ref, filter_ref_regs, owner_needs_live_guard, patch_guards, player, set_filter_owner,
-    targets,
+    filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner, targets,
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{DistinctProp, Expr, Round};
@@ -131,7 +131,15 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             Ok("ctx.x".into())
         }
         Expr::Of(p, o) => of(*p, *o, c, t),
-        Expr::EventAmount => Ok("ctx.event_n".into()),
+        Expr::EventAmount => {
+            c.reads_event_amount = true;
+            Ok("ctx.event_n".into())
+        }
+        // CR 107.3e, 603.2: the row's mark makes the event's amount this X (`follow::cast_x`).
+        Expr::CastSpellX => {
+            c.reads_cast_x = true;
+            Ok("ctx.event_n".into())
+        }
         // CR 903.4f: the corpus names an identity only as a life cost, which
         // the activation leg pays (`layout::parts::leg`), never as a routine's
         // amount.
@@ -167,6 +175,11 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         }
         Expr::SubjectCountersLki(k) => Err(format!("engine:counters as it last existed {k:?}")),
         Expr::CountersOn(k, o) => super::counters_on::read(*k, *o, c, t),
+        Expr::CountersIn(k, s) => {
+            let id = k.map_or(Ok(0), super::counter::of)?;
+            let read = |v: u8, o: u8| format!("COUNT_COUNTERS r{v}, r{o}, #{id}");
+            fold_over(("ADD", 0), &read, s, c, t)
+        }
         Expr::ManaSpent(o, mask) => mana_spent(*o, *mask, c, t),
         Expr::ManaSpentColours(o) => mana_spent(*o, gx_prog::filter::mana_spent::COLOURS, c, t),
         Expr::ManaSpentMaxColour(o) => {
@@ -419,6 +432,26 @@ pub(super) fn fold(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    let code = match p {
+        Prop::Power => prop::POWER,
+        Prop::Toughness => prop::TOUGHNESS,
+        Prop::ManaValue => prop::MANA_VALUE,
+        Prop::ColorCount => prop::COLOR_COUNT,
+    };
+    let from = if name == "MIN" { ABOVE_ALL } else { 0 };
+    let read = |v: u8, o: u8| format!("GET r{v}, r{o}, #{code}");
+    fold_over((name, from), &read, s, c, t)
+}
+
+/// `name` over the objects of `s`, starting at `from`, of the number that the line `read` makes
+/// for the value register and the member's.
+fn fold_over(
+    (name, from): (&str, u16),
+    read: &dyn Fn(u8, u8) -> String,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
     let zs = set_filter_owner(s)?;
     let owner_guard = zs
         .owner
@@ -441,16 +474,9 @@ pub(super) fn fold(
     let f = if zs.event_group {
         event_group_filter_ref(c)
     } else {
-        filter_ref(c, &zs.filter, t.st)?
-    };
-    let code = match p {
-        Prop::Power => prop::POWER,
-        Prop::Toughness => prop::TOUGHNESS,
-        Prop::ManaValue => prop::MANA_VALUE,
-        Prop::ColorCount => prop::COLOR_COUNT,
+        filter_ref(c, &zs.filter, t)?
     };
     let (o, v) = (t.reg()?, t.reg()?);
-    let from = if name == "MIN" { ABOVE_ALL } else { 0 };
     t.lines.push(format!("LOAD r{acc}, #{from}"));
     let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
         t.lines.push(format!("LOAD r{o}, #0"));
@@ -464,7 +490,7 @@ pub(super) fn fold(
     let head = t.pc();
     t.lines.push(String::new());
     let skips = emit_guards(o, &zs.excluded, owner, &eval, t)?;
-    t.lines.push(format!("GET r{v}, r{o}, #{code}"));
+    t.lines.push(read(v, o));
     t.lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
@@ -502,7 +528,7 @@ fn distinct(
     if zs.event_group || zs.owner.is_some() || !zs.guards.is_empty() {
         return Err("compile:distinct set".into());
     }
-    let f = filter_ref(c, &zs.filter, t.st)?;
+    let f = filter_ref(c, &zs.filter, t)?;
     let code = match p {
         DistinctProp::Powers => 0,
         DistinctProp::BasicLandTypes => 1,
@@ -561,7 +587,7 @@ fn devotion(mask: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refu
         players: None,
         filter: Filter::AllOf(vec![Filter::Permanent, Filter::Controller(Relation::You)]),
     };
-    let f = filter_ref(c, &set_filter_owner(&yours)?.filter, t.st)?;
+    let f = filter_ref(c, &set_filter_owner(&yours)?.filter, t)?;
     let (acc, o, v) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
@@ -839,7 +865,7 @@ fn performed(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
 /// `JUMP_IF_NOT rT, #rec`; `GET rD, ctx.event_a, #p`; `JUMP #end`;
 /// `rec: LOAD rD, ctx.x` (CR 608.2h, 400.7j).
 fn paid_live(p: Prop, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let f = filter_ref_regs(c, &Filter::Zone(Zone::Battlefield), t)?;
+    let f = filter_ref(c, &Filter::Zone(Zone::Battlefield), t)?;
     let (live, d) = (t.reg()?, t.reg()?);
     c.x = true;
     t.lines.push(format!("TEST r{live}, {f}, ctx.event_a"));

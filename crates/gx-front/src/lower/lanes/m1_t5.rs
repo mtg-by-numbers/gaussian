@@ -470,8 +470,5 @@ fn number(v: &Value) -> Answer<Num> {
 
 /// The word's count kind is lowered here, in a divided spell, activated or triggered ability only.
 fn exempt(a: &Value, k: &str) -> bool {
-    let Some(w) = word(a).filter(|w| spread(a, w).is_some()) else {
-        return false;
-    };
-    k == "Count::Between" || (w.dynamic.is_some() && matches!(k, "Count::UpTo" | "Count::AnyNumber"))
+    k == "Count::Between" && word(a).is_some_and(|w| spread(a, &w).is_some())
 }

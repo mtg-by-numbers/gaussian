@@ -94,7 +94,7 @@ pub(super) fn hideaway(n: u8, link: u8, c: &mut Compiled, t: &mut Text<'_>) -> R
     let r = t.reg()?;
     t.lines.push(format!("TAKE_TOP s1, ctx.controller, #{n}"));
     each_in(1, r, "LOOK_AT {o}, ctx.controller", t);
-    let f = filter_ref(c, &Filter::Any, t.st)?;
+    let f = filter_ref(c, &Filter::Any, t)?;
     let k = t.reg()?;
     // Exactly one of the looked-at cards, when any is there.
     t.lines

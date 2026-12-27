@@ -111,10 +111,8 @@ fn a_pump_of_a_multiple_of_the_count_keeps_its_multiplier() {
 
 #[test]
 fn other_distinct_counts_and_keyword_sets_stay_refused() {
-    for p in [DistinctProp::Powers, DistinctProp::Names] {
-        let n = distinct(yours(CardType::Land), p);
-        assert_eq!(part(n.clone(), n), Err("engine:static amount".to_owned()));
-    }
+    let n = distinct(yours(CardType::Land), DistinctProp::Powers);
+    assert_eq!(part(n.clone(), n), Err("engine:static amount".to_owned()));
     // The keyword test shares the property's bits: it cannot ride along.
     let set = field(Filter::AllOf(vec![
         Filter::Permanent,

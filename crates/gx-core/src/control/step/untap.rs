@@ -20,6 +20,9 @@
 //! happened, so the one-shot effect is used up even when another effect also
 //! kept it tapped.
 //!
+//! "You may choose not to untap" ([`ask`], CR 502.3) needs no mark: the picks of the open list are
+//! left out of the batch its answer stages. A program without a player rule is asked one flag.
+//!
 //! Cost: one free-mask check (`none_used(r.links_free, r.links.len())`) per
 //! untap step when no link records are live; the cold helpers run only when
 //! at least one link record exists.
@@ -34,7 +37,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
 use super::super::combat::require::{EXERT_LINK, SKIP_UNTAP_BIT};
-use super::{Ctx, GameStore, StepError, ends, entry, propose, stage};
+use super::{Ctx, FLAGS, GameStore, StepError, choose, ends, entry, flag, pc, propose, stage};
 
 /// Up to 1,280 slots (the eight-seat store's S), one bit per slot.
 struct SlotBits([u64; 20]);
@@ -233,12 +236,23 @@ fn also_untaps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The untap step's turn-based actions (CR 502.1, 502.2, 502.3, 703.4a to
 /// 703.4c): phasing, then day and night, then the active seat's permanents
 /// untap (`here`: the active seat is still in the game).
+///
+/// A seat that may choose what stays tapped is asked between the two (CR 502.3): the frame goes
+/// back to [`pc::ACTIONS`] with [`flag::DISCARDING`], which here says that the question was asked.
+/// Its answer untaps the rest ([`rows_but`]), so all that is left then is to use up the locks.
 pub(super) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     a: usize,
     here: bool,
 ) -> Result<(), StepError> {
+    if cx.read(usize::from(f) + FLAGS, 1) as u8 & flag::DISCARDING != 0 {
+        let held = held(cx, a)?;
+        return match held.any && here {
+            true => clear(cx, a, &held.ctl_clear),
+            false => Ok(()),
+        };
+    }
     // Engine point (CR 703.4a): wrong, the permanents untap before phasing.
     let early = here && gx_state::mutant::on("untap-before-phase-in");
     if early {
@@ -252,10 +266,112 @@ pub(super) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     // CR 703.4b, 732.2: day and night, after phasing and before untapping.
     crate::control::daynight::untap(cx, f)?;
-    if here && !early {
+    if here && !early && !ask(cx, f, a)? {
         untap(cx, f, a)?;
     }
     Ok(())
+}
+
+/// CR 502.3: asks the active seat which of its permanents that "may stay tapped" do, as one pick
+/// list of those that would untap; `false` when there is none, and nothing is asked. The rule is
+/// a player rule of the permanent itself ([`KEEP_TAPPED`](gx_prog::player_rule::kind::KEEP_TAPPED)).
+fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+    a: usize,
+) -> Result<bool, StepError> {
+    let mut may = SlotBits::EMPTY;
+    let mut any = false;
+    super::player_rules::keep_tapped(cx, a as u8, |slot| {
+        may.set(slot);
+        any = true;
+    })?;
+    // Engine point (CR 502.3): wrong, the player is not asked, and everything untaps.
+    if !any || gx_state::mutant::on("untap-choice-not-asked") {
+        return Ok(false);
+    }
+    let held = held(cx, a)?;
+    let bf = zone::battlefield(cx.layout_seats());
+    let (mut offer, mut n, mut i) = (SlotBits::EMPTY, 0u8, 0);
+    while let Some((o, st, _, _)) = entry(cx.g, bf, i) {
+        i += 1;
+        // Engine point (CR 502.3): wrong, one that stays tapped anyway is offered too.
+        let untaps =
+            untaps(cx, &held, o.slot) || gx_state::mutant::on("untap-choice-of-the-locked");
+        if st & status::TAPPED != 0 && st & status::PHASED_OUT == 0 && may.has(o.slot) && untaps {
+            offer.set(o.slot);
+            n = n.saturating_add(1);
+        }
+    }
+    if n == 0 {
+        return Ok(false);
+    }
+    let at = usize::from(f) + FLAGS;
+    let fl = cx.read(at, 1) as u8;
+    let fl = (fl | flag::DISCARDING) & !flag::ACTIONS_DONE;
+    cx.set(at, 1, u64::from(fl))?;
+    cx.set_pc(f, pc::ACTIONS)?;
+    let list = choose::push(
+        cx,
+        &choose::Spec {
+            kind: choose::kind::OBJECT,
+            seat: a as u8,
+            min: 0,
+            max: n,
+            apnap: false,
+            dest: f,
+            reg: 0,
+        },
+    )?;
+    let slots = cx.g.regions().slots.len() as u16;
+    for slot in (0..slots).filter(|&s| offer.has(s)) {
+        choose::object::mark(cx, list, slot)?;
+    }
+    Ok(true)
+}
+
+/// Stages the untap step's batch for the answer to [`ask`], the `Choose` frame at `list`: what
+/// would untap, but for its picks (CR 502.3). Returns how many rows; none once the player who
+/// was asked has left the game (CR 800.4j).
+pub(in crate::control) fn rows_but<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    list: usize,
+) -> Result<usize, StepError> {
+    let a = super::active(cx.g);
+    if !choose::has(cx.live_mask(), a) {
+        return Ok(0);
+    }
+    let held = held(cx, usize::from(a))?;
+    rows(cx, usize::from(a), &held, Some(list))
+}
+
+/// What is locked for seat `a`'s untap step now ([`collect`]): nothing, without a walk, while no
+/// link record is live. `chars` is up to date when it returns.
+fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: usize,
+) -> Result<Exerted, StepError> {
+    cx.pull(ViewId::Chars)?;
+    let r = cx.g.regions();
+    if ends::none_used(r.links_free, r.links.len()) {
+        return Ok(Exerted::EMPTY);
+    }
+    let view = cx.d.view();
+    Ok(collect(cx.g, &view, a))
+}
+
+/// Whether nothing keeps the active seat's tapped permanent in `slot` from untapping.
+fn untaps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    held: &Exerted,
+    slot: u16,
+) -> bool {
+    !chars::cant_untap(&cx.d.view(), usize::from(slot)) && !(held.any && held.skip.has(slot))
 }
 
 /// CR 502.3: the permanents the active seat controls untap, simultaneously
@@ -280,18 +396,24 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         a
     };
+    let held = held(cx, a)?;
+    let n = rows(cx, a, &held, None)?;
+    propose(cx, f, n)?;
+    if held.any {
+        clear(cx, a, &held.ctl_clear)?;
+    }
+    Ok(())
+}
+
+/// Stages the untap of every permanent that untaps in seat `a`'s untap step, but for the picks of
+/// the `Choose` frame at `kept` (CR 502.3); returns how many rows.
+fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: usize,
+    held: &Exerted,
+    kept: Option<usize>,
+) -> Result<usize, StepError> {
     let bf = zone::battlefield(cx.layout_seats());
-    cx.pull(ViewId::Chars)?;
-    let has_links = {
-        let r = cx.g.regions();
-        !ends::none_used(r.links_free, r.links.len())
-    };
-    let exerted = if has_links {
-        let view = cx.d.view();
-        collect(cx.g, &view, a)
-    } else {
-        Exerted::EMPTY
-    };
     let mut n = 0;
     let mut i = 0;
     while let Some((o, st, base, _)) = entry(cx.g, bf, i) {
@@ -300,28 +422,19 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             continue;
         }
         let ctl = chars::get(&cx.d.view(), usize::from(o.slot)).map_or(base, |e| e.controller());
-        if ctl as usize != a {
-            // CR 502.3, 611.3a: a creature its controller's rule untaps in this step too.
-            if st & status::TAPPED != 0 && also_untaps(cx, ctl, o.slot)? {
-                let ev = untap_event(cx.g, o);
-                stage(cx, n, ev)?;
-                n += 1;
+        // CR 502.3, 611.3a: a creature its controller's rule untaps in this step too.
+        let goes = match usize::from(ctl) == a {
+            true => {
+                untaps(cx, held, o.slot)
+                    && !kept.is_some_and(|at| choose::picked_slot(cx.g, at, usize::from(o.slot)))
             }
-            continue;
+            false => also_untaps(cx, ctl, o.slot)?,
+        };
+        if goes {
+            let ev = untap_event(cx.g, o);
+            stage(cx, n, ev)?;
+            n += 1;
         }
-        if chars::cant_untap(&cx.d.view(), usize::from(o.slot)) {
-            continue;
-        }
-        if exerted.any && exerted.skip.has(o.slot) {
-            continue;
-        }
-        let ev = untap_event(cx.g, o);
-        stage(cx, n, ev)?;
-        n += 1;
     }
-    propose(cx, f, n)?;
-    if exerted.any {
-        clear(cx, a, &exerted.ctl_clear)?;
-    }
-    Ok(())
+    Ok(n)
 }

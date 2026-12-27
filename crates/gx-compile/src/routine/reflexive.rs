@@ -199,7 +199,7 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 .iter()
                 .map(|(_, l)| checked(l))
                 .sum::<Result<_, _>>()?,
-            Effect::ModalPick(p) | Effect::ModalCommander(p) => p
+            Effect::ModalPick(p) => p
                 .modal
                 .modes
                 .iter()
@@ -490,7 +490,7 @@ pub(crate) fn row(
 pub(super) fn line(
     _after: u8,
     body: &Body,
-    _c: &mut Compiled,
+    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let part = crate::effects::next_part(t)?;
@@ -502,6 +502,7 @@ pub(super) fn line(
     let done = format!("r{done}");
     // CR 603.12, 603.2: "that much" of the first trigger's event goes along.
     if targets::reads_event_amount(body) {
+        c.reads_event_amount = true;
         let r = t.reg()?;
         t.lines.push(format!("ADD r{r}, ctx.event_n, #0"));
         t.carry = Some(r);
@@ -735,7 +736,7 @@ fn discarded(e: &Effect, body: &Body, c: &mut Compiled, t: &mut Text<'_>) -> Res
         players: None,
         filter: Filter::Any,
     };
-    let f = super::filter_ref(c, &super::set_filter_owner(&hands)?.filter, t.st)?;
+    let f = super::filter_ref(c, &super::set_filter_owner(&hands)?.filter, t)?;
     let (before, after) = (t.reg()?, t.reg()?);
     t.lines.push(format!("COUNT r{before}, {f}"));
     super::line(e, c, t)?;
@@ -755,7 +756,7 @@ fn drawn(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> 
         players: None,
         filter: Filter::Any,
     };
-    let f = super::filter_ref(c, &super::set_filter_owner(&hands)?.filter, t.st)?;
+    let f = super::filter_ref(c, &super::set_filter_owner(&hands)?.filter, t)?;
     let (before, after) = (t.reg()?, t.reg()?);
     t.lines.push(format!("COUNT r{before}, {f}"));
     super::line(e, c, t)?;
@@ -799,7 +800,7 @@ fn library_op(x: &Library, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Re
                     players: Some(PlayerSet::One(PlayerRef::You)),
                     filter: Filter::Any,
                 };
-                let f = super::filter_ref(c, &super::set_filter_owner(&lib)?.filter, t.st)?;
+                let f = super::filter_ref(c, &super::set_filter_owner(&lib)?.filter, t)?;
                 t.lines.push(format!("COUNT r{r}, {f}"));
                 super::line(e, c, t)?;
             }
@@ -885,8 +886,8 @@ fn tapped(o: ObjRef, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         Filter::Not(Box::new(Filter::Tapped)),
     ]);
     let tapped_f = Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), Filter::Tapped]);
-    let fu = super::filter_ref(c, &untapped, t.st)?;
-    let ft = super::filter_ref(c, &tapped_f, t.st)?;
+    let fu = super::filter_ref(c, &untapped, t)?;
+    let ft = super::filter_ref(c, &tapped_f, t)?;
     let (before, after) = (t.reg()?, t.reg()?);
     t.lines.push(format!("TEST r{before}, {fu}, {obj}"));
     super::line(e, c, t)?;

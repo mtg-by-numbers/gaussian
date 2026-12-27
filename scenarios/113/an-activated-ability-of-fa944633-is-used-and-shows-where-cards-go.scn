@@ -1,0 +1,32 @@
+scenario an-activated-ability-of-fa944633-is-used-and-shows-where-cards-go
+cites 113.6m
+source cr-rule 113.6m
+seats 4
+format commander
+tag oracle
+def "Card A" oracle fa944633-e078-41bb-9c7d-4f6b669c27a5
+
+[setup]
+card p1 graveyard "Card A" as @c1
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+new-object @c1
+zone @c1 battlefield
+now-tapped @c1

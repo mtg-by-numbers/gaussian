@@ -1,0 +1,61 @@
+scenario a-triggered-ability-of-228fe7f0-triggers-and-shows-life-and-where-cards-go
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+
+def "Card A" oracle 228fe7f0-54ad-411b-bedb-65a1bc2a099b
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {3}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+life p1 40
+life p2 40
+life p3 38
+life p4 40
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1 artifact
+tokens p2 1 artifact
+tokens p3 0 artifact
+[actions]
+p1 op ADD_COUNTERS @c1 lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 40
+life p2 37
+life p3 35
+life p4 37
+tokens p1 2 artifact
+tokens p2 1 artifact
+[actions]
+p1 op ADD_COUNTERS @c1 lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 3 creature
+tokens p2 0 creature
+zone @c1 graveyard

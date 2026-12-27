@@ -42,6 +42,7 @@ pub(super) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
                 made(a, field(a, "event"))
                     .map(effect_of)
                     .or_else(|| die_exile(a))
+                    .or_else(|| exile_if_leaves(a))
             })
             .flatten()
             .map(Ok)
@@ -600,6 +601,26 @@ fn body(b: &Value, event: &MadeEvent) -> Option<MadeChange> {
     };
     // A result something else reads has no place in the row.
     (result(ins.last()?)? >= UNUSED).then_some(MadeChange::Prevent(then))
+}
+
+/// Any move off the battlefield that becomes an exile (CR 614.1a), of one object the effect
+/// names, for as long as that is there.
+fn exile_if_leaves(a: &Value) -> Option<Effect> {
+    let e = field(a, "event").get("Object")?;
+    let it = field(e, "objects");
+    let [one] = field(field(a, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let plain = field(e, "event").str() == Some("LeavesBattlefield")
+        && kind(it) == Some("SameObject")
+        && field(a, "duration").get("WhileOnBattlefield")? == args(it)
+        && limit(field(a, "limit"))? == (false, None)
+        && change(one)?.get("SetDestination")?.str() == Some("Exile")
+        && field(args(one), "result").uint()? >= UNUSED;
+    plain.then_some(())?;
+    filter::obj_ref(args(it))
+        .ok()
+        .map(|o| Effect::ExileIfLeaves(ObjSet::One(o)))
 }
 
 /// Where all of the damage goes instead (CR 614.9): the words printed redirects have, or

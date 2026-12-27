@@ -449,6 +449,10 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if kind == FrameKind::Activate {
         return crate::control::activate::power::rows(cx, at);
     }
+    // "You may choose not to untap" (CR 502.3): one batch of what does untap.
+    if kind == FrameKind::Step {
+        return crate::control::step::untap::rows_but(cx, at);
+    }
     if kind != FrameKind::Resolve {
         return Err(StepError::Unbuilt(kind));
     }

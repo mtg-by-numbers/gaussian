@@ -14,12 +14,15 @@ group! {
     LaterTextLost,
     /// A part of the text kept for a spell that stayed runs a second time (wrong, CR 702.102d).
     LaterTextTwice,
+    /// The choice that a spliced card's text asks is passed over (wrong, CR 702.47b).
+    SplicedChoiceSkipped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::LaterTextLost, "later-text-lost"),
     (M::LaterTextTwice, "later-text-twice"),
+    (M::SplicedChoiceSkipped, "spliced-choice-skipped"),
 ];
 
 /// No point is rule-wide: it is claim-scoped to its scenarios.
@@ -28,6 +31,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::SplicedChoiceSkipped,
+    &["702.47b"],
+    &[
+        "a-real-spliced-text-asks-its-own-choice-and-sacrifices-the-creature-at-the-next-end-step",
+        "two-copies-of-a-real-splice-card-ask-one-choice-each",
+    ],
+), (
     M::LaterTextTwice,
     &["702.102d"],
     &["a-right-half-that-exiles-its-spell-happens-once"],
@@ -47,4 +57,5 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 pub const HOMES: &[(M, &str)] = &[
     (M::LaterTextLost, "gx-core::control::resolve::later"),
     (M::LaterTextTwice, "gx-core::control::resolve::later"),
+    (M::SplicedChoiceSkipped, "gx-core::exec::choice"),
 ];

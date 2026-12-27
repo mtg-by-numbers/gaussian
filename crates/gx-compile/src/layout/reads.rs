@@ -16,6 +16,12 @@ impl Row {
         self.any_filter(Filter::reads_arrived) || self.casting.records.iter().any(|c| c.mayhem())
     }
 
+    /// The conditions that say how many modes this face's spell and triggers choose (CR 700.2).
+    pub(super) fn mode_conds(&self) -> impl Iterator<Item = &spell::Cond> {
+        let triggers = self.triggers.iter().filter_map(|t| t.mode_when.as_ref());
+        self.mode_when.iter().chain(triggers).map(|w| &w.cond)
+    }
+
     /// Whether `reads` holds for a filter of this face: a replacement's, a
     /// target's, a trigger's subject or condition, or one encoded in a
     /// routine's constant words.
@@ -26,6 +32,7 @@ impl Row {
             || self.created_filters.iter().any(reads)
             || self.repl_conds.iter().any(|(c, _)| cond(c))
             || self.casting.conds.iter().any(|(_, c)| cond(c))
+            || self.mode_conds().any(cond)
             || ts(&self.targets)
             || in_words(&self.words, reads)
             || (self.abilities.iter()).any(|a| {

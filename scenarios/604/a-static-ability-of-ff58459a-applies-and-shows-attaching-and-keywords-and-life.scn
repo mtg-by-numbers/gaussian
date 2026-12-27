@@ -1,0 +1,36 @@
+scenario a-static-ability-of-ff58459a-applies-and-shows-attaching-and-keywords-and-life
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag combat keyword layer oracle multiplayer continuous
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle ff58459a-0015-4012-86c0-580da4e02676
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" attached @c1 as @c2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 pass-to p1 main2
+
+[expect]
+attached @c2 @c1
+has-keyword @c1 toxic
+life p2 38
+poison p2 2
+life p3 40
+poison p3 0
+life p4 40
+poison p4 0

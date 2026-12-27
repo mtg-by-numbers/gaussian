@@ -1,0 +1,41 @@
+scenario a-permanent-of-22a93a6d-is-played-and-shows-keywords-and-life
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 22a93a6d-fe58-4135-8ac2-6b92e9bb75a3
+def "Card B" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+has-keyword @c1 double-strike
+has-keyword @c2 double-strike
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p3
+p1 attack @c2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 30
+life p3 36

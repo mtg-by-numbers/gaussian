@@ -85,6 +85,11 @@ pub const fn qualifier(this: u8, own: u8) -> u8 {
 /// and a counters-put row's mark (only on `On::Enter`), neither of which is
 /// a discard row.
 pub const CYCLE: u8 = 0x10;
+/// A cast row (`On::Cast`) whose event amount is the X announced for the spell cast
+/// (CR 107.3e, 601.2b), not the number of spells cast this turn (CR 702.40a). It shares a
+/// bit with [`PER_SOURCE`] (only on `On::Damage`), [`CYCLE`] (only on `On::Discard`) and a
+/// counters-put row's mark (only on `On::Enter`): every test of it also tests `On::Cast`.
+pub const SPELL_X: u8 = 0x10;
 /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
 pub const BATCH: u8 = 0x40;
 /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):

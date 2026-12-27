@@ -1,0 +1,45 @@
+scenario a-spell-of-c87db803-is-held-to-its-limits-and-shows-offers-and-damage
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 3f0c9466-5ab9-4205-a84f-b4b27b5a678e
+def "Card B" oracle c87db803-3490-41bc-af7a-78f99bcd77c8
+def "Card C" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Card D" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {R}{R}{R}{G}
+card p1 library "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p3 battlefield "Card D" as @c4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+offered mode 0
+not-offered mode 1
+not-offered mode 2
+not-offered mode done
+decision p1 choose
+
+[actions]
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @c3 1
+damage @c4 1

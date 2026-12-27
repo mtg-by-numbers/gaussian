@@ -129,7 +129,7 @@ fn put_found_with(
     }
     if let Some(r) = reg {
         let yes = t.reg()?;
-        let f = super::filter_ref_regs(
+        let f = super::filter_ref(
             c,
             &gx_ir::filter::Filter::Zone(gx_ir::filter::Zone::Battlefield),
             t,

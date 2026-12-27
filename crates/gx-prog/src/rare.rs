@@ -36,6 +36,9 @@ pub const SKIP_STEP: u32 = 1 << 11;
 /// Some card has a triggered mana ability (CR 605.1b): one that hears a tap can hear that of a source
 /// that is gone by then.
 pub const MANA_TRIGGER: u32 = 1 << 12;
+/// Some card itself says that players can't cast some spells, or the program cannot say which
+/// do. Without it a [`CAST_BAN`] stands only where an effect gave one (CR 611.2a, 113.10).
+pub const PRINTED_BAN: u32 = 1 << 13;
 
 /// The bits whose rule reads the rows of a batch.
 pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM | MANA_TRIGGER;

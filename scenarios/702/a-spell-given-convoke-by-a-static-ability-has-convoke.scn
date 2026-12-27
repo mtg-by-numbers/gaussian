@@ -1,0 +1,53 @@
+# Four seats. "Whenever you cast a spell that has convoke" also hears a spell
+# that a static ability gives convoke (CR 702.51a, 611.3a). p1 controls a
+# permanent that gives its artifact spells convoke (Oracle id 02dbb6f8), a
+# tapped creature that untaps at such a cast (Oracle id 3a1be8b3) and one that
+# scries and draws (Oracle id b2d4ce3c). A creature spell that is no artifact
+# sets off nothing; an artifact creature spell sets each off once. (#7720)
+scenario a-spell-given-convoke-by-a-static-ability-has-convoke
+cites 702.51
+source cr-rule 702.51
+seats 4
+format commander
+tag keyword trigger cast oracle multiplayer
+def "Gear Friend" oracle 02dbb6f8-ef84-4156-87dc-34033e64fdb7
+def "Pale Pair" oracle 3a1be8b3-16e2-4fae-bea7-3a98f2f9db38
+def "Halo Angel" oracle b2d4ce3c-00b1-4a72-b652-4c129475080f
+def "Red Mite" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Tin Mite" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Gear Friend" as @giver
+card p1 battlefield "Pale Pair" as @pair tapped
+card p1 battlefield "Halo Angel" as @angel
+card p1 hand "Red Mite" as @red
+card p1 hand "Tin Mite" as @tin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @red
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @tin
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 3
+tapped @pair

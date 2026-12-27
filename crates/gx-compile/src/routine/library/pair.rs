@@ -9,7 +9,7 @@
 //! with `n` 5: a row for the filter (the candidates), then five rows, the
 //! filter and one basic land type each; `LOAD rK` holds the count of cards.
 
-use super::super::{Compiled, Text, filter_ref_regs, player};
+use super::super::{Compiled, Text, filter_ref, player};
 use super::guards;
 use crate::filter::Refusal;
 use gx_ir::filter::Filter;
@@ -54,7 +54,7 @@ pub(super) fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     else {
         return Err("compile:search".into());
     };
-    guards(searcher, owner, *into, c, t)?;
+    guards((searcher, owner), false, *into, c, t)?;
     let (filters, shared) = match pair {
         Pair::OfEach(filters) => (filters.clone(), None),
         Pair::SharedLandType { filter, max } => (shared_rows(filter), Some(*max)),
@@ -76,7 +76,7 @@ pub(super) fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         .push(PAIR_HEAD | (n as u32) << 8 | if shared.is_some() { SHARED } else { 0 });
     let mut end = c.words.len();
     for f in &filters {
-        let at = row(&filter_ref_regs(c, f, t)?).ok_or("compile:search pair filters")?;
+        let at = row(&filter_ref(c, f, t)?).ok_or("compile:search pair filters")?;
         if at != end {
             return Err("compile:search pair filters".into());
         }

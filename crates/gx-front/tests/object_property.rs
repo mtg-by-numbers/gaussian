@@ -1,12 +1,13 @@
 //! Lowering for `Expr::ObjectProperty` with `Information::CurrentOrLastKnown`
-//! (CR 608.2h, 208.1, 202.3).
+//! (CR 608.2h, 208.1, 202.3), and the X of the spell a cast trigger is about (CR 107.3e, 603.2).
 
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::filter;
+use gx_front::lower::{evsubj, filter};
+use gx_ir::ability::TriggerEvent;
 use gx_ir::arith::Expr;
-use gx_ir::filter::{ObjRef, Prop};
+use gx_ir::filter::{Filter, ObjRef, PlayerSet, Prop};
 use gx_ir::value::Value as Num;
 
 fn json(s: &str) -> Value {
@@ -73,4 +74,27 @@ fn unsupported_information_property_or_object_keeps_refusal() {
             .as_deref(),
         Some("Expr::ObjectProperty")
     );
+}
+
+/// CR 107.3e, 603.2: X is a number of the event's spell in a cast trigger's body only, and of
+/// the source only where the source is that spell.
+#[test]
+fn the_x_of_a_spell_lowers_in_a_trigger_of_its_cast_only() {
+    let x = |of: &str| lower(&obj_prop("CurrentOrLastKnown", "SpellX", &format!(r#"{{"kind":"{of}"}}"#)));
+    let cast = |spells| TriggerEvent::Cast {
+        players: PlayerSet::All,
+        spells,
+    };
+    let refused = Err("Expr::ObjectProperty".to_owned());
+    let amount = Ok(Num::Expr(Box::new(Expr::CastSpellX)));
+    assert_eq!(x("Source"), refused);
+    assert_eq!(x("EventSubject"), refused);
+    evsubj::body(&cast(Filter::Any), || {
+        assert_eq!(x("EventSubject"), amount);
+        assert_eq!(x("Source"), refused);
+    });
+    evsubj::body(&cast(Filter::SameObject(ObjRef::Source)), || {
+        assert_eq!(x("Source"), amount);
+    });
+    assert_eq!(x("EventSubject"), refused);
 }

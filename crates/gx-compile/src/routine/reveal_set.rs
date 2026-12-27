@@ -15,7 +15,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::library::look::{ONE_ROOT, each_in, reveal_mask};
-use super::{Compiled, Text, amount, filter_ref, filter_ref_regs, player, sacrifice};
+use super::{Compiled, Text, amount, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
 use crate::toggle::on;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
@@ -77,7 +77,7 @@ fn matching(
     } else {
         player(who, t)?
     };
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let n = amount(count, c, t)?;
     let (left, depth, card, yes) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     // Wrong compile (scenario mutant, CR 608.2c): the first match ends the reveal.
@@ -147,7 +147,7 @@ fn at_random(who: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     } else {
         player(who, t)?
     };
-    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let any = filter_ref(c, &Filter::Any, t)?;
     let r = t.reg()?;
     t.lines.push(format!("CHOOSE_RANDOM r{r}, {any}, {seat}"));
     t.lines.push(format!("SET_ADD s{set}, r{r}, #0"));

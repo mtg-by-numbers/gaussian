@@ -3,7 +3,7 @@
 //! (CR 613.1b, 611.2a, 608.2b, 608.2c, 609.3, 800.4b). `Op::Control` reads the
 //! seat from `r0` (`from_regs`, CR 611.2d), saving/restoring `r0` when needed.
 
-use super::super::{Compiled, Text, filter_ref_regs, player};
+use super::super::{Compiled, Text, filter_ref, player};
 use crate::effects::{INDEFINITE, next_part};
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
@@ -49,7 +49,7 @@ pub(in crate::routine) fn line(
         Filter::Zone(Zone::Battlefield),
         Filter::SameObject(on),
     ]);
-    let live = filter_ref_regs(c, &live, t)?;
+    let live = filter_ref(c, &live, t)?;
     let mark = t.next;
     let who = player(&to, t)?;
     let save_r0 = !matches!(to, PlayerRef::Target(0)) && t.next > 0;

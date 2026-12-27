@@ -13,12 +13,16 @@ group! {
     /// A card cast for {2} instead of its mana cost still has its X announced (CR 107.3b,
     /// 118.9 broken).
     HeldForTwoAnnouncesX,
+    /// A trigger of a spell's cast reads the number of spells cast this turn as that spell's X
+    /// (CR 107.3e, 601.2b broken).
+    CastXReadsTheCastCount,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::XIgnoresOwnManaValue, "x-ignores-the-spells-mana-value"),
     (M::HeldForTwoAnnouncesX, "held-cast-for-two-announces-x"),
+    (M::CastXReadsTheCastCount, "cast-x-reads-the-cast-count"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -41,6 +45,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.3b"],
         &["a-card-cast-for-two-instead-of-its-mana-cost-has-x-zero"],
     ),
+    (
+        M::CastXReadsTheCastCount,
+        &["107.3e"],
+        &[
+            "a-real-cast-trigger-keeps-the-x-of-a-spell-countered-before-it-resolves",
+            "a-real-copied-cast-trigger-keeps-its-x",
+            "a-real-mana-ability-hears-the-next-spell-with-x-and-keeps-its-x",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -50,4 +63,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::candidates",
     ),
     (M::HeldForTwoAnnouncesX, "gx-core::control::cast::origin"),
+    (M::CastXReadsTheCastCount, "gx-core::trigger"),
 ];

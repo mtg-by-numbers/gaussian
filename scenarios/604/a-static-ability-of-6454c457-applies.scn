@@ -1,0 +1,51 @@
+scenario a-static-ability-of-6454c457-applies
+cites 604.1
+source cr-rule 604.1
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 6454c457-a278-431a-9e8d-bfd1a966bdde
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main1
+p1 op LOSE_LIFE p2 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main1
+p1 op LOSE_LIFE p2 1
+p1 op DRAW p1 1
+
+[expect]
+count p1 hand 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main1
+
+[expect]
+count p1 hand 4
+
+[actions]
+p1 op LOSE_LIFE p2 1
+p1 pass
+p2 pass
+p1 op DRAW p1 1
+
+[expect]
+count p1 hand 6

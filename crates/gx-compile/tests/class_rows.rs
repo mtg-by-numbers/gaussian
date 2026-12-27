@@ -583,3 +583,16 @@ fn compile_class_allows_face_wide_abilities_at_level_1() {
         })
     );
 }
+
+/// CR 717.2a: a rule about the player works for the whole face, so one of level 2 would work at level 1.
+#[test]
+fn a_rule_about_the_player_at_level_2_refuses() {
+    let rule = Ability::Static(StaticAbility {
+        scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+        changes: vec![Change::Rule(Box::new(gx_ir::rule::Rule::NoMaxHandSize))],
+        cond: None,
+    });
+    let (card, bars) = class_with_level2(Vec::new(), rule, &[]);
+    let err = compile_class(&card, &bars, &Subtypes::default()).unwrap_err();
+    assert_eq!(err, "engine:class level-gated ability");
+}

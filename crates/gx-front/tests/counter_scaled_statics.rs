@@ -105,16 +105,16 @@ fn a_pump_of_one_side_only_keeps_the_other_side_at_zero() {
     assert_eq!(sides(&s), (on_source(Counter::Charge), Num::Fixed(0)));
 }
 
+/// The compile refuses both (`gx-compile::count::counters_on_source`): the walk reads one kind on
+/// the source.
 #[test]
-fn a_count_of_another_objects_counters_keeps_its_refusal() {
-    let n = counters(CHARGE, HOST);
-    let e = statics(&face(&pump_static(SELF, &n, &n))).expect_err("refused");
-    assert!(e.contains("CountCounters") || e.contains("counters"), "{e}");
-}
-
-#[test]
-fn a_count_of_every_kind_keeps_its_refusal() {
-    let n = counters("null", SOURCE);
-    let e = statics(&face(&pump_static(SELF, &n, &n))).expect_err("refused");
-    assert!(e.contains("CountCounters") || e.contains("counters"), "{e}");
+fn a_count_of_another_object_or_of_every_kind_lowers_as_it_is_read() {
+    for (n, k, o) in [
+        (counters(CHARGE, HOST), Some(Counter::Charge), ObjRef::AttachedToSource),
+        (counters("null", SOURCE), None, ObjRef::Source),
+    ] {
+        let s = statics(&face(&pump_static(SELF, &n, &n))).expect("lowers");
+        let want = Num::Expr(Box::new(Expr::CountersOn(k, o)));
+        assert_eq!(sides(&s), (want.clone(), want));
+    }
 }

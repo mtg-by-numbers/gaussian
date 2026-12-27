@@ -61,9 +61,7 @@ fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
                 a.iter().for_each(|v| walk(v, ctx, out))
             }
             Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| walk(v, ctx, out)),
-            Effect::ModalPick(p) | Effect::ModalCommander(p) => {
-                p.modal.modes.iter().for_each(|(_, v)| walk(v, ctx, out))
-            }
+            Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| walk(v, ctx, out)),
             Effect::ModalWeighted(p) => p
                 .pick
                 .modal
@@ -99,10 +97,7 @@ pub(super) fn apply(row: &mut Row, b: &Body) -> Result<(), Refusal> {
     if crate::walk::all(&b.effects).iter().any(|e| {
         matches!(
             e,
-            Effect::Modal(_)
-                | Effect::ModalPick(_)
-                | Effect::ModalCommander(_)
-                | Effect::ModalWeighted(_)
+            Effect::Modal(_) | Effect::ModalPick(_) | Effect::ModalWeighted(_)
         )
     }) {
         return Err("compile:alt target in modes".into());

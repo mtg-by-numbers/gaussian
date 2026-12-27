@@ -1,0 +1,43 @@
+# Four seats. A creature of {6}{G} (Oracle id a46f9136-b904-403e-b263-e99c9a2fe2ec) enters and makes a token for
+# each counter, of every kind, on creatures its target controls (CR 608.2h): two +1/+1 and a charge counter
+# on one and a +1/+1 counter on another are 4; its controller's own creature and a land's counter are not in it.
+scenario a-real-creature-counts-every-counter-on-the-target-players-creatures
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counters trigger oracle
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Old Yew" oracle a46f9136-b904-403e-b263-e99c9a2fe2ec
+
+[setup]
+card p1 hand "Old Yew" as @yew
+card p1 battlefield "Dull Golem" as @own counter +1/+1 5
+card p2 battlefield "Dull Golem" as @one counter +1/+1 2 counter charge 1
+card p2 battlefield "Dull Golem" as @two counter +1/+1 1
+card p2 battlefield "Green Wood" as @land counter charge 3
+mana p1 {G}{G}{G}{G}{G}{G}{G}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @yew
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 4 creature
+tokens p2 0 creature

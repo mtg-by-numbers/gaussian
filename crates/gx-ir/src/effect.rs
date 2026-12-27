@@ -4,6 +4,19 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+/// An effect that gives a player a static ability about players for a time (CR 611.2a, 611.2c):
+/// "your opponents can't cast spells this turn", "you have no maximum hand size until your next
+/// turn". Whoever it is about, it is read as the ability of a permanent of that player would be.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SeatAbility {
+    /// The player the ability reads as "you".
+    pub seat: PlayerRef,
+    /// The ability: a player rule, a ban on casting or a change of what spells cost.
+    pub ability: crate::ability::Ability,
+    /// How long it lasts.
+    pub until: crate::continuous::Duration,
+}
+
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use crate::value::Value;
 mod counter;
@@ -654,9 +667,6 @@ pub enum Effect {
         count: Value,
     },
     // #4988 (D-LABEL append)
-    /// A modal spell that chooses one mode, or up to `max` of them when its controller controls a
-    /// commander as it is cast (CR 700.2, 700.2a, 903.3); `min` is 1 and no surcharge is carried.
-    ModalCommander(Box<crate::modal::ModalPick>),
     // SIGN: #5159 list 096 PR a, appended
     /// The controller gets one emblem with all of these abilities (CR 114.1,
     /// 114.3): two or more, in printed order; one is [`Effect::CreateEmblem`].
@@ -727,6 +737,8 @@ pub enum Effect {
     TurnRuleUntilYourNextTurn(crate::rule::Rule),
     /// The controller has a rule for the rest of the game (#2732; CR 611.2a, 402.2).
     GameRule(crate::rule::Rule),
+    /// A player has a static ability about players for a time ([`SeatAbility`]).
+    SeatAbility(Box<SeatAbility>),
     /// The controller changes the targets of a spell or ability on the stack (CR 115.7).
     ChangeTargets(ObjRef),
     /// `.0` picks one permanent of the battlefield set `.1`; later steps read it as
@@ -795,4 +807,8 @@ pub enum Effect {
     /// over the players found, or who did what it let them do. [`crate::flow::Cond::Kept`]
     /// reads it in a later loop of the same body.
     KeepPlayer(PlayerRef),
+    // fam-replace (appended)
+    /// If one of these permanents would leave the battlefield, it is exiled instead of put
+    /// anywhere else, for as long as it is there (CR 614.1a, 611.2a).
+    ExileIfLeaves(ObjSet),
 }

@@ -464,6 +464,10 @@ pub fn zone_bit_of(z: u8, n: usize) -> u8 {
 /// Layer parts of `rec`: its routine's parts from `rec.part` on, up to the
 /// first that is not a layer part (06: `CeRecord` 1 to 1..* `CeEntry`).
 fn record_parts(rec: &CeRecord, prog: &dyn Program) -> u8 {
+    // CR 613.10: an effect on a player reaches no object; its readers read the record.
+    if rec.layer == layer::PLAYER {
+        return 0;
+    }
     let mut n = 0;
     while n < RECORD_PARTS && part_of(prog, rec.routine, rec.part.wrapping_add(n)).is_some() {
         n += 1;

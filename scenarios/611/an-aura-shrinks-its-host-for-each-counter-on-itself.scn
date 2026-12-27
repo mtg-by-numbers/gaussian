@@ -1,0 +1,33 @@
+# A real Aura (Oracle id 371e8e29-f569-4b23-bae4-cf89e5b09fd3) gives the enchanted creature -1/-1
+# for each plague counter on the Aura (CR 122.1, 611.3a, 613.4c): counters on the creature itself do not
+# count, and with none on the Aura the creature keeps its size.
+scenario an-aura-shrinks-its-host-for-each-counter-on-itself
+cites 611.3a
+source cr-rule 611.3a
+engine-only "the counters are op-placed: a cast adds nothing to how the static counts them"
+seats 4
+format commander
+tag layers count attach oracle
+def "Creeping Rot" oracle 371e8e29-f569-4b23-bae4-cf89e5b09fd3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @host counter +1/+1 2 counter plague 1
+card p2 battlefield "Creeping Rot" attached @host as @rot
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @host 4
+toughness @host 4
+
+[actions]
+p1 op ADD_COUNTERS @rot plague 3
+
+[expect]
+power @host 1
+toughness @host 1

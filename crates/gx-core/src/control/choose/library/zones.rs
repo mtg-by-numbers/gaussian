@@ -82,7 +82,7 @@ pub(crate) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if a.head & head::LIBRARY == 0 && !gx_state::mutant::on("search-looks-though-declined") {
         return Ok(());
     }
-    look_at_library(cx, a.seat)
+    look_at_library(cx, a.seat, a.seat)
 }
 
 /// How many candidates of the frame at `base` are in `seat`'s graveyard (at most 255).

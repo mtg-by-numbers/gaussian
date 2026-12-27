@@ -158,6 +158,16 @@ pub enum Op {
     /// greatest mana value among its controller's commanders in whatever
     /// zone they are (`COUNT_CMDR_MV`; CR 202.3, 903.3, 903.3e).
     ModPtCount(u64),
+    /// Layer 7c: [`Op::ModPtCount`] with its multipliers beside the count, for
+    /// one whose tests fill the byte of `ext` that holds them (CR 107.1a, 613.4c).
+    ModPtCountBy {
+        /// The count.
+        arg: u64,
+        /// What the count multiplies for power.
+        p: i8,
+        /// What it multiplies for toughness.
+        t: i8,
+    },
     /// Layer 7a, a characteristic-defining ability of a `*/N` card (CR 604.3,
     /// 208.2a, 613.4a): base power becomes `n`, the count `arg` names (read
     /// as [`Op::SetPtCount`]'s), and base toughness keeps its printed number.
@@ -188,6 +198,9 @@ pub enum Op {
     /// Layer 6: gains the static in `Row::statics` at this index (CR 113.10, 613.1f),
     /// rebased as [`Op::GrantTrigger`] is.
     GrantStatic(u8),
+    /// The static ability `n` among those the card gives is a player's, for as long as the
+    /// effect lasts (CR 611.2a; `Effect::SeatAbility`): no object has it.
+    SeatStatic(u8),
     /// Layer 7b non-CDA counted base size (CR 604.3a, 613.4b): bit 0 sets
     /// power, bit 1 sets toughness.
     SetBasePtCount(u64, u8),
@@ -263,6 +276,9 @@ pub struct StaticRow {
     /// Player rules carried by a granted static ability (empty for printed
     /// statics, whose rules live on `Row::player_rules`).
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
+    /// Changes of what spells cost, of an ability an effect gives a player (CR 601.2f, 611.2a);
+    /// a printed one's live on `Row::cost_mods`.
+    pub cost_mods: Vec<gx_prog::costmod::CostMod>,
     /// The way to cast its card that a given static is (CR 702.34a); `None` for a printed one,
     /// whose record lives on `Row::casting`.
     pub casting: Option<gx_prog::casting::Casting>,
@@ -799,7 +815,7 @@ fn made(
         }
         Change::GrantAbility(a) => return grant(a),
         Change::PumpExpr { power, toughness } => {
-            crate::count::pump_part(power, toughness, st, *sc)?
+            return crate::count::pump_parts(power, toughness, st, *sc).map(Some);
         }
         Change::Cda(x) => crate::cda::part(x, sc, st)?,
         Change::Rule(x) if !crate::rule::for_players(x) => {

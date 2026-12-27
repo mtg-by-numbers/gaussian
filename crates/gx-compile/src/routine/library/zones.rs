@@ -12,7 +12,7 @@
 //!
 //! `rL` stays: `Cond::LibrarySearched` reads it ([`library_searched`]).
 
-use super::super::{Compiled, Text, filter_ref_regs, player};
+use super::super::{Compiled, Text, filter_ref, player};
 use super::pair::{PAIR_HEAD, row};
 use super::{guards, looked};
 use crate::filter::Refusal;
@@ -45,6 +45,21 @@ pub(in crate::routine) fn library_searched(t: &mut Text<'_>) -> Result<String, R
     Ok(format!("r{r}"))
 }
 
+/// The controller searches the library of the op's seat (`zones_head::OTHER`).
+const OTHER: u32 = 1 << 16;
+
+/// The filter operand of a search of another player's library: a header word that says so, then
+/// the filter (CR 701.23a).
+pub(super) fn other(f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let at = c.words.len();
+    c.words.push(PAIR_HEAD | OTHER);
+    let f = filter_ref(c, f, t)?;
+    if row(&f) != Some(at + 1) {
+        return Err("compile:search filters".into());
+    }
+    Ok(format!("#@F{at}"))
+}
+
 /// One `SEARCH` over the zones in `head`, with counts register `k`.
 fn op(
     z: &SearchZones,
@@ -65,7 +80,7 @@ fn op(
         } else {
             f
         };
-        let here = row(&filter_ref_regs(c, f, t)?).ok_or("compile:search filters")?;
+        let here = row(&filter_ref(c, f, t)?).ok_or("compile:search filters")?;
         if here != end {
             return Err("compile:search filters".into());
         }
@@ -78,7 +93,7 @@ fn op(
 /// Compiles a `Library::SearchZones` instruction into `t` (CR 701.23a, 701.23b). A player who
 /// searches another's zones, and "all cards", refuse by name.
 pub(super) fn search(z: &SearchZones, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    guards(&z.searcher, &z.owner, z.into, c, t)?;
+    guards((&z.searcher, &z.owner), false, z.into, c, t)?;
     // CR 400.2, 701.23b: "all cards" would find each of the graveyard's matches first.
     if z.every {
         return Err("engine:search for every card".into());
@@ -174,7 +189,7 @@ fn ask(
     // Wrong compile (scenario mutant, CR 701.24a): only a card found in the library counts.
     if crate::toggle::on("search-shuffles-only-on-library-find") {
         let (o, hit) = (t.reg()?, t.reg()?);
-        let f = filter_ref_regs(c, &Filter::Zone(Zone::Library), t)?;
+        let f = filter_ref(c, &Filter::Zone(Zone::Library), t)?;
         t.lines.push(format!("LOAD r{asked}, #0"));
         let head = t.pc();
         t.lines.push(String::new());

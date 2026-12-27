@@ -627,6 +627,8 @@ pub const LOWERED: &[&str] = &[
     "ReplacementLimit::DamageToEach",
     "ReplacementEvent::Either",
     "ReplacementEvent::ZoneChange",
+    "ReplacementEvent::Object",
+    "ReplacedObjectEvent::LeavesBattlefield",
     "EventChange::SetDestination",
     "ObjectFilter::InSet",
     "ObjectFilter::AttackingDefender",

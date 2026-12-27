@@ -1,0 +1,64 @@
+# Four seats. An artifact (Oracle id f74d8f53-a239-4641-90f1-bf786d57e253) adds {C}{C}; when its
+# controller next casts a spell with {X} this turn, they draw a card and gain half X life. A spell with no
+# {X} does not trigger it; one cast with X = 4 does, and keeps the 4 (CR 107.3e); the next one does not.
+scenario a-real-mana-ability-hears-the-next-spell-with-x-and-keeps-its-x
+cites 107.3e
+source cr-rule 107.3e
+seats 4
+format commander
+tag trigger cast mana oracle multiplayer
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Mana Bauble" oracle f74d8f53-a239-4641-90f1-bf786d57e253
+def "Rune Of Wills" oracle 56aec5bd-a8e8-403f-b339-0fc817426428
+
+[setup]
+card p1 battlefield "Mana Bauble" as @b
+card p1 hand "Dull Golem" as @plain
+card p1 hand "Rune Of Wills" as @rune
+card p1 hand "Rune Of Wills" as @two
+mana p1 {C}{C}{C}{C}{C}{C}{U}{U}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 cast @plain
+
+[expect]
+stack 1
+
+[actions]
+p1 cast @rune x 4 target @plain
+
+[expect]
+stack 3
+
+[actions]
+p1 cast @two x 1 target @plain
+
+[expect]
+stack 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plain graveyard
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+count p1 hand 1

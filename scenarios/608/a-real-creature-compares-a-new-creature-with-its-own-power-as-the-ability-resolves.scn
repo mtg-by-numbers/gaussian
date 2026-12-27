@@ -1,0 +1,57 @@
+# Four seats. A creature (Oracle id b06c9a4b-f309-45b3-ae5b-0ce3f067a5cb, 2/2) sees another creature
+# enter under its controller: one with less power than its own gets a +1/+1 counter, else it takes the
+# counter itself (CR 608.2h). The first 2/2 is not smaller, so it becomes 3/3; the second is.
+scenario a-real-creature-compares-a-new-creature-with-its-own-power-as-the-ability-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger filter oracle
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Acolyte" oracle b06c9a4b-f309-45b3-ae5b-0ce3f067a5cb
+
+[setup]
+card p1 battlefield "Acolyte" as @a
+card p1 hand "Moss Bear" as @one
+card p1 hand "Moss Bear" as @two
+mana p1 {G}{G}{G}{G}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+power @one 2
+stack 0
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+power @one 2
+power @two 3
+toughness @two 3

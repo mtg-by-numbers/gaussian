@@ -1,0 +1,45 @@
+scenario a-static-ability-of-459d7385-applies-and-shows-life
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag keyword trigger grant oracle multiplayer
+def "Card A" oracle 459d7385-11b9-4f81-a6c1-0a77d163a0e5
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card B" as @c1
+card p1 battlefield "Card A" attached @c1 as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @c3 @c1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p1 40
+life p3 40

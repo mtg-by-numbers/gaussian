@@ -12,8 +12,8 @@
 //! `Among`) whose filter names the zone beside each kind's own words.
 //!
 //! The options share a body when they are alike but for the numbers of unread
-//! results, "in exile" said of a target chosen in exile, and `ChangeSpell` beside
-//! the same change of a permanent with no duration. Refused by name:
+//! results, "in exile" said of a target chosen in exile, and a change of a spell
+//! beside the same change of a permanent with no duration ([`spell_change`]). Refused by name:
 //! `shape:mode requires` (an option under a condition, asked as the spell is cast),
 //! `shape:implied retarget` ("change the target of target spell or ability": the
 //! parser drops what the new target must be) and `shape:implied modes` for the rest.
@@ -21,6 +21,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::ability::{ability, object_target};
+use super::super::effects::spell_change;
 use super::super::{Refusal, args, empty, filter, kind, null, shape};
 use super::Hooks;
 use crate::fields;
@@ -32,11 +33,8 @@ use gx_ir::filter::{Filter, Zone};
 /// Kinds lowered in every ability: an implied mode this lane does not lower refuses by shape.
 pub const KINDS: &[&str] = &["ModeMechanism::Implied"];
 
-/// Census exemption hook: `ChangeSpell` is lowered only as one side of a union.
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// No hook: the readers of a holder ask [`flat`].
+pub const HOOKS: Hooks = Hooks::NONE;
 
 /// The first result number the parser gives an instruction nothing reads.
 const UNREAD: i64 = u32::MAX as i64 - 0xFFFF;
@@ -47,11 +45,6 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 
 fn is(v: &Value, k: &str, want: &str) -> bool {
     v.get(k).and_then(Value::str) == Some(want)
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(k, "Operation::ChangeSpell" | "SpellSubject::One")
-        && implied(args(presented(a))).is_some_and(|m| union(m).is_ok())
 }
 
 fn presented(mut a: &Value) -> &Value {
@@ -237,7 +230,9 @@ fn same(kept: &Value, b: &Value, zones: (&str, &str)) -> bool {
             && kept == inner;
     }
     if kind(b) == Some("ChangeSpell") && kind(kept) == Some("CreateContinuousEffect") {
-        return zones == ("Stack", "Battlefield") && same_change(args(kept), args(b));
+        // CR 105.3, 613.1e, 707.10c: the effect on the spell is the one on the permanent.
+        return zones == ("Stack", "Battlefield")
+            && spell_change(args(b)).is_some_and(|made| made == *args(kept));
     }
     match (kept, b) {
         (Value::Arr(x), Value::Arr(y)) => {
@@ -253,19 +248,6 @@ fn same(kept: &Value, b: &Value, zones: (&str, &str)) -> bool {
         }
         _ => kept == b,
     }
-}
-
-/// Whether `spell`, a `ChangeSpell`, sets the colour of the option's target as `perm`, a
-/// continuous effect of no duration, sets the permanent's (CR 105.3, 613.1e, 707.10c).
-fn same_change(perm: &Value, spell: &Value) -> bool {
-    let sets = |c: &Value| kind(c) == Some("Colors") && is(args(c), "mode", "Set");
-    let on = field(perm, "affected").get("Objects");
-    matches!(field(spell, "changes").arr(), Some([c]) if sets(c))
-        && spell.obj().is_some_and(|m| m.len() == 2)
-        && field(spell, "changes") == field(perm, "changes")
-        && field(spell, "subject").get("One").is_some_and(own_target)
-        && on.is_some_and(|o| kind(o) == Some("One") && own_target(args(o)))
-        && is(perm, "duration", "Indefinite")
 }
 
 /// Whether an operation of kind `k` stands anywhere in `v`.

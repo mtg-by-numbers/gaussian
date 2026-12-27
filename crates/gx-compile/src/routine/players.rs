@@ -346,6 +346,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::Most(p, s) => Expr::Most(*p, super::bound_count::set(s, k, r)),
         Expr::ManaSymbols(m, s) => Expr::ManaSymbols(*m, super::bound_count::set(s, k, r)),
         Expr::Least(p, s) => Expr::Least(*p, super::bound_count::set(s, k, r)),
+        Expr::CountersIn(n, s) => Expr::CountersIn(*n, super::bound_count::set(s, k, r)),
         Expr::LargestOfOneName(s) => Expr::LargestOfOneName(super::bound_count::set(s, k, r)),
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
@@ -724,11 +725,11 @@ fn lt(fewer: bool, k: u8, mine: u8, theirs: u8) -> String {
 
 /// The filter `f` counts for one seat, without its "you" clause, and the
 /// property that names the seat an object is counted for.
-fn measured(f: &Filter, c: &mut Compiled, t: &Text<'_>) -> Result<(String, u8), Refusal> {
+fn measured(f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(String, u8), Refusal> {
     let mut by = None;
     let theirs = strip(f, &mut by).unwrap_or(Filter::Any);
     let by = by.ok_or_else(|| Refusal::from("compile:measure count of whom"))?;
-    Ok((filter_ref(c, &theirs, t.st)?, by))
+    Ok((filter_ref(c, &theirs, t)?, by))
 }
 
 /// Counts into `n` the objects of [`measured`] that are seat `s`'s, with the
@@ -818,10 +819,10 @@ pub(super) fn opponent_more(
             let mut by = None;
             let theirs = strip(f, &mut by).unwrap_or(Filter::Any);
             let by = by.ok_or_else(|| Refusal::from("compile:measure count of whom"))?;
-            let yours = filter_ref(c, f, t.st)?;
+            let yours = filter_ref(c, f, t)?;
             t.lines.push(format!("COUNT r{mine}, {yours}"));
             let (n, o) = (t.reg()?, t.reg()?);
-            let theirs = filter_ref(c, &theirs, t.st)?;
+            let theirs = filter_ref(c, &theirs, t)?;
             let head = open(t);
             count_of(s, (&theirs, by), (n, o, k), t);
             t.lines.push(lt(fewer, k, mine, n));
@@ -853,7 +854,7 @@ pub(super) fn opponent_count(
     let mut by = None;
     let theirs = strip(f, &mut by).unwrap_or(Filter::Any);
     let by = by.ok_or_else(|| Refusal::from("compile:measure count of whom"))?;
-    let theirs = filter_ref(c, &theirs, t.st)?;
+    let theirs = filter_ref(c, &theirs, t)?;
     let bound = super::amount(n, c, t)?;
     let acc = t.reg()?;
     let mark = t.next;
@@ -889,7 +890,7 @@ pub(super) fn highest(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let f = filter_ref(c, f, t.st)?;
+    let f = filter_ref(c, f, t)?;
     let acc = t.reg()?;
     let mark = t.next;
     let (best, o, v, k) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);

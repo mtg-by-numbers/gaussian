@@ -28,7 +28,8 @@
 //! the same lock for the untap step of the seat in `value` (109.5), `OBJ_MONSTROUS`
 //! the monstrous flag of the object's facts word (701.37b, D-ARCH1), or, for
 //! `UNDESIGNATE`, `OBJ_SUSPECT` the end of suspect (701.60a), and
-//! `OBJ_RENOWNED` the renowned flag likewise (702.112b). Any other id
+//! `OBJ_RENOWNED` the renowned flag likewise (702.112b), and `DESIGNATE_LEAVES_EXILED`
+//! the flag that makes every move off the battlefield an exile (614.1a). Any other id
 //! (goaded, detained: nothing stores them) ends the routine
 //! [`ExecError::Unsupported`].
 //!
@@ -38,6 +39,7 @@
 //! Cost: none unless one of these ops runs; each is one pass over a
 //! battlefield or a seat row and one staged event per change.
 
+use gx_prog::enter::DESIGNATE_LEAVES_EXILED;
 use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K, designation};
@@ -56,6 +58,17 @@ use crate::control::combat::require::{
     OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP,
     SKIP_UNTAP_BIT,
 };
+
+/// The flag of the object's facts word that `id` sets or clears, if it names one.
+const fn flag_of(id: u8) -> Option<u8> {
+    match id {
+        OBJ_MONSTROUS => Some(designation::MONSTROUS),
+        OBJ_RENOWNED => Some(designation::RENOWNED),
+        OBJ_SADDLED => Some(designation::SADDLED),
+        DESIGNATE_LEAVES_EXILED => Some(gx_state::facts::id::UNEARTHED),
+        _ => None,
+    }
+}
 
 /// Whether `DESIGNATE obj, id` is a next-untap lock (CR 502.3, 109.5).
 const fn is_untap_lock(id: u8) -> bool {
@@ -147,12 +160,7 @@ impl Exec<'_> {
                     if let Some(c) = obj_act_cause(id as u8).filter(|_| op == Opcode::Designate) {
                         return self.stage_obj_act(g, x, v, c, pc);
                     }
-                    if matches!(id as u8, OBJ_MONSTROUS | OBJ_RENOWNED | OBJ_SADDLED) {
-                        let des = match id as u8 {
-                            OBJ_MONSTROUS => designation::MONSTROUS,
-                            OBJ_RENOWNED => designation::RENOWNED,
-                            _ => designation::SADDLED,
-                        };
+                    if let Some(des) = flag_of(id as u8) {
                         return self.flag_designation(g, x, des, op == Opcode::Designate, pc);
                     }
                     return Err(ExecError::Unsupported(op));
@@ -650,6 +658,10 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         if des == designation::RENOWNED && gx_state::mutant::on("renowned-not-designated") {
+            return Ok(());
+        }
+        // Engine point (CR 614.1a, wrong): the "instead" is no source, so the permanent is not marked.
+        if des == gx_state::facts::id::UNEARTHED && gx_state::mutant::on("leaves-exiled-ignored") {
             return Ok(());
         }
         let Some(si) = live_existing(g, obj) else {

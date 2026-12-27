@@ -12,7 +12,7 @@
 //! |---|---|
 //! | optional, one sacrifice | the payment stays ([`gx_ir::effect::Effect::Pay`], one pick list with a decline); each read is a `Transition` marked with its effect index: `ObjSet::Moved(i)`, a test `ObjSet::MovedBefore(i, f)` |
 //! | mandatory, one sacrifice | a plain `Sacrifice` instruction with the payment's result id (CR 701.21a), the reads its `Transition`; a condition on the payment asks whether it moved one (CR 609.3) |
-//! | optional, the ability's one target moved | the payment stays (`super::m1_movetarget` reads it as an `Optional`); each read is `Result { After, r, 0 }`, the object the move made (`super::m1_l19`), held by a delayed trigger too (CR 603.7c) |
+//! | a move of one object | the move itself (`crate::lower::pay::moved`) |
 //! | either sacrifice; the card in its owner's graveyard that the sacrifice made | `Transition { After }`, the moved set (CR 400.7j) |
 //!
 //! Only an ability whose every such read is rewritten is taken: the two kinds
@@ -54,6 +54,9 @@ fn exempt(a: &Value, k: &str) -> bool {
 /// `a` with each read of what a payment took rewritten; `None` when it has
 /// none, or one the lane does not take.
 fn copy(a: &Value) -> Option<Value> {
+    if let Some(new) = crate::lower::pay::moved::moves(a) {
+        return if reads(&new) { copy(&new) } else { Some(new) };
+    }
     if !reads(a) {
         return None;
     }
@@ -125,27 +128,10 @@ struct Took {
 fn rewrite(ins: &[Value], lead: usize, mark_sac: bool) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut hit = false;
-    let (mut i, mut orig_i) = (0, 0);
-    while i < out.len() {
-        if let Some(r) = target_moved(&out[i]) {
-            // From the original, whose members the ledger knows by address.
-            for (x, from) in out[i + 1..].iter_mut().zip(&ins[orig_i + 1..]) {
-                *x = object(from, r);
-            }
-            return Ok(super::m1_movetarget::optional(&out));
-        }
-        if let Some(opt) = hand_to_bf_pair(ins, orig_i) {
-            out.splice(i..=i + 1, [opt]);
-            hit = true;
-            i += 1;
-            orig_i += 2;
-            continue;
-        }
+    for i in 0..out.len() {
         if rewrite_sacrifice(&mut out, i, lead, mark_sac)? {
             hit = true;
         }
-        i += 1;
-        orig_i += 1;
     }
     Ok(hit.then_some(out))
 }
@@ -180,177 +166,6 @@ fn rewrite_sacrifice(
         *x = marked(x, &took);
     }
     Ok(true)
-}
-
-/// Whether `v` is `CostObjects { payment: Resolution(r), component: [0], phase: After, view: Performed }`.
-fn is_after_performed(v: &Value, r: i64) -> bool {
-    matches!(
-        cost_objects(v),
-        Some((pay, 0, "After", "Performed")) if field(pay, "Resolution").int() == Some(r)
-    )
-}
-
-/// Whether `v` names the permanent payment `r` put onto the battlefield as a
-/// set (`One(Query { index: 0, CostObjects })`).
-fn is_entered_set(v: &Value, r: i64) -> bool {
-    let a = args(v);
-    kind(v) == Some("One")
-        && kind(a) == Some("Query")
-        && field(args(a), "index").int() == Some(0)
-        && is_after_performed(field(args(a), "objects"), r)
-}
-
-/// Whether `v` reads `CostObjects { payment: Resolution(r), .. }` anywhere.
-fn reads_res(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| reads_res(x, r)),
-        Value::Obj(m) => {
-            (kind(v) == Some("CostObjects")
-                && field(field(args(v), "payment"), "Resolution").int() == Some(r))
-                || m.iter().any(|(_, x)| reads_res(x, r))
-        }
-        _ => false,
-    }
-}
-
-/// Rewrites every [`is_entered_set`] of `r` inside `v` to `Created(0)` (CR 400.7, 608.2c).
-fn swap_entered(v: &Value, r: i64) -> Value {
-    if is_entered_set(v, r) {
-        crate::fields::read(v);
-        return node("Created", Value::Int(0));
-    }
-    match v {
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap_entered(x, r)).collect()),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap_entered(x, r))).collect()),
-        _ => v.clone(),
-    }
-}
-
-/// Extracts `(result, player, one, objects, dest)` of an optional one-card
-/// hand-to-battlefield `PayCost` instruction.
-fn hand_to_bf_pay(inst: &Value) -> Option<(i64, &Value, &Value, &Value, &Value)> {
-    let op = field(args(inst), "operation");
-    let a = args(op);
-    if kind(inst) != Some("Effect")
-        || kind(op) != Some("PayCost")
-        || kind(field(a, "player")) != Some("AbilityController")
-        || field(a, "optional") != &Value::Bool(true)
-    {
-        return None;
-    }
-    let [part] = field(field(a, "cost"), "parts").arr()? else {
-        return None;
-    };
-    let mv = part.get("Move")?;
-    let dest = field(mv, "destination");
-    let [sel] = field(mv, "selections").arr()? else {
-        return None;
-    };
-    let one = field(sel, "choose").get("Exactly")?;
-    let objects = field(sel, "objects");
-    let scope = field(field(args(objects), "scope"), "Players");
-    let ok = dest.get("Battlefield").is_some()
-        && kind(one) == Some("Constant")
-        && args(one).int() == Some(1)
-        && kind(objects) == Some("Zone")
-        && kind(args(objects)) == Some("Card")
-        && field(scope, "zone").str() == Some("Hand");
-    ok.then(|| {
-        let r = field(args(inst), "result").int()?;
-        Some((r, field(a, "player"), one, objects, dest))
-    })
-    .flatten()
-}
-
-/// Rewrites one instruction inside the `then` of a hand-to-battlefield payment.
-fn rewrite_entered_step(st: &Value, r: i64) -> Option<Value> {
-    let st_op = field(args(st), "operation");
-    let next = if kind(st) == Some("Effect")
-        && kind(st_op) == Some("CreateDelayedTrigger")
-        && super::m1p_delayed::can_hold(args(st_op))
-    {
-        let d = args(st_op);
-        let mut seen = None;
-        let body2 = super::m1p_delayed::swap_outer(d.get("body")?, &mut seen, &|v| {
-            is_entered_set(v, r).then(|| {
-                crate::fields::read(v);
-                r
-            })
-        })?;
-        if seen.is_some() {
-            crate::fields::read(st);
-            let d_body = field(d, "body");
-            crate::fields::read(d_body);
-            crate::fields::read(field(d_body, "instructions"));
-            super::m1p_delayed::wrap_held(st, d, body2, 0, "created")
-        } else {
-            st.clone()
-        }
-    } else {
-        swap_entered(st, r)
-    };
-    (!reads_res(&next, r)).then_some(next)
-}
-
-fn eff(op: Value, r: i64) -> Value {
-    node("Effect", obj(vec![("operation", op), ("result", Value::Int(r))]))
-}
-
-/// An optional single-card hand-to-battlefield payment and its `If` at
-/// `ins[i..=i + 1]`, rewritten into one `Optional` whose `ChooseObjects` +
-/// `Move` lowers to `PutFromHand` / `PutAttacking` and whose reads of the
-/// arrived permanent become `Created(0)` (and `OP_HELD` for delayed triggers;
-/// CR 118.12, 608.2c, 608.2d, 603.7c).
-fn hand_to_bf_pair(ins: &[Value], i: usize) -> Option<Value> {
-    let inst = ins.get(i)?;
-    let (r, player, one, objects, dest) = hand_to_bf_pay(inst)?;
-    let iff = ins.get(i + 1)?;
-    let ia = args(iff);
-    let cond = field(ia, "condition");
-    let no_else = field(field(ia, "otherwise"), "instructions")
-        .arr()
-        .is_some_and(<[Value]>::is_empty);
-    if kind(iff) != Some("If")
-        || kind(cond) != Some("PaymentChosen")
-        || args(cond).int() != Some(r)
-        || !no_else
-    {
-        return None;
-    }
-    let then = field(field(ia, "then"), "instructions").arr()?;
-    if then.is_empty()
-        || !then.iter().any(|x| reads_res(x, r))
-        || ins[i + 2..].iter().any(|x| reads_res(x, r))
-    {
-        return None;
-    }
-    let rewritten: Vec<Value> = then
-        .iter()
-        .map(|st| rewrite_entered_step(st, r))
-        .collect::<Option<_>>()?;
-    crate::fields::read(inst);
-    crate::fields::read(iff);
-    let r_pick = r + 1000;
-    let choose_args = obj(vec![
-        ("constraints", Value::Arr(Vec::new())),
-        ("count", obj(vec![("AsManyAsCan", one.clone())])),
-        ("objects", objects.clone()),
-        ("player", player.clone()),
-    ]);
-    let mv_args = obj(vec![
-        ("destination", dest.clone()),
-        ("objects", node("Selected", Value::Int(r_pick))),
-        ("qualifiers", Value::Arr(Vec::new())),
-    ]);
-    let mut body = vec![eff(node("ChooseObjects", choose_args), r_pick), eff(node("Move", mv_args), r)];
-    body.extend(rewritten);
-    Some(node(
-        "Optional",
-        obj(vec![
-            ("body", obj(vec![("instructions", Value::Arr(body))])),
-            ("decider", player.clone()),
-        ]),
-    ))
 }
 
 /// `v` with "if you did" of the mandatory payment `r` as "if a permanent was
@@ -436,71 +251,6 @@ fn sacrifice(inst: &Value) -> Option<(i64, Option<Value>)> {
         r,
         Some(with(inst, "args", with(args(inst), "operation", new))),
     ))
-}
-
-/// The result id of `inst` when it is the controller's optional payment of
-/// moving one target.
-fn target_moved(inst: &Value) -> Option<i64> {
-    let op = field(args(inst), "operation");
-    if kind(inst) != Some("Effect") || kind(op) != Some("PayCost") {
-        return None;
-    }
-    super::m1_movetarget::moved(args(op))?;
-    field(args(inst), "result").int()
-}
-
-/// `v` with each read of the object payment `r` moved as the object that move
-/// made (CR 400.7j): `Query { 0, .. }` is that object, the bare set or the part
-/// of it still in exile the set of it alone (one that left is another object,
-/// CR 400.7).
-fn object(v: &Value, r: i64) -> Value {
-    let made = |o: &Value| {
-        set(
-            o,
-            &Took {
-                r,
-                idx: None,
-                optional: false,
-            },
-            "After",
-        )
-        .is_some()
-    };
-    let result = || {
-        let named = [
-            ("index", Value::Int(0)),
-            ("phase", Value::Str("After".into())),
-            ("result", Value::Int(r)),
-        ];
-        node(
-            "Result",
-            Value::Obj(named.map(|(k, x)| (k.to_owned(), x)).to_vec()),
-        )
-    };
-    let a = args(v);
-    let query = kind(v) == Some("Query") && field(a, "index").int() == Some(0);
-    let exile = kind(v) == Some("InZone") && field(a, "zone").str() == Some("Exile");
-    if query && made(field(a, "objects")) {
-        return result();
-    }
-    if made(v) || (exile && made(field(a, "objects"))) {
-        return node("One", result());
-    }
-    match v {
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| object(x, r)).collect()),
-        Value::Obj(m) => {
-            let each = |(k, x): &(String, Value)| {
-                // The member holds a read rewritten here: the copy nests it in
-                // an `Optional`, so its reader is not found by its place.
-                if reads(x) {
-                    crate::fields::read(x);
-                }
-                (k.clone(), object(x, r))
-            };
-            Value::Obj(m.iter().map(each).collect())
-        }
-        _ => v.clone(),
-    }
 }
 
 /// `v` with each read of what `took` names as the set it moved, in the

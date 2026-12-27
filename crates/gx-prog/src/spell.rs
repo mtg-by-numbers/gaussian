@@ -228,8 +228,8 @@ impl Spell<'_> {
 /// a "choose one" spell reads [`ModePick::ONE`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ModePick {
-    /// The fewest modes chosen (at least 1; 0 only with a `budget`, CR 700.2i, or for a
-    /// triggered ability's "up to one", which with none leaves the stack, CR 603.3c).
+    /// The fewest modes chosen (0 with a `budget`, CR 700.2i, and for "up to" a number; a
+    /// triggered ability that chooses none leaves the stack, CR 603.3c).
     pub min: u8,
     /// The most modes chosen; a mode is chosen at most once (CR 700.2d).
     pub max: u8,
@@ -243,15 +243,10 @@ pub struct ModePick {
 }
 
 impl ModePick {
-    /// The fewest modes the stage must have before `DONE` (CR 700.2a): at
-    /// least 1, unless the spell has a budget (a pawprint spell may choose
-    /// none, CR 700.2i).
+    /// The fewest modes the stage must have before `DONE` (CR 700.2a): none for a
+    /// pawprint spell (CR 700.2i) or one that chooses "up to" a number.
     pub const fn least(&self) -> u8 {
-        if self.min == 0 && self.budget == 0 {
-            1
-        } else {
-            self.min
-        }
+        self.min
     }
 
     /// "Choose one": exactly one mode, no surcharge (CR 700.2a).
@@ -261,6 +256,20 @@ impl ModePick {
         surcharge: [0; 8],
         budget: 0,
     };
+}
+
+/// A count of modes that a condition decides as they are chosen (CR 700.2, 601.2b, 603.3c;
+/// `Program::mode_when`); `Program::mode_pick` is then the least and the most of both.
+/// The cast listing tests a spell's legal modes against that least: a spell that must choose
+/// more modes while its condition holds needs the condition asked there too (no card does).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ModeWhen {
+    /// Asked with the controller as "you" and the spell, or the ability's source, as the source.
+    pub cond: Cond,
+    /// The pick while it holds.
+    pub then: ModePick,
+    /// The pick while it does not.
+    pub otherwise: ModePick,
 }
 
 impl Default for ModePick {

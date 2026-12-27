@@ -1,0 +1,81 @@
+# CR 603.7b, 702.85a: a creature's ability (Oracle id 6bd38092-7788-4bb6-9447-16c56e11e603), paid with
+# another creature, promises cascade to the first creature spell its player casts later in the turn. An
+# instant cast before it gets nothing and leaves the promise standing, the creature spell after it
+# triggers once, and a second creature spell of the same turn gets nothing. Four seats.
+scenario the-next-creature-spell-alone-has-the-cascade-an-ability-promised
+cites 603.7b
+source cr-rule 603.7b
+seats 4
+format commander
+tag trigger cast oracle multiplayer
+def "Stand-in Piper" oracle 6bd38092-7788-4bb6-9447-16c56e11e603
+def "Free Construct" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Quick Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Green Brute" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+
+[setup]
+card p1 battlefield "Stand-in Piper" as @piper
+card p1 battlefield "Free Construct" as @fodder
+card p1 hand "Quick Spark" as @spark
+card p1 hand "Green Brute" as @brute
+card p1 hand "Free Construct" as @later
+mana p1 {R}{C}{C}{G}{G}{G}
+card p1 library "Free Construct" as @found
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @piper ability 0
+p1 choose @fodder
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @spark target p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @brute
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @found stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @found battlefield
+zone @brute battlefield
+
+[actions]
+p1 cast @later
+
+[expect]
+count p1 stack 1

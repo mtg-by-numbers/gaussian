@@ -7,7 +7,7 @@
 //! Cost: one length test a trigger; the rest only when the batch kept some
 //! (`act::lki::left::any_counted`).
 
-use gx_state::event::emit::{KEPT_WORDS, staged_len};
+use gx_state::event::emit::{KeptCells, staged_len};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d08_triggers::Pending;
@@ -15,10 +15,7 @@ use gx_view::derive::{Buffer, Source};
 
 use super::TrigError;
 use super::group::{MAX_GROUP_WORDS, RUN_WORDS};
-use crate::act::lki::{LeftRows, MAX_KEPT};
-
-/// The most words of the counters of a whole batch.
-const TAIL: usize = MAX_KEPT * KEPT_WORDS;
+use crate::act::lki::{KEPT_TAIL, LeftRows};
 
 /// The objects trigger `p` is about when it holds no event group.
 pub(super) fn own(p: &Pending) -> impl Fn(u32) -> bool {
@@ -46,10 +43,10 @@ where
     }
     // Most triggers are about few objects; only a large event group needs the large buffer.
     if words.len() <= RUN_WORDS {
-        const N: usize = RUN_WORDS + TAIL;
+        const N: usize = RUN_WORDS + KEPT_TAIL;
         return with_tail::<J, L, G, N>(g, d, log, (ev, words), left, &holds);
     }
-    const N: usize = MAX_GROUP_WORDS + TAIL;
+    const N: usize = MAX_GROUP_WORDS + KEPT_TAIL;
     with_tail::<J, L, G, N>(g, d, log, (ev, words), left, &holds)
 }
 
@@ -71,10 +68,15 @@ where
     let dst = w.get_mut(..len).ok_or(TrigError::Full)?;
     dst.copy_from_slice(words.get(..len).ok_or(TrigError::Full)?);
     let mut at = len;
-    for k in left.kept.iter().filter(|k| holds(k.obj)) {
-        at += k
-            .put(w.get_mut(at..).unwrap_or(&mut []))
-            .ok_or(TrigError::Full)?;
+    let mut kept = left.kept;
+    while let Some((k, rest)) = KeptCells::take(kept) {
+        let entry = kept.get(..kept.len() - rest.len()).unwrap_or(&[]);
+        if holds(k.obj) {
+            let to = w.get_mut(at..at + entry.len()).ok_or(TrigError::Full)?;
+            to.copy_from_slice(entry);
+            at += entry.len();
+        }
+        kept = rest;
     }
     let ev = ev.with_c((at - len) as u32);
     emit::<J, L, G>(g, d, log, &ev, w.get(..at).ok_or(TrigError::Full)?)?;

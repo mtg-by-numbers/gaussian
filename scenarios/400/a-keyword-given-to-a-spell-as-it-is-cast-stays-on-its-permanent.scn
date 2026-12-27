@@ -1,0 +1,60 @@
+# CR 400.7a, 611.2a: an emblem (made by the last loyalty ability of Oracle id
+# 14c8a590-88ec-4982-ad7b-36a219ff6de7) triggers on each spell of one creature type and gives that spell
+# haste until the turn ends. The creature the spell becomes has the haste, and so has the one of a second
+# such spell in the same turn: each spell got its own. Four seats.
+scenario a-keyword-given-to-a-spell-as-it-is-cast-stays-on-its-permanent
+cites 400.7a
+source cr-rule 400.7a
+seats 4
+format commander
+tag zone trigger keyword oracle multiplayer
+def "Stand-in Walker" oracle 14c8a590-88ec-4982-ad7b-36a219ff6de7
+def "Small Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 6
+card p1 hand "Small Elf" as @elf
+card p1 hand "Small Elf" as @second
+mana p1 {G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf battlefield
+has-keyword @elf haste
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @second haste
+has-keyword @elf haste
+count p1 hand 4

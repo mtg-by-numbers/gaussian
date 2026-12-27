@@ -88,7 +88,7 @@ fn line(
     let r = t.reg()?;
     t.lines.push(format!("TAKE_TOP s1, ctx.controller, #{n}"));
     each_in(1, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
-    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let any = filter_ref(c, &Filter::Any, t)?;
     let split = |separator: &str, t: &mut Text<'_>| {
         t.lines.push(format!("LOAD r{r}, #{}", 255 | LOOK));
         t.lines.push(format!("SEARCH r{r}, {any}, {separator}"));

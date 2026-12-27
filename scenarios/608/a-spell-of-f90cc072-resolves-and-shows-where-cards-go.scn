@@ -1,0 +1,42 @@
+scenario a-spell-of-f90cc072-resolves-and-shows-where-cards-go
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Card C" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Card D" oracle f90cc072-750c-4a87-bf6c-37192d15e691
+
+[setup]
+card p1 hand "Card D" as @c1
+card p1 battlefield "Card A" as @c2
+card p1 battlefield "Card A" as @c3
+card p2 battlefield "Card A" as @c4
+card p3 battlefield "Card A" as @c5
+card p3 battlefield "Card A" as @c6
+card p2 hand "Card B" as @c7
+card p3 hand "Card C" as @c8
+mana p1 {1}{U}
+mana p2 {9}{U}{B}{G}{R}{R}{W}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p2 cast @c7
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c1 target @c7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @c7 graveyard

@@ -241,7 +241,7 @@ pub(super) fn before(
     let mut out = Vec::new();
     for v in t.this_way.reads_back.clone() {
         if let Some(f) = permanent_test(&v, t.this_way.at) {
-            let f = filter_ref(c, &f, t.st)?;
+            let f = filter_ref(c, &f, t)?;
             let r = t.reg()?;
             t.lines.push(format!("TEST r{r}, {f}, r{i}"));
             out.push((v, r));

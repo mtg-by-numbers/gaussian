@@ -25,7 +25,7 @@ use gx_view::ce::part::level_src;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
-use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
+use super::super::{Ctx, FrameRef, GameStore, StepError, player_rules, stall};
 use super::Listing;
 pub(super) mod by_x;
 pub(in crate::control) mod eased;
@@ -38,6 +38,10 @@ use typed::{chars_pt, is_commander, slot_obj, source_ctl, source_face};
 
 /// The most modifiers kept for one caster.
 pub(super) const MAX_ACTIVE: usize = 16;
+
+/// The face of a [`Row`] whose `card` is the routine of a static ability an effect gives a player
+/// (`player_rules::seat_statics`).
+const SEAT_FACE: u8 = 15;
 
 /// The signature `status` bits of a spell on the stack (`chars` layer 0):
 /// a spell, and a card.
@@ -136,6 +140,19 @@ fn chosen_of(
 }
 
 impl Row {
+    /// The modifier the row names, whichever kind of source it has.
+    #[inline]
+    fn of<'p>(&self, prog: &'p dyn Program) -> Option<&'p gx_prog::costmod::CostMod> {
+        let face = self.meta & 15;
+        let mods = if face == SEAT_FACE {
+            prog.granted_static(self.card)
+                .map_or(&[][..], |g| g.cost_mods)
+        } else {
+            prog.cost_mods(self.card, face)
+        };
+        mods.get(usize::from(self.meta >> 4))
+    }
+
     /// CR 601.2f: "other" spells exclude the card that works the modifier,
     /// which is the same object wherever it is (a card in the command zone
     /// is the spell once cast, CR 903.8): whether `c` is that card's spell.
@@ -263,14 +280,7 @@ impl Active {
                     }) else {
                         continue;
                     };
-                    let Some(slot) = a.rows.get_mut(a.n) else {
-                        return Err(stall(CapacityExceeded {
-                            what: Capacity::Pool,
-                            need: a.n as u32 + 1,
-                            free: MAX_ACTIVE as u32,
-                        }));
-                    };
-                    *slot = Row {
+                    let row = Row {
                         slot: si,
                         card,
                         meta: face | (at as u8) << 4,
@@ -278,18 +288,63 @@ impl Active {
                         scale,
                         chosen: chosen_of(&crate::chosen::choices(&r), m, (si, s.incarnation)),
                     };
-                    a.n += 1;
-                    a.subtypes |= m.filter.reads_subtypes();
-                    a.commanders |= m.filter.reads_commander();
-                    a.cast_from |= m.filter.reads_cast_from();
-                    a.others |= m.flags & flag::OTHER != 0;
-                    a.by_target |= taxed::kind(m);
+                    a.keep(row, m)?;
                 }
             }
         }
+        a.given(prog, &r, caster)?;
         if typed {
             Self::count_typed(cx, first, a)?;
         }
+        Ok(())
+    }
+
+    /// Keeps the modifiers of spells `caster` casts that effects give players for a time
+    /// (CR 611.2a, 601.2f).
+    fn given<M>(
+        &mut self,
+        prog: &dyn Program,
+        r: &gx_state::event::Regions<'_, M>,
+        caster: u8,
+    ) -> Result<(), StepError> {
+        if !player_rules::can_give(prog) || gx_state::mutant::on("seat-cost-unread") {
+            return Ok(());
+        }
+        for ctl in 0..r.n as u8 {
+            for (slot, card, g) in player_rules::seat_statics(prog, (r.ce, r.ce_free), ctl) {
+                let mods = (0u8..).zip(g.cost_mods);
+                for (at, m) in mods.filter(|(_, m)| m.flags & side(ctl == caster) != 0) {
+                    let row = Row {
+                        slot,
+                        card,
+                        meta: SEAT_FACE | at << 4,
+                        ctl,
+                        scale: 1,
+                        chosen: Marks::EMPTY,
+                    };
+                    self.keep(row, m)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps `row`, a place of the modifier `m`, and notes what its filter reads.
+    fn keep(&mut self, row: Row, m: &gx_prog::costmod::CostMod) -> Result<(), StepError> {
+        let Some(slot) = self.rows.get_mut(self.n) else {
+            return Err(stall(CapacityExceeded {
+                what: Capacity::Pool,
+                need: self.n as u32 + 1,
+                free: MAX_ACTIVE as u32,
+            }));
+        };
+        *slot = row;
+        self.n += 1;
+        self.subtypes |= m.filter.reads_subtypes();
+        self.commanders |= m.filter.reads_commander();
+        self.cast_from |= m.filter.reads_cast_from();
+        self.others |= m.flags & flag::OTHER != 0;
+        self.by_target |= taxed::kind(m);
         Ok(())
     }
 
@@ -306,11 +361,10 @@ impl Active {
 
     /// Whether some modifier lets permanents help to pay for spells (CR 702.51a).
     pub(super) fn grants(&self, prog: &dyn Program) -> bool {
-        self.rows.iter().take(self.n).any(|r| {
-            let mods = prog.cost_mods(r.card, r.meta & 15);
-            mods.get(usize::from(r.meta >> 4))
-                .is_some_and(|m| m.grant != 0)
-        })
+        self.rows
+            .iter()
+            .take(self.n)
+            .any(|r| r.of(prog).is_some_and(|m| m.grant != 0))
     }
 
     /// The (increase, reduction, coloured-only reduction) pips of the
@@ -325,10 +379,7 @@ impl Active {
         let mut grants = grants;
         let (mut inc, mut red, mut only): (Pips, Pips, Pips) = ([0; 8], [0; 8], [0; 8]);
         for (i, r) in self.rows.iter().take(self.n).enumerate() {
-            let Some(m) = prog
-                .cost_mods(r.card, r.meta & 15)
-                .get(usize::from(r.meta >> 4))
-            else {
+            let Some(m) = r.of(prog) else {
                 continue;
             };
             if r.spares(m.flags, c) {

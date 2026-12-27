@@ -89,8 +89,8 @@ impl Program for Prog {
             101 | 102 | 107 | 109..=117 => GrantedStatic::new(1, static_cond::NONE),
             103 | 118 => GrantedStatic::new(1, static_cond::DURING_YOUR_TURN),
             104 => GrantedStatic::new(1, static_cond::SOURCE_UNTAPPED),
-            105 => GrantedStatic { parts: 1, cond: static_cond::SOURCE_MATCHES, cond_arg: (0, 0), cond_filter: Some(&FLY_F), player_rules: &[], casting: None },
-            106 => GrantedStatic { parts: 1, cond: static_cond::CONTROLS_AT_LEAST, cond_arg: (CREATURE, 2), cond_filter: None, player_rules: &[], casting: None },
+            105 => GrantedStatic { parts: 1, cond: static_cond::SOURCE_MATCHES, cond_arg: (0, 0), cond_filter: Some(&FLY_F), cost_mods: &[], player_rules: &[], casting: None },
+            106 => GrantedStatic { parts: 1, cond: static_cond::CONTROLS_AT_LEAST, cond_arg: (CREATURE, 2), cond_filter: None, cost_mods: &[], player_rules: &[], casting: None },
             _ => return None,
         })
     }
@@ -220,8 +220,11 @@ fn conditions_rules_record_timestamp_capacity_and_unbuilt() {
     let fwd: &dyn Program = &&Prog; assert_eq!((fwd.granted_static(105), fwd.granted_static(999)), (Prog.granted_static(105), None));
     let mut wt = World::new(); let (old, _b, _s1, new) = (wt.spawn(BEAR, 0), wt.spawn(SET_5, 0), wt.spawn(SET_1, 0), wt.spawn(BEAR, 0));
     wt.sync(); assert_eq!((wt.pt(old), wt.pt(new)), ((1, 1), (5, 5))); // CR 613.7a
-    let mut wc = World::new(); let _bm = wc.spawn(MULTI, 0); for _ in 0..33 { wc.spawn(BEAR, 0); }
-    assert_eq!(wc.pull(), Err(DeriveError::Capacity(ViewId::Chars)));
+    // CR 113.10a: each of 34 creatures has both parts of the one grant.
+    let mut wc = World::new(); let _bm = wc.spawn(MULTI, 0); let bears: Vec<usize> = (0..34).map(|_| wc.spawn(BEAR, 0)).collect(); wc.sync();
+    for &b in &bears { assert_eq!((wc.pt(b), wc.flying(b)), ((3, 3), true)); }
+    // A second grant to all of them does not fit the walk's memory: a counted stall, never a creature without its part.
+    wc.spawn(MULTI, 0); assert_eq!(wc.pull(), Err(DeriveError::Capacity(ViewId::Chars)));
     let mut we = World::new(); let (be, early) = (we.spawn(BEAR, 0), we.spawn(EARLY, 0)); we.attach(early, be);
     assert_eq!(we.pull(), Err(DeriveError::NotBuilt(ViewId::Chars)));
     let mut wd = World::new(); let (bd, l, _h, fl) = (wd.spawn(BEAR, 0), wd.spawn(LORD_FLY, 0), wd.spawn(ALL_HUSH, 0), wd.spawn(GRANT_FLY, 0));

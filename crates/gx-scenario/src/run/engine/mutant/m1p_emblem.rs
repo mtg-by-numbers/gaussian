@@ -1,7 +1,7 @@
 // group: M1pEmblem + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::m1p_emblem`: the wrong lowerings of an
 //! effect that gives its controller an emblem (CR 114.1, 114.4). A variant is
-//! a one-line wrong branch in `gx-front` behind `toggle::on("name")`, turned
+//! a one-line wrong branch in `gx-front` or `gx-compile` behind `toggle::on("name")`, turned
 //! on while the scenario's `oracle` card table is built ([`toggle`] names it).
 
 group! {
@@ -10,6 +10,9 @@ group! {
     RealEmblemNoneMade,
     /// The emblem's ability lowers to one that does nothing (wrong, CR 114.4).
     RealEmblemAbilityInert,
+    /// The ability an emblem gives to lands works in the command zone, as the emblem's own do,
+    /// so no land has it (wrong, CR 113.6, 114.4).
+    LandAbilityWorksInCommand,
 }
 
 /// No wrong lowering is rule-wide: each is claim-scoped to its scenarios.
@@ -36,18 +39,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-second-real-emblem-stacks-with-the-first",
         ],
     ),
+    (
+        M::LandAbilityWorksInCommand,
+        &["611.3a", "113.7"],
+        &[
+            "a-real-emblem-gives-islands-an-ability-that-draws-a-card",
+            "a-real-emblem-gives-mountains-an-ability-that-deals-damage",
+        ],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::RealEmblemNoneMade, "gx-front::lower::lanes::emblem"),
     (M::RealEmblemAbilityInert, "gx-front::lower::lanes::emblem"),
+    (M::LandAbilityWorksInCommand, "gx-compile::tokens"),
 ];
 
-/// The toggle name a wrong lowering turns on in `gx_front::toggle`.
+/// The toggle name a wrong lowering turns on in `gx_front::toggle` and
+/// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::RealEmblemNoneMade => "emblem-none-made",
         M::RealEmblemAbilityInert => "emblem-ability-inert",
+        M::LandAbilityWorksInCommand => "emblem-given-ability-in-command",
     }
 }

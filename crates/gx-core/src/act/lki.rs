@@ -43,7 +43,7 @@ use pending::{
 };
 
 mod left;
-pub(crate) use left::{LeftRows, MAX_KEPT};
+pub(crate) use left::{KEPT_TAIL, LeftRows};
 pub(super) use left::{any_counted, any_heard, with_left};
 
 mod card;

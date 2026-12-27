@@ -455,7 +455,7 @@ impl Walk<'_, '_> {
         let record_new = !started
             && e.flags & flag::MULTI != 0
             && e.scope == gx_state::event::emit::ce_scope::NONE;
-        if record_new && self.nfixed >= self.fixed.len() {
+        if record_new && self.nfixed + usize::from(self.made.sets) >= self.fixed.len() {
             return Err(DeriveError::Capacity(ID));
         }
         let w = self.words;

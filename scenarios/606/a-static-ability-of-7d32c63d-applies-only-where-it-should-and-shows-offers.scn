@@ -1,0 +1,22 @@
+scenario a-static-ability-of-7d32c63d-applies-only-where-it-should-and-shows-offers
+cites 606.6
+source cr-rule 606.6
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7d32c63d-aa9e-4f5d-a3e6-51377a786009
+def "Card B" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2 counter loyalty 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c2 3
+offered activate @c2 1

@@ -20,7 +20,7 @@ mod each;
 mod kinds;
 mod rest;
 
-use super::{Compiled, Text, dest, filter_ref_regs, player, sacrifice};
+use super::{Compiled, Text, dest, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseActKind, Effect};
 use gx_ir::filter::{Filter, ObjSet, Zone};
@@ -62,7 +62,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     let moved = moved_to(x.act, c)?;
     let set_reg = sacrifice::free_set(t, "choose act")?;
     let mark = t.next;
-    let f = filter_ref_regs(c, &pick_filter(x.act, filter), t)?;
+    let f = filter_ref(c, &pick_filter(x.act, filter), t)?;
     let seat = player(&x.player, t)?;
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
     // ability's controller chooses, whoever the chooser is.

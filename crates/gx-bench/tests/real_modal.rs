@@ -363,7 +363,8 @@ fn real_book_serves_mode_pick_and_trigger_modes() {
                         pips: [0, 0, 0, 0, 1, 0],
                         ..ManaCost::default()
                     },
-                }))],
+when: None,
+}))],
                 ..Default::default()
             })],
             ..Card::default()
@@ -449,7 +450,8 @@ fn real_book_serves_the_own_costs_of_a_spree_spells_modes() {
                         min: 1,
                         max: 3,
                         surcharge: Default::default(),
-                    },
+when: None,
+},
                     budget: 0,
                     weights: Vec::new(),
                     same: Vec::new(),

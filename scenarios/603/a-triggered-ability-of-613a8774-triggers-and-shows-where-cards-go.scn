@@ -1,0 +1,35 @@
+scenario a-triggered-ability-of-613a8774-triggers-and-shows-where-cards-go
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Card C" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Card D" oracle 613a8774-165e-4cf6-ad43-124f9ffc9980
+
+[setup]
+card p1 battlefield "Card D" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 graveyard "Card A" as @c3
+card p2 graveyard "Card C" as @c4
+card p3 exile "Card A" as @c5
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 op MOVE @c1 hand
+p1 op MOVE @c1 battlefield
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @c3 exile

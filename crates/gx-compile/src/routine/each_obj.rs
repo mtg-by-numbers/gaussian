@@ -153,7 +153,7 @@ fn each_zone_ops(
     let f = if zs.event_group {
         event_group_filter_ref(c)
     } else {
-        filter_ref(c, &zs.filter, t.st)?
+        filter_ref(c, &zs.filter, t)?
     };
     let r = t.reg()?;
     let dead_skip = dead_owner_jump(r, owner.as_ref(), need_guard, t);

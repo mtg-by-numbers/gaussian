@@ -99,8 +99,8 @@ pub fn deck_rule(a: &Value) -> Option<Result<Ability, Refusal>> {
         return Some(Ok(Ability::DeckCopies(None)));
     }
     if let Some(n) = r.get("UpToCopies") {
-        return Some(match n.get("args").and_then(Value::int).map(u8::try_from) {
-            Some(Ok(n)) if n >= 1 => Ok(Ability::DeckCopies(Some(n))),
+        return Some(match super::filter::number(n) {
+            Ok(gx_ir::value::Value::Fixed(k @ 1..=255)) => Ok(Ability::DeckCopies(Some(k as u8))),
             _ => Err("DeckRule::UpToCopies".to_owned()),
         });
     }

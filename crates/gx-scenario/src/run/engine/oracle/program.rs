@@ -482,7 +482,7 @@ impl Program for OracleBook {
         fn has_target_totals(&self) -> bool;
         fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips];
         fn mode_same(&self, routine: u16) -> u32;
-        fn mode_commander(&self, routine: u16) -> bool;
+        fn mode_when(&self, routine: u16) -> Option<&gx_prog::spell::ModeWhen>;
         fn mode_chooser(&self, routine: u16) -> u8;
         fn mode_history(&self, routine: u16) -> u8;
         fn once_with_prev(&self, routine: u16) -> bool;
@@ -536,6 +536,7 @@ impl Program for OracleBook {
         fn has_as_unblocked(&self) -> bool;
         fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
+        fn gives_cast_ban(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
         fn cant_be_countered(&self, card: u16, face: u8) -> bool;

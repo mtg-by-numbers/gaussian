@@ -20,7 +20,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::results::{self, Place, fact};
-use super::{Compiled, Text, amount, dest, filter_ref, filter_ref_regs, player, sacrifice};
+use super::{Compiled, Text, amount, dest, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
@@ -180,7 +180,7 @@ pub(super) fn count(
     // that is (CR 614.1a).
     let (seat, f) = &of_loops_player(f, t);
     let both = found(k, f, t).unwrap_or_else(|| f.clone());
-    let f = filter_ref(c, &both, t.st)?;
+    let f = filter_ref(c, &both, t)?;
     let (acc, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
@@ -357,7 +357,7 @@ pub(super) fn each_in(
 ) -> Result<(), Refusal> {
     let mark = t.next;
     let flt = match f {
-        Some(filt) => Some(filter_ref_regs(c, filt, t)?),
+        Some(filt) => Some(filter_ref(c, filt, t)?),
         None => None,
     };
     let o = t.reg()?;
@@ -450,7 +450,7 @@ pub(super) fn fold(
         Prop::ColorCount => prop::COLOR_COUNT,
     };
     let found = found_in(k, t).unwrap_or(Filter::Any);
-    let found = filter_ref(c, &found, t.st)?;
+    let found = filter_ref(c, &found, t)?;
     let (acc, o, yes, val) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
@@ -572,7 +572,7 @@ pub(super) fn read_before(
                 t.lines.push(format!("EQ r{v}, r{v}, {want}"));
             }
             Err(live) => {
-                let fr = filter_ref(c, live, t.st)?;
+                let fr = filter_ref(c, live, t)?;
                 t.lines.push(format!("TEST r{v}, {fr}, r{o}"));
             }
         }

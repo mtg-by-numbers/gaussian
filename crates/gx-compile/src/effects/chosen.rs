@@ -1,6 +1,6 @@
 //! `gx-compile::effects::chosen`: "becomes the creature type of your choice" as a resolved effect
-//! (CR 205.3m, 608.2d, 613.1d): one layer-4 part, `SetCreatureTypes` read from the record's
-//! registers, which the effect loads from the register `CHOOSE_VALUE` wrote the subtype id to
+//! (CR 205.3m, 608.2d, 613.1d): one layer-4 part, `SetCreatureTypes`, or `AddSubtypes` for "in
+//! addition to its other types" (CR 205.1b), read from the record's registers, which the effect loads from the register `CHOOSE_VALUE` wrote the subtype id to
 //! (`routine::choose_type`) just before its `ADD_EFFECT`.
 
 use super::dynamic::x_pump;
@@ -12,11 +12,17 @@ use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 
-/// Whether `x` sets the creature types to the chosen one.
+/// Whether the change `x` of a resolved effect sets the creature types to the chosen one, or adds
+/// it. The release may mark an added one characteristic-defining, which an effect's never is.
+fn of_choice(x: &Cda) -> bool {
+    x.change == CdaChange::AddChosenType || (x.change == CdaChange::SetChosenType && !x.cda)
+}
+
+/// Whether `x` sets the creature types to the chosen one, or adds it.
 pub(crate) fn reads(x: &Continuous) -> bool {
     x.changes
         .iter()
-        .any(|c| matches!(c, Change::Cda(x) if x.change == CdaChange::SetChosenType && !x.cda))
+        .any(|c| matches!(c, Change::Cda(x) if of_choice(x)))
 }
 
 /// Whether `x` loads the registers its part reads: a doubling, an X pump or the chosen type.
@@ -31,13 +37,13 @@ pub(super) fn cda_part(
     regs: Option<(u8, u8)>,
     st: &Subtypes,
 ) -> Result<EffectPart, Refusal> {
-    if x.change != CdaChange::SetChosenType {
+    if !of_choice(x) {
         let op = crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?;
         return Ok(EffectPart::new(op, false));
     }
     regs.ok_or("engine:chosen type before choice")?;
     // Wrong compile (CR 205.3m): the chosen type replaces nothing.
-    if crate::toggle::on("chosen-type-set-adds") {
+    if x.change == CdaChange::AddChosenType || crate::toggle::on("chosen-type-set-adds") {
         return Ok(EffectPart::new(Op::AddSubtypes(0), true));
     }
     Ok(EffectPart::new(Op::SetCreatureTypes(0), true))

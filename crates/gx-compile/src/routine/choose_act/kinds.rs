@@ -16,7 +16,7 @@
 
 use super as choose_act;
 use super::super::{
-    Compiled, Text, emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs, mill_this_way,
+    Compiled, Text, emit_choose_hand_word, emit_choose_objs_word, filter_ref, mill_this_way,
     player, sacrifice,
 };
 use super::rest;
@@ -131,7 +131,7 @@ fn each_list(f: &Filter, l: &Lists, c: &mut Compiled, t: &mut Text<'_>) -> Resul
         } else {
             0
         };
-    let f = filter_ref_regs(c, f, t)?;
+    let f = filter_ref(c, f, t)?;
     let k = t.reg()?;
     match l.seat {
         Some(s) => t.lines.push(format!("ADD r{k}, r{s}, #{bits}")),
@@ -165,7 +165,7 @@ fn controller_lists(
             0 => Relation::You,
             i => Relation::OpponentSeat(i - 1),
         };
-        let f = filter_ref_regs(c, &of_kind(pick, kind, Some(rel)), t)?;
+        let f = filter_ref(c, &of_kind(pick, kind, Some(rel)), t)?;
         let seat = player(&PlayerRef::You, t)?;
         let (k, mask) = (t.reg()?, t.reg()?);
         emit_choose_objs_word(k, &seat, min, 1, choose_objs::PLAIN, c, t);

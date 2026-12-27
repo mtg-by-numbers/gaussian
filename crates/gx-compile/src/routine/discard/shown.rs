@@ -12,7 +12,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::library::look::{each_in, reveal_mask};
-use super::super::{Compiled, Text, each_obj, filter_ref_regs, sacrifice};
+use super::super::{Compiled, Text, each_obj, filter_ref, sacrifice};
 use super::picked::{counted, discard, hand, waits};
 use crate::filter::Refusal;
 use crate::toggle::on;
@@ -42,7 +42,7 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let mark = t.next;
     // Test-only wrong compile (CR 701.20a): the whole hand is shown.
     if let Some(n) = shown.as_ref().filter(|_| !on("discard-shown-is-the-hand")) {
-        let f = filter_ref_regs(c, &Filter::Any, t)?;
+        let f = filter_ref(c, &Filter::Any, t)?;
         // Test-only wrong compile (CR 608.2d): the other player picks what is shown.
         let who = if on("discard-shown-picked-by-the-chooser") {
             chooser

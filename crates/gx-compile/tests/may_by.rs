@@ -118,11 +118,11 @@ fn the_decider_searches_their_own_library() {
     assert!(asked.contains(", r0\n"), "{asked}");
 }
 
-/// A search of another player's library keeps its refusal.
+/// A search of another player's library by anyone but the controller keeps its refusal.
 #[test]
 fn a_search_of_another_library_refuses() {
     let e = Effect::Library(Box::new(Library::Search {
-        searcher: PlayerRef::You,
+        searcher: PlayerRef::Target(0),
         owner: PlayerRef::ActivePlayer,
         filter: Filter::Any,
         max: 1,
@@ -133,6 +133,25 @@ fn a_search_of_another_library_refuses() {
         compile(vec![], vec![e]).unwrap_err(),
         "engine:search another library"
     );
+}
+
+/// The controller searches another player's library (CR 701.23a): a header word says so, and a
+/// register keeps whose it is.
+#[test]
+fn the_controller_searches_another_library() {
+    let e = Effect::Library(Box::new(Library::Search {
+        searcher: PlayerRef::You,
+        owner: PlayerRef::ActivePlayer,
+        filter: Filter::Any,
+        max: 1,
+        exact: false,
+        into: 0,
+    }));
+    let c = compile(vec![], vec![e]).unwrap();
+    let asked = asm(&c);
+    assert!(asked.starts_with("ADD r0, ctx.active, #0\n"), "{asked}");
+    assert!(asked.contains(", r0\n"), "{asked}");
+    assert_eq!(c.words.first(), Some(&0x1_00FF));
 }
 
 /// A pick of one object by the decider is never a yes or no, then a pick.

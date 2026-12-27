@@ -1,0 +1,42 @@
+scenario a-triggered-ability-of-b26c91d9-triggers-and-shows-size
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+
+def "Card A" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Card B" oracle b26c91d9-87de-45f7-a24c-bbe0cef3a35c
+
+[setup]
+card p1 battlefield "Card B" as @c1
+card p2 battlefield "Card A" as @c2
+card p3 battlefield "Card A" as @c3
+card p4 battlefield "Card A" as @c4
+card p1 battlefield "Card A" as @c5
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p3
+p1 attack done
+p1 op DESTROY @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+power @c2 5
+power @c3 4
+toughness @c3 4
+power @c4 5
+power @c5 5

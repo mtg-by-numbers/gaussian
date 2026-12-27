@@ -26,6 +26,7 @@
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
 //! | `CountCounters` of one kind, or of every kind (`null`), on one object | `Expr::CountersOn` | 122.1, 608.2h |
+//! | the same over a zone's objects or the object the trigger fired for | `Expr::CountersIn` | 122.1, 603.10a, 608.2h |
 //! | `EventHistory` | `super::history::number`, the one reader of a history | 500.4, 903.8 |
 //! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
 //! | `CountCounters` of `PoisonCounter` or `RadCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
@@ -98,7 +99,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/26";
+pub const VERSION: &str = "arith/29";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -392,6 +393,18 @@ pub(super) fn own_property(v: &Value) -> Option<Prop> {
     .then(|| property(a))?
 }
 
+/// The X announced for the spell a cast trigger is about (CR 107.3e, 601.2b): of the
+/// event's own spell, or of the source in a trigger of the source's own cast. The trigger
+/// takes the number as the spell is cast (`gx-core::trigger::cast_amount`); `None` anywhere else.
+fn cast_x(a: &Value) -> Option<Expr> {
+    let the_spell = match kind(a.get("object")?) {
+        Some("EventSubject") => super::evsubj::in_cast_body(),
+        Some("Source") => super::evsubj::own_cast(),
+        _ => false,
+    };
+    the_spell.then_some(Expr::CastSpellX)
+}
+
 /// `ObjectProperty`: one object's power, toughness, mana value or number of
 /// colours (CR 105.2), current or
 /// last known (CR 608.2h, 208.1, 202.3); any other information, property or
@@ -400,6 +413,9 @@ pub(super) fn own_property(v: &Value) -> Option<Prop> {
 fn object_property(a: &Value) -> Option<Expr> {
     if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
         return None;
+    }
+    if text(a, "property") == Some("SpellX") {
+        return cast_x(a);
     }
     let object = a.get("object").unwrap_or(&Value::Null);
     let p = property(a)?;
@@ -529,7 +545,7 @@ fn largest_of_one_name(a: &Value) -> Result<Expr, Refusal> {
 
 /// `CountCounters`: the counters of one kind on a player or summed across a
 /// player set (CR 122.1f), or those of one kind, or of every kind (`null`), on
-/// one object (CR 122.1, 608.2h).
+/// one object or over a set of them (CR 122.1, 608.2h).
 fn counters(a: &Value) -> Result<Expr, Refusal> {
     use gx_ir::effect::Counter;
     if text(a, "information") != Some("CurrentOrLastKnown") {
@@ -548,6 +564,7 @@ fn counters(a: &Value) -> Result<Expr, Refusal> {
             let k = k.map(super::counter::object_kind).transpose()?;
             match set(args(rec))? {
                 ObjSet::One(o) => Ok(Expr::CountersOn(k, o)),
+                s @ (ObjSet::Zone { .. } | ObjSet::EventGroup) => Ok(Expr::CountersIn(k, s)),
                 _ => Err(shape("counted counters' object")),
             }
         }
