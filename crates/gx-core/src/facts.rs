@@ -69,18 +69,6 @@ pub fn renowned(w: u64) -> u32 {
     )
 }
 
-/// The four per-object this-turn history bits of live slot `si` (CR 120.2a,
-/// 120.3, 403.4, 508.6).
-#[inline]
-pub(crate) fn turn_history_of<B: ?Sized>(
-    r: &gx_state::event::emit::Regions<'_, B>,
-    si: usize,
-) -> u8 {
-    r.facts
-        .get(si)
-        .map_or(0, |&w| gx_state::facts::turn_history_byte(w))
-}
-
 /// The graveyard arrival code of live slot `si` (`gx_state::facts::ARRIVED`,
 /// CR 400.7, 404.1) in the bits of `Candidate::blocked_by` the
 /// `ARRIVED_THIS_TURN` atom reads; a site that fills `turn_history` ORs it in.
@@ -106,8 +94,21 @@ pub(crate) fn fill_turn_history<B: ?Sized>(
     si: usize,
 ) {
     if f.reads_defender() {
-        c.turn_history = turn_history_of(r, si);
-        c.blocked_by |= arrived_of(r, si);
+        fill_object_facts(c, r, si);
+    }
+}
+
+/// The parts of candidate `c` read from the facts word of live slot `si`: what
+/// it did and what was done to it this turn, its graveyard arrival and its designations.
+#[inline]
+pub(crate) fn fill_object_facts<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    si: usize,
+) {
+    c.blocked_by |= arrived_of(r, si);
+    if let Some(&w) = r.facts.get(si) {
+        gx_view::chars::fill_facts(c, w);
     }
 }
 
@@ -170,10 +171,10 @@ fn fill_damage_seats_slow<B: ?Sized>(
             continue;
         }
         if rec.link == DAMAGE_SEAT_ANY {
-            c.dealt_seats = rec.value;
+            c.dealt_seats = rec.value as u8;
         }
         if rec.link == combat_id {
-            c.dealt_combat_seats = rec.value;
+            c.dealt_combat_seats = rec.value as u8;
         }
     }
 }
@@ -265,8 +266,9 @@ pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
 ) {
     if f.reads_defender() {
         let w = of(g, group, obj);
-        c.turn_history = gx_state::facts::turn_history_byte(w);
         c.blocked_by |= arrived_bits(w);
+        // CR 608.2h: a departed object keeps the facts it had as it left.
+        gx_view::chars::fill_facts(c, w);
     }
     if f.reads_attached()
         && c.attached_to == 0

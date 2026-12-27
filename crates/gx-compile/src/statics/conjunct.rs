@@ -80,13 +80,18 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // CR 708.2: face-down status is tested by the program scope (`program_scope`).
         Filter::FaceDown => return Err(atom("face down")),
         // CR 509.1h, 506.7: unblocked and had-to-attack read combat rows, not a static walk.
-        Filter::Unblocked | Filter::HadToAttack => return Err(atom("a combat row")),
+        Filter::Unblocked | Filter::Blocked | Filter::HadToAttack => {
+            return Err(atom("a combat row"));
+        }
         Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
         | Filter::ArrivedThisTurn(_) => return Err(atom("turn history")),
+        // CR 701.37b: a designation is tested by the program scope (`program_scope`).
+        Filter::Designated(_) => return Err(atom("designation")),
+        Filter::PowerVsToughness(_) => return Err(atom("compare")),
         // CR 301.5, 303.4: permanents attached to an object are tested by the
         // program scope (`program_scope`).
         Filter::AttachedTo(_) | Filter::AttachedToMatching(_) => return Err(atom("attached to")),

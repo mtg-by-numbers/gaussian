@@ -98,7 +98,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     let tp = "engine:combat tax part";
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 34] = [
+    let table: [Row; 35] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -120,6 +120,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         plain(ToughnessDamage, TOUGHNESS_DAMAGE),
         plain(CantActivate, CANT_ACTIVATE),
         rr(MayExert, "combat req", "MayExert/0"),
+        rr(MayEnlist, "combat req", "MayEnlist/0"),
         plain(CrewBonus(2), CREW_BONUS),
         rr(UntapEachOtherStep, "player rule", pr),
         rr(FlashSpells(Filter::Any), "combat tax", tp),
@@ -161,6 +162,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         seen.push(d);
         match r {
             CantAttack | CantBlock | CantBeBlocked | MustAttack | CantUntap | Goad | MayExert => {}
+            MayEnlist => {}
             IgnoreDefender | ToughnessDamage | CantActivate | CrewBonus(_) | Hexproof => {}
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
             CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}

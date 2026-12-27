@@ -1,0 +1,43 @@
+# CR 702.24a, 122.1: the cost may be counters put on the permanent itself, one for
+# each age counter. The real 9/9 (Oracle id
+# 28f70f86-19a9-4811-bc10-423a05842d39) with one age counter gets a second, and
+# then two -1/-1 counters.
+scenario a-real-cumulative-upkeep-paid-in-counters-shrinks-the-creature
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger oracle multiplayer
+def "Melting Hulk" oracle 28f70f86-19a9-4811-bc10-423a05842d39
+
+[setup]
+card p1 battlefield "Melting Hulk" as @t counter age 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 choose 1
+
+[expect]
+counter @t age 2
+counter @t -1/-1 2
+power @t 7
+zone @t battlefield

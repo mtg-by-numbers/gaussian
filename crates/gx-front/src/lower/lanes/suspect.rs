@@ -3,7 +3,7 @@
 //! `KeywordEach { action: "Suspect", actor: One(AbilityController), objects }` lowers to one
 //! [`KeywordAct::Suspect`] per arm of `objects`, "Unsuspect" to one [`KeywordAct::Unsuspect`].
 //! Any other actor refuses `shape:suspect actor`, any other key `shape:suspect`. "Is suspected" as a
-//! filter or a condition keeps its kind refusal (`ObjectState::Suspected`).
+//! filter or a condition is `lower::transform::state`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 

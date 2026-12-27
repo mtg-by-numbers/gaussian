@@ -1,0 +1,54 @@
+# CR 702.188a: a spell with web-slinging may be cast for its web-slinging cost and
+# the return of a tapped creature its caster controls. The real 3/3 (Oracle id
+# 505231d8-714f-4c5b-a635-d1662bd18a78) costs {2}{W} or {W}: with one white mana
+# p1 returns one of two tapped creatures; the untapped one and p2's are no choice.
+scenario a-real-web-slinging-cast-returns-a-tapped-creature
+cites 702.188a
+source cr-rule 702.188a
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Thread Runner" oracle 505231d8-714f-4c5b-a635-d1662bd18a78
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Thread Runner" as @s
+card p1 battlefield "Field Hound" as @a tapped
+card p1 battlefield "Field Hound" as @b tapped
+card p1 battlefield "Field Hound" as @up
+card p2 battlefield "Field Hound" as @theirs tapped
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @up
+not-offered choose @theirs
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+zone @b battlefield

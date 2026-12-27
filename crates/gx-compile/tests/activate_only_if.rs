@@ -259,7 +259,7 @@ fn a_union_with_the_source_compiles_to_one_count() {
     assert_eq!((l[0].kind, l[0].n), (leg::REQUIRES_CONTROL, 1));
     let f = &l[0].filter;
     let has = |k: u8| f.atoms[..usize::from(f.atoms_n)].iter().any(|a| a.kind == k);
-    assert!(has(atom::SOURCE) && has(atom::ENTERED_THIS_TURN), "{f:?}");
+    assert!(has(atom::SOURCE) && has(atom::FACT), "{f:?}");
 }
 
 /// Delirium (CR 602.5b, 205.2a) compiles to one graveyard leg with the

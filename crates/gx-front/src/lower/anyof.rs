@@ -361,6 +361,7 @@ fn class(e: &TriggerEvent) -> Class {
         // Seam M1Z-14: a player's declaration of attackers is the same
         // declaration (CR 508.1).
         T::AttacksWith { .. }
+        | T::AttacksTogether { .. }
         | T::AttacksPlayer { .. }
         | T::AttacksEachDefender { .. }
         | T::AttacksEnchantedPlayer { .. } => Class::Other(0),

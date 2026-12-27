@@ -178,6 +178,7 @@ fn is_before_move(ev: &TriggerEvent) -> bool {
         | TriggerEvent::CastGiven { .. }
         | TriggerEvent::Damage(_)
         | TriggerEvent::AttacksWith { .. }
+        | TriggerEvent::AttacksTogether { .. }
         | TriggerEvent::AttacksPlayer { .. }
         | TriggerEvent::AttacksEachDefender { .. }
         | TriggerEvent::AttacksEnchantedPlayer { .. }

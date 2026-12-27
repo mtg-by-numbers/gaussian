@@ -1,0 +1,63 @@
+# CR 702.23a: rampage gives its number for each creature blocking past the first.
+# Two copies of the real 2/2 with rampage 1 (Oracle id
+# 79bfef02-3586-424a-aff9-a6ec0d4f1135) attack p2: three vanilla 2/2s block one,
+# which gets +2/+2, and one blocks the other, which gets nothing.
+scenario a-real-rampage-creature-grows-for-each-blocker-past-the-first
+cites 702.23a 702.23b
+source cr-rule 702.23a
+seats 4
+format commander
+tag keyword combat trigger oracle multiplayer
+def "Horn Construct" oracle 79bfef02-3586-424a-aff9-a6ec0d4f1135
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Horn Construct" as @m
+card p1 battlefield "Horn Construct" as @one
+card p2 battlefield "Field Hound" as @a
+card p2 battlefield "Field Hound" as @b
+card p2 battlefield "Field Hound" as @c
+card p2 battlefield "Field Hound" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 attack @one p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @m
+p2 block @b @m
+p2 block @c @m
+p2 block @d @one
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @m 4
+toughness @m 4
+power @one 2
+toughness @one 2

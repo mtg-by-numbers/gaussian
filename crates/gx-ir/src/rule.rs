@@ -121,6 +121,10 @@ pub enum Rule {
     MustBlockObject(ObjRef),
     /// The objects attack the named player if able (CR 508.1d).
     MustAttackPlayer(PlayerRef),
+    // fam-mechanics
+    /// The attacker's controller may tap another creature as it attacks, and
+    /// then it gets that creature's power (CR 702.154a, 508.1g).
+    MayEnlist,
 }
 
 /// Deterministic FNV-1a fold of `x`'s derived [`core::hash::Hash`] into `i32`.
@@ -192,6 +196,7 @@ impl Rule {
             Self::MustBlock => (25, 0),
             Self::MustBlockObject(o) => (26, hash_of(o)),
             Self::MustAttackPlayer(p) => (27, hash_of(p)),
+            Self::MayEnlist => (28, 0),
         };
         (4, a, b, None)
     }

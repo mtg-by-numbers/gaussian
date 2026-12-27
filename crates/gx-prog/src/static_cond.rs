@@ -124,10 +124,9 @@ pub mod wake {
     pub const CONTROLS_AT_LEAST: u16 = 1 << 1;
     /// Commander control, designation, zone, and phasing.
     pub const CONTROLS_COMMANDER: u16 = 1 << 2;
-    /// Seat `LIFE` facet.
-    pub const LIFE_AT_LEAST: u16 = 1 << 3;
-    /// Seat `LIFE` and `DESIGNATION` (`START_LIFE`).
-    pub const LIFE_OVER_START: u16 = 1 << 4;
+    /// The seat's life and designation: its `LIFE` and `DESIGNATION` facets (life, the life
+    /// it started at, speed). Bits 4 and 13 are free.
+    pub const SEAT_LIFE: u16 = 1 << 3;
     /// Own source's `COMBAT` facet.
     pub const SOURCE_ATTACKING: u16 = 1 << 5;
     /// Active seat, compared with `ce::head::ACTIVE_SHIFT`.
@@ -144,12 +143,9 @@ pub mod wake {
     pub const TURN_HISTORY: u16 = 1 << 11;
     /// Host characteristics and attach link.
     pub const HOST_CHARS: u16 = 1 << 12;
-    /// Seat `DESIGNATION` (`speed`, CR 702.178a).
-    pub const MAX_SPEED: u16 = 1 << 13;
     /// Seat counters and departure status (`SEAT_COUNTERS`, `SEAT_STATUS`).
     pub const OPPONENT_SEAT_COUNTERS: u16 = 1 << 14;
-    /// Own source's `COUNTERS`, `TAPPED`, and `COMBAT` facets (bit 15, last
-    /// free bit of the 16-bit wake mask).
+    /// Own source's `COUNTERS`, `TAPPED`, and `COMBAT` facets.
     pub const SOURCE_STATE: u16 = 1 << 15;
     /// Wake bits of `When::Build` codes: false sources have no entry.
     pub const BUILD_TIME: u16 = SOURCE_UNTAPPED | SOURCE_ATTACKING | OTHER;
@@ -234,9 +230,9 @@ pub const fn gate(code: u8) -> Gate {
         SOURCE_UNTAPPED => row(0, w::SOURCE_UNTAPPED, Build, Own, DYN),
         CONTROLS_AT_LEAST => row(0, w::CONTROLS_AT_LEAST, Walk, Passing, WALK),
         CONTROLS_COMMANDER => row(0, w::CONTROLS_COMMANDER, Walk, None, DYN),
-        LIFE_AT_LEAST => row(0, w::LIFE_AT_LEAST, Walk, None, WALK),
+        LIFE_AT_LEAST => row(0, w::SEAT_LIFE, Walk, None, WALK),
         UNLESS_OTHER_POWER => row(z::ALL, 0, Elsewhere, None, 0),
-        LIFE_OVER_START => row(0, w::LIFE_OVER_START, Walk, None, WALK),
+        LIFE_OVER_START => row(0, w::SEAT_LIFE, Walk, None, WALK),
         SOURCE_ATTACKING => row(0, w::SOURCE_ATTACKING, Build, None, DYN),
         DURING_YOUR_TURN => row(0, w::DURING_YOUR_TURN, Walk, None, ARG | NEG),
         HOST_CONTROLLER_MONARCH | HOST_CONTROLLER_NOT_MONARCH => {
@@ -248,7 +244,7 @@ pub const fn gate(code: u8) -> Gate {
         LINKED_CREATURE_CARD => row(0, w::LINKED_CREATURE_CARD, Walk, None, ARG | DYN),
         TURN_HISTORY => row(z::ALL & !z::STACK, w::TURN_HISTORY, Walk, None, WALK),
         HOST_MATCHES => row(0, w::HOST_CHARS, Walk, Passing, ARG | DYN),
-        MAX_SPEED => row(0, w::MAX_SPEED, Walk, None, DYN),
+        MAX_SPEED => row(0, w::SEAT_LIFE, Walk, None, DYN),
         START_YOUR_ENGINES => row(z::ALL, 0, Elsewhere, None, DYN),
         OPPONENT_SEAT_COUNTERS => row(0, w::OPPONENT_SEAT_COUNTERS, Walk, None, ARG | DYN),
         SOURCE_MATCHES => row(0, w::SOURCE_STATE, Walk, OwnFilter, WALK),

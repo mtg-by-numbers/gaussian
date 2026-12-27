@@ -51,6 +51,7 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 use look::looked;
+pub(super) use piles::opponent;
 pub(super) use zones::library_searched;
 
 /// Whether the routine so far holds a search: a `SEARCH` that is not a

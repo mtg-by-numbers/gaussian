@@ -342,7 +342,6 @@ fn worn_lit(mask: u8, neg: bool) -> Lit {
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
 fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
     let kind = match f {
-        Filter::EnteredThisTurn => atom::ENTERED_THIS_TURN,
         Filter::WasDealtDamageThisTurn => atom::WAS_DEALT_DAMAGE_THIS_TURN,
         Filter::AttackedThisTurn => atom::ATTACKED_THIS_TURN,
         Filter::DealtDamageThisTurn => atom::DEALT_DAMAGE_THIS_TURN,
@@ -398,47 +397,28 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     })
 }
 
-pub(super) fn literal(
-    f: &Filter,
-    neg: bool,
-    site: Site,
-    table: &Subtypes,
-    sx: &Scratch<'_>,
-) -> Result<Lit, Refusal> {
-    if let Some(lit) = turn_history_lit(f, neg) {
-        return lit;
-    }
+/// The atom of a state the candidate is in: its combat row, stored facts,
+/// attachment and keyword families; `None` for any other filter.
+fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
     let st = |b: u32| sig_lit(sig::STATUS + b, neg);
     let eq = |kind, v| Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], v);
-    Ok(match f {
-        Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
-        Filter::Supertype(s) => sig_lit(sig::SUPER + supertype_bit(*s), neg),
-        Filter::Colour(c) => sig_lit(sig::COLOURS + colour_bit(*c), neg),
-        Filter::Colourless => sig_lit(sig::COLOURS + 5, neg),
-        Filter::Multicoloured => sig_lit(sig::COLOURS + 6, neg),
-        Filter::Zone(z) => sig_lit(sig::ZONE + zone_code(*z), neg),
-        Filter::Tapped => st(status::TAPPED),
-        Filter::Token => st(status::TOKEN),
-        Filter::Attacking => st(status::ATTACKING),
-        Filter::Blocking => st(status::BLOCKING),
-        // CR 508.1b, 506.4c: the seat the attacker's combat-table row names, or
-        // a planeswalker of that player's (`Candidate::defender`).
-        Filter::AttackingPlayer(r) => attacking(atom::ATTACKING_SEAT, *r, neg)?,
-        Filter::AttackingPlayerOrWalker(r) => attacking(atom::ATTACKING_SEAT_OR_WALKER, *r, neg)?,
-        // CR 122.1: a count of counters, read where the engine fills it.
-        Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
-        // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
-        Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
-        // CR 508.7a, 506.4: the creature was declared against the controller.
-        Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
-        // CR 712.6, 701.27: the slot's TRANSFORMED bit.
-        Filter::Transformed => st(status::TRANSFORMED),
-        // CR 708.2, 406.3: the slot's FACE_DOWN bit.
-        Filter::FaceDown => st(status::FACE_DOWN),
+    Some(match f {
         // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 506.7: the combat row's had-to-attack bit.
         Filter::HadToAttack => eq(atom::HAD_TO_ATTACK, 1),
+        Filter::Blocked => eq(atom::BLOCKED, 1),
+        // CR 208.1: "power less than its toughness" is a difference below 0.
+        Filter::PowerVsToughness(c) => {
+            let c = if neg { invert(*c) } else { *c };
+            Lit::Atom(atom::POWER_OVER_TOUGHNESS, cmp_code(c), 0)
+        }
+        // CR 109.3: a stored fact of the object, by number.
+        Filter::EnteredThisTurn | Filter::Designated(_) => Lit::Atom(
+            atom::FACT,
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            family::fact(f),
+        ),
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
@@ -450,8 +430,81 @@ pub(super) fn literal(
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
         Filter::HasFamily(f) => eq(atom::FAMILY, i16::from(family::bit(*f))),
-        // Handled by `turn_history_lit` above.
-        Filter::EnteredThisTurn
+        Filter::Tapped => st(status::TAPPED),
+        Filter::Token => st(status::TOKEN),
+        Filter::Attacking => st(status::ATTACKING),
+        Filter::Blocking => st(status::BLOCKING),
+        // CR 712.6, 701.27: the slot's TRANSFORMED bit.
+        Filter::Transformed => st(status::TRANSFORMED),
+        // CR 708.2, 406.3: the slot's FACE_DOWN bit.
+        Filter::FaceDown => st(status::FACE_DOWN),
+        Filter::Card => st(status::CARD),
+        Filter::Permanent => st(status::PERMANENT),
+        Filter::Spell => st(status::SPELL),
+        // CR 903.3, 903.3d: the slot's commander marker, never a characteristic.
+        Filter::Commander => Lit::Atom(atom::COMMANDER, if neg { cmp::NE } else { cmp::EQ }, 1),
+        // CR 607.2, 614.1c: the source's own entry choice, read through the
+        // filter context (`FilterCx::chosen_type`, `chosen_colour`).
+        Filter::ChosenType => Lit::Atom(atom::CHOSEN_TYPE, if neg { cmp::NE } else { cmp::EQ }, 1),
+        Filter::ChosenColour => eq(atom::CHOSEN_COLOUR, 1),
+        _ => return None,
+    })
+}
+
+pub(super) fn literal(
+    f: &Filter,
+    neg: bool,
+    site: Site,
+    table: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
+    if let Some(lit) = turn_history_lit(f, neg) {
+        return lit;
+    }
+    if let Some(lit) = state_lit(f, neg) {
+        return Ok(lit);
+    }
+    Ok(match f {
+        Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
+        Filter::Supertype(s) => sig_lit(sig::SUPER + supertype_bit(*s), neg),
+        Filter::Colour(c) => sig_lit(sig::COLOURS + colour_bit(*c), neg),
+        Filter::Colourless => sig_lit(sig::COLOURS + 5, neg),
+        Filter::Multicoloured => sig_lit(sig::COLOURS + 6, neg),
+        Filter::Zone(z) => sig_lit(sig::ZONE + zone_code(*z), neg),
+        // CR 508.1b, 506.4c: the seat the attacker's combat-table row names, or
+        // a planeswalker of that player's (`Candidate::defender`).
+        Filter::AttackingPlayer(r) => attacking(atom::ATTACKING_SEAT, *r, neg)?,
+        Filter::AttackingPlayerOrWalker(r) => attacking(atom::ATTACKING_SEAT_OR_WALKER, *r, neg)?,
+        // CR 122.1: a count of counters, read where the engine fills it.
+        Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
+        // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
+        Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
+        // CR 508.7a, 506.4: the creature was declared against the controller.
+        Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
+        // Handled by `turn_history_lit` and `state_lit` above.
+        Filter::Unblocked
+        | Filter::HadToAttack
+        | Filter::Blocked
+        | Filter::PowerVsToughness(_)
+        | Filter::EnteredThisTurn
+        | Filter::Designated(_)
+        | Filter::Modified
+        | Filter::Equipped
+        | Filter::Enchanted
+        | Filter::IsAttached
+        | Filter::HasFamily(_)
+        | Filter::Tapped
+        | Filter::Token
+        | Filter::Attacking
+        | Filter::Blocking
+        | Filter::Transformed
+        | Filter::FaceDown
+        | Filter::Card
+        | Filter::Permanent
+        | Filter::Spell
+        | Filter::Commander
+        | Filter::ChosenType
+        | Filter::ChosenColour
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
@@ -461,9 +514,6 @@ pub(super) fn literal(
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
         | Filter::DealtDamageToPlayer { .. } => return Err("compile:filter literal".into()),
-        Filter::Card => st(status::CARD),
-        Filter::Permanent => st(status::PERMANENT),
-        Filter::Spell => st(status::SPELL),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
         // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
@@ -474,12 +524,6 @@ pub(super) fn literal(
         // name table (`Subtypes::card_name`) gives its id, and a name it lacks refuses.
         Filter::Named(n) if !sx.partner => named_lit(table, n, neg)?,
         Filter::Named(_) => Lit::Atom(atom::MELD_PARTNER, if neg { cmp::NE } else { cmp::EQ }, 1),
-        // CR 903.3, 903.3d: the slot's commander marker, never a characteristic.
-        Filter::Commander => Lit::Atom(atom::COMMANDER, if neg { cmp::NE } else { cmp::EQ }, 1),
-        // CR 607.2, 614.1c: the source's own entry choice, read through the
-        // filter context (`FilterCx::chosen_type`, `chosen_colour`).
-        Filter::ChosenType => Lit::Atom(atom::CHOSEN_TYPE, if neg { cmp::NE } else { cmp::EQ }, 1),
-        Filter::ChosenColour => eq(atom::CHOSEN_COLOUR, 1),
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
@@ -510,15 +554,7 @@ pub(super) fn literal(
         Filter::BlockingObject(o) => blocking_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
-        // CR 105.1, 105.2: the colours tied for most common among permanents, read as tested.
-        Filter::SharesColourAmong(a) => Lit::Atom(
-            atom::COMMON_COLOUR,
-            if neg { cmp::NE } else { cmp::EQ },
-            match a {
-                ColourAmong::MostCommonPermanents => atom::colour_among::MOST_COMMON,
-                ColourAmong::YourCreatures => atom::colour_among::YOUR_CREATURES,
-            },
-        ),
+        Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
         Filter::CastFrom(z) if site == Site::SpellCost => {
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
@@ -539,6 +575,18 @@ pub(super) fn literal(
             return Err("compile:filter literal".into());
         }
     })
+}
+
+/// CR 105.1, 105.2: the colours tied for most common among permanents, read as tested.
+fn colour_among_lit(a: ColourAmong, neg: bool) -> Lit {
+    Lit::Atom(
+        atom::COMMON_COLOUR,
+        if neg { cmp::NE } else { cmp::EQ },
+        match a {
+            ColourAmong::MostCommonPermanents => atom::colour_among::MOST_COMMON,
+            ColourAmong::YourCreatures => atom::colour_among::YOUR_CREATURES,
+        },
+    )
 }
 
 /// The atom of "attacking" a seat (`atom::ATTACKING_SEAT`: [`defender::YOU`] or

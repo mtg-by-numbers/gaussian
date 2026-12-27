@@ -115,7 +115,7 @@ fn reads_combat_defender_matches_combat_atoms_only() {
         assert!(!f.reads_turn_history());
     }
     for kind in [
-        atom::ENTERED_THIS_TURN,
+        atom::FACT,
         atom::WAS_DEALT_DAMAGE_THIS_TURN,
         atom::ATTACKED_THIS_TURN,
         atom::DEALT_DAMAGE_THIS_TURN,

@@ -1,0 +1,66 @@
+# CR 702.39a: as it attacks, a creature with provoke may make a creature of the
+# defending player block it, and untaps that creature. The real 1/1 with provoke
+# (Oracle id 48c1c84c-f690-42ce-9c5a-dd09b1e4197c) attacks p2, whose one creature
+# is tapped: it untaps, and p2 cannot leave the attacker unblocked.
+scenario a-real-provoke-creature-untaps-its-blocker
+cites 702.39a 509.1c
+source cr-rule 702.39a
+seats 4
+format commander
+tag keyword combat trigger oracle multiplayer
+def "Taunting Raider" oracle 48c1c84c-f690-42ce-9c5a-dd09b1e4197c
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Taunting Raider" as @m
+card p2 battlefield "Field Hound" as @h tapped
+card p3 battlefield "Field Hound" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 choose @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+untapped @h
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @h @m
+
+[actions]
+p2 block @h @m
+
+[expect]
+blocked @m

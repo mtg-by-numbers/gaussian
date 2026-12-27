@@ -490,6 +490,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::FaceDown
         | Filter::Unblocked
         | Filter::HadToAttack
+        | Filter::Blocked
+        | Filter::Designated(_)
+        | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
@@ -532,7 +535,9 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Least(_, s) | Expr::ManaSymbols(_, s) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
-            Expr::OpponentsAttacked(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
+            Expr::OpponentsAttacked(p)
+            | Expr::OpponentsAttackedThisCombat(p)
+            | Expr::CommanderCasts(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::RollDie(_)
@@ -829,7 +834,8 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
                 player_ref(*who, seen);
                 value(count, seen);
             }
-            gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
+            gx_ir::effect::KeywordAct::Clash(then)
+            | gx_ir::effect::KeywordAct::ChosenOpponent { then, .. } => effects(then, seen),
             gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
                 obj_set(set, seen);
                 value(n, seen);

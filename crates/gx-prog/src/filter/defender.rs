@@ -34,6 +34,9 @@ pub const SEAT_MASK: u8 = 0x03;
 /// Bit in [`Candidate::defender`](super::Candidate::defender) set when the
 /// candidate is an unblocked attacking creature (CR 509.1h, 702.49c).
 pub const UNBLOCKED: u8 = 1 << 2;
+/// Bit in [`Candidate::defender`](super::Candidate::defender) set when the candidate is an
+/// attacking creature that became blocked (CR 509.1h); at the word's second byte.
+pub const BLOCKED: u16 = 1 << 9;
 
 /// 1 when `word` attacks the controller or a planeswalker the controller
 /// controls, else 0 (CR 508.1b, 506.4c).
@@ -117,6 +120,11 @@ impl super::Filter {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::UNBLOCKED)
     }
 
+    /// Whether an atom tests [`BLOCKED`] (CR 509.1h).
+    pub fn reads_blocked(&self) -> bool {
+        self.holds(super::atom::BLOCKED)
+    }
+
     /// Whether an atom tests [`HAD_TO`] (CR 506.7).
     pub fn reads_had_to(&self) -> bool {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::HAD_TO_ATTACK)
@@ -168,6 +176,7 @@ impl super::Filter {
             matches!(
                 a.kind,
                 super::atom::UNBLOCKED
+                    | super::atom::BLOCKED
                     | super::atom::HAD_TO_ATTACK
                     | super::atom::ATTACKING_SEAT
                     | super::atom::ATTACKING_SEAT_OR_WALKER
@@ -235,12 +244,11 @@ impl super::Filter {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
             matches!(
                 a.kind,
-                super::atom::ENTERED_THIS_TURN
+                super::atom::FACT
                     | super::atom::WAS_DEALT_DAMAGE_THIS_TURN
                     | super::atom::ATTACKED_THIS_TURN
                     | super::atom::DEALT_DAMAGE_THIS_TURN
                     | super::atom::ACTIVATED_THIS_TURN
-                    | super::atom::SADDLED
             )
         })
     }

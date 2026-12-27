@@ -575,11 +575,22 @@ pub struct Candidate {
     /// Blocked-by bits ([`blocked_by`], CR 509.1h, 509.2), filled when `reads_blocked_by`.
     pub blocked_by: u8,
     /// Seats it dealt any damage to this turn (CR 120.3a), when `reads_damage_seats`.
-    pub dealt_seats: u16,
+    pub dealt_seats: u8,
     /// Seats it dealt combat damage to this turn (CR 510.2), when `reads_damage_seats`.
-    pub dealt_combat_seats: u16,
+    pub dealt_combat_seats: u8,
+    /// Its [`atom::fact`] bits 0 to 15, filled beside `turn_history`, else 0.
+    pub desig: u16,
     /// Host [`atom::host`] bits (CR 301.5, 303.4, 613), filled when `reads_host`, else 0.
     pub host: u8,
+}
+
+impl Candidate {
+    /// Whether the stored fact number `n` ([`atom::fact`]) is set.
+    #[inline]
+    pub const fn fact(&self, n: i16) -> bool {
+        let all = self.desig as u32 | (self.turn_history as u32) << 16;
+        all >> (n as u32 & 31) & 1 != 0
+    }
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

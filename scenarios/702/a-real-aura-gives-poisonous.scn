@@ -1,0 +1,51 @@
+# CR 702.70a: combat damage to a player by a creature given poisonous 3
+# by a real Aura (Oracle id b6a64b19-e312-4e98-91bd-3bedca84eed3) gives that player
+# three poison counters, whatever the damage was.
+scenario a-real-aura-gives-poisonous
+cites 702.70a
+source cr-rule 702.70a
+seats 4
+format commander
+tag keyword trigger grant oracle multiplayer
+def "Venom Gift" oracle b6a64b19-e312-4e98-91bd-3bedca84eed3
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Venom Gift" attached @a as @aura
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+poison p2 3
+poison p1 0
+poison p3 0

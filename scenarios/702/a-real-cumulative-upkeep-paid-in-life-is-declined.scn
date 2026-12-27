@@ -1,0 +1,40 @@
+# CR 702.24a: a permanent whose cumulative upkeep is not paid is sacrificed, and
+# no part of the cost is paid. The real 5/5 (Oracle id
+# 4a4418fa-7574-4027-aa09-4ca789be15ba) asks for life.
+scenario a-real-cumulative-upkeep-paid-in-life-is-declined
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger oracle multiplayer
+def "Bile Colossus" oracle 4a4418fa-7574-4027-aa09-4ca789be15ba
+
+[setup]
+card p1 battlefield "Bile Colossus" as @t counter age 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 choose 0
+
+[expect]
+life p1 40
+zone @t graveyard

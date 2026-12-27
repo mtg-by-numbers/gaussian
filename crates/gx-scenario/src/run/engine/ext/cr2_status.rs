@@ -97,6 +97,11 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
             None => Observed::Differs("no live object".into()),
             Some(si) => {
                 let has = is_suspected(g, si);
+                // The effect and the fact a filter reads begin and end together.
+                let word = g.g.regions().facts.get(si).copied().unwrap_or(0);
+                if has != (gx_state::facts::get(word, gx_state::facts::SUSPECTED) != 0) {
+                    return Observed::Differs(format!("effect {has}, fact the other way"));
+                }
                 check(has == (f.word == "suspected"), format!("suspected {has}"))
             }
         },

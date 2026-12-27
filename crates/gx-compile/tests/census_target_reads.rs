@@ -253,6 +253,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::FaceDown
         | Filter::Unblocked
         | Filter::HadToAttack
+        | Filter::Blocked
+        | Filter::Designated(_)
+        | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
@@ -287,7 +290,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 obj_set(s, seen)
             }
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) | Expr::OpponentsAttackedThisCombat(p) => player_ref(*p, seen),
             Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
@@ -643,7 +646,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 player_ref(*player, seen);
                 obj_set(host, seen);
             }
-            gx_ir::effect::KeywordAct::Clash(win) => effects(win, seen),
+            gx_ir::effect::KeywordAct::Clash(then)
+            | gx_ir::effect::KeywordAct::ChosenOpponent { then, .. } => effects(then, seen),
             gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
                 obj_set(set, seen);
                 value(n, seen);

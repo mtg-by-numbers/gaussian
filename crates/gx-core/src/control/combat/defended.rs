@@ -258,6 +258,21 @@ pub(crate) fn is_unblocked_attacker<B: ?Sized>(r: &Regions<'_, B>, si: usize) ->
     })
 }
 
+/// Whether slot `si` is an attacking creature that became blocked this combat (CR 509.1h):
+/// it stays blocked though every creature that blocked it has left.
+fn is_blocked_attacker<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> bool {
+    use gx_state::event::emit::{combat_flag, combat_role};
+    let n = super::rows(r.combat).min(r.combatants.len());
+    r.combatants.get(..n).is_some_and(|rows| {
+        rows.iter().any(|c| {
+            c.obj != 0
+                && c.flags & combat_role::MASK == combat_role::ATTACKER
+                && usize::from(ObjRef::from_u32(c.obj).slot) == si
+                && c.flags & combat_flag::BLOCKED != 0
+        })
+    })
+}
+
 /// Whether slot `si` is an attacker whose row says it had to attack (CR 506.7):
 /// the bit the declaration set, kept until the combat ends.
 pub(crate) fn had_to_attack<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> bool {
@@ -295,6 +310,9 @@ pub(crate) fn defender_code<B: ?Sized>(
     }
     if f.reads_unblocked() && is_unblocked_attacker(r, si) {
         code |= u16::from(gx_prog::filter::defender::UNBLOCKED);
+    }
+    if f.reads_blocked() && is_blocked_attacker(r, si) {
+        code |= gx_prog::filter::defender::BLOCKED;
     }
     // CR 506.4c: an attacker of a permanent: only a filter that may hold the
     // planeswalker atom pays for the controller of the permanent.

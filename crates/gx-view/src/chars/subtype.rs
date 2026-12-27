@@ -473,6 +473,7 @@ pub fn candidate(
         // with the store fills ([`reads_damage_seats`](pf::Filter::reads_damage_seats)).
         dealt_seats: 0,
         dealt_combat_seats: 0,
+        desig: 0,
         host: 0,
     }
 }
@@ -565,6 +566,14 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
             out |= bit;
         }
     }
+    // CR 107.3: {X} in the mana cost. CR 716.1: the card has an Adventure, whichever of its
+    // two sets of characteristics the object has now.
+    if prog.spell(card, face).is_some_and(|s| s.x > 0) {
+        out |= family::HAS_X;
+    }
+    if prog.layout(card) == crate::ce::part::layout::ADVENTURE {
+        out |= family::ADVENTURE;
+    }
     // CR 702.34a: a record that lets its owner cast it from their graveyard.
     // A wrong read counts the other keywords' faces as flashback too.
     let any = gx_state::mutant::on("family-filter-flashback-reads-other-keywords")
@@ -581,6 +590,13 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
         out |= family::FLASHBACK;
     }
     out
+}
+
+/// Fills what the `FACT` and this-turn atoms read from facts word `w` (CR 109.3).
+#[inline]
+pub fn fill_facts(c: &mut Candidate, w: u64) {
+    c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
+    c.turn_history = gx_state::facts::turn_history_byte(w);
 }
 
 /// Fills `c.family` from the copy value of `e`, the object's entry (live, or

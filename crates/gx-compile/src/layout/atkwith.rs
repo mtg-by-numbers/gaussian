@@ -65,6 +65,9 @@ pub(super) fn cond(
     if matches!(ev, TriggerEvent::AttacksAlone(_)) {
         return alone(got);
     }
+    if let TriggerEvent::AttacksTogether { attackers, min } = ev {
+        return together(attackers, *min, got, st);
+    }
     let TriggerEvent::AttacksWith { attackers, min, .. } = ev else {
         return Ok(got);
     };
@@ -104,11 +107,6 @@ pub(super) fn cond(
         };
         return Ok((got.0, batch));
     }
-    let counted = Filter::AllOf(vec![
-        Filter::Zone(Zone::Battlefield),
-        Filter::Attacking,
-        attackers.clone(),
-    ]);
     let value = if crate::toggle::on("attacks-with-ignores-count") {
         1
     } else {
@@ -116,14 +114,39 @@ pub(super) fn cond(
     };
     let per_attacker = crate::toggle::on("attacks-with-counts-every-attacker");
     Ok((
-        Cond {
-            kind: cond::COUNT,
-            filter: filter::compile_with(&counted, Site::Other, st, filter::fills::TRIGGER_COUNT)?,
-            cmp: cmp::GE,
-            value,
-        },
+        count(attackers, value, st)?,
         once | if per_attacker { 0 } else { this::BATCH },
     ))
+}
+
+/// The trigger-time test that at least `value` attacking creatures pass `attackers`.
+fn count(attackers: &Filter, value: i16, st: &Subtypes) -> Result<Cond, Refusal> {
+    let counted = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::Attacking,
+        attackers.clone(),
+    ]);
+    Ok(Cond {
+        kind: cond::COUNT,
+        filter: filter::compile_with(&counted, Site::Other, st, filter::fills::TRIGGER_COUNT)?,
+        cmp: cmp::GE,
+        value,
+    })
+}
+
+/// The row of "this and at least N others attack" (CR 508.3a): the source's
+/// own attack row with the count of the declaration. No `this::BATCH`: the
+/// source attacking is one occurrence. Tested as the event occurs only.
+fn together(
+    attackers: &Filter,
+    min: u8,
+    got: (Cond, u8),
+    st: &Subtypes,
+) -> Result<(Cond, u8), Refusal> {
+    if got.0.kind != cond::NONE || got.1 & !this::ONCE_EACH_TURN != 0 {
+        return Err("engine:attacks with an intervening if".into());
+    }
+    Ok((count(attackers, i16::from(min), st)?, got.1))
 }
 
 /// The row of "whenever one or more [attackers] attack a player" (CR 508.3b,

@@ -1,0 +1,48 @@
+# CR 702.130a: the creature a real Equipment (Oracle id
+# 459d7385-11b9-4f81-a6c1-0a77d163a0e5) gives afflict 1 becomes blocked, and the
+# player it attacks loses 1 life.
+scenario a-real-equipment-gives-afflict
+cites 702.130a
+source cr-rule 702.130a
+seats 4
+format commander
+tag keyword trigger grant oracle multiplayer
+def "Thorned Harness" oracle 459d7385-11b9-4f81-a6c1-0a77d163a0e5
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Thorned Harness" attached @a as @eq
+card p2 battlefield "Field Hound" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b @a
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p1 40
+life p3 40

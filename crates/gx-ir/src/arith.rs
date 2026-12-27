@@ -279,6 +279,11 @@ pub enum Expr {
     /// 208.1): the reverse of [`Expr::Most`], and it may be negative. With no object it is
     /// 32,767, a number no characteristic compares equal to or below.
     Least(Prop, ObjSet),
+    // fam-mechanics
+    /// The number of different opponents the player attacked in this combat
+    /// phase's declaration (CR 702.121a, 508.6): [`Expr::OpponentsAttacked`]
+    /// without the turn's other combats. It is read in the declare attackers step.
+    OpponentsAttackedThisCombat(PlayerRef),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

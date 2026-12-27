@@ -6,7 +6,7 @@
 //! blocking rule) it refuses `engine:keyword family site` rather than answer
 //! no for an object it never asked about.
 
-use gx_ir::filter::KeywordFamily;
+use gx_ir::filter::{Designation, Filter, KeywordFamily};
 use gx_prog::filter::{atom, needs};
 
 /// The [`atom::family`] bit of a keyword family.
@@ -17,6 +17,20 @@ pub(super) const fn bit(f: KeywordFamily) -> u8 {
         KeywordFamily::Unearth => atom::family::UNEARTH,
         KeywordFamily::Morph => atom::family::MORPH,
         KeywordFamily::Suspend => atom::family::SUSPEND,
+        KeywordFamily::HasX => atom::family::HAS_X,
+        KeywordFamily::Adventure => atom::family::ADVENTURE,
+    }
+}
+
+/// The [`atom::fact`] number of the stored fact `f` asks for.
+pub(super) const fn fact(f: &Filter) -> i16 {
+    use atom::fact;
+    match f {
+        Filter::Designated(Designation::Monstrous) => fact::MONSTROUS,
+        Filter::Designated(Designation::Renowned) => fact::RENOWNED,
+        Filter::Designated(Designation::Suspected) => fact::SUSPECTED,
+        Filter::Designated(Designation::Prepared) => fact::PREPARED,
+        _ => fact::ENTERED,
     }
 }
 

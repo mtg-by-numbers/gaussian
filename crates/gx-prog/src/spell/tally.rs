@@ -237,6 +237,10 @@ pub const EVERY_SEAT: u16 = 0x100;
 /// mask, not the number (`OPPONENTS_ATTACKED`, CR 508.6). The id must carry it
 /// when it is in [`MASKS`].
 pub const BIT_COUNT: u16 = 0x1000;
+/// A flag on [`OPPONENTS_ATTACKED`] as `GET_TALLY` reads it: only the opponents
+/// attacked in the declare attackers step it is now (CR 702.121a, 508.1), not in
+/// the turn's other combats.
+pub const THIS_COMBAT: u16 = 0x8000;
 /// A flag on a [`super::cond::TURN_HISTORY`] row's id: the row holds when
 /// some opponent of the controller still in the game has a tally that
 /// compares as the row says ("if an opponent lost life this turn", CR 102.2,

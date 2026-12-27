@@ -128,11 +128,11 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::SOURCE
             | atom::TYPE_ANY
             | atom::COMMANDER
-            | atom::ENTERED_THIS_TURN
             | atom::WAS_DEALT_DAMAGE_THIS_TURN
             | atom::ATTACKED_THIS_TURN
             | atom::DEALT_DAMAGE_THIS_TURN
             | atom::ACTIVATED_THIS_TURN => return None,
+            atom::FACT if a.value == atom::fact::ENTERED => return None,
             atom::COUNTERS => "counters",
             atom::WORN => "attachment state",
             atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",

@@ -1,0 +1,49 @@
+# CR 702.154a: as a creature with enlist attacks, its controller may tap one other
+# untapped creature that does not attack, and the attacker gets that creature's
+# power. The real 2/5 with enlist (Oracle id cbac75c6-6006-4025-b893-8828965b5f97)
+# attacks p2 and taps a vanilla 2/2: 4 power, the same toughness.
+scenario a-real-enlist-creature-taps-another-for-its-power
+cites 702.154a 702.154c
+source cr-rule 702.154a
+seats 4
+format commander
+tag keyword combat trigger oracle multiplayer
+def "Grove Marshal" oracle cbac75c6-6006-4025-b893-8828965b5f97
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grove Marshal" as @m
+card p1 battlefield "Field Hound" as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 attack done
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @h
+
+[expect]
+tapped @h
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @m 4
+toughness @m 5

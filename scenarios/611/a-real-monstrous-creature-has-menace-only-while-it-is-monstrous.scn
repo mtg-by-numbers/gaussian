@@ -1,0 +1,32 @@
+# Two seats. A real creature (Oracle id 658f5cfb-326d-4da9-a39b-2ecd393a1f54) has menace as
+# long as it is monstrous. Before its ability resolves it has none; once it is monstrous it has
+# menace, and still does on a later turn (CR 701.37b, 611.3a).
+scenario a-real-monstrous-creature-has-menace-only-while-it-is-monstrous
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag oracle keyword static
+def "Stand-in Rats" oracle 658f5cfb-326d-4da9-a39b-2ecd393a1f54
+
+[setup]
+card p1 battlefield "Stand-in Rats" as @r
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {4}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+not-monstrous @r
+not-keyword @r menace
+
+[actions]
+p1 activate @r ability 0
+p1 pass
+p2 pass
+
+[expect]
+monstrous @r
+counter @r +1/+1 3
+has-keyword @r menace

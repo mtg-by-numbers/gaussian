@@ -229,8 +229,7 @@ impl Exec<'_> {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
                 c.blocked_by =
                     crate::control::combat::blocked_by_bits(&r, f, raw, &cx, self.stack_obj);
-                c.turn_history = crate::facts::turn_history_of(&r, si);
-                c.blocked_by |= crate::facts::arrived_of(&r, si);
+                crate::facts::fill_object_facts(&mut c, &r, si);
             }
             crate::facts::fill_damage_pair(&mut c, f, &r, &cx, raw);
             return pf::test(f, &c, &cx);

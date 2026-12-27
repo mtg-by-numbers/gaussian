@@ -78,6 +78,41 @@ fn enchanted_player(c: &Candidate, cx: &FilterCx) -> bool {
         && ctl.trailing_zeros() == u32::from(cx.attached as u16 & 7)
 }
 
+/// The arms of [`lhs`] few programs ask, kept out of its body.
+#[cold]
+#[inline(never)]
+fn rare_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
+    Some(match a.kind {
+        atom::BLOCKED => (i16::from(c.defender & defender::BLOCKED != 0), 1),
+        // CR 208.1, 107.1b: both numbers may be negative.
+        atom::POWER_OVER_TOUGHNESS => (c.power.saturating_sub(c.toughness), a.value),
+        // CR 506.7: the attacker's row says an effect required it to attack.
+        atom::HAD_TO_ATTACK => (i16::from(defender::had_to(c.defender)), 1),
+        // CR 508.7a: "attacked you this combat as declared": the declared
+        // seat plus 1 is the controller's seat plus 1.
+        atom::ATTACKED_CONTROLLER_THIS_COMBAT => (
+            i16::from(
+                defender::declared(c.defender) != 0
+                    && defender::declared(c.defender) == cx.controller.wrapping_add(1),
+            ),
+            1,
+        ),
+        // CR 115.3: the candidate is (or is not) the earlier target `value`'s low byte
+        // (past `atom::WORD_PLACE`); a target not chosen yet (0) matches nothing.
+        atom::TARGET_REF => (
+            i16::from(
+                c.obj != 0
+                    && cx
+                        .targets
+                        .get(a.value as u8 as usize)
+                        .is_some_and(|&t| t == c.obj),
+            ),
+            1,
+        ),
+        _ => return None,
+    })
+}
+
 /// Evaluates a per-object this-turn history or inverse attachment atom; `None`
 /// for any other atom kind.
 #[inline]
@@ -213,9 +248,9 @@ const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
 /// with `COMBAT`, combat damage only.
 fn dealt_to_player(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
     let m = if a.value & atom::player_damage::COMBAT != 0 {
-        c.dealt_combat_seats
+        u16::from(c.dealt_combat_seats)
     } else {
-        c.dealt_seats
+        u16::from(c.dealt_seats)
     };
     let me = 1u16.checked_shl(u32::from(cx.controller)).unwrap_or(0);
     if a.value & atom::player_damage::RELATION == atom::player_damage::YOU {
@@ -230,12 +265,10 @@ fn dealt_to_player(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
 #[inline]
 const fn turn_history_lhs(kind: u8, bits: u8) -> Option<(i16, i16)> {
     let mask = match kind {
-        atom::ENTERED_THIS_TURN => turn_history::ENTERED,
         atom::WAS_DEALT_DAMAGE_THIS_TURN => turn_history::WAS_DEALT_DAMAGE,
         atom::ATTACKED_THIS_TURN => turn_history::ATTACKED,
         atom::DEALT_DAMAGE_THIS_TURN => turn_history::DEALT_DAMAGE,
         atom::ACTIVATED_THIS_TURN => turn_history::ACTIVATED,
-        atom::SADDLED => turn_history::SADDLED,
         atom::WAS_DEALT_DAMAGE_BY_SOURCE => turn_history::DAMAGED_BY_SOURCE,
         atom::DEALT_DAMAGE_TO_EVENT_OBJECT => turn_history::DEALT_TO_EVENT,
         _ => return None,
@@ -356,29 +389,12 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         // CR 509.1h, 702.49c: unblocked attacking creature after blockers are
         // declared.
         atom::UNBLOCKED => (i16::from(defender::is_unblocked(c.defender)), 1),
-        // CR 506.7: the attacker's row says an effect required it to attack.
-        atom::HAD_TO_ATTACK => (i16::from(defender::had_to(c.defender)), 1),
-        // CR 508.7a: "attacked you this combat as declared": the declared
-        // seat plus 1 is the controller's seat plus 1.
-        atom::ATTACKED_CONTROLLER_THIS_COMBAT => (
-            i16::from(
-                defender::declared(c.defender) != 0
-                    && defender::declared(c.defender) == cx.controller.wrapping_add(1),
-            ),
-            1,
-        ),
-        // CR 115.3: the candidate is (or is not) the earlier target `value`'s low byte
-        // (past `atom::WORD_PLACE`); a target not chosen yet (0) matches nothing.
-        atom::TARGET_REF => (
-            i16::from(
-                c.obj != 0
-                    && cx
-                        .targets
-                        .get(a.value as u8 as usize)
-                        .is_some_and(|&t| t == c.obj),
-            ),
-            1,
-        ),
+        atom::FACT => (i16::from(c.fact(a.value)), 1),
+        atom::BLOCKED
+        | atom::POWER_OVER_TOUGHNESS
+        | atom::HAD_TO_ATTACK
+        | atom::ATTACKED_CONTROLLER_THIS_COMBAT
+        | atom::TARGET_REF => return rare_lhs(a, c, cx),
         _ => return extra_lhs(a, c, cx),
     })
 }

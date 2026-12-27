@@ -551,6 +551,11 @@ pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Ch
             req_scope(sc, "engine:may exert scope")?,
             Filter::ANY,
         ),
+        Rule::MayEnlist => (
+            Kind::MayEnlist,
+            req_scope(sc, "engine:may enlist scope")?,
+            Filter::ANY,
+        ),
         _ => return Err("engine:combat req scope".to_owned()),
     };
     Ok(Check {

@@ -240,13 +240,14 @@ pub(in crate::routine) fn turn(
 /// attacked this turn (CR 508.6, 500.4): `GET_TALLY` of the mask of seats
 /// with `tally::BIT_COUNT`, which counts its bits. The tally is gated, so the
 /// read sets its bit; its value is kept whole in the loop fingerprint, as a
-/// mask is no threshold.
+/// mask is no threshold. `span` is 0 for the turn or `tally::THIS_COMBAT`.
 pub(in crate::routine) fn opponents_attacked(
     p: &PlayerRef,
+    span: u16,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let id = tally::OPPONENTS_ATTACKED | tally::BIT_COUNT;
+    let id = tally::OPPONENTS_ATTACKED | tally::BIT_COUNT | span;
     c.tally.unbounded(id);
     let seat = super::super::player(p, t)?;
     let d = t.reg()?;
