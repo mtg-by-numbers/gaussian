@@ -1,0 +1,42 @@
+# CR 702.24a: a creature given cumulative upkeep by a real Aura (Oracle id
+# 340d27c6-2e8e-472a-85f5-9b36d9cc3e42) has the trigger in its own controller's
+# upkeep, and is the permanent sacrificed when that player, with no mana, can't
+# pay. The Aura is p4's; the creature p1's.
+scenario a-real-aura-gives-cumulative-upkeep
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger grant oracle multiplayer
+def "Mind Toll" oracle 340d27c6-2e8e-472a-85f5-9b36d9cc3e42
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @t
+card p4 battlefield "Mind Toll" attached @t as @aura
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+
+[expect]
+zone @t graveyard
+zone @aura graveyard

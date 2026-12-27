@@ -3,15 +3,17 @@
 //! (CR 603.4) counts the source on the battlefield, an age counter put on
 //! it, one optional payment of the cost times its age counters
 //! ([`Effect::PayPerCounter`]) and "sacrifice this" when it was not paid.
-//! Only a mana cost lowers; a cost with another part or with a choice per
-//! counter (CR 702.24a) refuses `engine:mechanic CumulativeUpkeep`. The
+//! A mana cost lowers, a payment of life, and the drawing of cards or counters put
+//! on the permanent, each done once as many times over; a cost of several parts or with a
+//! choice per counter (CR 702.24a) refuses `engine:mechanic CumulativeUpkeep`. The
 //! wrong compiles (`cr_compile_kw2a`) pay the cost once, put no age counter,
 //! or keep the permanent unpaid.
 
-use super::super::{Refusal, cost, mana_only, null};
+use super::super::{Refusal, args, cost, kind, mana_only, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
+use gx_ir::arith::Expr;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -30,11 +32,81 @@ pub fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
     }
     let refused = || format!("engine:mechanic {name}");
     let plain = null(x.get("filter")) && null(x.get("amount"));
-    let mana = x.get("cost").map(cost).and_then(Result::ok);
-    Some(match (mana.as_ref().and_then(mana_only), age()) {
-        (Some(m), Some(age)) if plain => Ok(cumulative(m, age)),
-        _ => Err(refused()),
+    let Some(age) = age().filter(|_| plain) else {
+        return Some(Err(refused()));
+    };
+    Some(
+        x.get("cost")
+            .and_then(|c| upkeep(c, age))
+            .map(|u| cumulative(u, age))
+            .ok_or_else(refused),
+    )
+}
+
+/// `n` for each age counter on the permanent (CR 702.24a).
+fn each(n: i32, age: Counter) -> Num {
+    let count = Num::Expr(Box::new(Expr::CountersOn(Some(age), ObjRef::Source)));
+    if n == 1 {
+        return count;
+    }
+    Num::Expr(Box::new(Expr::Mul(count, Num::Fixed(n))))
+}
+
+/// The payment of cost `c` once per age counter, and the sacrifice when it is not paid (CR
+/// 702.24a, 118.12); `None` for a cost this module does not take.
+fn upkeep(c: &Value, age: Counter) -> Option<Vec<Effect>> {
+    let me = || ObjSet::One(ObjRef::Source);
+    // A cost anyone can pay is an act the player may do (CR 118.3, 608.2d).
+    let act = |e: Effect| vec![Effect::MayElse(Box::new([vec![e], unpaid(me())]))];
+    if let Some([part]) = c.get("parts").and_then(Value::arr)
+        && let Some(d) = part.get("Draw")
+    {
+        let n = d.get("count").filter(|n| kind(n) == Some("Constant"))?;
+        let n = i32::try_from(args(n).int()?).ok()?;
+        return Some(act(Effect::Draw(
+            PlayerSet::One(PlayerRef::You),
+            each(n, age),
+        )));
+    }
+    let c = cost(c).ok()?;
+    let pay = |e: Effect| {
+        vec![
+            e,
+            Effect::If {
+                cond: Cond::Not(Box::new(Cond::Paid(0))),
+                then: unpaid(me()),
+                otherwise: Vec::new(),
+            },
+        ]
+    };
+    Some(match c.parts.as_slice() {
+        [CostPart::PayLife(Num::Fixed(n))] => pay(Effect::Pay(Box::new(Pay {
+            cost: Cost {
+                parts: vec![CostPart::PayLife(each(*n, age))],
+            },
+        }))),
+        [CostPart::PutCountersOnSource { kind, count }] => act(Effect::AddCounters {
+            on: me(),
+            counter: *kind,
+            count: each(i32::from(*count), age),
+        }),
+        _ => pay(mana(mana_only(&c)?, age)),
     })
+}
+
+/// The payment of mana cost `m` once per age counter.
+fn mana(m: ManaCost, age: Counter) -> Effect {
+    let pay = Box::new(Pay {
+        cost: Cost {
+            parts: vec![CostPart::Mana(m)],
+        },
+    });
+    // Mutant: the cost is paid once, not once per age counter.
+    if toggle::on("cumulative-upkeep-pays-once") {
+        Effect::Pay(pay)
+    } else {
+        Effect::PayPerCounter(pay, age)
+    }
 }
 
 /// The age counter (CR 122.1, 702.24a): a counter with no rules meaning of
@@ -43,9 +115,9 @@ fn age() -> Option<Counter> {
     crate::lower::counter::plain("AgeCounter")
 }
 
-/// The cumulative upkeep trigger for mana cost `m` (CR 702.24a, 603.4,
+/// The cumulative upkeep trigger whose payment is `upkeep` (CR 702.24a, 603.4,
 /// 118.12).
-fn cumulative(m: ManaCost, age: Counter) -> Ability {
+fn cumulative(upkeep: Vec<Effect>, age: Counter) -> Ability {
     let me = || ObjSet::One(ObjRef::Source);
     let here = Cond::Compare(
         Num::Count(Box::new(ObjSet::Zone {
@@ -56,17 +128,6 @@ fn cumulative(m: ManaCost, age: Counter) -> Ability {
         Cmp::Ge,
         Num::Fixed(1),
     );
-    let pay = Box::new(Pay {
-        cost: Cost {
-            parts: vec![CostPart::Mana(m)],
-        },
-    });
-    // Mutant: the cost is paid once, not once per age counter.
-    let payment = if toggle::on("cumulative-upkeep-pays-once") {
-        Effect::Pay(pay)
-    } else {
-        Effect::PayPerCounter(pay, age)
-    };
     Ability::Triggered {
         event: TriggerEvent::Step {
             step: Step::Upkeep,
@@ -74,19 +135,7 @@ fn cumulative(m: ManaCost, age: Counter) -> Ability {
         },
         body: Body {
             targets: Vec::new(),
-            effects: [
-                vec![Effect::Intervening(here)],
-                aged(me(), age),
-                vec![
-                    payment,
-                    Effect::If {
-                        cond: Cond::Not(Box::new(Cond::Paid(0))),
-                        then: unpaid(me()),
-                        otherwise: Vec::new(),
-                    },
-                ],
-            ]
-            .concat(),
+            effects: [vec![Effect::Intervening(here)], aged(me(), age), upkeep].concat(),
             ..Default::default()
         },
     }
