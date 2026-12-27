@@ -81,7 +81,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         return Err("compile:proliferate player".into());
     }
     let who = player(p, t)?;
-    let f = filter_ref(c, &Filter::Any, t.st)?;
+    let f = filter_ref(c, &Filter::Any, t)?;
     let mark = t.next;
     // `o` walks objects and seats, `n` is the wrong engine's scratch, `mask` the
     // chosen seats, `p2` and `tmp` the power-of-two scratch.

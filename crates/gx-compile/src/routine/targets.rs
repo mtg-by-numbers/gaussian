@@ -618,16 +618,17 @@ fn value(v: &Value, seen: &mut Seen) {
                 }
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
-            Expr::Least(_, s) | Expr::ManaSymbols(_, s) | Expr::LargestOfOneName(s) => {
-                obj_set(s, seen)
-            }
+            Expr::Least(_, s)
+            | Expr::ManaSymbols(_, s)
+            | Expr::CountersIn(_, s)
+            | Expr::LargestOfOneName(s) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttacked(p)
             | Expr::OpponentsAttackedThisCombat(p)
             | Expr::CommanderCasts(p) => player_ref(*p, seen),
             // CR 603.12: a reflexive trigger's own event is what the instruction did.
-            Expr::SubjectCountersLki(_) => seen.outer = true,
+            Expr::CastSpellX | Expr::SubjectCountersLki(_) => seen.outer = true,
             Expr::EventAmount => seen.event_amount = true,
             Expr::IdentityColours(_)
             | Expr::RollDie(_)
@@ -917,7 +918,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => exclusive_modes(&m.modes, seen),
-        Effect::ModalPick(p) | Effect::ModalCommander(p) => modal_pick(p, seen),
+        Effect::ModalPick(p) => modal_pick(p, seen),
         Effect::ModalWeighted(p) => modal_pick(&p.pick, seen),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => paid_by::reads(p, seen),

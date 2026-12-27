@@ -1,0 +1,46 @@
+scenario a-triggered-ability-of-30e5d70e-stays-silent-and-shows-offers
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 82d109ea-3421-46eb-9bbf-f7f28b548ea6
+def "Card B" oracle 30e5d70e-6547-483a-a4ab-4c2eed296543
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+tape pick 3 0
+tape pick 3 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+done-not-offered
+not-offered attack @c1 p3
+not-offered attack @c2 p3
+decision p1 attackers

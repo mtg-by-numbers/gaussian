@@ -73,6 +73,10 @@ macro_rules! items {
         fn granted_static(&self, _routine: u16) -> Option<GrantedStatic<'_>> {
             None
         }
+        /// Whether some [`granted_static`](Self::granted_static) bars casting (CR 101.2, 611.2a).
+        fn gives_cast_ban(&self) -> bool {
+            false
+        }
     };
 }
 

@@ -1,0 +1,41 @@
+scenario an-activated-ability-of-dfd8e6c2-is-used-and-shows-where-cards-go-and-control
+cites 602
+source cr-rule 602
+seats 4
+format commander
+tag oracle
+
+def "Card A" oracle 758aeca5-6ef3-4463-a65a-66b39289cc86
+def "Card B" oracle dfd8e6c2-e425-41fa-af55-985271f771b3
+def "Card C" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Card B" as @c1
+card p1 graveyard "Card C" as @c2
+card p1 graveyard "Card E" as @c3
+card p2 graveyard "Card D" as @c4
+card p1 graveyard "Card A" as @c5
+card p3 graveyard "Card A" as @c6
+mana p1 {3}{B}{B}{B}{R}{R}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @c2 graveyard
+zone @c4 graveyard
+zone @c1 exile
+zone @c5 battlefield
+zone @c6 battlefield
+controller @c6 p3

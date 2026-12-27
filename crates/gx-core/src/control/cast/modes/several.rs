@@ -17,7 +17,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md) "Modes and their targets".
 
-use gx_prog::spell::{ModePick, Spell};
+use gx_prog::spell::{ModePick, ModeWhen, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -31,24 +31,15 @@ use super::pick::{Picked, Ranges};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// The spell's pick when it is not "choose one": `None` sends the mode
-/// stage down its one-mode path (one compare per mode decision). A spell
-/// whose extra modes need a commander (CR 700.2, 903.3) keeps its pick only
-/// while `seat` controls one; otherwise it chooses one mode. One mode of several that each have
+/// stage down its one-mode path (one compare per mode decision). One mode of several that each have
 /// a cost of their own (CR 700.2h) takes this path too, which lists only a mode the seat can pay.
 pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &dyn Program,
     spell: &Spell<'_>,
-    seat: u8,
+    (o, seat): (ObjRef, u8),
 ) -> Result<Option<ModePick>, StepError> {
-    let mut pick = prog.mode_pick(spell.routine);
-    // Engine point `commander-modes-ignore-commander` (wrong, CR 700.2, 903.3).
-    if prog.mode_commander(spell.routine)
-        && !gx_state::mutant::on("commander-modes-ignore-commander")
-        && !controls_commander(cx, seat)?
-    {
-        pick.max = pick.min;
-    }
+    let pick = pick_now(cx, spell.routine, (seat, o.to_u32()))?;
     // CR 700.2e: a spell another player chooses the modes of takes this path too.
     let several = pick != ModePick::ONE
         || super::chooser::another(prog, spell)
@@ -56,29 +47,41 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ok(several.then_some(pick))
 }
 
-/// Whether `seat` controls a phased-in commander on the battlefield (CR 903.3,
-/// 702.26b), by the controller layer 2 gives (CR 613.1b).
+/// How many modes the modal spell or trigger `routine` of `seat` chooses (CR 700.2,
+/// 700.2d): its pick, or the one its condition brings, asked as the modes are chosen
+/// (CR 601.2b, 603.3c) with `source` as the object that has the ability.
+pub(in crate::control) fn pick_now<J, L, G, C>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    routine: u16,
+    (seat, source): (u8, u32),
+) -> Result<ModePick, StepError>
+where
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+{
+    let prog = cx.env.derive.prog;
+    match prog.mode_when(routine) {
+        Some(w) => by_condition(cx, w, (seat, source)),
+        None => Ok(prog.mode_pick(routine)),
+    }
+}
+
+/// [`pick_now`] of a count with a condition, out of line.
 #[cold]
 #[inline(never)]
-fn controls_commander<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn by_condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-) -> Result<bool, StepError> {
-    use gx_state::zone::{self, status};
-    use gx_view::chars;
-    use gx_view::derive::{Buffer, ViewId};
-    cx.pull(ViewId::Chars)?;
-    let v = cx.d.view();
-    let r = cx.g.regions();
-    let bf = zone::battlefield(r.n);
-    Ok(zone::segment(r.order, r.zones, r.index, bf)
-        .iter()
-        .filter_map(|&si| r.slots.get(usize::from(si)).map(|s| (si, s)))
-        .any(|(si, s)| {
-            s.status & status::PHASED_OUT == 0
-                && chars::is_commander(s)
-                && chars::controller_at(&v, usize::from(si)) == Some(seat)
-        }))
+    w: &ModeWhen,
+    (seat, source): (u8, u32),
+) -> Result<ModePick, StepError> {
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let prog = cx.env.derive.prog;
+    // Engine point (wrong, CR 700.2, 903.3): the condition always holds.
+    let holds = gx_state::mutant::on("commander-modes-ignore-commander")
+        || crate::trigger::cond::holds(cx.g, &*cx.d, prog, &w.cond, seat, source, None);
+    Ok(if holds { w.then } else { w.otherwise })
 }
 
 /// The modes `spell` may name: its count, at most a mode word's.

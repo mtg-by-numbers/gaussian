@@ -1,0 +1,47 @@
+scenario a-spell-of-c9640b04-resolves
+cites 608
+source cr-rule 608
+seats 4
+format duel
+tag resolve
+def "Card A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 16e555f2-5aa8-4100-a036-eed48db0e84a
+def "Card D" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card E" oracle 93e38650-ce22-4ab9-b79d-cc7b6477c075
+def "Card F" oracle c9640b04-9751-46d5-b7bf-5b8a8ecf145f
+
+[setup]
+card p1 library "Card A" as @c1
+card p1 library "Card B" as @c2
+card p1 library "Card C" as @c3
+card p1 library "Card D" as @c4
+card p1 library "Card E" as @c5
+tape shuffle p1 7 6 5 4 3 2 1
+card p1 hand "Card F" as @c6
+mana p1 {U}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c1 @c2 @c3
+[expect]
+count p1 exile 3
+count p1 hand 0
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+count p1 hand 1

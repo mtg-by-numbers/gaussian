@@ -1,0 +1,56 @@
+# A real sorcery that may take both modes when a permanent card went to the graveyard of its
+# caster this turn: a creature of theirs died before the cast.
+scenario a-real-spell-whose-condition-holds-as-it-is-cast-may-choose-both-modes
+cites 700.2a
+source cr-rule 700.2a
+seats 4
+format commander
+tag oracle
+def "Stub Herald" oracle f0d1636e-6f80-44fe-869a-1749ab249815
+def "Stub Ember" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stub Pond" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Stub Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stub Mage" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Stub Blade" oracle 16e555f2-5aa8-4100-a036-eed48db0e84a
+
+[setup]
+card p1 hand "Stub Herald" as @c
+mana p1 {R}{R}{B}
+card p2 battlefield "Stub Ember" as @k
+card p2 battlefield "Stub Blade" as @s
+card p1 hand "Stub Spark" as @b
+card p1 battlefield "Stub Mage" as @m2
+card p1 library "Stub Pond" x 9
+card p2 library "Stub Pond" x 9
+card p3 library "Stub Pond" x 9
+card p4 library "Stub Pond" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 cast @b target @m2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode done
+[actions]
+p1 choose 1
+[expect]
+offered mode 0
+not-offered mode 1
+offered mode done
+[actions]
+p1 choose 0
+p1 choose @k
+p1 choose @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @k graveyard
+zone @s graveyard

@@ -17,7 +17,10 @@ use gx_prog::player_rule::{self, PlayerRule};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::{GrantedStatic, layer};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, View, ViewId};
 
@@ -125,9 +128,9 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
     out
 }
 
-/// Calls `each` for every permanent and then every emblem (CR 114.4) whose player
-/// rules `seat` has now, in zone order, with its slot, the card and face whose
-/// rules count and their list (never empty): phased in, the seat the layer-2
+/// Calls `each` for every effect that gives `seat` a rule ([`seat_statics`]), then for every
+/// permanent and then every emblem (CR 114.4) whose player rules `seat` has now, in zone order,
+/// with its slot, the card and face whose rules count and their list (never empty): phased in, the seat the layer-2
 /// controller, its abilities not all lost (CR 613.1f, 702.26b).
 pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     prog: &dyn Program,
@@ -139,6 +142,11 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     let r = g.regions();
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     let command = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
+    if can_give(prog) {
+        seat_statics(prog, (r.ce, r.ce_free), seat)
+            .filter(|(_, _, g)| !g.player_rules.is_empty())
+            .for_each(|(slot, routine, g)| each(slot, (routine, GRANTED_FACE), g.player_rules));
+    }
     if field.is_empty() && command.is_empty() {
         return;
     }
@@ -181,6 +189,33 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     }
 }
 
+/// The static abilities about players that effects give `seat` now (CR 611.2a, 611.2c): the slot of
+/// the source, the routine and what it says. An effect is the player's, not its source's: it stands
+/// until its duration ends, whatever becomes of the object that made it.
+pub(in crate::control) fn seat_statics<'p>(
+    prog: &'p dyn Program,
+    (ce, free): (&[CeRecord], &[u32]),
+    seat: u8,
+) -> impl Iterator<Item = (u16, u16, GrantedStatic<'p>)> {
+    let none = super::step::none_used(free, ce.len());
+    let live = move |k: usize| free.get(k / 32).is_some_and(|w| w & 1 << (k % 32) == 0);
+    let recs = ce.iter().enumerate().take(if none { 0 } else { ce.len() });
+    // Wrong on purpose under the mutant: the rule is the effect's controller's.
+    let whose = |c: &CeRecord| match gx_state::mutant::on("seat-rule-is-its-makers") {
+        true => i16::from(c.controller()),
+        false => c.regs[2],
+    };
+    recs.filter(move |(k, c)| c.layer == layer::PLAYER && whose(c) == i16::from(seat) && live(*k))
+        .filter_map(move |(_, c)| {
+            let routine = prog.part(c.routine, c.part)?.arg as u16;
+            Some((
+                ObjRef::from_u32(c.src).slot,
+                routine,
+                prog.granted_static(routine)?,
+            ))
+        })
+}
+
 /// Whether the program has a static to give that is no layer part: a rule about a player, or a way
 /// to cast its card (CR 113.10).
 #[inline]
@@ -193,6 +228,23 @@ pub(in crate::control) fn can_give(prog: &dyn Program) -> bool {
 #[inline]
 pub(in crate::control) fn given(prog: &dyn Program, v: &View<'_>) -> bool {
     can_give(prog) && chars::granted_high_water(v.chars_spill) != 0
+}
+
+/// Whether a static that is a rule about a player may be given now, to some player or to some
+/// object (CR 611.2a, 113.10): no walk of the battlefield.
+pub(in crate::control) fn gives_now<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+) -> bool {
+    let r = g.regions();
+    given(prog, v)
+        || can_give(prog)
+            && !super::step::none_used(r.ce_free, r.ce.len())
+            && r.ce.iter().enumerate().any(|(k, c)| {
+                let free = |w: &u32| w & 1 << (k % 32) != 0;
+                c.layer == layer::PLAYER && !r.ce_free.get(k / 32).is_none_or(free)
+            })
 }
 
 /// Calls `each` for every granted static on slot `idx` that carries player rules.
@@ -323,6 +375,29 @@ pub fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     kind: u8,
 ) -> Result<bool, StepError> {
     Ok(active(cx, seat, kind)?.next().is_some())
+}
+
+/// Calls `each` with the slot of every permanent of `seat` that its controller may choose not to
+/// untap (CR 502.3, 611.3a). No walk for a program without a player rule.
+pub(crate) fn keep_tapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mut each: impl FnMut(u16),
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_player_rules() {
+        return Ok(());
+    }
+    cx.pull(ViewId::Chars)?;
+    walk(prog, cx.g, &cx.d.view(), seat, |slot, _, list| {
+        if list
+            .iter()
+            .any(|r| r.kind == player_rule::kind::KEEP_TAPPED)
+        {
+            each(slot);
+        }
+    });
+    Ok(())
 }
 
 /// Whether `seat` has a rule that untaps its creatures in each other player's untap step (CR 502.3):

@@ -141,6 +141,28 @@ pub(crate) fn level_gated_ok(ab: &Ability) -> bool {
     }
 }
 
+/// How much `r` holds in the tables that work for the whole face, whatever its Class level or whether
+/// its Case is solved: player rules, replacements, cost changes, combat checks, extra triggers, castings,
+/// riders, protections, copy exceptions, entry grants and keywords.
+///
+/// [`level_gated_ok`] reads the ability; this reads what it became. An ability of level 2 or higher, or a
+/// solved one, that adds to them would work too early (CR 717.2a, 720.3c).
+pub(crate) fn face_wide(r: &Row) -> (u64, [usize; 10]) {
+    let tables = [
+        r.player_rules.len(),
+        r.repl.len(),
+        r.cost_mods.mods.len(),
+        r.combat.len(),
+        r.again.len(),
+        r.casting.records.len(),
+        r.riders.len(),
+        r.protection_filters.len(),
+        r.copy_excepts.len(),
+        r.enter.grants.len(),
+    ];
+    (r.keywords, tables)
+}
+
 /// Compiles a Class enchantment `c` with its post-level-1 level descriptors
 /// `bars` (level 2 at index 0, level 3 at index 1).
 ///
@@ -161,9 +183,12 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
         }
     }
     let mut class = ClassRows::default();
-    let mut gated_ascend = false;
+    let (mut gated_ascend, mut escaped) = (false, false);
+    let mut wide = face_wide(&Row::default());
     let mut row = compile_with(c, st, &mut |idx, s0, t0, a0, r| {
         let lvl = level_of(idx, bars);
+        let before = core::mem::replace(&mut wide, face_wide(r));
+        escaped |= lvl >= 2 && wide != before;
         if lvl >= 2
             && r.statics
                 .get(s0..)
@@ -181,7 +206,7 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
             class.ability_req.push((lvl, 0));
         }
     })?;
-    if gated_ascend {
+    if gated_ascend || escaped {
         return Err("engine:class level-gated ability".into());
     }
     let ret = routine::assemble_text("RET")?;

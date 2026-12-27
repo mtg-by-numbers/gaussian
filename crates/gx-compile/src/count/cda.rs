@@ -52,7 +52,7 @@ pub fn size_arg_scaled(v: &Value, st: &Subtypes, sides: (bool, bool)) -> Option<
 /// Unscaled CDA size count: plain/sum/distinct-yard counts, this-turn tallies,
 /// distinct land types/colours/names on battlefield, mana symbols (devotion or
 /// graveyard chroma), and greatest mana value (battlefield, graveyard, or both).
-fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     packed(v, st)
         .or_else(|| turn_tally(v).map(|a| (a, 0)))
         .or_else(|| distinct_on_field(v, st))

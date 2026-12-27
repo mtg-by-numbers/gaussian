@@ -106,6 +106,11 @@ pub(super) fn live_scope_regs(
     read: impl Fn(gx_prog::op::Arg) -> Result<Option<u32>, super::super::ExecError>,
 ) -> Result<Option<[i16; 3]>, super::super::ExecError> {
     use gx_view::chars::ch_flag::{RULE_LIVE_EXCLUDE, RULE_LIVE_SEAT};
+    // CR 611.2a: the player who has the static ability is the operand.
+    if first.layer == layer::PLAYER {
+        let seat = read(b)?.filter(|&v| (v as usize) < seats);
+        return Ok(seat.map(|v| [0, 0, v as i16]));
+    }
     if first.op != Op::Rule {
         return Ok(Some([0; 3]));
     }

@@ -68,31 +68,47 @@ fn number_of(alias: &str, prefix: &str) -> Option<usize> {
 }
 
 impl Driver<'_> {
-    /// Binds the `$created_copy_N` a cast or an activation targets: the N-th
-    /// copy of a spell on the stack, in slot order (CR 707.10).
-    pub(super) fn name_copies(&mut self, a: &Act) -> Result<(), Refusal> {
-        let (Act::Cast { targets, .. } | Act::Activate { targets, .. }) = a else {
-            return Ok(());
+    /// Binds what a cast or an activation names that no line made: the N-th
+    /// `$created_copy_N` of the spells on the stack (CR 707.10),
+    /// `$created_ability_N` of its abilities (CR 113.3b, 113.7) and
+    /// `$created_emblem_N` of the command zone (CR 114.1), each in slot order.
+    pub(super) fn name_made(&mut self, a: &Act) -> Result<(), Refusal> {
+        let (targets, source) = match a {
+            Act::Cast { targets, .. } => (targets, None),
+            Act::Activate {
+                targets, source, ..
+            } => (targets, Some(source)),
+            _ => return Ok(()),
         };
-        for t in targets {
-            let Target::Object(alias) = t else { continue };
-            let Some(n) = number_of(alias, "created_copy") else {
-                continue;
-            };
-            if self.handles.contains_key(alias) {
+        let aimed = targets.iter().filter_map(|t| match t {
+            Target::Object(alias) => Some(alias),
+            _ => None,
+        });
+        for alias in source.into_iter().chain(aimed) {
+            let bound = self.handles.get(alias).cloned();
+            if bound.is_some_and(|h| self.eng.handle_slot(&h).is_some()) {
                 continue;
             }
-            let r = self.read()?;
-            let mut copies: Vec<usize> = r
+            let found = ["created_copy", "created_ability", "created_emblem"]
+                .into_iter()
+                .find_map(|p| Some((p, number_of(alias, p)?.checked_sub(1)?)));
+            let Some((kind, i)) = found else { continue };
+            let mut slots: Vec<usize> = self
+                .read()?
                 .zones
                 .iter()
-                .filter(|z| z.0 == Zone::Stack)
-                .flat_map(|z| &z.2)
-                .filter(|o| o.copy() && !o.stack_ability && o.handles.is_empty())
-                .map(|o| o.slot)
+                .flat_map(|z| z.2.iter().map(move |o| (z.0, o)))
+                .filter(|(z, o)| match kind {
+                    "created_copy" => {
+                        *z == Zone::Stack && o.copy() && !o.stack_ability && o.handles.is_empty()
+                    }
+                    "created_ability" => *z == Zone::Stack && o.stack_ability,
+                    _ => *z == Zone::Command && !o.token() && o.handles.is_empty(),
+                })
+                .map(|(_, o)| o.slot)
                 .collect();
-            copies.sort_unstable();
-            if let Some(&slot) = n.checked_sub(1).and_then(|i| copies.get(i)) {
+            slots.sort_unstable();
+            if let Some(&slot) = slots.get(i) {
                 self.bind_created(alias, slot);
             }
         }

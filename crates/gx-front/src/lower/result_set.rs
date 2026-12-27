@@ -590,21 +590,31 @@ pub(in crate::lower) fn moved_one_choice(ins: &[Value], j: usize, op: &Value) ->
     kind(by) == Some("ChooseObjects") && ["UpTo", "AsManyAsCan", "Exactly"].iter().any(|k| one(k))
 }
 
+/// Whether the choice `s` among `ins` picks cards of a player's zone: no token is among them.
+fn picks_cards(ins: &[Value], s: i64) -> bool {
+    ins.iter().any(|x| match find(x, s) {
+        Some(op) if kind(op) == Some("ChooseObjects") => {
+            player_cards(args(op).get("objects").unwrap_or(&Value::Null))
+        }
+        _ => false,
+    })
+}
+
+/// Whether `v` is a set of cards in a zone of some player (CR 108.2b, 400.1).
+fn player_cards(v: &Value) -> bool {
+    let a = args(v);
+    kind(v) == Some("Zone")
+        && a.get("scope").and_then(|s| s.get("Players")).is_some()
+        && a.get("kind").and_then(Value::str) == Some("Card")
+}
+
 /// Whether the cards `op` moved were in no zone where their characteristics could differ
 /// from the ones they have now (CR 400.7j): not permanents, not "one target".
 fn cards_only(op: &Value) -> bool {
     let from = args(op).get("objects").unwrap_or(&Value::Null);
     match kind(op) {
         Some("Mill" | "Discard" | "Draw") => true,
-        Some("Move") => {
-            kind(from) == Some("Take")
-                || (kind(from) == Some("Zone")
-                    && args(from)
-                        .get("scope")
-                        .and_then(|s| s.get("Players"))
-                        .is_some()
-                    && args(from).get("kind").and_then(Value::str) == Some("Card"))
-        }
+        Some("Move") => kind(from) == Some("Take") || player_cards(from),
         _ => false,
     }
 }
@@ -636,6 +646,10 @@ fn acted_on(n: &Value) -> Option<&Value> {
     if let Some(v) = n.get("Objects") {
         return Some(v);
     }
+    // What a token is made a copy of (CR 707.2).
+    if let Some(v) = n.get("CopyEach").and_then(|c| c.get("objects")) {
+        return Some(v);
+    }
     match kind(n)? {
         "CountObjects" | "Objects" => Some(args(n)),
         k if ACTS.contains(&k) => args(n).get("objects"),
@@ -649,8 +663,8 @@ fn whole(r: &Read<'_>) -> bool {
 }
 
 /// Whether read `r` of what mover `op` moved, in node `n`, names those objects. `act`: `n` acts on
-/// them and reads no property of them.
-fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool) -> bool {
+/// them and reads no property of them. `cards`: no permanent was among them.
+fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
     let before = args(r.of).get("phase").and_then(Value::str) == Some("Before");
     let to = sent_to(op);
     let whole = whole(r);
@@ -668,8 +682,7 @@ fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool) -> bool {
         act && !strayed
             && (to != Some("Battlefield") || (!before && kind(n) != Some("CountObjects")))
     } else {
-        r.zones.iter().all(|z| Some(*z) == to)
-            && (cards_only(op) || (act && !before && !r.zones.is_empty()))
+        r.zones.iter().all(|z| Some(*z) == to) && (cards || (act && !before && !r.zones.is_empty()))
     }
 }
 
@@ -702,8 +715,10 @@ pub(in crate::lower) fn resolve(
     let Some((at, op)) = producer(ins, j, n, id)? else {
         return Ok(None);
     };
+    let cards = cards_only(op) || picked(op).is_some_and(|s| picks_cards(ins, s));
     let whole = whole(&r);
-    if !fits(n, &r, op, act) || (act && map_node(v, &mut |x| by_place(ins, j, x))?.is_some()) {
+    if !fits(n, &r, op, act, cards) || (act && map_node(v, &mut |x| by_place(ins, j, x))?.is_some())
+    {
         return Ok(None);
     }
     // The arrivals counters are put on are collected as they enter (CR 400.7).
@@ -712,7 +727,7 @@ pub(in crate::lower) fn resolve(
     let marked = if arrivals {
         with(&of, ENTERED, Value::Bool(true))
     } else {
-        with(&of, FAM, Value::Bool(!cards_only(op)))
+        with(&of, FAM, Value::Bool(!cards))
     };
     map_node(
         n,

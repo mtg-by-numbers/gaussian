@@ -574,13 +574,6 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     judge_as(schema, f, false)
 }
 
-/// Whether every count of "any number" in ability `a` sits where one lowers:
-/// crew's cost (CR 702.122a), a search's count (CR 701.23a) or a cast's count
-/// (CR 608.2g). Any other one keeps the count's refusal.
-fn any_number_lowers(a: &Value) -> bool {
-    ability::tapcost::handles(a) || library::search_any_number(a) || play::any_count_only(a)
-}
-
 /// Whether a face's card IR is a sticker sheet (its own `layout` member, under
 /// any record layout): its stickers go on other cards, and the sheet itself is
 /// never a card in a deck or in play, so it refuses whole. The member decides,
@@ -630,11 +623,9 @@ pub(crate) fn judge_as(
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
-        let tap_ok = any_number_lowers(a);
         for k in &akinds {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
-                && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
                 && !cast_filter::exempt(a, k)
                 && !token_may::exempt(a, k)

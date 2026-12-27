@@ -202,21 +202,18 @@ fn a_count_of_a_card_type_lowers_to_a_counted_pump_of_that_type() {
 }
 
 #[test]
-fn two_different_counts_refuse_by_their_expression_kind() {
-    // "gets +1/+1 for each ..." only: two counts would be two amounts, and a
-    // static part carries one.
+fn two_different_counts_lower_to_two_numbers() {
+    // The compile refuses them: a static part carries one count.
     let one = count(&your_battlefield(&card_type("Creature")));
     let other = count(&opponents_graveyards(&card_type("Creature")));
     let f = face(&pump_static(SELF, &one, &other));
-    assert_eq!(
-        lower::lower(&f),
-        Err("Expr::CountObjects".to_owned()),
-        "two counts: today's refusal by the expression kind"
-    );
+    let (power, toughness) = pump_expr(&lowered_static(&f));
+    assert!(matches!((&power, &toughness), (Num::Count(_), Num::Count(_))));
+    assert_ne!(power, toughness);
 }
 
 #[test]
-fn scaled_counted_pumps_lower_and_out_of_range_multiplier_refuses() {
+fn scaled_counted_pumps_lower() {
     use gx_ir::arith::Expr;
     let one = count(&your_battlefield(&card_type("Creature")));
     let set = ObjSet::Zone {
@@ -236,25 +233,5 @@ fn scaled_counted_pumps_lower_and_out_of_range_multiplier_refuses() {
             ))),
             Num::Fixed(0),
         )
-    );
-    let huge = format!(r#"{{"kind":"Multiply","args":[{{"kind":"Constant","args":10}},{one}]}}"#);
-    let f_huge = face(&pump_static(SELF, &huge, &huge));
-    assert_eq!(lower::lower(&f_huge), Err("Expr::Multiply".to_owned()));
-}
-
-#[test]
-fn a_count_times_one_lowers_to_that_count() {
-    // The one multiplier that adds nothing lowers, so a card that spells a
-    // single count as `1 x count` is the same part.
-    let one = count(&your_battlefield(&card_type("Creature")));
-    let once = format!(r#"{{"kind":"Multiply","args":[{{"kind":"Constant","args":1}},{one}]}}"#);
-    let f = face(&pump_static(SELF, &once, &once));
-    assert_eq!(
-        pump_expr(&lowered_static(&f)).0,
-        Num::Count(Box::new(ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]),
-        }))
     );
 }

@@ -1,0 +1,40 @@
+scenario a-triggered-ability-of-4c71074b-triggers-and-shows-size-and-keywords-and-control
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 4c71074b-b8bf-47f4-87e4-67c275abdbc5
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2 attached @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 4
+has-keyword @c1 vigilance
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 op DESTROY @c1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @c2 p2
+unattached @c2

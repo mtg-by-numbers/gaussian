@@ -303,7 +303,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Least(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) | Expr::LargestOfOneName(s) => {
+            Expr::Most(_, s) | Expr::Least(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) | Expr::CountersIn(_, s) | Expr::LargestOfOneName(s) => {
                 obj_set(s, seen)
             }
             Expr::Players(p) => player_set(p, seen),
@@ -311,6 +311,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
+            | Expr::CastSpellX
             | Expr::RollDie(_)
             | Expr::Performed(_)
             | Expr::Devotion(_)
@@ -582,7 +583,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
-        Effect::ModalPick(p) | Effect::ModalCommander(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
+        Effect::ModalPick(p) => p.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         #[rustfmt::skip]
         Effect::ModalWeighted(p) => p.pick.modal.modes.iter().for_each(|(_, v)| effects(v, seen)),
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
@@ -690,6 +691,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::TurnRule(_)
         | Effect::TurnRuleUntilYourNextTurn(_)
         | Effect::GameRule(_) => {}
+        Effect::SeatAbility(x) => player_ref(x.seat, seen),
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);
@@ -752,6 +754,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::DrawUpTo { player, .. } => player_ref(*player, seen),
         Effect::Meld { objects, .. } => obj_set(objects, seen),
         Effect::DieExileThisTurn(s)
+        | Effect::ExileIfLeaves(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
         | Effect::SkipNextUntapLive(s)

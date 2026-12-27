@@ -101,9 +101,9 @@ pub(in crate::layout) fn ability_modal_targets(
     legs: &[spell::Leg],
     st: &Subtypes,
 ) -> Result<(u8, Vec<u8>, Vec<spell::Target>, u16), Refusal> {
-    let (modes, offsets, pick) = super::trigger_modes(body, body.targets.len())?;
+    let (modes, offsets, pick) = super::trigger_modes(body, body.targets.len(), st)?;
     // An activation asks for one mode (`gx-core::control::activate::modes`).
-    if pick != spell::ModePick::ONE {
+    if pick != (spell::ModePick::ONE, None) {
         return Err("engine:modes pick".into());
     }
     let (out, extra) = ability_targets(&body.targets, (legs, modes > 0), st)?;

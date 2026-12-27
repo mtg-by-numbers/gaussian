@@ -1,0 +1,43 @@
+scenario a-spell-of-4921dac2-resolves-and-shows-where-cards-go
+cites 608
+source cr-rule 608
+seats 4
+format duel
+tag resolve
+def "Card A" oracle 4921dac2-4adf-4ac4-b1f4-d53385afd802
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 508f9e7e-2ff7-4593-b0a9-0612d7b5d646
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {G}{C}{C}
+card p1 library "Card B" as @c2
+card p1 library "Card C" as @c3
+card p2 library "Card B" as @c4
+card p2 library "Card C" as @c5
+card p3 library "Card B" as @c6
+card p3 library "Card C" as @c7
+card p4 library "Card B" as @c8
+card p4 library "Card C" as @c9
+tape shuffle p4 6 5 4 3 2 1
+tape shuffle p3 6 5 4 3 2 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 target p2 target p4 target done
+p2 concede
+p1 pass
+p3 pass
+p4 pass
+[expect]
+decision p4 choose
+[actions]
+p4 choose no
+[expect]
+stack 0
+zone @c8 library

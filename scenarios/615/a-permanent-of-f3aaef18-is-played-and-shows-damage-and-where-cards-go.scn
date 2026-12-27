@@ -1,0 +1,42 @@
+scenario a-permanent-of-f3aaef18-is-played-and-shows-damage-and-where-cards-go
+cites 615.1
+source cr-rule 615.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle f3aaef18-dc32-40d6-b48c-f957aa31247f
+def "Card B" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @c2 @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @c1 0
+zone @c2 graveyard

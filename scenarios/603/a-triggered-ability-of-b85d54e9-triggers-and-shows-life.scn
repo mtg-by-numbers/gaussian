@@ -1,0 +1,38 @@
+scenario a-triggered-ability-of-b85d54e9-triggers-and-shows-life
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+engine-only "an op makes the event that the card under test reads"
+
+def "Card A" oracle b85d54e9-4f21-4440-9fd4-7b73b560c99d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 2
+p1 op ADD_COUNTERS p3 poison 3
+p1 op ADD_COUNTERS p4 poison 7
+p1 op ADD_COUNTERS p1 poison 3
+p1 op TAP @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 40
+life p2 40
+life p3 39
+life p4 39

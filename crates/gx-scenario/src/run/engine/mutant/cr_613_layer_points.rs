@@ -25,6 +25,11 @@ group! {
     /// A face-down permanent's copiable values are the card under its profile,
     /// not what layer 1 made it (CR 613.2c).
     CopyReadsLayer0,
+    /// A static given to more objects than the walk holds one by one works on the first alone
+    /// (CR 113.10a).
+    FoldedGrantFirstObjectOnly,
+    /// Such a static is lost by every object when one of them loses its abilities (CR 113.10b).
+    FoldedGrantLostByAll,
     /// A characteristic-defining ability is an ordinary effect: it waits its
     /// turn by timestamp (CR 613.3).
     CdaNotFirst,
@@ -73,6 +78,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LoopNewestFirst, "loop-newest-first"),
     (M::RulesAppliedEarly, "rules-applied-early"),
     (M::BaseSizePrinted, "base-size-printed"),
+    (M::FoldedGrantFirstObjectOnly, "folded-grant-first-object-only"),
+    (M::FoldedGrantLostByAll, "folded-grant-lost-by-all"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -146,6 +153,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["208.4b"],
         &["a-base-power-check-sees-a-set-base-power"],
     ),
+    (
+        M::FoldedGrantFirstObjectOnly,
+        &["613.1f"],
+        &[
+            "a-real-static-given-to-seventy-artifacts-works-on-each",
+            "three-givers-of-one-static-to-thirty-creatures-each-count-and-one-leaves",
+        ],
+    ),
+    (
+        M::FoldedGrantLostByAll,
+        &["613.1f"],
+        &["one-of-seventy-creatures-with-a-given-static-loses-its-abilities-and-the-rest-keep-theirs"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -165,4 +185,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LoopNewestFirst, "gx-view::chars"),
     (M::RulesAppliedEarly, "gx-view::ce"),
     (M::BaseSizePrinted, "gx-core::exec::query"),
+    (M::FoldedGrantFirstObjectOnly, "gx-view::chars"),
+    (M::FoldedGrantLostByAll, "gx-view::chars"),
 ];

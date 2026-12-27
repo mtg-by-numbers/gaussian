@@ -27,16 +27,17 @@ use super::targets::{self, BASE, Stage, mode_viable};
 use super::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
-/// The pick of trigger `t` (CR 700.2, 700.2d).
+/// The pick of trigger `t` for `by`, its controller and source (CR 700.2, 700.2d).
 fn pick_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &Ctx<'_, '_, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Spell<'_>,
-) -> ModePick {
+    by: (u8, u32),
+) -> Result<ModePick, StepError> {
     // Engine point (CR 603.3c, 700.2d): wrong, a trigger always chooses one mode.
     if gx_state::mutant::on("trigger-chooses-one-mode") {
-        return ModePick::ONE;
+        return Ok(ModePick::ONE);
     }
-    cx.env.derive.prog.mode_pick(t.routine)
+    modes::several::pick_now(cx, t.routine, by)
 }
 
 /// Whether as many modes of `t` as it must choose, one at least, have a legal
@@ -48,7 +49,7 @@ pub(super) fn enough<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     slot: u16,
     by: (u8, u32),
 ) -> Result<bool, StepError> {
-    let mut need = pick_of(cx, t).min.max(1);
+    let mut need = pick_of(cx, t, by)?.min.max(1);
     for m in 0..u32::from(t.modes) {
         if mode_viable(cx, t, m, slot, by)? {
             need -= 1;
@@ -94,7 +95,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
     }
     // Its only answer would be `DONE`; too few modes, when a seat has left since (CR 800.4a).
-    if word.count_ones() < u32::from(pick_of(cx, &t.effect).min) {
+    if word.count_ones() < u32::from(pick_of(cx, &t.effect, by)?.min) {
         return targets::removed(cx, f, o);
     }
     end(cx, f, (o, by.0, &t.effect))?;
@@ -118,7 +119,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             return Ok(());
         }
     }
-    if word.count_ones() >= u32::from(pick_of(cx, &t.effect).min) {
+    if word.count_ones() >= u32::from(pick_of(cx, &t.effect, by)?.min) {
         sink.push(DONE);
     }
     Ok(())
@@ -133,7 +134,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 ) -> Result<(), StepError> {
     let (o, by, t) = targets::top(cx).ok_or(StepError::OutOfRange)?;
     let word = mode_of(cx.g, o);
-    let pick = pick_of(cx, &t.effect);
+    let pick = pick_of(cx, &t.effect, by)?;
     if action == DONE && word.count_ones() >= u32::from(pick.min) {
         if word == 0 {
             return targets::removed(cx, f, o).map(|_| ());

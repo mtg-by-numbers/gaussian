@@ -157,26 +157,6 @@ fn a_search_for_any_number_lowers_unbounded_and_inexact() {
     assert_eq!((max, exact), (255, false));
 }
 
-/// "Any number of" is exempt from the kind gate only when every use in the
-/// ability is a search's count: any other (a target's count, the target
-/// half) keeps the count's refusal.
-#[test]
-fn any_number_outside_a_search_is_not_exempt() {
-    let whole = |body: &str| {
-        json(&format!(
-            r#"{{"kind":"Spell","args":{{"body":{{"instructions":[{body}]}}}}}}"#
-        ))
-    };
-    let target = r#"{"kind":"Targets","args":{"count":"AnyNumber"}}"#;
-    let any = search_text(r#""AnyNumber""#);
-    assert!(library::search_any_number(&whole(&any)));
-    assert!(!library::search_any_number(&whole(&format!(
-        "{any},{target}"
-    ))));
-    assert!(!library::search_any_number(&whole(target)));
-    assert!(!library::search_any_number(&whole(&search_text(&up_to(1)))));
-}
-
 /// CR 701.24a: a shuffle of your library.
 #[test]
 fn a_shuffle_lowers() {
@@ -255,10 +235,8 @@ fn the_shapes_it_leaves_refuse_by_name() {
     );
     let target = r#"{"kind":"Target","args":{"slot":0,"index":0}}"#;
     let owner = format!(r#""library_owner":{target}"#);
-    assert_eq!(
-        r(var(&format!(r#""library_owner":{YOU}"#), &owner)),
-        "engine:search another library"
-    );
+    let other = ability::effect(&var(&format!(r#""library_owner":{YOU}"#), &owner));
+    assert!(other.is_ok(), "{other:?}");
     let who = format!(r#""searcher":{target}"#);
     assert_eq!(
         r(var(&format!(r#""searcher":{YOU}"#), &who)),

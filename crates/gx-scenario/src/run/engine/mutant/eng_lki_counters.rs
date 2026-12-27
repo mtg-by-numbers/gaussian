@@ -22,12 +22,17 @@ group! {
     /// that changed zones since for a new object in its slot, and leaves it
     /// out where the rule counts it (CR 400.7, 608.2h).
     CountAttachedIncarnationOnly,
+    /// An object that was attached to a gone source is the object its card has become, so "other
+    /// than" the Aura that gave the ability counts that Aura (wrong, CR 201.5a, 400.7, 608.2h).
+    AttachedAsItLeftIsTheNewObject,
     /// Doubling every kind of counter an object holds doubles only the first
     /// kind, so an object with two kinds keeps the second as it was (CR 701.10e).
     EachKindDoublesFirstOnly,
     /// The counters an object had are not kept for the ability its own leaving
     /// makes, so that ability finds none (CR 122.2, 122.8, 603.10a).
     LeavingCountersNotKept,
+    /// Of an object with more than six kinds of counters only six are kept (CR 122.2).
+    LeavingCountersSixKindsOnly,
     /// "Put its counters on" puts only the first kind the object had (CR 122.8).
     PutCountersFirstKindOnly,
     /// "Move all counters" moves only the first kind (CR 122.5).
@@ -42,8 +47,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CountAllKindsFirstOnly, "count-all-kinds-first-only"),
     (M::CountAttachedReadsLiveBoard, "count-attached-reads-live-board"),
     (M::CountAttachedIncarnationOnly, "count-attached-incarnation-only"),
+    (M::AttachedAsItLeftIsTheNewObject, "attached-as-it-left-is-the-new-object"),
     (M::EachKindDoublesFirstOnly, "each-kind-doubles-first-only"),
     (M::LeavingCountersNotKept, "leaving-counters-not-kept"),
+    (M::LeavingCountersSixKindsOnly, "leaving-counters-six-kinds-only"),
     (M::PutCountersFirstKindOnly, "put-its-counters-first-kind-only"),
     (M::MovedCountersFirstKindOnly, "moved-counters-first-kind-only"),
     (M::MovedCountersCopied, "moved-counters-are-copied"),
@@ -82,6 +89,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-count-of-what-was-attached-counts-a-card-that-moved-beside-a-token"],
     ),
     (
+        M::AttachedAsItLeftIsTheNewObject,
+        &["201.5a"],
+        &[
+            "a-real-given-trigger-leaves-its-aura-out-once-the-creature-is-gone",
+            "a-real-given-trigger-leaves-its-aura-out-once-both-are-gone",
+            "two-real-given-triggers-each-leave-their-own-aura-out-once-the-creature-is-gone",
+        ],
+    ),
+    (
         M::EachKindDoublesFirstOnly,
         &["122.1a"],
         &[
@@ -99,6 +115,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-watcher-that-dies-with-another-puts-the-counters-of-both",
             "a-real-wipe-of-forty-creatures-with-four-kinds-of-counters-keeps-each-count",
             "a-real-creature-draws-for-each-oil-counter-it-died-with",
+        ],
+    ),
+    (
+        M::LeavingCountersSixKindsOnly,
+        &["122.8"],
+        &[
+            "a-real-dying-creature-puts-all-seven-kinds-of-its-counters-on-another",
+            "two-real-creatures-with-seven-and-nine-kinds-of-counters-die-together-and-each-leaves-its-own",
         ],
     ),
     (
@@ -128,8 +152,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountAllKindsFirstOnly, "gx-core::exec::counters"),
     (M::CountAttachedReadsLiveBoard, "gx-core::exec::each"),
     (M::CountAttachedIncarnationOnly, "gx-core::exec::each"),
+    (M::AttachedAsItLeftIsTheNewObject, "gx-core::exec::each"),
     (M::EachKindDoublesFirstOnly, "gx-core::exec::seat_ops"),
     (M::LeavingCountersNotKept, "gx-core::act::lki::left"),
+    (M::LeavingCountersSixKindsOnly, "gx-state::event::emit::triggers"),
     (M::PutCountersFirstKindOnly, "gx-core::exec::counters"),
     (M::MovedCountersFirstKindOnly, "gx-core::exec::counters"),
     (M::MovedCountersCopied, "gx-core::exec::counters"),

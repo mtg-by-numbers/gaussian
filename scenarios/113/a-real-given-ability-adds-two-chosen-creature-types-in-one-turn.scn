@@ -1,0 +1,41 @@
+# The ability is activated twice, with two types chosen: the creature has both beside its own
+# (CR 613.1d, 205.1b), each from the choice its own activation made (CR 608.2d).
+scenario a-real-given-ability-adds-two-chosen-creature-types-in-one-turn
+cites 113.10a
+source cr-rule 113.10a
+seats 2
+format commander
+tag oracle grant activate layer
+def "Card A" oracle d29f59a4-b956-40e0-acd4-c2560e538baf
+def "Card B" oracle d236b3fc-0d3f-4d99-875d-e32a33fe5767
+
+[setup]
+card p1 battlefield "Card A" as @giver
+card p1 battlefield "Card B" as @lord
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @giver ability 0
+p1 pass
+p2 pass
+p1 choose Elf
+
+[expect]
+power @giver 1
+subtype @giver Elf
+
+[actions]
+p1 activate @giver ability 0
+p1 pass
+p2 pass
+p1 choose Goblin
+
+[expect]
+power @giver 2
+subtype @giver Goblin
+subtype @giver Elf
+subtype @giver Sliver

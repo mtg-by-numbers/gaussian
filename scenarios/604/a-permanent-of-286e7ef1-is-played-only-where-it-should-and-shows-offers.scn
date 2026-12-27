@@ -1,0 +1,38 @@
+scenario a-permanent-of-286e7ef1-is-played-only-where-it-should-and-shows-offers
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 286e7ef1-d763-4b48-8603-a161dcf7efbc
+def "Card B" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 attack @c3 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @c2 @c1
+offered block @c2 @c3

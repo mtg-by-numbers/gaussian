@@ -30,6 +30,9 @@ group! {
     /// a copy effect after it was activated takes its choice away (wrong,
     /// CR 607.2d, 113.7a).
     AbilityReadsSourceAsItIsNow,
+    /// An emblem made after "choose a creature type" does not keep the type (wrong, CR 114.4,
+    /// 607.2d).
+    EmblemForgetsChosenType,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -46,6 +49,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::AbilityReadsSourceAsItIsNow,
         "ability-reads-source-as-it-is-now",
     ),
+    (M::EmblemForgetsChosenType, "emblem-forgets-chosen-type"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -94,6 +98,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["607.2d"],
         &["a-real-ability-activated-before-its-source-became-a-copy-reads-its-choice"],
     ),
+    (
+        M::EmblemForgetsChosenType,
+        &["607.2d"],
+        &["a-real-emblem-keeps-the-creature-type-chosen-as-it-was-made"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -104,4 +113,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenReadThroughACopy, "gx-core::chosen"),
     (M::AbilityMadeUnlinkedUnmarked, "gx-core::chosen"),
     (M::AbilityReadsSourceAsItIsNow, "gx-core::chosen"),
+    (M::EmblemForgetsChosenType, "gx-core::exec"),
 ];

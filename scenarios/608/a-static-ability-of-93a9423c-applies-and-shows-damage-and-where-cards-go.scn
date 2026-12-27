@@ -1,0 +1,40 @@
+scenario a-static-ability-of-93a9423c-applies-and-shows-damage-and-where-cards-go
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 93a9423c-2b1b-41ce-80f4-157140c684ad
+def "Card B" oracle fada8f16-85e8-44f1-9d2c-99da1e27851f
+def "Card C" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card D" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p2 hand "Card D" as @c4
+card p2 battlefield "Card C" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 1 target @c2 pay @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @c4 target @c2 pay @c5
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+damage @c2 1
+zone @c2 battlefield

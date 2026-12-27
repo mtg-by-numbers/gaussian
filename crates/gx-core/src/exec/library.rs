@@ -84,6 +84,9 @@ pub mod zones_head {
     /// The fewest cards found is the number of matches in the graveyard, up to the most cards
     /// (CR 400.2: a public zone hides no match).
     pub const PUBLIC: u32 = 1 << 15;
+    /// The controller of the spell or ability searches the library of the player the op's seat
+    /// argument names, which is a register (CR 701.23a). It is no zone bit.
+    pub const OTHER: u32 = 1 << 16;
     /// The bits that name a zone.
     pub const ZONES: u32 = LIBRARY | GRAVEYARD | HAND;
 }
@@ -147,6 +150,16 @@ fn entering_counter(o: ObjRef, flags: u16, seat: u8) -> Option<Event> {
     )
 }
 
+/// Whether the header word a `SEARCH` names with `f` says that the library is another player's
+/// ([`zones_head::OTHER`]).
+fn other_library(consts: &[u32], f: Arg) -> bool {
+    let Arg::Imm(k) = f else {
+        return false;
+    };
+    let w = consts.get(usize::from(k)).copied().unwrap_or(0);
+    w & 0xff == PAIR_HEAD && w & zones_head::OTHER != 0
+}
+
 impl Exec<'_> {
     /// Runs `SEARCH`, `SCRY`, `SURVEIL` or `PUT_ONTO_BATTLEFIELD`.
     pub(super) fn library_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -197,7 +210,7 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let op = ins.op;
-        let [a, _, c] = ins.args;
+        let [a, f, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
         let Arg::Reg(_) = a else {
             return Err(bad);
@@ -222,9 +235,16 @@ impl Exec<'_> {
         let Some(s) = self.val(routine, c, pc, op)? else {
             return Ok(());
         };
-        let seat = Self::seat(g, s, pc, op)?;
+        let mut seat = Self::seat(g, s, pc, op)?;
         if max == 0 {
             return Ok(());
+        }
+        // CR 701.23a: the owner is found again from the op as the choice is posed.
+        if other_library(routine.consts, f) {
+            let you = self
+                .val(routine, Self::copy_controller(), pc, op)?
+                .ok_or(bad)?;
+            seat = Self::seat(g, you, pc, op)?;
         }
         Err(ExecError::Choose {
             pc: pc.wrapping_add(1),

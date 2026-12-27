@@ -44,7 +44,11 @@ macro_rules! items {
                 | flag(self.has_madness() || self.has_rebound(), r::MADNESS)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
-                | flag(self.has_player_rules() && ban(), r::CAST_BAN)
+                | match self.has_player_rules() {
+                    true if ban() => r::CAST_BAN | r::PRINTED_BAN,
+                    true => flag(self.gives_cast_ban(), r::CAST_BAN),
+                    false => 0,
+                }
                 | flag(self.has_source_pick(), r::SOURCE_PICK)
                 | flag(self.has_player_rules() && skip(), r::SKIP_STEP)
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)

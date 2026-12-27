@@ -273,8 +273,8 @@ macro_rules! forward_program {
         fn mode_chooser(&$s, routine: u16) -> u8 {
             $inner.mode_chooser(routine)
         }
-        fn mode_commander(&$s, routine: u16) -> bool {
-            $inner.mode_commander(routine)
+        fn mode_when(&$s, routine: u16) -> Option<&gx_prog::spell::ModeWhen> {
+            $inner.mode_when(routine)
         }
         fn mode_weights(&$s, routine: u16) -> &[u8] {
             $inner.mode_weights(routine)
@@ -542,6 +542,9 @@ macro_rules! forward_program {
         }
         fn granted_static(&$s, routine: u16) -> Option<$crate::ce::part::GrantedStatic<'_>> {
             $inner.granted_static(routine)
+        }
+        fn gives_cast_ban(&$s) -> bool {
+            $inner.gives_cast_ban()
         }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)

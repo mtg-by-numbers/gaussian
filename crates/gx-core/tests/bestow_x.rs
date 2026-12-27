@@ -166,6 +166,9 @@ fn compile_serpent() -> (Row, Row, u16) {
 fn part_of(r: &PartRow) -> Part {
     let (l, op, arg, p, t) = match r.op {
         COp::ModPtCount(a) => (layer::L7C, Op::ModPtCount, a, 1, 1),
+        COp::ModPtCountBy { arg, p, t } => {
+            (layer::L7C, Op::ModPtCount, arg, p.into(), t.into())
+        }
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         other => panic!("unexpected static op {other:?}"),
     };

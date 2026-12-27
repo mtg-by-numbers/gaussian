@@ -15,6 +15,9 @@ group! {
     /// even when the copy has chosen it for an earlier one, and the answer is
     /// then refused (CR 115.3, 115.7 broken).
     CopyKeptTargetMayRepeat,
+    /// `DONE` at an "up to" place of a copy leaves a later place on the object an earlier one took
+    /// (CR 115.3 broken).
+    CopyDoneKeepsRepeat,
     /// The choice of new targets for a copy is posed though the one answer
     /// listed is the target the copy has, so there is nothing to choose
     /// (CR 707.10c broken).
@@ -31,6 +34,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::CopyTargetMustChange, "copy-target-must-change"),
     (M::CopyKeptTargetMayRepeat, "copy-kept-target-may-repeat"),
+    (M::CopyDoneKeepsRepeat, "copy-done-keeps-a-repeat"),
     (M::SoleTargetAsked, "copy-target-always-asked"),
     (M::NewTargetsAddOne, "new-targets-adds-one"),
     (M::NewTargetsDivideAgain, "new-targets-divides-again"),
@@ -51,6 +55,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CopyKeptTargetMayRepeat,
         &["115.7"],
         &["a-divided-copys-kept-target-is-not-offered-after-it-was-chosen-again"],
+    ),
+    (
+        M::CopyDoneKeepsRepeat,
+        &["707.10c"],
+        &[
+            "a-real-copys-second-up-to-target-changes-when-the-first-takes-it",
+            "a-real-copys-three-up-to-targets-stay-three-creatures",
+            "a-real-copys-any-number-of-targets-names-no-creature-twice",
+        ],
     ),
     (
         M::SoleTargetAsked,
@@ -76,6 +89,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::CopyTargetMustChange, "gx-core::control::cast::resolving"),
     (M::CopyKeptTargetMayRepeat, "gx-core::control::cast::resolving"),
+    (M::CopyDoneKeepsRepeat, "gx-core::control::cast::shared"),
     (M::SoleTargetAsked, "gx-core::control::cast::resolving"),
     (M::NewTargetsAddOne, "gx-core::control::cast::modes"),
     (M::NewTargetsDivideAgain, "gx-core::control::cast::modes"),

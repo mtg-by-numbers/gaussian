@@ -186,7 +186,21 @@ fn emblem(abilities: &[Ability], st: &Subtypes) -> Result<Face, Refusal> {
         abilities: abilities.to_vec(),
         paragraphs: Vec::new(),
     };
-    let row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
+    let mut row = layout::compile(&card, st).map_err(|_| "engine:emblem ability".to_owned())?;
+    // CR 114.4, 602.2: its activated ability works in the command zone, where the emblem is. A
+    // mana ability of an emblem is not marked: what a payment may use is read elsewhere. Nor is one
+    // it gives to other objects, which stands behind its own rows and works where they are.
+    // Scoped wrong compile (CR 113.6): one it gives works in the command zone too.
+    let given = match crate::toggle::on("emblem-given-ability-in-command") {
+        true => 0,
+        false => usize::from(row.granted_abilities),
+    };
+    let own = row.abilities.len() - given;
+    for a in row.abilities.iter_mut().take(own) {
+        if !a.mana {
+            a.zone |= crate::cycling::COMMAND;
+        }
+    }
     let key = TokenFace {
         types: Vec::new(),
         supertypes: Vec::new(),

@@ -237,21 +237,49 @@ fn a_full_pool_stalls_the_departure() {
     assert_eq!(g.lki_spill_pool.high as usize, total);
 }
 
-/// More kinds than two entries hold is the same stall, never a short count.
+/// CR 122.2, 608.2h: any number of kinds leaves with every count, in as many chained entries as
+/// it needs. Only the pool is a limit: with fewer entries free than the kinds need, the record is
+/// the same stall as a full pool, never a short count, and takes none of the free ones.
 #[test]
-fn seven_kinds_stall_rather_than_truncate() {
+fn seven_kinds_are_all_kept_or_stall_and_are_never_truncated() {
+    let kinds: Vec<(u32, u32)> = (1..=7).map(|k| (k, 10 + k)).collect();
     let (mut g, mut d) = game();
-    let kinds: Vec<(u32, u32)> = (1..=7).map(|k| (k, 1)).collect();
     let src = permanent(&mut g, &mut d, 101, &kinds);
+    let row = depart(&mut g, &mut d, src, None).expect("the row");
+    assert_eq!(g.lki_spill_pool.used, 3, "seven cells take three entries");
+    for &(id, n) in &kinds {
+        let got = lki_row_counter(&g.lki[row], &g.lki_spill, id as u8);
+        assert_eq!(got, n, "kind {id}");
+    }
+    assert_eq!(lki_row_counter(&g.lki[row], &g.lki_spill, 8), 0);
+
+    // One entry short: two are free, three are needed.
+    let (mut g, mut d) = game();
+    let src = permanent(&mut g, &mut d, 101, &kinds);
+    let taken = g.lki_spill.len() - 2;
+    for k in 0..taken {
+        let o = permanent(&mut g, &mut d, 200 + k as u16, &[(12, 1)]);
+        depart(&mut g, &mut d, o, None).unwrap_or_else(|e| panic!("k={k}: {e:?}"));
+    }
     let e = depart(&mut g, &mut d, src, None);
-    assert!(matches!(e, Err(EmitError::Capacity(_))), "{e:?}");
-    assert_eq!(g.lki_spill_pool.used, 0);
+    assert!(
+        matches!(
+            e,
+            Err(EmitError::Capacity(gx_state::journal::CapacityExceeded {
+                what: gx_state::journal::Capacity::Pool,
+                ..
+            }))
+        ),
+        "two free entries of three: {e:?}"
+    );
+    assert_eq!(g.lki_spill_pool.used as usize, taken, "nothing is kept");
+    assert_eq!(entries(&g, lki_spill_kind::COUNTERS), taken);
 }
 
 /// Worst-case pool use of a full-board wipe at four seats, measured: a batch
 /// stages at most 24 stack-ability rows (`MAX_SNAPS`), each source a distinct
 /// departure. With three kinds a source takes one entry (24 of the pool's 80);
-/// with six, the most two entries hold, two (48 of 80).
+/// with six, as many as the counter pool holds for 24 permanents, two (48 of 80).
 #[test]
 fn a_wipe_of_countered_sources_stays_inside_the_pool() {
     for (kinds, entries) in [(3u32, 24u16), (6, 48)] {

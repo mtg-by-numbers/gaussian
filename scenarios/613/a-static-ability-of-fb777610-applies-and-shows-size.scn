@@ -1,0 +1,23 @@
+scenario a-static-ability-of-fb777610-applies-and-shows-size
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle fb777610-7562-4d9d-8497-62c562e6d7cb
+def "Card B" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Card C" oracle a34b7416-cfe3-4a1e-a8c1-a3056b747519
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 3

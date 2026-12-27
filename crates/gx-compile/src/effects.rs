@@ -39,6 +39,7 @@ mod dynamic;
 mod grant;
 mod merge;
 mod play;
+pub(crate) mod seat;
 mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
 pub(crate) use play::{face_operands, play_cards, spell_asked};
@@ -49,7 +50,7 @@ use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use crate::routine::{
-    Compiled, Text, emit_guards, emit_skips, eval_guards, event_group_filter_ref, filter_ref_regs,
+    Compiled, Text, emit_guards, emit_skips, eval_guards, event_group_filter_ref, filter_ref,
     patch_skips, set_filter, set_filter_seats,
 };
 use crate::rule::Ring;
@@ -357,6 +358,39 @@ pub(crate) fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
     }
 }
 
+/// The part of the delayed trigger `d`: its row, among the card's granted ones (CR 603.7a).
+fn delayed(
+    d: &gx_ir::ability::DelayedTrigger,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Result<EffectPart, Refusal> {
+    let a = Ability::Triggered {
+        event: d.event.clone(),
+        body: d.body.clone(),
+    };
+    let k = if d.hold.is_some() {
+        crate::layout::granted::compile_held(&a, st, granted)?
+    } else {
+        crate::layout::granted::compile(&a, st, granted)?
+    };
+    Ok(EffectPart::new(Op::GrantTrigger(k), false))
+}
+
+/// Whether `e` takes a place of the effect table by itself.
+fn has_part(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::Continuous(_)
+            | Effect::DelayedTrigger(_)
+            | Effect::AddManaWhenSpent(_)
+            | Effect::Reflexive { .. }
+            | Effect::Amass { .. }
+            | Effect::KeywordAct(_)
+            | Effect::GainControlThen(..)
+            | Effect::SeatAbility(_)
+    )
+}
+
 /// [`table`] with the card's granted list, which a grant part appends to.
 pub(crate) fn table_with(
     b: &Body,
@@ -367,18 +401,7 @@ pub(crate) fn table_with(
     let mut before: Option<&Effect> = None;
     for e in crate::walk::all(&b.effects) {
         let prev = before.replace(e);
-        if t.len() == MAX_EFFECTS
-            && matches!(
-                e,
-                Effect::Continuous(_)
-                    | Effect::DelayedTrigger(_)
-                    | Effect::AddManaWhenSpent(_)
-                    | Effect::Reflexive { .. }
-                    | Effect::Amass { .. }
-                    | Effect::KeywordAct(_)
-                    | Effect::GainControlThen(..)
-            )
-        {
+        if t.len() == MAX_EFFECTS && has_part(e) {
             return Err("engine:effect count".into());
         }
         if let Effect::Continuous(x) = e {
@@ -392,6 +415,9 @@ pub(crate) fn table_with(
         if let Some(parts) = ring_parts(e).or_else(|| suspect::parts(e)) {
             t.push(parts);
         }
+        if let Effect::SeatAbility(x) = e {
+            t.push(vec![seat::part(x, st, granted)?]);
+        }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
         // (`routine::seam::amass`'s `ADD_EFFECT`).
         if let Effect::Amass { subtype, .. } = e {
@@ -400,16 +426,7 @@ pub(crate) fn table_with(
         // CR 603.7a: a delayed trigger's row, compiled onto the card's list of
         // unprinted rows; the part names it for `DELAY` (never applied).
         if let Effect::DelayedTrigger(d) = e {
-            let a = Ability::Triggered {
-                event: d.event.clone(),
-                body: d.body.clone(),
-            };
-            let k = if d.hold.is_some() {
-                crate::layout::granted::compile_held(&a, st, granted)?
-            } else {
-                crate::layout::granted::compile(&a, st, granted)?
-            };
-            t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
+            t.push(vec![delayed(d, st, granted)?]);
         }
         // CR 603.7a: the trigger of mana spent on a spell, a granted row; noted for `layout::riders`.
         if let Effect::AddManaWhenSpent(w) = e {
@@ -716,6 +733,13 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             }
             emit_add(x, &format!("r{i}"), (part, dur), c, t)?;
         }
+        // CR 400.7a: a record of its own on the event's spell, which goes with it to the permanent
+        // it becomes; the set of `objects_set` stays behind.
+        Recipient::Objects(ObjSet::One(ObjRef::EventSubject)) => {
+            crate::routine::evmember::each(c, t, |c, t, member| {
+                one_object(x, member, (part, dur, doubles), c, t)
+            })?;
+        }
         Recipient::Objects(ObjSet::One(o)) => {
             one_object(x, &object_operand(o, t)?, (part, dur, doubles), c, t)?;
         }
@@ -763,7 +787,7 @@ fn objects_set(
         // CR 115.1, 109.5: "controlled by target player" is a guard
         // the loop tests per object against the target's seat.
         let (fl, ex, seats) = set_filter_seats(s)?;
-        (filter_ref_regs(c, &fl, t)?, ex, seats)
+        (filter_ref(c, &fl, t)?, ex, seats)
     };
     let seats = eval_guards(&seats, c, t)?;
     let r = t.reg()?;

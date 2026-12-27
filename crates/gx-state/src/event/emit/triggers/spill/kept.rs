@@ -11,41 +11,28 @@
 //! departure may have made, unless the row has its counters already. The first cell goes into the
 //! two spare words of the row's `FACTS` entry, whose `count` is then [`WORDS`]` + 1`, where the
 //! object was no attacker (those words are its attack target otherwise, `attacking`); the others
-//! take `COUNTERS` entries of three. More kinds than [`MAX_CELLS`] and a full pool are the
-//! capacity stall `Pool`, answered before the first write.
+//! take `COUNTERS` entries of three. A full pool is the capacity stall `Pool`, answered before the
+//! first write; there is no other limit on the kinds.
 
 use super::*;
 
 /// The words of an entry of the tail before its cells.
 const KEPT_HEAD: usize = 3;
-/// Most words of one object's entry.
-pub const KEPT_WORDS: usize = KEPT_HEAD + 2 * MAX_CELLS;
 /// Set in an entry's `n`: the object was attacking as it left.
 const KEPT_ATTACKS: u16 = 0x100;
 
-/// The counters one object had as it left.
+/// The counters one object had as it left: an entry of the tail.
 #[derive(Clone, Copy, Debug)]
-pub struct KeptCells {
+pub struct KeptCells<'a> {
     /// The object.
     pub obj: u32,
-    /// Its cells, `n` of them.
-    pub cells: [u32; MAX_CELLS],
-    /// How many kinds: one more than [`MAX_CELLS`] for an object with more than that, which no
-    /// row can keep.
-    pub n: u8,
     /// Whether it was attacking.
     pub attacks: bool,
+    /// Its cells, one a kind, as pairs of words.
+    cells: &'a [[u16; 2]],
 }
 
-impl KeptCells {
-    /// No object.
-    pub const NONE: Self = Self {
-        obj: 0,
-        cells: [0; MAX_CELLS],
-        n: 0,
-        attacks: false,
-    };
-
+impl<'a> KeptCells<'a> {
     /// Whether slot `s` holds a counter (CR 122.1: never an ability).
     #[inline(always)]
     pub fn any(s: &Slot) -> bool {
@@ -59,53 +46,43 @@ impl KeptCells {
         s.counters_0 | s.counters_1 | s.counters_2 | u32::from(!s.spill)
     }
 
-    /// The counters on slot `s` of object `obj`, `None` when it has none.
-    pub fn of(obj: u32, s: &Slot, pool: &[CounterCell]) -> Option<Self> {
-        let (cells, n) = slot_cells(s, pool).unwrap_or(([0; MAX_CELLS], MAX_CELLS + 1));
-        (n != 0).then_some(Self {
-            obj,
-            cells,
-            n: n as u8,
-            attacks: s.status & crate::zone::status::ATTACKING != 0,
-        })
-    }
-
-    /// Writes this entry at the start of `w`; returns its words, `None` when it does not fit.
-    pub fn put(&self, w: &mut [u16]) -> Option<usize> {
-        let held = usize::from(self.n).min(MAX_CELLS);
-        let end = KEPT_HEAD + 2 * held;
-        let (head, cells) = w.get_mut(..end)?.split_at_mut_checked(KEPT_HEAD)?;
-        let flag = if self.attacks { KEPT_ATTACKS } else { 0 };
-        head.copy_from_slice(&[
-            self.obj as u16,
-            (self.obj >> 16) as u16,
-            u16::from(self.n) | flag,
-        ]);
-        for (pair, c) in cells.as_chunks_mut::<2>().0.iter_mut().zip(self.cells) {
-            *pair = [c as u16, (c >> 16) as u16];
+    /// Writes the entry of object `obj`, on slot `s`, at the start of `w`; returns its words, 0 for
+    /// an object with no counter and `None` when it does not fit.
+    pub fn put(obj: u32, s: &Slot, pool: &[CounterCell], w: &mut [u16]) -> Option<usize> {
+        let (head, rest) = w.split_first_chunk_mut::<KEPT_HEAD>()?;
+        let (mut cells, mut n) = (SlotCells::of(s), 0usize);
+        while let Some(c) = cells.next(pool) {
+            // Engine point (CR 122.2): wrong, an object has six kinds of counters at most.
+            if n == 6 && crate::mutant::on("leaving-counters-six-kinds-only") {
+                break;
+            }
+            *rest.as_chunks_mut::<2>().0.get_mut(n)? = [c as u16, (c >> 16) as u16];
+            n += 1;
         }
-        Some(end)
+        if n == 0 {
+            return Some(0);
+        }
+        let attacks = s.status & crate::zone::status::ATTACKING != 0;
+        let flag = if attacks { KEPT_ATTACKS } else { 0 };
+        *head = [obj as u16, (obj >> 16) as u16, n as u16 | flag];
+        Some(KEPT_HEAD + 2 * n)
     }
 
     /// The first entry of `w` and the words behind it; `None` for words that are no entry.
-    fn take(w: &[u16]) -> Option<(Self, &[u16])> {
+    pub fn take(w: &'a [u16]) -> Option<(Self, &'a [u16])> {
         let (&[lo, hi, n], rest) = w.split_first_chunk::<KEPT_HEAD>()?;
-        let mut k = Self {
+        let held = usize::from(n & !KEPT_ATTACKS);
+        let (cells, rest) = rest.split_at_checked(2 * held)?;
+        let k = Self {
             obj: u32::from(lo) | u32::from(hi) << 16,
             attacks: n & KEPT_ATTACKS != 0,
-            n: (n & !KEPT_ATTACKS) as u8,
-            ..Self::NONE
+            cells: cells.as_chunks::<2>().0,
         };
-        let held = usize::from(k.n).min(MAX_CELLS);
-        let (cells, rest) = rest.split_at_checked(2 * held)?;
-        for (c, pair) in k.cells.iter_mut().zip(cells.as_chunks::<2>().0) {
-            *c = u32::from(pair[0]) | u32::from(pair[1]) << 16;
-        }
-        (k.obj != 0 && k.n != 0 && n & !(KEPT_ATTACKS | 0xff) == 0).then_some((k, rest))
+        (k.obj != 0 && (1..=0xff).contains(&held)).then_some((k, rest))
     }
 
     /// The entry of object `obj` in tail `w`.
-    fn find(mut w: &[u16], obj: u32) -> Result<Option<Self>, EmitError> {
+    fn find(mut w: &'a [u16], obj: u32) -> Result<Option<Self>, EmitError> {
         while !w.is_empty() {
             let (k, rest) = Self::take(w).ok_or(EmitError::BadOperand(K::TriggerPend))?;
             if k.obj == obj {
@@ -114,10 +91,6 @@ impl KeptCells {
             w = rest;
         }
         Ok(None)
-    }
-
-    fn held(&self) -> &[u32] {
-        self.cells.get(..usize::from(self.n)).unwrap_or(&[])
     }
 }
 
@@ -132,30 +105,28 @@ fn packed(e: &LkiSpill) -> u32 {
 }
 
 /// The counter cells (`kind 8 | n 24`) LKI row `l` holds in the store's `spill` pool, one for
-/// each kind the object had as it left, and how many (CR 122.2, 608.2h).
-pub fn lki_row_cells(l: &Lki, spill: &[LkiSpill]) -> ([u32; MAX_CELLS], usize) {
-    let mut out = [0u32; MAX_CELLS];
-    let mut n = 0usize;
-    let mut put = |c: u32| {
-        if c != 0
-            && let Some(d) = out.get_mut(n)
-        {
-            *d = c;
-            n += 1;
-        }
-    };
+/// each kind the object had as it left (CR 122.2, 608.2h).
+pub fn lki_row_cells<'a>(l: &Lki, spill: &'a [LkiSpill]) -> impl Iterator<Item = u32> + use<'a> {
     let (mut at, mut steps) = (chain_head(l), 0usize);
-    while let Some(e) = spill.get(usize::from(at)).filter(|_| steps <= spill.len()) {
-        put(packed(e));
-        if e.kind == lki_spill_kind::COUNTERS {
-            for pair in e.items.as_chunks::<2>().0.iter().take(usize::from(e.count)) {
-                put(u32::from(pair[0]) | u32::from(pair[1]) << 16);
-            }
-        }
+    core::iter::from_fn(move || {
+        let e = spill
+            .get(usize::from(at))
+            .filter(|_| steps <= spill.len())?;
         at = e.next;
         steps += 1;
-    }
-    (out, n)
+        let n = if e.kind == lki_spill_kind::COUNTERS {
+            usize::from(e.count)
+        } else {
+            0
+        };
+        let held = e.items.as_chunks::<2>().0.iter().take(n);
+        Some(
+            core::iter::once(packed(e))
+                .chain(held.map(|p| u32::from(p[0]) | u32::from(p[1]) << 16)),
+        )
+    })
+    .flatten()
+    .filter(|&c| c != 0)
 }
 
 /// A row a `TriggerPend` holds: the row, whether the fold makes it, its object, and whether the
@@ -226,7 +197,7 @@ impl<B: MarkOps> Regions<'_, B> {
         while let Some(e) = self
             .lki_spill
             .get(usize::from(last))
-            .filter(|e| last != END && e.next != END && steps < MAX_SPILL)
+            .filter(|e| last != END && e.next != END && steps < self.lki_spill.len())
         {
             last = e.next;
             steps += 1;
@@ -250,7 +221,7 @@ impl<B: MarkOps> Regions<'_, B> {
     fn counted(&self, row: usize) -> bool {
         self.lki
             .get(row)
-            .is_some_and(|l| lki_row_cells(l, self.lki_spill).1 != 0)
+            .is_some_and(|l| lki_row_cells(l, self.lki_spill).next().is_some())
     }
 
     /// Plans and journals what [`Self::kept_put_one`] writes on `at` from tail `tail`. Called for
@@ -267,9 +238,6 @@ impl<B: MarkOps> Regions<'_, B> {
         let Some(k) = KeptCells::find(tail, obj)? else {
             return Ok(());
         };
-        if usize::from(k.n) > MAX_CELLS {
-            return Err(pool_full());
-        }
         if !fresh && self.counted(row) {
             return Ok(());
         }
@@ -287,7 +255,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 }
             }
         }
-        let need = (usize::from(k.n) - own).div_ceil(CELLS_PER_ENTRY);
+        let need = (k.cells.len() - own).div_ceil(CELLS_PER_ENTRY);
         self.spill_reserve(s, need, ev)
     }
 
@@ -302,18 +270,21 @@ impl<B: MarkOps> Regions<'_, B> {
             return;
         }
         let head = self.lki.get(row).map_or(END, chain_head);
-        let mut cells = k.held();
+        let mut cells = k.cells;
         if !k.attacks
             && self.spare(row)
             && let Some((&first, rest)) = cells.split_first()
             && let Some(e) = self.lki_spill.get_mut(usize::from(head))
             && let Some(at) = e.items.get_mut(WORDS..)
         {
-            at.copy_from_slice(&[first as u16, (first >> 16) as u16]);
+            at.copy_from_slice(&first);
             e.count = WORDS as u8 + 1;
             cells = rest;
         }
-        let first = self.chain_cells(s, head, cells);
+        let mut cells = cells
+            .iter()
+            .map(|p| u32::from(p[0]) | u32::from(p[1]) << 16);
+        let first = self.chain_cells(s, head, |_| cells.next());
         if head == END
             && first != END
             && let Some(l) = self.lki.get_mut(row)

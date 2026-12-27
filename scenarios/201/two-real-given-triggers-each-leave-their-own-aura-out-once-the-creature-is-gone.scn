@@ -1,0 +1,54 @@
+# Two Auras of one name each give a creature the same attack trigger, and the creature is destroyed
+# before either resolves. Each trigger counts the Equipment and the other Aura, and leaves out only
+# the Aura that gave it (CR 201.5a, 608.2h).
+scenario two-real-given-triggers-each-leave-their-own-aura-out-once-the-creature-is-gone
+cites 201.5a 608.2h
+source cr-rule 201.5a
+seats 2
+format commander
+tag oracle attach trigger token
+def "Card Friend" oracle ae4249de-1b8c-4b15-8960-180557a15065
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Blade" oracle 3c032e74-69c6-48ca-95d4-51aa3d894c14
+def "Card Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Hill" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card Bear" as @bear
+card p1 battlefield "Card Friend" as @one attached @bear
+card p1 battlefield "Card Blade" as @blade attached @bear
+card p1 hand "Card Bolt" as @bolt
+card p1 battlefield "Card Friend" as @two attached @bear
+card p1 battlefield "Card Hill" as @hill
+await @first "Squirrel"
+await @second "Squirrel"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 order 0
+p1 activate @hill
+p1 cast @bolt target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @bear graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @first +1/+1 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @second +1/+1 2

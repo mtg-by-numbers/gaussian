@@ -1,0 +1,31 @@
+scenario a-triggered-ability-of-5af729e8-triggers-and-shows-offers
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+engine-only "an op makes the event that the card under test reads"
+def "Card A" oracle 5af729e8-8a40-4991-8270-612e377451de
+def "Card B" oracle 5326381e-e5e7-4c3e-9565-4837b3ffaec0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+mana p1 {U}{B}{R}
+card p1 hand "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @c2 battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+offered activate @c1 0

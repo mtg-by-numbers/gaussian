@@ -1,0 +1,22 @@
+scenario a-static-ability-of-901f0a8f-applies-and-shows-size
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card B" oracle 901f0a8f-7462-4970-8d21-265c8c0188e6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2 attached @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 1
+toughness @c1 1

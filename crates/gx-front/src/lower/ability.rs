@@ -382,6 +382,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("Keyword") => super::tokens::keyword_action(a)?,
         Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
+        Some("ChangeSpell") => super::effects::spell_effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
     })

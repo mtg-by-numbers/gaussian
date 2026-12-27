@@ -1,0 +1,35 @@
+scenario a-triggered-ability-of-dd257eb3-triggers
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle dd257eb3-4112-41e5-9c7d-00d1f683dbdb
+def "Card B" oracle ac2086fe-98ee-4280-9c7c-c5c2d6548a8b
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card B" as @c2
+mana p2 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @c2 kick 1 target p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 1 creature
+tokens p2 0 creature

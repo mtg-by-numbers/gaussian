@@ -61,7 +61,10 @@ fn a_static_giving_cascade_is_one_cast_trigger_for_each_instance() {
             );
             // The cap reads the event's spell, never the permanent that gives it.
             let text = format!("{body:?}");
-            assert!(text.contains("EventSubject") && !text.contains("Source"), "{text}");
+            assert!(
+                text.contains("EventSubject") && !text.contains("Source"),
+                "{text}"
+            );
         }
     }
 }
@@ -86,7 +89,11 @@ fn the_real_faces_lower() {
     };
     let rel = Release::open(&dir).expect("pinned release opens");
     let ix = Index::open(&rel).expect("lowered index opens");
-    let lowered = |oid: &str| ix.lower_one(oid).expect("lower_one succeeds").map(|l| l.card.abilities);
+    let lowered = |oid: &str| {
+        ix.lower_one(oid)
+            .expect("lower_one succeeds")
+            .map(|l| l.card.abilities)
+    };
     let casts = |abs: &[Ability]| {
         abs.iter()
             .filter(|a| {
@@ -101,9 +108,13 @@ fn the_real_faces_lower() {
         assert_eq!(casts(&abs), n, "{oid}: {abs:?}");
     }
     let abs = lowered(ANYWHERE).expect("lowers");
-    assert!(abs
-        .iter()
-        .any(|a| matches!(a, Ability::Triggered { event: TriggerEvent::CastGiven { .. }, .. })));
+    assert!(abs.iter().any(|a| matches!(
+        a,
+        Ability::Triggered {
+            event: TriggerEvent::CastGiven { .. },
+            ..
+        }
+    )));
     // The first cast of the turn from exile stays refused.
     assert!(lowered(NTH).is_none());
 }
@@ -131,21 +142,104 @@ fn a_static_granting_cascade_or_storm_to_spells_is_a_cast_trigger() {
         (GRANT_CASCADE_COMMANDER, "RevealUntilRest"),
         (GRANT_STORM, "CopySpell"),
     ] {
-        let abs = ix.lower_one(oid).expect("lower_one").expect("lowers").card.abilities;
+        let abs = ix
+            .lower_one(oid)
+            .expect("lower_one")
+            .expect("lowers")
+            .card
+            .abilities;
         let given: Vec<_> = abs
             .iter()
             .filter_map(|a| match a {
-                Ability::Triggered { event: TriggerEvent::CastGiven { players, spells }, body } => {
-                    Some((players, spells, body))
-                }
+                Ability::Triggered {
+                    event: TriggerEvent::CastGiven { players, spells },
+                    body,
+                } => Some((players, spells, body)),
                 _ => None,
             })
             .collect();
         assert_eq!(given.len(), 1, "{oid}: {abs:?}");
         let (players, spells, body) = given[0];
         assert_eq!(format!("{players:?}"), "One(You)", "{oid}");
-        assert!(!matches!(spells, Filter::Any), "{oid}: the static's filter is kept");
+        assert!(
+            !matches!(spells, Filter::Any),
+            "{oid}: the static's filter is kept"
+        );
         let b = format!("{body:?}");
-        assert!(b.contains(text) && b.contains("EventSubject") && !b.contains("Source"), "{oid}: {b}");
+        assert!(
+            b.contains(text) && b.contains("EventSubject") && !b.contains("Source"),
+            "{oid}: {b}"
+        );
+    }
+}
+
+/// `ChangeSpell` of `subject` with `changes`.
+fn spell_effect(subject: &str, changes: &str) -> Result<Effect, String> {
+    let a = format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{}},"body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"ChangeSpell","args":{{"changes":[{changes}],"subject":{subject}}}}}}}}}]}}}}}}"#
+    );
+    match gx_front::lower::ability::ability(&v(&a))? {
+        Ability::Spell(b) => Ok(b.effects.into_iter().next().expect("one effect")),
+        other => panic!("a spell: {other:?}"),
+    }
+}
+
+fn next(player: &str) -> String {
+    format!(
+        r#"{{"Next":{{"from_hand":false,"player":{{"kind":"{player}"}},"spells":{{"args":"Creature","kind":"CardType"}},"this_turn":true}}}}"#
+    )
+}
+
+fn mechanic(m: &str) -> String {
+    format!(
+        r#"{{"kind":"GrantAbility","args":{{"kind":"Mechanic","args":{{"amount":null,"cost":null,"filter":null,"mechanic":"{m}"}}}}}}"#
+    )
+}
+
+/// CR 603.7b, 702.85a, 702.40a: the next spell's cascade or storm is one delayed trigger.
+#[test]
+fn the_next_spells_cascade_is_a_delayed_trigger_that_fires_once() {
+    for m in ["Cascade", "Storm"] {
+        let e = spell_effect(&next("AbilityController"), &mechanic(m)).expect("lowers");
+        let Effect::DelayedTrigger(d) = e else {
+            panic!("a delayed trigger: {e:?}");
+        };
+        assert!(
+            d.once && matches!(d.event, TriggerEvent::Cast { .. }),
+            "{m}"
+        );
+    }
+    assert_eq!(
+        spell_effect(&next("DefendingPlayer"), &mechanic("Storm")).err(),
+        Some("shape:next spell of another player".into())
+    );
+    let keyword = r#"{"kind":"GrantKeyword","args":{"kind":"Haste"}}"#;
+    assert_eq!(
+        spell_effect(&next("AbilityController"), keyword).err(),
+        Some("shape:next spell cast".into())
+    );
+}
+
+/// CR 400.7a, 611.2a: what one spell is given is an effect on that spell alone, with no end
+/// unless one is said.
+#[test]
+fn a_change_of_one_spell_is_an_effect_on_that_spell() {
+    use gx_ir::filter::{ObjRef, ObjSet};
+    use gx_ir::{continuous::Duration, effect::Recipient};
+    let one = r#"{"One":{"kind":"EventSubject"}}"#;
+    let haste = r#"{"kind":"GrantKeyword","args":{"kind":"Haste"}}"#;
+    let until =
+        format!(r#"{{"kind":"Continuing","args":{{"changes":[{haste}],"until":"EndOfTurn"}}}}"#);
+    for (c, ends) in [(haste, Duration::Indefinite), (&until, Duration::EndOfTurn)] {
+        let e = spell_effect(one, c).expect("lowers");
+        let Effect::Continuous(x) = e else {
+            panic!("a continuous effect: {e:?}");
+        };
+        assert_eq!(x.duration, ends);
+        assert_eq!(
+            x.on,
+            Recipient::Objects(ObjSet::One(ObjRef::EventSubject)),
+            "the spell, not the event's group"
+        );
     }
 }

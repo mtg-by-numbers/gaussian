@@ -1,0 +1,65 @@
+# Four seats. The card in a graveyard (Oracle id ed622e71) that may exile itself: it leaves the
+# graveyard with the second trigger on the stack, so its owner is not asked and nothing follows (CR
+# 608.2d, 603.12, 400.7). The first time they were asked and said no.
+scenario a-real-card-that-left-its-graveyard-is-not-asked-about
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag trigger reflexive optional oracle multiplayer
+def "Late Bind" oracle ed622e71-f348-4e46-8fb9-05aae430983a
+def "Pale Giant" oracle 597bce51-af89-4d13-9a97-667b4f4f4694
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Late Bind" as @bind
+card p1 hand "Pale Giant" as @giant
+card p1 hand "Pale Giant" as @second
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @theirs
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant battlefield
+zone @bind graveyard
+zone @theirs battlefield
+
+[actions]
+p1 cast @second
+p1 op MOVE @bind hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second battlefield
+zone @bind hand
+zone @theirs battlefield

@@ -9,6 +9,7 @@ gx_alloc::install!();
 use gx_compile::filter::{self, Site, Subtypes};
 use gx_compile::layout::{self, Row};
 use gx_compile::routine::{assemble_text, compile};
+use gx_compile::statics::{Op, PartRow, Scope};
 use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
@@ -137,7 +138,11 @@ fn face_down_filter_is_status_bit_two_and_packs_counted_pump() {
         Value::Fixed(2),
         Value::Count(Box::new(set)),
     )));
-    let (arg, ext) = gx_compile::count::pump(&doubled, &doubled, &Subtypes::default()).unwrap();
+    let (st, scope) = (Subtypes::default(), Scope::default());
+    let parts = gx_compile::count::pump_parts(&doubled, &doubled, &st, scope).unwrap();
+    let [PartRow { op: Op::ModPtCount(arg), ext, .. }] = parts[..] else {
+        panic!("{parts:?}");
+    };
     assert_eq!((arg >> COUNT_DISTINCT_SHIFT) & 0x3F, COUNT_FACE_DOWN);
     assert_ne!(ext & EXT_DISTINCT_TYPES, 0);
     assert_eq!(unpack_scale(ext, 1, 1), (2, 2));

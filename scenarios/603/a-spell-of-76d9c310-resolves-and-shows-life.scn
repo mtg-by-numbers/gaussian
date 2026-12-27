@@ -1,0 +1,67 @@
+scenario a-spell-of-76d9c310-resolves-and-shows-life
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 76d9c310-9d06-43e8-87a9-fb03318a6cb8
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card E" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {R}{R}{R}
+card p1 hand "Card B" as @c2
+card p1 hand "Card B" as @c3
+card p1 hand "Card C" as @c4
+card p1 battlefield "Card D" as @c5
+card p1 battlefield "Card D" as @c6
+card p1 battlefield "Card E" as @c7
+card p1 battlefield "Card E" as @c8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c4 pay @c7 pay @c8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c2 target p2 pay @c5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+
+[actions]
+p1 cast @c3 target p2 pay @c6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34

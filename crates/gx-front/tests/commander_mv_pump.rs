@@ -132,8 +132,7 @@ fn has_commander_and_owner(f: &Filter) -> bool {
 
 #[test]
 fn a_union_of_sets_that_are_not_commanders_keeps_its_refusal() {
-    // The same shape over creatures, not commanders, is no amount this lane
-    // lowers: the release's inner `Union` keeps today's refusal.
+    // The same shape over creatures, not commanders, is no set the number reader takes.
     let e = lower::lower(&face(&pump(NOT_COMMANDER, NOT_COMMANDER))).expect_err("not lowered");
-    assert_eq!(e, "Expr::Aggregate", "the pump amount's refusal");
+    assert_eq!(e, "shape:object set union", "the set's own refusal");
 }

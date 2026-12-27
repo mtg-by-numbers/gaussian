@@ -457,7 +457,7 @@ trigger with no legal target is removed. A modal trigger lists only the modes
 whose targets exist; the chosen mode word rides the ability's `choices` run and
 `Opcode::Mode` reads it when the ability resolves (CR 700.2b, 700.2c). A trigger
 that chooses several modes is asked for one at a time (`control::trigger::modes`),
-as many as `Program::mode_pick` of its routine says: each answer adds its bit to the
+as many as `Program::mode_pick` of its routine says, or `Program::mode_when` by a condition: each answer adds its bit to the
 mode word, so the frame keeps nothing else. With no mode chosen, or when fewer can be
 chosen than it must choose, the ability leaves the stack (CR 603.3c). Returning to the `Sba` frame closes
 the CR 117.5 loop.

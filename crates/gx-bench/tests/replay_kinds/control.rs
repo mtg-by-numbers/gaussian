@@ -351,8 +351,8 @@ fn a_pend_with_kept_counters_replays() {
         assert_eq!(refused, Err(EmitError::BadOperand(K::TriggerPend)));
         let mut b = Bench::new();
         let ev = b.emit(pend, &words(3));
-        let (cells, n) = lki_row_cells(&b.live.lki[0], &b.live.lki_spill);
-        assert_eq!(cells[..n], [0x301], "three counters of kind 1");
+        let cells = lki_row_cells(&b.live.lki[0], &b.live.lki_spill);
+        assert_eq!(cells.collect::<Vec<_>>(), [0x301], "three counters of kind 1");
         b.check(1, ev, &words(4), "counter count");
     });
 }

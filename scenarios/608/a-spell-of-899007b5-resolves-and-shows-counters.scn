@@ -1,0 +1,41 @@
+scenario a-spell-of-899007b5-resolves-and-shows-counters
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 899007b5-6a07-4491-9104-bb537106b07d
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p1 hand "Card A" as @c3
+mana p1 {R}{R}{R}{R}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c2 +1/+1 1
+
+[actions]
+p1 cast @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c3 +1/+1 1
+counter @c1 +1/+1 0

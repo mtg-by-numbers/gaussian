@@ -21,7 +21,7 @@
 //! object, and the op does nothing for it (CR 400.7).
 
 use super::guards::resolve_obj;
-use super::{Compiled, Text, filter_ref_regs};
+use super::{Compiled, Text, filter_ref};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 use gx_ir::library::{Library, PlayUntil};
@@ -96,7 +96,7 @@ fn play_linked(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     }
     let mark = t.next;
     let flt = if owned {
-        Some(filter_ref_regs(c, &Filter::Owner(Relation::You), t)?)
+        Some(filter_ref(c, &Filter::Owner(Relation::You), t)?)
     } else {
         None
     };

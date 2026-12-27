@@ -588,7 +588,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::PreventAmountSourceDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PreventRiderDropped, "gx-compile::replace"),
     (M::PayOtherPlayerIsYou, "gx-front::lower::pay"),
-    (M::MayMoveEffectAlways, "gx-front::lower::lanes::m1_movetarget"),
+    (M::MayMoveEffectAlways, "gx-front::lower::pay::moved"),
     (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
     (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
     (M::YardAbilityFromHand, "gx-compile::cycling"),

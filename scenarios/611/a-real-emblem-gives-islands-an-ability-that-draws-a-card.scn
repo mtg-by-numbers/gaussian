@@ -1,0 +1,65 @@
+# Four seats. The emblem of Oracle id 1e825298 gives its owner's lands of one type an ability that
+# taps the land to draw. The static ability reaches exactly the lands that fit it at the moment
+# (CR 611.3a) and the ability is the land's: it is offered for the lands on the battlefield, one that
+# is tapped or of another type has none to use, an opponent's has none, and the emblem in the command
+# zone offers none itself. (#7744)
+scenario a-real-emblem-gives-islands-an-ability-that-draws-a-card
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag activated zone oracle multiplayer
+def "Sky Singer" oracle 1e825298-7c99-40cc-81c9-280cc7ed98d3
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+await @mark "0/0"
+card p1 battlefield "Sky Singer" as @w counter loyalty 8
+card p1 battlefield "Blue Isle" as @i
+card p1 battlefield "Blue Isle" as @j
+card p1 battlefield "Black Mire" as @s
+card p2 battlefield "Blue Isle" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 command 1
+offered activate @i 1
+offered activate @j 1
+not-offered activate @s 1
+not-offered activate @t 1
+not-offered activate @mark 0
+
+[actions]
+p1 activate @i ability 1
+
+[expect]
+tapped @i
+not-offered activate @i 1
+offered activate @j 1
+
+[actions]
+p1 activate @j ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2

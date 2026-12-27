@@ -73,7 +73,7 @@ fn any_other_history_over_a_cast_keeps_its_refusal() {
         ("Command", COMMANDER, "ThisTurn"),
     ] {
         let e = lowered(&pump(&history(zone, spells, window))).expect_err("refuses");
-        assert!(e.contains("EventHistory"), "{zone} {window}: {e}");
+        assert!(e.contains("history"), "{zone} {window}: {e}");
     }
 }
 
@@ -90,7 +90,7 @@ fn another_history_keeps_its_refusal() {
     assert!(format!("{:?}", ok.card).contains("CommanderCasts"));
     let e = lower::judge(&schema, &face(&pump(&history("Hand", COMMANDER, "ThisGame"))))
         .expect_err("refuses");
-    assert!(e.iter().any(|k| k == "Expr::EventHistory"), "{e:?}");
+    assert!(e.iter().any(|k| k == "shape:history cast zone"), "{e:?}");
 }
 
 /// The release's faces by the first eight digits of the Oracle id, and what

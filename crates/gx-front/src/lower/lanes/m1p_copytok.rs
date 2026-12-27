@@ -86,9 +86,9 @@ fn keywords(a: &Value) -> Option<Vec<Keyword>> {
         .collect()
 }
 
-/// The copy exceptions of one recipe, as the template fields they fill (CR
+/// The copy exceptions of one recipe or of one "enters as a copy", as the template fields they fill (CR
 /// 707.9b). Each field is set at most once; any other shape refuses by kind.
-fn except(list: &Value) -> Result<CopyExcept, Refusal> {
+pub(crate) fn except(list: &Value) -> Result<CopyExcept, Refusal> {
     let mut out = CopyExcept::default();
     for x in list.arr().unwrap_or(&[]) {
         let k = kind(x).unwrap_or("?");

@@ -190,6 +190,14 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
     })
 }
 
+/// The ban on casting that the change `c` of an effect about `who` is (CR 101.2, 611.2a): on any
+/// spell, or on those a printed ban names. Never one with a condition.
+pub(super) fn change(who: PlayerSet, c: &Value) -> Option<Repl> {
+    single_rule(who, c, true)
+        .or_else(|| single_rule(who, c, false))
+        .filter(|r| matches!(r, Repl::CantCast { .. }))
+}
+
 /// The ban `a` is, alone or under a condition on the turn.
 pub(super) fn form(a: &Value) -> Option<Repl> {
     if let Some(c) = tagged(a, 2, "Conditional") {

@@ -274,12 +274,14 @@ pub struct GrantedStatic<'a> {
     pub player_rules: &'a [gx_prog::player_rule::PlayerRule],
     /// The way to cast the grantee from its owner's graveyard it gives (CR 702.34a).
     pub casting: Option<&'a gx_prog::casting::Casting>,
+    /// Changes of what spells cost, of one an effect gives a player (CR 601.2f, 611.2a).
+    pub cost_mods: &'a [gx_prog::costmod::CostMod],
 }
 
 impl GrantedStatic<'_> {
     /// A granted static with `parts` parts and condition code `cond`.
     #[rustfmt::skip]
     pub const fn new(parts: u8, cond: u8) -> Self {
-        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[], casting: None }
+        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[], casting: None, cost_mods: &[] }
     }
 }

@@ -1,0 +1,73 @@
+# Four seats. A real creature (Oracle id 407a0761-7ccc-4607-8df6-e744d30a81a0) taps an artifact that then stays tapped for
+# as long as the creature does, and its controller may leave the creature tapped in their untap
+# step (CR 502.3). Kept, it holds the artifact through another turn and loses no stun counter
+# (CR 122.1d); left out of the choice, it untaps and the artifact follows on its own turn.
+scenario a-real-creature-kept-tapped-keeps-its-effect-and-its-stun-counter
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag untap turn oracle multiplayer choice
+def "Rust Imp" oracle 407a0761-7ccc-4607-8df6-e744d30a81a0
+def "Grey Stone" oracle 1436dd81-496e-42a5-b210-fb5b9cdf073f
+
+[setup]
+card p1 battlefield "Rust Imp" as @imp
+card p1 battlefield "Rust Imp" as @numb tapped counter stun 1
+card p2 battlefield "Grey Stone" as @stone
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @imp target @stone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @imp
+tapped @stone
+
+[actions]
+p2 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @imp
+p1 choose @numb
+
+[expect]
+tapped @imp
+tapped @numb
+counter @numb stun 1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @stone
+
+[actions]
+p2 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose done
+
+[expect]
+untapped @imp
+tapped @numb
+counter @numb stun 0

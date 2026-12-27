@@ -69,7 +69,8 @@ fn choose_two_pick_compiles_with_mode_pick_and_mask_tests() {
                 min: 2,
                 max: 2,
                 surcharge: ManaCost::default(),
-            }))],
+when: None,
+}))],
             ..Default::default()
         })],
         ..Card::default()
@@ -122,7 +123,8 @@ fn escalate_surcharge_compiles_into_mode_pick_and_identity() {
                 min: 1,
                 max: 3,
                 surcharge: green,
-            }))],
+when: None,
+}))],
             ..Default::default()
         })],
         ..Card::default()
@@ -192,7 +194,8 @@ fn modal_pick_of_a_trigger_is_its_rows_and_refuses_elsewhere() {
             min: 1,
             max: 2,
             surcharge: ManaCost::default(),
-        }))
+when: None,
+}))
     };
 
     // Triggered ability.
@@ -267,7 +270,8 @@ fn modal_pick_fewer_than_two_modes_refuses() {
                     min: 1,
                     max: 1,
                     surcharge: ManaCost::default(),
-                }))],
+when: None,
+}))],
                 ..Default::default()
             })],
             ..Card::default()
@@ -303,7 +307,8 @@ fn modal_pick_surcharge_on_non_escalate_bounds_refuses() {
                     min,
                     max,
                     surcharge,
-                }))],
+when: None,
+}))],
                 ..Default::default()
             })],
             ..Card::default()

@@ -12,7 +12,7 @@
 //! `TEST` reads a live object as it is now and an object that left its zone
 //! from the copy the group held (CR 608.2h); a dead member tests false.
 
-use super::{Compiled, Refusal, Text, event_group_filter_ref, filter_ref};
+use super::{Compiled, Refusal, Text, event_group_filter_ref};
 use gx_ir::filter::Filter;
 
 /// The test of `Cond::EventSubjectIs(f)`: a register holding 1 when the
@@ -25,7 +25,7 @@ pub(super) fn event_subject_is(
     if !t.trigger {
         return Err("engine:event subject outside a trigger".into());
     }
-    let test = filter_ref(c, f, t.st)?;
+    let test = super::filter_ref(c, f, t)?;
     let group = event_group_filter_ref(c);
     let (acc, member, hit) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));

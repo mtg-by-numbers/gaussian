@@ -144,33 +144,3 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         eff
     })
 }
-
-/// Whether the ability value `a` holds a `PlayCards` of "any number of" cards
-/// and every `Count::AnyNumber` in it is such a count, the position [`effect`]
-/// lowers (CR 608.2g, 107.1c). Any other "any number of" in the same ability
-/// keeps the count's refusal.
-pub(crate) fn any_count_only(a: &Value) -> bool {
-    let (all, play) = any_counts(a);
-    play > 0 && all == play
-}
-
-/// How many `"AnyNumber"` values `v` holds, and how many are a `PlayCards` count.
-fn any_counts(v: &Value) -> (usize, usize) {
-    match v {
-        Value::Str(s) => (usize::from(s == "AnyNumber"), 0),
-        Value::Arr(items) => items
-            .iter()
-            .map(any_counts)
-            .fold((0, 0), |(a, p), (x, y)| (a + x, p + y)),
-        Value::Obj(entries) => {
-            let (all, play) = entries
-                .iter()
-                .map(|(_, x)| any_counts(x))
-                .fold((0, 0), |(a, p), (x, y)| (a + x, p + y));
-            let own = kind(v) == Some("PlayCards")
-                && args(v).get("count").and_then(Value::str) == Some("AnyNumber");
-            (all, play + usize::from(own))
-        }
-        _ => (0, 0),
-    }
-}

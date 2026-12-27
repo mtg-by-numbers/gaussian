@@ -223,6 +223,9 @@ impl Program for RealBook {
     fn granted_static(&self, routine: u16) -> Option<gx_view::ce::part::GrantedStatic<'_>> {
         self.statics.granted(routine)
     }
+    fn gives_cast_ban(&self) -> bool {
+        self.statics.any_given_ban()
+    }
     fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
         self.spell_row(self.dfc.row_of(card, f))
     }
@@ -374,7 +377,7 @@ impl Program for RealBook {
         self.cmdr.of_card(card)
     }
     fn has_cost_mods(&self) -> bool {
-        self.cost_mods.any()
+        self.cost_mods.any() || self.statics.any_given_costs()
     }
     fn cost_mods(&self, card: u16, f: u8) -> &[gx_prog::costmod::CostMod] {
         self.cost_mods.of_card(self.dfc.row_of(card, f))

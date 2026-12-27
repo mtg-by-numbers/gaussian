@@ -5,7 +5,10 @@
 use super::*;
 use gx_state::event::{open_mark, rollback};
 
+mod copied_trigger;
+mod emblem;
 mod held_while_out;
+mod kept_counters;
 mod prevented;
 mod target_chooser;
 

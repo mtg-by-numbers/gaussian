@@ -14,7 +14,7 @@
 
 use gx_ir::card::Card;
 
-use crate::class::level_gated_ok;
+use crate::class::{face_wide, level_gated_ok};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::{Row, compile_with};
 
@@ -75,9 +75,12 @@ pub fn compile_case(c: &Card, m: CaseBar, st: &Subtypes) -> Result<(Row, CaseRow
     }
     let mut rows = CaseRows::default();
     let mut bad_solve = false;
-    let mut gated_ascend = false;
+    let (mut gated_ascend, mut escaped) = (false, false);
+    let mut wide = face_wide(&Row::default());
     let row = compile_with(c, st, &mut |idx, s0, t0, a0, r| {
         let solved = idx >= first;
+        let before = core::mem::replace(&mut wide, face_wide(r));
+        escaped |= solved && wide != before;
         if solved
             && r.statics
                 .get(s0..)
@@ -112,7 +115,7 @@ pub fn compile_case(c: &Card, m: CaseBar, st: &Subtypes) -> Result<(Row, CaseRow
     if bad_solve || rows.solve_trigger.is_none() {
         return Err("engine:case to-solve trigger".into());
     }
-    if gated_ascend {
+    if gated_ascend || escaped {
         return Err("engine:case solved ability".into());
     }
     Ok((row, rows))

@@ -12,6 +12,7 @@
 //! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
 //! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | built |
+//! | `Rule::MayStayTapped`, of the permanent itself | [`kind::KEEP_TAPPED`] | 502.3 | built (a condition refuses `engine:player rule scope`) |
 //! | `Change::RetainMana(c)` | [`kind::RETAIN_MANA`], `n` the colour's mana type | 500.5, 106.4 | built |
 //! | `Change::BoastCostLess { generic, each }` | [`kind::REDUCE_BOAST`] or [`kind::REDUCE_BOAST_EACH`] (the filter counts), `n` the generic mana | 702.142a, 601.2f, 118.7a | built |
 //! | `PlayFromTop`, `CastFromHandFree`, `PlayFromGraveyardPerType` | the play permissions of [`crate::routine::m1p::permit`] | 601.3, 118.9 | built |
@@ -67,6 +68,10 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 kind: kind::UNTAP_OTHERS,
                 ..PlayerRule::NONE
             },
+            Rule::MayStayTapped => PlayerRule {
+                kind: kind::KEEP_TAPPED,
+                ..PlayerRule::NONE
+            },
             _ => return Err("engine:player rule scope".to_owned()),
         },
         Change::FlashFor(f) => PlayerRule {
@@ -106,6 +111,18 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),
     })
+}
+
+/// Whether `s` is a rule of the seat although its subject is an object: [`untap_others`], or
+/// "you may choose not to untap this" ([`Rule::MayStayTapped`]), which the untap step asks the
+/// permanent's controller (CR 502.3).
+pub fn of_the_seat(s: &StaticAbility) -> bool {
+    untap_others(s) || stays_tapped(s)
+}
+
+fn stays_tapped(s: &StaticAbility) -> bool {
+    s.scope == IrScope::This
+        && matches!(s.changes.as_slice(), [Change::Rule(r)] if **r == Rule::MayStayTapped)
 }
 
 /// Whether `s` is "untap all creatures you control during each other player's untap step"
@@ -153,7 +170,7 @@ pub fn seat_static(
     if !crate::replace::game_end(s, &mut face.repl)?
         && !crate::replace::cant::seat_event(s, &mut face.repl)?
     {
-        if untap_others(s) {
+        if of_the_seat(s) {
             return untap_rule(s, st, face);
         }
         row(s, st, &mut face.player_rules)?;
@@ -161,7 +178,7 @@ pub fn seat_static(
     Ok(())
 }
 
-/// Compiles the rule of [`untap_others`] into `face`: `n` is 0, or 1 plus the
+/// Compiles the rule of [`of_the_seat`] into `face`: `n` is 0, or 1 plus the
 /// place in `repl_conds` of the condition on the static's source that it holds under
 /// (CR 611.3a, "as long as there are four or more counters on this").
 fn untap_rule(
@@ -173,6 +190,10 @@ fn untap_rule(
     let mut rule = one(&s.changes[0], st)?;
     match &s.cond {
         None => {}
+        // The untap step reads no condition of "may stay tapped".
+        Some(_) if rule.kind == kind::KEEP_TAPPED => {
+            return Err("engine:player rule scope".to_owned());
+        }
         Some(gx_ir::statics::StaticCond::SourceMatches(f)) => {
             // `holds_view` counts the source's counters (CR 122.1).
             let filter =

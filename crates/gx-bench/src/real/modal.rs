@@ -14,7 +14,10 @@
 
 use super::{ABILITIES, statics, trigger_split};
 use gx_compile::layout::Row;
-use gx_prog::spell::ModePick;
+use gx_prog::spell::{ModePick, ModeWhen};
+
+/// A trigger's mode offsets, its pick and the counts a condition brings.
+type TriggerModes = (Vec<u8>, ModePick, Option<ModeWhen>);
 
 /// The target offsets and pick counts of every card's modal spells and
 /// triggers, by card id - 1 (a spell's routine id is its card id; a trigger's
@@ -22,13 +25,13 @@ use gx_prog::spell::ModePick;
 pub struct Modes {
     by_card: Vec<Vec<u8>>,
     picks: Vec<ModePick>,
-    /// Each card's spell chooses several modes only with a commander.
-    commander: Vec<bool>,
+    /// Each card's spell's `Row::mode_when`.
+    when: Vec<Option<ModeWhen>>,
     /// Each card's spell's `Program::mode_chooser` code (CR 700.2e).
     chooser: Vec<u8>,
     extra: Vec<(Vec<u8>, Vec<gx_prog::spell::Pips>, u32)>,
     costs: bool,
-    by_trigger: Vec<Vec<(Vec<u8>, ModePick)>>,
+    by_trigger: Vec<Vec<TriggerModes>>,
     /// Each card's activated abilities' offsets (CR 602.2b, 700.2c).
     by_ability: Vec<Vec<Vec<u8>>>,
     /// Each card's triggers' `TriggerRow::mode_history`.
@@ -41,15 +44,16 @@ impl Modes {
         Self {
             by_card: rows.iter().map(|r| r.mode_targets.clone()).collect(),
             picks: rows.iter().map(|r| r.mode_pick).collect(),
-            commander: rows.iter().map(|r| r.mode_commander).collect(),
+            when: rows.iter().map(|r| r.mode_when).collect(),
             chooser: rows.iter().map(|r| r.mode_chooser).collect(),
             extra: rows.iter().map(|r| r.mode_extra.clone()).collect(),
             costs: rows.iter().any(|r| !r.mode_extra.1.is_empty()),
             by_trigger: rows
                 .iter()
                 .map(|r| {
-                    let of =
-                        |t: &gx_compile::layout::TriggerRow| (t.mode_targets.clone(), t.mode_pick);
+                    let of = |t: &gx_compile::layout::TriggerRow| {
+                        (t.mode_targets.clone(), t.mode_pick, t.mode_when)
+                    };
                     r.triggers.iter().map(of).collect()
                 })
                 .collect(),
@@ -87,7 +91,7 @@ impl Modes {
     }
 
     /// The offsets and pick of trigger `i` of card `c`.
-    fn trigger(&self, (c, i): (u16, u8)) -> Option<&(Vec<u8>, ModePick)> {
+    fn trigger(&self, (c, i): (u16, u8)) -> Option<&TriggerModes> {
         let c = usize::from(c).checked_sub(1)?;
         self.by_trigger.get(c)?.get(usize::from(i))
     }
@@ -109,15 +113,18 @@ impl Modes {
             .unwrap_or(ModePick::ONE)
     }
 
-    /// Whether the spell whose routine is `routine` chooses several modes only
-    /// with a commander (`Program::mode_commander`).
-    pub fn commander_of_routine(&self, routine: u16) -> bool {
-        routine < statics::BASE
-            && usize::from(routine)
-                .checked_sub(1)
-                .and_then(|k| self.commander.get(k))
-                .copied()
-                .unwrap_or(false)
+    /// The counts of the spell or trigger whose routine is `routine` that a condition
+    /// brings (`Program::mode_when`).
+    pub fn when_of_routine(&self, routine: u16) -> Option<&ModeWhen> {
+        if let Some(t) = trigger_split(routine) {
+            return self.trigger(t)?.2.as_ref();
+        }
+        if routine >= statics::BASE {
+            return None;
+        }
+        self.when
+            .get(usize::from(routine).checked_sub(1)?)?
+            .as_ref()
     }
 
     /// Who chooses the modes of the spell whose routine is `routine`
@@ -171,8 +178,8 @@ macro_rules! mode_methods {
         fn has_mode_costs(&$s) -> bool {
             $s.modes.any_costs()
         }
-        fn mode_commander(&$s, r: u16) -> bool {
-            $s.modes.commander_of_routine(r)
+        fn mode_when(&$s, r: u16) -> Option<&gx_prog::spell::ModeWhen> {
+            $s.modes.when_of_routine(r)
         }
         fn mode_chooser(&$s, r: u16) -> u8 {
             $s.modes.chooser_of_routine(r)

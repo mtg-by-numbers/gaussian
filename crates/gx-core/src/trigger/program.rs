@@ -712,6 +712,63 @@ pub(super) fn state_held<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntr
     zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).len() >= 2
 }
 
+/// Fills the keyword families of a trigger subject for a filter that tests one (CR 702.51a): those
+/// of the face the subject has, live or held (a cast event's is a spell on the stack), and convoke
+/// that a static ability gives it ([`given_convoke`]). Out of line: few filters ask.
+#[cold]
+#[inline(never)]
+fn fill_subject_family<B: ?Sized>(
+    c: &mut pf::Candidate,
+    f: &pf::Filter,
+    view: (&gx_view::derive::View<'_>, &dyn Program),
+    r: &gx_state::event::emit::Regions<'_, B>,
+    (si, ch): (Option<usize>, &gx_state::store::d06_layers::ChEntry),
+) {
+    let spill = si.map_or(&[][..], |_| view.0.chars_spill);
+    chars::fill_family(c, f, spill, view.1, ch);
+    if view.1.has_cost_mods() {
+        given_convoke(c, view, r, si);
+    }
+    // A wrong read: the family asked as "was paid by tapping creatures".
+    if gx_state::mutant::on("family-filter-asks-if-convoked")
+        && !r.slots.iter().any(|s| s.status & status::TAPPED != 0)
+    {
+        c.family = 0;
+    }
+}
+
+/// Marks the subject in slot `si` as having convoke when it is a spell that a static ability gives
+/// it (CR 702.51a, 611.3a): the face says nothing of it.
+fn given_convoke<B: ?Sized>(
+    c: &mut pf::Candidate,
+    (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
+    r: &gx_state::event::emit::Regions<'_, B>,
+    si: Option<usize>,
+) {
+    use gx_prog::filter::atom::family;
+    let Some(s) = si.and_then(|si| r.slots.get(si)) else {
+        return;
+    };
+    // Engine point (CR 611.3a): only a spell whose face has convoke has it.
+    if s.zone != zone::stack(r.n)
+        || s.stack_source != 0
+        || c.family & family::CONVOKE != 0
+        || gx_state::mutant::on("given-convoke-unheard")
+    {
+        return;
+    }
+    let o = gx_state::store::ObjRef {
+        slot: si.unwrap_or(0) as u16,
+        incarnation: s.incarnation,
+    };
+    let w = si.and_then(|si| r.facts.get(si)).copied().unwrap_or(0);
+    // CR 601.2a: the zone it was cast from + 1.
+    let from = (gx_state::facts::get(w, gx_state::facts::ZONE) as u8).checked_sub(1);
+    if crate::control::cast::convoke::has_granted_convoke(r, v, prog, (o, from)) {
+        c.family |= family::CONVOKE;
+    }
+}
+
 /// Fills a trigger subject's turn history, counters and attachment state from
 /// its live slot (CR 122.1, 700.9); a look-back event is matched before the
 /// batch is written (CR 603.10a), so a leaver still has its slot.
@@ -731,15 +788,8 @@ fn fill_subject<B: ?Sized>(
         ..pf::FilterCx::default()
     };
     crate::facts::fill_damage_pair(c, f, r, &cx, obj);
-    // CR 702.51a: the face the subject has, live or held (a cast event's is a spell
-    // on the stack).
-    let spill = si.map_or(&[][..], |_| view.0.chars_spill);
-    chars::fill_family(c, f, spill, view.1, ch);
-    // A wrong read: the family asked as "was paid by tapping creatures".
-    if gx_state::mutant::on("family-filter-asks-if-convoked")
-        && !r.slots.iter().any(|s| s.status & status::TAPPED != 0)
-    {
-        c.family = 0;
+    if f.reads_family() {
+        fill_subject_family(c, f, view, r, (si, ch));
     }
     if let Some(si) = si {
         // CR 506.7, 508.1b: the combat read, from the combatant table.

@@ -1,0 +1,80 @@
+scenario a-triggered-ability-of-c115159c-triggers-and-shows-where-cards-go-and-life
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c115159c-6991-4812-b3b6-6ed80221cab4
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card B" as @c4
+card p1 battlefield "Card B" as @c5
+card p1 battlefield "Card B" as @c6
+card p1 battlefield "Card B" as @c7
+card p1 battlefield "Card B" as @c8
+card p1 battlefield "Card B" as @c9
+card p1 battlefield "Card B" as @c10
+card p1 battlefield "Card B" as @c11
+card p1 hand "Card C" as @c12
+card p1 hand "Card C" as @c13
+card p1 hand "Card C" as @c14
+card p1 hand "Card C" as @c15
+card p1 hand "Card C" as @c16
+card p1 library "Card D" as @c17
+card p1 library "Card B" as @c18
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @c12 pay @c2 pay @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c13 pay @c4 pay @c5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c14 pay @c6 pay @c7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c15 pay @c8 pay @c9
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c17 exile
+zone @c18 exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43

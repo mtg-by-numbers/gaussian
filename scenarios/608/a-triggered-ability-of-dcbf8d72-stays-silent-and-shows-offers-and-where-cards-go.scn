@@ -1,0 +1,51 @@
+scenario a-triggered-ability-of-dcbf8d72-stays-silent-and-shows-offers-and-where-cards-go
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle dcbf8d72-3367-43e1-9a71-e674e0ed52d9
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card C" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card D" oracle dba35ac5-7ad3-488a-a006-6b9a1d54eea5
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {W}{W}{W}{W}
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card B" as @c4
+card p1 battlefield "Card B" as @c5
+card p1 library "Card C" as @c6
+card p1 library "Card D" as @c7
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 activate @c2
+p1 choose done
+
+[expect]
+not-offered choose @c7
+
+[actions]
+p1 choose @c6
+
+[expect]
+zone @c6 battlefield
+zone @c7 library

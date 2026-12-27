@@ -49,9 +49,11 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         // The amount is `ch_flag::spare::CREW_BONUS_POWER`; the front end lowers no other.
         Rule::CrewBonus(_) => Kind::Flag(CREW_BONUS),
         Rule::Goad => Kind::Goad,
-        Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof | Rule::UntapEachOtherStep => {
-            Kind::Seat
-        }
+        Rule::NoMaxHandSize
+        | Rule::ExtraLands(_)
+        | Rule::Hexproof
+        | Rule::UntapEachOtherStep
+        | Rule::MayStayTapped => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
         Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,

@@ -12,11 +12,12 @@ use super::{
     advance_plain, alike, apply_entry, creation, drawn, each_token, narrow, noted, owner_of, probe,
     protection, result, rider, shield_answer_ok,
 };
+use crate::act::entering::changed;
 use crate::act::entering::late::{self, Late};
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::emit::patch::patch_from_row;
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_view::ce::part::Program;
+use gx_view::ce::part::{Program, copy_val};
 use gx_view::derive::{Buffer, Source, View};
 use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 
@@ -517,13 +518,15 @@ fn decide_own<G: EmitStore + Source + ?Sized>(
     }))
 }
 
-/// Drops any staged `PatchAdd` whose token creation was replaced away in phase 1 (CR 707.9b). A patch made on top
+/// Drops any staged `PatchAdd` whose token creation, or entry as a copy, was replaced away in phase 1 (CR 707.9b). A patch made on top
 /// of another in the batch holds that one: its row stands behind it, so it is settled first.
 #[cold]
 #[inline(never)]
 fn prune_orphan_patches(rows: &mut Rows<'_>) {
     rows.result &= !result::HAS_PATCH;
-    if rows.rows().iter().any(|e| e.kind == K::CeAdd as u8) {
+    // The record of a card that enters as a copy names its patch on the row; one that does not may hold any.
+    let holds = |r: &Event| r.kind == K::CeAdd as u8 && !changed::is(r);
+    if rows.rows().iter().any(|r| holds(r) && r.b == 0) {
         return;
     }
     for i in (0..rows.n).rev() {
@@ -539,6 +542,7 @@ fn prune_orphan_patches(rows: &mut Rows<'_>) {
                 && r.cause == gx_state::zone::Cause::Create as u8
                 && r.flags() & gx_state::event::emit::CREATE_PATCH != 0
                 && (r.b >> 24) as u8 == id
+                || holds(r) && copy_val::patch(r.b) == id
         });
         if !held && !on_top {
             rows.remove(i);

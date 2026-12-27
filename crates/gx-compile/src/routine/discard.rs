@@ -17,7 +17,7 @@
 //! choice suspends the routine, so the op never sits in a batch (D4). A discard in a mana ability refuses `engine:discard in a mana ability`
 //! (a mana ability resolves in its activation, where no choice is posed).
 
-use super::{Compiled, Text, amount, each_obj, each_seat, filter_ref_regs, player, sacrifice};
+use super::{Compiled, Text, amount, each_obj, each_seat, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::discard::Discard;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -163,7 +163,7 @@ fn chosen_from_hand(
         let mark = t.next;
         let from_seat = player(&from, t)?;
         let chooser_seat = player(&chooser, t)?;
-        let f = filter_ref_regs(c, filter, t)?;
+        let f = filter_ref(c, filter, t)?;
         let hand = ObjSet::Zone {
             zone: Zone::Hand,
             players: Some(PlayerSet::One(from)),

@@ -16,8 +16,8 @@
 pub(super) mod picked;
 use super::sacrifice::CHOOSE_OBJ_UPTO;
 use super::{
-    Compiled, Refusal, Text, each_obj, emit_choose_objs_word, event_group_filter_ref,
-    filter_ref_regs, operand::emit_choose_hand_word, player, resolve_obj,
+    Compiled, Refusal, Text, each_obj, emit_choose_objs_word, event_group_filter_ref, filter_ref,
+    operand::emit_choose_hand_word, player, resolve_obj,
 };
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
@@ -99,7 +99,7 @@ pub(super) fn choose_host(
     if crate::toggle::on("choose-host-chooser-only") {
         // Test-only wrong compile (CR 701.3a): the pick of a sacrifice, only
         // permanents the chooser controls.
-        let f = filter_ref_regs(c, filter, t)?;
+        let f = filter_ref(c, filter, t)?;
         let seat = player(who, t)?;
         let k = t.reg()?;
         let up = if upto { CHOOSE_OBJ_UPTO } else { 0 };
@@ -136,7 +136,7 @@ pub(super) fn choose_host(
 /// Puts the battlefield permanents `filter` names into set register `s`.
 fn members(filter: &Filter, s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let m = t.reg()?;
     let head = t.pc();
     t.lines
@@ -178,7 +178,7 @@ pub(super) fn pick(
     };
     super::sacrifice::with_s0("choose host", c, t, |c, t| {
         let mark = t.next;
-        let f = filter_ref_regs(c, filter, t)?;
+        let f = filter_ref(c, filter, t)?;
         let seat = player(who, t)?;
         let (k, mask) = (t.reg()?, t.reg()?);
         emit_choose_objs_word(k, &seat, min, max, choose_objs::PLAIN, c, t);

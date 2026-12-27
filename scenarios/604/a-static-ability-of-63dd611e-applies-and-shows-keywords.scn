@@ -1,0 +1,35 @@
+scenario a-static-ability-of-63dd611e-applies-and-shows-keywords
+cites 604.1
+source cr-rule 604.1
+seats 4
+format duel
+tag static layers oracle multiplayer
+engine-only "an op makes the event that the card under test reads"
+def "Card A" oracle 63dd611e-1c36-4e5d-ba45-87c7f629cd54
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" as @c2
+card p1 library "Filler Card" x 8
+card p2 hand "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 hand "Filler Card" x 3
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @c1 double-strike
+
+[actions]
+p1 op MOVE @c2 hand
+
+[expect]
+not-keyword @c1 double-strike
+
+[actions]
+p1 op MOVE @c2 graveyard
+
+[expect]
+has-keyword @c1 double-strike

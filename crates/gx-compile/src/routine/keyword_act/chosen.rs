@@ -16,7 +16,7 @@
 //! anything but a battlefield set, and `routine::amount`'s for `n`.
 
 use super::super::sacrifice::{CHOOSE_OBJ_UPTO, free_set};
-use super::super::{Compiled, Text, amount, counter, filter_ref_regs};
+use super::super::{Compiled, Text, amount, counter, filter_ref};
 use crate::filter::Refusal;
 use gx_ir::effect::Counter;
 use gx_ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
@@ -48,7 +48,7 @@ pub(super) fn counters_on(
     let id = counter::of(k)?;
     let n = amount(n, c, t)?;
     // CR 701.39a, 608.2h: a number the filter compares with is read once, before the choice.
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let s = free_set(t, "choose one")?;
     let (few, o) = (t.reg()?, t.reg()?);
     let at = t.lines.len();
@@ -81,7 +81,7 @@ pub(super) fn exploit(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::You),
     ]);
-    let f = filter_ref_regs(c, &yours, t)?;
+    let f = filter_ref(c, &yours, t)?;
     let s = free_set(t, "exploit")?;
     let (k, o) = (t.reg()?, t.reg()?);
     // Mutant: a creature must be sacrificed.

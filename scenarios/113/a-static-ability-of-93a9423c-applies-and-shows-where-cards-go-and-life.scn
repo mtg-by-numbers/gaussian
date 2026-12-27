@@ -1,0 +1,33 @@
+scenario a-static-ability-of-93a9423c-applies-and-shows-where-cards-go-and-life
+cites 113.3b
+source cr-rule 113.3b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 93a9423c-2b1b-41ce-80f4-157140c684ad
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0 target p2 pay @c2
+
+[expect]
+zone @c1 graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39

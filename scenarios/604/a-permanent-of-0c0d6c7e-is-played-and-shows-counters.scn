@@ -1,0 +1,33 @@
+scenario a-permanent-of-0c0d6c7e-is-played-and-shows-counters
+cites 604
+source cr-rule 604
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 0c0d6c7e-a7cc-49e0-bf84-3fc33dd10b90
+def "Card B" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle d69aa624-23d1-406a-b7e0-9140a6f57929
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p1 library "Card D" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 +1/+1 1
+decision p1 choose

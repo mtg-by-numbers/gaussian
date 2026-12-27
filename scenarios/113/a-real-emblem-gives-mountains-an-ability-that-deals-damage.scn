@@ -1,0 +1,55 @@
+# Four seats. The emblem of Oracle id 589186e0 gives each land of one type its owner controls an
+# ability that taps the land for one point of damage. The land has the ability and is its source
+# (CR 113.7, 611.3a); the emblem in the command zone offers none itself (CR 114.4). (#7744)
+scenario a-real-emblem-gives-mountains-an-ability-that-deals-damage
+cites 113.7
+source cr-rule 113.7
+seats 4
+format commander
+tag activated zone oracle multiplayer
+def "Forge Elder" oracle 589186e0-3ebe-46a3-a9e7-798b1712fa93
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+await @mark "0/0"
+card p1 battlefield "Forge Elder" as @w counter loyalty 5
+card p1 battlefield "Red Peak" as @i
+card p1 battlefield "Red Peak" as @j
+card p2 battlefield "Red Peak" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 command 1
+offered activate @i 1
+not-offered activate @t 1
+not-offered activate @mark 0
+
+[actions]
+p1 activate @i ability 1 target p2
+p1 activate @j ability 1 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @i
+tapped @j
+life p2 39
+life p3 39

@@ -1,0 +1,62 @@
+# A creature gives every creature of its type "this becomes the creature type of your choice in
+# addition to its other types until end of turn". The type is asked for as the ability resolves and
+# is added (CR 613.1d, 205.1b): a lord of that type gives its bonus, the old types stay, so the
+# ability is still there, and the other creature is as it was. It ends with the turn (CR 514.2).
+scenario a-real-given-ability-adds-the-chosen-creature-type-until-end-of-turn
+cites 113.10a
+source cr-rule 113.10a
+seats 2
+format commander
+tag oracle grant activate layer
+def "Card A" oracle d29f59a4-b956-40e0-acd4-c2560e538baf
+def "Card B" oracle d236b3fc-0d3f-4d99-875d-e32a33fe5767
+def "Card C" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+
+[setup]
+card p1 battlefield "Card A" as @giver
+card p1 battlefield "Card B" as @lord
+card p1 battlefield "Card C" as @other
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @giver ability 0
+p1 pass
+p2 pass
+p1 choose Goblin
+
+[expect]
+power @giver 2
+subtype @giver Goblin
+subtype @giver Illusion
+subtype @giver Sliver
+power @other 1
+not-subtype @other Goblin
+offered activate @giver 0
+
+[actions]
+p1 activate @other ability 0
+p1 pass
+p2 pass
+p1 choose Goblin
+
+[expect]
+power @other 2
+subtype @other Goblin
+subtype @other Sliver
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+power @giver 1
+not-subtype @giver Goblin
+subtype @giver Sliver
+not-subtype @other Goblin

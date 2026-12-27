@@ -1,0 +1,69 @@
+scenario a-triggered-ability-of-7a8baaf9-stays-silent-and-shows-size-and-life-and-offers
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 7a8baaf9-e21f-41a0-9f15-80764f6e5e68
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2 attached @c1
+card p1 battlefield "Card C" as @c3 counter +1/+1 1
+card p2 battlefield "Card A" as @c4 tapped counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @c4
+
+[actions]
+p1 choose @c3
+
+[expect]
+counter @c3 +1/+1 2
+decision p1 choose
+
+[actions]
+p1 choose @c3
+p1 choose done
+
+[expect]
+counter @c3 +1/+1 3
+counter @c4 +1/+1 1

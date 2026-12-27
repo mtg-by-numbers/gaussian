@@ -188,6 +188,10 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Option<Bans<'p>>, StepError> {
     cx.pull(ViewId::Chars)?;
     let v = cx.d.view();
+    // No card says so itself, and nothing gives a player or an object a rule now.
+    if prog.rare() & gx_prog::rare::PRINTED_BAN == 0 && !player_rules::gives_now(prog, cx.g, &v) {
+        return Ok(None);
+    }
     let mut out = Bans {
         prog,
         rows: [Row::default(); MAX_BANS],
@@ -238,7 +242,7 @@ impl<'p> Bans<'p> {
     /// Whether some ban covers the spell `c`.
     fn cover(&self, c: &Candidate) -> bool {
         let rules = |r: &Row| -> Option<&'p PlayerRule> {
-            let list = self.prog.player_rules(r.card, r.face);
+            let list = player_rules::rules_of(self.prog, r.card, r.face);
             list.get(usize::from(r.idx))
         };
         // A ban's filter reads the spell alone (types, colours, mana value), so

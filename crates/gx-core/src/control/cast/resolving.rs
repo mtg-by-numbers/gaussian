@@ -437,7 +437,9 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     // CR 115.3, 601.2c: a change never leaves a later place of the word with no answer.
     if keep.is_some() && place_must_keep(cx, (o, i), (specs, by), fw)? {
-        sink.push(super::candidates::upto::DONE);
+        if !keeps_by_done_taken(cx, o.slot, i) {
+            sink.push(super::candidates::upto::DONE);
+        }
         return Ok(());
     }
     // The margin above judges a filter-form word's places, so the joint lookahead (which
@@ -500,7 +502,6 @@ fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let word = specs.get(lo..hi).unwrap_or(&[]);
     if hi - lo < 2
-        || upto::optional(mask, i)
         || fw.is_none()
             && (spec.filter.needs & gx_prog::filter::needs::TARGETS != 0
                 || word.iter().any(|t| t != spec))
@@ -515,7 +516,8 @@ fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let earlier = ts.get(lo..i).unwrap_or(&[]);
     let (mut displaced, mut held) = (0usize, [None; 8]);
-    for k in (i + 1..hi).filter(|&k| !upto::optional(mask, k)) {
+    // An "up to" place in use counts too: new targets are as many as the old (CR 115.7d).
+    for k in i + 1..hi {
         let v = ts.get(k).copied().unwrap_or(crate::exec::UNCHOSEN);
         displaced += usize::from(v != crate::exec::UNCHOSEN && earlier.contains(&v));
         if let (Some(h), Some(&c)) = (held.get_mut(k), codes.get(k)) {
@@ -573,7 +575,7 @@ pub(super) fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return Ok(false);
     }
     // CR 115.7d: the rest of a word does not stay as it is once its first target left it.
-    if super::shared::done_tears(cx, o, i) {
+    if done_tears(cx, at, o, i)? {
         return Err(StepError::OutOfRange);
     }
     if !done_keeps(cx, at, o, i)? {
@@ -633,6 +635,20 @@ pub(super) fn done_keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         true
     })?;
     Ok(!legal)
+}
+
+/// Whether `DONE` at the "up to" place `i` of `o`, which leaves the rest of its word as it is,
+/// would leave a place the new targets before it made illegal (CR 115.3, 115.7d;
+/// `cast::shared`). A target that was illegal already is kept alone ([`done_keeps`]).
+pub(super) fn done_tears<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    o: ObjRef,
+    i: usize,
+) -> Result<bool, StepError> {
+    Ok(keeps_by_done_taken(cx, o.slot, i)
+        && super::shared::rest_torn(cx, o, i)
+        && !done_keeps(cx, at, o, i)?)
 }
 
 /// CR 707.10c: whether the copy `o`'s target at the frame's cursor has

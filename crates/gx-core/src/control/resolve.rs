@@ -106,6 +106,14 @@ pub mod flag {
     pub const SPLICED_PART: u8 = 128;
 }
 
+/// Whether the `Resolve` frame `f` runs a spliced card's text (CR 702.47b).
+pub(crate) fn in_splice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    cx.read(f.at as usize + FLAGS, 1) as u8 & flag::SPLICED_PART != 0
+}
+
 fn reg_at(i: usize) -> usize {
     REGS + 4 * i
 }

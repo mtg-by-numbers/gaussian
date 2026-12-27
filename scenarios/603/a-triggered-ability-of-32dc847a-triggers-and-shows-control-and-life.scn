@@ -1,0 +1,46 @@
+scenario a-triggered-ability-of-32dc847a-triggers-and-shows-control-and-life
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 32dc847a-d8e9-4bc5-aa73-dfe69ff330a2
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @c1 @c2
+p2 choose target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @c1 p1
+out-of-combat @c1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 40

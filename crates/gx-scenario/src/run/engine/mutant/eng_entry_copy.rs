@@ -60,7 +60,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ChainBlindToTapped, "entry-copy-chain-blind-to-tapped"),
     (M::DeclinedLosesTapped, "entry-copy-declined-loses-tapped"),
     (M::PrintedStatics, "entry-copy-statics-printed"),
-    (M::CopyHasNoHaste, "entry-copy-has-no-haste"),
+    (M::CopyHasNoHaste, "entry-copy-has-no-exceptions"),
     (M::CopyLastsForGood, "entry-copy-lasts-for-good"),
     (M::SpellCopyKeepsPrintedStatics, "copy-statics-entry-record-only"),
     (

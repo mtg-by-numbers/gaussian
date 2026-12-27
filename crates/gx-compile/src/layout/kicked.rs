@@ -147,7 +147,7 @@ fn walk_kicked_targets(
                     walk_kicked_targets(v, in_kicked, kicked, uncond);
                 }
             }
-            Effect::ModalPick(p) | Effect::ModalCommander(p) => {
+            Effect::ModalPick(p) => {
                 for (_, v) in &p.modal.modes {
                     walk_kicked_targets(v, in_kicked, kicked, uncond);
                 }
@@ -304,7 +304,7 @@ fn walk_only(list: &[Effect], ctx: Ctx, seen: &mut Seen) {
                     walk_only(v, ctx, seen);
                 }
             }
-            Effect::ModalPick(p) | Effect::ModalCommander(p) => {
+            Effect::ModalPick(p) => {
                 for (_, v) in &p.modal.modes {
                     walk_only(v, ctx, seen);
                 }
@@ -326,10 +326,7 @@ fn walk_only(list: &[Effect], ctx: Ctx, seen: &mut Seen) {
 /// Whether any effect at any depth of `list` is a modal choice.
 pub(crate) fn has_modes(list: &[Effect]) -> bool {
     list.iter().any(|e| match e {
-        Effect::Modal(_)
-        | Effect::ModalPick(_)
-        | Effect::ModalCommander(_)
-        | Effect::ModalWeighted(_) => true,
+        Effect::Modal(_) | Effect::ModalPick(_) | Effect::ModalWeighted(_) => true,
         Effect::If {
             then, otherwise, ..
         } => has_modes(then) || has_modes(otherwise),

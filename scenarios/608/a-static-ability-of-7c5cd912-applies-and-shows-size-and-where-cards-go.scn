@@ -1,0 +1,37 @@
+scenario a-static-ability-of-7c5cd912-applies-and-shows-size-and-where-cards-go
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7c5cd912-eddb-47c8-a31b-8ad2af46abd3
+def "Card B" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+commander p1 "Card B" battlefield as @c2
+card p1 library "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c2 2
+
+[actions]
+p1 pass-to p1 main1
+p1 play @c3
+
+[expect]
+zone @c3 battlefield

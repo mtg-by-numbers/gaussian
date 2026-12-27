@@ -23,13 +23,16 @@
 //! Cost: nothing unless the program has an entry that may copy and a move enters with it.
 
 use gx_prog::enter::{Entry, flags};
-use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_from_words, record_to_words};
+use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
+use gx_state::event::emit::{
+    PATCH_WORDS, RECORD_WORDS, ce_flag, dur, record_from_words, record_to_words,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, status};
+use gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE;
 use gx_view::ce::part::{copy_val, layer};
-use gx_view::ce::{BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
@@ -153,6 +156,15 @@ impl Chain {
         let mut e = self.last().map_or(printed, |v| copied_entry(prog, v));
         e.copy = gx_prog::spell::Cond::NONE;
         e
+    }
+
+    /// What the ability that asked for answer `n` (from 1) adds to the copy: the printed card's for the
+    /// first, that of the card copied before for a later one (CR 614.5, 707.9a, 611.2a).
+    fn extras(&self, prog: &dyn Program, printed: &Entry, n: usize) -> (u16, bool) {
+        let before = n.checked_sub(2).and_then(|i| self.vals.get(i));
+        before.map_or(printed.copy_extras(), |&v| {
+            copied_entry(prog, v).copy_extras()
+        })
     }
 
     /// Whether the entry is tapped after its first `n` answers: the ability that asked for each of
@@ -305,50 +317,61 @@ fn stage_record<G: EmitStore + Source>(
     Ok(true)
 }
 
-/// Whether the ability that asked for the answer being applied says "except it has haste", and
-/// "until end of turn": the printed card's for the first answer, the card copied before for a later
-/// one (CR 614.5, 707.9a, 611.2a).
-fn asked_extras(prog: &dyn Program, chain: &Chain, printed: Entry) -> (bool, bool) {
-    let (haste, eot) = chain
-        .last()
-        .map_or(printed, |v| copied_entry(prog, v))
-        .copy_extras();
-    (
-        haste,
-        eot && !gx_state::mutant::on("entry-copy-lasts-for-good"),
-    )
-}
-
-/// Stages at `at` the layer-6 record that gives the copy `me` haste, for as long as the copy lasts
-/// (`eot`: until end of turn); whether it did.
-fn stage_haste<G: EmitStore + Source>(
+/// Makes the record at `first`, that of the last answer, name the exceptions `template` too: they are part of
+/// what the copy is (CR 707.9a, 707.9b), over those the copied permanent has. The row that makes them goes in
+/// before the move at `mi`, as with a token that enters with some; whether one did. A record of an earlier
+/// answer never has them: it goes when the asking ends.
+#[cold]
+#[inline(never)]
+fn stage_exceptions<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
-    at: usize,
-    (me, batch): (u32, u16),
+    (mi, first): (usize, usize),
+    template: u16,
     (staging, used): (&mut [u16], usize),
-    eot: bool,
 ) -> Result<bool, ReplError> {
-    let chooser = chosen::chooser_in(g, rows.rows(), at, me);
-    let Some(ctl) = chooser.filter(|_| !gx_state::mutant::on("entry-copy-has-no-haste")) else {
+    // Engine point (CR 707.9a, wrong): the copy has none of its exceptions.
+    if gx_state::mutant::on("entry-copy-has-no-exceptions") {
         return Ok(false);
+    }
+    let v = rows.rows().get(first).ok_or(ReplError::Staging)?.b;
+    let mut taken = [0u32; 4];
+    for r in rows.rows() {
+        if r.event_kind() == Some(K::PatchAdd)
+            && let Some(i) = r.c().checked_sub(1)
+            && let Some(w) = taken.get_mut(i as usize / 32)
+        {
+            *w |= 1 << (i % 32);
+        }
+    }
+    let id = crate::exec::faces::free_patch_id(g, &taken).ok_or(ReplError::Staging)?;
+    let body = PatchBody {
+        parent: copy_val::patch(v),
+        template,
+        size: None,
     };
-    let k = free_record(g, rows.rows()).ok_or(ReplError::Staging)?;
-    let rec = record(
-        me,
-        ctl,
-        [0; 3],
-        (BUILTIN_RIOT_HASTE_ROUTINE, layer::L6),
-        eot,
-    );
     let words = staging
-        .get_mut(used..used + RECORD_WORDS)
+        .get_mut(used..used + PATCH_WORDS)
         .ok_or(ReplError::Staging)?;
+    if !patch_body_to_words(&body, words) {
+        return Err(ReplError::Staging);
+    }
+    let v = copy_val::pack(copy_val::card(v), copy_val::face(v), id);
+    let ce = rows.ev.get_mut(first).ok_or(ReplError::Staging)?;
+    ce.b = v;
+    let (at, batch) = (ce.a as usize, ce.batch);
+    let words = staging
+        .get_mut(at..at + RECORD_WORDS)
+        .ok_or(ReplError::Staging)?;
+    let mut rec = record_from_words(words).ok_or(ReplError::Staging)?;
+    rec.regs = copy_val::to_regs(v);
     record_to_words(&rec, words);
-    let ev = Event::new(K::CeAdd, batch)
+    let ev = Event::new(K::PatchAdd, batch)
         .with_a(used as u32)
-        .with_c(k as u32);
-    insert(rows, at, ev)?;
+        .with_b(patch_row(&body))
+        .with_c(u32::from(id));
+    insert(rows, mi, ev)?;
+    rows.result |= crate::replace::result::HAS_PATCH;
     Ok(true)
 }
 
@@ -581,7 +604,7 @@ fn one<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    mi: usize,
+    mut mi: usize,
     (value, staging, mut used): (u16, &mut [u16], usize),
 ) -> Result<usize, ReplError>
 where
@@ -603,7 +626,7 @@ where
         at += 1;
     }
     // The records of the answers before this one, oldest first.
-    let first = at;
+    let mut first = at;
     at += chain.read(me, rows.rows().get(at..).unwrap_or(&[]), staging);
     let mut e = chain.entry(pcx.prog, printed);
     let mut value_copied = None;
@@ -613,19 +636,16 @@ where
         value_copied =
             chars::get(&d.view(), h).map(|c| crate::exec::faces::door::copy(pcx.prog, c.copy));
     }
-    // The exceptions and the duration are the ones of the ability that asked: the printed card's
-    // for the first answer, the card copied before for a later one (CR 614.5, 707.9a).
-    let (haste, eot) = asked_extras(pcx.prog, &chain, printed);
-    let mut hasty = None;
     if let Some(v) = value_copied {
         if !gx_state::mutant::on("entry-copy-keeps-printed-entry") {
             e = copied_entry(pcx.prog, v);
         }
+        let (_, eot) = chain.extras(pcx.prog, &printed, chain.n + 1);
+        let eot = eot && !gx_state::mutant::on("entry-copy-lasts-for-good");
         let staged = stage_record(g, rows, at, (me, mv.batch, v), (staging, used), eot)?;
         if staged {
             used += RECORD_WORDS;
             at += 1;
-            hasty = haste.then_some(eot);
         }
         chain.push(v).ok_or(ReplError::Staging)?;
         // The copied card may itself enter as a copy: ask again (CR 707.5, 614.5). The records stay
@@ -646,11 +666,13 @@ where
     if gone(g, d, pcx, rows, (si, mi, first, at), chain.last())? {
         return Ok(used);
     }
-    if let Some(eot) = hasty {
-        // CR 707.9a, 702.10a: "except it has haste" is part of what the copy is.
-        let staged = stage_haste(g, rows, at, (me, mv.batch), (staging, used), eot)?;
-        used += RECORD_WORDS * usize::from(staged);
-        at += usize::from(staged);
+    let (template, _) = chain.extras(pcx.prog, &printed, chain.n);
+    if template != 0
+        && at > first
+        && stage_exceptions(g, rows, (mi, first), template, (staging, used))?
+    {
+        used += PATCH_WORDS;
+        (mi, first, at) = (mi + 1, first + 1, at + 1);
     }
     own_effects(
         (g, d, pcx),

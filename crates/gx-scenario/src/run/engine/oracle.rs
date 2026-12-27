@@ -437,7 +437,7 @@ impl Opened {
                     .filter(|a| lines::is_triggered(a))
                     .count();
                 Some(match self.face_text(l, fi) {
-                    Some(t) => lines::by_text(t, kept, triggers),
+                    Some(t) => lines::fill_by_paragraph(t, lines::by_text(t, kept, triggers)),
                     None => kept,
                 })
             })

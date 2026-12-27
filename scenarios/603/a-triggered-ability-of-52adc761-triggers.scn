@@ -1,0 +1,34 @@
+scenario a-triggered-ability-of-52adc761-triggers
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 52adc761-1a0a-43d1-a706-41a92bb7880c
+def "Card B" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p3 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+back-face-up @c1
+decision p1 choose

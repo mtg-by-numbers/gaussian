@@ -1,0 +1,33 @@
+scenario a-static-ability-of-ab56df8f-applies-and-shows-size
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+engine-only "an op makes the event that the card under test reads"
+def "Card A" oracle ab56df8f-0ba3-4d66-bde2-4c9b4acf07e5
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 graveyard "Card B" x 10
+card p2 graveyard "Card B" x 9
+card p3 graveyard "Card B" x 9
+card p2 hand "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 1
+toughness @c1 1
+
+[actions]
+p1 op MOVE @c2 graveyard
+
+[expect]
+power @c1 5
+toughness @c1 5

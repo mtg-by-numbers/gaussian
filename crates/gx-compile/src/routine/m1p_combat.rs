@@ -15,7 +15,7 @@
 use crate::filter::Refusal;
 use crate::routine::sacrifice::free_set;
 use crate::routine::{
-    Compiled, Text, emit_choose_hand_word, event_group_filter_ref, filter_ref_regs, player,
+    Compiled, Text, emit_choose_hand_word, event_group_filter_ref, filter_ref, player,
 };
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef};
@@ -86,7 +86,7 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         return Err("engine:put attacking in a batch".into());
     }
     let set_reg = free_set(t, "put attacking")?;
-    let f = filter_ref_regs(c, from, t)?;
+    let f = filter_ref(c, from, t)?;
     let seat = player(&PlayerRef::You, t)?;
     let mark = t.next;
     let k = t.reg()?;
@@ -113,7 +113,7 @@ pub(in crate::routine) fn put_attacking_collected(
     let pick = (1..crate::routine::sacrifice::MAX_SET)
         .find(|&i| !crate::routine::sacrifice::names_set(t, i))
         .ok_or_else(|| "engine:put attacking beside a set register".to_string())?;
-    let f = filter_ref_regs(c, from, t)?;
+    let f = filter_ref(c, from, t)?;
     let seat = player(&PlayerRef::You, t)?;
     let mark = t.next;
     let k = t.reg()?;

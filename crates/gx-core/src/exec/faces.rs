@@ -788,7 +788,7 @@ fn live_patch<G: EmitStore + ?Sized>(g: &mut G, body: &PatchBody) -> Option<u8> 
 }
 
 /// Lowest free 1-based patch id in `g.patches_free` not set in `used`.
-fn free_patch_id<G: EmitStore + ?Sized>(g: &mut G, used: &[u32; 4]) -> Option<u8> {
+pub(crate) fn free_patch_id<G: EmitStore + ?Sized>(g: &mut G, used: &[u32; 4]) -> Option<u8> {
     let r = g.regions();
     (0..r.patches.len())
         .find(|&i| {

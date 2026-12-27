@@ -375,6 +375,9 @@ pub(crate) fn is_made_unlinked(from: &Choices<'_>, stack_obj: u32) -> bool {
 /// One bitmap test while no link row is live.
 pub(crate) fn makes_unlinked<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
     let from = choices(&r);
     from.kept(source, table::ON_STACK).on_stack()
         && from.unlinked(source)
@@ -451,6 +454,27 @@ pub(crate) fn fill_resolving<G: EmitStore + ?Sized>(
             cx.chosen_type = ty;
         }
     }
+}
+
+/// The row that gives the object `made`, an emblem, the creature type chosen as `stack_obj`
+/// resolves (CR 114.4, 607.2d): the emblem keeps a copy of its own, as the ability is gone once it
+/// has resolved and its source may leave. `None` when no type was chosen: one bitmap test while no
+/// link row is live.
+pub(crate) fn handed_on<G: EmitStore + ?Sized>(
+    g: &mut G,
+    stack_obj: u32,
+    made: u32,
+) -> Option<Event> {
+    let ty = marks(g, stack_obj).ty();
+    // Engine point (CR 607.2d): wrong, the emblem names no type.
+    if stack_obj == 0 || ty == 0 || gx_state::mutant::on("emblem-forgets-chosen-type") {
+        return None;
+    }
+    Some(
+        Event::new(EventKind::LinkSet, 0)
+            .with_a(made)
+            .with_b(u32::from(CHOSEN_TYPE_LINK) | u32::from(ty) << 16),
+    )
 }
 
 /// The seat that protects the ability's source (CR 310.9e): its battle

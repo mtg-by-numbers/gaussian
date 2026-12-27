@@ -1,0 +1,28 @@
+scenario a-spell-of-fada8f16-resolves
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle fada8f16-85e8-44f1-9d2c-99da1e27851f
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+decision p1 priority

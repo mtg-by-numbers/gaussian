@@ -1,0 +1,49 @@
+# Four seats. As a real creature (Oracle id 13ba9ef8-2010-4d3f-8c62-85b7c5620031) attacks p3, the
+# defending player can't cast spells this turn (CR 101.2, 508.1, 611.2a): p3's instant can't be cast
+# and p2's can.
+scenario a-real-attack-bars-the-defending-player-alone
+cites 601.3 101.2
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition effect combat oracle multiplayer
+def "Stand-in Gnat" oracle 13ba9ef8-2010-4d3f-8c62-85b7c5620031
+def "Stand-in Felling" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Land B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Gnat" as @gnat
+card p2 hand "Stand-in Felling" as @two
+card p2 battlefield "Land B" x 3
+card p3 hand "Stand-in Felling" as @three
+card p3 battlefield "Land B" x 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @gnat p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+castable @two
+
+[actions]
+p2 pass
+
+[expect]
+decision p3 priority attackers
+not-castable @three

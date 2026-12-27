@@ -138,6 +138,7 @@ fn apart(v: &Value) -> Option<Value> {
             Expr::Sum(p, s) => Expr::Sum(*p, set_apart(s)?),
             Expr::Most(p, s) => Expr::Most(*p, set_apart(s)?),
             Expr::Least(p, s) => Expr::Least(*p, set_apart(s)?),
+            Expr::CountersIn(k, s) => Expr::CountersIn(*k, set_apart(s)?),
             Expr::Distinct(s, p) => Expr::Distinct(set_apart(s)?, *p),
             Expr::Add(a, b) => two(a, b).map(|(a, b)| Expr::Add(a, b))?,
             Expr::Sub(a, b) => two(a, b).map(|(a, b)| Expr::Sub(a, b))?,

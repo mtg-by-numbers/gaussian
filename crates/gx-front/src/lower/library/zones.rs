@@ -56,6 +56,9 @@ pub(super) fn search(a: &Value) -> Result<Library, Refusal> {
         filters.push(filter(field(c, "filter"))?);
     }
     let (searcher, owner) = seats(a)?;
+    if searcher != owner {
+        return Err("engine:search another library".into());
+    }
     Ok(Library::SearchZones(Box::new(SearchZones {
         searcher,
         owner,

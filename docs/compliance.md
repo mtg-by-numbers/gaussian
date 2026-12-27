@@ -394,8 +394,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - a pass the case writes that ends a step empties the mana the step holds, `mana` of `state` included (CR 500.5);
 - a mode named with a mana ability is the colour it asks for as it resolves, the same for each mana of
   "any combination" (CR 605.3b); `choice N = color C` is read when the case's next number says that colour;
-- `$created_copy_N` is the N-th copy of a spell on the stack (CR 707.10), `$created_ability_N` as an answer
-  takes that ability's "you may" (CR 608.2d), and the name of a token that is gone passes to the next token;
+- `$created_copy_N` is the N-th copy of a spell on the stack (CR 707.10), `$created_ability_N` the N-th
+  ability there when a cast or an activation aims at it (CR 113.3b) and as an answer the "yes" to its
+  "you may" (CR 608.2d), `$created_emblem_N` the N-th emblem (CR 114.1), and the name of a token that is
+  gone passes to the next token;
 - an object named for a cost the spell does not have, and a back face nothing allows to be cast, are illegal
   (CR 601.2h, 712.8);
 - an attack that first reaches a payment asked of the attacking player stops there when the case pays or
@@ -446,7 +448,9 @@ from 1, statics and triggers included, a run of keywords with no activation as o
 and names the activated ability on that line (`gx_compile::layout::ability_rows`). The lines are the
 text's own where it prints more of them than the lowered card has abilities (two statics that lower
 to one, a deck rule), and where it prints fewer because one line is two triggered abilities, and a
-line that gives several quoted abilities counts once for each. When printed
+line that gives several quoted abilities counts once for each. A number that would name nothing to
+activate is read by the text's paragraphs, where those hold one activated line for each activated
+ability. When printed
 line `N` is a keyword special action — morph, megamorph or disguise (cast face down for `{3}` from
 hand, or `play ... up` on a face-down permanent, CR 116.2b, 702.37, 702.168), suspend (CR 116.2f,
 702.62a), foretell (CR 116.2h, 702.143a) or plot (CR 116.2k, 702.170a) — the driver dispatches
@@ -533,7 +537,7 @@ or state. The kinds below are found before a game is built.
 | `action:begin_cast` | a `begin_cast` with anything after the card |
 | `action:variables` | a variable answered with a value that is not a number |
 | `action:take` | a special action |
-| `state:zone` | a card starting in the ante zone or on the stack, a library order other than `bottom_to_top` or `top_to_bottom` |
+| `state:zone` | a card starting in the ante zone or on the stack, a library or graveyard order other than `bottom_to_top` or `top_to_bottom` |
 
 </details>
 

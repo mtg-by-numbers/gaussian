@@ -67,10 +67,11 @@ pub mod counted {
 pub mod copy {
     /// It enters tapped when it is a copy.
     pub const TAPPED: i16 = 1;
-    /// The copy has haste.
-    pub const HASTE: i16 = 2;
     /// It is a copy only until end of turn.
     pub const UNTIL_END_OF_TURN: i16 = 4;
+    /// From this bit up: the template of its exceptions (`Program::copy_except`), `0` for none.
+    pub const TEMPLATE: u32 = 3;
+    const _: () = assert!(crate::copy::MAX_TEMPLATES <= i16::MAX as u16 >> TEMPLATE);
 }
 
 /// The values of [`Entry::bound`]: which of the day and night keywords the face
@@ -108,6 +109,9 @@ pub const DESIGNATE_AMASSED: u8 = 23;
 /// exploited `obj`, the creature `seat` sacrifices in the same batch (CR
 /// 702.110b); the engine stages `Act(EXPLOITED)`.
 pub const DESIGNATE_EXPLOITED: u8 = 25;
+/// `DESIGNATE obj, id`: `obj` is exiled instead of being put anywhere else from the battlefield,
+/// by the fact unearth writes, with no end step of its own (CR 614.1a).
+pub const DESIGNATE_LEAVES_EXILED: u8 = 26;
 
 /// The bits of [`Entry::flags`].
 pub mod flags {
@@ -271,10 +275,11 @@ impl Entry {
         }
     }
 
-    /// Whether its copy has haste, and whether it is a copy only until end of turn (CR 707.9a).
-    pub const fn copy_extras(&self) -> (bool, bool) {
+    /// The template of its copy's exceptions (`0`: none), and whether it is a copy only until end of
+    /// turn (CR 707.9a, 707.9b, 611.2a).
+    pub const fn copy_extras(&self) -> (u16, bool) {
         (
-            self.copy.value & copy::HASTE != 0,
+            self.copy.value as u16 >> copy::TEMPLATE,
             self.copy.value & copy::UNTIL_END_OF_TURN != 0,
         )
     }

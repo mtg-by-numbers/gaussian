@@ -1,0 +1,42 @@
+scenario a-static-ability-of-83930f98-applies-and-shows-keywords-and-where-cards-go
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag static layers oracle multiplayer
+def "Card A" oracle 83930f98-5596-4713-998c-732d5ecedf72
+def "Card B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card C" as @c2
+card p1 hand "Card B" as @c3
+card p2 hand "Card B" as @c4
+mana p1 {R}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @c3 deathtouch
+
+[actions]
+p1 cast @c3 target @c2
+
+[expect]
+zone @c3 stack
+has-keyword @c3 deathtouch
+
+[actions]
+p1 pass
+p2 cast @c4 target @c2
+
+[expect]
+zone @c4 stack
+not-keyword @c4 deathtouch
+has-keyword @c3 deathtouch

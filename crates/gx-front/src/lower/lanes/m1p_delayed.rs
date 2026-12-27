@@ -352,7 +352,7 @@ fn lower_held(a: &Value) -> Result<Effect, Refusal> {
 /// Replaces every node of the delayed body `v` matched by `take` (all yielding
 /// one equal id `T`) with [`HELD_SET`], refusing if any other outer reference
 /// appears; what the body makes itself is none.
-pub(super) fn swap_outer<T: PartialEq>(
+pub(in crate::lower) fn swap_outer<T: PartialEq>(
     v: &Value,
     seen: &mut Option<T>,
     take: &impl Fn(&Value) -> Option<T>,
@@ -414,6 +414,7 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
         // CR 400.7, 704.5m: the card an Aura became when its host left.
         ("AuraAfterEnchantedLeft", ObjRef::SourceBecame) => Some(ObjRef::SourceBecame),
         ("Result", ObjRef::TargetBecame(i)) => Some(ObjRef::TargetBecame(i)),
+        ("Result", ObjRef::SourceBecame) => Some(ObjRef::SourceBecame),
         // CR 400.7, 603.7c: the object a return to the battlefield made.
         ("Result", ObjRef::Returned(k)) => Some(ObjRef::Returned(k)),
         ("Query" | "EventDestination", ObjRef::SourceBecame | ObjRef::EventDestination) => {
@@ -423,7 +424,7 @@ fn made_ref(v: &Value) -> Option<ObjRef> {
     }
 }
 
-pub(super) fn can_hold(d: &Value) -> bool {
+pub(in crate::lower) fn can_hold(d: &Value) -> bool {
     immediate_next(d).is_some()
         && null(d.get("intervening_if"))
         && !has_outer_ref(d.get("event").unwrap_or(&Value::Null), &[])
@@ -433,7 +434,7 @@ pub(super) fn can_hold(d: &Value) -> bool {
 /// trigger's members stay where the release has them, beside the held set's
 /// effect index `n` and `hold`, so what lowering the copy read lines up with
 /// the release (#3536).
-pub(super) fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value {
+pub(in crate::lower) fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value {
     let body2 = held_ref::returned(body2);
     let held = with(&with(&with(d, "body", body2), "effect", Value::Int(n)), "hold", Value::Str(hold.into()));
     let op = Value::Obj(vec![("kind".to_owned(), Value::Str(OP_HELD.into())), ("args".to_owned(), held)]);

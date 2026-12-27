@@ -1,0 +1,36 @@
+scenario a-triggered-ability-of-8a749efc-triggers-and-shows-size
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 8a749efc-e333-448e-8652-2dc4e6633e6b
+def "Card B" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Card C" oracle 3a2bb47d-228d-499e-a34b-9e10d99e9b2c
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c1 8
+toughness @c1 8

@@ -43,7 +43,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 pub(super) use super::results::{THIS_WAY, capture, record_this_way, record_this_way_reg};
-use super::{Compiled, Text, each_obj, filter_ref_regs, player};
+use super::{Compiled, Text, each_obj, filter_ref, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect, Pick};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -191,7 +191,7 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     // The filter's computed operands and the seat operand are read by the
     // choice op alone: their registers are free again after it.
     let mark = t.next;
-    let f = filter_ref_regs(c, chosen_filter, t)?;
+    let f = filter_ref(c, chosen_filter, t)?;
     let seat = seat_operand(players, count, upto, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.next = mark;
@@ -494,7 +494,7 @@ fn choose_move_with(
     };
     let set_reg = free_set(t, "choose move")?;
     let mark = t.next;
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let seat = super::player(player, t)?;
     if upto {
         let k = t.reg()?;
@@ -643,7 +643,7 @@ pub(super) fn emit_counted_choose(
     t.lines.push(String::new());
     t.lines.push(format!("MUL r{k}, r{k}, #256"));
     t.lines.push(format!("ADD r{k}, r{k}, {seat}"));
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{dest}, {f}, r{k}"));
     if let Some(all) = union {
         t.lines.push(format!("SET_OP s{all}, s{dest}, #2"));

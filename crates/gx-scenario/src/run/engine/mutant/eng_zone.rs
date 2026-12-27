@@ -126,6 +126,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "an-effect-on-a-creature-spell-carries-to-the-permanent",
             "a-control-effect-on-a-creature-spell-carries-to-the-permanent",
+            "a-keyword-given-to-a-spell-as-it-is-cast-stays-on-its-permanent",
         ],
     ),
     (

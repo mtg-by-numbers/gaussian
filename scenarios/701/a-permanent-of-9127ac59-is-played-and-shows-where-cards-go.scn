@@ -1,0 +1,47 @@
+scenario a-permanent-of-9127ac59-is-played-and-shows-where-cards-go
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9127ac59-4c7b-4652-b1e5-d82af47f2717
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle b4c404d8-9f2d-4429-ac36-449ae319abb7
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {W}{W}{U}{U}{U}{U}{U}
+card p1 hand "Card B" as @c2
+card p1 graveyard "Card C" as @c3
+card p2 graveyard "Card D" as @c4
+card p2 hand "Card C" as @c5
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 exile
+count p1 hand 7
+count p2 hand 7
+count p3 hand 7
+count p1 graveyard 0
+count p2 graveyard 0
+count p1 library 7
+
+[expect]
+decision p1 choose

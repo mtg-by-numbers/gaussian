@@ -125,10 +125,7 @@ impl Active {
     /// The mana value of a spell from which every row that reads it has its last answer; 0 when
     /// none does. The filter of a row by target reads the target's.
     pub(super) fn value_bound(&self, prog: &dyn Program) -> i16 {
-        let rows = self.rows.iter().take(self.n).filter_map(|r| {
-            let m = prog.cost_mods(r.card, r.meta & 15);
-            m.get(usize::from(r.meta >> 4))
-        });
+        let rows = self.rows.iter().take(self.n).filter_map(|r| r.of(prog));
         rows.filter(|m| m.flags & mods::TARGETING == 0)
             .flat_map(|m| m.filter.atoms.iter().take(usize::from(m.filter.atoms_n)))
             .filter(|a| a.kind == atom::MANA_VALUE)

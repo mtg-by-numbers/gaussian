@@ -406,15 +406,16 @@ fn a_count_can_read_the_hand_of_its_hosts_controller() {
 }
 
 #[test]
-fn a_count_of_two_subtypes_still_refuses_as_an_amount() {
-    // One subtype id fits the `arg`: "each Dwarf, Equipment and Vehicle you
-    // control" is a disjunction of three, which stays `engine:static amount`.
+fn a_count_of_four_subtypes_refuses_as_an_amount() {
+    // The count holds two or three subtypes (`count::cda`), no fourth.
     let set = field_all(vec![
         Filter::Permanent,
         Filter::AllOf(vec![
             Filter::AnyOf(vec![
                 Filter::Subtype("Stub".into()),
                 Filter::Subtype("Other".into()),
+                Filter::Subtype("Third".into()),
+                Filter::Subtype("Fourth".into()),
             ]),
             Filter::Controller(Relation::You),
         ]),
@@ -552,14 +553,11 @@ fn a_pump_per_permanent_of_a_colour_compiles() {
 }
 
 #[test]
-fn a_chosen_colour_a_second_colour_and_a_scaled_flag_keep_their_refusals() {
+fn a_chosen_colour_is_counted_and_a_second_colour_keeps_its_refusal() {
     use gx_ir::filter::Colour;
     let one = |f: Filter| battlefield(Filter::AllOf(vec![Filter::Permanent, f]));
-    // The chosen colour is no code.
-    assert_eq!(
-        part(IrScope::This, counted_pump(one(Filter::ChosenColour))),
-        Err("engine:static amount".to_owned())
-    );
+    // CR 607.2d: the colour the source's controller chose.
+    assert!(part(IrScope::This, counted_pump(one(Filter::ChosenColour))).is_ok());
     // Two colours at once ("white and blue") are one mask's "or", not its "and".
     let both = one(Filter::AllOf(vec![
         Filter::Colour(Colour::W),
@@ -569,7 +567,12 @@ fn a_chosen_colour_a_second_colour_and_a_scaled_flag_keep_their_refusals() {
         part(IrScope::This, counted_pump(both)),
         Err("engine:static amount".to_owned())
     );
-    // A multiplier shares `ext`'s high byte with the flags.
+}
+
+/// CR 613.4c: a multiplier shares `ext`'s high byte with the flags, so the op holds it.
+#[test]
+fn a_flagged_count_keeps_its_multipliers_in_the_op() {
+    let one = |f: Filter| battlefield(Filter::AllOf(vec![Filter::Permanent, f]));
     let doubled = Value::Expr(Box::new(Expr::Mul(
         Value::Fixed(2),
         Value::Count(Box::new(one(Filter::Token))),
@@ -579,9 +582,17 @@ fn a_chosen_colour_a_second_colour_and_a_scaled_flag_keep_their_refusals() {
         toughness: doubled,
     };
     assert_eq!(
-        part(IrScope::This, c),
-        Err("engine:static amount".to_owned())
+        part(IrScope::This, c).map(|r| scaled(r.op)),
+        Ok(Some((2, 2)))
     );
+}
+
+/// The multipliers an op holds itself.
+fn scaled(op: Op) -> Option<(i8, i8)> {
+    match op {
+        Op::ModPtCountBy { p, t, .. } => Some((p, t)),
+        _ => None,
+    }
 }
 
 #[test]
@@ -623,19 +634,14 @@ fn a_pump_per_counter_on_the_source_compiles_to_the_counters_form() {
 }
 
 #[test]
-fn a_pump_per_counter_on_the_source_keeps_its_multiplier_in_the_argument() {
-    // CR 122.1, 613.4c: the flags have `ext`'s high byte.
+fn a_pump_per_counter_on_the_source_with_a_multiplier_keeps_it_in_the_op() {
+    // The multipliers and the flag tests share `ext`'s high byte.
     use gx_ir::effect::Counter;
-    use gx_prog::count::{scale_word, unpack_scale};
-    let pump = counters_pump(Some(Counter::Charge), ObjRef::Source, 2);
-    let p = part(IrScope::This, pump).expect("the pump compiles");
-    let Op::ModPtCount(arg) = p.op else {
-        panic!("a counted pump, not {:?}", p.op);
-    };
-    let id = gx_compile::routine::counter::of(Counter::Charge).expect("an id");
-    assert_eq!(arg as u8, id);
-    assert_eq!(p.ext, flagged(gx_prog::count::EXT_COUNTERS));
-    assert_eq!(unpack_scale(scale_word(arg, p.ext), 1, 1), (2, 2));
+    let r = part(
+        IrScope::This,
+        counters_pump(Some(Counter::Charge), ObjRef::Source, 2),
+    );
+    assert_eq!(r.map(|r| scaled(r.op)), Ok(Some((2, 2))));
 }
 
 #[test]

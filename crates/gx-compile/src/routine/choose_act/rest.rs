@@ -13,7 +13,7 @@
 //! rest set`.
 
 use super as choose_act;
-use super::super::{Compiled, Text, chosen, filter_ref_regs, mill_this_way, player, sacrifice};
+use super::super::{Compiled, Text, chosen, filter_ref, mill_this_way, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseActKind, ChooseRest, RestChooser};
 use gx_ir::filter::{ChosenUpTo, ObjSet, PlayerRef, Zone};
@@ -61,7 +61,7 @@ pub(super) fn line(x: &ChooseRest, c: &mut Compiled, t: &mut Text<'_>) -> Result
         }
         RestChooser::Controls(_) | RestChooser::EachControls => {
             let reg = sacrifice::free_set(t, "choose rest")?;
-            let f = filter_ref_regs(c, pick, t)?;
+            let f = filter_ref(c, pick, t)?;
             let bits = (u32::from(x.n) << 8) | if x.up_to { UP_TO } else { 0 };
             let word = match x.chooser {
                 RestChooser::Controls(p) if bits == 0x100 => player(&p, t)?,

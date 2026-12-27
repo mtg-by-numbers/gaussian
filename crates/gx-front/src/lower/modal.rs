@@ -6,8 +6,8 @@
 //! A spell or triggered ability whose `modes` asks exactly one (minimum and
 //! maximum both constant 1, no surcharge), its chooser the controller,
 //! availability any, repetition once each, acceptance required, lowers to a
-//! body of one [`Effect::Modal`]. A spell with constant `1 <= min <= max <=
-//! modes` where `max > 1` or `min != 1`, repetition once each, lowers to one
+//! body of one [`Effect::Modal`]. A spell or triggered ability with constant
+//! `min <= max <= modes` where `max > 1` or `min != 1`, repetition once each, lowers to one
 //! [`Effect::ModalPick`], carrying an optional single-mana-part per-extra-mode
 //! surcharge (CR 702.120a escalate, when `min == 1`). The modes' targets are
 //! concatenated in mode order into the body's one target list, and each mode's
@@ -19,9 +19,8 @@
 //! (CR 603.2, 700.2c).
 //!
 //! Refused by name: invalid or non-constant counts (`shape:modes count`:
-//! `min < 1`, `min > max`, `max > modes`, a conditional count other than
-//! "more than one while its caster controls a commander" (a spell's, lowered to
-//! [`Effect::ModalCommander`]), or a spell's that may be none), an unsupported surcharge (`shape:modes surcharge`:
+//! `min > max`, `max > modes`, a count that is neither a constant nor one of two by a
+//! condition ([`PickWhen`])), an unsupported surcharge (`shape:modes surcharge`:
 //! non-mana or multi-part surcharge, `{X}`/flex pips, or surcharge with
 //! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`: not a constant, or a mode that fits no copy,
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
@@ -53,10 +52,9 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Effect, TargetCount, TargetTotal};
-use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
 use gx_ir::flow::Cond;
-use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted};
-use gx_ir::value::{Cmp, Value as Num};
+use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted, PickWhen};
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -72,7 +70,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/18";
+pub const VERSION: &str = "modal/19";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -106,43 +104,47 @@ fn constant(v: Option<&Value>) -> Option<i64> {
     args(v).int()
 }
 
-/// The fewest and most modes `count` names, and the most a commander allows
-/// (CR 700.2, 903.3; spells only), when each is a constant or, for the most,
-/// one while its caster controls no commander.
-fn counts(count: Option<&Value>, allow_pick: bool) -> Result<(u8, u8, Option<u8>), Refusal> {
-    let at = |k: &str| number(count.and_then(|c| c.get(k)).unwrap_or(&Value::Null));
-    let few = |n: i32| u8::try_from(n).map_err(|_| shape("modes count"));
-    let Num::Fixed(min) = at("minimum")? else {
-        return Err(shape("modes count"));
+/// The fewest and most modes `count` names (CR 700.2), with the counts a condition decides
+/// ("choose one; if ..., choose both instead"): then the two are the least and most of both.
+fn counts(count: Option<&Value>) -> Result<(u8, u8, Option<PickWhen>), Refusal> {
+    let at = |k: &str| {
+        by_condition(number(
+            count.and_then(|c| c.get(k)).unwrap_or(&Value::Null),
+        )?)
+        .ok_or_else(|| shape("modes count"))
     };
-    let (max, commander) = match at("maximum")? {
-        Num::Fixed(n) => (few(n)?, None),
-        Num::Expr(e) if allow_pick => {
-            let n = with_commander(&e).ok_or_else(|| shape("modes count"))?;
-            (n, Some(n))
-        }
-        _ => return Err(shape("modes count")),
+    let (min, max) = (at("minimum")?, at("maximum")?);
+    let cond = match (min.0, max.0) {
+        (Some(a), Some(b)) if a != b => return Err(shape("modes count")),
+        (a, b) => a.or(b),
     };
-    Ok((few(min)?, max, commander))
+    let (then, otherwise) = ((min.1, max.1), (min.2, max.2));
+    Ok((
+        then.0.min(otherwise.0),
+        then.1.max(otherwise.1),
+        cond.map(|cond| PickWhen {
+            cond,
+            then,
+            otherwise,
+        }),
+    ))
 }
 
-/// The modes `e` allows while the caster controls a commander, when it is "that
-/// many if you control a commander, else one" (CR 903.3).
-fn with_commander(e: &Expr) -> Option<u8> {
-    let Expr::Add(Num::Fixed(1), Num::When(c, more)) = e else {
-        return None;
-    };
-    let (Cond::Compare(Num::Count(set), Cmp::Ge, Num::Fixed(1)), Num::Fixed(more @ 1..=7)) =
-        (&**c, &**more)
-    else {
-        return None;
-    };
-    let yours = matches!(&**set, ObjSet::Zone {
-        zone: Zone::Battlefield,
-        players: None,
-        filter: Filter::AllOf(f),
-    } if *f == [Filter::Permanent, Filter::Commander, Filter::Controller(Relation::You)]);
-    yours.then(|| u8::try_from(1 + more).ok()).flatten()
+/// `n` as a number while a condition holds and another while it does not; the same twice
+/// for a constant.
+fn by_condition(n: Num) -> Option<(Option<Cond>, u8, u8)> {
+    let few = |n: i32| u8::try_from(n).ok();
+    match n {
+        Num::Fixed(n) => Some((None, few(n)?, few(n)?)),
+        Num::Expr(e) => match *e {
+            Expr::Add(Num::Fixed(least), Num::When(c, more)) => match *more {
+                Num::Fixed(more) => Some((Some(*c), few(least + more)?, few(least)?)),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The budget `v` names (CR 107.18, 700.2i), 0 for none; a budget that is not a
@@ -195,10 +197,9 @@ fn has_outer(x: &Value) -> bool {
 /// One modal spell (`allow_pick: true`) or modal triggered or activated ability
 /// (`allow_pick: false`: no budget, no surcharge, no mode twice): its `modes` checked and each mode lowered.
 fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
-    let (min, max, commander) = counts(modes.get("count"), allow_pick)?;
+    let (min, max, when) = counts(modes.get("count"))?;
     let budget = budget(modes.get("budget"))?;
-    // CR 603.3c: "up to one" of a triggered ability may choose none, and it leaves the stack.
-    if (min < 1 && budget == 0 && allow_pick) || min > max || max < 1 {
+    if min > max || max < 1 {
         return Err(shape("modes count"));
     }
     let announced = modes.get("mechanism").and_then(|m| m.get("Announced"));
@@ -222,7 +223,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         return Err(shape("modes rules"));
     }
     let surcharge = surcharge(rules.and_then(|r| r.get("surcharge")))?;
-    if commander.is_some() && (min != 1 || budget > 0 || repeat || surcharge.is_some()) {
+    if when.is_some() && (budget > 0 || repeat || surcharge.is_some()) {
         return Err(shape("modes count"));
     }
     if surcharge.is_some() && (!allow_pick || min != 1 || max == 1 || budget > 0 || repeat) {
@@ -260,8 +261,8 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     let modal = Modal { modes: list };
     let effect = modal_effect(
         modal,
-        (min, max, budget, repeat, commander.is_some()),
-        surcharge,
+        (min, max, budget, repeat),
+        (surcharge, when),
         (weights, same),
     );
     Ok(Body {
@@ -276,8 +277,8 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
 
 fn modal_effect(
     modal: Modal,
-    (min, max, budget, repeat, commander): (u8, u8, u8, bool, bool),
-    surcharge: Option<gx_ir::cost::ManaCost>,
+    (min, max, budget, repeat): (u8, u8, u8, bool),
+    (surcharge, when): (Option<ManaCost>, Option<PickWhen>),
     (weights, same): (Vec<u8>, Vec<bool>),
 ) -> Effect {
     if budget > 0 || repeat {
@@ -287,6 +288,7 @@ fn modal_effect(
                 min,
                 max,
                 surcharge: Default::default(),
+                when: None,
             },
             budget,
             weights: if budget > 0 { weights } else { Vec::new() },
@@ -296,17 +298,13 @@ fn modal_effect(
     } else if min == 1 && max == 1 {
         Effect::Modal(Box::new(modal))
     } else {
-        let pick = Box::new(ModalPick {
+        Effect::ModalPick(Box::new(ModalPick {
             modal,
             min,
             max,
             surcharge: surcharge.unwrap_or_default(),
-        });
-        if commander {
-            Effect::ModalCommander(pick)
-        } else {
-            Effect::ModalPick(pick)
-        }
+            when: when.map(Box::new),
+        }))
     }
 }
 

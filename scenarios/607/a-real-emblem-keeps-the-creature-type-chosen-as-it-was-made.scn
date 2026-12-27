@@ -1,0 +1,64 @@
+# Four seats. A real loyalty ability (Oracle id a0c956dc, back face) chooses a
+# creature type and makes an emblem for the creatures of that type its owner
+# controls. The emblem reads its own copy of the type (CR 114.4, 607.2d): the
+# planeswalker paid its last loyalty and is in the graveyard, p1's Bear is 5/5
+# with vigilance and hexproof, p1's Giant and p2's Bear stay as printed. A second
+# emblem with another type (its maker phases in later, so that the two of one
+# name never meet) works beside the first. (#7742)
+scenario a-real-emblem-keeps-the-creature-type-chosen-as-it-was-made
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle layer token multiplayer
+def "Trick Prince" oracle a0c956dc-d7de-4f11-b76f-7537fbee1731
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Giant Stand-in" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Trick Prince" as @w1 back-face counter loyalty 6
+card p1 battlefield "Trick Prince" as @w2 back-face phased-out counter loyalty 6
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Hill Giant Stand-in" as @giant
+card p2 battlefield "Moss Bear" as @theirs
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w1 ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Bear
+
+[expect]
+zone @w1 graveyard
+count p1 command 1
+stats @bear 5 5
+has-keyword @bear vigilance
+has-keyword @bear hexproof
+stats @giant 3 3
+not-keyword @giant hexproof
+stats @theirs 2 2
+
+[actions]
+p1 op PHASE_IN @w2
+p1 activate @w2 ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Giant
+
+[expect]
+zone @w2 graveyard
+count p1 command 2
+stats @bear 5 5
+stats @giant 6 6
+has-keyword @giant hexproof
+stats @theirs 2 2

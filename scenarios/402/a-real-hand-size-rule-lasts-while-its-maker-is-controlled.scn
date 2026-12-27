@@ -1,0 +1,90 @@
+# Four seats. A real creature (Oracle id b70c3adb-64ba-49ea-bcf6-6406a58cb453) is turned over: the
+# first chapter of its other face draws as many cards as p1 has in hand and lifts p1's maximum hand
+# size for as long as p1 controls it (CR 402.2, 611.2b). p1 ends the turn with fourteen cards and
+# discards none; the permanent is destroyed in p2's turn, and in p1's
+# next cleanup step p1 discards the eight cards over seven.
+scenario a-real-hand-size-rule-lasts-while-its-maker-is-controlled
+cites 402.2
+source cr-rule 402.2
+seats 4
+format commander
+tag turn hand effect oracle multiplayer saga
+def "Stand-in Praetor" oracle b70c3adb-64ba-49ea-bcf6-6406a58cb453
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Unmaking" oracle 3f16dc14-3d3f-4ffa-90bc-9abc67db75cf
+def "Land W" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Praetor" as @saga
+card p1 hand "Stand-in Bear" as @h1
+card p1 hand "Stand-in Bear" as @h2
+card p1 hand "Stand-in Bear" as @h3
+card p1 hand "Stand-in Bear" as @h4
+card p1 hand "Stand-in Bear" as @h5
+card p1 hand "Stand-in Bear" as @h6
+card p1 hand "Stand-in Bear" as @h7
+card p2 hand "Stand-in Unmaking" as @unmake
+card p2 battlefield "Land W"
+mana p1 {3}{U}
+card p1 library "Stand-in Bear" as @l1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @saga
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 14
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+count p1 hand 14
+
+[actions]
+p2 pass-to p2 main1
+p2 cast @unmake target @saga
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @saga graveyard
+
+[actions]
+p2 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 15
+
+[actions]
+p1 choose @h1 @h2 @h3 @h4 @h5 @h6 @h7 @l1
+
+[expect]
+count p1 hand 7
+zone @h1 graveyard
+zone @l1 graveyard

@@ -32,7 +32,7 @@ use crate::target;
 mod at_x;
 pub(crate) mod chooser;
 pub(crate) mod pick;
-pub(super) mod several;
+pub(in crate::control) mod several;
 pub(super) use at_x::offered;
 pub(crate) use pick::Picked;
 

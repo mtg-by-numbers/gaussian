@@ -14,7 +14,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, emit_choose_objs_word, filter_ref_regs, player, sacrifice};
+use super::{Compiled, Text, emit_choose_objs_word, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Effect, Recipient};
@@ -90,7 +90,7 @@ fn emit(f: &Filter, payer: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Re
     } else {
         f
     };
-    let f = filter_ref_regs(c, f, t)?;
+    let f = filter_ref(c, f, t)?;
     let payer = if crate::toggle::on("pay-object-asks-controller") {
         &PlayerRef::You
     } else {

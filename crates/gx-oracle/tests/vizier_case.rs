@@ -550,3 +550,20 @@ fn a_division_reads_its_shares_in_order() {
         (Code::Unsupported, "action:choose-division")
     );
 }
+
+#[test]
+fn a_graveyard_written_bottom_to_top_is_set_up_top_card_first() {
+    let c = read(&case(
+        &format!(
+            "zone A.graveyard bottom_to_top {{ card oracle \"{ID1}\" as $low; card oracle \"{ID2}\" as $top; }}"
+        ),
+        "A pass priority;",
+    ))
+    .expect("reads");
+    let held: Vec<(&str, bool)> = c
+        .cards
+        .iter()
+        .map(|c| (c.alias.as_str(), c.zone == Zone::Graveyard))
+        .collect();
+    assert_eq!(held, [("top", true), ("low", true)]);
+}

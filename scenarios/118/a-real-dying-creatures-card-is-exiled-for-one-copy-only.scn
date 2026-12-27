@@ -1,0 +1,66 @@
+# Two of a real enchantment creature (Oracle id b8ee0dfc-f588-43b6-ab96-f3a3c58a8a3d) hear another creature die. The first
+# exiles its card and makes a 1/1 copy of it; the second has no card left to exile, so it asks
+# nothing and makes nothing (CR 118.12, 118.3, 608.2d, 400.7e). Four seats: an opponent's creature
+# that dies is not heard.
+scenario a-real-dying-creatures-card-is-exiled-for-one-copy-only
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger token copy payment oracle multiplayer
+def "Dusk Shepherd" oracle b8ee0dfc-f588-43b6-ab96-f3a3c58a8a3d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Dusk Shepherd" x 2
+card p1 battlefield "Plain Bear" as @mine
+card p3 battlefield "Plain Bear" as @theirs
+card p1 hand "Small Bolt" as @bolt1
+card p1 hand "Small Bolt" as @bolt2
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt1 target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs graveyard
+count p1 stack 0
+
+[actions]
+p1 cast @bolt2 target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @mine exile
+count p1 battlefield 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+count p1 stack 0
+count p1 battlefield 3

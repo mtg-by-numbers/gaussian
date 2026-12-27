@@ -181,11 +181,11 @@ fn a_mode_without_targets_shares_its_offset() {
     ));
 }
 
-/// CR 700.2: zero minimum, inverted bounds, a maximum past the mode count,
+/// CR 700.2: no mode at all, inverted bounds, a maximum past the mode count,
 /// and a non-constant count refuse.
 #[test]
 fn another_count_refuses() {
-    for (min, max) in [(0, 1), (2, 1), (1, 4)] {
+    for (min, max) in [(0, 0), (2, 1), (1, 4)] {
         let a = spell_with(&fork_charm(), min, max, RULES, "");
         assert_eq!(
             refusal(ability::ability(&a)),

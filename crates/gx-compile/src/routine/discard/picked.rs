@@ -16,7 +16,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::{
-    Compiled, Text, amount, each_obj, emit_choose_hand_word, filter_ref_regs, player, sacrifice,
+    Compiled, Text, amount, each_obj, emit_choose_hand_word, filter_ref, player, sacrifice,
     set_filter_owner,
 };
 use crate::filter::Refusal;
@@ -89,7 +89,7 @@ pub(in crate::routine) fn picked(
     if !zs.excluded.is_empty() || !zs.guards.is_empty() {
         return Err("engine:discard pick set".into());
     }
-    let f = filter_ref_regs(c, &zs.filter, t)?;
+    let f = filter_ref(c, &zs.filter, t)?;
     let seat = player(&who, t)?;
     let k = t.reg()?;
     emit_choose_hand_word(k, &seat, min, n, choose_hand::HAND, c, t);
@@ -177,7 +177,7 @@ pub(in crate::routine) fn all_but(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     let kept = sacrifice::free_set(t, "discard")?;
-    let f = filter_ref_regs(c, &Filter::Any, t)?;
+    let f = filter_ref(c, &Filter::Any, t)?;
     let k = counted((keep, false), &who, choose_hand::HAND, c, t)?;
     t.lines.push(format!("CHOOSE_HAND r{kept}, {f}, r{k}"));
     c.regs = c.regs.max(t.next);

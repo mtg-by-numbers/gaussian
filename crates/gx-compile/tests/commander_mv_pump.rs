@@ -5,7 +5,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::count::COUNT_CMDR_MV;
+use gx_compile::count::{COUNT_CMDR_MV, size_arg};
 use gx_compile::filter::Subtypes;
 use gx_compile::statics::{Op, PartRow, Scope, row};
 use gx_ir::arith::Expr;
@@ -74,23 +74,24 @@ fn a_pump_of_the_greatest_commander_mana_value_compiles() {
     );
 }
 
+/// CR 202.3, 613.4c: the greatest mana value among creatures is a count a characteristic-defining
+/// size packs, and a static pump reads the same one.
 #[test]
-fn a_maximum_over_other_sets_keeps_its_refusal() {
-    // The same shape over creatures is not the commanders' amount: the static
-    // path keeps `engine:static amount`.
+fn a_maximum_over_other_sets_is_the_count_a_size_reads() {
     let set = ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
         filter: Filter::Type(CardType::Creature),
     };
     let amount = most(set);
-    let e = part(
+    let (arg, _) = size_arg(&amount, &Subtypes::default()).expect("a size's count");
+    let p = part(
         IrScope::This,
         Change::PumpExpr {
             power: amount.clone(),
             toughness: amount,
         },
     )
-    .expect_err("not a counted pump");
-    assert_eq!(e, "engine:static amount");
+    .expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(arg));
 }

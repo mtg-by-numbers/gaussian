@@ -128,6 +128,7 @@ fn check_routine(
     }
     manatrig::row_shape((c, ev), targets, for_mana)?;
     routine::counters_lki(ev, grouped, c)?;
+    routine::cast_x(ev, c)?;
     routine::group_pick(ev, c)
 }
 
@@ -151,7 +152,8 @@ pub(super) fn trigger_row_with(
     let (on, seat, objects) = event_parts(ev)?;
     let seat = blocked::once(ev, pair_other, seat);
     refuse_shapes(body)?;
-    let (modes, mode_targets, mode_pick) = parts::trigger_modes(body, body.targets.len())?;
+    let (modes, mode_targets, (mode_pick, mode_when)) =
+        parts::trigger_modes(body, body.targets.len(), st)?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     let (mut this, rest) = this_of(objects);
     let rest = library::from_library(ev, rest);
@@ -169,8 +171,9 @@ pub(super) fn trigger_row_with(
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     this |= event_bits(ev, batch, nth, (c.reads_group || reads) && !held && !row);
-    let own_attack = own_attack(ev);
-    let count = (nth, once, counters, own_attack);
+    // CR 107.3e: the row's amount is the X of the spell cast ([`routine::cast_x`]).
+    this |= u8::from(c.reads_cast_x) * this::SPELL_X;
+    let count = (nth, once, counters, own_attack(ev));
     let ((got, members), marks) =
         nth::cond((on, ev), (count, from_nth), body, (st, &mut c.watches))?;
     let got = atkwith::cond(ev, (got, marks), this, st)?;
@@ -204,6 +207,7 @@ pub(super) fn trigger_row_with(
         modes,
         mode_targets,
         mode_pick,
+        mode_when,
         up_to: upto::mask(&body.targets) | extra_up_to,
         mode_history: routine::m1p::fight::mode_history(body)?,
         created: crate::replace::finish_ability(c.created, for_mana)?,

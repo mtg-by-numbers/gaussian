@@ -116,6 +116,7 @@ pub const KINDS: &[&str] = &[
     "CombatDamageRule::AsUnblocked",
     "UntapBehavior::Skip",
     "UntapBehavior::Additional",
+    "UntapBehavior::Optional",
     "RequirementAmount::AtLeast",
     "RequirementAmount::Each",
     "ObjectAction::Attack",
@@ -131,7 +132,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/19";
+pub const VERSION: &str = "rule/20";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -178,6 +179,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MustBlock
         | Rule::MustBlockObject(_)
         | Rule::MustAttackPlayer(_)
+        | Rule::MayStayTapped
         | Rule::MayEnlist => false,
     }
 }
@@ -501,7 +503,8 @@ fn tagged(v: &Value, name: &str) -> bool {
 }
 
 /// The rule an `UntapStep` body `v` lowers to (CR 502.3): the one shape
-/// "Skip / One(ControllerOf(Affected))" is [`Rule::CantUntap`]; any other
+/// "Skip / One(ControllerOf(Affected))" is [`Rule::CantUntap`], and the same "Optional" is
+/// [`Rule::MayStayTapped`]; any other
 /// behavior or player set refuses by shape, and any other key by kind name.
 fn untap_step(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
@@ -523,9 +526,11 @@ fn untap_step(v: &Value) -> Result<Rule, Refusal> {
             Err(shape("untap step who"))
         };
     }
-    if v.get("behavior").and_then(Value::str) != Some("Skip") {
-        return Err(shape("untap step behavior"));
-    }
+    let rule = match v.get("behavior").and_then(Value::str) {
+        Some("Skip") => Rule::CantUntap,
+        Some("Optional") => Rule::MayStayTapped,
+        _ => return Err(shape("untap step behavior")),
+    };
     let who = args(players);
     let affected = args(who);
     let exact = tagged(players, "One")
@@ -535,7 +540,7 @@ fn untap_step(v: &Value) -> Result<Rule, Refusal> {
     if !exact {
         return Err(shape("untap step who"));
     }
-    Ok(Rule::CantUntap)
+    Ok(rule)
 }
 
 /// The keys a `CombatGroup` reads; any other non-inert key refuses.

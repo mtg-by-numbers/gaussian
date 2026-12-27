@@ -10,38 +10,33 @@
 //! (CR 608.2c, 702.12b); `e469bb22` gives its keywords for no mana of the colour at all (CR 608.2c).
 //! `99f4a22a` keeps the old creature types, and `d08b8dd6` the old card type, where the new one replaces it
 //! (CR 205.1a). `490a8045` puts the found card that was not cast on the bottom, and it stays in exile
-//! (CR 608.2c).
+//! (CR 608.2c). `9597c974` does not offer the bottom of the library to the player who kept the card off the
+//! battlefield (CR 608.2c).
 //!
-//! `03dc8820`, issue #7729: the player who casts it orders the cards it puts on top of a library (CR 101.1),
-//! and the engine asks their owner. Off until the card data that says so is pinned.
+//! `03dc8820` and `24a78116`, issue #7729: the player who casts it orders the cards it puts on top of a
+//! library (CR 101.1), and the engine asks their owner. Off until the card data that says so is pinned.
 //!
-//! The other lines name an issue of the engine or of the compiler that is open: the card plays wrong in the
-//! case the issue shows.
+//! `8ca4ca66` must choose both of its modes when it was kicked; with a legal target for only one of them the
+//! rules do not say whether that one is chosen or the ability is removed (CR 603.3c, 603.3d).
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
 
+/// The refusal of a card whose data does not say who orders the cards it puts into a library.
+const ORDER: &str = "card data:who orders the cards put into a library (#7729)";
+
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
     (
-        "03dc8820-ec10-42c1-8200-d323cfcbf2b0",
-        "card data:who orders the cards put into a library (#7729)",
+        "8ca4ca66-30b1-4074-a2e3-545b7682381b",
+        "rules:choose both with one legal mode: the rules do not say (CR 603.3c, 603.3d)",
     ),
+    ("03dc8820-ec10-42c1-8200-d323cfcbf2b0", ORDER),
+    ("24a78116-d5e0-4e30-b192-d8bffe347a0c", ORDER),
     ("490a8045-e160-4ccf-a05e-658ad2b7ac2d", DATA),
+    ("9597c974-6120-43a7-9ad3-7e4fddc8c9f5", DATA),
     ("99f4a22a-ba33-43f0-bc58-9df8388706cd", DATA),
-    (
-        "a0c956dc-d7de-4f11-b76f-7537fbee1731",
-        "engine:an emblem that names the chosen creature type (#7742)",
-    ),
     ("a77b5be2-f361-4135-ba25-670a74d268ac", DATA),
-    (
-        "c207aaee-0b67-4520-ad02-2c289228be2a",
-        "engine:a spliced choice from hand with a delayed sacrifice (#7743)",
-    ),
-    (
-        "cfc9a2f9-92fa-4608-b98d-f9763c89fc40",
-        "engine:the activated ability of an emblem (#7744)",
-    ),
     ("d08b8dd6-3a44-4e86-8ce8-2d0a014a9aa8", DATA),
     ("e469bb22-57f1-4555-b3c0-9ea108e6cc12", DATA),
 ];

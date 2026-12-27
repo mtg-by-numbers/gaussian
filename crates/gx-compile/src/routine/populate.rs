@@ -20,7 +20,7 @@
 //! register shortage `free_set` names.
 
 use super::sacrifice::free_set;
-use super::{Compiled, Text, counter::PLUS_ONE, filter_ref_regs, player};
+use super::{Compiled, Text, counter::PLUS_ONE, filter_ref, player};
 use crate::filter::Refusal;
 use gx_ir::filter::{CardType, Filter, PlayerRef, Relation};
 
@@ -57,7 +57,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     let set = free_set(t, "populate")?;
     let mark = t.next;
-    let f = filter_ref_regs(c, &candidates(), t)?;
+    let f = filter_ref(c, &candidates(), t)?;
     let seat = player(p, t)?;
     // Scoped wrong compile (CR 701.36a): no choice, the first creature token
     // of the zone is the one copied.

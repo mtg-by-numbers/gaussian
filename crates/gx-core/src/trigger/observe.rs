@@ -322,24 +322,23 @@ fn mana_sacrifice_unheard<G: EmitStore + ?Sized>(
             .is_none_or(|t| t.on != gx_prog::spell::On::Sacrifice)
 }
 
-/// [`group::SPELL_SOURCE`] when `e` is a cast row of an ability a permanent
-/// gives to the spells it hears (CR 113.7, 702.85a); 0 otherwise.
-fn spell_source(prog: &dyn Program, e: &TrigEntry) -> u8 {
-    if e.subject_filter & filter::PROGRAM == 0
-        // Engine point (CR 113.7): a given ability keeps the permanent as its source.
-        || gx_state::mutant::on("given-ability-source-is-the-giver")
-    {
+/// The marks of a match of cast row `e`, 0 for any other: [`group::SPELL_SOURCE`] for an
+/// ability a permanent gives to the spells it hears (CR 113.7, 702.85a), and
+/// [`group::SPELL_X`] for one that reads the X of the spell cast (CR 107.3e).
+fn cast_marks(prog: &dyn Program, ev: &Event, e: &TrigEntry) -> u8 {
+    use gx_prog::spell::this;
+    if ev.kind != K::CastCommitted as u8 || e.subject_filter & filter::PROGRAM == 0 {
         return 0;
     }
-    match prog.trigger_by_routine(e.ability) {
-        Some(t)
-            if t.on == gx_prog::spell::On::Cast
-                && t.this & gx_prog::spell::this::SPELL_SOURCE != 0 =>
-        {
-            group::SPELL_SOURCE
-        }
-        _ => 0,
-    }
+    let of = |t: gx_prog::spell::Trigger<'_>| match t.on == gx_prog::spell::On::Cast {
+        true => t.this,
+        false => 0,
+    };
+    let row = (prog.trigger_by_routine(e.ability & !ABILITY_RECORD)).map_or(0, of);
+    // Engine point (CR 113.7): a given ability keeps the permanent as its source.
+    let given =
+        row & this::SPELL_SOURCE != 0 && !gx_state::mutant::on("given-ability-source-is-the-giver");
+    (u8::from(given) * group::SPELL_SOURCE) | (u8::from(row & this::SPELL_X != 0) * group::SPELL_X)
 }
 
 /// CR 709.5i: whether `e` is a Room's own "fully unlock" row met by the
@@ -431,7 +430,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         entry: i as u16,
                         row: ri as u16,
                         from,
-                        ctl: ctl | mana_now(g, prog, &e) | spell_source(prog, &e),
+                        ctl: ctl | mana_now(g, prog, &e) | cast_marks(prog, ev, &e),
                         subject,
                         amount,
                     };

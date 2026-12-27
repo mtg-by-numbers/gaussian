@@ -225,6 +225,10 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
 
 /// The object a resolved `Result` node names.
 fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
+    // CR 400.7j: the source's own card where the move of it put it.
+    if v.get(OF_SOURCE).is_some() {
+        return Ok(ObjRef::SourceBecame);
+    }
     // CR 608.2c: the card a move from a graveyard to a hand took, as it was
     // before it moved: the target itself, whose characteristics a hand keeps.
     // Read after the move ("if that card is a Goblin card") it is the same card.
@@ -286,6 +290,7 @@ fn refers(v: &Value, to: Leaves) -> bool {
                 && match args(v).get("phase").and_then(Value::str) {
                     Some("After") => {
                         v.get(BECAME).is_none()
+                            && v.get(OF_SOURCE).is_none()
                             && v.get(BEFORE).is_none()
                             && v.get(MANIFESTED).is_none()
                             && v.get(EXILED).is_none()
@@ -346,7 +351,7 @@ fn self_leaves(a: &Value) -> Leaves {
 /// Whether `who` names only the source itself: `SameObject(Source)`, or
 /// `AllOf` containing `SameObject(Source)` and otherwise only tautological
 /// `OwnedBy(All)` ("put into any graveyard", CR 108.3).
-fn is_self_object(who: &Value) -> bool {
+pub(in crate::lower) fn is_self_object(who: &Value) -> bool {
     let same_src = |v: &Value| kind(v) == Some("SameObject") && kind(args(v)) == Some("Source");
     let owned_all = |v: &Value| kind(v) == Some("OwnedBy") && kind(args(v)) == Some("All");
     if same_src(who) {
@@ -412,6 +417,8 @@ const RETURN: u8 = 4;
 /// A one-object choice of a permanent that a later instruction reads
 /// (`super::pick_read`, CR 608.2c, 608.2d).
 const PICKED_ONE: u8 = 5;
+/// A face-up exile of the source, or of the card its own event made.
+const SELF: u8 = 6;
 
 /// The member a `Result` after such a choice carries: its place among the
 /// body's picks, read as `ObjRef::Picked`.
@@ -460,6 +467,8 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
             paid.push(moves);
         } else if let Some((id, slot, _)) = super::m1_l19_fold::optional_moved(inst).filter(|_| super::m1_l19_fold::left_outside()) {
             seen.push((id, slot, MOVE));
+        } else if let Some(id) = super::m1_l19_made::exile_self_result(&out[j], OF_SOURCE) {
+            seen.push((id, 0, SELF));
         } else if let Some(id) = super::m1_l19_made::manifest_result(inst) {
             let n = seen.iter().filter(|e| e.2 == MADE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, MADE));
@@ -524,6 +533,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
     let a = args(v);
     if kind(v) != Some("Result")
         || v.get(BECAME).is_some()
+        || v.get(OF_SOURCE).is_some()
         || v.get(BEFORE).is_some()
         || v.get(MANIFESTED).is_some()
         || v.get(EXILED).is_some()
@@ -540,6 +550,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
         ("After", RETURN) => Some(with(v, RETURNED, Value::Int(i64::from(target)))),
         ("After", EXILED_TOP) => Some(with(v, EXILED, Value::Int(i64::from(target)))),
         ("After", PICKED_ONE) => Some(with(v, PICKED, Value::Int(i64::from(target)))),
+        ("After", SELF) => Some(with(v, OF_SOURCE, Value::Bool(true))),
         ("After", MOVE) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
         ("Before" | "After", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
         _ => None,

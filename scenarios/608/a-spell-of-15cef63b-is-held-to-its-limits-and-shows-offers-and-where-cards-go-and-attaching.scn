@@ -1,0 +1,54 @@
+scenario a-spell-of-15cef63b-is-held-to-its-limits-and-shows-offers-and-where-cards-go-and-attaching
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+
+def "Card A" oracle 15cef63b-903e-4f1b-a128-e59157e07c36
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Card D" oracle 9d2d6479-531c-4ce1-b52b-00e36fa63b64
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {1}{W}{W}
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p2 battlefield "Card D" as @c4 attached @c3
+card p3 battlefield "Card B" as @c5
+card p4 battlefield "Card C" as @c6
+card p3 graveyard "Card C" as @c7
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 op DESTROY @c2
+p1 op DESTROY @c3
+p1 op DESTROY @c5
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p2 choose
+offered choose @c6
+not-offered choose @c2
+not-offered choose @c3
+[actions]
+p2 choose @c6
+[expect]
+zone @c4 battlefield
+attached @c4 @c6
+controller @c4 p2
+decision p1 priority
+zone @c2 battlefield
+zone @c3 battlefield
+controller @c3 p2
+zone @c5 battlefield
+zone @c7 graveyard

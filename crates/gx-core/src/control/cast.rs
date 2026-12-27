@@ -855,7 +855,7 @@ fn enumerate_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let bound = count::bound(cx, spell.routine, f.at as usize, i);
     let renews = resolving::renews_targets(cx, f.at as usize);
     if bound != count::Bound::Below
-        && !(renews && shared::done_tears(cx, o, i))
+        && !(renews && resolving::done_tears(cx, f.at as usize, o, i)?)
         && !costmods::eased::last::offer_done(cx, f, (o, &spell), i, sink)?
     {
         return Ok(());

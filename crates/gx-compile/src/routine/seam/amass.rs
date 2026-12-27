@@ -51,7 +51,7 @@ pub(in crate::routine) fn line(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let part = next_part(t)?;
-    let f = filter_ref(c, &army(), t.st)?;
+    let f = filter_ref(c, &army(), t)?;
     let n = amount(n, c, t)?;
     let (k, o) = (t.reg()?, t.reg()?);
     // CR 701.47a, 608.2c: a later instruction that reads the Army amass chose

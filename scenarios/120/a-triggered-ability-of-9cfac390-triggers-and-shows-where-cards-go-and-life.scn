@@ -1,0 +1,34 @@
+scenario a-triggered-ability-of-9cfac390-triggers-and-shows-where-cards-go-and-life
+cites 120.4a
+source cr-rule 120.4a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9cfac390-4638-4654-8b50-65c0f0886b18
+def "Card B" oracle ddb021df-ae4a-4ac1-8353-d0b375761714
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p3
+p1 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard
+life p2 36

@@ -82,6 +82,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-trigger-chooses-both-of-its-modes-each-with-its-own-target",
             "a-real-trigger-that-chooses-no-mode-leaves-the-stack",
             "a-real-trigger-chooses-two-of-three-modes-and-no-fewer",
+            "a-real-trigger-whose-condition-holds-chooses-both-modes",
         ],
     ),
     (

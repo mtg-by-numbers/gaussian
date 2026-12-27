@@ -18,6 +18,7 @@ use gx_ir::continuous::Duration;
 use gx_ir::effect::Recipient;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::shield::{MadeChange, MadeEvent, MadeReplacement, MadeTo, RedirectTo, RiderThen};
+use gx_prog::enter::DESIGNATE_LEAVES_EXILED;
 use gx_prog::op::{SHIELD_BODY_COUNTED, SHIELD_BODY_ONCE, SHIELD_NO_RECIPIENT};
 use gx_prog::repl::permanent;
 
@@ -86,6 +87,19 @@ pub(super) fn line(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> R
             Ok(())
         }
     }
+}
+
+/// A permanent that is exiled instead of leaving in any other way: the mark an unearthed one
+/// has, which says that and no more and ends as the permanent leaves (CR 614.1a, 702.84a).
+pub(super) fn exile_if_leaves(
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let alone = t.batched;
+    super::each_obj(s, alone, false, t, c, |o| {
+        format!("DESIGNATE {o}, #{DESIGNATE_LEAVES_EXILED}, #0")
+    })
 }
 
 /// The one code of the objects and players an effect describes: one row, as one

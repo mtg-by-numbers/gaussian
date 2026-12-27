@@ -457,6 +457,10 @@ resolves, while a live permanent keeps its mark. One batch making several
 such entries asks its choices in APNAP order (CR 101.4), each move grouped
 with its own mark row.
 
+An effect that exiles an object instead of letting it leave the battlefield in any other way
+(`Effect::ExileIfLeaves`, CR 614.1a) writes that same unearthed fact by `DESIGNATE obj,
+DESIGNATE_LEAVES_EXILED`, with no end step of its own: one mark and one redirect for both.
+
 ![The staged entering batch with a mark that awaits an answer in a Replace frame](img/07-repl-entry-choice.svg)
 
 Cost: an entry without the flags pays one flag test in the entry rewrite,

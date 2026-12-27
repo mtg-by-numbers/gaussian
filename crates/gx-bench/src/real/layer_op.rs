@@ -70,6 +70,7 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         }
         // CR 613.4c, 107.1a: a pump of one count on both sides (D-M2).
         COp::ModPtCount(a) => (layer::L7C, Op::ModPtCount, a, 1, 1),
+        COp::ModPtCountBy { arg, p, t } => (layer::L7C, Op::ModPtCount, arg, p.into(), t.into()),
         // CR 613.4c: the walk reads the object's own size, so no operand.
         COp::Double => (layer::L7C, Op::Double, 0, 0, 0),
         // CR 707.2, 613.2a: the layer-1a part whose `p` and `t` name the registers the effect's
@@ -86,6 +87,14 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
             super::ABILITIES + g.card * 8 + u16::from(i),
         ),
         COp::GrantStatic(i) => grant(Op::GrantStatic, g.statics + u16::from(i)),
+        // CR 611.2a, 613.10: a player's, of no layer the walk of the objects runs.
+        COp::SeatStatic(i) => (
+            layer::PLAYER,
+            Op::GrantStatic,
+            u64::from(g.statics + u16::from(i)),
+            0,
+            0,
+        ),
         COp::RingBearer(_) | COp::Suspect(_) => (layer::RULES, Op::Rule, 0, 0, 0),
     }
 }

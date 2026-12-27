@@ -79,7 +79,7 @@ fn implied_spell(
     let t0 = tgt(k0, z0);
     let t1 = tgt(k1, z1);
     let s = format!(
-        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{{"budget":null,"count":{{"minimum":{{"kind":"Constant","args":1}},"maximum":{{"kind":"Constant","args":1}}}},"mechanism":"Implied","options":[{{"announcement":{{"modes":null,"targets":[{t0}]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"ChangeSpell","args":{{"changes":[{{"kind":"Colors","args":{{"colors":[{c0}],"mode":"{m0}"}}}}],"subject":{{"One":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}}}}}},"result":4294967295}}}}]}},"requires":null,"weight":1}},{{"announcement":{{"modes":null,"targets":[{t1}]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{{"kind":"One","args":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}}}},"changes":[{{"kind":"Colors","args":{{"colors":[{c1}],"mode":"{m1}"}}}}],"duration":"{dur}","evaluation":"Snapshot","source":{{"kind":"Source"}}}}}},"result":4294967294}}}}]}},"requires":null,"weight":1}}],"rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}},"targets":[]}},"body":{{"instructions":[]}}}}}}"#
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{{"budget":null,"count":{{"minimum":{{"kind":"Constant","args":1}},"maximum":{{"kind":"Constant","args":1}}}},"mechanism":"Implied","options":[{{"announcement":{{"modes":null,"targets":[{t0}]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"ChangeSpell","args":{{"changes":[{{"kind":"Colors","args":{{"colors":[{c0}],"mode":"{m0}"}}}}],"subject":{{"One":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}}}}}},"result":4294967295}}}}]}},"requires":null,"weight":1}},{{"announcement":{{"modes":null,"targets":[{t1}]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{{"args":{{"kind":"Target","args":{{"index":0,"slot":0}}}},"kind":"One"}}}},"changes":[{{"kind":"Colors","args":{{"colors":[{c1}],"mode":"{m1}"}}}}],"duration":"{dur}","evaluation":"Snapshot","source":{{"kind":"Source"}}}}}},"result":4294967294}}}}]}},"requires":null,"weight":1}}],"rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}},"targets":[]}},"body":{{"instructions":[]}}}}}}"#
     );
     parse(s.as_bytes()).expect("sample JSON parses")
 }
@@ -88,16 +88,14 @@ fn implied_spell(
 fn non_matching_implied_shapes_refuse_by_shape() {
     let (sp, pm) = (("Spell", "Stack"), ("Permanent", "Battlefield"));
     let w = ("\"White\"", "Set");
-    assert!(lower::ability::ability(&implied_spell(w, w, "Indefinite", sp, pm)).is_ok());
+    let good = lower::ability::ability(&implied_spell(w, w, "Indefinite", sp, pm));
+    assert!(good.is_ok(), "{good:?}");
+    // CR 105.3: a colour added is one effect on either, as a colour set is.
+    let add = ("\"White\"", "Add");
+    let both = lower::ability::ability(&implied_spell(add, add, "Indefinite", sp, pm));
+    assert!(both.is_ok(), "{both:?}");
     for bad in [
         implied_spell(w, ("\"Blue\"", "Set"), "Indefinite", sp, pm),
-        implied_spell(
-            ("\"White\"", "Add"),
-            ("\"White\"", "Add"),
-            "Indefinite",
-            sp,
-            pm,
-        ),
         implied_spell(w, w, "EndOfTurn", sp, pm),
         implied_spell(w, w, "Indefinite", sp, sp),
     ] {

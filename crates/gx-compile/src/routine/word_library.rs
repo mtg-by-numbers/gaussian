@@ -186,8 +186,8 @@ fn each_owner(zone: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Filter::Zone(Zone::Library),
         Filter::Not(Box::new(Filter::Token)),
     ]);
-    let arranged = filter_ref(c, &arranged, t.st)?;
-    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let arranged = filter_ref(c, &arranged, t)?;
+    let any = filter_ref(c, &Filter::Any, t)?;
     let (seat, card, k, n) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push("SET_OP s2, s0, #1".into());
     let seats_head = t.pc();

@@ -1,0 +1,29 @@
+scenario a-triggered-ability-of-3b9d587c-triggers
+cites 603
+source cr-rule 603
+seats 4
+format duel
+tag replace
+def "Card A" oracle 3b9d587c-39d2-44a2-9802-e4217ed389c0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 1
+p2 concede
+p1 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass
+p4 pass
+p1 choose yes
+[expect]
+count p1 hand 1

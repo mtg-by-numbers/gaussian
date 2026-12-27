@@ -329,6 +329,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::SetToughness(_)
         | Op::SetPtCount(_)
         | Op::ModPtCount(_)
+        | Op::ModPtCountBy { .. }
         | Op::SetPowerCount(_)
         | Op::SetToughnessCount(_)
         | Op::Double
@@ -337,6 +338,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::GrantTrigger(_)
         | Op::GrantActivated(_)
         | Op::GrantStatic(_)
+        | Op::SeatStatic(_)
         | Op::SetBasePtCount(_, _)
         | Op::SetPtLinked(_)
         | Op::RingBearer(_)

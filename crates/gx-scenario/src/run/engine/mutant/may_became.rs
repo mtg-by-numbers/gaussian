@@ -17,7 +17,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::MayBecameAsks,
     &["608.2d"],
-    &["a-may-exile-it-is-not-asked-again-for-a-card-already-exiled"],
+    &[
+        "a-may-exile-it-is-not-asked-again-for-a-card-already-exiled",
+        "a-real-card-that-left-its-graveyard-is-not-asked-about",
+        "a-real-attacker-that-left-the-battlefield-is-not-asked-about",
+    ],
 )];
 
 /// The module each wrong compile breaks.

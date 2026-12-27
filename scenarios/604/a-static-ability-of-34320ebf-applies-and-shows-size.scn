@@ -1,0 +1,30 @@
+scenario a-static-ability-of-34320ebf-applies-and-shows-size
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 34320ebf-da97-44a4-bbeb-a9da06548289
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 graveyard "Card B" x 7
+card p3 graveyard "Card B" x 8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 5
+toughness @c1 3
+
+[actions]
+p3 concede
+
+[expect]
+power @c1 2
+toughness @c1 3

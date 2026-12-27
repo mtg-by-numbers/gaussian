@@ -47,7 +47,7 @@ pub(in crate::routine) fn line(
 
 /// The explore of the permanent the operand `o` names.
 fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let land = filter_ref(c, &Filter::Type(CardType::Land), t.st)?;
+    let land = filter_ref(c, &Filter::Type(CardType::Land), t)?;
     c.library = true;
     let (w, card, yes) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines

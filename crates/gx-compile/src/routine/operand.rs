@@ -43,10 +43,10 @@ fn register(a: &str) -> Result<u8, Refusal> {
         .ok_or_else(|| NUMBER.into())
 }
 
-/// A placeholder for `f`'s filter words in [`Compiled::words`], after the ops
-/// that compute its right sides into registers (at most two distinct ones; a
-/// third keeps `engine:filter number`).
-pub(crate) fn filter_ref_regs(
+/// The one way a routine names a filter: a placeholder for `f`'s words in
+/// [`Compiled::words`], after the ops that compute its right sides into registers
+/// (at most two distinct ones; a third keeps `engine:filter number`).
+pub(crate) fn filter_ref(
     c: &mut Compiled,
     f: &Filter,
     t: &mut Text<'_>,
@@ -54,7 +54,7 @@ pub(crate) fn filter_ref_regs(
     filter_ref_regs_with(c, f, t, None)
 }
 
-/// [`filter_ref_regs`] with one number already in register `shared.1`: a
+/// [`filter_ref`] with one number already in register `shared.1`: a
 /// compare against `shared.0` names that register, so the filter and the
 /// op that computed it read one number (CR 608.2h).
 pub(crate) fn filter_ref_regs_with(
@@ -72,7 +72,7 @@ pub(crate) fn filter_ref_regs_with(
     )
 }
 
-/// [`filter_ref_regs`] for an `Effect::Meld`'s set, where a name is the partner's.
+/// [`filter_ref`] for an `Effect::Meld`'s set, where a name is the partner's.
 pub(crate) fn filter_ref_partner(
     c: &mut Compiled,
     f: &Filter,

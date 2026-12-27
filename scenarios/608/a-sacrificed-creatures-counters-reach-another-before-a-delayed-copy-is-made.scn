@@ -1,0 +1,68 @@
+scenario a-sacrificed-creatures-counters-reach-another-before-a-delayed-copy-is-made
+cites 608
+source cr-rule 608
+seats 4
+format commander
+tag oracle
+def "Stand-in Copier" oracle 0752fe67-9b8a-42c0-90e3-087d426b2f3b
+def "Stand-in Keeper" oracle 1946ded1-5f53-409f-b0a6-5433bb0357d2
+def "Stand-in Eater" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Golem" oracle 986ae327-f433-4c58-93dc-afc544b9bfcb
+
+[setup]
+card p1 battlefield "Stand-in Copier" as @d
+card p1 battlefield "Stand-in Keeper" as @z
+card p1 battlefield "Stand-in Eater" as @alt
+card p1 battlefield "Stand-in Golem" as @o counter +1/+1 3 counter flying 1
+await-copy @tok @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @alt
+p1 choose @o
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @z +1/+1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+stats @tok 1 1
+counter @tok +1/+1 0
+counter @z +1/+1 3
+counter @z flying 1

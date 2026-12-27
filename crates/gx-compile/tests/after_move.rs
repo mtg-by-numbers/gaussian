@@ -630,3 +630,29 @@ fn a_set_leaves_out_the_object_the_event_made_by_follow() {
     let (follow, eq, mv) = (at(Opcode::Follow), at(Opcode::Eq), at(Opcode::Move));
     assert!(follow < eq && eq < mv && mv.is_some(), "{}", text(&c));
 }
+
+/// CR 603.12, 608.2d: the test that the source is still there moves nothing, so the exile of a
+/// "you may exile this. When you do, ..." still has the source as its member.
+#[test]
+fn a_source_asked_about_is_still_the_one_that_is_moved() {
+    let you = PlayerSet::One(PlayerRef::You);
+    let then = Body {
+        effects: vec![Effect::GainLife(you, Value::Fixed(1))],
+        ..Default::default()
+    };
+    let steps = vec![
+        Effect::Move(one(ObjRef::Source), Destination::Exile),
+        Effect::Reflexive {
+            after: 0,
+            body: Box::new(then),
+        },
+    ];
+    let c = compile(vec![Effect::May(steps)]).expect("the question and its trigger compile");
+    let k = codes(&c);
+    let adds = k.iter().filter(|&&x| x == Opcode::SetAdd as u16).count();
+    let asked = k.iter().position(|&x| x == Opcode::ChooseMay as u16);
+    let last = k.iter().rposition(|&x| x == Opcode::SetAdd as u16);
+    // Once for the test before the question, once for the set that is exiled.
+    assert_eq!(adds, 2, "{}", text(&c));
+    assert!(asked < last && asked.is_some(), "{}", text(&c));
+}

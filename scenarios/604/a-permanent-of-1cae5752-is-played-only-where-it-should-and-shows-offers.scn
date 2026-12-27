@@ -1,0 +1,49 @@
+scenario a-permanent-of-1cae5752-is-played-only-where-it-should-and-shows-offers
+cites 604
+source cr-rule 604
+seats 4
+format duel
+tag resolve
+def "Card A" oracle 1cae5752-b4af-4a8f-8c8c-2493e163083b
+def "Card B" oracle dd2510cd-356c-4d5a-8e5d-e44872eba60b
+def "Card C" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Card D" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card E" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card C" as @c4
+card p2 battlefield "Card D" as @c5
+card p3 battlefield "Card E" as @c6 tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 attack @c2 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+not-offered choose @c6
+offered choose @c5
+[actions]
+p1 choose @c5
+[expect]
+stack 1

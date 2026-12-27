@@ -30,7 +30,8 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{ModePick, On, Spell, Target, Trigger, seat, this};
 use gx_state::event::EmitStore;
-use gx_state::event::emit::{GROUP_TAG, MODE_TAG, ability_group, ability_group_word_offset};
+use gx_state::event::emit::{
+    DECISION_PENDING, GROUP_TAG, MODE_TAG, ability_group, ability_group_word_offset};
 use gx_state::event::{Event, stack_word};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -762,5 +763,30 @@ fn a_trigger_that_chooses_no_mode_leaves_the_stack() {
     assert_eq!(next.kind, DecisionKind::Priority);
     assert_eq!(w.stack_len(), 0);
     assert_eq!(w.life(s0), life);
+    assert_eq!(w.pools_empty(), (true, true, true));
+}
+
+/// CR 603.3c, 700.2a: a mode is chosen, then the only target of the other one it must choose
+/// is gone (as when a player leaves): the trigger is short of a mode and leaves the stack.
+#[test]
+fn a_trigger_that_falls_short_after_its_first_mode_leaves_the_stack() {
+    let book = Book::choosing(2, 2);
+    let mut w = World::new(14, &book);
+    let s0 = w.main1();
+    let bear = w.board(s0, BEAR);
+    let life = w.life(s0);
+    w.board(s0, DESTROY_OR_GAIN);
+    let d = w.until(|_, d| d.kind == DecisionKind::Choose && d.topic == Topic::Announce);
+    assert_eq!(w.codes(&d), vec![pick(0), pick(1)]);
+    let d = w.answer(&d, pick(1));
+    assert_eq!(w.codes(&d), vec![pick(0)], "it may not stop at one");
+    let bear = w.now(bear);
+    w.destroy(bear);
+    // A posed decision stands; a player who leaves clears it, and the stage runs again (CR 800.4a).
+    w.g.control.flags &= !DECISION_PENDING;
+    let d = w.decision();
+    assert_eq!(d.kind, DecisionKind::Priority);
+    assert_eq!(w.stack_len(), 0, "one mode of two is not enough");
+    assert_eq!(w.life(s0), life, "the chosen mode does not run");
     assert_eq!(w.pools_empty(), (true, true, true));
 }

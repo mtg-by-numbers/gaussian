@@ -55,6 +55,7 @@ pub(crate) mod spent;
 mod split;
 pub(crate) use assign::{Ops, convoked_by, convoked_count};
 pub(crate) use grant::TapPay;
+pub(crate) use grant::has_granted_convoke;
 pub use grant::spell_records;
 pub(super) use grant::{grant_any_controller, grant_any_spell, grant_ignored};
 

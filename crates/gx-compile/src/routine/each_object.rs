@@ -125,7 +125,7 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     let skip = match test {
         None => None,
         Some(f) => {
-            let f = filter_ref(c, f, t.st)?;
+            let f = filter_ref(c, f, t)?;
             let y = t.reg()?;
             t.lines.push(format!("TEST r{y}, {f}, r{r}"));
             Some((flow::hole(t), y))

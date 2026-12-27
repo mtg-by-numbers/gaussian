@@ -32,6 +32,8 @@ std::thread_local! {
     /// Whether the body belongs to a "whenever a player casts a spell" trigger, whose event is
     /// about that one spell ([`in_cast_body`]).
     static IN_CAST_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether that spell is the source ("when you cast this spell"; [`own_cast`]).
+    static OWN_CAST: Cell<bool> = const { Cell::new(false) };
     /// Whether the triggering event's subject is necessarily `ObjRef::Source`.
     static SUBJECT_IS_SOURCE: Cell<bool> = const { Cell::new(false) };
     /// Whether the body belongs to the source's own enters-the-battlefield
@@ -209,7 +211,10 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let inside = IN_HELD.with(|c| c.replace(held));
     let own = OWN_EVENT.with(|c| c.replace(about_source(ev)));
     let cast = IN_CAST_BODY.with(|c| c.replace(matches!(ev, TriggerEvent::Cast { .. })));
+    let own_cast = matches!(ev, TriggerEvent::Cast { spells, .. } if is_self_source(spells));
+    let own_cast = OWN_CAST.with(|c| c.replace(own_cast));
     let out = object_scope(ev, held, f);
+    OWN_CAST.with(|c| c.set(own_cast));
     IN_CAST_BODY.with(|c| c.set(cast));
     HOLDS_ONE.with(|c| c.set(held));
     IN_HELD.with(|c| c.set(inside));
@@ -354,6 +359,11 @@ pub fn in_body() -> bool {
 /// The spell is no permanent, so each form that names it says so (CR 603.2, 608.2h).
 pub fn in_cast_body() -> bool {
     IN_CAST_BODY.with(Cell::get)
+}
+
+/// Whether the body being lowered is that of a trigger of the source's own cast (CR 601.2i).
+pub fn own_cast() -> bool {
+    OWN_CAST.with(Cell::get)
 }
 
 /// Whether the body belongs to a zone-change trigger (reads `ctx.event_a`).

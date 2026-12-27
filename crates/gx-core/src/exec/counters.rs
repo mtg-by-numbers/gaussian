@@ -262,11 +262,11 @@ impl Exec<'_> {
             }
             return Ok(());
         }
-        let Some((cells, n)) = crate::act::held_lki_cells(g, self.group, from) else {
+        let Some(cells) = crate::act::held_lki_cells(g, self.group, from) else {
             return Ok(());
         };
-        for c in cells.iter().take(n) {
-            self.put_kind(to, (*c as u8, c >> 8), pc)?;
+        for c in cells {
+            self.put_kind(to, (c as u8, c >> 8), pc)?;
             held += 1;
             // Mutant: only the first kind it had is put on (CR 122.8 broken).
             if held == 1 && gx_state::mutant::on("put-its-counters-first-kind-only") {

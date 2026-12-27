@@ -1,0 +1,37 @@
+scenario a-static-ability-of-ce45d6bd-applies-and-shows-size
+cites 604.1
+source cr-rule 604.1
+seats 2
+format duel
+tag static layers oracle
+engine-only "an op makes the event that the card under test reads"
+def "Card A" oracle ce45d6bd-74e3-401b-983d-028d3fb942da
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 graveyard "Card B" x 6
+card p1 library "Card B" as @c2
+card p1 library "Card B" x 5
+card p2 graveyard "Card B" x 8
+card p2 library "Card B" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 2
+toughness @c1 3
+
+[actions]
+p1 op MOVE @c2 graveyard
+
+[expect]
+power @c1 4
+toughness @c1 4
+
+[actions]
+p1 op EXILE @c2
+
+[expect]
+power @c1 2
+toughness @c1 3

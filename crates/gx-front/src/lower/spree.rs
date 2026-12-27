@@ -123,6 +123,7 @@ pub fn ability(x: &Value, one: bool) -> Result<Ability, Refusal> {
             min: 1,
             max: if one { 1 } else { n },
             surcharge: Default::default(),
+            when: None,
         },
         budget: 0,
         weights: Vec::new(),

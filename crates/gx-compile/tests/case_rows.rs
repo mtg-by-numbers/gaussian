@@ -192,3 +192,23 @@ fn a_to_solve_that_is_not_one_trigger_refuses() {
     );
     assert_eq!(GATE_SOLVED, 1);
 }
+
+/// CR 720.3c: a rule about the player works for the whole face, so a solved one would work while the Case
+/// is unsolved. In an ability above it, it may.
+#[test]
+fn a_solved_rule_about_the_player_refuses() {
+    let rule = Ability::Static(StaticAbility {
+        scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+        changes: vec![Change::Rule(Box::new(gx_ir::rule::Rule::NoMaxHandSize))],
+        cond: None,
+    });
+    let st = Subtypes::default();
+    let bar = |to_solve, solved_first| CaseBar {
+        to_solve,
+        solved_first,
+    };
+    let err = compile_case(&case_card(vec![to_solve(), rule.clone()]), bar(0, 1), &st).unwrap_err();
+    assert_eq!(err, "engine:case solved ability");
+    let (row, _) = compile_case(&case_card(vec![rule, to_solve()]), bar(1, 2), &st).expect("compiles");
+    assert_eq!(row.player_rules.len(), 1);
+}

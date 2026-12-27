@@ -1,0 +1,40 @@
+scenario a-spell-of-fa0ef984-resolves-and-shows-where-cards-go-and-life
+cites 608
+source cr-rule 608
+seats 4
+format duel
+tag replace
+def "Card A" oracle 7509b934-6fbc-42fd-9040-cdf16bbfff42
+def "Card B" oracle fa0ef984-b4e0-4c48-978c-0648e49d53f5
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+mana p1 {W}{U}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2
+p1 choose @c1
+p1 choose p2
+p1 choose p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op DEAL_DAMAGE @c3 p1 2
+[expect]
+zone @c1 hand
+zone @c2 graveyard
+life p1 22
+[actions]
+p2 op DEAL_DAMAGE @c3 p1 2
+[expect]
+life p1 22

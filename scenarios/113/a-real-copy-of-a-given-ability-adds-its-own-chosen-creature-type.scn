@@ -1,0 +1,46 @@
+# A copy of the ability resolves first and asks for a type of its own (CR 707.10, 608.2d); then the
+# original asks. The creature has both types beside its own (CR 613.1d).
+scenario a-real-copy-of-a-given-ability-adds-its-own-chosen-creature-type
+cites 113.10a
+source cr-rule 113.10a
+seats 2
+format commander
+tag oracle grant activate layer
+def "Card A" oracle d29f59a4-b956-40e0-acd4-c2560e538baf
+def "Card B" oracle d236b3fc-0d3f-4d99-875d-e32a33fe5767
+def "Card D" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+
+[setup]
+card p1 battlefield "Card A" as @giver
+card p1 battlefield "Card B" as @lord
+card p1 battlefield "Card D" as @copier
+await-ability @first @giver
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @giver ability 0
+p1 activate @copier
+p1 choose target @first
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose Goblin
+
+[expect]
+power @giver 2
+subtype @giver Goblin
+
+[actions]
+p1 pass
+p2 pass
+p1 choose Elf
+
+[expect]
+subtype @giver Elf
+subtype @giver Goblin
+subtype @giver Sliver

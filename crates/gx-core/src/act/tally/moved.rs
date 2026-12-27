@@ -1,7 +1,8 @@
 //! `gx-core::act::tally::moved`: the watches of what moved a card or a permanent (CR 400.7):
 //! `gx_prog::spell::tally::edge::DISCARDED`, `SACRIFICED` and `LEFT_BATTLEFIELD`,
 //! and `PUT_INTO_GRAVEYARD`, read once the batch is written ([`to_graveyard`]). One look at each
-//! `ZoneMove` row of a batch, and none in a program that watches no such edge.
+//! `ZoneMove` row of a batch. The caller asks first whether the program has any watch: one with none
+//! never gets here.
 
 use gx_state::event::{EmitStore, Event};
 use gx_state::zone::{self, Cause, ZoneKind};
@@ -24,9 +25,10 @@ pub(super) fn watch<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    if pcx.prog.history_watches().is_empty() {
-        return Ok(());
-    }
+    debug_assert!(
+        !pcx.prog.history_watches().is_empty(),
+        "the caller asks for watches first"
+    );
     scan(g, d, pcx, (ev, si, leaves), pulled, pre)?;
     if to_graveyard(g, pcx.prog, (si, from, to)) {
         pre.read_after(i);

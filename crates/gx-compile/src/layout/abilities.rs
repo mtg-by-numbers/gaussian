@@ -351,7 +351,7 @@ pub(super) fn abilities<'a>(
             }
             Ability::Static(s)
                 if matches!(s.scope, gx_ir::statics::Scope::Players(_))
-                    || crate::player_rule::untap_others(s) =>
+                    || crate::player_rule::of_the_seat(s) =>
             {
                 crate::player_rule::seat_static(s, st, row)?;
             }

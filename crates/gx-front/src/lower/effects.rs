@@ -22,6 +22,10 @@
 //! nor X (`Expr::*`). Whether the engine can run what lowers is decided by
 //! `gx-compile::effects`.
 //!
+//! A `ChangeSpell` of one spell is the same effect on that spell ([`spell_change`]); of the next
+//! spell a player casts, only cascade or storm lowers (`mech::kw3::cast_grant`), and every other
+//! change refuses as `shape:next spell cast`.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::set;
@@ -35,8 +39,14 @@ use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 11] = [
+pub const KINDS: [&str; 15] = [
     "Operation::CreateContinuousEffect",
+    // [`spell_change`].
+    "Operation::ChangeSpell",
+    "SpellSubject::One",
+    // `mech::kw3::cast_grant`: with cascade or storm.
+    "SpellSubject::Next",
+    "Change::Continuing",
     "Duration::EndOfTurn",
     "Duration::Indefinite",
     "Duration::EndOfCombat",
@@ -413,6 +423,67 @@ fn while_duration(d: &Value) -> Option<Duration> {
         });
     }
     None
+}
+
+/// A `ChangeSpell` of one spell, written as the continuous effect it makes: with no stated end
+/// (CR 611.2a), or until the end its one `Continuing` change names. It goes with the spell to the
+/// permanent it becomes (CR 400.7a). `None` for the next spell a player casts.
+pub(crate) fn spell_change(a: &Value) -> Option<Value> {
+    let one = a.get("subject")?.get("One")?;
+    let changes = a.get("changes")?;
+    let (changes, until) = match changes.arr()? {
+        [c] if kind(c) == Some("Continuing") => {
+            (args(c).get("changes")?, args(c).get("until")?.clone())
+        }
+        _ => (changes, Value::Str("Indefinite".into())),
+    };
+    let node = |k: &str| Value::Obj(vec![("kind".into(), Value::Str(k.into()))]);
+    let objects = Value::Obj(vec![
+        ("args".into(), one.clone()),
+        ("kind".into(), Value::Str("One".into())),
+    ]);
+    Some(Value::Obj(vec![
+        (
+            "affected".into(),
+            Value::Obj(vec![("Objects".into(), objects)]),
+        ),
+        ("changes".into(), changes.clone()),
+        ("duration".into(), until),
+        ("evaluation".into(), Value::Str("Snapshot".into())),
+        ("source".into(), node("Source")),
+    ]))
+}
+
+/// The effect of a `ChangeSpell` ([`spell_change`]).
+pub(crate) fn spell_effect(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(e) = super::mech::kw3::cast_grant::next_spell(a) {
+        return e;
+    }
+    let since = crate::fields::mark();
+    let made = spell_change(a).ok_or_else(|| shape("next spell cast"))?;
+    let mut e = effect(&made)?;
+    // The one spell, not the event's group: what it was given it keeps (CR 400.7a).
+    if let Effect::Continuous(c) = &mut e
+        && c.on == Recipient::Objects(ObjSet::EventGroup)
+    {
+        c.on = Recipient::Objects(ObjSet::One(ObjRef::EventSubject));
+    }
+    let (on, new) = (a.get("subject"), made.get("affected"));
+    if let (Some(x), Some(y)) = (
+        on.and_then(|s| s.get("One")),
+        new.and_then(|s| s.get("Objects")),
+    ) {
+        crate::fields::read_rewritten(since, x, args(y));
+    }
+    let whole = a.get("changes");
+    let from = match whole.and_then(Value::arr) {
+        Some([c]) if kind(c) == Some("Continuing") => args(c).get("changes"),
+        _ => whole,
+    };
+    if let (Some(x), Some(y)) = (from, made.get("changes")) {
+        crate::fields::read_rewritten(since, x, y);
+    }
+    Ok(e)
 }
 
 /// The parts of one `CreateContinuousEffect` that every change shares: an

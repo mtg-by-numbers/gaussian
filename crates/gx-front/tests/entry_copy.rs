@@ -7,6 +7,7 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::ir::filter::{CardType, Filter};
+use gx_front::ir::keyword::Keyword;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 
@@ -68,7 +69,7 @@ fn entering_tapped_as_a_copy_is_the_copys() {
 
 const HASTE: &str = r#"[{"kind":"AddAbilities","args":[{"kind":"Keyword","args":{"kind":"Haste"}}]}]"#;
 
-/// CR 707.9a, 611.2a: "except it has haste" and "until end of turn" are the two things taken.
+/// CR 707.9a, 611.2a: "except it has haste" and "until end of turn" are both taken.
 #[test]
 fn the_haste_exception_and_the_end_of_turn_duration_lower() {
     for (ex, until, haste, eot) in [
@@ -80,7 +81,9 @@ fn the_haste_exception_and_the_end_of_turn_duration_lower() {
             panic!("not an entry");
         };
         let c = e.copy.expect("the copy entry");
-        assert_eq!((c.haste, c.until_end_of_turn), (haste, eot));
+        let want: &[Keyword] = if haste { &[Keyword::Haste] } else { &[] };
+        assert_eq!((&c.except.add_keywords[..], c.until_end_of_turn), (want, eot));
+        assert_eq!(c.except.is_empty(), !haste);
     }
 }
 
@@ -88,9 +91,10 @@ fn the_haste_exception_and_the_end_of_turn_duration_lower() {
 #[test]
 fn another_exception_zone_and_duration_refuse() {
     let named = |b: String| lower(&[optional(&[b])]).err().unwrap_or_default();
-    assert_eq!(named(copy_of(r#"[{"x":1}]"#, "Battlefield", "null")), "shape:enter copy exceptions");
-    let two = r#"[{"kind":"AddAbilities","args":[{"kind":"Keyword","args":{"kind":"Haste"}},{"kind":"Keyword","args":{"kind":"Flying"}}]}]"#;
-    assert_eq!(named(copy_of(two, "Battlefield", "null")), "shape:enter copy exceptions");
+    assert_eq!(named(copy_of(r#"[{"x":1}]"#, "Battlefield", "null")), "CopyException::?");
+    assert_eq!(named(copy_of("null", "Battlefield", "null")), "shape:enter copy exceptions");
+    let quoted = r#"[{"kind":"AddAbilities","args":[{"kind":"Keyword","args":{"kind":"Haste"}},{"kind":"Triggered","args":{}}]}]"#;
+    assert_eq!(named(copy_of(quoted, "Battlefield", "null")), "CopyException::AddAbilities");
     assert_eq!(named(copy_of("[]", "Graveyard", "null")), "shape:enter copy zone");
     assert_eq!(named(copy_of("[]", "Battlefield", r#""UntilLeaves""#)), "shape:enter copy until");
 }

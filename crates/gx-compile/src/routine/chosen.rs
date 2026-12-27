@@ -25,9 +25,7 @@
 //! `engine:chosen up to count` (`0`, or the reserved `254`), `engine:chosen up to
 //! library order` (several cards to a library, no order choice).
 
-use super::{
-    Compiled, Text, dest, emit_choose_objs_word, filter_ref_regs, guards, player, sacrifice,
-};
+use super::{Compiled, Text, dest, emit_choose_objs_word, filter_ref, guards, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{ChosenUpTo, Filter, ObjSet, PlayerRef, Relation, Zone};
@@ -115,7 +113,7 @@ pub(super) fn choose(
     } else {
         x.n
     };
-    let f = filter_ref_regs(c, &filter, t)?;
+    let f = filter_ref(c, &filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
     let mask = t.reg()?;

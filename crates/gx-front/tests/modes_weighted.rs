@@ -115,7 +115,7 @@ fn what_does_not_fit_refuses_by_name() {
     // A repeat of a pick of one.
     let one = spell(&[1, 1], (1, 1), None, "MayRepeat");
     assert_eq!(refusal(&one), "shape:modes rules");
-    // No mode chosen without a budget.
-    let none = spell(&[1, 1], (0, 2), None, "OnceEach");
-    assert_eq!(refusal(&none), "shape:modes count");
+    // More modes than there are.
+    let many = spell(&[1, 1], (0, 3), None, "OnceEach");
+    assert_eq!(refusal(&many), "shape:modes count");
 }

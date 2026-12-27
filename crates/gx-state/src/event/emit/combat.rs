@@ -768,6 +768,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Clears the row [`Self::combat_leave_save`] journalled.
+    #[inline(always)]
     pub(super) fn combat_leave_put(&mut self, leaves: Option<Leaves>) {
         if let Some(l) = leaves {
             self.leave_put(l);

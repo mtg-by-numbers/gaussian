@@ -186,6 +186,8 @@ pub struct TriggerRow {
     pub mode_targets: Vec<u8>,
     /// How many of its modes a modal trigger chooses (CR 603.3c, 700.2d; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,
+    /// The counts it takes by a condition instead (`Program::mode_when`).
+    pub mode_when: Option<spell::ModeWhen>,
     /// Its up-to target mask (CR 601.2c, 603.3d; [`upto`]).
     pub up_to: u16,
     /// How long its chosen modes are not offered again
@@ -249,6 +251,7 @@ impl Default for TriggerRow {
             members: [spell::Cond::NONE; 2],
             batch: false,
             mode_pick: spell::ModePick::ONE,
+            mode_when: None,
             modes: 0,
             mode_targets: Vec::new(),
             up_to: 0,
@@ -402,10 +405,9 @@ pub struct Row {
     /// How many modes its spell chooses and its per-extra-mode surcharge
     /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,
-    /// Its spell chooses several modes only with a commander under its
-    /// controller's control as it is cast (CR 700.2, 903.3;
-    /// `Program::mode_commander`).
-    pub mode_commander: bool,
+    /// The counts its spell takes by a condition asked as the modes are chosen
+    /// (CR 601.2b, 700.2; `Program::mode_when`).
+    pub mode_when: Option<spell::ModeWhen>,
     /// Who chooses its spell's modes (CR 700.2e; `Program::mode_chooser`,
     /// `gx_prog::spell::mode_chooser`).
     pub mode_chooser: u8,
@@ -521,6 +523,7 @@ impl Row {
             all.compares(m.tally, i32::from(m.nth));
         }
         self.casting.conds.iter().for_each(|(_, c)| all.row(c));
+        self.mode_conds().for_each(|c| all.row(c));
         all
     }
 

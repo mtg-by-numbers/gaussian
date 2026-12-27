@@ -18,7 +18,7 @@
 
 use crate::filter::Refusal;
 use crate::routine::sacrifice::{free_set, record_this_way};
-use crate::routine::{Compiled, Text, emit_choose_hand_word, filter_ref_regs, set_filter_owner};
+use crate::routine::{Compiled, Text, emit_choose_hand_word, filter_ref, set_filter_owner};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_prog::op::choose_hand;
 
@@ -45,7 +45,7 @@ pub(crate) fn discard_any(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
         return Err("engine:discard any set".into());
     }
     let reg = free_set(t, "discard any")?;
-    let f = filter_ref_regs(c, &zs.filter, t)?;
+    let f = filter_ref(c, &zs.filter, t)?;
     let k = t.reg()?;
     emit_choose_hand_word(k, "ctx.controller", 0, u8::MAX, choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{reg}, {f}, r{k}"));

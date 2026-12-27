@@ -32,7 +32,7 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
 }
 
 /// Compiles IR copy exceptions into a program [`ProgCopyExcept`] (CR 707.9b).
-fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyExcept, Refusal> {
+pub(crate) fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyExcept, Refusal> {
     let mut out = ProgCopyExcept::NONE;
     if let Some(cols) = &e.set_colours {
         out.flags |= copy::flag::SET_COLOURS;

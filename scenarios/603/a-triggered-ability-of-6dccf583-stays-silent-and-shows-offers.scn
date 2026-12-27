@@ -1,0 +1,57 @@
+scenario a-triggered-ability-of-6dccf583-stays-silent-and-shows-offers
+cites 603
+source cr-rule 603
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6dccf583-1045-4058-86cc-ebbcc8de080e
+def "Card B" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @c1 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @c2
+not-offered choose @c3
+
+[actions]
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+count p1 battlefield 3

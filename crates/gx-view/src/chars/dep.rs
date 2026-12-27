@@ -364,6 +364,7 @@ fn layer_wide(
     }
     let (mut buf, mut ce_done, mut refilled) = ([Entry::ZERO; MAX_ENTRIES], [0u32; 8], false);
     loop {
+        w.unfold_made(lc.0)?;
         let seen = w.made.changes;
         let n = if !refilled && !w.made.in_layer(lc.0) {
             decode(w, ents, range, &mut buf);

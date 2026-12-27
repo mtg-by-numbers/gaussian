@@ -17,9 +17,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::results::{self, fact};
-use super::{
-    Compiled, Text, emit_choose_objs_word, filter_ref_regs, player, put_from_hand, sacrifice,
-};
+use super::{Compiled, Text, emit_choose_objs_word, filter_ref, player, put_from_hand, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{ChooseCards, Destination};
@@ -306,7 +304,7 @@ fn pick_one(
     let set = sacrifice::free_set(t, what)?;
     let paid = t.reg()?;
     let mark = t.next;
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
     let k = t.reg()?;
     if op == "CHOOSE_HAND" {
@@ -373,7 +371,7 @@ fn move_any(
     } else {
         filter
     };
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
     let k = t.reg()?;
     let mask = t.reg()?;

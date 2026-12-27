@@ -10,7 +10,10 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
+use gx_ir::change::Change;
+use gx_ir::continuous::Duration;
 use gx_ir::effect::Effect;
+use gx_ir::filter::PlayerRef;
 use gx_ir::rule::Rule;
 
 fn json(s: &str) -> Value {
@@ -132,11 +135,26 @@ fn another_player_still_refuses() {
     assert!(effect_of(&each).is_err());
 }
 
-/// A rule that lasts longer than the turn is not this lane's.
+/// The rule an effect gives its controller as an ability, and for how long (CR 611.2a).
+fn given(json: &str) -> Option<(Rule, Duration)> {
+    let effects = effect_of(json).ok()?;
+    let [Effect::SeatAbility(x)] = effects.as_slice() else {
+        return None;
+    };
+    let Ability::Static(s) = &x.ability else {
+        return None;
+    };
+    match (x.seat, s.changes.as_slice()) {
+        (PlayerRef::You, [Change::Rule(r)]) => Some(((**r).clone(), x.until)),
+        _ => None,
+    }
+}
+
+/// Another duration makes a static ability the player has for that time (CR 611.2a, 305.2).
 #[test]
-fn another_duration_still_refuses() {
+fn another_duration_is_an_ability_the_player_has() {
     let game = land_plays(1, "LiveObjects").replace("EndOfTurn", "Indefinite");
-    assert!(effect_of(&game).is_err());
+    assert_eq!(given(&game), Some((Rule::ExtraLands(1), Duration::Indefinite)));
 }
 
 /// The duration "until your next turn" of the controller (CR 611.2a, 500.1).
@@ -161,13 +179,15 @@ fn hexproof_until_your_next_turn_lowers() {
     );
 }
 
-/// Another player's turn, and a land-play rule with this duration, keep the refusal.
+/// Another player's turn keeps the refusal; a land-play rule with this duration is an ability the
+/// player has until then (CR 611.2a, 305.2).
 #[test]
-fn the_duration_for_other_rules_and_players_still_refuses() {
+fn the_duration_for_other_rules_and_players() {
     let other = r#"{"UntilNextTurn": {"kind": "Each"}}"#;
     assert!(effect_of(&hexproof_until(other)).is_err());
     let lands = land_plays(1, "LiveObjects").replace(r#""EndOfTurn""#, UNTIL_YOURS);
-    assert!(effect_of(&lands).is_err());
+    let until = Duration::UntilYourNextTurn;
+    assert_eq!(given(&lands), Some((Rule::ExtraLands(1), until)));
 }
 
 /// The controller casts spells of a filter as though they had flash this turn.
@@ -202,7 +222,7 @@ fn another_timing_still_refuses() {
 }
 
 /// "You have no maximum hand size for the rest of the game" lowers to the rule
-/// for the game (CR 402.2, 611.2a), and only with that duration.
+/// for the game (CR 402.2, 611.2a); for the turn alone it is an ability the player has until then.
 #[test]
 fn no_maximum_hand_size_lasts_the_game() {
     let hand = land_plays(1, "LiveObjects")
@@ -215,6 +235,6 @@ fn no_maximum_hand_size_lasts_the_game() {
         effect_of(&hand),
         Ok(vec![Effect::GameRule(Rule::NoMaxHandSize)])
     );
-    // For the turn alone it keeps the shared refusal.
-    assert!(effect_of(&hand.replace("Indefinite", "EndOfTurn")).is_err());
+    let turn = hand.replace("Indefinite", "EndOfTurn");
+    assert_eq!(given(&turn), Some((Rule::NoMaxHandSize, Duration::EndOfTurn)));
 }

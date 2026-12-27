@@ -12,8 +12,8 @@
 
 use super::guards::resolve_obj;
 use super::{
-    Compiled, Text, each_obj, each_seat, emit_choose_objs_word, filter_ref_regs, one_obj,
-    sacrifice, seats,
+    Compiled, Text, each_obj, each_seat, emit_choose_objs_word, filter_ref, one_obj, sacrifice,
+    seats,
 };
 use crate::filter::Refusal;
 use gx_ir::effect::{Effect, Recipient};
@@ -263,7 +263,7 @@ fn from_chosen(
         return Err("engine:prevent next from chosen source beside a set register".into());
     }
     let props = u16::from(source_props(sources)?) << SHIELD_PROPS_SHIFT;
-    let f = filter_ref_regs(c, sources, t)?;
+    let f = filter_ref(c, sources, t)?;
     let k = t.reg()?;
     let mask = t.reg()?;
     let o = t.reg()?;

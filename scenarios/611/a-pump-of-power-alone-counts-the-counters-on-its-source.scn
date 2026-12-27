@@ -1,0 +1,37 @@
+# A real 0/1 (Oracle id 754e5238-00a2-45fa-9b20-40980b73f1cc) gets +1/+0 for each oil counter on
+# it (CR 122.1, 611.3a, 613.4c): its toughness stays, each copy reads its own counters, and none adds
+# nothing.
+scenario a-pump-of-power-alone-counts-the-counters-on-its-source
+cites 611.3a
+source cr-rule 611.3a
+engine-only "the counters are op-placed: a cast adds nothing to how the static counts them"
+seats 4
+format commander
+tag layers count oracle
+def "Oil Imp" oracle 754e5238-00a2-45fa-9b20-40980b73f1cc
+
+[setup]
+card p1 battlefield "Oil Imp" as @full counter oil 3
+card p2 battlefield "Oil Imp" as @empty
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @full 3
+toughness @full 1
+power @empty 0
+toughness @empty 1
+
+[actions]
+p1 op ADD_COUNTERS @empty oil 2
+p1 op REMOVE_COUNTERS @full oil 1
+
+[expect]
+power @full 2
+toughness @full 1
+power @empty 2
+toughness @empty 1

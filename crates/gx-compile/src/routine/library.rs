@@ -43,7 +43,7 @@ mod piles;
 mod zones;
 
 use super::cast_permit::permit;
-use super::{Compiled, Text, each_obj_ops, each_seat, filter_ref, filter_ref_regs, hidden, player};
+use super::{Compiled, Text, each_obj_ops, each_seat, filter_ref, hidden, player};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Destination;
@@ -59,17 +59,17 @@ pub(in crate::routine) fn searched(t: &Text<'_>) -> bool {
     look::open_lines(t).iter().any(|l| l.starts_with("SEARCH ")) && !look::looked(t)
 }
 
-/// The checks every search makes before it compiles (CR 701.23): one seat
-/// searching its own library, one result, no other found set live.
+/// The checks every search makes before it compiles (CR 701.23): one player
+/// searching their own library (with `other`, another's too), one result, no other found set live.
 fn guards(
-    searcher: &PlayerRef,
-    owner: &PlayerRef,
+    (searcher, owner): (&PlayerRef, &PlayerRef),
+    other: bool,
     into: u8,
     c: &Compiled,
     t: &Text<'_>,
 ) -> Result<(), Refusal> {
-    // The seat searches its own library: `SEARCH` takes the one seat.
-    if owner != searcher {
+    // A player searches their own library, or the controller another's (`search`).
+    if owner != searcher && !other {
         return Err("engine:search another library".into());
     }
     if into != 0 {
@@ -85,6 +85,18 @@ fn guards(
         return Err("engine:search in a mana ability".into());
     }
     Ok(())
+}
+
+/// `SEARCH`'s seat operand, the library's owner. The engine reads another player's (`other`) again
+/// from the op as it poses the choice, so a register keeps it.
+fn whose(owner: &PlayerRef, other: bool, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let who = player(owner, t)?;
+    if !other {
+        return Ok(who);
+    }
+    let r = t.reg()?;
+    t.lines.push(format!("ADD r{r}, {who}, #0"));
+    Ok(format!("r{r}"))
 }
 
 /// Compiles a `Library::Search` or `Library::SearchUpTo` instruction into `t`
@@ -107,7 +119,8 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
         } => (searcher, owner, filter, *into),
         _ => return Err("compile:search".into()),
     };
-    guards(searcher, owner, into, c, t)?;
+    let other = searcher != owner;
+    guards((searcher, owner), *searcher == PlayerRef::You, into, c, t)?;
     let filter = if crate::toggle::on("search-filter-ignored") {
         &Filter::Any
     } else {
@@ -115,12 +128,14 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     };
     // CR 702.124j: the name a "partner with" ability carries is read through the
     // source's pair (`Program::meld_pair`); any other name refuses as before.
-    let f = if super::linked::partner::is_partner(filter) {
+    let f = if !other && super::linked::partner::is_partner(filter) {
         super::operand::filter_ref_partner(c, filter, t)?
+    } else if other {
+        zones::other(filter, c, t)?
     } else {
-        filter_ref_regs(c, filter, t)?
+        filter_ref(c, filter, t)?
     };
-    let who = player(searcher, t)?;
+    let who = whose(owner, other, t)?;
     // A counted maximum is read now, before the search (CR 107.3, 608.2c).
     let counted = match x {
         Library::SearchUpTo { max, .. } => Some(up_to_count(max, c, t)?),
@@ -542,7 +557,7 @@ fn split_found(
     }
     let who = player(controller, t)?;
     c.library = true;
-    let f = filter_ref(c, &Filter::Any, t.st)?;
+    let f = filter_ref(c, &Filter::Any, t)?;
     let k = t.reg()?;
     t.lines.push("SET_OP s1, s0, #1".into());
     // Wrong compile (CR 608.2d): the searcher must take every found card.
@@ -663,7 +678,7 @@ pub(in crate::routine) fn read_card(
     // The card is read only where the put sent it: a put a replacement
     // stopped, or sent elsewhere, leaves nothing to read (CR 614.1, 400.7).
     let yes = t.reg()?;
-    let f = filter_ref_regs(c, &Filter::Zone(zone), t)?;
+    let f = filter_ref(c, &Filter::Zone(zone), t)?;
     t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
     let at = t.pc();
     t.lines.push(String::new());

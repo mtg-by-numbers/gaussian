@@ -309,14 +309,16 @@ where
             if leaves {
                 tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
             }
-            moved::watch(
-                g,
-                d,
-                pcx,
-                (i, ev, usize::from(si), from, to, leaves),
-                &mut pulled,
-                pre,
-            )?;
+            if !watches.is_empty() {
+                moved::watch(
+                    g,
+                    d,
+                    pcx,
+                    (i, ev, usize::from(si), from, to, leaves),
+                    &mut pulled,
+                    pre,
+                )?;
+            }
             if any_yard {
                 scan_yard(g, pcx.prog, ev, (usize::from(si), from, to, i), pre);
             }

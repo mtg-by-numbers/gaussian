@@ -63,9 +63,9 @@ pub use gx_prog::count::{
     REL_OPPONENT, REL_YOU,
 };
 use gx_prog::count::{
-    COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, COUNTERS_SCALE_SHIFT, DISTINCT_COLOURS,
-    DISTINCT_LAND_TYPES, EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES,
-    EXT_FLAGS, EXT_TOKEN, SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
+    COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, DISTINCT_COLOURS, DISTINCT_LAND_TYPES,
+    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN,
+    SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -240,37 +240,68 @@ fn scaled_part(v: &Value) -> Option<(i8, Option<&Value>)> {
     }
 }
 
-/// The `(arg, ext)` of a static pump whose sides read one count with signed
-/// multipliers in `-8..=7` (CR 613.4c), or `+1/+1` times the greatest mana
-/// value among the controller's commanders (CR 202.3, 903.3).
-pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16)> {
-    let (sp, pv) = scaled_part(power)?;
-    let (sm, tv) = scaled_part(toughness)?;
+/// One side of a counted pump: a constant plus a signed multiple of one count
+/// (CR 107.1a, 613.4c: "+X/+1"). `None` past an `i16` constant.
+fn pump_side(v: &Value) -> Option<(i16, i8, Option<&Value>)> {
+    let sum = match v {
+        Value::Fixed(k) => return Some((i16::try_from(*k).ok()?, 0, None)),
+        Value::Expr(e) => match &**e {
+            Expr::Add(Value::Fixed(k), x) | Expr::Add(x, Value::Fixed(k)) => Some((*k, x)),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (k, x) = sum.unwrap_or((0, v));
+    let (times, n) = scaled_part(x)?;
+    Some((i16::try_from(k).ok()?, times, n))
+}
+
+/// The layer-7c parts of a static pump whose sides read one count with signed
+/// multipliers in `-8..=7`, each plus a constant (CR 107.1a, 613.4c): the
+/// constants' part, when there is one, then the count's. The count is any a
+/// characteristic-defining size packs ([`cda::size_base`]), the counters of one
+/// kind on the source, or the controller's commanders' casts or mana value.
+/// `engine:static amount` for any other amount.
+pub fn pump_parts(
+    power: &Value,
+    toughness: &Value,
+    st: &Subtypes,
+    scope: Scope,
+) -> Result<Vec<PartRow>, Refusal> {
+    let refuse = || Refusal::from("engine:static amount");
+    let (fp, sp, pv) = pump_side(power).ok_or_else(refuse)?;
+    let (ft, sm, tv) = pump_side(toughness).ok_or_else(refuse)?;
     let base = match (pv, tv) {
         (Some(a), Some(b)) if a == b => a,
         (Some(a), None) | (None, Some(a)) => a,
-        _ => return None,
+        _ => return Err(refuse()),
     };
-    let (arg, ext) = packed(base, st)
-        .or_else(|| distinct_on_field(base, st))
+    let (op, ext) = counted_op(base, (sp, sm), st).ok_or_else(refuse)?;
+    let mut parts = Vec::new();
+    if (fp, ft) != (0, 0) {
+        parts.push(PartRow::plain(Op::ModPt { p: fp, t: ft }, scope));
+    }
+    parts.push(PartRow { op, scope, ext });
+    Ok(parts)
+}
+
+/// The op and `ext` of `(p, t)` times the count `base` (CR 613.4c). The
+/// multipliers and the flag tests share `ext`'s high byte, so a flagged count
+/// carries its multipliers in the op ([`Op::ModPtCountBy`]).
+fn counted_op(base: &Value, (p, t): (i8, i8), st: &Subtypes) -> Option<(Op, u16)> {
+    let (arg, ext) = cda::size_base(base, st)
         .or_else(|| counters_on_source(base))
         .or_else(|| commander_casts(base).map(|a| (a, 0)))
-        .or_else(|| turn_tally(base).map(|a| (a, 0)))
         .or_else(|| {
-            (sp == 1 && sm == 1)
+            (p == 1 && t == 1)
                 .then(|| commander_mv(base).map(|a| (a, 0)))
                 .flatten()
         })?;
-    let scale = pack_scale(sp, sm);
-    const COUNTERS: u16 = EXT_FLAGS | EXT_COUNTERS;
-    if ext & COUNTERS == COUNTERS {
-        return Some((arg | u64::from(scale) << COUNTERS_SCALE_SHIFT, ext));
-    }
-    // The multipliers and the flag tests share `ext`'s high byte.
+    let scale = pack_scale(p, t);
     if ext & EXT_FLAGS != 0 && scale & SCALE_EXT != 0 {
-        return None;
+        return Some((Op::ModPtCountBy { arg, p, t }, ext));
     }
-    Some((arg, ext | scale))
+    Some((Op::ModPtCount(arg), ext | scale))
 }
 
 /// The `(arg, ext)` of "the counters of one kind on the source" (CR 122.1,
@@ -314,23 +345,6 @@ fn turn_tally(v: &Value) -> Option<u64> {
     let gated = gx_prog::spell::tally::GATED | gx_prog::spell::tally::MASKS;
     (gated & (1u64 << id) == 0)
         .then_some(COUNT_CMDR_MV | COUNT_CMDR_CASTS | COUNT_TURN_TALLY | u64::from(id))
-}
-
-/// The layer-7c part of a static pump `power`/`toughness` over one count
-/// ([`pump`]), carrying the count's `ext`; `engine:static amount` for any
-/// other amount.
-pub fn pump_part(
-    power: &Value,
-    toughness: &Value,
-    st: &Subtypes,
-    scope: Scope,
-) -> Result<PartRow, Refusal> {
-    let (arg, ext) = pump(power, toughness, st).ok_or("engine:static amount")?;
-    Ok(PartRow {
-        op: Op::ModPtCount(arg),
-        scope,
-        ext,
-    })
 }
 
 /// The `arg` of the greatest mana value among the effect controller's

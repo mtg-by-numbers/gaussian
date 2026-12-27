@@ -101,17 +101,28 @@ pub(super) fn routine(prog: &dyn Program, card: u16, fl: u8, whole: Spell<'_>) -
     half(prog, card, fl, whole).routine
 }
 
-/// The routine a `Resolve` frame with flags `fl` runs now for stack object
-/// `s`, for a reader that finds the suspended op by its pc (`exec::choice`):
-/// the current half of a fused spell, else [`super::effect_of`].
-pub(crate) fn effect_in<'p>(prog: &'p dyn Program, s: &Slot, fl: u8) -> Option<Spell<'p>> {
+/// The text a `Resolve` frame with flags `fl` and header `routine` runs now, for a reader that finds
+/// the suspended op by its pc (`exec::choice`): the spliced card's while that runs (CR 702.47b,
+/// 612.10), the current half of a fused spell, else [`super::effect_of`] stack object `s`, or the
+/// text [`departed`] keeps when it has left the stack.
+pub(crate) fn text_in<'p>(
+    prog: &'p dyn Program,
+    s: Option<&Slot>,
+    (fl, routine): (u8, u16),
+) -> Option<Spell<'p>> {
+    if fl & flag::SPLICED_PART != 0 {
+        return prog.spell_by_routine(routine);
+    }
+    let Some(s) = s else {
+        return departed(prog, routine, fl);
+    };
     let whole = super::effect_of(prog, s)?;
     Some(card_of(s).map_or(whole, |card| half(prog, card, fl, whole)))
 }
 
 /// The instruction at op `pc` of the routine the `Resolve` frame at byte `at`
 /// of `frames` runs, read from the frame bytes and `slots` alone (no store
-/// access), as [`effect_in`] and [`departed`] find it: what a suspended
+/// access), as [`text_in`] finds it: what a suspended
 /// frame's open choice is for (`choose::role`).
 pub(crate) fn instr_in(
     prog: &dyn Program,
@@ -128,10 +139,8 @@ pub(crate) fn instr_in(
     let o = ObjRef::from_u32(word(super::OBJ, 4)?);
     let fl = word(FLAGS, 1)? as u8;
     let routine = word(offset_of!(FrameResolve, routine), 2)? as u16;
-    let spell = match gx_state::store::resolve(slots, o).and_then(|si| slots.get(usize::from(si))) {
-        Some(s) => effect_in(prog, s, fl)?,
-        None => departed(prog, routine, fl)?,
-    };
+    let s = gx_state::store::resolve(slots, o).and_then(|si| slots.get(usize::from(si)));
+    let spell = text_in(prog, s, (fl, routine))?;
     Instr::decode(*spell.ops.get(usize::from(pc))?).ok()
 }
 

@@ -133,6 +133,9 @@ pub enum Rule {
     /// Creatures can't attack a defending player who controls a permanent that passes the
     /// filter, read with that player as "you" (CR 508.1c, 802.3a).
     CantAttackIf(Filter),
+    // fam-untap
+    /// The object's controller may choose not to untap it during their untap step (CR 502.3).
+    MayStayTapped,
 }
 
 /// Deterministic FNV-1a fold of `x`'s derived [`core::hash::Hash`] into `i32`.
@@ -207,6 +210,7 @@ impl Rule {
             Self::MayEnlist => (28, 0),
             Self::AssignAsUnblocked { may } => (29, i32::from(*may)),
             Self::CantAttackIf(f) => (30, hash_of(f)),
+            Self::MayStayTapped => (31, 0),
         };
         (4, a, b, None)
     }

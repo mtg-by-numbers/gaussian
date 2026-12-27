@@ -76,6 +76,12 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
     };
     let pair = pair_of(head);
+    // CR 701.23a: whose library it is, when that is not the searcher.
+    let owner = if head & crate::exec::zones_head::OTHER == 0 {
+        seat
+    } else {
+        owner_of(cx, f, last, regs).ok_or_else(|| exec_error(e, last))?
+    };
     // CR 701.23a: a search of several zones names them in its header.
     let area = zones::Area::of(head, seat);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
@@ -102,12 +108,31 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             zones::begin(cx, frame, &a, (&filter, &fcx))?;
             return Ok(Flow::Continue);
         }
-        crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx, within)?;
+        crate::control::choose::library::begin(cx, frame, (seat, owner), (&filter, &fcx), within)?;
     } else {
         crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
     }
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
+}
+
+/// The owner of the library that the `SEARCH` at `last` searches for its controller
+/// (`zones_head::OTHER`): the seat its register argument holds.
+fn owner_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+    regs: &Regs,
+) -> Option<u8> {
+    let Some(Instr {
+        args: [_, _, Arg::Reg(k)],
+        ..
+    }) = posed_instr(cx, f, last)
+    else {
+        return None;
+    };
+    let seat = u8::try_from(*regs.r.get(usize::from(k))?).ok()?;
+    (usize::from(seat) < cx.seats()).then_some(seat)
 }
 
 /// The filter count (with `SHARED`) of a pair search whose header is `head`; `None` for any other.
@@ -143,7 +168,7 @@ fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     if shared {
         let (filter, fcx) = row(cx, 0)?;
-        lib::begin(cx, frame, seat, &filter, &fcx, None)?;
+        lib::begin(cx, frame, (seat, seat), (&filter, &fcx), None)?;
     }
     for j in 0..usize::from(n & 7) {
         let (filter, fcx) = row(cx, usize::from(shared) + j)?;
@@ -152,7 +177,7 @@ fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(a) = area {
         zones::look(cx, &a)?;
     } else if !shared {
-        lib::look_at_library(cx, seat)?;
+        lib::look_at_library(cx, seat, seat)?;
     }
     Ok(())
 }
@@ -258,11 +283,8 @@ pub(in crate::exec) fn posed_instr<
     let fl = cx.read(at + core::mem::offset_of!(FrameResolve, flags), 1) as u8;
     let routine = cx.read(at + core::mem::offset_of!(FrameResolve, routine), 2) as u16;
     let r = cx.g.regions();
-    let spell =
-        match gx_state::store::resolve(r.slots, o).and_then(|si| r.slots.get(usize::from(si))) {
-            Some(s) => crate::control::resolve::fused::effect_in(prog, s, fl)?,
-            None => crate::control::resolve::fused::departed(prog, routine, fl)?,
-        };
+    let s = gx_state::store::resolve(r.slots, o).and_then(|si| r.slots.get(usize::from(si)));
+    let spell = crate::control::resolve::fused::text_in(prog, s, (fl, routine))?;
     let word = spell.ops.get(usize::from(last))?;
     gx_prog::op::Instr::decode(*word).ok()
 }
@@ -308,30 +330,17 @@ pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let prog = cx.env.derive.prog;
     let fl = cx.read(at + core::mem::offset_of!(FrameResolve, flags), 1) as u8;
     let routine = cx.read(at + core::mem::offset_of!(FrameResolve, routine), 2) as u16;
-    let found = {
+    let (spell, src) = {
         let r = cx.g.regions();
-        gx_state::store::resolve(r.slots, o)
-            .and_then(|si| r.slots.get(usize::from(si)))
-            .map(|s| {
-                (
-                    crate::control::resolve::fused::effect_in(prog, s, fl),
-                    s.stack_source,
-                )
-            })
-            // A spell that left the stack while it resolves is its own source.
-            .or_else(|| {
-                Some((
-                    crate::control::resolve::fused::departed(prog, routine, fl),
-                    0,
-                ))
-            })
+        let s = gx_state::store::resolve(r.slots, o).and_then(|si| r.slots.get(usize::from(si)));
+        // A spell that left the stack while it resolves is its own source.
+        let src = s.map_or(0, |s| s.stack_source);
+        let spell = crate::control::resolve::fused::text_in(prog, s, (fl, routine))?;
+        (spell, src)
     };
     let x = {
         let n = cx.layout_seats();
         crate::target::stack_x(cx.g.regions().slots, n, o.to_u32())
-    };
-    let (Some(spell), src) = found? else {
-        return None;
     };
     let ins = spell
         .ops

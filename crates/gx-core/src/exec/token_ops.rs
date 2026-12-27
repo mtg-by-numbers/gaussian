@@ -122,7 +122,12 @@ impl Exec<'_> {
                     return Ok(());
                 }
                 let card = Self::imm(a);
-                self.stage_create(g, card, seat, (pc, false))
+                let emblem = self.stage_create(g, card, seat, (pc, false))?;
+                // CR 607.2d: the emblem's ability reads the type that the ability which made it chose.
+                match crate::chosen::handed_on(g, self.stack_obj, emblem) {
+                    Some(ev) => self.stage(ev, pc),
+                    None => Ok(()),
+                }
             }
             Opcode::Manifest => {
                 let kind = Self::imm(c);
@@ -149,14 +154,15 @@ impl Exec<'_> {
     }
 
     /// Stages the creation of an emblem of face `card` for `seat` in the
-    /// command zone (CR 114.1). No free slot is a capacity refusal.
+    /// command zone (CR 114.1) and gives the object it will be. No free slot is a
+    /// capacity refusal.
     pub(super) fn stage_create<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         card: u16,
         seat: u8,
         (pc, dungeon): (u16, bool),
-    ) -> Result<(), ExecError> {
+    ) -> Result<u32, ExecError> {
         // CR 111.1, 114.1: in an open batch, slots staged by earlier creations
         // are still marked free in the store, so start past `create_floor`.
         let floor = if self.open { self.create_floor } else { 0 };
@@ -184,7 +190,7 @@ impl Exec<'_> {
         if self.open {
             self.create_floor = slot + 1;
         }
-        Ok(())
+        Ok(crate::act::entering::made_ref_of(g, &ev, slot))
     }
 
     /// `MANIFEST` `#0` / `#1` (CR 701.40a, 701.58a): the top card of `seat`'s
