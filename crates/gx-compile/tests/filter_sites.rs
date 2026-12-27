@@ -455,3 +455,47 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
         }
     }
 }
+
+/// CR 509.1h, 506.7, 611.3a: "unblocked", "blocked" and "had to attack" share the
+/// defender bit with "attacking you", and the layer walk fills only the last: a
+/// static's scope refuses each of the three by name, plain or negated, and a
+/// routine, a target and a trigger, which fill them, read each.
+#[test]
+fn a_static_scope_refuses_the_combat_facts_the_walk_does_not_fill() {
+    use gx_ir::change::{Amount, Change};
+    use gx_ir::filter::{ObjSet, Zone};
+    use gx_ir::statics::{Scope, StaticAbility};
+    let st = Subtypes::default();
+    let scope = |f: Filter| {
+        let s = StaticAbility {
+            scope: Scope::Objects(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AllOf(vec![Filter::Type(CardType::Creature), f]),
+            }),
+            changes: vec![Change::Pump {
+                power: Amount::Fixed(1),
+                toughness: Amount::Fixed(0),
+            }],
+            cond: None,
+        };
+        gx_compile::statics::row(&s, &st, &mut Vec::new()).map(|_| ())
+    };
+    for (f, name) in [
+        (Filter::Unblocked, "unblocked"),
+        (Filter::Blocked, "blocked"),
+        (Filter::HadToAttack, "had to attack"),
+    ] {
+        let refused = Err(format!("engine:static filter {name}"));
+        assert_eq!(scope(f.clone()), refused);
+        assert_eq!(scope(Filter::Not(Box::new(f.clone()))), refused);
+        for (site, filled) in [
+            (Site::Routine, fills::ROUTINE),
+            (Site::SpellTarget, fills::TARGET),
+            (Site::TriggerSubject, fills::TRIGGER),
+        ] {
+            assert!(compile_with(&f, site, &st, filled).is_ok(), "{name}");
+        }
+    }
+    assert_eq!(scope(Filter::AttackingPlayer(Relation::You)), Ok(()));
+}
