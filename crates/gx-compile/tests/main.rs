@@ -281,6 +281,7 @@ files! {
     mech_refusals = "mech_refusals.rs",
     meld = "meld.rs",
     meld_pairs = "meld_pairs.rs",
+    member_check = "member_check.rs",
     mill_this_way = "mill_this_way.rs",
     mobilize_routine = "mobilize_routine.rs",
     modes_count = "modes_count.rs",
