@@ -277,12 +277,7 @@ pub(crate) fn grant_all(
     };
     let mut ops = Vec::with_capacity(rows.len());
     for (row, body) in rows {
-        let same = |g: &&Granted| {
-            matches!(
-                (&g.row, &row),
-                (Kind::Activated(_), Kind::Activated(_)) | (Kind::Trigger(_), Kind::Trigger(_))
-            )
-        };
+        let same = |g: &&Granted| core::mem::discriminant(&g.row) == core::mem::discriminant(&row);
         let k = u8::try_from(list.iter().filter(same).count())
             .map_err(|_| "engine:granted triggers")?;
         ops.push(match row {
