@@ -1,9 +1,13 @@
-//! Cards held off by their identity: what each says is read right, and the engine plays it wrong, so none
-//! of their abilities can be named as the reason. A card known to be wrong is off.
+//! Cards held off by their identity: none of their abilities can be named as the reason, because what the
+//! card data says of each is read right. A card known to be wrong is off.
 //!
-//! Issue #7714 (CR 601.2c, 602.2b, 603.2, 702.21a): the engine asks "becomes the target" and ward once a
-//! spell or ability is paid for, and the rules ask as its targets are chosen. A cost that takes away what
-//! has or gives such a trigger, or what its filter reads, then loses the trigger. The fix deletes this file.
+//! [`DATA_SAYS_LESS`], issue #7716: the card data of this release says something else than the card, so the reading of it
+//! plays wrong. The next release says it right; the change that pins it deletes the list.
+//!
+//! [`TARGET_ASKED_LATE`], issue #7714 (CR 601.2c, 602.2b, 603.2, 702.21a): the engine asks "becomes the
+//! target" and ward once a spell or ability is paid for, and the rules ask as its targets are chosen. A
+//! cost that takes away what has or gives such a trigger, or what its filter reads, then loses the trigger.
+//! The fix deletes the list. The last list to go takes this file with it.
 
 /// The refusal of each card of [`TARGET_ASKED_LATE`].
 const REFUSAL: &str = "engine:becomes the target is asked after the costs (#7714)";
@@ -31,10 +35,24 @@ const TARGET_ASKED_LATE: [&str; 18] = [
     "fbfd7f38-be9a-49bf-8769-79e1e7e8dfdc",
 ];
 
+/// The refusal of each card of [`DATA_SAYS_LESS`].
+const DATA_REFUSAL: &str = "card data:the release says something else than the card (#7716)";
+
+/// Card data, cured by the new release. The first gains life when its controller chose to destroy a
+/// creature, though none was destroyed (CR 608.2c, 702.12b). The second gives its keywords for no mana of
+/// the colour at all (CR 608.2c).
+const DATA_SAYS_LESS: [&str; 2] = [
+    "a77b5be2-f361-4135-ba25-670a74d268ac",
+    "e469bb22-57f1-4555-b3c0-9ea108e6cc12",
+];
+
 /// Refuses the card with this Oracle id if it is held off.
 pub(super) fn check(id: &str) -> Result<(), super::Refusal> {
     if TARGET_ASKED_LATE.contains(&id) {
         return Err(REFUSAL.into());
+    }
+    if DATA_SAYS_LESS.contains(&id) {
+        return Err(DATA_REFUSAL.into());
     }
     Ok(())
 }
@@ -47,6 +65,9 @@ mod tests {
     fn a_card_held_off_refuses_by_name_and_another_does_not() {
         for id in TARGET_ASKED_LATE {
             assert_eq!(check(id), Err(REFUSAL.into()));
+        }
+        for id in DATA_SAYS_LESS {
+            assert_eq!(check(id), Err(DATA_REFUSAL.into()));
         }
         assert_eq!(check("none"), Ok(()));
     }

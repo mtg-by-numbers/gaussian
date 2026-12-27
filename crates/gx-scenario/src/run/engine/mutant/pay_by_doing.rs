@@ -63,7 +63,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.12"],
         &[
             "a-real-may-draw-then-discard-declined-does-nothing",
-            "a-real-may-destroy-then-gain-life-declined-does-nothing",
             "a-real-may-have-a-target-player-lose-life-declined-does-nothing",
             "a-real-target-opponent-may-take-damage-no-draws-three",
             "a-real-target-opponent-may-have-you-draw-no-loses-life",
@@ -82,7 +81,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.12"],
         &[
             "a-real-may-draw-then-discard-declined-does-nothing",
-            "a-real-may-destroy-then-gain-life-declined-does-nothing",
             "a-real-may-put-a-hand-card-on-the-bottom-declined-draws-nothing",
             "a-real-may-have-a-target-player-lose-life-declined-does-nothing",
             "a-real-may-attach-it-declined-leaves-it-loose-and-gives-nothing",
