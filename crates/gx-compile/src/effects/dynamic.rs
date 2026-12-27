@@ -125,38 +125,6 @@ pub(super) fn operands(
     Ok((po, to))
 }
 
-/// Loads a computed pump's power, then its toughness, each worked out in the registers the
-/// one before gave back (CR 611.2d): for a body whose targets leave no room for both at once.
-pub(super) fn load_in_turn(
-    dp: DynPump<'_>,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let refused = || Refusal::from("engine:effect X registers");
-    let (p, ta, set) = match dp {
-        DynPump::X(..) => return Err(refused()),
-        DynPump::Expr(p, ta) => (p, ta, false),
-        DynPump::Set(p, ta) => (p, ta, true),
-    };
-    // Wrong compile (scenario mutant): the toughness takes the power's number.
-    let ta = if crate::toggle::on("pump-in-turn-reads-power") {
-        p
-    } else {
-        ta
-    };
-    let mark = t.next;
-    for (v, r) in [(p, X_REGS.0), (ta, X_REGS.1)] {
-        let (o, _) = operands(v, v, set, c, t)?;
-        if t.next > X_REGS.0 {
-            return Err(refused());
-        }
-        t.lines.push(format!("LOAD r{r}, {o}"));
-        t.release(mark, c);
-    }
-    c.regs = c.regs.max(X_REGS.1 + 1);
-    Ok(())
-}
-
 /// A number a base size is set to: a negative result is kept (CR 107.1b: an
 /// effect that sets power or toughness to a value may set it below 0), so no
 /// clamp as in [`signed_amount`].

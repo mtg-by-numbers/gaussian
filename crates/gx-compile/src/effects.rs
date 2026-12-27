@@ -544,7 +544,6 @@ fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         if t.held(c) > rp {
             return Err("engine:effect X registers".into());
         }
-        let (head, mark) = (t.lines.len(), t.next);
         let (p_op, t_op) = match dp {
             DynPump::X(p, ta) => {
                 c.x |= p == Amount::X || ta == Amount::X;
@@ -555,10 +554,7 @@ fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
             DynPump::Set(p, ta) => dynamic::operands(p, ta, true, c, t)?,
         };
         if t.next > rp {
-            // The two numbers together leave the pump's registers no room: one after the other.
-            t.lines.truncate(head);
-            t.release(mark, c);
-            return dynamic::load_in_turn(dp, c, t);
+            return Err("engine:effect X registers".into());
         }
         t.lines.push(format!("LOAD r{rp}, {p_op}"));
         t.lines.push(format!("LOAD r{rt}, {t_op}"));

@@ -1,22 +1,22 @@
 # Four seats. A real instant with tiered (Oracle id
-# d0d90dd8-0642-489f-9afc-11c307f258f2, cost {G}) has three modes that cost {0}, {2} and
-# {6}{G} more (CR 702.183a, 601.2b). With {G}{2} in the pool the third is not offered, since
+# ddbe0d17-5cac-417c-afc0-e4aebae83205, cost {W}) has three modes that cost {0}, {1} and
+# {3}{W} more (CR 702.183a, 601.2b). With {W}{1} in the pool the third is not offered, since
 # it cannot be paid (CR 601.2h). Player 1 takes the second and is asked for no other mode:
-# all three mana are spent, and the 2/3 of player 2 has its power and toughness doubled
-# (CR 701.10a).
+# both mana are spent, the creature of player 2 has hexproof and indestructible, and
+# player 1 has 3 life more, not the 6 of the third mode.
 scenario a-real-tiered-spell-takes-one-mode-it-can-pay
 cites 702.183a
 source cr-rule 702.183a
 seats 4
 format commander
 tag cast modes cost oracle multiplayer
-def "Tiered Stand-in" oracle d0d90dd8-0642-489f-9afc-11c307f258f2
+def "Tiered Stand-in" oracle ddbe0d17-5cac-417c-afc0-e4aebae83205
 def "Plain Creature" oracle 5a73d439-bd78-42e1-90ae-eedd30536881
 
 [setup]
 card p1 hand "Tiered Stand-in" as @it
 card p2 battlefield "Plain Creature" as @other
-mana p1 {G}{2}
+mana p1 {W}{1}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
@@ -55,5 +55,6 @@ p3 pass
 p4 pass
 
 [expect]
-power @other 4
-toughness @other 6
+has-keyword @other hexproof
+has-keyword @other indestructible
+life p1 43

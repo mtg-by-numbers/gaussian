@@ -56,8 +56,6 @@ group! {
     EvidenceShortByOne,
     /// A tiered spell may take more than one of its modes (wrong, CR 702.183a).
     TieredTakesSeveral,
-    /// A pump worked out one number at a time gives both the power's (wrong, CR 608.2h).
-    PumpInTurnReadsPower,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -83,7 +81,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::DetainFirstTargetOnly => Some("detain-first-target-only"),
         M::EvidenceShortByOne => Some("evidence-short-by-one"),
         M::TieredTakesSeveral => Some("tiered-takes-several"),
-        M::PumpInTurnReadsPower => Some("pump-in-turn-reads-power"),
     }
 }
 
@@ -217,11 +214,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.183a"],
         &["a-real-tiered-spell-takes-one-mode-it-can-pay"],
     ),
-    (
-        M::PumpInTurnReadsPower,
-        &["608.2h"],
-        &["a-real-tiered-spells-third-mode-triples-each-number-of-its-own"],
-    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -243,5 +235,4 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EvidenceShortByOne, "gx-front::lower::ability::costs"),
     (M::RecruitReadsTheDraw, "gx-compile::routine::value"),
     (M::TieredTakesSeveral, "gx-front::lower::spree"),
-    (M::PumpInTurnReadsPower, "gx-compile::effects::dynamic"),
 ];
