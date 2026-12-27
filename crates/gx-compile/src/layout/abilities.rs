@@ -317,7 +317,12 @@ pub(super) fn abilities<'a>(
                 let parts = split.iter().flatten().cloned();
                 for (cost, b, id) in parts.chain(whole) {
                     let (cost, b) = (&cost, &b);
-                    if split.is_some() && no_room_for_twin(c, (idx, row.abilities.len()), b, st) {
+                    // The twin for no colour is never left out: a card with no room for it
+                    // is refused (`ability count`), not played with the activation barred.
+                    if split.is_some()
+                        && id != gx_prog::spell::IDENTITY_NONE
+                        && no_room_for_twin(c, (idx, row.abilities.len()), b, st)
+                    {
                         continue;
                     }
                     if row.abilities.len() == MAX_ABILITIES {

@@ -559,6 +559,11 @@ pub struct CountRead {
 /// owner decision 12-15, #3495).
 pub const MAX_TRIGGERS: u8 = 12;
 
+/// [`Ability::identity`] of the ability that adds no mana: offered only to a
+/// seat whose commander identity has no colour or is undefined, beside the
+/// per-colour abilities (CR 106.5, 903.4f). No colour bit.
+pub const IDENTITY_NONE: u8 = 0x80;
+
 /// One activated ability of a card face as activating reads it (CR 602.1;
 /// 02 `AbilityRec`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -579,7 +584,8 @@ pub struct Ability<'a> {
     /// cost stage under its undo mark (CR 602.2b, 601.2h); empty for most.
     pub costs: &'a [Leg],
     /// The colour bit, WUBRG, this mana ability needs in its controller's
-    /// commander identity (CR 903.4f); 0 for none.
+    /// commander identity (CR 903.4f); 0 for none, [`IDENTITY_NONE`] for
+    /// the ability that stands for an identity with no colour.
     pub identity: u8,
     /// The zone it is activated from; 0, the battlefield, for every ability
     /// but a scoped one such as cycling (CR 702.29), which a hand lists.

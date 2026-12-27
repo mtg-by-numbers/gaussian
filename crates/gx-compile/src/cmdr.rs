@@ -34,3 +34,10 @@ pub fn bit(m: Mana) -> u8 {
         Mana::C | Mana::Chosen | Mana::Any => 0,
     }
 }
+
+/// The colour whose [`bit`] is `bit`.
+pub fn colour(bit_of: u8) -> Option<Mana> {
+    [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
+        .into_iter()
+        .find(|&m| bit(m) == bit_of)
+}

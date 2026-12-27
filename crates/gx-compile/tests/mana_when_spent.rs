@@ -105,7 +105,8 @@ fn a_rider_for_a_mana_value_is_its_own_test_with_the_value() {
 }
 
 /// One mana of the commander's identity with a rider (CR 106.1, 903.4f): one ability
-/// for each colour, each limited to that colour's bit and sharing the one rider row.
+/// for each colour, each limited to that colour's bit and sharing the one rider row, and
+/// the one that adds no mana.
 #[test]
 fn identity_mana_with_a_rider_is_an_ability_for_each_colour() {
     let mut card = stone(2);
@@ -118,7 +119,8 @@ fn identity_mana_with_a_rider_is_an_ability_for_each_colour() {
     (w.mana, w.identity) = (vec![(Mana::Any, 1)], true);
     let row = compile(&card, &Subtypes::default()).expect("compiles");
     let bits: Vec<u8> = row.abilities.iter().map(|a| a.identity).collect();
-    assert_eq!(bits, [1, 2, 4, 8, 16]);
-    assert!(row.abilities.iter().all(|a| a.words[0] as u8 == table::class(0)));
+    // The last adds nothing, for an identity with no colour (CR 106.5): no rider on it.
+    assert_eq!(bits, [1, 2, 4, 8, 16, gx_prog::spell::IDENTITY_NONE]);
+    assert!(row.abilities.iter().take(5).all(|a| a.words[0] as u8 == table::class(0)));
     assert_eq!(row.riders.len(), 1);
 }

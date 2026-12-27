@@ -72,6 +72,7 @@ pub fn mana_split(
         .flat_map(|c| split.iter().map(move |(b, id)| (c.clone(), b.clone(), *id)))
         .collect();
     parts.extend(none(cost, limits, &split));
+    parts.extend(no_colour(cost, &split)?);
     let mana = |(c, b, id): &Part| ability_row(c, limits, b, st, *id).is_ok_and(|r| r.mana);
     Ok(Some(parts).filter(|v| v.first().is_none_or(mana)))
 }
@@ -109,7 +110,38 @@ fn none(cost: &Cost, limits: &gx_ir::ability::Limits, split: &[(Body, u8)]) -> O
     Some((cost.clone(), body, 0))
 }
 
-/// Whether `body` is the one [`none`] makes: it adds zero of every type it names.
+/// The ability that stands for an identity with no colour (CR 106.5, 903.4f)
+/// beside the per-colour abilities of a body limited to the commander's
+/// identity: the activation is legal and adds no mana. Its body is the first
+/// one with the mana it adds replaced by zero of each colour; `None` for a
+/// split with no identity limit.
+fn no_colour(cost: &Cost, split: &[(Body, u8)]) -> Result<Option<Part>, Refusal> {
+    use gx_ir::effect::Effect;
+    if split.iter().any(|&(_, id)| id == 0) {
+        return Ok(None);
+    }
+    let refused = || Refusal::from("engine:identity mana with no colour");
+    let Some((first, _)) = split.first() else {
+        return Ok(None);
+    };
+    // A hybrid cost splits into halves, each its own cost: not built.
+    if halves(cost).len() != 1 {
+        return Err(refused());
+    }
+    let types = split
+        .iter()
+        .filter_map(|&(_, id)| crate::cmdr::colour(id))
+        .map(|m| (m, 0))
+        .collect();
+    let mut body = first.clone();
+    let at = body.effects.iter_mut().find(|e| {
+        matches!(e, Effect::AddMana(_) | Effect::AddManaWhenSpent(_))
+    });
+    *at.ok_or_else(refused)? = Effect::AddMana(types);
+    Ok(Some((cost.clone(), body, gx_prog::spell::IDENTITY_NONE)))
+}
+
+/// Whether `body` is the one [`none`] or [`no_colour`] makes: it adds zero of every type it names.
 pub fn is_none(body: &Body) -> bool {
     use gx_ir::effect::Effect;
     matches!(body.effects.as_slice(), [Effect::AddMana(v)] if !v.is_empty() && v.iter().all(|&(_, n)| n == 0))
