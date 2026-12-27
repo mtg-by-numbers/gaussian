@@ -34,6 +34,9 @@ group! {
     /// "After this phase, there is an additional combat phase" compiles to
     /// nothing: the turn goes on to its main phase (wrong, CR 500.8).
     AdditionalCombatDropped,
+    /// "There is an additional combat phase" is read as "you get" one: in
+    /// another player's turn it adds nothing (wrong, CR 500.8, 500.10a).
+    AdditionalCombatOnYourTurnOnly,
     /// "A fights B" compiles as A fighting itself: B is dealt no damage and
     /// A is dealt twice its power (wrong, CR 701.14a).
     FightFirstFightsItself,
@@ -203,6 +206,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AdditionalCombatDropped,
         &["500.8"],
         &["a-real-attack-trigger-adds-a-combat-phase-after-this-one"],
+    ),
+    (
+        M::AdditionalCombatOnYourTurnOnly,
+        &["500.8"],
+        &["a-real-ability-adds-a-combat-phase-to-an-opponents-turn"],
     ),
     (
         M::FightFirstFightsItself,
@@ -415,6 +423,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
     (M::DeckCopiesDropped, "gx-compile::layout::identity"),
     (M::AdditionalCombatDropped, "gx-compile::routine::m1p_combat"),
+    (M::AdditionalCombatOnYourTurnOnly, "gx-compile::routine::m1p_combat"),
     (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
     (M::SacrificeThisSkipped, "gx-compile::routine::sacrifice"),
     (M::TokenTappedOnFace, "gx-compile::tokens"),
@@ -476,6 +485,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DeckCopiesDropped => "deck-copies-dropped",
         M::TakeInitiativeMakesMonarch => "take-initiative-makes-monarch",
         M::AdditionalCombatDropped => "additional-combat-dropped",
+        M::AdditionalCombatOnYourTurnOnly => "additional-combat-on-your-turn-only",
         M::FightFirstFightsItself => "fight-first-fights-itself",
         M::SacrificeThisSkipped => "sacrifice-this-skipped",
         M::TokenTappedOnFace => "token-tapped-on-face",

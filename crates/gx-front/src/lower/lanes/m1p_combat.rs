@@ -6,6 +6,9 @@
 //! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
 //! One(AbilityController) }` (an additional combat phase after this phase)
 //! lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
+//! The release writes this kind only for "there is an additional combat phase",
+//! which adds it in any player's turn. "You get" one (CR 500.10a) is the other
+//! kind, `Operation::AddPhases`, which refuses by that name.
 //! Any other actor refuses `shape:additional phase actor`; any other phase
 //! list keeps its `AddedPhases::<name>` refusal.
 //!
