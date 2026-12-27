@@ -1,0 +1,57 @@
+# CR 701.21a: Sacrificing a Food when attacking gives the reflexive trigger one
+# attacking creature to pump.
+scenario a-real-sacrificed-food-gives-one-reflexive-target
+cites 701.21a
+source cr-rule 701.21a
+seats 2
+format duel
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Camp Stew" oracle 45f58002-c831-4b35-8b8c-9a502118e2ec
+def "ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Pantry Maker" oracle 76f5445a-5193-4794-8593-b44f961334b6
+
+[setup]
+card p1 battlefield "Camp Stew" as @c
+card p1 battlefield "Pantry Maker" as @m
+card p1 battlefield "ring" as @r
+card p1 battlefield "bear" as @a
+card p1 battlefield "bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+offered choose yes
+[actions]
+p1 choose yes
+[expect]
+decision p1 choose
+offered choose @r
+[actions]
+p1 choose @r
+[expect]
+decision p1 choose
+offered target @a
+[actions]
+p1 choose target @a
+[expect]
+count p1 stack 1
+power @a 2
+[actions]
+p1 pass
+p2 pass
+[expect]
+zone @r graveyard
+power @a 5
+toughness @a 5

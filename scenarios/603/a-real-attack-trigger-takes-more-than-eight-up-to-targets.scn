@@ -1,0 +1,65 @@
+# CR 603.3d: An attack trigger that takes up to a hundred creatures takes ten;
+# each gets toughness equal to the cards in hand.
+scenario a-real-attack-trigger-takes-more-than-eight-up-to-targets
+cites 603.3d
+source cr-rule 603.3d
+seats 2
+format duel
+tag oracle
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Herd Keeper" oracle 14493624-fdc7-4630-9b1e-f35668651108
+def "ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Herd Keeper" as @k
+card p1 battlefield "bear" as @b1
+card p1 battlefield "bear" as @b2
+card p1 battlefield "bear" as @b3
+card p1 battlefield "bear" as @b4
+card p1 battlefield "bear" as @b5
+card p2 battlefield "bear" as @b6
+card p2 battlefield "bear" as @b7
+card p2 battlefield "bear" as @b8
+card p2 battlefield "bear" as @b9
+card p2 battlefield "bear" as @b10
+card p1 hand "ring" as @h1
+card p1 hand "ring" as @h2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @k p2
+p1 attack done
+p1 choose target @b1
+p1 choose target @b2
+p1 choose target @b3
+p1 choose target @b4
+p1 choose target @b5
+p1 choose target @b6
+p1 choose target @b7
+p1 choose target @b8
+p1 choose target @b9
+p1 choose target @b10
+p1 choose done
+[expect]
+decision p1 priority attackers
+[actions]
+p1 pass
+p2 pass
+[expect]
+toughness @b1 4
+toughness @b2 4
+toughness @b3 4
+toughness @b4 4
+toughness @b5 4
+toughness @b6 4
+toughness @b7 4
+toughness @b8 4
+toughness @b9 4
+toughness @b10 4
+toughness @k 7

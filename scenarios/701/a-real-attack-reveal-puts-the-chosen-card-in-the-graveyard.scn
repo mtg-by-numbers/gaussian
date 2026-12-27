@@ -1,8 +1,9 @@
-# CR 701.20e: An attack trigger shows the top cards of another player's
-# library; the chosen one goes to the graveyard and the other stays on top.
-scenario a-real-attack-look-puts-the-chosen-card-in-the-graveyard
-cites 701.20e
-source cr-rule 701.20e
+# CR 701.20a: An attack trigger reveals the top cards of another player's
+# library to every player; the chosen one goes to the graveyard and the other
+# stays on top.
+scenario a-real-attack-reveal-puts-the-chosen-card-in-the-graveyard
+cites 701.20a
+source cr-rule 701.20a
 seats 4
 format commander
 tag oracle
@@ -39,6 +40,9 @@ p3 pass
 p4 pass
 [expect]
 decision p1 choose
+known @a p1
+known @a p2
+known @a p3
 offered choose @a
 offered choose @b
 [actions]
