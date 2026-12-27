@@ -73,7 +73,7 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     let Some(id) = a.get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some((idx, op)) = fam_results::producer(ins, j, id)? else {
+    let Some((idx, op)) = fam_results::producer(ins, j, n, id)? else {
         return Ok(None);
     };
     let m = args(op);

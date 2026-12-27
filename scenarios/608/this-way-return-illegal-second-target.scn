@@ -1,0 +1,44 @@
+# CR 608.2b, 608.2c: when one of two targets of an up-to-two return becomes
+# illegal before resolution, only the legal target returns to the battlefield
+# and receives the +1/+1 counter placed on each creature returned this way
+# (Oracle id 9228f04c-506f-4453-a335-e66876b8ce8d).
+scenario this-way-return-illegal-second-target
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag resolve oracle
+
+def "Dawn Return" oracle 9228f04c-506f-4453-a335-e66876b8ce8d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grave Exile" oracle c6a2e410-b182-48d1-aeb2-bc8de27e9cd2
+def "Dark Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Dawn Return" as @ret
+card p1 graveyard "Plain Bear" as @b1
+card p1 graveyard "Plain Bear" as @b2
+card p2 hand "Grave Exile" as @ex
+card p2 battlefield "Dark Swamp" x 2
+card p1 library "Green Vale" x 5
+card p2 library "Green Vale" x 5
+turn p1 untap
+priority p1
+
+[actions]
+p1 choose @b1
+p1 choose @b2
+p1 pass
+p2 cast @ex target @b2
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @b1 battlefield
+power @b1 3
+toughness @b1 3
+zone @b2 exile

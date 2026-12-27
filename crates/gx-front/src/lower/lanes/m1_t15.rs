@@ -279,8 +279,15 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
         return None;
     }
     let dest = field(ma, "destination");
+    // Any number: the owner orders them in a library (CR 401.4); `pick_set` has the rest.
+    if count.0 == 0 && dest.get("Library").is_none() {
+        return None;
+    }
     if let Some(cd) = can_move_dest
-        && (cd != dest || plain_arrival(dest).or(chooser_arrival(dest, player)).is_none())
+        && (cd != dest
+            || plain_arrival(dest)
+                .or(chooser_arrival(dest, player))
+                .is_none())
     {
         return None;
     }
@@ -577,7 +584,11 @@ pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
         set = crate::lower::library::look::permanent_cards(set);
     }
     let own = match &set {
-        ObjSet::Zone { zone: Zone::Graveyard, players: Some(_), .. } => true,
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(_),
+            ..
+        } => true,
         ObjSet::Zone {
             zone: Zone::Hand,
             players: Some(PlayerSet::One(q)),
@@ -610,7 +621,10 @@ pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let (to, tapped) = match p.to {
         To::Battlefield { tapped } => (None, tapped),
         To::Zone(d) => (Some(destination(d)?), false),
-        To::Attached => (Some(Destination::BattlefieldAttached(ObjRef::Source)), false),
+        To::Attached => (
+            Some(Destination::BattlefieldAttached(ObjRef::Source)),
+            false,
+        ),
         To::Yours { tapped } => (Some(Destination::BattlefieldYours), tapped),
         To::Hand | To::Attacking => return Err(shape("choose cards set")),
     };

@@ -18,6 +18,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
+use super::entered_ref::ENTERED;
 use super::m1_thisway::{EFFECT, Swap, atoms, index, lowered_copy, map_node, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -38,7 +39,9 @@ pub const HOOKS: Hooks = Hooks {
 /// The card whose discard triggered the ability, in the graveyard the discard put it into.
 fn discarded(v: &Value) -> Answer<ObjSet> {
     let q = args(v);
-    let at = args(q).get("objects").filter(|_| kind(v) == Some("One") && kind(q) == Some("Query"))?;
+    let at = args(q)
+        .get("objects")
+        .filter(|_| kind(v) == Some("One") && kind(q) == Some("Query"))?;
     let of = args(at).get("objects")?;
     let first = args(q).get("index").and_then(Value::int) == Some(0);
     let yard = args(at).get("zone").and_then(Value::str) == Some("Graveyard");
@@ -67,7 +70,10 @@ fn is_moved(v: &Value) -> bool {
 
 /// The result id a moved set names.
 fn result(t: &Value) -> Option<i64> {
-    args(t).get("result").and_then(Value::int).or_else(|| args(t).int())
+    args(t)
+        .get("result")
+        .and_then(Value::int)
+        .or_else(|| args(t).int())
 }
 
 /// The read node `v` is, when it holds a moved set in a place this lane reads.
@@ -81,7 +87,14 @@ fn parse(v: &Value) -> Option<Read<'_>> {
         }
         "Matching" => {
             let mut r = parse(a.get("objects")?)?;
-            r.tests.push(a.get("filter")?);
+            let f = a.get("filter")?;
+            // "Put into a graveyard this way": the zone is a test like the node's own.
+            match args(f).get("Players").filter(|_| kind(f) == Some("InZone")) {
+                Some(p) if p.get("players").and_then(kind) == Some("All") => {
+                    r.zones.push(p.get("zone").and_then(Value::str)?);
+                }
+                _ => r.tests.push(f),
+            }
             Some(r)
         }
         // CR 608.2c: "the creature cards exiled this way": a zone's cards that are in the
@@ -97,7 +110,11 @@ fn parse(v: &Value) -> Option<Read<'_>> {
                     p.get("zone").and_then(Value::str)?
                 }
             };
-            let want = if zone == "Battlefield" { "Permanent" } else { "Card" };
+            let want = if zone == "Battlefield" {
+                "Permanent"
+            } else {
+                "Card"
+            };
             (a.get("kind").and_then(Value::str) == Some(want)).then_some(())?;
             let f = a.get("filter")?;
             let member = |x: &&Value| kind(x) == Some("InSet") && is_moved(args(x));
@@ -118,7 +135,11 @@ fn parse(v: &Value) -> Option<Read<'_>> {
             if a.get("from").is_some_and(|f| !matches!(f, Value::Null)) {
                 zones.push("from");
             }
-            Read { of: v, zones, tests: Vec::new() }
+            Read {
+                of: v,
+                zones,
+                tests: Vec::new(),
+            }
         }),
     }
 }
@@ -178,18 +199,66 @@ const MOVERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move"];
 fn leavers(v: &Value) -> usize {
     match v {
         Value::Obj(m) => {
-            if matches!(kind(v), Some("ReflexiveTrigger" | "CreateDelayedTrigger" | "CreateTrigger")) {
+            if matches!(
+                kind(v),
+                Some("ReflexiveTrigger" | "CreateDelayedTrigger" | "CreateTrigger")
+            ) {
                 return 0;
             }
             let own = kind(v) == Some("Effect")
                 && kind(args(v).get("operation").unwrap_or(&Value::Null)).is_some_and(|k| {
-                    MOVERS.contains(&k) || matches!(k, "Draw" | "Search" | "LookAt" | "Reveal" | "RevealUntil" | "Surveil" | "Scry")
+                    MOVERS.contains(&k)
+                        || matches!(
+                            k,
+                            "Draw"
+                                | "Search"
+                                | "LookAt"
+                                | "Reveal"
+                                | "RevealUntil"
+                                | "Surveil"
+                                | "Scry"
+                        )
                 });
             usize::from(own) + m.iter().map(|(_, x)| leavers(x)).sum::<usize>()
         }
         Value::Arr(xs) => xs.iter().map(leavers).sum(),
         _ => 0,
     }
+}
+
+/// The arms of an `If` or an `Optional`.
+const ARMS: [&str; 3] = ["body", "then", "otherwise"];
+
+/// How many instructions leave a set before the one that reads `n` in the same arm of `x`;
+/// `None` when none reads it.
+fn left_before(x: &Value, n: &Value) -> Option<usize> {
+    if !matches!(kind(x), Some("If" | "Optional")) {
+        return Some(0);
+    }
+    for arm in ARMS {
+        let mut left = 0;
+        let list = args(x)
+            .get(arm)
+            .and_then(|b| b.get("instructions"))
+            .and_then(Value::arr);
+        for i in list.unwrap_or(&[]) {
+            if holds(i, n) {
+                return Some(left + left_before(i, n).unwrap_or(0));
+            }
+            left += leavers(i);
+        }
+    }
+    None
+}
+
+/// Whether `n` stands anywhere in `v`.
+fn holds(v: &Value, n: &Value) -> bool {
+    v == n
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| holds(x, n)),
+            Value::Arr(xs) => xs.iter().any(|x| holds(x, n)),
+            _ => false,
+        }
 }
 
 /// The instruction of `x`, or of the arms in it, with result `r`, when its operation is a
@@ -204,7 +273,7 @@ fn find(x: &Value, r: i64) -> Option<&Value> {
     if !matches!(kind(x), Some("If" | "Optional")) {
         return None;
     }
-    ["body", "then", "otherwise"].iter().find_map(|arm| {
+    ARMS.iter().find_map(|arm| {
         let ins = a.get(arm)?.get("instructions").and_then(Value::arr)?;
         ins.iter().find_map(|i| find(i, r))
     })
@@ -215,8 +284,13 @@ fn find(x: &Value, r: i64) -> Option<&Value> {
 ///
 /// An instruction inside an arm has no index of its own: what it moved is named by the
 /// index of the `If` or `Optional` it is in, which names one set only when nothing else in
-/// it leaves one.
-pub(in crate::lower) fn producer(ins: &[Value], j: usize, r: i64) -> Result<Option<(i64, &Value)>, Refusal> {
+/// it leaves one, or nothing else before the read `n` in the same arm.
+pub(in crate::lower) fn producer<'a>(
+    ins: &'a [Value],
+    j: usize,
+    n: &Value,
+    r: i64,
+) -> Result<Option<(i64, &'a Value)>, Refusal> {
     let upto = (j + 1).min(ins.len());
     let Some(i) = ins[..upto].iter().position(|x| find(x, r).is_some()) else {
         return Ok(None);
@@ -225,7 +299,12 @@ pub(in crate::lower) fn producer(ins: &[Value], j: usize, r: i64) -> Result<Opti
         return Ok(None);
     };
     let nested = kind(&ins[i]) != Some("Effect");
-    if (nested && leavers(&ins[i]) != 1) || (!nested && i == j) {
+    let one = if i == j {
+        left_before(&ins[i], n) == Some(1)
+    } else {
+        leavers(&ins[i]) == 1
+    };
+    if (nested && !one) || (!nested && i == j) {
         return Ok(None);
     }
     // CR 608.2d: a choice and the move of what was chosen are one effect.
@@ -249,7 +328,10 @@ pub(in crate::lower) fn producer(ins: &[Value], j: usize, r: i64) -> Result<Opti
     if i < j && results::start(&shown) != Ok(at + 1) {
         return Ok(None);
     }
-    Ok(Some((i64::try_from(at).map_err(|_| shape("this way source"))?, op)))
+    Ok(Some((
+        i64::try_from(at).map_err(|_| shape("this way source"))?,
+        op,
+    )))
 }
 
 /// Whether `x` is a choice among the cards of an earlier reveal.
@@ -261,13 +343,17 @@ fn shown_choice(x: &Value) -> bool {
             _ => false,
         }
     }
-    let op = args(x).get("operation").filter(|o| kind(o) == Some("ChooseObjects"));
+    let op = args(x)
+        .get("operation")
+        .filter(|o| kind(o) == Some("ChooseObjects"));
     kind(x) == Some("Effect") && op.is_some_and(|o| holds(o, "Observed"))
 }
 
 /// The result id of the choice or the search whose objects mover `op` moves.
 fn picked(op: &Value) -> Option<i64> {
-    let o = args(op).get("objects").filter(|_| kind(op) == Some("Move"))?;
+    let o = args(op)
+        .get("objects")
+        .filter(|_| kind(op) == Some("Move"))?;
     args(o).int().filter(|_| kind(o) == Some("Selected"))
 }
 
@@ -300,7 +386,10 @@ fn cards_only(op: &Value) -> bool {
         Some("Move") => {
             kind(from) == Some("Take")
                 || (kind(from) == Some("Zone")
-                    && args(from).get("scope").and_then(|s| s.get("Players")).is_some()
+                    && args(from)
+                        .get("scope")
+                        .and_then(|s| s.get("Players"))
+                        .is_some()
                     && args(from).get("kind").and_then(Value::str) == Some("Card"))
         }
         _ => false,
@@ -326,10 +415,14 @@ fn sent_to(op: &Value) -> Option<&'static str> {
 const ACTS: &[&str] = &["ChooseObjects", "Move", "SetTapped"];
 
 /// The set a node reads as objects, not as the characteristics they have or had: what an
-/// [`ACTS`] operation acts on, or what `CountObjects` counts.
+/// [`ACTS`] operation acts on, what counters are put on, or what `CountObjects` counts.
 fn acted_on(n: &Value) -> Option<&Value> {
+    // What a continuous effect applies to.
+    if let Some(v) = n.get("Objects") {
+        return Some(v);
+    }
     match kind(n)? {
-        "CountObjects" => Some(args(n)),
+        "CountObjects" | "Objects" => Some(args(n)),
         k if ACTS.contains(&k) => args(n).get("objects"),
         _ => None,
     }
@@ -355,8 +448,10 @@ pub(super) fn resolve(
     if r.of.get(EFFECT).is_some() {
         return Ok(None);
     }
-    let Some(id) = result(r.of) else { return Ok(None) };
-    let Some((at, op)) = producer(ins, j, id)? else {
+    let Some(id) = result(r.of) else {
+        return Ok(None);
+    };
+    let Some((at, op)) = producer(ins, j, n, id)? else {
         return Ok(None);
     };
     let before = args(r.of).get("phase").and_then(Value::str) == Some("Before");
@@ -367,7 +462,11 @@ pub(super) fn resolve(
     let fits = if whole {
         // A permanent that a move made is acted on; how many it made is not read (it may have
         // left as itself and entered as another object, CR 608.2h).
-        act && (to != Some("Battlefield") || (!before && kind(n) != Some("CountObjects")))
+        // A destroyed or sacrificed card is moved on only by a text that says where it is: a
+        // replacement may have sent it to another zone (CR 614.6).
+        let strayed = kind(n) == Some("Move") && matches!(kind(op), Some("Destroy" | "Sacrifice"));
+        act && !strayed
+            && (to != Some("Battlefield") || (!before && kind(n) != Some("CountObjects")))
     } else {
         r.zones.iter().all(|z| Some(*z) == to)
             && (cards_only(op) || (act && !before && !r.zones.is_empty()))
@@ -375,8 +474,14 @@ pub(super) fn resolve(
     if !fits || (act && map_node(v, &mut |x| by_place(ins, j, x))?.is_some()) {
         return Ok(None);
     }
-    let marked = with(&with(r.of, EFFECT, Value::Int(at)), FAM, Value::Bool(true));
-    map_node(n, &mut |x| Ok(std::ptr::eq(x, r.of).then(|| marked.clone())))
+    // The arrivals counters are put on are collected as they enter (CR 400.7).
+    let arrivals = whole && to == Some("Battlefield") && kind(n) == Some("Objects");
+    let mark = if arrivals { ENTERED } else { FAM };
+    let marked = with(&with(r.of, EFFECT, Value::Int(at)), mark, Value::Bool(true));
+    map_node(
+        n,
+        &mut |x| Ok(std::ptr::eq(x, r.of).then(|| marked.clone())),
+    )
 }
 
 /// An ability whose text names an object by where it must still be, or the discarded card
@@ -426,7 +531,8 @@ fn own_discard(v: &Value) -> Option<Value> {
         && d.get("grouping").and_then(Value::str) == Some("Card");
     let body = a.get("body").filter(|_| own)?;
     let new = map_node_all(body, &|x| {
-        (kind(x) == Some("Discarded")).then(|| Value::Obj(vec![("kind".into(), Value::Str("Source".into()))]))
+        (kind(x) == Some("Discarded"))
+            .then(|| Value::Obj(vec![("kind".into(), Value::Str("Source".into()))]))
     })?;
     Some(with(v, "args", with(a, "body", new)))
 }
@@ -439,11 +545,19 @@ fn first_read(v: &Value) -> Option<Value> {
     let ins = body.get("instructions").and_then(Value::arr)?;
     let new = map_node_all(ins.first().filter(|x| kind(x) == Some("Effect"))?, &|x| {
         let a = args(x);
-        let one = a.get("objects").filter(|o| kind(x) == Some("InZone") && kind(o) == Some("One"))?;
+        let one = a
+            .get("objects")
+            .filter(|o| kind(x) == Some("InZone") && kind(o) == Some("One"))?;
         let t = Some(args(one)).filter(|t| kind(t) == Some("Target"))?;
         let slot = args(t).get("slot").and_then(Value::int)?;
-        let spec = targets.iter().find(|s| s.get("slot").and_then(Value::int) == Some(slot))?;
-        let zones = spec.get("kind")?.get("Object")?.get("zones").and_then(Value::arr)?;
+        let spec = targets
+            .iter()
+            .find(|s| s.get("slot").and_then(Value::int) == Some(slot))?;
+        let zones = spec
+            .get("kind")?
+            .get("Object")?
+            .get("zones")
+            .and_then(Value::arr)?;
         let same = zones.len() == 1 && zones[0].str() == a.get("zone").and_then(Value::str);
         same.then(|| one.clone())
     })?;

@@ -38,7 +38,7 @@ pub(crate) mod fact {
 
 /// One result left by an earlier effect.
 #[derive(Clone, Copy, Debug)]
-struct Left {
+pub(super) struct Left {
     at: usize,
     place: Place,
     from: usize,
@@ -168,6 +168,21 @@ impl ThisWay {
             .unwrap_or(0);
         let kept = self.kept.iter().map(|k| k.1 + 1).max().unwrap_or(0);
         cap.max(drn).max(kept)
+    }
+
+    /// How many results the body has left so far.
+    pub(super) fn mark(&self) -> usize {
+        self.left.len()
+    }
+
+    /// Takes out what the arm compiled since `mark` left: the other arm runs without it
+    /// (CR 608.2c). [`ThisWay::rejoin`] puts it back for what follows both.
+    pub(super) fn close_arm(&mut self, mark: usize) -> Vec<Left> {
+        self.left.split_off(mark)
+    }
+
+    pub(super) fn rejoin(&mut self, mark: usize, arm: Vec<Left>) {
+        self.left.splice(mark..mark, arm);
     }
 
     fn first_set(&self, k: usize) -> Option<(u8, usize)> {

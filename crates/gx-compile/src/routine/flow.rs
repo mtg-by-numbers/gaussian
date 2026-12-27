@@ -88,7 +88,9 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             let found_before = t.found_live;
             let search_before = t.last_search;
             let p0 = super::pay::ordinal(t);
+            let left_before = t.this_way.mark();
             super::created::branch_lines(k, otherwise, c, t)?;
+            let left_otherwise = t.this_way.close_arm(left_before);
             let found_otherwise = t.found_live;
             let search_otherwise = t.last_search;
             let p1 = super::pay::ordinal(t);
@@ -97,6 +99,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.found_live = found_before;
             t.last_search = search_before;
             super::created::branch_lines(k, then, c, t)?;
+            t.this_way.rejoin(left_before, left_otherwise);
             super::pay::close(c, [p0, p1, super::pay::ordinal(t)]);
             t.found_live |= found_otherwise;
             t.last_search = t.last_search.or(search_otherwise);
