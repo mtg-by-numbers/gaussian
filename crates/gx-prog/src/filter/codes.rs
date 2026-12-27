@@ -191,4 +191,6 @@ pub mod seats {
     pub const ALL: u16 = 0;
     /// Every opponent of the ability's controller (CR 102.2, 102.3).
     pub const OPPONENTS: u16 = 1;
+    /// The same, and those who left the game: for what a player did (CR 800.4i).
+    pub const EVERY_OPPONENT: u16 = 2;
 }

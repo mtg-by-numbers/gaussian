@@ -499,7 +499,8 @@ program). The ops built on it, in `gx-core::exec::each`:
   not n squared) and a member that left its zone keeps its place.
   Phased-out objects are never members (702.26b).
 - `FOR_EACH_SEAT dst, seats, exit`: `seats` is `gx_prog::filter::seats`
-  (0 every seat still in the game, 1 every opponent of `ctx.controller`),
+  (0 every seat still in the game, 1 every opponent of `ctx.controller`, 2 the
+  opponents who left the game too, to find what a player did, 800.4i),
   visited in turn order from `ctx.active` (101.4).
 - `COUNT dst, filter` counts the matches (107.3a); `GET dst, obj, prop`
   reads `gx_prog::filter::prop` (power, toughness, mana value, layer-2

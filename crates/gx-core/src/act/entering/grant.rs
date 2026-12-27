@@ -357,6 +357,7 @@ impl<'a> Granters<'a> {
     fn read_own_amounts<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        prog: &dyn Program,
         d: &mut G::Derived,
     ) -> Result<(), ReplError>
     where
@@ -376,7 +377,7 @@ impl<'a> Granters<'a> {
                 let si = usize::from(slot);
                 let v = if gr.flags & grant_flags::TALLY != 0 {
                     // CR 500.4, 614.12: the granter's controller's tally, before the batch.
-                    u16::from(gr.n).saturating_mul(tally_of(g, ctl, gr.per_types))
+                    u16::from(gr.n).saturating_mul(tally_of(g, prog, ctl, gr.per_types))
                 } else if gr.flags & grant_flags::GRANTER_TOUGHNESS != 0 {
                     let t = chars::toughness(&d.view(), si).unwrap_or(0).max(0);
                     u16::try_from(t).unwrap_or(0)
@@ -468,15 +469,15 @@ impl<'a> Granters<'a> {
                 };
             }
         }
-        out.read_own_amounts(g, d)?;
+        out.read_own_amounts(g, pcx.prog, d)?;
         Ok(out)
     }
 }
 
 /// The this-turn tally `id` of seat `ctl` (CR 500.4), or with
-/// `tally::ANY_OPPONENT` 1 when some opponent still in the game has at least one
-/// point of it (CR 102.2, 800.4a), else 0.
-fn tally_of<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, id: u16) -> u16 {
+/// `tally::ANY_OPPONENT` 1 when some opponent has at least one point of it
+/// (CR 102.2, [`crate::exec::tally::forgets`]), else 0.
+fn tally_of<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ctl: u8, id: u16) -> u16 {
     let read = |g: &mut G, s: u8, id: u16| crate::exec::tally::read(g, usize::from(s), id);
     if id & tally::ANY_OPPONENT == 0 {
         // Engine point (CR 700.4): every seat's creatures that died, not the controller's own.
@@ -493,7 +494,7 @@ fn tally_of<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, id: u16) -> u16 {
     let n = crate::exec::seats(g).min(8) as u8;
     u16::from((0..n).any(|s| {
         (s != ctl || own)
-            && !crate::exec::each::left(g, s)
+            && !crate::exec::tally::forgets(g, prog, s, id)
             && read(g, s, id).is_some_and(|v| v >= 1)
     }))
 }

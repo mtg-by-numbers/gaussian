@@ -151,6 +151,27 @@ fn an_opponents_loss_is_an_opponent_row() {
     assert_eq!(row, spell::turn_history(id, gxcmp::GE, 1));
 }
 
+/// CR 800.4i, 800.4a: "an opponent did it this turn" on resolution loops over the opponents who left too
+/// for what a player did, and only over those still in the game for what happened to them.
+#[test]
+fn what_an_opponent_did_is_asked_of_those_who_left() {
+    use gx_prog::filter::seats;
+    let st = Subtypes::default();
+    let set = |h| {
+        let k = Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(1));
+        let c = compile(&branch(k), &st).expect("compiles");
+        // `FOR_EACH_SEAT` (0x08).
+        let head = c.ops.iter().find(|o| o.code() == 0x08).expect("a loop");
+        head.b
+    };
+    for h in [History::SpellsCast, History::Sacrifices, History::Crimes] {
+        assert_eq!(set(h), seats::EVERY_OPPONENT, "{h:?}");
+    }
+    for h in [History::LifeLost, History::DamageTaken] {
+        assert_eq!(set(h), seats::OPPONENTS, "{h:?}");
+    }
+}
+
 /// CR 102.1, 102.3, 603.2: "during your turn" and "during an opponent's turn"
 /// as event conditions are the active-player row, 1 and 0; the branch form
 /// compares the active seat with the controller.

@@ -9,7 +9,7 @@
 //! creature whatever its owner did since, CR 700.4, 800.4a).
 
 use gx_prog::spell::tally::{
-    BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT, WATCH_FROM, edge,
+    BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT, WATCH_FROM, done_by_a_player, edge,
 };
 use gx_state::event::{EmitStore, tally};
 
@@ -64,9 +64,9 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, s: usize, id: u16) -> Optio
 }
 
 /// Whether "an opponent did it this turn", the tally `id`, passes over seat `s` that left the game.
-/// What a player did is still found after they leave (CR 800.4i): a watch of a player's action
-/// asks every opponent there was, as the every-seat sum its ability reads on resolution does. The
-/// other counts ask the opponents still in the game.
+/// What a player did is still found after they leave (CR 800.4i): a tally or a watch of a player's action
+/// asks every opponent there was, as what its ability reads on resolution does
+/// ([`gx_prog::filter::seats::EVERY_OPPONENT`]). The other counts ask the opponents still in the game.
 pub(crate) fn forgets<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
@@ -75,10 +75,11 @@ pub(crate) fn forgets<G: EmitStore + ?Sized>(
 ) -> bool {
     super::each::left(g, s)
         && (gx_state::mutant::on("watch-forgets-a-player-who-left")
-            || !id
-                .checked_sub(WATCH_FROM)
-                .and_then(|k| prog.history_watches().get(usize::from(k)))
-                .is_some_and(|w| edge::done_by_a_player(w.edge)))
+            || !match id.checked_sub(WATCH_FROM) {
+                None => done_by_a_player(id),
+                Some(k) => (prog.history_watches().get(usize::from(k)))
+                    .is_some_and(|w| edge::done_by_a_player(w.edge)),
+            })
 }
 
 /// The lands seat `s` played this turn (CR 305.1, 500.4), or every seat's sum.

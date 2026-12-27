@@ -127,7 +127,10 @@ impl Exec<'_> {
         let me = self.ctx_of(Ctx::Controller) as usize;
         (k..n)
             .map(|i| (active + i) % n.max(1))
-            .find(|&s| left & (1 << s) == 0 && (set == seat_set::ALL || s != me))
+            .find(|&s| {
+                (left & (1 << s) == 0 || set == seat_set::EVERY_OPPONENT)
+                    && (set == seat_set::ALL || s != me)
+            })
             .map(|s| s as u32)
     }
 

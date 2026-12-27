@@ -81,7 +81,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::WatchForgetsAPlayerWhoLeft,
         &["800.4i"],
-        &["a-real-arrival-looks-after-a-player-who-cast-the-spell-left"],
+        &[
+            "a-real-arrival-looks-after-a-player-who-cast-the-spell-left",
+            "a-real-spell-costs-less-after-the-opponent-who-cast-two-spells-left",
+        ],
     ),
     (
         M::NthSpellCostChangesEverySpell,
