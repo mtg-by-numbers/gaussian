@@ -569,6 +569,52 @@ impl Exec<'_> {
         g.regions().slots.get(si).map(|s| u32::from(s.damage))
     }
 
+    /// [`Exec::get`] of an object that is gone: a departed ability source or event-group
+    /// member reads its held LKI (CR 113.7a, 603.10a, 608.2h).
+    fn get_departed<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        v: u32,
+        p: u8,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if p == prop::OWNER {
+            return Ok(crate::act::held_lki_owner(g, self.group, v));
+        }
+        if matches!(p, prop::ATTACHED | prop::HOST_LKI) {
+            return Ok(crate::act::lki::held_lki_host_for(g, self.group, v, p));
+        }
+        if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
+            return Ok(
+                crate::act::lki::held_lki_kicks(g, self.group, v).map(|f| Self::decode_kick(f, p))
+            );
+        }
+        if p == prop::ATTACKED {
+            self.work
+                .derive
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            return Ok(attacked_by::departed(g, &d.view(), v));
+        }
+        let Some(e) = crate::act::held_lki(g, self.group, v) else {
+            return Ok(None);
+        };
+        Ok(match p {
+            // Engine point: a departed object's controller is not read (CR 701.44c).
+            prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
+            prop::CONTROLLER => Some(u32::from(e.controller())),
+            prop::POWER => Some(gx_view::chars::size_of(&e, false) as i32 as u32),
+            prop::TOUGHNESS => Some(gx_view::chars::size_of(&e, true) as i32 as u32),
+            prop::MANA_VALUE => Some(u32::from(e.mana_value)),
+            prop::COLOR_COUNT => Some(colour_count::of(&e)),
+            _ => None,
+        })
+    }
+
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
     pub(super) fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -616,38 +662,7 @@ impl Exec<'_> {
             return Ok(Some(w));
         }
         let Some(si) = live(g, v) else {
-            // CR 113.7a, 603.10a, 608.2h: a departed ability source or
-            // event-group member reads its held LKI.
-            if p == prop::OWNER {
-                return Ok(crate::act::held_lki_owner(g, self.group, v));
-            }
-            if matches!(p, prop::ATTACHED | prop::HOST_LKI) {
-                return Ok(crate::act::lki::held_lki_host_for(g, self.group, v, p));
-            }
-            if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
-                return Ok(crate::act::lki::held_lki_kicks(g, self.group, v)
-                    .map(|f| Self::decode_kick(f, p)));
-            }
-            if p == prop::ATTACKED {
-                self.work
-                    .derive
-                    .pull(&*g, d, ViewId::Chars)
-                    .map_err(derive_err(pc))?;
-                return Ok(attacked_by::departed(g, &d.view(), v));
-            }
-            let Some(e) = crate::act::held_lki(g, self.group, v) else {
-                return Ok(None);
-            };
-            return Ok(match p {
-                // Engine point: a departed object's controller is not read (CR 701.44c).
-                prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
-                prop::CONTROLLER => Some(u32::from(e.controller())),
-                prop::POWER => Some(gx_view::chars::size_of(&e, false) as i32 as u32),
-                prop::TOUGHNESS => Some(gx_view::chars::size_of(&e, true) as i32 as u32),
-                prop::MANA_VALUE => Some(u32::from(e.mana_value)),
-                prop::COLOR_COUNT => Some(colour_count::of(&e)),
-                _ => None,
-            });
+            return self.get_departed(g, d, v, p, pc);
         };
         if p == prop::OWNER {
             return Ok(g.regions().slots.get(si).map(|s| u32::from(s.owner())));

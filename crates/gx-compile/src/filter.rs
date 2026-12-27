@@ -460,6 +460,24 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
     })
 }
 
+/// A test of how a spell on the stack was cast or of what it targets.
+fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
+    Ok(match f {
+        // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
+        // CR 115.9b: some target passes the clauses `build` adds for it.
+        Filter::HasTargetMatching(_) => stack::fact(stack::matched(), neg),
+        Filter::HasTargetPlayer(r) => stack::fact(stack::player(*r)?, neg),
+        // CR 601.2i: a count, read only as a cost modifier's whole spell filter (`costred`).
+        Filter::NthCast(..) => return Err("engine:nth spell cast".into()),
+        // CR 702.185a: read of a spell only as it becomes cast.
+        Filter::Warped if site == Site::CastWatch => stack::fact(atom::stack_fact::WARPED, neg),
+        Filter::Warped => return Err("engine:cast for its warp cost site".into()),
+        Filter::SingleTarget => stack::single(neg),
+        Filter::OneSameTarget => stack::fact(stack::only(), neg),
+        _ => return Err("compile:filter literal".into()),
+    })
+}
+
 pub(super) fn literal(
     f: &Filter,
     neg: bool,
@@ -572,17 +590,12 @@ pub(super) fn literal(
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
         }
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
-        // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
-        // CR 115.9b: some target passes the clauses `build` adds for it.
-        Filter::HasTargetMatching(_) => stack::fact(stack::matched(), neg),
-        Filter::HasTargetPlayer(r) => stack::fact(stack::player(*r)?, neg),
-        // CR 601.2i: a count, read only as a cost modifier's whole spell filter (`costred`).
-        Filter::NthCast(..) => return Err("engine:nth spell cast".into()),
-        // CR 702.185a: read of a spell only as it becomes cast.
-        Filter::Warped if site == Site::CastWatch => stack::fact(atom::stack_fact::WARPED, neg),
-        Filter::Warped => return Err("engine:cast for its warp cost site".into()),
-        Filter::SingleTarget => stack::single(neg),
-        Filter::OneSameTarget => stack::fact(stack::only(), neg),
+        Filter::HasTargetMatching(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::NthCast(..)
+        | Filter::Warped
+        | Filter::SingleTarget
+        | Filter::OneSameTarget => cast_or_targets(f, neg, site)?,
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
         Filter::Any
         | Filter::AllOf(_)
@@ -671,6 +684,32 @@ pub fn compile_with(
     compile_in(f, site, st, fills, &Scratch::default())
 }
 
+/// The refusal of an object or a player the filter reads and the site does not fill.
+fn unfilled(missing: u16) -> Option<&'static str> {
+    // CR 506.2: only a target spec's engine fills the defending player.
+    if missing & needs::DEFENDING != 0 {
+        return Some("engine:defending player site");
+    }
+    // CR 603.2: only a triggered ability's target fills the event's player.
+    if missing & needs::EVENT_PLAYER != 0 {
+        return Some(EVENT_PLAYER_SITE);
+    }
+    // CR 301.5: the object the source is attached to is read only where the engine fills it.
+    if missing & needs::ATTACHED != 0 {
+        return Some(ATTACHED_SITE);
+    }
+    // CR 400.7e: the card the source became is read only where the engine fills it.
+    if missing & needs::SOURCE_CARD != 0 {
+        return Some(SOURCE_CARD_SITE);
+    }
+    // CR 510.2: the seats the source dealt damage to are read only where the
+    // engine fills them.
+    if missing & needs::MARK != 0 {
+        return Some(MARK_SITE);
+    }
+    None
+}
+
 /// [`compile_with`] with `sx` holding what the caller computed beforehand
 /// (a routine's registers, CR 608.2h).
 pub(crate) fn compile_in(
@@ -739,26 +778,8 @@ pub(crate) fn compile_in(
     if pf.reads_goaded() && fills != fills::TRIGGER {
         return Err(GOADED_SITE.into());
     }
-    // CR 506.2: only a target spec's engine fills the defending player.
-    if missing & needs::DEFENDING != 0 {
-        return Err("engine:defending player site".into());
-    }
-    // CR 603.2: only a triggered ability's target fills the event's player.
-    if missing & needs::EVENT_PLAYER != 0 {
-        return Err(EVENT_PLAYER_SITE.into());
-    }
-    // CR 301.5: the object the source is attached to is read only where the engine fills it.
-    if missing & needs::ATTACHED != 0 {
-        return Err(ATTACHED_SITE.into());
-    }
-    // CR 400.7e: the card the source became is read only where the engine fills it.
-    if missing & needs::SOURCE_CARD != 0 {
-        return Err(SOURCE_CARD_SITE.into());
-    }
-    // CR 510.2: the seats the source dealt damage to are read only where the
-    // engine fills them.
-    if missing & needs::MARK != 0 {
-        return Err(MARK_SITE.into());
+    if let Some(site) = unfilled(missing) {
+        return Err(site.into());
     }
     // CR 607.2: the source's entry choice is read only where the engine fills it.
     if pf.needs & needs::CHOSEN & !fills != 0 {

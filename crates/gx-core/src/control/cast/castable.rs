@@ -431,19 +431,12 @@ fn printed<
         return Ok(false);
     }
     // CR 601.3c: a card's own flash-for permission prices its surcharge in.
-    let mut ff = None;
+    let (who, mut ff) = ((seat, slot), None);
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
     if ((spell.timing == Timing::Sorcery && !battle_at_instant(printed.types))
         || kindred_is_sorcery(printed.types))
         && (printed.keywords & gx_view::chars::kw::FLASH == 0 || flash_needs_empty_stack(cx))
-        && !flash_for::timely(
-            cx,
-            memo,
-            (seat, slot),
-            (card, face),
-            (CASTING, spell),
-            &mut ff,
-        )?
+        && !flash_for::timely(cx, memo, who, (card, face), (CASTING, spell), &mut ff)?
     {
         return Ok(false);
     }

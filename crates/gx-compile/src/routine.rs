@@ -488,6 +488,15 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ChooseCardsTogether(_) | Effect::Pick(_) => pick::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
+        // The seam's, M1P's and later effects: delegated to `m1p_line`.
+        other => m1p_line(other, c, t)?,
+    }
+    Ok(())
+}
+
+/// The seam's, M1P's and later effects dispatched out of [`line`].
+fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => reveal_top::play(x, c, t)?,
         Effect::MayCastThisTurn(_)
@@ -515,15 +524,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::KeywordAct(_)
         | Effect::OwnersGainControl(_)
         | Effect::Amass { .. } => seam::line(e, c, t)?,
-        // M1P-0b (seam M1P) and later effects: delegated to `m1p_line`.
-        other => m1p_line(other, c, t)?,
-    }
-    Ok(())
-}
-
-/// M1P and later effects dispatched out of [`line`].
-fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    match e {
         Effect::Meld { objects, .. } => meld::line(objects, c, t)?,
         Effect::MayPlayThisTurn(set, only) => cast_permit::play(set, *only, c, t)?,
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
