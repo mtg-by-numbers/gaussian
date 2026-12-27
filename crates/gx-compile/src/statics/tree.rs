@@ -112,7 +112,8 @@ fn is_tree(c: &StaticCond, st: &Subtypes) -> bool {
     match c {
         StaticCond::All(_) | StaticCond::Any(_) | StaticCond::SomePlayer(..) => true,
         StaticCond::Not(x) => {
-            is_tree(x, st) || code(x, st).is_some_and(|code| !cond::negatable(code))
+            let flagless = |code| cond::gate(code).when == When::Walk && !cond::negatable(code);
+            is_tree(x, st) || code(x, st).is_some_and(flagless)
         }
         _ => false,
     }
