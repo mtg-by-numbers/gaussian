@@ -49,8 +49,62 @@ enum Step {
     Item(usize),
 }
 
-/// Whether nothing is said by `v` at `path`: the card's own name and schema number, reminder
-/// marks (CR 207.2), the numbers that name a result, and a value made of nothing.
+/// Members that say nothing to the program wherever they stand, by the end of their path, each
+/// with why.
+const HARMLESS: [(&str, &str); 5] = [
+    ("schema_version", "the number of the data's own format"),
+    (
+        ".reminder",
+        "a mark of reminder text, which has no rules meaning (CR 207.2)",
+    ),
+    (
+        ".label",
+        "an ability word, which has no rules meaning (CR 207.2c)",
+    ),
+    (
+        ".result",
+        "the number that names a result: it says nothing where no one reads it",
+    ),
+    (
+        "tokens[].words",
+        "where the token's characteristics were read from; the token holds them",
+    ),
+];
+
+/// Values that are what their member means when it is not written, by the end of the path and the
+/// start of the value, each with why.
+const DEFAULTS: [(&str, &str, &str); 6] = [
+    (
+        "targets[].count",
+        "{Exactly:{args:1,",
+        "one target unless a number is said (CR 115.1)",
+    ),
+    (
+        "targets[].players",
+        "{kind:\"All\"",
+        "any player may be targeted (CR 115.1)",
+    ),
+    (
+        ".preventable",
+        "true",
+        "damage can be prevented unless said (CR 615.12)",
+    ),
+    (
+        ".regeneration",
+        "true",
+        "a destroyed permanent can be regenerated unless said (CR 701.19c)",
+    ),
+    (".order", "\"DestinationDefault\"", "no order is said"),
+    (
+        "abilities[]",
+        "{args:{ability:{args:{Partner:",
+        "a rule of deck building, not of the game (CR 702.124)",
+    ),
+];
+
+/// Whether nothing is said by `v` at `path`: the card's own name (CR 201.1: a name test reads the
+/// table of names), a path of [`HARMLESS`], a value of [`DEFAULTS`], Fuse on one half of a split
+/// card (CR 702.102a: the other half's gives the card the same), or a value made of nothing.
 fn harmless(path: &str, v: &Value) -> bool {
     fn blank(v: &Value) -> bool {
         match v {
@@ -58,10 +112,35 @@ fn harmless(path: &str, v: &Value) -> bool {
             v => !fields::is_present(v) || *v == Value::Bool(false),
         }
     }
-    matches!(path, "name" | "schema_version")
-        || path.ends_with(".reminder")
-        || path.ends_with(".result")
+    let value = one_line(v);
+    path == "name"
+        || HARMLESS.iter().any(|h| path.ends_with(h.0))
+        || DEFAULTS
+            .iter()
+            .any(|d| path.ends_with(d.0) && value.starts_with(d.1))
+        || (path == "abilities[]" && value.contains("mechanic:\"Fuse\""))
         || blank(v)
+}
+
+/// Whether `other` in the place of `v` says the same thing: players with no teams (CR 102.2,
+/// 102.3), "exactly n" of what may be fewer (CR 609.3), and "any" read as "all of" (the swap is
+/// one way: an "all of" that any value satisfies is a fault).
+fn same_meaning(v: &Value, other: &Value) -> bool {
+    matches!(
+        (kind(v).as_str(), kind(other).as_str()),
+        ("\"OpponentsOf\"", "\"OthersThan\"")
+            | ("\"OthersThan\"", "\"OpponentsOf\"")
+            | ("AsManyAsCan", "Exactly")
+            | ("Exactly", "AsManyAsCan")
+            | ("\"Any\"", "\"AllOf\"")
+    ) || reminder_wrapper(v)
+        || reminder_wrapper(other)
+}
+
+/// Whether `v` is, or names, the wrapper of a keyword with its reminder text (CR 207.2): a swap
+/// between it and the keyword itself says the same.
+fn reminder_wrapper(v: &Value) -> bool {
+    v.str() == Some("WithReminder") || v.get("kind").and_then(Value::str) == Some("WithReminder")
 }
 
 /// The values seen at each member path (indexes dropped), across the cards.
@@ -247,7 +326,7 @@ impl Card<'_> {
                         if gone {
                             break;
                         }
-                    } else if !gone {
+                    } else if !gone && !same_meaning(child, &other) {
                         found = Some((
                             "swap",
                             format!("{} -> {}", one_line(child), one_line(&other)),
