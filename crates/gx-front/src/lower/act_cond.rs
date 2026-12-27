@@ -1,7 +1,8 @@
 //! `gx-front::lower::act_cond`: "activate only if ..." (CR 602.5b) as an [`ActCond`]. The
 //! condition is read by `flow::condition`, as one of an effect or a trigger is; this module says
 //! which of those the activation's requirement leg can hold, and refuses the others
-//! `shape:activation limits`. It reads no node of the card itself but one ([`not_your_turn`]).
+//! `shape:activation limits`. Of the card itself it reads only the two
+//! wordings of "not your turn".
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -29,6 +30,9 @@ pub(super) fn cond(c: &Value) -> Result<ActCond, Refusal> {
     if not_your_turn(c) {
         return Err(refuse());
     }
+    if another_is_active(c) {
+        return Err("engine:not your turn without an active player".into());
+    }
     of(super::flow::condition(c)?)
 }
 
@@ -41,6 +45,19 @@ fn not_your_turn(c: &Value) -> bool {
         Some("AllOf" | "AnyOf") => (args(c).arr()).is_some_and(|v| v.iter().any(not_your_turn)),
         _ => false,
     }
+}
+
+/// Whether `c` is "a player other than you is the active player", how the card data writes "only if
+/// it's not your turn". That holds too while the active player has left the game (CR 800.4j), when
+/// the leg, which asks each opponent, says no. "During an opponent's turn" names the opponents and
+/// is right with that leg.
+fn another_is_active(c: &Value) -> bool {
+    let of = |k: &str| args(c).get(k).unwrap_or(&Value::Null);
+    let who = of("players");
+    kind(c) == Some("ExistsPlayer")
+        && kind(of("condition")) == Some("PlayerIsActive")
+        && kind(who) == Some("OthersThan")
+        && kind(args(who)) == Some("AbilityController")
 }
 
 /// "An opponent controls K or more X" (CR 102.2) as the reduction's leg tests it: K and X.
