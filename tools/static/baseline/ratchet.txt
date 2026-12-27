@@ -94,7 +94,6 @@ fn-complexity	gx-run	crates/gx-run/src/pair/census.rs	Census::decision
 fn-complexity	gx-scenario	crates/gx-scenario/bin/ledger.rs	parse_args
 fn-complexity	gx-scenario	crates/gx-scenario/src/dsl.rs	Parser::header_line
 fn-complexity	gx-scenario	crates/gx-scenario/src/dsl.rs	tokens
-fn-complexity	gx-scenario	crates/gx-scenario/src/dsl/words/ability.rs	triggered_word
 fn-complexity	gx-scenario	crates/gx-scenario/src/run.rs	check_setup
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/control.rs	Game::start_game
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/ext/cr2_layouts.rs	observe
@@ -127,7 +126,6 @@ fn-complexity	gx-state	crates/gx-state/src/event/verify.rs	check_patches
 fn-complexity	gx-state	crates/gx-state/src/journal/rollback.rs	MarkBuffer::copy_keeps
 fn-complexity	gx-train	crates/gx-train/src/attn/fit.rs	evaluate_with_work
 fn-complexity	gx-train	crates/gx-train/src/attn/model/stages.rs	attention_heads
-fn-complexity	gx-view	crates/gx-view/src/ce/delta.rs	control_reached
 fn-complexity	gx-view	crates/gx-view/src/ce/quiet.rs	quiet
 fn-complexity	gx-view	crates/gx-view/src/chars.rs	Walk::apply_entry
 fn-complexity	gx-view	crates/gx-view/src/chars.rs	refresh
@@ -242,7 +240,6 @@ fn-nesting	gx-bench	crates/gx-bench/src/search_sim.rs	Sim::new_with
 fn-nesting	gx-bench	crates/gx-bench/src/search_sim.rs	random_games
 fn-nesting	gx-bench	crates/gx-bench/src/search_sim_cmdr.rs	SimCmdr::new
 fn-nesting	gx-compile	crates/gx-compile/src/filter/clause.rs	simplify
-fn-nesting	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities
 fn-nesting	gx-compile	crates/gx-compile/src/routine/dest.rs	flush_after_batch
 fn-nesting	gx-compile	crates/gx-compile/src/routine/guards.rs	split_clauses
 fn-nesting	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_mana
