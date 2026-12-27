@@ -12,7 +12,8 @@
 //! are more than [`MAX_WATCHES`] distinct watches: never a wrap. A held
 //! permission's `IMPULSE_EXILE` window names its watch in the field
 //! `gx_prog::spell::impulse_bits::window::WATCH` (bits 8 to 12), which [`link`]
-//! rewrites too, and so is an activation condition's leg (CR 602.5b).
+//! rewrites too, and so is an activation condition's leg (CR 602.5b) and the tally of a cost modifier of the nth
+//! spell of a turn (`CostMod::tally`, CR 601.2f).
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
@@ -157,6 +158,11 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
     for r in rows.iter_mut().chain(backs.iter_mut()) {
         let map = patch(&mut r.ops, None, &mut r.tally, &mut r.watches, &mut t)?;
         patch_casting(&mut r.casting.records, &map)?;
+        let list = &mut r.cost_mods.watches;
+        let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;
+        for m in r.cost_mods.mods.iter_mut().filter(|m| m.nth != 0) {
+            m.tally = rewrite(m.tally, &map)?.unwrap_or(m.tally);
+        }
         for a in &mut r.abilities {
             let map = patch(&mut a.ops, None, &mut a.tally, &mut a.watches, &mut t)?;
             patch_legs(&mut a.legs, &map)?;

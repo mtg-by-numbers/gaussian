@@ -54,6 +54,8 @@ pub(super) fn row(
             pips: pips(&x.pips, false)?,
             filter,
             counted: gx_prog::filter::Filter::ANY,
+            nth: 0,
+            tally: 0,
         });
     }
     row.gift = w.gift;

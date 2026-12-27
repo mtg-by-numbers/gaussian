@@ -202,6 +202,7 @@ fn samples() -> Vec<Filter> {
         F::Designated(gx_ir::filter::Designation::Monstrous),
         F::PowerVsToughness(Cmp::Lt),
         F::HasAttached(Box::new(F::Subtype("Aura".into()))),
+        F::NthCast(Box::new(F::Any), 1),
     ]
 }
 
@@ -234,6 +235,7 @@ fn listed(f: &Filter) {
         | F::SharesColourAmong(_)
         | F::AttachedToMatching(_)
         | F::HasTargetMatching(_)
+        | F::NthCast(..)
         | F::ArrivedThisTurn(_)
         | F::StackAbility(_)
         | F::AbilityOf(_)

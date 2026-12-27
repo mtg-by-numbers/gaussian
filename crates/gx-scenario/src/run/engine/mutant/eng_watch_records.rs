@@ -1,8 +1,8 @@
 // group: EngWatchRecords + SCOPED + POINTS + HOMES
 //! `gx-scenario::run::engine::mutant::eng_watch_records`: the engine points of the watched
 //! filters that count what happened this turn (`gx_prog::spell::tally::edge`), one-line wrong
-//! branches behind `gx_state::mutant::on("name")` in `gx-core::act::tally`. Compiled in a debug
-//! build only.
+//! branches behind `gx_state::mutant::on("name")` in `gx-core::act::tally` and in the readers of
+//! those counts. Compiled in a debug build only.
 
 group! {
     EngWatchRecords;
@@ -11,12 +11,15 @@ group! {
     CastWatchCountsAnySpell,
     /// A watch of casts counts no spell (CR 601.2i).
     CastWatchCountsNothing,
+    /// A cost change of the nth spell of a turn changes every spell of the kind (CR 601.2f).
+    NthSpellCostChangesEverySpell,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CastWatchCountsAnySpell, "cast-watch-counts-any-spell"),
     (M::CastWatchCountsNothing, "cast-watch-counts-nothing"),
+    (M::NthSpellCostChangesEverySpell, "nth-spell-cost-changes-every-spell"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -47,10 +50,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-search-needs-two-named-spells-cast-this-turn",
         ],
     ),
+    (
+        M::NthSpellCostChangesEverySpell,
+        &["601.2f"],
+        &[
+            "a-real-first-creature-spell-each-turn-costs-less-and-the-second-does-not",
+            "a-real-second-spell-each-turn-counts-the-one-cast-before-the-source",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CastWatchCountsAnySpell, "gx-core::act::tally"),
     (M::CastWatchCountsNothing, "gx-core::act::tally"),
+    (M::NthSpellCostChangesEverySpell, "gx-core::control::cast::costmods"),
 ];

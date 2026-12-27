@@ -1,0 +1,65 @@
+# Four seats. A real creature (Oracle id 6d2d250b) makes the second spell its controller casts each
+# turn cost {1} less (CR 601.2f, 601.2i). The enchantment spell cast before it and the creature
+# itself are the first and the second of the turn, so the next spell is the third and costs its whole
+# {1}{G}. In the controller's next turn the second spell is cheaper, the first is not.
+scenario a-real-second-spell-each-turn-counts-the-one-cast-before-the-source
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost cast history turn oracle multiplayer
+def "Sky Student" oracle 6d2d250b-cdce-4075-8724-b52ad31664fb
+def "Quiet Charm" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Green Wood" as @g
+card p1 hand "Green Wood" as @h
+card p1 hand "Sky Student" as @s
+card p1 hand "Quiet Charm" as @e
+card p1 hand "Quiet Charm" as @f
+card p1 hand "Plain Bear" as @a
+mana p1 {G}{2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+not-offered cast @a
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+not-offered cast @a
+
+[actions]
+p1 cast @f pay @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @h
+
+[expect]
+offered cast @a

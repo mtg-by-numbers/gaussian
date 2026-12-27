@@ -541,6 +541,7 @@ fn mentions_you(f: &Filter) -> bool {
         Filter::Not(x)
         | Filter::AttachedToMatching(x)
         | Filter::HasTargetMatching(x)
+        | Filter::NthCast(x, _)
         | Filter::AbilityOf(x) => mentions_you(x),
         _ => false,
     }

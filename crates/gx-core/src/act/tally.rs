@@ -211,6 +211,15 @@ impl<'w> Pre<'w> {
         }
     }
 
+    /// One more event that watch `k` counts, for the seat `by`.
+    fn watched(&mut self, by: u8, k: usize) {
+        let table = self.watch_died.get_or_insert(NO_WATCH_DIED);
+        if let Some(c) = table.get_mut(usize::from(by)).and_then(|r| r.get_mut(k)) {
+            *c = c.saturating_add(1);
+            self.any = true;
+        }
+    }
+
     /// Whether the batch writes a tally row (or may: an entering permanent
     /// whose types are read after the write).
     pub(super) const fn any(&self) -> bool {
@@ -529,17 +538,7 @@ fn tally_watch_die(
         edge::DIED,
         (e, obj, slot),
         by,
-        |k| {
-            if let Some(c) = pre
-                .watch_died
-                .get_or_insert(NO_WATCH_DIED)
-                .get_mut(usize::from(by))
-                .and_then(|r| r.get_mut(k))
-            {
-                *c = c.saturating_add(1);
-                pre.any = true;
-            }
-        },
+        |k| pre.watched(by, k),
     );
 }
 
@@ -570,15 +569,7 @@ fn tally_watch_attack<G: EmitStore + Source>(
         if again && watches.get(k).is_some_and(|w| same_each_attack(&w.filter)) {
             return;
         }
-        if let Some(c) = pre
-            .watch_died
-            .get_or_insert(NO_WATCH_DIED)
-            .get_mut(usize::from(by))
-            .and_then(|r| r.get_mut(k))
-        {
-            *c = c.saturating_add(1);
-            pre.any = true;
-        }
+        pre.watched(by, k);
     };
     // Engine point: every declared attacker counts, whatever the filter.
     if gx_state::mutant::on("attack-watch-counts-any-attacker") {

@@ -9,7 +9,7 @@ use gx_state::store::ObjRef;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source};
 
-use super::{NO_WATCH_DIED, Pre, edge, watch_hits};
+use super::{Pre, edge, watch_hits};
 
 /// CR 601.2i, 205.2a: counts a committed spell cast in its controller's
 /// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
@@ -62,15 +62,7 @@ pub(super) fn watch<G: EmitStore + Source>(
     let by = e.controller();
     let watches = prog.history_watches();
     let mut count = |k: usize| {
-        if let Some(c) = pre
-            .watch_died
-            .get_or_insert(NO_WATCH_DIED)
-            .get_mut(usize::from(by))
-            .and_then(|r| r.get_mut(k))
-        {
-            *c = c.saturating_add(1);
-            pre.any = true;
-        }
+        pre.watched(by, k);
     };
     // Engine points: the filter is not asked, or no cast counts.
     if gx_state::mutant::on("cast-watch-counts-any-spell") {

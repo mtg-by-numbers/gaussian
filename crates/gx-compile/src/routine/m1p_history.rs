@@ -153,6 +153,30 @@ pub(crate) fn watch_in(
     Ok(watch_tally::watch_local(k))
 }
 
+/// The tally id of a cast of `spells` (CR 601.2i): the seat's fixed tally of any spell, "not a
+/// creature" and "an instant or a sorcery" (CR 205.2a), and for any other kind a watch in
+/// `watches`, its id local to that list.
+pub(crate) fn cast_tally(spells: &gx_ir::filter::Filter, watches: &mut Vec<Watch>, st: &crate::filter::Subtypes) -> Result<u16, Refusal> {
+    use gx_ir::filter::{CardType as T, Filter};
+    match spells {
+        Filter::Any => return Ok(tally::CASTS),
+        Filter::Not(x) if **x == Filter::Type(T::Creature) => {
+            return Ok(tally::NONCREATURE_SPELLS_CAST);
+        }
+        Filter::AnyOf(xs)
+            if matches!(
+                xs.as_slice(),
+                [Filter::Type(T::Instant), Filter::Type(T::Sorcery)]
+                    | [Filter::Type(T::Sorcery), Filter::Type(T::Instant)]
+            ) =>
+        {
+            return Ok(tally::INSTANT_SORCERY_SPELLS_CAST);
+        }
+        _ => {}
+    }
+    watch_in(WatchEdge::Cast, spells, watches, st)
+}
+
 /// The register holding the controller's tally of the watch (CR 603.4, 608.2h).
 pub(in crate::routine) fn watched(
     edge: WatchEdge,

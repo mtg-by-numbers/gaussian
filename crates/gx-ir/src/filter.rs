@@ -549,6 +549,11 @@ pub enum Filter {
     /// The object has a permanent attached to it that passes the filter, "you" being the
     /// filter's own (CR 301.5, 303.4): "enchanted by an Aura you control".
     HasAttached(Box<Filter>),
+    // fam-records (D-LABEL append)
+    /// The spell is the `n`th spell matching the filter that its caster, the ability's
+    /// controller, casts this turn (CR 601.2i): read where a cost is set, when the spell being
+    /// paid for is not yet among those cast (CR 601.2f).
+    NthCast(Box<Filter>, u8),
 }
 
 /// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.

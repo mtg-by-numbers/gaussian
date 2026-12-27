@@ -910,8 +910,9 @@ The cost of the links choice is a linear scan of used rows on read, which is why
 
 Three condition kinds read history. `TALLY_NTH` is "the nth time this turn"; `TURN_HISTORY` compares a
 tally with a number ("if a creature died this turn"); `ATTACKED_THIS_TURN` is raid, "at least one" or "none"
-only. For `TALLY_NTH` the compiler maps a draw to tally id 2 and a first life gain to id 0, and refuses every other "each turn" count
-by name (`engine:nth each turn`, `engine:nth life gain`); "during each of your turns" rides on the id as a flag. At match time the
+only. For `TALLY_NTH` the compiler maps a draw to tally id 2 and a first life gain to id 0. A spell cast reads the fixed
+cast tally of its kind (any spell, not a creature, an instant or a sorcery), and any other kind of spell a watch can test is a
+watch of edge `CAST`. A count with no home refuses by name (`engine:nth each turn`, `engine:nth life gain`); "during each of your turns" rides on the id as a flag. At match time the
 trigger code reads `history[controller][id]` after the event's own fold, so a first draw sees a count of 1. A compiled
 program reads any id with the `GET_TALLY` opcode, which bounds-checks it against 64.
 

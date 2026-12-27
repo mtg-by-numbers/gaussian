@@ -31,7 +31,7 @@ type Set = BTreeSet<usize>;
 
 /// Adds the watches of `row`, of its abilities and of the tokens they make.
 fn collect(row: &Row, table: &mut Vec<Watch>, out: &mut Set) {
-    let own = row.watches.iter();
+    let own = row.watches.iter().chain(&row.cost_mods.watches);
     let abilities = row.abilities.iter().flat_map(|a| &a.watches);
     let triggers = row.triggers.iter().flat_map(|t| &t.watches);
     for w in own.chain(abilities).chain(triggers) {

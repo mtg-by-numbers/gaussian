@@ -210,6 +210,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttachedToMatching(x)
         | Filter::HasAttached(x)
         | Filter::HasTargetMatching(x)
+        | Filter::NthCast(x, _)
         | Filter::AbilityOf(x) => {
             filter(x, seen)
         }

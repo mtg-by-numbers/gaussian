@@ -16,7 +16,6 @@
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::ability::TriggerEvent;
-use gx_ir::arith::WatchEdge;
 use gx_ir::effect::Body;
 use gx_ir::filter::Filter;
 use gx_prog::spell::tally::Watch;
@@ -24,30 +23,6 @@ use gx_prog::spell::{self, On, this};
 
 use crate::filter::{Refusal, Subtypes};
 use crate::routine;
-
-/// The tally id of a cast of `spells` (CR 601.2i): the seat's fixed tally of any spell, "not a
-/// creature" and "an instant or a sorcery" (CR 205.2a), and for any other kind a watch in
-/// `watches`, its id local to the routine.
-fn cast_tally(spells: &Filter, watches: &mut Vec<Watch>, st: &Subtypes) -> Result<u16, Refusal> {
-    use gx_ir::filter::CardType as T;
-    match spells {
-        Filter::Any => return Ok(spell::tally::CASTS),
-        Filter::Not(x) if **x == Filter::Type(T::Creature) => {
-            return Ok(spell::tally::NONCREATURE_SPELLS_CAST);
-        }
-        Filter::AnyOf(xs)
-            if matches!(
-                xs.as_slice(),
-                [Filter::Type(T::Instant), Filter::Type(T::Sorcery)]
-                    | [Filter::Type(T::Sorcery), Filter::Type(T::Instant)]
-            ) =>
-        {
-            return Ok(spell::tally::INSTANT_SORCERY_SPELLS_CAST);
-        }
-        _ => {}
-    }
-    routine::m1p::history::watch_in(WatchEdge::Cast, spells, watches, st)
-}
 
 /// The trigger-time condition of "the Nth time this turn" (CR 603.2): the
 /// tally of the event's player, `gx_prog::spell::tally_nth`. A draw counts one
@@ -68,7 +43,9 @@ fn tally(
     }
     let id = match (on, ev) {
         (On::Draw, _) => spell::tally::DRAWS,
-        (On::Cast, TriggerEvent::Cast { spells, .. }) => cast_tally(spells, watches, st)?,
+        (On::Cast, TriggerEvent::Cast { spells, .. }) => {
+            routine::m1p::history::cast_tally(spells, watches, st)?
+        }
         (On::GainLife, _) if n == 1 => spell::tally::LIFE_GAINED,
         (On::LoseLife, _) if n == 1 => spell::tally::LIFE_LOST,
         // CR 111.2, 603.2: "the Nth time you create a token each turn" counts

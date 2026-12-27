@@ -460,6 +460,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Not(x)
         | Filter::AttachedToMatching(x)
         | Filter::HasTargetMatching(x)
+        | Filter::NthCast(x, _)
         | Filter::AbilityOf(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
