@@ -13,11 +13,9 @@ m1_t7
 m1_t8
 m1_t10
 m1_t12
-m1_t13
 m1_t14b
 m1_t15
 m1_counters
-m1_state
 m1_thisway
 m1_z4
 m1_z6
@@ -27,10 +25,8 @@ m1_z9
 m1_z10
 m1_z12
 m1_z13
-m1_z14
 core_word
 core_copy
-core_trig
 m1p_impulse
 m1p_look
 m1p_reveal

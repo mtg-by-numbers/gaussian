@@ -22,7 +22,7 @@
 //! when opponents' attackers are not all yours, or planeswalkers are defenders
 //! too: grouped by the player who defends them). A set `by` other than "you"
 //! or an `including` keeps the `BatchPer::Defender` refusal.
-//! A batch whose `by` is set is `m1_z14`'s; a count, another `per`, an
+//! A batch whose `by` is set is `ability::event`'s; a count, another `per`, an
 //! `including` or another defender set keeps today's refusal.
 
 use super::Hooks;
@@ -72,7 +72,7 @@ fn batch_min(count: &Value) -> Option<u8> {
 }
 
 /// Uncounted `Batch { per: "Defender" }` attacking you [or a planeswalker you control] (CR 508.3b).
-pub(super) fn single_defender_batch(b: &Value) -> Option<bool> {
+pub(crate) fn single_defender_batch(b: &Value) -> Option<bool> {
     if at(b, "per").str() != Some("Defender")
         || !at(b, "count").is_null()
         || !at(b, "including").is_null()
@@ -324,7 +324,7 @@ fn plain_attack(a: &Value) -> bool {
 }
 
 /// Whether `b` is the per-player attack batch [`attacks_player`] lowers.
-pub(super) fn per_player(b: &Value) -> bool {
+pub(crate) fn per_player(b: &Value) -> bool {
     let Some(a) = at(b, "event").get("Attack") else {
         return false;
     };
