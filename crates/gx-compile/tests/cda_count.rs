@@ -133,16 +133,18 @@ fn another_zone_or_a_constant_refuses() {
 }
 
 #[test]
-fn a_counted_size_needs_the_cda_flag_and_its_own_scope() {
+fn a_counted_size_needs_its_own_scope_and_non_cda_lowers_to_layer_7b() {
     let st = Subtypes::default();
     let set = battlefield(you_control(Filter::Type(CardType::Creature)));
     let mut x = cda_of(set.clone());
-    // A resolved effect's counted size (CR 611.2) is not a CDA and has no part.
+    // A granted non-CDA counted base size compiles to layer 7b (CR 604.3a, 613.4b).
     x.cda = false;
-    assert_eq!(
+    assert!(matches!(
         cda::part(&x, &self_scope(), &st),
-        Err("engine:cda count".to_owned())
-    );
+        Ok(r) if matches!(r.op, Op::SetBasePtCount(_, 3))
+    ));
+    // A resolved effect's counted size (CR 611.2) still refuses `effect_op`.
+    assert_eq!(cda::effect_op(&x, &st), Err("engine:cda count".to_owned()));
     let mut x = cda_of(set);
     x.cda = true;
     let wide = Scope {

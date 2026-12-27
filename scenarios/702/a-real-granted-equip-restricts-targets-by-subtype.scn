@@ -1,0 +1,74 @@
+# Four seats. A real creature (Oracle id 68e45c07-96c5-4f87-a816-d9fa4f119740)
+# creates a tapped Treasure token on entry and gives Treasures you control the
+# Equipment subtype, a granted +2/+0 static, a subtype-restricted equip ability
+# for Pirates, and an unrestricted equip ability (CR 702.6a, 702.6c, 702.6d,
+# 113.10a). The Pirate equip offers only the Pirate creature and not a Bear,
+# while the second equip ability attaches the same Equipment to the Bear.
+scenario a-real-granted-equip-restricts-targets-by-subtype
+cites 702.6c 702.6d 113.10a
+source cr-rule 702.6c
+seats 4
+format commander
+tag ability attach multiplayer oracle
+def "Stand-in Smith" oracle 68e45c07-96c5-4f87-a816-d9fa4f119740
+def "Stand-in Raider" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Smith" as @sm
+card p1 battlefield "Stand-in Raider" as @pir
+card p1 battlefield "Stand-in Bear" as @b
+await @tr "0/0"
+mana p1 {7}{R}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Granted equip Pirate {1} (ability 5) offers @pir and @sm (Pirates), not @b.
+[actions]
+p1 activate @tr ability 5
+
+[expect]
+offered target @pir
+not-offered target @b
+decision p1 choose
+
+[actions]
+p1 choose target @pir
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @tr @pir
+power @pir 4
+toughness @pir 2
+
+# Second granted equip {3} (ability 6) attaches @tr to the non-Pirate @b.
+[actions]
+p1 activate @tr ability 6 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @tr @b
+power @b 4
+toughness @b 2
+power @pir 2

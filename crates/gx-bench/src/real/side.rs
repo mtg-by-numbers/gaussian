@@ -79,6 +79,7 @@ impl Side {
                 (side::CAST_EXTRA, s.cast_extra.is_empty()),
                 (side::PICK_RULES, s.pick_rules.is_empty()),
                 (side::PERMIT, s.permits.is_empty()),
+                (side::GIVEN_RULES, !statics.any_granted_rules()),
             ]);
         s.flags = empty.fold(0, |w, (t, none)| if none { w } else { w | side::flag(t) });
         Ok(s)

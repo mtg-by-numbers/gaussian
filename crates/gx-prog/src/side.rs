@@ -28,6 +28,9 @@ pub const PICK_RULES: u8 = 4;
 /// (CR 601.3). A permission a card prints and one a routine makes are found apart, as a
 /// spell's routine id is its card row.
 pub const PERMIT: u8 = 5;
+/// Player rules a given static has, in `Program::granted_static` (CR 113.10, 402.2): the bit
+/// says that some has, so that a game where none has reads the printed ones alone.
+pub const GIVEN_RULES: u8 = 6;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;

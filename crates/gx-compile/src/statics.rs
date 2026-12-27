@@ -185,6 +185,12 @@ pub enum Op {
     /// Layer 6: gains the activated ability in `Row::abilities` at this index
     /// (CR 113.10, 113.10a, 613.1f), rebased as [`Op::GrantTrigger`] is.
     GrantActivated(u8),
+    /// Layer 6: gains the static in `Row::statics` at this index (CR 113.10, 613.1f),
+    /// rebased as [`Op::GrantTrigger`] is.
+    GrantStatic(u8),
+    /// Layer 7b non-CDA counted base size (CR 604.3a, 613.4b): bit 0 sets
+    /// power, bit 1 sets toughness.
+    SetBasePtCount(u64, u8),
     /// Layer 7b: base size becomes the last linked creature card's under this
     /// link (CR 607.2a, 613.4b).
     SetPtLinked(u8),
@@ -254,6 +260,9 @@ pub struct StaticRow {
     /// The watch a `TURN_HISTORY` condition counts, when it is no fixed tally: `arg` holds its
     /// local id until the program's link lists it.
     pub watch: Option<gx_prog::spell::tally::Watch>,
+    /// Player rules carried by a granted static ability (empty for printed
+    /// statics, whose rules live on `Row::player_rules`).
+    pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -821,7 +830,7 @@ pub fn row_with(
         arg: gate.arg,
         cond_filter: gate.filter,
         cond_tree: gate.tree,
-        yard: false,
         watch: cond_watch(s.cond.as_ref(), st)?,
+        ..StaticRow::default()
     })
 }

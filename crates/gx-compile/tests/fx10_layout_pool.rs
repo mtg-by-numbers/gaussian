@@ -233,6 +233,9 @@ fn unrebased(
         match &mut p.op {
             Op::GrantTrigger(k) => *k -= row.own_triggers,
             Op::GrantActivated(k) => *k -= own_ab as u8,
+            Op::GrantStatic(k) => {
+                *k -= (row.statics.len() - usize::from(row.granted_statics)) as u8;
+            }
             _ => {}
         }
     }

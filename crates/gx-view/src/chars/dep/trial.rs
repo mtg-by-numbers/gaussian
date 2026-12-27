@@ -95,7 +95,13 @@ fn apply_part(
 ) -> Result<(), DeriveError> {
     if let Some((dp, dt)) = pt_delta {
         if py.op == Op::SetPtCount {
-            (after.power, after.toughness) = (dp, dt);
+            let (sp, st) = gx_prog::count::unpack_scale(py.ext, py.p, py.t);
+            if sp != 0 {
+                after.power = dp;
+            }
+            if st != 0 {
+                after.toughness = dt;
+            }
         } else {
             after.power = after.power.saturating_add(dp);
             after.toughness = after.toughness.saturating_add(dt);

@@ -1,0 +1,91 @@
+# Four seats. A real creature (Oracle id ebedff30-ae43-4861-aab2-afe1fc88337e)
+# grants itself a counted base power ability until end of turn. In layer 7b,
+# setting base power leaves printed toughness untouched (CR 613.4b), a layer 7c
+# pump stacks on top, and both wear off at cleanup (CR 611.2a).
+scenario a-real-granted-counted-power-keeps-printed-toughness
+cites 613.4 113.10a
+source cr-rule 613.4
+seats 4
+format commander
+tag ability layer multiplayer oracle
+def "Stand-in Hero" oracle ebedff30-ae43-4861-aab2-afe1fc88337e
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Flyer" oracle 0f51ab3d-aae9-4d8d-a881-e8835dcd7866
+
+[setup]
+card p1 battlefield "Stand-in Hero" as @hero
+card p2 battlefield "Stand-in Flyer" as @fl
+card p1 hand "Stand-in Growth" as @grow
+card p1 hand "Filler Card" x 7
+mana p1 {G}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @grow target @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# 8 cards in hand sets base power to 8 while printed toughness stays 4; +3/+3
+# in layer 7c makes it 11/7.
+[expect]
+count p1 hand 8
+power @hero 11
+toughness @hero 7
+
+# Vigilance keeps @hero untapped when attacking; no maximum hand size keeps 8
+# cards through cleanup, while the granted static and pump end.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hero p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p2 main1
+
+[expect]
+untapped @hero
+count p1 hand 8
+life p2 29
+power @hero 1
+toughness @hero 4
+
+# On p2's turn, reach lets @hero block an attacking flyer.
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @fl p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+has-keyword @hero reach
+offered block @hero @fl
+
+[actions]
+p1 block @hero @fl
+p2 pass-to p2 main2
+
+[expect]
+life p1 40

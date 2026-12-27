@@ -1,0 +1,73 @@
+# Four seats. A real Equipment (Oracle id 7465d02f-3eee-483c-8de3-404381aa21eb)
+# creates a 1/1 token on entry and attaches to it, giving the equipped creature
+# +2/+2, lifelink, Performer, and a granted static ability with a battlefield
+# group filter buffing other commanders its controller controls (CR 113.10a,
+# 611.3a, 109.5). While on the non-commander token both friendly commanders get
+# +2/+2 and lifelink while an opponent's commander does not; equipping it to
+# one commander excludes that bearer from its own other-commanders static.
+scenario a-real-granted-static-buffs-a-battlefield-group-by-filter
+cites 113.10a 611.3a
+source cr-rule 113.10a
+seats 4
+format commander
+tag ability attach layer multiplayer oracle
+def "Stand-in Weapon" oracle 7465d02f-3eee-483c-8de3-404381aa21eb
+def "Stand-in Leader" oracle 21971c8b-ff9b-40f8-8c9a-93d26c2615b7
+def "Stand-in Scout" oracle 5a8ae1c0-1935-4d03-aa94-9e9088650821
+
+[setup]
+commander p1 "Stand-in Leader" battlefield as @c1
+commander p1 "Stand-in Scout" battlefield as @c2
+commander p2 "Stand-in Leader" battlefield as @opp
+card p1 hand "Stand-in Weapon" as @wp
+mana p1 {6}{W}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# Weapon enters, creates a 1/1 token, and attaches to it: both p1 commanders
+# gain +2/+2 and lifelink, while p2's commander is unaffected.
+[actions]
+p1 cast @wp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 4
+power @c1 4
+toughness @c1 5
+has-keyword @c1 lifelink
+power @c2 4
+toughness @c2 4
+has-keyword @c2 lifelink
+power @opp 2
+toughness @opp 3
+not-keyword @opp lifelink
+
+# Equip @c1: @c1 gets only the Equipment's +2/+2 (not its own granted static),
+# while @c2 still receives +2/+2 and lifelink.
+[actions]
+p1 activate @wp ability 0 target @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @wp @c1
+subtype @c1 Performer
+power @c1 4
+toughness @c1 5
+has-keyword @c1 lifelink
+power @c2 4
+toughness @c2 4
+has-keyword @c2 lifelink

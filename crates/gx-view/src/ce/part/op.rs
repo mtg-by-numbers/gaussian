@@ -270,12 +270,14 @@ pub struct GrantedStatic<'a> {
     pub cond_arg: (u16, u8),
     /// Optional condition filter ([`super::Program::static_cond_filter`]).
     pub cond_filter: Option<&'a gx_prog::filter::Filter>,
+    /// Player rules granted to the grantee's controller (CR 113.10, 613.1f).
+    pub player_rules: &'a [gx_prog::player_rule::PlayerRule],
 }
 
 impl GrantedStatic<'_> {
     /// A granted static with `parts` parts and condition code `cond`.
     #[rustfmt::skip]
     pub const fn new(parts: u8, cond: u8) -> Self {
-        Self { parts, cond, cond_arg: (0, 0), cond_filter: None }
+        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[] }
     }
 }

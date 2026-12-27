@@ -1,0 +1,110 @@
+# Four seats. Two real enchantments (Oracle ids
+# b401a490-d25f-4029-bb91-8999e140c6a1 and dfc982a2-9ae8-4206-a2d7-4dcfcde02451)
+# create Clue and Blood tokens on entry and turn those token artifacts into
+# Equipment with a granted +2/+0 static and equip {2} (CR 113.10a). Both Clue
+# tokens and a Blood token equip creatures and pump them; when the enchantments
+# are destroyed, the tokens lose Equipment and unattach as a state-based action
+# (CR 704.5p).
+scenario a-real-token-artifacts-become-equipment-with-granted-equip
+cites 704.5p 113.10a
+source cr-rule 704.5p
+seats 4
+format commander
+tag ability attach multiplayer oracle
+def "Stand-in Proof" oracle b401a490-d25f-4029-bb91-8999e140c6a1
+def "Stand-in Alchemy" oracle dfc982a2-9ae8-4206-a2d7-4dcfcde02451
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Break" oracle fd591199-9f7a-4147-a150-13279dbb4498
+
+[setup]
+card p1 hand "Stand-in Proof" as @pr
+card p1 hand "Stand-in Alchemy" as @al
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Cub" as @b2
+card p2 hand "Stand-in Break" as @br1
+card p2 hand "Stand-in Break" as @br2
+await @cl1 "Clue"
+await @cl2 "Clue"
+await @bl1 "Blood"
+mana p1 {10}{W}{R}
+mana p2 {W}{W}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# Proof investigates twice (2 Clues); Alchemy makes 1 Blood per opponent (3 Blood).
+[actions]
+p1 cast @pr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @al
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Equip both Clues and a Blood token to creatures.
+[expect]
+count p1 battlefield 9
+
+[actions]
+p1 activate @cl1 ability 1 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @cl2 ability 1 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @bl1 ability 1 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @cl1 @b1
+attached @bl1 @b1
+attached @cl2 @b2
+power @b1 6
+toughness @b1 2
+power @b2 4
+toughness @b2 2
+
+# Destroying both enchantments removes Equipment; all three tokens unattach (CR 704.5p).
+[actions]
+p1 pass
+p2 cast @br1 target @pr
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @br2 target @al
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+unattached @cl1
+unattached @cl2
+unattached @bl1
+power @b1 2
+power @b2 2

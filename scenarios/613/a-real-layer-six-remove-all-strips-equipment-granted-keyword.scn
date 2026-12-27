@@ -1,0 +1,48 @@
+# Four seats. A real enchantment that removes all abilities from creatures and
+# sets their base power and toughness to 1/1 (Oracle id
+# ed7bdb3e-5c51-4547-9266-76a791e0b2b0) enters on a board with a creature
+# static (Oracle id b84ab039-901e-4635-b57e-3f2dac239f38) and an Aura (Oracle
+# id 03ea5632-7d90-4390-8df7-686f63f6b1a3) enchanting an Equipment that grants
+# the equipped creature lifelink. Layer-6 dependency orders the creature static
+# cleanly while timestamp order strips lifelink from the equipped creature and
+# layer 7c stacks +2/+0 on top of base 1/1 (CR 613.8a, 613.7, 113.10b).
+scenario a-real-layer-six-remove-all-strips-equipment-granted-keyword
+cites 613.8a 113.10a
+source cr-rule 613.8a
+seats 4
+format commander
+tag ability attach layer multiplayer oracle
+def "Stand-in Companion" oracle b84ab039-901e-4635-b57e-3f2dac239f38
+def "Stand-in Glyph" oracle 03ea5632-7d90-4390-8df7-686f63f6b1a3
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Leveler" oracle ed7bdb3e-5c51-4547-9266-76a791e0b2b0
+
+[setup]
+card p1 battlefield "Stand-in Companion" as @dan
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Blade" as @eq attached @b
+card p1 battlefield "Stand-in Glyph" as @r attached @eq
+card p2 hand "Stand-in Leveler" as @hum
+mana p2 {2}{W}{W}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 main1
+priority p2
+
+[expect]
+has-keyword @b lifelink
+
+[actions]
+p2 cast @hum
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @b 3
+toughness @b 1
+not-keyword @b lifelink

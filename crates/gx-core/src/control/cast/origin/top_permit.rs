@@ -111,7 +111,7 @@ impl Src {
     /// The rule this permission grants, read from the program that listed
     /// it (a rule the program no longer has grants nothing).
     fn rule<'p>(&self, prog: &'p dyn Program) -> &'p PlayerRule {
-        prog.player_rules(self.card, self.face)
+        crate::control::player_rules::rules_of(prog, self.card, self.face)
             .get(usize::from(self.idx))
             .unwrap_or(&PlayerRule::NONE)
     }
@@ -155,7 +155,8 @@ impl Permits {
     ) -> Permits {
         let mut out = Permits::NONE;
         let copies = chars::copies(v.ce_orders);
-        let mask = (!copies).then_some(rules_mask).flatten();
+        let has_grants = crate::control::player_rules::given(prog, v);
+        let mask = (!copies && !has_grants).then_some(rules_mask).flatten();
         let r = g.regions();
         for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
             let Some(s) = r.slots.get(usize::from(si)) else {
@@ -170,23 +171,27 @@ impl Permits {
             let Some(seat) = chars::controller_at(v, idx) else {
                 continue;
             };
-            if who.is_some_and(|w| w != seat)
-                || chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL != 0
-            {
-                continue;
-            }
-            let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx) else {
-                continue;
-            };
-            let list = prog.player_rules(card, face);
-            if !list.iter().any(|x| kind::is_permit(x.kind)) {
+            if who.is_some_and(|w| w != seat) {
                 continue;
             }
             let obj = ObjRef {
                 slot: si,
                 incarnation: s.incarnation,
             };
-            out.add(obj, seat, (card, face), list);
+            if chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL == 0
+                && let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx)
+            {
+                let list = prog.player_rules(card, face);
+                if list.iter().any(|x| kind::is_permit(x.kind)) {
+                    out.add(obj, seat, (card, face), list);
+                }
+            }
+            if has_grants {
+                let gf = crate::control::player_rules::GRANTED_FACE;
+                crate::control::player_rules::for_granted(prog, v, idx, |r, list| {
+                    out.add(obj, seat, (r, gf), list);
+                });
+            }
         }
         out
     }

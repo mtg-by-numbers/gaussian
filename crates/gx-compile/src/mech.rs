@@ -283,23 +283,14 @@ fn attach_row(
     })
 }
 
-/// CR 702.6a, 702.6c: equip whose cost has more than mana, or whose target has
-/// a limit. It is the row of any activated ability "attach this to target X",
-/// at sorcery speed: the cost legs are the ones an activated ability has, the
-/// target filter is tested as it is activated and as it resolves (CR 608.2b),
-/// and the attaching does nothing when the target is gone, as a creature
-/// sacrificed to pay the cost (CR 601.2c, 602.2b). An `{X}` refuses.
-fn equip_where(
+/// Compiles an equip ability row (CR 702.6a, 702.6c) for printed or granted equip.
+pub(crate) fn equip_row(
     cost: &gx_ir::cost::Cost,
-    target: &Filter,
-    (c, row): (&Card, &mut Row),
+    target: Option<&Filter>,
     st: &Subtypes,
-) -> Result<(), Refusal> {
+) -> Result<AbilityRow, Refusal> {
     use gx_ir::cost::CostPart;
     use gx_ir::effect::{Body, Effect, Target as IrTarget, TargetKind};
-    if !subtype(c, "Equipment") {
-        return Err("engine:equip variant".into());
-    }
     if cost
         .parts
         .iter()
@@ -313,14 +304,15 @@ fn equip_where(
         Filter::Controller(Relation::You),
     ];
     // Wrong (CR 702.6c): the limit on the target is dropped.
-    if !crate::toggle::on("equip-limit-ignored") {
-        parts.push(target.clone());
+    if let Some(t) = target
+        && !crate::toggle::on("equip-limit-ignored")
+    {
+        parts.push(t.clone());
     }
-    let yours = Filter::AllOf(parts);
     let body = Body {
         targets: vec![IrTarget {
             kind: TargetKind::Object(Zone::Battlefield),
-            filter: yours,
+            filter: Filter::AllOf(parts),
             players: Default::default(),
         }],
         effects: vec![Effect::Attach {
@@ -333,7 +325,25 @@ fn equip_where(
         sorcery: true,
         ..Default::default()
     };
-    let r = crate::layout::ability_row(cost, &limits, &body, st, 0)?;
+    crate::layout::ability_row(cost, &limits, &body, st, 0)
+}
+
+/// CR 702.6a, 702.6c: equip whose cost has more than mana, or whose target has
+/// a limit. It is the row of any activated ability "attach this to target X",
+/// at sorcery speed: the cost legs are the ones an activated ability has, the
+/// target filter is tested as it is activated and as it resolves (CR 608.2b),
+/// and the attaching does nothing when the target is gone, as a creature
+/// sacrificed to pay the cost (CR 601.2c, 602.2b). An `{X}` refuses.
+fn equip_where(
+    cost: &gx_ir::cost::Cost,
+    target: &Filter,
+    (c, row): (&Card, &mut Row),
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    if !subtype(c, "Equipment") {
+        return Err("engine:equip variant".into());
+    }
+    let r = equip_row(cost, Some(target), st)?;
     if crate::toggle::on("equip-falls-off-without-the-quality") {
         // Wrong (CR 702.6c): the limit is the attachment's own, tested every
         // time state-based actions are checked.
@@ -642,14 +652,8 @@ fn start_your_engines(row: &mut Row) -> Result<(), Refusal> {
         return Err("engine:static count".into());
     }
     row.statics.push(crate::statics::StaticRow {
-        parts: Vec::new(),
         cond: crate::statics::cond::START_YOUR_ENGINES,
-        arg: (0, 0),
-        cond_filter: None,
-        cond_tree: None,
-        ascend: false,
-        yard: false,
-        watch: None,
+        ..Default::default()
     });
     Ok(())
 }

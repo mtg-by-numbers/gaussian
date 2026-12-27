@@ -117,21 +117,23 @@ pub struct Players {
 impl Players {
     /// The player-rule fact of `rows`.
     pub fn of(rows: &[Row]) -> Self {
+        fn all(r: &Row) -> impl Iterator<Item = &gx_prog::player_rule::PlayerRule> {
+            r.player_rules
+                .iter()
+                .chain(r.statics.iter().flat_map(|s| s.player_rules.iter()))
+        }
         let flash = gx_prog::player_rule::kind::FLASH_FOR;
-        let mut rules = rows.iter().flat_map(|r| r.player_rules.iter());
         Self {
-            flash: rules.any(|p| p.kind == flash),
-            any: rows.iter().any(|r| !r.player_rules.is_empty()),
-            retains: rows.iter().any(|r| {
-                r.player_rules
-                    .iter()
-                    .any(|p| p.kind == gx_prog::player_rule::kind::RETAIN_MANA)
-            }),
-            permits: rows.iter().any(|r| {
-                r.player_rules
-                    .iter()
-                    .any(|p| gx_prog::player_rule::kind::is_permit(p.kind))
-            }),
+            flash: rows.iter().flat_map(all).any(|p| p.kind == flash),
+            any: rows.iter().any(|r| all(r).next().is_some()),
+            retains: rows
+                .iter()
+                .flat_map(all)
+                .any(|p| p.kind == gx_prog::player_rule::kind::RETAIN_MANA),
+            permits: rows
+                .iter()
+                .flat_map(all)
+                .any(|p| gx_prog::player_rule::kind::is_permit(p.kind)),
         }
     }
 

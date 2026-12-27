@@ -1,0 +1,50 @@
+# Four seats. A real Equipment (Oracle id 7465d02f-3eee-483c-8de3-404381aa21eb)
+# attached to a commander grants it a static ability giving other friendly
+# commanders +2/+2 and lifelink. When a real instant (Oracle id
+# 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67) removes all abilities from that
+# commander, dependency in layer 6 removes the granted static before it applies
+# (CR 613.8a, 113.10b), so the second commander loses both lifelink and +2/+2.
+scenario a-real-remove-all-revokes-granted-static-by-dependency
+cites 613.8a 113.10a
+source cr-rule 613.8a
+seats 4
+format commander
+tag ability attach layer multiplayer oracle
+def "Stand-in Weapon" oracle 7465d02f-3eee-483c-8de3-404381aa21eb
+def "Stand-in Leader" oracle 21971c8b-ff9b-40f8-8c9a-93d26c2615b7
+def "Stand-in Scout" oracle 5a8ae1c0-1935-4d03-aa94-9e9088650821
+def "Stand-in Frog" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+
+[setup]
+commander p1 "Stand-in Leader" battlefield as @c1
+commander p1 "Stand-in Scout" battlefield as @c2
+card p1 battlefield "Stand-in Weapon" as @ch attached @c1
+card p2 hand "Stand-in Frog" as @fr
+mana p2 {1}{U}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[expect]
+power @c2 4
+toughness @c2 4
+has-keyword @c2 lifelink
+
+[actions]
+p1 pass
+p2 cast @fr target @c1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @c1 3
+toughness @c1 3
+not-keyword @c1 lifelink
+power @c2 2
+toughness @c2 2
+not-keyword @c2 lifelink

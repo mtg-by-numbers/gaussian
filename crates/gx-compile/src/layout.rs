@@ -335,6 +335,9 @@ pub struct Row {
     pub granted_abilities: u8,
     /// Static abilities, in order (CR 604; [`crate::statics`]).
     pub statics: crate::statics::Rows,
+    /// How many of `statics`, at its end, its statics and effects grant
+    /// (CR 113.10, 613.1f): served via `Program::granted_static`, never as the face's own.
+    pub granted_statics: u8,
     /// Token faces its routines create (CR 111.3; [`crate::tokens`]).
     pub tokens: crate::tokens::Rows,
     /// Continuous effects its routines make (CR 611.2; [`crate::effects`]).

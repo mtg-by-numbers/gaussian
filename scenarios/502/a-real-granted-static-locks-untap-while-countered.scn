@@ -1,0 +1,138 @@
+# Four seats. A real defender with flying (Oracle id
+# 0e3b7ec1-3760-4ac4-81ef-1ab389392f1b) blocks an attacking flyer, puts four
+# fungus counters on it, and grants it a conditional rules-layer static
+# preventing it from untapping while it has a fungus counter (CR 502.3, 613.11,
+# 113.10a) plus an upkeep trigger removing one counter each turn. Another
+# tapped attacker untaps normally; the countered creature stays tapped until
+# its last fungus counter is removed, then untaps on the following turn.
+scenario a-real-granted-static-locks-untap-while-countered
+cites 502.3 113.10a 613.11
+source cr-rule 502.3
+seats 4
+format commander
+tag ability combat multiplayer oracle
+def "Stand-in Wall" oracle 0e3b7ec1-3760-4ac4-81ef-1ab389392f1b
+def "Stand-in Flyer" oracle 0f51ab3d-aae9-4d8d-a881-e8835dcd7866
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Flyer" as @fl
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Wall" as @w
+card p2 battlefield "Stand-in Wall" as @w2
+card p2 battlefield "Stand-in Bear" as @pb
+card p4 battlefield "Stand-in Bear" as @p4b
+card p1 library "Filler Card" x 15
+card p2 library "Filler Card" x 15
+card p3 library "Filler Card" x 15
+card p4 library "Filler Card" x 15
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @fl p2
+p1 attack @b p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @fl
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @fl fungus 4
+tapped @fl
+tapped @b
+
+# Turn 2 for p1: @b untaps; @fl stays tapped (4 -> 3 counters). On p2's turn,
+# @w has defender and cannot attack while @pb can (CR 702.3b); @pb trades with @p3b.
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+has-keyword @w2 defender
+decision p2 attackers
+offered attack @pb p1
+not-offered attack @w2 p1
+
+[actions]
+p2 attack @pb p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p4 block @p4b @pb
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+untapped @b
+tapped @fl
+counter @fl fungus 3
+
+# Three more p1 turns: counters drop 3 -> 2 -> 1 -> 0 while @fl stays tapped.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+tapped @fl
+counter @fl fungus 0
+
+# Next untap step with zero fungus counters: the conditional static no longer
+# holds and @fl untaps (CR 502.3, 611.3a).
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+untapped @fl

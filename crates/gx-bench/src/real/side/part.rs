@@ -13,11 +13,9 @@ use gx_prog::side;
 pub(super) fn rows(rows: &[Row], statics: &Statics) -> Vec<(u32, Filter)> {
     let mut out = Vec::new();
     for (card, r) in (1u16..).zip(rows) {
-        for (st, s) in statics.of_card(card).iter().zip(&r.statics) {
+        for (routine, s) in (statics.grants(card).statics..).zip(&r.statics) {
             let parts = (0u8..).zip(&s.parts);
-            out.extend(
-                parts.filter_map(|(k, p)| Some((side::key(st.routine, k, 0), p.scope.prog?))),
-            );
+            out.extend(parts.filter_map(|(k, p)| Some((side::key(routine, k, 0), p.scope.prog?))));
         }
     }
     out

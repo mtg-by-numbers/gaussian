@@ -1,0 +1,81 @@
+# Four seats. A real creature (Oracle id 027b0223-173f-4f8b-a38c-59bab391f472)
+# gives all Sliver creatures a static ability granting +1/+1 while their
+# controller controls a Swamp. A continuous effect from a static ability updates
+# for creatures entering later (CR 611.3a), and "you" in the granted ability
+# means the grantee's controller, including after control changes (CR 109.5).
+scenario a-real-granted-static-tracks-new-arrivals-and-controller-swaps
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag ability layer multiplayer oracle
+def "Stand-in Lord" oracle 027b0223-173f-4f8b-a38c-59bab391f472
+def "Stand-in Kin" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Theft" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Lord" as @lord
+card p1 battlefield "Stand-in Bog" as @bog
+card p1 hand "Stand-in Kin" as @new
+card p1 hand "Stand-in Theft" as @steal
+card p2 battlefield "Stand-in Kin" as @theirs
+card p2 hand "Stand-in Spark" as @bolt
+mana p1 {6}{R}{W}{B}
+mana p2 {R}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# p1 has a Swamp so @lord is 3/3; p2 has none so @theirs stays 2/2.
+[expect]
+power @lord 3
+toughness @lord 3
+power @theirs 2
+toughness @theirs 2
+
+# A Sliver entering later gets the granted static (CR 611.3a).
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @new 3
+toughness @new 3
+
+# Stealing p2's Sliver switches "you" to p1, who controls a Swamp (CR 109.5).
+[actions]
+p1 cast @steal target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @theirs 3
+toughness @theirs 3
+
+# Granted {B}: Regenerate saves @theirs from lethal damage.
+[actions]
+p1 activate @theirs ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @bolt target @theirs
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @theirs battlefield
+tapped @theirs

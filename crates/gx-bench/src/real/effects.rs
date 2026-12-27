@@ -14,10 +14,12 @@
 use gx_compile::effects::{EffectPart, Rows, Table};
 use gx_compile::layout::Row;
 use gx_compile::rule::{Ring, Suspect};
-use gx_compile::statics::{Op as COp, Rel as CRel, Scope};
-use gx_view::ce::part::{Filter, Op, Part, Rel, layer, linked};
+use gx_compile::statics::Op as COp;
+use gx_view::ce::part::{Filter, Op, Part, layer};
 
-use super::{ABILITIES, TRIGGERS, statics::BASE, trigger_routine, trigger_split};
+use super::layer_op::{self, Grants};
+use super::statics::{BASE, Statics};
+use super::{ABILITIES, TRIGGERS, trigger_split};
 
 /// `AddTypes`' argument for the legendary supertype (`gx_view::sba_cand::ty`, bit 1 above the 16 type bits).
 const LEGENDARY: u64 = (gx_view::sba_cand::ty::LEGENDARY as u64) << 16;
@@ -61,19 +63,13 @@ fn suspect_part(s: Suspect) -> (u8, Op, u64, i16, i16) {
     }
 }
 
-fn part_of(e: &EffectPart, routine: u16) -> Part {
-    let added = |n| linked::arg(linked::ADD_TYPES, n);
+/// The layer part of `e`, a part of an effect a routine of the card of `g` makes.
+fn part_of(e: &EffectPart, g: Grants) -> Part {
     let (layer, op, arg, p, t) = match e.op {
-        COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
-        COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
-        COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0),
-        COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
-        // CR 613.1f, 613.7: a granted rule is an ability, so layer 6 orders it
-        // against a "loses all abilities".
-        COp::Rule(b) if b & gx_compile::rule::GRANTED != 0 => {
-            (layer::L6, Op::Rule, u64::from(b), 0, 0)
-        }
-        COp::Rule(b) if marked_rule(b, e.block.is_some()).is_some() => {
+        COp::Rule(b)
+            if b & gx_compile::rule::GRANTED == 0
+                && marked_rule(b, e.block.is_some()).is_some() =>
+        {
             let (arg, p, t) = marked_rule(b, e.block.is_some()).unwrap_or_default();
             (layer::RULES, Op::Rule, arg, p, t)
         }
@@ -86,19 +82,6 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
             Ring::Unmarked => (layer::L4, Op::AddTypes, LEGENDARY, 0, 0),
         },
         COp::Suspect(s) => suspect_part(s),
-        COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0),
-        COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t),
-        COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0),
-        COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0),
-        COp::RemoveTypes(m) => (layer::L4, Op::RemoveTypes, u64::from(m), 0, 0),
-        COp::RemoveSubtypes(a) => (layer::L4, Op::RemoveSubtypes, a, 0, 0),
-        COp::Switch => (layer::L7D, Op::Switch, 0, 0, 0),
-        COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0),
-        COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0),
-        COp::RemoveAll => (layer::L6, Op::RemoveAll, 0, 0, 0),
-        COp::SetPower(v) => (layer::L7B, Op::SetPower, 0, v, 0),
-        COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v),
-        COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0),
         // CR 205.3m, 608.2d: "the creature type of your choice" reads the X registers.
         COp::SetCreatureTypes(a) if e.from_regs => (
             layer::L4,
@@ -107,45 +90,7 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
             i16::from(gx_compile::effects::X_REGS.0),
             i16::from(gx_compile::effects::X_REGS.1),
         ),
-        COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
-        COp::SetSubtypes(a) => (layer::L4, Op::SetSubtypes, a, 0, 0),
-        // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
-        COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),
-        // A static's parts (D-M2): `effects::part` builds none for a resolving
-        // effect, which refuses the linked changes by name.
-        COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, linked::arg(linked::SET_PT, n), 0, 0),
-        COp::AddTypesLinked(n) => (layer::L4, Op::AddChosenType, added(n), 0, 0),
-        // A counted base size is a CDA's (`effect_op` answers `None` for one).
-        COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1),
-        // A counted power is a CDA's too (D-M2).
-        COp::SetPowerCount(a) => (layer::L7A, Op::ModPtCount, a, 1, 0),
-        COp::SetToughnessCount(a) => (layer::L7A, Op::ModPtCount, a, 0, 1),
-        // CR 613.4c, 107.1a: a static pump of one count (`gx-compile::effects`
-        // lowers a resolved effect's computed pump to a `DynPump`, so no
-        // effect part holds this op today; D-M2).
-        COp::ModPtCount(a) => (layer::L7C, Op::ModPtCount, a, 1, 1),
-        // CR 613.4c: the walk reads the object's own size, so no operand.
-        COp::Double => (layer::L7C, Op::Double, 0, 0, 0),
-        // CR 707.2, 613.2a: the layer-1a part whose `p` and `t` name the
-        // registers the effect's `COPY_VALUE` filled (D-M2).
-        COp::Copy { p, t } => (layer::L1A, Op::Copy, 0, i16::from(p), i16::from(t)),
-        // CR 113.10, 613.1f: a granted trigger of the card whose routine made
-        // the effect (no effect table holds one yet).
-        COp::GrantTrigger(i) => (
-            layer::L6,
-            Op::GrantTrigger,
-            u64::from(trigger_routine(card_of(routine), i).unwrap_or(0)),
-            0,
-            0,
-        ),
-        // CR 113.10a, 602.2: a granted activated ability of the same card.
-        COp::GrantActivated(i) => (
-            layer::L6,
-            Op::GrantActivated,
-            u64::from(ABILITIES + card_of(routine) * 8 + u16::from(i)),
-            0,
-            0,
-        ),
+        op => layer_op::of(op, g),
     };
     Part {
         ext: 0,
@@ -156,7 +101,7 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
         t,
         from_regs: e.from_regs,
         cda: false,
-        filter: e.live.map_or(Filter::SELF, filter),
+        filter: e.live.map_or(Filter::SELF, layer_op::filter),
     }
 }
 
@@ -176,8 +121,9 @@ fn table(rows: &[Row], routine: u16) -> Option<&Table> {
 }
 
 /// Part `part` of the effects routine `routine` makes, if it has one.
-pub fn part(rows: &[Row], routine: u16, part: u8) -> Option<Part> {
-    Rows::part_ref(table(rows, routine)?, part).map(|e| part_of(e, routine))
+pub fn part(rows: &[Row], statics: &Statics, routine: u16, part: u8) -> Option<Part> {
+    Rows::part_ref(table(rows, routine)?, part)
+        .map(|e| part_of(e, statics.grants(card_of(routine))))
 }
 
 /// The blocker filter of part `part` of the effects routine `routine`, when it
@@ -197,21 +143,5 @@ fn card_of(routine: u16) -> u16 {
         trigger_split(routine).map_or(0, |(c, _)| c)
     } else {
         routine.saturating_sub(ABILITIES) / 8
-    }
-}
-
-/// The five tests of a live effect's scope (CR 611.2c): the layer walk reads
-/// them at each refresh, as for a static's part.
-fn filter(s: Scope) -> Filter {
-    Filter {
-        self_only: s.self_only,
-        types_any: s.types_any,
-        ctl: match s.ctl {
-            CRel::Any => Rel::Any,
-            CRel::You => Rel::You,
-            CRel::Opponent => Rel::Opponent,
-        },
-        other: s.other,
-        attached: s.attached,
     }
 }

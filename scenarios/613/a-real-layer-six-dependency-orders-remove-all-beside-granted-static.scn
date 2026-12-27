@@ -1,0 +1,55 @@
+# Four seats. A real flash enchantment that removes all abilities from
+# creatures (Oracle id c1cbbda0-e02b-4b9c-8669-ea87ca629520) enters on a board
+# with both a creature whose static grants a conditional pump static (Oracle id
+# 027b0223-173f-4f8b-a38c-59bab391f472) and an Equipment granting conditional
+# hexproof (Oracle id 016a6ec3-f4f6-4b47-9931-e0b14a25bd5e). Layer-6 dependency
+# removes both the creature's ability-granting static and the later-stripped
+# hexproof (CR 613.8a, 613.7, 113.10b).
+scenario a-real-layer-six-dependency-orders-remove-all-beside-granted-static
+cites 613.8a 113.10a
+source cr-rule 613.8a
+seats 4
+format commander
+tag ability attach layer multiplayer oracle
+def "Stand-in Sliver" oracle 027b0223-173f-4f8b-a38c-59bab391f472
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Amulet" oracle 016a6ec3-f4f6-4b47-9931-e0b14a25bd5e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hush" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+
+[setup]
+card p1 battlefield "Stand-in Sliver" as @sedge
+card p1 battlefield "Stand-in Bog" as @sw
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Amulet" as @eq attached @b
+card p2 hand "Stand-in Hush" as @dd
+mana p2 {1}{U}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[expect]
+power @sedge 3
+toughness @sedge 3
+has-keyword @b hexproof
+
+# Hush resolves and its ETB draw trigger resolves; active player p1 passes first.
+[actions]
+p1 pass
+p2 cast @dd
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @sedge 2
+toughness @sedge 2
+not-keyword @b hexproof

@@ -22,6 +22,7 @@ pub mod effects;
 pub mod enter;
 pub mod faces;
 pub mod flat;
+mod layer_op;
 pub mod legality;
 pub use legality::{legalities, legality_of};
 pub mod mana;
@@ -215,7 +216,10 @@ impl Program for RealBook {
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.statics
             .part(routine, part)
-            .or_else(|| effects::part(&self.rows, routine, part))
+            .or_else(|| effects::part(&self.rows, &self.statics, routine, part))
+    }
+    fn granted_static(&self, routine: u16) -> Option<gx_view::ce::part::GrantedStatic<'_>> {
+        self.statics.granted(routine)
     }
     fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
         self.spell_row(self.dfc.row_of(card, f))
