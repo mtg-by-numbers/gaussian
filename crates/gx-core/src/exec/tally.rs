@@ -8,7 +8,7 @@
 //! the game, a seat that left included ("a creature died this turn" counts a
 //! creature whatever its owner did since, CR 700.4, 800.4a).
 
-use gx_prog::spell::tally::{BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS};
+use gx_prog::spell::tally::{BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT};
 use gx_state::event::{EmitStore, tally};
 
 /// Tally `id` for seat `s` (or every seat's sum, saturating), `None` for an
@@ -16,6 +16,14 @@ use gx_state::event::{EmitStore, tally};
 pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, s: usize, id: u16) -> Option<u32> {
     let every = id & EVERY_SEAT != 0;
     let bits = id & BIT_COUNT != 0;
+    // CR 702.121a: the seats the seat to move attacked in this step's declaration,
+    // whose rows outlive an attacker that has gone.
+    if id & THIS_COMBAT != 0 {
+        let step = g.regions().turn_plan.step_no;
+        let hit =
+            |g: &mut G, o: usize| o != s && crate::marks::attacked_in_step(g, o as u8, Some(step));
+        return Some((0..super::seats(g)).filter(|&o| hit(g, o)).count() as u32);
+    }
     let i = usize::from(id & !(EVERY_SEAT | BIT_COUNT));
     // CR 305.1: lands played is the seat record's own count, not a history row.
     if i == usize::from(LANDS_PLAYED) {

@@ -78,7 +78,10 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let mut k = 0;
     let n = super::n_rows(cx.g);
     // A program fact, read once for the declaration (not for a tap-only part).
-    let memory = part != Part::Taps && cx.env.derive.prog.has_when_attacked();
+    let prog = cx.env.derive.prog;
+    let memory = part != Part::Taps
+        && (prog.has_when_attacked()
+            || prog.tally_reads() & (1 << gx_prog::spell::tally::OPPONENTS_ATTACKED) != 0);
     let mut seen = 0u8;
     let mut spared = false;
     for i in from..n {

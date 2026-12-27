@@ -156,7 +156,10 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
         Expr::DungeonsCompleted(p) => seat_read(p, prop::DUNGEONS_DONE, t),
         // CR 508.6, 500.4: the opponents the player attacked this turn.
-        Expr::OpponentsAttacked(p) => super::m1p::history::opponents_attacked(p, c, t),
+        Expr::OpponentsAttacked(p) => super::m1p::history::opponents_attacked(p, 0, c, t),
+        Expr::OpponentsAttackedThisCombat(p) => {
+            super::m1p::history::opponents_attacked(p, gx_prog::spell::tally::THIS_COMBAT, c, t)
+        }
         Expr::LowestLife => lowest_life(t),
         // CR 903.8, 601.2i: the casts of the player's commanders from the command zone.
         Expr::CommanderCasts(p) => seat_read(p, prop::CMDR_CASTS, t),

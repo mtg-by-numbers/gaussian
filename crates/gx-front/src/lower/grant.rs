@@ -20,10 +20,11 @@ use gx_ir::statics::{Scope, StaticAbility};
 /// look-back (CR 603.10a) or intervening "if" (CR 603.4) reads the grantee, in
 /// `scenarios/702/` (persist and undying, evolve, afterlife) or has neither
 /// (annihilator, battle cry, myriad, frenzy: its trigger reads only the attacker;
-/// firebending: the same;
+/// firebending: the same; melee, rampage, provoke, afflict, training, mentor and dethrone: the
+/// same; poisonous reads the player its damage was dealt to; extort reads no object;
 /// exploit: the grantee enters under the static, CR 603.6a). Cumulative upkeep, living weapon and
 /// soulshift are refused until their own proofs land.
-const GRANTABLE: [&str; 10] = [
+const GRANTABLE: [&str; 19] = [
     "Annihilator",
     "Myriad",
     "Persist",
@@ -34,6 +35,15 @@ const GRANTABLE: [&str; 10] = [
     "Frenzy",
     "Exploit",
     "Firebending",
+    "Melee",
+    "Rampage",
+    "Provoke",
+    "Afflict",
+    "Training",
+    "Mentor",
+    "Dethrone",
+    "Poisonous",
+    "Extort",
 ];
 
 /// The ability under any `WithPresentation` wrapper (CR 207.2c: ability words

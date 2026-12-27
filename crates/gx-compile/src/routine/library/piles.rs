@@ -161,7 +161,7 @@ pub(super) fn pick(to: u8, chooser: &str) -> String {
 }
 
 /// The registers of [`opponent`].
-pub(super) struct Opponent {
+pub(in crate::routine) struct Opponent {
     /// The register holding the picked seat's bit (`2^seat`, 0 when no opponent is left).
     pub mask: u8,
     /// A scratch register, free to reuse.
@@ -174,7 +174,7 @@ pub(super) struct Opponent {
 
 /// The controller picks one of the other seats (`CHOOSE_SEAT` over `255 - 2^controller`, the
 /// picked mask turned to its seat by seven `LT`/`SUB` steps; CR 700.3, 800.4a).
-pub(super) fn opponent(t: &mut Text<'_>) -> Result<Opponent, Refusal> {
+pub(in crate::routine) fn opponent(t: &mut Text<'_>) -> Result<Opponent, Refusal> {
     let (mask, tmp, pow, cand) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     // The seats other than the controller: 255 - 2^controller.
     t.lines.push(format!("LOAD r{pow}, #1"));

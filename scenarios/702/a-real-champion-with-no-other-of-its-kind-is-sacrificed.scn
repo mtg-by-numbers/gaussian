@@ -1,0 +1,36 @@
+# CR 702.72a: with no other permanent of the named kind under its controller, a
+# creature with champion is sacrificed; a permanent an opponent controls is none.
+# The real 10/2 (Oracle id 997f5847-04c2-498a-a294-d3355fbb7424).
+scenario a-real-champion-with-no-other-of-its-kind-is-sacrificed
+cites 702.72a
+source cr-rule 702.72a
+seats 4
+format commander
+tag keyword trigger oracle multiplayer
+def "Blazing Champion" oracle 997f5847-04c2-498a-a294-d3355fbb7424
+
+[setup]
+card p1 hand "Blazing Champion" as @champ
+card p2 battlefield "Blazing Champion" as @theirs
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @champ
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @champ graveyard
+zone @theirs battlefield

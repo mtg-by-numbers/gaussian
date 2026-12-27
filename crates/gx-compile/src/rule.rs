@@ -53,6 +53,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::MustBeBlocked
         | Rule::MustAttackHostController
         | Rule::MayExert
+        | Rule::MayEnlist
         | Rule::MustBlock
         | Rule::MustBlockObject(_)
         | Rule::MustAttackPlayer(_) => Kind::CombatReq,

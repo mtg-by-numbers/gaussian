@@ -1,0 +1,52 @@
+# CR 702.115a: a player dealt combat damage by a creature with ingest exiles the
+# top card of their library. The real 2/2 with ingest (Oracle id
+# bda0ca68-78a6-4b32-842f-0bee9a9c84ef) attacks p2 unblocked: p2 exiles one card,
+# and no other library changes.
+scenario a-real-ingest-creature-exiles-the-damaged-players-top-card
+cites 702.115a
+source cr-rule 702.115a
+seats 4
+format commander
+tag keyword combat trigger oracle multiplayer
+def "Hollow Drone" oracle bda0ca68-78a6-4b32-842f-0bee9a9c84ef
+
+[setup]
+card p1 battlefield "Hollow Drone" as @m
+card p2 library "Filler Card" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top exile
+count p2 exile 1
+count p2 library 5
+count p3 library 5

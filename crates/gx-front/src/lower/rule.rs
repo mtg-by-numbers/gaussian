@@ -170,7 +170,8 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::NoCombatDamage
         | Rule::MustBlock
         | Rule::MustBlockObject(_)
-        | Rule::MustAttackPlayer(_) => false,
+        | Rule::MustAttackPlayer(_)
+        | Rule::MayEnlist => false,
     }
 }
 

@@ -148,6 +148,15 @@ pub enum KeywordAct {
         /// Which step (`0` untap, `1` upkeep, `2` draw).
         part: u8,
     },
+    // fam-mechanics
+    /// The controller chooses an opponent (CR 608.2d, 102.2), whom `then` names by
+    /// [`PlayerRef::Bound`]; with no opponent left nothing of it happens.
+    ChosenOpponent {
+        /// The number the player is bound to.
+        binding: u8,
+        /// What is done with that player, in order.
+        then: Vec<crate::effect::Effect>,
+    },
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

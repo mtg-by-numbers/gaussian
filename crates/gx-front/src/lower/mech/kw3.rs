@@ -16,6 +16,8 @@ use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Body, Counter, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, Prop, Zone};
 use gx_ir::flow::Cond;
+use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -23,6 +25,8 @@ pub mod bargain;
 pub mod cascade;
 pub mod cascade_given;
 pub mod cast_grant;
+pub mod champion;
+pub mod combat;
 pub mod cumulative;
 pub mod embalm;
 pub mod encore;
@@ -31,6 +35,7 @@ pub mod firebending;
 pub mod frenzy;
 pub mod kw4;
 pub mod mobilize;
+pub mod own_cast;
 pub mod pick;
 pub mod ravenous;
 pub mod reconfigure;
@@ -66,6 +71,8 @@ pub const MECHANICS: &[&str] = &[
     "Vanishing",
     "VanishingEnters",
     "Escape",
+    "Champion",
+    "Enlist",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -116,6 +123,12 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.78a: the tap cost and the cast trigger, which
         // `conspire::abilities` makes; never one.
         "Conspire" => Err(refused()),
+        // CR 702.72a: two linked triggers, which `champion::abilities` makes.
+        "Champion" => Err(refused()),
+        // CR 702.154a: the optional cost to attack; the engine's own trigger
+        // follows it.
+        "Enlist" if unit => Ok(enlist()),
+        "Enlist" => Err(refused()),
         // CR 702.136a: the face's own entry with the riot choice.
         "Riot" => return riot::mechanic(name, x),
         // CR 702.54a: the face's own entry with a conditional counter amount.
@@ -160,6 +173,8 @@ fn later(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
         .or_else(|| reconfigure::mechanic(name, x))
         .or_else(|| firebending::mechanic(name, x))
         .or_else(|| beam::mechanic(name, x))
+        .or_else(|| combat::mechanic(name, x))
+        .or_else(|| own_cast::mechanic(name, x))
 }
 
 /// The abilities of a printed bushido, casualty or fading ability `a`, which lower to
@@ -176,6 +191,7 @@ pub fn cost_and_triggers(
         .or_else(|| ent_counters::abilities(a))
         .or_else(|| ravenous::abilities(a))
         .or_else(|| vanishing::abilities(a))
+        .or_else(|| champion::abilities(a))
 }
 
 /// Whether this module or its child lowers mechanic `m`.
@@ -186,6 +202,8 @@ pub fn lowers(m: &str) -> bool {
         || mobilize::MECHANICS.contains(&m)
         || firebending::MECHANICS.contains(&m)
         || beam::MECHANICS.contains(&m)
+        || combat::MECHANICS.contains(&m)
+        || own_cast::MECHANICS.contains(&m)
         || unleash::MECHANICS.contains(&m)
         || pick::MECHANICS.contains(&m)
         || bestow::MECHANICS.contains(&m)
@@ -428,6 +446,16 @@ fn battle_cry() -> Ability {
             ..Default::default()
         },
     }
+}
+
+/// CR 702.154a: enlist's static ability, an optional cost to attack with this
+/// creature.
+fn enlist() -> Ability {
+    Ability::Static(StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::Rule(Box::new(Rule::MayEnlist))],
+        cond: None,
+    })
 }
 
 /// Escape's one casting ability (CR 702.138a): the node carries only its cost,

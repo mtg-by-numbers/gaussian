@@ -51,10 +51,10 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             // A for-each-player instruction's body, run once per seat.
             Effect::ForEachPlayer(x) => push(&x.body, out),
             Effect::ForEachObject(x) => push(&x.body, out),
-            // What winning a clash does (CR 701.30d).
+            // What winning a clash does (CR 701.30d), or what a chosen opponent does.
             Effect::KeywordAct(k) => {
-                if let KeywordAct::Clash(win) = &**k {
-                    push(win, out);
+                if let KeywordAct::Clash(then) | KeywordAct::ChosenOpponent { then, .. } = &**k {
+                    push(then, out);
                 }
             }
             // A modal spell's modes (CR 700.2a), in printed order.

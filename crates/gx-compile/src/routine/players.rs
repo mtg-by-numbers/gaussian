@@ -129,6 +129,31 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     Ok(())
 }
 
+/// Compiles `KeywordAct::ChosenOpponent` into `t`: the controller picks an
+/// opponent (`library::piles::opponent`), then `then` runs once with the bound
+/// player read from that seat's register; with none left it is jumped over.
+pub(super) fn chosen_opponent(
+    binding: u8,
+    then: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:chosen opponent in a batch".into());
+    }
+    let mark = t.next;
+    let who = super::library::opponent(t)?;
+    for e in then {
+        effect(&bind(e, binding, who.seat), c, t)?;
+    }
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(who.none) {
+        *l = format!("JUMP_IF_NOT r{}, #{end}", who.mask);
+    }
+    t.release(mark, c);
+    Ok(())
+}
+
 /// How many effects at the end of the body of `x` shuffle the loop's own
 /// player's library: those shuffle every seat the loop visits.
 fn trailing_shuffles(x: &ForEach) -> usize {
@@ -249,6 +274,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
         Expr::DungeonsCompleted(p) => Expr::DungeonsCompleted(player(p, k, r)),
         Expr::OpponentsAttacked(p) => Expr::OpponentsAttacked(player(p, k, r)),
+        Expr::OpponentsAttackedThisCombat(p) => Expr::OpponentsAttackedThisCombat(player(p, k, r)),
         Expr::CommanderCasts(p) => Expr::CommanderCasts(player(p, k, r)),
         Expr::PlayerCounters(c, p) => Expr::PlayerCounters(*c, set(p, k, r)),
         other => other.clone(),
