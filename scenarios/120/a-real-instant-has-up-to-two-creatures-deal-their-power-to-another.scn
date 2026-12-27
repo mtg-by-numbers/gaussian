@@ -1,0 +1,55 @@
+# A real instant (Oracle id a8631e87-bfc3-463b-bdd1-974ea1d79ae4) has up to two
+# target creatures you control each deal damage equal to their power to another
+# target creature (CR 115.3, 120.2, 120.3e, 120.3f, 608.2f). Each targeted
+# creature is its own damage source, so a lifelink creature's damage gains life
+# while the other creature's does not; choosing only one source via `done`
+# skips the second optional slot cleanly.
+scenario a-real-instant-has-up-to-two-creatures-deal-their-power-to-another
+cites 120.4
+source cr-rule 120.4
+seats 2
+format duel
+tag damage oracle
+def "Stand-in Instant" oracle a8631e87-bfc3-463b-bdd1-974ea1d79ae4
+def "Bright Hound" oracle 17bcd92b-1826-4a36-9048-49e5e65a12fd
+def "Plain Brute" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Heavy Ox" oracle 1b0b5264-2810-4ac5-8b2e-8abbf4016287
+def "Spare Ox" oracle 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95
+
+[setup]
+card p1 hand "Stand-in Instant" as @spell1
+card p1 hand "Stand-in Instant" as @spell2
+mana p1 {4}{G}{G}
+card p1 battlefield "Bright Hound" as @hound
+card p1 battlefield "Plain Brute" as @brute
+card p2 battlefield "Heavy Ox" as @ox1
+card p2 battlefield "Spare Ox" as @ox2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell1 target @hound target @brute target @ox1
+p1 pass
+p2 pass
+
+[expect]
+zone @spell1 graveyard
+damage @ox1 5
+damage @hound 0
+damage @brute 0
+life p1 22
+events DamageDealt 2
+
+[actions]
+p1 cast @spell2 target @brute target done target @ox2
+p1 pass
+p2 pass
+
+[expect]
+zone @spell2 graveyard
+damage @ox2 3
+damage @brute 0
+life p1 22
+events DamageDealt 3
