@@ -570,6 +570,9 @@ pub enum Designation {
     Suspected,
     /// Prepared.
     Prepared,
+    /// Cast with an optional additional cost paid (CR 601.2b), kicker or another: "was kicked" is
+    /// this beside [`KeywordFamily::Kicker`].
+    PaidOption,
 }
 
 /// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).
@@ -629,6 +632,8 @@ pub enum KeywordFamily {
     HasX,
     /// The card has an Adventure (CR 716.1), whichever of its faces the object has.
     Adventure,
+    /// Kicker, multikicker included (CR 702.33c): the face has the keyword.
+    Kicker,
 }
 
 /// A set of objects (CR 109).

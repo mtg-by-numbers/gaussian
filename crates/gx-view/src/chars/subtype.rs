@@ -554,13 +554,14 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
     {
         out |= family::CONVOKE;
     }
-    // CR 702.84a, 702.37a, 702.62a: the keyword the face itself has (its
+    // CR 702.84a, 702.37a, 702.62a, 702.33a: the keyword the face itself has (its
     // signature bit, carried by the copy value in every zone).
     let kws = prog.face(card, face).keywords;
     for (bit, mask) in [
         (family::UNEARTH, kw::UNEARTH),
         (family::MORPH, kw::MORPH),
         (family::SUSPEND, kw::SUSPEND),
+        (family::KICKER, kw::KICKER),
     ] {
         if kws & mask != 0 {
             out |= bit;
@@ -592,11 +593,24 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
     out
 }
 
-/// Fills what the `FACT` and this-turn atoms read from facts word `w` (CR 109.3).
+/// Fills what the `FACT` and this-turn atoms read from facts word `w` (CR 109.3) and from
+/// `paid`, the option bits of the object's slot (CR 601.2b), which ride at the free bit.
 #[inline]
-pub fn fill_facts(c: &mut Candidate, w: u64) {
+pub fn fill_facts(c: &mut Candidate, w: u64, paid: u16) {
+    const PAID: u8 = 1 << (gx_prog::filter::atom::fact::PAID_OPTION - 16);
     c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
-    c.turn_history = gx_state::facts::turn_history_byte(w);
+    c.turn_history = gx_state::facts::turn_history_byte(w) | (u8::from(paid != 0) * PAID);
+}
+
+/// The option bits of the object in slot `s` (`cast_flags & kick::MASK`, CR 702.33d): an ability
+/// on the stack has none, whatever its source has.
+#[inline]
+pub fn paid_options(s: &gx_state::store::d01_store_identity_zones::Slot) -> u16 {
+    if s.stack_source == 0 {
+        s.cast_flags & gx_prog::casting::kick::MASK
+    } else {
+        0
+    }
 }
 
 /// Fills `c.family` from the copy value of `e`, the object's entry (live, or

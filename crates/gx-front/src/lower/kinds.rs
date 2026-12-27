@@ -276,6 +276,7 @@ pub const LOWERED: &[&str] = &[
     "KeywordFamily::Flashback",
     "KeywordFamily::Morph",
     "KeywordFamily::Suspend",
+    "KeywordFamily::Kicker",
     "KeywordFamily::Unearth",
     "KeywordFamily::Toxic",
     "ObjectFilter::ControlledBy",

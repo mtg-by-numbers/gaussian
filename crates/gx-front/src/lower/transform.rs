@@ -67,6 +67,12 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Renowned") => marked(Designation::Renowned),
         Some("Suspected") => marked(Designation::Suspected),
         Some("Prepared") => marked(Designation::Prepared),
+        // CR 702.33d: an optional cost was paid, and what the face offers is a kicker; no face
+        // that has another such option beside a kicker lowers.
+        Some("Kicked") => Some(Filter::AllOf(vec![
+            Filter::Designated(Designation::PaidOption),
+            Filter::HasFamily(KeywordFamily::Kicker),
+        ])),
         Some("Blocked") => Some(Filter::Blocked),
         Some("PowerBelowToughness") => Some(Filter::PowerVsToughness(Cmp::Lt)),
         Some("PowerEqualsToughness") => Some(Filter::PowerVsToughness(Cmp::Eq)),

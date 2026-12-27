@@ -503,10 +503,11 @@ pub mod fact {
     pub const SADDLED: i16 = 13;
     /// Entered the battlefield this turn (CR 400.7, 403.4).
     pub const ENTERED: i16 = 16;
-    /// Reserved: the spell, or the permanent it became, was kicked (CR 702.33d). No filter
-    /// asks it and nothing fills it: the option bits of a slot do not say whether what was
-    /// paid was a kicker. A fact that is not stored takes a number from 21 to 23.
-    pub const KICKED: i16 = 23;
+    /// The spell, or the permanent it became, was cast with an optional additional cost paid
+    /// (CR 601.2b): no bit of the facts word but the option bits of the slot. Kicker and eight
+    /// other options share them, so "was kicked" asks [`family::KICKER`](super::family::KICKER)
+    /// too. A fact that is not stored takes a number from 21 to 23.
+    pub const PAID_OPTION: i16 = 23;
 }
 
 /// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
@@ -625,6 +626,8 @@ pub mod family {
     pub const HAS_X: u8 = 32;
     /// An Adventurer card (CR 716.1).
     pub const ADVENTURE: u8 = 64;
+    /// Kicker or multikicker (CR 702.33a, 702.33c): the face's keyword.
+    pub const KICKER: u8 = 128;
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).

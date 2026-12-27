@@ -19,6 +19,7 @@ pub(super) const fn bit(f: KeywordFamily) -> u8 {
         KeywordFamily::Suspend => atom::family::SUSPEND,
         KeywordFamily::HasX => atom::family::HAS_X,
         KeywordFamily::Adventure => atom::family::ADVENTURE,
+        KeywordFamily::Kicker => atom::family::KICKER,
     }
 }
 
@@ -30,6 +31,7 @@ pub(super) const fn fact(f: &Filter) -> i16 {
         Filter::Designated(Designation::Renowned) => fact::RENOWNED,
         Filter::Designated(Designation::Suspected) => fact::SUSPECTED,
         Filter::Designated(Designation::Prepared) => fact::PREPARED,
+        Filter::Designated(Designation::PaidOption) => fact::PAID_OPTION,
         _ => fact::ENTERED,
     }
 }

@@ -1,0 +1,30 @@
+# CR 702.33: only a paid kicker or multikicker kicks a spell. A real watcher of kicked spells
+# (Oracle id 2a56fe0b-f8a9-499c-bce1-cec6cb3b66f0) sees its controller cast a real spell (Oracle id
+# 77953b7a-813e-45f5-ad7f-ab72a79a0112) with buyback paid (CR 702.27a): no trigger is waiting.
+scenario a-spell-cast-with-buyback-paid-is-no-kicked-spell
+cites 702.33
+source cr-rule 702.33
+seats 2
+format duel
+tag oracle trigger cast
+def "Kick Watcher" oracle 2a56fe0b-f8a9-499c-bce1-cec6cb3b66f0
+def "Shard Burst" oracle 77953b7a-813e-45f5-ad7f-ab72a79a0112
+def "Brass Relic" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+
+[setup]
+card p1 battlefield "Kick Watcher"
+card p1 hand "Shard Burst" as @spell
+card p2 battlefield "Brass Relic" as @x
+mana p1 {R}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell kick 1 target @x
+
+[expect]
+zone @spell stack
+pool p1 0
+events TriggerPend 0
