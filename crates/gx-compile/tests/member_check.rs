@@ -7,14 +7,16 @@
 //! still follows when it is changed is not descended below a member it ignores. The classes:
 //! `inert`, no change of it moves the program; `drop`, the program is the same without it, and
 //! another value moves it or is refused (the value may be the default, or one reader knows only
-//! other values). Members that lowering consumes with a reason are left out.
+//! other values); `swap`, it has to be there, but with another value in its place the program is
+//! the same (a reader asked for it and did not ask which). Members that lowering consumes with a reason are left out.
 //!
 //! Not printed, only counted, unless `GX_MEMBER_ALL` is set: what says nothing wherever it stands
 //! ([`harmless`]). The last lines count what was printed by class and path.
 //!
 //! A tool, not a check: it does nothing unless `GX_MEMBER_IDS` names a file of Oracle ids, one a
 //! line, or `all` for every card that compiles; `GX_MEMBER_EVERY=n` takes one card in `n`,
-//! `GX_MEMBER_THREADS` sets the threads (default 8).
+//! `GX_MEMBER_SKIP=<file>` leaves out the ids of that file (with `all` and an older `census.ids`:
+//! the cards that compile since), `GX_MEMBER_THREADS` sets the threads (default 8).
 //!
 //! ```sh
 //! GX_MEMBER_IDS=$PWD/.spike/ids cargo test -p gx-compile --test tests member_check -- --nocapture
@@ -36,9 +38,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// The environment variable that names the ids, or `all`.
 const IDS: &str = "GX_MEMBER_IDS";
 /// Other values tried for one member.
-const SWAPS: usize = 3;
+const SWAPS: usize = 12;
 /// Values kept per member path to swap in.
-const KEPT: usize = 8;
+const KEPT: usize = 12;
 
 /// A step into a tree.
 #[derive(Clone, Copy)]
@@ -97,7 +99,11 @@ fn keep(seen: &mut Seen, path: &str, v: &Value) {
 /// What tells two values of one path apart: the word of a string or the tag of a tagged value, so
 /// that the values kept are of different meanings and not one meaning with different operands.
 fn kind(v: &Value) -> String {
+    if let Some(tag) = v.get("kind").and_then(Value::str) {
+        return tag.to_owned();
+    }
     match v {
+        Value::Arr(a) => a.iter().map(kind).collect::<Vec<_>>().join("+"),
         Value::Obj(ms) if ms.len() == 1 => ms[0].0.clone(),
         Value::Obj(ms) => ms
             .iter()
@@ -143,6 +149,15 @@ fn others(v: &Value, path: &str, seen: &Seen) -> Vec<Value> {
     let found = seen.get(path).into_iter().flatten();
     out.extend(found.filter(|o| kind(o) != same).take(SWAPS).cloned());
     out
+}
+
+/// Whether `v` says something by which one it is: a word, a number, a flag or a tagged value.
+fn word(v: &Value) -> bool {
+    match v {
+        Value::Obj(ms) => ms.len() == 1 || v.get("kind").is_some(),
+        Value::Arr(_) | Value::Null => false,
+        _ => true,
+    }
 }
 
 /// The program of the card whose faces are `recs`, or `None` when it is refused.
@@ -219,31 +234,49 @@ impl Card<'_> {
                 continue;
             }
             way.push(step);
-            if self.same(f, without(tree, way)) {
+            // What the report says of this member, if anything.
+            let mut found = None;
+            let gone = self.same(f, without(tree, way));
+            if gone || word(child) {
                 let mut moved = false;
                 for other in others(child, &path, self.seen) {
                     let mut changed = tree.clone();
-                    *at_mut(&mut changed, way) = other;
+                    *at_mut(&mut changed, way) = other.clone();
                     if !self.same(f, changed) {
                         moved = true;
+                        if gone {
+                            break;
+                        }
+                    } else if !gone {
+                        found = Some((
+                            "swap",
+                            format!("{} -> {}", one_line(child), one_line(&other)),
+                        ));
                         break;
                     }
                 }
-                let class = if moved { "drop" } else { "inert" };
-                let id = &self.recs[f].oracle_id;
-                if self.all || !harmless(&path[1..], child) {
-                    let value: String = format!("{}", Short(child)).chars().take(160).collect();
+                if gone {
+                    let class = if moved { "drop" } else { "inert" };
+                    found = Some((class, one_line(child)));
+                }
+            }
+            match found {
+                Some(_) if !self.all && harmless(&path[1..], child) => self.quiet += 1,
+                Some((class, value)) => {
+                    let id = &self.recs[f].oracle_id;
                     self.out
                         .push(format!("@ {id} {class} {f} {} {value}", &path[1..]));
-                } else {
-                    self.quiet += 1;
                 }
-            } else {
-                self.walk(f, tree, child, way, &path, led);
+                None => self.walk(f, tree, child, way, &path, led),
             }
             way.pop();
         }
     }
+}
+
+/// The first 160 characters of `v`.
+fn one_line(v: &Value) -> String {
+    format!("{}", Short(v)).chars().take(160).collect()
 }
 
 /// A value on one line.
@@ -347,6 +380,14 @@ fn member_check() {
         let text = std::fs::read_to_string(&ids).expect("the file of ids");
         text.split_whitespace().map(str::to_owned).collect()
     };
+    let skip = std::env::var("GX_MEMBER_SKIP")
+        .map(|p| std::fs::read_to_string(p).expect("the file of ids to leave out"))
+        .unwrap_or_default();
+    let skip: BTreeSet<&str> = skip.split_whitespace().collect();
+    let wanted: BTreeSet<String> = wanted
+        .into_iter()
+        .filter(|w| !skip.contains(w.as_str()))
+        .collect();
     let mut faces: BTreeMap<String, Vec<FaceRec>> = BTreeMap::new();
     let mut seen = Seen::new();
     // A full id is looked up; a shorter one is a prefix.
