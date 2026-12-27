@@ -58,13 +58,13 @@ fn players_registers_its_kinds() {
         "PlayerSet::Union",
         "PlayerSet::Intersection",
     ] {
-        assert!(players::KINDS.contains(&k), "{k}");
+        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
     }
     let f = families::ALL
         .iter()
         .find(|f| f.name == "players")
         .expect("the family is registered");
-    assert_eq!(f.kinds, players::KINDS);
+    assert!(f.kinds.is_empty(), "one list");
     assert_eq!(f.version, players::VERSION);
 }
 

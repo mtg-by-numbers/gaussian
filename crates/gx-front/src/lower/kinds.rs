@@ -384,9 +384,24 @@ pub const LOWERED: &[&str] = &[
     "SequenceEnd::Top",
     "ObjectFilter::HasAttached",
     "ObjectSet::Difference",
-    // fam-players: which players did (or did not do) what an earlier instruction says
-    // (CR 608.2c), `lanes::m1_earlier` and `players::took`; an act as a cost (CR 118.12), whose
-    // reader refuses every act but those it names.
+    // fam-players: what each player does and which players (CR 101.4, 102.1, 608.2c),
+    // `players`; the players who did (or did not do) what an earlier instruction says,
+    // `lanes::m1_earlier` and `players::took`; an act as a cost (CR 118.12), whose reader
+    // refuses every act but those it names.
+    "Instruction::ForEachPlayer",
+    "PlayerRef::Bound",
+    "PlayerRef::EventSubject",
+    "PlayerRef::EnchantedBy",
+    "PlayerRef::Active",
+    "PlayerRef::Acting",
+    "PlayerNumber::Permanents",
+    "PlayerNumber::CardsInHand",
+    "PlayerRef::PlayerOrControllerOf",
+    "PlayerSet::OthersThan",
+    "PlayerSet::Union",
+    "PlayerSet::Intersection",
+    "PlayerSet::Matching",
+    "Condition::PlayerAttacks",
     "Condition::PlayerTook",
     "CostPart::PlayerAction",
     // A count of this turn's events (CR 608.2i), `players::dealt` and `lanes::m1p_history`.

@@ -49,24 +49,6 @@ use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::{Cmp, Value as Num};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Instruction::ForEachPlayer",
-    "PlayerRef::Bound",
-    "PlayerRef::EventSubject",
-    "PlayerRef::EnchantedBy",
-    "PlayerRef::Active",
-    "PlayerRef::Acting",
-    "PlayerNumber::Permanents",
-    "PlayerNumber::CardsInHand",
-    "PlayerRef::PlayerOrControllerOf",
-    "PlayerSet::OthersThan",
-    "PlayerSet::Union",
-    "PlayerSet::Intersection",
-    "PlayerSet::Matching",
-    "Condition::PlayerAttacks",
-];
-
 /// Bumped whenever this family's lowering changes (`super::families::key`).
 pub const VERSION: &str = "players/14";
 
