@@ -1,0 +1,48 @@
+# A real enchantment (Oracle id 238b270c-152a-48e5-a955-65f5cb80c174) adds {G}
+# whenever a Forest is tapped for mana, and a real Aura (Oracle id
+# d13c111a-ebfc-48ac-b734-f203c7c29d21) makes it a creature. A real land
+# (Oracle id 8dd5f5af-d2d8-4356-8617-8381081b930c) makes all lands Forests, and
+# another real land (Oracle id 1861e642-21d5-4232-89f3-b5557f2946c1) adds {B}{B}
+# for {T} and a creature sacrificed. Tapping the first land first gives {G}{G};
+# sacrificing the enchantment for the second land removes it before the mana
+# ability resolves, so it does not hear that tap (CR 605.4a). At most four mana
+# can be made: a real {2}{G}{G} spell (Oracle id
+# 30e99293-3212-4e3f-b543-b1c7c416575d) is offered, and a real {3}{G}{G} spell
+# (Oracle id 162572f2-1757-42e9-bd97-e6bd9a762c0e) is not.
+scenario a-real-hearer-sacrificed-for-mana-adds-no-mana-to-the-listing
+cites 605.4a
+source cr-rule 605.4a
+seats 2
+format duel
+tag mana trigger sacrifice oracle
+def "Card A" oracle 238b270c-152a-48e5-a955-65f5cb80c174
+def "Card B" oracle d13c111a-ebfc-48ac-b734-f203c7c29d21
+def "Card C" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card D" oracle 8dd5f5af-d2d8-4356-8617-8381081b930c
+def "Card E" oracle 162572f2-1757-42e9-bd97-e6bd9a762c0e
+def "Card F" oracle 30e99293-3212-4e3f-b543-b1c7c416575d
+
+[setup]
+card p1 battlefield "Card A" as @hearer
+card p1 battlefield "Card B" attached @hearer
+card p1 battlefield "Card C" as @sac_land
+card p1 battlefield "Card D" as @forest_maker
+card p1 hand "Card F" as @four
+card p1 hand "Card E" as @five
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @four
+not-castable @five
+
+[actions]
+p1 activate @forest_maker
+p1 activate @sac_land ability 1 sacrifice @hearer
+
+[expect]
+zone @hearer graveyard
+pool p1 4
+count p1 stack 0
