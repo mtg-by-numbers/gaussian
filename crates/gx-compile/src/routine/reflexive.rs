@@ -134,6 +134,13 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 // instruction hands its amount over.
                 let any = matches!(before, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x))
                     || matches!(before, Effect::Discard(x) if picked(x))
+                    || matches!(
+                        before,
+                        Effect::SacrificeAny {
+                            players: PlayerSet::One(PlayerRef::You),
+                            ..
+                        }
+                    )
                     || super::dice::is(before);
                 if targets::reads_carried(body) && !any {
                     return Err("compile:reflexive reads outer".into());
@@ -272,12 +279,32 @@ const fn picked(x: &Discard) -> bool {
     matches!(x, Discard::Picked { .. })
 }
 
+/// Whether instruction `e` is a token creation or mana addition whose performance is tracked.
+const fn performed_creation_or_mana(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::CreateTokens(_)
+            | Effect::CreateTokensAttached(..)
+            | Effect::CreateTokensAttacking(..)
+            | Effect::CreateTokensAttackingOrWalker(..)
+            | Effect::CreateTokensBlocking(..)
+            | Effect::CreateTokenCopiesAttacking(..)
+            | Effect::AddMana(_)
+            | Effect::AddManaMore(_)
+            | Effect::AddManaRider(_)
+            | Effect::AddManaCounted { .. }
+            | Effect::AddManaCountedEach { .. }
+            | Effect::AddManaDifferent(_)
+            | Effect::AddManaDifferentMore(_)
+    )
+}
+
 /// Refuses instruction `e` when its performance is not one this module reads.
 fn performed(e: &Effect) -> Result<(), Refusal> {
+    if performed_creation_or_mana(e) || chosen_payment(e).is_some() || super::dice::is(e) {
+        return Ok(());
+    }
     match e {
-        // CR 118.12: a choice of several, read as the payment it stands for;
-        // one object, as the pick list of at most one it is (flow `try_may_pick`).
-        _ if chosen_payment(e).is_some() => Ok(()),
         Effect::ChooseMove {
             player: PlayerRef::You,
             ..
@@ -285,26 +312,36 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         Effect::ChooseCards(x) if x.player == PlayerRef::You && x.n == 1 && x.to.is_some() => {
             Ok(())
         }
-        Effect::Pay(_) | Effect::PayMust(_) | Effect::PayPerCounter(..) => Ok(()),
         Effect::Sacrifice {
             players: PlayerSet::One(PlayerRef::You),
             set: ObjSet::Zone { .. },
             one: true,
-        } => Ok(()),
-        Effect::Sacrifice {
+        }
+        | Effect::Sacrifice {
             players: PlayerSet::One(PlayerRef::You),
             set: ObjSet::One(ObjRef::Source),
             one: false,
-        } => Ok(()),
+        }
+        | Effect::SacrificeAny {
+            players: PlayerSet::One(PlayerRef::You),
+            ..
+        }
+        | Effect::Pay(_)
+        | Effect::PayMust(_)
+        | Effect::PayPerCounter(..)
+        | Effect::Mill(PlayerSet::One(_), _)
+        | Effect::Draw(PlayerSet::One(_), _)
+        | Effect::Damage {
+            to: Recipient::Players(PlayerSet::One(_)),
+            ..
+        }
+        | Effect::RemoveCounters(ObjSet::One(ObjRef::Source | ObjRef::Target(_)), _, _)
+        | Effect::AddCounters {
+            on: ObjSet::One(ObjRef::Source),
+            ..
+        }
+        | Effect::Tap(ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => Ok(()),
         Effect::Move(_, d) if move_code(*d).is_some() => Ok(()),
-        Effect::Mill(PlayerSet::One(_), _) => Ok(()),
-        Effect::Draw(PlayerSet::One(_), _) => Ok(()),
-        Effect::CreateTokens(_)
-        | Effect::CreateTokensAttached(..)
-        | Effect::CreateTokensAttacking(..)
-        | Effect::CreateTokensAttackingOrWalker(..)
-        | Effect::CreateTokensBlocking(..)
-        | Effect::CreateTokenCopiesAttacking(..) => Ok(()),
         Effect::Library(x)
             if matches!(
                 **x,
@@ -315,24 +352,6 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         {
             Ok(())
         }
-        Effect::AddMana(_)
-        | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_)
-        | Effect::AddManaCounted { .. }
-        | Effect::AddManaCountedEach { .. }
-        | Effect::AddManaDifferent(_)
-        | Effect::AddManaDifferentMore(_) => Ok(()),
-        Effect::Damage {
-            to: Recipient::Players(PlayerSet::One(_)),
-            ..
-        } => Ok(()),
-        Effect::RemoveCounters(ObjSet::One(ObjRef::Source | ObjRef::Target(_)), _, _) => Ok(()),
-        Effect::AddCounters {
-            on: ObjSet::One(ObjRef::Source),
-            ..
-        } => Ok(()),
-        Effect::Tap(ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => Ok(()),
-        _ if super::dice::is(e) => Ok(()),
         Effect::Discard(x)
             if matches!(
                 **x,

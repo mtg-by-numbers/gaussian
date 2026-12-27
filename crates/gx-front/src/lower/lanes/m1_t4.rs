@@ -58,16 +58,24 @@ pub(in crate::lower) const MAX_TARGETS: usize = 8;
 pub(in crate::lower) const MARK: &str = "up_to_word";
 const WHOLE: &str = "up_to_set";
 
-/// The count `n` of an "up to `n` target" spec this lane lowers.
-fn up_to(t: &Value) -> Option<i64> {
+/// The count `n` of an "up to `n` target" spec this lane lowers, optionally
+/// carrying one total-property cap ([`total_of`], CR 601.2c).
+fn up_to_with(t: &Value, totals: Option<bool>) -> Option<(i64, bool)> {
     let c = t.get("count")?.get("UpTo")?;
     let n = (c.get("kind")?.str()? == "Constant").then(|| c.get("args")?.int())??;
     let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    let totaled = t.get("kind")?.get("Object").is_some()
+        && totals.is_some_and(|tr| total_of(t, tr).is_some());
     ((1..=MAX_TARGETS as i64).contains(&n)
         && plain("chooser")
-        && (plain("constraints") || other(t).is_some())
+        && (plain("constraints") || other(t).is_some() || totaled)
         && plain("distribute"))
-    .then_some(n)
+    .then_some((n, totaled))
+}
+
+/// The count `n` of an "up to `n` target" spec without a total cap.
+fn up_to(t: &Value) -> Option<i64> {
+    up_to_with(t, None).map(|(n, _)| n)
 }
 
 use super::m1_t4_range::{fixed_multi, per_player, place, range};
@@ -276,7 +284,7 @@ fn raw_obj(v: &Value) -> Option<&[(String, Value)]> {
 }
 
 /// Member `k` of `v`, found without crediting the unread-field ledger.
-fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+pub(in crate::lower) fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
     raw_obj(v)?.iter().find(|(n, _)| n == k).map(|(_, x)| x)
 }
 
@@ -420,8 +428,8 @@ pub(in crate::lower) struct SpreadSpecs {
     pub(in crate::lower) distinct: Vec<(u8, u8)>,
     /// The variable-count word, if any: (first target, places, count).
     pub(in crate::lower) var: Option<(u8, u8, Var)>,
-    /// The total cap of the variable word, if it has one.
-    pub(in crate::lower) total: Option<TargetTotal>,
+    /// The total caps of any totaled target words in this announcement.
+    pub(in crate::lower) totals: Vec<TargetTotal>,
 }
 
 enum SpecKind {
@@ -429,6 +437,7 @@ enum SpecKind {
     UpTo {
         n: i64,
         first: u8,
+        total: bool,
     },
     Fixed(i64),
     /// One to this many targets ([`range`]).
@@ -489,10 +498,11 @@ fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKi
     if allow_fixed && let Some(n) = range(t) {
         return Some(SpecKind::Range(n));
     }
-    if let Some(n) = up_to(t) {
+    if let Some((n, total)) = up_to_with(t, allow.totals.then_some(allow.any_only)) {
         return Some(SpecKind::UpTo {
             n,
-            first: first_place(specs, s)?,
+            first: if total { 0 } else { first_place(specs, s)? },
+            total,
         });
     }
     Some(SpecKind::Plain)
@@ -521,7 +531,8 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
         if clear_count {
             clear(&mut c, "count", Value::Null);
         }
-        if clear_other || matches!(kind, SpecKind::Var { .. }) {
+        if clear_other || matches!(kind, SpecKind::Var { .. } | SpecKind::UpTo { total: true, .. })
+        {
             clear(&mut c, "constraints", Value::Arr(vec![]));
         }
         let (place, opp, excl) = match kind {
@@ -552,7 +563,7 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
 
 /// Whether spec `t` is a word of more than one place, or of an optional one.
 fn spreads(t: &Value, allow: Allow) -> bool {
-    up_to(t).is_some()
+    up_to_with(t, allow.totals.then_some(allow.any_only)).is_some()
         || (allow.per_player && per_player(t).is_some())
         || (allow.fixed && (fixed_multi(t).is_some() || range(t).is_some()))
         || var_of(t, allow).is_some()
@@ -601,7 +612,7 @@ pub(in crate::lower) fn spread_specs(
         opps: vec![],
         distinct: vec![],
         var: None,
-        total: None,
+        totals: vec![],
     };
     for (s, t) in specs.iter().enumerate() {
         if t.get("slot").and_then(Value::int) != Some(s as i64) {
@@ -615,18 +626,7 @@ pub(in crate::lower) fn spread_specs(
         {
             *places = 1;
         }
-        if let SpecKind::Var { places, var } = kind {
-            let start = out.places.len() as u8;
-            out.var = Some((start, places as u8, var));
-            out.total = total_of(t, allow.any_only)
-                .filter(|_| allow.totals)
-                .map(|(prop, cap)| TargetTotal {
-                    start,
-                    places: places as u8,
-                    prop,
-                    cap,
-                });
-        }
+        record_word_meta(&mut out, t, &kind, allow);
         push_spec(&mut out, t, kind);
     }
     if out.places.len() > room {
@@ -638,6 +638,42 @@ pub(in crate::lower) fn spread_specs(
         }
     }
     Some(out)
+}
+
+fn record_word_meta(out: &mut SpreadSpecs, t: &Value, kind: &SpecKind, allow: Allow) {
+    let start = out.places.len() as u8;
+    let total_places = match *kind {
+        SpecKind::Var { places, var } => {
+            out.var = Some((start, places as u8, var));
+            allow.totals.then_some(places as u8)
+        }
+        SpecKind::UpTo { n, total: true, .. } if allow.totals => Some(n as u8),
+        _ => None,
+    };
+    if let Some(places) = total_places
+        && let Some((prop, cap)) = total_of(t, allow.any_only)
+    {
+        out.totals.push(TargetTotal {
+            start,
+            places,
+            prop,
+            cap,
+        });
+    }
+}
+
+/// Attaches per-player seat controller filters from `opps` (CR 115.1c).
+pub fn apply_opps(ts: &mut [gx_ir::effect::Target], opps: &[Option<Relation>]) {
+    for (t, rel) in ts.iter_mut().zip(opps) {
+        if let Some(r) = rel {
+            let ctl = Filter::Controller(*r);
+            t.filter = if t.filter == Filter::Any {
+                ctl
+            } else {
+                Filter::AllOf(vec![core::mem::replace(&mut t.filter, Filter::Any), ctl])
+            };
+        }
+    }
 }
 
 /// Attaches pairwise `Not(WordPlace(base + k))` distinctness filters: one word (CR 115.3, 707.10c).
@@ -679,7 +715,7 @@ struct SpreadAbility {
     opps: Vec<Option<Relation>>,
     distinct: Vec<(u8, u8)>,
     var: Option<(u8, u8, Var)>,
-    total: Option<TargetTotal>,
+    totals: Vec<TargetTotal>,
 }
 
 /// The ability with its "up to", fixed multi-target, and per-opponent words
@@ -727,7 +763,7 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
         opps: spread.opps,
         distinct: spread.distinct,
         var: spread.var,
-        total: spread.total,
+        totals: spread.totals,
     })
 }
 
@@ -755,19 +791,10 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
         mark(&mut body.targets, &s.places)?;
-        for (t, rel) in body.targets.iter_mut().zip(&s.opps) {
-            if let Some(r) = rel {
-                let ctl = Filter::Controller(*r);
-                t.filter = if t.filter == Filter::Any {
-                    ctl
-                } else {
-                    Filter::AllOf(vec![core::mem::replace(&mut t.filter, Filter::Any), ctl])
-                };
-            }
-        }
+        apply_opps(&mut body.targets, &s.opps);
         apply_distinct(&mut body.targets, &s.distinct, 0);
         if !crate::toggle::on("total-dropped") {
-            body.totals.extend(s.total);
+            body.totals.extend(s.totals);
         }
         if let Some((start, places, var)) = s.var
             && var != Var::Any

@@ -129,13 +129,18 @@ fn a_slot_after_an_up_to_word_moves_up() {
 }
 
 /// A word of five to eight is read as one gathered set (CR 601.2c, 608.2b); a
-/// ninth place, and an "up to" count that is not a constant, keep a refusal.
+/// constant count past eight lowers as a run word with a read cap (`xrun::read`),
+/// while zero and an unannounced X keep a refusal.
 #[test]
 fn other_up_to_counts_still_refuse() {
     let five = sorcery(&[spec(0, &up_to(5))], &[exile(&targets(0))]);
     assert_eq!(compile(&five).expect("compiles").targets.len(), 5);
     let nine = sorcery(&[spec(0, &up_to(9))], &[exile(&targets(0))]);
-    assert!(compile(&nine).is_err());
+    let row = compile(&nine).expect("constant > 8 compiles as a run word");
+    assert_ne!(row.run_word, 0);
+    assert!(row.count_read.is_some());
+    let zero = sorcery(&[spec(0, &up_to(0))], &[exile(&targets(0))]);
+    assert!(compile(&zero).is_err());
     let x = r#"{"UpTo": {"kind": "AnnouncedX"}}"#;
     let face = sorcery(&[spec(0, x)], &[exile(&targets(0))]);
     assert!(compile(&face).is_err());
