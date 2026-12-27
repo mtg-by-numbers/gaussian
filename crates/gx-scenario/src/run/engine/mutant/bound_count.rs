@@ -18,7 +18,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::BoundCountIsControllers,
     &["101.4"],
-    &["each-player-loses-life-for-the-creatures-they-control"],
+    &[
+        "each-player-loses-life-for-the-creatures-they-control",
+        "a-real-spell-has-each-opponent-sacrifice-the-greatest-of-their-own",
+    ],
 )];
 
 /// The module each mutation breaks.

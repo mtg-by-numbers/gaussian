@@ -498,6 +498,44 @@ fn property(a: &Value) -> Result<Filter, Refusal> {
     }
 }
 
+/// "Owned by" (CR 108.3).
+fn owned_by(a: &Value) -> Result<Filter, Refusal> {
+    Ok(match player_set(a)? {
+        // CR 108.3, 111.2: every object has an owner.
+        PlayerSet::All => Filter::Any,
+        p => match relation_of(p) {
+            Some(r @ (Relation::You | Relation::Opponent)) => Filter::Owner(r),
+            // CR 108.3, 115.1: cards or permanents a chosen target player owns.
+            // CR 108.3, 608.2c: or the player the enclosing "each player" is at.
+            Some(r @ (Relation::TargetPlayer(_) | Relation::Bound(_)))
+                if kind(a) == Some("One") =>
+            {
+                Filter::Owner(r)
+            }
+            _ => return Err(shape("relation")),
+        },
+    })
+}
+
+/// "In a zone", its owner's when the zone names one (CR 400.1).
+fn in_zone(a: &Value) -> Result<Filter, Refusal> {
+    let (z, who) = scope(a)?;
+    let Some(p) = who else {
+        return Ok(Filter::Zone(z));
+    };
+    Ok(match relation_of(p) {
+        Some(r @ (Relation::You | Relation::Opponent | Relation::TargetPlayer(_))) => {
+            Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(r)])
+        }
+        // CR 603.2, 506.2: "that player's graveyard", "defending player's". A card
+        // there has no controller, so its owner is read as one (CR 108.4a).
+        Some(r @ (Relation::EventSubject | Relation::DefendingPlayerOfSource)) => {
+            Filter::AllOf(vec![Filter::Zone(z), Filter::Controller(r)])
+        }
+        _ => return Err(shape("zone owner")),
+    })
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
@@ -531,30 +569,19 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
-        Some("ControlledBy") => match relation_of(controlled_player_set(a)?) {
-            Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
-                if kind(a) != Some("One") =>
-            {
-                return Err(shape("relation"));
-            }
-            Some(r) => Filter::Controller(r),
-            None => return Err(shape("relation")),
-        },
-        Some("OwnedBy") => match player_set(a)? {
-            // CR 108.3, 111.2: every object has an owner.
-            PlayerSet::All => Filter::Any,
-            p => match relation_of(p) {
-                Some(r @ (Relation::You | Relation::Opponent)) => Filter::Owner(r),
-                // CR 108.3, 115.1: cards or permanents a chosen target player owns.
-                // CR 108.3, 608.2c: or the player the enclosing "each player" is at.
-                Some(r @ (Relation::TargetPlayer(_) | Relation::Bound(_)))
-                    if kind(a) == Some("One") =>
+        Some("ControlledBy") => match super::players::dealt::controlled_by(a) {
+            Some(r) => r?,
+            None => match relation_of(controlled_player_set(a)?) {
+                Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
+                    if kind(a) != Some("One") =>
                 {
-                    Filter::Owner(r)
+                    return Err(shape("relation"));
                 }
-                _ => return Err(shape("relation")),
+                Some(r) => Filter::Controller(r),
+                None => return Err(shape("relation")),
             },
         },
+        Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
@@ -599,18 +626,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             Some(f) => f,
             None => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
         },
-        Some("InZone") => {
-            let (z, who) = scope(a)?;
-            match who {
-                None => Filter::Zone(z),
-                Some(p) => match relation_of(p) {
-                    Some(r @ (Relation::You | Relation::Opponent | Relation::TargetPlayer(_))) => {
-                        Filter::AllOf(vec![Filter::Zone(z), Filter::Owner(r)])
-                    }
-                    _ => return Err(shape("zone owner")),
-                },
-            }
-        }
+        Some("InZone") => in_zone(a)?,
         _ => return refuse("ObjectFilter", v),
     })
 }
@@ -751,6 +767,9 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             .map(|s| ObjSet::One(ObjRef::Target(s)))
             .ok_or_else(|| shape("object targets")),
         Some("Zone") if stack_run_word(a) => Ok(ObjSet::RunWord),
+        // CR 108.2b: a token is not a card, so "a card you own named" must
+        // not count a token copy; the data says only `Permanent` there.
+        Some("Zone") if owned_name_permanent(a) => Err(shape("owned name on the battlefield")),
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
@@ -799,6 +818,23 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         Some("InZone") => still_exiled(a).map_or_else(|| refuse("ObjectSet", v), set),
         _ => refuse("ObjectSet", v),
     }
+}
+
+/// Whether the `Zone` arguments `a` are the permanents of a name by their
+/// owner, whoever controls them.
+fn owned_name_permanent(a: &Value) -> bool {
+    let Some(f) = a.get("filter").filter(|f| kind(f) == Some("AllOf")) else {
+        return false;
+    };
+    let has = |k| {
+        args(f)
+            .arr()
+            .is_some_and(|x| x.iter().any(|x| kind(x) == Some(k)))
+    };
+    a.get("kind").and_then(Value::str) == Some("Permanent")
+        && has("Name")
+        && has("OwnedBy")
+        && !has("ControlledBy")
 }
 
 /// The set of `InZone { One(Query(set)), Exile }` when `set` is "the cards exiled with this",

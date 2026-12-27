@@ -56,3 +56,36 @@ fn a_pick_nobody_reads_keeps_its_refusal() {
     let two = r#"{"AsManyAsCan":{"kind":"Constant","args":2}}"#;
     assert!(ability::ability(&spell(two, 0, 0)).is_err());
 }
+
+/// CR 608.2d: a random draw is not the caster's choice, so it keeps its refusal.
+#[test]
+fn a_random_pick_is_not_the_casters_choice() {
+    let random = SPELL.replace(
+        r#""constraints":[],"count":@count@"#,
+        r#""constraints":["AtRandom"],"count":@count@"#,
+    );
+    assert_ne!(random, SPELL);
+    let v = random
+        .replace("@count@", ONE)
+        .replace("@result@", "0")
+        .replace("@read@", "0");
+    assert!(ability::ability(&json(&v)).is_err());
+}
+
+/// CR 108.2b: a count of the permanents of a name by their owner would take a
+/// token for a card, so it keeps a refusal.
+#[test]
+fn an_owned_name_among_permanents_keeps_its_refusal() {
+    let zone = |extra: &str| {
+        json(&format!(
+            r#"{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{{"kind":"AllOf","args":[{{"kind":"Name","args":"Stand In"}},{{"kind":"OwnedBy","args":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}{extra}]}}}}}}"#
+        ))
+    };
+    let refused = |v: &Value| {
+        gx_front::lower::filter::set(v)
+            .is_err_and(|e| e.contains("owned name on the battlefield"))
+    };
+    assert!(refused(&zone("")));
+    let controlled = r#",{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    assert!(!refused(&zone(controlled)));
+}

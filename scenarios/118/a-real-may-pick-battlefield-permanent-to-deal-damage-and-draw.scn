@@ -1,0 +1,57 @@
+# CR 118.12, 608.2c, 608.2d: an ETB trigger (Oracle id
+# dda70e25-b3c5-444d-9dff-1366771bf881) lets its controller deal 2 damage to
+# another creature they control and draw a card. With no other friendly
+# creature, nothing is asked and no card is drawn; with another friendly
+# creature present, one pick list with done offers only that creature, deals 2
+# damage to it, and draws one card.
+scenario a-real-may-pick-battlefield-permanent-to-deal-damage-and-draw
+cites 118.12 608.2d
+source cr-rule 118.12
+seats 2
+format duel
+tag trigger choice damage oracle
+def "Card A" oracle dda70e25-b3c5-444d-9dff-1366771bf881
+def "Bear Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @g1
+card p1 hand "Card A" as @g2
+card p2 battlefield "Bear Card" as @foe
+card p1 library "Bear Card" x 5
+card p2 library "Bear Card" x 5
+mana p1 {6}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+zone @g1 battlefield
+count p1 hand 1
+
+[actions]
+p1 cast @g2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @g1
+not-offered choose @g2
+not-offered choose @foe
+
+[actions]
+p1 choose @g1
+
+[expect]
+decision p1 priority
+zone @g1 graveyard
+count p1 hand 1

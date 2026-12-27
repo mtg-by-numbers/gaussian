@@ -102,8 +102,13 @@ impl Text<'_> {
         if crate::toggle::on("picked-object-is-the-source") {
             return Ok("ctx.self".into());
         }
-        self.picked
-            .get(usize::from(k))
+        // `u8::MAX`: the pick made just before (a counter put on a picked
+        // permanent, which forgets it at once).
+        let at = match k {
+            u8::MAX => self.picked.len().checked_sub(1),
+            k => Some(usize::from(k)),
+        };
+        at.and_then(|at| self.picked.get(at))
             .map(|r| format!("r{r}"))
             .ok_or_else(|| "compile:picked object before its pick".into())
     }

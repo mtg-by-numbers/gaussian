@@ -4,7 +4,7 @@
 //!
 //! | Instructions | Lowers to |
 //! |---|---|
-//! | `Destroy` (result `r`), then `ChooseObjects { player: you, count: AsManyAsCan 1, objects: the cards of every graveyard that pass a filter and `InSet(Transition { After, r })` }`, then `Move { Selected(c) -> Battlefield under you, arrival states: [Changes [..]] }` | `ChooseCards { player: You, set: MovedWhere(i, filter), n: 1, to: None }` and one `Continuous` on `Entering(j)` per change set (a change that makes it a black Zombie as well), `i` the destroy's effect index, `j` the choice's | 608.2c, 608.2d, 400.7, 611.2c |
+//! | `Destroy` (result `r`), then `ChooseObjects { player: you, count: AsManyAsCan 1, objects: the cards of every graveyard that pass a filter and `InSet(Transition { After, r })` }`, then `Move { Selected(c) -> Battlefield under you, arrival states: [Changes [..]] }` | `ChooseCards { player: You, set: MovedWhere(i, in a graveyard and filter), n: 1, to: None }` and one `Continuous` on `Entering(j)` per change set (a change that makes it a black Zombie as well), `i` the destroy's effect index, `j` the choice's | 608.2c, 608.2d, 400.7, 611.2c, 614.6 |
 //!
 //! The release writes a creature card put into a graveyard by the destroy as a
 //! zone set of graveyard cards tested for membership of the destroy's
@@ -25,7 +25,7 @@ use crate::json::Value;
 use crate::lower::results;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{ChooseCards, Effect, Recipient};
-use gx_ir::filter::{ObjSet, PlayerRef};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef};
 use gx_ir::library::Library;
 
 /// The parser kinds this lane lowers: none, the chain is [`exempt`]ed.
@@ -179,11 +179,13 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
 }
 
 fn lower(ins: &[Value], i: usize, c: &Chain<'_>) -> Result<Vec<Effect>, Refusal> {
-    let ObjSet::Zone { filter, .. } = crate::lower::filter::set(&c.zone)? else {
+    let ObjSet::Zone { zone, filter, .. } = crate::lower::filter::set(&c.zone)? else {
         return Err(shape("choose objects set"));
     };
     let idx = results::start(&ins[..i])?;
     let k = u8::try_from(c.destroyed).map_err(|_| shape("this way source"))?;
+    // A card a replacement sent elsewhere was not put into a graveyard (CR 614.6, 400.7).
+    let filter = Filter::AllOf(vec![Filter::Zone(zone), filter]);
     let mut out = vec![Effect::ChooseCards(Box::new(ChooseCards {
         player: PlayerRef::You,
         set: ObjSet::MovedWhere(k, Box::new(filter)),

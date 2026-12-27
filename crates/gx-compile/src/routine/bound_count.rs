@@ -64,7 +64,7 @@ pub(super) fn within(s: &ObjSet, k: u8, to: Relation) -> ObjSet {
 }
 
 /// The relation that reads seat register `r`.
-fn to(r: u8) -> Relation {
+pub(super) fn to(r: u8) -> Relation {
     // Wrong compile (scenario mutant): the ability's controller's objects are
     // counted at every seat.
     if crate::toggle::on("bound-count-is-controllers") {

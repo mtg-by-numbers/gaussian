@@ -34,8 +34,20 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 }
 
 /// CR 608.2d: a pick inside "you may" would be a yes or no and then a pick, which
-/// the one pick list with a done is not built for a read pick: refuse it.
+/// the one pick list with a done is not built for a read pick: refuse it, except
+/// for `May([ChoosePermanent(You, _), rest..])` where `try_may_pick` emits one
+/// up-to-one pick list with `DONE` and skips `rest` when empty.
 pub(in crate::routine) fn asked_first(e: &Effect) -> Result<(), Refusal> {
+    if let Effect::May(steps) = e
+        && let [
+            Effect::ChoosePermanent(gx_ir::filter::PlayerRef::You, _),
+            rest @ ..,
+        ] = steps.as_slice()
+        && !rest.is_empty()
+        && !format!("{rest:?}").contains("ChoosePermanent")
+    {
+        return Ok(());
+    }
     let asked = matches!(
         e,
         Effect::May(_)

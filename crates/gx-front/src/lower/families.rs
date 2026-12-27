@@ -107,7 +107,8 @@ pub const ALL: [Family; 28] = [
     },
     Family {
         name: "players",
-        kinds: super::players::KINDS,
+        // On `kinds::LOWERED`, the one list.
+        kinds: &[],
         version: super::players::VERSION,
     },
     Family {

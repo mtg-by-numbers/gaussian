@@ -1,4 +1,4 @@
-//! `gx-front::lower::lanes::m1_s7`: the M1S-7 lane's lowering. A filter that
+//! `gx-front::lower::players::dealt`: a filter that
 //! asks whether a candidate's controller was dealt combat damage by the
 //! ability's source this turn (CR 120.2a, 510.2) lowers to
 //! [`Filter::DealtDamageToControllerBySource`]. The release spells it
@@ -6,26 +6,11 @@
 //! history count of the source's combat damage to that player, at least one,
 //! this turn. Exactly that tree lowers; any other measure, window, grouping,
 //! kind, source, recipient, binding or comparison refuses by shape, and
-//! every other `ControlledBy` is the shared lowering's.
+//! every other `ControlledBy` is `filter::filter`'s.
 
-use super::super::{args, kind, shape};
-use super::{Answer, Hooks};
 use crate::json::Value;
+use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::filter::Filter;
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "Expr::EventHistory",
-    "HistoryMeasure::Occurrences",
-    "HistoryWindow::ThisTurn",
-    "PlayerSet::Matching",
-];
-
-/// This lane's hooks: an object filter's `ControlledBy` of a matching set.
-pub const HOOKS: Hooks = Hooks {
-    filter: Some(controlled_by),
-    ..Hooks::NONE
-};
 
 /// The member `k` of object `v`, null when absent.
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -76,12 +61,12 @@ fn at_least_one(t: &Value) -> Result<(), String> {
     }
 }
 
-/// `ControlledBy(Matching { binding 0, condition })` of the history count.
-fn controlled_by(v: &Value) -> Answer<Filter> {
-    if kind(v) != Some("ControlledBy") || kind(args(v)) != Some("Matching") {
+/// The filter `ControlledBy` the players `p` when `p` is the `Matching` of the history count.
+pub(in crate::lower) fn controlled_by(p: &Value) -> Option<Result<Filter, Refusal>> {
+    if kind(p) != Some("Matching") {
         return None;
     }
-    let m = args(args(v));
+    let m = args(p);
     let c = at(m, "condition");
     let h = at(args(c), "left");
     // Any other condition is no history count: the shared lowering's refusal.

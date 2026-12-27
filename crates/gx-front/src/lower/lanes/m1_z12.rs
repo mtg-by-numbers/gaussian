@@ -38,7 +38,7 @@
 //! ([`exempt`]). A candidate tree that does not lower refuses under its form's
 //! name, `shape:candidate <form>` ([`named`]), not as the bare kind. The history family
 //! (`EventHistory`, `Occurrences`, `ThisTurn`) is the damage-history lane's
-//! ([`super::m1_s7`]). `Matching { Attacking, Zone }` (CR 506.4) is lowered in
+//! (`players::dealt`). `Matching { Attacking, Zone }` (CR 506.4) is lowered in
 //! `lower::filter::set`.
 
 use super::super::filter::{player_set, relation_of};

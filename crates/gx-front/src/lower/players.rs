@@ -34,6 +34,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md#set-registers); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+pub(super) mod dealt;
+pub(super) mod took;
+
 use super::filter::{and, filter, player_ref};
 use super::lanes::m1_t4::raw;
 use super::{Refusal, args, kind, shape};
@@ -46,26 +49,8 @@ use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::{Cmp, Value as Num};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Instruction::ForEachPlayer",
-    "PlayerRef::Bound",
-    "PlayerRef::EventSubject",
-    "PlayerRef::EnchantedBy",
-    "PlayerRef::Active",
-    "PlayerRef::Acting",
-    "PlayerNumber::Permanents",
-    "PlayerNumber::CardsInHand",
-    "PlayerRef::PlayerOrControllerOf",
-    "PlayerSet::OthersThan",
-    "PlayerSet::Union",
-    "PlayerSet::Intersection",
-    "PlayerSet::Matching",
-    "Condition::PlayerAttacks",
-];
-
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/13";
+pub const VERSION: &str = "players/14";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -253,10 +238,19 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
 /// `Matching`, in either order; `None` for any other set.
 fn matching(set: &Value) -> Option<(&Value, &Value)> {
     let is = |v: &Value| kind(v) == Some("Matching");
-    match args(set).arr()? {
-        [a, b] if kind(set) == Some("Intersection") && is(a) != is(b) => {
-            Some(if is(a) { (b, args(a)) } else { (a, args(b)) })
-        }
+    let [a, b] = args(set)
+        .arr()
+        .filter(|_| kind(set) == Some("Intersection"))?
+    else {
+        return None;
+    };
+    match (is(a), is(b)) {
+        (true, false) => Some((b, args(a))),
+        (false, true) => Some((a, args(b))),
+        // "Each opponent" cut down to the opponents who did not is one set, named twice.
+        (false, false) => matching(b)
+            .filter(|(outer, _)| *outer == a)
+            .inspect(|_| crate::fields::read(a)),
         _ => None,
     }
 }
@@ -409,13 +403,10 @@ fn raw_kind(v: &Value) -> Option<&str> {
 
 /// The binding of the one `Matching` a set is, or is an intersection with.
 fn binding_of(set: &Value) -> Option<i64> {
-    let of = |v: &Value| match raw_kind(v) {
-        Some("Matching") => raw(raw(v, "args")?, "binding")?.int(),
+    match (raw_kind(set)?, raw(set, "args")?) {
+        ("Matching", m) => raw(m, "binding")?.int(),
+        ("Intersection", Value::Arr(xs)) => xs.iter().find_map(binding_of),
         _ => None,
-    };
-    match raw(set, "args")? {
-        Value::Arr(xs) if raw_kind(set) == Some("Intersection") => xs.iter().find_map(of),
-        _ => of(set),
     }
 }
 

@@ -1,0 +1,38 @@
+# A real creature (Oracle id 1582e16d-4825-4cc5-b12c-449c45e4e449) taps for its
+# controller to draw two cards, then a target opponent gains control of it (CR
+# 611.2a, 613.1b). The effect has no end: p3 has it on the next player's turn
+# too, and the opponents not chosen never do.
+scenario a-real-creature-is-given-to-a-target-opponent-for-good
+cites 613.1b
+source cr-rule 613.1b
+seats 4
+format commander
+tag activate control oracle multiplayer
+def "Stand-in Turncoat" oracle 1582e16d-4825-4cc5-b12c-449c45e4e449
+
+[setup]
+card p1 battlefield "Stand-in Turncoat" as @turncoat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @turncoat target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @turncoat p3
+count p1 hand 2
+count p3 hand 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+controller @turncoat p3

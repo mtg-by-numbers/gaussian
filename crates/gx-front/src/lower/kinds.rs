@@ -9,6 +9,14 @@ use super::{effects, families, mech, statics, tokens};
 /// The kinds the lowering has a case for (a case may still refuse the
 /// node's arrangement by shape).
 pub const LOWERED: &[&str] = &[
+    // chop: kinds whose lane file held a list and no reader. The reader is `lower::statics`
+    // (`scope`'s `Players` subject, `change`'s `PlayerRule::Prohibit`; CR 101.2, 104.2b, 104.3a).
+    "PlayerRule::Prohibit",
+    "PlayerAction::LoseGame",
+    "PlayerAction::WinGame",
+    // chop: suspect and its end (CR 701.60), read by `lower::keyword_act::suspect`.
+    "ObjectKeywordAction::Suspect",
+    "ObjectKeywordAction::Unsuspect",
     // Abilities and presentation (CR 113, 207.2c).
     "Ability::Keyword",
     "Ability::Spell",
@@ -384,6 +392,30 @@ pub const LOWERED: &[&str] = &[
     "SequenceEnd::Top",
     "ObjectFilter::HasAttached",
     "ObjectSet::Difference",
+    // fam-players: what each player does and which players (CR 101.4, 102.1, 608.2c),
+    // `players`; the players who did (or did not do) what an earlier instruction says,
+    // `lanes::m1_earlier` and `players::took`; an act as a cost (CR 118.12), whose reader
+    // refuses every act but those it names.
+    "Instruction::ForEachPlayer",
+    "PlayerRef::Bound",
+    "PlayerRef::EventSubject",
+    "PlayerRef::EnchantedBy",
+    "PlayerRef::Active",
+    "PlayerRef::Acting",
+    "PlayerNumber::Permanents",
+    "PlayerNumber::CardsInHand",
+    "PlayerRef::PlayerOrControllerOf",
+    "PlayerSet::OthersThan",
+    "PlayerSet::Union",
+    "PlayerSet::Intersection",
+    "PlayerSet::Matching",
+    "Condition::PlayerAttacks",
+    "Condition::PlayerTook",
+    "CostPart::PlayerAction",
+    // A count of this turn's events (CR 608.2i), `players::dealt` and `lanes::m1p_history`.
+    "Expr::EventHistory",
+    "HistoryMeasure::Occurrences",
+    "HistoryWindow::ThisTurn",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

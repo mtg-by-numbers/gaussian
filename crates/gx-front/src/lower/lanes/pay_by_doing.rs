@@ -102,11 +102,16 @@ const ACTIONS: &[&str] = &[
     "Discard",
     "Attach",
     "ChooseValue",
+    "Keyword",
+    "Reveal",
 ];
 
 /// Nodes naming an object that is not the ability's own target or the one
 /// card the action picks.
 const OBJECTS: &[&str] = &["Selected", "Observed", "Recorded", "EventSubject"];
+/// Same without `EventSubject`, for effects that read the event subject safely
+/// (damage, continuous effects, token copies; CR 603.2, 608.2h).
+const OBJECTS_NO_EV: &[&str] = &["Selected", "Observed", "Recorded"];
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -170,9 +175,9 @@ fn holds_other(v: &Value, ks: &[&str], pick: Option<&Value>) -> bool {
     }
 }
 
-/// The two instructions of a pick of cards from the controller's hand and the
-/// move of what was picked: "put a card from your hand on the library".
-fn hand_pick(body: &[Value]) -> bool {
+/// The two instructions of a pick of cards from `who`'s hand and the move of
+/// what was picked to a library (CR 608.2d, 400.3).
+fn hand_pick_by(body: &[Value], who: &Value) -> bool {
     let [pick, put] = body else { return false };
     if kind(pick) != Some("Effect") || kind(put) != Some("Effect") {
         return false;
@@ -183,15 +188,58 @@ fn hand_pick(body: &[Value]) -> bool {
     let hand = field(a, "objects");
     let own_hand = kind(hand) == Some("Zone")
         && field(field(field(args(hand), "scope"), "Players"), "zone").str() == Some("Hand")
-        && one_you(field(field(field(args(hand), "scope"), "Players"), "players"));
+        && kind(field(field(field(args(hand), "scope"), "Players"), "players")) == Some("One")
+        && args(field(field(field(args(hand), "scope"), "Players"), "players")) == who;
     kind(p) == Some("ChooseObjects")
-        && is_you(field(a, "player"))
+        && field(a, "player") == who
+        && super::pick_read::unconstrained(a)
         && own_hand
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(m) == Some("Move")
         && args(field(args(m), "objects")) == result
         && kind(field(args(m), "objects")) == Some("Selected")
         && !holds_other(m, OBJECTS, Some(result))
+}
+
+/// The two instructions of a pick of cards from the controller's hand and the
+/// move of what was picked: "put a card from your hand on the library".
+fn hand_pick(body: &[Value]) -> bool {
+    hand_pick_by(body, &node("AbilityController", Value::Null))
+}
+
+/// The two instructions of choosing any number of cards from the controller's
+/// hand and discarding them (CR 608.2d, 701.9b).
+fn hand_discard_pick(body: &[Value]) -> bool {
+    let [pick, disc] = body else { return false };
+    if kind(pick) != Some("Effect") || kind(disc) != Some("Effect") {
+        return false;
+    }
+    let (p, d) = (field(args(pick), "operation"), field(args(disc), "operation"));
+    let a = args(p);
+    let result = field(args(pick), "result");
+    let hand = field(a, "objects");
+    let own_hand = kind(hand) == Some("Zone")
+        && field(field(field(args(hand), "scope"), "Players"), "zone").str() == Some("Hand")
+        && one_you(field(field(field(args(hand), "scope"), "Players"), "players"));
+    kind(p) == Some("ChooseObjects")
+        && is_you(field(a, "player"))
+        && field(a, "count").str() == Some("AnyNumber")
+        && super::pick_read::unconstrained(a)
+        && own_hand
+        && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
+        && kind(d) == Some("DiscardObjects")
+        && kind(field(args(d), "objects")) == Some("Selected")
+        && args(field(args(d), "objects")) == result
+}
+
+/// A single battlefield permanent pick (`ChooseObjects` of `AsManyAsCan 1` or
+/// `Exactly 1` by the controller) whose result the following `then` arm reads
+/// via `Result` and not `Selected` (CR 608.2c, 608.2d).
+fn battlefield_pick(body: &[Value]) -> Option<i64> {
+    let [one] = body else { return None };
+    let r = super::pick_read::pick_id(one)?;
+    let a = args(field(args(one), "operation"));
+    is_you(field(a, "player")).then_some(r)
 }
 
 /// The two instructions of a pick of one card from among the cards an earlier
@@ -215,6 +263,7 @@ fn milled_pick(body: &[Value]) -> bool {
     kind(p) == Some("ChooseObjects")
         && is_you(field(a, "player"))
         && milled
+        && super::pick_read::unconstrained(a)
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(m) == Some("Move")
         && kind(field(args(m), "objects")) == Some("Selected")
@@ -222,38 +271,84 @@ fn milled_pick(body: &[Value]) -> bool {
         && !to_hand.is_null()
 }
 
+/// Whether `op` is a `Keyword` action allowed in an optional payment body:
+/// gaining energy (CR 107.14) or transforming the source (CR 701.27a).
+fn keyword_action_ok(a: &Value) -> bool {
+    let act = field(a, "action");
+    one_you(field(a, "actor"))
+        && (act.get("GainEnergy").is_some()
+            || act
+                .get("Transform")
+                .is_some_and(|t| kind(field(t, "object")) == Some("Source")))
+}
+
+/// Whether `op` is a `Reveal` of the controller's whole hand (CR 701.20a).
+fn reveal_hand_ok(a: &Value) -> bool {
+    let objs = field(a, "objects");
+    let z = args(objs);
+    kind(objs) == Some("Zone")
+        && kind(z) == Some("Card")
+        && kind(field(z, "filter")) == Some("Any")
+        && field(z, "scope").get("Players").is_some_and(|pl| {
+            field(pl, "zone").str() == Some("Hand") && one_you(field(pl, "players"))
+        })
+}
+
 /// One instruction of an action: an effect of the controller on nothing but
-/// the source and the ability's targets. When the doer is a target player
-/// (`aimed`: "you may have target player lose 3 life"), the instruction is one
-/// of a few that act on that player alone.
+/// the source and the ability's targets (or the event subject for damage,
+/// continuous effects and token copies). When the doer is another player
+/// (`aimed`), the instruction is one of a few that act on that player or on a
+/// target alone.
 fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
     if kind(inst) != Some("Effect") {
         return false;
     }
     let op = field(args(inst), "operation");
     let a = args(op);
+    let ok_kind = kind(op);
+    if ok_kind == Some("Keyword") && (aimed.is_some() || !keyword_action_ok(a)) {
+        return false;
+    }
+    if ok_kind == Some("Reveal") && (aimed.is_some() || !reveal_hand_ok(a)) {
+        return false;
+    }
     // A destroy, a move or an attach acts on a target: any other set may be empty.
-    let aimed_at = !matches!(kind(op), Some("Destroy" | "Move" | "Attach")) || holds(op, "Target");
+    let aimed_at = !matches!(ok_kind, Some("Destroy" | "Move" | "Attach")) || holds(op, "Target");
     let who = |p: &Value| match aimed {
         None => one_you(p),
         Some(t) => kind(p) == Some("One") && args(p) == t,
     };
     // A discard no later step reads (its result is unused) is its own too.
-    let unread = kind(op) == Some("Discard") && field(args(inst), "result") == &Value::Int(i64::from(u32::MAX));
-    // A target doer acts on itself alone: a change of its life or its cards,
-    // or damage dealt to it.
+    let unread = ok_kind == Some("Discard") && field(args(inst), "result") == &Value::Int(i64::from(u32::MAX));
+    // A target or event-player doer acts on itself or on a target alone.
+    let target_move = ok_kind == Some("Move")
+        && kind(field(a, "objects")) == Some("One")
+        && kind(args(field(a, "objects"))) == Some("Target");
+    let target_dmg = ok_kind == Some("DealDamage")
+        && kind(field(a, "recipients")) == Some("Objects")
+        && holds(field(a, "recipients"), "Target");
     let own = aimed.is_none()
         || unread
-        || matches!(kind(op), Some("LoseLife" | "GainLife" | "Draw"))
-        || (kind(op) == Some("DealDamage")
+        || target_move
+        || target_dmg
+        || matches!(ok_kind, Some("LoseLife" | "GainLife" | "Draw"))
+        || (ok_kind == Some("DealDamage")
             && kind(field(a, "recipients")) == Some("Players")
             && who(args(field(a, "recipients"))));
-    kind(op).is_some_and(|k| ACTIONS.contains(&k))
+    let ban = if matches!(
+        ok_kind,
+        Some("DealDamage" | "CreateContinuousEffect" | "CreateTokens" | "LoseLife" | "GainLife" | "Draw")
+    ) {
+        OBJECTS_NO_EV
+    } else {
+        OBJECTS
+    };
+    ok_kind.is_some_and(|k| ACTIONS.contains(&k))
         && own
         && aimed_at
         && a.get("players").is_none_or(who)
         && a.get("choosers").is_none_or(who)
-        && !holds_other(op, OBJECTS, None)
+        && !holds_other(op, ban, None)
 }
 
 /// A search of the controller's own library and what it does with the found
@@ -314,12 +409,20 @@ fn action(a: &Value) -> Option<(Vec<Value>, Option<Value>)> {
     }
     let pa = part.get("PlayerAction")?;
     let doer = field(pa, "player");
-    let aimed = (kind(doer) == Some("Target")).then_some(doer);
+    let other_doer = kind(doer) == Some("Target")
+        || kind(doer) == Some("EventSubject")
+        || (kind(doer) == Some("OwnerOf") && kind(args(doer)) == Some("EventSubject"));
+    let aimed = other_doer.then_some(doer);
     if !is_you(doer) && aimed.is_none() {
         return None;
     }
     let body = instrs(field(pa, "body"));
-    let own = aimed.is_none() && (hand_pick(body) || search_action(body) || milled_pick(body));
+    let own = aimed.is_none()
+        && (hand_pick(body)
+            || hand_discard_pick(body)
+            || search_action(body)
+            || milled_pick(body)
+            || battlefield_pick(body).is_some());
     let ok = own || (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed)));
     ok.then(|| (body.to_vec(), None))
 }
@@ -339,15 +442,17 @@ fn counters_action(placed: &Value) -> Option<Vec<Value>> {
     action_ok(&inst, None).then(|| vec![inst])
 }
 
-/// The body of a payment by `payer`, the controller of a target or a target
-/// player (CR 118.12): the damage that payer has the source deal to themselves,
-/// or a life change or draw of their own, one action of the doer, the payer;
-/// and for a target player also what that player has the controller do, an
-/// action of the controller.
+/// The body of a payment by `payer`, the controller of a target or of the
+/// triggering event subject, the defending player of the source, or a target
+/// player (CR 118.12): one action of that payer, or for a target player or
+/// defending player also an action of the controller, or for a target player
+/// putting a card from their hand on top of their library.
 fn other_payer(a: &Value, payer: &Value) -> Option<Vec<Value>> {
-    let of_target = kind(payer) == Some("ControllerOf") && kind(args(payer)) == Some("Target");
+    let of_target = kind(payer) == Some("ControllerOf")
+        && matches!(kind(args(payer)), Some("Target" | "EventSubject"));
     let player = kind(payer) == Some("Target");
-    if !of_target && !player {
+    let defender = kind(payer) == Some("DefendingPlayerOf") && kind(args(payer)) == Some("Source");
+    if !of_target && !player && !defender {
         return None;
     }
     let [part] = field(field(a, "cost"), "parts").arr()? else {
@@ -356,9 +461,12 @@ fn other_payer(a: &Value, payer: &Value) -> Option<Vec<Value>> {
     let pa = part.get("PlayerAction")?;
     let doer = field(pa, "player");
     let body = instrs(field(pa, "body"));
+    if player && doer == payer && hand_pick_by(body, payer) {
+        return Some(body.to_vec());
+    }
     let aimed = if doer == payer {
         Some(payer)
-    } else if player && is_you(doer) {
+    } else if (player || defender) && is_you(doer) {
         None
     } else {
         return None;
@@ -393,10 +501,29 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
         return None;
     };
     let (then, declined) = (instrs(then), instrs(declined));
+    // A battlefield permanent pick (`ChooseObjects` alone) requires `then` to
+    // read its `Result` (never `Selected`) and has no else arm (CR 608.2d).
+    if let Some(r) = battlefield_pick(&action)
+        && (!declined.is_empty()
+            || !then.iter().any(|i| super::pick_read::reads(i, r, "Result"))
+            || then.iter().any(|i| super::pick_read::reads(i, r, "Selected")))
+    {
+        return None;
+    }
     // A pick of cards or a count of them, a discard among them, is read by
     // the steps that follow it: only a plain "may" has no else arm.
-    // (A discard of another payer whose result nothing reads is no such step.)
-    if !declined.is_empty() && ((payer.is_none() && action.iter().any(|i| holds(i, "Discard"))) || (!milled_pick(&action) && action.iter().any(|i| holds(i, "ChooseObjects")))) {
+    // (A discard of another payer whose result nothing reads, or another
+    // payer's one-card hand pick, is no such step.)
+    let other_hand = payer
+        .as_ref()
+        .is_some_and(|p| hand_pick_by(&action, p) && then.is_empty());
+    if !declined.is_empty()
+        && ((payer.is_none()
+            && (action.iter().any(|i| holds(i, "Discard") || holds(i, "DiscardObjects"))))
+            || (!milled_pick(&action)
+                && !other_hand
+                && action.iter().any(|i| holds(i, "ChooseObjects"))))
+    {
         return None;
     }
     // One payment in the list: a later `Paid` number counts the payments in
@@ -449,13 +576,94 @@ fn mill_marked(v: &Value, ins: &[Value], at: usize) -> Result<Value, Refusal> {
     })
 }
 
-/// The results of the discards in an action.
+/// The results of the discards in an action (`Discard` and `DiscardObjects`).
 fn discards(action: &[Value]) -> Vec<&Value> {
     let results = action.iter().filter_map(|i| {
         let op = field(args(i), "operation");
-        (kind(op) == Some("Discard")).then(|| field(args(i), "result"))
+        matches!(kind(op), Some("Discard" | "DiscardObjects")).then(|| field(args(i), "result"))
     });
     results.filter(|r| !matches!(r, Value::Int(n) if *n == i64::from(u32::MAX))).collect()
+}
+
+/// A mandatory milled-card pick (`optional: false`, `Exactly 1`) followed by
+/// an `If(Not(PaymentChosen))` fallback arm (CR 608.2c, 608.2d, 701.17a):
+/// returns `(body, declined)`.
+fn milled_mandatory_pair(ins: &[Value], at: usize) -> Option<(&[Value], &[Value])> {
+    let (pay, iff) = (ins.get(at)?, ins.get(at + 1)?);
+    let op = field(args(pay), "operation");
+    if kind(pay) != Some("Effect") || kind(iff) != Some("If") || kind(op) != Some("PayCost") {
+        return None;
+    }
+    let pa_args = args(op);
+    if pa_args.get("optional") != Some(&Value::Bool(false)) || !is_you(field(pa_args, "player")) {
+        return None;
+    }
+    let [part] = field(field(pa_args, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let pa = part.get("PlayerAction")?;
+    let body = instrs(field(pa, "body"));
+    if !is_you(field(pa, "player")) || !milled_pick(body) {
+        return None;
+    }
+    let count = field(args(field(args(&body[0]), "operation")), "count");
+    let exact_one = count
+        .get("Exactly")
+        .is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
+    let iff_a = args(iff);
+    let cond = field(iff_a, "condition");
+    let not_paid = kind(cond) == Some("Not")
+        && kind(args(cond)) == Some("PaymentChosen")
+        && args(args(cond)) == field(args(pay), "result");
+    let declined = instrs(field(iff_a, "then"));
+    if !exact_one
+        || !not_paid
+        || declined.is_empty()
+        || !instrs(field(iff_a, "otherwise")).is_empty()
+    {
+        return None;
+    }
+    let has_pay = |x: &Value| holds(x, "PayCost") || holds(x, "PaymentChosen");
+    let others = ins
+        .iter()
+        .enumerate()
+        .any(|(i, x)| i != at && i != at + 1 && has_pay(x));
+    (!others && !declined.iter().any(has_pay)).then_some((body, declined))
+}
+
+/// Lowers [`milled_mandatory_pair`] to `If(Count(set) == 0, declined, [choose_cards])`
+/// (CR 608.2c, 608.2d, 701.17a): when no milled card matches, `declined` runs
+/// with no choice; otherwise the mandatory pick runs.
+fn lower_milled_mandatory(
+    ins: &[Value],
+    at: usize,
+    body: &[Value],
+    declined: &[Value],
+) -> Result<Vec<Effect>, Refusal> {
+    use gx_ir::flow::Cond;
+    use gx_ir::value::{Cmp, Value as Num};
+    let marked: Vec<Value> = body
+        .iter()
+        .map(|i| mill_marked(i, ins, at))
+        .collect::<Result<_, _>>()?;
+    let since = crate::fields::mark();
+    let mut pick = instructions(&marked)?;
+    let [Effect::ChooseCards(cc)] = pick.as_mut_slice() else {
+        return Err(shape("milled mandatory pick"));
+    };
+    cc.upto = false;
+    let cond = Cond::Compare(Num::Count(Box::new(cc.set.clone())), Cmp::Eq, Num::Fixed(0));
+    let then = instructions(declined)?;
+    if crate::fields::is_armed() {
+        body.iter()
+            .zip(&marked)
+            .for_each(|(o, n)| crate::fields::read_rewritten(since, o, n));
+    }
+    Ok(vec![Effect::If {
+        cond,
+        then,
+        otherwise: pick,
+    }])
 }
 
 /// A mandatory control-transfer payment by a target player or event player
@@ -509,21 +717,33 @@ fn gain_control_pair(ins: &[Value], at: usize) -> Option<(&Value, &Value, &[Valu
     (!others && !then.iter().any(has_pay)).then_some((payer, obj, then, named))
 }
 
+/// Lowers [`gain_control_pair`] to `Effect::GainControlThen`.
+fn lower_gain_control(
+    payer: &Value,
+    obj: &Value,
+    then: &[Value],
+    named: [&Value; 2],
+) -> Result<Vec<Effect>, Refusal> {
+    let since = crate::fields::mark();
+    let to = crate::lower::filter::player_ref(payer)?;
+    // CR 118.12: the doer and the new controller are the payer, so what
+    // lowering the payer read is theirs, read (#3536).
+    named
+        .iter()
+        .for_each(|n| crate::fields::read_rewritten(since, n, payer));
+    let on = crate::lower::filter::obj_ref(obj)?;
+    let then = instructions(then)?;
+    Ok(vec![Effect::GainControlThen(to, on, then)])
+}
+
 /// The effects of the pair at `at` in `ins` and the instructions it took, or
 /// `None` for any other shape (`ability::instructions`).
 pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    if let Some((body, declined)) = milled_mandatory_pair(ins, at) {
+        return Some((2, lower_milled_mandatory(ins, at, body, declined)));
+    }
     if let Some((payer, obj, then, named)) = gain_control_pair(ins, at) {
-        let res = (|| {
-            let since = crate::fields::mark();
-            let to = crate::lower::filter::player_ref(payer)?;
-            // CR 118.12: the doer and the new controller are the payer, so
-            // what lowering the payer read is theirs, read (#3536).
-            named.iter().for_each(|n| crate::fields::read_rewritten(since, n, payer));
-            let on = crate::lower::filter::obj_ref(obj)?;
-            let then = instructions(then)?;
-            Ok(vec![Effect::GainControlThen(to, on, then)])
-        })();
-        return Some((2, res));
+        return Some((2, lower_gain_control(payer, obj, then, named)));
     }
     let p = matched(ins, at)?;
     // Wrong lowering (scenario mutant): the action is forced, never asked.
@@ -615,7 +835,11 @@ fn pairs(v: &Value) -> usize {
     match v {
         Value::Arr(xs) => {
             let own = (0..xs.len())
-                .filter(|&i| matched(xs, i).is_some() || gain_control_pair(xs, i).is_some())
+                .filter(|&i| {
+                    matched(xs, i).is_some()
+                        || gain_control_pair(xs, i).is_some()
+                        || milled_mandatory_pair(xs, i).is_some()
+                })
                 .count();
             own + xs.iter().map(pairs).sum::<usize>()
         }

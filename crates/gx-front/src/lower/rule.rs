@@ -105,6 +105,9 @@ pub const KINDS: &[&str] = &[
     "RuleChange::AttackException",
     "RuleChange::CombatDamage",
     "RuleChange::TapPowerBonus",
+    "RuleChange::BlockCapacity",
+    "BlockCapacity::Additional",
+    "BlockCapacity::Unlimited",
     "TapPowerCost::Crew",
     "AttackCheck::Defender",
     "CombatDamageRule::UseToughness",
@@ -609,6 +612,26 @@ fn tap_power_bonus(v: &Value) -> Result<Rule, Refusal> {
     }
 }
 
+/// How many creatures a creature can block (CR 509.1a): the rule a `BlockCapacity` body `v`
+/// lowers to. `Additional` of a constant is that many creatures more than one, `Unlimited` is
+/// any number. A number that is counted ("for each Equipment attached to it") refuses by shape.
+fn block_capacity(v: &Value) -> Result<Rule, Refusal> {
+    if v.str() == Some("Unlimited") {
+        return Ok(Rule::BlockExtra(u8::MAX));
+    }
+    let refuse = || shape("block capacity");
+    let [(k, n)] = v.obj().ok_or_else(refuse)? else {
+        return Err(refuse());
+    };
+    if k != "Additional" || kind(n) != Some("Constant") {
+        return Err(refuse());
+    }
+    match args(n).int().map(u8::try_from) {
+        Some(Ok(n @ 1..=254)) => Ok(Rule::BlockExtra(n)),
+        _ => Err(refuse()),
+    }
+}
+
 /// The change a static's `Change` `c` of kind `Rule` lowers to, or `None` for any other kind (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
@@ -627,7 +650,7 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         }
         Some(("GoadedBy", _)) => Err("RuleChange::GoadedBy".into()),
         Some(("CombatGroup", v)) => combat_group(v),
-        Some(("BlockCapacity", v)) => super::lanes::block_extra::capacity(v),
+        Some(("BlockCapacity", v)) => block_capacity(v),
         Some(("UntapStep", v)) => untap_step(v),
         Some(("AttackException", v)) => attack_exception(v),
         // CR 510.1c: the creature assigns combat damage by its toughness.

@@ -1,0 +1,38 @@
+# CR 603.3, 707.2, 611.2a: a creature (Oracle id 5e719329-612e-4ad5-ac95-6eb5328738ab)
+# makes each creature it damages a copy of itself. The effect states no
+# duration, so the damaged blocker is still a copy on the next turn.
+scenario a-real-copy-with-no-duration-lasts-past-the-turn
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag combat trigger copy oracle
+def "Stand-in Mass" oracle 5e719329-612e-4ad5-ac95-6eb5328738ab
+def "bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Mass" as @mass
+card p2 battlefield "bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @mass p2
+p1 pass
+p2 pass
+p2 block @b @mass
+p1 pass-to p1 main2
+
+[expect]
+power @b 1
+toughness @b 3
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+power @b 1
+toughness @b 3

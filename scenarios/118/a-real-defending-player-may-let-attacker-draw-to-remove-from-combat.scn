@@ -1,0 +1,41 @@
+# CR 118.12, 608.2d, 506.4: an attack trigger (Oracle id
+# 77b24f10-93af-44b9-af78-3a2f5ab32251) lets the defending player have the
+# attacker's controller draw a card; if they do, the attacker untaps and is
+# removed from combat. Defending seat p2 is asked and accepts, so p1 draws,
+# the creature untaps and leaves combat, and p2 takes no combat damage.
+scenario a-real-defending-player-may-let-attacker-draw-to-remove-from-combat
+cites 118.12 608.2d
+source cr-rule 118.12
+seats 2
+format duel
+tag combat trigger choice oracle
+def "Card A" oracle 77b24f10-93af-44b9-af78-3a2f5ab32251
+def "Bear Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @atk
+card p1 library "Bear Card" x 5
+card p2 library "Bear Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+untapped @atk
+life p2 20

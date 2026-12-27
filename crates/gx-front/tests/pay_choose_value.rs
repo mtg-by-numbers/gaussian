@@ -98,7 +98,7 @@ fn real_faces_lower_or_refuse_by_shape() {
     if let Some(rs) = judged(CALLER) {
         for r in rs {
             let e = r.map(|_| ()).expect_err("an additional cost of a choice is refused");
-            assert!(e.iter().any(|k| k == "CostPart::PlayerAction"), "{e:?}");
+            assert_eq!(e, ["shape:additional cost parts"]);
         }
     }
 }

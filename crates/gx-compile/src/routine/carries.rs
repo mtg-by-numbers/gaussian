@@ -45,6 +45,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Damage
         | On::BecomesTarget
         | On::BlockersDeclared
+        | On::Unblocked
         | On::Unattached
         | On::ControlChange
         | On::CreatesToken => true,
@@ -65,7 +66,6 @@ pub fn carries_group(on: &On) -> bool {
         | On::Unlock
         | On::FullyUnlock
         | On::ExertAttack
-        | On::Unblocked
         | On::ClassLevel
         | On::DayNightChanges
         | On::PlayerLoses

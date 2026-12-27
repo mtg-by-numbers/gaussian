@@ -1,0 +1,38 @@
+# Four seats. A real sorcery (Oracle id b48a149c-aead-43b2-a99e-c964d6d28aa0) destroys all
+# creatures and puts one of the cards that reached a graveyard onto the battlefield. A real
+# permanent of p3 (Oracle id 087f9ad7-e74f-40e2-8102-1ed2925d0418) sends the cards to exile
+# instead, so no card reached a graveyard (CR 614.6): nobody is asked and both stay in exile.
+scenario a-real-creature-exiled-instead-of-dying-is-not-returned
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag destroy choice replace oracle multiplayer
+def "Husk Reckoning" oracle b48a149c-aead-43b2-a99e-c964d6d28aa0
+def "Plain Beast" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grave Veil" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 hand "Husk Reckoning" as @pact
+card p1 battlefield "Plain Beast" as @mine
+card p2 battlefield "Plain Beast" as @theirs
+card p3 battlefield "Grave Veil"
+mana p1 {4}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pact
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @mine exile
+zone @theirs exile

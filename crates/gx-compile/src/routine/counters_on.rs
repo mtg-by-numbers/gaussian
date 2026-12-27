@@ -45,11 +45,17 @@ pub(super) fn line(
 ) -> Result<(), Refusal> {
     match e {
         Effect::AddCounters { on, counter, count } => {
-            add_counters(on, *counter, count, alone, c, t)
+            on_the_pick(on, t, |t| add_counters(on, *counter, count, alone, c, t))?;
+            // The pick made for this put alone (CR 608.2d): forgotten, so
+            // the body's later picks are numbered as if it had not been.
+            if *on == ObjSet::One(ObjRef::Picked(u8::MAX)) {
+                t.picked.pop();
+            }
+            Ok(())
         }
-        Effect::RemoveCounters(on, counter, count) => {
+        Effect::RemoveCounters(on, counter, count) => on_the_pick(on, t, |t| {
             counter::remove_counters(on, *counter, count, alone, c, t)
-        }
+        }),
         Effect::MoveCounters {
             from,
             to,
@@ -66,6 +72,27 @@ pub(super) fn line(
         } => counter::add_player_counters(players, *counter, count, alone, c, t),
         _ => Err("compile:not a counters line".into()),
     }
+}
+
+/// `put`, jumped over when `on` is a pick that found no candidate: its
+/// register holds 0, which `ADD_COUNTERS` reads as the first seat (CR 609.3).
+fn on_the_pick(
+    on: &ObjSet,
+    t: &mut Text<'_>,
+    put: impl FnOnce(&mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    let ObjSet::One(ObjRef::Picked(k)) = on else {
+        return put(t);
+    };
+    let r = t.picked_operand(*k)?;
+    let at = t.lines.len();
+    t.lines.push(String::new());
+    put(t)?;
+    let after = t.pc();
+    if let Some(l) = t.lines.get_mut(at) {
+        *l = format!("JUMP_IF_NOT {r}, #{after}");
+    }
+    Ok(())
 }
 
 fn add_counters(

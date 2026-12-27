@@ -538,7 +538,10 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     if ins.is_empty() {
         return Err(shape("empty body"));
     }
-    let mut effects = instructions(ins)?;
+    let mut effects = match super::players::took::body(ins) {
+        Some(r) => r?,
+        None => instructions(ins)?,
+    };
     super::pay::that_player(&mut effects);
     Ok(Body {
         targets,
@@ -833,6 +836,19 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
 
 /// An activated ability's cost, limits and body; a "could produce" mana body
 /// gates it (CR 106.7, 602.5b).
+/// CR 605.1a, 613.1b: "add {B}{B}{B}{B}; target opponent gains control of this". The control
+/// change walks the source as a set, a part the mana potential does not fill, so an ability
+/// that does both refuses by name.
+fn mana_beside_control(body: &Body) -> Result<(), Refusal> {
+    let has = |f: fn(&Effect) -> bool| body.effects.iter().any(f);
+    if has(|e| matches!(e, Effect::AddMana(..)))
+        && has(|e| matches!(e, Effect::GainControlThen(..)))
+    {
+        return Err(shape("control change beside added mana"));
+    }
+    Ok(())
+}
+
 fn activated(x: &Value) -> Result<Ability, Refusal> {
     let (mut limits, red) = super::lanes::m1_t2::activated_limits(x.get("limits"))?;
     let mut cost = cost(field(x, "cost"))?;
@@ -850,6 +866,7 @@ fn activated(x: &Value) -> Result<Ability, Refusal> {
             limits.cond = Some(gx_ir::ability::ActCond::CouldProduce(f));
         }
     }
+    mana_beside_control(&body)?;
     Ok(Ability::Activated { cost, limits, body })
 }
 

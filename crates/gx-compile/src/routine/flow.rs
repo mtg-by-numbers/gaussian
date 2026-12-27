@@ -117,8 +117,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         // CR 608.2d: "you may" choose one card of a set is one pick list (a
         // pick per candidate, none the decline) and no yes or no before it:
         // the choice itself is "up to one".
-        Effect::May(steps) if up_to_one(steps).is_some() => {
-            if let Some(e) = up_to_one(steps) {
+        Effect::May(steps) if up_to_one(steps, PlayerRef::You).is_some() => {
+            if let Some(e) = up_to_one(steps, PlayerRef::You) {
                 super::line(&e, c, t)?;
             }
         }
@@ -185,7 +185,7 @@ fn may_by(
         ),
         _ => false,
     };
-    if picks || up_to_one(steps).is_some() || may_pay(steps).is_some() {
+    if picks || up_to_one(steps, *who).is_some() || may_pay(steps).is_some() {
         return Err("compile:optional pick by another player".into());
     }
     // Wrong compile (rule-wide scenario mutant `MayForced`): never asked.
@@ -289,21 +289,24 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
     Ok(())
 }
 
-/// The effect "you may" wraps when it is one choice of one card of the
-/// controller's own hand, graveyard or milled set (CR 608.2d): `PutFromHand`,
-/// `PutAttacking` or a one-card `ChooseCards`, the last made "up to one". The
-/// choice then stands alone as a pick list with no yes or no before it.
-fn up_to_one(steps: &[Effect]) -> Option<Effect> {
+/// The effect "you may" (or `decider` may) wraps when it is one choice of one
+/// card of `decider`'s own hand, graveyard or milled set (CR 608.2d):
+/// `PutFromHand`, `PutAttacking` or a one-card `ChooseCards`, the last made
+/// "up to one". The choice then stands alone as a pick list with no yes or no
+/// before it.
+fn up_to_one(steps: &[Effect], decider: PlayerRef) -> Option<Effect> {
     // Wrong compiles (CR 608.2d): the yes or no comes back before the list,
     // by its own toggle or by the rule-wide `MayForced`'s real-card toggle.
     if crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped") {
         return None;
     }
     match steps {
-        [e @ (Effect::PutFromHand { upto: 1, .. } | Effect::PutAttacking { .. })] => {
+        [e @ (Effect::PutFromHand { upto: 1, .. } | Effect::PutAttacking { .. })]
+            if decider == PlayerRef::You =>
+        {
             Some(e.clone())
         }
-        [Effect::ChooseCards(x)] if x.n == 1 && x.player == PlayerRef::You => {
+        [Effect::ChooseCards(x)] if x.n == 1 && x.player == decider => {
             let mut x = x.clone();
             x.upto = true;
             Some(Effect::ChooseCards(x))
@@ -387,6 +390,9 @@ fn try_may_pick(
             }
             may_discard_one(c, t)
         }
+        Effect::ChoosePermanent(PlayerRef::You, set) if !rest.is_empty() => {
+            return Some(may_choose_permanent(set, rest, c, t));
+        }
         Effect::Discard(x) => super::discard::may(x, c, t)?,
         _ => return None,
     };
@@ -467,6 +473,35 @@ fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Compiles `May([ChoosePermanent(You, set), rest..])` as one up-to-one pick
+/// list over `set` (`min = 0, max = 1`); with no candidate or on `DONE`,
+/// `FOR_EACH_IN` skips `rest` (CR 608.2c, 608.2d).
+fn may_choose_permanent(
+    set: &gx_ir::filter::ObjSet,
+    rest: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:choose one in a mana ability".into());
+    }
+    let reg = t.reg()?;
+    t.lines.push(format!("LOAD r{reg}, #0"));
+    let set_reg = super::attach::pick(set, &PlayerRef::You, (0, 1), c, t)?;
+    let head = hole(t);
+    t.picked.push(reg);
+    let found_before = t.found_live;
+    let step_mark = t.next;
+    for i in 0..rest.len() {
+        super::reflexive::step(rest, i, c, t)?;
+        t.release(step_mark, c);
+    }
+    t.found_live |= found_before;
+    let end = t.pc();
+    fill(t, head, format!("FOR_EACH_IN r{reg}, s{set_reg}, #{end}"));
+    Ok(())
+}
+
 /// The steps after an optional pick run only when the pick moved an object (CR 608.2d): a
 /// lone reflexive trigger runs as itself, anything else behind a count of the moved set.
 fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -491,11 +526,18 @@ fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let jump = hole(t);
     t.release(mark, c);
     let found_before = t.found_live;
+    let was_quiet = t.this_way.quiet;
+    if t.this_way.read() {
+        t.this_way.quiet = true;
+    }
     let step_mark = t.next;
-    for i in 0..rest.len() {
+    let res: Result<(), Refusal> = (0..rest.len()).try_for_each(|i| {
         super::reflexive::step(rest, i, c, t)?;
         t.release(step_mark, c);
-    }
+        Ok(())
+    });
+    t.this_way.quiet = was_quiet;
+    res?;
     t.found_live |= found_before;
     let end = t.pc();
     fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));

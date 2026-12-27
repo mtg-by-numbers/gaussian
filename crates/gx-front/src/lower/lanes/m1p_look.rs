@@ -493,6 +493,80 @@ fn nulled(v: &Value) -> Value {
     }
 }
 
+/// `PayCost(you, optional, PlayerAction(LookAt(Take(1, Top, P's library))))`
+/// then `If(PaymentChosen)` of `Optional(you, Move(Take(1, Top, P's library) ->
+/// bottom))`: one `Optional` over `LookArrange`/`LookOther` with `take: 0` and
+/// `rest: MayBottom` (CR 701.20e, 608.2d, 401.4).
+fn match_may_look_bottom(ins: &[Value], at: usize) -> Option<(usize, Value)> {
+    let (Some(paid), "PayCost", pay) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let [part] = field(field(pay, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let act = part.get("PlayerAction")?;
+    let [look] = field(field(act, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let (_, "LookAt", la) = effect_op(look)? else {
+        return None;
+    };
+    let (n, who) = top_take_of(field(la, "objects"))?;
+    let look_ok = matches!(pay.get("optional"), Some(Value::Bool(true)))
+        && is_you(field(pay, "player"))
+        && is_you(field(act, "player"))
+        && is_you(field(la, "player"))
+        && kind(n) == Some("Constant")
+        && args(n).int() == Some(1);
+    let iff = ins.get(at + 1).filter(|i| kind(i) == Some("If"))?;
+    let ia = args(iff);
+    let cond = field(ia, "condition");
+    let [opt] = field(field(ia, "then"), "instructions").arr()? else {
+        return None;
+    };
+    let [mv_inst] = field(field(args(opt), "body"), "instructions").arr()? else {
+        return None;
+    };
+    let (_, "Move", mv) = effect_op(mv_inst)? else {
+        return None;
+    };
+    let (n2, who2) = top_take_of(field(mv, "objects"))?;
+    let lib = field(mv, "destination").get("Library")?;
+    let mv_ok = kind(cond) == Some("PaymentChosen")
+        && args(cond).int() == Some(paid)
+        && empty(field(ia, "otherwise").get("instructions"))
+        && kind(opt) == Some("Optional")
+        && is_you(field(args(opt), "decider"))
+        && n2 == n
+        && who2 == who
+        && empty(mv.get("qualifiers"))
+        && field(lib, "position").str() == Some("Bottom")
+        && field(lib, "order").str() == Some("DestinationDefault")
+        && plain(lib);
+    if !look_ok || !mv_ok {
+        return None;
+    }
+    let mut parts = vec![
+        ("n", n.clone()),
+        ("take", Value::Int(0)),
+        ("to", Value::Str("Hand".into())),
+        ("rest", Value::Str("MayBottom".into())),
+    ];
+    if !is_you(who) {
+        parts.push(("library", who.clone()));
+    }
+    let body = obj(vec![(
+        "instructions",
+        Value::Arr(vec![synthetic(LOOK, obj(parts))]),
+    )]);
+    let you = obj(vec![("kind", Value::Str("AbilityController".into()))]);
+    let optional = obj(vec![
+        ("kind", Value::Str("Optional".into())),
+        ("args", obj(vec![("decider", you), ("body", body)])),
+    ]);
+    Some((2, optional))
+}
+
 /// An instruction array with its matched chains replaced, and the flags of
 /// the chains found; `None` when none matched.
 fn rewrite(ins: &[Value]) -> Option<(Vec<Value>, u8)> {
@@ -505,6 +579,10 @@ fn rewrite(ins: &[Value]) -> Option<(Vec<Value>, u8)> {
             flags |= TOP_ELSE;
             out.push(synthetic(LOOK, obj(parts)));
             i += 3;
+        } else if let Some((used, one)) = match_may_look_bottom(ins, i) {
+            flags |= TOP_ELSE;
+            out.push(one);
+            i += used;
         } else if let Some((used, one)) = match_top_card(ins, i) {
             flags |= TOP_CARD;
             out.push(one);

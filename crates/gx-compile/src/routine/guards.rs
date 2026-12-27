@@ -140,6 +140,7 @@ fn skippable(o: &ObjRef) -> bool {
             | ObjRef::HostOfSourceHost
             | ObjRef::EventDestination
             | ObjRef::EventSpellSoleTarget
+            | ObjRef::Picked(_)
     )
 }
 

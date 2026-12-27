@@ -1,0 +1,35 @@
+# Four seats. At the beginning of its controller's upkeep, a real artifact (Oracle id
+# cc4f1023-09e4-4f27-8712-be72e9694a80) lets each opponent create a token, and its controller
+# creates one for each opponent who did. p2 and p4 do, p3 declines: p1 has two (CR 608.2c, 608.2h).
+scenario a-real-permanent-makes-a-token-for-each-opponent-who-made-one
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger tokens oracle multiplayer players
+def "Stand-in Purse" oracle cc4f1023-09e4-4f27-8712-be72e9694a80
+
+[setup]
+card p1 battlefield "Stand-in Purse" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p3 choose no
+p4 choose yes
+
+[expect]
+tokens p1 2
+tokens p2 1
+tokens p3 0
+tokens p4 1

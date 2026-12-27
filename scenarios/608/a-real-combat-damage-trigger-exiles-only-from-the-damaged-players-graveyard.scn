@@ -1,0 +1,60 @@
+# Four seats. A real creature (Oracle id baab3245-6616-4a4a-a168-3215a7878073) deals combat damage
+# to p3, and its controller may exile a card from "that player's" graveyard: the cards of p3 alone
+# are offered, not those of its controller, of p2 or of p4 (CR 608.2h, 603.2, 108.4a).
+scenario a-real-combat-damage-trigger-exiles-only-from-the-damaged-players-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat damage graveyard oracle multiplayer players
+def "Stand-in Ghoul" oracle baab3245-6616-4a4a-a168-3215a7878073
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Ghoul" as @x
+card p1 graveyard "Moss Bear" as @g1
+card p2 graveyard "Moss Bear" as @g2
+card p3 graveyard "Moss Bear" as @g3
+card p3 graveyard "Moss Bear" as @h3
+card p4 graveyard "Moss Bear" as @g4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+decision p1 choose
+offered choose @g3
+offered choose @h3
+not-offered choose @g1
+not-offered choose @g2
+not-offered choose @g4
+
+[actions]
+p1 choose @h3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @h3 exile
+zone @g3 graveyard
