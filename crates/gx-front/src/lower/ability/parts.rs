@@ -41,9 +41,16 @@ fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
 
 /// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`,
 /// a `DealDamage` of several parts, `Keyword`, and `ObjectSet::Union` expand
-/// into one effect per entry).
+/// into one effect per entry), or the loop of an operation each player of a set does on their
+/// own (`super::players::by_each`).
 pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
+    if let Some(r) = super::super::players::by_each(op) {
+        return r;
+    }
     match kind(op) {
+        Some("CreateTokens") if kind(field(args(op), "players")) == Some("Union") => {
+            unions::tokens_for_each(args(op))
+        }
         Some("CreateTokens") => super::super::tokens::effects(args(op)),
         Some("DealDamage") if !empty(args(op).get("additional")) => deal_damage_parts(args(op)),
         Some("Keyword") => super::super::tokens::keyword_actions(args(op)),

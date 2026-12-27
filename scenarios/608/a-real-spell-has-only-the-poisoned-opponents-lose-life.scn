@@ -1,0 +1,49 @@
+# A real sorcery (Oracle id 405a2cf9-62a0-460c-bf2a-ce4c351b61ce): its controller
+# draws three cards and loses 3 life, and each opponent with three or more poison
+# counters loses 3 life (CR 207.2c, 608.2h). Only p3 was given three poison
+# counters (and lost 3 life) by another sorcery; p2 and p4 have none and lose no life.
+scenario a-real-spell-has-only-the-poisoned-opponents-lose-life
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag spell life counter oracle multiplayer
+def "Stand-in Plague" oracle 405a2cf9-62a0-460c-bf2a-ce4c351b61ce
+def "Vile Study" oracle 8253fcac-0c07-41e8-afa4-34021f9ef6f4
+
+[setup]
+life p1 30
+life p2 30
+life p3 30
+life p4 30
+card p1 hand "Stand-in Plague" as @plague
+card p1 hand "Vile Study" as @study
+mana p1 {6}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @study target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+poison p3 3
+
+[actions]
+p1 cast @plague
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 30
+life p3 24
+life p4 30

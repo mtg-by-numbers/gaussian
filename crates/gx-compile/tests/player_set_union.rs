@@ -509,3 +509,46 @@ fn generalized_player_set_unions_refuse() {
         );
     }
 }
+
+/// CR 111.2, 608.2f: "you and target opponent each create a token" is two creations in one
+/// batch. "You and target player" may name one player twice, who would create two: refused.
+#[test]
+fn tokens_for_you_and_a_target_need_two_players() {
+    let body = json(
+        r#"{"instructions":[
+            {"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"CreateTokens","args":{
+                "entry":{},
+                "players":{"kind":"Union","args":[
+                    {"kind":"One","args":{"kind":"AbilityController"}},
+                    {"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}
+                ]},
+                "tokens":[{"amount":{"kind":"Constant","args":1},"recipe":{"Defined":{
+                    "card_types":["Creature"],"colors":["Red"],"name":"FromSubtypes",
+                    "power_toughness":[{"kind":"Constant","args":1},{"kind":"Constant","args":1}],
+                    "subtypes":["Warrior"]}},"words":"CreatingEffect"}]
+            }}}}
+        ]}"#,
+    );
+    let made = |players| {
+        let targets = vec![Target {
+            kind: TargetKind::Player,
+            filter: Filter::Any,
+            players,
+        }];
+        let b = ability::body(Some(&body), targets).expect("the union lowers");
+        compile(&b, &Subtypes::default()).map(|c| format!("{:?}", c.ops))
+    };
+    let want = assemble_text(
+        "BATCH_OPEN\n\
+         CREATE_TOKEN r1, #0, ctx.controller\n\
+         CREATE_TOKEN r1, #1, r0\n\
+         BATCH_CLOSE\n\
+         RET",
+    )
+    .expect("expected ops assemble");
+    assert_eq!(made(Players::Opponents), Ok(format!("{want:?}")));
+    assert_eq!(
+        made(Players::All),
+        Err("compile:player set union".to_owned())
+    );
+}
