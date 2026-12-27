@@ -10,6 +10,10 @@
 //! "For each opponent who does" of an act that moves no object, creating a token, is the same
 //! bound number: it goes up by one for each player who chose to act (CR 608.2c, 608.2d).
 //!
+//! "Each player who does draws seven cards": a loop asks each player and keeps those who choose
+//! to act (`Effect::KeepPlayer`), a second one has the kept ones do it, and the later
+//! instruction acts for them too (`crate::lower::players`). It takes the acts a player who says yes always does ([`always`]).
+//!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use crate::json::Value;
@@ -297,19 +301,118 @@ fn rewrite_did(ins: &[Value]) -> Option<Vec<Value>> {
     Some(out)
 }
 
-/// The instructions `ins` of a body whose later step counts the players who did (or could not
-/// do) what a loop of the body asked of each, lowered with that number bound; `None` for any
-/// other body.
+/// Whether a player who chooses to do `steps` always does them, whatever they have: a shuffle
+/// of a library (CR 701.24a, 701.24d), or a discard of their hand, an empty one too, with a
+/// draw after it.
+fn always(steps: &[Value]) -> bool {
+    let op = |x: &Value| field(args(x), "operation").clone();
+    match steps {
+        [.., last] if kind(&op(last)) == Some("Shuffle") => true,
+        [first, last] => {
+            let first = op(first);
+            let whole = field(args(&first), "amount");
+            kind(&first) == Some("Discard")
+                && kind(whole) == Some("CountObjects")
+                && field(field(args(args(whole)), "scope"), "Players")
+                    .get("zone")
+                    .and_then(Value::str)
+                    == Some("Hand")
+                && kind(&op(last)) == Some("Draw")
+        }
+        _ => false,
+    }
+}
+
+/// `v` with each condition "the looped player did `res`" as "the player was kept".
+fn replace_kept(v: &Value, res: i64, hits: &mut usize) -> Value {
+    if kind(v) == Some("PlayerTook") && field(args(v), "result").int() == Some(res) {
+        *hits += 1;
+        return node("KeptPlayer", field(args(v), "player").clone());
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_kept(x, res, hits)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_kept(x, res, hits)).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// The body whose loop keeps the players who chose to act, for a later instruction done by or
+/// to them; `None` when no loop of the body has that shape.
+fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
+    let i = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
+    let [may] = field(field(args(&ins[i]), "body"), "instructions").arr()? else {
+        return None;
+    };
+    let steps = (kind(may) == Some("Optional"))
+        .then(|| field(field(args(may), "body"), "instructions").arr())??;
+    let res = field(args(steps.last()?), "result").int()?;
+    if !always(steps) || ins[i + 1..].iter().any(|x| has_kind(x, "CountPlayers")) {
+        return None;
+    }
+    let mut hits = 0usize;
+    let after: Vec<Value> = ins[i + 1..]
+        .iter()
+        .map(|x| replace_kept(x, res, &mut hits))
+        .collect();
+    if hits == 0 {
+        return None;
+    }
+    let keep = node(
+        "Effect",
+        obj(&[(
+            "operation",
+            node("KeepPlayer", field(args(may), "decider").clone()),
+        )]),
+    );
+    let body = |v: Vec<Value>| obj(&[("instructions", Value::Arr(v))]);
+    let who = field(args(may), "decider").clone();
+    // CR 101.4, 608.2d: every player chooses before anyone acts, so what a player discards is
+    // not seen by the next one asked.
+    let ask = node("Optional", set_field(args(may), "body", body(vec![keep]))?);
+    let act = node(
+        "If",
+        obj(&[
+            ("condition", node("KeptPlayer", who)),
+            ("then", body(steps.to_vec())),
+            ("otherwise", Value::Null),
+        ]),
+    );
+    let mut out = ins[..i].to_vec();
+    for x in [ask, act] {
+        out.push(node(
+            "ForEachPlayer",
+            set_field(args(&ins[i]), "body", body(vec![x]))?,
+        ));
+    }
+    out.extend(after);
+    Some(out)
+}
+
+/// The instructions `ins` of a body whose later step counts, or acts for, the players who did
+/// (or could not do) what a loop of the body asked of each, lowered with that number bound or
+/// those players kept; `None` for any other body.
 pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
-    let copy = rewrite_pair(ins).or_else(|| rewrite_did(ins))?;
+    let copy = rewrite_pair(ins)
+        .or_else(|| rewrite_did(ins))
+        .or_else(|| rewrite_kept(ins))?;
     let since = crate::fields::mark();
     let lowered = instructions(&copy);
     // #3536: the reader's count of players is the copy's bound number: the members the
     // rewrite replaced and the lowering read are read.
-    if lowered.is_ok()
-        && let (Some(old), Some(new)) = (ins.last(), copy.last())
-    {
-        crate::fields::read_rewritten(since, old, new);
+    if lowered.is_ok() {
+        for (old, new) in ins.iter().rev().zip(copy.iter().rev()) {
+            crate::fields::read_rewritten(since, old, new);
+        }
+        // The loop `rewrite_kept` splits in two: its question, too.
+        if copy.len() > ins.len()
+            && let Some(i) = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))
+        {
+            crate::fields::read_rewritten(since, &ins[i], &copy[i]);
+        }
     }
     Some(lowered)
 }

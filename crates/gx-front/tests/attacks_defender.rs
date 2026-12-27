@@ -14,7 +14,7 @@ use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relat
 use gx_front::ir::flow::Cond;
 use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, anyof, atkdef, families};
+use gx_front::lower::{ability, anyof};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -61,9 +61,9 @@ fn refusal(ability_json: &Value) -> String {
 
 #[test]
 fn the_family_registers_its_kind_and_version() {
-    assert_eq!(atkdef::KINDS, ["EventSpec::Attack", "EventSpec::AttackUnblocked"]);
-    assert!(families::lowered("EventSpec::AttackUnblocked"));
-    assert!(families::lowered("EventSpec::Attack"));
+    for k in ["EventSpec::Attack", "EventSpec::AttackUnblocked"] {
+        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
+    }
 }
 
 /// CR 508.3a: "whenever a creature attacks you".

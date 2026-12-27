@@ -26,6 +26,8 @@ group! {
     AskedPlayersCountAsTakers,
     /// The same of an act that moves nothing: a player who declines counts (wrong, CR 608.2c).
     CountsAPlayerWhoDeclined,
+    /// The set of players an earlier loop kept holds every player (wrong, CR 608.2c).
+    KeptPlayersAreAll,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -81,6 +83,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-permanent-makes-a-token-for-each-opponent-who-made-one"],
     ),
+    (
+        M::KeptPlayersAreAll,
+        &["608.2h"],
+        &[
+            "a-real-spell-damages-only-the-opponents-who-discarded-their-hand",
+            "a-real-sweeper-draws-first-for-each-player-with-a-large-creature",
+            "a-real-sweeper-makes-one-token-for-each-player-with-an-artifact",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -111,6 +122,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::CountsAPlayerWhoDeclined,
         "gx-front::lower::players::took",
     ),
+    (M::KeptPlayersAreAll, "gx-compile::routine::players::kept"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -124,5 +136,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PerPlayerKindsReadLate => "per-player-kinds-read-late",
         M::AskedPlayersCountAsTakers => "asked-players-count-as-takers",
         M::CountsAPlayerWhoDeclined => "counts-a-player-who-declined",
+        M::KeptPlayersAreAll => "kept-players-are-all",
     }
 }

@@ -252,6 +252,9 @@ pub(crate) struct Text<'s> {
     /// The register of each bound value in scope
     /// ([`Value::Bound`]): (binding id, register), innermost last.
     bound_values: Vec<(u8, u8)>,
+    /// The register of the kept players, one bit a seat, from the loop that fills it on
+    /// ([`players::kept`]).
+    kept_players: Option<u8>,
     /// The enclosing body's target specifications (for owner checks).
     targets: &'s [Target],
     /// The enclosing body's effects (a payment reads what follows it).
@@ -515,6 +518,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::CreateTokensSized(..)
         | Effect::BecomeMonarch(_)
         | Effect::TakeInitiative(_)
+        | Effect::KeepPlayer(_)
         | Effect::Venture(_)
         | Effect::ReselectAttack(_)
         | Effect::TapAnyNumber { .. }
@@ -700,6 +704,7 @@ fn new_text<'s>(
         picks: Vec::new(),
         bound_objects: Vec::new(),
         bound_values: Vec::new(),
+        kept_players: None,
         targets: &b.targets,
         effects: &b.effects,
         trigger,

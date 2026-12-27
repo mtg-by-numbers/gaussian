@@ -219,6 +219,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         | Effect::TakeInitiative(p)
         | Effect::Venture(p)
         | Effect::Populate(p)
+        | Effect::KeepPlayer(p)
         | Effect::LookAtHand(p)
         | Effect::LookAtTop { whose: p, .. }
         | Effect::LookAtRandomInHand { player: p, .. } => player_ref(*p, seen),

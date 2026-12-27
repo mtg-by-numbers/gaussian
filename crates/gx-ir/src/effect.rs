@@ -788,4 +788,9 @@ pub enum Effect {
     // fam-replace (appended)
     /// The spell or ability makes a replacement or prevention effect (CR 611.2, 614.1, 615.1).
     MakeReplacement(Box<crate::shield::MadeReplacement>),
+    // SIGN: gx-5b2e, appended
+    /// The player joins the body's one set of kept players (CR 608.2c, 608.2h): those a loop
+    /// over the players found, or who did what it let them do. [`crate::flow::Cond::Kept`]
+    /// reads it in a later loop of the same body.
+    KeepPlayer(PlayerRef),
 }

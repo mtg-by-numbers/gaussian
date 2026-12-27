@@ -490,6 +490,9 @@ pub const LOWERED: &[&str] = &[
     "PlayerSet::Intersection",
     "PlayerSet::Matching",
     "Condition::PlayerAttacks",
+    // Which players are attacked (CR 508.1b, 508.3a), `atkdef`.
+    "EventSpec::Attack",
+    "EventSpec::AttackUnblocked",
     "Condition::PlayerTook",
     "CostPart::PlayerAction",
     // A count of this turn's events (CR 608.2i), `players::dealt` and `lanes::m1p_history`.

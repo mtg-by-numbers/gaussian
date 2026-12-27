@@ -788,33 +788,13 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::OnEvent(_) => return Err("compile:event condition in a routine".into()),
         C::Paid(n) => return super::pay::cond(*n, c, t),
         // CR 702.33d, 702.33e: total times kicked > 0.
-        C::Kicked => {
-            let d = t.reg()?;
-            t.lines
-                .push(format!("GET r{d}, ctx.self, #{}", prop::KICKS));
-            t.lines.push(format!("NE r{d}, r{d}, #0"));
-            format!("r{d}")
-        }
+        C::Kicked => self_flag(prop::KICKS, t)?,
         // CR 702.33b, 702.33f: kicked with the `n`th kicker cost.
-        C::KickedWith(n) => {
-            let p = match n {
-                0 => prop::KICK_0,
-                1 => prop::KICK_1,
-                _ => return Err("compile:kicked with n".into()),
-            };
-            let d = t.reg()?;
-            t.lines.push(format!("GET r{d}, ctx.self, #{p}"));
-            t.lines.push(format!("NE r{d}, r{d}, #0"));
-            format!("r{d}")
-        }
+        C::KickedWith(0) => self_flag(prop::KICK_0, t)?,
+        C::KickedWith(1) => self_flag(prop::KICK_1, t)?,
+        C::KickedWith(_) => return Err("compile:kicked with n".into()),
         // CR 702.174k: the source's gift was promised.
-        C::GiftPromised => {
-            let d = t.reg()?;
-            t.lines
-                .push(format!("GET r{d}, ctx.self, #{}", prop::GIFT_PROMISED));
-            t.lines.push(format!("NE r{d}, r{d}, #0"));
-            format!("r{d}")
-        }
+        C::GiftPromised => self_flag(prop::GIFT_PROMISED, t)?,
         // CR 603.4: the controller against the other seats.
         C::OpponentHasMore(m) => super::players::opponent_more(m, false, false, c, t)?,
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
@@ -829,6 +809,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
         C::FlipWon => cmps::flip_won(t)?,
         C::FlipWonBy(p) => cmps::flip_won_by(p, t)?,
+        C::Kept(p) => super::players::kept::test(p, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
@@ -852,6 +833,14 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
             return cmps::not_built();
         }
     })
+}
+
+/// Whether the body's own object has a nonzero property `code`.
+fn self_flag(code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let d = t.reg()?;
+    t.lines.push(format!("GET r{d}, ctx.self, #{code}"));
+    t.lines.push(format!("NE r{d}, r{d}, #0"));
+    Ok(format!("r{d}"))
 }
 
 /// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).

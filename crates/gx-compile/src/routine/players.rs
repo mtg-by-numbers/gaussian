@@ -49,11 +49,13 @@ mod attacking;
 mod chosen;
 mod draws;
 mod gather;
+pub(super) mod kept;
 pub(super) use gather::discard_by_seats;
 mod together;
 
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    kept::open(&x.body, t)?;
     if gather::line(x, c, t)?
         || together::line(x, c, t)?
         || attacking::line(x, c, t)?
@@ -209,6 +211,12 @@ fn makes_or_moves(e: &Effect) -> bool {
             }
         );
     }
+    // "Each player who did creates a token", or is dealt damage: all of them at once.
+    if let Some(then) = kept::acts(e) {
+        return then.iter().any(|e| {
+            makes_or_moves(e) || matches!(e, Effect::Damage { .. } | Effect::DamageFrom { .. })
+        });
+    }
     matches!(
         e,
         Effect::CreateTokens(_)
@@ -328,6 +336,7 @@ fn cond(c: &Cond, k: u8, r: u8) -> Cond {
         Cond::All(v) => Cond::All(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::Any(v) => Cond::Any(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::FlipWonBy(p) => Cond::FlipWonBy(player(p, k, r)),
+        Cond::Kept(p) => Cond::Kept(player(p, k, r)),
         other => other.clone(),
     }
 }
@@ -468,6 +477,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::BindValue(id, v) => Effect::BindValue(*id, number(v, k, r)),
         Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
         Effect::TakeInitiative(p) => Effect::TakeInitiative(player(p, k, r)),
+        Effect::KeepPlayer(p) => Effect::KeepPlayer(player(p, k, r)),
         Effect::Venture(p) => Effect::Venture(player(p, k, r)),
         Effect::Populate(p) => Effect::Populate(player(p, k, r)),
         Effect::LookAtRandomInHand { player: p, n } => Effect::LookAtRandomInHand {

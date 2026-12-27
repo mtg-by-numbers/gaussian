@@ -37,7 +37,7 @@ pub const ALL: [Family; 28] = [
     },
     Family {
         name: "atkdef",
-        kinds: super::atkdef::KINDS,
+        kinds: &[],
         version: super::atkdef::VERSION,
     },
     Family {

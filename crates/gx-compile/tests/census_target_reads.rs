@@ -345,7 +345,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             filter(f, seen);
         }
         Cond::DayNight(_) | Cond::FlipWon => {}
-        Cond::FlipWonBy(p) => player_ref(*p, seen),
+        Cond::FlipWonBy(p) | Cond::Kept(p) => player_ref(*p, seen),
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -668,7 +668,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 value(n, seen);
             }
         },
-        Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::Venture(p) => player_ref(*p, seen),
+        Effect::BecomeMonarch(p) | Effect::TakeInitiative(p) | Effect::KeepPlayer(p) | Effect::Venture(p) => player_ref(*p, seen),
         Effect::LookAtRandomInHand { player: p, .. }
         | Effect::LookAtHand(p)
         | Effect::LookAtTop { whose: p, .. } => player_ref(*p, seen),

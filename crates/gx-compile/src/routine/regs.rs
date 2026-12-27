@@ -132,6 +132,7 @@ impl Text<'_> {
         self.resolved.is_some_and(is)
             || self.bound_values.iter().any(|b| is(b.1))
             || self.this_way.kept.iter().any(|k| is(k.1))
+            || self.kept_players.is_some_and(is)
     }
 
     /// One past the highest target register still holding a target a later op
@@ -220,6 +221,7 @@ impl Text<'_> {
                 floor = floor.max(r + 1);
             }
         }
+        floor = self.kept_players.map_or(floor, |r| floor.max(r + 1));
         floor = floor.max(self.this_way.live_floor());
         floor = floor.max(self.performed.live_floor());
         if let Some(r) = self.done {

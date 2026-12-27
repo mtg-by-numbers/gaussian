@@ -22,7 +22,9 @@
 //!
 //! One operation done by the players of such a set, or whose amount is a number
 //! of the acting player (`Acting`), is the same loop with that operation as its
-//! body ([`by_each`]).
+//! body ([`by_each`]). Where the condition counts what a player controls or owns, or a player
+//! did what an earlier loop let them, the set is kept before anyone acts ([`kept`]):
+//! `Effect::KeepPlayer` in a first loop, `Cond::Kept` in the second.
 //!
 //! The loop's player is a [`PlayerRef::Bound`] numbered by the loop's
 //! `binding` (608.2c). A player the effect "affected" is refused
@@ -345,6 +347,9 @@ const OTHERS: [&str; 9] = [
 pub fn by_each(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let name = raw(op, "kind")?.str()?;
     let a = raw(op, "args")?;
+    if let Some(r) = kept(op, name, a) {
+        return Some(r);
+    }
     let set = raw(a, "players")?;
     let own = BY_EACH.contains(&name)
         && raw(a, "amount").is_some_and(|n| !OTHERS.iter().any(|k| holds(n, k)));
@@ -400,6 +405,143 @@ pub fn by_each(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
         crate::fields::read_rewritten(since, op, &one);
         vec![e]
     }))
+}
+
+/// The operations [`kept`] takes: each acts for one player of the set and changes nothing the
+/// others' part of it reads.
+const BY_KEPT: [&str; 6] = [
+    "CreateTokens",
+    "DealDamage",
+    "Draw",
+    "GainLife",
+    "LoseLife",
+    "Mill",
+];
+
+/// An operation done by, or to, the players of a `Matching` that is found once, before any of
+/// them acts (CR 608.2c, 608.2h): a loop that keeps each player the condition holds for, and
+/// a loop that acts for the kept ones. A `KeptPlayer` condition is a set an earlier loop of
+/// the body kept (`super::players::took`), so only the second loop is written.
+fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let set = match raw(a, "recipients") {
+        Some(to) if name == "DealDamage" && raw_kind(to) == Some("Players") => raw(to, "args")?,
+        _ => raw(a, "players")?,
+    };
+    let n = binding_of(set)?;
+    let (outer, m) = matching_raw(set)?;
+    let mut c = raw(m, "condition")?;
+    let not = raw_kind(c) == Some("Not");
+    if not {
+        c = raw(c, "args")?;
+    }
+    let earlier = raw_kind(c) == Some("KeptPlayer");
+    let node = |k: &str, args: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let one = swap(op, set, &node("One", node("Bound", Value::Int(n))));
+    let amounts = ["amount", "tokens", "entry", "additional"];
+    if !BY_KEPT.contains(&name)
+        || !(earlier || found_by_count(c, n))
+        || amounts
+            .iter()
+            .filter_map(|k| raw(a, k))
+            .any(|x| OTHERS.iter().any(|k| holds(x, k)))
+    {
+        return None;
+    }
+    let since = crate::fields::mark();
+    Some(
+        kept_loops(&one, (outer, n), (not, c), earlier).inspect(|_| {
+            crate::fields::read_rewritten(since, op, &one);
+            let mine = [raw(m, "binding"), raw(m, "condition")];
+            [Some(set)]
+                .into_iter()
+                .chain(mine)
+                .flatten()
+                .for_each(crate::fields::read);
+        }),
+    )
+}
+
+/// The loops of [`kept`]: `one` is the operation of the loop's player.
+fn kept_loops(
+    one: &Value,
+    (outer, n): (Option<&Value>, i64),
+    (not, c): (bool, &Value),
+    earlier: bool,
+) -> Result<Vec<Effect>, Refusal> {
+    let binding = binding(&Value::Int(n))?;
+    let seats = outer.map_or(Ok(Seats::All), seats)?;
+    let me = PlayerRef::Bound(binding);
+    let each = |cond: Cond, then: Vec<Effect>| {
+        let when = Effect::If {
+            cond,
+            then,
+            otherwise: Vec::new(),
+        };
+        Effect::ForEachPlayer(Box::new(ForEach {
+            binding,
+            seats,
+            body: vec![when],
+        }))
+    };
+    let is = |cond: Cond, not: bool| if not { Cond::Not(Box::new(cond)) } else { cond };
+    let act = super::ability::effects_of(one)?;
+    let found = super::flow::condition(c)?;
+    if earlier {
+        return Ok(vec![each(is(found, not), act)]);
+    }
+    Ok(vec![
+        each(is(found, not), vec![Effect::KeepPlayer(me)]),
+        each(Cond::Kept(me), act),
+    ])
+}
+
+/// Whether the condition `c` compares a count of objects, named by the player `n` and no
+/// other, with a constant (CR 608.2h).
+fn found_by_count(c: &Value, n: i64) -> bool {
+    let test = |a: &Value| {
+        let (l, t) = (raw(a, "left")?, raw(a, "test")?);
+        let v = raw(raw(t, "args")?, "value")?;
+        let others = OTHERS.iter().filter(|k| **k != "Bound");
+        let ok = raw_kind(l) == Some("CountObjects")
+            && raw_kind(v) == Some("Constant")
+            && !others.into_iter().any(|k| holds(l, k))
+            && holds(l, "Bound")
+            && only_bound(l, n);
+        ok.then_some(())
+    };
+    raw_kind(c) == Some("Compare") && raw(c, "args").and_then(test).is_some()
+}
+
+/// Whether every loop's player `v` names is that of the binding `n`.
+fn only_bound(v: &Value, n: i64) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().all(|x| only_bound(x, n)),
+        Value::Obj(_) if raw_kind(v) == Some("Bound") => {
+            raw(v, "args").and_then(Value::int) == Some(n)
+        }
+        Value::Obj(kv) => kv.iter().all(|(_, x)| only_bound(x, n)),
+        _ => true,
+    }
+}
+
+/// [`matching`] of a set read without a mark; the outer set is `None` for a bare `Matching`.
+fn matching_raw(set: &Value) -> Option<(Option<&Value>, &Value)> {
+    let is = |v: &Value| raw_kind(v) == Some("Matching");
+    if is(set) {
+        return Some((None, raw(set, "args")?));
+    }
+    let Value::Arr(xs) = raw(set, "args").filter(|_| raw_kind(set) == Some("Intersection"))? else {
+        return None;
+    };
+    match &xs[..] {
+        [m, o] | [o, m] if is(m) && !is(o) => Some((Some(o), raw(m, "args")?)),
+        _ => None,
+    }
 }
 
 /// The kind of a node, read without a mark.

@@ -28,11 +28,6 @@ use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
 
-/// The parser kinds this family lowers (joined to `super::lowered`). The two
-/// `AttackDefenders` kinds of a `CombatCost` are the `rule` family's; here
-/// they are read in the event position.
-pub const KINDS: &[&str] = &["EventSpec::Attack", "EventSpec::AttackUnblocked"];
-
 /// Bumped whenever this family's lowering changes (`super::families::key`).
 pub const VERSION: &str = "atkdef/6";
 
