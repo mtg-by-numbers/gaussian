@@ -196,7 +196,8 @@ fn tally(
     // total cost is determined. `layout::Row::tally_clamp` registers casting
     // tally records for `LEFT_GRAVEYARD`; other gated tallies keep refusing.
     if let Casting::ReduceSelf(pips) = rule {
-        if tally < 32 && gx_prog::spell::tally::GATED & (1 << tally) != 0
+        if tally < 32
+            && gx_prog::spell::tally::GATED & (1 << tally) != 0
             && tally != gx_prog::spell::tally::LEFT_GRAVEYARD
         {
             return Err("engine:conditional cast cost condition".into());

@@ -83,10 +83,7 @@ fn tally(
 /// condition here.
 pub(super) fn cond(
     (on, ev): (On, &TriggerEvent),
-    nth: Option<u8>,
-    once: bool,
-    counters: bool,
-    own_attack: bool,
+    (nth, once, counters, own_attack): (Option<u8>, bool, bool, bool),
     body: &Body,
     (st, watches): (&Subtypes, &mut Vec<Watch>),
 ) -> Result<(spell::Cond, u8), Refusal> {

@@ -10,9 +10,32 @@ use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
 use super::{ActError, Pre, ReplError, edge, watch_hits};
 
+/// Counts batch row `i`, the move `ev` of slot `si` between two zones, in the watches of its edge:
+/// now, or for a card that a graveyard gets once the batch is written.
+pub(super) fn watch<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (i, ev, si, from, to): (usize, &Event, usize, u8, u8),
+    pulled: &mut bool,
+    pre: &mut Pre<'_>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    if pcx.prog.history_watches().is_empty() {
+        return Ok(());
+    }
+    scan(g, d, pcx, (ev, si), pulled, pre)?;
+    if to_graveyard(g, pcx.prog, (si, from, to)) {
+        pre.read_after(i);
+    }
+    Ok(())
+}
+
 /// Counts the object in slot `si`, that `ev` moves, in each watch of the move's edge it passes,
 /// as it is before the batch (CR 608.2h).
-pub(super) fn scan<G: EmitStore + Source>(
+fn scan<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -61,7 +84,7 @@ where
 
 /// CR 404.1, 111.7, 707.10: whether row `ev` moves the card in slot `si` from zone `from` into a
 /// graveyard `to` and a watch asks for one, so that [`super::write_watches`] reads it there.
-pub(super) fn to_graveyard<G: EmitStore>(
+fn to_graveyard<G: EmitStore>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
     (si, from, to): (usize, u8, u8),

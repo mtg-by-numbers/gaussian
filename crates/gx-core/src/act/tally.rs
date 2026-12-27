@@ -212,6 +212,14 @@ impl<'w> Pre<'w> {
         }
     }
 
+    /// Batch row `i` moves an object the watches read once the batch is written.
+    fn read_after(&mut self, i: usize) {
+        if let Some(w) = self.enter.get_mut(i / 64) {
+            *w |= 1 << (i % 64);
+            self.any = true;
+        }
+    }
+
     /// One more event that watch `k` counts, for the seat `by`.
     fn watched(&mut self, by: u8, k: usize) {
         let table = self.watch_died.get_or_insert(NO_WATCH_DIED);
@@ -299,15 +307,14 @@ where
             if from == bf && to != bf {
                 tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
             }
-            if !watches.is_empty() {
-                moved::scan(g, d, pcx, (ev, usize::from(si)), &mut pulled, pre)?;
-                if moved::to_graveyard(g, pcx.prog, (usize::from(si), from, to))
-                    && let Some(w) = pre.enter.get_mut(i / 64)
-                {
-                    *w |= 1 << (i % 64);
-                    pre.any = true;
-                }
-            }
+            moved::watch(
+                g,
+                d,
+                pcx,
+                (i, ev, usize::from(si), from, to),
+                &mut pulled,
+                pre,
+            )?;
             if any_yard {
                 scan_yard(g, pcx.prog, ev, (usize::from(si), from, to, i), pre);
             }
@@ -321,10 +328,7 @@ where
                         || (!watches.is_empty()
                             && !gx_state::mutant::on("watch-skips-land-play"))) =>
             {
-                if let Some(w) = pre.enter.get_mut(i / 64) {
-                    *w |= 1 << (i % 64);
-                    pre.any = true;
-                }
+                pre.read_after(i);
             }
             ZoneClass::Die => {
                 let Some(si) = si else { continue };
@@ -534,10 +538,7 @@ fn tally_watch_die(
     pre: &mut Pre<'_>,
 ) {
     if reads_the_death_late() {
-        if let Some(w) = pre.enter.get_mut(i / 64) {
-            *w |= 1 << (i % 64);
-            pre.any = true;
-        }
+        pre.read_after(i);
         return;
     }
     let Some(e) = e else { return };
@@ -645,6 +646,67 @@ fn watch_hits(
     }
 }
 
+/// Per seat and watch, the objects that came to the battlefield or a graveyard in `rows` and pass
+/// the watch, read now that the batch is written.
+fn arrivals<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    pre: &Pre<'_>,
+) -> Result<WatchDied, ActError>
+where
+    G::Derived: Buffer,
+{
+    let watches = pcx.prog.history_watches();
+    let mut came = NO_WATCH_DIED;
+    if pre.enter.iter().all(|&w| w == 0) {
+        return Ok(came);
+    }
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let bf = zone::battlefield(g.regions().n);
+    for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
+        if pre.enter.get(i / 64).is_none_or(|w| w & 1 << (i % 64) == 0) {
+            continue;
+        }
+        let si = usize::from(ObjRef::from_u32(ev.a).slot);
+        let slot = g.regions().slots.get(si);
+        // An entry, or a card put into a graveyard (or a death the engine point reads late).
+        let entering = unpack_dest(ev.c()).0 == bf;
+        let late = reads_the_death_late();
+        if slot.is_none_or(|s| entering && s.zone != bf) {
+            continue;
+        }
+        let Some(e) = chars::get(&d.view(), si) else {
+            continue;
+        };
+        // CR 404.1: a card in a graveyard is its owner's, not a controller's.
+        let ctl = if entering || late {
+            e.controller()
+        } else {
+            slot.map_or(0, gx_state::store::d01_store_identity_zones::Slot::owner)
+        };
+        watch_hits(
+            pcx.prog,
+            watches,
+            match (entering, late) {
+                (true, _) => edge::ENTERED,
+                (false, true) => edge::DIED,
+                (false, false) => edge::PUT_INTO_GRAVEYARD,
+            },
+            (&e, ev.a, slot),
+            ctl,
+            |w| {
+                if let Some(c) = came.get_mut(usize::from(ctl)).and_then(|r| r.get_mut(w)) {
+                    *c = c.saturating_add(1);
+                }
+            },
+        );
+        created::watch(pcx.prog, watches, (&e, ev, slot), entering, &mut came);
+    }
+    Ok(came)
+}
+
 /// The watches' `Tally` rows (ids `WATCH_FROM + k`), after the batch's others:
 /// the deaths counted in [`scan`] and the entering rows read from the
 /// post-batch `chars`, one row per seat and watch in seat order.
@@ -658,51 +720,7 @@ fn write_watches<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let watches = pcx.prog.history_watches();
-    let mut came = [[0u16; MAX_WATCHES]; SEATS];
-    if pre.enter.iter().any(|&w| w != 0) {
-        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let bf = zone::battlefield(g.regions().n);
-        for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
-            if pre.enter.get(i / 64).is_none_or(|w| w & 1 << (i % 64) == 0) {
-                continue;
-            }
-            let si = usize::from(ObjRef::from_u32(ev.a).slot);
-            let slot = g.regions().slots.get(si);
-            // An entry, or a card put into a graveyard (or a death the engine point reads late).
-            let entering = unpack_dest(ev.c()).0 == bf;
-            let late = reads_the_death_late();
-            if slot.is_none_or(|s| entering && s.zone != bf) {
-                continue;
-            }
-            let Some(e) = chars::get(&d.view(), si) else {
-                continue;
-            };
-            // CR 404.1: a card in a graveyard is its owner's, not a controller's.
-            let ctl = if entering || late {
-                e.controller()
-            } else {
-                slot.map_or(0, gx_state::store::d01_store_identity_zones::Slot::owner)
-            };
-            watch_hits(
-                pcx.prog,
-                watches,
-                match (entering, late) {
-                    (true, _) => edge::ENTERED,
-                    (false, true) => edge::DIED,
-                    (false, false) => edge::PUT_INTO_GRAVEYARD,
-                },
-                (&e, ev.a, slot),
-                ctl,
-                |w| {
-                    if let Some(c) = came.get_mut(usize::from(ctl)).and_then(|r| r.get_mut(w)) {
-                        *c = c.saturating_add(1);
-                    }
-                },
-            );
-            created::watch(pcx.prog, watches, (&e, ev, slot), entering, &mut came);
-        }
-    }
+    let came = arrivals(g, d, pcx, rows, pre)?;
     let died = pre.watch_died.as_ref().unwrap_or(&NO_WATCH_DIED);
     for (s, (died, came)) in died.iter().zip(&came).enumerate() {
         for (w, (&a, &b)) in died.iter().zip(came).enumerate() {

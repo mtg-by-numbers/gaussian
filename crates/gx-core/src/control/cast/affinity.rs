@@ -165,7 +165,13 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     if rec.tally() {
         gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), rec.subtype);
-        return Ok(tally_holds(cx.g, cx.env.derive.prog, seat, rec.subtype, rec.at_least));
+        return Ok(tally_holds(
+            cx.g,
+            cx.env.derive.prog,
+            seat,
+            rec.subtype,
+            rec.at_least,
+        ));
     }
     if rec.seat_counter() {
         return Ok(seat_counter_max(cx.g, seat, rec.subtype) >= i32::from(rec.at_least));

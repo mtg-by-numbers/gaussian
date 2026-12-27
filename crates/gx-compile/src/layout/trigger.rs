@@ -166,20 +166,9 @@ pub(super) fn trigger_row_with(
     this |= event_bits(ev, batch, nth, (c.reads_group || reads) && !held && !row);
     let own_attack = own_attack(ev);
     let first_attack = own_attack && nth == Some(1) && !once;
-    let got = atkwith::cond(
-        ev,
-        nth::cond(
-            (on, ev),
-            nth,
-            once,
-            counters,
-            own_attack,
-            body,
-            (st, &mut c.watches),
-        )?,
-        this,
-        st,
-    )?;
+    let count = (nth, once, counters, own_attack);
+    let got = nth::cond((on, ev), count, body, (st, &mut c.watches))?;
+    let got = atkwith::cond(ev, got, this, st)?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let got = blocked::pair_cond(ev, pair_other, got, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
