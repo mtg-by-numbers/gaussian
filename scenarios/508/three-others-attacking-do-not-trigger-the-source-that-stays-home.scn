@@ -1,0 +1,34 @@
+# Three creatures attack while the creature (Oracle id 119af12a) that
+# triggers when it and at least two other creatures attack stays home: its
+# ability does not trigger (CR 508.3a).
+scenario three-others-attacking-do-not-trigger-the-source-that-stays-home
+cites 508
+source cr-rule 508
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Stand-in Trooper" oracle 119af12a-b767-4408-9bb5-72a6d0ec63d1
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stand-in Trooper" as @a
+card p1 battlefield "Ash Bear" as @x
+card p1 battlefield "Ash Bear" as @y
+card p1 battlefield "Ash Bear" as @z
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack @y p2
+p1 attack @z p2
+
+[expect]
+events TriggerPend 0

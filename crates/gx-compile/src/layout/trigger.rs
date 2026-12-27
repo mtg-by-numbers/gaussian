@@ -495,7 +495,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         | T::AttacksEachDefender { .. }
         | T::AttacksEnchantedPlayer { .. }
         | T::AttacksEnchanted { .. }
-        | T::AttacksWith { .. } => attack_parts(ev)?,
+        | T::AttacksWith { .. }
+        | T::AttacksTogether { .. } => attack_parts(ev)?,
     })
 }
 
@@ -559,6 +560,8 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             },
             attackers,
         ),
+        // The source's own attack; `atkwith::cond` counts the declaration.
+        T::AttacksTogether { .. } => (On::Attacks, seat::ANY, &ME),
         _ => unreachable!(),
     })
 }

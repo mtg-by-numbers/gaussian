@@ -502,4 +502,14 @@ pub enum TriggerEvent {
     // SIGN: gx-d99c (D-LABEL, appended)
     /// A permanent becomes untapped (CR 701.26b).
     BecomesUntapped(Filter),
+    // fam-events
+    /// The source and at least `min - 1` other creatures attack: the source
+    /// is declared and at least `min` declared attackers pass `attackers`, the
+    /// source counted (CR 508.3a, 603.2c).
+    AttacksTogether {
+        /// What each counted attacker must be; the source passes by it.
+        attackers: Filter,
+        /// The least number of such attackers, 2 or more.
+        min: u8,
+    },
 }

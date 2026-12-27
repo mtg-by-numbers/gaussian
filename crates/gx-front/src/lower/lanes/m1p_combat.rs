@@ -230,10 +230,12 @@ fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
     }
     if !at(a, "by").is_null()
         || at(b, "per").str() != Some("Whole")
-        || !at(b, "including").is_null()
         || at(a, "defenders").str() != Some("Any")
     {
         return None;
+    }
+    if !at(b, "including").is_null() {
+        return this_and_others_attack(b, a, min);
     }
     Some(one_or_more_attack(a, min))
 }
@@ -362,6 +364,24 @@ fn one_or_more_attack(a: &Value, min: u8) -> Result<TriggerEvent, Refusal> {
         attackers: filter(at(a, "attackers"))?,
         min,
     })
+}
+
+/// The batch "`including`" the source (CR 508.3a, 603.2c): a set that takes the
+/// source by its own member, so the count holds it once, and a least number of
+/// declared attackers from that set. Any other set, or another object included,
+/// is not this.
+fn this_and_others_attack(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, Refusal>> {
+    let source = |v: &Value| kind(v) == Some("Source");
+    let set = at(a, "attackers");
+    let holds = kind(set) == Some("AnyOf")
+        && args(set).arr().is_some_and(|xs| {
+            xs.iter()
+                .any(|x| kind(x) == Some("SameObject") && source(args(x)))
+        });
+    if !source(at(b, "including")) || !holds || min < 2 || !plain_attack(a) {
+        return None;
+    }
+    Some(filter(set).map(|attackers| TriggerEvent::AttacksTogether { attackers, min }))
 }
 
 /// "After this phase, there is an additional combat phase" (CR 500.8): the
