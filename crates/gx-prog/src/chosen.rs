@@ -114,29 +114,35 @@ pub const ROWS: [Row; 4] = [
 
 /// The row of kind `k`; `None` for [`kind::NONE`] and a number past the last.
 pub const fn row(k: u8) -> Option<Row> {
-    if k == kind::NONE || k as usize > ROWS.len() {
-        return None;
+    let (mut rest, mut i): (&[Row], u8) = (&ROWS, 1);
+    while let [r, tail @ ..] = rest {
+        if i == k {
+            return Some(*r);
+        }
+        (rest, i) = (tail, i + 1);
     }
-    Some(ROWS[k as usize - 1])
+    None
 }
 
 /// The link id of kind `k`, for a constant: fails to compile for no kind.
 pub const fn link(k: u8) -> u16 {
-    match row(k) {
+    let r = row(k);
+    assert!(r.is_some(), "no kind of chosen value");
+    match r {
         Some(r) => r.link,
-        None => panic!("no kind of chosen value"),
+        None => 0,
     }
 }
 
 /// The kind kept under link id `link`, if it is one of the table's.
 #[inline]
 pub const fn of_link(link: u16) -> Option<u8> {
-    let mut i = 0;
-    while i < ROWS.len() {
-        if ROWS[i].link == link {
-            return Some(i as u8 + 1);
+    let (mut rest, mut k): (&[Row], u8) = (&ROWS, 1);
+    while let [r, tail @ ..] = rest {
+        if r.link == link {
+            return Some(k);
         }
-        i += 1;
+        (rest, k) = (tail, k + 1);
     }
     None
 }
@@ -155,12 +161,12 @@ pub const FILTER: Kinds = one(kind::TYPE) | one(kind::COLOUR);
 
 /// The kinds an ability on the stack reads from its source ([`Row::on_stack`]).
 pub const ON_STACK: Kinds = {
-    let (mut set, mut i) = (0, 0);
-    while i < ROWS.len() {
-        if ROWS[i].on_stack {
-            set |= one(i as u8 + 1);
+    let (mut rest, mut k, mut set): (&[Row], u8, Kinds) = (&ROWS, 1, 0);
+    while let [r, tail @ ..] = rest {
+        if r.on_stack {
+            set |= one(k);
         }
-        i += 1;
+        (rest, k) = (tail, k + 1);
     }
     set
 };

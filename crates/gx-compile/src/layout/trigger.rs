@@ -115,6 +115,22 @@ fn own_attack(ev: &TriggerEvent) -> bool {
     )
 }
 
+/// What a compiled routine may do in a row of event `ev`; `grouped` when the row counts a
+/// batch or an Nth time.
+fn check_routine(
+    ev: &TriggerEvent,
+    c: &routine::Compiled,
+    targets: usize,
+    (grouped, for_mana): (bool, bool),
+) -> Result<(), Refusal> {
+    if usize::from(c.targets) > targets {
+        return Err("compile:target register".into());
+    }
+    manatrig::row_shape((c, ev), targets, for_mana)?;
+    routine::counters_lki(ev, grouped, c)?;
+    routine::source_counters(ev, c)
+}
+
 pub(super) fn trigger_row_with(
     ev: &TriggerEvent,
     body: &Body,
@@ -142,12 +158,7 @@ pub(super) fn trigger_row_with(
     worn_subject(&filter, ev)?;
     let once_ix = once_ix.filter(|_| limited);
     let mut c = routine_of(ev, body, st, (held, once_ix))?;
-    if usize::from(c.targets) > targets.len() {
-        return Err("compile:target register".into());
-    }
-    manatrig::row_shape((&c, ev), targets.len(), for_mana)?;
-    routine::counters_lki(ev, batch || nth.is_some(), &c)?;
-    routine::source_counters(ev, &c)?;
+    check_routine(ev, &c, targets.len(), (batch || nth.is_some(), for_mana))?;
     let reads = reflex_marks((ev, body, &targets), (&on, batch, held, row))?;
     check_event_reads(ev, &c, (&on, seat), (batch, held || row))?;
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),

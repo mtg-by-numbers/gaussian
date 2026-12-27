@@ -706,6 +706,45 @@ where
     Ok(())
 }
 
+/// CR 601.2i: the tallies and watches of one committed spell cast. A row whose object is
+/// gone or is an ability counts nothing.
+fn committed_cast<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+    (pulled, pre): (&mut bool, &mut Pre<'_>),
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a)) else {
+        return Ok(());
+    };
+    if g.regions()
+        .slots
+        .get(usize::from(si))
+        .is_none_or(|sl| sl.stack_source != 0)
+    {
+        return Ok(());
+    }
+    if !*pulled {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        *pulled = true;
+    }
+    let reads = pcx.prog.tally_reads();
+    if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
+        left_yard::on_cast(g, ev, usize::from(si), pre);
+    }
+    let yard = ev.cause == crate::exec::zone_code::GRAVEYARD
+        && reads & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
+    cast::spell(d, usize::from(si), yard, pre);
+    if !pcx.prog.history_watches().is_empty() {
+        cast::watch(g, d, pcx.prog, (ev.a, usize::from(si)), pre);
+    }
+    Ok(())
+}
+
 /// CR 601.2i, 702.173a, 510.2: scans `rows` for committed spell casts
 /// (`CastCommitted`) and combat `DamageDealt` rows dealing positive damage to
 /// a player. The batch's one kind pass: returns whether `rows` hold a
@@ -725,31 +764,7 @@ where
         let k = kind_of(ev.kind);
         moves |= k == Some(K::ZoneMove);
         if k == Some(K::CastCommitted) {
-            let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a))
-            else {
-                continue;
-            };
-            if g.regions()
-                .slots
-                .get(usize::from(si))
-                .is_none_or(|sl| sl.stack_source != 0)
-            {
-                continue;
-            }
-            if !pulled {
-                pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-                pulled = true;
-            }
-            let reads = pcx.prog.tally_reads();
-            if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
-                left_yard::on_cast(g, ev, usize::from(si), pre);
-            }
-            let yard = ev.cause == crate::exec::zone_code::GRAVEYARD
-                && reads & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
-            cast::spell(d, usize::from(si), yard, pre);
-            if !pcx.prog.history_watches().is_empty() {
-                cast::watch(g, d, pcx.prog, (ev.a, usize::from(si)), pre);
-            }
+            committed_cast(g, d, pcx, ev, (&mut pulled, pre))?;
             continue;
         }
         if k == Some(K::LinkSet) {

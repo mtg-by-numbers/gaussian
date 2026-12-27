@@ -2330,6 +2330,9 @@ What only a few cards need stands beside the packed records in a side table
 row, computed when the program is built, so a program without such a card pays one
 test. There is one `Program` method for each kind of row, not one for each table:
 
+<details>
+<summary>Full numbers: the side tables, 6 rows</summary>
+
 | Table | Method | Key (`side::key(a, b, c)`) | Row |
 |---|---|---|---|
 | `PART` | `side_filter` (`part_filter`) | static routine, part, 0 | the filter of a static's scope (CR 611.3a) |
@@ -2338,6 +2341,8 @@ test. There is one `Program` method for each kind of row, not one for each table
 | `CAST_EXTRA` | `cast_extra` | card row, 0, record | a cost record's condition, amount and further parts (CR 601.2b, 601.2f); no card yet |
 | `PICK_RULES` | `pick_rules` | routine, 0, 0 | rules over picks made together (CR 601.2c); no card yet |
 | `PERMIT` | `permit_printed`, `permit_made`, then `permit` | card row, 0, record; or creating routine, 0, index | a permission to play (CR 601.3); no card yet |
+
+</details>
 
 Each table is filled by its own file in `gx-bench/src/real/side/`. Two rows of one key
 are an error when the program is built. `PERMIT` has two key spaces, since a spell's

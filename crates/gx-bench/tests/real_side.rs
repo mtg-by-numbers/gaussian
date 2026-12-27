@@ -1,3 +1,5 @@
+// card-data: none (builds its cards by hand)
+
 //! The side tables of a program (`gx_prog::side`): a row is found by its key, two
 //! rows of one key are refused, and a program with no such card has no flag set.
 
