@@ -1,0 +1,45 @@
+# A real sorcery (Oracle id 24f7143c-d43a-4120-baa0-0235b15d8186) has each
+# creature deal damage equal to its power to itself simultaneously (CR 120.2,
+# 120.3e, 120.8, 608.2f). A 0/5 creature deals 0 damage and receives no damage
+# event (CR 120.8); a 2/2 dies to its own damage; a 2/4 survives with 2 damage
+# marked; a noncreature land is unaffected.
+scenario a-real-sorcery-has-each-creature-deal-its-power-to-itself
+cites 120.8
+source cr-rule 120.8
+seats 2
+format duel
+tag damage oracle
+def "Stand-in Sorcery" oracle 24f7143c-d43a-4120-baa0-0235b15d8186
+def "Zero Wall" oracle 51a886f2-9b0a-4964-9d59-99dc1a68a97c
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Sturdy Ox" oracle 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95
+def "Wide Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Sorcery" as @spell
+mana p1 {4}{W}
+card p1 battlefield "Zero Wall" as @wall
+card p1 battlefield "Sturdy Ox" as @ox
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Wide Field" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @spell graveyard
+zone @wall battlefield
+damage @wall 0
+zone @ox battlefield
+damage @ox 2
+zone @bear graveyard
+zone @land battlefield
+life p1 20
+life p2 20
+events DamageDealt 2

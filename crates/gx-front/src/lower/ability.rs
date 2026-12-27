@@ -25,7 +25,7 @@ mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
 mod unions;
-pub(in crate::lower) use unions::acts;
+pub(in crate::lower) use unions::{acts, batch, expand_recipients};
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
@@ -256,6 +256,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::sacrifice::effect(k, a))
             .or_else(|| super::untap_next::effect(k, a))
             .or_else(|| super::attach::effect(k, a))
+            .or_else(|| super::each_object::effect(k, a))
             .or_else(|| super::lanes::effect(k, a))
     }) {
         return r;

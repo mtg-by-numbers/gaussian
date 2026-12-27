@@ -290,3 +290,156 @@ fn a_damage_from_source_is_snapshotted_even_when_the_body_does_not_move_it() {
     assert_eq!(damage.len(), 1);
     assert_eq!(damage[0].args[0], Arg::Reg(0), "{ops:?}");
 }
+
+/// CR 120.2, 120.3, 608.2f: `ForEachObject` over a zone set with `DamageFrom`
+/// using `ObjRef::Bound` for source, recipient, and power compiles to one
+/// simultaneous batch (`BATCH_OPEN`..`FOR_EACH_IN`..`DEAL_DAMAGE`..`BATCH_CLOSE`).
+#[test]
+fn for_each_object_damage_from_self_compiles_in_one_batch() {
+    use gx_compile::routine::compile;
+    use gx_ir::arith::Expr;
+    use gx_ir::each::ForEachObj;
+    use gx_ir::effect::Body;
+    use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Zone};
+    use gx_ir::value::Value;
+
+    let body = Body {
+        effects: vec![Effect::ForEachObject(Box::new(ForEachObj {
+            binding: 0,
+            set: ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::Type(CardType::Creature),
+            },
+            body: vec![Effect::DamageFrom {
+                source: ObjRef::Bound(0),
+                to: Recipient::Objects(ObjSet::One(ObjRef::Bound(0))),
+                amount: Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Bound(0)))),
+            }],
+        }))],
+        ..Default::default()
+    };
+    let compiled = compile(&body, &Subtypes::default()).expect("zone self-damage compiles");
+    let ops: Vec<_> = compiled
+        .ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .collect();
+    assert!(ops.iter().any(|i| i.op == Opcode::BatchOpen), "{ops:?}");
+    assert!(ops.iter().any(|i| i.op == Opcode::ForEachIn), "{ops:?}");
+    let damage: Vec<_> = ops.iter().filter(|i| i.op == Opcode::DealDamage).collect();
+    assert_eq!(damage.len(), 1, "{ops:?}");
+    assert_eq!(damage[0].args[0], damage[0].args[1], "{:?}", damage[0]);
+    assert!(ops.iter().any(|i| i.op == Opcode::BatchClose), "{ops:?}");
+}
+
+/// CR 120.1, 120.2: `DamageFrom` accepts `TargetKind::UpTo(TargetBase::Object(_), _)`
+/// as a source target while still refusing player-capable `UpTo` targets.
+#[test]
+fn damage_from_accepts_up_to_object_source_and_refuses_player_capable_up_to() {
+    use gx_compile::routine::compile;
+    use gx_ir::effect::{Body, Players, Target, TargetBase, TargetKind};
+    use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
+    use gx_ir::value::Value;
+
+    let body = Body {
+        targets: vec![
+            Target {
+                kind: TargetKind::UpTo(TargetBase::Object(Zone::Battlefield), 0),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            },
+            Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            },
+        ],
+        effects: vec![Effect::DamageFrom {
+            source: ObjRef::Target(0),
+            to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
+            amount: Value::Fixed(2),
+        }],
+        ..Default::default()
+    };
+    assert!(compile(&body, &Subtypes::default()).is_ok());
+
+    for base in [TargetBase::Player, TargetBase::Any] {
+        let bad = Body {
+            targets: vec![
+                Target {
+                    kind: TargetKind::UpTo(base, 0),
+                    filter: Filter::Any,
+                    players: Players::All,
+                },
+                Target {
+                    kind: TargetKind::Object(Zone::Battlefield),
+                    filter: Filter::Type(CardType::Creature),
+                    players: Players::All,
+                },
+            ],
+            effects: vec![Effect::DamageFrom {
+                source: ObjRef::Target(0),
+                to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
+                amount: Value::Fixed(2),
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            compile(&bad, &Subtypes::default()).unwrap_err(),
+            "compile:damage source"
+        );
+    }
+}
+
+/// CR 111.1, 120.2, 608.2c: `CreateTokensSized` followed by `ForEachObject(Created)`
+/// emits `COLLECT_NEXT s0` and iterates `s0` to deal damage from the created token.
+#[test]
+fn for_each_object_over_created_sized_token_compiles() {
+    use gx_compile::routine::compile;
+    use gx_ir::each::ForEachObj;
+    use gx_ir::effect::Body;
+    use gx_ir::filter::{CardType, ObjSet, PlayerRef, PlayerSet};
+    use gx_ir::tokens::{CreateTokens, TokenFace};
+    use gx_ir::value::Value;
+
+    let body = Body {
+        effects: vec![
+            Effect::CreateTokensSized(
+                Box::new(CreateTokens {
+                    count: Value::Fixed(1),
+                    who: PlayerRef::You,
+                    face: TokenFace {
+                        types: vec![CardType::Creature],
+                        subtypes: vec!["Horror".into()],
+                        ..Default::default()
+                    },
+                }),
+                (Value::Fixed(3), Value::Fixed(3)),
+            ),
+            Effect::ForEachObject(Box::new(ForEachObj {
+                binding: 0,
+                set: ObjSet::Created(0),
+                body: vec![Effect::DamageFrom {
+                    source: ObjRef::Bound(0),
+                    to: Recipient::Players(PlayerSet::One(PlayerRef::You)),
+                    amount: Value::Fixed(3),
+                }],
+            })),
+        ],
+        ..Default::default()
+    };
+    let compiled = compile(&body, &Subtypes::default()).expect("created sized token damage compiles");
+    let ops: Vec<_> = compiled
+        .ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .collect();
+    assert!(ops.iter().any(|i| i.op == Opcode::CollectNext), "{ops:?}");
+    assert!(
+        ops.iter().any(|i| i.op == Opcode::CreateTokenSized),
+        "{ops:?}"
+    );
+    assert!(ops.iter().any(|i| i.op == Opcode::ForEachIn), "{ops:?}");
+    assert!(ops.iter().any(|i| i.op == Opcode::DealDamage), "{ops:?}");
+}
