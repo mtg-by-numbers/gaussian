@@ -96,7 +96,7 @@ enum To<'a> {
     Attacking,
     /// `Battlefield` under the controller, another player picking (CR 110.2a).
     Yours { tapped: bool },
-    /// `Battlefield`, attached to the source (CR 303.4h): `put_attached::arrival`.
+    /// `Battlefield`, attached to the source (CR 303.4h): [`arrives_attached`].
     Attached,
     /// Any other destination, lowered by `ability::destination`.
     Zone(&'a Value),
@@ -211,7 +211,7 @@ fn other_to<'a>(dest: &'a Value, player: &Value, you: bool) -> Option<To<'a>> {
     if !you && let Some(tapped) = chooser_arrival(dest, player) {
         return Some(To::Battlefield { tapped });
     }
-    if you && super::put_attached::arrival(dest) {
+    if you && arrives_attached(dest) {
         return Some(To::Attached);
     }
     dest.get("Battlefield").is_none().then_some(To::Zone(dest))
@@ -246,7 +246,7 @@ fn single_hand_bf(you: bool, one: bool, objects: &Value, dest: &Value) -> bool {
     you && one
         && players_hand(objects)
         && dest.get("Battlefield").is_some()
-        && !super::put_attached::arrival(dest)
+        && !arrives_attached(dest)
 }
 
 /// Matches the pair at `ins[at]` and `ins[at + 1]`: a choice of exactly the
@@ -656,10 +656,28 @@ fn exempt(a: &Value, k: &str) -> bool {
         "Count::AnyNumber" => super::m1_t15_exempt::any_number_only_in_sacrifice(a),
         // CR 608.2h, 303.4: the reference lowers only as the one tap of it.
         "ObjectRef::AttachedToCurrentOrLastKnown" => super::m1_t15_exempt::host_only_in_tap(a),
-        // CR 508.4: the state lowers only as the arrival of a put from hand.
-        "BattlefieldState::Attacking" => super::m1_t15_exempt::attacking_only_in_arrival(a),
-        // CR 303.4f, 303.7: the state lowers only as the entry of created tokens.
-        "BattlefieldState::AttachedTo" => super::put_attached::only_in_arrival(a),
         _ => false,
     }
+}
+
+fn bare(v: Option<&Value>) -> bool {
+    v.is_none_or(|x| matches!(x, Value::Null) || x.arr().is_some_and(<[Value]>::is_empty))
+}
+
+/// Whether `dest` is a battlefield arrival under the ability controller's
+/// control, untapped, whose one state is "attached to the source" and nothing
+/// else about how it enters (CR 303.4h).
+fn arrives_attached(dest: &Value) -> bool {
+    let Some(b) = dest.get("Battlefield") else {
+        return false;
+    };
+    let a = field(b, "arrival");
+    kind(field(field(b, "controller"), "Player")) == Some("AbilityController")
+        && field(a, "controller").is_null()
+        && bare(a.get("counters"))
+        && matches!(a.get("tapped"), None | Some(Value::Null | Value::Bool(false)))
+        && matches!(
+            field(a, "states").arr(),
+            Some([s]) if kind(field(s, "AttachedTo")) == Some("Source") && args(field(s, "AttachedTo")).is_null()
+        )
 }

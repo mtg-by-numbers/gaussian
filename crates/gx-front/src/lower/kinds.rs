@@ -481,6 +481,9 @@ pub const LOWERED: &[&str] = &[
     "PlayerState::FullParty",
     "PlayerState::BeingAttacked",
     "NumberTest::AnyOf",
+    // `library::bf_state` reads how a card enters and refuses the rest `shape:arrival`.
+    "BattlefieldState::AttachedTo",
+    "BattlefieldState::Attacking",
     "TurnWindow::Combat",
     "TurnWindow::BeforeBlockersDeclared",
     "TurnWindow::BeforeCombatDamage",

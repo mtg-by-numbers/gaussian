@@ -5,7 +5,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
-use super::m1_t15::{attacking_arrival, create_and_attach, effect_op, matched, taps_last_known_host, untap_up_to};
+use super::m1_t15::{create_and_attach, effect_op, matched, taps_last_known_host, untap_up_to};
 use crate::json::Value;
 use crate::lower::{args, kind};
 
@@ -67,21 +67,6 @@ pub(super) fn host_only_in_tap(v: &Value) -> bool {
             .obj()
             .is_none_or(|kv| kv.iter().all(|(_, x)| host_only_in_tap(x))),
     }
-}
-
-/// Whether every `Attacking` state in `v` sits in a destination that
-/// [`attacking_arrival`] takes.
-pub(super) fn attacking_only_in_arrival(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        return xs.iter().all(attacking_only_in_arrival);
-    }
-    if attacking_arrival(v) {
-        return true;
-    }
-    v.obj().is_none_or(|kv| {
-        kv.iter()
-            .all(|(k, x)| k != "Attacking" && attacking_only_in_arrival(x))
-    })
 }
 
 /// Whether every `CanMoveTo` constraint in `v` sits in a `ChooseObjects` that
