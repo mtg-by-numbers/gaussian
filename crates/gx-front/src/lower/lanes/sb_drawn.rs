@@ -113,12 +113,16 @@ fn bare(v: &Value) -> &Value {
     }
 }
 
-/// `Reveal` and `DiscardObjects` on a resolved fixed-count `Draw` transition.
+/// `Reveal` and `DiscardObjects` on a resolved fixed-count `Draw` transition,
+/// or `DiscardObjects` on a `KeptSet` picked from one (`pick_set`).
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if !matches!(k, "Reveal" | "DiscardObjects") {
         return None;
     }
     let objects = a.get("objects").unwrap_or(&Value::Null);
+    if k == "DiscardObjects" && kind(objects) == Some("KeptSet") {
+        return Some(set(objects).map(|s| Effect::Discard(Box::new(Discard::Objects(s)))));
+    }
     let drawn = bare(objects);
     if kind(drawn) != Some("Transition") || drawn.get(DRAWN).is_none() {
         return None;
@@ -300,6 +304,29 @@ fn is_drawn_transition(ins: &[Value], j: usize, objects: &Value) -> bool {
     ins[..j].iter().any(|x| is_fixed_draw(x, r))
 }
 
+/// Whether `objects` is `Selected(r)` whose `ChooseObjects` in `ins[..j]`
+/// chooses from an earlier fixed-count `Draw` transition.
+fn is_picked_from_drawn(ins: &[Value], j: usize, objects: &Value) -> bool {
+    if kind(objects) != Some("Selected") {
+        return false;
+    }
+    let Some(r) = args(objects).int() else {
+        return false;
+    };
+    ins[..j].iter().enumerate().any(|(ci, x)| {
+        if kind(x) != Some("Effect") {
+            return false;
+        }
+        let xa = args(x);
+        if xa.get("result").and_then(Value::int) != Some(r) {
+            return false;
+        }
+        let op = xa.get("operation").unwrap_or(&Value::Null);
+        kind(op) == Some("ChooseObjects")
+            && is_drawn_transition(ins, ci, args(op).get("objects").unwrap_or(&Value::Null))
+    })
+}
+
 /// Checks every occurrence of `op_kind` (`"Reveal"` or `"DiscardObjects"`)
 /// inside `inst` (at enclosing index `j` of `ins`): returns `(seen, all_ok)`.
 fn check_inst(ins: &[Value], j: usize, inst: &Value, op_kind: &str) -> (bool, bool) {
@@ -309,7 +336,9 @@ fn check_inst(ins: &[Value], j: usize, inst: &Value, op_kind: &str) -> (bool, bo
             let op = a.get("operation").unwrap_or(&Value::Null);
             if kind(op) == Some(op_kind) {
                 let objects = args(op).get("objects").unwrap_or(&Value::Null);
-                return (true, is_drawn_transition(ins, j, objects));
+                let ok = is_drawn_transition(ins, j, objects)
+                    || (op_kind == "DiscardObjects" && is_picked_from_drawn(ins, j, objects));
+                return (true, ok);
             }
             (false, !contains_op(op, op_kind))
         }

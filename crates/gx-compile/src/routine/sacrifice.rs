@@ -45,8 +45,9 @@
 pub(super) use super::results::{THIS_WAY, capture, record_this_way, record_this_way_reg};
 use super::{Compiled, Text, each_obj, filter_ref_regs, player};
 use crate::filter::Refusal;
-use gx_ir::effect::{Destination, Effect};
+use gx_ir::effect::{Destination, Effect, Pick};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
 
 /// Conjoins `Filter::Controller(Relation::Opponent)` into `f`, flattening
 /// when `f` is already `Filter::AllOf` (CR 102.3, 109.5).
@@ -97,6 +98,30 @@ pub(super) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
     (0..MAX_SET)
         .find(|&i| !names_set(t, i))
         .ok_or_else(|| format!("engine:{what} beside a set register"))
+}
+
+/// Runs `body` while `s0` is free for an op (`CHOOSE_OBJS`) that always writes
+/// its picks into `s0`, parking any earlier live `s0` around it and returning
+/// the set register holding the new picks (`0` when `s0` was free).
+pub(super) fn with_s0(
+    what: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    body: impl FnOnce(&mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<u8, Refusal> {
+    let parked = free_set(t, what)?;
+    let into = if parked == 0 {
+        0
+    } else {
+        t.lines.push(format!("SET_OP s{parked}, s0, #1"));
+        free_set(t, what)?
+    };
+    body(c, t)?;
+    if parked != 0 {
+        t.lines.push(format!("SET_OP s{into}, s0, #1"));
+        t.lines.push(format!("SET_OP s0, s{parked}, #1"));
+    }
+    Ok(into)
 }
 
 /// Set registers a routine may name (`s0` to `s5`, `effects::sets`).
@@ -514,6 +539,130 @@ pub(super) fn move_this_way(
     super::look_back::arrived(tested, reg, t)?;
     super::mill_this_way::note_target_move(s, reg, c, t)?;
     super::linked::moved(reg, zone, t)
+}
+
+/// Extracts [`Pick`] from a dynamically counted sacrifice sentinel.
+pub(super) fn counted_pick(e: &Effect) -> Option<&Pick> {
+    let Effect::If {
+        cond: Cond::All(v),
+        then,
+        otherwise,
+    } = e
+    else {
+        return None;
+    };
+    let [
+        Effect::Pick(pick),
+        Effect::Sacrifice {
+            players,
+            set: ObjSet::Moved(k),
+            one: false,
+        },
+    ] = then.as_slice()
+    else {
+        return None;
+    };
+    (v.is_empty()
+        && otherwise.is_empty()
+        && *players == PlayerSet::One(pick.by)
+        && *k == pick.keep
+        && pick.n.is_some())
+    .then_some(pick)
+}
+
+/// Compiles a single-player dynamically counted sacrifice when `e` matches [`counted_pick`]
+/// (CR 701.21a, 608.2d, 609.3).
+pub(super) fn counted_if(
+    e: &Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    Some(counted_one(counted_pick(e)?, c, t))
+}
+
+/// Validates a dynamically counted sacrifice's [`Pick`] and returns its
+/// battlefield filter and count expression.
+pub(super) fn counted_check<'a>(
+    pick: &'a Pick,
+    c: &Compiled,
+    t: &Text<'_>,
+) -> Result<(&'a Filter, &'a gx_ir::value::Value), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:sacrifice in a mana ability".into());
+    }
+    // CR 101.4: all players' picks are made before any are sacrificed; a
+    // dynamic sacrifice inside a multi-step `ForEachPlayer` loop would
+    // sacrifice seat by seat.
+    if !t.bound.is_empty() {
+        return Err("engine:sacrifice choice in a loop".into());
+    }
+    if t.batched {
+        return Err("engine:sacrifice choice in a batch".into());
+    }
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = &pick.from
+    else {
+        return Err("engine:sacrifice set".into());
+    };
+    let n_expr = pick.n.as_ref().ok_or("engine:sacrifice count")?;
+    Ok((filter, n_expr))
+}
+
+/// Emits clamped dynamic-count `CHOOSE_OBJ` into `dest`, optionally unioning
+/// into `union`, skipping cleanly when the clamped count is 0 (CR 609.3).
+pub(super) fn emit_counted_choose(
+    n: &str,
+    seat: &str,
+    filter: &Filter,
+    dest: u8,
+    union: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let k = t.reg()?;
+    t.lines.push(format!("MAX r{k}, {n}, #0"));
+    t.lines.push(format!("MIN r{k}, r{k}, #127"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("MUL r{k}, r{k}, #256"));
+    t.lines.push(format!("ADD r{k}, r{k}, {seat}"));
+    let f = filter_ref_regs(c, filter, t)?;
+    t.lines.push(format!("CHOOSE_OBJ r{dest}, {f}, r{k}"));
+    if let Some(all) = union {
+        t.lines.push(format!("SET_OP s{all}, s{dest}, #2"));
+    }
+    let after = t.pc();
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{k}, #{after}");
+    }
+    Ok(())
+}
+
+/// Captures LKI reads, moves `set` with cause sacrifice, and records `this_way`.
+pub(super) fn finish_counted(set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    capture(set, true, t)?;
+    t.lines.push(format!(
+        "MOVE_SET s{set}, #3, #{}",
+        2 | t.this_way.lki_flag()
+    ));
+    record_this_way(t);
+    Ok(())
+}
+
+fn counted_one(pick: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (filter, n_expr) = counted_check(pick, c, t)?;
+    let set = free_set(t, "sacrifice")?;
+    t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    let mark = t.next;
+    let n = super::amount(n_expr, c, t)?;
+    let seat = player(&pick.by, t)?;
+    emit_counted_choose(&n, &seat, filter, set, None, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    finish_counted(set, t)
 }
 
 /// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).

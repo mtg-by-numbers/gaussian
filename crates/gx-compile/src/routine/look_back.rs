@@ -69,6 +69,7 @@ fn mover(e: &Effect) -> &Effect {
     let mut list = &x.body[..];
     loop {
         match list {
+            [one] if super::sacrifice::counted_pick(one).is_some() => return one,
             [Effect::MayBy(_, v)] => list = v,
             [
                 Effect::If {
@@ -84,29 +85,33 @@ fn mover(e: &Effect) -> &Effect {
 /// Whether effect `e` moves cards to a zone and leaves them as the set a later read names.
 fn leaves(e: &Effect) -> bool {
     let e = mover(e);
-    matches!(
-        e,
-        Effect::Discard(_)
-            | Effect::Mill(..)
-            | Effect::Move(..)
-            | Effect::Destroy(_)
-            | Effect::DestroyNoRegen(_)
-            | Effect::Sacrifice { .. }
-            | Effect::SacrificeN { .. }
-    ) || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. }))
+    super::sacrifice::counted_pick(e).is_some()
+        || matches!(
+            e,
+            Effect::Discard(_)
+                | Effect::Mill(..)
+                | Effect::Move(..)
+                | Effect::Destroy(_)
+                | Effect::DestroyNoRegen(_)
+                | Effect::Sacrifice { .. }
+                | Effect::SacrificeN { .. }
+        )
+        || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. }))
         || reveals(e)
 }
 
 /// Whether the moving effect `e` ([`leaves`]) moves permanents only.
 fn moves_permanents(e: &Effect, t: &Text<'_>) -> bool {
-    match mover(e) {
-        Effect::Move(s, _) => permanents(s, t),
-        Effect::Destroy(_)
-        | Effect::DestroyNoRegen(_)
-        | Effect::Sacrifice { .. }
-        | Effect::SacrificeN { .. } => true,
-        _ => false,
-    }
+    let e = mover(e);
+    super::sacrifice::counted_pick(e).is_some()
+        || match e {
+            Effect::Move(s, _) => permanents(s, t),
+            Effect::Destroy(_)
+            | Effect::DestroyNoRegen(_)
+            | Effect::Sacrifice { .. }
+            | Effect::SacrificeN { .. } => true,
+            _ => false,
+        }
 }
 
 /// Whether effect `e` itself can move a card (a draw, by a replacement, any card): everything

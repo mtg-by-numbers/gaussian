@@ -190,3 +190,67 @@ fn several_described_permanents_refuse() {
     let e = exile(all, Zone::Battlefield, land()).expect_err("refuses");
     assert_eq!(e, "compile:this way set");
 }
+
+fn dynamic_sac(by: PlayerRef) -> Effect {
+    use gx_ir::effect::{KEPT, Pick};
+    use gx_ir::flow::Cond;
+    let creatures = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]),
+    };
+    Effect::If {
+        cond: Cond::All(vec![]),
+        then: vec![
+            Effect::Pick(Box::new(Pick {
+                by,
+                from: creatures,
+                n: Some(Value::X),
+                up_to: false,
+                at_random: false,
+                keep: KEPT + 63,
+                rest: None,
+            })),
+            Effect::Sacrifice {
+                players: PlayerSet::One(by),
+                set: ObjSet::Moved(KEPT + 63),
+                one: false,
+            },
+        ],
+        otherwise: vec![],
+    }
+}
+
+/// CR 608.2i, 109.2: a dynamic sacrifice (single-player or `ForEachPlayer`)
+/// captures `COUNT_SET` before a later draw and refuses `MovedWhere` over a
+/// permanent filter.
+#[test]
+fn dynamic_sacrifice_look_back_and_permanent_filter() {
+    use gx_ir::players::{ForEach, Seats};
+    let each = Effect::ForEachPlayer(Box::new(ForEach {
+        binding: 7,
+        seats: Seats::All,
+        body: vec![dynamic_sac(PlayerRef::Bound(7))],
+    }));
+    let count_all = Value::Count(Box::new(ObjSet::Moved(0)));
+    let count_creatures = Value::Count(Box::new(ObjSet::MovedWhere(
+        0,
+        Box::new(Filter::Type(CardType::Creature)),
+    )));
+    for sac in [dynamic_sac(PlayerRef::You), each] {
+        let ops = codes(vec![sac.clone(), draw(), lose(count_all.clone())]);
+        let count_set = assemble_text("COUNT_SET r0, s0, #0").expect("assembles")[0].code();
+        let pos = ops
+            .iter()
+            .position(|c| *c == count_set)
+            .unwrap_or_else(|| panic!("no COUNT_SET in {ops:?}"));
+        assert!(pos < at(&ops, DRAW), "{ops:?}");
+
+        let body = Body {
+            effects: vec![sac, lose(count_creatures.clone())],
+            ..Default::default()
+        };
+        let err = routine::compile(&body, &Subtypes::default()).expect_err("refuses");
+        assert_eq!(err, "compile:this way set");
+    }
+}

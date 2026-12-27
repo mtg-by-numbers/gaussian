@@ -84,16 +84,20 @@ fn this_card_and_another_card_are_the_rows_relation() {
 }
 
 /// The engine reads the discarded card where it lies, with no characteristics
-/// row: a test of the card, a batch of discards and the seam's instruction
-/// variant each refuse by name.
+/// row: a test of the card, a multi-player batch of discards and the seam's
+/// instruction variant each refuse by name; a single-seat (`You`) batch
+/// compiles with `this::BATCH` (CR 603.2c).
 #[test]
 fn a_card_filter_a_batch_and_the_instruction_variant_refuse() {
     let creature = Filter::Type(CardType::Creature);
     assert_eq!(row(&discarded(you(), creature.clone(), false)).err().as_deref(), Some("engine:discard card filter"));
     let both = Filter::AllOf(vec![me(), creature]);
     assert_eq!(row(&discarded(you(), both, false)).err().as_deref(), Some("engine:discard card filter"));
-    let batch = TriggerEvent::Batch(Box::new(discarded(you(), Filter::Any, false)));
-    assert_eq!(row(&batch).err().as_deref(), Some("engine:discard batch"));
+    let batch_you = TriggerEvent::Batch(Box::new(discarded(you(), Filter::Any, false)));
+    let r = row(&batch_you).expect("single-seat discard batch compiles");
+    assert_eq!((r.on, r.seat, r.this & this::BATCH), (On::Discard, seat::YOU, this::BATCH));
+    let batch_all = TriggerEvent::Batch(Box::new(discarded(PlayerSet::All, Filter::Any, false)));
+    assert_eq!(row(&batch_all).err().as_deref(), Some("engine:discard batch"));
     let seam = TriggerEvent::Discards(Box::new(gx_ir::discard::Discard::AnyNumber));
     assert_eq!(row(&seam).err().as_deref(), Some("engine:discard event"));
 }
