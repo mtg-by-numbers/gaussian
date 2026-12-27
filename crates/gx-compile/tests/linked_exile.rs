@@ -16,11 +16,12 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{
-    Body, ChooseAct, ChooseActKind, Destination, Effect, Players, Target, TargetKind,
+    Body, ChooseAct, ChooseActKind, ChooseCards, Destination, Effect, Players, Target, TargetKind,
 };
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Library, PlayUntil};
 use gx_ir::pay::{Pay, PayBy};
+use gx_ir::value::Value;
 
 /// "Exile target card from a graveyard."
 fn exile_target() -> Ability {
@@ -139,6 +140,39 @@ fn an_exile_without_a_target_links_each_card() {
     let want = "SET_OP s0, s0, #0\nSET_ADD s0, ctx.self, #0\nMOVE_SET s0, #5, #3\n\
         FOR_EACH_IN r0, s0, #6\nLINK r0, #2\nNEXT #3\nRET";
     assert_eq!(ops(&row, 0), text(want));
+}
+
+/// CR 406.4: a card nobody may look at is chosen at random, which a pick list is not.
+#[test]
+fn a_pick_among_cards_exiled_face_down_refuses() {
+    let pick = |hidden: bool| {
+        let (player, n) = (PlayerRef::You, Value::Fixed(2));
+        let top = if hidden {
+            Library::ExileTopFaceDown { player, n }
+        } else {
+            Library::ExileTop { player, n }
+        };
+        let choose = ChooseCards {
+            player: PlayerRef::You,
+            set: ObjSet::Zone {
+                zone: Zone::Exile,
+                players: None,
+                filter: Filter::ExiledWith { link: 0 },
+            },
+            n: 1,
+            upto: false,
+            to: Some(Destination::Hand),
+            tapped: false,
+        };
+        face(vec![
+            untargeted(Effect::Library(Box::new(top))),
+            untargeted(Effect::ChooseCards(Box::new(choose))),
+        ])
+        .err()
+    };
+    assert_eq!(pick(false), None);
+    let want = "engine:pick among cards exiled face down";
+    assert_eq!(pick(true).as_deref(), Some(want));
 }
 
 /// The lands `players` control.

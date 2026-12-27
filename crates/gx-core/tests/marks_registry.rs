@@ -249,19 +249,24 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          (gx-scenario tests/blob_link_tag.rs holds them equal)",
     ),
     (
-        "gx-view/src/chars/chosen.rs",
+        "gx-prog/src/chosen.rs",
         "0x7F46",
-        "mirror of marks::link::CHOSEN_TYPE: gx-view is below gx-core",
+        "the table of kept choices, which marks::link::CHOSEN_TYPE reads",
     ),
     (
-        "gx-view/src/chars/chosen.rs",
+        "gx-prog/src/chosen.rs",
         "0x7F47",
-        "mirror of marks::link::CHOSEN_COLOUR: gx-view is below gx-core",
+        "the table of kept choices, which marks::link::CHOSEN_COLOUR reads",
     ),
     (
-        "gx-view/src/chars/chosen.rs",
+        "gx-prog/src/chosen.rs",
+        "0x7F48",
+        "the table of kept choices, which marks::link::CHOSEN_WORD reads",
+    ),
+    (
+        "gx-prog/src/chosen.rs",
         "0x7F49",
-        "mirror of marks::link::CHOSEN_SIZE: gx-view is below gx-core",
+        "the table of kept choices, which marks::link::CHOSEN_SIZE reads",
     ),
     (
         "gx-view/src/ce/riot.rs",
@@ -554,7 +559,8 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
 
 /// Engine ids the turn sweep frees with their object without being in
 /// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
-const CHOSEN_SWEPT: [u16; 10] = [
+const CHOSEN_SWEPT: [u16; 11] = [
+    link::CHOSEN_SIZE,
     link::CHOSEN_TYPE,
     link::CHOSEN_COLOUR,
     link::CHOSEN_WORD,

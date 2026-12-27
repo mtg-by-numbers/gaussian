@@ -426,10 +426,23 @@ fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki
 /// it names; of an activated one, the row of the object its cost named
 /// (`pile`; CR 602.2b, 608.2h).
 fn resolving_subject_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
-    use push_ability::{ACTIVATED, LKI_MASK};
     let top = resolving_stack_slot(g)?;
+    subject_row(g, top)
+}
+
+/// The object the event subject of the triggered ability `q`, an `ObjRef` on the
+/// stack, became (CR 400.7e), while its targets are chosen: as [`event_subject_became`].
+pub(crate) fn event_became<G: EmitStore + ?Sized>(g: &mut G, q: u32) -> u32 {
+    gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(q))
+        .and_then(|si| subject_row(g, usize::from(si)))
+        .map_or(0, |l| public_new_ref(g, &l))
+}
+
+/// The held subject row of the ability in stack slot `si`.
+fn subject_row<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<Lki> {
+    use push_ability::{ACTIVATED, LKI_MASK};
     let r = g.regions();
-    let s = r.slots.get(top)?;
+    let s = r.slots.get(si)?;
     if s.stack_source == 0 || ability_host_row(s).is_some() {
         return None;
     }

@@ -75,7 +75,13 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         _ => Some(amount(&k.count, c, t)?),
     };
     let j = made(t);
-    let who = player(&k.who, t)?;
+    let mut who = player(&k.who, t)?;
+    // Wrong compile (scenario mutant, CR 111.2): the next seat creates the tokens.
+    if crate::toggle::on("tokens-under-the-next-seat") {
+        let next = t.reg()?;
+        t.lines.push(format!("ADD r{next}, {who}, #1"));
+        who = format!("r{next}");
+    }
     // No compiled routine reads this destination: every creation shares one
     // register, so an unrolled investigate fits (CR 701.16a).
     let d = match t.token_dest {

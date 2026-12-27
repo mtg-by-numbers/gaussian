@@ -27,11 +27,21 @@ enum LiveExclude {
     Picked(u8),
 }
 
-/// Walks nested `AllOf` conjuncts of `f`, peeling off at most one target-player
+/// The player a live set's controller test names: a target, or the controller of a target
+/// (CR 109.4, 115.1, 611.2c).
+fn seat_of(r: Relation) -> Option<PlayerRef> {
+    match r {
+        Relation::TargetPlayer(i) => Some(PlayerRef::Target(i)),
+        Relation::ControllerOf(o @ ObjRef::Target(_)) => Some(PlayerRef::ControllerOf(o)),
+        _ => None,
+    }
+}
+
+/// Walks nested `AllOf` conjuncts of `f`, peeling off at most one [`seat_of`]
 /// controller test and at most one object exclusion (`Target` or `Picked`).
 fn peel_all_of(
     f: &Filter,
-    seat: &mut Option<u8>,
+    seat: &mut Option<PlayerRef>,
     exclude: &mut Option<LiveExclude>,
     kept: &mut Vec<Filter>,
 ) {
@@ -41,7 +51,7 @@ fn peel_all_of(
                 peel_all_of(p, seat, exclude, kept);
             }
         }
-        Filter::Controller(Relation::TargetPlayer(i)) if seat.is_none() => *seat = Some(*i),
+        Filter::Controller(r) if seat.is_none() && seat_of(*r).is_some() => *seat = seat_of(*r),
         Filter::Not(b) if exclude.is_none() => match **b {
             Filter::SameObject(ObjRef::Target(i)) => *exclude = Some(LiveExclude::Target(i)),
             Filter::SameObject(ObjRef::Picked(k)) => *exclude = Some(LiveExclude::Picked(k)),
@@ -51,11 +61,11 @@ fn peel_all_of(
     }
 }
 
-/// Strips at most one target-player controller test (`Controller(TargetPlayer)`
-/// or `players: One(Target)`) and at most one object exclusion
+/// Strips at most one [`seat_of`] controller test (or
+/// `players: One(Target)`) and at most one object exclusion
 /// (`Not(SameObject(Target | Picked))`) from a live battlefield set's top-level
 /// conjunction so the static scope compiles the rest.
-fn split_dynamic(set: &ObjSet) -> (ObjSet, Option<u8>, Option<LiveExclude>) {
+fn split_dynamic(set: &ObjSet) -> (ObjSet, Option<PlayerRef>, Option<LiveExclude>) {
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         players,
@@ -65,7 +75,7 @@ fn split_dynamic(set: &ObjSet) -> (ObjSet, Option<u8>, Option<LiveExclude>) {
         return (set.clone(), None, None);
     };
     let (rem_players, mut seat) = match players {
-        Some(PlayerSet::One(PlayerRef::Target(i))) => (None, Some(*i)),
+        Some(PlayerSet::One(p @ PlayerRef::Target(_))) => (None, Some(*p)),
         other => (*other, None),
     };
     let mut exclude = None;
@@ -133,10 +143,18 @@ pub(super) fn line(
     t: &mut crate::routine::Text<'_>,
 ) -> Result<(), Refusal> {
     let (_, seat, exclude) = split_dynamic(set);
-    let seat_reg = seat.map(|i| {
-        c.targets = c.targets.max(i + 1);
-        t.copy(i)
-    });
+    let seat_reg = match seat {
+        None => None,
+        Some(PlayerRef::Target(i)) => {
+            c.targets = c.targets.max(i + 1);
+            Some(t.copy(i))
+        }
+        Some(p) => {
+            let r = crate::routine::player(&p, t)?;
+            let n = r.strip_prefix('r').and_then(|n| n.parse::<u8>().ok());
+            Some(n.ok_or("engine:live effect filter")?)
+        }
+    };
     let excl_op = match exclude {
         None => None,
         Some(LiveExclude::Target(i)) => {

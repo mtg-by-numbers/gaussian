@@ -399,6 +399,8 @@ pub(in crate::control) fn is_entry_choice<
     }
 }
 
+pub(crate) use chosen::frame_kind;
+
 /// Whether a program has anything to offer in the entry choice of `link`:
 /// a creature-type subtype (CR 205.3m) or any colour (CR 105.1).
 pub fn any_candidate(prog: &dyn gx_view::derive::Program, link: u16) -> bool {

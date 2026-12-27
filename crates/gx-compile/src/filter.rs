@@ -243,6 +243,16 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
         (false, Relation::OpponentSeat(i)) => {
             Ok(Lit::Atom(atom::SEAT_OFFSET, op, i16::from(i) + 1))
         }
+        // CR 109.4, 608.2h: the controller of an earlier target.
+        (false, Relation::ControllerOf(ObjRef::Target(k))) => {
+            relation::controlled_with_target(k, neg)
+        }
+        // CR 506.2, 508.5: the player the event's attacker attacks.
+        (false, Relation::DefendingPlayerOf(ObjRef::EventSubject)) => {
+            Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, atom::OF_EVENT_OBJECT))
+        }
+        (_, Relation::ControllerOf(_)) => Err("engine:filter controller of object".into()),
+        (_, Relation::DefendingPlayerOf(_)) => Err("engine:defending player of object".into()),
         (true, Relation::OpponentSeat(_)) => Err("engine:opponent seat relation".into()),
         // CR 608.2c: only a loop body's count reads the seat; the loop
         // compiler (`routine::players`) turns it into a register first.
@@ -329,15 +339,6 @@ fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
-/// The attachment-state atom for `mask` (`neg`: the opposite).
-fn worn_lit(mask: u8, neg: bool) -> Lit {
-    Lit::Atom(
-        atom::WORN,
-        [cmp::EQ, cmp::NE][usize::from(neg)],
-        i16::from(mask),
-    )
-}
-
 /// Compiles a per-object this-turn history filter literal (CR 120.2a, 120.3,
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
 fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
@@ -393,6 +394,10 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
         ObjRef::Target(i) => relation::compile(i, neg, site)?,
         ObjRef::HostOfTarget(i) => relation::host_of_target(i, neg)?,
         ObjRef::EventSubject => Lit::Atom(atom::EVENT_OBJECT, op, 1),
+        // CR 400.7e, 603.3d: the card the event's object became.
+        ObjRef::EventDestination if site == Site::TriggerTarget => {
+            Lit::Atom(atom::EVENT_OBJECT, op, atom::BECAME)
+        }
         _ => return Err("engine:filter same object atom".into()),
     })
 }
@@ -419,11 +424,6 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
             [cmp::EQ, cmp::NE][usize::from(neg)],
             family::fact(f),
         ),
-        // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
-        // engine fills it (it shares the counters' sites).
-        Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
-        Filter::Equipped => worn_lit(atom::worn::EQUIPPED, neg),
-        Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
         Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),
@@ -488,9 +488,6 @@ pub(super) fn literal(
         | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
         | Filter::Designated(_)
-        | Filter::Modified
-        | Filter::Equipped
-        | Filter::Enchanted
         | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::Tapped
@@ -552,7 +549,12 @@ pub(super) fn literal(
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::BlockingObject(o) => blocking_lit(*o, neg)?,
-        Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
+        // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
+        // engine fills it (it shares the counters' sites).
+        Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => {
+            host::worn(f, neg)?
+        }
+        Filter::SharesNameWith(o) => relation::shares_name(*o, neg, site)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
         Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
@@ -669,6 +671,16 @@ pub(crate) fn compile_in(
         && (pf.holds(atom::BLOCKING_SOURCE) || pf.holds(atom::BLOCKED_BY_SOURCE))
     {
         return Err("engine:filter blocking two objects".into());
+    }
+    // CR 400.7e: one word holds the event's object or what it became, never both.
+    let names = |v| {
+        pf.atoms
+            .iter()
+            .take(usize::from(pf.atoms_n))
+            .any(|a| a.kind == atom::EVENT_OBJECT && a.value == v)
+    };
+    if pf.reads_event_became() && (names(1) || pf.reads_event_defending()) {
+        return Err("engine:filter event object and what it became".into());
     }
     let missing = pf.needs
         & (needs::X

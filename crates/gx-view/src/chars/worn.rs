@@ -19,11 +19,12 @@ use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::status;
 
-/// The [`worn`] bits of the object in slot `si`, whose chars entry is `host`.
+/// The [`worn`] bits of the object in slot `si`, whose chars entry is `host`, for the
+/// filter controller `you`.
 fn bits(
     (entry, prog): (&dyn Fn(usize) -> Option<ChEntry>, &dyn Program),
     (slots, pool): (&[Slot], &[CounterCell]),
-    si: usize,
+    (si, you): (usize, u8),
     host: &ChEntry,
 ) -> u8 {
     let mut out = 0;
@@ -45,6 +46,9 @@ fn bits(
         }
         if enchants {
             out |= worn::ENCHANTED;
+            if e.controller() == you {
+                out |= worn::YOUR_AURA;
+            }
             // CR 700.9: only an Aura the host's own controller controls.
             if e.controller() == host.controller()
                 || gx_state::mutant::on("modified-ignores-aura-controller")
@@ -157,7 +161,7 @@ pub fn fill_worn(
     if f.reads_worn()
         && let Some(host) = get(v, si)
     {
-        c.worn = bits((&|x| get(v, x), prog), store, si, &host);
+        c.worn = bits((&|x| get(v, x), prog), store, (si, you), &host);
     }
     if f.reads_host() {
         c.host = host_bits((&|x| get(v, x), prog), store.0, (si, you));
@@ -203,7 +207,7 @@ pub fn fill_worn_walk(
         return;
     }
     if f.reads_worn() {
-        c.worn = bits((entry, prog), store, si, host);
+        c.worn = bits((entry, prog), store, (si, you), host);
     }
     if f.reads_host() {
         c.host = host_bits((entry, prog), store.0, (si, you));

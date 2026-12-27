@@ -52,6 +52,11 @@ pub(super) fn fuse(row: &mut Row, left: &Row, right: &Row) -> Result<(), Refusal
         if h.modes != 0 || h.x != 0 || h.gift || !h.casting.records.is_empty() {
             return Err("engine:fused spell".into());
         }
+        // CR 601.2c: "any number of targets" keeps its picks in a run the fused row does not
+        // carry, so its right half would find none of them.
+        if h.run_word != 0 || h.counts != 0 {
+            return Err("engine:fused target count".into());
+        }
     }
     let targets: Vec<_> = left.targets.iter().chain(&right.targets).cloned().collect();
     if targets.len() > MAX_TARGETS {

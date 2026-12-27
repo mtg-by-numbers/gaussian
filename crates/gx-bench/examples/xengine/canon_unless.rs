@@ -18,9 +18,8 @@
 use std::mem::offset_of;
 
 use gx_core::chosen::{
-    AMPLIFY_LINK, CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK,
-    DEVOUR_LINK, ENTER_PRICE_DECLINE, ENTER_PRICE_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK,
-    RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
+    AMPLIFY_LINK, DEVOUR_LINK, ENTER_PRICE_DECLINE, ENTER_PRICE_LINK, ENTRY_COPY_LINK,
+    MARK_PENDING, REVEAL_LINK, RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
 };
 use gx_core::control::{
     Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, choose, frame_at,
@@ -59,10 +58,6 @@ fn pending_enter_link(rf: FrameRef, rows: &[Event], cursor: usize) -> Option<u16
         let v = (ev.b >> 16) as u16;
         let p = v == MARK_PENDING || (l == TRIBUTE_LINK && v & 0xFF00 == TRIBUTE_ASKING);
         let ok = [
-            CHOSEN_TYPE_LINK,
-            CHOSEN_COLOUR_LINK,
-            CHOSEN_WORD_LINK,
-            CHOSEN_SIZE_LINK,
             READ_AHEAD,
             RIOT_LINK,
             REVEAL_LINK,
@@ -73,7 +68,8 @@ fn pending_enter_link(rf: FrameRef, rows: &[Event], cursor: usize) -> Option<u16
             TRIBUTE_LINK,
             ENTRY_COPY_LINK,
         ]
-        .contains(&l);
+        .contains(&l)
+            || gx_prog::chosen::of_link(l).is_some();
         (p && ok).then_some(l)
     };
     if rf.pc == replace::CHOOSE {

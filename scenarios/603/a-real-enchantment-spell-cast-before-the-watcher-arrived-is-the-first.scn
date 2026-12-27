@@ -1,0 +1,57 @@
+# Four seats. The creature with Oracle id 6a83d976 is cast after an enchantment spell of the same
+# turn. That spell was the first of the turn although nothing was there to hear it (CR 603.2,
+# 601.2i), so the next one is the second and triggers nothing. The count is the turn's (CR 500.4):
+# the first one of the controller's next turn triggers.
+scenario a-real-enchantment-spell-cast-before-the-watcher-arrived-is-the-first
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger cast history oracle multiplayer
+def "Reef Seer" oracle 6a83d976-8087-48d7-b6f5-63efb8329e99
+def "Quiet Charm" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Reef Seer" as @seer
+card p1 hand "Quiet Charm" as @a
+card p1 hand "Quiet Charm" as @b
+card p1 hand "Quiet Charm" as @c
+card p1 battlefield "Green Wood" as @g
+mana p1 {G}{G}{G}{W}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @seer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 cast @c pay @g
+
+[expect]
+events TriggerPend 1

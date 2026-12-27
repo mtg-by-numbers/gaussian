@@ -12,7 +12,7 @@
 //! | `Move` of `Selected(r)`, `r` the search most recently walked, onto the battlefield (tapped or not, under any supported player or owner), or to your hand or graveyard | `Library::Put` |
 //! | `Move` of an object set onto the battlefield (tapped or not, plain arrival) | `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }` |
 //! | `Move` of an object set onto the battlefield with one counter entry (tapped or not, under any supported player or owner) | `Effect::PutOntoBattlefieldWithCounters` |
-//! | `Move` of `Take { from: Top, objects: Library }` to face-up `Exile` | `Library::ExileTop` |
+//! | `Move` of `Take { from: Top, objects: Library }` to `Exile` | `Library::ExileTop`, face down `Library::ExileTopFaceDown` |
 //! | `LookAt` + optional (`ChooseObjects` + optional `Reveal` + `Move`) + `ReorderLibrary` Random Bottom (`look`) | `Library::LookTake` |
 //! | `RevealUntil` + `Move` + `ReorderLibrary` Random Bottom (`look`) | `Library::RevealUntil` |
 //! | `Reveal` of `Selected(i)` after a `Search` (`look`) | `Library::RevealFound(i)` |
@@ -53,7 +53,7 @@ pub(crate) mod top_else;
 pub(crate) mod until;
 pub(crate) mod zones;
 
-use super::filter::{filter, number, player_ref, player_set, set as object_set};
+use super::filter::{filter, number, player_ref, player_set, refuse, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Counter, Destination, Effect};
@@ -143,42 +143,53 @@ fn selected(a: &Value) -> Option<Option<u8>> {
 /// Whether `a` is a `Move` of `Take { from: Top, objects: Library }` to
 /// face-up plain `Exile` (CR 401.1, 406.1, 406.2).
 pub(crate) fn is_exile_top(a: &Value) -> bool {
-    if !empty(a.get("qualifiers")) {
-        return false;
-    }
-    let Some(ex) = field(a, "destination").get("Exile") else {
-        return false;
-    };
-    if ex.get("visibility").and_then(Value::str) != Some("FaceUp") || !plain(ex) {
-        return false;
-    }
-    let obj = field(a, "objects");
-    if kind(obj) != Some("Take") {
-        return false;
-    }
-    let t = args(obj);
-    if field(t, "from").str() != Some("Top") {
-        return false;
-    }
+    exiles_top(a) == Some("FaceUp")
+}
+
+/// The visibility of a plain `Move` of the top cards of a library to `Exile`; `None` for
+/// every other move.
+fn exiles_top(a: &Value) -> Option<&str> {
+    let ex = field(a, "destination")
+        .get("Exile")
+        .filter(|ex| plain(ex))?;
+    let top = empty(a.get("qualifiers")) && top_of(field(a, "objects")).is_some();
+    top.then(|| ex.get("visibility").and_then(Value::str))
+        .flatten()
+}
+
+/// The library's owner (a `PlayerSet`) and the count of `Take { from: Top, objects: Zone }`,
+/// the zone being every card of a library (CR 401.1); `None` for every other set.
+fn top_of(v: &Value) -> Option<(&Value, &Value)> {
+    let t = args(v);
     let z = field(t, "objects");
-    if kind(z) != Some("Zone") {
-        return false;
-    }
     let za = args(z);
-    if !matches!(field(za, "kind").str(), Some("Card" | "Any"))
-        || kind(field(za, "filter")) != Some("Any")
-    {
-        return false;
-    }
-    let Some(p) = field(za, "scope").get("Players") else {
-        return false;
+    let every = kind(z) == Some("Zone")
+        && matches!(field(za, "kind").str(), Some("Card" | "Any"))
+        && kind(field(za, "filter")) == Some("Any");
+    let p = field(za, "scope").get("Players")?;
+    let library = field(p, "zone").str() == Some("Library");
+    (kind(v) == Some("Take") && field(t, "from").str() == Some("Top") && every && library)
+        .then(|| (field(p, "players"), field(t, "count")))
+}
+
+/// The top cards of one player's library as a set (CR 401.1): whose and how many.
+pub(crate) fn top(v: &Value) -> Result<(PlayerRef, Amount), Refusal> {
+    let Some((players, count)) = top_of(v) else {
+        return refuse("ObjectSet", v);
     };
-    field(p, "zone").str() == Some("Library")
+    let n = number(count)?;
+    if matches!(n, Amount::Fixed(k) if k < 0) {
+        return Err(shape("exile top count"));
+    }
+    match player_set(players)? {
+        PlayerSet::One(player) => Ok((player, n)),
+        _ => Err(shape("exile top player")),
+    }
 }
 
 /// Whether the family takes an operation of kind `kind` with arguments
 /// `a`: a search or shuffle, or a move onto the battlefield, of selected
-/// objects, or exiling the top cards of a library face up. [`effect`] answers
+/// objects, or exiling the top cards of a library. [`effect`] answers
 /// `None` for every other op, so those keep today's arm; an op added here
 /// lowers through [`effect`] only.
 pub fn takes(kind: &str, a: &Value) -> bool {
@@ -187,7 +198,7 @@ pub fn takes(kind: &str, a: &Value) -> bool {
         "Scry" | "Surveil" => look(a).is_some(),
         "Move" => {
             empty(a.get("qualifiers"))
-                && (battlefield(a) || selected(a).is_some() || is_exile_top(a))
+                && (battlefield(a) || selected(a).is_some() || exiles_top(a).is_some())
         }
         _ => false,
     }
@@ -777,21 +788,10 @@ fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
     })))
 }
 
-/// A `Move` of `Take { from: Top, objects: Library }` to face-up `Exile`
-/// (CR 401.1, 406.1, 406.2, 608.2c).
-fn exile_top(a: &Value) -> Result<Effect, Refusal> {
-    let t = args(field(a, "objects"));
-    let n = number(field(t, "count"))?;
-    if matches!(n, Amount::Fixed(k) if k < 0) {
-        return Err(shape("exile top count"));
-    }
-    let za = args(field(t, "objects"));
-    let p = field(za, "scope")
-        .get("Players")
-        .ok_or_else(|| shape("exile top library"))?;
-    let PlayerSet::One(player) = player_set(field(p, "players"))? else {
-        return Err(shape("exile top player"));
-    };
+/// A `Move` of `Take { from: Top, objects: Library }` to `Exile`, face down when `down`
+/// (CR 401.1, 406.1, 406.2, 406.3, 608.2c).
+fn exile_top(a: &Value, down: bool) -> Result<Effect, Refusal> {
+    let (player, n) = top(field(a, "objects"))?;
     // Wrong lowering (scenario mutant, CR 401.1, 406.1): exile from your
     // own library instead of the named player's.
     let player = if crate::toggle::on("exile-top-always-you") {
@@ -805,11 +805,15 @@ fn exile_top(a: &Value) -> Result<Effect, Refusal> {
     } else {
         n
     };
-    Ok(Effect::Library(Box::new(Library::ExileTop { player, n })))
+    Ok(Effect::Library(Box::new(if down {
+        Library::ExileTopFaceDown { player, n }
+    } else {
+        Library::ExileTop { player, n }
+    })))
 }
 
 /// A `Move` of selected objects, onto the battlefield, or exiling the top
-/// cards of a library face up (CR 400.6, 401.1, 406.1, 406.2, 110.2a, 122.1,
+/// cards of a library (CR 400.6, 401.1, 406.1, 406.2, 110.2a, 122.1,
 /// 122.6): `None` to keep today's arm.
 fn put(a: &Value) -> Option<Result<Effect, Refusal>> {
     let d = field(a, "destination");
@@ -819,7 +823,7 @@ fn put(a: &Value) -> Option<Result<Effect, Refusal>> {
     if let Some(b) = d.get("Battlefield") {
         return Some(put_battlefield(a, b));
     }
-    is_exile_top(a).then(|| exile_top(a))
+    exiles_top(a).map(|how| exile_top(a, how == "FaceDown"))
 }
 
 fn plain_zone(a: &Value, z: Destination) -> Result<(Dest, bool, PlayerRef), Refusal> {

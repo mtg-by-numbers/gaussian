@@ -193,6 +193,10 @@ pub mod rider {
     /// permission for its owner to cast it from exile on a later turn
     /// (CR 702.185a).
     pub const WARP: u8 = 4;
+    /// Sneak: the alternative cost is offered only in the caster's own declare blockers step,
+    /// whatever the spell's timing, and the permanent enters tapped and attacking what the
+    /// creature returned for it attacked (CR 702.190a-b).
+    pub const SNEAK: u8 = 5;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -297,6 +301,8 @@ impl Casting {
     /// keyword with the same way to cast: beam me up (CR 702.196a). A flashback
     /// record names no subtype, so its own is 0.
     pub const BEAM_ME_UP: u16 = 1;
+    /// The `subtype` of a [`flag::YARD_COST`] record that is mayhem (CR 702.187b).
+    pub const MAYHEM: u16 = 1;
 
     /// Whether this record is of the keyword flashback itself (CR 702.34a), for a
     /// filter that asks for the keyword and not for the way to cast.
@@ -324,6 +330,13 @@ impl Casting {
     /// other part (CR 601.3, 118.9).
     pub const fn yard_cost(&self) -> bool {
         self.flags & flag::YARD_COST != 0
+    }
+
+    /// Whether this is a mayhem permission, which holds only for a card its owner discarded
+    /// this turn (CR 702.187b).
+    #[inline]
+    pub const fn mayhem(&self) -> bool {
+        self.yard_cost() && self.subtype == Self::MAYHEM
     }
 
     /// Whether this record is a flashback permission (CR 702.34a).

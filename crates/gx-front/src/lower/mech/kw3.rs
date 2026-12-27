@@ -34,6 +34,7 @@ pub mod ent_counters;
 pub mod firebending;
 pub mod frenzy;
 pub mod kw4;
+pub mod mayhem;
 pub mod mobilize;
 pub mod own_cast;
 pub mod pick;
@@ -156,6 +157,7 @@ fn later(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
         .or_else(|| beam::mechanic(name, x))
         .or_else(|| combat::mechanic(name, x))
         .or_else(|| own_cast::mechanic(name, x))
+        .or_else(|| mayhem::mechanic(name, x))
 }
 
 /// The abilities of a printed bushido, casualty or fading ability `a`, which lower to
@@ -185,6 +187,7 @@ pub fn lowers(m: &str) -> bool {
         || beam::MECHANICS.contains(&m)
         || combat::MECHANICS.contains(&m)
         || own_cast::MECHANICS.contains(&m)
+        || mayhem::MECHANICS.contains(&m)
         || unleash::MECHANICS.contains(&m)
         || pick::MECHANICS.contains(&m)
         || bestow::MECHANICS.contains(&m)

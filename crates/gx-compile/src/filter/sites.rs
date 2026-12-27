@@ -163,6 +163,21 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
     })
 }
 
+/// The first combat fact `f` reads that the layer walk does not fill, by its
+/// name. The walk (`gx-view::chars::scope`) shares [`Fact::Defender`]'s bit
+/// with these and fills whom a member attacks and what it blocks only, so
+/// each of them would read as false there (CR 509.1h, 506.7).
+pub fn unwalked(f: &gx_prog::filter::Filter) -> Option<&'static str> {
+    use gx_prog::filter::atom;
+    [
+        (atom::UNBLOCKED, "unblocked"),
+        (atom::BLOCKED, "blocked"),
+        (atom::HAD_TO_ATTACK, "had to attack"),
+    ]
+    .into_iter()
+    .find_map(|(kind, name)| f.holds(kind).then_some(name))
+}
+
 /// The bits of `facts`.
 pub const fn bits(facts: &[Fact]) -> u16 {
     let mut w = 0;
@@ -295,6 +310,13 @@ pub const SITES: &[Row] = &[
         site: Site::Other,
         fills: fills::REPLACEMENT,
         facts: &[Counters, Chosen, Mark],
+    },
+    // The combat damage source of a row an effect makes (`ProgFilters::made_source`).
+    Row {
+        name: "combat damage source",
+        site: Site::Other,
+        fills: fills::COMBAT_SOURCE,
+        facts: &[Counters, Defender],
     },
     // A replacement's departed damage source, a cost modifier's spell, a
     // play-from-the-top permission and a protection quality fill the entry

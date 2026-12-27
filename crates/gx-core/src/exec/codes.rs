@@ -36,6 +36,9 @@ pub mod position {
     /// top card first, not in slot order (`MOVE_SET` only, of cards in a
     /// library: a mill's order is the library's, CR 701.17a).
     pub const IN_LIBRARY_ORDER: u8 = 0x10;
+    /// Bit 5, with [`TOP`] and exile (`MOVE_SET` only): the members are exiled face down
+    /// and no player may look at them (CR 406.3).
+    pub const FACE_DOWN: u8 = 0x20;
     /// "Nth from the top" (`MOVE` only): `FROM_TOP | k`, `k` from 1 to
     /// 0x7F the number of cards above it; a library of `k` cards or fewer
     /// takes it on the bottom (CR 401.7).

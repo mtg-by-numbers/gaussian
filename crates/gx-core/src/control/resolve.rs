@@ -253,7 +253,7 @@ fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Some(flow));
     }
     if fl & flag::LEAVING != 0 {
-        return done(cx).map(Some);
+        return finish::left(cx, f).map(Some);
     }
     if fl & flag::ORDERING != 0 {
         return copy_order::run(cx, f).map(Some);

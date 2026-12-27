@@ -261,10 +261,10 @@ pub(super) fn grant_protection_chosen(
     m: super::chosen::Marks,
 ) -> Result<(), DeriveError> {
     let mut n = len(table);
-    let w0 = u16::from(id) | u16::from(m.col.map_or(0, |c| c + 1)) << 8;
+    let w0 = u16::from(id) | u16::from(m.col().map_or(0, |c| c + 1)) << 8;
     let k = chars_spill_kind::GRANTED_PROTECTION_CHOSEN;
     push(table, &mut n, slot, (k, w0))?;
-    push(table, &mut n, slot, (k, m.ty))
+    push(table, &mut n, slot, (k, m.ty()))
 }
 
 /// Drops the protection grants recorded for `slot` so far in this walk: the
@@ -632,14 +632,17 @@ pub fn protections_chosen(
     head: u16,
     count: u8,
 ) -> impl Iterator<Item = (u8, super::chosen::Marks)> + '_ {
+    use gx_prog::chosen::kind;
     let mut it = chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_PROTECTION_CHOSEN)
         .map(|(_, w)| w);
     core::iter::from_fn(move || {
         let (w0, ty) = (it.next()?, it.next()?);
-        let c = (w0 >> 8) as u8;
-        let col = (1..=5).contains(&c).then(|| c - 1);
-        Some((w0 as u8, super::chosen::Marks { ty, col }))
+        let mut m = super::chosen::Marks::EMPTY.with(kind::TYPE, ty);
+        if let Some(col) = (w0 >> 8).checked_sub(1) {
+            m = m.with(kind::COLOUR, col);
+        }
+        Some((w0 as u8, m))
     })
 }
 

@@ -94,7 +94,13 @@ fn cast_nth_each_turn_lowers_unfiltered_and_refuses_filtered_or_other() {
         "spells":{"args":"Creature","kind":"CardType"}}}"#;
     assert_eq!(
         ev(&nth(cast_creature, "Equal", "2")),
-        Err("shape:nth each turn".to_owned())
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Cast {
+                players: PlayerSet::One(PlayerRef::You),
+                spells: Filter::Type(gx_front::ir::filter::CardType::Creature),
+            }),
+            2
+        ))
     );
     // Another creature's attack has no per-object count: it refuses by name.
     let others = r#"{"Object":{"event":"Attacks","objects":{"kind":"Any"}}}"#;
@@ -129,10 +135,10 @@ fn another_players_draw_lowers_and_their_life_gain_refuses() {
 }
 
 /// CR 601.2i, 205.2a: "the first noncreature spell each turn" (and "the
-/// fourth") by one player or any lowers to a cast of "not a creature"; an
-/// enchantment spell has no tally and refuses.
+/// fourth") by one player or any lowers to a cast of "not a creature", and
+/// an enchantment spell to a cast of that kind, which the compile path watches.
 #[test]
-fn noncreature_spells_lower_and_enchantment_spells_refuse() {
+fn noncreature_and_enchantment_spells_lower() {
     let cast = |p: &str, f: &str| {
         format!(r#"{{"Spell":{{"event":"Cast","players":{p},"spells":{f}}}}}"#)
     };
@@ -163,7 +169,13 @@ fn noncreature_spells_lower_and_enchantment_spells_refuse() {
     let ench = r#"{"args":"Enchantment","kind":"CardType"}"#;
     assert_eq!(
         ev(&nth(&cast(you, ench), "Equal", "1")),
-        Err("shape:nth each turn".to_owned())
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Cast {
+                players: PlayerSet::One(PlayerRef::You),
+                spells: Filter::Type(gx_front::ir::filter::CardType::Enchantment),
+            }),
+            1
+        ))
     );
 }
 

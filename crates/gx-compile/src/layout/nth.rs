@@ -4,7 +4,8 @@
 //!
 //! A draw, a life gain or loss and a spell cast counts the tally of the event's
 //! player (CR 603.2, 121.2, 119.9, 119.3, 601.2i): a cast of "not a creature"
-//! or of "an instant or a sorcery" its own tally, never the all-spells one. "This ability triggers only once each turn"
+//! or of "an instant or a sorcery" its own tally, any other kind of spell a watch (`edge::CAST`),
+//! never the all-spells one. "This ability triggers only once each turn"
 //! (`TriggerEvent::OnceEachTurn`, CR 603.2h) on any event, a draw or a life
 //! gain included, and any other event wrapped with a count of one, carry
 //! [`this::ONCE_EACH_TURN`], which `gx-view::trig_index` turns into the
@@ -15,42 +16,37 @@
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::ability::TriggerEvent;
+use gx_ir::arith::WatchEdge;
 use gx_ir::effect::Body;
 use gx_ir::filter::Filter;
+use gx_prog::spell::tally::Watch;
 use gx_prog::spell::{self, On, this};
 
 use crate::filter::{Refusal, Subtypes};
 use crate::routine;
 
-/// The spell kinds whose "Nth time this turn" the seat's tallies count
-/// (CR 601.2i, 205.2a): any spell, "not a creature" and "an instant or a
-/// sorcery".
-pub(super) fn counted_cast(f: &Filter) -> bool {
+/// The tally id of a cast of `spells` (CR 601.2i): the seat's fixed tally of any spell, "not a
+/// creature" and "an instant or a sorcery" (CR 205.2a), and for any other kind a watch in
+/// `watches`, its id local to the routine.
+fn cast_tally(spells: &Filter, watches: &mut Vec<Watch>, st: &Subtypes) -> Result<u16, Refusal> {
     use gx_ir::filter::CardType as T;
-    match f {
-        Filter::Any => true,
-        Filter::Not(x) => **x == Filter::Type(T::Creature),
-        Filter::AnyOf(xs) => {
-            matches!(
+    match spells {
+        Filter::Any => return Ok(spell::tally::CASTS),
+        Filter::Not(x) if **x == Filter::Type(T::Creature) => {
+            return Ok(spell::tally::NONCREATURE_SPELLS_CAST);
+        }
+        Filter::AnyOf(xs)
+            if matches!(
                 xs.as_slice(),
                 [Filter::Type(T::Instant), Filter::Type(T::Sorcery)]
-            ) || matches!(
-                xs.as_slice(),
-                [Filter::Type(T::Sorcery), Filter::Type(T::Instant)]
-            )
+                    | [Filter::Type(T::Sorcery), Filter::Type(T::Instant)]
+            ) =>
+        {
+            return Ok(spell::tally::INSTANT_SORCERY_SPELLS_CAST);
         }
-        _ => false,
+        _ => {}
     }
-}
-
-/// The tally id of a cast of `spells` (CR 601.2i).
-fn cast_tally(spells: &Filter) -> Result<u16, Refusal> {
-    Ok(match spells {
-        Filter::Any => spell::tally::CASTS,
-        Filter::Not(_) => spell::tally::NONCREATURE_SPELLS_CAST,
-        Filter::AnyOf(_) => spell::tally::INSTANT_SORCERY_SPELLS_CAST,
-        _ => return Err("engine:nth each turn".into()),
-    })
+    routine::m1p::history::watch_in(WatchEdge::Cast, spells, watches, st)
 }
 
 /// The trigger-time condition of "the Nth time this turn" (CR 603.2): the
@@ -65,14 +61,14 @@ fn tally(
     n: u8,
     ev: &TriggerEvent,
     body: &Body,
-    st: &Subtypes,
+    (st, watches): (&Subtypes, &mut Vec<Watch>),
 ) -> Result<spell::Cond, Refusal> {
     if n == 0 {
         return Err("engine:nth each turn".into());
     }
     let id = match (on, ev) {
         (On::Draw, _) => spell::tally::DRAWS,
-        (On::Cast, TriggerEvent::Cast { spells, .. }) => cast_tally(spells)?,
+        (On::Cast, TriggerEvent::Cast { spells, .. }) => cast_tally(spells, watches, st)?,
         (On::GainLife, _) if n == 1 => spell::tally::LIFE_GAINED,
         (On::LoseLife, _) if n == 1 => spell::tally::LIFE_LOST,
         // CR 111.2, 603.2: "the Nth time you create a token each turn" counts
@@ -115,7 +111,7 @@ pub(super) fn cond(
     counters: bool,
     own_attack: bool,
     body: &Body,
-    st: &Subtypes,
+    (st, watches): (&Subtypes, &mut Vec<Watch>),
 ) -> Result<(spell::Cond, u8), Refusal> {
     Ok(match nth {
         // CR 603.2, 508.1: "the first time this attacks each turn" counts the
@@ -146,7 +142,7 @@ pub(super) fn cond(
                 On::Draw | On::GainLife | On::LoseLife | On::Cast | On::CreatesToken
             ) =>
         {
-            (tally(on, n, ev, body, st)?, 0)
+            (tally(on, n, ev, body, (st, watches))?, 0)
         }
         // CR 603.2h, 603.4: once each turn, and any intervening "if" too.
         Some(1) => (

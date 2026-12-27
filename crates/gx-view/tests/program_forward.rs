@@ -28,6 +28,7 @@ const GROUPS: &[(&str, &str)] = &[
         include_str!("../src/ce/part/program/protection.rs"),
     ),
     ("repl", include_str!("../src/ce/part/program/repl.rs")),
+    ("side", include_str!("../src/ce/part/program/side.rs")),
     (
         "counters",
         include_str!("../src/ce/part/program/counters.rs"),
@@ -410,7 +411,7 @@ impl Program for NonDefault {
     #[rustfmt::skip]
     fn has_turn_entries(&self) -> bool { true }
     #[rustfmt::skip]
-    fn turn_entry(&self, _: u16, _: u8) -> gx_prog::enter::Entry { gx_prog::enter::Entry { flags: gx_prog::enter::flags::CHOOSE_COLOUR, ..gx_prog::enter::Entry::NONE } }
+    fn turn_entry(&self, _: u16, _: u8) -> gx_prog::enter::Entry { gx_prog::enter::Entry { choose: [gx_prog::chosen::kind::COLOUR, 0], ..gx_prog::enter::Entry::NONE } }
     #[rustfmt::skip]
     fn has_entry_grants(&self) -> bool { true }
     #[rustfmt::skip]
@@ -675,7 +676,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.siege_subtype(), 42);
     assert_eq!(p.role_subtype(), 43);
     assert_eq!(p.attachment_subtypes(), [44, 45]);
-    assert!(p.has_entries() && p.has_turn_entries() && p.turn_entry(1, 0).flags == gx_prog::enter::flags::CHOOSE_COLOUR);
+    assert!(p.has_entries() && p.has_turn_entries() && p.turn_entry(1, 0).choose == [gx_prog::chosen::kind::COLOUR, 0]);
     assert!(p.has_entry_grants());
     assert_eq!(p.entry_grants(1, 0), &SAMPLE_GRANTS);
     assert_eq!(p.identity(1), 0b10101);

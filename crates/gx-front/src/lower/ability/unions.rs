@@ -222,6 +222,31 @@ fn placements(a: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(acts(entries.iter().map(entry).collect::<Result<_, _>>()?))
 }
 
+/// A `CreateTokens` for a union of single players: the creation once for each of them, all in
+/// one batch (CR 111.2, 608.2f). The compile refuses two arms that may be one player.
+pub(super) fn tokens_for_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let players = field(a, "players");
+    let since = crate::fields::mark();
+    let mut arms = Vec::new();
+    for p in args(players).arr().unwrap_or(&[]) {
+        if kind(p) != Some("One") {
+            return Err("engine:token controller".into());
+        }
+        let mut one = a.obj().unwrap_or(&[]).to_vec();
+        one.iter_mut()
+            .filter(|(k, _)| k == "players")
+            .for_each(|(_, v)| *v = p.clone());
+        let one = Value::Obj(one);
+        arms.extend(super::super::tokens::effects(&one)?);
+        crate::fields::read_rewritten(since, a, &one);
+        // The wrong lowering gives the tokens to the first player alone.
+        if crate::toggle::on("tokens-for-the-first-player-only") {
+            break;
+        }
+    }
+    Ok(batch(arms))
+}
+
 /// Whether `v` is an object/player union to batch (excluding a 5+-target word
 /// gathered as one set by `gx-compile::routine::word`, CR 601.2c, 608.2b).
 fn is_union(v: &Value) -> bool {

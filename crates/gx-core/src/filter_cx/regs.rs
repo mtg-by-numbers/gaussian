@@ -87,18 +87,19 @@ pub(crate) fn fill_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 /// is its event group's first member, as `Exec::fill_event` reads it for a
 /// routine's own filters. A stack object with no group leaves the object unset.
 fn fill_event<G: GameStore>(g: &mut G, fx: &mut FilterCx, q: u32) {
-    use gx_state::store::resolve;
     fx.event_player = crate::trigger::player::event_seat(g, q);
     // Scoped wrong engine (CR 603.2, 608.2h): no object, so every candidate is "other".
-    if gx_state::mutant::on("event-object-unread-pick") {
-        return;
+    if !gx_state::mutant::on("event-object-unread-pick") {
+        fx.event_object = event_object(g, q);
     }
+}
+
+/// The first member of the event group of the trigger on the stack at `q`, 0 for none.
+pub(super) fn event_object<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, q: u32) -> u32 {
     let r = g.regions();
-    let at = resolve(r.slots, gx_state::store::ObjRef::from_u32(q))
+    gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(q))
         .and_then(|si| gx_state::event::emit::ability_group(r.slots, r.choices, usize::from(si)))
-        .map(|(at, _)| at);
-    fx.event_object = at
-        .and_then(|at| crate::trigger::held::group_run(r.targets, at))
+        .and_then(|(at, _)| crate::trigger::held::group_run(r.targets, at))
         .and_then(|(first, _)| crate::exec::Exec::group_member_at(g, first))
-        .map_or(0, |o| o.to_u32());
+        .map_or(0, |o| o.to_u32())
 }

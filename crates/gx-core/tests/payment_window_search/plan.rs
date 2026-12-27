@@ -261,7 +261,7 @@ fn every_plan_on_dealt_boards_can_be_carried_out() {
 /// A yes to a question that leaves a cost out gives plans that cannot be: 2 life of 3 paid twice, a
 /// creature tapped twice. So does the first row for another. The boards above show each.
 #[test]
-fn a_question_that_leaves_a_cost_out_gives_plans_that_are_lost() {
+fn a_question_that_leaves_a_cost_out_gives_plans_that_are_lost_shard_c() {
     for fault in [
         Fault::Forgets(Cost::TwoLife),
         Fault::Forgets(Cost::Tap(1)),

@@ -342,8 +342,21 @@ pub(super) fn each_moved_ops(
     } else {
         None
     };
+    each_in(reg, effective.as_ref(), wrap, c, t, op)
+}
+
+/// Runs `op` for each object of set register `reg` that passes `f`, in one batch of its own
+/// when `wrap`.
+pub(super) fn each_in(
+    reg: u8,
+    f: Option<&Filter>,
+    wrap: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    op: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
     let mark = t.next;
-    let flt = match &effective {
+    let flt = match f {
         Some(filt) => Some(filter_ref_regs(c, filt, t)?),
         None => None,
     };

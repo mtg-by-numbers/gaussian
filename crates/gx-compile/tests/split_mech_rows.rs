@@ -20,8 +20,13 @@ use gx_ir::keyword::Keyword;
 const AFTERMATH: &str = "16da9e4b-c6ee-4e70-8653-31ca147f3b01";
 const FUSE: &str = "0741151a-fec0-4ed3-9295-0d0f56d24165";
 const FUSE_NO_TARGETS: &str = "44c7c6bb-2592-4d7c-8485-1815093e70be";
+const FUSE_ANY_NUMBER: &str = "d4424585-9564-4ec2-8267-3f5438e1f29e";
 
 fn rows(id: &str) -> Vec<Row> {
+    compiled(id).expect("the split card compiles")
+}
+
+fn compiled(id: &str) -> Result<Vec<Row>, String> {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let cards = lower::cached_shared(&rel).expect("the faces decode");
@@ -30,7 +35,7 @@ fn rows(id: &str) -> Vec<Row> {
         .find(|l| l.oracle_id == id)
         .expect("in the pool");
     let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
-    compile_card(&faces, l.layout, &Subtypes::default()).expect("the split card compiles")
+    compile_card(&faces, l.layout, &Subtypes::default())
 }
 
 #[test]
@@ -69,6 +74,16 @@ fn a_fuse_card_without_targets_has_none() {
     let r = rows(FUSE_NO_TARGETS);
     assert_eq!(r[0].split, split::FUSE);
     assert!(r[0].targets.is_empty());
+}
+
+/// CR 601.2c: "any number of targets" in a half has no place in the fused row (a fused cast
+/// would lose its picks), so the card stays refused by name.
+#[test]
+fn a_fused_half_with_any_number_of_targets_refuses() {
+    assert_eq!(
+        compiled(FUSE_ANY_NUMBER).err(),
+        Some("engine:fused target count".into())
+    );
 }
 
 fn half(x: u8) -> Card {

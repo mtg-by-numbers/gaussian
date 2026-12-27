@@ -6,12 +6,14 @@
 //! codes pay one bit test. The row is `Program::repl_filter(card, face, k)` of
 //! the entry's source's ability face, tested with `gx_prog::filter::test`. An
 //! affected object is read as it is now; a damage source that has left is read
-//! as it last existed (CR 113.7a, 608.2h, 609.7). A player relation passes a
-//! seat and no object; a shield row and a source that is a seat pass no row.
+//! as it last existed (CR 113.7a, 608.2h, 609.7). A row an effect made names the
+//! rows of its routine, side table `SHIELD_ROW` ([`made_row`]). A player
+//! relation passes a seat and no object; a source that is a seat passes no row.
 //! Nothing here allocates.
 
 use super::{Affected, affected, filters::zone_class_of, slot_of, source as source_mod, you_of};
 use gx_prog::filter::{self as pf, Candidate, FilterCx};
+use gx_prog::side;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
@@ -216,7 +218,7 @@ fn row<'p, G: EmitStore + ?Sized>(
     k: u16,
 ) -> Option<(&'p pf::Filter, FilterCx)> {
     if e.shield != NIL {
-        return None;
+        return made_row(g, prog, e, k);
     }
     let si = slot_of(g, e.source)?;
     let slot = *g.regions().slots.get(si)?;
@@ -230,6 +232,27 @@ fn row<'p, G: EmitStore + ?Sized>(
     if f.reads_chosen() {
         crate::chosen::fill_cx(g, &mut fx);
     }
+    Some((f, fx))
+}
+
+/// The filter row `k` of the routine that made shield row `e` and its context.
+/// The entry's `source` is the row's recipient, so "you" is the seat the row
+/// keeps and the source the object that made it, which may have left (CR 109.5,
+/// 611.2, 609.7).
+fn made_row<'p, G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &'p dyn Program,
+    e: &ReplEntry,
+    k: u16,
+) -> Option<(&'p pf::Filter, FilterCx)> {
+    let sh = *g.regions().shields.get(usize::from(e.shield))?;
+    let key = side::key(sh.rider, 0, u8::try_from(k).ok()?);
+    let f = prog.side_filter(side::SHIELD_ROW, key)?;
+    let fx = FilterCx {
+        controller: sh.controller(),
+        source: sh.source,
+        ..FilterCx::default()
+    };
     Some((f, fx))
 }
 
@@ -261,6 +284,10 @@ fn object_ok<G: EmitStore + ?Sized>(
         (r.slots, r.counter_spill),
         (si, fx.controller),
     );
+    if f.reads_defender() {
+        c.defender = crate::control::combat::defender_code(&r, ch, si, fx.controller, f);
+        c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, v, fx, 0);
+    }
     crate::facts::fill_turn_history_opt(&mut c, f, &r, Some(si));
     // CR 120.3: "dealt damage by this permanent this turn" reads the pair row.
     // Wrong engine (scenario mutant `ReplDamagePairUnfilled`): the pair is never read.

@@ -216,6 +216,7 @@ impl super::Filter {
                     | super::atom::ATTACHED_TO_EVENT_OBJECT
             )
         }) || self.reads_event_ref()
+            || self.reads_event_defending()
     }
 
     /// Whether an atom tests [`atom::DEALT_DAMAGE_TO_PLAYER`] (CR 120.3a):

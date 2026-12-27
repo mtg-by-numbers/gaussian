@@ -88,7 +88,7 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
 /// combat status, attachments or turn history), so any other clause refuses
 /// by name here rather than counting wrong.
 fn reads_characteristics(f: &gx_ir::filter::Filter) -> Result<(), Refusal> {
-    use gx_ir::filter::Filter as F;
+    use gx_ir::filter::{Filter as F, Prop};
     match f {
         F::Any
         | F::Type(_)
@@ -99,7 +99,9 @@ fn reads_characteristics(f: &gx_ir::filter::Filter) -> Result<(), Refusal> {
         | F::Multicoloured
         | F::Token
         | F::Card
-        | F::Permanent => Ok(()),
+        | F::Permanent
+        | F::Named(_)
+        | F::Compare(Prop::ManaValue | Prop::Power | Prop::Toughness, _, Value::Fixed(_)) => Ok(()),
         F::Not(x) => reads_characteristics(x),
         F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(reads_characteristics),
         other => {
@@ -136,6 +138,7 @@ pub(crate) fn watch_in(
             WatchEdge::Died => watch_tally::edge::DIED,
             WatchEdge::Attacked => watch_tally::edge::ATTACKED,
             WatchEdge::Created => watch_tally::edge::CREATED,
+            WatchEdge::Cast => watch_tally::edge::CAST,
         },
         filter: crate::filter::compile(f, crate::filter::Site::Other, st)?,
     };
@@ -176,7 +179,7 @@ pub(in crate::routine) fn watched_by(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    if let PlayerSet::One(r @ PlayerRef::EventSubject) = who {
+    if let PlayerSet::One(r) = who {
         let id = watch(edge, f, c, t)?;
         let seat = super::super::player(r, t)?;
         let d = t.reg()?;

@@ -14,6 +14,7 @@
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
 //! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
 //! | the same, in a trigger of another object's move from the battlefield to `z` | `ObjRef::EventDestination` | 400.7e, 603.6c, 603.10a |
+//! | `One(` the same `)`, in a trigger of a move to `z` from a library or from anywhere | `ObjSet::EventGroup`: that trigger does not look back, so its object is the card in `z` | 603.6c, 603.10 |
 //! | `Move { destination: Library { position: FromTop(Constant n) } }`, `n` from 2 to 128 | `Effect::Move(_, Destination::LibraryFromTop(n))` | 401.7 |
 //!
 //! The release names the moving instruction by its `result` id; the IR names
@@ -66,7 +67,7 @@ use crate::lower::ability::ability as lower_ability;
 use crate::lower::{args, empty, filter, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::ObjRef;
+use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -82,6 +83,7 @@ pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
     effect: Some(effect),
     obj_ref: Some(obj_ref),
+    set: Some(set),
     ..Hooks::NONE
 };
 
@@ -98,9 +100,21 @@ const OF_SOURCE: &str = "became_source";
 /// The member an event-destination node of another object's leaving carries.
 const OF_EVENT: &str = "became_event";
 
-/// Whether `x` carries either mark.
+/// The member an event-destination node carries in a trigger of another card's
+/// move to a graveyard or exile that does not look back (CR 603.10): its object
+/// is that card as it is there.
+const ARRIVED: &str = "arrived";
+
+/// Whether `x` carries one of the marks.
 fn marked(x: &Value) -> bool {
-    x.get(OF_SOURCE).is_some() || x.get(OF_EVENT).is_some()
+    [OF_SOURCE, OF_EVENT, ARRIVED].iter().any(|k| x.get(k).is_some())
+}
+
+/// The one card a trigger that does not look back is about (CR 603.6c, 603.10),
+/// where its move put it.
+fn set(v: &Value) -> Answer<ObjSet> {
+    let arrived = kind(v) == Some("One") && args(v).get(ARRIVED).is_some();
+    arrived.then_some(Ok(ObjSet::EventGroup))
 }
 
 /// An ability whose body reads what an earlier move made: lowered from a copy
@@ -110,7 +124,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a, to) {
         return None;
     }
-    match body_map_with(&targets_marked(a), &|i, _| rewrite_for(to)(i)) {
+    match body_map_with(&targets_marked(a), &|i, _| walk(i, &mut Seen::new(), to)) {
         Ok(Some(copy)) => {
             let since = crate::fields::mark();
             let lowered = lower_ability(&copy);
@@ -138,7 +152,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     if !refers(&a, Some(to)) {
         return None;
     }
-    match body_map_with(&targets_marked(&a), &|i, _| rewrite_for(Some(to))(i)) {
+    match body_map_with(&targets_marked(&a), &|i, _| walk(i, &mut Seen::new(), Some(to))) {
         Ok(Some(copy)) => {
             let since = crate::fields::mark();
             let lowered = lower_ability(&copy);
@@ -296,7 +310,8 @@ type Leaves = Option<Moved>;
 #[derive(Clone, Copy)]
 struct Moved {
     zone: &'static str,
-    own: bool,
+    /// The mark of its references: whose move it was ([`OF_SOURCE`], [`OF_EVENT`], [`ARRIVED`]).
+    key: &'static str,
 }
 
 /// `v` itself when it is an object reference to the object the triggering
@@ -346,8 +361,9 @@ fn is_self_object(who: &Value) -> bool {
 /// The public zone, `Graveyard` or `Exile`, an event `ev` moved an object to,
 /// where a trigger finds the new object (CR 400.7e); a move to a hand or a
 /// library leaves none (CR 400.7). The source's own move may come from
-/// anywhere; another object's must come from the battlefield, where the
-/// trigger's subject was a permanent.
+/// anywhere; another object's comes from the battlefield, where the trigger's
+/// subject was a permanent, or from a library or anywhere, where the trigger
+/// looks at the card after the move (603.6c).
 ///
 /// A sacrifice of the source is its own move to its owner's graveyard (CR
 /// 701.21a); one of another object is not read here.
@@ -355,20 +371,22 @@ fn moved_to(ev: &Value) -> Leaves {
     if let Some(p) = ev.get("Player") {
         let sacrificed = p.get("event").and_then(Value::str) == Some("Sacrifices");
         return (sacrificed && p.get("objects").is_some_and(is_self_object))
-            .then_some(Moved { zone: "Graveyard", own: true });
+            .then_some(Moved { zone: "Graveyard", key: OF_SOURCE });
     }
     let z = ev.get("ZoneChange")?;
     let who = z.get("objects").unwrap_or(&Value::Null);
-    let own = is_self_object(who);
-    if !own && z.get("from").and_then(Value::str) != Some("Battlefield") {
-        return None;
-    }
+    let key = match z.get("from").and_then(Value::str) {
+        _ if is_self_object(who) => OF_SOURCE,
+        Some("Battlefield") => OF_EVENT,
+        None | Some("Library") => ARRIVED,
+        Some(_) => return None,
+    };
     let zone = match z.get("to").and_then(Value::str)? {
         "Graveyard" => "Graveyard",
         "Exile" => "Exile",
         _ => return None,
     };
-    Some(Moved { zone, own })
+    Some(Moved { zone, key })
 }
 
 /// A move seen so far: the `result` id of its instruction, the target it
@@ -411,22 +429,6 @@ const EXILED: &str = "exiled";
 /// carries: its place among the body's such returns, read as
 /// `ObjRef::Returned` (CR 400.7, 608.2c).
 const RETURNED: &str = "returned";
-
-/// The rewrite for an ability whose event moved an object to `to`.
-fn rewrite_for(to: Leaves) -> fn(&[Value]) -> Swap<Vec<Value>> {
-    match to {
-        Some(Moved { zone: "Graveyard", own: true }) => |i| walk(i, &mut Seen::new(), to_of("Graveyard", true)),
-        Some(Moved { zone: _, own: true }) => |i| walk(i, &mut Seen::new(), to_of("Exile", true)),
-        Some(Moved { zone: "Graveyard", own: false }) => |i| walk(i, &mut Seen::new(), to_of("Graveyard", false)),
-        Some(Moved { own: false, .. }) => |i| walk(i, &mut Seen::new(), to_of("Exile", false)),
-        None => rewrite,
-    }
-}
-
-/// The [`Leaves`] of a move to `zone`.
-fn to_of(zone: &'static str, own: bool) -> Leaves {
-    Some(Moved { zone, own })
-}
 
 /// The body's instructions with every resolvable `Result` marked.
 fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
@@ -547,10 +549,9 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
 /// The marked copy of an event-destination reference `v` in a trigger of the
 /// source's move to `zone`, else `None`.
 fn source_of(v: &Value, to: Moved) -> Option<Value> {
-    let key = if to.own { OF_SOURCE } else { OF_EVENT };
     of_source(v, to.zone)
         .filter(|x| !marked(x))
-        .map(|x| with(x, key, Value::Bool(true)))
+        .map(|x| with(x, to.key, Value::Bool(true)))
 }
 
 /// The member a `Targets` node carries when its word has at most one target.

@@ -15,3 +15,4 @@ pub(in crate::ce::part) mod levels;
 pub(in crate::ce::part) mod once;
 pub(in crate::ce::part) mod protection;
 pub(in crate::ce::part) mod repl;
+pub(in crate::ce::part) mod side;

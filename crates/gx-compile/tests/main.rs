@@ -73,6 +73,7 @@ files! {
     census_shared_limit = "census_shared_limit.rs",
     census_spread_words = "census_spread_words.rs",
     census_target_reads = "census_target_reads.rs",
+    census_watches = "census_watches.rs",
     changeling = "changeling.rs",
     charge_counters = "charge_counters.rs",
     choose_act = "choose_act.rs",

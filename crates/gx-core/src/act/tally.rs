@@ -71,6 +71,9 @@
 //!   `ATTACKS_TURN` mark of the declaration batch) that passes the filter, for
 //!   the seat that controls it, as it is then (CR 508.1a, 608.2h).
 //!
+//!   A watch of edge `CAST` counts a spell that passes the filter as it becomes
+//!   cast, for its caster (CR 601.2i).
+//!
 //! Cost: a program that watches nothing pays one length test a batch that holds
 //! an enter or a die. A batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
 //! to a player pays one kind test per row; a batch whose moves neither die nor
@@ -484,7 +487,7 @@ where
         }
     }
     if let Some(arr) = pre.arrived.as_ref() {
-        arrived::write::<J, L, G>((g, d, log), rows, batch, arr, &mut k)?;
+        arrived::write::<J, L, G>((g, d, log), pcx.prog, rows, batch, arr, &mut k)?;
     }
     if !pcx.prog.history_watches().is_empty() {
         write_watches::<J, L, G>((g, d, log, pcx), rows, batch, pre, k)?;
@@ -607,7 +610,7 @@ fn same_each_attack(f: &pf::Filter) -> bool {
             .all(|c| c.patch == patch::NONE && c.mask & !fixed == 0)
 }
 
-/// Calls `hit(k)` for each watch `k` of `edge` that `e` (the permanent `obj`
+/// Calls `hit(k)` for each watch `k` of `edge` that `e` (the object `obj`
 /// in `slot`) passes for the controlling seat `ctl` (CR 109.4).
 fn watch_hits(
     prog: &dyn gx_view::derive::Program,
@@ -703,6 +706,45 @@ where
     Ok(())
 }
 
+/// CR 601.2i: the tallies and watches of one committed spell cast. A row whose object is
+/// gone or is an ability counts nothing.
+fn committed_cast<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+    (pulled, pre): (&mut bool, &mut Pre<'_>),
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a)) else {
+        return Ok(());
+    };
+    if g.regions()
+        .slots
+        .get(usize::from(si))
+        .is_none_or(|sl| sl.stack_source != 0)
+    {
+        return Ok(());
+    }
+    if !*pulled {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        *pulled = true;
+    }
+    let reads = pcx.prog.tally_reads();
+    if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
+        left_yard::on_cast(g, ev, usize::from(si), pre);
+    }
+    let yard = ev.cause == crate::exec::zone_code::GRAVEYARD
+        && reads & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
+    cast::spell(d, usize::from(si), yard, pre);
+    if !pcx.prog.history_watches().is_empty() {
+        cast::watch(g, d, pcx.prog, (ev.a, usize::from(si)), pre);
+    }
+    Ok(())
+}
+
 /// CR 601.2i, 702.173a, 510.2: scans `rows` for committed spell casts
 /// (`CastCommitted`) and combat `DamageDealt` rows dealing positive damage to
 /// a player. The batch's one kind pass: returns whether `rows` hold a
@@ -722,28 +764,7 @@ where
         let k = kind_of(ev.kind);
         moves |= k == Some(K::ZoneMove);
         if k == Some(K::CastCommitted) {
-            let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a))
-            else {
-                continue;
-            };
-            if g.regions()
-                .slots
-                .get(usize::from(si))
-                .is_none_or(|sl| sl.stack_source != 0)
-            {
-                continue;
-            }
-            if !pulled {
-                pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-                pulled = true;
-            }
-            let reads = pcx.prog.tally_reads();
-            if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
-                left_yard::on_cast(g, ev, usize::from(si), pre);
-            }
-            let yard = ev.cause == crate::exec::zone_code::GRAVEYARD
-                && reads & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
-            cast::spell(d, usize::from(si), yard, pre);
+            committed_cast(g, d, pcx, ev, (&mut pulled, pre))?;
             continue;
         }
         if k == Some(K::LinkSet) {

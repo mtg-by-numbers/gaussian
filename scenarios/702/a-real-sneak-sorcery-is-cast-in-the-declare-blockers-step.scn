@@ -1,0 +1,77 @@
+# CR 702.190a: the real {2}{U} sorcery that draws two cards (Oracle id
+# 194284f7-cf92-4d9f-a8ce-e4dc3505ab7a, sneak {U}) is cast in its caster's declare blockers
+# step by returning an unblocked creature. Its mana cost cannot be paid then, though p1
+# has the mana for it: no question is asked.
+scenario a-real-sneak-sorcery-is-cast-in-the-declare-blockers-step
+cites 702.190a
+source cr-rule 702.190a
+seats 4
+format commander
+tag keyword combat hand cost oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Two Cards" oracle 194284f7-cf92-4d9f-a8ce-e4dc3505ab7a
+def "Blue Patch" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Two Cards" as @s
+card p1 battlefield "Ash Bear" as @scout
+card p1 battlefield "Blue Patch" as @l1
+card p1 battlefield "Blue Patch" as @l2
+card p1 battlefield "Blue Patch" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+
+[expect]
+not-offered cast @s
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+offered cast @s
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 cast @s
+
+[expect]
+offered choose @scout
+
+[actions]
+p1 choose @scout
+
+[expect]
+new-object @scout
+zone @scout hand
+zone @s stack
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+new-object @s
+zone @s graveyard
+count p1 hand 3
+decision p1 priority blockers

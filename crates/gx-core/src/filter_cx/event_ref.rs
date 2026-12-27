@@ -1,6 +1,6 @@
 //! `gx-core::filter_cx::event_ref`: the object a trigger's event is about, with its creature
-//! types, for a filter that compares them ([`atom::HOST_REF`](gx_prog::filter::atom::HOST_REF)
-//! value 2; CR 205.3m, 603.2, 608.2h).
+//! types and its name, for a filter that compares them ([`atom::HOST_REF`](gx_prog::filter::atom::HOST_REF)
+//! values 2 and 5; CR 201.2a, 205.3m, 603.2, 608.2h).
 
 use gx_prog::filter::{Filter, host_ref::HostRef};
 use gx_state::store::{ObjRef, resolve};
@@ -52,5 +52,6 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     HostRef {
         obj: obj.to_u32(),
         creature_types: chars::creature_types_of(prog, chars::subtypes(prog, &e), all),
+        name: e.name,
     }
 }

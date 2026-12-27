@@ -11,7 +11,8 @@
 //! itself is then in the order like a printed card's (`copying`). Devour, amplify and tribute are asked
 //! before the order (`own::pick_marks`), which is one of the orders the rule allows.
 
-use gx_prog::enter::{Entry, flags};
+use gx_prog::chosen as table;
+use gx_prog::enter::Entry;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::{self, Cause, ZoneClass};
 use gx_view::derive::{Buffer, PullCx, Source};
@@ -21,11 +22,9 @@ use super::{chapter, chosen, grant, insert};
 use crate::chosen as link;
 use crate::replace::{ReplError, Rows, probe, result};
 
-/// The marks of [`Choices`], in the order they are asked.
-const LINKS: [u16; 8] = [
-    link::CHOSEN_TYPE_LINK,
-    link::CHOSEN_COLOUR_LINK,
-    link::CHOSEN_WORD_LINK,
+/// The marks of [`Choices`] after its kinds of chosen value, in the order they
+/// are asked.
+const LINKS: [u16; 5] = [
     link::CHOSEN_SIZE_LINK,
     chapter::READ_AHEAD_LINK,
     link::RIOT_LINK,
@@ -36,6 +35,8 @@ const LINKS: [u16; 8] = [
 /// What the own text of one entering object asks.
 #[derive(Clone, Copy)]
 pub(super) struct Choices {
+    /// The kinds of value it chooses ([`Entry::choose`]).
+    kinds: [u8; 2],
     /// Bit `i`: mark [`LINKS`]`[i]`.
     marks: u8,
     /// The card a reveal asks for (CR 701.20a).
@@ -49,9 +50,6 @@ impl Choices {
     /// reveal asks for.
     pub(super) fn of(e: &Entry, ahead: bool, reveal: Option<u32>) -> Self {
         let asks = [
-            e.flags & flags::CHOOSE_TYPE != 0,
-            e.flags & flags::CHOOSE_COLOUR != 0,
-            e.flags & flags::CHOOSE_WORD != 0,
             // CR 208.2b: one of the two listed sizes.
             e.chooses_size(),
             ahead,
@@ -61,6 +59,7 @@ impl Choices {
         ];
         let marks = (asks.iter().rev()).fold(0, |m, &a| m << 1 | u8::from(a));
         Self {
+            kinds: e.choose,
             marks,
             reveal,
             price: e.price(),
@@ -69,12 +68,17 @@ impl Choices {
 
     /// Whether nothing is asked.
     pub(super) const fn none(self) -> bool {
-        self.marks == 0 && self.reveal.is_none()
+        self.kinds[0] == 0 && self.kinds[1] == 0 && self.marks == 0 && self.reveal.is_none()
     }
 
     /// Those that `rows` hold no mark of for `me`, answered or not: a mark there was asked outside
     /// the order.
     pub(super) fn unasked(mut self, rows: &[Event], me: u32) -> Self {
+        for k in &mut self.kinds {
+            if table::row(*k).is_some_and(|r| marked(rows, me, r.link)) {
+                *k = table::kind::NONE;
+            }
+        }
         for (i, &l) in LINKS.iter().enumerate() {
             if self.marks & 1 << i != 0 && marked(rows, me, l) {
                 self.marks &= !(1 << i);
@@ -99,6 +103,9 @@ impl Choices {
             let shown = Event::new(K::Reveal, batch).with_a(card).with_b(all);
             insert(rows, at + 1, shown)?;
             at += 2;
+        }
+        for r in self.kinds.into_iter().filter_map(table::row) {
+            at = stage_mark(rows, (at, batch, me), r.link, acc)?;
         }
         for (i, &l) in LINKS.iter().enumerate() {
             if self.marks & 1 << i != 0 {

@@ -341,6 +341,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         mana_with_prev,
         tally,
         created,
+        created_filters: _, // only `created` names them
         copy_excepts,
         copy_names,
         watches,

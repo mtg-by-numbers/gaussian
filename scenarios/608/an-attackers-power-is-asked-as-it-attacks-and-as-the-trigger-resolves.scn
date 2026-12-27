@@ -1,0 +1,50 @@
+# Four seats. A real Aura (Oracle id 1ea7f839-e3b8-4aff-b850-c0a98b06ae14)
+# triggers when the enchanted creature attacks if its power is 2 or less. The "if" is
+# asked as the creature attacks and again as the ability resolves (CR 603.4): p1's
+# first attacker is a 2/2 as it attacks and a 3/3 by then, so p2 may still block
+# it.
+scenario an-attackers-power-is-asked-as-it-attacks-and-as-the-trigger-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag attack trigger aura oracle multiplayer
+def "Stand-in Cloak" oracle 1ea7f839-e3b8-4aff-b850-c0a98b06ae14
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @one
+card p1 battlefield "Stand-in Cloak" attached @one as @cloak
+card p2 battlefield "Moss Bear" as @guard
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+
+[expect]
+stack 1
+
+[actions]
+p1 op ADD_COUNTERS @one +1/+1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @guard @one

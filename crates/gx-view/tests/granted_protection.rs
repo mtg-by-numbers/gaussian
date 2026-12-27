@@ -20,7 +20,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
 use gx_view::chars::{
-    self, PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_FILTERED, PROTECTION_ID_ARG, chosen, kw,
+    self, PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_FILTERED, PROTECTION_ID_ARG, kw,
 };
 use gx_view::derive::{self, Buffer, ViewId};
 use gx_view::trig_index::{self, NIL};
@@ -380,7 +380,7 @@ fn granted_chosen_colour_and_type_read_granter_mark() {
     let (bear, gob, elf) = (usize::from(b.bear.slot), usize::from(goblin.slot), usize::from(b.elf.slot));
     assert_eq!(chars::protection(&entry(&b.d, bear)), 0);
     let g_col = create(&mut b.g, &mut b.d, 5, CARD_CHOSEN_COL, 0);
-    mark_link(&mut b.g, &mut b.d, g_col, chosen::CHOSEN_COLOUR_LINK, 3);
+    mark_link(&mut b.g, &mut b.d, g_col, gx_prog::chosen::link(gx_prog::chosen::kind::COLOUR), 3);
     pull_all(&b.g, &mut b.d, &mut b.w);
     assert_eq!((chars::protection(&entry(&b.d, bear)), entry(&b.d, bear).granted), (1 << 3, 0));
     assert!(protected(&b.d, bear, gob) && !protected(&b.d, bear, elf) && same_as_rebuild(&b.g, &b.d, &mut b.w));
@@ -388,7 +388,7 @@ fn granted_chosen_colour_and_type_read_granter_mark() {
     let mut b = board();
     let _goblin = create(&mut b.g, &mut b.d, 3, CARD_GOBLIN, 1);
     let g_ty = create(&mut b.g, &mut b.d, 4, CARD_CHOSEN_TY, 0);
-    mark_link(&mut b.g, &mut b.d, g_ty, chosen::CHOSEN_TYPE_LINK, SUB_GOBLIN);
+    mark_link(&mut b.g, &mut b.d, g_ty, gx_prog::chosen::link(gx_prog::chosen::kind::TYPE), SUB_GOBLIN);
     pull_all(&b.g, &mut b.d, &mut b.w);
     assert_eq!(chars::protection(&entry(&b.d, bear)), PROTECTION_FILTERED);
     assert!(protected(&b.d, bear, gob) && !protected(&b.d, bear, elf) && same_as_rebuild(&b.g, &b.d, &mut b.w));

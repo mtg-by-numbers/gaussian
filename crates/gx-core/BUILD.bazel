@@ -71,6 +71,9 @@ gx_tests(
     # 39 and not the default 40: the two solo payment searches leave the other files in the 13 bundles
     # they had, since a file's bundle depends on how many bundles there are.
     bundle_size = 39,
+    # A test function named `..._shard_<letter>` runs in the target `payment_window_search_<letter>`, the
+    # others in `payment_window_search`: in one target they took 255 to 300 s on a busy machine.
+    shards = {"payment_window_search": ["b", "c"]},
     # The payment searches take one to two minutes each on one runner, too long for one target.
     solo = [
         "marks_registry",

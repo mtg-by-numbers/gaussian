@@ -189,28 +189,17 @@ pub(in crate::control) fn excluded_colour<
 }
 
 /// The `Choose` kind a mark link asks for.
-const fn mark_kind(link: u16) -> u8 {
+fn mark_kind(link: u16) -> u8 {
     // CR 303.4f: a host choice is posed in the type kind's frame, which reads
     // its host list from this frame (`choose::chosen`).
-    if link == crate::chosen::CHOSEN_TYPE_LINK
-        || link == crate::act::entering::aura::HOST_TAG
-        || link == crate::chosen::ENTRY_COPY_LINK
-    {
-        choose::kind::TYPE
-    } else if link == crate::chosen::CHOSEN_WORD_LINK
-        || link == crate::chosen::CHOSEN_SIZE_LINK
-        || link == READ_AHEAD_LINK
-        || link == crate::chosen::RIOT_LINK
-        || link == crate::chosen::REVEAL_LINK
-        || link == crate::chosen::UNLEASH_LINK
-        || link == crate::chosen::ENTER_PRICE_LINK
-    {
-        // CR 208.2b, 614.12a: a size choice is one of two listed sizes, the
-        // same shape as a word choice, `CHOOSE | 0..1`.
-        choose::kind::WORD
-    } else {
-        choose::kind::COLOUR
+    if link == crate::act::entering::aura::HOST_TAG || link == crate::chosen::ENTRY_COPY_LINK {
+        return choose::kind::TYPE;
     }
+    // Any other mark that is no kept value (read ahead, riot, a price) lists
+    // options as a word choice does.
+    gx_prog::chosen::of_link(link)
+        .and_then(gx_prog::chosen::row)
+        .map_or(choose::kind::WORD, |r| choose::frame_kind(r.ask))
 }
 
 /// The `Replace` frame's entry stage (CR 614.1c, 614.12, 607.2): asks the

@@ -1,0 +1,46 @@
+# Four seats. A real enchantment (Oracle id 4d6e38f6-480b-4f81-a5d4-342fc45e39b0)
+# triggers when a creature dies that was enchanted by an Aura its controller controls.
+# The ability looks back at the creature as it last existed on the battlefield (CR
+# 603.10a, 608.2h): the one under p1's Aura gives p1 a card back, and the one
+# under p3's Aura gives nothing.
+scenario a-creature-that-died-is-asked-about-the-aura-it-wore
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag attach trigger dies oracle multiplayer
+def "Stand-in Mourner" oracle 4d6e38f6-480b-4f81-a5d4-342fc45e39b0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sky Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+
+[setup]
+card p1 battlefield "Stand-in Mourner" as @mourner
+card p2 battlefield "Moss Bear" as @one
+card p2 battlefield "Moss Bear" as @two
+card p1 battlefield "Sky Mantle" attached @one as @mine controller p1
+card p3 battlefield "Sky Mantle" attached @two as @theirs controller p3
+card p1 graveyard "Moss Bear" as @back
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 op DESTROY @two
+
+[expect]
+decision p1 priority
+stack 0
+
+[actions]
+p1 op DESTROY @one
+p1 choose @back
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @back hand

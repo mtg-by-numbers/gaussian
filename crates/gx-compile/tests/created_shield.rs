@@ -288,16 +288,17 @@ fn a_shield_from_a_target_spell_compiles_for_instants_and_sorceries() {
     }
 }
 
-/// Any other object reference, and any other shape, stays refused by name.
+/// A source described by a filter is a filter row of the routine; one that names a
+/// target inside a description stays refused by name.
 #[test]
-fn another_source_object_still_refuses() {
-    for sources in [
-        Filter::SameObject(ObjRef::AttachedToSource),
-        Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(0)))),
-    ] {
-        let err = layout::compile(&targeted(sources), &Subtypes::default()).expect_err("refused");
-        assert_eq!(err, "engine:created shield sources");
-    }
+fn a_described_source_is_a_filter_row_and_a_named_one_inside_it_refuses() {
+    let other = |o| Filter::Not(Box::new(Filter::SameObject(o)));
+    let st = Subtypes::default();
+    let row = layout::compile(&targeted(other(ObjRef::Source)), &st).expect("compiles");
+    assert_eq!(row.created[0].source, filter::PROGRAM);
+    assert_eq!(row.created_filters.len(), 1);
+    let err = layout::compile(&targeted(other(ObjRef::Target(0))), &st).expect_err("refused");
+    assert_eq!(err, "engine:filter same object site");
 }
 
 /// CR 615.1, 615.3, 510.2: an activated ability creating both a

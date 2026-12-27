@@ -12,6 +12,7 @@ use crate::run::engine::mutant::cr2_status::M;
 use gx_core::control::combat::require::{
     OBJ_SUSPECT, RING_BEARER, RING_TEMPT_ACT, RING_TEMPT_STEP, SUSPECT,
 };
+use gx_prog::chosen::kind;
 use gx_prog::filter::{MAX_WORDS, cmp, prop};
 use gx_prog::spell::{Cond, Leg, On, cond, leg, seat};
 use gx_view::ce::part::{Filter, Op, Part, Static, layer, static_cond, zone_bit};
@@ -80,8 +81,14 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
 ];
 
 /// The `status` lane's part of def `i`'s row.
-/// The entry flags the `status` lane's words set: "as this enters, choose a
-/// creature type or a colour" (CR 614.1c, 614.12, 607.2). The flag alone
+/// Adds kind `k` of chosen value to what `e` asks (CR 614.1c).
+fn asks(e: &mut gx_prog::enter::Entry, k: u8) {
+    let free = e.choose.iter_mut().find(|c| **c == kind::NONE);
+    *free.expect("a stand-in chooses at most two kinds of value") = k;
+}
+
+/// The entry choices the `status` lane's words set: "as this enters, choose a
+/// creature type or a colour" (CR 614.1c, 614.12, 607.2). The kind alone
 /// makes `act::entering` stage the mark and the `Replace` frame's entry
 /// stage pose the choice.
 fn entry_flags(d: &Def, mutation: Mutation, row: &mut Row) {
@@ -89,17 +96,17 @@ fn entry_flags(d: &Def, mutation: Mutation, row: &mut Row) {
         return;
     }
     if d.cr2_status.enters_choose_type {
-        row.entry.flags |= gx_prog::enter::flags::CHOOSE_TYPE;
+        asks(&mut row.entry, kind::TYPE);
     }
     if d.cr2_status.enters_choose_colour {
-        row.entry.flags |= gx_prog::enter::flags::CHOOSE_COLOUR;
+        asks(&mut row.entry, kind::COLOUR);
     }
     if d.cr2_status.transforms_choose_colour {
-        row.turn_entry.flags |= gx_prog::enter::flags::CHOOSE_COLOUR;
+        asks(&mut row.turn_entry, kind::COLOUR);
     }
     // CR 614.12b, 607.2f: a choice between two words with no rules meaning.
     if d.cr2_status.enters_choose_word {
-        row.entry.flags |= gx_prog::enter::flags::CHOOSE_WORD;
+        asks(&mut row.entry, kind::WORD);
     }
 }
 

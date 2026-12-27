@@ -115,6 +115,22 @@ fn own_attack(ev: &TriggerEvent) -> bool {
     )
 }
 
+/// What a compiled routine may do in a row of event `ev`; `grouped` when the row counts a
+/// batch or an Nth time.
+fn check_routine(
+    ev: &TriggerEvent,
+    c: &routine::Compiled,
+    targets: usize,
+    (grouped, for_mana): (bool, bool),
+) -> Result<(), Refusal> {
+    if usize::from(c.targets) > targets {
+        return Err("compile:target register".into());
+    }
+    manatrig::row_shape((c, ev), targets, for_mana)?;
+    routine::counters_lki(ev, grouped, c)?;
+    routine::source_counters(ev, c)
+}
+
 pub(super) fn trigger_row_with(
     ev: &TriggerEvent,
     body: &Body,
@@ -141,13 +157,8 @@ pub(super) fn trigger_row_with(
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
     let once_ix = once_ix.filter(|_| limited);
-    let c = routine_of(ev, body, st, (held, once_ix))?;
-    if usize::from(c.targets) > targets.len() {
-        return Err("compile:target register".into());
-    }
-    manatrig::row_shape((&c, ev), targets.len(), for_mana)?;
-    routine::counters_lki(ev, batch || nth.is_some(), &c)?;
-    routine::source_counters(ev, &c)?;
+    let mut c = routine_of(ev, body, st, (held, once_ix))?;
+    check_routine(ev, &c, targets.len(), (batch || nth.is_some(), for_mana))?;
     let reads = reflex_marks((ev, body, &targets), (&on, batch, held, row))?;
     check_event_reads(ev, &c, (&on, seat), (batch, held || row))?;
     // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
@@ -157,7 +168,15 @@ pub(super) fn trigger_row_with(
     let first_attack = own_attack && nth == Some(1) && !once;
     let got = atkwith::cond(
         ev,
-        nth::cond((on, ev), nth, once, counters, own_attack, body, st)?,
+        nth::cond(
+            (on, ev),
+            nth,
+            once,
+            counters,
+            own_attack,
+            body,
+            (st, &mut c.watches),
+        )?,
         this,
         st,
     )?;
@@ -191,6 +210,7 @@ pub(super) fn trigger_row_with(
         up_to: upto::mask(&body.targets) | extra_up_to,
         mode_history: routine::m1p::fight::mode_history(body)?,
         created: crate::replace::finish_ability(c.created, for_mana)?,
+        created_filters: c.created_filters,
         copy_excepts: c.copy_excepts,
         copy_names: c.copy_names,
         watches: c.watches,
@@ -258,18 +278,15 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
     } else {
         ev
     };
-    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if !nth::counted_cast(spells))
-    {
-        return Err("engine:nth each turn".into());
-    }
     Ok((ev, batch, nth, once))
 }
 
 /// Whether a row on `on` marks a group (CR 603.12, 603.2): `REFLEX` carries the
 /// first trigger's one event object, which that row marks as its group when its
 /// reflexive trigger reads it; the reflexive row itself (`row`) marks none.
-/// Refuses a read of an event with no single object. A target filter that totals over the group (CR 603.2c) marks the
-/// row too, for the stack object carries the group that total is read from: it
+/// Refuses a read of an event with no single object. A target filter that totals over the group (CR 603.2c) or
+/// reads its object marks the
+/// row too, for the stack object carries the group that is read from: it
 /// needs a batch of objects, and a held or reflexive row has none.
 fn reflex_marks(
     (ev, body, targets): (&TriggerEvent, &Body, &[gx_prog::spell::Target]),
@@ -279,7 +296,9 @@ fn reflex_marks(
     if reads && !(routine::carries_group(on) && !batch && dmgtrig_groups(ev, batch)) {
         return Err("engine:event group without a batch of objects".into());
     }
-    let sum = targets.iter().any(|t| t.filter.reads_group_sum());
+    let sum = targets
+        .iter()
+        .any(|t| t.filter.reads_group_sum() || t.filter.reads_event_object());
     if sum && (held || row || !(routine::carries_group(on) && dmgtrig_groups(ev, batch))) {
         return Err("engine:event group without a batch of objects".into());
     }

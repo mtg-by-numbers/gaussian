@@ -135,6 +135,8 @@ pub struct AbilityRow {
     /// [`crate::replace::created`]), served by its routine id
     /// (`Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
+    /// The filter rows `created` names (side table `SHIELD_ROW`).
+    pub created_filters: Vec<gx_prog::filter::Filter>,
     /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
@@ -197,6 +199,8 @@ pub struct TriggerRow {
     /// [`crate::replace::created`]), served by its routine id
     /// (`Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
+    /// The filter rows `created` names (side table `SHIELD_ROW`).
+    pub created_filters: Vec<gx_prog::filter::Filter>,
     /// Copy-exception templates this trigger's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
     pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
@@ -247,6 +251,7 @@ impl Default for TriggerRow {
             zone: 0,
             tally: Box::default(),
             created: Vec::new(),
+            created_filters: Vec::new(),
             copy_excepts: Vec::new(),
             copy_names: Vec::new(),
             watches: Vec::new(),
@@ -360,6 +365,8 @@ pub struct Row {
     pub repl_conds: Vec<(spell::Cond, u16)>,
     /// Spell-resolution shields (`crate::replace::created`; `Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
+    /// The filter rows `created` names (side table `SHIELD_ROW`).
+    pub created_filters: Vec<gx_prog::filter::Filter>,
     /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
     pub identity: u8,
     /// Its ways to cast (CR 601.2b; [`crate::casting`]).
@@ -707,7 +714,7 @@ fn compile_rows(
         ..Row::default()
     };
     // CR 607.2a: the exiles of a face that reads a link write it.
-    let _link = routine::linked::face(c);
+    let _link = routine::linked::face(c)?;
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
     (row.dungeon, row.dungeon_named) = crate::dungeon::face(c)?;
     // Routine ids leave room for four checks; a face holds no more

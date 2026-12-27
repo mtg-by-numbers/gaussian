@@ -69,6 +69,20 @@ fn plain(kind: &str, players: &str, cards: &str, own: bool) -> Result<TriggerEve
     event(&triggered(&discard_event("Card", kind, players, cards, own)))
 }
 
+/// CR 608.2c, 614.6: a move of the event's cards names no zone they are moved from, so
+/// "from your graveyard" cannot be told from no qualifier; it refuses.
+#[test]
+fn a_move_of_the_discarded_cards_refuses_its_unnamed_zone() {
+    let moved = triggered(&discard_event("Player", r#""Any""#, YOU, ANY, false)).replace(
+        BODY,
+        r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"Move","args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"kind":"EventGroup"},"qualifiers":[]}}}}]}"#,
+    );
+    assert_eq!(
+        event(&moved),
+        Err("shape:move the event's cards from an unnamed zone".into())
+    );
+}
+
 fn discarded(players: PlayerSet, cards: Filter, cycled: bool) -> TriggerEvent {
     TriggerEvent::Discarded { players, cards, cycled }
 }

@@ -33,6 +33,11 @@ const fn start(marks: u8) -> Start {
 
 /// The wrong answers of `n` payments of such boards, and how many questions they asked.
 pub fn dealt(n: usize, seed: u64) -> (Vec<Finding>, u64) {
+    dealt_of(n, seed, |_| true)
+}
+
+/// The same of those boards whose number, from 0, `take` accepts.
+fn dealt_of(n: usize, seed: u64, take: fn(usize) -> bool) -> (Vec<Finding>, u64) {
     let (mut draw, mut found, mut asked, mut done) = (Draw(seed), vec![], 0, 0);
     while done < n {
         let mut cards = vec![at(LIMITED[draw.next(LIMITED.len())])];
@@ -50,8 +55,13 @@ pub fn dealt(n: usize, seed: u64) -> (Vec<Finding>, u64) {
         if costs.is_empty() {
             continue;
         }
+        let cost = costs[draw.next(costs.len())];
+        let taken = take(done);
         done += 1;
-        let mut w = walk(&cards, &start, mode, costs[draw.next(costs.len())]);
+        if !taken {
+            continue;
+        }
+        let mut w = walk(&cards, &start, mode, cost);
         w.found.iter_mut().for_each(|f| f.board += &format!(" with {marks}"));
         asked += w.asked;
         found.extend(w.found);
@@ -62,14 +72,28 @@ pub fn dealt(n: usize, seed: u64) -> (Vec<Finding>, u64) {
 /// CR 601.2g, 602.2b, 602.5b: a source used before the step that untaps another has after it every type it
 /// adds and the uses it has left: {B} for the {B} that the other costs, then {R}. With the only {G} for a cost
 /// of {G} none is listed that spends it. Held where nothing is under way: inside an ability the rules code makes
-/// no step, and the older tests say what is listed.
+/// no step, and the older tests say what is listed. The dealt boards are two tests by the parity of their
+/// number, each a target of its own (`BUILD.bazel`).
 #[test]
 fn a_use_before_an_untap_leaves_what_is_left() {
-    let (mut found, asked) = dealt(60, 13);
+    let (mut found, asked) = dealt_of(60, 13, |i| i % 2 == 0);
     assert!(asked > 600, "{asked}");
     let mut two = |cards: [&str; 3], cost| found.extend(walk(&cards.map(at), &start(2), Mode::Plain, cost).found);
     two([MARKED, "LENS", "WELL"], (1, 1, 0, 0));
     LIMITED.iter().for_each(|l| two([l, "MOSS", "WELL"], (0, 0, 1, 0)));
+    holds(found);
+}
+
+/// The other half of the dealt boards.
+#[test]
+fn a_use_before_an_untap_leaves_what_is_left_shard_b() {
+    let (found, asked) = dealt_of(60, 13, |i| i % 2 == 1);
+    assert!(asked > 600, "{asked}");
+    holds(found);
+}
+
+/// Fails on a wrong answer of a source with a limit, where nothing is under way.
+fn holds(mut found: Vec<Finding>) {
     let limited = |f: &Finding| LIMITED.iter().any(|l| f.answer.starts_with(l));
     found.retain(|f| {
         limited(f) && matches!((f.path.as_str(), f.kind), ("", _) | ("LENS@1.0", "HIDDEN") | ("MOSS@1.0", "DEAD"))

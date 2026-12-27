@@ -22,6 +22,10 @@ pub const ATTACHED_TO_HOST: i16 = 3;
 /// ability's source, now or as it last existed ([`FilterCx::source_ref`]; CR 205.3m, 608.2h).
 pub const SHARES_SOURCE_CREATURE_TYPE: i16 = 4;
 
+/// [`atom::HOST_REF`](super::atom::HOST_REF) value: the candidate has the same name as the
+/// object the triggering event is about ([`FilterCx::event_ref`]; CR 201.2a, 603.2, 608.2h).
+pub const SHARES_EVENT_NAME: i16 = 5;
+
 /// The host as the context holds it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct HostRef {
@@ -30,6 +34,8 @@ pub struct HostRef {
     /// Its creature type ids, empty cells 0, and [`ALL_CREATURE_SUBTYPE`] when it has
     /// every creature type (CR 702.73a). Non-creature subtypes are left out.
     pub creature_types: ObjectSubtypes,
+    /// Its name id, 0 for none ([`SHARES_EVENT_NAME`]).
+    pub name: u32,
 }
 
 impl HostRef {
@@ -37,6 +43,7 @@ impl HostRef {
     pub const EMPTY: Self = Self {
         obj: 0,
         creature_types: [0; super::OBJECT_SUBTYPE_CELLS],
+        name: 0,
     };
 
     /// Whether atom `value` holds for candidate `c` (before the atom's own `EQ`/`NE`).
@@ -46,6 +53,7 @@ impl HostRef {
         }
         match value {
             IS_HOST => c.obj == self.obj,
+            SHARES_EVENT_NAME => self.name != 0 && c.name == self.name,
             ATTACHED_TO_HOST => c.attached_to == self.obj,
             SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE | SHARES_SOURCE_CREATURE_TYPE => {
                 let any = |s: &ObjectSubtypes| s.iter().any(|&id| id != 0);
@@ -69,7 +77,7 @@ impl HostRef {
 /// Whether atom `a` of a filter holds for `c` in `cx`.
 pub(super) fn eval(value: i16, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
     let of = match value {
-        SHARES_EVENT_CREATURE_TYPE => &cx.event_ref,
+        SHARES_EVENT_CREATURE_TYPE | SHARES_EVENT_NAME => &cx.event_ref,
         SHARES_SOURCE_CREATURE_TYPE => &cx.source_ref,
         _ => &cx.host,
     };

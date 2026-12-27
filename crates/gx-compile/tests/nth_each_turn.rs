@@ -101,8 +101,8 @@ fn a_first_life_gain_each_turn_compiles_to_the_gain_row_and_its_count() {
 }
 
 /// "Whenever you cast your second spell each turn" and "whenever a player casts
-/// their second spell each turn": the cast row with `tally::CASTS`; a filtered
-/// spell cast refuses because the seat tally counts every cast spell (CR 603.2).
+/// their second spell each turn": the cast row with `tally::CASTS`; a
+/// kind of spell counts a watch, as `CASTS` counts every cast spell (CR 603.2).
 #[test]
 fn a_second_cast_each_turn_compiles_to_the_cast_row_and_its_count() {
     use gx_ir::filter::Filter;
@@ -134,16 +134,31 @@ fn a_second_cast_each_turn_compiles_to_the_cast_row_and_its_count() {
     assert_eq!(all.cond.tally_id(), Some(tally::CASTS));
     assert_eq!(all.cond.value, 2);
 
+    // Another kind of spell is a watch of the row's own list (`edge::CAST`), never `CASTS`.
+    let kind = row_of(TriggerEvent::NthEachTurn(
+        Box::new(TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells: Filter::Type(CardType::Creature),
+        }),
+        2,
+    ))
+    .expect("a kind of spell compiles");
+    assert_eq!(kind.cond.kind, cond::TALLY_NTH);
+    assert_eq!(kind.cond.tally_id(), Some(tally::watch_local(0)));
+    assert_eq!(kind.cond.value, 2);
+    assert_eq!(kind.watches.len(), 1);
+    assert_eq!(kind.watches[0].edge, tally::edge::CAST);
+    // What the count cannot test as a spell is cast refuses by name.
     assert_eq!(
         row_of(TriggerEvent::NthEachTurn(
             Box::new(TriggerEvent::Cast {
                 players: PlayerSet::One(PlayerRef::You),
-                spells: Filter::Type(CardType::Creature),
+                spells: Filter::SameObject(gx_ir::filter::ObjRef::Source),
             }),
             2,
         ))
         .err(),
-        Some("engine:nth each turn".to_owned())
+        Some("engine:watched filter reads SameObject".to_owned())
     );
 }
 
@@ -347,7 +362,7 @@ fn a_second_attack_each_turn_refuses() {
 }
 
 /// CR 601.2i, 205.2a: "the first noncreature spell" and "the first instant or
-/// sorcery" each read their own seat tally; any other kind refuses.
+/// sorcery" each read their own seat tally; any other kind a watch.
 #[test]
 fn a_first_noncreature_spell_reads_its_own_tally() {
     use gx_ir::filter::Filter;
@@ -368,10 +383,8 @@ fn a_first_noncreature_spell_reads_its_own_tally() {
     ]);
     let row = cast(spells, PlayerSet::All).expect("compiles");
     assert_eq!(row.cond.tally_id(), Some(tally::INSTANT_SORCERY_SPELLS_CAST));
-    assert_eq!(
-        cast(Filter::Type(CardType::Enchantment), PlayerSet::All).err(),
-        Some("engine:nth each turn".to_owned())
-    );
+    let row = cast(Filter::Type(CardType::Enchantment), PlayerSet::All).expect("compiles");
+    assert_eq!(row.cond.tally_id(), Some(tally::watch_local(0)));
 }
 
 /// CR 121.2: an opponent's second draw counts the drawing seat's tally (the
@@ -391,17 +404,17 @@ fn an_opponents_second_draw_compiles() {
 /// The real cards with "the Nth time each turn" on another player's draw, a
 /// noncreature spell and a first loss of life (Oracle ids below) lower and
 /// compile (a card of a prepare layout stays refused by that layout, not
-/// by the count); the card of enchantment spells has no tally and stays refused
-/// (CR 603.2, 121.2, 601.2i, 119.3).
+/// by the count), the card of enchantment spells with a watch (CR 603.2, 121.2, 601.2i, 119.3).
 #[test]
-fn the_real_nth_event_cards_compile_and_the_refused_ones_stay_refused() {
+fn the_real_nth_event_cards_compile_and_the_refused_one_stays_refused() {
     use gx_front::census::Schema;
     use gx_front::{lower, ogram};
     let Some(dir) = ogram::default_dir() else {
         println!("nth_each_turn: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const OK: [&str; 11] = [
+    const OK: [&str; 12] = [
+        "12712419-a2a9-483d-a65a-2b727ae404ae",
         "a984db23-40ea-428d-829f-e944267280f8",
         "df7abfb0-21df-4359-be81-0f3c09e1425e",
         "27c366cf-00d7-47d4-9577-736bfc4a3b81",
@@ -414,12 +427,8 @@ fn the_real_nth_event_cards_compile_and_the_refused_ones_stay_refused() {
         "5401439c-4068-4490-8d53-8ffd0026dd7d",
         "be3dd4f6-794d-4bce-b71e-4b3477d5d388",
     ];
-    // An enchantment-spell count has no tally; "the first noncreature spell of a turn" is not
-    // told from "each player's first" (CR 603.2).
-    const NO: [&str; 2] = [
-        "12712419-a2a9-483d-a65a-2b727ae404ae",
-        "7b175a33-a05c-49fa-802a-36f7013c892a",
-    ];
+    // "The first noncreature spell of a turn" is not told from "each player's first" (CR 603.2).
+    const NO: [&str; 1] = ["7b175a33-a05c-49fa-802a-36f7013c892a"];
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let st = Subtypes::default();
@@ -444,8 +453,8 @@ fn the_real_nth_event_cards_compile_and_the_refused_ones_stay_refused() {
         }
     })
     .expect("faces decode");
-    assert!(ok >= OK.len() && no == 2, "every card is in the release");
-    assert!(compiled >= 8, "{compiled} of {} compile", OK.len());
+    assert!(ok >= OK.len() && no == 1, "every card is in the release");
+    assert!(compiled >= 9, "{compiled} of {} compile", OK.len());
 }
 
 /// CR 119.3, 603.2: a first loss of life counts the life-lost tally of the

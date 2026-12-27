@@ -577,6 +577,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
     let food = super::forage_leg::is_food(cx, &full, obj);
     super::paid_cost::record(cx, o, seat, &l, usize::from(si))?;
+    super::origin::rider::returned(cx, o, usize::from(si))?;
     let acted = super::super::step::act_cost(cx, ev)
         .map_err(|e| super::super::replace::step_error(e, f))?;
     match acted {

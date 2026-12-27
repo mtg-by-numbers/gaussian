@@ -19,7 +19,8 @@ use gx_core::control::{
 };
 use gx_core::legal;
 use gx_core::replace::OwnRepl;
-use gx_prog::enter::{Entry, flags};
+use gx_prog::chosen::kind;
+use gx_prog::enter::Entry;
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
@@ -93,15 +94,15 @@ impl Program for Book {
     fn entry(&self, card: u16, _: u8) -> Entry {
         match card {
             FLAG => Entry {
-                flags: flags::CHOOSE_TYPE,
+                choose: [kind::TYPE, 0],
                 ..Entry::NONE
             },
             TINT => Entry {
-                flags: flags::CHOOSE_COLOUR,
+                choose: [kind::COLOUR, 0],
                 ..Entry::NONE
             },
             DUSK => Entry {
-                flags: flags::CHOOSE_COLOUR,
+                choose: [kind::COLOUR, 0],
                 // CR 105.1: black is index 2; the field holds the index plus 1.
                 except: gx_core::chosen::colour::BLACK + 1,
                 ..Entry::NONE

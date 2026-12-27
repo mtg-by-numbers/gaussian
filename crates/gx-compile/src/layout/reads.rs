@@ -10,9 +10,10 @@ use super::Row;
 
 impl Row {
     /// Whether any filter of this face reads the graveyard arrival code
-    /// (`Program::reads_arrivals`, CR 400.7, 404.1, 500.4).
+    /// (`Program::reads_arrivals`, CR 400.7, 404.1, 500.4), or the face has mayhem, whose
+    /// discard is recorded beside it (CR 702.187b).
     pub fn reads_arrivals(&self) -> bool {
-        self.any_filter(Filter::reads_arrived)
+        self.any_filter(Filter::reads_arrived) || self.casting.records.iter().any(|c| c.mayhem())
     }
 
     /// Whether `reads` holds for a filter of this face: a replacement's, a
@@ -22,15 +23,19 @@ impl Row {
         let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
         let cond = |c: &spell::Cond| reads(&c.filter);
         self.repl_filters.iter().any(reads)
+            || self.created_filters.iter().any(reads)
             || self.repl_conds.iter().any(|(c, _)| cond(c))
             || ts(&self.targets)
             || in_words(&self.words, reads)
-            || (self.abilities.iter()).any(|a| ts(&a.targets) || in_words(&a.words, reads))
+            || (self.abilities.iter()).any(|a| {
+                ts(&a.targets) || a.created_filters.iter().any(reads) || in_words(&a.words, reads)
+            })
             || self.triggers.iter().any(|t| {
                 reads(&t.filter)
                     || ts(&t.targets)
                     || cond(&t.cond)
                     || t.members.iter().any(cond)
+                    || t.created_filters.iter().any(reads)
                     || in_words(&t.words, reads)
             })
     }
