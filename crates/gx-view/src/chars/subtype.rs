@@ -592,20 +592,11 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
     out
 }
 
-/// Fills what the `FACT` and this-turn atoms read from facts word `w` and whether the object
-/// was `kicked` (CR 109.3, 702.33d), a fact of the slot that rides at the free bit of the byte.
+/// Fills what the `FACT` and this-turn atoms read from facts word `w` (CR 109.3).
 #[inline]
-pub fn fill_facts(c: &mut Candidate, w: u64, kicked: bool) {
-    const KICKED: u8 = 1 << (gx_prog::filter::atom::fact::KICKED - 16);
+pub fn fill_facts(c: &mut Candidate, w: u64) {
     c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
-    c.turn_history = gx_state::facts::turn_history_byte(w) | (u8::from(kicked) * KICKED);
-}
-
-/// Whether the object in slot `s` was kicked (CR 702.33d). An ability on the stack was not,
-/// whatever its source was.
-#[inline]
-pub fn was_kicked(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
-    s.stack_source == 0 && s.cast_flags & gx_prog::casting::kick::MASK != 0
+    c.turn_history = gx_state::facts::turn_history_byte(w);
 }
 
 /// Fills `c.family` from the copy value of `e`, the object's entry (live, or

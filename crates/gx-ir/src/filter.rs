@@ -551,8 +551,6 @@ pub enum Designation {
     Suspected,
     /// Prepared.
     Prepared,
-    /// Kicked: a spell, or the permanent it became (CR 702.33d).
-    Kicked,
 }
 
 /// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).

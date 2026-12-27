@@ -157,7 +157,7 @@ impl Cx<'_, '_> {
             }
             c.blocked_by = super::attacked::blocked_by_source(facts, f, o, e.src);
             let w = facts.slot_facts.get(o).copied().unwrap_or(0);
-            super::fill_facts(&mut c, w, super::was_kicked(slot));
+            super::fill_facts(&mut c, w);
         }
         let mut cx = FilterCx {
             controller: you,

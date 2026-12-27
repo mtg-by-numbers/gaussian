@@ -67,7 +67,6 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Renowned") => marked(Designation::Renowned),
         Some("Suspected") => marked(Designation::Suspected),
         Some("Prepared") => marked(Designation::Prepared),
-        Some("Kicked") => marked(Designation::Kicked),
         Some("Blocked") => Some(Filter::Blocked),
         Some("PowerBelowToughness") => Some(Filter::PowerVsToughness(Cmp::Lt)),
         Some("PowerEqualsToughness") => Some(Filter::PowerVsToughness(Cmp::Eq)),

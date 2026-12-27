@@ -30,7 +30,6 @@ pub(super) const fn fact(f: &Filter) -> i16 {
         Filter::Designated(Designation::Renowned) => fact::RENOWNED,
         Filter::Designated(Designation::Suspected) => fact::SUSPECTED,
         Filter::Designated(Designation::Prepared) => fact::PREPARED,
-        Filter::Designated(Designation::Kicked) => fact::KICKED,
         _ => fact::ENTERED,
     }
 }

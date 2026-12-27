@@ -490,8 +490,9 @@ pub mod fact {
     pub const SADDLED: i16 = 13;
     /// Entered the battlefield this turn (CR 400.7, 403.4).
     pub const ENTERED: i16 = 16;
-    /// The spell, or the permanent it became, was kicked (CR 702.33d): no bit of the facts
-    /// word, read from the slot. A fact that is not stored takes a number from 21 to 23.
+    /// Reserved: the spell, or the permanent it became, was kicked (CR 702.33d). No filter
+    /// asks it and nothing fills it: the option bits of a slot do not say whether what was
+    /// paid was a kicker. A fact that is not stored takes a number from 21 to 23.
     pub const KICKED: i16 = 23;
 }
 

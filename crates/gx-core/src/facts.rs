@@ -98,7 +98,7 @@ pub(crate) fn fill_turn_history<B: ?Sized>(
     }
 }
 
-/// The parts of candidate `c` read from the facts word and the slot of live slot `si`: what
+/// The parts of candidate `c` read from the facts word of live slot `si`: what
 /// it did and what was done to it this turn, its graveyard arrival and its designations.
 #[inline]
 pub(crate) fn fill_object_facts<B: ?Sized>(
@@ -107,8 +107,8 @@ pub(crate) fn fill_object_facts<B: ?Sized>(
     si: usize,
 ) {
     c.blocked_by |= arrived_of(r, si);
-    if let (Some(&w), Some(s)) = (r.facts.get(si), r.slots.get(si)) {
-        gx_view::chars::fill_facts(c, w, gx_view::chars::was_kicked(s));
+    if let Some(&w) = r.facts.get(si) {
+        gx_view::chars::fill_facts(c, w);
     }
 }
 
@@ -267,17 +267,8 @@ pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
     if f.reads_defender() {
         let w = of(g, group, obj);
         c.blocked_by |= arrived_bits(w);
-        let live = {
-            let r = g.regions();
-            gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(obj))
-                .and_then(|si| r.slots.get(usize::from(si)))
-                .map(gx_view::chars::was_kicked)
-        };
         // CR 608.2h: a departed object keeps the facts it had as it left.
-        let kicked = live.unwrap_or_else(|| {
-            crate::act::lki::held_lki_kicks(g, group, obj).is_some_and(|k| k != 0)
-        });
-        gx_view::chars::fill_facts(c, w, kicked);
+        gx_view::chars::fill_facts(c, w);
     }
     if f.reads_attached()
         && c.attached_to == 0
