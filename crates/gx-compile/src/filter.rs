@@ -342,7 +342,6 @@ fn worn_lit(mask: u8, neg: bool) -> Lit {
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
 fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
     let kind = match f {
-        Filter::EnteredThisTurn => atom::ENTERED_THIS_TURN,
         Filter::WasDealtDamageThisTurn => atom::WAS_DEALT_DAMAGE_THIS_TURN,
         Filter::AttackedThisTurn => atom::ATTACKED_THIS_TURN,
         Filter::DealtDamageThisTurn => atom::DEALT_DAMAGE_THIS_TURN,
@@ -439,6 +438,18 @@ pub(super) fn literal(
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 506.7: the combat row's had-to-attack bit.
         Filter::HadToAttack => eq(atom::HAD_TO_ATTACK, 1),
+        Filter::Blocked => eq(atom::BLOCKED, 1),
+        // CR 208.1: "power less than its toughness" is a difference below 0.
+        Filter::PowerVsToughness(c) => {
+            let c = if neg { invert(*c) } else { *c };
+            Lit::Atom(atom::POWER_OVER_TOUGHNESS, cmp_code(c), 0)
+        }
+        // CR 109.3: a stored fact of the object, by number.
+        Filter::EnteredThisTurn | Filter::Designated(_) => Lit::Atom(
+            atom::FACT,
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            family::fact(f),
+        ),
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
@@ -451,8 +462,7 @@ pub(super) fn literal(
         // fills it (it shares the printed kinds' sites).
         Filter::HasFamily(f) => eq(atom::FAMILY, i16::from(family::bit(*f))),
         // Handled by `turn_history_lit` above.
-        Filter::EnteredThisTurn
-        | Filter::WasDealtDamageThisTurn
+        Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn

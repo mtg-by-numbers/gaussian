@@ -368,6 +368,17 @@ pub const LOWERED: &[&str] = &[
     "MovementDestination::Exile",
     "MovementDestination::Library",
     "LibraryChooser::Owners",
+    // fam-state-condition: `lower::transform::state`.
+    "ObjectState::Monstrous",
+    "ObjectState::Renowned",
+    "ObjectState::Suspected",
+    "ObjectState::Prepared",
+    "ObjectState::Blocked",
+    "ObjectState::PowerBelowToughness",
+    "ObjectState::PowerEqualsToughness",
+    "ObjectState::HasX",
+    "ObjectState::HasAdventure",
+    "ObjectState::Suspended",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

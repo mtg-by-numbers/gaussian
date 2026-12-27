@@ -483,6 +483,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::FaceDown
         | Filter::Unblocked
         | Filter::HadToAttack
+        | Filter::Blocked
+        | Filter::Designated(_)
+        | Filter::PowerVsToughness(_)
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn

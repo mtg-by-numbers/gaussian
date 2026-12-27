@@ -42,7 +42,6 @@ fn filter_size_is_unchanged() {
 #[test]
 fn each_atom_tests_its_own_turn_history_bit_and_complement() {
     let cases = [
-        (atom::ENTERED_THIS_TURN, turn_history::ENTERED),
         (atom::WAS_DEALT_DAMAGE_THIS_TURN, turn_history::WAS_DEALT_DAMAGE),
         (atom::ATTACKED_THIS_TURN, turn_history::ATTACKED),
         (atom::DEALT_DAMAGE_THIS_TURN, turn_history::DEALT_DAMAGE),
@@ -70,7 +69,7 @@ fn each_atom_tests_its_own_turn_history_bit_and_complement() {
 #[test]
 fn atoms_share_needs_defender_report_designation_and_roundtrip_codec() {
     for kind in [
-        atom::ENTERED_THIS_TURN,
+        atom::FACT,
         atom::WAS_DEALT_DAMAGE_THIS_TURN,
         atom::ATTACKED_THIS_TURN,
         atom::DEALT_DAMAGE_THIS_TURN,
@@ -94,21 +93,35 @@ fn atoms_share_needs_defender_report_designation_and_roundtrip_codec() {
     assert!(!Filter::ANY.reads_turn_history());
 }
 
-/// CR 702.171b: `SADDLED` reads `turn_history` bit 7 (facts bit 45), not the
-/// this-turn history bits beside it, and shares their needs and codec.
+/// `FACT` reads the one bit its number names: 0 to 15 in `desig`, from 16 on in `turn_history`
+/// (CR 109.3, 701.37b, 702.171b, 403.4).
 #[test]
-fn the_saddled_atom_reads_bit_7_alone() {
+fn the_fact_atom_reads_its_own_bit_alone() {
+    use atom::fact;
     let cx = FilterCx::default();
-    let (pos, neg) = (with(atom::SADDLED, cmp::EQ), with(atom::SADDLED, cmp::NE));
-    assert_eq!(turn_history::SADDLED, 1 << 7);
-    assert!(filter::test(&pos, &cand(turn_history::SADDLED), &cx));
-    assert!(!filter::test(&pos, &cand(0x7f), &cx));
-    assert!(filter::test(&neg, &cand(0x7f), &cx));
-    assert!(!filter::test(&neg, &cand(0xff), &cx));
-    assert!(pos.reads_turn_history() && pos.reads_defender());
-    assert_eq!(pos.self_reads, facet::DESIGNATION);
-    let mut buf = [0u32; MAX_WORDS];
-    let n = pos.encode(&mut buf);
-    let dec = Filter::decode(&buf[..n]).expect("decodes");
-    assert_eq!((dec.needs, dec.atoms[0]), (pos.needs, pos.atoms[0]));
+    for n in [
+        fact::MONSTROUS,
+        fact::RENOWNED,
+        fact::SUSPECTED,
+        fact::PREPARED,
+        fact::SADDLED,
+        fact::KICKED,
+        fact::ENTERED,
+    ] {
+        let of = |bits: u32| Candidate {
+            desig: bits as u16,
+            turn_history: (bits >> 16) as u8,
+            ..Candidate::default()
+        };
+        let ask = |c| {
+            let mut f = with(atom::FACT, c);
+            f.atoms[0].value = n;
+            f.with_reads()
+        };
+        let (only, rest) = (of(1 << n), of(!(1 << n)));
+        assert!(filter::test(&ask(cmp::EQ), &only, &cx), "fact {n}");
+        assert!(!filter::test(&ask(cmp::EQ), &rest, &cx), "fact {n}");
+        assert!(filter::test(&ask(cmp::NE), &rest, &cx), "fact {n}");
+        assert!(!filter::test(&ask(cmp::NE), &only, &cx), "fact {n}");
+    }
 }

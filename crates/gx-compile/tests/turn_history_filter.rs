@@ -25,7 +25,7 @@ fn positive_and_negated_turn_history_filters_compile_and_evaluate() {
     let cases = [
         (
             Filter::EnteredThisTurn,
-            atom::ENTERED_THIS_TURN,
+            atom::FACT,
             turn_history::ENTERED,
         ),
         (

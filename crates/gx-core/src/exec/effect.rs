@@ -527,6 +527,9 @@ impl Exec<'_> {
             self.end_superseded(g, &rec, pc)?;
         }
         self.stage_record(g, rec, (set, ctr), pc)?;
+        if suspect {
+            self.flag_designation(g, scope, gx_state::facts::id::SUSPECTED, true, pc)?;
+        }
         self.drop_arrival_triggers(g, (rid, part, set), pc)
     }
 

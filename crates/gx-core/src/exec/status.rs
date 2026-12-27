@@ -579,6 +579,9 @@ impl Exec<'_> {
                 self.stage(Event::new(K::CeEnd, 0).with_c(u32::from(k)), pc)?;
             }
         }
+        if n != 0 {
+            self.flag_designation(g, target, gx_state::facts::id::SUSPECTED, false, pc)?;
+        }
         Ok(())
     }
 
@@ -638,7 +641,7 @@ impl Exec<'_> {
     /// permanent that is gone, phased out (CR 702.26b) or not on the
     /// battlefield is a no-op, as the store refuses a designation outside its
     /// zone.
-    fn flag_designation<G: EmitStore + ?Sized>(
+    pub(in crate::exec) fn flag_designation<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         obj: u32,

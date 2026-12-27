@@ -447,6 +447,7 @@ impl Active {
             // CR 120.3a: a spell has dealt no damage.
             dealt_seats: 0,
             dealt_combat_seats: 0,
+            desig: 0,
             host: 0,
         };
         Ok((cand, Some(e)))
@@ -514,6 +515,7 @@ pub(super) fn face_candidate(
         // CR 120.3a: a spell has dealt no damage.
         dealt_seats: 0,
         dealt_combat_seats: 0,
+        desig: 0,
         host: 0,
     }
 }

@@ -473,6 +473,7 @@ pub fn candidate(
         // with the store fills ([`reads_damage_seats`](pf::Filter::reads_damage_seats)).
         dealt_seats: 0,
         dealt_combat_seats: 0,
+        desig: 0,
         host: 0,
     }
 }
@@ -565,6 +566,14 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
             out |= bit;
         }
     }
+    // CR 107.3: {X} in the mana cost. CR 716.1: the card has an Adventure, whichever of its
+    // two sets of characteristics the object has now.
+    if prog.spell(card, face).is_some_and(|s| s.x > 0) {
+        out |= family::HAS_X;
+    }
+    if prog.layout(card) == crate::ce::part::layout::ADVENTURE {
+        out |= family::ADVENTURE;
+    }
     // CR 702.34a: a record that lets its owner cast it from their graveyard.
     // A wrong read counts the other keywords' faces as flashback too.
     let any = gx_state::mutant::on("family-filter-flashback-reads-other-keywords")
@@ -581,6 +590,22 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
         out |= family::FLASHBACK;
     }
     out
+}
+
+/// Fills what the `FACT` and this-turn atoms read from facts word `w` and whether the object
+/// was `kicked` (CR 109.3, 702.33d), a fact of the slot that rides at the free bit of the byte.
+#[inline]
+pub fn fill_facts(c: &mut Candidate, w: u64, kicked: bool) {
+    const KICKED: u8 = 1 << (gx_prog::filter::atom::fact::KICKED - 16);
+    c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
+    c.turn_history = gx_state::facts::turn_history_byte(w) | u8::from(kicked) * KICKED;
+}
+
+/// Whether the object in slot `s` was kicked (CR 702.33d). An ability on the stack was not,
+/// whatever its source was.
+#[inline]
+pub fn was_kicked(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+    s.stack_source == 0 && s.cast_flags & gx_prog::casting::kick::MASK != 0
 }
 
 /// Fills `c.family` from the copy value of `e`, the object's entry (live, or

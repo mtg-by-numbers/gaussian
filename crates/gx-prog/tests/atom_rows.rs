@@ -124,7 +124,7 @@ const PINNED: &[Pinned] = &[
     ("PRINTED", n::PRINTED, cf::CHARS_COPY, 0, 0, p::PRINTED),
     ("SEAT_OFFSET", 0, cf::CHARS_CONTROLLER, 0, 0, p::SEATS),
     ("UNBLOCKED", n::DEFENDER, 0, f::COMBAT, 0, p::COMBAT),
-    ("ENTERED_THIS_TURN", n::DEFENDER, 0, f::DESIGNATION, 0, 0),
+    ("FACT", n::DEFENDER, 0, f::DESIGNATION, 0, 0),
     (
         "WAS_DEALT_DAMAGE_THIS_TURN",
         n::DEFENDER,
@@ -304,7 +304,7 @@ const PINNED: &[Pinned] = &[
         p::ATTACHED,
     ),
     ("NAME_IS", 0, cf::CHARS_NAME, 0, 0, 0),
-    ("SADDLED", n::DEFENDER, 0, f::DESIGNATION, 0, 0),
+    ("BLOCKED", n::DEFENDER, 0, f::COMBAT, 0, p::COMBAT),
     ("ARRIVED_THIS_TURN", n::DEFENDER, 0, f::DESIGNATION, 0, 0),
     (
         "BLOCKING_SOURCE",
@@ -338,6 +338,7 @@ const PINNED: &[Pinned] = &[
         0,
         p::STACK_FACT,
     ),
+    ("POWER_OVER_TOUGHNESS", 0, cf::CHARS_PT, 0, 0, 0),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (10: `needs.rs:89,108,112..=118`).

@@ -242,11 +242,10 @@ pub mod arrived {
 pub const TURN_HISTORY: Field = field(53, 5, false);
 
 /// The `Candidate::turn_history` byte of facts word `w`:
-/// bits 0 to 4 are [`TURN_HISTORY`] and bit 7 is [`SADDLED`] (CR 702.171b), in
-/// the order of `gx_prog::filter::turn_history`.
+/// [`TURN_HISTORY`] in the order of `gx_prog::filter::turn_history`.
 #[inline]
 pub const fn turn_history_byte(w: u64) -> u8 {
-    (get(w, TURN_HISTORY) as u8) | (get(w, SADDLED) as u8) << 7
+    get(w, TURN_HISTORY) as u8
 }
 
 /// The bits a stack-to-battlefield move keeps: bits 0 to 27.
@@ -276,8 +275,8 @@ pub const BUYBACK: Field = field(13, 1, true);
 pub const MONSTROUS: Field = field(32, 1, false);
 /// Renowned (bit 33).
 pub const RENOWNED: Field = field(33, 1, false);
-/// Suspected (bit 34): reserved, nothing writes it (suspect is a continuous
-/// effect's part today).
+/// Suspected (bit 34; CR 701.60a). The menace and the block rule are a continuous effect's
+/// parts; the bit is what a filter and last known information read.
 pub const SUSPECTED: Field = field(34, 1, false);
 /// Unearthed (bit 35).
 pub const UNEARTHED: Field = field(35, 1, false);
@@ -312,7 +311,7 @@ pub const SADDLED: Field = field(45, 1, false);
 pub const HELD_WHILE_OUT: Field = field(46, 1, false);
 
 /// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
-/// [`OBJECT`], [`MARK_SRC`], [`SUSPECTED`] and this list hold each bit of the word once.
+/// [`OBJECT`], [`MARK_SRC`] and this list hold each bit of the word once.
 pub const FREE: &[Field] = &[
     field(14, 2, true),
     field(22, 2, true),
@@ -321,14 +320,15 @@ pub const FREE: &[Field] = &[
 ];
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
-/// (`event::designation` re-exports them). Id 14 is reserved for
-/// `SUSPECTED` and has no entry. A new fact takes the id after the largest
+/// (`event::designation` re-exports them). A new fact takes the id after the largest
 /// one here, never one found by search.
 pub mod id {
     /// A permanent is monstrous (battlefield, flag).
     pub const MONSTROUS: u8 = 12;
     /// A permanent is renowned (battlefield, flag).
     pub const RENOWNED: u8 = 13;
+    /// A permanent is suspected (battlefield, flag; CR 701.60a).
+    pub const SUSPECTED: u8 = 14;
     /// A permanent was unearthed (battlefield, flag).
     pub const UNEARTHED: u8 = 15;
     /// Echo was asked this upkeep (battlefield, flag).
@@ -472,6 +472,7 @@ const fn val(id: u8, field: Field, at: At) -> Entry {
 pub const OBJECT: &[Entry] = &[
     flag(id::MONSTROUS, MONSTROUS, At::Battlefield),
     flag(id::RENOWNED, RENOWNED, At::Battlefield),
+    flag(id::SUSPECTED, SUSPECTED, At::Battlefield),
     flag(id::UNEARTHED, UNEARTHED, At::Battlefield),
     flag(id::ECHO_ASKED, ECHO_ASKED, At::Battlefield),
     flag(id::EXHAUSTED_0, EXHAUSTED_0, At::Battlefield),

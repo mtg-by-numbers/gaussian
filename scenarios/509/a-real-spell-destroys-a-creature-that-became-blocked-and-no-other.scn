@@ -1,0 +1,63 @@
+# Two seats. A real removal spell (Oracle id 367379f2-e1e4-48e7-b2c0-1003de55adbe) can name only
+# an attacker that became blocked. Of two attackers one is blocked, and an effect exiles its
+# blocker first: the attacker stays blocked (CR 509.1h) and is destroyed. The spell has no
+# target before blockers are declared.
+scenario a-real-spell-destroys-a-creature-that-became-blocked-and-no-other
+cites 509.1h
+source cr-rule 509.1h
+seats 2
+format duel
+tag oracle combat block target
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Trap" oracle 367379f2-e1e4-48e7-b2c0-1003de55adbe
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Moss Bear" as @met
+card p1 battlefield "Moss Bear" as @free
+card p1 battlefield "Moss Bear" as @home
+card p2 battlefield "Moss Bear" as @blocker
+card p2 hand "Stand-in Trap" as @trap
+card p2 battlefield "Stand-in Plains" as @w1
+card p2 battlefield "Stand-in Plains" as @w2
+card p2 battlefield "Stand-in Plains" as @w3
+card p2 battlefield "Stand-in Plains" as @w4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+autopay
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @met p2
+p1 attack @free p2
+p1 attack done
+
+[expect]
+not-castable @trap
+
+[actions]
+p1 pass
+p2 pass
+p2 block @blocker @met
+p1 op MOVE @blocker exile
+
+[expect]
+zone @blocker exile
+
+[actions]
+p1 pass
+
+[expect]
+castable @trap
+
+[actions]
+p2 cast @trap target @met
+p2 pass
+p1 pass
+
+[expect]
+zone @met graveyard
+zone @free battlefield
+zone @home battlefield

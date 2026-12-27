@@ -40,7 +40,7 @@ fn history_filter(kind: u8, eq: bool) -> Filter {
     f.atoms[0] = Atom {
         kind,
         cmp: if eq { cmp::EQ } else { cmp::NE },
-        value: 1,
+        value: if kind == atom::FACT { atom::fact::ENTERED } else { 1 },
         clauses: 0,
     };
     f.atoms_n = 1;
@@ -104,7 +104,7 @@ impl Rig {
         (g.seats[0].life, g.seats[1].life) = (20, 20);
         Self {
             prog: HistProg {
-                lord: history_filter(atom::ENTERED_THIS_TURN, true),
+                lord: history_filter(atom::FACT, true),
                 dies: history_filter(atom::WAS_DEALT_DAMAGE_THIS_TURN, true),
             },
             g,
@@ -251,8 +251,8 @@ fn filter_sites_read_turn_history_for_targets_exec_triggers_and_statics() {
         let (mut rng, mut log) = (StoreRng, ());
         let mut env = Env::new(&mut rng, &r.prog, &mut *r.x);
         let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut r.g, &mut r.d, &mut log, &mut env);
-        let pos = Target { filter: history_filter(atom::ENTERED_THIS_TURN, true), ..Target::plain(zone_bit::BATTLEFIELD, CREATURE, false) };
-        let neg = Target { filter: history_filter(atom::ENTERED_THIS_TURN, false), ..pos };
+        let pos = Target { filter: history_filter(atom::FACT, true), ..Target::plain(zone_bit::BATTLEFIELD, CREATURE, false) };
+        let neg = Target { filter: history_filter(atom::FACT, false), ..pos };
         assert!(target::legal_from(&mut cx, &pos, entered.to_u32(), (0, 0), 0, 0).unwrap());
         assert!(!target::legal_from(&mut cx, &pos, old.to_u32(), (0, 0), 0, 0).unwrap());
         assert!(!target::legal_from(&mut cx, &neg, entered.to_u32(), (0, 0), 0, 0).unwrap());
@@ -260,7 +260,7 @@ fn filter_sites_read_turn_history_for_targets_exec_triggers_and_statics() {
     }
     // 3. Exec `COUNT` + `TEST` (`exec::each` + `exec::choice`).
     {
-        let f_pos = history_filter(atom::ENTERED_THIS_TURN, true);
+        let f_pos = history_filter(atom::FACT, true);
         let mut ops = [Op::ZERO; 16];
         let n = assemble("COUNT r0, #0\nTEST r1, #0, r2\nTEST r3, #0, r4\nRET", &mut ops).unwrap();
         let mut words = vec![0u32; f_pos.words()];

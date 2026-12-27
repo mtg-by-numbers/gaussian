@@ -117,10 +117,10 @@ pub const SEAT_OFFSET: u8 = 23;
 /// [`defender::UNBLOCKED`](super::defender::UNBLOCKED) bit, which is set only
 /// from the declare blockers step through end of combat.
 pub const UNBLOCKED: u8 = 24;
-/// The candidate entered the battlefield this turn (CR 400.7, 403.4): `EQ`
-/// did, `NE` did not. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
-/// bit [`turn_history::ENTERED`].
-pub const ENTERED_THIS_TURN: u8 = 25;
+/// The stored fact number `value` ([`fact`]) of the candidate is set (`EQ`) or not (`NE`):
+/// what it was marked as and what it did, no part of its characteristics (CR 109.3).
+/// Read by [`Candidate::fact`](super::Candidate::fact). A new fact is a number, never a kind.
+pub const FACT: u8 = 25;
 /// The candidate was dealt damage this turn (CR 120.3, 120.3d, 701.15a):
 /// `EQ` was, `NE` was not. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
 /// bit [`turn_history::WAS_DEALT_DAMAGE`].
@@ -270,10 +270,9 @@ pub const ENCHANTED_PLAYER: u8 = 56;
 /// does, `NE` it does not. Reads [`Candidate::name`](super::Candidate::name); the
 /// id is read as a `u16`, the name id of a card of the program.
 pub const NAME_IS: u8 = 57;
-/// The candidate is saddled (CR 702.171b): `EQ` it is, `NE` it is not. Read
-/// against [`Candidate::turn_history`](super::Candidate::turn_history) bit
-/// [`turn_history::SADDLED`].
-pub const SADDLED: u8 = 58;
+/// The candidate is an attacking creature that became blocked, whether or not a creature still
+/// blocks it (CR 509.1h): [`defender::BLOCKED`](super::defender::BLOCKED).
+pub const BLOCKED: u8 = 58;
 /// The candidate was put into the graveyard it is in this turn (CR 400.7,
 /// 404.1, 500.4) from the zone `value` names ([`arrived`]; [`arrived::ANY`]:
 /// from any other zone): `EQ` it was, `NE` it was not. Reads the code in
@@ -296,6 +295,8 @@ pub const BLOCKING_EVENT_OBJECT: u8 = 62;
 /// It reads the high bits of [`Candidate::worn`](super::Candidate::worn), which no
 /// object on the stack has otherwise. Filled for a target spec only.
 pub const STACK_FACT: u8 = 63;
+/// The candidate's power less its toughness, compared with `value` (CR 208.1).
+pub const POWER_OVER_TOUGHNESS: u8 = 64;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -315,7 +316,7 @@ pub const SHARED_TYPES: u32 = 0xffff;
 /// What the engine knows about one atom kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Row {
-    /// The atom kind number (1..=63; 0 for [`Row::NONE`]).
+    /// The atom kind number (1 up; 0 for [`Row::NONE`]).
     pub kind: u8,
     /// The constant's name, checked by `tests/id_registry.rs`.
     pub name: &'static str,
@@ -397,7 +398,8 @@ pub const ROWS: &[Row] = &[
     row!(SEAT_OFFSET, parts: p::SEATS, chars: cf::CHARS_CONTROLLER),
     // CR 509.1h, 702.49c: unblocked status reads combat rows.
     row!(UNBLOCKED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
-    row!(ENTERED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    // CR 403.4, 701.37b, 702.112b, 701.60a, 702.171b, 702.33d: the facts word and the slot.
+    row!(FACT, needs: n::DEFENDER, own: f::DESIGNATION),
     row!(WAS_DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
     row!(ATTACKED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
     row!(DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
@@ -448,7 +450,8 @@ pub const ROWS: &[Row] = &[
     row!(COMMON_COLOUR, parts: p::COMMON_COLOURS, chars: cf::CHARS_COLORS),
     row!(ENCHANTED_PLAYER, needs: n::ATTACHED, parts: p::ATTACHED, own: f::ATTACH),
     row!(NAME_IS, chars: cf::CHARS_NAME),
-    row!(SADDLED, needs: n::DEFENDER, own: f::DESIGNATION),
+    // CR 509.1h: the combat row's blocked flag.
+    row!(BLOCKED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
     row!(ARRIVED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
     // CR 509.1g, 509.1h: combat rows and block pairs.
     row!(BLOCKING_SOURCE, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT, ctx: f::COMBAT),
@@ -458,6 +461,7 @@ pub const ROWS: &[Row] = &[
     row!(BLOCKING_EVENT_OBJECT, needs: n::DEFENDER | n::EVENT_PLAYER, parts: p::COMBAT | p::EVENT_OBJECT, own: f::COMBAT, ctx: f::COMBAT | f::STACK),
     // CR 113.7, 113.7a: the characteristics of an ability's source.
     row!(STACK_FACT, needs: n::DEFENDER, parts: p::STACK_FACT, chars: cf::CHARS_TYPES | cf::CHARS_COLORS | cf::CHARS_SUBTYPES, own: f::STACK | f::ZONE),
+    row!(POWER_OVER_TOUGHNESS, chars: cf::CHARS_PT),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -467,6 +471,28 @@ pub const fn row(kind: u8) -> &'static Row {
         Some((_, [r, ..])) if r.kind == kind => r,
         _ => &Row::NONE,
     }
+}
+
+/// The numbers of [`FACT`]. 0 to 15 are the bits of
+/// [`Candidate::desig`](super::Candidate::desig), the `DESIG` field of the facts word in its
+/// order (`gx_state::facts`); from 16 on, those of
+/// [`Candidate::turn_history`](super::Candidate::turn_history).
+pub mod fact {
+    /// Monstrous (CR 701.37b).
+    pub const MONSTROUS: i16 = 0;
+    /// Renowned (CR 702.112b).
+    pub const RENOWNED: i16 = 1;
+    /// Suspected (CR 701.60a).
+    pub const SUSPECTED: i16 = 2;
+    /// Prepared (CR 723.3a).
+    pub const PREPARED: i16 = 11;
+    /// Saddled (CR 702.171b).
+    pub const SADDLED: i16 = 13;
+    /// Entered the battlefield this turn (CR 400.7, 403.4).
+    pub const ENTERED: i16 = 16;
+    /// The spell, or the permanent it became, was kicked (CR 702.33d): no bit of the facts
+    /// word, read from the slot. A fact that is not stored takes a number from 21 to 23.
+    pub const KICKED: i16 = 23;
 }
 
 /// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
@@ -516,8 +542,6 @@ pub mod turn_history {
     pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
     /// Dealt damage to the triggering event's object this turn (CR 120.3, 603.2).
     pub const DEALT_TO_EVENT: u8 = 1 << 6;
-    /// Saddled (CR 702.171b; facts bit 45).
-    pub const SADDLED: u8 = 1 << 7;
 }
 
 /// The `value` of a [`DEALT_DAMAGE_TO_PLAYER`] atom (CR 120.3a, 102.2).
@@ -577,6 +601,10 @@ pub mod family {
     pub const MORPH: u8 = 8;
     /// Suspend (CR 702.62a): the face's keyword.
     pub const SUSPEND: u8 = 16;
+    /// {X} in the mana cost (CR 107.3).
+    pub const HAS_X: u8 = 32;
+    /// An Adventurer card (CR 716.1).
+    pub const ADVENTURE: u8 = 64;
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).

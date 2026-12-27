@@ -102,10 +102,10 @@ pub(in crate::control) fn of_filter(f: &Filter) -> u8 {
     // What an object did this turn: an attack is over, a use of an ability is not.
     let past = [
         atom::COMMANDER,
-        atom::ENTERED_THIS_TURN,
         atom::ARRIVED_THIS_TURN,
         atom::ATTACKED_THIS_TURN,
-        atom::SADDLED,
+        // A fact is what was done to it, or that it entered.
+        atom::FACT,
     ];
     let plain = [
         atom::SOURCE,

@@ -16,8 +16,10 @@
 use super::filter::{obj_ref, player_set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::effect::Counter;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Designation, Filter, KeywordFamily, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::value::{Cmp, Value as Num};
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -58,7 +60,29 @@ fn lower(a: &Value, node: &Value, make: fn(ObjSet) -> Effect) -> Result<Effect, 
 /// other state (a permanent whose back face is up, CR 701.27a; face down,
 /// CR 708.2, 406.3; equipped, CR 301.5; enchanted, CR 303.4).
 pub fn state(v: &Value) -> Option<Filter> {
+    let marked = |d| Some(Filter::Designated(d));
     match args(v).str() {
+        // fam-state-condition
+        Some("Monstrous") => marked(Designation::Monstrous),
+        Some("Renowned") => marked(Designation::Renowned),
+        Some("Suspected") => marked(Designation::Suspected),
+        Some("Prepared") => marked(Designation::Prepared),
+        Some("Kicked") => marked(Designation::Kicked),
+        Some("Blocked") => Some(Filter::Blocked),
+        Some("PowerBelowToughness") => Some(Filter::PowerVsToughness(Cmp::Lt)),
+        Some("PowerEqualsToughness") => Some(Filter::PowerVsToughness(Cmp::Eq)),
+        Some("HasX") => Some(Filter::HasFamily(KeywordFamily::HasX)),
+        Some("HasAdventure") => Some(Filter::HasFamily(KeywordFamily::Adventure)),
+        // CR 702.62b: in exile, with suspend and with a time counter.
+        Some("Suspended") => Some(Filter::AllOf(vec![
+            Filter::Zone(Zone::Exile),
+            Filter::HasFamily(KeywordFamily::Suspend),
+            Filter::Counters {
+                kind: super::lanes::m1_l25::counter_id(Counter::Time),
+                cmp: Cmp::Ge,
+                value: Num::Fixed(1),
+            },
+        ])),
         Some("Transformed") => Some(Filter::Transformed),
         Some("FaceDown") => Some(Filter::FaceDown),
         Some("Equipped") => Some(Filter::Equipped),

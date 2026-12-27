@@ -214,6 +214,8 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::Blocking
         | Filter::Unblocked
         | Filter::HadToAttack
+        | Filter::Blocked
+        | Filter::Designated(_)
         | Filter::AttackingPlayer(_)
         | Filter::AttackingPlayerOrWalker(_)
         | Filter::AttackedControllerThisCombat

@@ -1,0 +1,38 @@
+# Two seats. A real creature (Oracle id 94688e25-28cb-45aa-95ea-0d6f547cae57) triggers for a
+# spell whose mana cost has an X, though 0 is chosen for it (CR 107.3a), and not for a creature
+# spell whose cost has none.
+scenario a-real-watcher-of-spells-with-x-in-the-cost-hears-only-those
+cites 107.3a
+source cr-rule 107.3a
+seats 2
+format duel
+tag oracle trigger cast x
+def "Stand-in Wizard" oracle 94688e25-28cb-45aa-95ea-0d6f547cae57
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Frostwind Surge" oracle 049e9963-1b74-476f-9a81-dbfae543e1c5
+
+[setup]
+card p1 battlefield "Stand-in Wizard" as @w
+card p1 hand "Moss Bear" as @bear
+card p1 hand "Frostwind Surge" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{R}{R}{R}{G}{G}{G}{5}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+
+[expect]
+stack 1
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @x x 0
+
+[expect]
+stack 2
+events TriggerPend 1

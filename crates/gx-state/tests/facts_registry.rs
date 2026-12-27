@@ -105,12 +105,11 @@ fn untiled(fields: &[Field]) -> Option<u32> {
     (seen != u64::MAX).then(|| seen.trailing_ones())
 }
 
-/// Every bit of the word has one owner: a designation, the sweep's hint, the bit held for
-/// "suspected", or the list of free bits. A fact that takes a free bit leaves that list.
+/// Every bit of the word has one owner: a designation, the sweep's hint or the list of free bits. A fact that takes a free bit leaves that list.
 #[test]
 fn every_bit_of_the_word_is_given_once_or_free() {
     let mut all: Vec<Field> = OBJECT.iter().map(|e| e.field).collect();
-    all.extend([facts::MARK_SRC, facts::SUSPECTED]);
+    all.push(facts::MARK_SRC);
     all.extend(facts::FREE);
     assert_eq!(untiled(&all), None);
     for f in &all {
@@ -157,7 +156,7 @@ fn designation_ids_are_unique_and_appended() {
     sorted.sort_unstable();
     sorted.dedup();
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
-    assert!(!ids.contains(&14), "id 14 is reserved for suspected");
+    assert_eq!(des::SUSPECTED, 14);
     assert_eq!(sorted.first(), Some(&12));
     assert_eq!(sorted.last(), Some(&55));
     for id in &ids {
@@ -555,8 +554,18 @@ fn saddled_is_an_uncarried_battlefield_flag_at_bit_45() {
     assert_eq!(facts::CARRY_MASK & mask(facts::SADDLED), 0);
     let e = facts::object_entry(des::SADDLED).expect("registered");
     assert_eq!(mask(e.field), 1u64 << 45);
-    // The candidate byte: bits 53 to 57 stay bits 0 to 4, bit 45 is bit 7.
-    assert_eq!(facts::turn_history_byte(1u64 << 45), 1 << 7);
+    // The candidate byte: bits 53 to 57 are bits 0 to 4, and nothing else is in it.
+    assert_eq!(facts::turn_history_byte(1u64 << 45), 0);
     assert_eq!(facts::turn_history_byte(0x1F << 53), 0x1F);
-    assert_eq!(facts::turn_history_byte(!0), 0x9F);
+    assert_eq!(facts::turn_history_byte(!0), 0x1F);
+}
+
+/// CR 701.60a, 400.7, 707.2: `SUSPECTED` is a battlefield flag (id 14) that no zone move carries
+/// and no copy takes.
+#[test]
+fn suspected_is_an_uncarried_battlefield_flag() {
+    let m = mask(facts::SUSPECTED);
+    assert_eq!((facts::COPY_MASK & m, facts::CARRY_MASK & m), (0, 0));
+    let e = facts::object_entry(des::SUSPECTED).expect("registered");
+    assert!(!e.value && e.at == At::Battlefield && e.field == facts::SUSPECTED);
 }

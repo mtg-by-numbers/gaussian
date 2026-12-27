@@ -530,6 +530,29 @@ pub enum Filter {
     /// Every target of the spell or ability is one same object or player (CR 115.9c): it
     /// "targets only" what the filter beside this one describes.
     OneSameTarget,
+    // fam-state-condition
+    /// The object has the designation (CR 701.37b, 702.112b, 701.60c, 702.33d).
+    Designated(Designation),
+    /// An attacking creature that became blocked this combat (CR 509.1h): not the negation of
+    /// [`Self::Unblocked`], for before blockers are declared a creature is neither.
+    Blocked,
+    /// The creature's power compares with its toughness as stated (CR 208.1).
+    PowerVsToughness(Cmp),
+}
+
+/// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Designation {
+    /// Monstrous (CR 701.37b).
+    Monstrous,
+    /// Renowned (CR 702.112b).
+    Renowned,
+    /// Suspected (CR 701.60c).
+    Suspected,
+    /// Prepared.
+    Prepared,
+    /// Kicked: a spell, or the permanent it became (CR 702.33d).
+    Kicked,
 }
 
 /// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).
@@ -584,6 +607,11 @@ pub enum KeywordFamily {
     Morph,
     /// Suspend (CR 702.62a): the face has the keyword.
     Suspend,
+    // fam-state-condition
+    /// {X} in the mana cost (CR 107.3).
+    HasX,
+    /// The card has an Adventure (CR 716.1), whichever of its faces the object has.
+    Adventure,
 }
 
 /// A set of objects (CR 109).
