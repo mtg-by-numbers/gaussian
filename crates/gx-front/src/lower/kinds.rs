@@ -95,6 +95,9 @@ pub const LOWERED: &[&str] = &[
     "TurnWindow::BeforeAttackersDeclared",
     "TurnWindow::BeforeCombatDamage",
     "TurnWindow::Combat",
+    // chop: a look (CR 701.20e). Seven lanes each let it through for their own shape; the readers
+    // decide now, and a look none of them reads refuses as `Operation::LookAt` in `ability::effect`.
+    "Operation::LookAt",
     // Abilities and presentation (CR 113, 207.2c).
     "Ability::Keyword",
     "Ability::Spell",

@@ -23,17 +23,10 @@ pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
 const OP: &str = "GxLookRandomInHand";
-const EXEMPT: &[&str] = &[
-    "Operation::WithSelections",
-    "SelectionChooser::Chance",
-    "ObjectSet::Prepared",
-    "Operation::LookAt",
-];
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -127,31 +120,8 @@ fn walk(v: &Value) -> Option<Value> {
     }
 }
 
-fn has_unrewritten(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Obj(m) => {
-            let hit = match k {
-                "Operation::WithSelections" => kind(v) == Some("WithSelections"),
-                "SelectionChooser::Chance" => {
-                    v.get("chooser").and_then(Value::str) == Some("Chance")
-                }
-                "ObjectSet::Prepared" => kind(v) == Some("Prepared"),
-                "Operation::LookAt" => kind(v) == Some("LookAt"),
-                _ => false,
-            };
-            hit || m.iter().any(|(_, x)| has_unrewritten(x, k))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| has_unrewritten(x, k)),
-        _ => false,
-    }
-}
-
 fn ability(a: &Value) -> Answer<Ability> {
     walk(a).map(|copy| lower_ability(&copy))
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    EXEMPT.contains(&k) && walk(a).is_some_and(|copy| !has_unrewritten(&copy, k))
 }
 
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
