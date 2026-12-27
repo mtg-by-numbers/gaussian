@@ -597,8 +597,8 @@ fn choice(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
 
 /// The colour a "colour other than X" option names: one `Other` term of
 /// `ChoosableColor` whose one operand is the colour word X (CR 105.1).
-/// `None` for any other option. `lanes::enter_other_colour` exempts the
-/// kinds of exactly this shape from the census.
+/// `None` for any other option. The kinds of this shape are in
+/// `kinds::LOWERED`.
 pub(crate) fn other_colour(o: &Value) -> Option<Colour> {
     if kind(o) != Some("Term") {
         return None;

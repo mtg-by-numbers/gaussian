@@ -10,7 +10,7 @@
 //!
 //! A chain is found in an ability's instruction lists at any depth by rewriting a copy (as
 //! `attach_any` does): the four become one operation of this lane's own, `GxPiles`, which the
-//! `effect` hook lowers. The kinds of the chain are exempted only inside an ability holding it.
+//! `effect` hook lowers. The kinds of the chain are in `lower::kinds::LOWERED`.
 //! Any other shape keeps its refusals.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
@@ -31,24 +31,11 @@ pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
 /// The synthetic operation a matched chain becomes.
 const OP: &str = "GxPiles";
-
-/// The kinds a matched chain is exempted for.
-const KINDS_OF: [&str; 8] = [
-    "Operation::Reveal",
-    "Operation::SeparatePiles",
-    "Operation::ReorderLibrary",
-    "ObjectSet::Observed",
-    "ObjectSet::Difference",
-    "PlayerRef::OneOf",
-    "CardOrder::Chosen",
-    "SequenceEnd::Bottom",
-];
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -250,11 +237,6 @@ pub(super) fn walk_by(v: &Value, rw: fn(&[Value]) -> Option<Vec<Value>>) -> Opti
 /// An ability holding the chain, lowered from a copy with the synthetic operation; `None` else.
 fn ability(a: &Value) -> Answer<Ability> {
     Some(lower_ability(&walk(a)?))
-}
-
-/// Whether kind `k` inside ability `a` is lowered by a chain this lane matched there.
-fn exempt(a: &Value, k: &str) -> bool {
-    KINDS_OF.contains(&k) && walk(a).is_some()
 }
 
 /// The synthetic operation's `Library::RevealPiles`.

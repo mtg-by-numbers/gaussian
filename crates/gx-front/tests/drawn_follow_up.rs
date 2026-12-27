@@ -4,8 +4,8 @@
 //! The release writes the drawn card as `Transition { phase: After, result: r }`,
 //! `r` the `result` id of a single-card `Draw`. It lowers to `ObjSet::Moved(i)`
 //! (and `Matching` over it to `ObjSet::MovedWhere(i, filter)`), `i` the draw's
-//! effect index; `Reveal` and `DiscardObjects` on any other set keep their
-//! refusal by name.
+//! effect index; `Reveal` and `DiscardObjects` on any other set go to that
+//! set's own reader.
 
 gx_alloc::install!();
 
@@ -42,7 +42,7 @@ fn if_not_land_discard(result: u32) -> String {
     )
 }
 
-/// "Reveal your hand." (unsupported: must stay refused).
+/// "Reveal your hand." (read by the shown-set reader, not by this one).
 const REVEAL_HAND: &str = r#"{"args":{"operation":{"args":{"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"}},"kind":"Reveal"},"result":4294967295},"kind":"Effect"}"#;
 
 fn sorcery(instructions: &[&str]) -> String {
@@ -92,14 +92,31 @@ fn draw_reveal_if_not_land_discard_lowers() {
     assert!(s.contains("Objects(Moved(0))"), "{s}");
 }
 
-/// An unsupported reveal beside a drawn reveal must still refuse.
+/// A reveal of another set beside a drawn reveal goes to its own reader: "Draw a card and
+/// reveal it. Reveal your hand." is the draw, the reveal of the drawn card and the reveal of
+/// the hand, in that order (CR 121.6c, 701.20a). The drawn reveal does not become a hand
+/// reveal, and the hand reveal is not read as the drawn card.
 #[test]
-fn unrelated_reveal_keeps_its_refusal() {
+fn another_reveal_beside_a_drawn_reveal_is_read_by_its_own_reader() {
     let Some(r) = judge(&[DRAW_ONE, &reveal_drawn(0), REVEAL_HAND]) else {
         return;
     };
-    let errs = r.expect_err("reveal hand is not exempted");
-    assert!(errs.iter().any(|e| e == "Operation::Reveal"), "{errs:?}");
+    let l = r.expect("each reveal has a reader");
+    let s = shown(&l);
+    let want = "effects: [Draw(One(You), Fixed(1)), Reveal(Moved(0)), \
+                Reveal(Zone { zone: Hand, players: Some(One(You)), filter: Card })]";
+    assert!(s.contains(want), "{s}");
+}
+
+/// A reveal no reader takes still refuses beside a drawn reveal, and names the reveal.
+#[test]
+fn unread_reveal_keeps_its_refusal() {
+    let other = REVEAL_HAND.replace(r#""zone":"Hand""#, r#""zone":"Graveyard""#);
+    let Some(r) = judge(&[DRAW_ONE, &reveal_drawn(0), &other]) else {
+        return;
+    };
+    let errs = r.expect_err("a graveyard is not revealed");
+    assert!(!errs.is_empty(), "{errs:?}");
 }
 
 /// A fixed multi-card draw followed by a reveal lowers to `Draw(One(You), Fixed(2))`

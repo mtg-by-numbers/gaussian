@@ -29,7 +29,7 @@
 //!
 //! `ReorderLibrary { S in the library, Bottom, Random, by its owner }` is
 //! `Move(S, LibraryBottomRandom)` (CR 401.4). A set named in any other way, an order that is
-//! chosen, and a second source inside one branch keep the refusals of their kinds ([`exempt`]).
+//! chosen, and a second source inside one branch are for their readers to refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -47,7 +47,7 @@ use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, Zone};
 use gx_ir::library::Library;
 
-/// The parser kinds this lane lowers: none globally ([`exempt`] decides per ability).
+/// The parser kinds this lane lowers: none here (its kinds are in `lower::kinds::LOWERED`).
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
@@ -55,7 +55,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
     set: Some(set),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -71,23 +70,6 @@ const TOPS: &str = "ShownTops";
 const AT_RANDOM: &str = "ShownAtRandom";
 const BOTTOM: &str = "ShownBottom";
 const TOP_CHOSEN: &str = "ShownTopChosen";
-
-/// The parser kinds an ability this lane lowers whole may hold.
-const OURS: &[(&str, &str)] = &[
-    ("Operation::RevealUntil", "RevealUntil"),
-    ("Operation::Reveal", "Reveal"),
-    ("Operation::RevealFromHand", "RevealFromHand"),
-    ("Operation::ReorderLibrary", "ReorderLibrary"),
-    ("ObjectSet::LibraryTops", "LibraryTops"),
-    ("ObjectSet::Observed", "Observed"),
-    ("ObjectSet::Difference", "Difference"),
-    ("ObjectSet::InZone", "InZone"),
-    ("ObjectSet::Take", "Take"),
-    ("CardOrder::Random", "ReorderLibrary"),
-    ("CardOrder::Chosen", "ReorderLibrary"),
-    ("SequenceEnd::Bottom", "ReorderLibrary"),
-    ("SequenceEnd::Top", "ReorderLibrary"),
-];
 
 /// A member of `v`, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -117,34 +99,9 @@ fn copy(a: &Value) -> Swap<Value> {
     body_map_with(a, &rewrite)
 }
 
-/// Whether ability `a` is one this lane lowers whole: nothing of kind `k` is left in the copy.
-fn exempt(a: &Value, k: &str) -> bool {
-    let Some((_, name)) = OURS.iter().find(|(gate, _)| *gate == k) else {
-        return false;
-    };
-    match copy(a) {
-        Ok(Some(c)) => !holds(&c, name),
-        // A whole hand is revealed wherever the instruction stands.
-        Ok(None) => *name == "Reveal" && !holds(a, name),
-        Err(_) => false,
-    }
-}
-
 /// Whether `v` is every card of one player's hand.
 pub(super) fn whole_hand(v: &Value) -> bool {
     zone_of(v).is_some_and(|(players, zone)| zone == "Hand" && one(players).is_some())
-}
-
-/// Whether `v` holds an unmarked node of kind `k`, other than a reveal of a whole hand.
-fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Obj(m) => {
-            let hand = k == "Reveal" && whole_hand(field(args(v), "objects"));
-            (kind(v) == Some(k) && v.get(AT).is_none() && !hand) || m.iter().any(|(_, x)| holds(x, k))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        _ => false,
-    }
 }
 
 /// `v`'s operation of kind `op`: its result and arguments.

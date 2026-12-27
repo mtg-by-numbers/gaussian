@@ -86,7 +86,7 @@ fn the_limited_action_is_the_whole_body() {
 #[test]
 fn other_shapes_keep_their_refusal() {
     let you = r#""players":{"args":{"kind":"AbilityController"},"kind":"One"}"#;
-    let them = r#""players":{"args":{"kind":"Opponents"},"kind":"One"}"#;
+    let them = r#""players":{"args":{"kind":"ActivePlayer"},"kind":"One"}"#;
     let arm = r#""otherwise":[{"args":{"instructions":[]},"kind":"Program"}]"#;
     let cases = [
         // Not limited: "you may do it" any number of times.

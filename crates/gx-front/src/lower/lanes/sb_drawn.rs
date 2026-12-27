@@ -14,9 +14,8 @@
 //! `Optional` bodies) by marking the `Transition` node with the draw's effect
 //! index (`effect`) and a `drawn` flag so `m1_thisway::set` lowers the set and
 //! [`effect`] lowers `Reveal` and `DiscardObjects`. `Operation::Reveal` and
-//! `Operation::DiscardObjects` are exempted only inside an ability whose every
-//! occurrence of them acts on a fixed-count `Draw` ([`exempt`]); any other
-//! reveal or discard keeps its refusal by name.
+//! `Operation::DiscardObjects` are in `lower::kinds::LOWERED`; any other
+//! reveal or discard is for its reader to refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -30,15 +29,14 @@ use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers: none globally (`Operation::Reveal` and
-/// `Operation::DiscardObjects` are exempted per ability by [`exempt`]).
+/// The parser kinds this lane lowers: none here (`Operation::Reveal` and
+/// `Operation::DiscardObjects` are in `lower::kinds::LOWERED`).
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -263,149 +261,3 @@ fn mark_transition(ins: &[Value], j: usize, t: &Value) -> Swap<Value> {
     Ok(Some(marked))
 }
 
-/// Extracts the own top-level instruction slice of a spell, activated or
-/// triggered ability (unwrapping `WithPresentation`) or a room of a dungeon.
-fn own_instructions(a: &Value) -> Option<&[Value]> {
-    let x = args(a);
-    match kind(a) {
-        Some("WithPresentation") => own_instructions(x.get("ability").unwrap_or(&Value::Null)),
-        Some("DungeonRoom") => own_instructions(x.get("body").unwrap_or(&Value::Null)),
-        Some("Spell" | "Activated" | "Triggered") => {
-            let own = match kind(a) {
-                Some("Spell") => crate::lower::null(x.get("announcement").and_then(|n| n.get("modes"))),
-                Some("Triggered") => {
-                    !crate::lower::ability::trigger_has_lead(x, x.get("event").unwrap_or(&Value::Null))
-                }
-                _ => true,
-            };
-            let body = x.get("body").unwrap_or(&Value::Null);
-            body.get("instructions")
-                .and_then(Value::arr)
-                .filter(|_| own)
-        }
-        _ => None,
-    }
-}
-
-/// Whether `objects` is `Transition { phase: After, result: r }` naming an
-/// earlier fixed-count `Draw` in `ins[..j]`.
-fn is_drawn_transition(ins: &[Value], j: usize, objects: &Value) -> bool {
-    let objects = bare(objects);
-    if kind(objects) != Some("Transition") {
-        return false;
-    }
-    let ta = args(objects);
-    if ta.get("phase").and_then(Value::str) != Some("After") {
-        return false;
-    }
-    let Some(r) = ta.get("result").and_then(Value::int) else {
-        return false;
-    };
-    ins[..j].iter().any(|x| is_fixed_draw(x, r))
-}
-
-/// Whether `objects` is `Selected(r)` whose `ChooseObjects` in `ins[..j]`
-/// chooses from an earlier fixed-count `Draw` transition.
-fn is_picked_from_drawn(ins: &[Value], j: usize, objects: &Value) -> bool {
-    if kind(objects) != Some("Selected") {
-        return false;
-    }
-    let Some(r) = args(objects).int() else {
-        return false;
-    };
-    ins[..j].iter().enumerate().any(|(ci, x)| {
-        if kind(x) != Some("Effect") {
-            return false;
-        }
-        let xa = args(x);
-        if xa.get("result").and_then(Value::int) != Some(r) {
-            return false;
-        }
-        let op = xa.get("operation").unwrap_or(&Value::Null);
-        kind(op) == Some("ChooseObjects")
-            && is_drawn_transition(ins, ci, args(op).get("objects").unwrap_or(&Value::Null))
-    })
-}
-
-/// Checks every occurrence of `op_kind` (`"Reveal"` or `"DiscardObjects"`)
-/// inside `inst` (at enclosing index `j` of `ins`): returns `(seen, all_ok)`.
-fn check_inst(ins: &[Value], j: usize, inst: &Value, op_kind: &str) -> (bool, bool) {
-    let a = args(inst);
-    match kind(inst) {
-        Some("Effect") => {
-            let op = a.get("operation").unwrap_or(&Value::Null);
-            if kind(op) == Some(op_kind) {
-                let objects = args(op).get("objects").unwrap_or(&Value::Null);
-                let ok = is_drawn_transition(ins, j, objects)
-                    || (op_kind == "DiscardObjects" && is_picked_from_drawn(ins, j, objects));
-                return (true, ok);
-            }
-            (false, !contains_op(op, op_kind))
-        }
-        Some("If") => {
-            let cond = a.get("condition").unwrap_or(&Value::Null);
-            if contains_op(cond, op_kind) {
-                return (true, false);
-            }
-            let mut seen = false;
-            let mut ok = true;
-            for branch in ["then", "otherwise"] {
-                let b = a.get(branch).unwrap_or(&Value::Null);
-                let (s, o) = check_nested(ins, j, b, op_kind);
-                seen |= s;
-                ok &= o;
-            }
-            (seen, ok)
-        }
-        Some("Optional") => check_nested(ins, j, a.get("body").unwrap_or(&Value::Null), op_kind),
-        _ => (false, !contains_op(inst, op_kind)),
-    }
-}
-
-fn check_nested(ins: &[Value], j: usize, body: &Value, op_kind: &str) -> (bool, bool) {
-    let Some(nested) = body.get("instructions").and_then(Value::arr) else {
-        return (false, true);
-    };
-    let mut seen = false;
-    let mut ok = true;
-    for x in nested {
-        let (s, o) = check_inst(ins, j, x, op_kind);
-        seen |= s;
-        ok &= o;
-    }
-    (seen, ok)
-}
-
-fn contains_op(v: &Value, op_kind: &str) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("Effect")
-                && kind(args(v).get("operation").unwrap_or(&Value::Null)) == Some(op_kind))
-                || m.iter().any(|(_, x)| contains_op(x, op_kind))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| contains_op(x, op_kind)),
-        _ => false,
-    }
-}
-
-/// Exempts `Operation::Reveal` or `Operation::DiscardObjects` only when every
-/// occurrence of it in ability `a` acts on an earlier fixed-count `Draw`.
-fn exempt(a: &Value, k: &str) -> bool {
-    let op_kind = match k {
-        "Operation::Reveal" => "Reveal",
-        "Operation::DiscardObjects" => "DiscardObjects",
-        _ => return false,
-    };
-    let Some(ins) = own_instructions(a) else {
-        return false;
-    };
-    let mut seen = false;
-    for (j, inst) in ins.iter().enumerate() {
-        let (s, ok) = check_inst(ins, j, inst, op_kind);
-        if !ok {
-            return false;
-        }
-        seen |= s;
-    }
-    seen
-}

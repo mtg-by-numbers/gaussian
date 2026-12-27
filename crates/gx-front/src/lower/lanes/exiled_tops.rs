@@ -19,13 +19,12 @@ use crate::json::Value;
 use crate::lower::{args, kind};
 use gx_ir::ability::Ability;
 
-/// The parser kinds this lane lowers: none globally ([`exempt`] decides per ability).
+/// The parser kinds this lane lowers: none here (`ObjectSet::LibraryTops` is in `lower::kinds::LOWERED`).
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -48,21 +47,6 @@ fn ability(a: &Value) -> Answer<Ability> {
         Ok(Some(c)) => Some(super::m1_thisway::lowered_copy(a, &c)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
-    }
-}
-
-/// Whether ability `a` is one this lane rewrites: no top cards of several players are left.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "ObjectSet::LibraryTops"
-        && matches!(body_map_with(a, &rewrite), Ok(Some(c)) if !holds(&c))
-}
-
-/// Whether `v` holds a `LibraryTops`.
-fn holds(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => kind(v) == Some("LibraryTops") || m.iter().any(|(_, x)| holds(x)),
-        Value::Arr(xs) => xs.iter().any(holds),
-        _ => false,
     }
 }
 

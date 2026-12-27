@@ -146,13 +146,10 @@ use gx_ir::effect::{
 };
 use gx_ir::filter::ObjSet;
 
-/// None: the pair is accepted through [`exempt`].
+/// None: the pair's kinds are in `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+pub const HOOKS: Hooks = Hooks::NONE;
 
 /// The result of an instruction nobody reads.
 const UNUSED: i64 = 4_294_967_295;
@@ -561,51 +558,6 @@ fn lower_rest(r: &Rest<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
         up_to: r.up_to,
         act,
     })))
-}
-
-/// Whether the kind `k` is lowered here inside ability `a`: every
-/// `ChooseObjects` is a pair [`pair`] takes.
-fn exempt(a: &Value, k: &str) -> bool {
-    match k {
-        "Operation::ChooseObjects" => all_paired(a),
-        // The constraint and the "not picked" set belong to a kinds pair.
-        "SelectionConstraint::OneForEach" | "ObjectSet::Unselected" => {
-            all_paired(a) && has_kinds(a)
-        }
-        _ => false,
-    }
-}
-
-fn has_kinds(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        return (0..xs.len()).any(|i| matched_kinds(xs, i).is_some()) || xs.iter().any(has_kinds);
-    }
-    v.obj().is_some_and(|kv| kv.iter().any(|(_, x)| has_kinds(x)))
-}
-
-fn all_paired(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        let mut i = 0;
-        while i < xs.len() {
-            if matched_kinds(xs, i).is_some() || matched_rest(xs, i).is_some() || each::matched(xs, i).is_some() {
-                i += 2;
-                continue;
-            }
-            if matches!(effect_op(&xs[i]), Some((_, "ChooseObjects", _))) {
-                if matched(xs, i).is_none() {
-                    return false;
-                }
-                i += 2;
-                continue;
-            }
-            if !all_paired(&xs[i]) {
-                return false;
-            }
-            i += 1;
-        }
-        return true;
-    }
-    v.obj().is_none_or(|kv| kv.iter().all(|(_, x)| all_paired(x)))
 }
 
 /// One permanent of each kind is picked: each player sacrifices the rest, or the

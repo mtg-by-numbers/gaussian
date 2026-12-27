@@ -2,8 +2,8 @@
 //! each turn as the whole body of a triggered ability (CR 603.2h, 608.2d): a
 //! `PlayersDo` of the controller, optional, limited, with one program. It lowers
 //! to [`Effect::MayOnceEachTurn`] around the program's effects; the limit is on
-//! the action, not `TriggerEvent::OnceEachTurn`. Any other `PlayersDo` keeps its
-//! refusal by name, `exempt` answering false for it.
+//! the action, not `TriggerEvent::OnceEachTurn`. Any other `PlayersDo` is for
+//! its reader to refuse.
 
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
@@ -12,13 +12,12 @@ use crate::lower::ability::triggered as shared_triggered;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers: none, exempt only in [`program`]'s shape.
+/// The parser kinds this lane lowers: none here (`Operation::PlayersDo` is in `lower::kinds::LOWERED`).
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the triggered ability and the census exemption.
+/// This lane's hooks: the triggered ability.
 pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -40,15 +39,6 @@ fn holds(v: &Value, k: &str) -> bool {
         Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
         Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
         _ => false,
-    }
-}
-
-/// The `Triggered` args of `a` (a presentation wrapper aside).
-fn trigger_args(a: &Value) -> Option<&Value> {
-    match kind(a) {
-        Some("WithPresentation") => trigger_args(args(a).get("ability")?),
-        Some("Triggered") => Some(args(a)),
-        _ => None,
     }
 }
 
@@ -103,11 +93,6 @@ fn with_body(x: &Value, prog: &Value) -> Value {
             })
             .collect(),
     )
-}
-
-/// The census exemption: `Operation::PlayersDo` in a trigger this lane lowers.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "Operation::PlayersDo" && trigger_args(a).and_then(program).is_some()
 }
 
 /// A triggered ability that is the limited action alone (CR 603.2h).
