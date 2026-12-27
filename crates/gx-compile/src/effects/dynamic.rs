@@ -43,6 +43,12 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
             Change::PumpExpr { power, toughness } if own_size_times(power, toughness) => {
                 return Err("compile:multiplied size below 0".into());
             }
+            Change::PumpExpr {
+                power,
+                toughness: Value::Fixed(0),
+            } if doubles_group(power, &x.on) => {
+                return Err("compile:doubled size below 0".into());
+            }
             Change::PumpExpr { power, toughness } => Some(DynPump::Expr(power, toughness)),
             Change::SetBasePtExpr { power, toughness } => Some(DynPump::Set(power, toughness)),
             _ => None,
@@ -78,6 +84,16 @@ fn own_size_times(power: &Value, toughness: &Value) -> bool {
     matches!((times(power), times(toughness)),
         (Some((j, Expr::Of(Prop::Power, a))), Some((k, Expr::Of(Prop::Toughness, b))))
             if j == k && a == b)
+}
+
+/// Whether a set's total power is added to that same set and its toughness left alone, the form in
+/// which "double its power" about the event's objects reaches here. [`signed_amount`] stops at 0,
+/// but a doubled negative power goes further below 0 (CR 701.10b, 701.10c): refused by this fault
+/// until the number keeps its sign (issue 7664).
+fn doubles_group(power: &Value, on: &gx_ir::effect::Recipient) -> bool {
+    use gx_ir::effect::Recipient;
+    matches!((power, on), (Value::Expr(e), Recipient::Objects(set))
+        if matches!(&**e, Expr::Sum(gx_ir::filter::Prop::Power, of) if *of == *set))
 }
 
 /// Whether the effect doubles its objects' power and toughness (CR 701.10b).
