@@ -15,6 +15,7 @@
 //! exists. The kind `ObjectFilter::ExiledWith` is listed by the linked-exile
 //! set's reader; that filter anywhere else is for its reader to refuse.
 
+use super::super::filter::is_linked;
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -56,22 +57,7 @@ pub(super) fn hidden_card(a: &Value) -> bool {
     if q.get("index").and_then(Value::int) != Some(0) {
         return false;
     }
-    let set = q.get("objects").unwrap_or(&Value::Null);
-    if kind(set) != Some("Zone") {
-        return false;
-    }
-    let sa = args(set);
-    if sa.get("kind").and_then(Value::str) != Some("Card")
-        || sa
-            .get("scope")
-            .and_then(|s| s.get("Shared"))
-            .and_then(Value::str)
-            != Some("Exile")
-    {
-        return false;
-    }
-    let f = sa.get("filter").unwrap_or(&Value::Null);
-    kind(f) == Some("ExiledWith") && kind(args(f)) == Some("Source")
+    q.get("objects").is_some_and(is_linked)
 }
 
 /// One `Operation` by kind: `PlayCards` with `action: Either` is this

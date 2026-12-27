@@ -849,6 +849,8 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         // CR 108.2b: a token is not a card, so "a card you own named" must
         // not count a token copy; the data says only `Permanent` there.
         Some("Zone") if owned_name_permanent(a) => Err(shape("owned name on the battlefield")),
+        // CR 607.2a: "the cards exiled with this".
+        Some("Zone") if let Some(linked) = linked_set(v) => linked,
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
@@ -916,6 +918,67 @@ fn owned_name_permanent(a: &Value) -> bool {
         && !has("ControlledBy")
 }
 
+/// Whether filter `f` is the link to the source: `ExiledWith(Source)`, or `InSet` of the cards
+/// in exile that pass it (CR 607.2a). As a test of one object `ExiledWith` is refused: the object
+/// has no source to read a pool for.
+fn link(f: &Value) -> bool {
+    match kind(f) {
+        Some("ExiledWith") => kind(args(f)) == Some("Source"),
+        Some("InSet") => {
+            exile_cards(args(f)).is_some_and(|g| kind(g) == Some("ExiledWith") && link(g))
+        }
+        _ => false,
+    }
+}
+
+/// The filter of the shared exile's cards, `Zone { Card, Shared(Exile) }`.
+fn exile_cards(v: &Value) -> Option<&Value> {
+    let a = args(v);
+    (kind(v) == Some("Zone")
+        && a.get("kind").and_then(Value::str) == Some("Card")
+        && a.get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
+            == Some("Exile"))
+    .then(|| a.get("filter"))
+    .flatten()
+}
+
+/// "The cards exiled with this" (CR 607.1, 607.2a, 607.3), narrowed by the other members of an
+/// `AllOf` beside the one link: the exile pool of the face's first link id, 0. `None` for every
+/// other set.
+pub(super) fn linked_set(objects: &Value) -> Option<Result<ObjSet, Refusal>> {
+    let f = exile_cards(objects)?;
+    let linked = Filter::ExiledWith { link: 0 };
+    let filter = if link(f) {
+        Ok(linked)
+    } else {
+        let xs = (kind(f) == Some("AllOf"))
+            .then(|| args(f).arr())
+            .flatten()?;
+        if xs.iter().filter(|x| link(x)).count() != 1 {
+            return None;
+        }
+        let rest: Result<Vec<Filter>, Refusal> =
+            xs.iter().filter(|x| !link(x)).map(filter).collect();
+        rest.map(|mut v| {
+            v.push(linked);
+            Filter::AllOf(v)
+        })
+    };
+    Some(filter.map(|filter| ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter,
+    }))
+}
+
+/// Whether `v` is every card exiled with this, with no other test ([`linked_set`]).
+pub(super) fn is_linked(v: &Value) -> bool {
+    let all = Filter::ExiledWith { link: 0 };
+    matches!(linked_set(v), Some(Ok(ObjSet::Zone { filter, .. })) if filter == all)
+}
+
 /// The set of `InZone { One(Query(set)), Exile }` when `set` is "the cards exiled with this",
 /// which holds cards in exile only. The query's `index` 0 is "the" card of a set of one; when the
 /// first ability exiled several, the words mean each of them (CR 607.3), so the whole set is read.
@@ -927,10 +990,7 @@ fn still_exiled(a: &Value) -> Option<&Value> {
         return None;
     }
     let all = args(query).get("objects")?;
-    let with = args(all).get("filter").and_then(kind) == Some("ExiledWith");
-    let shared = args(all).get("scope")?.get("Shared")?.str();
-    let exile = a.get("zone")?.str() == Some("Exile") && shared == Some("Exile");
-    (kind(all) == Some("Zone") && with && exile).then_some(all)
+    (a.get("zone")?.str() == Some("Exile") && is_linked(all)).then_some(all)
 }
 
 /// Whether `a` (the arguments of `ObjectSet::Zone`) is `Zone { Shared("Stack"),

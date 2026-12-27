@@ -31,7 +31,7 @@ use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 use gx_ir::library::{Library, PlayUntil};
 use gx_ir::rule::Rule;
 
@@ -257,24 +257,13 @@ fn linked_cards(p: &Value, until: PlayUntil) -> Option<Effect> {
     {
         return None;
     }
-    let cards = p.get("cards")?;
-    let z = args(cards);
-    if kind(cards) != Some("Zone")
-        || kind(z) != Some("Card")
-        || z.get("scope").and_then(|s| s.get("Shared")).and_then(Value::str) != Some("Exile")
-    {
+    let Ok(ObjSet::Zone { filter, .. }) = super::super::filter::linked_set(p.get("cards")?)? else {
         return None;
-    }
-    let f = z.get("filter")?;
-    let linked = |f: &Value| kind(f) == Some("ExiledWith") && kind(args(f)) == Some("Source");
-    let yours = |f: &Value| {
-        kind(f) == Some("OwnedBy")
-            && kind(args(f)) == Some("One")
-            && kind(args(args(f))) == Some("AbilityController")
     };
-    let owned = match (kind(f), args(f).arr()) {
-        _ if linked(f) => false,
-        (Some("AllOf"), Some([l, r])) if linked(l) && yours(r) || yours(l) && linked(r) => true,
+    let linked = Filter::ExiledWith { link: 0 };
+    let owned = match filter {
+        Filter::AllOf(v) if v == [Filter::Owner(Relation::You), linked.clone()] => true,
+        f if f == linked => false,
         _ => return None,
     };
     Some(Effect::Library(Box::new(Library::MayPlayLinked {

@@ -484,6 +484,8 @@ pub const LOWERED: &[&str] = &[
     "StackTrait::Triggered",
     "StackTrait::Spell",
     "StackTrait::SingleTarget",
+    // The cards exiled with this (CR 607.2a), only as a set: `filter::linked_set`.
+    "ObjectFilter::ExiledWith",
     // Counters on an object (CR 122.1), `counter::filter`; who blocks together, `rule`.
     "ObjectFilter::Counters",
     "RuleChange::CombatGroup",
