@@ -200,6 +200,11 @@ fn members<'a>(
             t.release(mark, c);
             Ok((reg, None, false))
         }
+        // CR 111.1, 608.2c: the objects an earlier instruction created in `s0`.
+        ObjSet::Created(_) => {
+            super::created::ready(t)?;
+            Ok((0, None, false))
+        }
         // The picks of an "X target" word: `routine::word` gathers them and loops.
         ObjSet::RunWord => Err("compile:one object as a set".into()),
         _ => Err("engine:each object set".into()),

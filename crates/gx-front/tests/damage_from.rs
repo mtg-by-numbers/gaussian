@@ -264,3 +264,228 @@ fn hidden_zone_self_move_trigger_does_not_lower_source_card() {
         );
     }
 }
+
+/// CR 120.2, 120.3, 608.2f: `DealDamageFromEach` over a battlefield zone set
+/// lowers to `Effect::ForEachObject` with `Affected` rebound to `Bound(0)` and
+/// leaves zero unread fields.
+#[test]
+fn deal_damage_from_each_zone_self_lowers_with_zero_unread_fields() {
+    let raw = r#"{
+        "characteristics": {
+            "card_types": ["Sorcery"],
+            "supertypes": [],
+            "subtypes": [],
+            "mana_cost": [{"Generic": 4}, {"Color": "White"}]
+        },
+        "abilities": [{
+            "kind": "Spell",
+            "args": {
+                "announcement": {"modes": null, "targets": []},
+                "body": {
+                    "instructions": [{
+                        "kind": "Effect",
+                        "args": {
+                            "operation": {
+                                "kind": "DealDamageFromEach",
+                                "args": {
+                                    "sources": {
+                                        "kind": "Zone",
+                                        "args": {
+                                            "kind": "Permanent",
+                                            "scope": {"Shared": "Battlefield"},
+                                            "filter": {"kind": "CardType", "args": "Creature"}
+                                        }
+                                    },
+                                    "recipients": {
+                                        "kind": "Objects",
+                                        "args": {"kind": "One", "args": {"kind": "Affected"}}
+                                    },
+                                    "amount": {
+                                        "kind": "ObjectProperty",
+                                        "args": {
+                                            "property": "Power",
+                                            "object": {"kind": "Affected"},
+                                            "information": "CurrentOrLastKnown"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }]
+                }
+            }
+        }]
+    }"#;
+    let f = face_rec(raw);
+    let (card, ledger) = gx_front::fields::armed(&f.card, || lower::lower(&f));
+    let card = card.expect("DealDamageFromEach over zone lowers");
+    assert!(
+        ledger.unread(&f.card).is_empty(),
+        "unread fields: {:?}",
+        ledger.unread(&f.card)
+    );
+    let Ability::Spell(body) = &card.abilities[0] else {
+        panic!("expected a spell");
+    };
+    let [Effect::ForEachObject(fe)] = body.effects.as_slice() else {
+        panic!("expected ForEachObject, got {:?}", body.effects);
+    };
+    assert_eq!(fe.binding, 0);
+    assert_eq!(
+        fe.body,
+        vec![Effect::DamageFrom {
+            source: ObjRef::Bound(0),
+            to: Recipient::Objects(ObjSet::One(ObjRef::Bound(0))),
+            amount: Num::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Bound(0)))),
+        }]
+    );
+}
+
+/// CR 115.3, 120.2, 608.2f: `DealDamageFromEach` over an `UpTo(2)` target word
+/// with a second target filtering `Not(InSet(Targets(0)))` expands both targets
+/// into one simultaneous batch with per-target exclusions and zero unread fields.
+#[test]
+fn deal_damage_from_each_targets_with_not_in_set_lowers_with_zero_unread_fields() {
+    let raw = r#"{
+        "characteristics": {
+            "card_types": ["Instant"],
+            "supertypes": [],
+            "subtypes": [],
+            "mana_cost": [{"Generic": 2}, {"Color": "Green"}]
+        },
+        "abilities": [{
+            "kind": "Spell",
+            "args": {
+                "announcement": {
+                    "modes": null,
+                    "targets": [
+                        {
+                            "slot": 0,
+                            "count": {"UpTo": {"kind": "Constant", "args": 2}},
+                            "kind": {"Object": {"kind": "Permanent", "zones": ["Battlefield"]}},
+                            "filter": {
+                                "kind": "AllOf",
+                                "args": [
+                                    {"kind": "CardType", "args": "Creature"},
+                                    {"kind": "ControlledBy", "args": {"kind": "One", "args": {"kind": "AbilityController"}}}
+                                ]
+                            },
+                            "chooser": null,
+                            "constraints": [],
+                            "distribute": null,
+                            "players": null
+                        },
+                        {
+                            "slot": 1,
+                            "count": {"Exactly": {"kind": "Constant", "args": 1}},
+                            "kind": {"Object": {"kind": "Permanent", "zones": ["Battlefield"]}},
+                            "filter": {
+                                "kind": "AllOf",
+                                "args": [
+                                    {"kind": "CardType", "args": "Creature"},
+                                    {"kind": "Not", "args": {"kind": "InSet", "args": {"kind": "Targets", "args": 0}}}
+                                ]
+                            },
+                            "chooser": null,
+                            "constraints": [],
+                            "distribute": null,
+                            "players": null
+                        }
+                    ]
+                },
+                "body": {
+                    "instructions": [{
+                        "kind": "Effect",
+                        "args": {
+                            "operation": {
+                                "kind": "DealDamageFromEach",
+                                "args": {
+                                    "sources": {"kind": "Targets", "args": 0},
+                                    "recipients": {
+                                        "kind": "Objects",
+                                        "args": {"kind": "One", "args": {"kind": "Target", "args": {"slot": 1, "index": 0}}}
+                                    },
+                                    "amount": {
+                                        "kind": "ObjectProperty",
+                                        "args": {
+                                            "property": "Power",
+                                            "object": {"kind": "Affected"},
+                                            "information": "CurrentOrLastKnown"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }]
+                }
+            }
+        }]
+    }"#;
+    let f = face_rec(raw);
+    let (card, ledger) = gx_front::fields::armed(&f.card, || lower::lower(&f));
+    let card = card.expect("DealDamageFromEach over targets lowers");
+    assert!(
+        ledger.unread(&f.card).is_empty(),
+        "unread fields: {:?}",
+        ledger.unread(&f.card)
+    );
+    let Ability::Spell(body) = &card.abilities[0] else {
+        panic!("expected a spell");
+    };
+    assert_eq!(body.targets.len(), 3);
+    assert!(
+        format!("{:?}", body.targets[2].filter).contains("SameObject(Target(0))")
+            && format!("{:?}", body.targets[2].filter).contains("SameObject(Target(1))"),
+        "expected per-target exclusions on target 2: {:?}",
+        body.targets[2].filter
+    );
+}
+
+/// TC1-I363: an unread non-inert key on `DealDamageFromEach` refuses by shape.
+#[test]
+fn deal_damage_from_each_unread_key_refuses() {
+    let raw = r#"{
+        "characteristics": {
+            "card_types": ["Sorcery"],
+            "supertypes": [],
+            "subtypes": [],
+            "mana_cost": [{"Generic": 2}]
+        },
+        "abilities": [{
+            "kind": "Spell",
+            "args": {
+                "announcement": {"modes": null, "targets": []},
+                "body": {
+                    "instructions": [{
+                        "kind": "Effect",
+                        "args": {
+                            "operation": {
+                                "kind": "DealDamageFromEach",
+                                "args": {
+                                    "sources": {
+                                        "kind": "Zone",
+                                        "args": {
+                                            "kind": "Permanent",
+                                            "scope": {"Shared": "Battlefield"},
+                                            "filter": {"kind": "CardType", "args": "Creature"}
+                                        }
+                                    },
+                                    "recipients": {
+                                        "kind": "Players",
+                                        "args": {"kind": "One", "args": {"kind": "ControllerOf", "args": {"kind": "Affected"}}}
+                                    },
+                                    "amount": {"kind": "Constant", "args": 1},
+                                    "unknown_key": true
+                                }
+                            }
+                        }
+                    }]
+                }
+            }
+        }]
+    }"#;
+    assert_eq!(
+        lower::lower(&face_rec(raw)).err().as_deref(),
+        Some("shape:deal damage from each")
+    );
+}

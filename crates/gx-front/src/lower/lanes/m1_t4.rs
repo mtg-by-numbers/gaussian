@@ -229,6 +229,98 @@ fn word_union(arms: Vec<Value>, whole: bool) -> Value {
     u
 }
 
+/// Rewrites target references in a target spec's filter: expands
+/// `Not(InSet(Targets(s)))` into per-target `Not(SameObject(Target(j, 0)))`
+/// exclusions (CR 115.3) for any spread word of at most `MAX_WORD` places, and
+/// rewrites remaining target references once (never double-remapping).
+fn rewrite_filter(v: &mut Value, m: &Map) {
+    if let Some(s) = not_in_set_targets(v)
+        && let Some((start, n)) = m.slot(s)
+        && n <= MAX_WORD
+    {
+        let not_same = |j: i64| {
+            let t = node(
+                "Target",
+                Value::Obj(vec![
+                    ("slot".into(), Value::Int(j)),
+                    ("index".into(), Value::Int(0)),
+                ]),
+            );
+            node("Not", node("SameObject", t))
+        };
+        *v = if n == 1 {
+            not_same(start)
+        } else {
+            node("AllOf", Value::Arr((start..start + n).map(not_same).collect()))
+        };
+        return;
+    }
+    let kind = v.get("kind").and_then(Value::str);
+    if matches!(kind, Some("Targets" | "Target")) {
+        rewrite(v, m);
+        return;
+    }
+    match v {
+        Value::Arr(a) => a.iter_mut().for_each(|x| rewrite_filter(x, m)),
+        Value::Obj(o) => o.iter_mut().for_each(|(_, x)| rewrite_filter(x, m)),
+        _ => {}
+    }
+}
+
+/// The slot `s` of `Not(InSet(Targets(s)))`, or `None`.
+fn not_in_set_targets(v: &Value) -> Option<i64> {
+    if v.get("kind").and_then(Value::str) != Some("Not") {
+        return None;
+    }
+    let inner = v.get("args")?;
+    if inner.get("kind").and_then(Value::str) != Some("InSet") {
+        return None;
+    }
+    let set = inner.get("args")?;
+    (set.get("kind").and_then(Value::str) == Some("Targets"))
+        .then(|| set.get("args").and_then(Value::int))
+        .flatten()
+}
+
+/// Credits original `Not(InSet(Targets(s)))` target-filter nodes rewritten by
+/// [`rewrite_filter`] in `a`'s target specs.
+fn credit_not_in_set(v: &Value, m: &Map) {
+    if let Some(s) = not_in_set_targets(v)
+        && let Some((_, n)) = m.slot(s)
+        && n <= MAX_WORD
+    {
+        crate::fields::consume(
+            v,
+            "CR 115.3: target-set exclusion rewritten to per-target Not(SameObject)",
+        );
+        return;
+    }
+    match v {
+        Value::Arr(a) => a.iter().for_each(|x| credit_not_in_set(x, m)),
+        Value::Obj(o) => o.iter().for_each(|(_, x)| credit_not_in_set(x, m)),
+        _ => {}
+    }
+}
+
+/// Credits `orig`'s target-spec filters against their spread counterparts in
+/// `copy`, plus any `Not(InSet(Targets(s)))` nodes rewritten by [`rewrite_filter`].
+fn credit_spec_filters(since: crate::fields::Mark, a: &Value, copy: &Value, m: &Map) {
+    let (Some((_, orig_ts)), Some((_, copy_ts))) = (spell_specs(a), spell_specs(copy)) else {
+        return;
+    };
+    for (s, t) in orig_ts.iter().enumerate() {
+        let Some(f) = t.get("filter") else {
+            continue;
+        };
+        if let Some((start, _)) = m.slot(s as i64)
+            && let Some(cf) = copy_ts.get(start as usize).and_then(|c| c.get("filter"))
+        {
+            crate::fields::read_rewritten(since, f, cf);
+        }
+        credit_not_in_set(f, m);
+    }
+}
+
 /// Rewrites every reference to a target in `v` (see the module table).
 pub(in crate::lower) fn rewrite(v: &mut Value, m: &Map) {
     let kind = v.get("kind").and_then(Value::str).map(str::to_owned);
@@ -497,7 +589,7 @@ pub(in crate::lower) fn spread_specs(
     }
     for c in &mut out.specs {
         if let Some(f) = field_mut(c, "filter") {
-            rewrite(f, &out.map);
+            rewrite_filter(f, &out.map);
         }
     }
     Some(out)
@@ -537,6 +629,7 @@ pub fn mark(ts: &mut [gx_ir::effect::Target], places: &[Option<u8>]) -> Result<(
 
 struct SpreadAbility {
     ability: Value,
+    map: Map,
     places: Vec<Option<u8>>,
     opps: Vec<Option<Relation>>,
     distinct: Vec<(u8, u8)>,
@@ -584,6 +677,7 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
     }
     Some(SpreadAbility {
         ability: out,
+        map: spread.map,
         places: spread.places,
         opps: spread.opps,
         distinct: spread.distinct,
@@ -611,6 +705,7 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     // #3536: the spread copy lowered, so its renumbered references it read were read.
     if lowered.is_ok() {
         crate::fields::read_rewritten(since, a, &s.ability);
+        credit_spec_filters(since, a, &s.ability, &s.map);
     }
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;

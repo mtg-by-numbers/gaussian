@@ -8,7 +8,7 @@
 //! | `Unpreventable(Damage or DamageFrom)` | the same, as `DEAL_DAMAGE_UNPREVENTABLE` | 615.12 |
 //! | `DamageExcess { source, to: Target(t), amount }` | `DEAL_DAMAGE_EXCESS rs, rt, n` | 120.2, 120.4a |
 
-use gx_ir::effect::{Effect, Recipient, TargetKind};
+use gx_ir::effect::{Effect, Recipient, TargetBase, TargetKind};
 use gx_ir::filter::ObjRef;
 
 use super::seats;
@@ -35,6 +35,22 @@ pub(super) fn share(i: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{d}"))
 }
 
+/// Whether target slot `s` can only name an object (never a player, CR 120.1, 120.2).
+fn is_object_target(s: u8, t: &Text<'_>) -> bool {
+    matches!(
+        t.targets.get(usize::from(s)).map(|x| &x.kind),
+        Some(
+            TargetKind::Object(_)
+                | TargetKind::UpTo(TargetBase::Object(_), _)
+                | TargetKind::KickedOnly(TargetBase::Object(_))
+                | TargetKind::UnkickedOnly(TargetBase::Object(_))
+                | TargetKind::GiftOnly(TargetBase::Object(_))
+                | TargetKind::PaidAltOnly(TargetBase::Object(_))
+                | TargetKind::UnpaidAltOnly(TargetBase::Object(_))
+        )
+    )
+}
+
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if let Effect::DamageExcess {
         source,
@@ -46,10 +62,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             ObjRef::Source => "ctx.self".to_owned(),
             // CR 120.1, 120.2: only an object can deal damage.
             ObjRef::Target(s) => {
-                if !matches!(
-                    t.targets.get(usize::from(*s)).map(|x| &x.kind),
-                    Some(TargetKind::Object(_))
-                ) {
+                if !is_object_target(*s, t) {
                     return Err("compile:damage source".into());
                 }
                 resolve_obj(*source, t)?
@@ -75,10 +88,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         } => {
             // CR 120.1, 120.2: only an object can deal damage; reject player or
             // player-capable (`Any`) source targets.
-            if !matches!(
-                t.targets.get(usize::from(*s)).map(|x| &x.kind),
-                Some(TargetKind::Object(_))
-            ) {
+            if !is_object_target(*s, t) {
                 return Err("compile:damage source".into());
             }
             // CR 608.2h: read the source target through its pc-0 copy register
