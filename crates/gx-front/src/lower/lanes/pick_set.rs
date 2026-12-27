@@ -45,7 +45,6 @@ pub const KINDS: &[&str] = &[
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     set: Some(set),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -85,62 +84,6 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     let base = i64::from(KEPT);
     let id = (kind(o) == Some(KEPT_SET)).then(|| args(o).int()).flatten()?;
     (base..base + STEPS).contains(&id).then(|| lower_set(o).map(Effect::Reveal))
-}
-
-/// Exempts `Operation::Reveal` when every `Reveal` in `a` shows cards picked by a
-/// preceding `ChooseObjects` in the same instruction list (CR 701.20a, 608.2d).
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "Operation::Reveal" && only_chosen_reveals(a)
-}
-
-fn has_observed(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => kind(v) == Some("Observed") || m.iter().any(|(_, x)| has_observed(x)),
-        Value::Arr(xs) => xs.iter().any(has_observed),
-        _ => false,
-    }
-}
-
-fn only_chosen_reveals(a: &Value) -> bool {
-    fn walk_ins(ins: &[Value], seen: &mut bool) -> bool {
-        let mut picks = Vec::new();
-        for inst in ins {
-            if let Some((r, "ChooseObjects", ca)) = effect_op(inst)
-                && !has_observed(ca)
-            {
-                picks.push(r);
-            } else if let Some((_, "Reveal", ra)) = effect_op(inst) {
-                let o = field(ra, "objects");
-                if kind(o) != Some("Selected") || !args(o).int().is_some_and(|r| picks.contains(&r))
-                {
-                    return false;
-                }
-                *seen = true;
-            } else if !walk(inst, seen) {
-                return false;
-            }
-        }
-        true
-    }
-    fn walk(v: &Value, seen: &mut bool) -> bool {
-        match v {
-            Value::Obj(_) if kind(v) == Some("Reveal") => false,
-            Value::Obj(m) => m.iter().all(|(k, x)| match (k.as_str(), x.arr()) {
-                ("instructions", Some(ins)) => walk_ins(ins, seen),
-                _ => walk(x, seen),
-            }),
-            Value::Arr(xs) => xs.iter().all(|x| walk(x, seen)),
-            _ => true,
-        }
-    }
-    let mut seen = false;
-    walk(a, &mut seen) && seen
-}
-
-fn effect_op(inst: &Value) -> Option<(i64, &str, &Value)> {
-    let a = (kind(inst) == Some("Effect")).then(|| args(inst))?;
-    let op = field(a, "operation");
-    Some((field(a, "result").int()?, kind(op)?, args(op)))
 }
 
 /// A read this lane marked: a kept set, or its members that match.

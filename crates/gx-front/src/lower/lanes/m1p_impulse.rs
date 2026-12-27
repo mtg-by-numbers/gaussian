@@ -78,9 +78,6 @@ use gx_ir::library::{HeldUntil, Library, PlayUntil};
 /// The parser kinds this lane lowers (joined to `lower::lowered`). Each is
 /// read only by the shared effects that refuse an unknown shape by name.
 pub const KINDS: &[&str] = &[
-    "ObjectSet::Take",
-    "ObjectFilter::InSet",
-    "SequenceEnd::Top",
     "Duration::UntilEndOfNextTurn",
     "Duration::UntilNext",
     "Duration::WhileExiled",
@@ -92,39 +89,8 @@ pub const KINDS: &[&str] = &[
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// Whether kind `k` is lowered here inside ability `a`: every `ChooseObjects`
-/// is the pick of a matched exile, pick and permission ([`permission_after`]),
-/// so no other choice slips past the judge.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "Operation::ChooseObjects" && picks_only(a)
-}
-
-/// Whether every `ChooseObjects` under `v` stands between an exile and its
-/// permission.
-fn picks_only(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        let mut i = 0;
-        while i < xs.len() {
-            let top = exile(&xs[i]).or_else(|| each(&xs[i]));
-            if let Some(top) = top
-                && matches!(permission_after(xs, i, &top), Some((_, _, true)))
-            {
-                i += 3;
-                continue;
-            }
-            if !picks_only(&xs[i]) {
-                return false;
-            }
-            i += 1;
-        }
-        return true;
-    }
-    kind(v) != Some("ChooseObjects") && v.obj().is_none_or(|kv| kv.iter().all(|(_, x)| picks_only(x)))
-}
 
 /// The lane's own operation kind a rewritten pair carries.
 pub(super) const OP: &str = "ImpulseExile";
