@@ -21,7 +21,7 @@
 //! other place keeps its `engine:players` refusal.
 //!
 //! A body that creates or moves objects (`CreateTokens`,
-//! `CreateTokenAndAttach`, `Move`) is one simultaneous step: the players
+//! `CreateTokenAndAttach`, `Move`, a zone's cards put onto the battlefield) is one simultaneous step: the players
 //! choose in APNAP order, then the step's actions happen simultaneously (CR
 //! 101.4), so one `BATCH_OPEN` opens before the loop and one `BATCH_CLOSE`
 //! closes it after `NEXT`. A body of anything else keeps each seat's
@@ -36,9 +36,9 @@ use super::{Compiled, Text, filter_ref, line as effect};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Prop, Relation};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
-use gx_ir::library::Library;
+use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
@@ -168,8 +168,19 @@ fn trailing_shuffles(x: &ForEach) -> usize {
 }
 
 /// The body creates or moves objects, or sets life totals, so the seats'
-/// actions are one simultaneous step (CR 101.4, 608.2h).
+/// actions are one simultaneous step (CR 101.4, 608.2h). A put of a whole zone's cards onto the
+/// battlefield is such a move.
 fn makes_or_moves(e: &Effect) -> bool {
+    if let Effect::Library(l) = e {
+        return matches!(
+            **l,
+            Library::Put {
+                from: Chosen::Set(ObjSet::Zone { .. }),
+                to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
+                ..
+            }
+        );
+    }
     matches!(
         e,
         Effect::CreateTokens(_)
