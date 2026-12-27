@@ -1,0 +1,39 @@
+# p2's instant (Oracle id 59f8f2c4-d30d-411c-9fac-a5a3219bb124) prevents all damage that would be
+# dealt to creatures this turn, and p2 then leaves the game. The effect names no player, so it lasts
+# (CR 800.4a, 611.2a): a creature is dealt no damage, and a player, whom it never covered, is.
+scenario a-prevention-of-all-damage-to-creatures-lasts-when-its-maker-leaves
+cites 615.1
+source cr-rule 615.1
+seats 4
+format duel
+tag replace damage oracle multiplayer
+def "Quiet Field" oracle 59f8f2c4-d30d-411c-9fac-a5a3219bb124
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Quiet Field" as @field
+mana p2 {1}{W}
+card p1 battlefield "Moss Bear" as @bear
+card p3 battlefield "Moss Bear" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @field
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 concede
+p1 op DEAL_DAMAGE @bear @other 2
+p1 op DEAL_DAMAGE @bear p4 2
+
+[expect]
+zone @other battlefield
+damage @other 0
+life p4 18

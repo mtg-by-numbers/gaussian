@@ -5,7 +5,7 @@
 //! D-M1S-3): `SHIELD recipient, remaining` stages a `ShieldAdd` whose
 //! `rider` is this routine's id, and the program serves the row's definition
 //! by that id ([`crate::replace::created`]) — kind, combat qualifier, and the
-//! source clause. The row names no recipient (`#0`): the definition's
+//! source clause. The row names no recipient ([`NO_RECIPIENT`]): the definition's
 //! affected filter says every recipient, and the shield is "all", so
 //! `remaining` is [`SHIELD_ALL`]. CR 615.3: it prevents the damage dealt after
 //! it resolves, and the cleanup ends it at end of turn (CR 514.2).
@@ -32,11 +32,15 @@ use gx_prog::op::{
 /// `remaining` of a shield that prevents all of an amount (07-shield.toml).
 pub const SHIELD_ALL: u16 = 0xFFFF;
 
+/// `recipient` of a row that keeps no one object or player (`SEAT_NONE` of
+/// `gx-state`): no seat's departure ends it (CR 800.4a).
+pub(super) const NO_RECIPIENT: u16 = 15;
+
 /// Compiles the shield `x` into `t`: the `SHIELD` op that stages its row.
 /// The definition the row is served by is [`crate::replace::created`]'s;
 /// `x`'s source clause and combat qualifier live there, not in the routine.
 pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    // A shield's recipient is its definition's affected filter's (`0`), and
+    // A shield's recipient is its definition's affected filter's, and
     // its amount is all of the event's. A shield from one target's damage
     // records that target as the row's object (CR 611.2c): the op makes no
     // row when it no longer resolves (CR 608.2b).
@@ -64,7 +68,7 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     let recipient = match &x.sources {
         Filter::SameObject(o @ (ObjRef::Target(_) | ObjRef::Source)) => resolve_obj(*o, t)?,
-        _ => "#0".to_owned(),
+        _ => format!("#{NO_RECIPIENT}"),
     };
     let idx = c.push_shield(crate::replace::created(x, t.st)?)?;
     t.lines

@@ -58,7 +58,7 @@ fn a_spells_shield_compiles_to_the_op_and_its_definition() {
     let mut text = String::new();
     disassemble(&row.ops, &mut text).expect("the routine disassembles");
     assert!(
-        text.contains("SHIELD #0, #65535, #0"),
+        text.contains("SHIELD #15, #65535, #0"),
         "the row is all of the event, for the definition's recipients: {text}"
     );
     let [def] = row.created.as_slice() else {
@@ -172,7 +172,7 @@ fn ability_created_shields_compile_and_mana_refuses() {
     let row = layout::compile(&card, &st).expect("abilities compile");
     let mut text = String::new();
     disassemble(&row.abilities[0].ops, &mut text).unwrap();
-    assert!(text.contains("SHIELD #0, #65535, #0"), "{text}");
+    assert!(text.contains("SHIELD #15, #65535, #0"), "{text}");
     assert_eq!(
         row.abilities[0].created[0].source,
         filter::NON_SUBTYPE_CREATURE
