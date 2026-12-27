@@ -23,10 +23,11 @@
 //! `CostObjectView::Performed`) are exempted only inside an ability this lane
 //! lowers ([`exempt`]); a `CostObjects` read anywhere else keeps its refusal.
 
+use super::super::filter::cost_objects;
 use super::super::{args, kind, shape};
+use super::m1_thisway::lowered_trigger_copy;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::triggered as shared_triggered;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 
@@ -42,13 +43,14 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 /// What the lane read: where the `PayCost` and its `If` are, the tapped set,
-/// the payment's result id and the register bound to the number tapped.
+/// the payment's result id, the register bound to the number tapped and the
+/// rewritten instructions under the `If`.
 struct Plan<'a> {
     at: usize,
     set: &'a Value,
     result: &'a Value,
     bind: u8,
-    rest: &'a [Value],
+    rest: Vec<Value>,
 }
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -115,6 +117,15 @@ fn zero_safe(i: &Value, b: u8) -> bool {
     }
 }
 
+/// Whether `v` is `CountObjects(CostObjects { Resolution(result), [0], Before, Performed })`.
+fn is_tapped_count(v: &Value, result: &Value) -> bool {
+    kind(v) == Some("CountObjects")
+        && matches!(
+            cost_objects(args(v)),
+            Some((pay, 0, "Before", "Performed")) if field(pay, "Resolution") == result
+        )
+}
+
 /// The `BindValue` of the count of the permanents the payment tapped.
 fn bound_count(i: &Value, result: &Value) -> Option<u8> {
     if kind(i) != Some("Effect") {
@@ -124,20 +135,50 @@ fn bound_count(i: &Value, result: &Value) -> Option<u8> {
     if kind(op) != Some("BindValue") {
         return None;
     }
-    let count = field(args(op), "value");
-    let set = args(count);
-    let c = args(set);
-    let ok = kind(count) == Some("CountObjects")
-        && kind(set) == Some("CostObjects")
-        && field(c, "component")
-            .arr()
-            .is_some_and(|v| v.len() == 1 && v[0].int() == Some(0))
-        && field(field(c, "payment"), "Resolution") == result
-        && field(c, "phase").str() == Some("Before")
-        && field(c, "view").str() == Some("Performed");
-    ok.then(|| field(args(i), "result").int())
+    is_tapped_count(field(args(op), "value"), result)
+        .then(|| field(args(i), "result").int())
         .flatten()
         .and_then(|n| u8::try_from(n).ok())
+}
+
+/// Replaces every [`is_tapped_count`] in `v` with `BoundValue(bind)`, counting hits.
+fn swap_tapped_count(v: &Value, result: &Value, bind: u8, hits: &mut usize) -> Value {
+    if is_tapped_count(v, result) {
+        *hits += 1;
+        return Value::Obj(vec![
+            ("kind".into(), Value::Str("BoundValue".into())),
+            ("args".into(), Value::Int(i64::from(bind))),
+        ]);
+    }
+    match v {
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap_tapped_count(x, result, bind, hits)).collect()),
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap_tapped_count(x, result, bind, hits))).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// First register `0..=255` not named by any `BoundValue` or `BindValue` in `v`.
+fn fresh_bind(v: &Value) -> Option<u8> {
+    fn collect(v: &Value, used: &mut [bool; 256]) {
+        let id = match kind(v) {
+            Some("BoundValue") => args(v).int(),
+            Some("Effect") if kind(field(args(v), "operation")) == Some("BindValue") => {
+                field(args(v), "result").int()
+            }
+            _ => None,
+        };
+        if let Some(b) = id.and_then(|n| u8::try_from(n).ok()) {
+            used[usize::from(b)] = true;
+        }
+        match v {
+            Value::Arr(xs) => xs.iter().for_each(|x| collect(x, used)),
+            Value::Obj(m) => m.iter().for_each(|(_, x)| collect(x, used)),
+            _ => {}
+        }
+    }
+    let mut used = [false; 256];
+    collect(v, &mut used);
+    used.iter().position(|u| !*u).map(|i| i as u8)
 }
 
 /// The shape in the body `b` of a triggered ability, if it is exactly one.
@@ -164,9 +205,22 @@ fn plan(b: &Value) -> Option<Plan<'_>> {
         return None;
     }
     let then = instructions(field(a, "then"));
-    let (first, rest) = then.split_first()?;
-    let bind = bound_count(first, result)?;
-    rest.iter().all(|i| zero_safe(i, bind)).then_some(Plan {
+    let (first, tail) = then.split_first()?;
+    let (bind, rest) = if let Some(bind) = bound_count(first, result) {
+        (bind, tail.to_vec())
+    } else {
+        let bind = fresh_bind(b)?;
+        let mut hits = 0;
+        let rewritten: Vec<Value> = then
+            .iter()
+            .map(|i| swap_tapped_count(i, result, bind, &mut hits))
+            .collect();
+        if hits == 0 {
+            return None;
+        }
+        (bind, rewritten)
+    };
+    (!rest.is_empty() && rest.iter().all(|i| zero_safe(i, bind))).then_some(Plan {
         at,
         set,
         result,
@@ -261,7 +315,17 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     }
     let bind = p.bind;
     let x2 = rewrite(x, &p);
-    Some(shared_triggered(&x2, ev).and_then(|a| match a {
+    let since = crate::fields::mark();
+    let res = lowered_trigger_copy(x, &x2, ev);
+    if res.is_ok() {
+        let orig_then = instructions(field(args(&instructions(field(x, "body"))[p.at + 1]), "then"));
+        let new_ins = instructions(field(&x2, "body"));
+        let skip = orig_then.len().saturating_sub(p.rest.len());
+        for (o, c) in orig_then[skip..].iter().zip(&new_ins[p.at + 1..]) {
+            crate::fields::read_rewritten(since, o, c);
+        }
+    }
+    Some(res.and_then(|a| match a {
         Ability::Triggered { event, mut body } => {
             let mut turned = 0;
             for e in &mut body.effects {

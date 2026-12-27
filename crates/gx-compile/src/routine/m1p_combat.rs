@@ -85,6 +85,43 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     t.next = mark;
+    put_attacking_loop(set_reg, &seat, t)
+}
+
+/// Like [`put_attacking`], keeping `s0` free for `COLLECT_NEXT s0` and arming
+/// it only inside the taken branch after a card is picked from hand
+/// (CR 508.4, 608.2c, 608.2d). Returns `(chosen_reg, skip_hole)`.
+pub(in crate::routine) fn put_attacking_collected(
+    from: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(u8, usize), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:put attacking in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:put attacking in a batch".into());
+    }
+    let pick = (1..crate::routine::sacrifice::MAX_SET)
+        .find(|&i| !crate::routine::sacrifice::names_set(t, i))
+        .ok_or_else(|| "engine:put attacking beside a set register".to_string())?;
+    let f = filter_ref_regs(c, from, t)?;
+    let seat = player(&PlayerRef::You, t)?;
+    let mark = t.next;
+    let k = t.reg()?;
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{pick}, {f}, r{k}"));
+    t.next = mark;
+    let chosen = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{chosen}, s{pick}, #0"));
+    let skip = crate::routine::flow::hole(t);
+    t.next = mark;
+    t.lines.push("COLLECT_NEXT s0".into());
+    put_attacking_loop(pick, &seat, t)?;
+    Ok((chosen, skip))
+}
+
+fn put_attacking_loop(set_reg: u8, seat: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
     let head = t.pc();
     t.lines.push(String::new());
     let (r, d) = (t.reg()?, t.reg()?);
