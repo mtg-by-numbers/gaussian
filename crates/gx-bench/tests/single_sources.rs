@@ -108,9 +108,7 @@ fn slow(source: usize, spells: &[&'static str]) {
     };
     let id = SLOW[source];
     assert!(sources(&pool).contains(&id), "{id} is no source");
-    let t0 = std::time::Instant::now();
     let h = hidden(&pool, id, spells).expect("the board links");
-    println!("TIME {id} {} {:?}", spells.len(), t0.elapsed());
     assert!(h.is_empty(), "{id} hides a spell it pays for: {h:?}");
 }
 
