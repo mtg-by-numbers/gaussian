@@ -230,16 +230,15 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
                 Filter::Card,
             ]);
             let norm = if objects == spell_cards || objects == spell_cards_s240 {
-                Some(spell_cards)
+                spell_cards
             } else if objects == opp_off_bf_creature || objects == opp_off_bf_creature_s240 {
-                Some(opp_off_bf_creature)
+                opp_off_bf_creature
             } else {
-                None
+                simplify_filter(objects)
             };
-            let objects = norm?;
             (change(one)?.get("SetDestination")?.str() == Some("Exile")).then_some(
                 Repl::ToGraveyardInstead {
-                    objects,
+                    objects: norm,
                     to: Destination::Exile,
                 },
             )
@@ -252,34 +251,49 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
     }
 }
 
-/// This creature (a permanent, a creature an opponent controls) that would
-/// die is exiled instead (sb-run16; CR 614.1a, 700.4): a battlefield
-/// replacement of a move from the battlefield to a graveyard whose body is
-/// one `SetDestination Exile`, for the source itself, any permanent, or a
-/// creature an opponent controls. Any other `from`, object or body is `None`.
+/// Drops trivial `Filter::Any` conjuncts and duplicate `AnyOf` arms so general
+/// graveyard-replacement filters stay within the compiled clause budget.
+fn simplify_filter(f: Filter) -> Filter {
+    match f {
+        Filter::AllOf(ps) => {
+            let mut out = Vec::new();
+            for p in ps {
+                let p = simplify_filter(p);
+                if p != Filter::Any && !out.contains(&p) {
+                    out.push(p);
+                }
+            }
+            match out.len() {
+                0 => Filter::Any,
+                1 => out.pop().unwrap(),
+                _ => Filter::AllOf(out),
+            }
+        }
+        Filter::AnyOf(ps) => {
+            let mut out = Vec::new();
+            for p in ps {
+                let p = simplify_filter(p);
+                if !out.contains(&p) {
+                    out.push(p);
+                }
+            }
+            match out.len() {
+                1 => out.pop().unwrap(),
+                _ => Filter::AnyOf(out),
+            }
+        }
+        other => other,
+    }
+}
+
+/// A permanent passing any lowered filter that would die is exiled instead
+/// (CR 614.1a, 700.4): a battlefield replacement of a move from the battlefield
+/// to a graveyard whose body is one `SetDestination Exile`. Any other `from` or
+/// body is `None`; `gx-compile` decides which filters it can name.
 fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Option<Repl> {
     let [one] = ins else { return None };
-    let opponent_creature = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Controller(Relation::Opponent),
-    ]);
-    let opponent_owned_nontoken_creature = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Owner(Relation::Opponent),
-        Filter::Not(Box::new(Filter::Token)),
-    ]);
-    let dealt_damage_by_source = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::WasDealtDamageBy(ObjRef::Source),
-    ]);
-    let known = objects == Filter::SameObject(ObjRef::Source)
-        || objects == Filter::Any
-        || objects == dealt_damage_by_source
-        || objects == opponent_creature
-        || objects == opponent_owned_nontoken_creature;
     (field(x, "active").str() == Some("Battlefield")
         && from.str() == Some("Battlefield")
-        && known
         && change(one)?.get("SetDestination")?.str() == Some("Exile"))
     .then_some(Repl::DiesInstead {
         objects,

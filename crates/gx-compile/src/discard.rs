@@ -10,7 +10,9 @@
 //!
 //! Refused: any other test of the discarded card (`engine:discard card
 //! filter`: the engine reads the card where it lies, with no `chars` row), and
-//! a batch of discards (`engine:discard batch`, CR 603.2c).
+//! a batch of discards (`engine:discard batch`, CR 603.2c) other than
+//! `TriggerEvent::Batch(Discarded { players: One(You), cards: Filter::Any, .. })`,
+//! which `flags::BATCH` deduplicates once per batch.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -60,10 +62,22 @@ pub fn this_bits(ev: &TriggerEvent) -> u8 {
     }
 }
 
-/// Refuses a batch of discards (CR 603.2c): the engine triggers a discard row
-/// once for each card.
+/// Refuses a batch of discards (CR 603.2c) unless it watches a single seat
+/// (`You`) for any card: `flags::BATCH` deduplicates once per batch, which
+/// matches "whenever you discard one or more cards" exactly and populates the
+/// event group with every card discarded in that batch.
 pub fn unbatched(ev: &TriggerEvent, batch: bool) -> Result<(), Refusal> {
-    if batch && matches!(ev, TriggerEvent::Discarded { .. }) {
+    if batch
+        && matches!(ev, TriggerEvent::Discarded { .. })
+        && !matches!(
+            ev,
+            TriggerEvent::Discarded {
+                players: PlayerSet::One(gx_ir::filter::PlayerRef::You),
+                cards: Filter::Any,
+                ..
+            }
+        )
+    {
         return Err("engine:discard batch".into());
     }
     Ok(())

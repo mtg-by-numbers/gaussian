@@ -1,0 +1,57 @@
+# CR 118.12, 608.2d, 603.7c: putting a creature card from hand onto the
+# battlefield (Oracle id e7aee670-e6ac-4b3a-b3d1-7b7013db8f3d) gives it haste
+# and creates a delayed trigger that sacrifices it at the next end step.
+scenario a-real-card-put-from-hand-gains-haste-and-is-sacrificed-at-end-step
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ambush" oracle e7aee670-e6ac-4b3a-b3d1-7b7013db8f3d
+
+[setup]
+card p1 battlefield "Red Ambush" as @ambush
+card p1 hand "Ash Bear" as @bear
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ambush
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+count p1 hand 0
+count p1 battlefield 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+count p1 battlefield 1
+count p1 graveyard 1

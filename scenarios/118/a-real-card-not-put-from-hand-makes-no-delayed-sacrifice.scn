@@ -1,0 +1,47 @@
+# CR 118.12, 608.2d, 603.7a: declining to put a creature card from hand onto
+# the battlefield (Oracle id e7aee670-e6ac-4b3a-b3d1-7b7013db8f3d) leaves the
+# card in hand and creates no delayed trigger for the next end step.
+scenario a-real-card-not-put-from-hand-makes-no-delayed-sacrifice
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ambush" oracle e7aee670-e6ac-4b3a-b3d1-7b7013db8f3d
+
+[setup]
+card p1 battlefield "Red Ambush" as @ambush
+card p1 hand "Ash Bear" as @bear
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ambush
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+zone @bear hand
+count p1 battlefield 1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+zone @bear hand
+count p1 graveyard 0

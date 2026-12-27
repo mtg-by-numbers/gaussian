@@ -176,25 +176,16 @@ pub(super) fn pick(
     else {
         return Err("engine:choose host set".into());
     };
-    let parked = super::sacrifice::free_set(t, "choose host")?;
-    let into = if parked == 0 {
-        0
-    } else {
-        t.lines.push(format!("SET_OP s{parked}, s0, #1"));
-        super::sacrifice::free_set(t, "choose host")?
-    };
-    let mark = t.next;
-    let f = filter_ref_regs(c, filter, t)?;
-    let seat = player(who, t)?;
-    let (k, mask) = (t.reg()?, t.reg()?);
-    emit_choose_objs_word(k, &seat, min, max, choose_objs::PLAIN, c, t);
-    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
-    if parked != 0 {
-        t.lines.push(format!("SET_OP s{into}, s0, #1"));
-        t.lines.push(format!("SET_OP s0, s{parked}, #1"));
-    }
-    t.next = mark;
-    Ok(into)
+    super::sacrifice::with_s0("choose host", c, t, |c, t| {
+        let mark = t.next;
+        let f = filter_ref_regs(c, filter, t)?;
+        let seat = player(who, t)?;
+        let (k, mask) = (t.reg()?, t.reg()?);
+        emit_choose_objs_word(k, &seat, min, max, choose_objs::PLAIN, c, t);
+        t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
+        t.next = mark;
+        Ok(())
+    })
 }
 
 /// Compiles `KeywordAct::AttachAnyToChosen { what, player, host }` (CR 701.3a, 608.2d): a
@@ -276,6 +267,31 @@ pub(super) fn put_attached(
     c.library = true;
     if host != ObjRef::EventSubject {
         let host_op = resolve_obj(host, t)?;
+        if matches!(set, ObjSet::Found(0)) {
+            if !super::library::searched(t) {
+                return Err("compile:selected without search".into());
+            }
+            let mark = t.next;
+            let r = t.reg()?;
+            if !alone {
+                t.lines.push("BATCH_OPEN".into());
+            }
+            let head = t.pc();
+            t.lines.push(String::new());
+            t.lines.push(format!("PUT_ATTACHED r{r}, {who}, {host_op}"));
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            if !alone {
+                t.lines.push("BATCH_CLOSE".into());
+            }
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+            }
+            c.regs = c.regs.max(t.next);
+            t.next = mark;
+            t.clear_found();
+            return Ok(());
+        }
         return each_obj(set, alone, true, t, c, |o| {
             format!("PUT_ATTACHED {o}, {who}, {host_op}")
         });

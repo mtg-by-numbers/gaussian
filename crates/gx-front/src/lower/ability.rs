@@ -404,6 +404,12 @@ pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect
 /// `flow::effects`), matching whole look-take, reveal-until and post-search
 /// reveal chains (`super::library::look`) before single-instruction arms.
 pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    instructions_at(ins, 0)
+}
+
+/// [`instructions`] whose first emitted effect lands at index `offset` of the
+/// enclosing flat body (CR 608.2c; used by tail-lowering lanes like `pick_set`).
+pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect>, Refusal> {
     let _scope = super::library::SearchScope::enter();
     let enclosing = nest::enclosing();
     let mut out = Vec::with_capacity(ins.len());
@@ -441,7 +447,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // A card chosen among those a destroy put into graveyards, put onto the
         // battlefield changed (`super::lanes::arrive_changes`); a noted set and
         // the uses that read it again (`super::lanes::note_objects`).
-        if let Some((used, res)) = lane_run(ins, i, out.len()) {
+        if let Some((used, res)) = lane_run(ins, i, offset + out.len()) {
             out.extend(res?);
             i += used;
             continue;
@@ -460,12 +466,12 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
                     i.checked_sub(1).map(|j| &ins[j]),
                 )?);
             } else {
-                out.extend(nest::effects_at(op, out.len(), enclosing)?);
+                out.extend(nest::effects_at(op, offset + out.len(), enclosing)?);
             }
         } else {
             // A conditional or a choice (CR 608.2c, 608.2d): the flow
             // family, else today's refusal by the instruction's kind.
-            let r = nest::nested(inst, out.len(), enclosing);
+            let r = nest::nested(inst, offset + out.len(), enclosing);
             let e = match r {
                 Some(r) => r?,
                 None => return Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
@@ -488,7 +494,7 @@ fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<E
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
         .or_else(|| super::lanes::note_objects::run(ins, i))
         .or_else(|| super::players::attackers_loop(ins, i))
-        .or_else(|| super::lanes::pick_set::run(ins, i))
+        .or_else(|| super::lanes::pick_set::run(ins, i, base))
 }
 
 /// A `Program` of effect instructions.

@@ -618,7 +618,7 @@ fn split_found(
 }
 
 /// The most cards the live search finds, from the `LOAD` its `SEARCH` reads.
-fn found_max(t: &Text<'_>) -> Option<u16> {
+pub(in crate::routine) fn found_max(t: &Text<'_>) -> Option<u16> {
     let at = t.lines.iter().rposition(|l| l.starts_with("SEARCH "))?;
     let load = t.lines[..at]
         .iter()

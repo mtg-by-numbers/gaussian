@@ -36,16 +36,16 @@
 //! occurrence belongs to one of these trees, and `HistoryWindow::ThisCombat`
 //! only when every `ThisCombat` window belongs to the attack-controller shape
 //! ([`exempt`]). A candidate tree that does not lower refuses under its form's
-//! name, `shape:candidate <form>` ([`named`]), not as the bare kind. `Matching { Attacking, Zone }` (CR 506.4) lowers to the zone
-//! set with `Attacking` added to its filter. The history family
+//! name, `shape:candidate <form>` ([`named`]), not as the bare kind. The history family
 //! (`EventHistory`, `Occurrences`, `ThisTurn`) is the damage-history lane's
-//! ([`super::m1_s7`]).
+//! ([`super::m1_s7`]). `Matching { Attacking, Zone }` (CR 506.4) is lowered in
+//! `lower::filter::set`.
 
-use super::super::filter::{and, player_set, relation_of, set as lower_set};
+use super::super::filter::{player_set, relation_of};
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Relation};
+use gx_ir::filter::{Filter, ObjRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none; the
 /// three it needs are [`exempt`]ed inside the one shape.
@@ -54,7 +54,6 @@ pub const KINDS: &[&str] = &[];
 /// This lane's hooks: an object filter's `Condition`, and the census exemption.
 pub const HOOKS: Hooks = Hooks {
     filter: Some(condition),
-    set: Some(attackers_of),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
@@ -481,31 +480,6 @@ fn condition(v: &Value) -> Answer<Filter> {
         return None;
     }
     Some(check(c).map(|(f, _)| f))
-}
-
-/// `Matching { filter: Attacking, objects: Zone }`: the zone set that passes
-/// the zone's own filter and is attacking (CR 506.4).
-fn attackers_of(v: &Value) -> Answer<ObjSet> {
-    if kind(v) != Some("Matching") {
-        return None;
-    }
-    let m = args(v);
-    let (f, z) = (at(m, "filter"), at(m, "objects"));
-    if kind(f) != Some("Attacking") || kind(z) != Some("Zone") {
-        return None;
-    }
-    Some(lower_set(z).and_then(|s| match s {
-        ObjSet::Zone {
-            zone,
-            players,
-            filter,
-        } => Ok(ObjSet::Zone {
-            zone,
-            players,
-            filter: and(filter, Filter::Attacking),
-        }),
-        _ => Err(shape("matching attacking")),
-    }))
 }
 
 /// Counts in `v`: `[Condition, matched Condition, Candidate, ThisCombat,

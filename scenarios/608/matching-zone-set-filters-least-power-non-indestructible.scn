@@ -1,0 +1,46 @@
+# CR 608.2c: an upkeep trigger choosing a creature from a Matching set
+# (least-power creatures on the battlefield that do not have indestructible,
+# Oracle id 383e9005-5869-4d1d-917d-30e5f214fbd9) excludes an indestructible
+# creature tied for least power and destroys only the eligible non-indestructible
+# creature.
+scenario matching-zone-set-filters-least-power-non-indestructible
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger matching destroy oracle
+def "Stand-in Drop" oracle 383e9005-5869-4d1d-917d-30e5f214fbd9
+def "Stand-in Guard" oracle 3e41648f-c5a9-4b26-b97e-8176fe5e9c85
+def "Stand-in Scout" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Hound" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Drop" as @drop
+card p2 battlefield "Stand-in Guard" as @ind
+card p2 battlefield "Stand-in Scout" as @rat
+card p2 battlefield "Stand-in Hound" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @rat
+not-offered choose @ind
+not-offered choose @bear
+
+[actions]
+p1 choose @rat
+
+[expect]
+zone @ind battlefield
+stale @rat
+zone @bear battlefield
+count p2 graveyard 1
+decision p1 priority upkeep

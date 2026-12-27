@@ -1,0 +1,39 @@
+# Four seats. p1 casts a real sorcery that returns all basic land cards from
+# all graveyards to the battlefield tapped under their owners' control
+# (CR 110.2a, 614.1d, 608.2c). Each basic land enters tapped under its own
+# owner's control.
+scenario a-real-all-graveyards-return-puts-each-card-under-its-owner
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag graveyard arrival tapped owner oracle multiplayer
+def "Card A" oracle 7a9d13b3-3823-463a-acd9-8b7a9d5e121f
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 graveyard "Card B" as @mine
+card p2 graveyard "Card B" as @theirs
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine battlefield
+controller @mine p1
+tapped @mine
+zone @theirs battlefield
+controller @theirs p2
+tapped @theirs

@@ -76,14 +76,6 @@ fn opponent_creature(f: &Filter) -> bool {
     ])
 }
 
-/// "A creature dealt damage by this permanent this turn", as the front lowers it.
-fn dealt_by_source_creature(f: &Filter) -> bool {
-    *f == Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::WasDealtDamageBy(ObjRef::Source),
-    ])
-}
-
 /// "An instant or sorcery card, not a token", as the front lowers it.
 fn spell_card(f: &Filter) -> bool {
     *f == Filter::AllOf(vec![
@@ -134,10 +126,9 @@ fn dies_instead(
         Filter::Any => filter::ANY,
         f if opponent_creature(f) => filter::OPPONENT_CREATURE,
         f if opponent_owned_nontoken_creature(f) => filter::OPPONENT_OWNED_NONTOKEN_CREATURE,
-        // "A creature dealt damage by this permanent this turn" (CR 120.3): a
-        // row of the card's filters, read on the object as it dies.
-        f if dealt_by_source_creature(f) => pf.code(f)?,
-        _ => return Err("engine:zonerepl dies objects".into()),
+        // Any other permanent filter is a row of the card's filters, read on
+        // the object as it dies (CR 614.1a, 700.4).
+        f => pf.code(f)?,
     };
     let affected = if crate::toggle::on("dies-instead-any-object") {
         filter::ANY
@@ -192,7 +183,9 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
                 f if opponent_owned_off_battlefield_creature(f) => {
                     (TO_GRAVEYARD, filter::OPPONENT_OWNED_NONTOKEN_CREATURE)
                 }
-                _ => return Err("engine:zonerepl graveyard objects".into()),
+                // Any other card/token filter is a row of the card's filters,
+                // read on the moving object from any zone (CR 614.1a).
+                f => (GRAVEYARD, pf.code(f)?),
             };
             if *to != Destination::Exile {
                 return Err("engine:zonerepl graveyard destination".into());

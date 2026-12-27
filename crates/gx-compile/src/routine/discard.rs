@@ -54,16 +54,22 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         } => (players, count, random),
         // CR 608.2d: any number, the M1P-19 lane's.
         Discard::AnyNumber => return super::m1p::choose::discard_any(c, t),
-        // CR 701.9a, 121.6c: discard the specific drawn card.
+        // CR 701.9a, 121.6c: discard the specific drawn or picked cards.
         Discard::Objects(s) => {
             let Some(r) = super::results::plain(s) else {
                 return picked::matching(s, c, t);
             };
-            let Some(reg) = r.card(t) else {
-                return Err("compile:discard objects set".into());
-            };
-            t.lines.push(format!("DISCARD r{reg}, #0, #0"));
-            return Ok(());
+            if let Some(reg) = r.card(t) {
+                t.lines.push(format!("DISCARD r{reg}, #0, #0"));
+                return Ok(());
+            }
+            if let Ok(set_reg) = super::results::set_at(usize::from(r.k), false, t) {
+                picked::waits(c, t)?;
+                t.lines.push(format!("MOVE_SET s{set_reg}, #3, #4"));
+                super::results::record_discard(t, false);
+                return Ok(());
+            }
+            return Err("compile:discard objects set".into());
         }
         Discard::Picked {
             player,
@@ -151,36 +157,41 @@ fn chosen_from_hand(
     if !reveal && chooser != PlayerRef::You {
         return Err("engine:chosen discard look chooser".into());
     }
-    if sacrifice::free_set(t, "chosen discard")? != 0 {
-        return Err("engine:chosen discard beside a set register".into());
-    }
-    let from_seat = player(&from, t)?;
-    let chooser_seat = player(&chooser, t)?;
-    let f = filter_ref_regs(c, filter, t)?;
-    let hand = ObjSet::Zone {
-        zone: Zone::Hand,
-        players: Some(PlayerSet::One(from)),
-        filter: Filter::Any,
-    };
-    each_obj(&hand, false, false, t, c, |o| {
-        if reveal {
-            format!("REVEAL {o}, #{}", super::library::look::reveal_mask())
-        } else {
-            format!("LOOK_AT {o}, {chooser_seat}")
-        }
+    // `CHOOSE_OBJS` writes its picks into `s0`: `with_s0` parks an earlier live
+    // set there around the choice and restores it afterwards.
+    let reg = sacrifice::with_s0("chosen discard", c, t, |c, t| {
+        let mark = t.next;
+        let from_seat = player(&from, t)?;
+        let chooser_seat = player(&chooser, t)?;
+        let f = filter_ref_regs(c, filter, t)?;
+        let hand = ObjSet::Zone {
+            zone: Zone::Hand,
+            players: Some(PlayerSet::One(from)),
+            filter: Filter::Any,
+        };
+        each_obj(&hand, false, false, t, c, |o| {
+            if reveal {
+                format!("REVEAL {o}, #{}", super::library::look::reveal_mask())
+            } else {
+                format!("LOOK_AT {o}, {chooser_seat}")
+            }
+        })?;
+        let (shift, base) = (c.words.len(), c.words.len() + 1);
+        c.words.push(1u32 << 28);
+        c.words.push(gx_prog::op::choose_objs::pack(
+            count,
+            count,
+            gx_prog::op::choose_objs::HAND,
+        ));
+        let (w, mask) = (t.reg()?, t.reg()?);
+        t.lines.push(format!("MUL r{w}, {from_seat}, k@F{shift}"));
+        t.lines.push(format!("ADD r{w}, r{w}, {chooser_seat}"));
+        t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
+        t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{w}"));
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+        Ok(())
     })?;
-    let (shift, base) = (c.words.len(), c.words.len() + 1);
-    c.words.push(1u32 << 28);
-    c.words.push(gx_prog::op::choose_objs::pack(
-        count,
-        count,
-        gx_prog::op::choose_objs::HAND,
-    ));
-    let (w, mask) = (t.reg()?, t.reg()?);
-    t.lines.push(format!("MUL r{w}, {from_seat}, k@F{shift}"));
-    t.lines.push(format!("ADD r{w}, r{w}, {chooser_seat}"));
-    t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
-    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{w}"));
-    t.lines.push("MOVE_SET s0, #3, #4".into());
+    t.lines.push(format!("MOVE_SET s{reg}, #3, #4"));
     Ok(())
 }

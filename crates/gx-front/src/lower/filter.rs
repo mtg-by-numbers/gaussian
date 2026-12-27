@@ -86,7 +86,7 @@ pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
 mod aliases;
 mod paid;
 pub use aliases::{SUBTYPE_ALIASES, subtype};
-pub(crate) use paid::paid_performed_exempt;
+pub(crate) use paid::{cost_objects, paid_performed_exempt};
 
 /// A colour name; colourless is not a colour (CR 105.1).
 pub fn colour(n: &str) -> Option<Colour> {
@@ -198,27 +198,14 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
 /// `Query{index: 0, objects: CostObjects{component: [k], payment: Activation,
 /// phase, view}}`: `Before, Inputs` as it was paid, `After, Performed` what the
 /// payment made of it. Any other `Query` or `CostObjects` form is `None`.
-pub(crate) fn paid_object(v: &Value, (phase, view): (&str, &str)) -> Option<u8> {
+pub(crate) fn paid_object(v: &Value, (want_phase, want_view): (&str, &str)) -> Option<u8> {
     let a = args(v);
     if a.get("index").and_then(Value::int) != Some(0) {
         return None;
     }
-    let set = a.get("objects")?;
-    if kind(set) != Some("CostObjects") {
-        return None;
-    }
-    let sa = args(set);
-    let [part] = sa.get("component")?.arr()? else {
-        return None;
-    };
-    let k = u8::try_from(part.int()?).ok()?;
-    if !super::lanes::paid_cast::is_payment(sa.get("payment")?)
-        || sa.get("phase").and_then(Value::str) != Some(phase)
-        || sa.get("view").and_then(Value::str) != Some(view)
-    {
-        return None;
-    }
-    Some(k)
+    let (payment, k, phase, view) = paid::cost_objects(a.get("objects")?)?;
+    (super::lanes::paid_cast::is_payment(payment) && phase == want_phase && view == want_view)
+        .then_some(k)
 }
 
 /// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
@@ -557,6 +544,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             PlayerSet::All => Filter::Any,
             p => match relation_of(p) {
                 Some(r @ (Relation::You | Relation::Opponent)) => Filter::Owner(r),
+                // CR 108.3, 115.1: cards or permanents a chosen target player owns.
+                Some(r @ Relation::TargetPlayer(_)) if kind(a) == Some("One") => Filter::Owner(r),
                 _ => return Err(shape("relation")),
             },
         },
@@ -753,6 +742,7 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             .and_then(|s| u8::try_from(s).ok())
             .map(|s| ObjSet::One(ObjRef::Target(s)))
             .ok_or_else(|| shape("object targets")),
+        Some("Zone") if stack_run_word(a) => Ok(ObjSet::RunWord),
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
@@ -763,6 +753,7 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
                 filter: and(k, f),
             })
         }
+        Some("Matching") => matching_zone(v, a),
         Some("EventGroup") => Ok(ObjSet::EventGroup),
         // CR 510.2, 608.2c: the sources of a damage trigger's recipient group.
         Some("Damage") => super::dmgtrig::members(a).map_or_else(|| refuse("ObjectSet", v), Ok),
@@ -829,4 +820,184 @@ pub(super) fn one_of_singleton_exempt(a: &Value, k: &str) -> bool {
     }
     let mut found = false;
     walk(a, &mut found) && found
+}
+
+/// Whether `a` (the arguments of `ObjectSet::Zone`) is `Zone { Shared("Stack"),
+/// Spell, filter: InSet(run_word) }`, where `run_word` is an `xrun` target word
+/// (CR 601.2c, 608.2b): returns `ObjSet::RunWord` directly so variable-count
+/// spell-exile words resolve with per-target legality recheck.
+fn stack_run_word(a: &Value) -> bool {
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    a.get("scope")
+        .and_then(|s| s.get("Shared"))
+        .and_then(Value::str)
+        == Some("Stack")
+        && a.get("kind").and_then(Value::str) == Some("Spell")
+        && kind(f) == Some("InSet")
+        && args(f).get(super::xrun::RUN).is_some()
+}
+
+/// Whether `f` is strictly a present-characteristic or present-status
+/// `ObjectFilter` (closed allowlist; CR 508.1a, 608.2i). A zone scan cannot
+/// answer past-event filters for objects that have left the zone.
+fn present_state_only(f: &Value) -> bool {
+    match kind(f) {
+        Some("AllOf" | "AnyOf") => args(f)
+            .arr()
+            .is_some_and(|xs| xs.iter().all(present_state_only)),
+        Some("Not") => present_state_only(args(f)),
+        Some("ControlledBy" | "OwnedBy") => kind(args(f)) != Some("Matching"),
+        Some("State") => matches!(
+            args(f).str(),
+            Some("Transformed" | "FaceDown" | "Equipped" | "Enchanted" | "Unblocked" | "Commander")
+        ),
+        Some(
+            "Any"
+            | "CardType"
+            | "Supertype"
+            | "Subtype"
+            | "Color"
+            | "Colorless"
+            | "Name"
+            | "HasKeyword"
+            | "HasKeywordFamily"
+            | "SameObject"
+            | "AttachedTo"
+            | "BlockedByObject"
+            | "BlockingObject"
+            | "SharesNameWith"
+            | "Shares"
+            | "SharesMostCommonColor"
+            | "SharesColorWithAny"
+            | "Property"
+            | "Token"
+            | "Tapped"
+            | "Modified"
+            | "Attacking"
+            | "Blocking"
+            | "AttackingDefender"
+            | "Counters"
+            | "IsCard"
+            | "HasBasicLandType"
+            | "Chosen",
+        ) => true,
+        _ => false,
+    }
+}
+
+/// Lowers `ObjectSet::Matching { filter, objects }` when `filter` passes
+/// [`present_state_only`] and `objects` lowers to an [`ObjSet::Zone`]
+/// (CR 109.2, 506.4, 608.2c).
+fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
+    let f_node = a.get("filter").unwrap_or(&Value::Null);
+    if !present_state_only(f_node) {
+        return refuse("ObjectSet", v);
+    }
+    let pred = filter(f_node)?;
+    let Ok(ObjSet::Zone {
+        zone,
+        players,
+        filter: zf,
+    }) = set(a.get("objects").unwrap_or(&Value::Null))
+    else {
+        return refuse("ObjectSet", v);
+    };
+    Ok(ObjSet::Zone {
+        zone,
+        players,
+        filter: and(zf, pred),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::json::parse;
+
+    fn parse_v(s: &str) -> Value {
+        parse(s.as_bytes()).expect("valid json")
+    }
+
+    fn matching_bf(f_json: &str) -> Value {
+        parse_v(&format!(
+            r#"{{"kind":"Matching","args":{{"filter":{f_json},"objects":{{"kind":"Zone","args":{{"scope":{{"Shared":"Battlefield"}},"kind":"Permanent","filter":{{"kind":"CardType","args":"Creature"}}}}}}}}}}"#
+        ))
+    }
+
+    #[test]
+    fn stack_run_word_lowers_and_general_inset_stays_refused() {
+        let s = parse_v(
+            r#"{"kind":"Zone","args":{"scope":{"Shared":"Stack"},"kind":"Spell","filter":{"kind":"InSet","args":{"kind":"Union","args":[{"kind":"Targets","args":0}],"x_run_word":true}}}}"#,
+        );
+        assert_eq!(set(&s).unwrap(), ObjSet::RunWord);
+
+        let tgt = parse_v(r#"{"kind":"InSet","args":{"kind":"Targets","args":0}}"#);
+        assert_eq!(filter(&tgt).unwrap_err(), "ObjectFilter::InSet");
+    }
+
+    #[test]
+    fn matching_zone_lowers_allowed_present_state_filters() {
+        let cases = [
+            (r#"{"kind":"Attacking"}"#, Filter::Attacking),
+            (r#"{"kind":"Blocking"}"#, Filter::Blocking),
+            (
+                r#"{"kind":"Not","args":{"kind":"HasKeyword","args":{"kind":"Indestructible"}}}"#,
+                Filter::Not(Box::new(Filter::Keyword(Keyword::Indestructible))),
+            ),
+            (
+                r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#,
+                Filter::Controller(Relation::You),
+            ),
+            (
+                r#"{"kind":"State","args":"Transformed"}"#,
+                Filter::Transformed,
+            ),
+        ];
+        for (f_json, want) in cases {
+            assert_eq!(
+                set(&matching_bf(f_json)).unwrap(),
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: Filter::AllOf(vec![
+                        Filter::Permanent,
+                        Filter::Type(CardType::Creature),
+                        want
+                    ]),
+                },
+                "{f_json}"
+            );
+        }
+    }
+
+    #[test]
+    fn matching_zone_and_allowlist_refuse_disallowed_filters_and_sets() {
+        let refused = [
+            r#"{"kind":"ControlledBy","args":{"kind":"Matching","args":{"binding":0,"condition":{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}}}}"#,
+            r#"{"kind":"State","args":"HadToAttack"}"#,
+            r#"{"kind":"Cast","args":{"kind":"Any"}}"#,
+            r#"{"kind":"InSet","args":{"kind":"Targets","args":0}}"#,
+            r#"{"kind":"ExiledWith","args":{"kind":"Source"}}"#,
+            r#"{"kind":"InZone","args":{"Shared":"Graveyard"}}"#,
+            r#"{"kind":"Condition","args":{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"Object":{"event":"Attacks","objects":{"kind":"SameObject","args":{"kind":"Candidate"}}}},"measure":"Occurrences","window":"ThisTurn"}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}}}"#,
+            r#"{"kind":"History","args":{}}"#,
+            r#"{"kind":"ArrivedThisTurn","args":{}}"#,
+            r#"{"kind":"DamagedBy","args":{"kind":"Source"}}"#,
+            r#"{"kind":"UnknownFutureFilter","args":{}}"#,
+        ];
+        for f_json in refused {
+            let v = parse_v(f_json);
+            assert!(!present_state_only(&v), "allowlist accepted {f_json}");
+            assert_eq!(
+                set(&matching_bf(f_json)).unwrap_err(),
+                "ObjectSet::Matching",
+                "{f_json}"
+            );
+        }
+
+        let created = parse_v(
+            r#"{"kind":"Matching","args":{"filter":{"kind":"CardType","args":"Creature"},"objects":{"kind":"Created","args":0}}}"#,
+        );
+        assert_eq!(set(&created).unwrap_err(), "ObjectSet::Matching");
+    }
 }

@@ -109,19 +109,44 @@ fn discarding_the_hand_collects_the_hand() {
     );
 }
 
-/// Each player discarding, a count that is not a constant or the hand: refused by name.
+/// Each player discarding a fixed count and one player discarding a computed
+/// count (e.g. X) compile cleanly when read by a later instruction (CR 101.4,
+/// 608.2c, 701.9a); multi-player computed counts still refuse.
 #[test]
-fn several_players_and_a_computed_count_refuse() {
+fn several_players_and_a_computed_count_compile() {
     let b = body(vec![
         discard(PlayerSet::All, Value::Fixed(1)),
         draw(count(ObjSet::Moved(0))),
     ]);
-    assert_eq!(refusal(&b), "engine:discard this way players");
+    assert!(routine::compile(&b, &Subtypes::default()).is_ok());
     let b = body(vec![
         discard(you(), Value::X),
         draw(count(ObjSet::Moved(0))),
     ]);
+    assert!(routine::compile(&b, &Subtypes::default()).is_ok());
+    let b = body(vec![
+        discard(PlayerSet::All, Value::X),
+        draw(count(ObjSet::Moved(0))),
+    ]);
     assert_eq!(refusal(&b), "engine:discard this way count");
+}
+
+/// `Discard::ChosenFromHand` beside a live set register parks `s0` rather than
+/// refusing (CR 608.2d, 701.9a).
+#[test]
+fn chosen_from_hand_beside_set_register_compiles() {
+    let b = body(vec![
+        discard(you(), Value::Fixed(1)),
+        Effect::Discard(Box::new(Discard::ChosenFromHand {
+            chooser: PlayerRef::You,
+            from: PlayerRef::You,
+            filter: Filter::Any,
+            count: 1,
+            reveal: true,
+        })),
+        draw(count(ObjSet::Moved(0))),
+    ]);
+    assert!(routine::compile(&b, &Subtypes::default()).is_ok());
 }
 
 /// "Choose one: discard your hand, then draw cards equal to the number

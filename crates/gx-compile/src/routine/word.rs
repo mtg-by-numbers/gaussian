@@ -42,7 +42,7 @@
 //! has its information read (CR 608.2h).
 
 use gx_ir::effect::{Body, Destination, Effect, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond;
 
 use super::{Compiled, Text, targets};
@@ -105,6 +105,8 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         // CR 502.3, 611.2a: "those creatures don't untap during their controllers' next untap steps".
         | Effect::SkipNextUntap(s)
         | Effect::Move(s, _) => Some(s),
+        // CR 615.1, 615.3: "prevent all [combat] damage that would be dealt to those creatures".
+        Effect::PreventToObject(x) => Some(&mut x.set),
         Effect::AddCounters { on, .. } => Some(on),
         // CR 701.10e, 608.2f: "double the number of each kind of counter on any number of
         // target permanents", one act per pick of a run word.
@@ -206,6 +208,35 @@ fn needle(word: &[u8]) -> String {
         .map(|&i| ObjSet::One(ObjRef::Target(i)))
         .collect();
     format!("{:?}", ObjSet::Union(arms))
+}
+
+/// The text of `word` as a `CreateShield` `AnyOf(SameObject(...))` filter.
+fn shield_needle(word: &[u8]) -> String {
+    let arms = word
+        .iter()
+        .map(|&i| Filter::SameObject(ObjRef::Target(i)))
+        .collect();
+    format!("{:?}", Filter::AnyOf(arms))
+}
+
+/// The distinct targets of `f`, when it is `Filter::AnyOf` of two or more
+/// `Filter::SameObject(ObjRef::Target(i))` arms (e.g. "damage dealt by those
+/// creatures").
+fn shield_union(f: &Filter) -> Option<Vec<u8>> {
+    let Filter::AnyOf(v) = f else {
+        return None;
+    };
+    let mut out = Vec::with_capacity(v.len());
+    for a in v {
+        let Filter::SameObject(ObjRef::Target(i)) = a else {
+            return None;
+        };
+        if *i >= 8 || out.contains(i) {
+            return None;
+        }
+        out.push(*i);
+    }
+    (out.len() > 1).then_some(out)
 }
 
 /// Whether refusal `e` of a body that has a word may be met by gathering it: the
@@ -335,12 +366,26 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
             if !words.contains(&w) {
                 words.push(w);
             }
+        } else if let Effect::CreateShield(x) = e
+            && let Some(w) = shield_union(&x.sources)
+        {
+            x.sources = Filter::Any;
+            top.push(w.clone());
+            if !words.contains(&w) {
+                words.push(w);
+            }
         }
     }
     let text = format!("{:?}", b.effects);
-    let only_here = words
-        .iter()
-        .all(|w| text.matches(&needle(w)).count() == top.iter().filter(|x| *x == w).count());
+    let only_here = words.iter().all(|w| {
+        let hits = text.matches(&needle(w)).count()
+            + if w.len() > 1 {
+                text.matches(&shield_needle(w)).count()
+            } else {
+                0
+            };
+        hits == top.iter().filter(|x| *x == w).count()
+    });
     let mask = words.iter().flatten().fold(0u8, |m, &i| m | 1 << i);
     if words.is_empty() || words.len() > 4 || !only_here || targets::info_mask(b) & mask != 0 {
         return None;
@@ -381,6 +426,17 @@ pub(super) fn gather(t: &mut Text<'_>) {
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
     if t.words().is_empty() {
         return None;
+    }
+    if let Effect::CreateShield(x) = e
+        && let Some(w) = shield_union(&x.sources)
+        && let Some(k) = t.words().iter().position(|y| *y == w)
+    {
+        let first = w[0];
+        let arm = Effect::CreateShield(Box::new(gx_ir::shield::CreatedShield {
+            sources: Filter::SameObject(ObjRef::Target(first)),
+            ..(**x).clone()
+        }));
+        return Some(each(&arm, first, k, c, t));
     }
     let mut arm = e.clone();
     let s = set_of(&mut arm)?;

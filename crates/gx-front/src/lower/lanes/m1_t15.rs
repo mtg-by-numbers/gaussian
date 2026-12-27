@@ -236,6 +236,15 @@ pub(super) fn attacking_arrival(dest: &Value) -> bool {
         && one_state
 }
 
+/// Whether a single-card hand-to-battlefield pick stays on `single_to`
+/// (`PutFromHand` / `PutAttacking`) rather than `ChooseCards`.
+fn single_hand_bf(you: bool, one: bool, objects: &Value, dest: &Value) -> bool {
+    you && one
+        && players_hand(objects)
+        && dest.get("Battlefield").is_some()
+        && !super::put_attached::arrival(dest)
+}
+
 /// Matches the pair at `ins[at]` and `ins[at + 1]`: a choice of exactly the
 /// one object the ability's controller picks from a set, then a move of that
 /// choice to its owner's hand or onto the battlefield.
@@ -294,9 +303,7 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             dest,
         });
     }
-    if players_cards(objects)
-        && !(you && one && players_hand(objects) && dest.get("Battlefield").is_some())
-    {
+    if players_cards(objects) && !single_hand_bf(you, one, objects, dest) {
         let to = match plain_arrival(dest) {
             Some(tapped) if you => To::Battlefield { tapped },
             Some(tapped) if super::each_pick::graveyards(objects) => To::Yours { tapped },

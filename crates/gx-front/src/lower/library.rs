@@ -57,7 +57,7 @@ use super::filter::{filter, number, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Counter, Destination, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value as Amount;
 
@@ -364,11 +364,33 @@ fn plain(a: &Value) -> bool {
     empty(arr.get("counters")) && empty(arr.get("states"))
 }
 
+/// Parses an arrival's optional single counter entry (CR 122.1, 122.6).
+fn arrival_counter(arr: &Value) -> Result<Option<(Counter, Amount)>, Refusal> {
+    match arr.get("counters") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => match v.arr() {
+            Some([]) => Ok(None),
+            Some([one]) => {
+                let Some([k, n]) = one.arr() else {
+                    return Err(shape("arrival"));
+                };
+                let counter = super::counter::object_kind(k)?;
+                let count = number(n)?;
+                if matches!(count, Amount::Fixed(n) if n < 0) {
+                    return Err(shape("arrival"));
+                }
+                Ok(Some((counter, count)))
+            }
+            _ => Err(shape("arrival")),
+        },
+    }
+}
+
 /// Parses a `Battlefield` arrival's tapped flag and optional single counter
 /// placement (CR 122.1, 122.6, 614.1c, 614.1d). Refuses arrival controller
-/// overrides, arrival states, multi-counter arrivals, and negative fixed
-/// counts with `shape:arrival`, and delegates counter kind and count lowering
-/// to [`super::counter::kind`] and [`number`].
+/// overrides, multi-counter arrivals, and negative fixed counts with
+/// `shape:arrival`, and delegates counter kind and count lowering to
+/// [`super::counter::object_kind`] and [`number`].
 fn bf_arrival(b: &Value) -> Result<(bool, Option<(Counter, Amount)>), Refusal> {
     let arr = field(b, "arrival");
     if !null(arr.get("controller")) {
@@ -379,25 +401,46 @@ fn bf_arrival(b: &Value) -> Result<(bool, Option<(Counter, Amount)>), Refusal> {
         Some(Value::Bool(true)) => true,
         Some(_) => return Err(shape("arrival")),
     };
-    let counters = match arr.get("counters") {
-        None | Some(Value::Null) => None,
-        Some(v) => match v.arr() {
-            Some([]) => None,
-            Some([one]) => {
-                let Some([k, n]) = one.arr() else {
-                    return Err(shape("arrival"));
-                };
-                let counter = super::counter::object_kind(k)?;
-                let count = number(n)?;
-                if matches!(count, Amount::Fixed(n) if n < 0) {
-                    return Err(shape("arrival"));
-                }
-                Some((counter, count))
-            }
-            _ => return Err(shape("arrival")),
-        },
-    };
-    Ok((tapped, counters))
+    Ok((tapped, arrival_counter(arr)?))
+}
+
+/// Lowers a face-up `Exile` move that puts counters on the exiled card(s)
+/// (CR 400.7, 122.1, 702.62a) to `Move(_, Exile)` followed by `AddCounters` on
+/// `ObjSet::Moved(idx)`. Returns `None` for any plain exile or other move.
+pub(crate) fn exile_with_counters(op: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+    if kind(op) != Some("Move") {
+        return None;
+    }
+    let a = args(op);
+    if !empty(a.get("qualifiers")) {
+        return None;
+    }
+    let ex = field(a, "destination").get("Exile")?;
+    if field(ex, "visibility").str() != Some("FaceUp") {
+        return None;
+    }
+    let arr = field(ex, "arrival");
+    if empty(arr.get("counters")) {
+        return None;
+    }
+    Some((|| {
+        if !empty(arr.get("states")) {
+            return Err(shape("arrival"));
+        }
+        let Some((counter, count)) = arrival_counter(arr)? else {
+            return Err(shape("arrival"));
+        };
+        let k = u8::try_from(idx).map_err(|_| shape("arrival"))?;
+        let set = object_set(field(a, "objects"))?;
+        Ok(vec![
+            Effect::Move(set, Destination::Exile),
+            Effect::AddCounters {
+                on: ObjSet::Moved(k),
+                counter,
+                count,
+            },
+        ])
+    })())
 }
 
 /// Parses a plain `Battlefield` arrival's tapped flag (no counters, states, or
@@ -478,7 +521,8 @@ fn put_selected(sel: Option<u8>, d: &Value) -> Option<Result<Effect, Refusal>> {
         // The engine's one found set.
         let n = 0;
         let (to, tapped, controller) = if let Some(b) = d.get("Battlefield") {
-            let tapped = bf_tapped(b)?;
+            let state = bf_state(b)?;
+            let (tapped, counters) = bf_arrival(b)?;
             // CR 110.2a: under whose control it enters. Your own library's
             // cards are your own: their owner is you.
             let c = field(b, "controller");
@@ -487,7 +531,26 @@ fn put_selected(sel: Option<u8>, d: &Value) -> Option<Result<Effect, Refusal>> {
                 (None, Some("Owner")) => PlayerRef::You,
                 _ => return Err(shape("arrival")),
             };
-            (Dest::Battlefield, tapped, controller)
+            match (state, counters) {
+                (BfState::Plain, None) => (Dest::Battlefield, tapped, controller),
+                (BfState::Plain, Some((counter, count))) => {
+                    return Ok(Effect::PutOntoBattlefieldWithCounters {
+                        set: ObjSet::Found(0),
+                        controller,
+                        tapped,
+                        counter,
+                        count,
+                    });
+                }
+                (BfState::AttachedTo(host), None) if !tapped => {
+                    return Ok(Effect::PutAttached {
+                        set: ObjSet::Found(0),
+                        controller,
+                        host,
+                    });
+                }
+                _ => return Err(shape("arrival")),
+            }
         } else if let Some(h) = d.get("OwnersHand") {
             plain_zone(h, Destination::Hand)?
         } else if let Some(g) = d.get("OwnersGraveyard") {
@@ -523,16 +586,17 @@ fn bf_controller(c: &Value, from: &ObjSet) -> Result<(Dest, PlayerRef), Refusal>
                 players: Some(PlayerSet::One(p)),
                 ..
             } => Ok((Dest::Battlefield, *p)),
-            // CR 110.2a, 400.7, 608.2c: each moved card enters under its own
-            // owner's control (including multi-object and linked exiles, CR 607.2a).
+            // CR 110.2a, 400.7, 608.2c: each moved or zone card enters under
+            // its own owner's control (including multi-object, graveyard/exile
+            // zone sets, target unions, and linked exiles, CR 607.2a).
             // Wrong lowering (scenario mutant): returns under controller instead of owner.
             ObjSet::Moved(_)
             | ObjSet::MovedWhere(..)
             | ObjSet::Held
+            | ObjSet::Union(_)
             | ObjSet::Zone {
-                zone: Zone::Exile,
-                players: None,
-                filter: Filter::ExiledWith { .. },
+                zone: Zone::Exile | Zone::Graveyard | Zone::Hand | Zone::Library,
+                ..
             } => {
                 if crate::toggle::on("exile-return-under-controller") {
                     Ok((Dest::Battlefield, PlayerRef::You))
@@ -559,6 +623,8 @@ enum BfState {
     Attacking(Option<PlayerRef>),
     /// Enters transformed: back face up (CR 712.11a).
     Transformed,
+    /// Enters attached to an object (CR 303.4h, 301.5e).
+    AttachedTo(ObjRef),
 }
 
 /// A `Move` of a non-selected object set onto the battlefield (CR 400.6,
@@ -573,6 +639,12 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     };
     if s.str() == Some("Transformed") {
         return Ok(BfState::Transformed);
+    }
+    if let Some(h) = s.get("AttachedTo") {
+        if kind(h) == Some("Source") && args(h).is_null() {
+            return Ok(BfState::AttachedTo(ObjRef::Source));
+        }
+        return Err(shape("arrival"));
     }
     let Some(atk) = s.get("Attacking").filter(|v| v.obj().is_some()) else {
         return Err(shape("arrival"));
@@ -613,6 +685,13 @@ fn put_battlefield_state(
                 controller,
             })))
         }
+        BfState::AttachedTo(host) if to == Dest::Battlefield && !tapped && counters.is_none() => {
+            Ok(Effect::PutAttached {
+                set: from,
+                controller,
+                host,
+            })
+        }
         _ => Err(shape("arrival")),
     }
 }
@@ -629,18 +708,15 @@ fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
     if let Some((counter, count)) = &counters
         && to == Dest::BattlefieldUnderOwner
         && from == ObjSet::Held
+        && !tapped
+        && *count == Amount::Fixed(1)
+        && matches!(counter, Counter::PlusOne | Counter::MinusOne)
         && !crate::toggle::on("bf-arrival-drops-counters")
     {
-        if !tapped
-            && *count == Amount::Fixed(1)
-            && matches!(counter, Counter::PlusOne | Counter::MinusOne)
-        {
-            return Ok(Effect::PutWithCounter {
-                set: from,
-                counter: *counter,
-            });
-        }
-        return Err(shape("arrival"));
+        return Ok(Effect::PutWithCounter {
+            set: from,
+            counter: *counter,
+        });
     }
     // CR 110.2a, 122.6: any other set returning under its owners' control
     // keeps the counters; each object's owner is its own seat.
@@ -650,7 +726,7 @@ fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
     {
         let controller = match &from {
             ObjSet::One(o) => PlayerRef::OwnerOf(*o),
-            ObjSet::Moved(_) | ObjSet::MovedWhere(..) => OWNER_EACH,
+            ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::Held => OWNER_EACH,
             _ => return Err(shape("arrival")),
         };
         return Ok(Effect::PutOntoBattlefieldWithCounters {

@@ -34,7 +34,7 @@ fn player_forms_match_main_across_all_positions() {
         (j("OpponentsOf", me), [opp, opp, opp, opp, opp]),
         (j("OthersThan", me), [opp, opp, opp, opp, opp]),
         (r#"{"kind":"All"}"#.into(), [sr, Ok("Any"), sz, sa, Ok("None")]),
-        (j("One", t0), [tgt, sr, tgt, sa, st]),
+        (j("One", t0), [tgt, tgt, tgt, sa, st]),
         (j("Targets", "0"), [sr, sr, tgt, sa, st]),
         (j("Union", &format!("[{}]", j("One", t0))), [sr, sr, tgt, sa, st]),
         (j("One", ev), [Ok("EventSubject"), sr, sz, sa, st]),

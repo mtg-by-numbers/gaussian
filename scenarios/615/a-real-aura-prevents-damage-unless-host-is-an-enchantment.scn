@@ -1,0 +1,55 @@
+# Card A (Oracle id 1a4d16eb-343e-41ca-9363-90dc79da4769) gives an enchanted
+# creature double strike as long as it's an enchantment; otherwise, all damage
+# that would be dealt by the enchanted creature is prevented (CR 615.1, 611.3a).
+scenario a-real-aura-prevents-damage-unless-host-is-an-enchantment
+cites 615.1 611.3a
+source cr-rule 615.1
+seats 2
+format duel
+tag replace combat damage oracle
+def "Card A" oracle 1a4d16eb-343e-41ca-9363-90dc79da4769
+def "Card B" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card C" oracle 1552c6d1-f20a-4303-acf2-2fdd432a98e4
+
+[setup]
+card p1 battlefield "Card B" as @plain
+card p1 battlefield "Card A" attached @plain as @aura1
+card p1 battlefield "Card C" as @ench
+card p1 battlefield "Card A" attached @ench as @aura2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @plain double-strike
+has-keyword @ench double-strike
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @plain p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+life p2 20
+
+[actions]
+p1 op DEAL_DAMAGE @plain p2 2
+
+[expect]
+life p2 20
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ench p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 12

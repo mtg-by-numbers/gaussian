@@ -126,8 +126,30 @@ fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
         BF_CREATURES,
         r#"{"AsManyAsCan":{"kind":"AnnouncedX"}}"#,
     );
+    assert!(
+        matches!(ability::effect(&x_count), Ok(Effect::ForEachPlayer(_))),
+        "dynamic sacrifice count lowers to ForEachPlayer: {:?}",
+        ability::effect(&x_count)
+    );
+
+    let x_one = sac_op(
+        r#"{"kind":"One","args":{"kind":"AbilityController"}}"#,
+        BF_CREATURES,
+        r#"{"AsManyAsCan":{"kind":"AnnouncedX"}}"#,
+    );
+    assert!(
+        matches!(ability::effect(&x_one), Ok(Effect::If { .. })),
+        "single-player dynamic sacrifice count lowers: {:?}",
+        ability::effect(&x_one)
+    );
+
+    let zero = sac_op(
+        r#"{"kind":"One","args":{"kind":"AbilityController"}}"#,
+        BF_CREATURES,
+        r#"{"AsManyAsCan":{"kind":"Constant","args":0}}"#,
+    );
     assert_eq!(
-        ability::effect(&x_count).err().as_deref(),
+        ability::effect(&zero).err().as_deref(),
         Some("shape:sacrifice count")
     );
 

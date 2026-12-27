@@ -134,7 +134,7 @@ pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
 }
 
 /// Whether `a` (through any `WithPresentation`) is a conditional replacement
-/// that [`conditional`] lowers.
+/// that [`conditional`] or `statics::conditional_list` lowers.
 pub(crate) fn lowers(mut a: &Value) -> bool {
     while kind(a) == Some("WithPresentation") {
         let Some(i) = args(a).get("ability") else {
@@ -142,7 +142,9 @@ pub(crate) fn lowers(mut a: &Value) -> bool {
         };
         a = i;
     }
-    kind(a) == Some("Conditional") && matches!(conditional(args(a)), Some(Ok(_)))
+    kind(a) == Some("Conditional")
+        && (matches!(conditional(args(a)), Some(Ok(_)))
+            || matches!(super::statics::conditional_list(a), Some(Ok(_))))
 }
 
 /// Whether `c` is a pure game-state test (no event subject or target; CR 614.1, 615.1, 611.3a).
@@ -170,19 +172,23 @@ fn state_cond(c: &FlowCond) -> bool {
     }
 }
 
-/// A `Conditional` around one battlefield `Replacement` gated by [`state_cond`].
-fn when_repl(x: &Value) -> Option<Result<Ability, Refusal>> {
-    let [one] = field(x, "then").arr()? else {
-        return None;
-    };
-    let other = field(x, "otherwise");
-    if kind(one) != Some("Replacement")
-        || field(args(one), "active").str() != Some("Battlefield")
-        || !(matches!(other, Value::Null) || other.arr().is_some_and(<[Value]>::is_empty))
-    {
+/// Lowers one battlefield `Replacement` `one` gated by condition `cond_v`
+/// (negated when `invert` is set, for a `Conditional`'s `otherwise` arm).
+pub(super) fn when_one(
+    cond_v: &Value,
+    one: &Value,
+    invert: bool,
+) -> Option<Result<Ability, Refusal>> {
+    if kind(one) != Some("Replacement") || field(args(one), "active").str() != Some("Battlefield") {
         return None;
     }
-    let cond = crate::lower::flow::condition(field(x, "condition")).ok()?;
+    let mut cond = crate::lower::flow::condition(cond_v).ok()?;
+    if invert {
+        cond = match cond {
+            FlowCond::Not(inner) => *inner,
+            other => FlowCond::Not(Box::new(other)),
+        };
+    }
     let Ok(Ability::Replacement(r)) =
         replace::ability(args(one)).or_else(|| super::lanes::ability(one))?
     else {
@@ -199,4 +205,16 @@ fn when_repl(x: &Value) -> Option<Result<Ability, Refusal>> {
             repl: Box::new(r),
         }))
     })
+}
+
+/// A `Conditional` around one battlefield `Replacement` gated by [`state_cond`].
+fn when_repl(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let [one] = field(x, "then").arr()? else {
+        return None;
+    };
+    let other = field(x, "otherwise");
+    if !(matches!(other, Value::Null) || other.arr().is_some_and(<[Value]>::is_empty)) {
+        return None;
+    }
+    when_one(field(x, "condition"), one, false)
 }

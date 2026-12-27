@@ -498,7 +498,12 @@ fn lower_entwine(
     // above, so the unpaid lowering is the paid one's too: a member of `paid` is read where
     // that lowering read its equal in `unpaid` (#3536).
     let since = crate::fields::mark();
-    let spell = super::modal::spell(args(unpaid)).ok_or_else(|| shape("entwine modes"))??;
+    let rewritten = super::lanes::paid_reads::copy_branch(unpaid);
+    let spell = super::modal::spell(args(rewritten.as_ref().unwrap_or(unpaid)))
+        .ok_or_else(|| shape("entwine modes"))??;
+    if let Some(copy) = &rewritten {
+        crate::fields::read_rewritten(since, unpaid, copy);
+    }
     crate::fields::read_rewritten(since, paid, unpaid);
     Ok(vec![Ability::Casting(Box::new(casting)), spell])
 }

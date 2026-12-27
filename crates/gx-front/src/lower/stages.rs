@@ -31,7 +31,7 @@
 use super::lanes::m1_l25::counter_id;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, ActCond, Limits};
+use gx_ir::ability::{Ability, ActCond, Limits, Repl};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::effect::{Body, Counter, Effect};
@@ -44,7 +44,7 @@ use gx_ir::value::{Cmp, Value as Num};
 pub const KINDS: &[&str] = &["Ability::CounterStages", "CounterName::LevelCounter"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "stages/2";
+pub const VERSION: &str = "stages/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -58,6 +58,13 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         a = args(a).get("ability")?;
     }
     (kind(a) == Some("CounterStages")).then(|| stages(args(a)))
+}
+
+/// Whether `a` (through any presentation wrapper) is a `CounterStages` ability
+/// that [`abilities`] lowers (`super::judge_as` exempts
+/// `ReplacementActive::Battlefield` for stages holding a replacement).
+pub(crate) fn lowers_battlefield(a: &Value) -> bool {
+    matches!(abilities(a), Some(Ok(_)))
 }
 
 fn stages(x: &Value) -> Result<Vec<Ability>, Refusal> {
@@ -230,6 +237,17 @@ fn member(one: &Value, gate: &StaticCond, held: &Filter) -> Result<Ability, Refu
             body.effects.insert(0, Effect::Intervening(at_event));
             super::flow::check_event(&event, &body.effects)?;
             Ok(Ability::Triggered { event, body })
+        }
+        Ability::Replacement(r)
+            if !matches!(
+                r,
+                Repl::SelfToLibraryShuffled { .. } | Repl::When { .. } | Repl::OnYourTurn(_)
+            ) =>
+        {
+            Ok(Ability::Replacement(Repl::When {
+                cond: Box::new(Cond::Is(ObjRef::Source, held.clone())),
+                repl: Box::new(r),
+            }))
         }
         _ => Err(shape(&format!(
             "counter stage {}",

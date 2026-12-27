@@ -176,6 +176,13 @@ pub(in crate::routine) fn watched_by(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    if let PlayerSet::One(r @ PlayerRef::EventSubject) = who {
+        let id = watch(edge, f, c, t)?;
+        let seat = super::super::player(r, t)?;
+        let d = t.reg()?;
+        t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
+        return Ok(format!("r{d}"));
+    }
     if !matches!(who, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)) {
         return Err("engine:watched filter over those players".into());
     }
@@ -248,16 +255,10 @@ pub(in crate::routine) fn opponents_attacked(
 }
 
 /// The trigger row of an intervening "if" that compares a this-turn tally
-/// of the controller or of every seat with a fixed number (CR 603.4): "if a
-/// creature died this turn", "if an opponent lost life this turn". Any other
-/// condition refuses.
-pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
-    row_for(k, false)
-}
-
-/// As [`row`], admitting `PlayerRef::EventSubject` tallies (`tally::EVENT_SEAT`)
-/// when `allow_actor` is set (`replace::turn::repl_cond`).
-pub(crate) fn row_for(k: &Cond, allow_actor: bool) -> Result<spell::Cond, Refusal> {
+/// of the controller, the event's player (`tally::EVENT_SEAT`), or every seat
+/// with a fixed number (CR 603.4): "if a creature died this turn", "if an
+/// opponent lost life this turn". Any other condition refuses.
+pub(crate) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     // CR 102.1, 603.2, 603.4: "during your turn" (1), "during an opponent's
     // turn" (0, every other seat being an opponent, CR 102.3), "during their
     // turn" (3) or "if it's not their turn" (2) for the event's player.
@@ -295,6 +296,7 @@ pub(crate) fn row_for(k: &Cond, allow_actor: bool) -> Result<spell::Cond, Refusa
     if let Expr::WatchedBy { who, .. } = &**e {
         let (flag, once) = match who {
             PlayerSet::All => (tally::EVERY_SEAT, true),
+            PlayerSet::One(PlayerRef::EventSubject) => (tally::EVENT_SEAT, true),
             PlayerSet::Opponents(PlayerRef::You) => (
                 tally::ANY_OPPONENT,
                 matches!((op, n), (Cmp::Ge, 1) | (Cmp::Gt, 0)),
@@ -328,7 +330,7 @@ pub(crate) fn row_for(k: &Cond, allow_actor: bool) -> Result<spell::Cond, Refusa
     let (tally, seat) = read(p, *h)?;
     let tally = match seat {
         None | Some(PlayerRef::You) => tally,
-        Some(PlayerRef::EventSubject) if allow_actor => tally | tally::EVENT_SEAT,
+        Some(PlayerRef::EventSubject) => tally | tally::EVENT_SEAT,
         _ => return Err("engine:intervening if turn history".into()),
     };
     let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
@@ -344,7 +346,9 @@ pub(in crate::routine) fn compares(l: &Value, r: &Value, c: &mut Compiled, t: &T
     let direct = |v: &Value, c: &mut Compiled| match v {
         Value::Expr(e) => match &**e {
             Expr::TurnHistory(p, h) => Some(read(p, *h).map(|(id, _)| id).ok()),
-            Expr::Watched { edge, filter } => Some(watch(*edge, filter, c, t).ok()),
+            Expr::Watched { edge, filter } | Expr::WatchedBy { edge, filter, .. } => {
+                Some(watch(*edge, filter, c, t).ok())
+            }
             _ => None,
         },
         _ => None,

@@ -621,7 +621,9 @@ pub(crate) fn judge_as(
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
-        let replace_ok = replace::lowers_battlefield(a) || replace_counter::lowers(a);
+        let replace_ok = replace::lowers_battlefield(a)
+            || replace_counter::lowers(a)
+            || stages::lowers_battlefield(a);
         let tap_ok = any_number_lowers(a);
         let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
             && let Some((scrubbed, filters)) = library::look::scrub_ability(a)

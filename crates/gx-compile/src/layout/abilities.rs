@@ -328,13 +328,7 @@ pub(super) fn abilities<'a>(
                     }
                     r.mana_with_prev = split.is_some() && row.abilities.len() > a0;
                     if let Some(key) = shared_once {
-                        for l in &mut r.legs {
-                            if l.kind == spell::leg::ONCE_PER_TURN
-                                || l.kind == gx_prog::spell_legs::ONCE_EVER
-                            {
-                                l.n = key;
-                            }
-                        }
+                        share_once(&mut r, key);
                     }
                     row.abilities.push(r);
                     ta.push(t.clone());
@@ -357,15 +351,7 @@ pub(super) fn abilities<'a>(
             // entry grant of this face, not a layer part.
             Ability::Static(s) => static_row(s, st, row, granted)?,
             Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
-            // CR 607.2m: an ability anchored to a word is its trigger with the
-            // word's own trigger-time condition (`crate::anchor`).
-            Ability::Anchored { word, ability } => {
-                crate::anchor::row(*word, ability, st, row)?;
-                if matches!(&**ability, Ability::Triggered { .. }) {
-                    trig.tt.push(trig.tok.next().unwrap_or_default());
-                }
-                trig.pad(row.triggers.len());
-            }
+            Ability::Anchored { word, ability } => anchored(*word, ability, st, row, &mut trig)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => {
                 crate::casting::row_with_watches(x, st, &mut row.casting, Some(&mut row.watches))?
@@ -396,6 +382,32 @@ pub(super) fn abilities<'a>(
     row.effects.abilities = ea;
     trig.finish(row);
     Ok(spell_body)
+}
+
+/// Gives the once-only limits of `r` the `key` that the parts of one split ability share.
+fn share_once(r: &mut AbilityRow, key: u16) {
+    for l in &mut r.legs {
+        if l.kind == spell::leg::ONCE_PER_TURN || l.kind == gx_prog::spell_legs::ONCE_EVER {
+            l.n = key;
+        }
+    }
+}
+
+/// Compiles an ability anchored to a word onto `row`: its trigger with the word's own
+/// trigger-time condition (CR 607.2m, `crate::anchor`).
+fn anchored(
+    word: u8,
+    ability: &Ability,
+    st: &Subtypes,
+    row: &mut Row,
+    trig: &mut TrigTables,
+) -> Result<(), Refusal> {
+    crate::anchor::row(word, ability, st, row)?;
+    if matches!(ability, Ability::Triggered { .. }) {
+        trig.tt.push(trig.tok.next().unwrap_or_default());
+    }
+    trig.pad(row.triggers.len());
+    Ok(())
 }
 
 /// Compiles a replacement or prevention ability onto `row` (CR 614.1, 615.1).

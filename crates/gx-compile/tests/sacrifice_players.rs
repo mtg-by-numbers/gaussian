@@ -170,3 +170,63 @@ fn a_sacrifice_all_without_the_controller_atom_still_refuses() {
     };
     assert_eq!(refusal(&any).as_deref(), Some("engine:sacrifice players"));
 }
+
+fn dynamic_sac(by: PlayerRef) -> Effect {
+    use gx_ir::effect::{KEPT, Pick};
+    use gx_ir::flow::Cond;
+    use gx_ir::value::Value;
+    Effect::If {
+        cond: Cond::All(vec![]),
+        then: vec![
+            Effect::Pick(Box::new(Pick {
+                by,
+                from: creatures(),
+                n: Some(Value::X),
+                up_to: false,
+                at_random: false,
+                keep: KEPT + 63,
+                rest: None,
+            })),
+            Effect::Sacrifice {
+                players: PlayerSet::One(by),
+                set: ObjSet::Moved(KEPT + 63),
+                one: false,
+            },
+        ],
+        otherwise: vec![],
+    }
+}
+
+/// CR 101.4: a single-step `ForEachPlayer` dynamic sacrifice gathers every
+/// seat's pick before sacrificing; a multi-step loop containing one refuses
+/// rather than sacrificing seat by seat.
+#[test]
+fn dynamic_sacrifice_inside_multi_step_loop_refuses() {
+    use gx_ir::players::{ForEach, Seats};
+    use gx_ir::value::Value;
+    let one_step = Body {
+        effects: vec![Effect::ForEachPlayer(Box::new(ForEach {
+            binding: 7,
+            seats: Seats::All,
+            body: vec![dynamic_sac(PlayerRef::Bound(7))],
+        }))],
+        ..Default::default()
+    };
+    assert!(routine::compile(&one_step, &Subtypes::default()).is_ok());
+
+    let multi_step = Body {
+        effects: vec![Effect::ForEachPlayer(Box::new(ForEach {
+            binding: 7,
+            seats: Seats::All,
+            body: vec![
+                dynamic_sac(PlayerRef::Bound(7)),
+                Effect::Draw(PlayerSet::One(PlayerRef::Bound(7)), Value::Fixed(1)),
+            ],
+        }))],
+        ..Default::default()
+    };
+    assert_eq!(
+        refusal(&multi_step).as_deref(),
+        Some("engine:sacrifice choice in a loop")
+    );
+}

@@ -1,0 +1,50 @@
+# CR 118.12, 400.7, 614.1a: putting a card from hand onto the battlefield
+# (Oracle id 61a1748c-e772-4338-9edd-720cd5d2fc12) while a replacement exiles
+# entering permanents leaves it in exile and creates no delayed return trigger.
+scenario a-real-card-put-from-hand-exiled-instead-makes-no-delayed-bounce
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger replacement oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Drop" oracle 61a1748c-e772-4338-9edd-720cd5d2fc12
+
+[setup]
+card p1 hand "White Drop" as @drop
+card p1 hand "Ash Bear" as @bear
+card p2 battlefield "Stub Enter Copy To Exile" as @exiler
+mana p1 {3}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 cast @drop
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+count p1 exile 1
+count p1 hand 0
+count p1 battlefield 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+count p1 exile 1
+count p1 hand 0
+count p1 battlefield 0
