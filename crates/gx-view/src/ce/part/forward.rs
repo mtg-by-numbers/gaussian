@@ -216,6 +216,21 @@ macro_rules! forward_program {
         fn part_filter(&$s, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
             $inner.part_filter(routine, part)
         }
+        fn side_flags(&$s) -> u32 {
+            $inner.side_flags()
+        }
+        fn side_filter(&$s, table: u8, key: u32) -> Option<&gx_prog::filter::Filter> {
+            $inner.side_filter(table, key)
+        }
+        fn cast_extra(&$s, card: u16, face: u8, record: u8) -> Option<&gx_prog::side::CastExtra> {
+            $inner.cast_extra(card, face, record)
+        }
+        fn pick_rules(&$s, routine: u16) -> Option<&gx_prog::side::PickRules> {
+            $inner.pick_rules(routine)
+        }
+        fn permit(&$s, key: u32) -> Option<&gx_prog::side::Permit> {
+            $inner.permit(key)
+        }
         fn has_count_status(&$s) -> bool {
             $inner.has_count_status()
         }
@@ -581,9 +596,6 @@ macro_rules! forward_program {
         }
         fn repl_routine_at(&$s, routine: u16, index: u16) -> Option<$crate::repl_index::ReplDef> {
             $inner.repl_routine_at(routine, index)
-        }
-        fn repl_routine_filter(&$s, routine: u16, k: u16) -> Option<&gx_prog::filter::Filter> {
-            $inner.repl_routine_filter(routine, k)
         }
         fn rare(&$s) -> u32 {
             $inner.rare()

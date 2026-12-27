@@ -7,12 +7,13 @@
 //! the entry's source's ability face, tested with `gx_prog::filter::test`. An
 //! affected object is read as it is now; a damage source that has left is read
 //! as it last existed (CR 113.7a, 608.2h, 609.7). A row an effect made names the
-//! rows of its routine, `Program::repl_routine_filter` ([`made_row`]). A player
+//! rows of its routine, side table `SHIELD_ROW` ([`made_row`]). A player
 //! relation passes a seat and no object; a source that is a seat passes no row.
 //! Nothing here allocates.
 
 use super::{Affected, affected, filters::zone_class_of, slot_of, source as source_mod, you_of};
 use gx_prog::filter::{self as pf, Candidate, FilterCx};
+use gx_prog::side;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
@@ -245,7 +246,8 @@ fn made_row<'p, G: EmitStore + ?Sized>(
     k: u16,
 ) -> Option<(&'p pf::Filter, FilterCx)> {
     let sh = *g.regions().shields.get(usize::from(e.shield))?;
-    let f = prog.repl_routine_filter(sh.rider, k)?;
+    let key = side::key(sh.rider, 0, u8::try_from(k).ok()?);
+    let f = prog.side_filter(side::SHIELD_ROW, key)?;
     let fx = FilterCx {
         controller: sh.controller(),
         source: sh.source,

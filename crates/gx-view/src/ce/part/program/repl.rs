@@ -67,16 +67,10 @@ macro_rules! items {
         }
         /// Created replacement definition `index` for `routine` (D-M1S-3; CR
         /// 614.1, 615.1): defaults to [`Self::repl_routine`] for index `0`, and
-        /// `None` above it.
+        /// `None` above it. Row `k` of the filters its [`crate::repl_index::program`]
+        /// codes name is row `k` of `routine` in side table [`gx_prog::side::SHIELD_ROW`].
         fn repl_routine_at(&self, routine: u16, index: u16) -> Option<crate::repl_index::ReplDef> {
             (index == 0).then(|| self.repl_routine(routine)).flatten()
-        }
-        /// Compiled filter row `k` of the created definitions of `routine`: the row a
-        /// [`crate::repl_index::program`] code of a [`Self::repl_routine_at`] definition names
-        /// (CR 614.1, 615.1, 615.2).
-        fn repl_routine_filter(&self, routine: u16, k: u16) -> Option<&gx_prog::filter::Filter> {
-            let _ = (routine, k);
-            None
         }
         /// Whether some face has an "as this transforms" modifier
         /// ([`turn_entry`](Self::turn_entry); CR 701.27i, 701.28a). False by default.

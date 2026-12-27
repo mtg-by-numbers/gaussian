@@ -61,6 +61,7 @@ use gx_prog::combat::Check as CombatCheck;
 use gx_prog::costmod::CostMod;
 use gx_prog::enter::{Entry, Grant};
 use gx_prog::player_rule::PlayerRule;
+use gx_prog::side;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
@@ -134,8 +135,8 @@ pub struct ScenarioProgram {
     dungeons: Vec<gx_prog::dungeon::Dungeon>,
     /// Layer-4 parts of `static` words, by routine.
     parts: BTreeMap<u16, Part>,
-    /// Program filters of `static ... where ...` parts, by routine (`Program::part_filter`).
-    part_filters: BTreeMap<u16, gx_prog::filter::Filter>,
+    /// Program filters of `static ... where ...` parts, by key (side table `PART`).
+    part_filters: BTreeMap<u32, gx_prog::filter::Filter>,
     /// Parts of `effect` words, by (routine, part).
     effects: BTreeMap<(u16, u8), Part>,
     /// Subtype ids by name (`program::words::Ids`).
@@ -228,7 +229,8 @@ impl ScenarioProgram {
             .map_err(|e| (i, e))?;
             row.statics.extend(st);
             p.parts.extend(parts);
-            p.part_filters.extend(filters);
+            let keyed = filters.into_iter().map(|(r, f)| (side::key(r, 0, 0), f));
+            p.part_filters.extend(keyed);
             p.effects.extend(effects::parts(d, i, mutation));
             if p.names.insert(d.name.clone(), i).is_some() {
                 return Err((i, format!("a second def of {:?}", d.name)));
@@ -355,17 +357,21 @@ impl Program for ScenarioProgram {
             .flatten()
             .or_else(|| self.effects.get(&(routine, i)).copied())
     }
-    fn has_part_filters(&self) -> bool {
-        !self.part_filters.is_empty()
+    fn side_flags(&self) -> u32 {
+        if self.part_filters.is_empty() {
+            0
+        } else {
+            side::flag(side::PART)
+        }
     }
     fn has_count_status(&self) -> bool {
         self.parts
             .values()
             .any(|p| p.op.is_pt_count() && p.arg & gx_view::ce::part::COUNT_UNTAPPED != 0)
     }
-    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
-        (part == 0)
-            .then(|| self.part_filters.get(&routine))
+    fn side_filter(&self, table: u8, key: u32) -> Option<&gx_prog::filter::Filter> {
+        (table == side::PART)
+            .then(|| self.part_filters.get(&key))
             .flatten()
     }
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {

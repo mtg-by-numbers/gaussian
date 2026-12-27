@@ -135,7 +135,7 @@ pub struct AbilityRow {
     /// [`crate::replace::created`]), served by its routine id
     /// (`Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
-    /// The filter rows `created` names (`Program::repl_routine_filter`).
+    /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
     /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
@@ -199,7 +199,7 @@ pub struct TriggerRow {
     /// [`crate::replace::created`]), served by its routine id
     /// (`Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
-    /// The filter rows `created` names (`Program::repl_routine_filter`).
+    /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
     /// Copy-exception templates this trigger's `CREATE_TOKEN_COPY_EXCEPT` ops
     /// reference (CR 707.9b), 1-based by template id.
@@ -365,7 +365,7 @@ pub struct Row {
     pub repl_conds: Vec<(spell::Cond, u16)>,
     /// Spell-resolution shields (`crate::replace::created`; `Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
-    /// The filter rows `created` names (`Program::repl_routine_filter`).
+    /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
     /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
     pub identity: u8,

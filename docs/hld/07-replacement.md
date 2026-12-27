@@ -594,7 +594,7 @@ seat, when the definition's filter decides, so no seat's departure ends the row)
 holds the creating seat. `repl_index` builds the entry from
 `Program::repl_routine(rider)` when `Program::has_repl_routines()` is true and
 writes no entry when the routine is not served. A definition may name filter
-rows of its routine (`Program::repl_routine_filter`): "you" in one is the row's
+rows of its routine (side table `SHIELD_ROW`, `gx-prog::side`): "you" in one is the row's
 `controller` and the source its `source`. Body rows share the shield
 table's existing cleanup and departure lifetimes.
 

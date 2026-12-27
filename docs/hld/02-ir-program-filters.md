@@ -2320,6 +2320,26 @@ re-walks a slot whose counters changed (`AT_SCOPE`, `gx-compile`
 **Where a filter is tested** is the preceding section; which sites read which
 operands is `AT_TARGET`, `AT_ROUTINE` and `AT_SCOPE` in `gx-compile`.
 
+### Side tables
+
+What only a few cards need stands beside the packed records in a side table
+(`gx-prog::side`), a sorted vector of `u32` keys with its rows, read by binary search
+(`gx-bench::real::side`). `Program::side_flags` has one bit for each table that has a
+row, computed when the program is built, so a program without such a card pays one
+test. There is one `Program` method for each kind of row, not one for each table:
+
+| Table | Method | Key (`side::key(a, b, c)`) | Row |
+|---|---|---|---|
+| `PART` | `side_filter` (`part_filter`) | static routine, part, 0 | the filter of a static's scope (CR 611.3a) |
+| `SHIELD_ROW` | `side_filter` | creating routine, 0, row | a filter of a replacement or prevention effect a resolution makes (CR 611.2, 614.1, 615.1) |
+| `TRIGGER_OTHER` | `side_filter` | trigger routine, 0, 0 | the filter over the other object of the event (CR 603.2); no card yet |
+| `CAST_EXTRA` | `cast_extra` | card row, 0, record | a cost record's condition, amount and further parts (CR 601.2b, 601.2f); no card yet |
+| `PICK_RULES` | `pick_rules` | routine, 0, 0 | rules over picks made together (CR 601.2c); no card yet |
+| `PERMIT` | `permit` | its maker's | a permission to play (CR 601.3); no card yet |
+
+Each table is filled by its own file in `gx-bench/src/real/side/`. Two rows of one key
+are an error when the program is built.
+
 ### Filter capacity: built and open
 
 The record's limits (four clauses, four atoms, one controller-or-owner patch per clause) made

@@ -28,6 +28,7 @@ const GROUPS: &[(&str, &str)] = &[
         include_str!("../src/ce/part/program/protection.rs"),
     ),
     ("repl", include_str!("../src/ce/part/program/repl.rs")),
+    ("side", include_str!("../src/ce/part/program/side.rs")),
     (
         "counters",
         include_str!("../src/ce/part/program/counters.rs"),

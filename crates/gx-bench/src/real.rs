@@ -35,6 +35,7 @@ pub mod rows;
 mod rows_of;
 pub mod rule;
 pub mod saga;
+pub mod side;
 pub mod statics;
 pub mod tokens;
 mod trig;
@@ -107,6 +108,8 @@ pub struct RealBook {
     pay: pay::CostAbilities,
     /// Ways to cast (`Program::has_casting`).
     casting: casting::Castings,
+    /// Rows only a few cards have (`Program::side_flags`).
+    side: side::Side,
     /// Restricted mana (`Program::has_restricted_mana`).
     mana: mana::RestrictedMana,
     /// Rule changes (`Program::has_rules`).
@@ -367,8 +370,20 @@ impl Program for RealBook {
     fn cost_mods(&self, card: u16, f: u8) -> &[gx_prog::costmod::CostMod] {
         self.cost_mods.of_card(self.dfc.row_of(card, f))
     }
-    fn has_part_filters(&self) -> bool {
-        self.statics.has_part_filters()
+    fn side_flags(&self) -> u32 {
+        self.side.flags()
+    }
+    fn side_filter(&self, table: u8, key: u32) -> Option<&gx_prog::filter::Filter> {
+        self.side.filter(table, key)
+    }
+    fn cast_extra(&self, card: u16, f: u8, record: u8) -> Option<&gx_prog::side::CastExtra> {
+        self.side.cast_extra(self.dfc.row_of(card, f), record)
+    }
+    fn pick_rules(&self, routine: u16) -> Option<&gx_prog::side::PickRules> {
+        self.side.pick_rules(routine)
+    }
+    fn permit(&self, key: u32) -> Option<&gx_prog::side::Permit> {
+        self.side.permit(key)
     }
     fn has_static_conds(&self) -> bool {
         self.statics.any_conds()
@@ -390,9 +405,6 @@ impl Program for RealBook {
     fn has_hand_stack_reads(&self) -> bool { self.statics.any_hand_stack() }
     #[rustfmt::skip]
     fn has_unless_rules(&self) -> bool { self.statics.any_unless() }
-    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
-        self.statics.part_filter(routine, part)
-    }
     fn has_count_status(&self) -> bool {
         self.statics.has_count_status()
     }
@@ -542,9 +554,6 @@ impl Program for RealBook {
     fn repl_routine_at(&self, routine: u16, index: u16) -> Option<gx_view::repl_index::ReplDef> {
         self.replace.created_at(routine, index)
     }
-    fn repl_routine_filter(&self, routine: u16, k: u16) -> Option<&gx_prog::filter::Filter> {
-        replace::created_filter(&self.rows, routine, k)
-    }
     fn effect_block(&self, routine: u16, part: u8) -> Option<&gx_prog::combat::Check> {
         effects::block(&self.rows, routine, part)
     }
@@ -621,6 +630,7 @@ impl RealBook {
             ));
         }
         let statics = statics::Statics::of(&rows)?.with_off_field(|c, f| dfc.row_of(c, f));
+        let side = side::Side::of(&rows, &statics)?;
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
         let enter = enter::Entries::of(&rows);
@@ -674,6 +684,7 @@ impl RealBook {
             cda,
             pay,
             casting,
+            side,
             rules,
             combat,
             players,

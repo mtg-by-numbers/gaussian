@@ -27,6 +27,7 @@ pub mod part;
 pub mod player_rule;
 pub mod rare;
 pub mod repl;
+pub mod side;
 pub mod spell;
 pub mod spell_legs;
 pub mod static_cond;

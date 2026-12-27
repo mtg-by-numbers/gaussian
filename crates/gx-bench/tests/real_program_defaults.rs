@@ -16,6 +16,7 @@ const GROUPS: &[(&str, &str)] = &[
     ("levels", include_str!("../../gx-view/src/ce/part/program/levels.rs")),
     ("protection", include_str!("../../gx-view/src/ce/part/program/protection.rs")),
     ("repl", include_str!("../../gx-view/src/ce/part/program/repl.rs")),
+    ("side", include_str!("../../gx-view/src/ce/part/program/side.rs")),
     ("counters", include_str!("../../gx-view/src/ce/part/program/counters.rs")),
     ("once", include_str!("../../gx-view/src/ce/part/program/once.rs")),
 ];
@@ -36,6 +37,8 @@ const MACROS: &[(&str, &str)] = &[
 const KEPT: &[(&str, &str)] = &[
     ("is_creature_subtype", "reads `subtype_types`, which RealBook overrides from its subtype table"),
     ("attachment_subtypes", "finds Equipment and Aura by name through `subtype_id_end` and `subtype_name`, both overridden"),
+    ("has_part_filters", "the `PART` bit of `side_flags`, which RealBook overrides"),
+    ("part_filter", "table `PART` of `side_filter`, which RealBook overrides"),
     ("has_chance_rows", "no real card has a coin or die replacement or trigger yet, so false is the answer for every real program until one compiles (CR 705.3, 706.2)"),
     ("has_counter_limits", "no real card states a limit on its own counters yet: the front does not lower the release's one (not lowered for other reasons too), so the default is right until it does (CR 704.5r)"),
     ("counter_limit", "the same: no real face has one, so None is the answer for every face (CR 704.5r)"),

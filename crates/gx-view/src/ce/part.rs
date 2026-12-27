@@ -286,17 +286,6 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// Whether any static's scope carries a program filter (computed at build).
-    /// False keeps the layer walk on its five tests alone.
-    fn has_part_filters(&self) -> bool {
-        false
-    }
-    /// The program filter of part `part` of static routine `routine`, beside
-    /// the five tests of `Part::filter` (06 "Static scopes"; CR 611.3a).
-    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
-        let _ = (routine, part);
-        None
-    }
     /// Whether any counted P/T part counts untapped objects
     /// ([`COUNT_UNTAPPED`](crate::ce::part::COUNT_UNTAPPED)); false keeps a
     /// tap-only refresh on the status patch (CR 110.5, 604.3).
@@ -765,6 +754,7 @@ pub trait Program {
     program::repl::items!();
     program::counters::items!();
     program::once::items!();
+    program::side::items!();
 }
 
 /// Whether a program counts crimes (CR 700.13, 500.4): it has a crime trigger,

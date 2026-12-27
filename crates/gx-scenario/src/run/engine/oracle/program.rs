@@ -12,6 +12,7 @@ use gx_prog::costmod::CostMod;
 use gx_prog::enter::{Entry, Grant};
 use gx_prog::filter::{Filter, Subtypes};
 use gx_prog::player_rule::PlayerRule;
+use gx_prog::side::{CastExtra, Permit, PickRules};
 use gx_prog::spell::{
     Ability, Cond, FlexPip, ModePick, Pips, Spell, Timing, Trigger, tally::Clamp,
 };
@@ -462,6 +463,11 @@ impl Program for OracleBook {
         fn cost_mods(&self, card: u16, face: u8) -> &[CostMod];
         fn has_part_filters(&self) -> bool;
         fn part_filter(&self, routine: u16, part: u8) -> Option<&Filter>;
+        fn side_flags(&self) -> u32;
+        fn side_filter(&self, table: u8, key: u32) -> Option<&Filter>;
+        fn cast_extra(&self, card: u16, face: u8, record: u8) -> Option<&CastExtra>;
+        fn pick_rules(&self, routine: u16) -> Option<&PickRules>;
+        fn permit(&self, key: u32) -> Option<&Permit>;
         fn has_count_status(&self) -> bool;
         fn mode_targets(&self, routine: u16) -> &[u8];
         fn up_to_targets(&self, routine: u16) -> u16;
@@ -568,7 +574,6 @@ impl Program for OracleBook {
         fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&Filter>;
         fn repl_cond(&self, card: u16, face: u8, k: u16) -> Option<(&gx_prog::spell::Cond, u16)>;
         fn has_repl_routines(&self) -> bool;
-        fn repl_routine_filter(&self, routine: u16, k: u16) -> Option<&Filter>;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;
         fn final_chapter(&self, card: u16, face: u8) -> u8;

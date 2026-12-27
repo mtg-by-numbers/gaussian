@@ -219,7 +219,7 @@ pub(crate) const fn colour_index(c: Colour) -> u16 {
 /// are not `Spider` are `filter::NON_SUBTYPE_CREATURE` with the subtype id in
 /// the routine's argument, no source clause is `filter::ANY`, and one object the
 /// routine names is `filter::SELF` (the row's recorded object). Any other source
-/// filter is a row of `pf`, the routine's own (`Program::repl_routine_filter`).
+/// filter is a row of `pf`, the routine's own (side table `SHIELD_ROW`).
 pub fn created(x: &CreatedShield, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     // CR 615.1, 611.2c: "damage [target creature | this creature] would deal":
     // the row records that object (`SHIELD`'s recipient operand), and the

@@ -161,21 +161,6 @@ pub fn filter(rows: &[Row], card: u16, k: u16) -> Option<&gx_prog::filter::Filte
         .and_then(|r| r.repl_filters.get(usize::from(k)))
 }
 
-/// Compiled filter row `k` of the definitions `routine` creates
-/// (`Program::repl_routine_filter`), the routine read as [`Replaces::created_at`] reads it.
-pub fn created_filter(rows: &[Row], routine: u16, k: u16) -> Option<&gx_prog::filter::Filter> {
-    let row = |card: u16| rows.get(usize::from(card).checked_sub(1)?);
-    let made = if routine < super::statics::BASE {
-        &row(routine)?.created_filters
-    } else if let Some((card, i)) = super::trig::printed_ability(routine) {
-        &row(card)?.abilities.get(usize::from(i))?.created_filters
-    } else {
-        let (card, i) = super::trigger_split(routine)?;
-        &row(card)?.triggers.get(usize::from(i))?.created_filters
-    };
-    made.get(usize::from(k))
-}
-
 /// Conditional replacement row `k` of card id `card` (`Program::repl_cond`).
 pub fn cond(rows: &[Row], card: u16, k: u16) -> Option<(&gx_prog::spell::Cond, u16)> {
     usize::from(card)
