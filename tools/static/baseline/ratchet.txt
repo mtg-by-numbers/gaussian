@@ -11,7 +11,6 @@ fn-complexity	gx-bench	crates/gx-bench/src/search_sim.rs	random_games
 fn-complexity	gx-blob	crates/gx-blob/src/redact.rs	blank_frames
 fn-complexity	gx-client	crates/gx-client/src/bin/gx-play.rs	run
 fn-complexity	gx-compile	crates/gx-compile/src/case.rs	compile_case
-fn-complexity	gx-compile	crates/gx-compile/src/enter.rs	row
 fn-complexity	gx-compile	crates/gx-compile/src/filter.rs	build
 fn-complexity	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities
 fn-complexity	gx-compile	crates/gx-compile/src/layout/kicked.rs	walk_kicked_targets
@@ -142,7 +141,6 @@ fn-length	gx-bench	crates/gx-bench/src/bin/gx-bench.rs	main
 fn-length	gx-bench	crates/gx-bench/src/real.rs	RealBook::of
 fn-length	gx-bench	crates/gx-bench/src/real/poc.rs	poc_shape
 fn-length	gx-client	crates/gx-client/src/bin/gx-play.rs	run
-fn-length	gx-compile	crates/gx-compile/src/enter.rs	row
 fn-length	gx-compile	crates/gx-compile/src/filter.rs	literal
 fn-length	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities
 fn-length	gx-compile	crates/gx-compile/src/layout/abilities.rs	ability_row
@@ -181,7 +179,6 @@ fn-length	gx-encode	crates/gx-encode/src/rows/v3.rs	write_option_v3
 fn-length	gx-encode	crates/gx-encode/src/view/act.rs	SeatView::act
 fn-length	gx-front	crates/gx-front/src/lower/ability/event.rs	trigger_event
 fn-length	gx-front	crates/gx-front/src/lower/mech.rs	mechanic
-fn-length	gx-front	crates/gx-front/src/lower/modal.rs	lower
 fn-length	gx-front	crates/gx-front/src/lower/tokens.rs	keyword_actions
 fn-length	gx-infer	crates/gx-infer/src/mlp/view.rs	Mlp::eval_view_impl
 fn-length	gx-log	crates/gx-log/src/replay/words.rs	apply
