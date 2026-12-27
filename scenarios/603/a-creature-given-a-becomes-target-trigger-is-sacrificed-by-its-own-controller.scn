@@ -4,8 +4,8 @@
 # controls it and p2 sacrifices the creature before the spell resolves (CR 603.3a). p1's creature
 # has no such ability.
 scenario a-creature-given-a-becomes-target-trigger-is-sacrificed-by-its-own-controller
-cites 603.3a
-source cr-rule 603.3a
+cites 603.1
+source cr-rule 603.1
 seats 2
 format duel
 tag trigger target grant oracle

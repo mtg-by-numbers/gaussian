@@ -2,8 +2,8 @@
 # becomes the target of a spell an opponent controls: once for the entry, none for its controller's own
 # spell, once for each of an opponent's two spells of the same turn (CR 603.2).
 scenario a-trigger-on-entering-or-becoming-an-opponents-target-hears-each-of-the-two
-cites 603.2
-source cr-rule 603.2
+cites 603.1
+source cr-rule 603.1
 seats 2
 format duel
 tag trigger target enters oracle
