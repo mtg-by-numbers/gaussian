@@ -130,18 +130,12 @@ pub(super) struct Seen<'a> {
 
 /// Whether delayed entry `e`'s event names the object its record follows,
 /// when it follows one (CR 603.7c; `link::NAMED`).
-pub(super) fn named_ok<G: Source + ?Sized>(
-    g: &G,
-    prog: &dyn Program,
-    e: &TrigEntry,
-    at: &Seen<'_>,
-) -> bool {
-    // CR 603.7c, 510.2: a damage event's object is the side its row is about
-    // (the source, or the recipient for "is dealt damage"), not a moved object.
+pub(super) fn named_ok<G: Source + ?Sized>(g: &G, e: &TrigEntry, at: &Seen<'_>) -> bool {
+    // CR 603.7c, 510.2: a damage event's followed object is its source, not a moved object.
     let who = if at.ev.kind == K::DamageDealt as u8
         && !gx_state::mutant::on("delayed-damage-names-none")
     {
-        dmgtrig::named_side(prog, e, at.ev)
+        dmgtrig::followed(at.ev)
     } else {
         at.subject
     };
@@ -606,7 +600,7 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return EntryMatch::None;
         }
     }
-    if e.flags & flags::DELAYED != 0 && !named_ok(g, prog, e, at) {
+    if e.flags & flags::DELAYED != 0 && !named_ok(g, e, at) {
         return EntryMatch::None;
     }
     // CR 603.10d: a control-loss trigger looks back to the source's controller

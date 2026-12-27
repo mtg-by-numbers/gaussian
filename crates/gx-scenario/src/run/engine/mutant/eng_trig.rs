@@ -51,6 +51,9 @@ group! {
     /// A delayed trigger that follows one object reads a damage event as naming
     /// no object, so it never hears that object's damage (CR 603.7c, 510.2).
     DelayedDamageNamesNone,
+    /// A delayed trigger that follows the source of damage waits for damage dealt
+    /// to that object instead (CR 603.7c, 510.2).
+    DelayedDamageFollowsDamaged,
     /// The context holds no seat for an earlier target that is a player, so a
     /// target filter on "that player's graveyard" matches no card (wrong,
     /// CR 108.3, 701.24a).
@@ -76,6 +79,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DiesCountersReadZero, "dies-counters-read-zero"),
     (M::DelayedControllerActive, "delayed-controller-active"),
     (M::DelayedDamageNamesNone, "delayed-damage-names-none"),
+    (M::DelayedDamageFollowsDamaged, "delayed-damage-follows-the-damaged"),
     (M::TargetOwnerUnread, "target-owner-unread"),
     (M::TargetControllerUnread, "target-controller-unread"),
 ];
@@ -160,7 +164,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DelayedDamageNamesNone,
         &["603.7c"],
-        &["a-real-this-turn-trigger-draws-for-the-chosen-creatures-combat-damage"],
+        &[
+            "a-real-this-turn-trigger-draws-for-the-chosen-creatures-combat-damage",
+            "a-real-this-turn-trigger-draws-for-damage-to-a-planeswalker",
+        ],
+    ),
+    (
+        M::DelayedDamageFollowsDamaged,
+        &["603.7c"],
+        &["a-real-this-turn-trigger-draws-for-damage-to-a-planeswalker"],
     ),
     (
         M::TargetOwnerUnread,
@@ -196,6 +208,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiesCountersReadZero, "gx-core::trigger"),
     (M::DelayedControllerActive, "gx-core::exec::delay"),
     (M::DelayedDamageNamesNone, "gx-core::trigger"),
+    (M::DelayedDamageFollowsDamaged, "gx-core::trigger"),
     (M::TargetOwnerUnread, "gx-core::filter_cx::targets"),
     (M::TargetControllerUnread, "gx-core::filter_cx::targets"),
 ];
