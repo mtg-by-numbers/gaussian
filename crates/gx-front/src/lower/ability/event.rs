@@ -111,6 +111,14 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         TriggerEvent::Draws(p) if others(*p) => {}
         TriggerEvent::GainsLife(p) if you(*p) => {}
         TriggerEvent::LosesLife(p) if n == 1 && others(*p) => {}
+        // CR 603.2: of every player's casts the record writes "the first noncreature spell of
+        // a turn" (one a turn) and "a player's first each turn" (one a player) alike, and
+        // only the second is counted here, so the one shape a card means the first by is off.
+        TriggerEvent::Cast {
+            players: PlayerSet::All,
+            spells: Filter::Not(_),
+            ..
+        } if n == 1 => return Err(shape("nth each turn: of a turn or of each player")),
         TriggerEvent::Cast { spells, .. } if counted_spells(spells) => {}
         // CR 111.2, 603.2: "the Nth time you create a token each turn" is
         // counted by the seat's tokens-created tally, one per token (any

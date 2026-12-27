@@ -153,6 +153,13 @@ fn noncreature_spells_lower_and_enchantment_spells_refuse() {
             ))
         );
     }
+    // CR 603.2: "the first noncreature spell of a turn" is one a turn, not one a player, and
+    // the record writes both alike for every player's casts: the shape is off.
+    let all = r#"{"kind":"All"}"#;
+    assert_eq!(
+        ev(&nth(&cast(all, noncreature), "Equal", "1")),
+        Err("shape:nth each turn: of a turn or of each player".to_owned())
+    );
     let ench = r#"{"args":"Enchantment","kind":"CardType"}"#;
     assert_eq!(
         ev(&nth(&cast(you, ench), "Equal", "1")),
