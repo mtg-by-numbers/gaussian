@@ -301,9 +301,11 @@ pub(in crate::lower) fn producer<'a>(
         return Ok(None);
     }
     // CR 608.2d: a choice and the move of what was chosen are one effect.
-    let pick = (!nested && picked(op).is_some_and(|s| i > 0 && chooses(&ins[i - 1], s)))
-        .then(|| i - 1)
-        .unwrap_or(i);
+    let pick = if !nested && picked(op).is_some_and(|s| i > 0 && chooses(&ins[i - 1], s)) {
+        i - 1
+    } else {
+        i
+    };
     // A choice among cards just shown lowers from the copy `shown_set` marks, so its effects
     // are counted there.
     let shown = match ins[..=i.min(j)].iter().any(shown_choice) {
