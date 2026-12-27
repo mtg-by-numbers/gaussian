@@ -394,14 +394,14 @@ fn an_opponents_second_draw_compiles() {
 /// by the count); the card of enchantment spells has no tally and stays refused
 /// (CR 603.2, 121.2, 601.2i, 119.3).
 #[test]
-fn the_real_nth_event_cards_compile_and_the_enchantment_one_stays_refused() {
+fn the_real_nth_event_cards_compile_and_the_refused_ones_stay_refused() {
     use gx_front::census::Schema;
     use gx_front::{lower, ogram};
     let Some(dir) = ogram::default_dir() else {
         println!("nth_each_turn: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const OK: [&str; 12] = [
+    const OK: [&str; 11] = [
         "a984db23-40ea-428d-829f-e944267280f8",
         "df7abfb0-21df-4359-be81-0f3c09e1425e",
         "27c366cf-00d7-47d4-9577-736bfc4a3b81",
@@ -411,21 +411,25 @@ fn the_real_nth_event_cards_compile_and_the_enchantment_one_stays_refused() {
         "6d3469dd-d39e-463b-9b41-2f6215a41feb",
         "89931cf0-f20b-49b5-88c6-2a92aee8c50c",
         "9b0abb58-4e2c-45dc-99b1-61a4cb79354b",
-        "7b175a33-a05c-49fa-802a-36f7013c892a",
         "5401439c-4068-4490-8d53-8ffd0026dd7d",
         "be3dd4f6-794d-4bce-b71e-4b3477d5d388",
     ];
-    const NO: &str = "12712419-a2a9-483d-a65a-2b727ae404ae";
+    // An enchantment-spell count has no tally; "the first noncreature spell of a turn" is not
+    // told from "each player's first" (CR 603.2).
+    const NO: [&str; 2] = [
+        "12712419-a2a9-483d-a65a-2b727ae404ae",
+        "7b175a33-a05c-49fa-802a-36f7013c892a",
+    ];
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let st = Subtypes::default();
     let (mut ok, mut no, mut compiled) = (0, 0, 0);
     rel.faces(|f, _| {
         let id = f.oracle_id.as_str();
-        if id == NO {
+        if NO.contains(&id) {
             no += 1;
             let r = lower::judge(&schema, f);
-            assert!(r.is_err(), "{id}: enchantment spells have no tally");
+            assert!(r.is_err(), "{id}: refused");
         } else if OK.contains(&id) {
             ok += 1;
             // A prepare or a modal layout refuses by its own layout, never by
@@ -440,7 +444,7 @@ fn the_real_nth_event_cards_compile_and_the_enchantment_one_stays_refused() {
         }
     })
     .expect("faces decode");
-    assert!(ok >= OK.len() && no == 1, "every card is in the release");
+    assert!(ok >= OK.len() && no == 2, "every card is in the release");
     assert!(compiled >= 8, "{compiled} of {} compile", OK.len());
 }
 
