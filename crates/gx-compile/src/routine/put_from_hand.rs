@@ -176,6 +176,9 @@ pub(super) fn order_moved(
         ) => p,
         _ => return Ok(()),
     };
+    if t.this_way.shuffled_next(owner) {
+        return Ok(());
+    }
     let zone = if d == Destination::LibraryTop { 0 } else { 256 };
     let in_s0 = t
         .lines
@@ -572,6 +575,7 @@ fn finish_cards(
         results::leave(t, t.this_way.at, results::Place::Set(set_reg));
     }
     super::linked::moved_kept(set_reg, zone, t)?;
+    let order = order && !t.this_way.shuffled_next(&x.player);
     if order && !crate::toggle::on("chosen-library-no-order") {
         let keep = kept_apart(t).ok_or("engine:choose cards beside a set register")?;
         order_kept(zone, (cause, keep), order_seat, k, c, t)?;

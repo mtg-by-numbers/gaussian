@@ -1,0 +1,43 @@
+# A real artifact (Oracle id 0752fe67-9b8a-42c0-90e3-087d426b2f3b) is sacrificed to its own ability. Its trigger
+# is about itself: its controller pays {2}, and at the beginning of the next end step they create a token
+# that is a copy of it as it last existed (CR 608.2h, 603.7c). The card stays in the graveyard.
+scenario a-real-delayed-copy-is-of-its-own-source-that-was-sacrificed
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger delayed token copy sacrifice oracle
+def "Stand-in Copier" oracle 0752fe67-9b8a-42c0-90e3-087d426b2f3b
+
+[setup]
+card p1 battlefield "Stand-in Copier" as @copier
+mana p1 {4}
+await-copy @tok @copier
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @copier
+p1 pass
+p2 pass
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @copier graveyard
+count p1 hand 1
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+has-type @tok artifact
+zone @copier graveyard

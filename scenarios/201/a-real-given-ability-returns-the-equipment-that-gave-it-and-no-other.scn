@@ -1,0 +1,40 @@
+# Two Equipment of two owners give one creature the same ability, which taps a creature and returns
+# "this Equipment" to its owner's hand. Each ability names the Equipment that gave it, never the
+# creature that has it and never the other Equipment (CR 113.10, 201.5a).
+scenario a-real-given-ability-returns-the-equipment-that-gave-it-and-no-other
+cites 201.5a
+source cr-rule 201.5a
+seats 4
+format commander
+tag grant activate oracle multiplayer attach
+def "Homing Blade" oracle 3c032e74-69c6-48ca-95d4-51aa3d894c14
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Bear" as @bear
+card p2 battlefield "Bear" as @foe
+card p1 battlefield "Homing Blade" as @one attached @bear
+card p2 battlefield "Homing Blade" as @two controller p1 attached @bear
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bear ability 1 target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @foe
+zone @bear battlefield
+zone @one battlefield
+attached @one @bear
+zone @two hand
+count p2 hand 1
+count p1 hand 0

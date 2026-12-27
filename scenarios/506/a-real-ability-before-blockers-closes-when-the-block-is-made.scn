@@ -1,0 +1,48 @@
+# "Activate only before blockers are declared" (CR 506.8b, 506.8g) of a real artifact
+# (Oracle id bf034a20-e362-4f38-9bf9-857777c62598): offered in the main phase before
+# combat and in the declare attackers step, and no longer once the declare blockers
+# step has begun. Four seats.
+scenario a-real-ability-before-blockers-closes-when-the-block-is-made
+cites 506.8b
+source cr-rule 506.8b
+seats 4
+format commander
+tag combat activate timing oracle multiplayer
+def "Stand-in Statue" oracle bf034a20-e362-4f38-9bf9-857777c62598
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Statue" as @statue
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @guard
+card p1 battlefield "Red Ridge" as @r1
+card p1 battlefield "Red Ridge" as @r2
+card p1 battlefield "Red Ridge" as @r3
+card p1 battlefield "Red Ridge" as @r4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[expect]
+offered activate @statue
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+[expect]
+offered activate @statue
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+[expect]
+not-offered activate @statue

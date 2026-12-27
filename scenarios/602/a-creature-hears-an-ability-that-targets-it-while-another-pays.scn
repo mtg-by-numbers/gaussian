@@ -1,0 +1,37 @@
+# Beside the case where the watcher itself is the cost: a creature mills when it becomes a target,
+# and another creature is sacrificed for the ability (CR 601.2c, 602.2b, 603.2).
+scenario a-creature-hears-an-ability-that-targets-it-while-another-pays
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle trigger target
+def "Quiet Willow" oracle 3c3067c4-0ae0-4c6a-9174-e3c981a20235
+def "Amber Gate" oracle edad60c6-80de-4033-af1b-a703ac332983
+def "Slow River" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p1 battlefield "Amber Gate" as @gb
+card p1 battlefield "Slow River" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @gb target @s sacrifice @g
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 4

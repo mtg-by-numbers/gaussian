@@ -8,6 +8,9 @@
 //! | `InZone { zone: z, objects: One(Target(i)) }`, read by the first instruction of a body whose target `i` is chosen in `z` | `ObjSet::One(Target(i))`: a target that left `z` is illegal | 608.2b |
 //! | `Selected(r)`, or a `Matching` over it, counted by an `If` after the `Search` `r` | `ObjSet::Moved(i)`, `MovedWhere(i, filter)`, `i` the search's index, or that of the one move of the found cards since | 701.23a, 608.2c, 400.7j |
 //! | `Affected(r)`, `r` an earlier `CreateContinuousEffect` or `SetTapped` of the same body that lowers to one effect | `ObjSet::Affected(i)`, `i` that effect's index: the group fixed as the effect began | 608.2c, 611.2c |
+//! | `Transition { Before, r }`, `r` an earlier `SetTapped` of a zone set, read by a `PutCounters` or a "don't untap" for the next untap step | `ObjSet::Affected(i)` | 608.2c, 611.2c |
+//! | `Performed(r)`, `r` the one step before it in the same arm that has an amount | `Expr::Performed(i)`, `i` the index of the `If` or `Optional` the arm is in, or of the loop whose body it is (what that player did) | 608.2c, 608.2d |
+//! | `T` the cards of an earlier `Draw` of a fixed count by one player, named with no zone, by a filter or in the hand; revealed (`Reveal`) or discarded (`DiscardObjects`) | `ObjSet::Moved(i)`, `MovedWhere(i, ..)`; `Effect::Reveal`, `Discard::Objects` of it | 121.6c, 614.11b, 701.20a, 701.9a |
 //! | `Discarded` in a trigger on its own card's discard | `ObjRef::Source` | 702.29c, 109.2 |
 //!
 //! [`resolve`] marks `T` with the mover's effect index; [`read`] turns the node around a marked
@@ -28,8 +31,11 @@ use super::lanes::Answer;
 use super::lanes::entered_ref::ENTERED;
 use super::lanes::m1_thisway::{EFFECT, Swap, atoms, index, lowered_copy, map_node, mover, with};
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, results, shape};
+use crate::lower::filter::set;
+use crate::lower::{Refusal, args, kind, results, shape, untap_next};
 use gx_ir::ability::Ability;
+use gx_ir::discard::Discard;
+use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet, Zone};
 
 /// The member a moved set [`resolve`] marked carries beside [`EFFECT`]: whether a token may be
@@ -280,6 +286,100 @@ pub(in crate::lower) fn affected(ins: &[Value], j: usize, n: &Value) -> Swap<Val
     Ok(mover(ins, j, r, acts)?.map(|(at, _)| with(n, EFFECT, Value::Int(at))))
 }
 
+/// The instruction of result `r`, one of `kinds`, in the arm of `x` that node `n` is read in, when
+/// it is the only one of them before the read.
+fn arm_step<'a>(x: &'a Value, n: &Value, r: i64, kinds: &[&str]) -> Option<&'a Value> {
+    if !matches!(kind(x), Some("If" | "Optional" | "ForEachPlayer")) {
+        return None;
+    }
+    ARMS.iter().find_map(|arm| {
+        let list = args(x)
+            .get(arm)
+            .and_then(|b| b.get("instructions"))
+            .and_then(Value::arr)?;
+        let at = list.iter().position(|i| holds(i, n))?;
+        if let Some(op) = arm_step(&list[at], n, r, kinds) {
+            return Some(op);
+        }
+        let mut steps = list[..at].iter().filter_map(|i| {
+            let op = args(i)
+                .get("operation")
+                .filter(|_| kind(i) == Some("Effect"))?;
+            kinds.contains(&kind(op)?).then_some((i, op))
+        });
+        let (i, op) = steps.next()?;
+        let named = args(i).get("result").and_then(Value::int) == Some(r);
+        (named && steps.next().is_none()).then_some(op)
+    })
+}
+
+/// The marked copy of `n`, read in instruction `j` of `ins`: the group an earlier `SetTapped` acted
+/// on ("those creatures", CR 608.2c), or the amount an earlier step of the same arm did. A step of an
+/// arm is named by the index of the `If`, `Optional` or loop it is in, as in [`producer`].
+fn acted(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    // "Those creatures don't untap", "a counter on each of those creatures": all the instruction
+    // named, tapped already or not. A count or a choice reads "tapped this way" (CR 701.26a).
+    let group = match kind(n) {
+        Some("Performed") => None,
+        Some("PutCounters") => Some(n),
+        Some("CreateContinuousEffect") if untap_next::lasts_to_next_untap(args(n)) => Some(n),
+        _ => return Ok(None),
+    };
+    let Some(x) = ins.get(j) else { return Ok(None) };
+    let index = |of: &[Value]| -> Result<Option<Value>, Refusal> {
+        let Ok(at) = results::start(of) else {
+            return Ok(None);
+        };
+        let at = i64::try_from(at).map_err(|_| shape("this way source"))?;
+        Ok(Some(Value::Int(at)))
+    };
+    let Some(group) = group else {
+        let Some(r) = args(n).int().filter(|_| n.get(EFFECT).is_none()) else {
+            return Ok(None);
+        };
+        if arm_step(x, n, r, AMOUNTS).is_none() {
+            return Ok(None);
+        }
+        return Ok(index(&ins[..j])?.map(|at| with(n, EFFECT, at)));
+    };
+    map_node(group, &mut |t| {
+        let a = args(t);
+        let before = a.get("phase").and_then(Value::str) == Some("Before");
+        let r = a.get("result").and_then(Value::int);
+        let Some(r) = r.filter(|_| kind(t) == Some("Transition") && before) else {
+            return Ok(None);
+        };
+        let at = match arm_step(x, n, r, &["SetTapped"]) {
+            Some(op) if taps_zone(op) => index(&ins[..j])?,
+            Some(_) => None,
+            None => mover(ins, j, r, &["SetTapped"])?
+                .filter(|(_, op)| args_tap_zone(op))
+                .map(|(at, _)| Value::Int(at)),
+        };
+        let name = Value::Str("Affected".into());
+        Ok(at.map(|at| with(&with(t, "kind", name), EFFECT, at)))
+    })
+}
+
+/// The instructions whose amount a later step of their arm reads as `Performed`.
+const AMOUNTS: &[&str] = &[
+    "LoseLife",
+    "GainLife",
+    "Draw",
+    "PayAnyAmount",
+    "PutCounters",
+];
+
+/// Whether `op` taps a set of permanents on the battlefield.
+fn taps_zone(op: &Value) -> bool {
+    kind(op) == Some("SetTapped") && args_tap_zone(args(op))
+}
+
+/// [`taps_zone`] of a `SetTapped`'s arguments.
+fn args_tap_zone(a: &Value) -> bool {
+    a.get("tapped") == Some(&Value::Bool(true)) && a.get("objects").and_then(kind) == Some("Zone")
+}
+
 /// The body `b` of a paid branch (an overload's text) with the `Affected` reads of its own
 /// earlier instructions marked; `None` when it holds none.
 pub(in crate::lower) fn body(b: &Value) -> Swap<Value> {
@@ -296,7 +396,20 @@ pub(in crate::lower) fn body(b: &Value) -> Swap<Value> {
 }
 
 /// The operations whose moved objects are read, and how each names its objects.
-const MOVERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move"];
+const MOVERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move", "Draw"];
+
+/// Whether the objects of `op` are read: a mover, a draw only of a fixed count by one player
+/// (CR 121.6c).
+fn leaves(op: &Value) -> bool {
+    let (n, who) = (args(op).get("amount"), args(op).get("players"));
+    match kind(op) {
+        Some("Draw") => {
+            who.and_then(kind) == Some("One")
+                && n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() >= Some(1))
+        }
+        k => k.is_some_and(|k| MOVERS.contains(&k)),
+    }
+}
 
 /// How many instructions of `v` can leave a moved set for a later one, outside the
 /// bodies that resolve on their own (a trigger it creates, an ability it grants).
@@ -314,13 +427,7 @@ fn leavers(v: &Value) -> usize {
                     MOVERS.contains(&k)
                         || matches!(
                             k,
-                            "Draw"
-                                | "Search"
-                                | "LookAt"
-                                | "Reveal"
-                                | "RevealUntil"
-                                | "Surveil"
-                                | "Scry"
+                            "Search" | "LookAt" | "Reveal" | "RevealUntil" | "Surveil" | "Scry"
                         )
                 });
             usize::from(own) + m.iter().map(|(_, x)| leavers(x)).sum::<usize>()
@@ -374,7 +481,7 @@ fn find(x: &Value, r: i64) -> Option<&Value> {
         return (a.get("result").and_then(Value::int) == Some(r)).then_some(op);
     }
     // A loop's body runs once for each player or object: no pass's set is the instruction's.
-    if !matches!(kind(x), Some("If" | "Optional")) {
+    if !matches!(kind(x), Some("If" | "Optional" | "ForEachPlayer")) {
         return None;
     }
     ARMS.iter().find_map(|arm| {
@@ -399,7 +506,7 @@ pub(in crate::lower) fn producer<'a>(
     let Some(i) = ins[..upto].iter().position(|x| find(x, r).is_some()) else {
         return Ok(None);
     };
-    let Some(op) = find(&ins[i], r).filter(|o| kind(o).is_some_and(|k| MOVERS.contains(&k))) else {
+    let Some(op) = find(&ins[i], r).filter(|o| leaves(o)) else {
         return Ok(None);
     };
     let nested = kind(&ins[i]) != Some("Effect");
@@ -488,7 +595,7 @@ pub(in crate::lower) fn moved_one_choice(ins: &[Value], j: usize, op: &Value) ->
 fn cards_only(op: &Value) -> bool {
     let from = args(op).get("objects").unwrap_or(&Value::Null);
     match kind(op) {
-        Some("Mill" | "Discard") => true,
+        Some("Mill" | "Discard" | "Draw") => true,
         Some("Move") => {
             kind(from) == Some("Take")
                 || (kind(from) == Some("Zone")
@@ -504,8 +611,10 @@ fn cards_only(op: &Value) -> bool {
 
 /// The zone mover `op` sends its objects to; `None` for a library, where none is found.
 fn sent_to(op: &Value) -> Option<&'static str> {
-    if kind(op) != Some("Move") {
-        return Some("Graveyard");
+    match kind(op) {
+        Some("Move") => {}
+        Some("Draw") => return Some("Hand"),
+        _ => return Some("Graveyard"),
     }
     let d = args(op).get("destination")?;
     let to = [
@@ -534,6 +643,36 @@ fn acted_on(n: &Value) -> Option<&Value> {
     }
 }
 
+/// Whether read `r` is of the moved set itself: no zone, no test.
+fn whole(r: &Read<'_>) -> bool {
+    r.tests.is_empty() && r.zones.is_empty()
+}
+
+/// Whether read `r` of what mover `op` moved, in node `n`, names those objects. `act`: `n` acts on
+/// them and reads no property of them.
+fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool) -> bool {
+    let before = args(r.of).get("phase").and_then(Value::str) == Some("Before");
+    let to = sent_to(op);
+    let whole = whole(r);
+    // An object is looked for only where the move sent it: anywhere else it is no longer the
+    // object the text means (CR 400.7j).
+    if kind(op) == Some("Draw") {
+        // The cards drawn are named as cards in hand, whatever is said of them (CR 121.6c).
+        !before && r.zones.iter().all(|z| Some(*z) == to)
+    } else if whole {
+        // A permanent that a move made is acted on; how many it made is not read (it may have
+        // left as itself and entered as another object, CR 608.2h).
+        // A destroyed or sacrificed card is moved on only by a text that says where it is: a
+        // replacement may have sent it to another zone (CR 614.6).
+        let strayed = kind(n) == Some("Move") && matches!(kind(op), Some("Destroy" | "Sacrifice"));
+        act && !strayed
+            && (to != Some("Battlefield") || (!before && kind(n) != Some("CountObjects")))
+    } else {
+        r.zones.iter().all(|z| Some(*z) == to)
+            && (cards_only(op) || (act && !before && !r.zones.is_empty()))
+    }
+}
+
 /// The marked copy of node `n`, read by instruction `j` of `ins`: a moved set, alone or with the
 /// zone and the tests around it. `by_place` is the readers asked first, node by node.
 /// `Ok(None)` leaves the node for its own refusal.
@@ -543,7 +682,7 @@ pub(in crate::lower) fn resolve(
     n: &Value,
     by_place: fn(&[Value], usize, &Value) -> Swap<Value>,
 ) -> Swap<Value> {
-    if let Some(m) = found(ins, j, n)? {
+    if let Some(m) = found(ins, j, n)?.or(acted(ins, j, n)?) {
         return Ok(Some(m));
     }
     // CR 608.2h, 400.7j: a characteristic of a permanent that moved is its last known one in
@@ -563,28 +702,12 @@ pub(in crate::lower) fn resolve(
     let Some((at, op)) = producer(ins, j, n, id)? else {
         return Ok(None);
     };
-    let before = args(r.of).get("phase").and_then(Value::str) == Some("Before");
-    let to = sent_to(op);
-    let whole = r.tests.is_empty() && r.zones.is_empty();
-    // An object is looked for only where the move sent it: anywhere else it is no longer the
-    // object the text means (CR 400.7j).
-    let fits = if whole {
-        // A permanent that a move made is acted on; how many it made is not read (it may have
-        // left as itself and entered as another object, CR 608.2h).
-        // A destroyed or sacrificed card is moved on only by a text that says where it is: a
-        // replacement may have sent it to another zone (CR 614.6).
-        let strayed = kind(n) == Some("Move") && matches!(kind(op), Some("Destroy" | "Sacrifice"));
-        act && !strayed
-            && (to != Some("Battlefield") || (!before && kind(n) != Some("CountObjects")))
-    } else {
-        r.zones.iter().all(|z| Some(*z) == to)
-            && (cards_only(op) || (act && !before && !r.zones.is_empty()))
-    };
-    if !fits || (act && map_node(v, &mut |x| by_place(ins, j, x))?.is_some()) {
+    let whole = whole(&r);
+    if !fits(n, &r, op, act) || (act && map_node(v, &mut |x| by_place(ins, j, x))?.is_some()) {
         return Ok(None);
     }
     // The arrivals counters are put on are collected as they enter (CR 400.7).
-    let arrivals = whole && to == Some("Battlefield") && kind(n) == Some("Objects");
+    let arrivals = whole && sent_to(op) == Some("Battlefield") && kind(n) == Some("Objects");
     let of = with(r.of, EFFECT, Value::Int(at));
     let marked = if arrivals {
         with(&of, ENTERED, Value::Bool(true))
@@ -595,6 +718,20 @@ pub(in crate::lower) fn resolve(
         n,
         &mut |x| Ok(std::ptr::eq(x, r.of).then(|| marked.clone())),
     )
+}
+
+/// `Reveal` and `DiscardObjects` of a set an earlier instruction left: the cards drawn, or what
+/// a player kept of a pick (`pick_set`); `None` for any other set (CR 701.20a, 701.9a).
+pub(in crate::lower) fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    let objects = a.get("objects")?;
+    let left = parse(objects).is_some_and(|r| r.of.get(FAM).is_some());
+    match k {
+        "Reveal" if left => Some(set(objects).map(Effect::Reveal)),
+        "DiscardObjects" if left || kind(objects) == Some("KeptSet") => {
+            Some(set(objects).map(|s| Effect::Discard(Box::new(Discard::Objects(s)))))
+        }
+        _ => None,
+    }
 }
 
 /// An ability whose text names an object by where it must still be, or the discarded card

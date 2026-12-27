@@ -33,6 +33,16 @@ pub(super) fn token_aliases(
     };
     let mut out = BTreeMap::new();
     number(&mut out, "materialized_component", loose.to_vec());
+    // An emblem is the one object of the command zone that no card stands for
+    // (CR 114.1, 114.5).
+    let emblems: Vec<usize> = zones
+        .iter()
+        .filter(|(z, _, _)| *z == Zone::Command)
+        .flat_map(|(_, _, objs)| objs)
+        .filter(|o| !o.token() && o.handles.is_empty())
+        .map(|o| o.slot)
+        .collect();
+    number(&mut out, "created_emblem", emblems);
     for (prefix, want_tok) in [("created_token", true), ("stack_ability", false)] {
         let slots: Vec<usize> = zones
             .iter()

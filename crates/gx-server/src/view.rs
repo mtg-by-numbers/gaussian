@@ -525,6 +525,10 @@ pub fn write_event(o: &mut Out, f: &mut For<'_>, ev: &Event) -> bool {
     let Some(name) = wire_name(k) else {
         return false;
     };
+    // The end of a combat that every creature had left names none (CR 511.3).
+    if k == K::RemoveFromCombat && ev.a == 0 {
+        return false;
+    }
     o.obj();
     o.str("k", name);
     if ev.seat() < 15 {

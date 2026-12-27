@@ -79,7 +79,6 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         t.after_batch.clear();
     }
     let s = t.reg()?;
-    let body_mark = t.next;
     let head = t.pc();
     t.lines.push(String::new());
     t.bound.push((x.binding, s));
@@ -92,14 +91,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     // visited is shuffled once, after `BATCH_CLOSE` (CR 701.24a).
     let hoist = if t.batched { trailing_shuffles(x) } else { 0 };
     let keep = x.body.len() - hoist;
-    let done = (0..keep).try_for_each(|i| {
-        if collects_created && super::created::collects(&x.body, i) {
-            t.lines.push("COLLECT_NEXT s0".into());
-        }
-        effect(&bind(&x.body[i], x.binding, s), c, t)?;
-        t.release(body_mark, c);
-        Ok(())
-    });
+    let done = turn(x, (s, keep, collects_created), c, t);
     t.batched = outer;
     t.bound.pop();
     if let Err(err) = done {
@@ -130,6 +122,36 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     t.release(mark, c);
     Ok(())
+}
+
+/// The first `keep` instructions of the loop's body, for the player in register `s`.
+fn turn(
+    x: &ForEach,
+    (s, keep, collects_created): (u8, usize, bool),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let body_mark = t.next;
+    // CR 608.2c: what this one player did, read later in the same turn of the loop.
+    let measured = t.performed.arm(&x.body, t.this_way.at)?;
+    let done = (0..keep).try_for_each(|i| {
+        if collects_created && super::created::collects(&x.body, i) {
+            t.lines.push("COLLECT_NEXT s0".into());
+        }
+        let step = bind(&x.body[i], x.binding, s);
+        let open = (measured == Some(i)).then(|| super::arith::performed_open(&step, t));
+        let open = open.transpose()?;
+        effect(&step, c, t)?;
+        if let Some(regs) = open {
+            super::arith::performed_after(&step, t.this_way.at, regs, t)?;
+        }
+        t.release(body_mark, c);
+        Ok(())
+    });
+    if measured.is_some() {
+        t.performed.close_arm();
+    }
+    done
 }
 
 /// Whether the loop `x` only counts the players whose own history of the turn passes a test ("each

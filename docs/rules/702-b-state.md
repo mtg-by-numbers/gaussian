@@ -104,9 +104,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.186 | Infinity: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.186a-702.186b | Infinity: has the ability while harnessed | `gx-view::ce` entry gated on the harnessed designation | `view` | follows; gx unbuilt |
 | 702.195 | Storied: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.195a | Storied: enduring story at three artifacts, Sagas or legendaries | `gx-core::control::sba` seat check pass, reads `CHARS_TYPES` counts | `check` | follows; gx unbuilt |
-| 702.195b | Storied: enduring story is a player designation | seat `DESIGNATION` bit | `event` | follows; gx unbuilt |
-| 702.195c | Storied: continuous effects reapplied before trigger checks | `gx-view::derive` refresh before `trig_index` | `view` | follows; gx unbuilt |
+| 702.195a | Storied: enduring story at three artifacts, Sagas or legendaries | `gx-core::control::ascend`, the walk that serves 702.131b: `gx-ir::statics` `StaticCond::Storied`; a phased-in permanent of `chars` that is more than one of the three counts once | `check` | follows; gx follows (2 scn) |
+| 702.195b | Storied: enduring story is a player designation | seat `DESIGNATION` bit 3; `Designate` event; a static reads it by `static_cond::HAS_DESIGNATION`, a routine by `GET` of `prop::ENDURING_STORY` | `event` | follows; gx follows (3 scn) |
+| 702.195c | Storied: continuous effects reapplied before trigger checks | `gx-core::control::ascend` post-write check in `trigger::after_write`, as 702.131d | `view` | follows; gx follows (1 scn) |
 
 ## How the reference engines do it
 

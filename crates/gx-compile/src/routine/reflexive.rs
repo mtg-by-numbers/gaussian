@@ -19,11 +19,12 @@
 //! |---|---|---|
 //! | a payment (`Pay`, `PayMust`) | the guard on the payment's result register; `REFLEX` | 118.12 |
 //! | your choice sacrifice (`Sacrifice { players: One(You), set: Zone, one: true }`) | `COUNT_SET rD, sN, #0` over the set its `MOVE_SET` moved; the guard on `rD`; `REFLEX` | 701.21a |
-//! | "sacrifice this" (`Sacrifice { players: One(You), set: One(Source), one: false }`) | the source goes into a set that `MOVE_SET` moves ([`sacrifice::source_counted`]); `COUNT_SET rD, sN, #0`; the guard; `REFLEX` | 701.21a, 614.1a |
+//! | "sacrifice this" (`Sacrifice { players: One(You), set: One(Source), one: false }`) | the source goes into a set that `MOVE_SET` moves ([`sacrifice::one_counted`]); `COUNT_SET rD, sN, #0`; the guard; `REFLEX` | 701.21a, 614.1a |
 //! | `Move(set, Exile \| Hand \| Graveyard \| LibraryTop \| LibraryBottom)` | the set's members into `sN`; `MOVE_SET sN`; `COUNT_SET rD, sN, #0` (a member a replacement sent elsewhere is dropped); the guard; `REFLEX` | 400.3, 614.1a |
 //! | `Mill(One(p), n)` | `TAKE_TOP sN, seat, n`; `MOVE_SET sN`, the graveyard in library order, cause mill ([`mill_this_way::emit`]); `COUNT_SET rD, sN, #0` (a card a replacement sent elsewhere is dropped; an empty library leaves 0); the guard; `REFLEX` | 701.17a, 614.1a |
 //! | `Discard(Cards { players: One(You) })` | `COUNT` of the cards in every hand before and after the discard; `SUB`, `MAX rD, rD, #0` (the cards that left); the guard; `REFLEX` | 701.9a |
 //!
+//! | a sacrifice or discard of one object of yours whose power, toughness or mana value the trigger reads (`Sum(p, Moved(CARRIED))`) | `GET` of it out of the set before its `MOVE_SET` ([`super::results::carry`]); `REFLEX` with the number as its amount | 603.12, 608.2h |
 //! | `Draw(One(p), n)` | `COUNT` of the cards in every hand before and after the draw; `SUB`, `MAX rD, rD, #0` (the cards that arrived); the guard; `REFLEX` | 121.1 |
 //! | `CreateTokens(k)` | `COLLECT_NEXT s0` ahead of the creation ops; `COUNT_SET rD, s0, #0` (the tokens that were made); the guard; `REFLEX` | 111.1 |
 //! | `Library(Surveil \| Scry(You, Fixed(n)))` | `COUNT` of your library before `SURVEIL`/`SCRY` (0 when `n <= 0` or library empty); the guard; `REFLEX` | 701.22b, 701.25b |
@@ -59,7 +60,7 @@
 //! its own routine has neither).
 
 use super::mill_this_way;
-use super::sacrifice::{free_set, record_this_way, source_counted};
+use super::sacrifice::{free_set, one_counted, record_this_way};
 use super::{Compiled, Text, targets};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
@@ -132,6 +133,36 @@ fn trigger(e: &Effect) -> Option<(u8, &Body)> {
     }
 }
 
+/// Whether `body`, a reflexive trigger after instruction `before`, reads only what the trigger
+/// takes along (CR 603.12, 608.2h).
+fn reads_only_what_goes_along(body: &Body, before: &Effect) -> Result<(), Refusal> {
+    // CR 107.1c, 603.12: "that much" is the amount the payment of
+    // any amount the trigger follows paid ([`CARRIED`]); no other
+    // instruction hands its amount over.
+    let any = matches!(before, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x))
+        || matches!(before, Effect::Discard(x) if picked(x))
+        || matches!(
+            before,
+            Effect::SacrificeAny {
+                players: PlayerSet::One(PlayerRef::You),
+                ..
+            }
+        )
+        || super::dice::is(before);
+    if targets::reads_carried(body) && !any {
+        return Err("compile:reflexive reads outer".into());
+    }
+    if targets::carried_prop(body)?.is_some() && !moves_one(before) {
+        return Err("engine:reflexive number of several".into());
+    }
+    // The first trigger's event group is carried by `REFLEX`; the
+    // row that owns this routine checks its event has one.
+    if targets::reads_outer(body) {
+        return Err("compile:reflexive reads outer".into());
+    }
+    Ok(())
+}
+
 /// Checks the reflexive triggers of `list` and its nested lists, as
 /// [`crate::walk::all`] visits them; returns how many it checked.
 fn checked(list: &[Effect]) -> Result<usize, Refusal> {
@@ -144,27 +175,7 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                     .filter(|_| usize::from(after) + 1 == j)
                     .ok_or("compile:reflexive index")?;
                 performed(before)?;
-                // CR 107.1c, 603.12: "that much" is the amount the payment of
-                // any amount the trigger follows paid ([`CARRIED`]); no other
-                // instruction hands its amount over.
-                let any = matches!(before, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x))
-                    || matches!(before, Effect::Discard(x) if picked(x))
-                    || matches!(
-                        before,
-                        Effect::SacrificeAny {
-                            players: PlayerSet::One(PlayerRef::You),
-                            ..
-                        }
-                    )
-                    || super::dice::is(before);
-                if targets::reads_carried(body) && !any {
-                    return Err("compile:reflexive reads outer".into());
-                }
-                // The first trigger's event group is carried by `REFLEX`; the
-                // row that owns this routine checks its event has one.
-                if targets::reads_outer(body) {
-                    return Err("compile:reflexive reads outer".into());
-                }
+                reads_only_what_goes_along(body, before)?;
                 1
             }
             Effect::If {
@@ -289,6 +300,32 @@ pub(super) fn folded(pay: Pay, refl: &Effect) -> Vec<Effect> {
     vec![Effect::Pay(Box::new(pay)), refl.clone()]
 }
 
+/// Whether instruction `e` moves one object of yours, or none: a permanent you choose to
+/// sacrifice or a card you choose to discard. A trigger after it takes along the power,
+/// toughness or mana value that object had (CR 603.12, 608.2h).
+fn moves_one(e: &Effect) -> bool {
+    match e {
+        Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::You),
+            set: ObjSet::Zone { .. },
+            one: true,
+        } => true,
+        Effect::Discard(x) => matches!(
+            **x,
+            Discard::Cards {
+                players: PlayerSet::One(PlayerRef::You),
+                count: Value::Fixed(1),
+                random: false,
+            } | Discard::Picked {
+                player: PlayerRef::You,
+                n: 1,
+                ..
+            }
+        ),
+        _ => false,
+    }
+}
+
 /// Whether the discard `x` is of cards picked as it is made ([`Discard::Picked`]).
 const fn picked(x: &Discard) -> bool {
     matches!(x, Discard::Picked { .. })
@@ -334,7 +371,7 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         }
         | Effect::Sacrifice {
             players: PlayerSet::One(PlayerRef::You),
-            set: ObjSet::One(ObjRef::Source),
+            set: ObjSet::One(ObjRef::Source | ObjRef::GrantingObject),
             one: false,
         }
         | Effect::SacrificeAny {
@@ -463,6 +500,12 @@ pub(super) fn line(
         None => done_by_last(body, t)?,
     };
     let done = format!("r{done}");
+    // CR 603.12, 603.2: "that much" of the first trigger's event goes along.
+    if targets::reads_event_amount(body) {
+        let r = t.reg()?;
+        t.lines.push(format!("ADD r{r}, ctx.event_n, #0"));
+        t.carry = Some(r);
+    }
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
     // the trigger is put although nothing was performed.
     let guard = !crate::toggle::on("reflexive-unguarded");
@@ -477,6 +520,9 @@ pub(super) fn line(
     if !crate::toggle::on("reflexive-dropped") {
         let part = u16::try_from(part).map_err(|_| "engine:effect count")?;
         // CR 107.1b: the amount a payment of any amount paid rides in the row.
+        if t.carry.is_some_and(|a| a > 7) {
+            return Err("engine:reflexive amount register".into());
+        }
         let carried = t.carry.take().map_or(0, |a| {
             gx_prog::delayed::AMOUNT | u16::from(a) << gx_prog::delayed::AMOUNT_SHIFT
         });
@@ -500,6 +546,14 @@ fn done_by_last(body: &Body, t: &mut Text<'_>) -> Result<u8, Refusal> {
         .strip_prefix("MOVE_SET s")
         .and_then(reg)
         .ok_or("compile:reflexive index")?;
+    // CR 603.12, 608.2h: the number goes with the trigger as the object had it before it moved.
+    // Scenario mutant: read once it is a card in the graveyard.
+    if let Some(p) = targets::carried_prop(body)? {
+        let late = crate::toggle::on("sacrificed-read-after-move");
+        let moves = if late { None } else { t.lines.pop() };
+        t.carry = Some(super::results::carry(s, p, t)?);
+        t.lines.extend(moves);
+    }
     // CR 701.21a: the set holds what was sacrificed.
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{s}, #0"));
@@ -522,7 +576,7 @@ const fn move_code(d: Destination) -> Option<(u16, u8)> {
 }
 
 /// Compiles effect `i` of `list`: through [`moved`], [`discarded`], [`mill_this_way::emit`] or
-/// `sacrifice::source_counted` when a reflexive trigger follows it and the
+/// `sacrifice::one_counted` when a reflexive trigger follows it and the
 /// kind says whether it was done, else as [`super::line`] does.
 pub(super) fn step(
     list: &[Effect],
@@ -535,6 +589,7 @@ pub(super) fn step(
         return Ok(());
     }
     super::entering::leave(list, i, t)?;
+    t.this_way.look_ahead(list, i);
     one(list, i, c, t)?;
     super::entering::taken(t)
 }
@@ -550,7 +605,7 @@ fn one(list: &[Effect], i: usize, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             trigger(n).filter(|&(after, _)| usize::from(after) == i)?.1,
         ))
     });
-    performing(e, next.is_some(), c, t)?;
+    performing(e, next.map(|(_, body)| body), c, t)?;
     // CR 603.12: the condition's own lines come between, so what was done is kept first.
     if let Some((Effect::If { .. }, body)) = next
         && t.done.is_none()
@@ -560,16 +615,17 @@ fn one(list: &[Effect], i: usize, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     Ok(())
 }
 
-/// Effect `e`; when a reflexive trigger `follows` it, whether it was done is kept.
+/// Effect `e`; when a reflexive trigger whose body is `follows` comes next, whether it was done
+/// is kept.
 fn performing(
     e: &Effect,
-    follows: bool,
+    follows: Option<&Body>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !follows || t.batched || performed(e).is_err() {
+    let Some(body) = follows.filter(|_| !t.batched && performed(e).is_ok()) else {
         return super::line(e, c, t);
-    }
+    };
     // Several things chosen and acted on outside an optional payment: fewer
     // than asked would still do something (CR 609.3), so no "when you do".
     if chosen_payment(e).is_some() {
@@ -595,7 +651,7 @@ fn performing(
         }
         Effect::Move(s, d) => moved(s, *d, c, t),
         // The set a pick's move leaves is counted by [`line`].
-        Effect::Discard(x) if !picked(x) => discarded(e, c, t),
+        Effect::Discard(x) if !picked(x) => discarded(e, body, c, t),
         Effect::Draw(..) => drawn(e, c, t),
         Effect::CreateTokens(_)
         | Effect::CreateTokensAttached(..)
@@ -633,10 +689,10 @@ fn performing(
         }
         Effect::Sacrifice {
             players,
-            set: ObjSet::One(ObjRef::Source),
+            set: ObjSet::One(o @ (ObjRef::Source | ObjRef::GrantingObject)),
             one: false,
         } => {
-            t.done = Some(source_counted(players, t)?);
+            t.done = Some(one_counted(*o, players, t)?);
             Ok(())
         }
         _ => super::line(e, c, t),
@@ -667,8 +723,13 @@ fn moved(s: &ObjSet, d: Destination, c: &mut Compiled, t: &mut Text<'_>) -> Resu
 }
 
 /// `Discard` before a reflexive trigger: the cards in every hand before and
-/// after, and the register `rD` holding how many left (CR 701.9a).
-fn discarded(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// after, and the register `rD` holding how many left (CR 701.9a). When the trigger's `body`
+/// reads the one card ([`moves_one`]), it goes through the set [`done_by_last`] looks into.
+fn discarded(e: &Effect, body: &Body, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if targets::carried_prop(body)?.is_some() {
+        let you = PlayerSet::One(PlayerRef::You);
+        return super::discard_this_way::line(&you, &Value::Fixed(1), false, c, t);
+    }
     let hands = ObjSet::Zone {
         zone: Zone::Hand,
         players: None,

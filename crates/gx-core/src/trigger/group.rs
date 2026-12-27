@@ -2,14 +2,14 @@
 //! triggers (CR 603.2c, 603.10a, 608.2h).
 
 use super::{
-    Before, Match, Matches, TrigError, attacked_before, facts_before, is_free, lki_image,
+    Before, Match, Matches, TrigError, attacked_before, facts_before, is_free, kept, lki_image,
     put_image, slot_of,
 };
-use crate::act::lki::Left;
+use crate::act::lki::LeftRows;
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
 };
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, stack_word};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
@@ -73,6 +73,30 @@ pub(super) fn grant_key(e: &TrigEntry) -> Option<u16> {
         && e.flags & flags::DELAYED == 0
         && trig_index::is_grant_row(e.row))
     .then_some(e.row)
+}
+
+/// The object that gave the granted trigger `e` to its source, when its text names that object: the
+/// index lists its slot as the entry's `row` (CR 113.10, 201.5a), and an object that gives an ability
+/// is there (CR 611.3a). `None`, by one compare, for every other entry.
+#[inline]
+pub(super) fn given_by<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry) -> Option<u32> {
+    if e.row == NIL || e.flags & (flags::DELAYED | flags::ONCE_EACH_TURN) != 0 {
+        return None;
+    }
+    let incarnation = g.regions().slots.get(usize::from(e.row))?.incarnation;
+    let slot = e.row;
+    Some(named_giver(ObjRef { slot, incarnation }.to_u32(), e.source))
+}
+
+/// The object an ability of `source` names as the one that gave it, which is `giver` (CR 113.10,
+/// 201.5a): the one place an activated and a triggered ability both ask.
+#[inline]
+pub(crate) fn named_giver(giver: u32, source: u32) -> u32 {
+    // Engine point (CR 113.10, 201.5a): wrong, the text names the object that has the ability.
+    if gx_state::mutant::on("giver-is-the-ability-source") {
+        return source;
+    }
+    giver
 }
 
 /// Which of the like printed abilities of its source once-each-turn entry `e` is, from 0.
@@ -306,7 +330,7 @@ pub(super) fn emit_group<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source 
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    at: (&[Event], &[Left], u16),
+    at: (&[Event], LeftRows<'_>, u16),
     of: (&Matches, usize),
     (p, other): (&Pending, Member),
 ) -> Result<(), TrigError>
@@ -336,7 +360,7 @@ fn emit_grouped<
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    (rows, left, batch): (&[Event], &[Left], u16),
+    (rows, left, batch): (&[Event], LeftRows<'_>, u16),
     (m, leader): (&Matches, usize),
     (p, other): (&Pending, Member),
 ) -> Result<bool, TrigError>
@@ -420,7 +444,9 @@ where
     let ev = Event::new(K::TriggerPend, batch)
         .with_cause(cause)
         .with_b(attacked_before((m, rows, left), p.source));
-    emit::<J, L, G>(g, d, log, &ev, w.get(..at).unwrap_or(&[]))?;
+    let holds = |o| o == p.source || members.iter().take(count).any(|x| x.0 == o);
+    let words = w.get(..at).unwrap_or(&[]);
+    kept::emit_pend::<J, L, G>(g, d, log, (ev, words), left, holds)?;
     Ok(true)
 }
 
@@ -554,6 +580,26 @@ pub fn other_object<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<ObjRe
         gx_state::event::emit::ability_other(r.slots, r.choices, si)?
     };
     crate::exec::Exec::group_member_at(g, at)
+}
+
+/// The object that gave the ability on the stack `on` to its source (CR 113.10, 201.5a): a full
+/// reference, which may be gone (CR 400.7). An activated ability keeps it in choice word 0
+/// (`control::activate::costs::grant`), a triggered one behind its event group. `None` for an
+/// ability that names no giver.
+pub(crate) fn giver<G: EmitStore + ?Sized>(g: &mut G, on: u32) -> Option<u32> {
+    use gx_state::event::push_ability::ACTIVATED;
+    let r = g.regions();
+    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(on))?;
+    let s = r.slots.get(usize::from(si))?;
+    if s.stack_source == 0 {
+        return None;
+    }
+    if s.cast_flags & ACTIVATED == 0 {
+        let at = gx_state::event::emit::ability_giver(r.slots, r.choices, usize::from(si))?;
+        return crate::exec::Exec::group_member_at(g, at).map(ObjRef::to_u32);
+    }
+    let (first, _) = gx_state::event::emit::stack_word::run(s.choice_at)?;
+    r.choices.get(first).copied().filter(|&v| v != 0)
 }
 
 #[cfg(test)]

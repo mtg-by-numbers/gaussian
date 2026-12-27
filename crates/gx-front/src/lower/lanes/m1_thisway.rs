@@ -928,7 +928,7 @@ pub(in crate::lower) fn exiles(op_args: &Value) -> bool {
 }
 
 /// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
-const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage"];
+const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage", "MoveCounters"];
 
 /// The instruction whose removed counters a later one counts.
 const REMOVERS: &[&str] = &["RemoveCounters"];

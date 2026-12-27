@@ -20,9 +20,6 @@
 //! continuous effect locks its objects as it is made (CR 611.2c): a creature
 //! that enters later has neither counter nor keyword.
 //!
-//! The kind is exempted only inside an ability whose every note is such a
-//! chain ([`exempt`]).
-//!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
@@ -30,16 +27,12 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers: none; the note is [`exempt`]ed inside a
-/// matched chain only.
+/// The parser kinds this lane lowers: none here, the note is in
+/// `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the census exemption (the chain is matched in [`run`],
-/// asked from `lower::ability::instructions`).
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// This lane's hooks: none ([`run`] is asked from `lower::ability::instructions`).
+pub const HOOKS: Hooks = Hooks::NONE;
 
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -252,31 +245,4 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
         uses.pop();
     }
     Some((c.used, crate::lower::ability::instructions(&uses)))
-}
-
-/// Whether every note in ability `a` is a chain [`run`] lowers.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "Operation::NoteObjects" && {
-        let mut n = [0; 2];
-        tally(a, &mut n);
-        n[0] > 0 && n[0] == n[1]
-    }
-}
-
-/// Counts the notes under `v` (`n[0]`) and the instructions that start a
-/// lowered chain (`n[1]`).
-fn tally(v: &Value, n: &mut [usize; 2]) {
-    match v {
-        Value::Arr(xs) => {
-            for (i, x) in xs.iter().enumerate() {
-                n[1] += usize::from(chain(xs, i).is_some());
-                tally(x, n);
-            }
-        }
-        Value::Obj(kv) => {
-            n[0] += usize::from(kind(v) == Some("NoteObjects"));
-            kv.iter().for_each(|(_, x)| tally(x, n));
-        }
-        _ => {}
-    }
 }

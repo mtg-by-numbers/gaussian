@@ -19,6 +19,7 @@ use crate::effects::Table;
 use crate::filter::{Refusal, Subtypes};
 use crate::statics::Op;
 use gx_ir::ability::Ability;
+use gx_ir::casting::Casting;
 use gx_ir::change::Change;
 use gx_ir::effect::Body;
 use gx_prog::spell::MAX_TRIGGERS;
@@ -159,8 +160,38 @@ fn grant_equip(
     Ok(vec![Op::GrantActivated(k)])
 }
 
+/// Grants flashback at the card's own mana cost (CR 702.34a, 613.1f): a static ability that is
+/// only a way to cast its card. The spell keeps nothing of the ability, so a cost written in
+/// it could not be read once the card is on the stack: refused.
+fn grant_flashback(
+    c: &gx_ir::casting::FlashCost,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    if !matches!(c, gx_ir::casting::FlashCost::Printed) {
+        return Err("engine:granted flashback cost".into());
+    }
+    let row = crate::statics::StaticRow {
+        casting: Some(gx_prog::casting::Casting {
+            flags: gx_prog::casting::flag::FLASHBACK | gx_prog::casting::flag::PRINTED,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let k = list
+        .iter()
+        .filter(|g| matches!(g.row, Kind::Static(_)))
+        .count();
+    let k = u8::try_from(k).map_err(|_| "engine:granted statics")?;
+    list.push(Granted {
+        row: Kind::Static(Box::new(row)),
+        effects: Table::new(),
+        tokens: Vec::new(),
+    });
+    Ok(vec![Op::GrantStatic(k)])
+}
+
 /// A granted keyword ability with a row of its own: annihilator, myriad,
-/// encore at the grantee's own mana cost, and equip; `None` for any other.
+/// encore and flashback at the grantee's own mana cost, and equip; `None` for any other.
 fn grant_keyword(
     a: &Ability,
     st: &Subtypes,
@@ -180,6 +211,10 @@ fn grant_keyword(
         Ability::Keyword(Keyword::EquipWhere { cost, target }) => {
             Some(grant_equip(cost, Some(target), st, list))
         }
+        Ability::Casting(c) => match &**c {
+            Casting::Flashback(c) => Some(grant_flashback(c, list)),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -266,6 +301,7 @@ pub(crate) fn grant_all(
         }
         _ => return Err("engine:granted ability kind".into()),
     };
+    rows.iter().try_for_each(|(row, _)| giver_kept(row))?;
     let mut ops = Vec::with_capacity(rows.len());
     let several = rows.len() > 1;
     for (row, body) in rows {
@@ -308,9 +344,70 @@ fn push(
     Ok(op)
 }
 
+/// Refuses a row from `was` on that names its giver (CR 113.10, 201.5a), where the giver is not
+/// the object of the static ability that gives the row: an effect, a body, or a given static.
+pub(crate) fn no_giver(list: &[Granted], was: usize) -> Result<(), Refusal> {
+    let names = |g: &Granted| match &g.row {
+        Kind::Activated(a) => gx_prog::spell::names_giver(&a.ops),
+        Kind::Trigger(t) => gx_prog::spell::names_giver(&t.ops),
+        Kind::Static(_) => false,
+    };
+    if list.iter().skip(was).any(names) {
+        return Err("engine:granting object of an effect".into());
+    }
+    Ok(())
+}
+
+/// Whether the given ability `row` can keep the object that gave it, if its text names that object.
+fn giver_kept(row: &Kind) -> Result<(), Refusal> {
+    match row {
+        Kind::Activated(r) => giver_fits(r),
+        Kind::Trigger(t) if gx_prog::spell::names_giver(&t.ops) => trigger_fits(t),
+        _ => Ok(()),
+    }
+}
+
+/// An activated ability keeps its giver in the first word of its choice run, so nothing else of
+/// it may write one there, and it holds one departed object besides its source.
+fn giver_fits(r: &AbilityRow) -> Result<(), Refusal> {
+    if !gx_prog::spell::names_giver(&r.ops) {
+        return Ok(());
+    }
+    let host = r.ops.iter().any(|w| {
+        gx_prog::op::Instr::decode(*w).is_ok_and(|i| {
+            i.op == gx_prog::op::Opcode::Get
+                && i.args[2] == gx_prog::op::Arg::Imm(gx_prog::filter::prop::ATTACHED.into())
+        })
+    });
+    if r.mana
+        || r.zone != 0
+        || r.modes != 0
+        || r.divide != 0
+        || host
+        || r.legs.iter().any(super::parts::records_x)
+    {
+        return Err("engine:granting object beside another named object".into());
+    }
+    Ok(())
+}
+
+/// A given trigger that names its giver keeps it behind its event's group while it waits (CR 603.3):
+/// not beside a group of its own, a use limit's mark, or an event that looks back, when the grant is
+/// gone already (CR 603.10a).
+fn trigger_fits(t: &TriggerRow) -> Result<(), Refusal> {
+    let once = t.this & gx_prog::spell::this::ONCE_EACH_TURN != 0;
+    if t.batch || once || t.on.looks_back() || t.on == gx_prog::spell::On::State {
+        return Err("engine:granting object of a trigger".into());
+    }
+    Ok(())
+}
+
 /// [`grant_all`] of an ability that is one row: its one op.
 pub(crate) fn grant(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Result<Op, Refusal> {
-    match grant_all(a, st, list)?.as_slice() {
+    let was = list.len();
+    let ops = grant_all(a, st, list)?;
+    no_giver(list, was)?;
+    match ops.as_slice() {
         [op] => Ok(*op),
         _ => Err("engine:granted mana choice".into()),
     }
@@ -338,7 +435,10 @@ pub(crate) fn compile_held(
     };
     paid::none(body)?;
     let row = Kind::Trigger(Box::new(trigger_row_with(event, body, st, (true, None))?));
-    match push(row, body, false, st, list)? {
+    let was = list.len();
+    let op = push(row, body, false, st, list)?;
+    no_giver(list, was)?;
+    match op {
         Op::GrantTrigger(k) => Ok(k),
         _ => Err("engine:granted ability kind".into()),
     }
@@ -533,8 +633,9 @@ fn compile_static(
             ..Default::default()
         }
     } else {
-        let mut combat = Vec::new();
+        let (mut combat, was) = (Vec::new(), list.len());
         let row = crate::statics::row_with(s, st, &mut combat, list)?;
+        no_giver(list, was)?;
         if !combat.is_empty() {
             return Err("engine:granted static combat".into());
         }
@@ -643,18 +744,33 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
         Op::GrantStatic(k) => *k += own_st as u8,
         _ => {}
     };
-    row.statics
-        .iter_mut()
-        .flat_map(|s| s.parts.iter_mut())
-        .for_each(|p| rebase(&mut p.op));
+    each_op(row, rebase);
+    Ok(())
+}
+
+/// Calls `f` on every op of the row's statics and effects.
+fn each_op(row: &mut Row, f: impl Fn(&mut Op)) {
+    let statics = row.statics.iter_mut().flat_map(|s| s.parts.iter_mut());
+    statics.for_each(|p| f(&mut p.op));
     let x = &mut row.effects;
     let tables = x.triggers.iter_mut().chain(&mut x.abilities);
-    for p in tables
-        .chain(core::iter::once(&mut x.spell))
-        .flatten()
-        .flatten()
-    {
-        rebase(&mut p.op);
-    }
-    Ok(())
+    let all = tables.chain(core::iter::once(&mut x.spell));
+    all.flatten().flatten().for_each(|p| f(&mut p.op));
+}
+
+/// Adds the face's own activated ability `a` to a row that [`finish`] has done: after its own ones
+/// and before those it gives, which stay the last (CR 602.1, 113.10a), each grant naming its row.
+pub(crate) fn add_own(row: &mut Row, a: super::AbilityRow) {
+    let at = row.abilities.len() - usize::from(row.granted_abilities);
+    row.abilities.insert(at, a);
+    let (tokens, effects) = (&mut row.tokens.abilities, &mut row.effects.abilities);
+    tokens.insert(at.min(tokens.len()), Vec::new());
+    effects.insert(at.min(effects.len()), Table::new());
+    each_op(row, |op| {
+        if let Op::GrantActivated(k) = op
+            && usize::from(*k) >= at
+        {
+            *k += 1;
+        }
+    });
 }

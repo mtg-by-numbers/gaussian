@@ -9,7 +9,8 @@ use gx_blob::codec::blob_hash;
 use gx_blob::schema::{self, d12_state_blob::BlobHeader};
 use gx_blob::{CodecError, Invalid, StoreCodec};
 use gx_state::event::emit::{
-    GROUP_NAMED_BIT, GROUP_TAG, NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, ability_group,
+    GROUP_NAMED_BIT, GROUP_TAG, NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, ability_giver,
+    ability_group,
     ability_tag_run, bytes_to_words, encode_group, group_lki_cause, lki_to_bytes, lone_choice_at,
     lone_group_word, pend, pending_to_bytes, stack_word, trig_put,
 };
@@ -251,6 +252,46 @@ fn each_event_that_writes_a_lone_object_undoes_to_the_same_bytes() {
     while let Some((m, before)) = marks.pop() {
         rollback::<Undo, (), Store>(&mut w.g, &mut w.d, &mut (), m, &mut [], &[]).unwrap();
         assert!(*w.g == *before, "undo {}", marks.len());
+    }
+}
+
+/// The object that gave a triggered ability (CR 113.10, 201.5a) is in the file with it, both while the
+/// trigger waits and on the stack, for one member and for none; a game read back goes on the same way.
+#[test]
+fn the_object_that_gave_a_trigger_is_kept_in_the_file() {
+    for members in [0usize, 1] {
+        let (mut w, [a, b, _, src]) = game();
+        let giver = b;
+        let mut p = Pending {
+            source: src.to_u32(),
+            subject: a.to_u32(),
+            ability: 1,
+            source_lki: NO_LKI,
+            subject_lki: NO_LKI,
+            ..Pending::ZERO
+        };
+        p.set_giver();
+        let run = [a, giver];
+        let run = &run[1 - members..];
+        let mut rec = [0u16; TRIG_RECORD_WORDS + 5];
+        assert!(bytes_to_words(&pending_to_bytes(&p), &mut rec));
+        rec[TRIG_RECORD_WORDS] = run.len() as u16;
+        for (i, o) in run.iter().enumerate() {
+            let at = TRIG_RECORD_WORDS + 1 + 2 * i;
+            rec[at] = o.to_u32() as u16;
+            rec[at + 1] = (o.to_u32() >> 16) as u16;
+        }
+        let ev = w.ev(K::TriggerPend).with_cause(pend::GROUP);
+        w.emit(ev, &rec[..TRIG_RECORD_WORDS + 1 + 2 * run.len()]).unwrap();
+        let mut back = load(&w.blob()).unwrap();
+        assert!(*back.g == *w.g, "waiting");
+        let ab = back.put(src);
+        assert_eq!(w.put(src), ab);
+        assert!(*back.g == *w.g, "put after the file is read");
+        let back = load(&w.blob()).unwrap();
+        assert!(*back.g == *w.g, "on the stack");
+        let at = ability_giver(&back.g.slots, &back.g.choices, usize::from(ab.slot));
+        assert_eq!(at.map(|i| back.g.targets[i]), Some(giver));
     }
 }
 

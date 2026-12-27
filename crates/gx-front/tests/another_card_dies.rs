@@ -97,3 +97,35 @@ fn the_query_elsewhere_keeps_its_refusal() {
         Some("ObjectRef::Query".to_owned())
     );
 }
+
+/// CR 400.7e: "another creature card" written as "not the source" is, on a trigger of the source leaving
+/// the battlefield, not the card it became either; on its entry the source is itself.
+#[test]
+fn another_card_on_a_leaves_trigger_is_not_the_sources_own() {
+    let query = TARGET.find(r#"{"kind":"Query""#).expect("the sample has the query");
+    let target = format!(r#"{}{{"kind":"Source"}}}}}}]}}{}"#, &TARGET[..query], {
+        let after = TARGET.find("\n    \"kind\":{\"Object\"").expect("the target's kind");
+        &TARGET[after - 1..]
+    });
+    let of = |event: &str| {
+        let x = json(&format!(
+            r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[{target}]}},"body":{BODY},"event":{event}}}}}"#
+        ));
+        let Ok(Ability::Triggered { body, .. }) = ability::ability(&x) else {
+            panic!("the trigger lowers");
+        };
+        body.targets[0].filter.clone()
+    };
+    let own = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+    let leaves = format!(r#"{{"Object":{{"event":"LeavesBattlefield","objects":{own}}}}}"#);
+    let enters = format!(r#"{{"ZoneChange":{{"objects":{own},"to":"Battlefield"}}}}"#);
+    let not = |o| Filter::Not(Box::new(Filter::SameObject(o)));
+    let parts = |f: Filter| match f {
+        Filter::AllOf(p) => p,
+        f => panic!("a filter of parts, got {f:?}"),
+    };
+    assert_eq!(of(DIES), expected());
+    assert_eq!(of(&leaves), expected());
+    assert!(parts(of(&enters)).contains(&not(ObjRef::Source)));
+}

@@ -1,0 +1,73 @@
+# Three of p1's real creatures (Oracle id 994de451-14f9-466f-a56e-da052b4666e5, 2/2) attack and
+# aren't blocked. Each may destroy target artifact the defending player controls, and if it does
+# it assigns no combat damage. An artifact with indestructible can't be destroyed (CR 702.12b), so
+# that question is not asked and the creature deals its 2 (CR 608.2d). About a plain artifact it is
+# asked: a no leaves the damage, a yes destroys the artifact and takes the damage away (CR 118.12).
+scenario a-real-optional-destruction-is-not-asked-about-an-indestructible-artifact
+cites 608.2d 702.12b 118.12
+source cr-rule 608.2d
+seats 2
+format duel
+tag trigger target combat keyword oracle
+def "Vine Imp" oracle 994de451-14f9-466f-a56e-da052b4666e5
+def "Iron Seal" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Vine Imp" as @a
+card p1 battlefield "Vine Imp" as @b
+card p1 battlefield "Vine Imp" as @c
+card p2 battlefield "Iron Seal" as @seal
+card p2 battlefield "Ring" as @kept
+card p2 battlefield "Ring" as @lost
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p2
+p1 pass
+p2 pass
+p1 order 0
+p1 choose target @seal
+p1 order 1
+p1 choose target @kept
+p1 choose target @lost
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @lost graveyard
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose no
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @seal battlefield
+zone @kept battlefield
+life p2 16

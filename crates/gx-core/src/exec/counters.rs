@@ -15,6 +15,7 @@
 use gx_prog::filter as pf;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
 
 use super::{Exec, ExecError, Routine, live_existing};
@@ -134,9 +135,6 @@ pub(super) fn movable_counters<G: EmitStore + ?Sized>(
     id: u8,
     cap: u32,
 ) -> u32 {
-    if id == 0 {
-        return 0;
-    }
     let (Some(fs), Some(ts)) = (live_existing(g, from), live_existing(g, to)) else {
         return 0;
     };
@@ -168,17 +166,18 @@ fn decode_at(routine: &Routine<'_>, at: u16) -> Option<Instr> {
 }
 
 /// Unpacks `(counter_id, cap)` from a `MOVE_COUNTERS` operand `c`, or `None`
-/// when `counter_id == 0`.
+/// for kind 0 ("every kind") with a cap: which kinds would then be a choice.
 fn counter_word(c: Arg) -> Option<(u8, u32)> {
     let word = Exec::imm(c);
     let id = (word & 0xff) as u8;
-    (id != 0).then_some((id, u32::from(word >> 8)))
+    (id != 0 || word == 0).then_some((id, u32::from(word >> 8)))
 }
 
 impl Exec<'_> {
     /// `MOVE_COUNTERS`: CR 122.5 moves counters of kind `c & 0xff` from `a` to
     /// `b` in one batch. High byte `c >> 8` caps how many move (`0` = every
-    /// counter of that kind, `1..=255` = up to that many).
+    /// counter of that kind, `1..=255` = up to that many). `c` 0 moves every counter of
+    /// every kind.
     pub(super) fn move_counters<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -195,16 +194,98 @@ impl Exec<'_> {
         let Some((id, cap)) = counter_word(c) else {
             return Err(ExecError::Operand { pc, op });
         };
-        let n = movable_counters(g, from, to, id, cap);
-        if n > 0 {
-            let cw = u32::from(id) | n << 8;
-            // CR 122.5, 122.6: the ability's controller removes them, then puts them.
-            let off = Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw);
-            self.stage(self.by_controller(off), pc)?;
-            let on = Event::new(K::AddCounters, 0).with_a(to).with_c(cw);
-            self.stage(self.by_controller(on), pc)?;
+        if id != 0 {
+            let n = movable_counters(g, from, to, id, cap);
+            return self.move_kind(from, to, (id, n), pc);
+        }
+        let (mut kinds, mut held) = ([0u8; 256], 0);
+        if let Some(si) = live_existing(g, from) {
+            held = kinds_on(g, si, &mut kinds);
+        }
+        // Mutant: only the first kind moves (CR 122.5 broken).
+        if gx_state::mutant::on("moved-counters-first-kind-only") {
+            held = held.min(1);
+        }
+        for &id in kinds.get(..held).unwrap_or(&[]) {
+            let n = movable_counters(g, from, to, id, 0);
+            self.move_kind(from, to, (id, n), pc)?;
         }
         Ok(())
+    }
+
+    /// Stages the move of `n` counters of kind `id` from `from` onto `to`.
+    fn move_kind(
+        &mut self,
+        from: u32,
+        to: u32,
+        (id, n): (u8, u32),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        if n == 0 {
+            return Ok(());
+        }
+        let cw = u32::from(id) | n << 8;
+        // CR 122.5, 122.6: the ability's controller removes them, then puts them.
+        let off = Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw);
+        // Engine point (CR 122.5): wrong, the first object keeps its own.
+        if !gx_state::mutant::on("moved-counters-are-copied") {
+            self.stage(self.by_controller(off), pc)?;
+        }
+        let on = Event::new(K::AddCounters, 0).with_a(to).with_c(cw);
+        self.stage(self.by_controller(on), pc)
+    }
+
+    /// `ADD_COUNTERS` with [`super::KINDS_OF_COUNTER`]: as many counters of each kind on `to` as
+    /// `from` has, or had as it left (CR 122.8, 608.2h). Nothing goes on an object that is not
+    /// on the battlefield, or that is an ability.
+    pub(super) fn put_counters_of<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        (to, from): (u32, u32),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let Some(ts) = live_existing(g, to) else {
+            return Ok(());
+        };
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        let there = |s: &Slot| s.stack_source == 0 && s.zone == bf;
+        if !r.slots.get(ts).is_some_and(there) {
+            return Ok(());
+        }
+        let (mut kinds, mut held) = ([0u8; 256], 0);
+        if let Some(si) = super::live(g, from) {
+            held = kinds_on(g, si, &mut kinds);
+            for &id in kinds.get(..held).unwrap_or(&[]) {
+                let n = counters_on(g, si, id);
+                self.put_kind(to, (id, n), pc)?;
+            }
+            return Ok(());
+        }
+        let Some((cells, n)) = crate::act::held_lki_cells(g, self.group, from) else {
+            return Ok(());
+        };
+        for c in cells.iter().take(n) {
+            self.put_kind(to, (*c as u8, c >> 8), pc)?;
+            held += 1;
+            // Mutant: only the first kind it had is put on (CR 122.8 broken).
+            if held == 1 && gx_state::mutant::on("put-its-counters-first-kind-only") {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Stages `n` counters of kind `id` put on `to`.
+    fn put_kind(&mut self, to: u32, (id, n): (u8, u32), pc: u16) -> Result<(), ExecError> {
+        let n = n.min(0xFFFF);
+        if n == 0 {
+            return Ok(());
+        }
+        let on = Event::new(K::AddCounters, 0)
+            .with_a(to)
+            .with_c(u32::from(id) | n << 8);
+        self.stage(self.by_controller(on), pc)
     }
 
     /// Whether `CHOOSE_MAY reg, seat` at `pc` guards solely an impossible

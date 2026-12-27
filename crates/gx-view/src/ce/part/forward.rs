@@ -519,6 +519,9 @@ macro_rules! forward_program {
         fn ward_life(&$s, card: u16, face: u8) -> u8 {
             $inner.ward_life(card, face)
         }
+        fn ward_parts(&$s, i: u8) -> Option<(gx_prog::spell::Pips, &[gx_prog::spell::Leg])> {
+            $inner.ward_parts(i)
+        }
         fn enchant_controller(&$s, card: u16, face: u8) -> u8 {
             $inner.enchant_controller(card, face)
         }
@@ -566,6 +569,9 @@ macro_rules! forward_program {
         }
         fn has_ascend(&$s) -> bool {
             $inner.has_ascend()
+        }
+        fn gives_designations(&$s) -> u8 {
+            $inner.gives_designations()
         }
         fn has_trigger_again(&$s) -> bool {
             $inner.has_trigger_again()

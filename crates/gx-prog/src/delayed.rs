@@ -18,6 +18,7 @@
 //! | 6 | [`PLAYER`]: the record keeps the seat in the register bits 8 to 15 name ([`with_player`], [`player_of`]); invalid with [`NAMED`] (CR 603.7c) |
 //! | 7 | [`ONCE`]: it triggers only once (CR 603.7b) |
 //! | 8 | [`UNTIL_TURN`]: ends as the controller's next turn begins (without [`NAMED`] and [`PLAYER`]) |
+//! | 9 | [`KEEP`]: with [`HELD`], the event object of the creating trigger, when it is gone, is kept as it last existed (CR 608.2h) |
 //! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]), or with [`PLAYER`] the register of the seat |
 //!
 //! A reflexive trigger (CR 603.12) is one of those rows too: `REFLEX
@@ -56,6 +57,11 @@ pub const ONCE: u16 = 0x80;
 /// Key bit 8: the trigger lasts until its controller's next turn begins (CR 611.2a,
 /// 603.7); valid only with neither [`NAMED`] nor [`PLAYER`], which fill bits 8 to 15.
 pub const UNTIL_TURN: u16 = 0x100;
+/// Key bit 9, with [`HELD`]: when the object held is gone already, the record keeps its last-known
+/// row (`Delayed.named_lki`), for a body that copies it (CR 603.7c, 608.2h). Only a trigger that holds
+/// the one object of the event that made it has the bit; valid with neither [`NAMED`] nor [`PLAYER`],
+/// which fill bits 8 to 15.
+pub const KEEP: u16 = 0x200;
 /// The card-ability link id (CR 607 range) the compiled routine writes the
 /// named object under, read back by the `DELAY` that follows it.
 pub const LINK: u8 = 0xD7;
@@ -79,6 +85,11 @@ pub const fn key(this_turn: bool, named: bool, once: bool) -> u16 {
 /// `key` with [`PLAYER`] set, keeping the seat in register `reg`.
 pub const fn with_player(key: u16, reg: u8) -> u16 {
     key | PLAYER | (reg as u16) << 8
+}
+
+/// Whether key `k` keeps the last-known row of an object that is gone ([`KEEP`]).
+pub const fn keeps(k: u16) -> bool {
+    k & (KEEP | HELD | NAMED | PLAYER) == KEEP | HELD
 }
 
 /// The register [`PLAYER`] names in key `k`; `None` when the bit is clear or

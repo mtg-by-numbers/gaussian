@@ -1,0 +1,45 @@
+# A real artifact (Oracle id 0752fe67-9b8a-42c0-90e3-087d426b2f3b) sees its controller sacrifice an artifact token,
+# a 6/2. The token has ceased to exist by the next end step (CR 111.7). The delayed trigger still makes a copy of it
+# as it last existed (CR 608.2h, 603.7c).
+scenario a-real-delayed-copy-is-of-the-token-that-was-sacrificed
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger delayed token copy sacrifice oracle
+def "Stand-in Copier" oracle 0752fe67-9b8a-42c0-90e3-087d426b2f3b
+def "Gray Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Stand-in Eater" oracle 06a94ea3-6cda-42fe-ba3b-40a0e9044f8e
+
+[setup]
+card p1 battlefield "Stand-in Copier" as @copier
+card p1 battlefield "Gray Golem" as @golem token
+card p1 battlefield "Stand-in Eater" as @eater
+mana p1 {2}
+await @tok "Gray Golem"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @eater
+p1 choose @golem
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+stats @tok 6 2

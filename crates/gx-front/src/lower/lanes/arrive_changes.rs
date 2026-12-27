@@ -28,14 +28,12 @@ use gx_ir::effect::{ChooseCards, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef};
 use gx_ir::library::Library;
 
-/// The parser kinds this lane lowers: none, the chain is [`exempt`]ed.
+/// The parser kinds this lane lowers: none here, the chain's are in
+/// `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the census exemption of the chain's kind.
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// This lane's hooks: none, the chain is asked for by name.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -133,12 +131,13 @@ fn matched(ins: &[Value], i: usize) -> Option<Chain<'_>> {
 }
 
 /// A linked-exile `ChooseObjects` + `Move { Selected -> Battlefield(states: [Changes]) }`
-/// pair (CR 607.2a, 608.2d, 611.2e): strips `states` to reuse `linked_pick::pair`, then
+/// pair (CR 607.2a, 608.2d, 611.2e): strips `states` to reuse `m1_t15::cards`, then
 /// attaches `changes_on` as an entering effect.
 fn linked_changes(ins: &[Value], i: usize) -> Option<(Value, &Value)> {
-    let (Some(_), "ChooseObjects", _) = effect_op(ins.get(i)?)? else {
+    let (Some(_), "ChooseObjects", ca) = effect_op(ins.get(i)?)? else {
         return None;
     };
+    crate::lower::filter::linked_set(at(ca, "objects"))?.ok()?;
     let mv = ins.get(i + 1)?;
     let (_, "Move", ma) = effect_op(mv)? else {
         return None;
@@ -163,9 +162,7 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
     }
     let (plain_mv, changes) = linked_changes(ins, i)?;
     let pair = [ins[i].clone(), plain_mv];
-    let (2, res) = super::linked_pick::pair(&pair, 0)? else {
-        return None;
-    };
+    let res = super::m1_t15::cards(&super::m1_t15::matched(&pair, 0).filter(|p| p.cards)?);
     Some((
         2,
         (|| {
@@ -287,30 +284,4 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
         out.extend(changes_on(changes, idx)?);
         Ok(out)
     })())
-}
-
-/// Whether `v` is an instruction [`moved`] takes.
-fn moved_shape(v: &Value) -> bool {
-    moved_parts(v).is_some()
-}
-
-/// Whether some instruction list under `v` starts the chain.
-fn has_chain(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => {
-            (0..xs.len()).any(|i| {
-                matched(xs, i).is_some()
-                    || linked_changes(xs, i).is_some_and(|(plain_mv, _)| {
-                        super::linked_pick::pair(&[xs[i].clone(), plain_mv], 0).is_some()
-                    })
-            }) || xs.iter().any(has_chain)
-        }
-        Value::Obj(kv) => moved_shape(v) || kv.iter().any(|(_, x)| has_chain(x)),
-        _ => false,
-    }
-}
-
-/// Whether ability `a` holds the chain, for its kind.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "BattlefieldState::Changes" && has_chain(a)
 }

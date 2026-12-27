@@ -223,7 +223,8 @@ compiled: each is one ability code registered in `gx_core::marks::routine`
 and re-exported by `gx_core::trigger::keyword` - `EXALTED_PUMP` `0x7F34`,
 `FLANKING_DEBUFF` `0x7F35`, `WARD_BASE` `0x7E00` with the mana cost packed
 into its low byte, and `WARD_LIFE_BASE` `0x7D00` with the life amount
-there. Each one's source is the permanent with the keyword (CR 113.7,
+there, or with bit 7 set and an index into `Program::ward_parts` (a cost of other
+parts: a discard, a sacrifice, mana and life together). Each one's source is the permanent with the keyword (CR 113.7,
 603.3a); the object it affects (exalted's lone attacker, flanking's blocker,
 ward's targeting spell or ability) rides as a one-member event group, as a
 delayed trigger's named object does, so its routine reads it as
@@ -291,8 +292,12 @@ is also the routine's first test, so it is checked again on resolution
 per-object this-turn count lives in the store's links pool under a per-turn
 link id (`marks::link::PER_TURN`, freed by the turn sweep when the next turn
 begins) with the object's incarnation-exact `ObjRef` as owner (so a zone
-change starts a new object at 0). `marks::link::ATTACKS_TURN` counts how
-many times a creature was declared as an attacker this turn, staged in the
+change starts a new object at 0). `marks::link::ATTACKS_TURN` (read and written
+through `marks::attacks` alone) holds in bits 4 to 15 which watches of attackers
+have counted the creature this turn (`gx_prog::spell::tally::attack_flag`: the
+watches whose filter may pass it at one attack and not at another, at most 12 in a
+program; a 13th is refused as the program is linked, CR 508.1a), and in bits 0 to 3 how
+many times a creature was declared as an attacker this turn (stopping at 15), staged in the
 declaration's batch (`control::combat::attack_count`, skipping put-attacking
 entries and reselects). A `cond::OBJ_TURN_NTH` row carries the link id in
 its filter slot (`spell::obj_turn_nth`) and compares the event object's
@@ -450,7 +455,11 @@ Seats are taken from the active seat in turn order (CR 603.3b). Modes and
 targets are chosen as the ability goes on the stack (CR 603.3c, 603.3d); a
 trigger with no legal target is removed. A modal trigger lists only the modes
 whose targets exist; the chosen mode word rides the ability's `choices` run and
-`Opcode::Mode` reads it when the ability resolves (CR 700.2b, 700.2c). Returning to the `Sba` frame closes
+`Opcode::Mode` reads it when the ability resolves (CR 700.2b, 700.2c). A trigger
+that chooses several modes is asked for one at a time (`control::trigger::modes`),
+as many as `Program::mode_pick` of its routine says: each answer adds its bit to the
+mode word, so the frame keeps nothing else. With no mode chosen, or when fewer can be
+chosen than it must choose, the ability leaves the stack (CR 603.3c). Returning to the `Sba` frame closes
 the CR 117.5 loop.
 
 **State triggers** (CR 603.8): each `state` entry has a condition routine and
@@ -500,6 +509,10 @@ object: slot `0xF000` plus how many they are, incarnation `0xFFFF`. The ability 
 every reader of its members goes through `trigger::held::group_run`, which leaves them out. They are
 left off where the group would be larger than 320 or where the targets and the choices pool would not keep
 a free run of 32 beside it, so they stop no game.
+With `gx_prog::delayed::KEEP` too, the event object of the creating trigger, when it is gone as `DELAY` runs,
+is kept as it last existed (CR 608.2h): `Delayed.named_lki` names the last-known row the resolving trigger holds
+and takes one reference, which `DelayedEnd` gives back. `trigger::held::pend` hands the row on as the group's one
+member with its image. The compiler sets the bit for a body that makes a token copy of that object.
 When the record ends (fire-once in `trigger::pend`, cleanup expiry in
 `control::trigger::expire_delayed`, or controller departure in
 `control::leave::pending`), `trigger::held::end_rows` stages `LinkClear` for

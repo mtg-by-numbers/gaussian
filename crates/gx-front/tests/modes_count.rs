@@ -203,15 +203,23 @@ fn refusals_match_shape_and_activated_lowers() {
         refusal(ability::ability(&spell_modes(&opts, 2, 3, green))),
         "shape:modes surcharge"
     );
-    // Triggered ability with count != 1 refuses `shape:modes count`.
-    let m2 = modes_obj(&opts, 1, 2, "null");
-    let trig2 = json(&format!(
-        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":{m2},"targets":[]}},
+    // A triggered ability may choose several modes (CR 700.2d) or up to one (CR
+    // 603.3c); more than it has, or none at most, refuses `shape:modes count`.
+    let trig = |min, max| {
+        let m = modes_obj(&opts, min, max, "null");
+        json(&format!(
+            r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":{m},"targets":[]}},
         "body":{{"instructions":[]}},
         "event":{{"Object":{{"event":"Attacks","objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},
         "limits":{{}}}}}}"#
-    ));
-    assert_eq!(refusal(ability::ability(&trig2)), "shape:modes count");
+        ))
+    };
+    for (min, max) in [(1, 2), (0, 1), (2, 2), (0, 3)] {
+        assert!(ability::ability(&trig(min, max)).is_ok(), "{min} to {max}");
+    }
+    for (min, max) in [(1, 4), (0, 0), (2, 1)] {
+        assert_eq!(refusal(ability::ability(&trig(min, max))), "shape:modes count");
+    }
     // An activated modal ability lowers like a triggered one (CR 602.2b).
     let m1 = modes_obj(&opts, 1, 1, "null");
     let act = json(&format!(

@@ -1,0 +1,33 @@
+# "When this creature dies during combat" of a real creature (Oracle id
+# e1208d39-86e7-4eae-8dd6-b5bfb29def84): the phase is a fact of the event (CR
+# 506.1), so one that dies in the main phase makes nothing and one that dies in the
+# beginning of combat step triggers. Four seats.
+scenario a-real-trigger-of-dying-during-combat-is-silent-in-the-main-phase
+cites 506.1
+source cr-rule 506.1
+seats 4
+format commander
+tag trigger combat timing oracle multiplayer
+def "Stand-in Pack" oracle e1208d39-86e7-4eae-8dd6-b5bfb29def84
+
+[setup]
+card p1 battlefield "Stand-in Pack" as @first
+card p1 battlefield "Stand-in Pack" as @second
+turn p1 main1 number 3
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+[actions]
+p1 op DESTROY @first
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 op DESTROY @second
+
+[expect]
+events TriggerPend 1

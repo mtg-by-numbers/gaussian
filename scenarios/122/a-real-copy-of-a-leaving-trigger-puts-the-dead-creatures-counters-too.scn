@@ -1,0 +1,55 @@
+# Four seats. The ability a dying creature made is copied by a real artifact and the copy takes
+# another target. The copy resolves first and puts the counters on its target, and the original
+# still finds them for its own (CR 122.8, 707.10).
+scenario a-real-copy-of-a-leaving-trigger-puts-the-dead-creatures-counters-too
+cites 122.8 707.10
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Robot" oracle aa704b26-729a-4d0f-b92d-56aadb1e20b9
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Echoer" oracle cf751552-156f-4f81-ac94-9814dce099f9
+
+[setup]
+card p1 battlefield "Stand-in Robot" as @r counter +1/+1 2 counter flying 1
+card p1 battlefield "Stand-in Echoer" as @e
+await-ability @t @r
+mana p1 {2}
+card p1 battlefield "Stand-in Vole" as @v
+card p1 battlefield "Stand-in Vole" as @w
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @r
+p1 choose target @v
+p1 activate @e target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 2
+counter @w flying 1
+counter @v +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @v +1/+1 2
+counter @v flying 1

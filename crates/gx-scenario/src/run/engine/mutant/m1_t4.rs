@@ -61,11 +61,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UpToEmptyTargetAsked,
-        &["115.6", "601.2c"],
+        &["115.6", "601.2c", "602.2b"],
         &[
             "an-up-to-target-with-no-candidate-goes-on-to-the-next-target",
             "an-up-to-target-spell-with-no-candidate-left-asks-no-target",
             "a-real-up-to-x-target-word-with-no-target-left-asks-no-pick",
+            "an-ability-asks-no-target-of-the-opponents-who-are-not-in-the-game",
+            "an-ability-with-no-legal-object-for-an-up-to-one-target-asks-nothing",
         ],
     ),
     (

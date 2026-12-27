@@ -1,0 +1,84 @@
+# Four seats. A creature with "ward, sacrifice a creature" (Oracle id
+# f688f839-c7c2-45a9-8c60-9fdb030803e6) is targeted by an ability of a creature. The ability's
+# controller may sacrifice that very creature: the ability is on the stack without its source (CR
+# 113.7a) and still resolves. A player with no creature, whatever else they have, cannot pay (CR
+# 118.3), and another player's creature is never offered (CR 701.21a).
+# (Each warded creature also has a trigger on the sacrifice, which resolves first.)
+scenario a-real-ward-that-asks-for-a-sacrificed-creature
+cites 702.21a 118.3
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword ward trigger cost oracle multiplayer
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Warded Thief" oracle f688f839-c7c2-45a9-8c60-9fdb030803e6
+def "Gaze Slayer" oracle 79b999bc-2d4b-41e1-b64e-f0c080a9a2c5
+def "Quiet Tome" oracle 83133f51-bfbd-4db5-9be0-f660e3b66435
+def "Clean Kill" oracle 6257c2fd-005f-41e3-8a72-af76df1eb134
+
+[setup]
+card p2 battlefield "Warded Thief" as @w1
+card p4 battlefield "Warded Thief" as @w2
+card p1 battlefield "Gaze Slayer" as @src
+card p1 battlefield "Quiet Tome" as @stone
+card p3 battlefield "Gaze Slayer" as @other
+card p1 hand "Clean Kill" as @bolt
+mana p1 {B}{R}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src target @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+offered choose @src
+not-offered choose @stone
+not-offered choose @other
+
+[actions]
+p1 choose @src
+
+[expect]
+zone @src graveyard
+zone @other battlefield
+zone @stone battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w1 graveyard
+
+[actions]
+p1 cast @bolt target @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @w2 battlefield
+zone @bolt graveyard
+zone @stone battlefield
+zone @other battlefield

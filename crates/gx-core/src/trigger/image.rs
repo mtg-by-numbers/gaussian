@@ -15,12 +15,12 @@ use gx_view::derive::Buffer;
 use gx_view::trig_index::ABILITY_RECORD;
 
 use super::{Matches, slot_of};
-use crate::act::lki::Left;
+use crate::act::lki::LeftRows;
 
 /// Pre-batch context passed into LKI image construction: phase 2's match list
 /// (with `BeforeRow`s), the batch's final events, and the optional cold
-/// pre-batch links ([`Left`]; `&[]` when no moving object in the batch had one).
-pub(super) type Before<'a> = (&'a Matches<'a>, &'a [Event], &'a [Left]);
+/// pre-batch links and counters ([`LeftRows`]; empty when no moving object in the batch had one).
+pub(super) type Before<'a> = (&'a Matches<'a>, &'a [Event], LeftRows<'a>);
 
 /// The staged `TriggerPend` payload: the record, then LKI images and their
 /// facts words (D-ARCH1).
@@ -50,16 +50,16 @@ pub(super) fn attacked_before((_, rows, left): Before<'_>, obj: u32) -> u32 {
         return 0;
     }
     rows.iter()
-        .zip(left)
+        .zip(left.rows)
         .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
         .map_or(0, |(_, l)| l.attacked)
 }
 
 /// Pre-batch resolved host recorded in phase 2 for moving or unattaching
 /// object `obj`, or `0` when `obj` had no resolved host (CR 603.10c, 608.2h).
-fn host_before(rows: &[Event], left: &[Left], obj: u32) -> u32 {
+fn host_before(rows: &[Event], left: LeftRows<'_>, obj: u32) -> u32 {
     rows.iter()
-        .zip(left)
+        .zip(left.rows)
         .find(|(ev, _)| {
             matches!(ev.event_kind(), Some(K::ZoneMove | K::Unattach | K::Attach)) && ev.a == obj
         })
@@ -102,7 +102,7 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             kicks = b.kicks();
         }
     }
-    if !before.2.is_empty() {
+    if !before.2.rows.is_empty() {
         rec.attached = host_before(before.1, before.2, old);
     }
     let v = d.view();

@@ -1,0 +1,39 @@
+# Four seats. "Activate only if it's not your turn" on a real land (Oracle id
+# f2c861d3-b302-4e84-b647-099551007269; CR 602.5b). The active player leaves
+# the game in their first main phase, and the turn goes on without an active
+# player (CR 800.4j): it is still not the activator's turn, so the ability is
+# offered and returns the land.
+scenario a-real-ability-not-for-your-turn-is-offered-once-the-active-player-left
+cites 800.4j
+source cr-rule 800.4j
+seats 4
+format commander
+tag activate restriction oracle multiplayer turn
+def "Ghost Lot" oracle f2c861d3-b302-4e84-b647-099551007269
+
+[setup]
+card p1 battlefield "Ghost Lot" as @lot
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 concede
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+offered activate @lot 1
+
+[actions]
+p1 activate @lot ability 1
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lot hand

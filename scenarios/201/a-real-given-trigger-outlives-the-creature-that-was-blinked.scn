@@ -1,0 +1,60 @@
+# The attacking creature is exiled and returned in response to the trigger the Equipment gave it. The
+# trigger still names the Equipment, which its controller sacrifices, and the creature that left deals
+# the damage; the one that came back is a new object without the ability (CR 400.7, 113.7a, 603.12).
+scenario a-real-given-trigger-outlives-the-creature-that-was-blinked
+cites 201.5a
+source cr-rule 201.5a
+seats 4
+format commander
+tag grant activate oracle multiplayer attach trigger zone-change
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blinker" oracle a959a91a-3e1d-4bd4-9e14-5ee977540146
+def "Torch" oracle d2da26d6-b0f7-4af0-9ce8-fb8d82fe2d85
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Torch" as @one attached @bear
+card p1 battlefield "Isle" as @w1
+card p1 battlefield "Isle" as @w2
+card p1 hand "Stand-in Blinker" as @flicker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 cast @flicker target @bear pay @w1 pay @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+new-object @bear
+unattached @one
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+zone @one graveyard
+zone @bear battlefield
+stack 0

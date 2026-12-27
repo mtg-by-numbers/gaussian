@@ -117,6 +117,14 @@ impl Face {
         sorcery_timed: false,
     };
 
+    /// A card with no characteristics, as one face down in exile (CR 406.3a).
+    pub const NOTHING: Face = Face {
+        types: 0,
+        power: 0,
+        toughness: 0,
+        ..Self::FACE_DOWN
+    };
+
     /// The cloaked face-down profile (CR 701.58a, 702.168b): a 2/2 creature
     /// with ward {2} and no name, mana cost, colour, subtype or other ability.
     pub const FACE_DOWN_CLOAK: Face = Face {

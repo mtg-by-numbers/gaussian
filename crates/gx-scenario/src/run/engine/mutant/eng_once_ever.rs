@@ -17,6 +17,9 @@ group! {
     /// for it sacrificed fails, so the activation is rolled back (CR 113.7a,
     /// 602.2b, 601.2g).
     GoneSourceOnceLegFails,
+    /// The text of a given ability that names the object that gave it finds the object that has
+    /// it (CR 113.10, 201.5a).
+    GiverIsTheAbilitySource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OnceEverMarkIgnored, "once-ever-mark-ignored"),
     (M::OnceEverGrantKeyIgnored, "once-ever-grant-key-ignored"),
     (M::GoneSourceOnceLegFails, "once-ever-gone-source-fails"),
+    (M::GiverIsTheAbilitySource, "giver-is-the-ability-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -53,6 +57,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.2b"],
         &["a-real-ability-is-paid-by-a-mana-ability-sacrificing-its-source"],
     ),
+    (
+        M::GiverIsTheAbilitySource,
+        &["201.5a"],
+        &[
+            "a-real-given-ability-returns-the-equipment-that-gave-it-and-no-other",
+            "a-real-given-ability-has-the-controller-of-its-aura-sacrifice-it",
+            "a-real-copied-given-ability-names-the-same-equipment",
+            "a-real-given-trigger-sacrifices-the-equipment-that-gave-it",
+            "a-real-given-trigger-moves-the-aura-that-gave-it",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -68,5 +83,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::GoneSourceOnceLegFails,
         "gx-core::control::activate::costs::loyalty",
+    ),
+    (
+        M::GiverIsTheAbilitySource,
+        "gx-core::trigger::group",
     ),
 ];

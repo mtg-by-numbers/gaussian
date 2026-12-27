@@ -32,6 +32,7 @@ use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Counter, Effect, Mana, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::keyword::{Hosts, Keyword};
+use gx_ir::statics::StaticCond;
 use gx_ir::value::{Cmp, Value as Num};
 
 mod arms;
@@ -102,6 +103,7 @@ pub const MECHANICS: &[&str] = &[
     "SpliceOnto",
     "Ascend",
     "Exploit",
+    "Storied",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -656,7 +658,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "UmbraArmor" => unit_repl(x, Repl::UmbraArmor, &refused),
         // CR 702.131b: a permanent's ascend is a static ability with no change
         // of its own; the engine hands out the blessing.
-        "Ascend" => unit::ascend(x, &refused),
+        "Ascend" => unit::watch(x, StaticCond::TenPermanents, &refused),
+        // CR 702.195a: storied is the same with an enduring story.
+        "Storied" => unit::watch(x, StaticCond::Storied, &refused),
         // CR 702.110a: "when this enters, you may sacrifice a creature".
         "Exploit" => unit::exploit(x, &refused),
         _ => match plain_keyword(name) {

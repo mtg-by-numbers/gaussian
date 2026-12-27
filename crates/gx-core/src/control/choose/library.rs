@@ -288,7 +288,7 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     );
                     // CR 702.29b: a card in a library "has cycling".
                     chars::fill_printed(&mut c, f, prog, Some(sl));
-                    chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
+                    chars::fill_family(&mut c, f, v.chars_spill, prog, &e); // CR 702.51a
                     pf::test(f, &c, fcx)
                 })
             })

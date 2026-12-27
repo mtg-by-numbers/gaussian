@@ -30,8 +30,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong lowering breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::OneIsAll, "gx-front::lower::lanes"),
-    (M::CopiedAreOne, "gx-front::lower::lanes"),
+    (M::OneIsAll, "gx-front::lower::counter"),
+    (M::CopiedAreOne, "gx-front::lower::counter"),
 ];
 
 /// The toggle name a wrong lowering turns on.

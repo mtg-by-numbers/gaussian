@@ -68,7 +68,6 @@ fn-complexity	gx-encode	crates/gx-encode/src/rows/v3.rs	write_option_v3
 fn-complexity	gx-encode	crates/gx-encode/src/rows/v3/view.rs	write_live_options
 fn-complexity	gx-front	crates/gx-front/src/census.rs	Schema::named
 fn-complexity	gx-front	crates/gx-front/src/inflate.rs	deflate
-fn-complexity	gx-front	crates/gx-front/src/lower.rs	judge_as
 fn-complexity	gx-front	crates/gx-front/src/lower/ability/costs.rs	mana_cost
 fn-complexity	gx-front	crates/gx-front/src/lower/ability/unions.rs	expand
 fn-complexity	gx-front	crates/gx-front/src/lower/dedup.rs	push_ability
@@ -152,7 +151,6 @@ fn-length	gx-compile	crates/gx-compile/src/routine/flow/row.rs	fold_row
 fn-length	gx-compile	crates/gx-compile/src/routine/m1p_reveal.rs	until_rest
 fn-length	gx-compile	crates/gx-compile/src/routine/pay.rs	leg
 fn-length	gx-compile	crates/gx-compile/src/routine/value.rs	amount
-fn-length	gx-compile	crates/gx-compile/src/statics.rs	row_with
 fn-length	gx-core	crates/gx-core/src/act/lki.rs	with_snapshots
 fn-length	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_mana
 fn-length	gx-core	crates/gx-core/src/control/cast/announce.rs	announce_answer
@@ -249,5 +247,4 @@ fn-nesting	gx-scenario	crates/gx-scenario/src/dsl.rs	tokens
 fn-nesting	gx-scenario	crates/gx-scenario/src/run/engine/program/names.rs	ScenarioProgram::push_card_face_names
 fn-nesting	gx-server	crates/gx-server/src/net.rs	spawn_bot
 fn-nesting	gx-state	crates/gx-state/src/event/emit/control.rs	Regions::this_turn_save
-fn-nesting	gx-state	crates/gx-state/src/event/emit/triggers/spill.rs	lki_row_counter
 fn-nesting	gx-view	crates/gx-view/src/sba_cand/seat.rs	seat_masks

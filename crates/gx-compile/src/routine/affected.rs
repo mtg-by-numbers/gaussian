@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | effect `k` over a set that a later `ObjSet::Affected(k)` reads | `SET_OP sN, sN, #0`; the set's `FOR_EACH_OBJ` loop of `SET_ADD sN, r, #0`; then the effect itself over `sN` | 608.2c, 611.2c |
+//! | the same read inside effect `k` itself: the group of the one earlier step of the same arm that acts on a set | as above, around that step | 608.2c |
 //! | `Untap(Affected(k))` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, sN, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c, 608.2f |
 //! | `Continuous { on: Objects(Affected(k)) }` | `ADD_EFFECT #part` scoped to `sN` | 611.2c |
 //!
@@ -32,7 +33,7 @@ pub(super) type Kept = Vec<(u8, u8, ObjSet)>;
 pub(super) struct Plan {
     /// The effects to compile in place of the body's.
     pub(super) list: Vec<Effect>,
-    sets: Vec<(usize, ObjSet)>,
+    sets: Vec<(usize, u8, ObjSet)>,
 }
 
 /// The set effect `e` acts on, when the group can be kept.
@@ -48,7 +49,46 @@ fn own(e: &mut Effect) -> Option<&mut ObjSet> {
     .filter(|s| matches!(s, ObjSet::Zone { .. }))
 }
 
-/// The plan of `list`, or `None` when nothing in it reads a group.
+/// The one step of `list` before the first that reads (`reads`) an effect's own result for
+/// which `made` answers: what a read in effect `k`'s own arm of effect `k` names, since a step
+/// of an arm has no index of its own (CR 608.2c). `None` when `list` holds no such step (the
+/// read is another list's); two of them are not told apart.
+pub(super) fn arm_step(
+    list: &[Effect],
+    reads: impl Fn(&Effect) -> bool,
+    made: impl Fn(&Effect) -> bool,
+) -> Result<Option<usize>, Refusal> {
+    let Some(at) = list.iter().position(reads) else {
+        return Ok(None);
+    };
+    let mut steps = (0..at).filter(|&i| made(&list[i]));
+    match (steps.next(), steps.next()) {
+        (_, Some(_)) => Err("compile:two steps an arm's read may name".into()),
+        (one, None) => Ok(one),
+    }
+}
+
+/// The plan of an arm's steps `list` inside effect `k`, one of which acts on the group a later
+/// step reads as `Affected(k)`; `None` when none does.
+pub(super) fn arm(list: &[Effect], k: usize) -> Result<Option<Plan>, Refusal> {
+    let Some(bit) = u32::try_from(k).ok().and_then(|k| 1u8.checked_shl(k)) else {
+        return Ok(None);
+    };
+    let reads = |e: &Effect| targets::affected(core::slice::from_ref(e)) & bit != 0;
+    let Some(i) = arm_step(list, reads, |e| own(&mut e.clone()).is_some())? else {
+        return Ok(None);
+    };
+    let mut list = list.to_vec();
+    let set = list.get_mut(i).and_then(own).ok_or(SET)?;
+    let key = u8::try_from(k).map_err(|_| SET)?;
+    let was = core::mem::replace(set, ObjSet::Affected(key));
+    Ok(Some(Plan {
+        list,
+        sets: vec![(i, key, was)],
+    }))
+}
+
+/// The plan of `list`, or `None` when nothing in it reads a group of another effect.
 pub(super) fn plan(list: &[Effect]) -> Result<Option<Plan>, Refusal> {
     // CR 700.2a: the reads in a mode, or in a branch of the spell's text, name
     // effects of that mode or branch.
@@ -57,8 +97,11 @@ pub(super) fn plan(list: &[Effect]) -> Result<Option<Plan>, Refusal> {
         Effect::If { cond, .. } => super::created::own_index(cond),
         _ => false,
     };
-    let reads = (list.iter().filter(|e| !own_index(e)))
-        .fold(0, |m, e| m | targets::affected(core::slice::from_ref(e)));
+    // An effect that reads its own index reads a step of its own arm ([`arm`]).
+    let reads = (list.iter().enumerate().filter(|(_, e)| !own_index(e))).fold(0, |m, (i, e)| {
+        let own = u32::try_from(i).ok().and_then(|i| 1u8.checked_shl(i));
+        m | targets::affected(core::slice::from_ref(e)) & !own.unwrap_or(0)
+    });
     if reads == 0 {
         return Ok(None);
     }
@@ -69,7 +112,7 @@ pub(super) fn plan(list: &[Effect]) -> Result<Option<Plan>, Refusal> {
     for k in (0..8u8).filter(|k| reads & (1 << k) != 0) {
         let set = out.list.get_mut(usize::from(k)).and_then(own).ok_or(SET)?;
         let was = core::mem::replace(set, ObjSet::Affected(k));
-        out.sets.push((usize::from(k), was));
+        out.sets.push((usize::from(k), k, was));
     }
     Ok(Some(out))
 }
@@ -81,15 +124,14 @@ pub(super) fn gather(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let Some((k, set)) = p.and_then(|p| p.sets.iter().find(|s| s.0 == i)) else {
+    let Some((_, k, set)) = p.and_then(|p| p.sets.iter().find(|s| s.0 == i)) else {
         return Ok(());
     };
-    let k = u8::try_from(*k).map_err(|_| SET)?;
     let reg = (1..sacrifice::MAX_SET)
         .find(|&r| !sacrifice::names_set(t, r))
         .ok_or("engine:affected set beside a set register")?;
     fill(set, reg, c, t)?;
-    t.affected.push((k, reg, set.clone()));
+    t.affected.push((*k, reg, set.clone()));
     Ok(())
 }
 

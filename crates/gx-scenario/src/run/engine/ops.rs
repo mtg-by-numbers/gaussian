@@ -24,6 +24,7 @@ fn designation(w: &str) -> Option<u8> {
         "monarch" => d::MONARCH,
         "initiative" => d::INITIATIVE,
         "citys-blessing" => d::CITYS_BLESSING,
+        "enduring-story" => d::ENDURING_STORY,
         "exerted" => gx_core::control::combat::require::OBJ_EXERT,
         "monstrous" => gx_core::control::combat::require::OBJ_MONSTROUS,
         "prepared" => gx_core::control::combat::require::OBJ_PREPARED,

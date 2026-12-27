@@ -437,6 +437,7 @@ mod table_tests {
             cond::SOURCE_MATCHES => (true, 0, 0, 1),
             cond::CONTROLS_COMMANDER
             | cond::LIFE_AT_LEAST
+            | cond::HAS_DESIGNATION
             | cond::LIFE_OVER_START
             | cond::SOURCE_ATTACKING
             | cond::HOST_CONTROLLER_MONARCH

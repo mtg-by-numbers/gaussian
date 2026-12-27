@@ -421,7 +421,7 @@ fn printed<
     // after the timing test when that is exact (`turn_bound::late`).
     let late = CASTING && turn_bound::late(cx);
     // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
-    if CASTING && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
+    if CASTING && !late && turn_bound::refuses(cx, memo, (seat, slot), (card, face))? {
         return Ok(false);
     }
     if (printed.no_cost && !unpayable_read_payable(spell))
@@ -441,7 +441,7 @@ fn printed<
         return Ok(false);
     }
     let spell = ff.as_ref().unwrap_or(spell);
-    if CASTING && late && turn_bound::refuses(cx, memo, seat, (card, face))? {
+    if CASTING && late && turn_bound::refuses(cx, memo, (seat, slot), (card, face))? {
         return Ok(false);
     }
     // CR 601.2b, 118.3, 118.8: a required cost nothing can pay is no cast.

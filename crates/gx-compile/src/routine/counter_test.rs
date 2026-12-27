@@ -14,7 +14,7 @@
 //! attachment-state test (CR 700.9) follows the same rule and refuses
 //! `engine:attachment state of a gone object`.
 
-use super::{Compiled, Refusal, Text};
+use super::{Refusal, Text};
 use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Opcode, spec::EventKind as K};
@@ -95,19 +95,20 @@ fn lone(f: &Filter, neg: bool) -> Option<(u8, Cmp, i16, bool)> {
 /// (CR 122.1, 608.2h): `COUNT_COUNTERS` then the comparison, so a source that
 /// left is counted from its held row rather than tested as 0 (a gone object
 /// fails every `TEST`, which would flip "has no counters"). `None` when `f`
-/// is not that lone atom or the kind is every kind.
+/// is not that lone atom.
 pub(super) fn source_read(
     o: ObjRef,
     f: &Filter,
-    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<String>, Refusal> {
     let (ObjRef::Source, Some((kind, cmp, n, neg))) = (o, lone(f, false)) else {
         return Ok(None);
     };
-    if kind == gx_prog::filter::atom::ANY_COUNTER {
-        return Ok(None);
-    }
+    // CR 122.1: kind 0 of `COUNT_COUNTERS` is every kind.
+    let kind = match kind {
+        gx_prog::filter::atom::ANY_COUNTER => 0,
+        k => k,
+    };
     let cmp = if neg { crate::filter::invert(cmp) } else { cmp };
     let (d, k) = (t.reg()?, t.reg()?);
     t.lines
@@ -122,6 +123,5 @@ pub(super) fn source_read(
         Cmp::Ne => ("NE", d, k),
     };
     t.lines.push(format!("{name} r{d}, r{x}, r{y}"));
-    c.reads_source_counters = true;
     Ok(Some(format!("r{d}")))
 }

@@ -90,9 +90,10 @@ mod left_yard;
 mod moved;
 
 pub(super) use arrived::Arrived;
+pub(crate) use attacked::attack_flags;
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge, same_each_attack};
+use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, attack_flag, edge};
 use gx_prog::subtype_kinds::ty::{CREATURE, LAND};
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
@@ -573,9 +574,9 @@ fn tally_watch_die(
 
 /// Counts the declared attacker `obj`, as it is now (CR 508.1a, 608.2h), for
 /// each watch of the program it passes, for its controller. A creature that attacks `again` this
-/// turn is one creature its controller attacked with: a watch it passes each time or never
-/// ([`same_each_attack`]) has had it. Any other watch counts it again, for nothing says whether
-/// it passed the first time.
+/// turn is one creature its controller attacked with: a watch it passes each time or never has had
+/// it, and the creature's row says so for any other ([`attack_flag`]). `g` is as it was before the
+/// row of this attack.
 fn tally_watch_attack<G: EmitStore + Source>(
     g: &mut G,
     d: &G::Derived,
@@ -592,13 +593,20 @@ fn tally_watch_attack<G: EmitStore + Source>(
         return;
     };
     let by = e.controller();
+    let before = crate::marks::attacks::of(g, obj).counted;
     let slot = g.regions().slots.get(usize::from(si));
     let watches = prog.history_watches();
     let mut count = |k: usize| {
-        if again && watches.get(k).is_some_and(|w| same_each_attack(&w.filter)) {
-            return;
+        let had = match attack_flag(watches, k) {
+            // Engine point: a creature that attacked is counted for good, passed or not.
+            Some(flag) if !gx_state::mutant::on("attack-watch-asks-the-first-attack-only") => {
+                before & flag != 0
+            }
+            _ => again,
+        };
+        if !had {
+            pre.watched(by, k);
         }
-        pre.watched(by, k);
     };
     // Engine point: every declared attacker counts, whatever the filter.
     if gx_state::mutant::on("attack-watch-counts-any-attacker") {

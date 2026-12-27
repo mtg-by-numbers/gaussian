@@ -80,7 +80,9 @@ pub mod prop {
     pub const MONSTROUS: u8 = 26;
     /// The step or main phase the turn is in now (CR 500.1): the id the
     /// turn plan's cursor holds, as `spell::cond::STEP` compares it. The
-    /// operand is any seat and is ignored.
+    /// operand is any seat and is ignored. With a code in `GET`'s high byte
+    /// (`crate::casting::combat_window`): 1 if the seat is in that timing
+    /// window now, else 0.
     pub const STEP: u8 = 27;
     /// The times a seat cast a commander of its own from the command zone this
     /// game, both commanders added (CR 903.8, 601.2i); the operand is a seat.
@@ -137,6 +139,11 @@ pub mod prop {
     /// resolves, else what its source chose. No value when none was chosen, or
     /// when it is a player who left the game (CR 800.4a).
     pub const CHOSEN: u8 = 42;
+    /// 1 if the seat the operand names has an enduring story, else 0 (CR 702.195b).
+    pub const ENDURING_STORY: u8 = 52;
+    /// The object that gave the resolving ability to its source (CR 113.10, 201.5a), a reference
+    /// that may be gone (CR 400.7); the operand is not read ([`crate::spell::names_giver`]).
+    pub const GIVEN_BY: u8 = 53;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
@@ -147,7 +154,7 @@ pub mod prop {
     pub const LKI_TYPE: u8 = 0x40;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
-    pub const SEAT_PROPS: [u8; 12] = [
+    pub const SEAT_PROPS: [u8; 13] = [
         LIFE,
         MONARCH,
         ATTACKED_THIS_TURN,
@@ -160,6 +167,7 @@ pub mod prop {
         DUNGEONS_DONE,
         SEAT_BIT,
         CITYS_BLESSING,
+        ENDURING_STORY,
     ];
 }
 

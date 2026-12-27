@@ -25,6 +25,7 @@ use super::listed::priced;
 /// The face and the mode the spell has for those a cast code names.
 pub(in crate::control) const fn named(face: u8, mode: u8) -> (u8, u8) {
     let (face, mode) = origin::escape::begin(face, mode);
+    let (face, mode) = origin::given::begin(face, mode);
     let (face, mode) = origin::retrace::begin(face, mode);
     origin::jumpstart::begin(face, mode)
 }
@@ -57,6 +58,7 @@ fn by(
             (Some(c), 0, c.flags & record::PRINTED != 0)
         }
         (2, origin::AFTERMATH) if yard && origin::aftermath::has(prog, card) => (None, 2, true),
+        (f, origin::given::CAST_AS) if yard => (None, f, true),
         (f, origin::escape::CAST_AS) if yard => (Some(active(f, Casting::legged)?), f, false),
         (0, origin::RETRACE) if yard => {
             active(0, Casting::retrace)?;

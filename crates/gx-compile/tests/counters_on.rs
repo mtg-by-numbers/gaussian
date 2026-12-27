@@ -158,7 +158,8 @@ fn other_reads_refuse() {
 }
 
 /// CR 603.10a: "when this dies, ... for each +1/+1 counter on it" reads the
-/// count its own leave carried; another trigger's row refuses.
+/// count its own leave carried; another creature's death counts the source as it is, or as it
+/// last existed (CR 608.2h).
 #[test]
 fn the_sources_own_leave_carries_its_counters() {
     let st = Subtypes::default();
@@ -176,13 +177,8 @@ fn the_sources_own_leave_carries_its_counters() {
         objects,
     };
     trigger_row(&dies(Filter::SameObject(ObjRef::Source)), &b, &st).expect("its own dies row");
-    let other = trigger_row(&dies(Filter::Type(CardType::Creature)), &b, &st)
-        .err()
-        .unwrap_or_default();
-    assert_eq!(
-        other,
-        "engine:counters as it last existed off its own leave"
-    );
+    let any = dies(Filter::Type(CardType::Creature));
+    trigger_row(&any, &b, &st).expect("another creature's dies row");
 }
 
 /// CR 122.2, 608.2h: a lone target the body moves is counted before the

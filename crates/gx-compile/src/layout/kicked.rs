@@ -28,6 +28,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::OpponentHasMore(_)
         | Cond::Monarch(_)
         | Cond::CitysBlessing(_)
+        | Cond::EnduringStory(_)
         | Cond::LibrarySearched
         | Cond::Kept(_)
         | Cond::MaxSpeed(_)
@@ -42,6 +43,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         // Seam M1-combat (M1Z-8), M1P-0b: the turn's step and its active player.
         Cond::DuringStep(_)
         | Cond::DuringCombat
+        | Cond::During(..)
         | Cond::ActivePlayerIs(_)
         | Cond::OpponentHistory(..)
         | Cond::OpponentCounters(..)

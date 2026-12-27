@@ -38,6 +38,7 @@ mod daynight;
 pub(crate) use again::times;
 pub use attack::observe_batch;
 pub use group::other_object;
+pub(crate) use group::{giver, named_giver};
 mod carry;
 mod subject;
 use subject::event_object;
@@ -49,8 +50,9 @@ mod group;
 pub(crate) mod held;
 mod host;
 mod image;
+mod kept;
 mod operand;
-use crate::act::lki::Left;
+use crate::act::lki::LeftRows;
 use image::{Before, attacked_before, facts_before, lki_image, put_image, stage};
 pub mod inherent;
 pub mod initiative;
@@ -231,8 +233,9 @@ where
     let mut any_kicks = false;
     let mut any_facts = false;
     let mut any_attached = false;
+    let mut any_counters = 0;
     for (i, (b, ev)) in out.before_for(rows.len()).iter_mut().zip(rows).enumerate() {
-        let (mut row, att) = crate::act::lki::BeforeRow::capture(g, ev);
+        let (mut row, att, counters) = crate::act::lki::BeforeRow::capture(g, ev);
         // CR 121.4: a draw from an empty library draws no card, so nothing
         // triggers on it; `a` is only the proposal here, the library says.
         if kind_of(ev.kind) == Some(K::Draw) && crate::act::resolved(g, rows, i, batch).a == 0 {
@@ -242,9 +245,11 @@ where
         any_kicks |= row.kicks() != 0;
         any_facts |= row.facts() != 0;
         any_attached |= att;
+        any_counters |= counters;
     }
     out.any_kicks = any_kicks;
     out.any_facts = any_facts;
+    out.any_counters = any_counters != 0;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
     out.fresh = gx_view::derive::fresh_or_answered(&*d, ViewId::TrigIndex);
@@ -261,7 +266,7 @@ pub fn after_write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Siz
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    (rows, left): (&[Event], &[Left]),
+    (rows, left): (&[Event], LeftRows<'_>),
     batch: u16,
     m: &mut Matches,
 ) -> Result<(), TrigError>
@@ -345,13 +350,15 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     }
 }
 
-/// CR 508.5, 603.7c: a trigger of an attack, of a block or of combat damage keeps the defending
+/// CR 508.5, 603.7c: a trigger of an attack, of a block, of combat damage or of an attacker that
+/// leaves the battlefield keeps the defending
 /// player of the attacker it is about ([`Pending::defending`]), for when that attacker is gone or
 /// attacks no more by the time the ability asks (CR 113.7a). An attack names the player in its own
 /// row; the others read the attacker's.
 ///
-/// Cost: one byte compare for a trigger of any other event.
-fn keep_defender<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, p: &mut Pending) {
+/// Cost: one byte compare for a trigger of any other event; for a zone move, while no attacker has
+/// `left` this combat, a test of that.
+fn keep_defender<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, left: bool, p: &mut Pending) {
     // Only an ability compiled from text asks for one.
     if p.flags & pflag::PROGRAM == 0 {
         return;
@@ -360,6 +367,10 @@ fn keep_defender<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, p: &mut Pending) 
         Some(K::DeclareAttacker) if ev.c() != 0 => ev.c(),
         Some(K::DeclareAttacker) if ev.b < crate::exec::SEAT_LIMIT => ev.b + 1,
         Some(K::DamageDealt) => row_seat(g, ev.a),
+        // CR 508.5, 603.10a: an attacker that leaves the battlefield.
+        Some(K::ZoneMove) if left => {
+            u32::from(crate::control::combat::defended::defending_of_left(g, ev.a))
+        }
         Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED && !drops_defender(ev) => {
             row_seat(g, ev.a)
         }
@@ -461,7 +472,7 @@ pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    (rows, left): (&[Event], &[Left]),
+    (rows, left): (&[Event], LeftRows<'_>),
     batch: u16,
     m: &Matches,
 ) -> Result<(), TrigError>
@@ -474,11 +485,13 @@ where
         return Ok(());
     }
     let mut last_source = 0u32;
+    // Pending rows change no combat, so one look serves every match.
+    let left_combat = gx_state::event::emit::left_rows(g.regions().combatants) != 0;
     for (mi, x) in m.as_slice().iter().enumerate() {
         if x.ctl & group::BATCH_CONT != 0 {
             continue;
         }
-        let (e, live_unattach, mut p) = {
+        let (e, live_unattach, mut p, ev) = {
             let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
             let e = idx.entry(x.entry as usize);
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
@@ -496,13 +509,13 @@ where
             // excess-damage trigger's excess, carried on the match.
             damage_amount(&ev, x, &mut p);
             cast_amount(g, &ev, (rows, x.row as usize), &mut p);
-            keep_defender(g, &ev, &mut p);
-            (e, live_unattach, p)
+            keep_defender(g, &ev, left_combat, &mut p);
+            (e, live_unattach, p, ev)
         };
         if merged_instance(&mut last_source, p.source, e.flags) {
             continue;
         }
-        let named = link::named_of(g, &e, &mut p);
+        let named = link::named_of(g, (&e, &ev, x.subject), &mut p);
         let is_held = named == 0 && held::is_held(g, &e);
         if named != 0 {
             link::pend_named::<J, L, G>(
@@ -537,7 +550,7 @@ where
                 (m, rows, left),
             );
             let ev = s.event(batch);
-            emit::<J, L, G>(g, d, log, &ev, &s.w)?;
+            kept::emit_pend::<J, L, G>(g, d, log, (ev, &s.w), left, kept::own(&p))?;
         }
         mark_granted_once::<J, L, G>(g, d, log, &e, p.source, batch)?;
         if e.flags & flags::ONCE != 0
@@ -646,7 +659,7 @@ where
     if n != 0 {
         // One batch with its own id (03 "Event batches"; replay, #486).
         let batch = next_batch(g)?;
-        pend::<J, L, G>(g, d, log, (&[], &[]), batch, &m)?;
+        pend::<J, L, G>(g, d, log, (&[], LeftRows::default()), batch, &m)?;
     }
     if let Some(f) = gate {
         state_seen::stamp(d, f);

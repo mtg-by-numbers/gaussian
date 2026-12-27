@@ -12,10 +12,11 @@ pub(super) mod history;
 pub(super) mod leaf;
 mod paid_by;
 mod reads;
+use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, Recipient, Target};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
@@ -47,6 +48,10 @@ pub(super) struct Seen {
     performed: u8,
     /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
     carried: bool,
+    /// The body reads `Expr::EventAmount`.
+    event_amount: bool,
+    /// The properties it reads as `Expr::Sum(p, Moved(CARRIED))`, once each.
+    carries: Vec<Prop>,
     /// The body reads `Expr::TimesResolved` (`resolved`).
     resolved: bool,
     returned: u8,
@@ -89,6 +94,10 @@ pub(super) struct Seen {
     history: Vec<(u8, Filter)>,
     /// The first link a set or a test of the body reads (`Filter::ExiledWith`, CR 607.2a).
     linked: Option<u8>,
+    /// The body's own object was moved so far, and a test of its cast came after that
+    /// ([`asks_cast_after_move`]).
+    source_moved: bool,
+    cast_after_move: bool,
 }
 
 /// The first link a set or a test anywhere in `list` reads (CR 607.2a).
@@ -187,11 +196,11 @@ fn note_info(i: u8, seen: &mut Seen) {
     }
 }
 
-/// Bit mask of effect indexes `i` `0..8` the body reads as `Expr::Performed(i)`:
+/// Bit mask of effect indexes `i` `0..8` that `list` reads as `Expr::Performed(i)`:
 /// "the life lost this way" (CR 608.2c, 119.3).
-pub(super) fn performed_mask(b: &Body) -> u8 {
+pub(super) fn performed_mask(list: &[Effect]) -> u8 {
     let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
+    effects(list, &mut seen);
     seen.performed
 }
 
@@ -207,11 +216,46 @@ pub(super) fn reads_carried(b: &Body) -> bool {
     seen.carried || b.totals.iter().any(|t| t.cap == gx_ir::effect::TotalCap::X)
 }
 
+/// The property of the one object the instruction before a reflexive trigger moved that its
+/// body reads (CR 603.12, 608.2h); one number goes with the trigger, so a second refuses.
+pub(super) fn carried_prop(b: &Body) -> Result<Option<Prop>, Refusal> {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    if let Some(r) = &b.read {
+        value(&r.max, &mut seen);
+    }
+    let other = u8::from(reads_carried(b)) + u8::from(seen.event_amount);
+    match seen.carries[..] {
+        [] if other < 2 => Ok(None),
+        [p] if other == 0 => Ok(Some(p)),
+        _ => Err("engine:reflexive two numbers".into()),
+    }
+}
+
+/// Whether the body reads the amount of the event its first trigger is about
+/// (`Expr::EventAmount`): a reflexive trigger takes it along (CR 603.12, 603.2).
+pub(super) fn reads_event_amount(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    if let Some(r) = &b.read {
+        value(&r.max, &mut seen);
+    }
+    seen.event_amount
+}
+
 /// Whether the body reads `Expr::TimesResolved` (CR 603.7h).
 pub(super) fn reads_resolved(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.resolved
+}
+
+/// Whether the body asks how its own object was cast after it moved that object: a spell that
+/// exiled itself has the facts of its cast no more (CR 608.2h, 400.7).
+pub(super) fn asks_cast_after_move(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.cast_after_move
 }
 
 /// Whether the body reads the event that triggered it (its subject, group or
@@ -290,6 +334,7 @@ pub(crate) fn paid_held_mask(b: &Body) -> (u8, u8) {
 
 /// Sets bit `i` of the moved mask.
 fn note_moved(s: &ObjSet, seen: &mut Seen) {
+    seen.source_moved |= matches!(s, ObjSet::One(ObjRef::Source | ObjRef::SourceCard));
     if let ObjSet::One(ObjRef::Target(i)) = *s
         && i < 8
     {
@@ -316,7 +361,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         // engine form.
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
-        ObjRef::AttachedToSourceLki | ObjRef::HostOfSourceHost => {}
+        ObjRef::AttachedToSourceLki | ObjRef::HostOfSourceHost | ObjRef::GrantingObject => {}
         // CR 608.2c: the register of the loop around the read.
         ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         // CR 400.7 (M1L-19): what target `i` became reads target `i`'s register,
@@ -567,6 +612,11 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
+            Expr::Sum(p, ObjSet::Moved(super::reflexive::CARRIED)) => {
+                if !seen.carries.contains(p) {
+                    seen.carries.push(*p);
+                }
+            }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
             Expr::Least(_, s) | Expr::ManaSymbols(_, s) | Expr::LargestOfOneName(s) => {
                 obj_set(s, seen)
@@ -576,8 +626,10 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::OpponentsAttacked(p)
             | Expr::OpponentsAttackedThisCombat(p)
             | Expr::CommanderCasts(p) => player_ref(*p, seen),
+            // CR 603.12: a reflexive trigger's own event is what the instruction did.
+            Expr::SubjectCountersLki(_) => seen.outer = true,
+            Expr::EventAmount => seen.event_amount = true,
             Expr::IdentityColours(_)
-            | Expr::EventAmount
             | Expr::RollDie(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
@@ -585,7 +637,6 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::AmongPlayers(..)
             | Expr::SpellsLastTurnMax
             | Expr::ConvokeCount(_)
-            | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. }
             | Expr::WatchedBy { .. } => {}
             Expr::TimesResolved => seen.resolved = true,
@@ -674,6 +725,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p)
         | Cond::CitysBlessing(p)
+        | Cond::EnduringStory(p)
         | Cond::MaxSpeed(p)
         | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
@@ -685,7 +737,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::FlipWonBy(p) | Cond::Kept(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
-        Cond::DuringStep(_) | Cond::DuringCombat => {}
+        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) => {}
         // M1P-0b (seam M1P).
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
@@ -698,10 +750,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
         Cond::EchoDue
         | Cond::AltCostPaid
-        | Cond::SourceCast(_)
         | Cond::Renowned
         | Cond::TributeNotPaid
         | Cond::DefenderHasMostLife => {}
+        Cond::SourceCast(_) => seen.cast_after_move |= seen.source_moved,
     }
 }
 
@@ -923,13 +975,23 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
 /// Refuses a target "controlled by target `i`'s controller" (CR 608.2b, 608.2h): the last-known
 /// information of a target that left before the resolution is not kept, so the later target
 /// would be called illegal with it. When every instruction is damage dealt by target `i`,
-/// nothing happens either way.
+/// nothing happens either way. Two cards in graveyards are safe: a card there has no controller,
+/// its owner stands for one (CR 108.4a), and the engine reads the owner of a card that left.
 pub(super) fn refuse_lost_controller(b: &Body) -> Result<(), super::Refusal> {
     let by = |i: u8| {
         let from = |e: &Effect| matches!(e, Effect::DamageFrom { source: ObjRef::Target(s), .. } if *s == i);
         b.effects.iter().all(from)
     };
-    let lost = |t: &Target| controller_of_target(&t.filter).is_some_and(|i| !by(i));
+    let buried = |t: &Target| {
+        use gx_ir::effect::{TargetBase, TargetKind};
+        matches!(
+            t.kind,
+            TargetKind::Object(Zone::Graveyard)
+                | TargetKind::UpTo(TargetBase::Object(Zone::Graveyard), _)
+        )
+    };
+    let owned = |t: &Target, i: u8| buried(t) && b.targets.get(usize::from(i)).is_some_and(buried);
+    let lost = |t: &Target| controller_of_target(&t.filter).is_some_and(|i| !by(i) && !owned(t, i));
     if b.targets.iter().any(lost) {
         return Err("engine:target of an earlier target's controller".into());
     }

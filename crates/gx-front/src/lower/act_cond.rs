@@ -10,6 +10,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{ActCond, Step};
 use gx_ir::arith::{DistinctProp, Expr, History, WatchEdge};
+use gx_ir::casting::{CombatWindow, Period};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
@@ -20,44 +21,46 @@ fn refuse() -> Refusal {
 
 /// The condition `c` of an activation.
 pub(super) fn cond(c: &Value) -> Result<ActCond, Refusal> {
-    // CR 506.8: a window of the combat phase is a cast's and an activation's alike.
-    if let Some(w) = super::casting::when::window(c) {
+    // CR 500.1, 506.8: a part of the turn is a cast's and an activation's alike. Whose turn it is,
+    // and nothing else, is a condition (below).
+    let whole = |w: &CombatWindow| matches!(w, CombatWindow::During(Period::Turn, _));
+    if let Some(w) = super::period::window(c).filter(|w| !whole(w)) {
         return Ok(ActCond::CombatWindow(w));
     }
     if let Some(n) = super::statics::over_start(c).filter(|n| *n >= 1) {
         return Ok(ActCond::LifeAtLeastAboveStart(n));
     }
     if not_your_turn(c) {
-        return Err(refuse());
+        return Ok(ActCond::Not(Box::new(ActCond::YourTurn)));
     }
-    if another_is_active(c) {
-        return Err("engine:not your turn without an active player".into());
+    // Joined with another condition it would lower to "an opponent is the active player".
+    if matches!(kind(c), Some("AllOf" | "AnyOf"))
+        && args(c).arr().is_some_and(|v| v.iter().any(not_your_turn))
+    {
+        return Err(refuse());
     }
     of(super::flow::condition(c)?)
 }
 
-/// Whether `c`, or a condition it joins, is the plain negation of the activator's own turn. It
-/// lowers to the same [`Cond`] as "an opponent is the active player", which is another test once
-/// the active player has left the game (CR 800.4), and the leg holds only that one.
+/// Whether `c` asks that the turn be not the activator's (CR 102.1): the plain negation, or that
+/// some player but them be the active one, how the card data writes it. That holds too while the
+/// active player has left the game (CR 800.4j), so it is not the [`Cond`] a turn of an opponent
+/// lowers to.
 fn not_your_turn(c: &Value) -> bool {
+    let you = |v: &Value| kind(v) == Some("AbilityController");
+    let of = |k: &str| args(c).get(k).unwrap_or(&Value::Null);
     match kind(c) {
-        Some("Not") => kind(args(c)) == Some("PlayerIsActive"),
-        Some("AllOf" | "AnyOf") => (args(c).arr()).is_some_and(|v| v.iter().any(not_your_turn)),
+        Some("Not") => kind(args(c)) == Some("PlayerIsActive") && you(args(args(c))),
+        Some("ExistsPlayer") => {
+            let (who, active) = (of("players"), of("condition"));
+            kind(who) == Some("OthersThan")
+                && you(args(who))
+                && kind(active) == Some("PlayerIsActive")
+                && kind(args(active)) == Some("Bound")
+                && args(args(active)).int() == of("binding").int()
+        }
         _ => false,
     }
-}
-
-/// Whether `c` asks for any player but the ability's controller to be the active player, as the card
-/// data writes an activation barred on one's own turn. It holds too while the active player has left
-/// the game (CR 800.4j), when the leg, which asks each opponent, says no. A condition that names the
-/// opponents is right with that leg.
-fn another_is_active(c: &Value) -> bool {
-    let of = |k: &str| args(c).get(k).unwrap_or(&Value::Null);
-    let who = of("players");
-    kind(c) == Some("ExistsPlayer")
-        && kind(of("condition")) == Some("PlayerIsActive")
-        && kind(who) == Some("OthersThan")
-        && kind(args(who)) == Some("AbilityController")
 }
 
 /// "An opponent controls K or more X" (CR 102.2) as the reduction's leg tests it: K and X.
@@ -410,6 +413,7 @@ fn opponent(c: Cond) -> Result<ActCond, Refusal> {
             Cond::OpponentCount(opponent_set(f).ok_or_else(refuse)?, Cmp::Ge, v)
         }
         Cond::MaxSpeed(PlayerRef::You) => return Ok(ActCond::MaxSpeed),
+        Cond::CitysBlessing(PlayerRef::You) => return Ok(ActCond::CitysBlessing),
         _ => return Err(refuse()),
     }))
 }

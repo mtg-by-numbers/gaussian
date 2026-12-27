@@ -17,20 +17,15 @@
 //! - Controlling the artifact of the highest mana value (a tie counts): a
 //!   controls reading (`flow::controls`) of at least one `Extreme` of a set lowers to
 //!   [`Cond::HighestAmong`] (the highest only, never the lowest).
-//!
-//! - "if you're the monarch": a `PlayerState` of `Monarch` for the controller
-//!   lowers to [`Cond::Monarch`], read inside a routine branch by a `GET` of
-//!   `prop::MONARCH` (CR 726.2, 726.3, 608.2c). Another player is
-//!   not this shape; the controller of a static's host is `statics::cond`'s.
 
-use super::super::filter::{comparison, number, player_ref, relation_of, set};
+use super::super::filter::{comparison, number, relation_of, set};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::ability::{Ability, Step};
-use gx_ir::arith::{Expr, History};
+use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -172,8 +167,10 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
             return super::super::flow::condition(&unbound(cond, b));
         }
         // CR 603.4, 601.2i: some player cast two or more spells in the turn before.
-        if kind(players) == Some("All") && super::last_turn_casts::is_exists_form(cond) {
-            return super::last_turn_casts::some_cast(b, cond);
+        let c = args(cond);
+        let before = || crate::lower::history::last_turn(field(c, "left"), field(c, "test"), Some(b));
+        if kind(players) == Some("All") && let Some(r) = before() {
+            return r;
         }
         if kind(players) == Some("All") {
             return every_player(bound, cond, b);
@@ -220,11 +217,17 @@ fn bound_life(v: &Value, b: i64) -> bool {
 fn opponent_form(bound: &Value, cond: &Value) -> Result<Cond, Refusal> {
     // M1P-5c: the compared side is an event history, not a measure.
     if kind(field(args(cond), "left")) == Some("EventHistory") {
-        return super::m1p_history::opponent_history(bound, cond);
+        let (b, c) = (bound.int().ok_or_else(|| shape("exists player binding"))?, args(cond));
+        return crate::lower::history::opponent(b, field(c, "left"), field(c, "test"));
     }
-    // M1P-5c: "during an opponent's turn".
+    // "During an opponent's turn": every other player is an opponent (CR 102.3), so you are not
+    // the active player (CR 102.1).
     if kind(cond) == Some("PlayerIsActive") {
-        return super::m1p_history::opponent_active(bound, cond);
+        let p = args(cond);
+        if kind(p) != Some("Bound") || bound.int().is_none_or(|b| args(p).int() != Some(b)) {
+            return Err(shape("exists player active"));
+        }
+        return Ok(Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You))));
     }
     // CR 122.1f, 102.2: "an opponent has N or more poison counters" (corrupted)
     // or "an opponent is poisoned".
@@ -351,72 +354,6 @@ fn opponent_counters(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
         return Err(shape("exists player condition"));
     }
     Ok(Cond::OpponentCounters(k, op, number(right)?))
-}
-
-/// A condition `c` of kind `PlayerState` (CR 726.2, 702.131c, 702.179e,
-/// 700.13, 700.11, 309.7, 700.8c, 122.1f, 505.1); any other state or
-/// non-controller `Monarch` refuses by shape.
-pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
-    (kind(c) == Some("PlayerState")).then(|| {
-        let a = args(c);
-        let p = player_ref(field(a, "player")).map_err(|_| shape("player state"))?;
-        let hist = |h| {
-            Cond::Compare(
-                Num::Expr(Box::new(Expr::TurnHistory(PlayerSet::One(p), h))),
-                Cmp::Ge,
-                Num::Fixed(1),
-            )
-        };
-        match (p, field(a, "state").str()) {
-            (PlayerRef::You, Some("Monarch")) => Ok(Cond::Monarch(PlayerRef::You)),
-            (PlayerRef::You, Some("CitysBlessing")) => {
-                // CR 702.131c, 702.131d: the designation, not a count of permanents.
-                Ok(if crate::toggle::on("blessing-read-as-monarch") {
-                    Cond::Monarch(PlayerRef::You)
-                } else {
-                    Cond::CitysBlessing(PlayerRef::You)
-                })
-            }
-            (p, Some("CitysBlessing")) => Ok(Cond::CitysBlessing(p)),
-            (p, Some("MaxSpeed")) => Ok(Cond::MaxSpeed(p)),
-            (_, Some("CommittedCrime")) => Ok(hist(History::Crimes)),
-            (_, Some("Descended")) => Ok(hist(History::Descended)),
-            (PlayerRef::You, Some("CompletedDungeon")) => Ok(super::dungeon::completed_cond()),
-            (p, Some("CompletedDungeon")) => Ok(Cond::Compare(
-                Num::Expr(Box::new(Expr::DungeonsCompleted(p))),
-                Cmp::Ge,
-                Num::Fixed(1),
-            )),
-            (p, Some("FullParty")) => Ok(Cond::Compare(
-                Num::Expr(Box::new(Expr::PartySize(p))),
-                Cmp::Ge,
-                Num::Fixed(4),
-            )),
-            // CR 122.1f: a player is poisoned iff they have one or more poison counters.
-            (p, Some("Poisoned")) => Ok(Cond::Compare(
-                Num::Expr(Box::new(Expr::PlayerCounters(
-                    Counter::Poison,
-                    PlayerSet::One(p),
-                ))),
-                Cmp::Ge,
-                Num::Fixed(1),
-            )),
-            // CR 503.1: it is the upkeep step of that player's turn.
-            (p, Some("InTheirUpkeep")) => Ok(Cond::All(vec![
-                Cond::ActivePlayerIs(p),
-                Cond::DuringStep(Step::Upkeep),
-            ])),
-            // CR 505.1: it is that player's turn and a main phase.
-            (p, Some("InTheirMainPhase")) => Ok(Cond::All(vec![
-                Cond::ActivePlayerIs(p),
-                Cond::Any(vec![
-                    Cond::DuringStep(Step::PrecombatMain),
-                    Cond::DuringStep(Step::PostcombatMain),
-                ]),
-            ])),
-            _ => Err(shape("player state")),
-        }
-    })
 }
 
 /// A "controls" `a` of an `Extreme` filter (CR 603.4, 202.3), or `None` for

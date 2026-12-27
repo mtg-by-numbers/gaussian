@@ -19,7 +19,7 @@
 //!
 //! The key (`gx_prog::delayed`) sets `UNTIL_TURN` for `d.next` without `d.once` (CR 611.2a), `THIS_TURN` when `!d.next`, `NAMED` when
 //! `d.subject.is_some()`, `HELD` when `d.hold.is_some()`, `PLAYER` (with the seat's
-//! register) when `d.player.is_some()`, and `ONCE` when `d.once`. The record
+//! register) when `d.player.is_some()`, and `KEEP` when the body copies the event object it holds (CR 608.2h), and `ONCE` when `d.once`. The record
 //! stores the seat; the trigger's pending row names it as its event player, which
 //! `PlayerRef::Held` reads as `ctx.event_a` (CR 603.7c). An illegal target writes no link (or an empty held set), so the
 //! delayed trigger cannot affect it (CR 608.2b).
@@ -27,6 +27,7 @@
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::ability::{DelayedTrigger, TriggerEvent};
+use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_prog::delayed;
 
@@ -217,6 +218,23 @@ fn union_held(xs: &[ObjSet], c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, R
     Ok(reg)
 }
 
+/// Whether the body `list` makes a token copy of the object its trigger holds, which it reads as its
+/// event's object.
+fn copies_event_object(list: &[Effect]) -> bool {
+    list.iter().any(|e| match e {
+        Effect::CreateTokenCopies(x) | Effect::CreateTokenCopiesAttacking(x, _) => {
+            x.of == ObjRef::EventSubject
+        }
+        Effect::CreateTokenCopiesEach(_) => true,
+        Effect::May(v) => copies_event_object(v),
+        Effect::If {
+            then, otherwise, ..
+        } => copies_event_object(then) || copies_event_object(otherwise),
+        _ => false,
+    })
+}
+
+/// Compiles the making of delayed trigger `d` (CR 603.7a).
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // `next` without `once` is "until your next turn": it repeats until the controller's
     // next turn begins (CR 611.2a, 603.7), so it cannot follow an object or keep a player
@@ -242,6 +260,13 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
             Some(r)
         }
     };
+    let copies = copies_event_object(&d.body.effects);
+    let event_object = matches!(d.hold, Some(ObjSet::One(ObjRef::EventSubject)));
+    // A copy of an object that is gone needs its last-known information, which the record keeps for
+    // the one object of an event alone (CR 608.2h).
+    if copies && d.hold.is_some() && !event_object {
+        return Err("engine:held set copied".into());
+    }
     let part = crate::effects::next_part(t)?;
     if let Some(i) = d.subject {
         c.targets = c.targets.max(i + 1);
@@ -255,6 +280,9 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
     }
     if let Some(reg) = held_reg {
         key |= delayed::held(reg);
+        if copies && player_reg.is_none() {
+            key |= delayed::KEEP;
+        }
     }
     if let Some(r) = player_reg {
         key = delayed::with_player(key, r);

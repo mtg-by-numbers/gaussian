@@ -85,6 +85,7 @@ mod required_cost;
 pub(crate) mod reserve;
 pub(crate) mod run;
 pub(in crate::control) mod several;
+mod shared;
 pub(crate) mod splice;
 mod splice_legs;
 pub(crate) mod suspend;
@@ -605,6 +606,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if !legend::slot_allowed(cx, o.slot, seat)? || !ban::allows(cx, o, seat, from)? {
                 return abandon(cx, f);
             }
+            // CR 601.2c, 603.2: they are targets now, before a cost can take one of them, or what
+            // hears it, away. The triggers wait inside the cast's mark, which undoes them with it.
+            crate::trigger::becomes_target::chosen(cx, o, seat)?;
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
         }
         stage::TOTAL => total::total(cx, f, o, &spell),
@@ -782,7 +786,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
-    crate::trigger::becomes_target::targeted(cx, o, seat)?;
+    crate::trigger::becomes_target::committed(cx, o, seat)?;
     mana::rider::triggers(cx, o, seat)?;
     // 608.2g: cast during a resolution, it returns to the `Resolve` frame
     // with no priority; the routine goes on.
@@ -849,7 +853,9 @@ fn enumerate_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return splice::Ops(cx).enumerate_target(o, &spell, i, sink);
     }
     let bound = count::bound(cx, spell.routine, f.at as usize, i);
+    let renews = resolving::renews_targets(cx, f.at as usize);
     if bound != count::Bound::Below
+        && !(renews && shared::done_tears(cx, o, i))
         && !costmods::eased::last::offer_done(cx, f, (o, &spell), i, sink)?
     {
         return Ok(());
@@ -878,7 +884,7 @@ fn enumerate_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let lookahead = !cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i);
     // Decided once per listing: only new targets (CR 115.7, 707.10c)
     // may keep a target; every other cast lists as it always did.
-    if resolving::renews_targets(cx, f.at as usize) {
+    if renews {
         resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)
     } else {
         // CR 601.2c, 601.2f, 601.2h: not a target whose added cost cannot be paid.

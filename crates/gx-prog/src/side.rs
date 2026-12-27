@@ -28,8 +28,8 @@ pub const PICK_RULES: u8 = 4;
 /// (CR 601.3). A permission a card prints and one a routine makes are found apart, as a
 /// spell's routine id is its card row.
 pub const PERMIT: u8 = 5;
-/// Player rules a given static has, in `Program::granted_static` (CR 113.10, 402.2): the bit
-/// says that some has, so that a game where none has reads the printed ones alone.
+/// What a given static has that is no layer part, in `Program::granted_static`: player rules (CR
+/// 113.10, 402.2) or a way to cast its card (702.34a). The bit says that some has, so that a game where none has reads the printed ones alone.
 pub const GIVEN_RULES: u8 = 6;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
@@ -63,9 +63,26 @@ pub struct CastExtra {
     pub parts: [Option<Leg>; CAST_PARTS],
 }
 
-/// Rules over the picks of a target or a choice made together. No card has one yet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PickRules {}
+/// Rules over the picks of a target or a choice made together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PickRules {
+    /// Who chooses the targets ([`chooser`]; CR 601.2c, 603.3d). Whoever it is, each target is
+    /// judged for the controller of the spell or ability.
+    pub chooser: u8,
+    /// The targets that player chooses, bit `i` for target `i`; the controller chooses the rest.
+    pub places: u8,
+}
+
+/// Who chooses the targets of a routine ([`PickRules::chooser`]).
+pub mod chooser {
+    /// The controller of the spell or ability (CR 601.2c).
+    pub const CONTROLLER: u8 = 0;
+    /// The player the triggering event names: "target creature of their choice" (CR 603.2, 603.3d).
+    pub const EVENT_PLAYER: u8 = 1;
+    /// An opponent, whom the controller names first when there are several ("target creature of an
+    /// opponent's choice").
+    pub const AN_OPPONENT: u8 = 2;
+}
 
 /// One permission to play cards. No card has one yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -329,6 +329,13 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
                 Event::new(k, 1).with_a(objs[1]).with_b(objs[0])
             }
         }
+        // CR 800.4a: the left row of an attack on seat 1 goes with that seat.
+        K::SeatLeaves => {
+            pre(g, d, attack.with_c(2), &[]);
+            let gone = Event::new(K::RemoveFromCombat, 1).with_a(objs[0]);
+            pre(g, d, gone, &[]);
+            Event::new(k, 1).with_b(1 << 1)
+        }
         K::CeAdd | K::CeEnd => {
             let r = CeRecord {
                 src: objs[0],

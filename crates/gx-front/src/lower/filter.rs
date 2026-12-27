@@ -161,6 +161,8 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
     match kind(v) {
         Some("Source") => Ok(ObjRef::Source),
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
+        // CR 113.10, 201.5a: the object that gives the ability, never the one that has it.
+        Some("GrantingObject") => Ok(ObjRef::GrantingObject),
         Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
         // CR 301.5, 303.4, 608.2h: the host of a target (live, else last known),
         // or of the source's host ("the creature enchanted Equipment is attached to").
@@ -700,23 +702,21 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("AttackingDefender") => attacking(args(v))?,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
-        // CR 305.6: the five basic land types.
-        Some("HasBasicLandType") => Filter::AnyOf(
-            ["Forest", "Island", "Mountain", "Plains", "Swamp"]
-                .map(|n| Filter::Subtype(n.to_owned()))
-                .into(),
-        ),
+        Some("HasBasicLandType") => basic_land_type(),
         // CR 607.2: what the source's controller chose as it entered.
         Some("Chosen") => match a.str() {
             Some("CreatureType") => Filter::ChosenType,
             Some("Color") => Filter::ChosenColour,
             _ => return refuse("ObjectFilter", v),
         },
+        // CR 702.185a: a spell cast for its warp cost.
+        Some("State") if a.str() == Some("Warped") => Filter::Warped,
         // The cmdr family, else today's refusal (`ObjectFilter::State`).
         Some("State") => match super::transform::state(v) {
             Some(f) => f,
             None => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
         },
+        Some("NthCast") => super::history::nth_cast(a)?,
         Some("InZone") => in_zone(a)?,
         Some("OnStack") => on_stack(a)?,
         // CR 113.7: an ability on the stack of a source that passes the filter.
@@ -728,6 +728,12 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         }
         _ => return refuse("ObjectFilter", v),
     })
+}
+
+/// An object with one of the five basic land types (CR 305.6).
+fn basic_land_type() -> Filter {
+    let types = ["Forest", "Island", "Mountain", "Plains", "Swamp"];
+    Filter::AnyOf(types.map(|t| Filter::Subtype(t.to_owned())).to_vec())
 }
 
 /// An `ObjectKind` as a filter (CR 109.2: a permanent, a card, a spell).

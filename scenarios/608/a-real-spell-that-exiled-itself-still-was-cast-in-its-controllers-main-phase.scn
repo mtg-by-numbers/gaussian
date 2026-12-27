@@ -1,0 +1,37 @@
+# Four seats. A real instant (Oracle id 9127ac59) exiles itself and then asks
+# whether it was cast during its controller's main phase. It is off the stack by
+# then, and its last known information answers (CR 608.2h): it is p1's main
+# phase, so p1 may put a card with that mana value onto the battlefield. (#7725)
+scenario a-real-spell-that-exiled-itself-still-was-cast-in-its-controllers-main-phase
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast oracle multiplayer
+def "Grand Order" oracle 9127ac59-4c7b-4652-b1e5-d82af47f2717
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grand Order" as @order
+mana p1 {W}{U}{C}{C}{C}{C}{C}
+card p1 library "Moss Bear" x 8
+card p2 library "Moss Bear" x 8
+card p3 library "Moss Bear" x 8
+card p4 library "Moss Bear" x 8
+tape shuffle p1 1 2 3 4 5 6 7 8
+tape shuffle p2 1 2 3 4 5 6 7 8
+tape shuffle p3 1 2 3 4 5 6 7 8
+tape shuffle p4 1 2 3 4 5 6 7 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @order
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @order exile
+decision p1 choose

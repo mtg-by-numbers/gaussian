@@ -108,6 +108,7 @@ pub const KINDS: &[&str] = &[
     "RuleChange::BlockCapacity",
     "BlockCapacity::Additional",
     "BlockCapacity::Unlimited",
+    "RuleChange::CantAttackDefenderIf",
     "TapPowerCost::Crew",
     "AttackCheck::Defender",
     "CombatDamageRule::UseToughness",
@@ -163,6 +164,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MustAttackHostController
         | Rule::CantAttackYou { .. }
         | Rule::CantAttackUnless(_)
+        | Rule::CantAttackIf(_)
         | Rule::Goad
         | Rule::IgnoreDefender
         | Rule::ToughnessDamage
@@ -667,6 +669,10 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
             }
         }
         Some(("TapPowerBonus", v)) => tap_power_bonus(v),
+        // CR 508.1c, 802.3a: "can't attack if defending player controls ...".
+        Some(("CantAttackDefenderIf", c)) => {
+            super::statics::defender_controls_one(c).map(Rule::CantAttackIf)
+        }
         Some((k, _)) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),
     };

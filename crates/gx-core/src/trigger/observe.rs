@@ -32,8 +32,7 @@ pub(super) fn candidates<G: EmitStore + ?Sized>(
         return None;
     }
     let cl = if kind == K::ZoneMove {
-        let n = g.regions().n;
-        let mut c = zone::zone_class(ev.cause, from, unpack_dest(ev.c()).0, n);
+        let mut c = move_class(g, ev, from);
         // Engine point (CR 111.7, 603.6c, 603.10a): wrong, a token that leaves
         // the battlefield for a zone other than a graveyard is classed as
         // ceasing to exist on the spot, a move no leaves ability hears.
@@ -48,6 +47,33 @@ pub(super) fn candidates<G: EmitStore + ?Sized>(
         ZoneClass::Enter
     };
     Some(idx.bucket(bucket::id(kind, cl)))
+}
+
+/// The class of the `ZoneMove` `ev` from zone `from`, as a trigger hears it. A phased-in permanent
+/// that leaves the game with its owner leaves the battlefield (CR 603.6c, 800.4a), though it goes
+/// to no zone; a row of cause `Cease` with an object in `b` is a half of a melded permanent.
+pub(super) fn move_class<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, from: u8) -> ZoneClass {
+    let n = g.regions().n;
+    let c = zone::zone_class(ev.cause, from, unpack_dest(ev.c()).0, n);
+    if c == ZoneClass::Cease && from == zone::battlefield(n) && ev.b == 0 && phased_in(g, ev) {
+        return ZoneClass::LeaveOther;
+    }
+    c
+}
+
+/// Whether the object `ev` moves out of the game is phased in: only then is its leaving heard.
+#[cold]
+#[inline(never)]
+fn phased_in<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    // Engine point (CR 603.6c): wrong, a permanent that leaves with its owner is heard by nothing.
+    if gx_state::mutant::on("leaving-with-its-owner-is-unheard") {
+        return false;
+    }
+    let phased_out = slot_of(g, ev.a)
+        .and_then(|si| g.regions().slots.get(si))
+        .is_some_and(|s| s.status & zone::status::PHASED_OUT != 0);
+    // Engine point (CR 702.26b): wrong, one that is phased out is heard too.
+    !phased_out || gx_state::mutant::on("phased-out-leaving-with-its-owner-is-heard")
 }
 
 /// Whether `ev` moves a token from the battlefield to a zone other than a

@@ -22,7 +22,7 @@ use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
 use gx_state::event::emit::{
     NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, ce_scope, pend as pbit, pending_to_bytes, stack_word,
 };
-use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -40,9 +40,9 @@ use crate::control::{Ctx, GameStore, StepError};
 
 mod combat;
 mod instances;
-pub(crate) use instances::flanking as flanking_instances;
 mod pt_mod;
-pub use combat::{decayed_attacks, exalted_attacks_alone, pend_enlist, pend_flanking};
+pub(crate) use combat::{any_entered_blocking, flanking_blocked, pend_entered_blocking};
+pub use combat::{decayed_attacks, exalted_attacks_alone, pend_enlist};
 pub(crate) use pt_mod::{resolve as resolve_pt_mod, resolve_enlist};
 mod l6_kw;
 mod part_filter;
@@ -78,7 +78,8 @@ pub use crate::marks::routine::WARD_BASE;
 /// Base ability code for a Ward trigger whose cost is N life (`0x7D00..=0x7DFF`,
 /// CR 702.21a, 119.4), in the reserved region: the low byte holds N (1..=15).
 /// `stack_source` holds the targeting spell or ability's `ObjRef`, as for
-/// [`WARD_BASE`].
+/// [`WARD_BASE`]. With bit 7 set the low byte is instead an index into
+/// `Program::ward_parts`: a cost of mana and other parts, or of other parts alone.
 pub const WARD_LIFE_BASE: u16 = 0x7D00;
 
 /// The first id the engine mints for itself (D-1459-29): `0x7C00..=0x7FFF` is
@@ -99,7 +100,7 @@ pub const fn is_ward(ability: u16) -> bool {
 /// The N of a [`WARD_LIFE_BASE`] code (0 for any other code).
 #[inline]
 pub const fn ward_life_n(ability: u16) -> u8 {
-    if ability & WARD_MASK == WARD_LIFE_BASE {
+    if ability & (WARD_MASK | WARD_TABLE) == WARD_LIFE_BASE {
         return (ability & 0xFF) as u8;
     }
     0
@@ -224,15 +225,19 @@ pub fn ward_spell(ability: u16) -> Spell<'static> {
 
 /// Synthetic cost-only `Ability` for paying Ward cost `key` (CR 702.21a).
 /// A life ward's cost is one `leg::LIFE` leg of N life (CR 119.4); a mana
-/// ward's is its [`Pips`].
-pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'static>> {
+/// ward's is its [`Pips`]; a ward of more parts has both from the program.
+pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'_>> {
     if !is_ward(key) {
         return None;
     }
-    let n = ward_life_n(key);
+    let (cost, costs) = if key & (WARD_MASK | WARD_TABLE) == WARD_LIFE_BASE | WARD_TABLE {
+        prog.ward_parts((key & 0x7F) as u8)?
+    } else {
+        (ward_pips(prog, key), ward_life::legs(ward_life_n(key)))
+    };
     Some(Ability {
         any_player: false,
-        cost: ward_pips(prog, key),
+        cost,
         tap: false,
         mana: false,
         effect: Spell {
@@ -249,7 +254,7 @@ pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'static
             divide: 0,
             gift: false,
         },
-        costs: ward_life::legs(n),
+        costs,
         identity: 0,
         zone: 0,
     })
@@ -327,7 +332,7 @@ pub(super) fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16
     }
     // CR 702.21a, 119.4: "ward - pay N life" carries N, not a mana cost.
     let n = prog.ward_life(card, face);
-    if (1..=15).contains(&n) {
+    if matches!(n, 1..=15 | 0x80..) {
         return Ok(Some(WARD_LIFE_BASE | u16::from(n)));
     }
     let Some(ab) = encode_ward(prog, prog.ward_cost(card, face)) else {
@@ -370,22 +375,17 @@ enum ScopeCheck {
     Test(u8),
 }
 
-/// Whether a seat-gated static condition (`CITYS_BLESSING`, `MAX_SPEED`) in
-/// `reserve` holds for `ctl` (CR 702.131c, 702.178a, 702.179e).
-fn seat_cond_ok(
-    seats: &[gx_state::store::d01_store_identity_zones::Seat],
-    ctl: u8,
-    reserve: u16,
-) -> bool {
-    let Some(s) = seats.get(usize::from(ctl)) else {
-        return reserve as u8 != static_cond::CITYS_BLESSING
-            && reserve != u16::from(static_cond::MAX_SPEED);
-    };
-    match reserve as u8 {
-        static_cond::CITYS_BLESSING => s.designations & (1u8 << designation::CITYS_BLESSING) != 0,
-        static_cond::MAX_SPEED => s.speed >= 4,
-        _ => true,
+/// Whether a seat-gated static condition (`CITYS_BLESSING`, `HAS_DESIGNATION`, `MAX_SPEED`) of
+/// entry `e`, whose source is `src`, holds for its controller (CR 702.131c, 702.195b, 702.178a,
+/// 702.179e).
+fn seat_cond_ok(rd: &WardRead<'_>, src: &ChEntry, e: &CeEntry) -> bool {
+    let seat = rd.seats.get(usize::from(src.controller()));
+    if e.reserve as u8 == static_cond::MAX_SPEED {
+        return seat.is_some_and(|s| s.speed >= 4);
     }
+    let face = (copy_val::card(src.copy), copy_val::face(src.copy));
+    let held = seat.map_or(0, |s| s.designations);
+    ce::designation_gate(rd.prog, e, face, held) != Some(false)
 }
 
 /// Evaluates the static-source side of `ce_e` against `si`: resolves the
@@ -405,7 +405,7 @@ fn static_scope(
     let Some(src_ch) = chars::get(rd.v, src) else {
         return ScopeCheck::Miss;
     };
-    if !seat_cond_ok(rd.seats, src_ch.controller(), ce_e.reserve) {
+    if !seat_cond_ok(rd, &src_ch, ce_e) {
         return ScopeCheck::Miss;
     }
     if (stripped.contains(&(src as u16))

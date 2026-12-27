@@ -1,0 +1,59 @@
+# Four seats. Two real watchers hear each creature their controller loses that had counters,
+# themselves too. One of them, a creature with four charge counters, one with no counter and an
+# opponent's creature die in one event: four abilities trigger, one for each watcher and each of
+# the two that had counters, and each puts the counters of its own creature. The watcher that
+# stays keeps its own (CR 122.8, 603.10a).
+scenario a-real-watcher-that-dies-with-another-puts-the-counters-of-both
+cites 122.8 603.10a
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Warlock" oracle 3431338b-928a-47f2-bc2f-f3c5d8eda8d0
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Warlock" as @a counter +1/+1 2
+card p1 battlefield "Stand-in Warlock" as @b counter +1/+1 3 counter flying 1
+card p1 battlefield "Stand-in Vole" as @x counter charge 4
+card p1 battlefield "Stand-in Vole" as @plain
+card p2 battlefield "Stand-in Vole" as @theirs counter +1/+1 9
+card p1 battlefield "Stand-in Vole" as @t
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a @x @plain @theirs
+p1 order 0
+p1 choose target @t
+p1 order 1
+p1 choose target @t
+p1 order 2
+p1 choose target @t
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 4
+counter @t +1/+1 4
+counter @t charge 8
+counter @b +1/+1 3

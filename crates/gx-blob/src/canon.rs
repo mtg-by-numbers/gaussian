@@ -503,6 +503,11 @@ fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
         w.edge(sl, r.obj, r.target, kind::ATTACKS)?;
         w.edge(sl, r.obj, r.declared_target, kind::DECLARED)?;
     }
+    // The left rows (CR 508.5): the creature that was attacking, by the player it attacked.
+    for r in p.combatants.iter().filter(|c| c.obj == 0) {
+        let d = digest(r, |x| x.declared_target = 0);
+        w.mark(sl, r.declared_target, mix(d, 15));
+    }
     link_edges(p, w)?;
     for (_, r) in rows(p.piles) {
         w.mark(sl, r.obj, digest(r, |x| x.obj = 0));

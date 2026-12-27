@@ -27,13 +27,29 @@ pub fn is_dungeon(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
         && prog.face(slot.card, slot.face).types & crate::sba_cand::ty::DUNGEON != 0
 }
 
+/// Whether the abilities of `slot`, which name no zone, function in the command zone (CR
+/// 113.6p): an emblem's (CR 114.4), and those of a conspiracy card that lies there face up (CR
+/// 315.5). A commander there is neither, and its face is not read.
+#[inline]
+pub fn commands(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
+    if slot.zone != zone::command(n) || slot.cmdr & 3 != 0 {
+        return false;
+    }
+    let types = prog.face(slot.card, slot.face).types;
+    types == 0
+        || (types & crate::sba_cand::ty::CONSPIRACY != 0
+            && slot.status & status::FACE_DOWN == 0
+            // Engine point (CR 315.5): a conspiracy does nothing in the command zone.
+            && !gx_state::mutant::on("conspiracy-inert"))
+}
+
 /// Whether the abilities of `slot` function where it is: a permanent's on the
-/// battlefield, an emblem's in the command zone (CR 114.4), a dungeon's room
-/// abilities there too (CR 309.4).
+/// battlefield, an emblem's or a conspiracy's in the command zone ([`commands`]),
+/// a dungeon's room abilities there too (CR 309.4).
 #[inline]
 pub fn functions(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
     slot.zone == zone::battlefield(n)
-        || is_emblem(slot, prog, n)
+        || commands(slot, prog, n)
         // Engine point (CR 309.4): a dungeon's abilities do not function.
         || (slot.zone == zone::command(n)
             && is_dungeon(slot, prog, n)
@@ -47,7 +63,7 @@ pub(crate) const fn has_none(zone_b: u8, types: u16, cmdr: u8) -> bool {
 }
 
 /// The zones a static ability of `slot` works in: its own when it names
-/// some, else the battlefield, or the command zone for an emblem's (CR 114.4).
+/// some, else the battlefield, or the command zone for an emblem's or a conspiracy's (CR 113.6p, [`commands`]).
 pub fn static_zones(zones: u8, slot: &Slot, prog: &dyn Program, n: usize) -> u8 {
     match zones {
         // Engine point (CR 113.6p): an emblem's static ability works on the
@@ -55,7 +71,7 @@ pub fn static_zones(zones: u8, slot: &Slot, prog: &dyn Program, n: usize) -> u8 
         0 if is_emblem(slot, prog, n) && gx_state::mutant::on("emblem-static-battlefield-only") => {
             zone_bit::BATTLEFIELD
         }
-        0 if is_emblem(slot, prog, n) => zone_bit::COMMAND,
+        0 if commands(slot, prog, n) => zone_bit::COMMAND,
         0 => zone_bit::BATTLEFIELD,
         z => z,
     }

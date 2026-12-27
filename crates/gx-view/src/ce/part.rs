@@ -714,6 +714,11 @@ pub trait Program {
     fn has_ascend(&self) -> bool {
         false
     }
+    /// The seat designation bits some face's ability can give (`ce::designations_given`): the check
+    /// asks for no other, so a set whose givers are all spent costs a seat read each time.
+    fn gives_designations(&self) -> u8 {
+        if self.has_ascend() { u8::MAX } else { 0 }
+    }
     /// Whether any face carries an ability that makes another trigger an
     /// additional time ([`trigger_again`](Self::trigger_again), CR 603.2d):
     /// the trigger path asks nothing more when false. False by default.

@@ -36,6 +36,10 @@ const WATCHER: u16 = 5; // enchantment: whenever a creature with power >= 3 ente
 const SCOUT: u16 = 6; // {0} 2/2 creature; when this enters, gain 1 life
 const VANILLA: u16 = 7; // {0} 2/2 creature, no triggers
 const STEAL_AURA: u16 = 8; // enchantment: layer-2 control of attached permanent
+const TELLER: u16 = 9; // enchantment with storied (TEN_PERMANENTS naming the story)
+const RELIC: u16 = 10; // legendary artifact
+const TALE_ANTHEM: u16 = 11; // enchantment: while you have an enduring story, +1/+1
+const NO_TALE_ANTHEM: u16 = 12; // enchantment: unless you have an enduring story, +1/+1
 
 const RT_ANTHEM: u16 = 100;
 const RT_STEAL: u16 = 101;
@@ -117,7 +121,13 @@ impl Program for Book {
                 name: u32::from(card),
                 ..Face::default()
             },
-            ANTHEM | WATCHER | STEAL_AURA => Face {
+            RELIC => Face {
+                types: ARTIFACT,
+                supertypes: gx_view::sba_cand::ty::LEGENDARY,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            ANTHEM | WATCHER | STEAL_AURA | TELLER | TALE_ANTHEM | NO_TALE_ANTHEM => Face {
                 types: ENCHANTMENT,
                 name: u32::from(card),
                 ..Face::default()
@@ -139,7 +149,8 @@ impl Program for Book {
         }
         match card {
             SPIRE if self.has_ascend => &ASCEND_STATICS,
-            ANTHEM => &ANTHEM_STATICS,
+            TELLER => &ASCEND_STATICS,
+            ANTHEM | TALE_ANTHEM | NO_TALE_ANTHEM => &ANTHEM_STATICS,
             STEAL_AURA => &STEAL_STATICS,
             _ => &[],
         }
@@ -264,7 +275,22 @@ impl Program for Book {
         match card {
             SPIRE if self.has_ascend => static_cond::TEN_PERMANENTS,
             ANTHEM => static_cond::CITYS_BLESSING,
+            TELLER => static_cond::TEN_PERMANENTS,
+            TALE_ANTHEM | NO_TALE_ANTHEM => static_cond::HAS_DESIGNATION,
             _ => static_cond::NONE,
+        }
+    }
+
+    fn has_dynamic_static_conds(&self) -> bool {
+        true
+    }
+
+    fn static_cond_arg(&self, card: u16, _: u8, _: u8) -> (u16, u8) {
+        let story = u16::from(designation::ENDURING_STORY);
+        match card {
+            TELLER | TALE_ANTHEM => (story, 0),
+            NO_TALE_ANTHEM => (story, static_cond::NOT),
+            _ => (0, 0),
         }
     }
 
@@ -390,6 +416,10 @@ impl World {
 
     fn holds_blessing(&self, seat: usize) -> bool {
         self.g.seats[seat].designations & (1 << designation::CITYS_BLESSING) != 0
+    }
+
+    fn holds_story(&self, seat: usize) -> bool {
+        self.g.seats[seat].designations & (1 << designation::ENDURING_STORY) != 0
     }
 
     fn life(&self, seat: usize) -> i32 {
@@ -709,4 +739,59 @@ fn face_down_ascend_inert_and_layer2_control_counts() {
         w.holds_blessing(1),
         "layer-2 controlled permanent counts as seat 1's tenth permanent (CR 613.1b)"
     );
+}
+
+/// CR 702.195a, 702.195b: a permanent that is both legendary and an artifact counts once; the
+/// third counted permanent gives the story, which stays, and only to its controller. Ascend's
+/// count of ten is not met, so nobody has the blessing.
+#[test]
+fn storied_grants_at_three_counted_once_each_and_keeps() {
+    let mut w = World::new(6, true);
+    w.put_bf(TELLER, 0);
+    let relic = w.put_bf(RELIC, 0);
+    w.put_bf(ROCK, 0);
+    w.put_bf(VANILLA, 0);
+    for _ in 0..3 {
+        w.put_bf(ROCK, 1);
+    }
+    let dec = w.drive_to_main1();
+    assert!(!w.holds_story(0), "a legendary artifact counts once");
+    assert!(!w.holds_story(1), "seat 1 controls no permanent with storied");
+
+    let third = w.put_bf(ROCK, 0);
+    let dec = w.apply_armed(&dec, 0);
+    assert!(w.holds_story(0), "three give the story");
+    assert!(!w.holds_blessing(0));
+
+    w.destroy(relic, 0);
+    w.destroy(third, 0);
+    w.apply_armed(&dec, 0);
+    assert!(w.holds_story(0), "the story stays");
+    assert!(!w.holds_story(1));
+}
+
+/// CR 702.195b, 611.3a: a static that asks for the story of its own controller starts to apply
+/// as that player gets it, and one that asks for its absence stops.
+#[test]
+fn a_story_gated_static_reads_its_own_controllers_story() {
+    let mut w = World::new(7, true);
+    w.put_bf(TELLER, 0);
+    w.put_bf(TALE_ANTHEM, 0);
+    let bear = w.put_bf(VANILLA, 0);
+    w.put_bf(TALE_ANTHEM, 1);
+    w.put_bf(NO_TALE_ANTHEM, 1);
+    let other = w.put_bf(VANILLA, 1);
+    w.put_bf(ROCK, 0);
+    let dec = w.drive_to_main1();
+    assert_eq!(w.pt(usize::from(bear.slot)), (2, 2));
+    assert_eq!(w.pt(usize::from(other.slot)), (3, 3), "no story: one of two");
+
+    w.put_bf(NO_TALE_ANTHEM, 0);
+    assert_eq!(w.pt(usize::from(bear.slot)), (3, 3), "unless you have it");
+    w.put_bf(ROCK, 0);
+    w.put_bf(RELIC, 0);
+    w.apply_armed(&dec, 0);
+    assert!(w.holds_story(0));
+    assert_eq!(w.pt(usize::from(bear.slot)), (3, 3), "one ends as one starts");
+    assert_eq!(w.pt(usize::from(other.slot)), (3, 3), "seat 1 has no story");
 }

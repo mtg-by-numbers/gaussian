@@ -14,7 +14,8 @@ group! {
     /// "From an artifact source" is asked of the ability, which has no types (wrong,
     /// CR 113.1c, 113.7).
     AbilitySourceUnread,
-    /// "Target spell or creature" takes a permanent alone (wrong, CR 115.1).
+    /// "Target spell or creature" takes a permanent alone, and any target of several zones
+    /// one zone (wrong, CR 115.1).
     SpellOrPermanentAsPermanent,
     /// "That targets a creature you control" takes a spell at any player (wrong, CR 115.9b).
     SpellTargetUnread,
@@ -50,7 +51,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SpellOrPermanentAsPermanent,
         &["115.1a"],
-        &["a-real-spell-no-one-can-counter-goes-back-to-its-owners-hand"],
+        &[
+            "a-real-spell-no-one-can-counter-goes-back-to-its-owners-hand",
+            "a-real-spell-or-permanent-target-changes-its-kind-in-a-copy",
+            "a-real-spell-or-permanent-target-changes-its-kind-when-changed",
+            "a-real-target-of-three-zones-takes-a-land-card-in-a-graveyard",
+            "a-real-target-in-a-graveyard-or-exile-asks-each-zone-its-own-words",
+        ],
     ),
     (
         M::SpellTargetUnread,

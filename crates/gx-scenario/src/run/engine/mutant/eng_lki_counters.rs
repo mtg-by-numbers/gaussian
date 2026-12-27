@@ -25,6 +25,15 @@ group! {
     /// Doubling every kind of counter an object holds doubles only the first
     /// kind, so an object with two kinds keeps the second as it was (CR 701.10e).
     EachKindDoublesFirstOnly,
+    /// The counters an object had are not kept for the ability its own leaving
+    /// makes, so that ability finds none (CR 122.2, 122.8, 603.10a).
+    LeavingCountersNotKept,
+    /// "Put its counters on" puts only the first kind the object had (CR 122.8).
+    PutCountersFirstKindOnly,
+    /// "Move all counters" moves only the first kind (CR 122.5).
+    MovedCountersFirstKindOnly,
+    /// Moving counters copies them: the first object keeps its own (CR 122.5).
+    MovedCountersCopied,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,10 +43,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CountAttachedReadsLiveBoard, "count-attached-reads-live-board"),
     (M::CountAttachedIncarnationOnly, "count-attached-incarnation-only"),
     (M::EachKindDoublesFirstOnly, "each-kind-doubles-first-only"),
+    (M::LeavingCountersNotKept, "leaving-counters-not-kept"),
+    (M::PutCountersFirstKindOnly, "put-its-counters-first-kind-only"),
+    (M::MovedCountersFirstKindOnly, "moved-counters-first-kind-only"),
+    (M::MovedCountersCopied, "moved-counters-are-copied"),
 ];
 
-/// No engine point is rule-wide: each is claim-scoped to its scenario.
-pub const ALL: &[(M, &[&str])] = &[];
+/// The rule-wide engine point; every other is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[(M::MovedCountersCopied, &["122.5"])];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -77,6 +90,33 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "removing-all-counters-takes-every-kind-off-the-target",
         ],
     ),
+    (
+        M::LeavingCountersNotKept,
+        &["122.8", "608.2h"],
+        &[
+            "a-real-dying-creature-puts-every-kind-of-its-counters-on-another",
+            "a-real-copy-of-a-leaving-trigger-puts-the-dead-creatures-counters-too",
+            "a-real-watcher-that-dies-with-another-puts-the-counters-of-both",
+            "a-real-wipe-of-forty-creatures-with-four-kinds-of-counters-keeps-each-count",
+            "a-real-creature-draws-for-each-oil-counter-it-died-with",
+        ],
+    ),
+    (
+        M::PutCountersFirstKindOnly,
+        &["122.8"],
+        &[
+            "a-real-dying-creature-puts-every-kind-of-its-counters-on-another",
+            "a-real-creature-asks-as-it-dies-whether-it-had-counters",
+        ],
+    ),
+    (
+        M::MovedCountersFirstKindOnly,
+        &["122.5"],
+        &[
+            "a-real-artifact-takes-the-counters-of-the-dead-and-moves-them-all-on",
+            "a-real-spell-moves-every-kind-of-counter-between-two-creatures",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -89,4 +129,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountAttachedReadsLiveBoard, "gx-core::exec::each"),
     (M::CountAttachedIncarnationOnly, "gx-core::exec::each"),
     (M::EachKindDoublesFirstOnly, "gx-core::exec::seat_ops"),
+    (M::LeavingCountersNotKept, "gx-core::act::lki::left"),
+    (M::PutCountersFirstKindOnly, "gx-core::exec::counters"),
+    (M::MovedCountersFirstKindOnly, "gx-core::exec::counters"),
+    (M::MovedCountersCopied, "gx-core::exec::counters"),
 ];

@@ -1,0 +1,79 @@
+# A real creature (Oracle id 812df594) gives the Merfolk +1/+0 as long as its
+# controller attacked with three or more Merfolk this turn. A real ability
+# (Oracle id 09619943) untaps the attackers and adds a combat phase. Two Merfolk
+# and a creature that is none attack in the first combat: two Merfolk. Then a
+# real changeling (Oracle id 68865793) gives that creature all creature types,
+# and it attacks alone in the second combat: three Merfolk attacked this turn,
+# each counted as it was declared (CR 508.1, 508.1a).
+scenario a-creature-that-is-a-merfolk-only-as-it-attacks-again-counts
+cites 508.1a
+source cr-rule 508.1a
+seats 2
+format duel
+tag attack combat turn oracle
+def "Tide Marshal" oracle 812df594-75af-494f-be09-5f9633aca46a
+def "Stand-in Captain" oracle 09619943-6aec-4080-ace5-a0c6ebb23f1c
+def "Reef Swimmer" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Shape Teacher" oracle 68865793-daeb-4c55-80cb-12853f9f96c4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Tide Marshal" as @lord
+card p1 battlefield "Stand-in Captain" as @cap
+card p1 battlefield "White Field" as @l1
+card p1 battlefield "Blue Shore" as @l2
+card p1 battlefield "Black Mire" as @l3
+card p1 battlefield "Red Peak" as @l4
+card p1 battlefield "Green Wood" as @l5
+card p1 battlefield "Reef Swimmer" as @m1
+card p1 battlefield "Reef Swimmer" as @m2
+card p1 battlefield "Shape Teacher" as @shape
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @m1 p2
+p1 attack @m2 p2
+p1 attack @bear p2
+
+[expect]
+power @m1 1
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+p1 activate @l5
+p1 activate @cap
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p1 activate @shape ability 0 target @bear
+p1 pass
+p2 pass
+
+[expect]
+power @m1 1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+
+[expect]
+power @m1 2
+power @lord 3
+power @bear 3

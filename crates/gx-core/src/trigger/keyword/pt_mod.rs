@@ -55,8 +55,7 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
 /// Resolves an enlist trigger (CR 702.154a): one `CeAdd` of `+X/+0` until end
 /// of turn (layer 7c) scoped to `stack_source`, the attacker, if it is still
 /// on the battlefield. X is the power the group's member, the creature tapped
-/// for enlist, has now (CR 608.2h). A member that has left the battlefield
-/// gives no X yet: its last-known power is not read (CR 608.2h deviation).
+/// for enlist, has now, or had as it left the battlefield (CR 608.2h); below 0 it is 0 (CR 107.1b).
 pub(crate) fn resolve_enlist<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -74,13 +73,13 @@ where
         let r = g.regions();
         ability_group(r.slots, r.choices, si).map(|(at, _)| at)
     };
-    let Some(member) = at
-        .and_then(stack_word::run)
-        .and_then(|(first, _)| Exec::group_member_at(g, first))
-    else {
+    let Some((at, member)) = at.and_then(|at| {
+        let (first, _) = stack_word::run(at)?;
+        Some((at, Exec::group_member_at(g, first)?))
+    }) else {
         return Ok(());
     };
-    let x = {
+    let live = {
         let r = g.regions();
         let bf = zone::battlefield(r.n);
         store::resolve(r.slots, member)
@@ -91,7 +90,15 @@ where
             })
             .and_then(|ti| chars::power(&d.view(), usize::from(ti)))
     };
+    // Engine point (CR 608.2h): wrong, a creature that has left gives no power.
+    let x = live.or_else(|| {
+        crate::act::lki::group_lki_row(g, at, member.to_u32())
+            .filter(|_| !gx_state::mutant::on("enlisted-gone-gives-no-power"))
+            .map(|l| chars::from_bytes(&l.chars_copy).power)
+    });
     match x {
+        // Engine point (CR 107.1b): wrong, a power below 0 lowers the attacker's.
+        Some(x) if x < 0 && !gx_state::mutant::on("enlist-power-below-zero") => Ok(()),
         Some(x) => add_pt::<J, L, G>(g, d, log, (source, ctl, source), (x, 0)),
         None => Ok(()),
     }

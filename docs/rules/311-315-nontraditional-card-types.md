@@ -72,7 +72,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 315.2 | Put conspiracies into the command zone at the start of the game | `gx-core::control::game` start-of-game choice | `decision` | n/a |
 | 315.3 | Conspiracies stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | partial: the cast exclusion only |
 | 315.4 | No subtypes | `gx-prog::table` | `table` | n/a |
-| 315.5 | Conspiracy abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | n/a |
+| 315.5 | Conspiracy abilities function while face up in the command zone | `gx-view::emblem::commands`: an emblem or a face-up conspiracy card in the command zone (`a-conspiracy-face-up-in-the-command-zone-changes-the-damage-of-its-owners-creatures`, engine point `conspiracy-inert`) | `view` | gx partial: static and triggered abilities; hidden agenda and the start-of-game procedure unbuilt |
 | 315.5a | Abilities may change the start-of-game procedure | `gx-core::control::game` start hooks | `frame` | n/a |
 | 315.5b | Face-down conspiracies have no characteristics | `gx-view::chars` face-down rule | `view` | n/a |
 | 315.6 | Owner and controller of a conspiracy | `gx-core::control::game` | `frame` | n/a |

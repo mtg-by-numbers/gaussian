@@ -11,7 +11,8 @@
 use super::Text;
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Effect, KEPT};
-use gx_ir::filter::{Filter, ObjSet, Prop};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::library::Library;
 use gx_prog::filter::prop;
 
 /// The refusal for a moved set this compile cannot serve.
@@ -81,6 +82,9 @@ pub(super) struct ThisWay {
     /// The steps being compiled only read the move of the one before them in
     /// a "may" (`flow::may`): none of them is read itself.
     pub(super) quiet: bool,
+    /// The players whose libraries the instruction after the one being compiled shuffles, when
+    /// that one puts cards into a library ([`ThisWay::shuffled_next`]).
+    shuffles: Option<PlayerSet>,
 }
 
 impl ThisWay {
@@ -105,6 +109,24 @@ impl ThisWay {
     /// Begins top-level effect `i` at line `start`.
     pub(super) fn begin(&mut self, i: usize, start: usize) {
         (self.at, self.start) = (i, start);
+    }
+
+    /// Notes what follows effect `i` of `list`, the one compiled next.
+    pub(super) fn look_ahead(&mut self, list: &[Effect], i: usize) {
+        let puts = matches!(list.get(i), Some(Effect::Move(..) | Effect::ChooseCards(_)));
+        self.shuffles = match list.get(i + 1) {
+            Some(Effect::Library(l)) if puts => match &**l {
+                Library::Shuffle(p) => Some(*p),
+                _ => None,
+            },
+            _ => None,
+        };
+    }
+
+    /// Whether the next instruction shuffles `p`'s library: the order of cards put there now is of
+    /// no account, so no one is asked for it (CR 401.4, 701.24a).
+    pub(super) fn shuffled_next(&self, p: &PlayerRef) -> bool {
+        self.shuffles == Some(PlayerSet::One(*p))
     }
 
     /// Whether an earlier instruction recorded a move in a set register for a later read.
@@ -147,6 +169,11 @@ impl ThisWay {
         } else {
             0
         }
+    }
+
+    /// Whether a register `is` answers for holds a property read before a move ([`capture`]).
+    pub(super) fn captures(&self, is: impl Fn(u8) -> bool) -> bool {
+        self.captured.iter().any(|c| is(c.2))
     }
 
     /// One past the highest scalar register holding captured properties or drawn cards.
@@ -560,6 +587,20 @@ pub(super) fn capture_at(at: usize, s: u8, many: bool, t: &mut Text<'_>) -> Resu
         *l = format!("FOR_EACH_IN r{o}, s{s}, #{end}");
     }
     Ok(())
+}
+
+/// `p` of the one object in set register `s`, in the register a reflexive trigger takes along
+/// (CR 603.12, 608.2h): called before the set moves, 0 for an empty set or a number below 0
+/// (CR 107.1b).
+pub(super) fn carry(s: u8, p: Prop, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    const AT: usize = usize::MAX;
+    t.this_way.props.push((AT, p));
+    let read = capture_at(AT, s, false, t);
+    t.this_way.props.pop();
+    read?;
+    let (.., r) = t.this_way.captured.pop().ok_or(THIS_WAY)?;
+    t.lines.push(format!("MAX r{r}, r{r}, #0"));
+    Ok(r)
 }
 
 /// `Sum(p, Moved(k))`: the register effect `k`'s sacrifice read `p` into

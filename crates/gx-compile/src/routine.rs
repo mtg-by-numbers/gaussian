@@ -80,7 +80,7 @@ mod seats;
 mod tokens;
 mod turn_rule;
 pub(crate) use follow::event_destination;
-pub use follow::{became_in, counters_lki, source_counters};
+pub use follow::{became_in, counters_lki, group_pick};
 mod clash;
 mod hidden;
 pub mod keyword_act;
@@ -103,6 +103,7 @@ mod m1z_8;
 mod m1z_9;
 mod modal;
 pub mod pay;
+pub(crate) use pay::part_leg as pay_leg;
 mod pay_any;
 mod pay_chosen;
 mod pay_object;
@@ -138,9 +139,9 @@ mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
-    arm_hole, emit_guards, emit_skips, eval_guards, host_lki, host_of, owner_needs_live_guard,
-    patch_arm, patch_guards, patch_skips, resolve_obj, set_filter, set_filter_owner,
-    set_filter_seats, skip_hole,
+    arm_hole, emit_guards, emit_skips, eval_guards, giver, host_lki, host_of,
+    owner_needs_live_guard, patch_arm, patch_guards, patch_skips, resolve_obj, set_filter,
+    set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
 pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref_regs};
@@ -181,10 +182,6 @@ pub struct Compiled {
     /// It reads the counters the source had as it left the battlefield
     /// (`Expr::SubjectCountersLki`, CR 603.10a): `ctx.event_n`.
     pub reads_counters_lki: bool,
-    /// It counts counters on the source (`CountersOn(_, Source)`), live or as
-    /// the source last existed (CR 608.2h): `follow::source_counters` limits
-    /// the trigger rows that may.
-    pub reads_source_counters: bool,
     /// The tallies its conditions compare with a constant, and the largest
     /// constant of each ([`gx_prog::spell::tally::Clamp`]; the loop
     /// fingerprint's cap, CR 104.4b, 733.4).
@@ -356,6 +353,9 @@ pub(crate) struct Text<'s> {
     pub(super) once: Option<u8>,
     /// The register holding `Expr::TimesResolved`, taken by the first line ([`resolved`]).
     resolved: Option<u8>,
+    /// The register holding the zone the body's own object was cast from, taken by the first
+    /// lines ([`flow::cast_prologue`]).
+    cast_from: Option<u8>,
     /// The target words gathered into set registers, when the body was
     /// compiled with them ([`word`]).
     word: Option<word::Plan>,
@@ -748,6 +748,7 @@ fn new_text<'s>(
         held: held_once.0,
         once: held_once.1,
         resolved: None,
+        cast_from: None,
         word: plan.cloned(),
     }
 }
@@ -770,6 +771,7 @@ fn compile_at(
     word::gather(&mut t);
     t.snapshot_targets()?;
     resolved::prologue(b, &mut t)?;
+    flow::cast_prologue(b, &mut t)?;
     value::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let kept_word = players::kept::word(&b.effects, &mut t)?;
@@ -785,10 +787,10 @@ fn compile_at(
             t.lines.push("COLLECT_NEXT s0".into());
         }
         affected::gather(kept.as_ref(), i, &mut c, &mut t)?;
-        let open = arith::performed_before(e, i, &mut c, &mut t)?;
+        let open = arith::performed_before(e, i, &mut t)?;
         reflexive::step(list, i, &mut c, &mut t)?;
         if let Some(regs) = open {
-            arith::performed_after(e, i, regs, &mut c, &mut t)?;
+            arith::performed_after(e, i, regs, &mut t)?;
         }
         t.release(mark, &mut c);
         look_back::keep(&b.effects, i, &mut c, &mut t)?;

@@ -1,0 +1,68 @@
+# A permanent (Oracle id 6fe9fd59-9cac-4572-8f94-bc19bea44f94) triggers whenever its controller casts or
+# copies an instant or sorcery spell, deals 2 damage to each opponent as the ability resolves for the second
+# time in a turn, and adds {R}{R}{R}{R} the third time. It is one ability (CR 603.7h): a cast, the copy and
+# the other cast are the first, second and third resolution.
+scenario the-resolutions-of-a-cast-or-copy-trigger-are-counted-together
+cites 603.7h
+source cr-rule 603.7h
+seats 2
+format duel
+tag trigger copy cast oracle
+def "Storm Lens" oracle 6fe9fd59-9cac-4572-8f94-bc19bea44f94
+def "Hush Light" oracle b795ecfd-31ac-4a2a-9679-97b088932d93
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Storm Lens" as @lens
+card p2 battlefield "Moss Bear" as @bear
+card p1 hand "Hush Light" as @hush
+card p1 hand "Echo Charm" as @echo
+card p1 hand "Filler Card"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {W}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hush target @bear
+p1 cast @echo target @hush
+
+[expect]
+count p1 stack 4
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 3
+life p2 20
+
+[actions]
+p1 pass
+p2 pass
+p1 choose target @lens
+
+[expect]
+zone @echo graveyard
+count p1 stack 4
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+pool p1 4

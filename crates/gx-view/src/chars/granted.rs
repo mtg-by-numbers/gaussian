@@ -33,6 +33,7 @@
 use super::{ID, cf, entry_at, grants_at, put_entry};
 use crate::derive::{self, DeriveError, Refresh};
 use gx_state::facts::chars_spill_kind;
+use gx_state::store::d06_layers::ChEntry;
 
 mod pool;
 use pool::write_pool;
@@ -72,6 +73,18 @@ fn word_at(e: &[u8], at: usize) -> u16 {
     e.get(at..at + 2)
         .and_then(|x| <[u8; 2]>::try_from(x).ok())
         .map_or(0, u16::from_le_bytes)
+}
+
+/// Whether an effect gave the object of `e` flashback (CR 702.34a, 113.10): one of the statics it was
+/// given, whose routines stand in `spill`, is that way to cast it.
+#[cold]
+#[inline(never)]
+pub fn flashback(prog: &dyn crate::ce::part::Program, spill: &[u8], e: &ChEntry) -> bool {
+    let (lo, hi) = (e.spill, e.granted);
+    routines(spill, lo, hi).any(|r| {
+        let way = prog.granted_static(r).and_then(|g| g.casting);
+        way.is_some_and(gx_prog::casting::Casting::flashback_keyword)
+    })
 }
 
 /// The byte at `at` of a 16-byte `ChSpill` entry; 0 past its end.
@@ -202,40 +215,55 @@ pub(super) fn grant(table: &mut [u32], slot: usize, routine: u16) -> Result<(), 
     )
 }
 
-/// Records a granted once-each-turn trigger (`routine`, granting effect's low
-/// 13 timestamp bits) on `slot`, in walk order (CR 113.2c, 602.5c, 613.7).
-pub(super) fn grant_once_trigger(
+/// Records a granted trigger that carries a word of its grant ([`Of`]) on `slot`, in walk order.
+fn grant_with(
     table: &mut [u32],
     slot: usize,
-    routine: u16,
-    ts13: u16,
+    (kind, routine, word): (u8, u16, u16),
 ) -> Result<(), DeriveError> {
     let mut n = len(table);
-    let k = chars_spill_kind::GRANTED_ONCE_TRIGGER;
-    push(table, &mut n, slot, (k, routine))?;
-    push(table, &mut n, slot, (k, ts13))
+    push(table, &mut n, slot, (kind, routine))?;
+    push(table, &mut n, slot, (kind, word))
 }
 
-/// Layer-6 grant or removal payload for [`record`]: `Some(Some((routine, ts13)))`
-/// for a grant (`ts13` present only on a once-each-turn trigger), `Some(None)`
+/// What a granted ability's record keeps of its grant.
+#[derive(Clone, Copy)]
+pub(super) enum Of {
+    /// Nothing.
+    None,
+    /// The granting effect's low 13 timestamp bits, for a once-each-turn trigger (CR 113.2c,
+    /// 602.5c, 613.7).
+    Time(u16),
+    /// The slot of the object that gave it, for a trigger whose text names that object (CR 113.10,
+    /// 201.5a).
+    Giver(u16),
+}
+
+/// Layer-6 grant or removal payload for [`record`]: `Some(Some((routine, of)))`
+/// for a grant ([`Of`]) made by the object `src` at the timestamp `ts`, `Some(None)`
 /// for `RemoveAll`, `None` otherwise (ordinary path: one match per entry).
 #[inline]
 pub(super) fn grant_for(
     prog: &dyn crate::derive::Program,
     op: crate::ce::part::Op,
     arg: u16,
-    ts: u32,
-) -> Option<Option<(u16, Option<u16>)>> {
+    (src, ts): (u32, u32),
+) -> Option<Option<(u16, Of)>> {
     use crate::ce::part::Op;
     match op {
         Op::GrantTrigger => {
-            let once = prog
-                .trigger_by_routine(arg)
-                .is_some_and(|t| crate::trig_index::is_once_each_turn(&t))
-                .then_some((ts & u32::from(crate::trig_index::GRANT_TS_MASK)) as u16);
-            Some(Some((arg, once)))
+            let of = match prog.trigger_by_routine(arg) {
+                Some(t) if crate::trig_index::is_once_each_turn(&t) => {
+                    Of::Time((ts & u32::from(crate::trig_index::GRANT_TS_MASK)) as u16)
+                }
+                Some(t) if gx_prog::spell::names_giver(t.effect.ops) => {
+                    Of::Giver(gx_state::store::ObjRef::from_u32(src).slot)
+                }
+                _ => Of::None,
+            };
+            Some(Some((arg, of)))
         }
-        Op::GrantActivated | Op::GrantStatic => Some(Some((arg, None))),
+        Op::GrantActivated | Op::GrantStatic => Some(Some((arg, Of::None))),
         Op::RemoveAll => Some(None),
         _ => None,
     }
@@ -349,13 +377,26 @@ pub(super) fn landwalk_part(
 pub(super) fn record(
     table: &mut [u32],
     o: usize,
-    grants: Option<Option<(u16, Option<u16>)>>,
+    grants: Option<Option<(u16, Of)>>,
     prot: Option<(crate::ce::part::Op, u64, Option<super::chosen::Marks>)>,
     walk: Option<(crate::ce::part::Op, u64)>,
 ) -> Result<(), DeriveError> {
     match grants {
-        Some(Some((routine, Some(ts13)))) => grant_once_trigger(table, o, routine, ts13)?,
-        Some(Some((routine, None))) => grant(table, o, routine)?,
+        Some(Some((routine, Of::None))) => grant(table, o, routine)?,
+        Some(Some((routine, Of::Time(ts13)))) => {
+            grant_with(
+                table,
+                o,
+                (chars_spill_kind::GRANTED_ONCE_TRIGGER, routine, ts13),
+            )?;
+        }
+        Some(Some((routine, Of::Giver(slot)))) => {
+            grant_with(
+                table,
+                o,
+                (chars_spill_kind::GRANTED_NAMED_TRIGGER, routine, slot),
+            )?;
+        }
         Some(None) => revoke(table, o),
         None => {}
     }

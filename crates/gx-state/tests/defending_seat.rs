@@ -12,7 +12,8 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    GROUP_LKI_BIT, NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, ability_group, ability_other,
+    GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_OTHER_BIT, NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
+    ability_giver, ability_group, ability_other,
     bytes_to_words, lki_to_bytes, members_of, pend, pending_to_bytes, stack_word, trig_put,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
@@ -289,11 +290,52 @@ fn the_other_object_may_be_a_member_and_stays_live_beside_a_departed_one() {
 /// [`members_of`] drops the last entry of a marked run only.
 #[test]
 fn the_members_of_a_run_word() {
-    assert_eq!(members_of(0, false), 0);
-    assert_eq!(members_of(stack_word::at(5, 3), false), stack_word::at(5, 3));
-    assert_eq!(members_of(stack_word::at(5, 3), true), stack_word::at(5, 2));
-    assert_eq!(members_of(stack_word::at(5, 1), true), 0);
+    let (other, giver) = (GROUP_OTHER_BIT, GROUP_GIVER_BIT);
+    assert_eq!(members_of(0, 0), 0);
+    assert_eq!(members_of(stack_word::at(5, 3), 0), stack_word::at(5, 3));
+    for one in [other, giver] {
+        assert_eq!(members_of(stack_word::at(5, 3), one), stack_word::at(5, 2));
+        assert_eq!(members_of(stack_word::at(5, 1), one), 0);
+    }
+    assert_eq!(members_of(stack_word::at(5, 3), other | giver), stack_word::at(5, 1));
+    assert_eq!(members_of(stack_word::at(5, 2), other | giver), 0);
     let long = stack_word::at(16, stack_word::MAX_RUN + 1);
     let short = stack_word::at(16, stack_word::MAX_RUN);
-    assert_eq!(members_of(long, true), short);
+    assert_eq!(members_of(long, other), short);
+}
+
+/// The giver goes behind the event's other object; each is read alone, on the ability and on its
+/// copy, and neither is a member.
+#[test]
+fn the_giver_stands_behind_the_other_object() {
+    for n in [0u16, 1, 3] {
+        let (mut g, mut d) = game(n + 2);
+        let all: Vec<ObjRef> = (0..n + 2).map(|i| g.obj(i).unwrap()).collect();
+        let (members, [other, giver]) = all.split_at(usize::from(n)) else {
+            panic!("two behind the members");
+        };
+        let mut p = record(*giver, 0, 0);
+        p.set_other();
+        p.set_giver();
+        let mut w = words(&p);
+        w.push(n + 2);
+        for o in &all {
+            w.extend([o.to_u32() as u16, (o.to_u32() >> 16) as u16]);
+        }
+        let ev = Event::new(K::TriggerPend, 1).with_cause(pend::GROUP);
+        em_with(&mut g, &mut d, ev, &w).unwrap();
+        let o = put(&mut g, &mut d, 60, *giver).unwrap();
+        let copy = Event::new(K::CopyStack, 1).with_seat(0).with_a(61).with_b(o.to_u32());
+        let copy = em(&mut g, &mut d, copy).unwrap();
+        for x in [o, copy] {
+            assert_eq!(group(&g, x), (members.to_vec(), Some(*other)), "{n}");
+            let at = ability_giver(&g.slots, &g.choices, usize::from(x.slot));
+            assert_eq!(at.map(|i| g.targets[i]), Some(*giver), "{n}");
+        }
+        for x in [copy, o] {
+            let pop = Event::new(K::PopStack, 1).with_a(x.to_u32());
+            em(&mut g, &mut d, pop.with_cause(Cause::Resolve as u8)).unwrap();
+        }
+        assert!(pools_empty(&g), "{n}");
+    }
 }

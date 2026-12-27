@@ -660,11 +660,38 @@ pub(crate) fn held_lki_counters<G: EmitStore + ?Sized>(
     if obj == 0 {
         return None;
     }
-    let l = top_source_lki_row(g, obj)
-        .or_else(|| top_subject_lki_row(g, obj))
-        .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))?;
+    let l = held_counters_row(g, group, obj)?;
     let r = g.regions();
     Some(gx_state::event::emit::lki_row_counter(&l, r.lki_spill, id))
+}
+
+/// The row [`held_lki_counters`] and [`held_lki_cells`] read for the departed object `obj`.
+fn held_counters_row<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<Lki> {
+    top_source_lki_row(g, obj)
+        .or_else(|| top_subject_lki_row(g, obj))
+        .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))
+}
+
+/// The counters of every kind the departed object `obj` had as it left, one cell
+/// (`kind 8 | n 24`) for each kind, and how many kinds (CR 122.2, 608.2h); from the row
+/// [`held_lki_counters`] reads, `None` when none is held.
+pub(crate) fn held_lki_cells<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<([u32; gx_state::event::emit::MAX_CELLS], usize)> {
+    if obj == 0 {
+        return None;
+    }
+    let l = held_counters_row(g, group, obj)?;
+    Some(gx_state::event::emit::lki_row_cells(
+        &l,
+        g.regions().lki_spill,
+    ))
 }
 
 /// The objects that were attached to a departed ability source as it left

@@ -257,13 +257,14 @@ compare. Three readings of the design above:
   names only an opponent of the controller; it is `Target::OPPONENTS`, bit 15 of the
   spec's `types` (the signature's spare card-type bit, read by no spec), which
   `target::legal` and the candidate listing test and the card-type test ignores.
-- **Either-zone object** (`TargetKind::Either(Zone, Zone)`, "target spell or
-  permanent"; CR 115.1, 601.2c, 707.10c): an object in either of two zones
-  (`zones = 1 << zone_code(a) | 1 << zone_code(b)`), filtered as usual
-  (`AnyOf(Spell, Permanent)` for a spell or permanent). Lowered by
-  `gx-front::lower::lanes::m1p_implied` from a `ModeMechanism::Implied` spell
-  whose options each target one object in different zones and apply the same
-  colour-setting change to that target.
+- **Object of several zones** (`TargetKind::Either(Zone, Zone)`, `TargetKind::Among([Zone; 3])`,
+  "target spell or permanent"; CR 115.1, 601.2c, 707.10c): one target, an object in any
+  of the zones (`zones` holds a bit for each), filtered by `AnyOf` with one part a zone:
+  the part names its zone (`Spell` or a stack ability, `Permanent`, else `Zone(z)`) beside
+  that kind's own words. The parser writes it as modes nobody announces
+  (`ModeMechanism::Implied`); `gx-front::lower::lanes::m1p_implied` writes any ability or
+  mode that holds such modes again as one target and the one body the options share, so a
+  copy or a changed target may take another kind.
 
 - **Event group** (`ObjSet::EventGroup`, `Filter::EVENT_GROUP`, `atom::EVENT_GROUP`;
   CR 603.2, 603.2c, 603.10a): valid in a triggered ability whose event names an
@@ -851,8 +852,10 @@ census prints `census: mechanic <name> <refused> <only gap>`
   characteristic-defining ability that applies everywhere, 604.3), ward with
   a mana cost (702.21a: `Keyword::Ward` from `gx-front::lower::ability::ward`;
   the cost is `Row::mech.ward`, served by `Program::ward_cost`, and a cost the
-  compact ward code cannot hold is in `Program::ward_costs`; a cost other than
-  one mana part refuses `shape:ward cost`, a second ward on a face
+  compact ward code cannot hold is in `Program::ward_costs`; a cost of other
+  parts is `Keyword::WardCost`, its legs `Row::ward_legs`, served by
+  `Program::ward_parts`: a discard or a sacrifice the payer picks, or life beside
+  mana; any other part refuses by name, a second ward on a face
   `engine:ward twice`), exalted (702.83a: `Ability::Mechanic` `"Exalted"` with
   null cost, amount and filter lowers to `Keyword::Exalted` and sets bit
   `EXALTED`), and flanking (702.25a: `Keyword::Flanking` lowers to

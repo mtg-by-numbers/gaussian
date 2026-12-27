@@ -1,0 +1,26 @@
+# Four seats. A static ability of a creature card functions only on the
+# battlefield (CR 113.6): p1's commander in the command zone does not give p1's
+# creature +1/+1, though the zone's emblems and conspiracies do function.
+# (#7721)
+scenario a-commander-in-the-command-zone-gives-nothing-its-battlefield-static-gives
+cites 113.6
+source cr-rule 113.6
+seats 4
+format commander
+tag layer commander multiplayer
+def "Plain Bear" creature 2/2
+def "Oak Lord" legendary creature 3/3 static pump +1/+1 your-creatures
+
+[setup]
+commander p1 "Oak Lord" as @lord
+card p1 battlefield "Plain Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @lord command
+stats @b 2 2

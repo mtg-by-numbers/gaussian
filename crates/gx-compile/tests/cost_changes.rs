@@ -467,9 +467,24 @@ fn a_reduction_under_every_seat_or_an_opponents_tally_names_it() {
     assert_eq!(rec.flags, flag::REDUCE | flag::AT_LEAST | flag::TALLY);
 }
 
-/// A tally `act` writes only for a program that reads it, a zero count, an
-/// every-seat sum under an alternative cost and a tally of no engine path
-/// keep refusing by name.
+/// CR 601.2f, 500.4: a tally `act` writes only for a program that reads it stands in the
+/// condition beside the record, and the card's row says that it compares it, so the program has
+/// it written.
+#[test]
+fn a_tally_beside_a_record_is_written_for_its_program() {
+    use gx_ir::arith::History;
+    use gx_prog::spell::tally;
+    let own = history(PlayerSet::One(PlayerRef::You), History::Descended);
+    let row = compiled(at_least(own, 1), one_less()).expect("compiles");
+    let [(_, c)] = row.casting.conds.as_slice() else {
+        panic!("one condition, got {}", row.casting.conds.len());
+    };
+    assert_eq!(c.tally_id(), Some(tally::DESCENDED));
+    assert_eq!(row.tally_clamp().of(usize::from(tally::DESCENDED)), 2);
+}
+
+/// A zero count, an every-seat sum under an alternative cost and a tally of no engine path keep
+/// refusing by name.
 #[test]
 fn a_tally_reduction_the_engine_cannot_read_is_refused_by_name() {
     use gx_ir::arith::History;
@@ -477,10 +492,6 @@ fn a_tally_reduction_the_engine_cannot_read_is_refused_by_name() {
     let refused =
         |h: Value, n: i32, rule: Casting| compiled(at_least(h, n), rule).map(|_| ()).unwrap_err();
     let cond = "engine:conditional cast cost condition";
-    assert_eq!(
-        refused(history(you(), History::Descended), 1, one_less()),
-        cond
-    );
     assert_eq!(
         refused(history(you(), History::LifeGained), 0, one_less()),
         cond

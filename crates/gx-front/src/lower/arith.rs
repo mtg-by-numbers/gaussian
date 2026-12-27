@@ -26,8 +26,7 @@
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
 //! | `CountCounters` of one kind, or of every kind (`null`), on one object | `Expr::CountersOn` | 122.1, 608.2h |
-//! | `EventHistory` of the objects that attacked, `ThisTurn` | `Expr::Watched` or `WatchedBy`, declared attackers | 508.1a, 500.4 |
-//! | `EventHistory` of your casts of a commander from the command zone, `ThisGame` | `Expr::CommanderCasts` | 903.8, 601.2i |
+//! | `EventHistory` | `super::history::number`, the one reader of a history | 500.4, 903.8 |
 //! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
 //! | `CountCounters` of `PoisonCounter` or `RadCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
 //!
@@ -46,7 +45,7 @@
 use super::filter::{number as operand, obj_ref, player_ref, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::arith::{DistinctProp, Expr, Round, WatchEdge};
+use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::{Cond, Measure};
@@ -99,7 +98,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/25";
+pub const VERSION: &str = "arith/26";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -196,7 +195,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "ObjectProperty" => Ok(object_property(args(v))?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "CountCounters" => counters(args(v)),
-        "EventHistory" => history(args(v))?,
+        "EventHistory" => return super::history::number(v),
         "CountDistinct" => distinct(args(v))?,
         // CR 201.2: the largest group of one name.
         "LargestSharedGroup" => largest_of_one_name(args(v)),
@@ -259,12 +258,7 @@ fn divide(a: &Value) -> Result<Expr, Refusal> {
 /// `Aggregate`: the greatest, the least or the total of a characteristic over a set;
 /// any other aggregation or property gives `None`.
 fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
-    let p = match a.get("property").and_then(Value::str)? {
-        "Power" => Prop::Power,
-        "Toughness" => Prop::Toughness,
-        "ManaValue" => Prop::ManaValue,
-        _ => return None,
-    };
+    let p = property(a).filter(|p| *p != Prop::ColorCount)?;
     let of: fn(Prop, ObjSet) -> Expr = match a.get("aggregation").and_then(Value::str)? {
         "Maximum" => Expr::Most,
         "Minimum" => Expr::Least,
@@ -376,6 +370,28 @@ fn conditional(a: &Value) -> Result<Expr, Refusal> {
     ))
 }
 
+/// The number of an object that `property` of a node's arguments names (CR 208.1,
+/// 202.3; the number of its colours, CR 105.2, 202.2); `None` for any other.
+fn property(a: &Value) -> Option<Prop> {
+    match a.get("property").and_then(Value::str)? {
+        "Power" => Some(Prop::Power),
+        "Toughness" => Some(Prop::Toughness),
+        "ManaValue" => Some(Prop::ManaValue),
+        "ColorCount" => Some(Prop::ColorCount),
+        _ => None,
+    }
+}
+
+/// The number `v` reads of the object the effect acts on, as it is or was last (CR
+/// 608.2f, 613.4c): an `ObjectProperty` of `Affected`. Only an effect that takes its
+/// objects one by one asks; the reference means nothing elsewhere.
+pub(super) fn own_property(v: &Value) -> Option<Prop> {
+    let a = (kind(v) == Some("ObjectProperty")).then(|| args(v))?;
+    (a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown")
+        && kind(a.get("object")?) == Some("Affected"))
+    .then(|| property(a))?
+}
+
 /// `ObjectProperty`: one object's power, toughness, mana value or number of
 /// colours (CR 105.2), current or
 /// last known (CR 608.2h, 208.1, 202.3); any other information, property or
@@ -386,15 +402,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         return None;
     }
     let object = a.get("object").unwrap_or(&Value::Null);
-    let prop_name = a.get("property").and_then(Value::str)?;
-    let p = match prop_name {
-        "Power" => Prop::Power,
-        "Toughness" => Prop::Toughness,
-        "ManaValue" => Prop::ManaValue,
-        // CR 105.2, 202.2: "the number of that spell's colors".
-        "ColorCount" => Prop::ColorCount,
-        _ => return None,
-    };
+    let p = property(a)?;
     // CR 603.2, 608.2h: a single-event trigger's group has one member, and a
     // member that has left is read from its held image (`gx-core::exec::each`).
     if kind(object) == Some("EventSubject") {
@@ -432,6 +440,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::SourceCard
         | ObjRef::HostOfTarget(_)
         | ObjRef::HostOfSourceHost
+        | ObjRef::GrantingObject
         | ObjRef::HostOfBound(_) => return None,
         // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
         ObjRef::SourceBecame | ObjRef::EventDestination => return None,
@@ -549,68 +558,6 @@ fn counters(a: &Value) -> Result<Expr, Refusal> {
 /// Member `k` of `v` as text.
 fn text<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
     v.get(k).and_then(Value::str)
-}
-
-/// `EventHistory`, the counts the history lanes leave: this turn's declared
-/// attackers of a filter, and the times you cast a commander from the command
-/// zone this game (CR 903.8, 601.2i).
-fn history(h: &Value) -> Option<Result<Expr, Refusal>> {
-    if let Some(cast) = h.get("event")?.get("Filtered") {
-        return Some(commander_casts(h, cast));
-    }
-    attackers(h)
-}
-
-/// The attackers of a filter declared this turn (CR 508.1a, 500.4), for a number
-/// and for a condition; `None` for any other history.
-pub(super) fn attackers(h: &Value) -> Option<Result<Expr, Refusal>> {
-    let o = h
-        .get("event")?
-        .get("Object")
-        .filter(|o| text(o, "event") == Some("Attacks"))?;
-    if text(h, "measure") != Some("Occurrences") || text(h, "window") != Some("ThisTurn") {
-        return Some(Err(shape("attack count window")));
-    }
-    // Wrong lowering (CR 508.1a): counts the creatures that entered.
-    let edge = if crate::toggle::on("attacked-count-reads-entries") {
-        WatchEdge::Entered
-    } else {
-        WatchEdge::Attacked
-    };
-    let objects = o.get("objects").unwrap_or(&Value::Null);
-    Some(super::lanes::m1p_history_who::watched_by(edge, objects))
-}
-
-/// The casts of a commander from the command zone by the ability's controller
-/// this game: a cast counts when it is committed, so a countered one does too,
-/// and one from another zone does not (CR 903.8). Any other cast refuses by shape.
-fn commander_casts(h: &Value, filtered: &Value) -> Result<Expr, Refusal> {
-    if text(h, "measure") != Some("Occurrences") {
-        return Err(shape("history measure"));
-    }
-    if text(h, "window") != Some("ThisGame") {
-        return Err(shape("history window"));
-    }
-    filtered
-        .get("condition")
-        .filter(|c| kind(c) == Some("WasCastFrom"))
-        .map(args)
-        .filter(|c| c.get("object").and_then(kind) == Some("EventSubject"))
-        .filter(|c| text(c, "zone") == Some("Command"))
-        .ok_or_else(|| shape("history cast zone"))?;
-    let cast = filtered
-        .get("event")
-        .and_then(|e| e.get("Spell"))
-        .filter(|s| text(s, "event") == Some("Cast"))
-        .ok_or_else(|| shape("history event"))?;
-    match player_set(cast.get("players").unwrap_or(&Value::Null)) {
-        Ok(PlayerSet::One(PlayerRef::You)) => {}
-        _ => return Err(shape("history players")),
-    }
-    cast.get("spells")
-        .filter(|s| kind(s) == Some("State") && args(s).str() == Some("Commander"))
-        .ok_or_else(|| shape("history spell filter"))?;
-    Ok(Expr::CommanderCasts(PlayerRef::You))
 }
 
 /// `Moved(i)` when `v` is `Query { index: 0, objects: Transition }` whose

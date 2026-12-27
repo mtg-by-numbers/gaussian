@@ -60,11 +60,6 @@ impl<'a> Schema<'a> {
         self.named("Change", v, out);
     }
 
-    /// The kinds of one `ObjectFilter` value, added to `out`.
-    pub(crate) fn filter(&self, v: &Value, out: &mut BTreeSet<String>) {
-        self.named("ObjectFilter", v, out);
-    }
-
     /// Whether `v` names a unit variant of the schema's `CreatureType`.
     fn creature_type(&self, v: &Value) -> bool {
         let variants = self

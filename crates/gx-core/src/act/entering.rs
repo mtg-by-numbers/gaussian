@@ -526,8 +526,9 @@ where
 
 /// The amount of a counted entry (CR 122.6, 614.1c, 614.12): the objects
 /// passing `c`'s filter (a graveyard its controller owns, or the
-/// battlefield), counted before the batch is written, so the entering object
-/// itself is never one of them; with `c.cmp` of `counted::MAX_POWER` the
+/// battlefield), counted before the batch is written, so an object that enters
+/// from the graveyard or the hand that is counted is one of them, and in a
+/// count of the battlefield it never is; with `c.cmp` of `counted::MAX_POWER` the
 /// greatest power among them, 0 for none (CR 208.1). The
 /// controller is the one the object enters under (`own::counted_ctl`): the
 /// resolving spell's from the stack, the creator of a `Cause::Create` token,

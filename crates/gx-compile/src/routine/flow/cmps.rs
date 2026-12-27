@@ -47,6 +47,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::OpponentHasMore(_) => "OpponentHasMore",
         C::Monarch(_) => "Monarch",
         C::CitysBlessing(_) => "CitysBlessing",
+        C::EnduringStory(_) => "EnduringStory",
         C::LibrarySearched => "LibrarySearched",
         C::Kept(_) => "Kept",
         C::HighestAmong(..) => "HighestAmong",
@@ -55,6 +56,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::EventSubjectIs(_) => "EventSubjectIs",
         C::DuringStep(_) => "DuringStep",
         C::DuringCombat => "DuringCombat",
+        C::During(..) => "During",
         C::ActivePlayerIs(_) => "ActivePlayerIs",
         C::OpponentHistory(..) => "OpponentHistory",
         C::OpponentCounters(..) => "OpponentCounters",
@@ -219,6 +221,22 @@ fn flip_won_seat(seat: &str, t: &mut super::Text<'_>) -> Result<String, Refusal>
     } else {
         t.lines.push(format!("EQ r{d}, r{f}, #{want}"));
     }
+    Ok(format!("r{d}"))
+}
+
+/// The register holding 1 when the turn is in the part `p` now, in the turns
+/// `whose` names for the controller, else 0 (CR 500.1, 102.1): `GET #STEP`
+/// with the window's code.
+pub(super) fn period_now(
+    p: gx_ir::casting::Period,
+    whose: gx_ir::casting::Turns,
+    t: &mut super::Text<'_>,
+) -> Result<String, Refusal> {
+    let seat = super::super::player(&gx_ir::filter::PlayerRef::You, t)?;
+    let d = t.reg()?;
+    let code = u16::from(crate::casting::during_code(p, whose)) << 8;
+    let step = u16::from(gx_prog::filter::prop::STEP);
+    t.lines.push(format!("GET r{d}, {seat}, #{}", code | step));
     Ok(format!("r{d}"))
 }
 

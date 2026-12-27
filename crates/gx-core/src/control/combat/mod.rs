@@ -30,8 +30,8 @@
 use gx_prog::filter::{Filter, FilterCx, atom, blocked_by};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{
-    NO_LKI, Regions, combat_at, combat_blocked_by, combat_header_flag, combat_role,
-    lki_row_blocking, protector_of,
+    COMBAT_ENDS, NO_LKI, Regions, combat_at, combat_blocked_by, combat_header_flag, combat_role,
+    left_rows, lki_row_blocking, protector_of,
 };
 use gx_state::event::push_ability::LKI_MASK;
 use gx_state::journal::{FullLog, Journal};
@@ -582,7 +582,8 @@ pub fn removals<G: EmitStore>(
 }
 
 /// One `RemoveFromCombat` row per live combatant, staged from row `from` of
-/// `env.staged` (CR 511.3); returns the rows staged.
+/// `env.staged` (CR 511.3); returns the rows staged. With no combatant, one row takes the left rows
+/// away, if there are any.
 pub fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     from: usize,
@@ -602,9 +603,16 @@ pub fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let ev = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)
-            .with_a(c.obj);
+            .with_a(c.obj)
+            .with_flags(COMBAT_ENDS);
         super::step::stage(cx, from + k, ev)?;
         k += 1;
+    }
+    if k == 0 && left_rows(cx.g.regions().combatants) != 0 {
+        let ev = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)
+            .with_flags(COMBAT_ENDS);
+        super::step::stage(cx, from, ev)?;
+        k = 1;
     }
     Ok(k)
 }

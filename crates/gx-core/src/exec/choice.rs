@@ -370,7 +370,7 @@ impl Exec<'_> {
                 let st = (&*r.slots, &*r.counter_spill);
                 gx_view::chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
                 gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
-                gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
+                gx_view::chars::fill_family(&mut c, f, v.chars_spill, prog, &e); // CR 702.51a
                 pf::test(f, &c, &cx)
             }));
         }
@@ -392,7 +392,7 @@ impl Exec<'_> {
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, o);
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, o);
         // CR 702.51a: a departed member has the face it had.
-        gx_view::chars::fill_family(&mut c, f, prog, &e);
+        gx_view::chars::fill_family(&mut c, f, &[], prog, &e);
         Ok(pf::test(f, &c, &cx))
     }
 

@@ -238,6 +238,14 @@ pub(super) fn other_turn(c: &Value) -> Option<StaticCond> {
     bound.then(|| StaticCond::Not(Box::new(StaticCond::DuringYourTurn)))
 }
 
+/// `f` without the "you control" beside it, which the reader of the filter supplies.
+pub(super) fn unowned(f: &Filter) -> Filter {
+    let mut leaves = Vec::new();
+    flatten(f, &mut leaves);
+    leaves.retain(|x| *x != Filter::Controller(Relation::You));
+    Filter::AllOf(leaves)
+}
+
 /// Whether `f` names a controller or an owner anywhere.
 fn names_controller(f: &Filter) -> bool {
     match f {

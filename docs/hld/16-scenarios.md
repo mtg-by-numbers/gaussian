@@ -241,7 +241,12 @@ of combat, 506.4); `banded @h` and `unbanded @h` hold for an attacker in a band 
 with no blocker left (509.1h).
 
 `castable @h` and `not-castable @h` step to the pending decision and check
-whether its legal list holds casting the card (307.1). `offered OFFER` and
+whether its legal list holds casting the card's one face from its hand or the
+command zone (307.1). For a card elsewhere, or with more than one way to cast it
+(split, modal, adventurer, prototype, omen, room, bestow), the line is an error:
+it names no action code that could be listed. Name the way with `castable-face`,
+`castable-yard`, `castable-turn`, `castable-impulse`, `castable-as` or
+`offered cast @h as flashback`. `offered OFFER` and
 `not-offered OFFER` do the same for an attack (`attack @h SEAT|@w`), a block
 (`block @b @a`), an activation (`activate @h [N]`, as a mana ability or onto
 the stack), an entry of the pending mode decision (`mode N` or `mode done`,

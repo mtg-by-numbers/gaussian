@@ -99,7 +99,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     let au = AssignAsUnblocked { may: true };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 36] = [
+    let table: [Row; 37] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -115,6 +115,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(mbm, "lure", "LureRequire/0"),
         rr(mah, "combat req", "AttackHostController/0"),
         rr(you, "attack where", "CantAttackYou/0"),
+        rr(CantAttackIf(l.clone()), "attack where", "CantAttackUnless/0"),
         rr(CantAttackUnless(l), "attack where", "CantAttackUnless/0"),
         eo(Goad, GOAD, "goad", "goad:GoadedBySource"),
         plain(IgnoreDefender, IGNORE_DEFENDER),
@@ -169,7 +170,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
             CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
             MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
-            CantAttackYou { .. } | CantAttackUnless(_) | BlockedBy(_) | MaxBlockers(_) => {}
+            CantAttackYou { .. } | CantAttackUnless(_) | CantAttackIf(_) | BlockedBy(_) | MaxBlockers(_) => {}
             CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | NoCombatDamage => {}
             AssignAsUnblocked { .. } => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}

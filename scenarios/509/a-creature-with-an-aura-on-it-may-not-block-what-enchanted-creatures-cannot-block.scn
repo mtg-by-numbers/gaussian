@@ -1,0 +1,45 @@
+# Four seats. A real 2/2 (Oracle id 493ecd11) cannot be blocked by enchanted
+# creatures. p2 has two creatures, one with an Aura on it: only the other may
+# block (CR 509.1b). (#7722)
+scenario a-creature-with-an-aura-on-it-may-not-block-what-enchanted-creatures-cannot-block
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat attach oracle multiplayer
+def "Ash Prowler" oracle 493ecd11-e980-42da-a79e-cddd9a94cc7a
+def "Plain Shroud" oracle 75510429-41bb-409e-b6fe-04a8bb174c6b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ash Prowler" as @thief
+card p2 battlefield "Moss Bear" as @worn
+card p2 battlefield "Plain Shroud" as @shroud attached @worn
+card p2 battlefield "Moss Bear" as @bare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @thief p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @worn @thief
+offered block @bare @thief
+
+[actions]
+p2 block @bare @thief
+
+[expect]
+blocked @thief

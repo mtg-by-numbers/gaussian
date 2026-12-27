@@ -1,0 +1,38 @@
+# A creature makes the player who targets it sacrifice a land. That player sacrifices it for the
+# ability that targets it (CR 601.2c, 602.2b, 603.2).
+scenario a-creature-whose-land-tax-hears-a-target-is-sacrificed-for-the-ability
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle trigger target
+def "Quiet Willow" oracle 48a77c0c-a179-47f2-83b2-da80ba5448f9
+def "Amber Gate" oracle edad60c6-80de-4033-af1b-a703ac332983
+def "Slow River" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p1 battlefield "Amber Gate" as @gb
+card p1 battlefield "Slow River" as @f0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @gb target @s sacrifice @s
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @f0
+
+[expect]
+zone @f0 graveyard

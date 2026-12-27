@@ -1,0 +1,64 @@
+# A creature attacks p2 and is removed from combat. In the extra combat phase of the same turn it
+# attacks p3, is removed again and dies. Its "when this dies" ability names p3, the player it was
+# attacking before it was removed from this combat, not p2 (CR 508.5).
+scenario a-creature-that-attacked-twice-names-the-player-it-attacked-last
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Last Scout" creature 2/2 triggered dies this "GET r0, ctx.self, #19; LOSE_LIFE r0, #3; RET"
+def "Second Dawn" artifact activated {T} "ADD_STEP #33410, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Last Scout" as @atk
+card p1 battlefield "Second Dawn" as @relic
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 op REMOVE_FROM_COMBAT @atk
+p1 op UNTAP @atk
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p3
+p1 op REMOVE_FROM_COMBAT @atk
+p1 op DESTROY @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @atk graveyard
+life p1 40
+life p2 40
+life p3 37
+life p4 40

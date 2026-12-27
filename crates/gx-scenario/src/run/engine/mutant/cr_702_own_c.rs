@@ -42,6 +42,13 @@ group! {
     /// A player who gains control of a permanent with hideaway may not look
     /// at the card it exiled (CR 702.75a).
     HideawayNewControllerBlind,
+    /// Flanking does not hear a creature that enters blocking (CR 509.3d, 702.25a).
+    FlankingHearsDeclaredBlocksOnly,
+    /// A creature tapped for enlist that has left gives no power (CR 608.2h, 702.154a).
+    EnlistedGoneGivesNoPower,
+    /// A power below 0 of the creature tapped for enlist lowers the attacker's power
+    /// (wrong, CR 107.1b).
+    EnlistPowerBelowZero,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -63,6 +70,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CyclingNeedsEmptyStack, "cycling-needs-empty-stack"),
     (M::SplitSecondSparesController, "split-second-spares-controller"),
     (M::HideawayNewControllerBlind, "hideaway-new-controller-blind"),
+    (M::FlankingHearsDeclaredBlocksOnly, "flanking-hears-declared-blocks-only"),
+    (M::EnlistedGoneGivesNoPower, "enlisted-gone-gives-no-power"),
+    (M::EnlistPowerBelowZero, "enlist-power-below-zero"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -170,6 +180,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-card-hidden-after-the-control-change-is-shown-to-the-new-controller",
         ],
     ),
+    (
+        M::FlankingHearsDeclaredBlocksOnly,
+        &["702.25a"],
+        &[
+            "a-token-that-enters-blocking-a-creature-with-flanking-is-weakened",
+            "a-creature-with-flanking-put-onto-the-block-of-one-with-flanking-sets-nothing-off",
+        ],
+    ),
+    (
+        M::EnlistedGoneGivesNoPower,
+        &["702.154a"],
+        &["a-creature-tapped-for-enlist-that-left-still-gives-the-power-it-had"],
+    ),
+    (
+        M::EnlistPowerBelowZero,
+        &["702.154a"],
+        &[
+            "a-creature-tapped-for-enlist-with-power-below-zero-gives-nothing",
+            "a-creature-tapped-for-enlist-that-left-with-power-below-zero-gives-nothing",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -188,4 +219,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CyclingNeedsEmptyStack, "gx-core::control::activate"),
     (M::SplitSecondSparesController, "gx-core::control::priority"),
     (M::HideawayNewControllerBlind, "gx-core::control::follow"),
+    (M::FlankingHearsDeclaredBlocksOnly, "gx-core::trigger"),
+    (M::EnlistedGoneGivesNoPower, "gx-core::trigger"),
+    (M::EnlistPowerBelowZero, "gx-core::trigger"),
 ];

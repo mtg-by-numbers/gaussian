@@ -5,7 +5,8 @@
 //! `kw::WARD` and `row.mech.ward_life` (CR 119.4), read through
 //! `Program::ward_life`, and refuses `engine:ward life` past 15. A face with
 //! two wards refuses `engine:ward twice` (CR 702.21b: each would trigger; the
-//! face holds one cost); a flex pip refuses `engine:flex pip in ability cost`.
+//! face holds one cost); a cost of other parts puts its mana in `row.mech.ward` and
+//! each other part in `row.ward_legs` (`Program::ward_parts`); a flex pip refuses `engine:flex pip in ability cost`.
 
 gx_alloc::install!();
 
@@ -13,11 +14,12 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{compile, identity};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::cost::{FlexPip, ManaCost};
-use gx_ir::filter::{CardType, Colour};
+use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::keyword::Keyword;
+use gx_ir::value::Value;
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
-use gx_prog::spell::GENERIC;
+use gx_prog::spell::{GENERIC, leg};
 
 fn creature_with(abilities: Vec<Ability>) -> Card {
     Card {
@@ -154,4 +156,90 @@ fn ward_life_zero_is_refused_by_compiler() {
         Ability::Keyword(Keyword::Ward(generic(2))),
     ]);
     assert_eq!(compile(&beside, &st).unwrap_err(), "engine:ward life");
+}
+
+fn ward_of(parts: Vec<CostPart>) -> Ability {
+    Ability::Keyword(Keyword::WardCost(Box::new(Cost { parts })))
+}
+
+fn discard(random: bool) -> CostPart {
+    CostPart::Discard {
+        count: 1,
+        filter: Filter::Any,
+        random,
+    }
+}
+
+fn sacrifice(filter: Filter) -> CostPart {
+    CostPart::Sacrifice {
+        set: ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        },
+        count: 1,
+    }
+}
+
+/// CR 702.21a, 118.3: the mana is the ward's, every other part a leg of it.
+#[test]
+fn a_ward_of_other_parts_keeps_its_mana_and_its_legs() {
+    let st = Subtypes::default();
+    let row = |parts| compile(&creature_with(vec![ward_of(parts)]), &st).expect("compiles");
+    let both = row(vec![
+        CostPart::Mana(generic(3)),
+        CostPart::PayLife(Value::Fixed(3)),
+    ]);
+    assert_ne!(both.keywords & kw::WARD, 0);
+    assert_eq!(both.mech.ward, Some([0, 0, 0, 0, 0, 0, 0, 3]));
+    assert_eq!(both.mech.ward_life, 0);
+    let kinds = |r: &gx_compile::layout::Row| -> Vec<(u8, u16)> {
+        r.ward_legs.iter().map(|l| (l.kind, l.n)).collect()
+    };
+    assert_eq!(kinds(&both), [(leg::LIFE, 3)]);
+    let one = row(vec![discard(false)]);
+    assert_eq!(one.mech.ward, Some([0; 8]));
+    assert_eq!(kinds(&one), [(leg::DISCARD, 1)]);
+    let creature = row(vec![sacrifice(Filter::Type(CardType::Creature))]);
+    assert_eq!(kinds(&creature), [(leg::SACRIFICE, 1)]);
+    assert_ne!(creature.ward_legs[0].filter, gx_prog::filter::Filter::ANY);
+}
+
+/// A part no real card was played with refuses by name, and never as no cost.
+#[test]
+fn a_ward_part_the_payment_was_not_played_with_refuses() {
+    let st = Subtypes::default();
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    for part in [
+        discard(true),
+        sacrifice(other),
+        CostPart::Tap,
+        CostPart::PayEnergy(1),
+        CostPart::Blight(2),
+        CostPart::PayLife(Value::Fixed(0)),
+    ] {
+        let got = compile(&creature_with(vec![ward_of(vec![part.clone()])]), &st);
+        let why = got.expect_err("refuses");
+        assert!(
+            why == "engine:ward cost" || why.starts_with("engine:cost"),
+            "{part:?}: {why}"
+        );
+    }
+}
+
+/// CR 702.21b: a ward of other parts beside another ward is two wards.
+#[test]
+fn a_ward_of_other_parts_beside_another_refuses() {
+    let st = Subtypes::default();
+    let two = |a| creature_with(vec![a, ward_of(vec![discard(false)])]);
+    for a in [
+        Ability::Keyword(Keyword::Ward(generic(2))),
+        Ability::Keyword(Keyword::WardLife(2)),
+        ward_of(vec![discard(false)]),
+    ] {
+        assert_eq!(compile(&two(a), &st).unwrap_err(), "engine:ward twice");
+    }
+    let mana = || CostPart::Mana(generic(1));
+    let card = creature_with(vec![ward_of(vec![mana(), mana()])]);
+    assert!(compile(&card, &st).is_err(), "two mana parts");
 }

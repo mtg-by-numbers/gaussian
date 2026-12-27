@@ -1,0 +1,47 @@
+# A real enters ability that takes exactly two of its three modes: it cannot stop after the first.
+scenario a-real-trigger-chooses-two-of-three-modes-and-no-fewer
+cites 603.3c
+source cr-rule 603.3c
+seats 4
+format commander
+tag oracle
+def "Stub Herald" oracle d25284b9-50e4-4dcb-9aaf-6f6478c4a90a
+def "Stub Ember" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stub Pond" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 hand "Stub Herald" as @c
+card p2 battlefield "Stub Ember" as @k
+mana p1 {R}{R}{R}{R}{G}{G}{G}
+card p1 library "Stub Pond" x 9
+card p2 library "Stub Pond" x 9
+card p3 library "Stub Pond" x 9
+card p4 library "Stub Pond" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+not-offered mode done
+[actions]
+p1 choose 2
+[expect]
+not-offered mode done
+not-offered mode 2
+offered mode 0
+offered mode 1
+[actions]
+p1 choose 0
+p1 choose @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @k graveyard
+count p1 hand 1
+count p1 battlefield 1

@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `AddCounters { on: One(o), counter: k, count: CountersOn(Some(k), o) }` | `COUNT_COUNTERS d, o, #k`, `ADD_COUNTERS o, #k, d`: as many again, counted as it resolves; an object that left has none and gets none | 701.10e |
+//! | `AddCounters { on, counter: EachKind, count: CountersOn(None, o) }`, `o` the source or the event's object | `ADD_COUNTERS x, #0x400, o`: as many of each kind as `o` has, or had as it left | 122.8, 608.2h |
 //! | `CountersOn(Some(k), Target(i))`, the body's lone target, read before any op that can move an object | `COUNT_COUNTERS d, ri, #k` | 122.1, 608.2b |
 //! | `CountersOn(Some(PlusOne), Source)` in a trigger | `ctx.event_n`, as `SubjectCountersLki(PlusOne)`: only the source's own leaves-the-battlefield row compiles it (`routine::counters_lki`) | 603.10a, 608.2h |
 //!
@@ -14,10 +15,8 @@
 //! `CountersOn(Some(k), Source)` is `COUNT_COUNTERS d, ctx.self, #k`: the live
 //! count while the source is there and, once it left, the count its ability's
 //! last-known row keeps (a `COUNTERS` entry of the LKI spill pool, CR 608.2h,
-//! 122.2). A trigger row may read it only when its event cannot be the
-//! source's own departure ([`super::source_counters`]); the departure's row
-//! is written before the move, so a pending trigger already formed by that
-//! move has none. Every other read (a target after a move) refuses
+//! 122.2), whether the ability was waiting then or that departure made it.
+//! Every other read (a target after a move) refuses
 //! `engine:counters as it last existed`: never a wrong number. A count of every
 //! kind (`CountersOn(None, o)`) is the same read with kind 0, which sums the
 //! cells (CR 122.1), for the source and the lone target alike.
@@ -103,10 +102,13 @@ fn add_counters(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let ObjSet::One(o) = on else {
+    let Value::Expr(e) = count else {
         return counter::add_counters(on, k, count, alone, c, t);
     };
-    let Value::Expr(e) = count else {
+    if let (Counter::EachKind, Expr::CountersOn(None, from)) = (k, &**e) {
+        return its_counters(on, *from, alone, c, t);
+    }
+    let ObjSet::One(o) = on else {
         return counter::add_counters(on, k, count, alone, c, t);
     };
     if **e != Expr::CountersOn(Some(k), *o) {
@@ -125,6 +127,29 @@ fn add_counters(
     each_obj(on, alone, false, t, c, |x| {
         format!("ADD_COUNTERS {x}, #{id}, {n}")
     })
+}
+
+/// `ADD_COUNTERS` counter operand (`gx-core::exec::KINDS_OF_COUNTER`): the count names an object.
+const KINDS_OF: u16 = 0x400;
+
+/// "Put its counters on": on each object of `on` as many counters of each kind as `from` has, or
+/// had as it left (CR 122.8, 608.2h). `from` is the ability's source or the event's object, whose
+/// last-known rows keep them; the engine reads no other object that may have left.
+fn its_counters(
+    on: &ObjSet,
+    from: ObjRef,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let put = |from: &str, x: &str| format!("ADD_COUNTERS {x}, #{KINDS_OF}, {from}");
+    match from {
+        ObjRef::Source => each_obj(on, alone, false, t, c, |x| put("ctx.self", x)),
+        ObjRef::EventSubject => super::evmember::each(c, t, |c, t, member| {
+            each_obj(on, false, false, t, c, |x| put(member, x))
+        }),
+        _ => Err(LKI.into()),
+    }
 }
 
 /// What the prologue read of a moved target before its first effect: the
@@ -153,7 +178,7 @@ pub(super) fn answered(
     if o == ObjRef::SourceBecame {
         return super::follow::became_is(f, c, t).map(Some);
     }
-    super::counter_test::source_read(o, f, c, t)
+    super::counter_test::source_read(o, f, t)
 }
 
 /// The counts of a moved lone target (CR 122.1, 608.2h, 122.2): a target the
@@ -234,7 +259,7 @@ fn pre_counted(k: Option<Counter>, i: u8, t: &Text<'_>) -> Option<String> {
 /// `COUNT_COUNTERS` of kind 0. The source reads live, or from its ability's
 /// last-known row once it left (CR 608.2h, 122.2); the body's lone target
 /// reads before any op that can move it (CR 608.2b); any other read refuses.
-fn all_kinds(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+fn all_kinds(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     if let ObjRef::Target(i) = o
         && let Some(r) = pre_counted(None, i, t)
     {
@@ -246,10 +271,7 @@ fn all_kinds(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Re
         {
             format!("r{i}")
         }
-        ObjRef::Source => {
-            c.reads_source_counters = true;
-            "ctx.self".to_string()
-        }
+        ObjRef::Source => "ctx.self".to_string(),
         _ => return Err(LKI.into()),
     };
     let d = t.reg()?;
@@ -269,7 +291,7 @@ pub(super) fn read(
     // last-known row its ability holds) and the lone target before a move
     // read it; any other object refuses as the one-kind read does.
     let Some(k) = k else {
-        return all_kinds(o, c, t);
+        return all_kinds(o, t);
     };
     if let ObjRef::Target(i) = o
         && let Some(r) = pre_counted(Some(k), i, t)
@@ -315,7 +337,6 @@ pub(super) fn read(
             let d = t.reg()?;
             t.lines
                 .push(format!("COUNT_COUNTERS r{d}, ctx.self, #{id}"));
-            c.reads_source_counters = true;
             Ok(format!("r{d}"))
         }
         _ => Err(LKI.into()),

@@ -103,6 +103,26 @@ fn more_than_the_most_watches_fail_the_build_with_a_clear_text() {
     assert!(err.contains(&want), "{err}");
 }
 
+/// An attacker's mark has twelve flags for the watches whose answer may change between two attacks
+/// of a turn (CR 508.1a): a thirteenth is refused by name, and the same filters of another edge fit.
+#[test]
+fn a_thirteenth_changing_attack_watch_fails_the_build_with_a_clear_text() {
+    let most = tally::MAX_CHANGING_ATTACKS as u32;
+    let rows = |edge: u8, n: u32| -> Vec<Row> {
+        let asks = |s: u32| {
+            let mut w = watch(edge, s);
+            (w.filter.n, w.filter.clauses[0].mask) = (1, u128::MAX);
+            row(0, w)
+        };
+        (0..n).map(asks).collect()
+    };
+    let fit = link(&mut rows(edge::ATTACKED, most), &mut []).expect("twelve fit");
+    assert!(fit.all().iter().all(tally::changing_attack));
+    let err = link(&mut rows(edge::ATTACKED, most + 1), &mut []).err().expect("one more does not");
+    assert!(err.contains("more than 12 watched filters of attackers"), "{err}");
+    link(&mut rows(edge::DIED, most + 1), &mut []).expect("another edge has no such cap");
+}
+
 /// #4402: a held permission's window names its watch (routine-local index plus
 /// one) in the window's watch field; the link rewrites it to the program's and
 /// leaves every other field of the window alone.

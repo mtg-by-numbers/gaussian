@@ -1,0 +1,68 @@
+# p1 controls the land that this real spell (Oracle id 68adbc52-34dd-47c4-bb1c-0c51033fe7cc) names,
+# so p1 may put the basic land card it finds onto the battlefield tapped in place of the hand. p1
+# casts it three times with two such cards in the library: a yes puts the first onto the
+# battlefield, a no leaves the second for the hand, and the third search finds nothing, so nothing
+# is asked: an option that can't be done is not offered (CR 608.2d).
+scenario a-real-optional-put-is-not-asked-when-the-search-found-nothing
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag search zones oracle
+def "Land Search Spell" oracle 68adbc52-34dd-47c4-bb1c-0c51033fe7cc
+def "Grey Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+tape shuffle p1 6 5 4 3 2 1
+tape shuffle p1 5 4 3 2 1
+tape shuffle p1 5 4 3 2 1
+card p1 battlefield "Grey Waste" as @waste
+card p1 hand "Land Search Spell" as @one
+card p1 hand "Land Search Spell" as @two
+card p1 hand "Land Search Spell" as @three
+card p1 library "Grey Waste" as @first
+card p1 library "Grey Waste" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {3}{G}{G}{G}
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p1 choose @first
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @first battlefield
+tapped @first
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p1 choose @second
+p1 choose no
+
+[expect]
+zone @second hand
+
+[actions]
+p1 cast @three
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @three graveyard
+events Shuffle 3
+count p1 library 5
+count p1 battlefield 2

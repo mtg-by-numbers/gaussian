@@ -18,6 +18,9 @@ group! {
     /// A becomes-a-target row hears an object in any zone, not only a
     /// permanent on the battlefield (CR 109.2, 603.2).
     TargetHeardInAnyZone,
+    /// The targets of a spell or activated ability are heard once every cost is paid, so what a cost took
+    /// away hears nothing (CR 601.2c, 602.2b, 603.2, 702.21a).
+    TargetsAskedAfterCosts,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BecomesTargetFirstOnly, "becomes-target-first-only"),
     (M::BecomesTargetHearsThirtyTwo, "becomes-target-hears-thirty-two"),
     (M::TargetHeardInAnyZone, "becomes-target-any-zone"),
+    (M::TargetsAskedAfterCosts, "becomes-target-after-the-costs"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -54,6 +58,42 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2"],
         &["a-card-in-a-graveyard-does-not-trigger-a-becomes-target-watcher"],
     ),
+    (
+        M::TargetsAskedAfterCosts,
+        &["601.2c"],
+        &[
+            "a-creature-does-not-hear-a-target-chosen-before-a-cost-gives-it-the-trigger",
+            "a-threshold-creature-hears-the-spell-whose-delve-empties-the-graveyard",
+            "an-aura-that-gives-a-becomes-target-trigger-is-sacrificed-for-the-spell-that-targets-its-host",
+            "a-permanent-that-watches-every-target-is-sacrificed-for-the-spell-it-hears",
+            "an-aura-is-sacrificed-for-the-spell-that-targets-its-host",
+            "an-enchantment-that-gives-a-becomes-target-trigger-is-sacrificed-for-the-spell",
+            "a-watcher-is-sacrificed-for-the-spell-whose-target-it-hears",
+            "a-creature-is-sacrificed-for-the-spell-that-targets-it",
+            "an-aura-that-destroys-a-targeted-host-is-sacrificed-for-the-spell",
+        ],
+    ),
+    (
+        M::TargetsAskedAfterCosts,
+        &["602.2b"],
+        &[
+            "a-watcher-of-its-type-is-sacrificed-for-the-ability-it-hears",
+            "a-watcher-is-sacrificed-for-the-ability-whose-target-it-hears",
+            "a-creature-is-sacrificed-for-the-ability-that-targets-it",
+            "a-creature-whose-land-tax-hears-a-target-is-sacrificed-for-the-ability",
+            "a-creature-that-burns-who-targets-it-is-sacrificed-for-the-ability",
+            "a-watcher-that-marks-its-targets-is-sacrificed-for-the-ability",
+            "a-creature-that-costs-life-as-a-target-is-sacrificed-for-the-ability",
+        ],
+    ),
+    (
+        M::TargetsAskedAfterCosts,
+        &["601.2c"],
+        &[
+            "an-aura-that-gives-ward-is-sacrificed-for-the-spell-that-targets-its-host",
+            "an-equipment-that-gives-ward-is-sacrificed-for-the-spell-that-targets-its-host",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -62,4 +102,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BecomesTargetFirstOnly, "gx-core::trigger::becomes_target"),
     (M::BecomesTargetHearsThirtyTwo, "gx-core::trigger::becomes_target"),
     (M::TargetHeardInAnyZone, "gx-core::trigger::program"),
+    (M::TargetsAskedAfterCosts, "gx-core::trigger::becomes_target"),
 ];

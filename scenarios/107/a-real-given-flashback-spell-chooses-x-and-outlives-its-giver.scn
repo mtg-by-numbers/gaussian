@@ -1,0 +1,32 @@
+# The mana cost paid for a given flashback has its {X} (CR 107.3), and the cast goes on once its giver is
+# gone, since the card is a new object on the stack (CR 400.7).
+scenario a-real-given-flashback-spell-chooses-x-and-outlives-its-giver
+cites 107.3
+source cr-rule 107.3
+seats 4
+format commander
+tag cast flashback grant oracle multiplayer x
+def "Night Library" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+def "Great Spark" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+
+[setup]
+card p1 battlefield "Night Library" as @lib
+card p1 graveyard "Great Spark" as @x
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x as given-flashback x 3 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @x exile

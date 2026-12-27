@@ -211,14 +211,21 @@ fn emit_changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     crate::trigger::look_back(cx.g, cx.d, &mut cx.env.derive, changes, b, matches)
                         .map_err(crate::trigger::step_error)?;
                     emit_change_rows(cx, changes, b)?;
-                    crate::trigger::pend::<J, L, G>(cx.g, cx.d, cx.log, (changes, &[]), b, matches)
-                        .map_err(crate::trigger::step_error)?;
+                    crate::trigger::pend::<J, L, G>(
+                        cx.g,
+                        cx.d,
+                        cx.log,
+                        (changes, crate::act::lki::LeftRows::default()),
+                        b,
+                        matches,
+                    )
+                    .map_err(crate::trigger::step_error)?;
                     crate::trigger::after_write::<J, L, G>(
                         cx.g,
                         cx.d,
                         cx.log,
                         &mut cx.env.derive,
-                        (changes, &[]),
+                        (changes, crate::act::lki::LeftRows::default()),
                         b,
                         matches,
                     )

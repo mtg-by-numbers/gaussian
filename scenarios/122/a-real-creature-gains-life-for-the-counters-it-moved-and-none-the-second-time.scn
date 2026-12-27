@@ -1,0 +1,52 @@
+# A real creature (Oracle id 48deff27-b421-430b-a484-55b4a593010a) moves all +1/+1 counters from a
+# land of its controller onto a creature. If any were moved this way, the controller gains that much
+# life and draws a card (CR 122.5, 608.2c). Two counters move: two life and one card. The second
+# activation of the same turn finds none on the land: no life and no card.
+scenario a-real-creature-gains-life-for-the-counters-it-moved-and-none-the-second-time
+cites 122.5
+source cr-rule 122.5
+seats 2
+format duel
+tag counters life draw oracle
+def "Royal Sentry" oracle 48deff27-b421-430b-a484-55b4a593010a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quiet Field" oracle cdc4048a-73ec-4ec1-a179-2b36c397bf1a
+
+[setup]
+card p1 battlefield "Royal Sentry" as @sentry
+card p1 battlefield "Quiet Field" as @land counter +1/+1 2
+card p1 battlefield "Moss Bear" as @bear counter +1/+1 1
+mana p1 {6}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sentry target @land target @bear
+p1 pass
+p2 pass
+
+[expect]
+counter @land +1/+1 0
+counter @bear +1/+1 3
+life p1 22
+count p1 hand 1
+
+[actions]
+p1 activate @sentry target @land target @bear
+p1 pass
+p2 pass
+
+[expect]
+counter @bear +1/+1 3
+life p1 22
+count p1 hand 1
+
+# Moved back by an effect, all three leave the creature (CR 122.5).
+[actions]
+p1 op MOVE_COUNTERS @bear @land +1/+1
+
+[expect]
+counter @land +1/+1 3
+counter @bear +1/+1 0

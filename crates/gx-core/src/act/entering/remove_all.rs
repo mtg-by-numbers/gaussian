@@ -7,14 +7,14 @@ use gx_prog::subtype_kinds::ty as sub_ty;
 use gx_state::event::emit::{
     CREATE_COPY, CREATE_EXTRA, CREATE_TOKEN, ce_scope, enter_face, host_seat,
 };
-use gx_state::event::{EmitStore, Event, Regions, designation};
+use gx_state::event::{EmitStore, Event, Regions};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, status};
 use gx_view::ce;
-use gx_view::ce::part::{Op, Part, Program, Rel, copy_val, layer, layout, static_cond, zone_bit};
+use gx_view::ce::part::{Op, Part, Program, Rel, copy_val, layer, layout, zone_bit};
 use gx_view::chars::{self, ch_flag, kw};
 use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 use gx_view::emblem;
@@ -358,14 +358,10 @@ fn active_source<'a, B: ?Sized>(
         return None;
     }
     let you = src_ch.controller();
-    if e.reserve as u8 == static_cond::CITYS_BLESSING {
-        let bit = 1u8 << designation::CITYS_BLESSING;
-        if r.seats
-            .get(usize::from(you))
-            .is_none_or(|s| s.designations & bit == 0)
-        {
-            return None;
-        }
+    let held = r.seats.get(usize::from(you)).map_or(0, |s| s.designations);
+    let face = (copy_val::card(src_ch.copy), copy_val::face(src_ch.copy));
+    if ce::designation_gate(prog, e, face, held) == Some(false) {
+        return None;
     }
     Some((src_slot, you))
 }

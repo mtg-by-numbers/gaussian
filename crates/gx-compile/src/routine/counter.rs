@@ -224,7 +224,11 @@ pub(super) fn move_counters(
 ) -> Result<(), crate::filter::Refusal> {
     use gx_ir::filter::ObjRef;
     use gx_ir::value::Value;
-    let id = of(k)?;
+    // CR 122.5: kind 0 is every kind, each by its own number.
+    let id = match (k, count) {
+        (gx_ir::effect::Counter::EachKind, None) => 0,
+        _ => of(k)?,
+    };
     let cap: u16 = match count {
         None => 0,
         Some(Value::Fixed(n)) if *n <= 0 => return Ok(()),

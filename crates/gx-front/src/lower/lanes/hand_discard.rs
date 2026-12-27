@@ -15,14 +15,11 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// None globally: all five kinds are [`exempt`]ed only inside matched triples.
+/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
-/// Census exemption hook (`triple` is called from `ability::instructions`).
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// No hook: `ability::instructions` calls [`triple`].
+pub const HOOKS: Hooks = Hooks::NONE;
 
 pub(super) const UNUSED: u64 = 0x8000_0000;
 const MAX_COUNT: i64 = 127;
@@ -331,8 +328,6 @@ enum Kind {
     Discard { reveal: bool },
     Exile,
     RevealExileUntil,
-    LookExileUntil,
-    RevealPayDiscard,
 }
 
 /// Matches `Reveal(Hand)` + optional `PayCost(PlayerAction([ChooseObjects(Observed, 1)]))` +
@@ -342,7 +337,7 @@ fn matched_reveal_pay_discard(
     ins: &[Value],
     at: usize,
     base: usize,
-) -> Option<(usize, Kind, Result<Vec<Effect>, Refusal>)> {
+) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     let (r0, true, from_v) = reveal_or_look_hand(ins.get(at)?)? else {
         return None;
     };
@@ -404,14 +399,14 @@ fn matched_reveal_pay_discard(
         }
         Ok(out)
     })();
-    Some((3, Kind::RevealPayDiscard, lowered))
+    Some((3, lowered))
 }
 
 fn matched_look_exile_until(
     ins: &[Value],
     at: usize,
     base: usize,
-) -> Option<(usize, Kind, Result<Vec<Effect>, Refusal>)> {
+) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     let outer_from = look_hand_unused(ins.get(at)?)?;
     let (pay_res, inner) = optional_player_action(ins.get(at + 1)?)?;
     if pay_res < UNUSED || inner.len() != 4 {
@@ -466,7 +461,7 @@ fn matched_look_exile_until(
             },
         ])
     })();
-    Some((2, Kind::LookExileUntil, lowered))
+    Some((2, lowered))
 }
 
 fn lower_action(
@@ -528,11 +523,15 @@ fn lower_action(
     Ok(out)
 }
 
-fn matched(
+/// Lowers `Reveal`/`LookAt(Hand)` + `ChooseObjects` + `DiscardObjects`,
+/// `Reveal(Hand)` + `ChooseObjects` + `Move(Exile)` (+ optional `ReturnAfter`),
+/// or `LookAt(Hand)` + optional `PayCost(PlayerAction(LookAt + ChooseObjects +
+/// Move(Exile) + ReturnAfter))` at `ins[at..]`.
+pub(crate) fn triple(
     ins: &[Value],
     at: usize,
     base: usize,
-) -> Option<(usize, Kind, Result<Vec<Effect>, Refusal>)> {
+) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     if let Some(hit) = matched_look_exile_until(ins, at, base) {
         return Some(hit);
     }
@@ -563,75 +562,5 @@ fn matched(
         return None;
     }
     let lowered = lower_action(action, from_v, chooser_v, count, raw_filter, base);
-    Some((used, action, lowered))
-}
-
-/// Lowers `Reveal`/`LookAt(Hand)` + `ChooseObjects` + `DiscardObjects`,
-/// `Reveal(Hand)` + `ChooseObjects` + `Move(Exile)` (+ optional `ReturnAfter`),
-/// or `LookAt(Hand)` + optional `PayCost(PlayerAction(LookAt + ChooseObjects +
-/// Move(Exile) + ReturnAfter))` at `ins[at..]`.
-pub(crate) fn triple(
-    ins: &[Value],
-    at: usize,
-    base: usize,
-) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    matched(ins, at, base).map(|(used, _, res)| (used, res))
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    let mut n = [0usize; 11];
-    tally(a, &mut n);
-    let (m_rev_dis, m_look_dis, m_exile, m_look_exile, m_rev_pay) =
-        (n[5], n[6], n[7], n[9], n[10]);
-    let m_dis = m_rev_dis + m_look_dis + m_rev_pay;
-    let m_rev = m_rev_dis + m_exile + m_rev_pay;
-    let m = m_dis + m_exile + m_look_exile;
-    m > 0
-        && match k {
-            "Operation::ChooseObjects" => n[0] == m,
-            "Operation::DiscardObjects" => m_dis > 0 && n[1] == m_dis,
-            "ObjectSet::Observed" => n[2] == m,
-            "Operation::Reveal" => m_rev > 0 && n[3] == m_rev,
-            "Operation::LookAt" => {
-                (m_look_dis + m_look_exile) > 0 && n[4] == m_look_dis + 2 * m_look_exile
-            }
-            _ => false,
-        }
-}
-
-fn tally(v: &Value, n: &mut [usize; 11]) {
-    match v {
-        Value::Arr(xs) => {
-            for (i, x) in xs.iter().enumerate() {
-                if let Some((_, action, Ok(_))) = matched(xs, i, 0) {
-                    let slot = match action {
-                        Kind::Discard { reveal: true } => 5,
-                        Kind::Discard { reveal: false } => 6,
-                        Kind::Exile | Kind::RevealExileUntil => 7,
-                        Kind::LookExileUntil => 9,
-                        Kind::RevealPayDiscard => 10,
-                    };
-                    n[slot] += 1;
-                }
-                tally(x, n);
-            }
-        }
-        Value::Obj(kv) => {
-            if let Some(i) = match kind(v) {
-                Some("ChooseObjects") => Some(0),
-                Some("DiscardObjects") => Some(1),
-                Some("Observed") => Some(2),
-                Some("Reveal") => Some(3),
-                Some("LookAt") => Some(4),
-                _ => None,
-            } {
-                n[i] += 1;
-            }
-            if v.get("PlayerAction").is_some() {
-                n[8] += 1;
-            }
-            kv.iter().for_each(|(_, x)| tally(x, n));
-        }
-        _ => {}
-    }
+    Some((used, lowered))
 }

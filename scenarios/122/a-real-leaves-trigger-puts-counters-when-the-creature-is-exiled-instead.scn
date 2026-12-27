@@ -1,0 +1,39 @@
+# Four seats. A real artifact exiles its opponents' creatures that would die. The creature whose
+# ability asks for its death makes none; the one whose ability asks for its leaving puts its
+# counters on another (CR 122.8, 614.6, 603.6c).
+scenario a-real-leaves-trigger-puts-counters-when-the-creature-is-exiled-instead
+cites 122.8 614.6
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Spirit" oracle 8f709660-bb26-409f-9650-e5228ac8db7e
+def "Stand-in Robot" oracle aa704b26-729a-4d0f-b92d-56aadb1e20b9
+def "Stand-in Stone" oracle 73dad679-1edb-41c9-9d43-56dc93c3e9fe
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Stone" as @e
+card p1 battlefield "Stand-in Spirit" as @b counter +1/+1 4
+card p1 battlefield "Stand-in Robot" as @r counter +1/+1 4
+card p1 battlefield "Stand-in Vole" as @v
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @r @b
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r exile
+zone @b exile
+events TriggerPend 1
+counter @v +1/+1 4

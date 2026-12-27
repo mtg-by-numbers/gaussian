@@ -1,6 +1,7 @@
 # CR 608.2c, 608.2h: moving cards from a graveyard into a library and shuffling
 # still reports the number of cards moved this way to the mill that follows
-# (Oracle id 5f928e54-3027-4f2f-9fef-d63b9ca416aa).
+# (Oracle id 5f928e54-3027-4f2f-9fef-d63b9ca416aa). The cards are shuffled right after they are put there,
+# so their owner is asked for no order (CR 401.4, 701.24a).
 scenario this-way-count-read-after-move
 cites 608.2h
 source cr-rule 608.2h
@@ -27,8 +28,6 @@ priority p1
 p1 cast @tide target p2
 p1 pass
 p2 pass
-p1 choose @g1
-p1 choose @g2
 
 [expect]
 count p1 graveyard 1

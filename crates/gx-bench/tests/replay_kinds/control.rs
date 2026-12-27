@@ -12,9 +12,9 @@
 use super::{BF, Bench, big};
 use gx_log::replay::{Record, verify};
 use gx_state::event::emit::{
-    NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS, TRIG_LKI_WORDS,
+    EmitError, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS, TRIG_LKI_WORDS,
     TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, group_lki_cause,
-    lki_to_bytes, pend, pending_to_bytes, record_to_words, set_tail, shield_to_words,
+    lki_row_cells, lki_to_bytes, pend, pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::push_ability::ACTIVATED_FLAG;
 use gx_state::event::{Event, EventKind as K, emit, next_batch, open_mark, rollback, tally};
@@ -293,9 +293,9 @@ fn a_delayed_trigger_end_replays() {
 fn pending_trigger_rows_replay() {
     big(|| {
         let mut b = Bench::new();
-        let pend = |c| move |id| Event::new(K::TriggerPend, id).with_a(0).with_c(c);
-        b.emit(pend(0), &pending_words(&[]));
-        b.emit(pend(1), &pending_words(&[]));
+        let pend = |id| Event::new(K::TriggerPend, id).with_a(0);
+        b.emit(pend, &pending_words(&[]));
+        b.emit(pend, &pending_words(&[]));
         let ev = b.emit(|id| Event::new(K::TriggerPut, id).with_c(0), &[]);
         b.check(3, ev.with_c(1), &[], "pending row");
         let image = vec![7u16; TRIG_LKI_WORDS];
@@ -320,6 +320,40 @@ fn a_pend_with_two_distinct_images_replays() {
             &pending_words(&[7, 9]),
         );
         b.check(1, ev, &pending_words(&[9, 7]), "image order");
+    });
+}
+
+/// A `TriggerPend` that carries the counters its subject had as it left (CR 122.2, 603.10a): the
+/// `c` last words of its payload. They land behind the subject's last-known row, so other counters
+/// leave another store; a `c` with no such words behind the rest is refused.
+#[test]
+fn a_pend_with_kept_counters_replays() {
+    big(|| {
+        let image = Lki {
+            old: 1,
+            ..Lki::ZERO
+        };
+        let mut row = [0u16; TRIG_LKI_WORDS];
+        assert!(bytes_to_words(&lki_to_bytes(&image), &mut row));
+        let words = |n: u16| {
+            // The object, one kind, and `n` counters of kind 1.
+            let tail = [1, 0, 1, n << 8 | 1, 0];
+            [pending_words(&[]), row.to_vec(), tail.to_vec()].concat()
+        };
+        let pend = |id| {
+            let ev = Event::new(K::TriggerPend, id).with_a(0).with_c(5);
+            ev.with_cause(pend::SUBJECT_LKI)
+        };
+        let mut other = Bench::new();
+        let mut d = Box::new(n4::Derived::ZERO);
+        let short = &words(3)[..TRIG_RECORD_WORDS + TRIG_LKI_WORDS];
+        let refused = emit::<NoJournal, (), St>(&mut other.live, &mut d, &mut (), &pend(1), short);
+        assert_eq!(refused, Err(EmitError::BadOperand(K::TriggerPend)));
+        let mut b = Bench::new();
+        let ev = b.emit(pend, &words(3));
+        let (cells, n) = lki_row_cells(&b.live.lki[0], &b.live.lki_spill);
+        assert_eq!(cells[..n], [0x301], "three counters of kind 1");
+        b.check(1, ev, &words(4), "counter count");
     });
 }
 

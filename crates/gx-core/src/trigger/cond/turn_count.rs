@@ -27,6 +27,10 @@ pub(super) fn obj_turn_nth<G: EmitStore + ?Sized>(
     if obj == 0 {
         return false;
     }
-    let count = crate::marks::link_value(g, obj, link);
+    let count = if link == crate::marks::link::ATTACKS_TURN {
+        crate::marks::attacks::of(g, obj).times
+    } else {
+        crate::marks::link_value(g, obj, link)
+    };
     super::compare(i32::from(count), c.cmp, c.value)
 }

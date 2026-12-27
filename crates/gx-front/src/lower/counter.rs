@@ -1,7 +1,8 @@
 //! `gx-front::lower::counter`: the counter lowering family: countering a spell
 //! on the stack to its owner's graveyard (CR 701.6a, 115.1, 112.1); the counters put on
 //! objects: their kinds, their ids and the filter that counts them (CR 122.1); removing
-//! counters and putting each object's own number on it.
+//! counters, putting each object's own number on it, and moving the counters of one object
+//! onto another or putting on it as many as the first had.
 //!
 //! | Operation / Target | Lowers to |
 //! |---|---|
@@ -29,14 +30,29 @@
 //! controller (`shape:counter remover`). Any other `up_to` or amount of a
 //! `PutCountersEach` refuses `shape:counters each amount`.
 //!
+//! | Parser kind | IR | CR |
+//! |---|---|---|
+//! | `MoveCounters { actor: you, amount, from: One(a), kind, to: One(b) }` | `Effect::MoveCounters { from: a, to: b, counter, count }`; `amount` `One` is 1, `All` is every one of the kind, `Exactly(n)` is `n` | 122.5 |
+//! | `DuplicateCounters { copies: All, from: On(One(a)), kind, to }` | `Effect::AddCounters { on: to, counter, count: CountersOn(Some(kind), a) }` | 122.8, 608.2h |
+//! | either with `kind: null` and every counter ("all counters", "its counters") | the same with `EachKind` and `CountersOn(None, a)`: each kind by its own number | 122.5, 122.8 |
+//!
+//! A move is one removal and one placement, and neither happens when one cannot
+//! (CR 122.5); a placement of the counters an object has or had moves nothing
+//! (CR 122.8). What stays refused, by name: some counters of no named kind ("a
+//! counter": `shape:moved counter kind`), a number the player picks
+//! (`shape:moved counter amount`), a mover other than the ability's controller
+//! (`shape:counter mover`), and counters from or onto several objects
+//! (`shape:moved counters' object`).
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{comparison, number, set};
 use super::{Refusal, args, empty, filter, kind as node_kind, null, shape};
 use crate::json::Value;
+use crate::toggle;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{Filter, ObjSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -47,10 +63,17 @@ pub const KINDS: &[&str] = &[
     "Operation::RemoveCounters",
     "CounterAmount::All",
     "Operation::PutCountersEach",
+    "Operation::MoveCounters",
+    "MovedCounters::One",
+    "MovedCounters::All",
+    "MovedCounters::Exactly",
+    "Operation::DuplicateCounters",
+    "CounterCopies::All",
+    "CounterSource::On",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/6";
+pub const VERSION: &str = "counter/8";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -75,6 +98,8 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
         "DoubleCounters" => Some(double(a)),
         "RemoveCounters" => Some(removal(a)),
         "PutCountersEach" => Some(each(a)),
+        "MoveCounters" => Some(moved(a)),
+        "DuplicateCounters" => Some(copied(a)),
         _ => None,
     }
 }
@@ -282,9 +307,12 @@ pub(super) fn filter(a: &Value) -> Result<Filter, Refusal> {
 /// counter of any kind on it as it left (CR 603.10a). How many it had, or of which kind, is
 /// another test.
 pub(super) fn had_any(a: &Value) -> bool {
-    let f = field(a, "filter");
-    super::kind(field(a, "object")) == Some("EventSubject")
-        && super::kind(f) == Some("Counters")
+    super::kind(field(a, "object")) == Some("EventSubject") && some(field(a, "filter"))
+}
+
+/// Whether filter `f` is "has a counter on it", of any kind (CR 122.1).
+pub(super) fn some(f: &Value) -> bool {
+    super::kind(f) == Some("Counters")
         && matches!(
             filter(args(f)),
             Ok(Filter::Counters {
@@ -362,30 +390,10 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::RemoveCounters(on, k, count))
 }
 
-/// The property `v` reads of the affected object itself, as it is or was last.
-fn own_property(v: &Value) -> Option<Prop> {
-    if node_kind(v) != Some("ObjectProperty") {
-        return None;
-    }
-    let a = args(v);
-    if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown")
-        || node_kind(a.get("object")?) != Some("Affected")
-    {
-        return None;
-    }
-    match a.get("property").and_then(Value::str)? {
-        "Power" => Some(Prop::Power),
-        "Toughness" => Some(Prop::Toughness),
-        "ManaValue" => Some(Prop::ManaValue),
-        "ColorCount" => Some(Prop::ColorCount),
-        _ => None,
-    }
-}
-
 /// `PutCountersEach`: counters on each of some objects, as many as that
 /// object's own number (CR 122.1, 608.2c, 608.2f).
 fn each(a: &Value) -> Result<Effect, Refusal> {
-    let count = own_property(a.get("amount").unwrap_or(&Value::Null));
+    let count = super::arith::own_property(a.get("amount").unwrap_or(&Value::Null));
     let (Some(count), false) = (count, matches!(a.get("up_to"), Some(Value::Bool(true)))) else {
         return Err(shape("counters each amount"));
     };
@@ -395,6 +403,75 @@ fn each(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::AddCountersEach {
         on: set(a.get("objects").unwrap_or(&Value::Null))?,
         counter: object_kind(a.get("kind").unwrap_or(&Value::Null))?,
+        count,
+    })
+}
+
+/// The kind named (CR 122.1). None is named by "its counters", which are `every` one of each
+/// kind, and by "a counter", whose kind a player picks.
+fn one_kind(a: &Value, every: bool) -> Result<Counter, Refusal> {
+    match a.get("kind").unwrap_or(&Value::Null) {
+        Value::Null if every => Ok(Counter::EachKind),
+        Value::Null => Err(shape("moved counter kind")),
+        k => object_kind(k),
+    }
+}
+
+/// The one object of a set: a reference, or the object the trigger fired for.
+fn one_object(v: Option<&Value>) -> Result<ObjRef, Refusal> {
+    match set(v.unwrap_or(&Value::Null))? {
+        ObjSet::One(o) => Ok(o),
+        ObjSet::EventGroup => Ok(ObjRef::EventSubject),
+        _ => Err(shape("moved counters' object")),
+    }
+}
+
+/// The object set of a recipient, `None` for players (CR 122.1f).
+fn objects(v: Option<&Value>) -> Option<&Value> {
+    v.filter(|v| node_kind(v) == Some("Objects")).map(args)
+}
+
+/// `MoveCounters` (CR 122.5).
+fn moved(a: &Value) -> Result<Effect, Refusal> {
+    let actor = filter::player_set(a.get("actor").unwrap_or(&Value::Null))?;
+    if actor != PlayerSet::One(PlayerRef::You) {
+        return Err(shape("counter mover"));
+    }
+    let amount = a.get("amount").unwrap_or(&Value::Null);
+    let count = match (amount.str(), amount.get("Exactly")) {
+        // Wrong lowering (CR 122.5): every counter of the kind moves, not one.
+        (Some("One"), _) if toggle::on("one-moved-counter-is-all") => None,
+        (Some("One"), _) => Some(Num::Fixed(1)),
+        (Some("All"), _) => None,
+        (_, Some(n)) => Some(number(n)?),
+        _ => return Err(shape("moved counter amount")),
+    };
+    Ok(Effect::MoveCounters {
+        from: one_object(a.get("from"))?,
+        to: one_object(a.get("to"))?,
+        counter: one_kind(a, count.is_none())?,
+        count,
+    })
+}
+
+/// `DuplicateCounters` of one kind: as many as `from` has, or had as it left (CR 122.8).
+fn copied(a: &Value) -> Result<Effect, Refusal> {
+    if a.get("copies").and_then(Value::str) != Some("All") {
+        return Err(shape("counter copies"));
+    }
+    let k = one_kind(a, true)?;
+    let named = (k != Counter::EachKind).then_some(k);
+    let from = one_object(objects(a.get("from").and_then(|f| f.get("On"))))?;
+    let on = set(objects(a.get("to")).unwrap_or(&Value::Null))?;
+    let count = if toggle::on("copied-counters-are-one") {
+        // Wrong lowering (CR 122.8): one counter, not as many as the object had.
+        Num::Fixed(1)
+    } else {
+        Num::Expr(Box::new(Expr::CountersOn(named, from)))
+    };
+    Ok(Effect::AddCounters {
+        on,
+        counter: k,
         count,
     })
 }

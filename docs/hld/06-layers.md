@@ -834,7 +834,7 @@ slot: the first compares the controller's life total with `n`, the second compar
 with `n` over the starting life total the seat facts record (`START_LIFE`,
 `gx_state::facts`, CR 611.3a, 119.1, 103.4), so both carry `FULL_WALK` and both re-walk
 `chars` when the seat's `LIFE` or `DESIGNATION` facet moves: they share one wake bit with
-`MAX_SPEED` (`SEAT_LIFE`).
+`MAX_SPEED` and `HAS_DESIGNATION` (`SEAT_LIFE`).
 
 **A tree of conditions** (`COMPOUND`): "as long as it's your turn and you control four Mountains",
 "unless an opponent has ten or less life". The row's code says only that its condition is the tree

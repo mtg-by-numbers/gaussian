@@ -1,5 +1,7 @@
 /// Battle.
 pub const BATTLE: u16 = 1 << 1;
+/// Conspiracy (CR 315.1).
+pub const CONSPIRACY: u16 = 1 << 2;
 /// Dungeon (CR 309.1).
 pub const DUNGEON: u16 = 1 << 4;
 /// Enchantment.

@@ -616,14 +616,26 @@ pub fn paid_options(s: &gx_state::store::d01_store_identity_zones::Slot) -> u16 
 /// Fills `c.family` from the copy value of `e`, the object's entry (live, or
 /// held by last-known information), when `f` tests a keyword family
 /// (CR 702.51a): one bit test for a filter that does not. A face-down object
-/// has the profile's face, which has none (CR 708.2a).
+/// has the profile's face, which has none (CR 708.2a). `spill` is the view's `chars_spill`, where the
+/// abilities an effect gave the object stand (CR 113.10), and empty for one that is gone, whose given
+/// abilities are not kept.
 #[inline]
-pub fn fill_family(c: &mut Candidate, f: &pf::Filter, prog: &dyn Program, e: &ChEntry) {
+pub fn fill_family(
+    c: &mut Candidate,
+    f: &pf::Filter,
+    spill: &[u8],
+    prog: &dyn Program,
+    e: &ChEntry,
+) {
     if f.reads_family() && !gx_state::mutant::on("family-filter-reads-nothing") {
         let face = copy_val::face(e.copy);
         if face & copy_val::PROFILE == 0 {
             let card = copy_val::card(e.copy);
             c.family = bits(prog, card, super::printed_face(prog, card, face));
+        }
+        // CR 702.34a: a card given flashback has it.
+        if e.granted != 0 && super::granted::flashback(prog, spill, e) {
+            c.family |= family::FLASHBACK;
         }
     }
 }
@@ -634,10 +646,10 @@ pub fn fill_family(c: &mut Candidate, f: &pf::Filter, prog: &dyn Program, e: &Ch
 pub fn fill_face(
     c: &mut Candidate,
     f: &pf::Filter,
-    prog: &dyn Program,
+    (spill, prog): (&[u8], &dyn Program),
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
     e: &ChEntry,
 ) {
     fill_printed(c, f, prog, slot);
-    fill_family(c, f, prog, e);
+    fill_family(c, f, spill, prog, e);
 }

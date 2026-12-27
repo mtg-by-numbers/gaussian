@@ -19,7 +19,8 @@
 //!   live objects from the set register the key names and writes one
 //!   `LinkSet` row (`link::HELD_ID`, value = the record's delayed row) per
 //!   member in the `DelayedAdd` batch, up to `stack_word::MAX_GROUP` (320)
-//!   members (more fails by name with `ExecError::Staging`).
+//!   members (more fails by name with `ExecError::Staging`). With "keep" (`gx_prog::delayed::KEEP`)
+//!   an object that is gone already is kept as its last-known row, in `Delayed.named_lki` (CR 608.2h).
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!   With `gx_prog::delayed::PART` set, the rest names the running routine's
@@ -223,6 +224,26 @@ impl Exec<'_> {
         };
         let set = self.collect_held_set(g, reg.ok_or(bad)?, pc, op)?;
         Ok(Some(set))
+    }
+
+    /// The last-known row of the resolving trigger's event object, for a key that
+    /// `keeps` one ([`delayed::KEEP`]) and whose object is gone (CR 603.7c, 608.2h); [`NO_LKI`] while it is live.
+    /// `DelayedAdd` takes the record's own reference to it (D17).
+    fn kept_row<G: EmitStore + ?Sized>(&self, g: &mut G, keeps: bool) -> u16 {
+        if !keeps {
+            return NO_LKI;
+        }
+        // Engine point (CR 608.2h): wrong, an object that is gone is not kept.
+        if gx_state::mutant::on("held-gone-object-forgotten") {
+            return NO_LKI;
+        }
+        let Some((first, 1)) = self.group_run(g) else {
+            return NO_LKI;
+        };
+        let member = g.regions().targets.get(first).copied();
+        member
+            .filter(|m| m.incarnation == 0)
+            .map_or(NO_LKI, |m| m.slot)
     }
 
     /// Resolves a non-held delayed record's linked object and whether it is
@@ -434,7 +455,7 @@ impl Exec<'_> {
             named,
             routine,
             subject_filter: u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?,
-            named_lki: NO_LKI,
+            named_lki: self.kept_row(g, program && delayed::keeps(key as u16)),
             expires,
             kind,
             qualifier,

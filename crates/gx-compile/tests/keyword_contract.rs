@@ -95,6 +95,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Disguise(_) => None,   // 702.168a: the turn-face-up mana cost
         K::Ward(_) => None,       // 702.21a: the ward mana cost
         K::WardLife(_) => None,   // 702.21a: the N of ward - pay N life
+        K::WardCost(_) => None,   // 702.21a: a ward cost of other parts
         K::Toxic(_) => None,      // 702.164a: the N of toxic N
         // Seam 12-04: each arrives as a `Mechanic` node, not a
         // `Keyword::<name>` kind; compile refuses each by name until its lane
@@ -214,6 +215,7 @@ fn a_parameterised_keyword_has_no_front_name_and_no_row() {
         Keyword::Disguise(gx_ir::cost::ManaCost::default()),
         Keyword::Ward(gx_ir::cost::ManaCost::default()),
         Keyword::WardLife(1),
+        Keyword::WardCost(Box::default()),
         Keyword::Toxic(1),
         Keyword::Annihilator(1),
     ];

@@ -442,11 +442,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetsEffectOnSource, "gx-front::lower::effects"),
     (
         M::PackTacticsCountsEveryCreature,
-        "gx-front::lower::lanes::m1p_history",
+        "gx-front::lower::history",
     ),
     (
         M::PackTacticsRecheckedOnResolution,
-        "gx-front::lower::lanes::m1p_history",
+        "gx-front::lower::history",
     ),
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),

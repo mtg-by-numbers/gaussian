@@ -1,0 +1,63 @@
+# Four seats. p1's real enchantment (Oracle id a02a7816-c967-4503-bb08-f8db44915250) destroys, at
+# the beginning of each player's upkeep, a nonartifact creature that player controls, and that
+# player chooses which. At p3's upkeep p3 is asked, not p1 (CR 603.3d, 601.2c). The ability is
+# still p1's: p3's hexproof creature can't be its target though its own controller is choosing
+# (CR 702.11b), and neither can a creature another player controls.
+scenario a-real-upkeep-trigger-lets-that-player-choose-the-target-and-judges-it-for-its-controller
+cites 603.3d 601.2c 702.11b
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Dread Shrine" oracle a02a7816-c967-4503-bb08-f8db44915250
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Veiled Lynx" oracle 43c449d1-51a9-45e0-8102-823a6811ff54
+
+[setup]
+card p1 battlefield "Dread Shrine" as @shrine
+card p1 battlefield "Plain Bear" as @mine
+card p3 battlefield "Plain Bear" as @bear
+card p3 battlefield "Dusk Rat" as @rat
+card p3 battlefield "Veiled Lynx" as @lynx
+card p4 battlefield "Plain Bear" as @other
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+offered target @bear
+offered target @rat
+not-offered target @lynx
+not-offered target @mine
+not-offered target @other
+
+[actions]
+p3 choose target @rat
+
+[expect]
+decision p3 priority
+count p1 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @rat graveyard
+zone @bear battlefield
+zone @lynx battlefield
+zone @mine battlefield
+zone @other battlefield

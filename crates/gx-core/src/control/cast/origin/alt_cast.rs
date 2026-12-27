@@ -110,7 +110,7 @@ pub(in crate::control::cast) fn alt_castable<
     // CR 305.9, 601.3: an uncastable type or a turn bound refuses it
     // whatever cost is paid.
     if prog.face(card, face).types & UNCASTABLE != 0
-        || !turn_bound::allows(cx, seat, card, face)?
+        || !turn_bound::allows(cx, (seat, slot), (card, face))?
         || !affinity::holds(cx, seat, slot, (card, face), &rec)?
     {
         return Ok(false);

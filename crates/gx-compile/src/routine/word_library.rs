@@ -279,6 +279,9 @@ fn zone_of(d: Destination) -> Option<u16> {
 
 /// The owner's order choice over the cards of `s0` just moved (CR 401.4).
 fn order(zone: u16, owner: PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.this_way.shuffled_next(&owner) {
+        return Ok(());
+    }
     let seat = super::player(&owner, t)?;
     let k = t.reg()?;
     put_from_hand::order_in_library(zone, 0, &seat, k, c, t)

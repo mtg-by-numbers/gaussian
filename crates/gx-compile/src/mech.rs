@@ -49,7 +49,10 @@
 //!   refuses `engine:ward twice` (702.21b: each triggers, the face holds one
 //!   cost); a flex pip refuses `engine:flex pip in ability cost`, an `{X}`
 //!   `engine:ward cost`, and a life amount over 15 `engine:ward life` (the
-//!   ward code's low byte holds N).
+//!   ward code's low byte holds N). A cost with other parts is `Row::ward_legs`
+//!   beside its mana (`Program::ward_parts`): a fixed amount of life, cards the
+//!   payer picks to discard, permanents the payer picks to sacrifice. Any other
+//!   part (a random discard, a choice of costs, blight) refuses by name.
 //!
 //! - Foretell (702.143a): the cost in [`Mech::foretell`] ([`foretell`]).
 //!
@@ -195,7 +198,7 @@ pub fn bit(k: Keyword) -> u64 {
         Keyword::Devoid => kw::DEVOID,
         Keyword::Toxic(_) => kw::TOXIC,
         Keyword::Ward(_) => kw::WARD,
-        Keyword::WardLife(_) => kw::WARD,
+        Keyword::WardLife(_) | Keyword::WardCost(_) => kw::WARD,
         // CR 702.73a: the face's signature bit; layer 4 reads it in every zone.
         Keyword::Changeling => kw::CHANGELING,
         Keyword::HexproofFrom(_) => kw::HEXPROOF_FROM,
@@ -419,6 +422,36 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
         return Err("engine:ward twice".into());
     }
     row.mech.ward_life = n;
+    Ok(())
+}
+
+/// CR 702.21a: records a face's printed ward cost of other parts than mana or life
+/// alone: the mana in `Mech::ward`, each other part a leg the payment asks its
+/// payer for (`crate::routine::pay_leg`, as "unless they discard a card" does).
+fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
+    use gx_ir::cost::{CostPart, ManaCost};
+    use gx_prog::spell::leg;
+    let mut mana = None;
+    let mut legs = Vec::new();
+    for part in &cost.parts {
+        match part {
+            CostPart::Mana(m) if mana.is_none() => mana = Some(*m),
+            _ => {
+                let l = crate::routine::pay_leg(part, st)?;
+                // A leg over the source, a random pick or a choice was never played.
+                if !matches!(l.kind, leg::LIFE | leg::DISCARD | leg::SACRIFICE)
+                    || matches!(part, CostPart::Discard { random: true, .. })
+                    || l.n == 0
+                    || l.filter.reads_x()
+                {
+                    return Err("engine:ward cost".into());
+                }
+                legs.push(l);
+            }
+        }
+    }
+    ward(mana.unwrap_or(ManaCost::default()), row)?;
+    row.ward_legs = legs;
     Ok(())
 }
 
@@ -718,6 +751,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::Ward(m) => return ward(*m, row),
         Keyword::WardLife(n) => return ward_life(*n, row),
+        Keyword::WardCost(x) => return ward_cost(x, row, st),
         // CR 702.174a: the spell may promise a gift at 601.2b.
         Keyword::Gift => {
             row.gift = true;

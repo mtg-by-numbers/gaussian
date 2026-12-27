@@ -396,7 +396,7 @@ pub(super) fn kept_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return None;
     }
     let v = *super::targets_of(cx.g, o, i + 1).get(i)?;
-    if v == crate::exec::UNCHOSEN {
+    if v == crate::exec::UNCHOSEN || super::shared::has_to_change(cx, o, i) {
         return None;
     }
     let seats = cx.seats() as u32;
@@ -443,14 +443,21 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     // The margin above judges a filter-form word's places, so the joint lookahead (which
     // asks a later place to change even when it may keep a target that left) is not read.
     let lookahead = lookahead && fw.is_none();
-    super::candidates::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
+    let each = |c| {
         // The one it has is listed here while it is legal (CR 115.1).
         if keep == Some(c) {
             keep = None;
         }
         sink.push(code(class::CHOOSE, c));
         true
-    })?;
+    };
+    // A word "from a single graveyard" judges its later places itself.
+    let mask = super::candidates::upto::mask_of(cx, o.slot);
+    if let Some(word) = super::shared::word(specs, mask, i) {
+        super::shared::list(cx, (o, i), (specs, word), each)?;
+    } else {
+        super::candidates::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), each)?;
+    }
     // CR 707.10c, 608.2b: one that is no longer legal (it left, say) is kept
     // by `DONE`, never listed as a target (the contract's `TARGET` row).
     if keep.is_some() && !keeps_by_done_taken(cx, o.slot, i) {
@@ -561,11 +568,15 @@ pub(super) fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 ) -> Result<bool, StepError> {
     let (at, o) = (f.at as usize, super::obj(cx, f));
     let i = cx.read(at + super::CURSOR, 1) as usize;
-    if action != super::candidates::upto::DONE
-        || f.pc != stage::TARGETS
-        || !renews_targets(cx, at)
-        || !done_keeps(cx, at, o, i)?
+    if action != super::candidates::upto::DONE || f.pc != stage::TARGETS || !renews_targets(cx, at)
     {
+        return Ok(false);
+    }
+    // CR 115.7d: the rest of a word does not stay as it is once its first target left it.
+    if super::shared::done_tears(cx, o, i) {
+        return Err(StepError::OutOfRange);
+    }
+    if !done_keeps(cx, at, o, i)? {
         return Ok(false);
     }
     cx.set(at + super::CURSOR, 1, i as u64 + 1)?;

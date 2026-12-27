@@ -1,0 +1,61 @@
+# Two Equipment of one name give one creature the same attack trigger: each may sacrifice the
+# Equipment that gave it. The first is, and its second trigger deals 2 damage; the other is not
+# (CR 113.10, 201.5a, 603.12).
+scenario a-real-given-trigger-sacrifices-the-equipment-that-gave-it
+cites 201.5a
+source cr-rule 201.5a
+seats 4
+format commander
+tag grant activate oracle multiplayer attach trigger
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Torch" oracle d2da26d6-b0f7-4af0-9ce8-fb8d82fe2d85
+
+[setup]
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Torch" as @one attached @bear
+card p1 battlefield "Torch" as @two attached @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+zone @bear battlefield
+count p1 graveyard 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+[expect]
+life p3 38
+zone @bear battlefield
+count p1 graveyard 1
+count p1 battlefield 2

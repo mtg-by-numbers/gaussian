@@ -342,7 +342,8 @@ where
 
 /// Who controls effect `e` (the record's controller, or the source's chars controller).
 fn effect_controller(f: &Facts<'_>, walk: &[ChEntry], e: &CeEntry) -> u8 {
-    if e.record != ce::NO_RECORD {
+    // Engine point (CR 109.5): wrong, "you" of a resolved effect is its source's controller now.
+    if e.record != ce::NO_RECORD && !gx_state::mutant::on("live-effect-follows-its-source") {
         return f.ce.get(e.record as usize).map_or(0, |r| r.controller());
     }
     let src = e.src as u16 as usize;
@@ -479,7 +480,7 @@ impl Walk<'_, '_> {
         if e.layer == layer::L6
             && let Some(trace::Visit::Layer6(target, visit)) = self.visit.as_mut()
         {
-            visit(L6Step::new(&p, derive::has(mem, *target), e.ts));
+            visit(L6Step::new(&p, derive::has(mem, *target), (e.src, e.ts)));
         }
         let ctl = effect_controller(self.f, self.walk, e);
         if p.op.is_pt_count() {
@@ -513,7 +514,7 @@ impl Walk<'_, '_> {
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
         };
-        let grants = granted::grant_for(self.prog, p.op, p.arg as u16, e.ts);
+        let grants = granted::grant_for(self.prog, p.op, p.arg as u16, (e.src, e.ts));
         let prot =
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
         let walk =

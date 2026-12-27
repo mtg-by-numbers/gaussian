@@ -49,6 +49,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::flow::Measure;
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
+use gx_prog::spell::tally;
 
 fn moved_fold(
     sum: bool,
@@ -111,6 +112,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
         // CR 608.2c, 400.7j, 608.2h: total or greatest characteristic of moved cards.
         Expr::Most(p, s) => moved_fold(false, *p, s, c, t),
+        // CR 603.12, 608.2h: the number `REFLEX` took along ([`super::reflexive`]).
+        Expr::Sum(_, ObjSet::Moved(super::reflexive::CARRIED)) => Ok("ctx.event_n".into()),
         Expr::Sum(p, s) => moved_fold(true, *p, s, c, t),
         Expr::Least(p, s) => least(*p, s, c, t),
         Expr::Players(p) => players(p, t),
@@ -267,6 +270,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // Only a paid object's power is an operand: the leg writes it to X.
         ObjRef::Paid(_) => return Err("compile:paid object as an object (arith)".into()),
         ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
+        ObjRef::GrantingObject => return Err("engine:granting object as a property operand".into()),
         ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             return Err("engine:host as a property operand".into());
         }
@@ -579,6 +583,8 @@ fn devotion(mask: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refu
 pub(super) struct Performed {
     /// Bit `i` set: a later instruction reads effect `i`'s amount.
     reads: u8,
+    /// Bit `i` set: a step in effect `i` reads the amount of an earlier step of its own arm.
+    inner: u8,
     /// The register holding the difference of each effect compiled so far.
     done: Vec<(usize, u8)>,
 }
@@ -586,10 +592,37 @@ pub(super) struct Performed {
 impl Performed {
     /// The reads of `b`'s effects.
     pub(super) fn new(b: &Body) -> Performed {
+        let (mut reads, mut inner) = (0, 0);
+        for (i, e) in b.effects.iter().enumerate() {
+            let own = u32::try_from(i).ok().and_then(|i| 1u8.checked_shl(i));
+            let of = targets::performed_mask(core::slice::from_ref(e));
+            reads |= of & !own.unwrap_or(0);
+            inner |= of & own.unwrap_or(0);
+        }
         Performed {
-            reads: targets::performed_mask(b),
+            reads,
+            inner,
             done: Vec::new(),
         }
+    }
+
+    /// The step of `list`, an arm of effect `at`, whose amount a later step of it reads: the
+    /// one before it that can be measured. A payment of any amount records its own.
+    pub(super) fn arm(&self, list: &[Effect], at: usize) -> Result<Option<usize>, Refusal> {
+        let bit = u32::try_from(at).ok().and_then(|i| 1u8.checked_shl(i));
+        let bit = bit.unwrap_or(0) & self.inner;
+        if bit == 0 {
+            return Ok(None);
+        }
+        let reads = |e: &Effect| targets::performed_mask(core::slice::from_ref(e)) & bit != 0;
+        let pays = |e: &Effect| pays_any(e);
+        let one = super::affected::arm_step(list, reads, |e| pays(e) || measured(e))?;
+        Ok(one.filter(|&i| !pays(&list[i])))
+    }
+
+    /// Drops the amount of the arm just compiled: another arm of the same effect has its own.
+    pub(super) fn close_arm(&mut self) {
+        self.done.pop();
     }
 
     /// Effect `i`'s amount is in register `r`: a payment of any amount holds
@@ -598,14 +631,29 @@ impl Performed {
         self.done.push((i, r));
     }
 
+    /// Whether a register `is` answers for holds a measured effect's amount.
+    pub(super) fn holds(&self, is: impl Fn(u8) -> bool) -> bool {
+        self.done.iter().any(|d| is(d.1))
+    }
+
     /// One past the highest scalar register holding a measured effect's difference.
     pub(super) fn live_floor(&self) -> u8 {
         self.done.iter().map(|&(_, r)| r + 1).max().unwrap_or(0)
     }
 }
 
+/// Whether `e` is a payment of any amount, which keeps the number it paid (CR 107.1b, 608.2c).
+fn pays_any(e: &Effect) -> bool {
+    matches!(e, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x))
+}
+
+/// Whether the amount of step `e` can be read before and after it.
+fn measured(e: &Effect) -> bool {
+    counted(e).is_some() || measure(e).is_ok()
+}
+
 /// What effect `e` changes and which way: the sum of every seat's life total
-/// (a life loss lowers it, a gain raises it) or the cards in every hand (a
+/// (a life loss lowers it, a gain raises it) or the cards drawn this turn (a
 /// draw raises it); `true` when it rises.
 fn measure(e: &Effect) -> Result<bool, Refusal> {
     match e {
@@ -647,14 +695,21 @@ fn object_damage(e: &Effect, t: &Text<'_>) -> Option<u8> {
     .then_some(i)
 }
 
-/// The one object effect `e` removes counters from, and of which kind (`None`:
-/// every kind): "removed this way" is then the fall in what it holds, so an
-/// object that left, or held fewer than asked, counts what really came off
-/// (CR 608.2c, 122.1). A set of objects has no one number.
-fn removed_from(e: &Effect) -> Option<(ObjRef, Option<Counter>)> {
+/// The one object whose counters effect `e` changes, of which kind (`None`: every kind), and
+/// whether it gains them. "Removed this way" is then the fall in what it holds, "put this way"
+/// the rise, so an object that left, held fewer than asked or can have none counts what really
+/// came off or on (CR 608.2c, 122.1). Counters are moved by a removal and a put together
+/// (CR 122.5), so the fall is what moved. A set of objects has no one number.
+fn counted(e: &Effect) -> Option<(ObjRef, Option<Counter>, bool)> {
     match e {
-        Effect::RemoveCounters(ObjSet::One(o), k, _) => Some((*o, Some(*k))),
-        Effect::CountersWhole(ObjSet::One(o), Counter::EachKind, true) => Some((*o, None)),
+        Effect::RemoveCounters(ObjSet::One(o), k, _) => Some((*o, Some(*k), false)),
+        Effect::CountersWhole(ObjSet::One(o), Counter::EachKind, true) => Some((*o, None, false)),
+        Effect::MoveCounters { from, counter, .. } => Some((*from, Some(*counter), false)),
+        Effect::AddCounters {
+            on: ObjSet::One(o),
+            counter,
+            ..
+        } => Some((*o, Some(*counter), true)),
         _ => None,
     }
 }
@@ -677,24 +732,18 @@ fn held(
 }
 
 /// Emits one read of the quantity effect `e` changes into `acc`, signed: the
-/// sum of every seat's life total (a draw: the cards in every hand) is added
+/// sum of every seat's life total (a draw: the cards every seat drew this turn) is added
 /// when `plus`, else taken away. `regs` are the seat and value registers.
-fn sum(
-    e: &Effect,
-    plus: bool,
-    (acc, s, v): (u8, u8, u8),
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
+fn sum(e: &Effect, plus: bool, (acc, s, v): (u8, u8, u8), t: &mut Text<'_>) -> Result<(), Refusal> {
     let op = if plus { "ADD" } else { "SUB" };
-    if matches!(e, Effect::Draw(..)) {
-        let hands = ObjSet::Zone {
-            zone: Zone::Hand,
-            players: None,
-            filter: Filter::Any,
-        };
-        let f = filter_ref(c, &set_filter_owner(&hands)?.filter, t.st)?;
-        t.lines.push(format!("COUNT r{v}, {f}"));
+    // CR 121.6, 702.52a: a card put into a hand in place of a draw was not drawn, and one drawn
+    // may have left the hand again: the draws of the turn are read, not the hands.
+    if let Effect::Draw(who, _) = e {
+        // Your own draws alone, since a replacement may have another player draw instead.
+        let yours = *who == PlayerSet::One(PlayerRef::You);
+        let id = tally::DRAWS | if yours { 0 } else { tally::EVERY_SEAT };
+        t.lines
+            .push(format!("GET_TALLY r{v}, ctx.controller, #{id}"));
         t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
         return Ok(());
     }
@@ -724,28 +773,31 @@ fn marked(i: u8, plus: bool, (acc, _, v): (u8, u8, u8), t: &mut Text<'_>) {
 pub(super) fn performed_before(
     e: &Effect,
     i: usize,
-    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<(u8, u8, u8)>, Refusal> {
     if i >= 8 || t.performed.reads & (1 << i) == 0 {
         return Ok(None);
     }
-    // CR 107.1b, 608.2c: a payment of any amount keeps the number it paid.
-    if matches!(e, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x)) {
+    // CR 107.1b, 608.2c: it keeps the number it paid.
+    if pays_any(e) {
         return Ok(None);
     }
-    let object = object_damage(e, t);
-    let removed = removed_from(e);
-    let rises = object.is_some() || (removed.is_none() && measure(e)?);
+    performed_open(e, t).map(Some)
+}
+
+/// The registers and the first read of the measure of effect `e`.
+pub(super) fn performed_open(e: &Effect, t: &mut Text<'_>) -> Result<(u8, u8, u8), Refusal> {
+    let (object, held_on) = (object_damage(e, t), counted(e));
+    let rises = object.is_some() || (held_on.is_none() && measure(e)?);
     let regs = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{}, #0", regs.0));
-    match (object, removed) {
+    match (object, held_on) {
         (Some(i), _) => marked(i, false, regs, t),
-        // The counters before the removal, to take those left from.
-        (None, Some((o, k))) => held(o, k, true, regs, t)?,
-        (None, None) => sum(e, !rises, regs, c, t)?,
+        // The counters before a removal, to take those left from; before a put, to take from those after.
+        (None, Some((o, k, up))) => held(o, k, !up, regs, t)?,
+        (None, None) => sum(e, !rises, regs, t)?,
     }
-    Ok(Some(regs))
+    Ok(regs)
 }
 
 /// Closes effect `i`'s measure: the second read, and the difference (never
@@ -754,13 +806,12 @@ pub(super) fn performed_after(
     e: &Effect,
     i: usize,
     regs: (u8, u8, u8),
-    c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    match (object_damage(e, t), removed_from(e)) {
+    match (object_damage(e, t), counted(e)) {
         (Some(i), _) => marked(i, true, regs, t),
-        (None, Some((o, k))) => held(o, k, false, regs, t)?,
-        (None, None) => sum(e, measure(e)?, regs, c, t)?,
+        (None, Some((o, k, up))) => held(o, k, up, regs, t)?,
+        (None, None) => sum(e, measure(e)?, regs, t)?,
     }
     t.lines.push(format!("MAX r{0}, r{0}, #0", regs.0));
     t.performed.done.push((i, regs.0));
@@ -778,7 +829,7 @@ fn performed(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
     t.performed
         .done
         .iter()
-        .find(|d| d.0 == usize::from(i))
+        .rfind(|d| d.0 == usize::from(i))
         .map(|d| format!("r{}", d.1))
         .ok_or_else(|| "compile:performed amount".into())
 }

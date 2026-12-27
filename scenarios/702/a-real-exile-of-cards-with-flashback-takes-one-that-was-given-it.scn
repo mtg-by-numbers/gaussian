@@ -1,0 +1,49 @@
+# A card that was given flashback has flashback (CR 113.10, 702.34a), so "all cards with flashback"
+# takes it; the same card in another graveyard has none, and a creature card was given none.
+scenario a-real-exile-of-cards-with-flashback-takes-one-that-was-given-it
+cites 702.1
+source cr-rule 702.1
+seats 4
+format commander
+tag cast flashback grant oracle multiplayer keyword filter
+def "Night Library" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Twice Spark" oracle 2f01c3d9-e0fc-4cdf-b4db-daeb8bb24bc3
+def "Clean Sweep" oracle 37feb05b-1f69-4d0d-837c-592461a431e0
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Night Library" as @lib
+card p1 graveyard "Spark" as @given
+card p1 graveyard "Twice Spark" as @own
+card p1 graveyard "Moss Cub" as @cub
+card p2 graveyard "Spark" as @theirs
+card p2 graveyard "Twice Spark" as @printed
+card p1 hand "Clean Sweep" as @one
+card p1 hand "Clean Sweep" as @two
+mana p1 {B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @two target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs graveyard
+zone @printed exile
+zone @given exile
+zone @own exile
+zone @cub graveyard

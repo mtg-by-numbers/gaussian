@@ -128,7 +128,7 @@ fn check_routine(
     }
     manatrig::row_shape((c, ev), targets, for_mana)?;
     routine::counters_lki(ev, grouped, c)?;
-    routine::source_counters(ev, c)
+    routine::group_pick(ev, c)
 }
 
 pub(super) fn trigger_row_with(
@@ -151,7 +151,7 @@ pub(super) fn trigger_row_with(
     let (on, seat, objects) = event_parts(ev)?;
     let seat = blocked::once(ev, pair_other, seat);
     refuse_shapes(body)?;
-    let (modes, mode_targets) = parts::trigger_modes(body, body.targets.len())?;
+    let (modes, mode_targets, mode_pick) = parts::trigger_modes(body, body.targets.len())?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     let (mut this, rest) = this_of(objects);
     let rest = library::from_library(ev, rest);
@@ -203,6 +203,7 @@ pub(super) fn trigger_row_with(
         batch,
         modes,
         mode_targets,
+        mode_pick,
         up_to: upto::mask(&body.targets) | extra_up_to,
         mode_history: routine::m1p::fight::mode_history(body)?,
         created: crate::replace::finish_ability(c.created, for_mana)?,
@@ -213,6 +214,7 @@ pub(super) fn trigger_row_with(
         count_read: c.count_read,
         divide,
         totals: upto::totals(body)?,
+        picks: upto::picks(body, modes)?,
         cant_be_countered: body.cant_be_countered,
         run_word: routine::ability_run_index(body)?,
         ..TriggerRow::default()
@@ -232,16 +234,12 @@ fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
     Ok(divide)
 }
 
-/// The bodies a trigger row cannot hold: more targets than the engine's, a modal
-/// pick, and a count of targets read from an announced X (CR 603.3d: a trigger's
+/// The bodies a trigger row cannot hold: more targets than the engine's and a count of targets read from an announced X (CR 603.3d: a trigger's
 /// X is its event's or source's, not announced). A count X bounds neither way is
 /// a run word's one place ([`upto::counts`] checks it).
 fn refuse_shapes(body: &Body) -> Result<(), Refusal> {
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
-    }
-    if parts::has_modal_pick(&body.effects) {
-        return Err("engine:modes pick".into());
     }
     if body.counts.iter().any(|c| c.min_x || c.max_x) {
         return Err("engine:trigger target count X".into());

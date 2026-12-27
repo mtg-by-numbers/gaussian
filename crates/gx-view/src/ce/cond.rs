@@ -10,7 +10,7 @@ use super::part::static_cond;
 use super::{Program, head};
 use crate::derive::Facts;
 use gx_state::event::facet::{self, FacetSet};
-use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d01_store_identity_zones::{Seat, Slot};
 use gx_state::zone::status;
 
 /// Entry `i`'s walk-time condition code, read in place (`reserve`'s low byte).
@@ -215,6 +215,67 @@ pub(crate) fn negated(prog: &dyn Program, card: u16, face: u8, idx: u8) -> bool 
     prog.static_cond_arg(card, face, idx).1 & static_cond::NOT != 0
 }
 
+/// The seat designation bits a static with condition `code` and argument `id` gives its
+/// controller (CR 702.131b, 702.195a); 0 for any other condition.
+pub fn designations_given(code: u8, id: u16) -> u8 {
+    use gx_state::event::designation;
+    match (code, id) {
+        (static_cond::TEN_PERMANENTS, 0) => 1 << designation::CITYS_BLESSING,
+        (static_cond::TEN_PERMANENTS, 3) => 1 << designation::ENDURING_STORY,
+        _ => 0,
+    }
+}
+
+/// Whether the seat bits `designations` hold designation `id` (CR 702.131c, 702.195b).
+#[inline]
+pub fn designated(designations: u8, id: u16) -> bool {
+    1u8.checked_shl(id.into())
+        .is_some_and(|bit| designations & bit != 0)
+}
+
+/// Whether seat `ctl` of `seats` has designation `id` (CR 702.131c, 702.195b).
+pub fn seat_has(seats: &[Seat], ctl: u8, id: u16) -> bool {
+    let has = |s: &Seat| designated(s.designations, id);
+    // Engine point (CR 702.195b): wrong, a story any seat has is everybody's.
+    if id == u16::from(gx_state::event::designation::ENDURING_STORY)
+        && gx_state::mutant::on("story-read-any-seat")
+    {
+        return seats.iter().any(has);
+    }
+    seats.get(usize::from(ctl)).is_some_and(has)
+}
+
+/// Whether the condition of static entry `e`, whose source has the abilities of `(card, face)`,
+/// holds for a controller with the seat bits `designations`, for the readers outside the walk;
+/// `None` when it asks no designation (CR 702.131c, 702.195b, 611.3a). `face` is the source's
+/// copy value's face, all these readers have; the walk's `entry_face` needs the whole board.
+pub fn designation_gate(
+    prog: &dyn Program,
+    e: &super::CeEntry,
+    (card, face): (u16, u8),
+    designations: u8,
+) -> Option<bool> {
+    let code = e.reserve as u8;
+    if !matches!(
+        code,
+        static_cond::CITYS_BLESSING | static_cond::HAS_DESIGNATION
+    ) {
+        return None;
+    }
+    let (id, n) = if e.flags & super::flag::GRANTED != 0 {
+        prog.granted_static(e.routine)
+            .map_or((0, 0), |g| g.cond_arg)
+    } else {
+        prog.static_cond_arg(card, face, (e.reserve >> 8) as u8)
+    };
+    let id = if code == static_cond::CITYS_BLESSING {
+        gx_state::event::designation::CITYS_BLESSING.into()
+    } else {
+        id
+    };
+    Some(designated(designations, id) != (n & static_cond::NOT != 0))
+}
+
 #[rustfmt::skip]
 pub(crate) fn entry_arg(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &super::CeEntry) -> (u16, u8) {
     if e.flags & super::flag::GRANTED != 0 {
@@ -353,6 +414,7 @@ mod table_tests {
                 true,
             ),
             sc::HOST_MATCHES => (0, d::HOST_CHARS, true, false, 2, false, true, true, true),
+            sc::HAS_DESIGNATION => (0, d::SEAT_LIFE, true, false, 2, false, true, true, true),
             sc::MAX_SPEED => (0, d::SEAT_LIFE, true, false, 1, false, true, true, true),
             sc::START_YOUR_ENGINES => (z::ALL, 0, false, false, 0, false, false, false, false),
             sc::OPPONENT_SEAT_COUNTERS => (

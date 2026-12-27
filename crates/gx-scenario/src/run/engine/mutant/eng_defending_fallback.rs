@@ -20,6 +20,9 @@ group! {
     /// The trigger of an attacker no creature blocked keeps no defending seat, so it
     /// reads none once its source left combat (CR 508.5, 509.3g).
     UnblockedKeepsNoDefender,
+    /// A creature that has left combat has no defending player, in its own dies trigger or in an
+    /// ability activated later (CR 508.5).
+    LeftAttackerNamesNobody,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
         "activation-saves-no-defender",
     ),
     (M::UnblockedKeepsNoDefender, "unblocked-keeps-no-defender"),
+    (M::LeftAttackerNamesNobody, "left-attacker-names-nobody"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -47,23 +51,37 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DefendingFallbackIgnoresOnAttacks,
-        &["508.5", "509.3e"],
-        &["a-blocker-count-trigger-does-not-read-its-count-as-a-defending-player"],
+        &["508.5"],
+        &[
+            "an-ability-waiting-in-a-full-combat-keeps-the-player-its-source-attacked",
+            "a-trigger-waiting-in-a-full-combat-keeps-the-player-its-source-attacked",
+        ],
     ),
     (
         M::BecomeBlockedSavesNoDefender,
-        &["702.130a"],
-        &["a-real-afflict-creature-removed-from-combat-after-becoming-blocked-still-drains"],
+        &["508.5"],
+        &["a-trigger-of-a-creature-made-blocked-in-a-full-combat-keeps-the-player-it-attacked"],
     ),
     (
         M::ActivationSavesNoDefender,
-        &["508.5", "508.5a"],
-        &["a-removed-attackers-ability-target-stays-on-its-defending-player"],
+        &["508.5"],
+        &["an-ability-waiting-in-a-full-combat-keeps-the-player-its-source-attacked"],
     ),
     (
         M::UnblockedKeepsNoDefender,
         &["508.5"],
-        &["a-real-unblocked-attacker-removed-from-combat-still-names-its-defending-player"],
+        &["a-trigger-waiting-in-a-full-combat-keeps-the-player-its-source-attacked"],
+    ),
+    (
+        M::LeftAttackerNamesNobody,
+        &["508.5"],
+        &[
+            "a-dies-trigger-of-an-attacker-names-the-player-it-was-attacking",
+            "an-ability-activated-after-the-attacker-left-combat-names-the-player-it-was-attacking",
+            "an-attacker-that-left-combat-and-then-died-names-the-player-it-was-attacking",
+            "a-creature-that-attacked-twice-names-the-player-it-attacked-last",
+            "a-creature-put-back-on-the-attack-names-the-player-it-attacks-now",
+        ],
     ),
 ];
 
@@ -79,4 +97,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::stages",
     ),
     (M::UnblockedKeepsNoDefender, "gx-core::trigger"),
+    (
+        M::LeftAttackerNamesNobody,
+        "gx-core::control::combat::defended",
+    ),
 ];

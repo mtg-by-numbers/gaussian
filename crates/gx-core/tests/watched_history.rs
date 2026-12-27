@@ -13,6 +13,7 @@ use combat_support::*;
 use gx_compile::filter::{Site, Subtypes, compile};
 use gx_compile::layout::types::{ARTIFACT, CREATURE, LAND};
 use gx_core::act::{self, Acted};
+use gx_core::marks::attacks;
 use gx_ir::filter::{CardType, Filter};
 use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
 use gx_state::event::Event;
@@ -174,37 +175,65 @@ fn a_declared_attacker_counts_for_its_controller() {
     assert_eq!(r.tally(0, 0), 1, "another mark counts nothing");
 }
 
-/// CR 508.1a: "creatures you attacked with" counts creatures. One that attacks in two combats of
-/// a turn (its mark then holds 2) counts once, a second creature adds one. Where the filter asks
-/// for what can change, a creature that passes only the second time still counts, beside one that
-/// has counted already.
+/// CR 508.1a: "creatures you attacked with" counts creatures: one that attacks again in the turn
+/// counts once in each watch it passed at any of its attacks. The watch of artifacts has a flag in
+/// the creature's mark, for its answer may change between two attacks; two such watches have two.
+/// An object that left and came back is another creature (CR 400.7).
 #[test]
-fn a_creature_that_attacks_twice_counts_once() {
+fn a_creature_that_attacks_twice_counts_once_in_each_watch() {
     let mut r = Rig::new(vec![
         watch(edge::ATTACKED, CardType::Creature),
+        watch(edge::ENTERED, CardType::Artifact),
         watch(edge::ATTACKED, CardType::Artifact),
+        watch(edge::ATTACKED, CardType::Land),
     ]);
     let bf = zone::battlefield(n4::N);
-    let (a, b) = (r.put(0, CHANGER, 0, bf), r.put(1, CHANGER, 0, bf));
-    let mark = |o: ObjRef, nth: u32| {
-        Event::new(gx_state::event::EventKind::LinkSet, 0)
-            .with_a(o.to_u32())
-            .with_b(u32::from(gx_core::marks::link::ATTACKS_TURN) | nth << 16)
+    let attack = |r: &mut Rig, o: ObjRef, passed: u16| {
+        let now = attacks::of(&mut *r.g, o.to_u32()).again(passed);
+        r.act(&[now.event(o.to_u32())]);
     };
-    let turn = |o: ObjRef| {
-        Event::new(gx_state::event::EventKind::SetFace, 0).with_a(o.to_u32()).with_c(1)
+    let face = |r: &mut Rig, o: ObjRef, f: u8| {
+        r.act(&[Event::new(gx_state::event::EventKind::SetFace, 0).with_a(o.to_u32()).with_c(u32::from(f))]);
     };
-    r.act(&[turn(a)]);
-    r.act(&[mark(a, 1)]);
-    assert_eq!((r.tally(0, 0), r.tally(0, 1)), (1, 1));
-    r.act(&[mark(a, 2)]);
-    assert_eq!(r.tally(0, 0), 1, "the same creature");
-    r.act(&[mark(b, 1)]);
-    let before = r.tally(0, 1);
-    r.act(&[turn(b)]);
-    r.act(&[mark(b, 2)]);
-    assert_eq!(r.tally(0, 0), 2, "two creatures");
-    assert_eq!(r.tally(0, 1), before + 1, "an artifact only as it attacks again");
+    let counts = |r: &Rig| (r.tally(0, 0), r.tally(0, 2), r.tally(0, 3));
+    // An artifact at each of its attacks.
+    let a = r.put(0, CHANGER, 0, bf);
+    face(&mut r, a, 1);
+    attack(&mut r, a, 1);
+    assert_eq!(counts(&r), (1, 1, 0));
+    attack(&mut r, a, 1);
+    assert_eq!(counts(&r), (1, 1, 0), "the same creature");
+    // An artifact only as it attacks again.
+    let b = r.put(1, CHANGER, 0, bf);
+    attack(&mut r, b, 0);
+    assert_eq!(counts(&r), (2, 1, 0));
+    face(&mut r, b, 1);
+    attack(&mut r, b, 1);
+    assert_eq!(counts(&r), (2, 2, 0), "it counts by its second attack");
+    // An artifact at the first attack only, and once more at a third.
+    let c = r.put(2, CHANGER, 0, bf);
+    face(&mut r, c, 1);
+    attack(&mut r, c, 1);
+    face(&mut r, c, 0);
+    attack(&mut r, c, 0);
+    face(&mut r, c, 1);
+    attack(&mut r, c, 1);
+    assert_eq!(counts(&r), (3, 3, 0));
+    let held = attacks::of(&mut *r.g, c.to_u32());
+    assert_eq!((held.times, held.counted), (3, 1));
+    assert_eq!(attacks::of(&mut *r.g, b.to_u32()).times, 2);
+}
+
+/// The number of attacks stops at 15 and never runs into the flags.
+#[test]
+fn an_attack_count_stops_below_the_flags() {
+    let mut x = attacks::Attacks::default();
+    for _ in 0..40 {
+        x = x.again(0b1000_0000_0001);
+    }
+    let back = attacks::Attacks::written(&x.event(7)).expect("its own mark");
+    assert_eq!((back.times, back.counted), (15, 0b1000_0000_0001));
+    assert_eq!(attacks::Attacks::written(&Event::tap(0, 7)), None);
 }
 
 /// #5512, CR 111.2, 603.6a: a token a `Cause::Create` row puts onto the

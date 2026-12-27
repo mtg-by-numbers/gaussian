@@ -1,0 +1,57 @@
+# One target may be an instant or sorcery card in your graveyard or a card of yours in exile
+# that has flashback (Oracle id 945e56b9-709f-4bb3-8a6b-0a04d9202a03). A creature card in the
+# graveyard, a card with no flashback in exile, one that lies there face down, and the cards of
+# player 2 are not offered. Four seats.
+scenario a-real-target-in-a-graveyard-or-exile-asks-each-zone-its-own-words
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag oracle target multiplayer
+def "Two Drawers" oracle 945e56b9-709f-4bb3-8a6b-0a04d9202a03
+def "Late Spark" oracle 7aa31280-12c3-479d-a6dd-f1c669043083
+def "Plain Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Plain Diver" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Echo Form" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+
+[setup]
+card p1 graveyard "Echo Form" as @g
+card p1 graveyard "Plain Raider" as @gc
+card p2 graveyard "Echo Form" as @g2
+card p1 exile "Late Spark" as @x
+card p1 exile "Late Spark" as @fd face-down
+card p1 exile "Echo Form" as @xn
+card p2 exile "Late Spark" as @x2
+card p1 hand "Two Drawers" as @c
+mana p1 {R}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+
+[expect]
+offered choose @g
+offered choose @x
+not-offered choose @gc
+not-offered choose @g2
+not-offered choose @fd
+not-offered choose @xn
+not-offered choose @x2
+
+[actions]
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x hand
+zone @g graveyard
+pool p1 1

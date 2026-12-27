@@ -12,7 +12,7 @@
 //! A whole hand with a fixed, compulsory count stays `super::hand_discard`'s,
 //! which is asked first. A count read from anything else (counters on a
 //! permanent) refuses by name: the parser writes "up to" as "as many as" there.
-//! The kinds are exempted by `super::picked_discard`, which asks [`run`].
+//! `super::picked_discard` asks [`run`].
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -31,7 +31,7 @@ use gx_ir::filter::{Filter, ObjSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// None: `super::picked_discard` exempts a run's kinds.
+/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
 /// No hook: `super::picked_discard` asks [`run`].
@@ -186,7 +186,7 @@ fn effect(first: &Shown<'_>, p: &Pick<'_>, upto: bool) -> Result<Effect, Refusal
 
 /// Whether `v` holds a run whose "if you do" steps stand where [`after`] would count wrong: in
 /// a branch, or in a body an intervening "if" or a filtered event puts one effect before. The
-/// ability then keeps the refusals of its kinds.
+/// ability then refuses.
 pub(super) fn misplaced(v: &Value) -> bool {
     misplaced_in(v, false)
 }

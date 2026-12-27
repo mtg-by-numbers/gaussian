@@ -249,3 +249,26 @@ fn a_line_past_the_grants_is_illegal() {
          $nonwizard_target;",
     );
 }
+
+/// CR 114.1: an emblem is named in the order it was made and has a controller.
+#[test]
+fn an_emblem_has_a_name_and_a_controller() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_names: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let src = "compliance = 5;\nid = \"gx.emblem\";\ncase = \"emblem\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\nstate {\ncard oracle \"131096a3-2d53-4ec2-96d3-fcb58e698a13\" as $walker \
+         { owner = A; controller = A; zone = battlefield; counters = { \"loyalty\": 9 }; }\n}\n\
+         actions {\nA activate $walker ability printed 3;\n}\n";
+    let (code, out) = gx_scenario::vizier::answer(src.as_bytes());
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert_eq!(code, gx_oracle::vizier::Code::Legal, "{out}");
+    for f in [
+        "command.objects = [$created_emblem_1]",
+        "$created_emblem_1.controller = A",
+        "$created_emblem_1.role = emblem",
+    ] {
+        assert!(out.contains(&format!("{f};\n")), "{f} missing from\n{out}");
+    }
+}

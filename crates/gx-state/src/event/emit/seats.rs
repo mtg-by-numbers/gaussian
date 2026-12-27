@@ -161,6 +161,8 @@ impl<B: MarkOps> Regions<'_, B> {
             m &= m - 1;
             self.save_seat(s, seat_at::FLAGS, 1, ev.batch)?;
         }
+        self.left_departs_save(ev.batch)?;
+        self.left_departs(ev.b as u8);
         let mut m = ev.b;
         while m != 0 {
             let s = m.trailing_zeros() as usize;

@@ -57,6 +57,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::layout;
 use gx_view::chars;
+use gx_view::derive::Buffer;
 
 use super::{FLAGS, Listing, SlotWalk, costmods, flag, locked_total, operand};
 use crate::control::activate::HandFor;
@@ -136,6 +137,7 @@ pub(in crate::control) mod escape;
 pub(crate) mod exile_permit;
 mod faced;
 pub(crate) mod foretell;
+pub(in crate::control) mod given;
 pub(in crate::control::cast) mod jumpstart;
 pub(super) mod madness;
 #[cfg(test)]
@@ -344,6 +346,7 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     casting: bool,
     walk: &mut SlotWalk,
 ) {
+    let given = given::any(cx);
     let r = cx.g.regions();
     let yard = zone::segment(
         r.order,
@@ -359,6 +362,9 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let after = prog.has_aftermath();
     for &s in yard {
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
+            if given && given::has(prog, &cx.d.view(), s) {
+                return x.status & (status::TOKEN | status::COPY) == 0;
+            }
             x.status & (status::TOKEN | status::COPY) == 0
                 && !mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, x.card))
                 && ((casting
@@ -412,7 +418,11 @@ fn record_codes<
     }
     // CR 702.138a: escape from the owner's graveyard (face nibble 3).
     let esc = escape::castable(cx, seat, (slot, card), memo).unwrap_or(false);
-    !esc || sink.push(code(class::CAST, operand(slot, escape::FACE, YARD)))
+    if esc && !sink.push(code(class::CAST, operand(slot, escape::FACE, YARD))) {
+        return false;
+    }
+    // CR 702.34a, 113.10: a flashback the card was given (face nibbles 4 to 6).
+    given::push(cx, seat, (slot, card), sink, memo)
 }
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard with
@@ -581,7 +591,7 @@ fn testable_here<
 ) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, face);
     // CR 601.3: the card's own cast restriction binds every way to cast it.
-    if cx.env.has_casting && !super::turn_bound::allows(cx, seat, card, face)? {
+    if cx.env.has_casting && !super::turn_bound::allows(cx, (seat, slot), (card, face))? {
         return Ok(false);
     }
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.

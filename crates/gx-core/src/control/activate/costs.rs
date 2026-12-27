@@ -55,7 +55,7 @@ pub(super) use energy::{held as energy, most as energy_most};
 pub(super) use taphost::host;
 mod grant;
 pub(super) use counters::{amount_kind, have, remove_reps};
-pub(super) use grant::KEY as GRANT_KEY;
+pub(super) use grant::{KEY as GRANT_KEY, named_giver};
 mod identity_life;
 mod kw;
 pub(super) use kw::takes;
@@ -225,7 +225,8 @@ fn is_use_limit(k: u8) -> bool {
 }
 
 /// The mark value of a use-limited ability `ab` at place `at` ([`grant::key`]):
-/// 0 unless an effect granted it; a mana ability is 0 too ([`grant`]).
+/// 0 unless an effect granted it; a mana ability is 0 too ([`grant`]). An ability whose text
+/// names its giver has one as well, for [`named_giver`].
 #[inline]
 pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -240,7 +241,8 @@ pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             usize::from(slot),
         )
         .1 == 0
-        || !ab.costs.iter().any(|l| is_use_limit(l.kind))
+        || !(ab.costs.iter().any(|l| is_use_limit(l.kind))
+            || gx_prog::spell::names_giver(ab.effect.ops))
     {
         return 0;
     }

@@ -143,8 +143,8 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     count
 }
 
-/// Whether the gate of extra-trigger row `a` ("as long as this is equipped",
-/// CR 603.2d, 611.3a) holds for the permanent `who` in slot `si`, read when the
+/// Whether the gate of extra-trigger row `a` ("as long as this is equipped", "as long as you
+/// have an enduring story", CR 603.2d, 611.3a) holds for the permanent `who` in slot `si`, read when the
 /// trigger is put on the stack. A row with no gate always holds.
 fn when_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -153,6 +153,11 @@ fn when_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     a: &gx_prog::again::Again,
     (si, (you, obj)): (usize, (u8, u32)),
 ) -> bool {
+    if a.seat
+        .is_some_and(|id| !super::cond::designated_row(g, you, id))
+    {
+        return false;
+    }
     let Some(f) = a.when.as_ref() else {
         return true;
     };
@@ -259,12 +264,7 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         if ev.event_kind() != Some(K::ZoneMove) {
             return false;
         }
-        let class = zone::zone_class(
-            ev.cause,
-            at.from,
-            zone::unpack_dest(ev.c()).0,
-            g.regions().n,
-        );
+        let class = super::observe::move_class(g, ev, at.from);
         if gx_view::trig_index::zone_classes(c.on) & (1 << class as u16) == 0 {
             return false;
         }

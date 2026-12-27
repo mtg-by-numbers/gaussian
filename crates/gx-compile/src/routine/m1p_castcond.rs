@@ -12,7 +12,7 @@
 
 use crate::casting::{Rows, pips_of};
 use crate::filter::{Refusal, Subtypes, zone_code};
-use gx_ir::arith::Expr;
+use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::casting::Casting;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
@@ -56,6 +56,21 @@ pub(crate) fn row(
     let Some(c) = asked(k, st) else {
         return Err(why);
     };
+    push(record, c, rows)
+}
+
+/// Appends "cast this only if `k`" to `rows` (CR 601.3): a record that says nothing itself
+/// (`prog::Casting::only_if`), the condition beside it. A face has one.
+pub(crate) fn only_if(k: &Cond, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    let why = || Refusal::from("engine:cast restriction condition");
+    if rows.records.iter().any(prog::Casting::only_if) {
+        return Err(why());
+    }
+    push(prog::Casting::NONE, asked(k, st).ok_or_else(why)?, rows)
+}
+
+/// Appends `record` and the condition beside it to `rows`.
+fn push(record: prog::Casting, c: Row, rows: &mut Rows) -> Result<(), Refusal> {
     let at = u8::try_from(rows.records.len())
         .ok()
         .filter(|&n| usize::from(n) < prog::MAX_PER_FACE)
@@ -92,9 +107,6 @@ fn state_count(v: &Value) -> bool {
 /// spell's routine keeps (`Rows::amount`). `why`, the packed counts' refusal,
 /// for a number not read this way, or for a second one on a face.
 pub(crate) fn amount(v: &Value, rows: &mut Rows, why: Refusal) -> Result<(), Refusal> {
-    if misreads_exile(v) {
-        return Err("engine:count of face-down cards in exile by type".into());
-    }
     let own = !why.starts_with("engine:count reduction of ") || state_count(v);
     let counted = own && rows.amount.is_none() && !matches!(v, Value::Fixed(_));
     let Some(v) = apart(v).filter(|_| counted) else {
@@ -141,53 +153,6 @@ fn apart(v: &Value) -> Option<Value> {
     })
 }
 
-/// Whether `v` counts cards in exile by a test the engine answers wrong for a card face down there.
-/// Such a card has no characteristics (CR 406.3a), but the engine reads the colourless 2/2 creature
-/// of a face-down permanent (issue 7707). Whose a card is does not depend on it, and that creature
-/// fails a test of another card type, a subtype, a colour or a keyword as the card itself does.
-fn misreads_exile(v: &Value) -> bool {
-    fn plain(f: &Filter) -> bool {
-        match f {
-            Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(plain),
-            Filter::Not(x) => plain(x),
-            Filter::Card | Filter::Owner(_) | Filter::SameObject(_) => true,
-            _ => false,
-        }
-    }
-    fn fails(f: &Filter) -> bool {
-        match f {
-            Filter::AllOf(v) => v.iter().any(fails),
-            Filter::AnyOf(v) => !v.is_empty() && v.iter().all(fails),
-            Filter::Type(t) => *t != gx_ir::filter::CardType::Creature,
-            Filter::Subtype(_) | Filter::Colour(_) | Filter::HasFamily(_) => true,
-            _ => false,
-        }
-    }
-    let exile = |s: &ObjSet| match s {
-        ObjSet::Zone {
-            zone: Zone::Exile,
-            filter,
-            ..
-        } => Some(plain(filter) || fails(filter)),
-        _ => None,
-    };
-    match v {
-        Value::Count(s) => exile(s) == Some(false),
-        Value::Expr(e) => match &**e {
-            Expr::Sum(_, s) | Expr::Most(_, s) | Expr::Least(_, s) | Expr::Distinct(s, _) => {
-                exile(s).is_some()
-            }
-            Expr::Add(a, b)
-            | Expr::Sub(a, b)
-            | Expr::Mul(a, b)
-            | Expr::Max(a, b)
-            | Expr::Min(a, b) => misreads_exile(a) || misreads_exile(b),
-            _ => false,
-        },
-        _ => false,
-    }
-}
-
 /// Whether every object `f` passes is on the battlefield.
 fn on_battlefield(f: &Filter) -> bool {
     matches!(f, Filter::AllOf(v) if v.contains(&Filter::Zone(Zone::Battlefield)))
@@ -232,12 +197,12 @@ fn asked(k: &Cond, st: &Subtypes) -> Option<Row> {
     if counts && !apart && !c.filter.only_zone(field) {
         return None;
     }
-    // Only the kinds a card of the release asks and a scenario proves. A
-    // history tally is written only for a program known to read it, and a
+    // Only the kinds a card of the release asks and a scenario proves. The
+    // tally a row compares is written for its program (`layout::Row`), and a
     // condition about the card has no object before the cast.
     let read = matches!(
         c.kind,
-        cond::COUNT | cond::OPP_COUNT | cond::ACTIVE | cond::LIFE
+        cond::COUNT | cond::OPP_COUNT | cond::ACTIVE | cond::LIFE | cond::TURN_HISTORY
     );
     // "Zero or more" always holds: a lowering that lost its number.
     let always = c.kind != cond::ACTIVE && c.cmp == cmp::GE && c.value == 0;
@@ -267,6 +232,18 @@ fn without_source(k: &Cond) -> (Cond, bool) {
                     Cond::Compare(Value::Count(Box::new(set)), *op, n.clone()),
                     true,
                 )
+            }
+            _ => (k.clone(), false),
+        },
+        // CR 601.2i: a card still to be cast is no spell cast this turn, so each one is another.
+        Cond::Compare(Value::Expr(e), op, n) => match &**e {
+            Expr::Watched {
+                edge: WatchEdge::Cast,
+                filter,
+            } if **filter == Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))) => {
+                let all = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::SpellsCast);
+                let all = Value::Expr(Box::new(all));
+                (Cond::Compare(all, *op, n.clone()), true)
             }
             _ => (k.clone(), false),
         },

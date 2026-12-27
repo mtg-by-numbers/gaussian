@@ -5,9 +5,9 @@
 //! characteristic, so its affected set is not locked as it resolves: it is
 //! whatever matches when the rule is checked. Its record has no scope; each
 //! part carries the five tests of the layer walk's filter ([`Scope`]), as a
-//! static's does, read at every walk until the end of the turn (CR 514.2).
-//! A set that needs a program filter beside them ("creatures without
-//! flying") is not served and refuses by name.
+//! static's does, read at every walk until the effect ends. A set that needs a
+//! program filter beside them ("creatures without flying") carries it as a
+//! static's scope does (`gx_view::ce::scope_filter`).
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
@@ -196,7 +196,10 @@ pub(super) fn scope(
     }
     let (rest, seat, exclude) = split_dynamic(set);
     let sc = of(&rest, st)?;
-    if seat.is_some() && sc.ctl != Rel::Any {
+    // A combat check's own scope has no program filter (`effect_block`).
+    if (seat.is_some() && sc.ctl != Rel::Any)
+        || (sc.prog.is_some() && parts.iter().any(|p| p.block.is_some()))
+    {
         return Err("engine:live effect filter".to_owned());
     }
     let dyn_bits = if seat.is_some() { LIVE_SEAT } else { 0 }
@@ -222,11 +225,25 @@ pub(super) fn scope(
     Ok(parts)
 }
 
-/// The scope of a live battlefield set: the five tests alone.
+/// The scope of a live battlefield set, as a static's.
 fn of(set: &ObjSet, st: &Subtypes) -> Result<Scope, Refusal> {
     let sc = crate::statics::scope(&gx_ir::statics::Scope::Objects(set.clone()), st, true)?;
-    if sc.prog.is_some() || sc.self_only || sc.attached {
+    if sc.prog.is_some_and(|f| reads_the_source(&f)) || sc.self_only || sc.attached {
         return Err("engine:live effect filter".to_owned());
     }
     Ok(sc)
+}
+
+/// Whether `f` asks a thing of the effect's source, or of a zone, that the walk
+/// reads off the source as it stands: the effect goes on once its source has left
+/// or is asked again (CR 611.2a, 113.7a), so a choice made as it resolved ("the
+/// creature type of your choice", CR 608.2d) or the source's own name is not there.
+fn reads_the_source(f: &gx_prog::filter::Filter) -> bool {
+    f.reads_zone()
+        || f.reads_chosen()
+        || f.reads_attached()
+        || f.reads_protector()
+        || f.reads_source_name()
+        || f.reads_source_card()
+        || f.reads_blocked_by()
 }

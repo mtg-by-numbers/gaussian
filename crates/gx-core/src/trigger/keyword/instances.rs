@@ -10,13 +10,11 @@ use gx_state::store::{self, ObjRef};
 use gx_view::ce::part::{Op as CeOp, copy_val, layer};
 use gx_view::ce::{self, flag};
 use gx_view::chars::{self, kw};
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::{Buffer, Program, Source};
 
 use super::l6_kw::Keywords;
 use super::{WardRead, ce_reaches_slot, strip_set};
-use crate::control::{Ctx, GameStore, StepError};
-use gx_state::journal::{FullLog, Journal};
-use gx_state::rng::ChanceSource;
+use gx_state::event::EmitStore;
 
 /// Most instances counted for one permanent.
 const CLAMP: u8 = 15;
@@ -100,22 +98,26 @@ fn counters(rd: &WardRead<'_>, si: usize, bit: u64, lo: u32, hi: u32) -> u32 {
 }
 
 /// Flanking instances on the attacker in slot `slot` (CR 702.25b), at least
-/// one when its chars entry holds the bit. Cold: runs per block declaration
-/// only when the attacker has flanking.
+/// one when its chars entry holds the bit. Cold: runs per block only when the
+/// attacker has flanking. Assumes `d` holds fresh `chars`.
 #[cold]
 #[inline(never)]
-pub(crate) fn flanking<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+pub(super) fn flanking<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn Program,
     slot: usize,
-) -> Result<u8, StepError> {
-    cx.pull(ViewId::Chars)?;
-    let r = cx.g.regions();
-    let v = cx.d.view();
+) -> u8
+where
+    G::Derived: Buffer,
+{
+    let r = g.regions();
+    let v = d.view();
     let Some(e) = chars::get(&v, slot) else {
-        return Ok(0);
+        return 0;
     };
     if !chars::has(&e, kw::FLANKING) {
-        return Ok(0);
+        return 0;
     }
     let rd = WardRead {
         slots: r.slots,
@@ -124,16 +126,16 @@ pub(crate) fn flanking<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         ce_recs: r.ce,
         locked: r.locked,
         v: &v,
-        prog: cx.env.derive.prog,
+        prog,
         seats: r.seats,
     };
     // CR 702.25b: a mutant counts one instance, as a single signature bit would.
     if gx_state::mutant::on("flanking-one-instance") {
-        return Ok(1);
+        return 1;
     }
     // CR 113.2c: a mutant drops one instance when there are several.
     let drop = u8::from(gx_state::mutant::on("flanking-extra-instance-dropped"));
-    Ok(instances(&rd, slot, &e, kw::FLANKING)
+    instances(&rd, slot, &e, kw::FLANKING)
         .saturating_sub(drop)
-        .max(1))
+        .max(1)
 }

@@ -6,11 +6,11 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::{cond_keys, gate, keys_are, negate, object, tree};
-use crate::fields::attempt;
+use crate::fields::{self, attempt};
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::change::Change;
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{Filter, PlayerRef};
 use gx_ir::flow::Cond;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
@@ -59,9 +59,62 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
             if let Some(k) = over_start(c) {
                 return Ok(StaticCond::LifeOverStart(k));
             }
-            attempt(|| tree::players_who(c, s)).map_or_else(|| read(c), Ok)
+            attempt(|| tree::players_who(c, s)).map_or_else(|| defender_or_read(c), Ok)
         }
-        _ => read(c),
+        _ => defender_or_read(c),
+    }
+}
+
+/// [`read`] of `c`, or of what `c` asks of the defending player of the ability's source.
+fn defender_or_read(c: &Value) -> Result<StaticCond, Refusal> {
+    let Some(asked) = defender_as_you(c) else {
+        return read(c);
+    };
+    let since = fields::mark();
+    let (filter, n) = match read(&asked)? {
+        StaticCond::ControlsWhere { filter, n } => (gate::unowned(&filter), n),
+        StaticCond::ControlsAtLeast(t, n) => {
+            (Filter::AllOf(vec![Filter::Permanent, Filter::Type(t)]), n)
+        }
+        _ => return Err(shape("defending player condition")),
+    };
+    fields::read_rewritten(since, c, &asked);
+    Ok(StaticCond::DefenderControls {
+        filter: Box::new(filter),
+        n,
+    })
+}
+
+/// `v` with the defending player of the ability's source (CR 506.2) standing as the ability's
+/// controller; `None` when it names no such player, or the controller beside them.
+fn defender_as_you(v: &Value) -> Option<Value> {
+    fn holds(v: &Value, k: &str) -> bool {
+        match v {
+            Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
+            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
+            _ => false,
+        }
+    }
+    fn swap(v: &Value) -> Value {
+        if kind(v) == Some("DefendingPlayerOf") && kind(args(v)) == Some("Source") {
+            let you = Value::Str("AbilityController".into());
+            return Value::Obj(vec![("kind".into(), you)]);
+        }
+        match v {
+            Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap(x))).collect()),
+            Value::Arr(xs) => Value::Arr(xs.iter().map(swap).collect()),
+            x => x.clone(),
+        }
+    }
+    (holds(v, "DefendingPlayerOf") && !holds(v, "AbilityController")).then(|| swap(v))
+}
+
+/// What the source's defending player must control one of for the condition `c` to hold
+/// (CR 506.2, 508.1c); any other condition refuses.
+pub(in crate::lower) fn defender_controls_one(c: &Value) -> Result<Filter, Refusal> {
+    match defender_or_read(c)? {
+        StaticCond::DefenderControls { filter, n: 1 } => Ok(*filter),
+        _ => Err(shape("defending player condition")),
     }
 }
 
@@ -71,10 +124,14 @@ fn read(c: &Value) -> Result<StaticCond, Refusal> {
     let refuse = || format!("Condition::{}", kind(c).unwrap_or("?"));
     Ok(match crate::lower::flow::condition(c)? {
         Cond::Compare(left, cmp, Num::Fixed(v)) => gate::number(&left, cmp, v)?,
+        // CR 726.2: "as long as you're the monarch".
+        Cond::Monarch(PlayerRef::You) => StaticCond::YouAreMonarch,
         // CR 702.178a, 702.179e: "Max speed" on a static ability.
         Cond::MaxSpeed(PlayerRef::You) => StaticCond::MaxSpeed,
         // CR 702.131d: "as long as you have the city's blessing".
         Cond::CitysBlessing(PlayerRef::You) => StaticCond::CitysBlessing,
+        // CR 702.195b: "as long as you have an enduring story".
+        Cond::EnduringStory(PlayerRef::You) => StaticCond::EnduringStory,
         // CR 122.1f: an opponent has N or more poison counters (corrupted).
         Cond::OpponentCounters(k, Cmp::Ge, Num::Fixed(n @ 1..=255)) => {
             StaticCond::OpponentCountersAtLeast(k, u8::try_from(n).map_err(|_| refuse())?)

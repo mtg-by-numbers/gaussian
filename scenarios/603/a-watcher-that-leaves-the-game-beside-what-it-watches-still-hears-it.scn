@@ -1,0 +1,37 @@
+# Four seats. p1 controls two creatures of p2, one of which watches for another
+# creature its controller controls leaving the battlefield (Oracle id 21ad3d41).
+# p2 concedes and both leave at once (CR 800.4a). The watcher looks back (CR
+# 603.10a) and its ability, which p1 controls, triggers (CR 603.6c). A watcher
+# p2 controls itself, beside another creature of p2, puts nothing on the stack:
+# its controller has left (CR 800.4a).
+scenario a-watcher-that-leaves-the-game-beside-what-it-watches-still-hears-it
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Parting Guard" oracle 21ad3d41-54e9-48f9-b150-be65f52ae464
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Parting Guard" as @guard controller p1
+card p2 battlefield "Moss Bear" as @b1 controller p1
+card p2 battlefield "Parting Guard" as @own
+card p2 battlefield "Moss Bear" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 concede
+
+[expect]
+decision p3 priority main1
+count p1 stack 1
+count p2 stack 0
+count p3 stack 0
+count p4 stack 0

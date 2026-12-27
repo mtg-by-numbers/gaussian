@@ -77,8 +77,9 @@ pub struct Statics {
     /// Some card has a static ability (`Program::has_statics`): a fact of the
     /// table, so a game whose cards have none never asks `statics` per slot.
     any: bool,
-    /// Some permanent has ascend (`Program::has_ascend`, CR 702.131b).
-    ascend_any: bool,
+    /// The seat designations some permanent gives (`Program::gives_designations`, CR 702.131b,
+    /// 702.195a).
+    gives: u8,
     /// The cards with a static that works off the battlefield, a bit per card
     /// id (`Program::statics_off_field`).
     off_field: Vec<u64>,
@@ -96,6 +97,8 @@ pub struct Statics {
     trees: Vec<(u16, CondTree)>,
     /// The player rules of the given statics that have any, by routine (CR 113.10).
     rules: Vec<(u16, Vec<PlayerRule>)>,
+    /// The way to cast the grantee each given static that has one gives, by routine (CR 702.34a).
+    ways: Vec<(u16, gx_prog::casting::Casting)>,
     /// Every part of every static, in routine order.
     parts: Vec<Part>,
     /// Index into `parts` of each static's first part, one entry per static
@@ -199,11 +202,14 @@ impl Statics {
         if !s.player_rules.is_empty() {
             self.rules.push((routine, s.player_rules.clone()));
         }
+        if let Some(c) = s.casting {
+            self.ways.push((routine, c));
+        }
         self.conds_any |= s.cond != static_cond::NONE;
         self.dynamic_any |=
             s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
         self.unless_any |= s.cond == static_cond::UNLESS_OTHER_POWER;
-        self.ascend_any |= s.cond == static_cond::TEN_PERMANENTS;
+        self.gives |= gx_view::ce::designations_given(s.cond, s.arg.0);
         self.hand_stack |= reads(Op::AddTypes, 0, s.cond);
         Ok(())
     }
@@ -229,12 +235,19 @@ impl Statics {
             cond_arg,
             cond_filter: row(&self.gates, routine),
             player_rules: row(&self.rules, routine).map_or(&[], Vec::as_slice),
+            casting: row(&self.ways, routine),
         })
     }
 
-    /// Whether some given static says something about its controller (CR 402.2, 305.2).
+    /// Whether some given static says something about its controller (CR 402.2, 305.2) or lets
+    /// its card be cast from the graveyard (CR 702.34a).
     pub fn any_granted_rules(&self) -> bool {
-        !self.rules.is_empty()
+        !self.rules.is_empty() || self.any_way()
+    }
+
+    /// Whether some given static is a way to cast its card.
+    pub fn any_way(&self) -> bool {
+        !self.ways.is_empty()
     }
 
     /// The condition code and argument of static `i` of card id `card`.
@@ -258,10 +271,10 @@ impl Statics {
         self.any
     }
 
-    /// Whether some card has ascend as a static ability (`Program::has_ascend`,
-    /// CR 702.131b): a game with none never counts permanents for it.
-    pub fn ascend(&self) -> bool {
-        self.ascend_any
+    /// The seat designations some card's static ability gives (`Program::gives_designations`,
+    /// CR 702.131b, 702.195a): a game with none never counts permanents for it.
+    pub fn gives(&self) -> u8 {
+        self.gives
     }
 
     /// Records the cards with a static that works off the battlefield, on any

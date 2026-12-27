@@ -175,7 +175,10 @@ fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             let uniform = first_spec.filter.needs & needs::TARGETS == 0
                 && (lo..hi).all(|k| req >> k & 1 == 0 || specs.get(k) == Some(first_spec));
-            if uniform && keeps && !super::super::total::has_cap(cx, me, first) {
+            if keeps
+                && (cast::shared::word(specs, up_to, first).is_some()
+                    || uniform && !super::super::total::has_cap(cx, me, first))
+            {
                 // A copy's place keeps its target when no other is left (CR 707.10c).
             } else if uniform {
                 let mut count = 0usize;

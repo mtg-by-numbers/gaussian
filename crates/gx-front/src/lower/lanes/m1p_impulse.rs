@@ -32,7 +32,7 @@
 //! with the three windows above and `Either`. The held form also takes the
 //! terms' `condition` "during any turn you attacked with a [filter]" (#4402,
 //! CR 508.1a): this turn's `Attacks` of objects you control that pass a filter
-//! of the watched kind (`m1p_history::held_condition`), at least 1. Any other
+//! of the watched kind (`history::held`), at least 1. Any other
 //! term (another condition, a limit, an added cost, a granted effect, flash, a look) keeps
 //! `shape:impulse permission`.
 //!
@@ -129,7 +129,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         _ => return Some(Err(shape("impulse permission"))),
     };
     let condition = match a.get("condition").filter(|c| !c.is_null()) {
-        Some(c) => match super::m1p_history::held_condition(c) {
+        Some(c) => match crate::lower::history::held(c) {
             Ok(c) => Some(c),
             Err(e) => return Some(Err(e)),
         },

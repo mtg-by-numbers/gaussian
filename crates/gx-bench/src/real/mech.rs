@@ -17,7 +17,7 @@
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::Row;
-use gx_prog::spell::{GENERIC, Pips};
+use gx_prog::spell::{GENERIC, Leg, Pips};
 use gx_view::ce::part::Face;
 
 /// The basic land types in [`Facts::basics`] order (CR 305.6).
@@ -42,6 +42,8 @@ pub struct Facts {
     named: u16,
     /// The ward table (`Program::ward_costs`, [`ward_table`]).
     ward: Vec<Pips>,
+    /// The rows with a ward of more parts, in row order (`Program::ward_parts`).
+    ward_rows: Vec<u16>,
     /// The protection qualities layer-6 grants name (`Program::granted_protection_filter`).
     granted_protection: Vec<gx_prog::filter::Filter>,
     /// Some row has rebound (`Program::has_rebound`, CR 702.88a).
@@ -66,7 +68,11 @@ fn compact(p: &Pips) -> bool {
 /// hold, in row order; an error past [`WARD_MAX`] entries.
 pub(super) fn ward_table(rows: &[Row]) -> Result<Vec<Pips>, String> {
     let mut table: Vec<Pips> = Vec::new();
-    for w in rows.iter().filter_map(|r| r.mech.ward) {
+    for w in rows
+        .iter()
+        .filter(|r| r.ward_legs.is_empty())
+        .filter_map(|r| r.mech.ward)
+    {
         if !compact(&w) && !table.contains(&w) {
             table.push(w);
         }
@@ -87,13 +93,15 @@ pub(super) fn ward_cost(rows: &[Row], card: u16) -> Pips {
         .unwrap_or([0; 8])
 }
 
-/// The printed "ward - pay N life" of card id `card` (row `card - 1`), 0 when
-/// it has none (`Program::ward_life`, CR 702.21a, 119.4).
-pub(super) fn ward_life(rows: &[Row], card: u16) -> u8 {
-    usize::from(card)
-        .checked_sub(1)
-        .and_then(|i| rows.get(i))
-        .map_or(0, |r| r.mech.ward_life)
+/// The rows of `rows` with a ward of more than mana or life alone, in order; an
+/// error past [`WARD_MAX`] of them (CR 702.21a).
+fn ward_rows(rows: &[Row]) -> Result<Vec<u16>, String> {
+    let at = |(i, r): (u16, &Row)| (!r.ward_legs.is_empty()).then_some(i);
+    let list: Vec<u16> = (0u16..).zip(rows).filter_map(at).collect();
+    if list.len() > WARD_MAX {
+        return Err("ward table full".into());
+    }
+    Ok(list)
 }
 
 /// The printed "hexproof from" `(colours, card types)` of card id `card`
@@ -172,10 +180,35 @@ impl Facts {
             names,
             named,
             ward: ward_table(rows)?,
+            ward_rows: ward_rows(rows)?,
             granted_protection: st.granted_protections(),
             rebound: rows.iter().any(|r| r.mech.rebound),
             enchant_filters: rows.iter().any(|r| r.enchant_filter.is_some()),
         })
+    }
+
+    /// The printed "ward - pay N life" of card id `card` (row `card - 1`), or bit 7
+    /// and the index of its ward of more parts, 0 when it has neither
+    /// (`Program::ward_life`, CR 702.21a, 119.4).
+    pub(super) fn ward_life(&self, rows: &[Row], card: u16) -> u8 {
+        let Some((i, r)) = card
+            .checked_sub(1)
+            .and_then(|i| Some((i, rows.get(usize::from(i))?)))
+        else {
+            return 0;
+        };
+        if r.ward_legs.is_empty() {
+            return r.mech.ward_life;
+        }
+        let at = self.ward_rows.binary_search(&i).ok();
+        at.and_then(|k| u8::try_from(k).ok())
+            .map_or(0, |k| 0x80 | k)
+    }
+
+    /// Entry `i` of the wards of more parts (`Program::ward_parts`, CR 702.21a).
+    pub(super) fn ward_parts<'a>(&self, rows: &'a [Row], i: u8) -> Option<(Pips, &'a [Leg])> {
+        let r = rows.get(usize::from(*self.ward_rows.get(usize::from(i))?))?;
+        Some((r.mech.ward.unwrap_or([0; 8]), &r.ward_legs))
     }
 
     /// The card types subtype id `id` belongs to (CR 205.3g to 205.3q).

@@ -30,7 +30,7 @@ use crate::json::Value;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{ObjRef, ObjSet, Prop};
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 
@@ -74,18 +74,6 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
     }
 }
 
-/// Whether `v` is `ObjectProperty` of the affected object's own `property` as
-/// the walk holds it (CR 613.4c, 613.8b).
-fn own_size(v: &Value, property: &str) -> bool {
-    if kind(v) != Some("ObjectProperty") {
-        return false;
-    }
-    let a = args(v);
-    a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown")
-        && a.get("property").and_then(Value::str) == Some(property)
-        && kind(a.get("object").unwrap_or(&Value::Null)) == Some("Affected")
-}
-
 /// Whether `v` mentions `ObjectRef::Affected` anywhere below it: an
 /// `ObjectProperty` whose object is the affected object. `ObjectSet::Affected`
 /// and `PlayerRef::Affected` share the name and are not this reference.
@@ -114,7 +102,8 @@ pub(super) fn pump_of_affected(
     power: &Value,
     toughness: &Value,
 ) -> Option<Result<Change, Refusal>> {
-    if own_size(power, "Power") && own_size(toughness, "Toughness") {
+    let own = super::arith::own_property;
+    if own(power) == Some(Prop::Power) && own(toughness) == Some(Prop::Toughness) {
         return Some(Ok(Change::Double));
     }
     (mentions_affected(power) || mentions_affected(toughness))
@@ -215,9 +204,9 @@ fn designated(objs: &Value) -> bool {
         ),
         // The objects an earlier instruction made are fixed too (CR 608.2c, 611.2c).
         Some("Targets" | "Created") => args(objs).int().is_some(),
-        // A resolved `Transition` names the specific objects an earlier
+        // A resolved `Transition` or `Affected` names the specific objects an earlier
         // instruction acted on, not a live zone query (CR 611.2c).
-        Some("Transition") => objs.get(super::lanes::m1_thisway::EFFECT).is_some(),
+        Some("Transition" | "Affected") => objs.get(super::lanes::m1_thisway::EFFECT).is_some(),
         Some("Union") => {
             let xs = args(objs).arr().unwrap_or(&[]);
             !xs.is_empty() && xs.iter().all(designated)

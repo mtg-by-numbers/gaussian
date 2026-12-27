@@ -1,0 +1,59 @@
+# Four seats. In p1's turn p2 makes a real creature (Oracle id
+# dd2c0046-dc31-44f7-8601-7ec77515b926) monstrous, so creatures without flying p2's opponents
+# control cannot block this turn, and then leaves the game. The creature goes with p2 (CR
+# 800.4a), the effect does not: p3's creature without flying still cannot block, and p3's
+# creature with flying can.
+scenario a-real-live-cant-block-goes-on-after-its-controller-left-the-game
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag effect combat oracle multiplayer
+def "Stand-in Giant" oracle dd2c0046-dc31-44f7-8601-7ec77515b926
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Gull" oracle 1a36d2a8-6117-4828-bbe2-bc63212d29d8
+
+[setup]
+card p1 battlefield "Field Cub" as @a
+card p2 battlefield "Stand-in Giant" as @giant
+card p3 battlefield "Field Cub" as @cub
+card p3 battlefield "Field Gull" as @gull
+mana p2 {6}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass
+p2 activate @giant ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monstrous @giant
+
+[actions]
+p2 concede
+p1 pass-to p1 begin-combat
+p1 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p2
+decision p3 blockers blockers
+offered block @gull @a
+not-offered block @cub @a

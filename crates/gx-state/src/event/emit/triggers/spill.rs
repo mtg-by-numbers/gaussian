@@ -30,6 +30,7 @@ use crate::zone::END;
 
 mod attached;
 mod attacking;
+mod kept;
 pub use attached::{
     MAX_ATTACHED, MAX_BLOCKING, combat_blocked_by, lki_row_attached, lki_row_blocking,
     lki_row_objects_retarget,
@@ -37,6 +38,8 @@ pub use attached::{
 pub use attacking::{
     attacked_kept_unread, combat_attacked, lki_row_attacked, lki_row_attacked_retarget,
 };
+pub use kept::{KEPT_WORDS, KeptCells, lki_row_cells};
+pub(in crate::event::emit) use kept::{kept_row, kept_tail};
 
 /// More spill entries than one row's chain has.
 pub(in crate::event::emit) const MAX_SPILL: usize = 2 + stack_word::MAX_RUN;
@@ -48,7 +51,7 @@ const SPILL: usize = core::mem::offset_of!(ChEntry, spill);
 /// Most counter cells one departure keeps: two `COUNTERS` entries
 /// (`lki_spill_kind::COUNTERS`, three cells each). An object with more kinds
 /// than that is a pool capacity stall, never a truncated count.
-pub(in crate::event::emit) const MAX_CELLS: usize = 6;
+pub const MAX_CELLS: usize = 6;
 
 /// Cells one `COUNTERS` entry holds, in the slot's own `kind 8 | n 24` form.
 const CELLS_PER_ENTRY: usize = 3;
@@ -170,36 +173,22 @@ pub fn chain_head(l: &Lki) -> u16 {
 /// entry of kind [`lki_spill_kind::FACTS`] at the head of its chain.
 pub fn lki_row_facts(l: &Lki, spill: &[LkiSpill]) -> Option<u64> {
     let e = spill.get(usize::from(chain_head(l)))?;
-    if e.kind != lki_spill_kind::FACTS || usize::from(e.count) != WORDS {
+    if e.kind != lki_spill_kind::FACTS || !(WORDS..=WORDS + 1).contains(&usize::from(e.count)) {
         return None;
     }
     reg::from_words(&e.items)
 }
 
-/// Counters of kind `id` that LKI row `l` holds in the store's `spill` pool:
-/// the cells of its `COUNTERS` entries (CR 608.2h), 0 when it holds none.
+/// Counters of kind `id` that LKI row `l` holds in the store's `spill` pool
+/// ([`lki_row_cells`]; CR 608.2h), 0 when it holds none. Kind 0 is the operand "of
+/// every kind" (CR 122.1): the cells' total.
 pub fn lki_row_counter(l: &Lki, spill: &[LkiSpill], id: u8) -> u32 {
-    let mut at = chain_head(l);
-    let mut steps = 0usize;
-    // Kind 0 is the operand "of every kind" (CR 122.1): the cells' total.
-    let all = id == 0;
-    let mut total = 0u32;
-    while let Some(e) = spill.get(usize::from(at)).filter(|_| steps <= spill.len()) {
-        if e.kind == lki_spill_kind::COUNTERS {
-            for pair in e.items.as_chunks::<2>().0.iter().take(usize::from(e.count)) {
-                let cell = u32::from(pair[0]) | u32::from(pair[1]) << 16;
-                if cell != 0 && (all || cell & 0xff == u32::from(id)) {
-                    if !all {
-                        return cell >> 8;
-                    }
-                    total = total.saturating_add(cell >> 8);
-                }
-            }
-        }
-        at = e.next;
-        steps += 1;
-    }
-    total
+    let (cells, n) = lki_row_cells(l, spill);
+    cells
+        .iter()
+        .take(n)
+        .filter(|&&c| id == 0 || c & 0xff == u32::from(id))
+        .fold(0, |sum, c| sum.saturating_add(c >> 8))
 }
 
 /// Spill entries a fresh row needs for `facts` and the planned `Spills` counts.
@@ -492,16 +481,7 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> u16 {
         let (words, total) = self.spell_words(s.spell);
         s.nspell = 0;
-        let (mut first, mut prev) = (head, head);
-        let mut steps = 0usize;
-        while let Some(e) = self
-            .lki_spill
-            .get(usize::from(prev))
-            .filter(|e| prev != END && e.next != END && steps < MAX_SPILL)
-        {
-            prev = e.next;
-            steps += 1;
-        }
+        let (mut first, mut prev) = (head, self.spill_last(head));
         for chunk in words.get(..total).unwrap_or(&[]).chunks(WORDS_PER_ENTRY) {
             let id = self.spill_pop(s);
             let mut items = [0u16; 6];
@@ -606,10 +586,16 @@ impl<B: MarkOps> Regions<'_, B> {
         s: &mut Spills,
         head: u16,
     ) -> u16 {
-        let (mut first, mut prev) = (head, head);
         s.ncells = 0;
         let (cells, total) = self.cells_of(s.obj).unwrap_or(([0; MAX_CELLS], 0));
-        for chunk in cells.get(..total).unwrap_or(&[]).chunks(CELLS_PER_ENTRY) {
+        self.chain_cells(s, head, cells.get(..total).unwrap_or(&[]))
+    }
+
+    /// Writes `cells` into planned `COUNTERS` entries at the end of the chain that starts at
+    /// `head` (`END` for none); returns the chain's head.
+    fn chain_cells(&mut self, s: &mut Spills, head: u16, cells: &[u32]) -> u16 {
+        let (mut first, mut prev) = (head, self.spill_last(head));
+        for chunk in cells.chunks(CELLS_PER_ENTRY) {
             let id = self.spill_pop(s);
             let mut items = [0u16; 6];
             for (pair, c) in items.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {

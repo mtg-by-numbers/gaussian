@@ -104,6 +104,13 @@ group! {
     /// No card in hand is discarded for the mana that pays an attack's cost
     /// (CR 605.3a, 508.1i).
     AttackCostKeepsTheHand,
+    /// A permanent that leaves the game with its owner is heard by no "leaves the battlefield"
+    /// ability (CR 603.6c, 800.4a).
+    LeavingWithItsOwnerUnheard,
+    /// One that is phased out as it leaves the game with its owner is heard (CR 702.26b).
+    PhasedOutLeavingHeard,
+    /// A check on blockers does not see what is attached to them (wrong, CR 303.4, 509.1b).
+    CombatCheckAttachmentsUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -140,6 +147,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttackCostSizeInDoubt, "attack-cost-size-in-doubt"),
     (M::AttackCostOwnTapsUnread, "attack-cost-own-taps-unread"),
     (M::AttackCostKeepsTheHand, "attack-cost-keeps-the-hand"),
+    (M::LeavingWithItsOwnerUnheard, "leaving-with-its-owner-is-unheard"),
+    (M::PhasedOutLeavingHeard, "phased-out-leaving-with-its-owner-is-heard"),
+    (M::CombatCheckAttachmentsUnread, "combat-check-attachments-unread"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -298,6 +308,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a"],
         &["an-attack-cost-is-paid-with-the-last-hand-card"],
     ),
+    (
+        M::LeavingWithItsOwnerUnheard,
+        &["603.6c"],
+        &[
+            "a-permanent-that-leaves-the-game-with-its-owner-leaves-the-battlefield",
+            "a-watcher-that-leaves-the-game-beside-what-it-watches-still-hears-it",
+        ],
+    ),
+    (
+        M::PhasedOutLeavingHeard,
+        &["603.6c"],
+        &["a-permanent-phased-out-as-its-owner-leaves-the-game-is-not-heard"],
+    ),
+    (
+        M::CombatCheckAttachmentsUnread,
+        &["509.1b"],
+        &["a-creature-with-an-aura-on-it-may-not-block-what-enchanted-creatures-cannot-block"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -334,4 +362,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackCostSizeInDoubt, "gx-core::control::question::steady::off"),
     (M::AttackCostOwnTapsUnread, "gx-core::control::combat::afford"),
     (M::AttackCostKeepsTheHand, "gx-core::control::combat::afford"),
+    (M::LeavingWithItsOwnerUnheard, "gx-core::trigger::observe"),
+    (M::PhasedOutLeavingHeard, "gx-core::trigger::observe"),
+    (M::CombatCheckAttachmentsUnread, "gx-core::control::combat"),
 ];

@@ -1,0 +1,72 @@
+# A static gives each instant and sorcery card in p1's graveyard flashback at its mana cost during
+# p1's turn. Cast so, the spell is exiled when it is countered (CR 702.34a), and one that prints
+# flashback has both offers (CR 113.2c).
+scenario a-real-given-flashback-cast-pays-the-mana-cost-and-is-exiled-when-countered
+cites 702.34a
+source cr-rule 702.34a
+seats 4
+format commander
+tag cast flashback grant oracle multiplayer static
+def "Night Library" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Twice Spark" oracle 2f01c3d9-e0fc-4cdf-b4db-daeb8bb24bc3
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Night Library" as @lib
+card p1 graveyard "Spark" as @spark
+card p1 graveyard "Twice Spark" as @own
+card p1 graveyard "Twice Spark" as @own2
+card p2 graveyard "Spark" as @theirs
+card p2 hand "Stand-in Counter" as @hush
+mana p1 {R}{R}{R}{R}{R}{R}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @spark given-flashback
+castable-as @own given-flashback
+not-castable-as @theirs given-flashback
+
+[actions]
+p1 cast @spark as given-flashback target p3
+p1 pass
+p2 cast @hush target @spark
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @spark exile
+life p3 40
+pool p1 5
+
+[actions]
+p1 cast @own as given-flashback target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own exile
+life p3 39
+pool p1 4
+
+[actions]
+p1 cast @own2 as flashback target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own2 exile
+life p3 38
+pool p1 0

@@ -55,9 +55,9 @@ pub(super) enum Fold {
     /// The number of the controller's opponents still in the game, compared
     /// with a number (CR 102.2, 102.3).
     Opponents(Cmp, i32),
-    /// The current step is the step with this id, when the event occurs
-    /// (CR 500.1, 603.4).
-    Step(u8),
+    /// The time [`cond::STEP`]'s value names: a step's id, or a timing window
+    /// (CR 500.1, 102.1, 603.4).
+    Step(i16),
     /// Some opponent has more of the measure than the controller (CR 603.4),
     /// or the controller controls the object with the greatest property
     /// among the filter's objects, ties included (CR 202.3).
@@ -322,14 +322,20 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                 Fold::Source(combined)
             }
         }
-        // CR 603.4: "enters during the declare attackers step" is a fact of
-        // the event; only the event-time wrapper folds, never a bare test.
-        C::OnEvent(x) => match &**x {
-            C::DuringStep(s) => Fold::Step(crate::layout::parts::step_id(*s)),
-            x => fold(x)?,
-        },
+        C::During(p, who) => Fold::Step(crate::casting::during_row(*p, *who)),
+        C::OnEvent(x) => return fold_event(x),
         _ => return refuse(k),
     })
+}
+
+/// [`fold`] of a condition read when the event occurs alone. CR 603.4: "enters
+/// during the declare attackers step" is a fact of the event; only this wrapper
+/// folds a step, never a bare test.
+fn fold_event(x: &C) -> Result<Fold, Refusal> {
+    match x {
+        C::DuringStep(s) => Ok(Fold::Step(crate::layout::parts::step_id(*s).into())),
+        x => fold(x),
+    }
 }
 
 /// The trigger-time test of a triggered ability's body `b` (its leading
@@ -566,9 +572,9 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             kind: cond::GIFT_PROMISED,
             ..Cond::NONE
         },
-        Fold::Step(id) => Cond {
+        Fold::Step(value) => Cond {
             kind: cond::STEP,
-            value: i16::from(id),
+            value,
             ..Cond::NONE
         },
         Fold::ManaSpent(ev, arg, op, n) => mana_spent_row(ev, arg, op, n)?,

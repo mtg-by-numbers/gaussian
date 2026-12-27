@@ -107,7 +107,7 @@ fn the_whole_card_is_judged_by_its_turns() {
     };
     assert_eq!(v, Ok(()));
     for (rule, why) in [
-        (BARE, "shape:cast require polarity"),
+        (BARE, "NumberTest::AnyOf"),
         (GAP, "shape:cast require"),
         (OTHER_PLAYER, "shape:cast require"),
     ] {
@@ -115,14 +115,11 @@ fn the_whole_card_is_judged_by_its_turns() {
     }
 }
 
-/// A bare `Require` is a requirement, not a refusal, so the polarity is
-/// refused by name.
+/// A bare `Require` is a requirement, not a refusal: the one condition reader reads it, and
+/// refuses the set of turns by its kind.
 #[test]
-fn a_bare_require_refuses_its_polarity() {
-    assert_eq!(
-        refusal(&casting(BARE)),
-        "shape:cast require polarity".to_owned()
-    );
+fn a_bare_require_is_read_as_a_condition() {
+    assert_eq!(refusal(&casting(BARE)), "NumberTest::AnyOf".to_owned());
 }
 
 /// A set of turns with a gap is not "from the caster's n-th turn on".
@@ -161,24 +158,20 @@ fn the_attacked_this_step_pair_lowers_in_either_order() {
     }
 }
 
-/// One half alone, a third condition, another player or another step keeps its
-/// refusal, alone and in a whole card.
+/// The attacked half alone, a third condition, another player or another step keeps its refusal,
+/// alone and in a whole card. The step alone, said twice, is a condition of its own.
 #[test]
 fn any_other_attacked_condition_refuses() {
     let other = ATTACKED.replace("AbilityController", "Affected");
     let blocks = STEP.replace("DeclareAttackers", "DeclareBlockers");
-    let require = "shape:cast require";
-    // No family lowers the declare blockers step, so a whole card names the step.
-    let step = "TurnWindow::DeclareBlockers";
-    for (x, card) in [
-        (all_of(&[ATTACKED]), require),
-        (all_of(&[STEP, STEP]), require),
-        (all_of(&[STEP, ATTACKED, STEP]), require),
-        (all_of(&[STEP, &other]), require),
-        (all_of(&[&blocks, ATTACKED]), step),
+    for x in [
+        all_of(&[ATTACKED]),
+        all_of(&[STEP, ATTACKED, STEP]),
+        all_of(&[STEP, &other]),
+        all_of(&[&blocks, ATTACKED]),
     ] {
-        assert_eq!(refusal(&x), require);
-        let refused = Err(vec![card.to_owned()]);
+        let refused = Err(vec![refusal(&x)]);
         assert!(judged(&x).is_none_or(|v| v == refused), "the whole card");
     }
+    assert!(matches!(lowered(&all_of(&[STEP, STEP])), Casting::OnlyIf(_)));
 }

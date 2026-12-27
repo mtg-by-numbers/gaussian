@@ -52,3 +52,34 @@ fn a_phased_in_source_forbids_the_blockers_it_names() {
     assert!(!codes.contains(&w.block_code(small, beast)));
     assert!(codes.contains(&w.block_code(big, beast)));
 }
+
+/// CR 509.1b, 303.4, 301.5, 700.9: a blocker is read with what is attached to it.
+/// "Enchanted" forbids the one with an Aura, "equipped" the one with an
+/// Equipment, "modified" both (each is its controller's); a bare one may block.
+#[test]
+fn a_check_on_blockers_reads_what_is_attached_to_them() {
+    for (veil, aura_blocks, blade_blocks) in [
+        (VEIL_ENCHANTED, false, true),
+        (VEIL_EQUIPPED, true, false),
+        (VEIL_MODIFIED, false, false),
+    ] {
+        let mut w = W::new(73);
+        let a = w.active();
+        let def = next_seat(a);
+        w.create(veil, a);
+        let beast = w.create(BEAR, a);
+        let hosts = [(); 3].map(|()| w.create(BEAR, def));
+        for (card, host) in [(PLAIN_AURA, hosts[0]), (PLAIN_BLADE, hosts[1])] {
+            let x = w.create(card, def);
+            w.attach(x, host);
+        }
+        let o = w.declare_attackers(&[(beast, def)]);
+        let Outcome::Decision(d) = w.until(o, |_, d| d.kind == DecisionKind::DeclareBlockers)
+        else {
+            panic!("expected declare blockers");
+        };
+        let codes = w.codes(&d);
+        let may = hosts.map(|h| codes.contains(&w.block_code(h, beast)));
+        assert_eq!(may, [aura_blocks, blade_blocks, true], "check source {veil}");
+    }
+}

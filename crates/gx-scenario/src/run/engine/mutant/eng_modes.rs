@@ -21,6 +21,12 @@ group! {
     /// An activated ability lists a mode none of whose targets has a legal
     /// candidate (CR 700.2a).
     ActivateModeListedWithoutTarget,
+    /// A triggered ability always chooses one mode, whatever number it asks for
+    /// (CR 603.3c, 700.2d).
+    TriggerChoosesOneMode,
+    /// A triggered ability that chooses several modes offers a chosen one again
+    /// (CR 700.2d).
+    TriggerModeOfferedAgain,
     /// The waiting triggers of a source that has left forget which modes the
     /// others chose (CR 700.2b, 603.10a).
     DepartedSourceModesForgotten,
@@ -33,6 +39,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ModeIgnoresOwnTargets, "mode-ignores-own-targets"),
     (M::ActivateSkipsModeStage, "activate-skips-mode-stage"),
     (M::ActivateModeListedWithoutTarget, "activate-mode-listed-without-target"),
+    (M::TriggerChoosesOneMode, "trigger-chooses-one-mode"),
+    (M::TriggerModeOfferedAgain, "trigger-mode-offered-again"),
     (M::DepartedSourceModesForgotten, "departed-source-modes-forgotten"),
 ];
 
@@ -68,6 +76,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-activated-mode-with-no-target-is-not-offered"],
     ),
     (
+        M::TriggerChoosesOneMode,
+        &["603.3c"],
+        &[
+            "a-real-trigger-chooses-both-of-its-modes-each-with-its-own-target",
+            "a-real-trigger-that-chooses-no-mode-leaves-the-stack",
+            "a-real-trigger-chooses-two-of-three-modes-and-no-fewer",
+        ],
+    ),
+    (
+        M::TriggerModeOfferedAgain,
+        &["700.2d"],
+        &["a-real-trigger-chooses-any-number-of-modes-each-once"],
+    ),
+    (
         M::DepartedSourceModesForgotten,
         &["700.2b"],
         &[
@@ -93,5 +115,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::ActivateSkipsModeStage, "gx-core::control::activate"),
     (M::ActivateModeListedWithoutTarget, "gx-core::control::activate"),
+    (M::TriggerChoosesOneMode, "gx-core::control::trigger::modes"),
+    (M::TriggerModeOfferedAgain, "gx-core::control::trigger::modes"),
     (M::DepartedSourceModesForgotten, "gx-core::control::trigger::targets"),
 ];

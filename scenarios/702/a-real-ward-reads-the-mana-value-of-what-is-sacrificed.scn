@@ -1,0 +1,101 @@
+# Four seats. A creature with "ward, sacrifice a permanent with mana value 1 or greater" (Oracle id
+# 2afefaab-c614-4fca-afba-d8d206d9a8b9). The value is the one the permanent has on the battlefield: a
+# token that is a copy has the copied card's mana cost and so its mana value (CR 202.3, 707.2), and a
+# face-down card has none, whatever card it is (CR 708.2a). Here the copy pays and the face-down card
+# is not offered; with only that and artifacts that cost {0} left, nothing can be paid (CR 118.3).
+scenario a-real-ward-reads-the-mana-value-of-what-is-sacrificed
+cites 702.21a 118.3
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword ward trigger cost token faces oracle multiplayer
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Warded Giant" oracle 2afefaab-c614-4fca-afba-d8d206d9a8b9
+def "Tall Golem" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Quiet Tome" oracle 83133f51-bfbd-4db5-9be0-f660e3b66435
+def "Shadow Veil" oracle 0f5b79ca-9f80-420b-a6c5-bb2a9a95c7e7
+def "Echo Rite" oracle dd6601c6-810d-4883-89d2-5d31419fb1cc
+def "Clean Kill" oracle 6257c2fd-005f-41e3-8a72-af76df1eb134
+
+[setup]
+card p2 battlefield "Warded Giant" as @w1
+card p2 battlefield "Warded Giant" as @w2
+card p3 battlefield "Tall Golem" as @tall
+card p1 battlefield "Quiet Tome" as @tome
+card p1 battlefield "Quiet Tome" as @tome2
+card p1 hand "Shadow Veil" as @veil
+card p1 hand "Echo Rite" as @echo
+card p1 hand "Clean Kill" as @b1
+card p1 hand "Clean Kill" as @b2
+mana p1 {W}{W}{U}{U}{U}{U}{B}{R}{B}{R}
+card p1 library "Tall Golem" as @hidden
+await @twin "Tall Golem"
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @echo target @tall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @hidden
+tokens p1 1 creature
+
+[actions]
+p1 cast @b1 target @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered choose @twin
+not-offered choose @hidden
+not-offered choose @tome
+not-offered choose @tall
+
+[actions]
+p1 choose @twin
+
+[expect]
+tokens p1 0 creature
+zone @hidden battlefield
+zone @tome battlefield
+zone @tome2 battlefield
+zone @tall battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w1 graveyard
+
+[actions]
+p1 cast @b2 target @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @w2 battlefield
+zone @b2 graveyard
+face-down @hidden

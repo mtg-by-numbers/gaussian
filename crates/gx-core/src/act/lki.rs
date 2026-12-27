@@ -23,8 +23,8 @@
 //! moves an object and no source LKI is owed. The snapshot buffer lives only
 //! in the cold capture path.
 
-use gx_state::event::emit::kind_of;
 use gx_state::event::emit::source_lki_cause;
+use gx_state::event::emit::{KeptCells, kind_of};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -43,8 +43,8 @@ use pending::{
 };
 
 mod left;
-pub(crate) use left::Left;
-pub(super) use left::{any_heard, with_left};
+pub(crate) use left::{LeftRows, MAX_KEPT};
+pub(super) use left::{any_counted, any_heard, with_left};
 
 mod card;
 pub(crate) use card::lki_card_slot;
@@ -177,8 +177,9 @@ impl BeforeRow {
 
     /// Captures the pre-batch zone, owner byte, kick bits and facts word of
     /// `ev`'s subject from one slot lookup, and reports whether that slot has
-    /// an attachment link (`attached != ObjRef::NONE`).
-    pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (Self, bool) {
+    /// an attachment link (`attached != ObjRef::NONE`) and whether it holds a counter
+    /// (nonzero), for a move.
+    pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (Self, bool, u32) {
         match kind_of(ev.kind) {
             Some(K::ZoneMove) => {
                 let r = g.regions();
@@ -187,10 +188,11 @@ impl BeforeRow {
                         let facts = r.facts.get(usize::from(si)).copied().unwrap_or(0);
                         r.slots.get(usize::from(si)).map(|s| (s, facts))
                     })
-                    .map_or((Self::NONE, false), |(s, facts)| {
+                    .map_or((Self::NONE, false, 0), |(s, facts)| {
                         (
                             Self::of(s.zone, s.bits_owner, slot_kicks(s), facts),
                             s.attached != ObjRef::NONE.to_u32(),
+                            KeptCells::bits(s),
                         )
                     })
             }
@@ -199,16 +201,20 @@ impl BeforeRow {
                 let r = g.regions();
                 let s = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
                     .and_then(|si| r.slots.get(usize::from(si)));
-                (s.map_or(Self::NONE, |s| Self::of(s.zone, 0, 0, 0)), false)
+                (
+                    s.map_or(Self::NONE, |s| Self::of(s.zone, 0, 0, 0)),
+                    false,
+                    0,
+                )
             }
             Some(K::Unattach | K::Attach) => {
                 let r = g.regions();
                 let att = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
                     .and_then(|si| r.slots.get(usize::from(si)))
                     .is_some_and(|s| s.attached != ObjRef::NONE.to_u32());
-                (Self::NONE, att)
+                (Self::NONE, att, 0)
             }
-            _ => (Self::NONE, false),
+            _ => (Self::NONE, false, 0),
         }
     }
 

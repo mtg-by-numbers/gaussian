@@ -193,6 +193,7 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::Paid(_) => return Err("compile:paid object as an object (effect)".into()),
         // CR 608.2h, 303.4: the host now, or the one the source last had.
         ObjRef::AttachedToSourceLki => crate::routine::host_lki(t)?,
+        ObjRef::GrantingObject => crate::routine::giver(t)?,
         // CR 400.7, 400.7j, 611.2c: the register the move of target `i` left
         // holds the object it made (`exec::moved`).
         ObjRef::TargetBecame(_) if crate::toggle::on("target-became-effect-uses-source") => {

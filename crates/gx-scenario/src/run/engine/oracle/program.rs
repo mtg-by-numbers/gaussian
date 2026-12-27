@@ -555,6 +555,7 @@ impl Program for OracleBook {
         fn is_creature_subtype(&self, id: u16) -> bool;
         fn ward_costs(&self) -> &[Pips];
         fn ward_cost(&self, card: u16, face: u8) -> Pips;
+        fn ward_parts(&self, i: u8) -> Option<(Pips, &[gx_prog::spell::Leg])>;
         fn enchant_controller(&self, card: u16, face: u8) -> u8;
         fn has_enchant_filters(&self) -> bool;
         fn enchant_filter(&self, card: u16, face: u8) -> Option<&Filter>;
@@ -569,6 +570,7 @@ impl Program for OracleBook {
         fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
         fn static_cond_tree(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::static_cond::Compound<'_>>;
         fn has_ascend(&self) -> bool;
+        fn gives_designations(&self) -> u8;
         fn has_trigger_again(&self) -> bool;
         fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again>;
         fn choosable_names(&self) -> &[u32];

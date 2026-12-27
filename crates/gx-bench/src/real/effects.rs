@@ -19,7 +19,7 @@ use gx_view::ce::part::{Filter, Op, Part, layer};
 
 use super::layer_op::{self, Grants};
 use super::statics::{BASE, Statics};
-use super::{ABILITIES, TRIGGERS, trigger_split};
+use super::{ABILITIES, TRIGGERS, trigger_routine, trigger_split};
 
 /// `AddTypes`' argument for the legendary supertype (`gx_view::sba_cand::ty`, bit 1 above the 16 type bits).
 const LEGENDARY: u64 = (gx_view::sba_cand::ty::LEGENDARY as u64) << 16;
@@ -103,6 +103,26 @@ fn part_of(e: &EffectPart, g: Grants) -> Part {
         cda: false,
         filter: e.live.map_or(Filter::SELF, layer_op::filter),
     }
+}
+
+/// The program filters of the live scopes among `rows`, by the key of their part
+/// (side table `PART`; CR 611.2c).
+pub(super) fn scopes(rows: &[Row]) -> Vec<(u32, gx_prog::filter::Filter)> {
+    let mut out = Vec::new();
+    for (card, r) in (1u16..).zip(rows) {
+        let e = &r.effects;
+        let spell = std::iter::once((Some(card), &e.spell));
+        let abilities = (ABILITIES + card * 8..).map(Some).zip(&e.abilities);
+        let triggers = (0u8..).map(|i| trigger_routine(card, i)).zip(&e.triggers);
+        for (routine, t) in spell.chain(abilities).chain(triggers) {
+            let Some(routine) = routine else { continue };
+            out.extend((0..=u8::MAX).filter_map(|k| {
+                let f = Rows::part_ref(t, k)?.live?.prog?;
+                Some((gx_prog::side::key(routine, k, 0), f))
+            }));
+        }
+    }
+    out
 }
 
 /// The table of routine `routine` among `rows` (card id = index + 1).

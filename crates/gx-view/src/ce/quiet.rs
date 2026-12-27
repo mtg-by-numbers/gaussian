@@ -67,12 +67,15 @@ fn blessing_mask(f: &Facts<'_>) -> u8 {
 }
 
 /// Whether seat `ctl` holds the city's blessing (CR 702.131c, 702.131d).
+pub(crate) fn seat_blessed(f: &Facts<'_>, ctl: u8) -> bool {
+    seat_designated(f, ctl, gx_state::event::designation::CITYS_BLESSING.into())
+}
+
+/// Whether seat `ctl` has designation `id` (CR 702.131c, 702.195b).
 #[cold]
 #[inline(never)]
-pub(crate) fn seat_blessed(f: &Facts<'_>, ctl: u8) -> bool {
-    let i = usize::from(ctl);
-    let bit = 1u8 << gx_state::event::designation::CITYS_BLESSING;
-    i < f.n_seats && f.seats.get(i).is_some_and(|s| s.designations & bit != 0)
+pub(crate) fn seat_designated(f: &Facts<'_>, ctl: u8, id: u16) -> bool {
+    super::cond::seat_has(f.seats.get(..f.n_seats).unwrap_or(f.seats), ctl, id)
 }
 
 /// Whether seat `ctl` has max speed (`speed >= 4`, CR 702.178a, 702.179e).

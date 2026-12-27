@@ -47,7 +47,10 @@ pub fn combat_attacked<B: ?Sized>(r: &Regions<'_, B>, obj: u32) -> u32 {
 /// The target word of a `FACTS` entry, 0 for none.
 fn word(e: &LkiSpill) -> u32 {
     match e.items.get(AT..) {
-        Some(&[lo, hi]) if e.kind == lki_spill_kind::FACTS => u32::from(lo) | u32::from(hi) << 16,
+        // A fifth word pair is a counter cell of an object that was no attacker (`kept`).
+        Some(&[lo, hi]) if e.kind == lki_spill_kind::FACTS && usize::from(e.count) == WORDS => {
+            u32::from(lo) | u32::from(hi) << 16
+        }
         _ => 0,
     }
 }
@@ -155,7 +158,9 @@ impl<B: MarkOps> Regions<'_, B> {
                 .map_or(END, |e| e.next);
             self.lki_spill_pool.free = next;
         }
-        if let Some(e) = self.lki_spill.get_mut(usize::from(id)) {
+        if let Some(e) = self.lki_spill.get_mut(usize::from(id))
+            && usize::from(e.count) == WORDS
+        {
             set_word(e, w);
         }
     }

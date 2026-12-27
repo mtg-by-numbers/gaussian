@@ -150,6 +150,7 @@ flowchart LR
 | **turn plan** | The store record of the steps and phases still to come this turn and the extra turns queued (CR 500.7 to 500.11). | | [04](hld/04-control-stack.md) |
 | **outside-the-game slot** | A per-seat store slot holding a revealed companion; in no zone (CR 400.11). | a zone | [702-b](rules/702-b-multiplayer.md) |
 | **combatant** | An object with a row in the combat table: an attacking or blocking creature, or an attacked planeswalker or battle. | | [10](hld/10-combat.md) |
+| **left row** | A row at the end of the combat table for an attacker that has left this combat: the creature and the player it was attacking (CR 508.5). It is no combatant. | | [10](hld/10-combat.md) |
 | **band** | An attacking band (CR 702.22c), held on the combatant row. | | [702-a](rules/702-a-combat-damage.md) |
 | **first-strike snapshot** | The `fs_snap` bits of the combatant rows, set as the first combat damage step begins (CR 510.4). | | [10](hld/10-combat.md) |
 | **legend group** | A (controller, name) count kept for CR 704.5j. | | [09](hld/09-sba.md) |

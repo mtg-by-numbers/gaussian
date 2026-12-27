@@ -1,0 +1,52 @@
+# Four seats. A creature of p2 is under the control of p1 and another under that
+# of p3. p2 concedes, and both leave the game with their owner (CR 800.4a):
+# "leaves the battlefield" abilities trigger (CR 603.6c). One is of p1 (Oracle
+# id 21ad3d41), one of p3 (Oracle id 2a2376b8), which asks for counters on the
+# creature as it last was (CR 603.10a); each hears the creature its controller
+# controlled.
+scenario a-permanent-that-leaves-the-game-with-its-owner-leaves-the-battlefield
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Parting Guard" oracle 21ad3d41-54e9-48f9-b150-be65f52ae464
+def "Keen Scavenger" oracle 2a2376b8-6962-4f9e-ba36-fd7de87dc77d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Parting Guard" as @guard
+card p3 battlefield "Keen Scavenger" as @keen
+card p2 battlefield "Moss Bear" as @b1 controller p1
+card p2 battlefield "Moss Bear" as @b2 controller p3 counter +1/+1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 concede
+
+[expect]
+decision p3 priority main1
+count p1 stack 1
+count p3 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+count p3 stack 0
+power @guard 2
+count p3 hand 1
+life p3 39
+life p1 40

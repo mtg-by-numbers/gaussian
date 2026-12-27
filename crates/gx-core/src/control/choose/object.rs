@@ -305,7 +305,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                         chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
                         let st = (&*r.slots, &*r.counter_spill);
                         chars::fill_worn(&mut c, f, (&v, prog), st, (i, fcx.controller));
-                        chars::fill_face(&mut c, f, prog, Some(sl), &e); // CR 702.29b, 702.51a
+                        chars::fill_face(&mut c, f, (v.chars_spill, prog), Some(sl), &e); // CR 702.29b, 702.51a
                         pf::test(f, &c, &fcx)
                     })
                 })

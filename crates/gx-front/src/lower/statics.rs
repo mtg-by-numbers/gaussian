@@ -53,10 +53,11 @@ use std::cell::RefCell;
 
 mod cond;
 mod gate;
-pub(in crate::lower) use cond::over_start;
+pub(in crate::lower) use cond::{defender_controls_one, over_start};
 pub(super) mod lose;
 mod object;
 mod tree;
+pub(super) use tree::asked_of;
 pub(super) mod yard;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).

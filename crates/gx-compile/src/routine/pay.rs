@@ -106,6 +106,11 @@ fn pips(m: &ManaCost) -> Pips {
     crate::layout::pips(m)
 }
 
+/// [`leg`] of a cost no routine makes: ward's, which its payer pays (CR 702.21a).
+pub(crate) fn part_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    leg(part, st, None, false)
+}
+
 /// One cost part past mana as an engine leg (CR 118.3).
 fn leg(
     part: &CostPart,

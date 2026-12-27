@@ -1,0 +1,70 @@
+# Four seats. A creature enters (Oracle id 253bec96-108c-4880-9c04-8bc99ceafa64) and its controller may
+# sacrifice another creature. When they do, it deals damage equal to that creature's power: 6, the
+# printed 5 and a counter, as it last was on the battlefield (CR 608.2h), although the card in the
+# graveyard has power 5. The target is chosen after the sacrifice (CR 603.12).
+scenario a-real-when-you-do-takes-the-sacrificed-creatures-power
+cites 603.3d 608.2h
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger sacrifice damage oracle multiplayer
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Glass Brute" oracle 94190aaf-db91-4a3c-a2a7-e90868e856ff
+def "Thorn Beast" oracle 253bec96-108c-4880-9c04-8bc99ceafa64
+
+[setup]
+card p1 battlefield "Glass Brute" as @big counter +1/+1 1
+card p1 battlefield "Dull Golem" as @small
+card p3 battlefield "Dull Golem" as @theirs
+card p1 hand "Thorn Beast" as @beast
+mana p1 {C}{C}{R}{R}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @beast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @big
+offered choose @small
+not-offered choose @beast
+not-offered choose @theirs
+
+[actions]
+p1 choose @big
+
+[expect]
+zone @big graveyard
+decision p1 choose
+offered choose p3
+offered target @theirs
+life p3 40
+
+[actions]
+p1 choose target p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 34
+zone @small battlefield

@@ -1,0 +1,54 @@
+# One target may be a spell, a permanent that is no land, or any card in a graveyard (Oracle id
+# d65728cf-e9ce-46d8-a890-e1295b18cfbe). A land is offered in player 3's graveyard and not on the
+# battlefield, and a card in exile is not offered. The owner of the land card, player 3, is the
+# one who then chooses where it goes. Four seats.
+scenario a-real-target-of-three-zones-takes-a-land-card-in-a-graveyard
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag oracle target multiplayer
+def "Three Roads" oracle d65728cf-e9ce-46d8-a890-e1295b18cfbe
+def "Plain Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Plain Diver" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p2 battlefield "Plain Raider" as @perm
+card p3 battlefield "Plain Wood" as @land
+card p3 graveyard "Plain Wood" as @gl
+card p4 exile "Plain Raider" as @ex
+card p2 hand "Plain Diver" as @s
+card p1 hand "Three Roads" as @c
+mana p2 {U}
+mana p1 {G}{W}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c
+
+[expect]
+not-offered choose @land
+not-offered choose @ex
+offered choose @perm
+offered choose @s
+offered choose @gl
+
+[actions]
+p1 choose @gl
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose

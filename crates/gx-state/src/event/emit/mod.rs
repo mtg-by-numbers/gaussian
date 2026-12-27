@@ -76,8 +76,9 @@ pub use ce::{
     scope as ce_scope,
 };
 pub use combat::{
-    HAD_TO_ATTACK as DECLARE_HAD_TO, at as combat_at, header_flag as combat_header_flag,
-    role as combat_role, row_flag as combat_flag,
+    COMBAT_ENDS, HAD_TO_ATTACK as DECLARE_HAD_TO, at as combat_at,
+    header_flag as combat_header_flag, left_defending, left_rows, role as combat_role,
+    row_flag as combat_flag,
 };
 pub use control::{
     CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,
@@ -106,17 +107,18 @@ pub use shields::{
 };
 pub use triggers::target::{LKI, LKI_FREE, LKI_REFS};
 pub use triggers::{
-    GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT, GROUP_TAG, GROUP_TAG_MASK, HOST_ROW,
-    LKI_WORDS as TRIG_LKI_WORDS, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, MAX_TAG_WORDS,
-    MODE_TAG, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, SpellImage, TAG_BITS, ability_group,
-    ability_group_is_named, ability_group_word_offset, ability_host_row, ability_other,
+    GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT, GROUP_TAG, GROUP_TAG_MASK,
+    HOST_ROW, KEPT_WORDS, KeptCells, LKI_WORDS as TRIG_LKI_WORDS, MAX_ATTACHED, MAX_BLOCKING,
+    MAX_CELLS, MAX_SPELL_WORDS, MAX_TAG_WORDS, MODE_TAG, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS,
+    SpellImage, TAG_BITS, ability_giver, ability_group, ability_group_is_named,
+    ability_group_whole, ability_group_word_offset, ability_host_row, ability_other,
     ability_source_host, ability_tag_run, ability_tag_word, attacked_kept_unread, bytes_to_words,
     chain_head, combat_attacked, combat_blocked_by, decode_group, delayed_from_bytes,
     delayed_to_bytes, encode_group, group_lki_cause, lki_from_bytes, lki_row_attached,
-    lki_row_attacked, lki_row_attacked_retarget, lki_row_blocking, lki_row_counter, lki_row_facts,
-    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_to_bytes, lone_choice_at,
-    lone_group_word, lowest_free, members_of, pend, pending_from_bytes, pending_lki,
-    pending_to_bytes, pflag, put as trig_put, source_lki_cause,
+    lki_row_attacked, lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter,
+    lki_row_facts, lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_to_bytes,
+    lone_choice_at, lone_group_word, lowest_free, members_of, pend, pending_from_bytes,
+    pending_lki, pending_to_bytes, pflag, put as trig_put, source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).

@@ -1,0 +1,53 @@
+# CR 611.3a, 726.2: two creatures (Oracle id bb1c6266-5e25-4a5b-b15a-faeda3ce04dc) each give their
+# controller's permanents hexproof while that player is the monarch. p2 is the monarch, so p1's
+# spell can target p3's creature and not p2's. Then p3 becomes the monarch with a land (Oracle id
+# 9684447a-5955-4bc7-8ad0-8bb8b316873b), and both statics turn over.
+scenario a-static-of-the-monarchy-asks-its-own-controller
+cites 611.3a
+source cr-rule 611.3a
+seats 3
+format commander
+tag static layers multiplayer monarch oracle
+def "Royal Elk" oracle bb1c6266-5e25-4a5b-b15a-faeda3ce04dc
+def "Crown Hall" oracle 9684447a-5955-4bc7-8ad0-8bb8b316873b
+def "Dye Spell" oracle 3773001a-8868-49ec-a406-298cf72359c2
+
+[setup]
+card p2 battlefield "Royal Elk" as @first
+card p3 battlefield "Royal Elk" as @second
+card p3 battlefield "Crown Hall" as @hall
+card p1 hand "Dye Spell" as @dye
+card p1 hand "Dye Spell" as @dye2
+monarch p2
+mana p1 {W}{W}
+mana p3 {C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dye
+
+[expect]
+offered target @second
+not-offered target @first
+
+[actions]
+p1 choose @second
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 activate @hall ability 1
+p3 pass
+p1 pass
+p2 pass
+p1 cast @dye2
+
+[expect]
+offered target @first
+not-offered target @second
+decision p1 choose

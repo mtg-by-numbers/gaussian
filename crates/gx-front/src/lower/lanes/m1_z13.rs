@@ -84,7 +84,7 @@ fn as_source(v: &Value) -> Value {
 }
 
 /// The object `v` with each member's value replaced by `f(key, value)`.
-fn map_members(v: &Value, f: impl Fn(&str, &Value) -> Value) -> Value {
+pub(super) fn map_members(v: &Value, f: impl Fn(&str, &Value) -> Value) -> Value {
     Value::Obj(
         v.obj()
             .unwrap_or(&[])

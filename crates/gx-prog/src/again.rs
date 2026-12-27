@@ -30,4 +30,7 @@ pub struct Again {
     /// A test of the extra-trigger permanent itself ("as long as this is
     /// equipped"), read when the trigger is put on the stack; `None`: always.
     pub when: Option<Filter>,
+    /// The id of the seat designation the permanent's controller must have, read then too
+    /// ("as long as you have an enduring story", CR 611.3a, 702.195b); `None`: none.
+    pub seat: Option<u8>,
 }

@@ -296,6 +296,16 @@ pub(crate) fn blessed_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
             .is_some_and(|s| s.designations & bit != 0)
 }
 
+/// CR 702.195b, 608.2h: whether seat `ctl` has an enduring story.
+pub(crate) fn story_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
+    designated_row(g, ctl, gx_state::event::designation::ENDURING_STORY)
+}
+
+/// Whether seat `ctl` has designation `id` (CR 702.195b).
+pub(crate) fn designated_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, id: u8) -> bool {
+    gx_view::ce::seat_has(g.regions().seats, ctl, id.into())
+}
+
 /// CR 702.112a, 603.4: the source's renowned designation against the row.
 /// Engine point: the designation reads as unset.
 pub(super) fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
@@ -503,6 +513,19 @@ fn event_seat<G: EmitStore + ?Sized>(
 pub(super) fn during_combat<G: EmitStore + ?Sized>(g: &mut G) -> bool {
     (crate::control::step::id::BEGIN_COMBAT..=crate::control::step::id::END_COMBAT)
         .contains(&g.regions().turn_plan.cursor)
+}
+
+/// Whether [`cond::STEP`] holds (CR 500.1): the turn is in the row's step or, with
+/// [`cond::IN_WINDOW`], `ctl` is in its timing window (CR 102.1, 506.1).
+pub(super) fn step_row<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> bool {
+    if c.value & cond::IN_WINDOW != 0 {
+        // Engine point (wrong): the part of the turn is not tested.
+        if gx_state::mutant::on("trigger-window-ignored") {
+            return true;
+        }
+        return crate::control::cast::turn_bound::combat_window_ok(g, ctl, c.value as u8);
+    }
+    i16::from(g.regions().turn_plan.cursor) == c.value
 }
 
 /// Whether [`cond::ACTIVE`] holds (CR 102.1, 603.4): `value` bit 0 is
@@ -779,7 +802,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::OBJ_TURN_NTH => turn_count::obj_turn_nth(g, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
         // is the step the event occurred in (an event is tested as it occurs).
-        cond::STEP => i16::from(g.regions().turn_plan.cursor) == c.value,
+        cond::STEP => step_row(g, c, ctl),
         cond::DURING_COMBAT => during_combat(g),
         // CR 603.4, 726.2: "if you're the monarch", the controller's own
         // designation bit when the event occurs (`prop::MONARCH` reads the

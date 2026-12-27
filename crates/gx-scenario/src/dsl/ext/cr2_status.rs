@@ -11,7 +11,7 @@ use super::ExtWord;
 use crate::dsl::{Arg, Cur, Problem, err};
 
 /// The designation names a seat can hold.
-pub const NAMES: &[&str] = &["monarch", "initiative", "citys-blessing"];
+pub const NAMES: &[&str] = &["monarch", "initiative", "citys-blessing", "enduring-story"];
 
 fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Handle(c.handle()?)])

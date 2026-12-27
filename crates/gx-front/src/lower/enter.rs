@@ -298,7 +298,7 @@ fn grant_amount(v: &Value) -> Result<Num, Refusal> {
         }
         // CR 500.4, 614.12: "for each creature that died under your control this turn".
         Some("EventHistory") => {
-            super::lanes::m1p_history::amount(v).unwrap_or_else(|| Err(shape("entry grant")))
+            super::history::number(v).unwrap_or_else(|| Err(shape("entry grant")))
         }
         _ => Err(shape("entry grant")),
     }

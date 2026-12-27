@@ -184,6 +184,8 @@ pub struct TriggerRow {
     /// A modal trigger's first target index of each mode, then the total
     /// (CR 603.3c, 700.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
+    /// How many of its modes a modal trigger chooses (CR 603.3c, 700.2d; `Program::mode_pick`).
+    pub mode_pick: spell::ModePick,
     /// Its up-to target mask (CR 601.2c, 603.3d; [`upto`]).
     pub up_to: u16,
     /// How long its chosen modes are not offered again
@@ -221,6 +223,8 @@ pub struct TriggerRow {
     pub divide: u16,
     /// Its target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
     pub totals: Vec<spell::TargetTotal>,
+    /// The rules over its targets together, `None` for none (side table `PICK_RULES`).
+    pub picks: Option<gx_prog::side::PickRules>,
     /// The ability can't be countered (CR 603.1a, 101.2; `Program::trigger_cant_be_countered`).
     pub cant_be_countered: bool,
     /// Its run word (`Program::run_word`, CR 601.2c, 603.3d): 0 for none, else 1 + the entry of its targets run where the picks start.
@@ -244,6 +248,7 @@ impl Default for TriggerRow {
             cond: spell::Cond::NONE,
             members: [spell::Cond::NONE; 2],
             batch: false,
+            mode_pick: spell::ModePick::ONE,
             modes: 0,
             mode_targets: Vec::new(),
             up_to: 0,
@@ -259,6 +264,7 @@ impl Default for TriggerRow {
             count_read: None,
             divide: 0,
             totals: Vec::new(),
+            picks: None,
             cant_be_countered: false,
             run_word: 0,
         }
@@ -293,6 +299,9 @@ pub struct Row {
     /// The morph or disguise cost's hybrid and Phyrexian symbols as `FLEX_PIP`
     /// legs, printed order (CR 107.4e, 602.2b; `Program::morph_flex`).
     pub morph_legs: Vec<spell::Leg>,
+    /// What a [`gx_ir::keyword::Keyword::WardCost`] asks for beside mana, printed
+    /// order (CR 702.21a; `Program::ward_parts`); its mana is `Mech::ward`.
+    pub ward_legs: Vec<spell::Leg>,
     /// The plot cost's hybrid and Phyrexian symbols as `FLEX_PIP` legs
     /// (CR 107.4e, 602.2b; `Program::plot_flex`).
     pub plot_legs: Vec<spell::Leg>,

@@ -81,12 +81,12 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::PhaseIn
             | K::PushSpell
             | K::PopStack
-            | K::RemoveFromCombat
             | K::CastCommitted
             | K::StackWord => live(ev.a),
             K::SetFace => self.set_face_resolves(ev, prev),
             K::Designate | K::Undesignate => ev.seat() != SEAT_NONE || live(ev.a),
             K::AddCounters | K::RemoveCounters | K::CombatSnap => ev.a == 0 || live(ev.a),
+            K::RemoveFromCombat => live(ev.a) || ev.a == 0 && ev.flags() & super::COMBAT_ENDS != 0,
             K::MarkDamage => live(ev.a) && source(ev.b),
             K::DamageDealt => source(ev.a),
             K::Attach => self.attach_resolves(ev, prev),

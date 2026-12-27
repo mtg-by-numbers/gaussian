@@ -8,7 +8,7 @@
 //! stack triggered ability holds a group handle in `choices`.
 
 use gx_state::event::emit::{
-    Regions, TRIG_LKI_WORDS, ability_group, bytes_to_words, group_lki_cause, lki_to_bytes,
+    Regions, TRIG_LKI_WORDS, ability_group_whole, bytes_to_words, group_lki_cause, lki_to_bytes,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
@@ -67,14 +67,14 @@ fn group_has_live(targets: &[ObjRef], group_at: u16, obj: ObjRef) -> bool {
 fn group_holders<B: ?Sized>(r: &Regions<'_, B>, stack: &[u16], pending_any: bool) -> (bool, bool) {
     let pend = pending_any
         && used_pending(r.pending_free, r.pending.len())
-            .any(|row| r.pending.get(row).is_some_and(|p| p.members_at() != 0));
+            .any(|row| r.pending.get(row).is_some_and(|p| p.group_at != 0));
     let stk = !stack.is_empty()
         && stack.iter().any(|&slot| {
             let si = usize::from(slot);
             r.slots
                 .get(si)
                 .is_some_and(|s| s.stack_source != 0 && s.choice_at != 0)
-                && ability_group(r.slots, r.choices, si).is_some()
+                && ability_group_whole(r.slots, r.choices, si).is_some()
         });
     (pend, stk)
 }
@@ -124,11 +124,11 @@ pub(super) fn group_watching<B: ?Sized>(
             && used_pending(r.pending_free, r.pending.len()).any(|row| {
                 r.pending
                     .get(row)
-                    .is_some_and(|p| group_has_live(r.targets, p.members_at(), obj))
+                    .is_some_and(|p| group_has_live(r.targets, p.group_at, obj))
             }))
             || (stk
                 && stack.iter().any(|&slot| {
-                    ability_group(r.slots, r.choices, usize::from(slot))
+                    ability_group_whole(r.slots, r.choices, usize::from(slot))
                         .is_some_and(|(group_at, _)| group_has_live(r.targets, group_at, obj))
                 }))
     })
@@ -176,13 +176,13 @@ fn waits_for(targets: &[ObjRef], group_at: Option<u16>, obj: ObjRef) -> bool {
 
 /// The group of the used pending row `row`, if it has one.
 fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<u16> {
-    let at = r.pending.get(row)?.members_at();
+    let at = r.pending.get(row)?.group_at;
     (at != 0).then_some(at)
 }
 
 /// The group of the ability in stack slot `slot`, if it has one.
 fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16) -> Option<u16> {
-    ability_group(r.slots, r.choices, usize::from(slot)).map(|(at, _)| at)
+    ability_group_whole(r.slots, r.choices, usize::from(slot)).map(|(at, _)| at)
 }
 
 /// Appends one `GroupSnap` for live moving object `ev.a` when the event group of a pending trigger or

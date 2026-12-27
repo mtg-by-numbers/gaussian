@@ -208,7 +208,9 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn has_statics(&self) -> bool { self.statics.any() }
     #[rustfmt::skip]
-    fn has_ascend(&self) -> bool { self.statics.ascend() }
+    fn has_ascend(&self) -> bool { self.statics.gives() != 0 }
+    #[rustfmt::skip]
+    fn gives_designations(&self) -> u8 { self.statics.gives() }
     #[rustfmt::skip]
     fn statics_off_field(&self) -> Option<&[u64]> { self.statics.off_field() }
     #[rustfmt::skip]
@@ -308,7 +310,10 @@ impl Program for RealBook {
         mech::ward_cost(&self.rows, self.dfc.row_of(card, f))
     }
     fn ward_life(&self, card: u16, f: u8) -> u8 {
-        mech::ward_life(&self.rows, self.dfc.row_of(card, f))
+        self.mech.ward_life(&self.rows, self.dfc.row_of(card, f))
+    }
+    fn ward_parts(&self, i: u8) -> Option<(gx_prog::spell::Pips, &[gx_prog::spell::Leg])> {
+        self.mech.ward_parts(&self.rows, i)
     }
     fn hexproof_from(&self, card: u16, f: u8) -> (u8, u16) {
         mech::hexproof_from(&self.rows, self.dfc.row_of(card, f))
@@ -513,7 +518,7 @@ impl Program for RealBook {
         self.casting.plot(self.dfc.row_of(card, 0))
     }
     fn has_casting(&self) -> bool {
-        self.casting.any()
+        self.casting.any() || self.statics.any_way()
     }
     fn has_when_attacked(&self) -> bool {
         self.casting.any_when_attacked()

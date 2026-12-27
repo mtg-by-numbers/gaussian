@@ -62,12 +62,30 @@ pub(super) fn gate_of(
         });
     }
     let (cond, arg) = cond_arg(c, parts.is_empty(), flags, st)?;
+    // Ward and an ability remover ask the seat too (`gx_view::ce::designation_gate`).
+    if cond == self::cond::HAS_DESIGNATION && counts(parts, kw::EXALTED | kw::FLANKING) {
+        return Err("engine:static designation part".to_owned());
+    }
     Ok(Gate {
         cond,
         arg,
         filter: cond_gate(c, parts, st)?,
         tree: None,
     })
+}
+
+/// Whether a part is read by the readers that count the instances of a keyword or that test an
+/// entering permanent against "loses all abilities": they go over the entries by code, and
+/// would take a condition they do not know for met.
+fn read_by_code(parts: &[PartRow]) -> bool {
+    counts(parts, kw::WARD | kw::EXALTED | kw::FLANKING)
+        || parts.iter().any(|p| matches!(p.op, Op::RemoveAll))
+}
+
+/// Whether a part gives or takes one of `keywords`.
+fn counts(parts: &[PartRow], keywords: u64) -> bool {
+    (parts.iter())
+        .any(|p| matches!(p.op, Op::AddKeywords(k) | Op::RemoveKeywords(k) if k & keywords != 0))
 }
 
 /// The tree of condition `c`, or `None` when it is one row of its own.
@@ -82,14 +100,7 @@ fn tree(
     if parts.is_empty() || !parts.iter().all(|p| gate::late(p.op)) {
         return Err("engine:static tree layer".to_owned());
     }
-    // The readers that count the instances of a keyword and that test an entering permanent
-    // against "loses all abilities" go over the entries by code, and would take a tree for met.
-    let counted = kw::WARD | kw::EXALTED | kw::FLANKING;
-    let by_code = |op: Op| match op {
-        Op::AddKeywords(k) | Op::RemoveKeywords(k) => k & counted != 0,
-        op => matches!(op, Op::RemoveAll),
-    };
-    if parts.iter().any(|p| by_code(p.op)) {
+    if read_by_code(parts) {
         return Err("engine:static tree part".to_owned());
     }
     let mut b = Builder {

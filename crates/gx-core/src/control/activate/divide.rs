@@ -47,6 +47,17 @@ pub(super) fn after_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         cx.set(f.at as usize + CURSOR, 1, first as u64)?;
         return cx.set_pc(f.at, stage::DIVIDE);
     }
+    chosen(cx, f)
+}
+
+/// The targets and their shares are chosen (CR 602.2b, 601.2c): what they are now targets of is heard,
+/// before a cost can take one of them, or what hears it, away. Then the cost total.
+fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let (o, seat) = (targets::stack_obj(cx, f), cx.read(f.at as usize + SEAT, 1));
+    crate::trigger::becomes_target::chosen(cx, o, seat as u8)?;
     cx.set_pc(f.at, stage::TOTAL)
 }
 
@@ -60,7 +71,7 @@ pub(super) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<Flow, StepError> {
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
     let Some(n) = next(cx, f, ab, i) else {
-        return cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue);
+        return chosen(cx, f).map(|()| Flow::Continue);
     };
     if n != i {
         cx.set(f.at as usize + CURSOR, 1, n as u64)?;

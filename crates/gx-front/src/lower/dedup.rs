@@ -18,13 +18,13 @@ use gx_ir::keyword::Keyword;
 pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
     match k {
         Keyword::Myriad => crate::toggle::on("second-myriad-dropped"),
+        #[rustfmt::skip]
         Keyword::Annihilator(_)
         | Keyword::Dethrone
         | Keyword::Exalted
         | Keyword::Flanking
         | Keyword::Toxic(_)
-        | Keyword::Ward(_)
-        | Keyword::WardLife(_)
+        | Keyword::Ward(_) | Keyword::WardLife(_) | Keyword::WardCost(_)
         | Keyword::Dredge(_)
         | Keyword::Splice { .. } => false,
         #[rustfmt::skip]

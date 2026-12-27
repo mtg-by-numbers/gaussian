@@ -483,7 +483,12 @@ impl Active {
             let Some(c) = check_of(prog, row) else {
                 continue;
             };
-            if !passes(cx, &c.who, a, (row.ctl, 0)) {
+            let on = if c.flags & flags::DEFENDER_CONTROLS != 0 {
+                attack_where::defender_controls(cx, &c, row, a)
+            } else {
+                passes(cx, &c.who, a, (row.ctl, 0))
+            };
+            if !on {
                 continue;
             }
             let hit = if row.face == effect_block::EFFECT_FACE {
@@ -570,14 +575,19 @@ pub(super) fn passes_in<B: ?Sized>(
     };
     let mut c = chars::candidate(prog, &e, obj.to_u32(), f, r.slots.get(si));
     crate::facts::fill_turn_history(&mut c, f, r, si);
-    chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+    let spill = &*r.counter_spill;
+    chars::fill_counters(&mut c, f, spill, r.slots.get(si));
+    // Engine point (CR 303.4, 509.1b): what is attached to the creature is not looked at.
+    if !gx_state::mutant::on("combat-check-attachments-unread") {
+        chars::fill_worn(&mut c, f, (v, prog), (r.slots, spill), (si, fcx.controller));
+    }
     pf::test(f, &c, fcx)
 }
 
 impl Row {
     /// Whether this check's game-state condition holds at this declaration
     /// step (CR 611.3a): its source is untapped (CR 110.5) or is an attacking
-    /// creature (CR 506.4, 508.4). A creature put onto the battlefield
+    /// creature (CR 506.4, 508.4), or its controller has a story (CR 702.195b). A creature put onto the battlefield
     /// attacking is attacking too, though only a declared attacker pays an
     /// attack cost (CR 508.1g, 508.4).
     fn active<G: GameStore>(&self, g: &mut G) -> bool {
@@ -596,7 +606,7 @@ impl Row {
         {
             return false;
         }
-        true
+        f & flags::ENDURING_STORY == 0 || crate::trigger::cond::story_row(g, self.ctl)
     }
 }
 

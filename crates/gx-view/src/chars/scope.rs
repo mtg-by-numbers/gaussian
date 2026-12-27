@@ -303,9 +303,7 @@ impl Walk<'_, '_> {
         let stride = self.stride;
         let you = effect_controller(self.f, self.walk, e);
         // One lookup per entry, and only when some static has a filter.
-        let pf = (self.pfs && e.record == crate::ce::NO_RECORD)
-            .then(|| self.prog.part_filter(e.routine, e.part))
-            .flatten();
+        let pf = self.pfs.then(|| ce::scope_filter(self.prog, e)).flatten();
         let r = self.sets.get(..w).unwrap_or(&[]);
         // A fixed set (613.6) or a locked set (611.2c): its members in R, a
         // word at a time.
@@ -346,9 +344,7 @@ impl Walk<'_, '_> {
         let w = self.words;
         let stride = self.stride;
         let you = effect_controller(self.f, self.walk, e);
-        let pf = (self.pfs && e.record == crate::ce::NO_RECORD)
-            .then(|| self.prog.part_filter(e.routine, e.part))
-            .flatten();
+        let pf = self.pfs.then(|| ce::scope_filter(self.prog, e)).flatten();
         let r = self.sets.get(..w).unwrap_or(&[]);
         let set = match fixed {
             Some(k) => self.sets.get(k * stride..k * stride + w),
@@ -538,6 +534,7 @@ impl Walk<'_, '_> {
         let (mask, n) = q.arg;
         match q.code {
             static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
+            static_cond::HAS_DESIGNATION => crate::ce::seat_designated(self.f, ctl, mask),
             static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
             static_cond::CONTROLS_AT_LEAST => {
                 n == 0 || self.count_gate(q.e, mask, ctl, q.filter) >= i32::from(n)

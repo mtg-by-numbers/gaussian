@@ -29,9 +29,16 @@ macro_rules! items {
         }
         /// Printed "ward - pay N life" of `(card, face)` (CR 702.21a, 119.4): `N`
         /// (1 to 15), or `0` when the face has no life ward. The ward code's low
-        /// byte holds it (`WARD_LIFE_BASE`). `0` by default.
+        /// byte holds it (`WARD_LIFE_BASE`), or an index into [`Self::ward_parts`]
+        /// with bit 7 set. `0` by default.
         fn ward_life(&self, _card: u16, _face: u8) -> u8 {
             0
+        }
+        /// Entry `i` of the program's wards with more than mana or life alone (CR
+        /// 702.21a), at most 128: the mana and the other parts. A face with one
+        /// answers `0x80 | i` as its [`Self::ward_life`]. None by default.
+        fn ward_parts(&self, _i: u8) -> Option<(gx_prog::spell::Pips, &[gx_prog::spell::Leg])> {
+            None
         }
         /// Who must control what the Aura `(card, face)` enchants, relative to its
         /// controller (`gx_prog::spell::enchant`, CR 702.5a, 303.4a). `ANY` by default.

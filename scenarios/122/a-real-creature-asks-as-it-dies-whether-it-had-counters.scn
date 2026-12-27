@@ -1,0 +1,40 @@
+# Four seats. A real creature's ability asks if it had counters on it as it died. The one without
+# any makes no ability; the one with two kinds puts both on another creature (CR 603.4, 603.10a,
+# 122.8).
+scenario a-real-creature-asks-as-it-dies-whether-it-had-counters
+cites 122.8 603.4
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Construct" oracle cd0c8db0-67ee-483b-8298-455cce35fef7
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Construct" as @r counter +1/+1 4 counter flying 1
+card p1 battlefield "Stand-in Construct" as @n
+card p1 battlefield "Stand-in Vole" as @v
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @n
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op DESTROY @r
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @v +1/+1 4
+counter @v flying 1

@@ -1,0 +1,62 @@
+# A real combat damage ability with any number of modes: a chosen mode is not offered again.
+scenario a-real-trigger-chooses-any-number-of-modes-each-once
+cites 700.2d
+source cr-rule 700.2d
+seats 4
+format commander
+tag oracle
+def "Stub Herald" oracle b8619990-9dc2-4fcc-bc7e-457b77cd2a8e
+def "Stub Ember" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stub Pond" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 battlefield "Stub Herald" as @c
+card p1 hand "Stub Ember"
+card p2 hand "Stub Ember"
+card p2 battlefield "Stub Ember" as @k2
+card p3 hand "Stub Ember"
+card p3 battlefield "Stub Ember" as @k3
+card p4 hand "Stub Ember"
+card p4 battlefield "Stub Ember" as @k4
+card p1 library "Stub Pond" x 9
+card p2 library "Stub Pond" x 9
+card p3 library "Stub Pond" x 9
+card p4 library "Stub Pond" x 9
+turn p1 begin-combat
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+offered mode 0
+offered mode 1
+offered mode 2
+offered mode done
+[actions]
+p1 choose 1
+[expect]
+offered mode 0
+not-offered mode 1
+offered mode 2
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p3 39
+life p1 39
+count p3 hand 2
+zone @k3 battlefield

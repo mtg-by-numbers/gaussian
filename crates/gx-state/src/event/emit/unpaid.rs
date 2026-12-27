@@ -46,6 +46,11 @@ fn declaration(control: &Control, frames: &[u8]) -> Option<(bool, Unpaid)> {
     None
 }
 
+/// Whether attackers are being declared, at any stage: those chosen do not attack yet (CR 508.1k).
+pub(super) fn declares_attackers(control: &Control, frames: &[u8]) -> bool {
+    declaration(control, frames).is_some_and(|(_, (bit, _))| bit == status::ATTACKING)
+}
+
 /// The declaration being paid for, if any.
 pub fn of(control: &Control, frames: &[u8]) -> Option<Unpaid> {
     // Engine point (CR 508.1k, 509.1g): wrong, a chosen creature attacks or blocks before the

@@ -257,6 +257,16 @@ fn line_fixed(
         t.lines.push(format!("MOVE {host}, #3, #2"));
         return Ok(());
     }
+    // CR 113.10, 701.21a: the object that gave the ability, by whoever controls it now; one that
+    // is gone is not moved (CR 400.7).
+    if *set == ObjSet::One(ObjRef::GrantingObject) {
+        let obj = super::resolve_obj(ObjRef::GrantingObject, t)?;
+        if *players != PlayerSet::One(PlayerRef::ControllerOf(ObjRef::GrantingObject)) {
+            return fixed_obj(players, &obj, false, t).map(|_| ());
+        }
+        t.lines.push(format!("MOVE {obj}, #3, #2"));
+        return Ok(());
+    }
     match players {
         PlayerSet::One(PlayerRef::You) if !requires_you(set) => {
             Err("engine:sacrifice players".into())
@@ -361,21 +371,14 @@ fn seat_operand(
 /// The controller test reads a dead register once the source is gone, so
 /// neither jump of the guard is taken and the move is skipped.
 fn source(players: &PlayerSet, t: &mut Text<'_>) -> Result<(), Refusal> {
-    source_at(players, false, t).map(|_| ())
+    fixed_obj(players, "ctx.self", false, t).map(|_| ())
 }
 
-/// "Sacrifice this" that a reflexive trigger follows (CR 603.12): the move is
-/// a `MOVE_SET` of a set holding the source, so the set says whether it was
-/// sacrificed (a member a replacement sent elsewhere is dropped, 614.1a);
-/// returns the register counting it, 0 when the source had left or another
-/// player controls it.
-pub(super) fn source_counted(players: &PlayerSet, t: &mut Text<'_>) -> Result<u8, Refusal> {
-    source_at(players, true, t)?.ok_or_else(|| "engine:reflexive after Sacrifice".into())
-}
-
-/// [`source`], or [`source_counted`] when `counted`.
-fn source_at(players: &PlayerSet, counted: bool, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
-    fixed_obj(players, "ctx.self", counted, t)
+/// [`source`] of the object `o` (the source, or the object that gave the ability), and the register
+/// holding how many were sacrificed: 0 when it is gone or another player controls it.
+pub(super) fn one_counted(o: ObjRef, players: &PlayerSet, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let obj = super::resolve_obj(o, t)?;
+    fixed_obj(players, &obj, true, t)?.ok_or_else(|| "engine:reflexive after Sacrifice".into())
 }
 
 /// Sacrifices one resolved object `obj` (the source or a target, CR 701.21a)

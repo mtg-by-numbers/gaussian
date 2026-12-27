@@ -77,6 +77,7 @@ impl Program for Book {
             sources: Filter::ANY,
             cause: None,
             when: None,
+            seat: None,
         })
     }
 

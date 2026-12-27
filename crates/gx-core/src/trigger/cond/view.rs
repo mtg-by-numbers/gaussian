@@ -68,6 +68,7 @@ pub(crate) fn holds_view_for<G: EmitStore + ?Sized>(
         cond::CITYS_BLESSING => blessed_row(g, ctl),
         cond::RENOWNED => renowned_row(g, source, c),
         cond::DURING_COMBAT => super::during_combat(g),
+        cond::STEP => super::step_row(g, c, ctl),
         cond::ACTIVE => {
             let seat = if c.value & 2 != 0 { actor } else { Some(ctl) };
             seat.is_some_and(|s| (g.regions().turn_plan.active == s) == (c.value & 1 != 0))

@@ -22,7 +22,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::Way;
-use super::{AFTERMATH, FLASHBACK, Listing, operand, printed_testable};
+use super::{AFTERMATH, FLASHBACK, Listing, given, operand, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
@@ -38,7 +38,8 @@ pub(in crate::control) fn has(prog: &dyn Program, card: u16) -> bool {
 /// The wrong engines (points `flashback-stays-in-graveyard` and
 /// `aftermath-to-graveyard`) send such a spell to the graveyard.
 pub(super) fn exiled_cast(cast_as: u8) -> bool {
-    (cast_as == FLASHBACK && !gx_state::mutant::on("flashback-stays-in-graveyard"))
+    (matches!(cast_as, FLASHBACK | given::CAST_AS)
+        && !gx_state::mutant::on("flashback-stays-in-graveyard"))
         || (cast_as == AFTERMATH && !gx_state::mutant::on("aftermath-to-graveyard"))
 }
 

@@ -623,15 +623,19 @@ fn a_pump_per_counter_on_the_source_compiles_to_the_counters_form() {
 }
 
 #[test]
-fn a_pump_per_counter_on_the_source_with_a_multiplier_keeps_its_refusal() {
-    // The multipliers and the flag tests share `ext`'s high byte.
+fn a_pump_per_counter_on_the_source_keeps_its_multiplier_in_the_argument() {
+    // CR 122.1, 613.4c: the flags have `ext`'s high byte.
     use gx_ir::effect::Counter;
-    let e = part(
-        IrScope::This,
-        counters_pump(Some(Counter::Charge), ObjRef::Source, 2),
-    )
-    .expect_err("refused");
-    assert_eq!(e, "engine:static amount");
+    use gx_prog::count::{scale_word, unpack_scale};
+    let pump = counters_pump(Some(Counter::Charge), ObjRef::Source, 2);
+    let p = part(IrScope::This, pump).expect("the pump compiles");
+    let Op::ModPtCount(arg) = p.op else {
+        panic!("a counted pump, not {:?}", p.op);
+    };
+    let id = gx_compile::routine::counter::of(Counter::Charge).expect("an id");
+    assert_eq!(arg as u8, id);
+    assert_eq!(p.ext, flagged(gx_prog::count::EXT_COUNTERS));
+    assert_eq!(unpack_scale(scale_word(arg, p.ext), 1, 1), (2, 2));
 }
 
 #[test]

@@ -8,8 +8,10 @@
 pub const NONE: u8 = 0;
 /// Some player is the monarch (CR 726.5).
 pub const MONARCH: u8 = 1;
-/// Ascend on a permanent: controller has ten or more permanents (CR 702.131b);
-/// checked by `gx-core::control::ascend`.
+/// A permanent that watches what its controller controls and gives them a designation for the
+/// rest of the game, the one `Program::static_cond_arg`.0 names: 0 the city's blessing, by ascend
+/// (CR 702.131b), else the id, an enduring story by storied (CR 702.195a); checked by
+/// `gx-core::control::ascend`.
 pub const TEN_PERMANENTS: u8 = 2;
 /// The static's controller holds the city's blessing (CR 702.131c, 702.131d).
 pub const CITYS_BLESSING: u8 = 3;
@@ -78,6 +80,9 @@ pub const DEVOTION_AT_LEAST: u8 = 25;
 /// A tree of the other codes' conditions (`Program::static_cond_tree`, CR 611.3a). Its row
 /// has no wake bit: `ce`'s build records those of the leaves ([`Compound::group_wake`]).
 pub const COMPOUND: u8 = 26;
+/// The static's controller has the seat designation `Program::static_cond_arg`.0 (CR 702.195b,
+/// 611.3a): its id, a bit of the seat's `designations`.
+pub const HAS_DESIGNATION: u8 = 27;
 /// Top bit of the count byte of `Program::static_cond_arg`: negates the gate's
 /// answer (CR 611.3a, 508.1c, 509.1b). Read through `ce::cond::arg` and
 /// `ce::cond::negated`, never raw.
@@ -268,7 +273,7 @@ pub const fn gate(code: u8) -> Gate {
         SOURCE_UNTAPPED => row(0, w::SOURCE_UNTAPPED, Build, Own, DYN),
         CONTROLS_AT_LEAST => row(0, w::CONTROLS_AT_LEAST, Walk, Passing, WALK),
         CONTROLS_COMMANDER => row(0, w::CONTROLS_COMMANDER, Walk, None, DYN),
-        LIFE_AT_LEAST => row(0, w::SEAT_LIFE, Walk, None, WALK),
+        LIFE_AT_LEAST | HAS_DESIGNATION => row(0, w::SEAT_LIFE, Walk, None, WALK),
         UNLESS_OTHER_POWER => row(z::ALL, 0, Elsewhere, None, 0),
         LIFE_OVER_START => row(0, w::SEAT_LIFE, Walk, None, WALK),
         SOURCE_ATTACKING => row(0, w::SOURCE_ATTACKING, Build, None, DYN),

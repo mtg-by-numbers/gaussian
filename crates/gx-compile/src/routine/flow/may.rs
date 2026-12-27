@@ -1,6 +1,7 @@
 //! `gx-compile::routine::flow::may`: a plain "you may" (CR 608.2d) and the
-//! tests that skip its question when the action cannot do anything: an
-//! "up to" target not chosen, or no card left in exile under a link.
+//! tests that skip its question when the action cannot be done: an "up to" target not
+//! chosen, a permanent with indestructible to destroy, a search that found nothing, or no
+//! card left in exile under a link.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md) "Routine compile".
 
@@ -158,13 +159,15 @@ fn line_with(
             became_guard(steps, inverted, c, t)?
         }
         None if mill_first(steps) => mill_guard(steps, inverted, c, t)?,
-        None => may_targets(steps, t).and_then(|regs| {
-            let at = t.pc() + regs.len() + 1 + usize::from(inverted);
-            for r in &regs {
-                t.lines.push(format!("JUMP_IF r{r}, #{at}"));
+        None => match possible(steps, once.is_some() || otherwise.is_some(), c, t)? {
+            Some((can, mark)) => {
+                let at = t.pc() + 2 + usize::from(inverted);
+                t.lines.push(format!("JUMP_IF {can}, #{at}"));
+                t.release(mark, c);
+                (!inverted).then(|| hole(t))
             }
-            (!inverted).then(|| hole(t))
-        }),
+            None => live_guard(steps, inverted, t),
+        },
     };
     let found_before = t.found_live;
     // CR 118.12, 603.2h, 608.2d: an action that begins with a payment is the
@@ -380,6 +383,64 @@ fn hidden_link(steps: &[Effect]) -> Option<u8> {
         [Effect::PlayHidden { link }] => Some(*link),
         _ => None,
     }
+}
+
+/// The register that says whether the first step of a "you may" can be done, and the first
+/// register to free, for a step the state of the game can make impossible (CR 608.2d): the
+/// destruction of one permanent when something hangs on the answer (`read`, or a later step),
+/// which none with indestructible allows (CR 702.12b), and putting the card a search found, when
+/// it found none. `None` for any other step. A destruction replaced after a yes was still chosen
+/// (CR 118.12): the question alone is stopped, and what became of the permanent is not read.
+fn possible(
+    steps: &[Effect],
+    read: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<(String, u8)>, Refusal> {
+    use gx_ir::filter::{Filter, ObjSet};
+    use gx_ir::library::{Chosen, Library};
+    let mark = t.next;
+    let can = match steps {
+        [
+            Effect::Destroy(ObjSet::One(o)) | Effect::DestroyNoRegen(ObjSet::One(o)),
+            rest @ ..,
+        ] if (read || !rest.is_empty())
+            && !crate::toggle::on("may-without-target-asks")
+            && !crate::toggle::on("may-destroy-indestructible-asks") =>
+        {
+            let kw = Filter::Keyword(gx_ir::keyword::Keyword::Indestructible);
+            super::is_cond(*o, &Filter::Not(Box::new(kw)), c, t)?
+        }
+        [Effect::Library(l), ..]
+            if t.found_live
+                && matches!(
+                    &**l,
+                    Library::Put {
+                        from: Chosen::Selected(0),
+                        ..
+                    }
+                )
+                && !crate::toggle::on("may-put-nothing-asks") =>
+        {
+            let n = t.reg()?;
+            t.lines.push(format!("COUNT_SET r{n}, s0, #0"));
+            format!("r{n}")
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some((can, mark)))
+}
+
+/// The skip of a "you may" none of whose "up to" targets is there ([`may_targets`]): a dead
+/// register skips `JUMP_IF`, and the fall through jumps past the question. The hole it leaves is
+/// returned unless `inverted`.
+fn live_guard(steps: &[Effect], inverted: bool, t: &mut Text<'_>) -> Option<usize> {
+    let regs = may_targets(steps, t)?;
+    let at = t.pc() + regs.len() + 1 + usize::from(inverted);
+    for r in &regs {
+        t.lines.push(format!("JUMP_IF r{r}, #{at}"));
+    }
+    (!inverted).then(|| hole(t))
 }
 
 /// The registers of the "up to" object targets a "you may" acts on, when every

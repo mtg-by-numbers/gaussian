@@ -85,3 +85,32 @@ fn the_other_creature_is_not_the_one_that_dealt_the_damage() {
     .expect("faces");
     assert_eq!(seen, 2);
 }
+
+/// CR 608.2c, 121.2: "a card for each opponent who drew a card this way". The data of the spell says "as
+/// many cards as were drawn" (#7716). When it counts the players itself, this fails and the entry in
+/// `misread::corrected` goes.
+#[test]
+fn the_spell_that_counts_who_drew_is_still_misread_and_counts_players() {
+    let Some(dir) = gx_front::ogram::default_dir() else {
+        println!("misread: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let rel = gx_front::ogram::Release::open(&dir).expect("pinned release");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if f.oracle_id != misread::FOR_EACH_WHO_DREW {
+            return;
+        }
+        let data = format!("{:?}", f.card);
+        assert!(
+            data.contains("\"Performed\"") && !data.contains("\"ForEachPlayer\""),
+            "the data counts the players now: {data}"
+        );
+        assert!(misread::corrected(f).is_some(), "the entry is of no use");
+        let card = format!("{:?}", lower::lower(f).expect("lowers"));
+        assert!(card.contains("ForEachPlayer"), "{card}");
+        seen += 1;
+    })
+    .expect("faces");
+    assert_eq!(seen, 1);
+}

@@ -344,7 +344,8 @@ fn marked_effect(ins: &[Value], j: usize) -> Swap<Value> {
             if paid(ins, j, r)
                 || picked(ins, j, r)
                 || rolled(ins, j, r)
-                || sacrificed_any(ins, j, r) =>
+                || sacrificed_any(ins, j, r)
+                || moved_one(ins, j, r) =>
         {
             let a = with(args(&op), "body", marked(args(&op).get("body"), r));
             let a = with(&a, "announcement", marked(args(&op).get("announcement"), r));
@@ -438,6 +439,38 @@ fn sacrificed_any(ins: &[Value], j: usize, r: i64) -> bool {
     })
 }
 
+/// Whether the instruction before `j` whose `result` is `r` sacrifices or discards: its
+/// object's power, toughness or mana value goes with the trigger (CR 603.12, 608.2h). Which
+/// of them move one object is the compiler's question (`routine::reflexive`).
+fn moved_one(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j].iter().any(|x| {
+        kind(x) == Some("Effect")
+            && args(x).get("result").and_then(Value::int) == Some(r)
+            && matches!(
+                args(x).get("operation").and_then(kind),
+                Some("Sacrifice" | "Discard")
+            )
+    })
+}
+
+/// The number `v` reads of the object result `r` moved, as it was before it, with that
+/// object marked [`CARRIED`]; `None` for any other node.
+fn of_the_moved(v: &Value, r: i64) -> Option<Value> {
+    let (a, q) = (args(v), args(v).get("object")?);
+    let t = args(q).get("objects")?;
+    if kind(v) != Some("ObjectProperty")
+        || kind(q) != Some("Query")
+        || kind(t) != Some("Transition")
+        || args(t).get("phase").and_then(Value::str) != Some("Before")
+        || args(t).get("result").and_then(Value::int) != Some(r)
+    {
+        return None;
+    }
+    let t = with(t, EFFECT, Value::Int(CARRIED));
+    let q = with(q, "args", with(args(q), "objects", t));
+    Some(with(v, "args", with(a, "object", q)))
+}
+
 /// Whether `v` is the result of the die `r` rolled, or counts the objects result `r` moved, as
 /// they were before it.
 fn counts(v: &Value, r: i64) -> bool {
@@ -463,6 +496,9 @@ fn marked(v: Option<&Value>, r: i64) -> Value {
                     ("args".into(), Value::Int(r)),
                     (EFFECT.into(), Value::Int(CARRIED)),
                 ]);
+            }
+            if let Some(new) = of_the_moved(&node, r) {
+                return new;
             }
             let hit = kind(&node) == Some("Performed") && args(&node).int() == Some(r);
             let out = m.iter().map(|(k, x)| (k.clone(), marked(Some(x), r))).collect();

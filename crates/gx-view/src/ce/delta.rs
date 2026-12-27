@@ -632,8 +632,7 @@ pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> (bool,
     }
     (0..n).fold((false, false), |(st, hi), i| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
-        let f = (e.record == NO_RECORD).then(|| prog.part_filter(e.routine, e.part));
-        let f = f.flatten();
+        let f = super::scope_filter(prog, &e);
         let counts = e.record == NO_RECORD
             && prog
                 .part(e.routine, e.part)
@@ -655,13 +654,10 @@ pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> (bool,
 pub fn tap_scoped(v: &derive::View<'_>, prog: &dyn Program) -> bool {
     use crate::ce::part::COUNT_UNTAPPED;
     let reads = |f: &ProgFilter| f.self_reads & gx_state::event::facet::TAPPED != 0;
-    super::entries(v)
-        .filter(|e| e.record == NO_RECORD)
-        .any(|e| {
-            let taps = |p: Part| {
-                p.op == Op::GrantStatic || p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0
-            };
-            prog.part(e.routine, e.part).is_some_and(taps)
-                || prog.part_filter(e.routine, e.part).is_some_and(reads)
-        })
+    super::entries(v).any(|e| {
+        let taps =
+            |p: Part| p.op == Op::GrantStatic || p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0;
+        (e.record == NO_RECORD && prog.part(e.routine, e.part).is_some_and(taps))
+            || super::scope_filter(prog, &e).is_some_and(reads)
+    })
 }

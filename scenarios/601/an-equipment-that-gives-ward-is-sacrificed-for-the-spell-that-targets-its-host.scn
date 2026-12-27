@@ -1,0 +1,43 @@
+# P1's Equipment gives p2's creature ward {1}. p1 aims a spell at the creature and sacrifices the
+# Equipment for it: the creature had ward as it became the target, so the spell is countered unless
+# p1 pays, and p1 has nothing to pay with (CR 601.2c, 702.21a).
+scenario an-equipment-that-gives-ward-is-sacrificed-for-the-spell-that-targets-its-host
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle trigger target ward
+def "Quiet Willow" oracle b4c404d8-9f2d-4429-ac36-449ae319abb7
+def "Amber Gate" oracle 22076484-e9d5-4f33-8cf3-b9b427436b05
+def "Slow River" oracle bc5631ae-494e-4987-8d17-57674bfbdb9f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Bear"
+card p2 battlefield "Quiet Willow" as @t
+card p1 battlefield "Amber Gate" as @s attached @t
+card p1 hand "Slow River" as @x
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x kick 1 target @t
+p1 choose @s
+
+[expect]
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+power @t 3

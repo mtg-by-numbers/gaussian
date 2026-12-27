@@ -22,6 +22,7 @@
 gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
+use gx_compile::statics::Op;
 use gx_front::{lower, ogram};
 use std::io::Write;
 
@@ -37,6 +38,23 @@ fn fnv(h: u64, bytes: &[u8]) -> u64 {
 
 /// The FNV-1a offset basis.
 const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// Whether each of the last `granted_abilities` abilities of `r` is one the face gives: an ability of
+/// the face's own there would never be offered, and the given one would pass for its own (CR 113.10a).
+fn gives_its_last_rows(r: &layout::Row) -> bool {
+    let own = r.abilities.len() - usize::from(r.granted_abilities);
+    let x = &r.effects;
+    let effects = x.triggers.iter().chain(&x.abilities).chain([&x.spell]);
+    let ops = (r.statics.iter().flat_map(|s| &s.parts).map(|p| p.op))
+        .chain(effects.flatten().flatten().map(|p| p.op));
+    let given: Vec<usize> = ops
+        .filter_map(|op| match op {
+            Op::GrantActivated(k) => Some(usize::from(k)),
+            _ => None,
+        })
+        .collect();
+    (own..r.abilities.len()).all(|k| given.contains(&k))
+}
 
 #[test]
 fn every_cards_compiled_rows_have_one_digest() {
@@ -56,6 +74,7 @@ fn every_cards_compiled_rows_have_one_digest() {
     );
     let mut out = std::env::var_os(OUT).map(|p| std::fs::File::create(p).expect("the digest file"));
     let (mut all, mut compiled) = (BASIS, 0usize);
+    let mut out_of_place: Vec<String> = Vec::new();
     for l in cards.iter() {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
@@ -73,6 +92,9 @@ fn every_cards_compiled_rows_have_one_digest() {
         let text = match layout::compile_lowered(&faces, l.layout, &levels, case, &st) {
             Ok(rows) => {
                 compiled += 1;
+                if !rows.iter().all(gives_its_last_rows) {
+                    out_of_place.push(l.oracle_id.to_string());
+                }
                 format!("{rows:?}")
             }
             Err(e) => format!("ERR {e:?}"),
@@ -86,6 +108,11 @@ fn every_cards_compiled_rows_have_one_digest() {
     println!(
         "census: rows-digest cards {} compiled {compiled} all {all:016x}",
         cards.len()
+    );
+    assert!(
+        out_of_place.is_empty(),
+        "{} card(s) with an ability of their own among the given ones: {out_of_place:?}",
+        out_of_place.len()
     );
     assert!(compiled != 0, "no card of the release compiles: the census stopped seeing the pool");
 }

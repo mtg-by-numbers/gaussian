@@ -97,7 +97,7 @@ pub fn granted_bits(k: Keyword) -> u64 {
         // layer-6 reader ors it onto the ward base); a cost with no compact form grants none.
         Keyword::Ward(_) if crate::toggle::on("granted-ward-no-cost") => keyword_bit(k),
         Keyword::Ward(m) => ward_code(&m).map_or(0, |c| keyword_bit(k) | u64::from(c) << WARD_ARG),
-        Keyword::WardLife(_) => 0,
+        Keyword::WardLife(_) | Keyword::WardCost(_) => 0,
         Keyword::Landwalk(0) => 0,
         Keyword::Landwalk(m) => keyword_bit(k) | u64::from(m) << LANDWALK_ARG,
         // CR 702.164a-b, 613.1f: a granted toxic carries its value `N` in

@@ -95,7 +95,11 @@ fn apply_part(
 ) -> Result<(), DeriveError> {
     if let Some((dp, dt)) = pt_delta {
         if py.op == Op::SetPtCount {
-            let (sp, st) = gx_prog::count::unpack_scale(py.ext, py.p, py.t);
+            let (sp, st) = gx_prog::count::unpack_scale(
+                gx_prog::count::scale_word(py.arg, py.ext),
+                py.p,
+                py.t,
+            );
             if sp != 0 {
                 after.power = dp;
             }

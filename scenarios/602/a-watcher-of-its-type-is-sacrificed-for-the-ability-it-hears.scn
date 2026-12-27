@@ -1,0 +1,37 @@
+# A creature gives toughness to each of its type that becomes a target. p1 sacrifices it for the
+# ability that targets another one (CR 601.2c, 602.2b, 603.2).
+scenario a-watcher-of-its-type-is-sacrificed-for-the-ability-it-hears
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle trigger target
+def "Quiet Willow" oracle e58a5631-dd00-4b1b-a2aa-2558bb0ff62f
+def "Amber Gate" oracle a600af0b-ea04-4813-b700-f51820868c86
+def "Slow River" oracle edad60c6-80de-4033-af1b-a703ac332983
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p1 battlefield "Amber Gate" as @k
+card p1 battlefield "Slow River" as @gb
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @gb target @k sacrifice @s
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+toughness @k 3

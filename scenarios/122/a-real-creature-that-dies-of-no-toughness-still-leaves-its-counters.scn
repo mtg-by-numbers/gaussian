@@ -1,0 +1,40 @@
+# Four seats. A real sorcery gives every creature -2/-2. A creature with a +1/+1 counter dies as a
+# state-based action, and its ability still puts that counter on another creature (CR 122.8,
+# 704.5f, 603.10a).
+scenario a-real-creature-that-dies-of-no-toughness-still-leaves-its-counters
+cites 122.8
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Sweep" oracle d6850616-7db5-4141-9ab0-ae8d1f08114f
+def "Stand-in Robot" oracle aa704b26-729a-4d0f-b92d-56aadb1e20b9
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Sweep" as @s
+mana p1 {1}{B}{B}
+card p1 battlefield "Stand-in Robot" as @r counter +1/+1 1
+card p1 battlefield "Stand-in Vole" as @v counter +1/+1 9
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r graveyard
+counter @v +1/+1 10

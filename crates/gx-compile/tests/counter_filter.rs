@@ -180,8 +180,8 @@ fn tested_by(o: ObjRef, f: Filter, before: Vec<Effect>, targets: usize) -> Resul
 /// The ability's own source, tested for one kind (CR 122.1), reads its count
 /// with `COUNT_COUNTERS` on `ctx.self`, which answers from the last-known row
 /// once the source left (CR 608.2h, 122.2); "no counters" negates in the
-/// comparison, not by flipping a `TEST` of a gone object. Every kind stays
-/// refused.
+/// comparison, not by flipping a `TEST` of a gone object. Every kind is
+/// kind 0 of the same count.
 #[test]
 fn a_test_of_the_source_reads_its_count() {
     let st = Subtypes::default();
@@ -205,14 +205,17 @@ fn a_test_of_the_source_reads_its_count() {
         text(wish.clone()),
         text(Filter::Not(Box::new(wish.clone())))
     );
-    assert_eq!(
-        text(counters(atom::ANY_COUNTER, Cmp::Eq, 0)),
-        Err("engine:counter test of a gone object".to_owned())
-    );
+    let none = compile_body(&body(counters(atom::ANY_COUNTER, Cmp::Eq, 0)), &st).expect("compiles");
+    let every = |&op: &_| {
+        gx_prog::op::Instr::decode(op).is_ok_and(|i| {
+            i.op == gx_prog::op::Opcode::CountCounters && i.args[2] == gx_prog::op::Arg::Imm(0)
+        })
+    };
+    assert!(none.ops.iter().any(every), "a kind-0 count");
 }
 
 /// A test of a lone target compiles when nothing moved it first; after a
-/// destroy, beside another target, and on the source it refuses (CR 122.2).
+/// destroy or beside another target it refuses (CR 122.2).
 #[test]
 fn a_test_of_a_gone_object_refuses() {
     let t0 = ObjRef::Target(0);
@@ -221,6 +224,6 @@ fn a_test_of_a_gone_object_refuses() {
     let destroy = Effect::Destroy(ObjSet::One(t0));
     assert_eq!(tested(t0, vec![destroy], 1), gone);
     assert_eq!(tested(t0, Vec::new(), 2), gone);
-    assert_eq!(tested(ObjRef::Source, Vec::new(), 0), gone);
+    assert_eq!(tested(ObjRef::Source, Vec::new(), 0), Ok(()));
     assert_eq!(tested_by(t0, counters(19, Cmp::Ge, 1), Vec::new(), 2), gone);
 }

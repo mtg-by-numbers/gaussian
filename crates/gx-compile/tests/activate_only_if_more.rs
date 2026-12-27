@@ -75,8 +75,8 @@ fn fewer_than_a_count_sets_its_bit() {
     assert_eq!((none.kind, none.n), (leg::REQUIRES_CONTROL, spell_legs::FEWER | 1));
     let hand = one(ActCond::Not(Box::new(ActCond::CardsIn { zone: Zone::Hand, n: 2, exact: false })));
     assert_eq!(hand.n, leg::CARDS_IN | leg::IN_HAND | spell_legs::CARDS_FEWER | 2);
-    let turn = legs(ActCond::Not(Box::new(ActCond::YourTurn)));
-    assert_eq!(turn.err().as_deref(), Some("engine:activation negated condition"));
+    let gate = legs(ActCond::Not(Box::new(ActCond::CitysBlessing)));
+    assert_eq!(gate.err().as_deref(), Some("engine:activation negated condition"));
 }
 
 #[test]

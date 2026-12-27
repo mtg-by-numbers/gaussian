@@ -1,0 +1,36 @@
+# A creature mills when it becomes a target. p1 aims a spell at it and sacrifices it for that same
+# spell (CR 601.2c, 603.2).
+scenario a-creature-is-sacrificed-for-the-spell-that-targets-it
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle trigger target
+def "Quiet Willow" oracle 3c3067c4-0ae0-4c6a-9174-e3c981a20235
+def "Amber Gate" oracle 24227761-b50e-4b9e-93a2-e82d053b3e3d
+
+[setup]
+card p1 battlefield "Quiet Willow" as @s
+card p1 hand "Amber Gate" as @x
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @s sacrifice @s
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 4

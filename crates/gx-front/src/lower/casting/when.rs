@@ -5,54 +5,23 @@
 //! |---|---|---|
 //! | `Require` of `Not` of the caster's turns begun being `1..=m` | `Casting::OnlyAfterTurn(1 + m)` | 601.3, 117.1a |
 //! | `Require` of the declare attackers step and "you've been attacked this step" | `Casting::OnlyWhenAttacked` | 601.3, 508.1 |
-//! | `Require` of a window of the combat phase ([`window`]) | `Casting::OnlyCombatWindow` | 506.8 |
+//! | `Require` of a part of the turn ([`period::window`]) | `Casting::OnlyCombatWindow` | 500.1, 506.8 |
+//! | `Require` of any other condition | `Casting::OnlyIf`, the condition by `flow::condition` | 601.3 |
 //! | `If { condition, rule }` | `Casting::If`, the condition by `flow::condition` and the rule by [`super::ability`] | 601.2f, 118.7 |
 //! | such a condition `TargetsMatch` of the spell itself | `Cond::Is(Target(0), filter)`; the program refuses a spell with another target count | 601.2c |
 //!
-//! A `Require` of the comparison itself refuses `shape:cast require polarity`, any other
-//! `shape:cast require`; a rule the family does not lower refuses `shape:conditional cast cost`.
+//! A rule the family does not lower refuses `shape:conditional cast cost`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, filter, flow, kind, shape};
+use crate::lower::{Refusal, args, filter, flow, kind, period, shape};
 use gx_ir::ability::Ability;
-use gx_ir::casting::{Casting, CombatWindow};
+use gx_ir::casting::Casting;
 
 /// The value of a field, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
-}
-
-/// Lowered combat timing window (CR 506.8, 506.8a-506.8e, 506.8g), a cast's and an activation's alike.
-pub(in crate::lower) fn window(c: &Value) -> Option<CombatWindow> {
-    let win = |v: &Value, n: &str| kind(v) == Some("Window") && args(v).str() == Some(n);
-    let own =
-        |v: &Value| kind(v) == Some("PlayerIsActive") && kind(args(v)) == Some("AbilityController");
-    if win(c, "Combat") {
-        return Some(CombatWindow::DuringCombat);
-    }
-    if win(c, "BeforeCombatDamage") {
-        return Some(CombatWindow::BeforeCombatDamage);
-    }
-    let [a, b] = (kind(c) == Some("AllOf"))
-        .then(|| args(c).arr())
-        .flatten()?
-    else {
-        return None;
-    };
-    if (win(a, "AfterBlockersDeclared") && win(b, "Combat"))
-        || (win(a, "Combat") && win(b, "AfterBlockersDeclared"))
-    {
-        return Some(CombatWindow::DuringCombatAfterBlockers);
-    }
-    if (win(a, "BeforeBlockersDeclared") && win(b, "Combat"))
-        || (win(a, "Combat") && win(b, "BeforeBlockersDeclared"))
-    {
-        return Some(CombatWindow::DuringCombatBeforeBlockers);
-    }
-    ((win(a, "BeforeAttackersDeclared") && own(b)) || (own(a) && win(b, "BeforeAttackersDeclared")))
-        .then_some(CombatWindow::YourTurnBeforeAttackers)
 }
 
 /// Whether `c` is "during the declare attackers step and you've been attacked
@@ -74,18 +43,14 @@ pub(super) fn require(condition: &Value) -> Result<Casting, Refusal> {
     if when_attacked(condition) {
         return Ok(Casting::OnlyWhenAttacked);
     }
-    if let Some(w) = window(condition) {
+    if let Some(w) = period::window(condition) {
         return Ok(Casting::OnlyCombatWindow(w));
     }
-    // `Not` is what makes it a refusal of those turns; a bare comparison
-    // requires them, and any other condition is not this shape.
-    match kind(condition) {
-        Some("Not") if kind(args(condition)) == Some("Compare") => {
-            after_turn(args(args(condition))).map(Casting::OnlyAfterTurn)
-        }
-        Some("Compare") => Err(shape("cast require polarity")),
-        _ => Err(shape("cast require")),
+    // `Not` is what makes it a refusal of those turns.
+    if kind(condition) == Some("Not") && kind(args(condition)) == Some("Compare") {
+        return after_turn(args(args(condition))).map(Casting::OnlyAfterTurn);
     }
+    flow::condition(condition).map(|c| Casting::OnlyIf(Box::new(c)))
 }
 
 /// The first turn the caster may cast from, from the `Compare` condition's

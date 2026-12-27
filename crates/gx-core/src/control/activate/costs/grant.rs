@@ -6,7 +6,7 @@
 //! The grant is found as the layer-6 walk applies it ([`gx_view::chars::layer6_trace`]
 //! reports each entry with its timestamp, CR 613.7), the ability's place among the
 //! granted ones naming the entry. The mark value is 13 timestamp bits, and above
-//! them the ability's place among the grants of that timestamp (1 to 7; more fall
+//! them the ability's place among the grants of that timestamp, mana abilities left out (1 to 7; more fall
 //! back to the routine's mark), stored in `ACT_ONCE_GRANT` (object-lifetime),
 //! `ACT_ONCE_TURN_GRANT` (per-turn), `ACT_COUNT_GRANT` (per-turn fixed count), or
 //! `ACT_TALLY_GRANT_KEY` (per-turn dynamic count). `gx-blob::canon` rewrites the
@@ -23,20 +23,28 @@
 //! does nothing, CR 701.3c), turning face up or down, or transforming (CR 613.7a, 613.7e):
 //! each ends the grant, moves it to another permanent or changes the face's abilities.
 //!
+//! An ability whose text names the object that gave it (CR 113.10, 201.5a, 400.7) has the key
+//! too: as it goes on the stack [`keep_giver`] finds the grant again by it, before a cost can
+//! move the giver, and keeps the giver as the ability's named object (choice word 0, as an object
+//! its cost named: last known once it leaves, CR 608.2h, and a copy takes it over, CR 707.10).
+//!
 //! Cost: a granted "only once" ability pays one layer-6 walk per readiness test. Design:
 //! [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use core::mem::offset_of;
 
-use gx_state::journal::{FullLog, Journal};
+use gx_state::event::emit::stack_word;
+use gx_state::event::{Event, EventKind as K};
+use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::act_sets;
 use gx_view::ce::part::Op;
 use gx_view::chars;
-use gx_view::derive::ViewId;
+use gx_view::derive::{Buffer, ViewId};
 
-use super::super::super::{Ctx, GameStore};
+use super::super::super::{Ctx, GameStore, StepError};
 use super::super::plain;
 
 /// Where the frame keeps the key (two bytes: `from` and `face`, a spell's alone).
@@ -44,6 +52,70 @@ pub(in crate::control::activate) const KEY: usize = offset_of!(CastFrame, from);
 
 /// The granted abilities one walk of a permanent lists that a key can name.
 const LISTED: usize = 16;
+
+/// One granted ability as the layer-6 walk gives it: its routine, the timestamp of the grant,
+/// the object that made it and its place among all the abilities given.
+type Given = (u16, u32, u32, usize);
+
+/// The abilities other than mana abilities that effects gave the permanent in `slot`, in the walk's
+/// order, and how many; `None` when the walk failed or there are more than [`LISTED`]. A mana
+/// ability has no key, so it takes no place in the list; it is counted in the last field.
+fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Option<([Given; LISTED], usize)> {
+    let prog = cx.env.derive.prog;
+    let mut list = [(0u16, 0u32, 0u32, 0usize); LISTED];
+    let (mut n, mut all, mut over) = (0usize, 0usize, false);
+    let env = &mut *cx.env;
+    let walked = chars::layer6_trace(
+        &*cx.g,
+        &mut *cx.d,
+        &env.derive.prog,
+        &mut env.derive.work,
+        usize::from(slot),
+        &mut |s| {
+            if !s.reaches {
+                return;
+            }
+            match s.op {
+                // CR 113.10b: a removal drops every grant before it.
+                Op::RemoveAll => (n, all, over) = (0, 0, false),
+                Op::GrantActivated | Op::GrantTrigger => {
+                    let r = s.arg as u16;
+                    let Some(ab) = prog.ability_by_routine(r) else {
+                        return;
+                    };
+                    all += 1;
+                    if ab.mana {
+                        return;
+                    }
+                    match list.get_mut(n) {
+                        Some(d) => {
+                            *d = (r, s.ts, s.src, all - 1);
+                            n += 1;
+                        }
+                        None => over = true,
+                    }
+                }
+                _ => {}
+            }
+        },
+    );
+    (walked.is_ok() && !over).then_some((list, n))
+}
+
+/// The mark value of grant `j` of `list`; 0 past the seventh of one timestamp.
+fn mark(list: &[Given], j: usize) -> u16 {
+    let Some(&(_, ts, ..)) = list.get(j) else {
+        return 0;
+    };
+    let place = list.iter().take(j).filter(|e| e.1 == ts).count() + 1;
+    match u16::try_from(place) {
+        Ok(p) if p < 8 => p << 13 | (ts & 0x1FFF) as u16,
+        _ => 0,
+    }
+}
 
 /// The mark value of the ability at place `at` (its index plus one, 0 for none known)
 /// of the permanent in `slot`, whose routine is `routine`: 0 when it is a printed
@@ -68,51 +140,67 @@ pub(super) fn key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     }
     let face = plain::face_of(cx.g, &*cx.d, prog, slot);
     let own = face.map_or(0, |(card, f)| act_sets::own_count(prog, card, f));
-    let Some(j) = i.checked_sub(own) else {
+    let Some(j) = i.checked_sub(own).map(usize::from) else {
         return 0;
     };
-    let mut list = [(0u16, 0u32); LISTED];
-    let (mut n, mut over) = (0usize, false);
-    let env = &mut *cx.env;
-    let walked = chars::layer6_trace(
-        &*cx.g,
-        &mut *cx.d,
-        &env.derive.prog,
-        &mut env.derive.work,
-        usize::from(slot),
-        &mut |s| {
-            if !s.reaches {
-                return;
-            }
-            match s.op {
-                // CR 113.10b: a removal drops every grant before it.
-                Op::RemoveAll => n = 0,
-                Op::GrantActivated | Op::GrantTrigger => {
-                    let r = s.arg as u16;
-                    if prog.ability_by_routine(r).is_none() {
-                        return;
-                    }
-                    match list.get_mut(n) {
-                        Some(d) => {
-                            *d = (r, s.ts);
-                            n += 1;
-                        }
-                        None => over = true,
-                    }
-                }
-                _ => {}
-            }
-        },
-    );
-    let j = usize::from(j);
-    match list.get(j) {
-        Some(&(r, ts)) if walked.is_ok() && !over && j < n && r == routine => {
-            let place = list.iter().take(j).filter(|e| e.1 == ts).count() + 1;
-            match u16::try_from(place) {
-                Ok(p) if p < 8 => p << 13 | (ts & 0x1FFF) as u16,
-                _ => 0,
-            }
-        }
-        _ => 0,
+    match given(cx, slot) {
+        Some((list, n)) => (list.iter().take(n))
+            .position(|g| (g.0, g.3) == (routine, j))
+            .map_or(0, |at| mark(&list, at)),
+        None => 0,
     }
+}
+
+/// [`keep_giver`] for the ability `ab`, just put on the stack as `o` by the frame at `at`, when an effect
+/// gave its source `src` an ability and the text of `ab` names its giver.
+#[inline]
+pub(in crate::control::activate) fn named_giver<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (src, o): (ObjRef, ObjRef),
+    at: usize,
+    ab: &gx_prog::spell::Ability<'_>,
+) -> Result<(), StepError> {
+    let given = chars::grants_at(cx.d.view().chars, usize::from(src.slot)).1 != 0;
+    if !given || !gx_prog::spell::names_giver(ab.effect.ops) {
+        return Ok(());
+    }
+    let key = cx.read(at + KEY, 2) as u16;
+    keep_giver(cx, (src, o), (ab.effect.routine, key))
+}
+
+/// Keeps the object that gave the ability `o`, just put on the stack from `src` with the mark
+/// value `key`, as the ability's named object (CR 113.10, 201.5a, 400.7). A giver that cannot be
+/// told is the counted stall: the ability never resolves without it or with another.
+#[cold]
+#[inline(never)]
+fn keep_giver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (src, o): (ObjRef, ObjRef),
+    (routine, key): (u16, u16),
+) -> Result<(), StepError> {
+    let found = given(cx, src.slot).and_then(|(list, n)| {
+        let of = |j: &usize| list.get(*j).is_some_and(|g| g.0 == routine) && mark(&list, *j) == key;
+        let mut all = (0..n).filter(of);
+        let j = all.next().filter(|_| key != 0 && all.next().is_none())?;
+        list.get(j).map(|g| g.2)
+    });
+    let Some(giver) = found else {
+        return Err(StepError::Stall(CapacityExceeded {
+            what: Capacity::Listing,
+            need: 1,
+            free: 0,
+        }));
+    };
+    let b = cx.batch()?;
+    let ev = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(crate::trigger::named_giver(giver, src.to_u32()))
+        .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }

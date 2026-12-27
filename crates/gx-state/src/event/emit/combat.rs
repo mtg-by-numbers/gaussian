@@ -13,11 +13,18 @@
 //! is still in combat: the next combat's
 //! `StepBegin` of the beginning of combat step clears it ([`BEGIN_COMBAT`]).
 //!
+//! An attacker that leaves gets a left row at the table's end ([`left`]).
+//!
 //! Every fold validates, journals the prior bytes of every header byte, row
 //! and pair it writes (region [`region::COMBAT`]: target [`HEADER`], a row
 //! index, or [`PAIR`] plus a pair index), then writes (D6).
 
 use super::*;
+
+mod left;
+pub(super) use left::Leaves;
+pub use left::{left_defending, left_rows};
+
 use crate::store::d10_combat::{BlockPair, CombatHeader, Combatant};
 
 /// The beginning of combat step's id, the `StepBegin` operand (CR 500.1,
@@ -93,6 +100,9 @@ const ENTERED: u8 = 1;
 /// `DeclareAttacker` `flags` bit 1: an effect required it to attack as it was
 /// declared (CR 506.7), kept as [`row_flag::HAD_TO`].
 pub const HAD_TO_ATTACK: u8 = 2;
+/// `RemoveFromCombat` `flags` bit 0: the combat phase ends (CR 511.3), and every left row goes with
+/// it; `a` is 0 when there is no combatant left to remove.
+pub const COMBAT_ENDS: u8 = 1;
 /// `DeclareBlocker` `flags` bit 2: no blocker, the attacker `a` becomes blocked
 /// (CR 509.1h, 509.3c).
 const BECOME_BLOCKED: u8 = 4;
@@ -320,6 +330,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if attacked {
             self.save_combatant(i + 1, ev.batch)?;
         }
+        self.room_save(used + 1, ev.batch)?;
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
         // CR 508.6 (not an entry attacking, 508.4): `ATTACKED_THIS_TURN`.
         let flag = crate::facts::ATTACKED_THIS_TURN.mask();
@@ -340,6 +351,7 @@ impl<B: MarkOps> Regions<'_, B> {
             } else {
                 0
             };
+        self.room_put(used + 1);
         self.put_row(i, c);
         if attacked {
             let mut t = Combatant::ZERO;
@@ -412,11 +424,15 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_combatant(brow, ev.batch)?;
         self.save_combatant(arow, ev.batch)?;
         self.save_pair(p, ev.batch)?;
+        if existing.is_none() {
+            self.room_save(brow + 1, ev.batch)?;
+        }
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
         if existing.is_none() {
             let mut c = Combatant::ZERO;
             c.obj = ev.a;
             c.flags = role::BLOCKER | if entered { row_flag::ENTERED } else { 0 };
+            self.room_put(brow + 1);
             self.put_row(brow, c);
             self.set_u16(at::N_COMBATANTS, n as u16 + 1);
         }
@@ -471,18 +487,26 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
-    /// `RemoveFromCombat`: `a` a combatant (CR 506.4, 511.3).
+    /// `RemoveFromCombat`: `a` a combatant (CR 506.4, 511.3), or none with [`COMBAT_ENDS`].
     pub(super) fn fold_remove_from_combat(
         &mut self,
         ev: &Event,
     ) -> Result<(ObjRef, Touched), EmitError> {
+        let ends = ev.flags() & COMBAT_ENDS != 0;
+        if ends && ev.a == 0 {
+            self.left_end(ev.batch)?;
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
         let si = self.live(ev.a)?;
         let row = self
             .row_of(si)
             .ok_or(EmitError::BadOperand(K::RemoveFromCombat))?;
-        self.leave_save(si, row, ev.batch)?;
+        let leaves = self.leave_save(row, !ends, ev.batch)?;
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
-        self.leave_put(row);
+        if ends {
+            self.left_end(ev.batch)?;
+        }
+        self.leave_put(leaves);
         self.set_status(si, 0, status::ATTACKING | status::BLOCKING);
         Ok((
             ObjRef::NONE,
@@ -530,9 +554,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         // Engine point (CR 508.7a): a reselected attacker is taken out of combat.
         if crate::mutant::on("reselect-removes-attacker") {
-            self.leave_save(si, row, ev.batch)?;
+            let leaves = self.leave_save(row, false, ev.batch)?;
             self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
-            self.leave_put(row);
+            self.leave_put(leaves);
             self.set_status(si, 0, status::ATTACKING | status::BLOCKING);
             return Ok((ObjRef::NONE, Touched::default()));
         }
@@ -540,6 +564,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_combatant(row, ev.batch)?;
         if attacked {
             self.save_combatant(i, ev.batch)?;
+            self.room_save(i + 1, ev.batch)?;
         }
         if let Some(x) = self.combatants.get_mut(row) {
             x.target = ev.b;
@@ -550,6 +575,7 @@ impl<B: MarkOps> Regions<'_, B> {
             let mut t = Combatant::ZERO;
             t.obj = ev.b;
             t.flags = role::ATTACKED;
+            self.room_put(i + 1);
             self.put_row(i, t);
             self.set_u16(at::N_COMBATANTS, i as u16 + 1);
         }
@@ -659,8 +685,8 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Journals what removing `row` writes: the row, the pairs naming it
-    /// (every pair when the table empties) and the header.
-    fn leave_save(&mut self, _si: usize, row: usize, ev: u16) -> Result<(), EmitError> {
+    /// (every pair when the table empties), the header and, with `keep`, its left row.
+    fn leave_save(&mut self, row: usize, keep: bool, ev: u16) -> Result<Leaves, EmitError> {
         let clear = self.last_live(row);
         let rows = if clear { self.n_rows() } else { 0 };
         self.save_combat_header(ev)?;
@@ -681,11 +707,20 @@ impl<B: MarkOps> Regions<'_, B> {
                 self.save_pair(i, ev)?;
             }
         }
-        Ok(())
+        if keep {
+            return self.left_save(row, clear, ev);
+        }
+        Ok(Leaves::plain(row))
     }
 
-    /// Writes the removal of `row` that [`Self::leave_save`] journalled.
-    fn leave_put(&mut self, row: usize) {
+    /// Writes the removal that [`Self::leave_save`] journalled.
+    fn leave_put(&mut self, l: Leaves) {
+        self.leave_row(l.row);
+        self.left_put(l);
+    }
+
+    /// Clears `row` and what names it.
+    fn leave_row(&mut self, row: usize) {
         let clear = self.last_live(row);
         let blocker = self
             .combatants
@@ -725,18 +760,17 @@ impl<B: MarkOps> Regions<'_, B> {
         &mut self,
         si: usize,
         ev: u16,
-    ) -> Result<Option<usize>, EmitError> {
+    ) -> Result<Option<Leaves>, EmitError> {
         let Some(row) = self.row_of(si) else {
             return Ok(None);
         };
-        self.leave_save(si, row, ev)?;
-        Ok(Some(row))
+        self.leave_save(row, true, ev).map(Some)
     }
 
     /// Clears the row [`Self::combat_leave_save`] journalled.
-    pub(super) fn combat_leave_put(&mut self, row: Option<usize>) {
-        if let Some(r) = row {
-            self.leave_put(r);
+    pub(super) fn combat_leave_put(&mut self, leaves: Option<Leaves>) {
+        if let Some(l) = leaves {
+            self.leave_put(l);
         }
     }
 }
