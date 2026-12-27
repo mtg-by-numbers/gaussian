@@ -14,8 +14,7 @@ const TODAY: &str = "\
     m1_movetarget m1_z9 m1_z10 m1_z12 m1_z13 m1_z14 core_word core_copy core_trig \
     m1p_impulse m1p_look m1p_reveal m1p_permit m1p_raid m1p_history sb_draws m1p_copytok \
     m1p_created m1p_dmgrepl m1p_zonerepl m1p_loyalty m1p_combat m1p_kw m1p_fight m1p_addcost \
-    m1p_costred m1p_delayed m1p_choose sb_colour sb_ctype sb_trig sb_delayed m1p_behold \
-    sb_remove";
+    m1p_costred m1p_delayed m1p_choose sb_colour sb_ctype sb_trig sb_delayed m1p_behold";
 
 /// The text of `lanes/<name>` in the hashed lowering sources.
 fn source(name: &str) -> &'static str {

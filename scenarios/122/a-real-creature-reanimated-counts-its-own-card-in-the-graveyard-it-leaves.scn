@@ -1,0 +1,35 @@
+# "Enters with a +1/+1 counter for each creature card in all graveyards": the
+# counters are counted before the card moves (CR 614.12), so a creature
+# returned from a graveyard is still a card there and counts itself. p1's own
+# card and p2's creature card: two counters. The sorcery is on the stack, in no
+# graveyard. Real cards: Oracle ids 42b17f78-d290-40ed-afac-f9362e526999 (the
+# creature returned), 30d9e200-b944-43ff-89b8-a550a788ae03 (the sorcery) and a
+# creature with no abilities.
+scenario a-real-creature-reanimated-counts-its-own-card-in-the-graveyard-it-leaves
+cites 122.6 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag counters entry zones oracle
+def "Card A" oracle 42b17f78-d290-40ed-afac-f9362e526999
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 30d9e200-b944-43ff-89b8-a550a788ae03
+
+[setup]
+card p1 graveyard "Card A" as @back
+card p1 hand "Card C" as @raise
+card p2 graveyard "Card B"
+mana p1 {3}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @raise target @back
+p1 pass
+p2 pass
+
+[expect]
+zone @back battlefield
+counter @back +1/+1 2

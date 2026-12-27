@@ -71,3 +71,25 @@ pub(super) fn on_battlefield(n: &Num) -> bool {
         _ => false,
     }
 }
+
+/// Whether `n` counts the cards of graveyards or hands: the entering
+/// permanent's controller's own, its opponents' or every player's (CR 122.6,
+/// 614.12). Exile is left out: a card face down there has no characteristics.
+pub(super) fn counts_cards(n: &Num) -> bool {
+    matches!(
+        n,
+        Num::Count(s) if matches!(
+            &**s,
+            ObjSet::Zone {
+                zone: Zone::Graveyard | Zone::Hand,
+                players: None
+                    | Some(
+                        PlayerSet::All
+                            | PlayerSet::One(PlayerRef::You)
+                            | PlayerSet::Opponents(PlayerRef::You)
+                    ),
+                ..
+            }
+        )
+    )
+}

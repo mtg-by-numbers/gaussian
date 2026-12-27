@@ -347,8 +347,14 @@ fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Re
 fn counted_part(set: &ObjSet, mode: u8) -> Result<Filter, Refusal> {
     let battlefield = match set {
         ObjSet::Zone {
-            zone: Zone::Graveyard,
-            players: Some(PlayerSet::One(PlayerRef::You)),
+            zone: Zone::Graveyard | Zone::Hand,
+            players:
+                None
+                | Some(
+                    PlayerSet::All
+                    | PlayerSet::One(PlayerRef::You)
+                    | PlayerSet::Opponents(PlayerRef::You),
+                ),
             ..
         } if mode == gx_prog::enter::counted::COUNT => false,
         ObjSet::Zone {

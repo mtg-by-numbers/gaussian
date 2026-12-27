@@ -122,14 +122,21 @@ fn a_counted_entry_lowers() {
     assert!(s.contains("Graveyard"), "{s}");
 }
 
-/// A count of anything but a graveyard you own keeps its refusal.
+/// A card count in hands lowers too (CR 122.6, 614.12); a count in exile,
+/// where a card may be face down, keeps its refusal.
 #[test]
 fn a_count_of_another_zone_refuses() {
     let hand = ZOMBIES_IN_YARD.replace("Graveyard", "Hand");
     let Some(r) = judge_card(&counted_creature(&hand)) else {
         return;
     };
-    let why = r.expect_err("a hand count is not built");
+    let s = shown(&r.expect("a hand count lowers"));
+    assert!(s.contains("Count(Zone") && s.contains("Hand"), "{s}");
+    let exile = ZOMBIES_IN_YARD.replace("Graveyard", "Exile");
+    let Some(r) = judge_card(&counted_creature(&exile)) else {
+        return;
+    };
+    let why = r.expect_err("an exile count is not built");
     assert!(
         why.iter().any(|w| w == "shape:enter counter amount"),
         "{why:?}"

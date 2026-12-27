@@ -63,7 +63,7 @@ mod haste;
 mod own;
 mod price;
 mod sums;
-use sums::{counts_own_yard, on_battlefield};
+use sums::{counts_cards, on_battlefield};
 
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
@@ -735,11 +735,11 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
             .map(Num::Fixed)
             .ok_or_else(|| shape("enter counter amount")),
         Some("CastX") if kind(args(v)) == Some("Source") => Ok(Num::X),
-        // CR 122.6, 614.1c: "for each Zombie card in your graveyard", the
-        // objects of a graveyard its controller owns, counted as it enters
-        // (CR 614.12). Any other count or zone keeps its refusal.
+        // CR 122.6, 614.1c: "for each Zombie card in your graveyard", "in all
+        // graveyards", "in all players' hands": cards or permanents counted
+        // as it enters (CR 614.12). Any other count or zone keeps its refusal.
         Some("CountObjects") => match filter::number(v) {
-            Ok(n @ Num::Count(_)) if counts_own_yard(&n) || on_battlefield(&n) => Ok(n),
+            Ok(n @ Num::Count(_)) if counts_cards(&n) || on_battlefield(&n) => Ok(n),
             _ => Err(shape("enter counter amount")),
         },
         Some("Add") => sums::amount(v), // CR 122.6, 614.1c
