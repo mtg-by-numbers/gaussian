@@ -595,6 +595,9 @@ impl Exec<'_> {
         if p == prop::MANA_SPENT {
             return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
         }
+        if p == prop::CHOSEN {
+            return Ok(crate::chosen::value(g, self.stack_obj, v, arg).map(u32::from));
+        }
         if p == prop::PARTY {
             return self.party_of(g, d, v, pc);
         }

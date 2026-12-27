@@ -530,3 +530,36 @@ fn layer5_chosen_colour_static_reads_the_entry_choice() {
         "AddColors keeps printed green and adds red"
     );
 }
+
+/// CR 607.2: every kind of kept value reads the same through the engine and
+/// through the view, and a value kept for one object is no other object's.
+#[test]
+fn each_kind_reads_alike_in_the_engine_and_in_the_view() {
+    use gx_prog::chosen::{MARK_NONE, Marks, ROWS, link, one, row};
+    use gx_state::event::EventKind;
+    use gx_view::derive::Source as _;
+    let mut w = W::new(13);
+    let keeper = w.card(CARD, 0, zone::battlefield(4));
+    let other = w.card(CARD, 1, zone::battlefield(4));
+    for k in 1..=ROWS.len() as u8 {
+        let ev = Event::new(EventKind::LinkSet, 0)
+            .with_a(keeper.to_u32())
+            .with_b(u32::from(link(k)) | 1 << 16);
+        w.with(|cx| cx.emit(&ev).map(|_| ())).unwrap();
+        assert_eq!(row(k).and_then(|r| r.ask.read(1)), Some(1), "kind {k}");
+    }
+    for o in [keeper, other] {
+        let kinds = 1..=ROWS.len() as u8;
+        let all = kinds.clone().fold(0, |set, k| set | one(k));
+        let engine = chosen::choices(&w.g.regions()).linked(o.to_u32(), all);
+        let view = chars::chosen::Choices::from(&w.g.facts()).linked(o.to_u32(), all);
+        assert_eq!(engine, view);
+        let want = (o == keeper).then_some(1);
+        for k in kinds {
+            assert_eq!(engine.get(k), want, "kind {k}");
+            // A reader of one kind gets that kind and no other.
+            let alone = chosen::choices(&w.g.regions()).kept(o.to_u32(), one(k));
+            assert_eq!(alone, Marks::EMPTY.with(k, want.unwrap_or(MARK_NONE)), "kind {k}");
+        }
+    }
+}

@@ -137,9 +137,10 @@ impl<G: Layout> Game<G> {
             Expect::AttachedTo(..) | Expect::Unattached(_) | Expect::Controller(..) => {
                 self.link_fact(e)
             }
-            Expect::ChosenType(..) | Expect::ChosenColour(..) | Expect::ChosenWord(..) => {
-                self.entry_choice(e)
-            }
+            Expect::ChosenType(..)
+            | Expect::ChosenColour(..)
+            | Expect::ChosenWord(..)
+            | Expect::ChosenPlayer(..) => self.entry_choice(e),
             Expect::Picked(want) => self.picked(want),
         }
     }
@@ -184,6 +185,13 @@ impl<G: Layout> Game<G> {
             };
             let got = gx_core::chosen::chosen_word(&mut *self.g, si);
             return check(got == Some(*want), format!("chosen word {got:?}"));
+        }
+        if let Expect::ChosenPlayer(h, want) = e {
+            let Some(si) = self.live_slot(h).or_else(|| self.follow(h)) else {
+                return Observed::Differs("no live object".into());
+            };
+            let got = gx_core::chosen::chosen_player(&mut *self.g, si);
+            return check(got == Some(want.0), format!("chosen player {got:?}"));
         }
         let (h, want, is_type) = match e {
             Expect::ChosenType(h, w) => (h, w, true),

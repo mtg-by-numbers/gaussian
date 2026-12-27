@@ -253,6 +253,9 @@ pub enum Expect {
     /// `chosen-word @h N`: the index of the word it chose as it entered, 0
     /// first (CR 614.12b, 607.2f).
     ChosenWord(String, u8),
+    /// `chosen-player @h pN`: the player it chose as it entered (CR 614.12,
+    /// 607.2).
+    ChosenPlayer(String, Seat),
     /// A wave-2 lane's expectation (`dsl::ext`).
     Ext(ExtFact),
     /// `picked @h...|hidden...`: the objects an open APNAP round has picked

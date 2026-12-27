@@ -31,6 +31,8 @@ pub mod kind {
     /// One of two listed sizes (CR 208.2b, 614.12a): its index. It is the
     /// permanent's base power and toughness.
     pub const SIZE: u8 = 4;
+    /// A player (CR 607.2d, 614.12): the seat.
+    pub const PLAYER: u8 = 5;
 }
 
 /// The question a kind asks, which has its candidates and says what a value is.
@@ -42,6 +44,8 @@ pub enum Question {
     Colour,
     /// One of this many listed options: its index.
     Option(u8),
+    /// A player in the game (CR 102.1): the seat.
+    Seat,
 }
 
 /// How many colours a colour choice lists (CR 105.1).
@@ -49,6 +53,9 @@ pub const COLOURS: u8 = 5;
 
 /// How many options a choice of words or of sizes lists (CR 607.2f, 208.2b).
 pub const PAIR: u8 = 2;
+
+/// How many seats a player choice numbers.
+pub const SEATS: u8 = 8;
 
 /// The value of a choice that was never made (its chooser left the game,
 /// CR 800.4a): past every subtype id and option.
@@ -62,6 +69,7 @@ impl Question {
             Question::Subtype(_) => None,
             Question::Colour => Some(COLOURS as u16),
             Question::Option(n) => Some(n as u16),
+            Question::Seat => Some(SEATS as u16),
         }
     }
 
@@ -89,7 +97,7 @@ pub struct Row {
 }
 
 /// Every kind, in the order of [`kind`].
-pub const ROWS: [Row; 4] = [
+pub const ROWS: [Row; 5] = [
     Row {
         link: 0x7F46,
         ask: Question::Subtype(ty::CREATURE | ty::KINDRED),
@@ -109,6 +117,11 @@ pub const ROWS: [Row; 4] = [
         link: 0x7F49,
         ask: Question::Option(PAIR),
         on_stack: false,
+    },
+    Row {
+        link: 0x7F90,
+        ask: Question::Seat,
+        on_stack: true,
     },
 ];
 

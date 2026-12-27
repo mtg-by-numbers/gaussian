@@ -153,6 +153,8 @@ impl Rows {
                 {
                     c as u8 + 1
                 }
+                // CR 102.3: the chooser is no opponent of themselves.
+                Some(Choose::Opponent) => 1,
                 _ => 0,
             },
         }
@@ -166,6 +168,7 @@ const fn kept_kind(c: Choose) -> u8 {
         Choose::CreatureType => kind::TYPE,
         Choose::Colour | Choose::ColourExcept(_) => kind::COLOUR,
         Choose::Word(_) => kind::WORD,
+        Choose::Player | Choose::Opponent => kind::PLAYER,
         _ => kind::NONE,
     }
 }

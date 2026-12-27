@@ -582,6 +582,8 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "chosen-colour" => Expect::ChosenColour(c.handle()?, c.word("a colour")?.into()),
         // `chosen-word @h N`: the index of the word it chose (CR 607.2f).
         "chosen-word" => chosen_word(c)?,
+        // `chosen-player @h pN`: the player it chose (CR 614.12, 607.2).
+        "chosen-player" => Expect::ChosenPlayer(c.handle()?, c.seat()?),
         "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
         "controller" => Expect::Controller(c.handle()?, c.seat()?),
         "mode" => {

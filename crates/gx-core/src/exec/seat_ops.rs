@@ -227,7 +227,13 @@ impl Exec<'_> {
         let colour = if mana::ty(mana::key_of(w)) == mana::CHOSEN {
             // `ctx.source` is the object reference of the ability's source
             // (CR 113.7), whose mark the colour comes from.
-            crate::chosen::marks_resolving(g, self.stack_obj, self.ctx_of(Ctx::Source)).col()
+            crate::chosen::marks_resolving(
+                g,
+                self.stack_obj,
+                self.ctx_of(Ctx::Source),
+                gx_prog::chosen::one(gx_prog::chosen::kind::COLOUR),
+            )
+            .col()
         } else {
             None
         };
@@ -235,8 +241,13 @@ impl Exec<'_> {
         // takes the rank of the creature type the source chose; none adds
         // nothing (CR 106.5).
         let rank = if mana::of_type(mana::attr(mana::key_of(w))) {
-            let ty =
-                crate::chosen::marks_resolving(g, self.stack_obj, self.ctx_of(Ctx::Source)).ty();
+            let ty = crate::chosen::marks_resolving(
+                g,
+                self.stack_obj,
+                self.ctx_of(Ctx::Source),
+                gx_prog::chosen::one(gx_prog::chosen::kind::TYPE),
+            )
+            .ty();
             let rank = self.work.derive.prog.creature_rank(ty);
             // A chosen type the program gave no rank (more named types than
             // ranks) is a capacity stall, never mana lost without a word.

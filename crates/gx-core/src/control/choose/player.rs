@@ -27,8 +27,15 @@
 //! controller when the choice was posed (CR 109.5), so the object's own
 //! relations do not move.
 //!
-//! Cost: cold; runs only when a choice outlives its chooser.
+//! The same question asks an entering permanent's controller for a player it keeps
+//! (CR 614.1c, 614.12, 607.2; [`entry`]): its `dest` is then a `Replace` frame, the
+//! candidates are the live seats, less the chooser for "an opponent", and the seat
+//! goes to that frame's mark.
+//!
+//! Cost: cold; runs only when a choice outlives its chooser, or for a permanent whose
+//! entry asks for a player.
 
+use gx_prog::chosen::kind as table;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -85,6 +92,52 @@ fn seats(live: u8, ctl: u8) -> u8 {
         return live;
     }
     live & !(1u8 << (ctl & 7))
+}
+
+/// The seats the frame at `at` offers: [`seats`], or for an entering permanent's own
+/// choice (CR 614.1c) every live seat, less the chooser when it asks for an opponent.
+fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> u8 {
+    let (live, seat) = (cx.live_mask(), byte(cx.g, at + SEAT));
+    let dest = cx.read(at + DEST, 2) as u16;
+    match cx.frame(dest).filter(|g| g.kind == FrameKind::Replace) {
+        Some(g) => match super::super::replace::entry_except(cx, g, table::PLAYER) {
+            Some(_) => live & !(1u8 << (seat & 7)),
+            None => live,
+        },
+        None => seats(live, seat),
+    }
+}
+
+/// [`run`] of an entering permanent's own choice for the `Replace` frame `g`: a
+/// chooser who left, or no candidate, makes no choice (CR 800.4a).
+fn entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    g: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = usize::from(f.at);
+    let seat = byte(cx.g, at + SEAT);
+    let live = cx.live_mask();
+    let mask = if has(live, seat) { offered(cx, at) } else { 0 };
+    let picked = byte(cx.g, at + PICKED) != 0;
+    if !picked && mask.count_ones() > 1 {
+        return Ok(Flow::Decide(Ask {
+            seat,
+            answerer: seat,
+            kind: DecisionKind::Choose,
+        }));
+    }
+    let value = match (mask, picked) {
+        (0, _) => None,
+        (_, true) => Some(cx.read(at + SET, 1) as u16),
+        (m, false) => Some(m.trailing_zeros() as u16),
+    };
+    cx.pop()?;
+    super::super::replace::entry_answer(cx, g, value)?;
+    Ok(Flow::Continue)
 }
 
 /// Passes the choice at `at` (its kind byte `ck`) on when its one chooser `seat` has left the game, and
@@ -175,6 +228,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
+    let dest = cx.read(at + DEST, 2) as u16;
+    if let Some(g) = cx.frame(dest).filter(|g| g.kind == FrameKind::Replace) {
+        return entry(cx, f, g);
+    }
     let ctl = byte(cx.g, at + SEAT);
     if byte(cx.g, at + PICKED) == 0 {
         let mask = seats(cx.live_mask(), ctl);
@@ -212,7 +269,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     sink: &mut Sink,
 ) {
     let at = f.at as usize;
-    let mask = seats(cx.live_mask(), byte(cx.g, at + SEAT));
+    let mask = offered(cx, at);
     for s in 0..8u8 {
         if has(mask, s) && !sink.push(code(class::CHOOSE, u32::from(s))) {
             return;
@@ -229,7 +286,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     let at = f.at as usize;
-    let mask = seats(cx.live_mask(), byte(cx.g, at + SEAT));
+    let mask = offered(cx, at);
     let seat = u8::try_from(arg_of(action)).map_err(|_| StepError::OutOfRange)?;
     if class_of(action) != class::CHOOSE || !has(mask, seat) {
         return Err(StepError::OutOfRange);

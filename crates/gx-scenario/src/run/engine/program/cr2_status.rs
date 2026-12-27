@@ -108,6 +108,10 @@ fn entry_flags(d: &Def, mutation: Mutation, row: &mut Row) {
     if d.cr2_status.enters_choose_word {
         asks(&mut row.entry, kind::WORD);
     }
+    if let Some(opponent) = d.cr2_status.enters_choose_player {
+        asks(&mut row.entry, kind::PLAYER);
+        row.entry.except = u8::from(opponent);
+    }
 }
 
 pub(super) fn row(

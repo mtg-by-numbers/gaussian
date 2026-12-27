@@ -83,6 +83,12 @@ pub enum Choose {
     /// As it enters, its controller may pay this much life (CR 614.1c,
     /// 614.12a, 119.4); if they don't, or can't, it enters tapped.
     PayLife(u8),
+    // fam-chosen
+    /// A player (CR 614.1c, 614.12, 607.2), kept on the permanent for the
+    /// abilities that read "the chosen player".
+    Player,
+    /// An opponent of its controller (CR 102.3), kept like [`Choose::Player`].
+    Opponent,
 }
 
 /// "As this enters, you may have it enter as a copy of a permanent on the battlefield that

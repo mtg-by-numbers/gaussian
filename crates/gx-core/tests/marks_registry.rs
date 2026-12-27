@@ -269,6 +269,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the table of kept choices, which marks::link::CHOSEN_SIZE reads",
     ),
     (
+        "gx-prog/src/chosen.rs",
+        "0x7F90",
+        "the table of kept choices, which marks::link::CHOSEN_PLAYER reads",
+    ),
+    (
         "gx-view/src/ce/riot.rs",
         "0x7F5C",
         "mirror of marks::link::RIOT: gx-view is below gx-core",
@@ -559,7 +564,8 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
 
 /// Engine ids the turn sweep frees with their object without being in
 /// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
-const CHOSEN_SWEPT: [u16; 11] = [
+const CHOSEN_SWEPT: [u16; 12] = [
+    link::CHOSEN_PLAYER,
     link::CHOSEN_SIZE,
     link::CHOSEN_TYPE,
     link::CHOSEN_COLOUR,

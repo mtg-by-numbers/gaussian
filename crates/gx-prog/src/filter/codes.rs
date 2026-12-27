@@ -132,6 +132,11 @@ pub mod prop {
     /// was attached to as it left, even if that host also left while the
     /// ability waited (CR 603.10a, 608.2h).
     pub const HOST_LKI: u8 = 40;
+    /// The value the operand keeps of the kind in `GET`'s high byte
+    /// ([`crate::chosen::kind`]; CR 607.2): what was chosen as the ability
+    /// resolves, else what its source chose. No value when none was chosen, or
+    /// when it is a player who left the game (CR 800.4a).
+    pub const CHOSEN: u8 = 42;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

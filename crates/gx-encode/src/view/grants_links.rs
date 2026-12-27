@@ -58,6 +58,8 @@ pub struct ChosenMarks {
     pub colour: Option<u8>,
     pub word: Option<u16>,
     pub size: Option<u8>,
+    /// The chosen player, relative to the viewer.
+    pub player: Option<u8>,
 }
 /// CR 607 linked-object pair (`link <= 0x00FF`) using listed positions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -238,6 +240,7 @@ impl SeatView<'_> {
             for rec in self.live_links().filter(|r| r.owner == obj) {
                 apply_chosen(&mut out, rec.link, rec.value);
             }
+            out.player = out.player.map(|s| self.rel(s));
         }
         out
     }
@@ -309,7 +312,7 @@ impl SeatView<'_> {
             | link::EXILE_HELD
             | link::TURN_RULE
             | link::GAME_RULE => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),
-            link::CAST_THIS_TURN => u16::from(self.rel(val as u8)),
+            link::CAST_THIS_TURN | link::CHOSEN_PLAYER => u16::from(self.rel(val as u8)),
             _ => val,
         }
     }
@@ -833,6 +836,7 @@ fn apply_chosen(out: &mut ChosenMarks, link: u16, val: u16) {
         kind::COLOUR if out.colour.is_none() => out.colour = Some(v as u8),
         kind::WORD if out.word.is_none() => out.word = Some(v),
         kind::SIZE if out.size.is_none() => out.size = Some(v as u8),
+        kind::PLAYER if out.player.is_none() => out.player = Some(v as u8),
         _ => {}
     }
 }

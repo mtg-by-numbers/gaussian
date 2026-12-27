@@ -175,7 +175,13 @@ impl Exec<'_> {
             .get(Ctx::Source as usize)
             .copied()
             .unwrap_or(0);
-        let chosen = crate::chosen::marks_resolving(g, self.stack_obj, source).col();
+        let chosen = crate::chosen::marks_resolving(
+            g,
+            self.stack_obj,
+            source,
+            gx_prog::chosen::one(gx_prog::chosen::kind::COLOUR),
+        )
+        .col();
         chosen.map_or(kept, |c| kept | 1 << c)
     }
 
