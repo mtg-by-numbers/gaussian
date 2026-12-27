@@ -474,8 +474,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectSet::Difference",
     // fam-players: what each player does and which players (CR 101.4, 102.1, 608.2c),
     // `players`; the players who did (or did not do) what an earlier instruction says,
-    // `lanes::m1_earlier` and `players::took`; an act as a cost (CR 118.12), whose reader
-    // refuses every act but those it names.
+    // `lanes::m1_earlier` and `players::took`.
     "Instruction::ForEachPlayer",
     "PlayerRef::Bound",
     "PlayerRef::EventSubject",
@@ -494,7 +493,6 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Attack",
     "EventSpec::AttackUnblocked",
     "Condition::PlayerTook",
-    "CostPart::PlayerAction",
     // A count of this turn's events (CR 608.2i), `players::dealt` and `lanes::m1p_history`.
     "Expr::EventHistory",
     "HistoryMeasure::Occurrences",
@@ -511,7 +509,6 @@ pub const LOWERED: &[&str] = &[
     "ValueKind::Player",
     "Operand::Players",
     "PlayerRef::Chosen",
-    "PlayerRef::OneOf",
     // fam-replace: `lower::replace_made`, and every battlefield replacement (CR 614.1): one no
     // reader takes is refused where it is lowered, by its own name.
     "Operation::CreateReplacement",
@@ -546,7 +543,6 @@ pub const LOWERED: &[&str] = &[
     "PlayerAction::Draw",
     "ObjectAction::Cast",
     "SpellTiming::OwnTurnOnly",
-    "TurnWindow::Combat",
     "TurnSection::Untap",
     "TurnSection::Upkeep",
     "TurnSection::Draw",
