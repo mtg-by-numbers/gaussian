@@ -1,0 +1,65 @@
+# Four seats. A real instant (Oracle id 615927c2-3fb0-4e64-a1a7-55fb56de1423) has each opponent
+# sacrifice a creature or planeswalker with the greatest mana value among those they control. The
+# greatest is read for each player: p2 has one to name, p3 picks between two of the same mana value, and
+# p1's own larger creature counts for nobody. p3's pick is made before p2's creature has gone (CR
+# 101.4). p4 has left the game and is not asked (CR 800.4a).
+scenario a-real-spell-has-each-opponent-sacrifice-the-greatest-of-their-own
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag spell sacrifice oracle multiplayer players
+def "Stand-in Shadow" oracle 615927c2-3fb0-4e64-a1a7-55fb56de1423
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Shadow" as @spell
+mana p1 {2}{B}
+card p1 battlefield "Hill Brute" as @b1
+card p2 battlefield "Tall Runner" as @m2
+card p2 battlefield "Moss Bear" as @f2
+card p3 battlefield "Tall Runner" as @m3
+card p3 battlefield "Tall Runner" as @n3
+card p3 battlefield "Moss Bear" as @f3
+card p4 battlefield "Tall Runner" as @m4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p4 concede
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+offered choose @m2
+not-offered choose @f2
+
+[actions]
+p2 choose @m2
+
+[expect]
+decision p3 choose
+offered choose @m3
+offered choose @n3
+not-offered choose @f3
+zone @m2 battlefield
+
+[actions]
+p3 choose @n3
+
+[expect]
+zone @m2 graveyard
+zone @n3 graveyard
+zone @m3 battlefield
+zone @f2 battlefield
+zone @f3 battlefield
+zone @b1 battlefield

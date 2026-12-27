@@ -531,14 +531,17 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
-        Some("ControlledBy") => match relation_of(controlled_player_set(a)?) {
-            Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
-                if kind(a) != Some("One") =>
-            {
-                return Err(shape("relation"));
-            }
-            Some(r) => Filter::Controller(r),
-            None => return Err(shape("relation")),
+        Some("ControlledBy") => match super::players::dealt::controlled_by(a) {
+            Some(r) => r?,
+            None => match relation_of(controlled_player_set(a)?) {
+                Some(Relation::TargetPlayer(_) | Relation::DefendingPlayerOfSource)
+                    if kind(a) != Some("One") =>
+                {
+                    return Err(shape("relation"));
+                }
+                Some(r) => Filter::Controller(r),
+                None => return Err(shape("relation")),
+            },
         },
         Some("OwnedBy") => match player_set(a)? {
             // CR 108.3, 111.2: every object has an owner.

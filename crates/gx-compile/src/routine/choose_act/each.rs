@@ -86,7 +86,7 @@ fn by_seat(
     let head = t.pc();
     t.lines.push(String::new());
     let body = t.next;
-    let f = bound_count::filter(filter, x.binding, Relation::TargetPlayer(s));
+    let f = bound_count::filter(filter, x.binding, bound_count::to(s));
     let f = filter_ref_regs(c, &f, t)?;
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
     // ability's controller chooses at every seat.

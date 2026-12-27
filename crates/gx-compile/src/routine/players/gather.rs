@@ -9,6 +9,7 @@
 //! | "may sacrifice a permanent" by the bound seat | the one optional sacrifice every looped seat chooses for (`sacrifice::line_optional`) | 101.4, 701.21a, 608.2d |
 //! | one `ChooseCards` of the bound seat | [`super::chosen`]'s, which leaves the set of what every seat moved | 101.4, 608.2c |
 //! | the same under one `If` of the loop's player ("each player who can't discards a card") | the same, the choice of a seat the condition does not hold for jumped over | 101.4, 608.2c |
+//! | `Sacrifice` or `ChooseAct` of one permanent of a set read for the bound seat ("the greatest power among creatures they control") | `ChooseEach`: every seat picks, then all go at once | 101.4, 608.2d |
 //! | `Put` of the cards the bound seat owns of an earlier exile, every seat looped | one `Put` of the set, each card under its owner | 101.4, 110.2a |
 //!
 //! The seats choose in turn order and then all the cards move as one batch, so
@@ -23,7 +24,7 @@ use super::super::{Compiled, Text, each_obj, emit_choose_hand_word, flow, sacrif
 use super::super::{dest, filter_ref};
 use crate::filter::Refusal;
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Effect, Pick};
+use gx_ir::effect::{ChooseActKind, ChooseEach, EachChooser, EachSeats, Effect, Pick};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
@@ -109,6 +110,37 @@ fn exiled(x: &ForEach) -> Option<Effect> {
     })
 }
 
+/// "Each opponent sacrifices the creature with the greatest power among creatures they
+/// control", or returns it: a loop over one pick from a set that is read for each player.
+/// Every seat picks in turn order, then the picks go at once (CR 101.4, 608.2d, 701.21a),
+/// which is `ChooseEach`.
+fn at_once(x: &ForEach) -> Option<Effect> {
+    let bound = PlayerRef::Bound(x.binding);
+    let (set, act) = match &x.body[..] {
+        [
+            Effect::Sacrifice {
+                players,
+                set,
+                one: true,
+            },
+        ] if *players == PlayerSet::One(bound) => (set, ChooseActKind::Sacrifice),
+        [Effect::ChooseAct(a)] if a.player == bound && a.n == 1 => (&a.set, a.act),
+        _ => return None,
+    };
+    format!("{set:?}").contains("Bound(").then(|| {
+        Effect::ChooseEach(Box::new(ChooseEach {
+            seats: match x.seats {
+                Seats::All => EachSeats::All,
+                Seats::Opponents => EachSeats::Opponents,
+            },
+            chooser: EachChooser::Seat,
+            binding: x.binding,
+            set: set.clone(),
+            act,
+        }))
+    })
+}
+
 /// A number of cards each looped seat discards.
 struct Picks<'a> {
     n: u8,
@@ -133,6 +165,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         return Ok(true);
     }
     let read = t.this_way.read();
+    if let Some(e) = at_once(x).filter(|_| !read) {
+        super::effect(&e, c, t)?;
+        return Ok(true);
+    }
     let bound = PlayerSet::One(PlayerRef::Bound(x.binding));
     let who = match x.seats {
         Seats::All => PlayerSet::All,

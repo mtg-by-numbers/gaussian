@@ -389,6 +389,10 @@ pub const LOWERED: &[&str] = &[
     // reader refuses every act but those it names.
     "Condition::PlayerTook",
     "CostPart::PlayerAction",
+    // A count of this turn's events (CR 608.2i), `players::dealt` and `lanes::m1p_history`.
+    "Expr::EventHistory",
+    "HistoryMeasure::Occurrences",
+    "HistoryWindow::ThisTurn",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`
