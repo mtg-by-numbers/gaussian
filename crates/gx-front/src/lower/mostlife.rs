@@ -8,61 +8,21 @@
 //! an `AttackingDefender` test of the source, an intervening "if" tested again
 //! as the ability resolves (CR 603.4), and the `defenders` of an `Attack`
 //! event (CR 508.1, 603.2), tested once when the attack is declared like
-//! dethrone's. Two other shapes share [`life_extreme`]: the controller's life
-//! above the `Minimum` of the opponents' ([`than_an_opponent`]), and the
-//! `Minimum` of `All` players' life totals in `lower::arith` (`Expr::LowestLife`).
-//! Any other use of `AmongPlayers` refuses with the rest of its kind.
+//! dethrone's. [`compared`] reads your own measure against the least or the
+//! greatest of your opponents' as the test of some opponent it is.
 //!
 //! Design: [10-combat.md](../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{args, kind};
 use crate::json::Value;
+use gx_ir::arith::Expr;
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::flow::{Cond, Measure};
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The member `k` of `v`, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
-}
-
-/// Whether an `AmongPlayers` life extreme asks for the greatest or the least.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Extreme {
-    /// Lowest life total (`Minimum`).
-    Min,
-    /// Highest life total (`Maximum`).
-    Max,
-}
-
-/// Which players an `AmongPlayers` life extreme ranges over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scope {
-    /// All players (`All`).
-    All,
-    /// The controller's opponents (`OpponentsOf(AbilityController)`).
-    Opponents,
-}
-
-/// Parses an `AmongPlayers` node whose measure is `Life` over `All` players
-/// or `OpponentsOf(AbilityController)` (CR 119.1); any other shape returns `None`.
-pub fn life_extreme(v: &Value) -> Option<(Extreme, Scope)> {
-    if kind(v) != Some("AmongPlayers") {
-        return None;
-    }
-    let a = args(v);
-    if field(a, "number").str() != Some("Life") {
-        return None;
-    }
-    let ext = match field(a, "aggregation").str()? {
-        "Minimum" => Extreme::Min,
-        "Maximum" => Extreme::Max,
-        _ => return None,
-    };
-    let p = field(a, "players");
-    let scope = match kind(p)? {
-        "All" => Scope::All,
-        "OpponentsOf" if kind(args(p)) == Some("AbilityController") => Scope::Opponents,
-        _ => return None,
-    };
-    Some((ext, scope))
 }
 
 /// Whether `p`, a player set, is exactly "the players whose life equals the
@@ -86,31 +46,47 @@ pub fn is_most_life(p: &Value) -> bool {
         && args(bound).int().is_some()
         && args(bound).int() == a.get("binding").and_then(Value::int);
     let t = args(test);
+    let most_life = Num::Expr(Box::new(Expr::AmongPlayers(
+        true,
+        Measure::Life,
+        PlayerSet::All,
+    )));
     let greatest = kind(test) == Some("Compare")
         && t.get("comparison").and_then(Value::str) == Some("Equal")
-        && life_extreme(field(t, "value")) == Some((Extreme::Max, Scope::All));
+        && super::filter::number(field(t, "value")).is_ok_and(|n| n == most_life);
     life_of_bound && greatest
 }
 
-/// "You have more life than an opponent" (CR 102.3): your life total is above the
-/// lowest among your opponents, so at least one opponent has less than you. `left`
-/// and `test` are a `Compare`'s two sides; any other pair is `None`.
-pub fn than_an_opponent(left: &Value, test: &Value) -> Option<gx_ir::flow::Cond> {
-    use gx_ir::{arith::Expr, flow::Cond, flow::Measure, value::Cmp, value::Value as Num};
-    let you = |p: &Value| kind(p) == Some("AbilityController");
-    let (l, t) = (args(left), args(test));
-    let holds = kind(left) == Some("PlayerNumber")
-        && field(l, "number").str() == Some("Life")
-        && you(field(l, "player"))
-        && field(t, "comparison").str() == Some("Greater")
-        && life_extreme(field(t, "value")) == Some((Extreme::Min, Scope::Opponents));
-    // Mutant: an opponent with as much life counts, or more.
-    let measured = if crate::toggle::on("more-life-read-as-less") {
-        Expr::OpponentsWithMore(Measure::Life)
-    } else {
-        Expr::OpponentsWithFewer(Measure::Life)
+/// The condition that `left` compares with `right` as `op` says. Your own measure
+/// against the least or the greatest of your opponents' is a test of some
+/// opponent (CR 102.3, 603.4): "you have more life than an opponent" is one with
+/// less than you, "an opponent has more" one with more. Any other pair is the
+/// comparison itself.
+pub fn compared(left: Num, op: Cmp, right: Num) -> Cond {
+    let theirs = match &right {
+        Num::Expr(e) => match &**e {
+            Expr::AmongPlayers(greatest, m, PlayerSet::Opponents(PlayerRef::You)) => {
+                Some((*greatest, m.clone()))
+            }
+            _ => None,
+        },
+        _ => None,
     };
-    holds.then(|| Cond::Compare(Num::Expr(Box::new(measured)), Cmp::Ge, Num::Fixed(1)))
+    let yours =
+        |m: &Measure| super::lanes::m1_l17::measure_of(left.clone()).is_ok_and(|mine| mine == *m);
+    match (op, theirs) {
+        (Cmp::Gt, Some((false, m))) if yours(&m) => {
+            // Mutant: an opponent with as much counts, or more.
+            let measured = if crate::toggle::on("more-life-read-as-less") {
+                Expr::OpponentsWithMore(m)
+            } else {
+                Expr::OpponentsWithFewer(m)
+            };
+            Cond::Compare(Num::Expr(Box::new(measured)), Cmp::Ge, Num::Fixed(1))
+        }
+        (Cmp::Lt, Some((true, m))) if yours(&m) => Cond::OpponentHasMore(m),
+        _ => Cond::Compare(left, op, right),
+    }
 }
 
 /// Whether the filter `f` of an `ObjectMatches` test of the source is

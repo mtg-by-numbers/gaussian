@@ -9,8 +9,8 @@
 //!   supported non-mana leg (fixed positive life, battlefield sacrifice,
 //!   non-random discard, tap of untapped permanents you control, or supported
 //!   zone move);
-//! - a `ReduceCost` of the spell itself by constant amounts, generic or one
-//!   colour (CR 601.2f, 118.7);
+//! - a `ReduceCost` of the spell itself ([`amount::own`]) by constant amounts or
+//!   by a number, generic or one colour (CR 601.2f, 118.7);
 //! - an `AdditionalCost` that is mana only, once and not optional, or that has
 //!   one non-random discard, sacrifice, fixed life payment, tap of untapped
 //!   permanents, or supported zone move (and at most one mana part), or
@@ -34,23 +34,26 @@
 //! `shape:conditional cast cost` (`CastingRule::If`, `Ability::CostBranch`),
 //! `shape:cast permission` (another origin, another zone, another player, a
 //! rider that is not the flashback exile), `shape:flashback cost` (a cost with
-//! a part that is not mana), `shape:cost amount` (an amount that counts) and
-//! `shape:cost symbol`.
+//! a part that is not mana), `shape:cost amounts` (several amounts, one of them
+//! a number), `shape:counted cost colour`, `shape:cost colour` and
+//! `shape:cost symbol`; a number no reader names keeps its own refusal.
 //! Any other `CastingRule` (spend as any type, ...) returns `None`:
 //! today's refusal by its kind.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-mod amount;
+pub(super) mod amount;
 mod xcost;
-use super::filter::{card_type, colour};
+
+use super::filter::colour;
 use super::{Refusal, kind, shape};
 use crate::json::Value;
+use amount::mana_of;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost, Pips};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Destination, Mana};
-use gx_ir::filter::{CardType, Colour, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -70,7 +73,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/14";
+pub const VERSION: &str = "casting/15";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -81,26 +84,6 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
         }
         _ => None,
     }
-}
-
-fn mana_of(c: Colour) -> Mana {
-    match c {
-        Colour::W => Mana::W,
-        Colour::U => Mana::U,
-        Colour::B => Mana::B,
-        Colour::R => Mana::R,
-        Colour::G => Mana::G,
-    }
-}
-
-fn amount(v: &Value) -> Result<u8, Refusal> {
-    let n = if kind(v) == Some("Constant") {
-        v.get("args").and_then(Value::int)
-    } else {
-        None
-    };
-    n.and_then(|n| u8::try_from(n).ok())
-        .ok_or_else(|| shape("cost amount"))
 }
 
 /// The symbols of a mana cost: generic counts and single colours.
@@ -266,161 +249,6 @@ fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
         None => vec![l],
     };
     Ok(FlashCost::Cost(Box::new(Cost { parts })))
-}
-
-/// True when `v` is `ControlledBy(One(AbilityController))`.
-fn controlled_by_you(v: &Value) -> bool {
-    kind(v) == Some("ControlledBy")
-        && v.get("args").is_some_and(|one| {
-            kind(one) == Some("One")
-                && one
-                    .get("args")
-                    .is_some_and(|p| kind(p) == Some("AbilityController"))
-        })
-}
-
-/// The card type when `v` is `CardType(<name>)`.
-fn card_type_clause(v: &Value) -> Option<CardType> {
-    (kind(v) == Some("CardType"))
-        .then(|| v.get("args").and_then(Value::str))
-        .flatten()
-        .and_then(|s| card_type(s).ok())
-}
-
-/// A generic `ReduceCost` entry whose amount is the sum of power of permanents
-/// of one card type its caster controls on the battlefield (CR 601.2f, 118.7a).
-fn reduce_by_power(r: &Value) -> Option<CardType> {
-    if !matches!(r.get("color"), None | Some(Value::Null)) {
-        return None;
-    }
-    let amt = r.get("amount")?;
-    if kind(amt) != Some("Aggregate") {
-        return None;
-    }
-    let a = amt.get("args")?;
-    if a.get("aggregation").and_then(Value::str) != Some("Sum")
-        || a.get("property").and_then(Value::str) != Some("Power")
-    {
-        return None;
-    }
-    let objs = a.get("objects")?;
-    if kind(objs) != Some("Zone") {
-        return None;
-    }
-    let z = objs.get("args")?;
-    if kind(z) != Some("Permanent") {
-        return None;
-    }
-    match z.get("scope").and_then(only) {
-        Some(("Shared", v)) if v.str() == Some("Battlefield") => {}
-        _ => return None,
-    }
-    let f = z.get("filter")?;
-    if kind(f) != Some("AllOf") {
-        return None;
-    }
-    let [c0, c1] = f.get("args").and_then(Value::arr)? else {
-        return None;
-    };
-    if controlled_by_you(c0) {
-        card_type_clause(c1)
-    } else if controlled_by_you(c1) {
-        card_type_clause(c0)
-    } else {
-        None
-    }
-}
-
-/// "This spell costs {N} less": constants (generic or one colour that spills
-/// into generic, CR 118.7c), or a single generic reduction counted by the
-/// total power of the caster's permanents of one card type (CR 601.2f, 118.7a).
-fn reduce(rs: &Value) -> Result<Casting, Refusal> {
-    let entries = rs.arr().ok_or_else(|| shape("cost amount"))?;
-    if let [r] = entries
-        && let Some(t) = reduce_by_power(r)
-    {
-        return Ok(Casting::ReduceByPower(t));
-    }
-    if let [r] = entries
-        && let Some(set) = reduce_by_count(r)
-    {
-        return Ok(Casting::ReduceByCount(Box::new(set)));
-    }
-    if let [r] = entries
-        && let Some(v) = reduce_by_party(r)
-    {
-        return Ok(Casting::ReduceByValue(v));
-    }
-    if let [r] = entries
-        && let Some(v) = reduce_by_devotion(r)
-    {
-        return Ok(Casting::ReduceByValue(v?));
-    }
-    if let [r] = entries
-        && let Some(c) = amount::reduce_per_opponent(r)?
-    {
-        return Ok(c);
-    }
-    if let [r] = entries
-        && let Some(v) = amount::reduce_by_expr(r)
-    {
-        return Ok(Casting::ReduceByValue(v));
-    }
-    let mut out = Vec::new();
-    for r in entries {
-        let n = amount(r.get("amount").unwrap_or(&Value::Null))?;
-        let c = match r.get("color").and_then(Value::str) {
-            None => None,
-            Some(c) => Some(mana_of(colour(c).ok_or_else(|| shape("cost symbol"))?)),
-        };
-        out.push((c, n));
-    }
-    Ok(Casting::ReduceSelf(out))
-}
-
-/// One uncoloured reduction counted by its caster's devotion to a set of
-/// colours (CR 601.2f, 118.7a, 700.5): "costs {X} less, where X is your
-/// devotion to black". `None` when the amount counts no mana symbols; the
-/// refusal of `lanes::m1_thisway::devotion` when the symbols are not those of
-/// the permanents the caster controls.
-fn reduce_by_devotion(r: &Value) -> Option<Result<gx_ir::value::Value, Refusal>> {
-    if !matches!(r.get("color"), None | Some(Value::Null)) {
-        return None;
-    }
-    let a = r.get("amount")?;
-    (kind(a) == Some("CountManaSymbols")).then(|| super::lanes::m1_thisway::devotion(a))
-}
-
-/// One uncoloured reduction counted by the size of a player's party (CR 601.2f,
-/// 118.7a, 700.8): "for each creature in your party". `None` when the amount
-/// is anything else.
-fn reduce_by_party(r: &Value) -> Option<gx_ir::value::Value> {
-    if !matches!(r.get("color"), None | Some(Value::Null)) {
-        return None;
-    }
-    let a = r.get("amount")?;
-    if kind(a) != Some("PartySize") {
-        return None;
-    }
-    let p = super::filter::player_ref(a.get("args")?).ok()?;
-    Some(gx_ir::value::Value::Expr(Box::new(
-        gx_ir::arith::Expr::PartySize(p),
-    )))
-}
-
-/// One uncoloured reduction counted by `CountObjects` of a zone set (CR
-/// 601.2f, 118.7a): "for each creature on the battlefield". `None` when the
-/// amount is not that; the compiler decides which sets it can read.
-pub(super) fn reduce_by_count(r: &Value) -> Option<ObjSet> {
-    if !matches!(r.get("color"), None | Some(Value::Null)) {
-        return None;
-    }
-    let a = r.get("amount")?;
-    if kind(a) != Some("CountObjects") {
-        return None;
-    }
-    let set = super::filter::set(a.get("args")?).ok()?;
-    matches!(set, ObjSet::Zone { .. }).then_some(set)
 }
 
 /// Reads `{"TargetsBeyond": n}` from an additional cost's `repetition` field.
@@ -734,7 +562,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     };
     let c = match k {
         "Permission" => permission(v),
-        "ReduceCost" => reduce(v),
+        "ReduceCost" => amount::own(v),
         "AdditionalCost" => additional(v),
         "AlternativeCost" => alternative(v),
         "Flash" => flash_for(v),

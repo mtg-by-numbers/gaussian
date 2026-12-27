@@ -46,6 +46,7 @@ use crate::filter::Refusal;
 use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::effect::{Body, Counter, Effect, Recipient, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::flow::Measure;
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
@@ -177,7 +178,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::OpponentsAttackedThisCombat(p) => {
             super::m1p::history::opponents_attacked(p, gx_prog::spell::tally::THIS_COMBAT, c, t)
         }
-        Expr::LowestLife => lowest_life(t),
+        Expr::LowestLife => super::players::among(false, &Measure::Life, &PlayerSet::All, c, t),
         // CR 903.8, 601.2i: the casts of the player's commanders from the command zone.
         Expr::CommanderCasts(p) => seat_read(p, prop::CMDR_CASTS, t),
         // CR 603.4, 601.2i: the most any one player cast last turn (the header byte).
@@ -185,6 +186,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::ConvokeCount(_) => Err("engine:convoke count outside an entry".into()),
         Expr::RollDie(sides) => super::dice::roll(*sides, t),
         Expr::SpellsLastTurnMax => seat_read(&PlayerRef::You, prop::SPELLS_PREV_MAX, t),
+        Expr::Max(a, b) => binary("MAX", a, b, c, t),
+        Expr::Min(a, b) => binary("MIN", a, b, c, t),
+        Expr::AmongPlayers(greatest, m, who) => super::players::among(*greatest, m, who, c, t),
     }
 }
 
@@ -528,28 +532,6 @@ fn players(p: &PlayerSet, t: &mut Text<'_>) -> Result<String, Refusal> {
 /// A seat's life total (CR 119.1).
 fn life(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     seat_read(p, prop::LIFE, t)
-}
-
-/// The lowest life total among the seats still in the game (CR 119.1, 800.4a):
-/// the controller's own, then `MIN` over the loop of every seat that has not
-/// left (`seats::ALL` skips one that has).
-fn lowest_life(t: &mut Text<'_>) -> Result<String, Refusal> {
-    let acc = t.reg()?;
-    let mark = t.next;
-    let (s, v) = (t.reg()?, t.reg()?);
-    t.lines
-        .push(format!("GET r{acc}, ctx.controller, #{}", prop::LIFE));
-    let head = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(format!("GET r{v}, r{s}, #{}", prop::LIFE));
-    t.lines.push(format!("MIN r{acc}, r{acc}, r{v}"));
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.pc();
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_SEAT r{s}, #{}, #{end}", seats::ALL);
-    }
-    t.next = mark;
-    Ok(format!("r{acc}"))
 }
 
 /// `GET` of seat property `code` for the seat `p` names: a life total (CR

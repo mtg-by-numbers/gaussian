@@ -79,7 +79,7 @@ pub(super) fn watched(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
 
 /// The watch of `edge` over the objects `o`, for the players their controller
 /// clause names; the clause "you control" gives [`Expr::Watched`].
-pub(super) fn watched_by(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
+pub(in crate::lower) fn watched_by(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
     let refuse = || shape("history zone change");
     let parts: &[Value] = match kind(o) {
         Some("AllOf") => args(o).arr().unwrap_or(&[]),
@@ -244,9 +244,6 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// another lane reads.
 pub(super) fn counted(h: &Value) -> Answer<Expr> {
     if let Some(o) = at(h, "event").get("Object") {
-        if at(o, "event").str() == Some("Attacks") {
-            return Some(attacked(h, at(o, "objects")));
-        }
         // A permanent of any kind, and one that a player controlled, keep their fixed tallies.
         let of = at(o, "objects");
         let parts = if kind(of) == Some("AllOf") { args(of).arr()? } else { std::slice::from_ref(of) };
@@ -256,17 +253,6 @@ pub(super) fn counted(h: &Value) -> Answer<Expr> {
     }
     let d = at(h, "event").get("Discard")?;
     Some(discarded(d).and_then(|f| count(h, WatchEdge::Discarded, at(d, "players"), f)))
-}
-
-/// The creatures `o` declared as attackers this turn (CR 508.1a, 500.4). A player's attack stays
-/// with `m1p_raid`.
-fn attacked(h: &Value, o: &Value) -> Result<Expr, Refusal> {
-    if at(h, "measure").str() != Some("Occurrences") || at(h, "window").str() != Some("ThisTurn") {
-        return Err(shape("attack count window"));
-    }
-    // Wrong lowering (CR 508.1a): counts the creatures that entered.
-    let wrong = crate::toggle::on("attacked-count-reads-entries");
-    watched_by(if wrong { WatchEdge::Entered } else { WatchEdge::Attacked }, o)
 }
 
 /// The permanents of the kind `o` that left the battlefield this turn, whoever controlled them

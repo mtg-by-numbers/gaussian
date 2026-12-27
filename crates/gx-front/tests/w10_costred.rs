@@ -109,7 +109,7 @@ fn a_cost_that_counts_refuses_by_shape() {
     let x = cost(YOU, &reduce(amount, "null", true), ANY);
     assert_eq!(
         refusal(costred::ability(&json(&x)).unwrap()),
-        "shape:cost amount"
+        "Expr::ObjectProperty"
     );
     let life = r#"{"Increase":{"parts":[{"Life":{"args":3,"kind":"Constant"}}]}}"#;
     let x = cost(YOU, life, ANY);
@@ -172,12 +172,12 @@ fn a_reduction_per_plus_one_counter_on_source_lowers() {
     let named = r#"{"args":{"information":"CurrentOrLastKnown","kind":{"Named":"OilCounter"},"recipients":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"}},"kind":"CountCounters"}"#;
     let oil = lowered(&cost(YOU, &reduce(named, "null", true), ANY));
     assert!(matches!(oil.scale, Scale::PerSourceCounter(Counter::Plain(_))));
-    // Player-only counter kinds or non-source recipients still refuse by shape.
+    // Player-only counter kinds or non-source recipients still refuse.
     let player_counter = r#"{"args":{"information":"CurrentOrLastKnown","kind":{"Named":"PoisonCounter"},"recipients":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"}},"kind":"CountCounters"}"#;
     let bad = cost(YOU, &reduce(player_counter, "null", true), ANY);
     assert_eq!(
         refusal(costred::ability(&json(&bad)).unwrap()),
-        "shape:cost amount"
+        "shape:poison counter on object"
     );
 }
 

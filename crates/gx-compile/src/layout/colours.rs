@@ -267,9 +267,12 @@ fn value_mana_spent_colours(v: &gx_ir::value::Value) -> u8 {
             Expr::ManaSpent(_, mask) if mask & !0x1F == 0 && (mask & 0x1F).count_ones() == 1 => {
                 mask & 0x1F
             }
-            Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
-                value_mana_spent_colours(a) | value_mana_spent_colours(b)
-            }
+            Expr::Mul(a, b)
+            | Expr::Add(a, b)
+            | Expr::Sub(a, b)
+            | Expr::Div(a, b, _)
+            | Expr::Max(a, b)
+            | Expr::Min(a, b) => value_mana_spent_colours(a) | value_mana_spent_colours(b),
             _ => 0,
         },
         _ => 0,

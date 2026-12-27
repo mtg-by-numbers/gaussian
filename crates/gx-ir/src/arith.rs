@@ -284,6 +284,16 @@ pub enum Expr {
     /// phase's declaration (CR 702.121a, 508.6): [`Expr::OpponentsAttacked`]
     /// without the turn's other combats. It is read in the declare attackers step.
     OpponentsAttackedThisCombat(PlayerRef),
+    // fam-numbers (D-LABEL append)
+    /// The larger of two numbers (CR 107.1).
+    Max(Value, Value),
+    /// The smaller of two numbers (CR 107.1).
+    Min(Value, Value),
+    /// The greatest (`true`) or least (`false`) of a measure over the players
+    /// `who` still in the game (CR 102.1, 800.4a): their life total, or the
+    /// objects each of them controls or owns. The filter of
+    /// [`Measure::Count`](crate::flow::Measure::Count) names the player as "you".
+    AmongPlayers(bool, crate::flow::Measure, PlayerSet),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

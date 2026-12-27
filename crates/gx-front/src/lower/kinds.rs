@@ -472,6 +472,12 @@ pub const LOWERED: &[&str] = &[
     "SequenceEnd::Top",
     "ObjectFilter::HasAttached",
     "ObjectSet::Difference",
+    // fam-numbers: `lower::arith`, `lower::dice`.
+    "KeywordAction::RollDie",
+    "Expr::DieResult",
+    "Expr::Maximum",
+    "Expr::Minimum",
+    "Expr::Conditional",
     // fam-players: what each player does and which players (CR 101.4, 102.1, 608.2c),
     // `players`; the players who did (or did not do) what an earlier instruction says,
     // `lanes::m1_earlier` and `players::took`.

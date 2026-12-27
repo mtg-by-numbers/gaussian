@@ -3,6 +3,9 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Multiply`, `Add`, `Subtract` | `Expr::Mul`, `Add`, `Sub` over two numbers | 107.1 |
+//! | `Maximum`, `Minimum` | `Expr::Max`, `Expr::Min` of two numbers | 107.1 |
+//! | `Conditional` of two constants | `Expr::Add` of the smaller and `Value::When` the condition holds, the rest | 608.2h |
+//! | `AmongPlayers` of life, cards in hand or permanents over all players or your opponents | `Expr::AmongPlayers`, `Expr::LowestLife` | 102.1, 119.1, 402, 110.2 |
 //! | `Divide` | `Expr::Div`, `Rounding::Up` or `Down` (none given: down) | 107.1a |
 //! | `Aggregate` of `Maximum` or `Sum` | `Expr::Most`, `Sum` over a set of a power, toughness or mana value | 208.1, 202.3 |
 //! | `Aggregate` of `Minimum` | `Expr::Least` over battlefield permanents, the same characteristics | 208.1, 202.3 |
@@ -22,6 +25,10 @@
 //! | `ConvokeCount` of `Source` | `Expr::ConvokeCount` (an entry's counter amount) | 702.51c |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
+//! | `CountCounters` of one kind, or of every kind (`null`), on one object | `Expr::CountersOn` | 122.1, 608.2h |
+//! | `EventHistory` of the objects that attacked, `ThisTurn` | `Expr::Watched` or `WatchedBy`, declared attackers | 508.1a, 500.4 |
+//! | `EventHistory` of your casts of a commander from the command zone, `ThisGame` | `Expr::CommanderCasts` | 903.8, 601.2i |
+//! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
 //! | `CountCounters` of `PoisonCounter` or `RadCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
@@ -39,9 +46,10 @@
 use super::filter::{number as operand, obj_ref, player_ref, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::arith::{DistinctProp, Expr, Round};
+use gx_ir::arith::{DistinctProp, Expr, Round, WatchEdge};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -89,7 +97,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/24";
+pub const VERSION: &str = "arith/25";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -128,6 +136,10 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             _ => Err("Expr::TimesKicked".to_owned()),
         });
     }
+    // CR 706.4: the result kept as the die was rolled.
+    if kind(v) == Some("DieResult") {
+        return Some(super::dice::id(args(v).int()).map(Num::Bound));
+    }
     // CR 603.7h: the times this ability has resolved this turn, now included.
     if kind(v) == Some("TimesResolvedThisTurn") {
         return Some(Ok(Num::Expr(Box::new(Expr::TimesResolved))));
@@ -149,10 +161,10 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
         "Divide" => divide(args(v)),
         "Aggregate" => aggregate(args(v))?,
-        "AmongPlayers" => (super::mostlife::life_extreme(v)
-            == Some((super::mostlife::Extreme::Min, super::mostlife::Scope::All)))
-        .then_some(Ok(Expr::LowestLife))?,
-        "Maximum" => maximum_of_most(args(v))?,
+        "AmongPlayers" => among_players(args(v)),
+        "Maximum" => maximum_of_most(args(v)).unwrap_or_else(|| pair("Maximum", args(v))),
+        "Minimum" => pair("Minimum", args(v)),
+        "Conditional" => conditional(args(v)),
         "CountPlayers" if kind(args(v)) == Some("OpponentsAttackedBy") => {
             opponents_attacked(args(args(v)))
         }
@@ -181,7 +193,8 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         }
         "ObjectProperty" => Ok(object_property(args(v))?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
-        "CountCounters" => player_counters(args(v)),
+        "CountCounters" => counters(args(v)),
+        "EventHistory" => history(args(v))?,
         "CountDistinct" => distinct(args(v))?,
         // CR 700.8: the size of a player's party.
         "PartySize" => player_ref(args(v)).map(Expr::PartySize),
@@ -209,7 +222,7 @@ fn opponents_attacked(a: &Value) -> Result<Expr, Refusal> {
     }
 }
 
-/// `Multiply`, `Add` or `Subtract` of two numbers.
+/// `Multiply`, `Add`, `Subtract`, `Maximum` or `Minimum` of two numbers.
 fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
     let [l, r] = a.arr().unwrap_or(&[]) else {
         return Err(shape("operands"));
@@ -218,6 +231,8 @@ fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
     Ok(match k {
         "Multiply" => Expr::Mul(l, r),
         "Add" => Expr::Add(l, r),
+        "Maximum" => Expr::Max(l, r),
+        "Minimum" => Expr::Min(l, r),
         _ => Expr::Sub(l, r),
     })
 }
@@ -258,7 +273,7 @@ fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
 /// `Maximum` of two `Aggregate(Maximum, P, set)` expressions of the same
 /// property (CR 202.3: "the greatest mana value among permanents you control
 /// and cards in your graveyard"): folded into `Expr::Most(P, Union[a, b])`.
-/// Any other `Maximum` gives `None` and keeps its `Expr::Maximum` refusal.
+/// Any other `Maximum` gives `None`: the larger of two numbers.
 fn maximum_of_most(a: &Value) -> Option<Result<Expr, Refusal>> {
     let [l, r] = a.arr()? else {
         return None;
@@ -286,6 +301,75 @@ fn maximum_of_most(a: &Value) -> Option<Result<Expr, Refusal>> {
         (Err(e), _) | (_, Err(e)) => Err(e),
         _ => return None,
     })
+}
+
+/// `AmongPlayers`: the greatest or least of one number over all players or over
+/// your opponents (CR 102.1, 102.3), the number read as the ability's
+/// controller's own.
+fn among_players(a: &Value) -> Result<Expr, Refusal> {
+    let greatest = match text(a, "aggregation") {
+        Some("Maximum") => true,
+        Some("Minimum") => false,
+        other => return Err(format!("Aggregation::{}", other.unwrap_or("?"))),
+    };
+    let players = a.get("players").unwrap_or(&Value::Null);
+    let who = match kind(players) {
+        // Every other player is an opponent in a free-for-all game (CR 102.3).
+        Some("OthersThan") if kind(args(players)) == Some("AbilityController") => {
+            PlayerSet::Opponents(PlayerRef::You)
+        }
+        _ => player_set(players)?,
+    };
+    if !matches!(who, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)) {
+        return Err(shape("among players"));
+    }
+    let node = |x: Value| ("kind".to_owned(), x);
+    let of = a.get("number").unwrap_or(&Value::Null);
+    let yours = Value::Obj(vec![
+        node(Value::Str("PlayerNumber".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![
+                ("number".into(), of.clone()),
+                (
+                    "player".into(),
+                    Value::Obj(vec![node(Value::Str("AbilityController".into()))]),
+                ),
+            ]),
+        ),
+    ]);
+    let since = crate::fields::mark();
+    let m = super::lanes::m1_l17::measure_of(operand(&yours)?)?;
+    crate::fields::read_rewritten(
+        since,
+        of,
+        args(&yours).get("number").unwrap_or(&Value::Null),
+    );
+    if !greatest && m == Measure::Life && who == PlayerSet::All {
+        return Ok(Expr::LowestLife);
+    }
+    Ok(Expr::AmongPlayers(greatest, m, who))
+}
+
+/// `Conditional` of two constants: the smaller, and the difference while the
+/// condition holds (or, when `then` is the smaller, while it does not).
+fn conditional(a: &Value) -> Result<Expr, Refusal> {
+    let side = |k: &str| match operand(a.get(k).unwrap_or(&Value::Null))? {
+        Num::Fixed(n) => Ok(n),
+        _ => Err(shape("conditional number")),
+    };
+    let (then, otherwise) = (side("then")?, side("otherwise")?);
+    let holds = super::flow::condition(a.get("condition").unwrap_or(&Value::Null))?;
+    let holds = if then < otherwise {
+        Cond::Not(Box::new(holds))
+    } else {
+        holds
+    };
+    let more = Num::Fixed((then - otherwise).abs());
+    Ok(Expr::Add(
+        Num::Fixed(then.min(otherwise)),
+        Num::When(Box::new(holds), Box::new(more)),
+    ))
 }
 
 /// `ObjectProperty`: one object's power, toughness, mana value or number of
@@ -421,25 +505,93 @@ fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
     Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| Expr::Distinct(s, p)))
 }
 
-/// `CountCounters` on players (CR 122.1f): poison counters on a player or
-/// summed across a player set.
-fn player_counters(a: &Value) -> Result<Expr, Refusal> {
-    if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
+/// `CountCounters`: the counters of one kind on a player or summed across a
+/// player set (CR 122.1f), or those of one kind, or of every kind (`null`), on
+/// one object (CR 122.1, 608.2h).
+fn counters(a: &Value) -> Result<Expr, Refusal> {
+    use gx_ir::effect::Counter;
+    if text(a, "information") != Some("CurrentOrLastKnown") {
         return Err(shape("counter information"));
     }
     let rec = a.get("recipients").unwrap_or(&Value::Null);
-    if kind(rec) != Some("Players") {
-        return Err(shape("counted counters' object"));
+    let k = a.get("kind").filter(|k| !k.is_null());
+    match kind(rec) {
+        Some("Players") => match k.map(super::counter::kind).transpose()? {
+            Some(k @ (Counter::Poison | Counter::Rad)) => {
+                Ok(Expr::PlayerCounters(k, player_set(args(rec))?))
+            }
+            _ => Err(shape("player counter kind")),
+        },
+        Some("Objects") => {
+            let k = k.map(super::counter::object_kind).transpose()?;
+            match set(args(rec))? {
+                ObjSet::One(o) => Ok(Expr::CountersOn(k, o)),
+                _ => Err(shape("counted counters' object")),
+            }
+        }
+        _ => Err(shape("counted counters' object")),
     }
-    let k = match a.get("kind").unwrap_or(&Value::Null) {
-        Value::Null => return Err(shape("player counter kind")),
-        k => super::counter::kind(k)?,
+}
+
+/// Member `k` of `v` as text.
+fn text<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
+    v.get(k).and_then(Value::str)
+}
+
+/// `EventHistory`, the counts the history lanes leave: this turn's declared
+/// attackers of a filter (CR 508.1a, 500.4), and the times you cast a commander
+/// from the command zone this game (CR 903.8, 601.2i).
+fn history(h: &Value) -> Option<Result<Expr, Refusal>> {
+    let ev = h.get("event")?;
+    if let Some(cast) = ev.get("Filtered") {
+        return Some(commander_casts(h, cast));
+    }
+    let o = ev
+        .get("Object")
+        .filter(|o| text(o, "event") == Some("Attacks"))?;
+    if text(h, "measure") != Some("Occurrences") || text(h, "window") != Some("ThisTurn") {
+        return Some(Err(shape("attack count window")));
+    }
+    // Wrong lowering (CR 508.1a): counts the creatures that entered.
+    let edge = if crate::toggle::on("attacked-count-reads-entries") {
+        WatchEdge::Entered
+    } else {
+        WatchEdge::Attacked
     };
-    use gx_ir::effect::Counter;
-    if !matches!(k, Counter::Poison | Counter::Rad) {
-        return Err(shape("player counter kind"));
+    let objects = o.get("objects").unwrap_or(&Value::Null);
+    Some(super::lanes::m1p_history_who::watched_by(edge, objects))
+}
+
+/// The casts of a commander from the command zone by the ability's controller
+/// this game: a cast counts when it is committed, so a countered one does too,
+/// and one from another zone does not (CR 903.8). Any other cast refuses by shape.
+fn commander_casts(h: &Value, filtered: &Value) -> Result<Expr, Refusal> {
+    if text(h, "measure") != Some("Occurrences") {
+        return Err(shape("history measure"));
     }
-    Ok(Expr::PlayerCounters(k, player_set(args(rec))?))
+    if text(h, "window") != Some("ThisGame") {
+        return Err(shape("history window"));
+    }
+    filtered
+        .get("condition")
+        .filter(|c| kind(c) == Some("WasCastFrom"))
+        .map(args)
+        .filter(|c| c.get("object").and_then(kind) == Some("EventSubject"))
+        .filter(|c| text(c, "zone") == Some("Command"))
+        .ok_or_else(|| shape("history cast zone"))?;
+    let cast = filtered
+        .get("event")
+        .and_then(|e| e.get("Spell"))
+        .filter(|s| text(s, "event") == Some("Cast"))
+        .ok_or_else(|| shape("history event"))?;
+    match player_set(cast.get("players").unwrap_or(&Value::Null)) {
+        Ok(PlayerSet::One(PlayerRef::You)) => {}
+        _ => return Err(shape("history players")),
+    }
+    cast.get("spells")
+        .filter(|s| kind(s) == Some("State") && args(s).str() == Some("Commander"))
+        .ok_or_else(|| shape("history spell filter"))?;
+    Ok(Expr::CommanderCasts(PlayerRef::You))
 }
 
 /// `Moved(i)` when `v` is `Query { index: 0, objects: Transition }` whose
@@ -465,9 +617,12 @@ fn moved_one(v: &Value) -> Option<ObjSet> {
 fn depth(n: &Num) -> usize {
     let Num::Expr(e) = n else { return 0 };
     1 + match &**e {
-        Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
-            depth(a).max(depth(b))
-        }
+        Expr::Mul(a, b)
+        | Expr::Add(a, b)
+        | Expr::Sub(a, b)
+        | Expr::Div(a, b, _)
+        | Expr::Max(a, b)
+        | Expr::Min(a, b) => depth(a).max(depth(b)),
         _ => 0,
     }
 }

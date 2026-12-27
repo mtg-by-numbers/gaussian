@@ -308,6 +308,14 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
             let (a, b) = two(a, b);
             Expr::Sub(a, b)
         }
+        Expr::Max(a, b) => {
+            let (a, b) = two(a, b);
+            Expr::Max(a, b)
+        }
+        Expr::Min(a, b) => {
+            let (a, b) = two(a, b);
+            Expr::Min(a, b)
+        }
         Expr::Div(a, b, m) => {
             let (a, b) = two(a, b);
             Expr::Div(a, b, *m)
@@ -691,6 +699,72 @@ fn lt(fewer: bool, k: u8, mine: u8, theirs: u8) -> String {
     }
 }
 
+/// The filter `f` counts for one seat, without its "you" clause, and the
+/// property that names the seat an object is counted for.
+fn measured(f: &Filter, c: &mut Compiled, t: &Text<'_>) -> Result<(String, u8), Refusal> {
+    let mut by = None;
+    let theirs = strip(f, &mut by).unwrap_or(Filter::Any);
+    let by = by.ok_or_else(|| Refusal::from("compile:measure count of whom"))?;
+    Ok((filter_ref(c, &theirs, t.st)?, by))
+}
+
+/// Counts into `n` the objects of [`measured`] that are seat `s`'s, with the
+/// scratch registers `o` and `k`.
+fn count_of(s: u8, (theirs, by): (&str, u8), (n, o, k): (u8, u8, u8), t: &mut Text<'_>) {
+    t.lines.push(format!("LOAD r{n}, #0"));
+    let inner = open(t);
+    t.lines.push(format!("GET r{k}, r{o}, #{by}"));
+    t.lines.push(format!("EQ r{k}, r{k}, r{s}"));
+    t.lines.push(format!("ADD r{n}, r{n}, r{k}"));
+    close(inner, |e| format!("FOR_EACH_OBJ r{o}, {theirs}, #{e}"), t);
+}
+
+/// The greatest or the least of `m` over the seats `who` that are still in the
+/// game (CR 102.1, 800.4a: the seat loop skips one that has left). Over all
+/// players a life total starts at the controller's own; a greatest count
+/// starts at 0 and a least one above every count.
+pub(super) fn among(
+    greatest: bool,
+    m: &Measure,
+    who: &PlayerSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let code = match who {
+        PlayerSet::All => seats::ALL,
+        // With no opponent left there is no least number to read.
+        PlayerSet::Opponents(PlayerRef::You) if greatest => seats::OPPONENTS,
+        _ => return Err("engine:number among these players".into()),
+    };
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (s, v) = (t.reg()?, t.reg()?);
+    t.lines.push(match (m, who) {
+        (Measure::Life, PlayerSet::All) => format!("GET r{acc}, ctx.controller, #{}", prop::LIFE),
+        _ if greatest => format!("LOAD r{acc}, #0"),
+        _ => format!("LOAD r{acc}, #{}", i16::MAX),
+    });
+    let head = match m {
+        Measure::Life => {
+            let head = open(t);
+            t.lines.push(format!("GET r{v}, r{s}, #{}", prop::LIFE));
+            head
+        }
+        Measure::Count(f) => {
+            let (theirs, by) = measured(f, c, t)?;
+            let (o, k) = (t.reg()?, t.reg()?);
+            let head = open(t);
+            count_of(s, (&theirs, by), (v, o, k), t);
+            head
+        }
+    };
+    let fold = if greatest { "MAX" } else { "MIN" };
+    t.lines.push(format!("{fold} r{acc}, r{acc}, r{v}"));
+    close(head, |e| format!("FOR_EACH_SEAT r{s}, #{code}, #{e}"), t);
+    t.next = mark;
+    Ok(format!("r{acc}"))
+}
+
 /// The register holding how many opponents of the controller still in the
 /// game have more of the measure `m` than the controller (CR 603.4, 119.1),
 /// summed when `sum`, else 1 when some does and 0 when none does. With
@@ -726,12 +800,7 @@ pub(super) fn opponent_more(
             let (n, o) = (t.reg()?, t.reg()?);
             let theirs = filter_ref(c, &theirs, t.st)?;
             let head = open(t);
-            t.lines.push(format!("LOAD r{n}, #0"));
-            let inner = open(t);
-            t.lines.push(format!("GET r{k}, r{o}, #{by}"));
-            t.lines.push(format!("EQ r{k}, r{k}, r{s}"));
-            t.lines.push(format!("ADD r{n}, r{n}, r{k}"));
-            close(inner, |e| format!("FOR_EACH_OBJ r{o}, {theirs}, #{e}"), t);
+            count_of(s, (&theirs, by), (n, o, k), t);
             t.lines.push(lt(fewer, k, mine, n));
             head
         }
@@ -768,12 +837,7 @@ pub(super) fn opponent_count(
     let (s, k, cnt, o) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = open(t);
-    t.lines.push(format!("LOAD r{cnt}, #0"));
-    let inner = open(t);
-    t.lines.push(format!("GET r{k}, r{o}, #{by}"));
-    t.lines.push(format!("EQ r{k}, r{k}, r{s}"));
-    t.lines.push(format!("ADD r{cnt}, r{cnt}, r{k}"));
-    close(inner, |e| format!("FOR_EACH_OBJ r{o}, {theirs}, #{e}"), t);
+    count_of(s, (&theirs, by), (cnt, o, k), t);
     let (name, x, y) = match op {
         Cmp::Lt => ("LT", format!("r{cnt}"), bound),
         Cmp::Le => ("LE", format!("r{cnt}"), bound),

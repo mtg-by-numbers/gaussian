@@ -558,7 +558,12 @@ fn value(v: &Value, seen: &mut Seen) {
             value(n, seen);
         }
         Value::Expr(e) => match &**e {
-            Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
+            Expr::Mul(a, b)
+            | Expr::Add(a, b)
+            | Expr::Sub(a, b)
+            | Expr::Div(a, b, _)
+            | Expr::Max(a, b)
+            | Expr::Min(a, b) => {
                 value(a, seen);
                 value(b, seen);
             }
@@ -575,6 +580,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
+            | Expr::AmongPlayers(..)
             | Expr::SpellsLastTurnMax
             | Expr::ConvokeCount(_)
             | Expr::SubjectCountersLki(_)

@@ -62,7 +62,7 @@ fn reduce_by_each_instant_and_sorcery_in_your_graveyard_lowers() {
 
 #[test]
 fn a_coloured_or_multi_entry_count_stays_refused() {
-    let want = Some(Err("shape:cost amount".to_owned()));
+    let want = Some(Err("shape:counted cost colour".to_owned()));
     let coloured = json(
         r#"{"ReduceCost":[{"color":"Green","amount":{"kind":"CountObjects","args":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"CardType","args":"Creature"}}}}}]}"#,
     );

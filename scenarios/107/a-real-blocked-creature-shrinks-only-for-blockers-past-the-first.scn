@@ -1,0 +1,57 @@
+# A real 5/5 creature (Oracle id 457705c9-5b0c-4c3a-89dd-80286fac6a6c) gets
+# -1/-1 for each creature blocking it beyond the first. One blocker is none
+# beyond the first, so it keeps its size and does not grow (CR 107.1b); three are two
+# beyond it, and it is 3/3. Four seats.
+scenario a-real-blocked-creature-shrinks-only-for-blockers-past-the-first
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag combat trigger pump oracle multiplayer
+def "Stand-in Wurm" oracle 457705c9-5b0c-4c3a-89dd-80286fac6a6c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Wurm" as @one
+card p1 battlefield "Stand-in Wurm" as @three
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @c
+card p2 battlefield "Moss Bear" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @three p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @one
+p2 block @b @three
+p2 block @c @three
+p2 block @d @three
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @one 5
+toughness @one 5
+power @three 3
+toughness @three 3

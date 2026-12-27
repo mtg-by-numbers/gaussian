@@ -396,7 +396,7 @@ fn picked(ins: &[Value], j: usize, r: i64) -> bool {
 fn rolled(ins: &[Value], j: usize, r: i64) -> bool {
     ins[..j]
         .iter()
-        .any(|x| super::dice::roll(x).is_some_and(|(.., of)| of == Some(r)))
+        .any(|x| crate::lower::dice::roll(x).is_some_and(|(.., of)| of == Some(r)))
 }
 
 /// Whether the instruction before `j` whose `result` is `r` sacrifices any number of

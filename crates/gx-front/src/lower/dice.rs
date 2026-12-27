@@ -1,11 +1,11 @@
-//! `gx-front::lower::lanes::dice`: "roll a d20", a results table, and an amount
+//! `gx-front::lower::dice`: "roll a d20", a results table, and an amount
 //! equal to the result (CR 706.1a, 706.2, 706.3a, 706.4).
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | `Keyword { RollDie { sides: n, times: null }, actor: AbilityController }`, result `r` | `Effect::BindValue(id(r), Expr::RollDie(n))`: one die, rolled once, its result kept for the rest of the resolution | 706.1a, 706.2 |
 //! | the same, and a later test of `Add(DieResult(r), e)` ("roll a d20 and add e") | `BindValue(id(r), Add(RollDie(n), e))`: the modifier is part of the result, counted as the die is rolled | 706.2, 706.3b |
-//! | `DieResult(r)`, or the tested `Add(DieResult(r), e)` | `Value::Bound(id(r))` | 706.4 |
+//! | `DieResult(r)` (`super::arith`), or the tested `Add(DieResult(r), e)` | `Value::Bound(id(r))` | 706.4 |
 //! | a results table: one `If` for each range | one `Effect::If` for each row; every row reads the one kept result, so exactly one applies | 706.3a |
 //!
 //! A row of a table whose modifier is a count ("the number of cards in your
@@ -16,26 +16,17 @@
 //! by another player (`shape:roll player`), and two different modifiers of one
 //! roll or a modified roll read without its modifier (`shape:roll modifier`).
 //!
-//! Design: [705-706 coins and dice](../../../../../docs/rules/705-706-coins-and-dice.md).
+//! Design: [705-706 coins and dice](../../../../docs/rules/705-706-coins-and-dice.md).
 
-use super::{Answer, Hooks};
+use super::filter::{comparison, number as lower_number};
+use super::lanes::Answer;
+use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
-use crate::lower::filter::{comparison, number as lower_number};
-use crate::lower::{Refusal, args, kind, null, shape};
 use crate::toggle;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Effect;
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["KeywordAction::RollDie", "Expr::DieResult"];
-
-/// This lane's hooks; [`run`] is asked by `ability::instructions`.
-pub const HOOKS: Hooks = Hooks {
-    number: Some(number),
-    ..Hooks::NONE
-};
 
 /// The first bound-value id of a die's result: result ids and payment ordinals
 /// count up from 0, the lowering's own ids down from 255.
@@ -46,7 +37,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// The bound-value id of the die rolled by the instruction with result `r`.
-fn id(r: Option<i64>) -> Result<u8, Refusal> {
+pub(super) fn id(r: Option<i64>) -> Result<u8, Refusal> {
     r.filter(|r| (0..64).contains(r))
         .and_then(|r| u8::try_from(FIRST + r).ok())
         .ok_or_else(|| shape("roll result"))
@@ -142,11 +133,6 @@ fn one(die: &Value, actor: &Value, r: Option<i64>, rest: &[Value]) -> Result<Eff
             None => roll,
         },
     ))
-}
-
-/// `DieResult(r)`: the result kept as the die was rolled (CR 706.4).
-fn number(v: &Value) -> Answer<Num> {
-    (kind(v) == Some("DieResult")).then(|| id(args(v).int()).map(Num::Bound))
 }
 
 /// A test of a die's result, one bound of a row of its table or a single one

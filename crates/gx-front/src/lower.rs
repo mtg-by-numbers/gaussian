@@ -61,6 +61,7 @@ pub mod atkdef;
 pub mod attach;
 pub mod cmdr;
 pub mod costred;
+pub(crate) mod dice;
 pub(crate) mod dmgby;
 mod each_object;
 pub mod enter;
@@ -643,7 +644,6 @@ pub(crate) fn judge_as(
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
                 && !cast_filter::exempt(a, k)
-                && !cda::exempt(a, k)
                 && !costred::exempt(a, k)
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
