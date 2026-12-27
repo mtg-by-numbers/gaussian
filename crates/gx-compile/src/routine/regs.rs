@@ -226,6 +226,9 @@ impl Text<'_> {
         for &(_, r) in &self.chosen_pays {
             floor = floor.max(r + 1);
         }
+        if let Some(Some(r)) = self.library_asked {
+            floor = floor.max(r + 1);
+        }
         let held = [&self.made, &self.picked, &self.exiled, &self.returned];
         floor = held.into_iter().flatten().fold(floor, |f, &r| f.max(r + 1));
         floor = floor.max(super::pay::live_floor(self));

@@ -118,6 +118,49 @@ fn limit_rule(who: PlayerSet, lim: &Value) -> Option<Repl> {
     Some(when(cond, Repl::CantCast { who, spells }))
 }
 
+fn from_zone(v: &Value) -> Option<Option<Zone>> {
+    if v.is_null() {
+        return Some(None);
+    }
+    match only(v)? {
+        ("Shared", z) if z.str() == Some("Exile") => Some(Some(Zone::Exile)),
+        ("Players", p)
+            if p.obj()?.len() == 2 && tagged(p.get("players")?, 1, "All").is_some() =>
+        {
+            match p.get("zone")?.str()? {
+                "Graveyard" => Some(Some(Zone::Graveyard)),
+                "Library" => Some(Some(Zone::Library)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn cast_spell_filter(cast: &Value, allow_any: bool) -> Option<Filter> {
+    if cast.obj()?.len() != 2 {
+        return None;
+    }
+    let from = from_zone(cast.get("from")?)?;
+    let spells = filter::filter(cast.get("filter")?).ok()?;
+    match from {
+        None => (plain(&spells) || (allow_any && spells == Filter::Any)).then_some(spells),
+        Some(z) if spells == Filter::Any => Some(Filter::CastFrom(z)),
+        Some(z) if plain(&spells) => Some(Filter::AllOf(vec![spells, Filter::CastFrom(z)])),
+        Some(_) => None,
+    }
+}
+
+fn prohibit_cast(change: &Value, allow_any: bool) -> Option<Filter> {
+    let ("Prohibit", act) = only(tagged(change, 2, "PlayerRule")?)? else {
+        return None;
+    };
+    let ("CastSpell", cast) = only(act)? else {
+        return None;
+    };
+    cast_spell_filter(cast, allow_any)
+}
+
 fn single_rule(who: PlayerSet, change: &Value, allow_any: bool) -> Option<Repl> {
     match only(tagged(change, 2, "PlayerRule")?)? {
         ("Prohibit", act) => match only(act)? {
@@ -125,10 +168,8 @@ fn single_rule(who: PlayerSet, change: &Value, allow_any: bool) -> Option<Repl> 
                 who,
                 spells: Filter::Not(Box::new(Filter::CastFrom(Zone::Hand))),
             }),
-            ("CastSpell", cast) if cast.obj()?.len() == 2 && cast.get("from")?.is_null() => {
-                let spells = filter::filter(cast.get("filter")?).ok()?;
-                (plain(&spells) || (allow_any && spells == Filter::Any))
-                    .then_some(Repl::CantCast { who, spells })
+            ("CastSpell", cast) => {
+                Some(Repl::CantCast { who, spells: cast_spell_filter(cast, allow_any)? })
             }
             _ => None,
         },
@@ -159,10 +200,22 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
         ("Players", p) => p,
         _ => return None,
     };
-    let [change] = s.get("changes")?.arr()? else {
+    let who = who(players)?;
+    let changes = s.get("changes")?.arr()?;
+    if let [change] = changes {
+        return single_rule(who, change, allow_any);
+    }
+    if allow_any || changes.is_empty() {
         return None;
-    };
-    single_rule(who(players)?, change, allow_any)
+    }
+    let filters = changes
+        .iter()
+        .map(|c| prohibit_cast(c, false))
+        .collect::<Option<Vec<_>>>()?;
+    Some(Repl::CantCast {
+        who,
+        spells: Filter::AnyOf(filters),
+    })
 }
 
 fn form(a: &Value) -> Option<Repl> {

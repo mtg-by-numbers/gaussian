@@ -196,7 +196,7 @@ fn may_by(
     let jump = hole(t);
     t.release(mark, c);
     let found_before = t.found_live;
-    super::created::lines(steps, c, t)?;
+    may::run_steps(steps, c, t)?;
     t.found_live |= found_before;
     let end = t.pc();
     fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));

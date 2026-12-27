@@ -22,7 +22,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::instructions;
+use crate::lower::ability::instructions_at;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{Effect, KEPT, Pick};
@@ -253,21 +253,25 @@ fn holds(v: &Value, id: i64) -> bool {
 }
 
 /// Lowers a choice at `ins[at]` and every instruction after it.
-pub(crate) fn run(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+pub(crate) fn run(
+    ins: &[Value],
+    at: usize,
+    base: usize,
+) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     let inst = ins.get(at)?;
     let a = (kind(inst) == Some("Effect")).then(|| args(inst))?;
     let op = field(a, "operation");
     let all = ins.len() - at;
     let r = field(a, "result").int();
     match kind(op)? {
-        "ChooseObjects" => Some((all, chosen(args(op), r, &ins[at + 1..]))),
-        "WithSelections" => Some((1, prepared(args(op), a))),
+        "ChooseObjects" => Some((all, chosen(args(op), r, &ins[at + 1..], base))),
+        "WithSelections" => Some((1, prepared(args(op), a, base))),
         _ => None,
     }
 }
 
 /// A `ChooseObjects` with result `r`, then `rest`.
-fn chosen(x: &Value, r: Option<i64>, rest: &[Value]) -> Result<Vec<Effect>, Refusal> {
+fn chosen(x: &Value, r: Option<i64>, rest: &[Value], base: usize) -> Result<Vec<Effect>, Refusal> {
     let r = r.filter(|r| (0..STEPS).contains(r)).ok_or_else(|| shape("pick read"))?;
     let at_random = match field(x, "constraints").arr().unwrap_or(&[]) {
         [] => false,
@@ -276,7 +280,7 @@ fn chosen(x: &Value, r: Option<i64>, rest: &[Value]) -> Result<Vec<Effect>, Refu
     };
     let from = field(x, "objects");
     let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from };
-    picked(field(x, "player"), (field(x, "count"), at_random), reads, rest)
+    picked(field(x, "player"), (field(x, "count"), at_random), reads, rest, base)
 }
 
 fn constraint(c: &Value) -> Refusal {
@@ -285,7 +289,7 @@ fn constraint(c: &Value) -> Refusal {
 }
 
 /// A `WithSelections`: each step's pick in order, then the action.
-fn prepared(x: &Value, inst: &Value) -> Result<Vec<Effect>, Refusal> {
+fn prepared(x: &Value, inst: &Value, base: usize) -> Result<Vec<Effect>, Refusal> {
     let steps = field(x, "steps").arr().unwrap_or(&[]);
     let action = node(
         "Effect",
@@ -295,16 +299,21 @@ fn prepared(x: &Value, inst: &Value) -> Result<Vec<Effect>, Refusal> {
         ]),
     );
     let since = crate::fields::mark();
-    let out = steps_from(steps, 0, std::slice::from_ref(&action));
+    let out = steps_from(steps, 0, std::slice::from_ref(&action), base);
     if out.is_ok() {
         crate::fields::read_rewritten(since, field(x, "action"), field(args(&action), "operation"));
     }
     out
 }
 
-fn steps_from(steps: &[Value], i: i64, rest: &[Value]) -> Result<Vec<Effect>, Refusal> {
+fn steps_from(
+    steps: &[Value],
+    i: i64,
+    rest: &[Value],
+    base: usize,
+) -> Result<Vec<Effect>, Refusal> {
     let Some((step, later)) = steps.split_first() else {
-        return instructions(rest);
+        return instructions_at(rest, base);
     };
     if let Some(c) = field(step, "constraints").arr().and_then(<[Value]>::first) {
         return Err(constraint(c));
@@ -325,7 +334,7 @@ fn steps_from(steps: &[Value], i: i64, rest: &[Value]) -> Result<Vec<Effect>, Re
         from: field(step, "objects"),
     };
     if later.is_empty() {
-        return picked(by, (field(step, "count"), at_random), reads, rest);
+        return picked(by, (field(step, "count"), at_random), reads, rest, base);
     }
     Err(shape("pick in several steps"))
 }
@@ -336,6 +345,7 @@ fn picked(
     (count, at_random): (&Value, bool),
     reads: Reads<'_>,
     rest: &[Value],
+    base: usize,
 ) -> Result<Vec<Effect>, Refusal> {
     let whole = Value::Arr(rest.to_vec());
     let marked = reads.mark(&whole).unwrap_or(whole);
@@ -369,7 +379,7 @@ fn picked(
     }))];
     let since = crate::fields::mark();
     let list = marked.arr().unwrap_or(&[]);
-    out.extend(instructions(list)?);
+    out.extend(instructions_at(list, base + 1)?);
     for (o, n) in rest.iter().zip(list) {
         crate::fields::read_rewritten(since, o, n);
     }

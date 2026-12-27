@@ -97,6 +97,27 @@ fn emit_may_ask(steps: &[Effect], d: u8, seat: &str, t: &mut Text<'_>) {
     }
 }
 
+/// Runs `steps` of an optional body, keeping `this_way` active only for a
+/// leading discard or move whose tracked set later steps read (CR 608.2c).
+pub(super) fn run_steps(
+    steps: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match steps {
+        [first @ (Effect::Discard(_) | Effect::Move(..)), rest @ ..]
+            if !rest.is_empty() && t.this_way.read() =>
+        {
+            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
+            t.this_way.quiet = true;
+            let done = crate::routine::created::lines(rest, c, t);
+            t.this_way.quiet = false;
+            done
+        }
+        _ => crate::routine::created::lines(steps, c, t),
+    }
+}
+
 /// [`line_once`] with `decider` asked in the controller's place.
 fn line_with(
     steps: &[Effect],
@@ -178,18 +199,7 @@ fn line_with(
     if let Some(idx) = once {
         t.lines.push(format!("ONCE_MARK #{idx}"));
     }
-    match steps {
-        // CR 608.2c: "discard [cards], then draw that many": the later steps
-        // read what the discard moved, and none of them is read itself.
-        [first @ Effect::Discard(_), rest @ ..] if !rest.is_empty() && t.this_way.read() => {
-            crate::routine::created::lines(core::slice::from_ref(first), c, t)?;
-            t.this_way.quiet = true;
-            let done = crate::routine::created::lines(rest, c, t);
-            t.this_way.quiet = false;
-            done?;
-        }
-        _ => crate::routine::created::lines(steps, c, t)?,
-    }
+    run_steps(steps, c, t)?;
     close(
         Close {
             jump,

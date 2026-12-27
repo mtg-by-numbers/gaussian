@@ -76,6 +76,72 @@ fn line(set: &ObjSet, counter: Counter, c: &mut Compiled, t: &mut Text<'_>) -> R
     })
 }
 
+/// Compiles `PutOntoBattlefieldWithCounters` over `ObjSet::Found(0)` (the live
+/// search's set `s0`, CR 701.23a, 122.6, 614.1c), recording the put card when a
+/// later instruction reads it (`this_way.read`, CR 400.7, 608.2c).
+fn put_found_with(
+    (controller, tap): (PlayerRef, u16),
+    (enter_id, n): (u16, &str),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !super::library::searched(t) {
+        return Err("compile:selected without search".into());
+    }
+    let read = t.this_way.read();
+    if read && (t.batched || super::library::found_max(t) != Some(1)) {
+        return Err("engine:found read of several cards".into());
+    }
+    let who = player(&controller, t)?;
+    let reg = if read {
+        let r = t.reg()?;
+        t.lines.push(format!("LOAD r{r}, #0"));
+        Some(r)
+    } else {
+        None
+    };
+    let mark = t.next;
+    let r = match reg {
+        Some(r) => r,
+        None => t.reg()?,
+    };
+    if !t.batched {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{tap}"));
+    t.lines.push(format!("ADD_COUNTERS r{r}, #{enter_id}, {n}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if !t.batched {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+    }
+    if let Some(r) = reg {
+        let yes = t.reg()?;
+        let f = super::filter_ref_regs(
+            c,
+            &gx_ir::filter::Filter::Zone(gx_ir::filter::Zone::Battlefield),
+            t,
+        )?;
+        t.lines.push(format!("TEST r{yes}, {f}, r{r}"));
+        let at = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("LOAD r{r}, #0"));
+        let after = t.pc();
+        t.lines[at] = format!("JUMP_IF r{yes}, #{after}");
+        super::results::leave(t, t.this_way.at, super::results::Place::Card(r));
+    }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    t.found_live = false;
+    Ok(())
+}
+
 /// Compiles `PutOntoBattlefieldWithCounters` into `t` (CR 110.2a, 122.1,
 /// 122.6, 400.6, 608.2c).
 pub(super) fn line_with(
@@ -90,20 +156,30 @@ pub(super) fn line_with(
     let n = amount(count, c, t)?;
     let tap = if tapped { flag::TAPPED } else { 0 };
     c.library = true;
-    // Each member of a moved set returns under its own owner (CR 110.2a, 400.7j).
-    if controller == OWNER_EACH
-        && let Some((k, f)) = super::results::as_set(set, t)
-    {
-        let flags = tap | flag::OWNER;
-        let wrap = !t.batched;
-        return mill_this_way::each_moved_ops(k, f, wrap, c, t, |o, lines| {
-            lines.push(format!(
-                "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #{flags}"
-            ));
-            lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
-        });
+    // CR 701.23a, 122.6: put the search's found card(s) onto the battlefield
+    // entering with counters, then clear `found_live`.
+    if matches!(set, ObjSet::Found(0)) {
+        return put_found_with((controller, tap), (enter_id, &n), c, t);
     }
+    // Each member of a moved or held set returns under its own owner (CR 110.2a, 400.7j).
     if controller == OWNER_EACH {
+        let flags = tap | flag::OWNER;
+        if let Some((k, f)) = super::results::as_set(set, t) {
+            return mill_this_way::each_moved_ops(k, f, !t.batched, c, t, |o, lines| {
+                lines.push(format!(
+                    "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #{flags}"
+                ));
+                lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
+            });
+        }
+        if *set == ObjSet::Held {
+            return each_obj_ops(set, (t.batched, true, true), t, c, |o, lines| {
+                lines.push(format!(
+                    "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #{flags}"
+                ));
+                lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
+            });
+        }
         return Err("engine:put with a counter".into());
     }
     let who = player(&controller, t)?;
