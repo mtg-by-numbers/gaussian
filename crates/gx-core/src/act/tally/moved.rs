@@ -1,0 +1,55 @@
+//! `gx-core::act::tally::moved`: the watches of what moved a card or a permanent (CR 400.7):
+//! `gx_prog::spell::tally::edge::DISCARDED`. One look at each `ZoneMove` row of a batch, and
+//! none in a program that watches no such edge.
+
+use gx_state::event::{EmitStore, Event};
+use gx_state::zone::Cause;
+use gx_view::chars;
+use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+
+use super::{ActError, Pre, ReplError, edge, watch_hits};
+
+/// Counts the object in slot `si`, that `ev` moves, in each watch of the move's edge it passes,
+/// as it is before the batch (CR 608.2h).
+pub(super) fn scan<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (ev, si): (&Event, usize),
+    pulled: &mut bool,
+    pre: &mut Pre<'_>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    let watches = pcx.prog.history_watches();
+    let what = match Cause::from_u8(ev.cause) {
+        Some(Cause::Discard) => edge::DISCARDED,
+        _ => return Ok(()),
+    };
+    if !watches.iter().any(|w| w.edge == what) || gx_state::mutant::on("move-watch-counts-nothing")
+    {
+        return Ok(());
+    }
+    if !*pulled {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        *pulled = true;
+    }
+    let active = g.regions().turn_plan.active;
+    let Some(slot) = g.regions().slots.get(si) else {
+        return Ok(());
+    };
+    let Some(e) = chars::get(&d.view(), si) else {
+        return Ok(());
+    };
+    // CR 701.9a: a player discards a card of their own hand.
+    let by = if gx_state::mutant::on("move-watch-counts-for-the-active-player") {
+        active
+    } else {
+        slot.owner()
+    };
+    watch_hits(pcx.prog, watches, what, (&e, ev.a, Some(slot)), by, |k| {
+        pre.watched(by, k);
+    });
+    Ok(())
+}

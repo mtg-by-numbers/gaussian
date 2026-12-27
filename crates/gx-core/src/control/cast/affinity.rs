@@ -27,7 +27,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::chars;
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::{Buffer, Program, ViewId};
 
 use crate::control::{Ctx, GameStore, StepError};
 
@@ -80,7 +80,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             // CR 601.2f, 118.7: a reduction while a this-turn tally reaches
             // its least count, read as the total cost is determined.
             gx_prog::spell::tally::assert_read(prog.tally_reads(), rec.subtype);
-            *total = tally_max(cx.g, seat, rec.subtype);
+            *total = tally_max(cx.g, prog, seat, rec.subtype);
         }
     }
     if slice.iter().any(|r| r.by_value()) {
@@ -165,7 +165,7 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     if rec.tally() {
         gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), rec.subtype);
-        return Ok(tally_holds(cx.g, seat, rec.subtype, rec.at_least));
+        return Ok(tally_holds(cx.g, cx.env.derive.prog, seat, rec.subtype, rec.at_least));
     }
     if rec.seat_counter() {
         return Ok(seat_counter_max(cx.g, seat, rec.subtype) >= i32::from(rec.at_least));
@@ -181,7 +181,7 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 
 /// The greatest this-turn tally `id` (see [`tally_holds`] for the flags) of
 /// `seat`, or of a living opponent when `ANY_OPPONENT` is set.
-fn tally_max<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
+fn tally_max<G: GameStore>(g: &mut G, prog: &dyn Program, seat: u8, id: u16) -> i32 {
     let read = |g: &mut G, s: u8, id: u16| -> i32 {
         crate::exec::tally::read(g, usize::from(s), id).map_or(0, |n| n.min(255) as i32)
     };
@@ -197,7 +197,7 @@ fn tally_max<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
     let n = crate::exec::seats(g).min(8) as u8;
     let mut best = 0i32;
     for s in 0..n {
-        if s != seat && !crate::exec::each::left(g, s) {
+        if s != seat && !crate::exec::tally::forgets(g, prog, s, id) {
             best = best.max(read(g, s, id));
         }
     }
@@ -207,7 +207,13 @@ fn tally_max<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
 /// Whether this-turn tally `id` (`gx_prog::spell::tally`, with
 /// [`gx_prog::spell::tally::ANY_OPPONENT`] for some opponent still in the game,
 /// CR 102.2, 800.4a) is at least `at_least` for `seat` (CR 702.137a, 500.4).
-fn tally_holds<G: GameStore>(g: &mut G, seat: u8, id: u16, at_least: u8) -> bool {
+fn tally_holds<G: GameStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    seat: u8,
+    id: u16,
+    at_least: u8,
+) -> bool {
     let need = u32::from(at_least);
     if id & gx_prog::spell::tally::ANY_OPPONENT == 0 {
         return crate::exec::tally::read(g, usize::from(seat), id).is_some_and(|n| n >= need);
@@ -219,7 +225,7 @@ fn tally_holds<G: GameStore>(g: &mut G, seat: u8, id: u16, at_least: u8) -> bool
     let n = crate::exec::seats(g).min(8) as u8;
     (0..n).any(|s| {
         s != seat
-            && !crate::exec::each::left(g, s)
+            && !crate::exec::tally::forgets(g, prog, s, id)
             && crate::exec::tally::read(g, usize::from(s), id).is_some_and(|v| v >= need)
     })
 }

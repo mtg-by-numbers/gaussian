@@ -11,6 +11,8 @@ group! {
     CastWatchCountsAnySpell,
     /// A watch of casts counts no spell (CR 601.2i).
     CastWatchCountsNothing,
+    /// What an opponent who left did this turn is not found (CR 800.4i).
+    WatchForgetsAPlayerWhoLeft,
     /// A cost change of the nth spell of a turn changes every spell of the kind (CR 601.2f).
     NthSpellCostChangesEverySpell,
 }
@@ -19,6 +21,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::CastWatchCountsAnySpell, "cast-watch-counts-any-spell"),
     (M::CastWatchCountsNothing, "cast-watch-counts-nothing"),
+    (M::WatchForgetsAPlayerWhoLeft, "watch-forgets-a-player-who-left"),
     (M::NthSpellCostChangesEverySpell, "nth-spell-cost-changes-every-spell"),
 ];
 
@@ -51,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::WatchForgetsAPlayerWhoLeft,
+        &["800.4i"],
+        &["a-real-arrival-looks-after-a-player-who-cast-the-spell-left"],
+    ),
+    (
         M::NthSpellCostChangesEverySpell,
         &["601.2f"],
         &[
@@ -64,5 +72,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::CastWatchCountsAnySpell, "gx-core::act::tally"),
     (M::CastWatchCountsNothing, "gx-core::act::tally"),
+    (M::WatchForgetsAPlayerWhoLeft, "gx-core::exec::tally"),
     (M::NthSpellCostChangesEverySpell, "gx-core::control::cast::costmods"),
 ];

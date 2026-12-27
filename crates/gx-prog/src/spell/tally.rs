@@ -204,6 +204,11 @@ pub const fn watch_local(k: usize) -> u16 {
 
 /// The crossing a [`Watch`] counts.
 pub mod edge {
+    /// Whether an event of the edge is an action of the player it counts for (CR 800.4i).
+    pub const fn done_by_a_player(edge: u8) -> bool {
+        matches!(edge, ATTACKED | CREATED | CAST)
+    }
+
     /// A permanent entering the battlefield (CR 603.6a): read after the batch.
     pub const ENTERED: u8 = 0;
     /// A permanent put into a graveyard from the battlefield (CR 700.4): read
