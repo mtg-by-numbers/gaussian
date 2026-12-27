@@ -44,6 +44,9 @@ group! {
     /// A control transfer skips its live-seat / unchanged-controller check,
     /// running the rest even if the recipient left the game (wrong, CR 800.4b, 608.2c).
     PayByDoingGainControlRunsWhenUnchanged,
+    /// A player given a permanent they control until end of turn gets no second
+    /// effect, so it goes back when the turn ends (wrong, CR 611.2a, 613.7a).
+    GainedAgainByItsControllerIsNothing,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -162,23 +165,62 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.12", "800.4b"],
         &["a-real-combat-damage-control-gift-skips-when-seat-leaves"],
     ),
+    (
+        M::GainedAgainByItsControllerIsNothing,
+        &["613.1b"],
+        &["a-player-given-what-they-hold-until-end-of-turn-keeps-it"],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::PayByDoingSpreeReadsAll, "gx-front::lower::spree"),
-    (M::PayByDoingNotAsked, "gx-front::lower::lanes::pay_by_doing"),
-    (M::PayByDoingRestUnconditional, "gx-front::lower::lanes::pay_by_doing"),
-    (M::PayByDoingElseDropped, "gx-front::lower::lanes::pay_by_doing"),
-    (M::PayByDoingPickElseNever, "gx-compile::routine::flow::may::pick"),
-    (M::PayByDoingPickElseAlways, "gx-compile::routine::flow::may::pick"),
-    (M::PayByDoingAsksController, "gx-front::lower::lanes::pay_by_doing"),
-    (M::PayByDoingAttachDropped, "gx-front::lower::lanes::pay_by_doing"),
+    (
+        M::PayByDoingNotAsked,
+        "gx-front::lower::lanes::pay_by_doing",
+    ),
+    (
+        M::PayByDoingRestUnconditional,
+        "gx-front::lower::lanes::pay_by_doing",
+    ),
+    (
+        M::PayByDoingElseDropped,
+        "gx-front::lower::lanes::pay_by_doing",
+    ),
+    (
+        M::PayByDoingPickElseNever,
+        "gx-compile::routine::flow::may::pick",
+    ),
+    (
+        M::PayByDoingPickElseAlways,
+        "gx-compile::routine::flow::may::pick",
+    ),
+    (
+        M::PayByDoingAsksController,
+        "gx-front::lower::lanes::pay_by_doing",
+    ),
+    (
+        M::PayByDoingAttachDropped,
+        "gx-front::lower::lanes::pay_by_doing",
+    ),
     (M::PayByDoingForageForced, "gx-front::lower::pay"),
     (M::PayByDoingForageRestUnconditional, "gx-front::lower::pay"),
-    (M::PayByDoingGainControlNoControl, "gx-compile::routine::seam::gain_control"),
-    (M::PayByDoingGainControlRunsIfGone, "gx-compile::routine::seam::gain_control"),
-    (M::PayByDoingGainControlRunsWhenUnchanged, "gx-compile::routine::seam::gain_control"),
+    (
+        M::PayByDoingGainControlNoControl,
+        "gx-compile::routine::seam::gain_control",
+    ),
+    (
+        M::PayByDoingGainControlRunsIfGone,
+        "gx-compile::routine::seam::gain_control",
+    ),
+    (
+        M::PayByDoingGainControlRunsWhenUnchanged,
+        "gx-compile::routine::seam::gain_control",
+    ),
+    (
+        M::GainedAgainByItsControllerIsNothing,
+        "gx-compile::routine::seam::gain_control",
+    ),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -195,6 +237,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayByDoingForageRestUnconditional => "pay-by-doing-forage-rest-unconditional",
         M::PayByDoingGainControlNoControl => "pay-by-doing-gain-control-no-control",
         M::PayByDoingGainControlRunsIfGone => "pay-by-doing-gain-control-runs-if-gone",
-        M::PayByDoingGainControlRunsWhenUnchanged => "pay-by-doing-gain-control-runs-when-unchanged",
+        M::PayByDoingGainControlRunsWhenUnchanged => {
+            "pay-by-doing-gain-control-runs-when-unchanged"
+        }
+        M::GainedAgainByItsControllerIsNothing => "gained-again-by-its-controller-is-nothing",
     }
 }

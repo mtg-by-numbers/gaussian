@@ -11,6 +11,7 @@ use gx_front::json;
 use gx_front::lower::{self, ability};
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::effect::Effect;
+use gx_ir::filter::{ObjRef, PlayerRef};
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
 const TARGET0: &str = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
@@ -74,6 +75,30 @@ fn control_transfer_lowers_or_refuses_by_shape() {
     ] {
         let e = lowered(&ins).expect_err("should stay refused");
         assert!(e.contains("CostPart::PlayerAction") || e.starts_with("shape:"), "{e}");
+    }
+}
+
+/// CR 611.2a, 613.1b: a target player gains control of the source or of one target for good, with
+/// nothing after it; until end of turn, or of several permanents at once, stays refused.
+#[test]
+fn a_target_player_gains_control_of_one_permanent_for_good() {
+    let gain = |objects: &str, dur: &str| {
+        format!(
+            r#"{{"kind":"Effect","args":{{"operation":{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{objects}}},"changes":[{{"kind":"SetController","args":{TARGET0}}}],"duration":"{dur}","evaluation":"Snapshot","source":{SOURCE}}}}},"result":4294967295}}}}"#
+        )
+    };
+    let one = |on: &str| format!(r#"{{"kind":"One","args":{on}}}"#);
+    for (on, want) in [(SOURCE, ObjRef::Source), (TARGET1, ObjRef::Target(1))] {
+        let got = lowered(&[gain(&one(on), "Indefinite")]).expect("lowers");
+        assert!(
+            matches!(got.as_slice(), [Effect::GainControlThen(PlayerRef::Target(0), o, then)]
+                if *o == want && then.is_empty()),
+            "{got:?}"
+        );
+    }
+    let several = r#"{"kind":"Targets","args":1}"#;
+    for ins in [gain(&one(TARGET1), "EndOfTurn"), gain(several, "Indefinite")] {
+        lowered(&[ins]).expect_err("should stay refused");
     }
 }
 

@@ -52,13 +52,20 @@ pub(in crate::routine) fn line(
         "GET r{seat}, {who}, #{}",
         prop::PLAYER_OR_CONTROLLER
     ));
-    t.lines
-        .push(format!("GET r{ctl}, {obj}, #{}", prop::CONTROLLER));
-    // CR 608.2c, 609.3: control changes only if `to` is in the game and does not control `on`.
-    if crate::toggle::on("pay-by-doing-gain-control-runs-when-unchanged") {
-        t.lines.push(format!("LOAD r{ctl}, #1"));
+    if then.is_empty() && !crate::toggle::on("gained-again-by-its-controller-is-nothing") {
+        // CR 611.2a, 613.7a: nothing asks whether control changed, so a player who already
+        // controls the permanent, perhaps only until end of turn, gets the endless effect too.
+        // A dead `seat` leaves `ctl` dead, which jumps nowhere.
+        t.lines.push(format!("EQ r{ctl}, r{seat}, r{seat}"));
     } else {
-        t.lines.push(format!("NE r{ctl}, r{ctl}, r{seat}"));
+        t.lines
+            .push(format!("GET r{ctl}, {obj}, #{}", prop::CONTROLLER));
+        // CR 608.2c, 609.3: control changes only if `to` is in the game and does not control `on`.
+        if crate::toggle::on("pay-by-doing-gain-control-runs-when-unchanged") {
+            t.lines.push(format!("LOAD r{ctl}, #1"));
+        } else {
+            t.lines.push(format!("NE r{ctl}, r{ctl}, r{seat}"));
+        }
     }
     let apply_jump = t.pc();
     t.lines.push(String::new());

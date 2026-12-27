@@ -493,27 +493,30 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
         .collect())
 }
 
-/// "That player gains control of this permanent" in the body of a batch of
-/// unblocked attackers (CR 613.1b, 611.2a, 608.2c): `GainControlThen` of the
-/// source to the attackers' controller. `None` for any other effect.
-fn attacker_gains_source(a: &Value) -> Option<Result<Effect, Refusal>> {
-    if !super::atkdef::reads_attacking_player() {
-        return None;
-    }
+/// A control change with no end of the source or of one target permanent, to a target player,
+/// or of the source to the player who attacked, in the body of a batch of unblocked attackers
+/// (CR 613.1b, 611.2a, 608.2c): `GainControlThen` with nothing after it. `None` for any other
+/// effect.
+fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
     let [ch] = a.get("changes")?.arr()? else {
         return None;
     };
+    let one = a.get("affected")?.get("Objects")?;
     let ok = kind(ch) == Some("SetController")
-        && kind(args(ch)) == Some("EventSubject")
+        && match kind(args(ch)) {
+            Some("Target") => true,
+            Some("EventSubject") => super::atkdef::reads_attacking_player(),
+            _ => false,
+        }
         && a.get("duration").and_then(Value::str) == Some("Indefinite")
         && a.get("evaluation").and_then(Value::str) == Some("Snapshot")
         && kind(a.get("source")?) == Some("Source")
-        && matches!(a.get("affected")?.get("Objects"), Some(o)
-            if kind(o) == Some("One") && kind(args(o)) == Some("Source"));
+        && kind(one) == Some("One")
+        && matches!(kind(args(one)), Some("Source" | "Target"));
     ok.then(|| {
         Ok(Effect::GainControlThen(
             super::filter::player_ref(args(ch))?,
-            ObjRef::Source,
+            super::filter::obj_ref(args(one))?,
             Vec::new(),
         ))
     })
@@ -521,7 +524,7 @@ fn attacker_gains_source(a: &Value) -> Option<Result<Effect, Refusal>> {
 
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
-    if let Some(r) = attacker_gains_source(a) {
+    if let Some(r) = player_gains_one(a) {
         return r;
     }
     let duration = check_effect(a)?;

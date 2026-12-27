@@ -74,6 +74,24 @@ fn compiles_all_three_register_layouts() {
     assert_eq!(opcodes(&c3.ops).iter().filter(|&&x| x == Opcode::Load).count(), 3);
 }
 
+/// CR 611.2a, 613.7a: with nothing after it, the effect is made for a player who controls the
+/// permanent already; the test of the controller is there only for what follows.
+#[test]
+fn the_controller_is_compared_only_when_something_follows() {
+    let compares = |then: Vec<Effect>| {
+        let body = Body {
+            targets: vec![
+                target(TargetKind::Player, Players::Opponents),
+                target(TargetKind::Object(Zone::Battlefield), Players::All),
+            ],
+            effects: vec![Effect::GainControlThen(PlayerRef::Target(0), ObjRef::Target(1), then)],
+            ..Default::default()
+        };
+        opcodes(&compile(&body, &Subtypes::default()).expect("compiles").ops).contains(&Opcode::Ne)
+    };
+    assert!(compares(vec![draw(1)]) && !compares(Vec::new()));
+}
+
 /// All three real faces refused solely by this shape compile in full.
 #[test]
 fn real_control_transfer_cards_compile() {
