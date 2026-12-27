@@ -9,6 +9,11 @@ use super::{effects, families, mech, statics, tokens};
 /// The kinds the lowering has a case for (a case may still refuse the
 /// node's arrangement by shape).
 pub const LOWERED: &[&str] = &[
+    // chop: kinds whose lane file held a list and no reader. The reader is `lower::statics`
+    // (`scope`'s `Players` subject, `change`'s `PlayerRule::Prohibit`; CR 101.2, 104.2b, 104.3a).
+    "PlayerRule::Prohibit",
+    "PlayerAction::LoseGame",
+    "PlayerAction::WinGame",
     // Abilities and presentation (CR 113, 207.2c).
     "Ability::Keyword",
     "Ability::Spell",
