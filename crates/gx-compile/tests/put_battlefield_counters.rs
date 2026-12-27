@@ -7,7 +7,11 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::counter as ids;
 use gx_compile::routine::put_counter::flag;
 use gx_compile::routine::{assemble_text, compile, compile_trigger};
-use gx_ir::effect::{Body, Counter, Effect, Players, Target, TargetKind};
+use gx_ir::change::Change;
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::keyword::Keyword;
+use gx_ir::library::Library;
+use gx_ir::effect::{Recipient, Body, Counter, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
@@ -122,4 +126,34 @@ fn refusals_follow_up_and_for_each_player() {
     }))]);
     let eops = decode(&compile(&each, &st).unwrap().ops);
     assert!(eops.iter().any(|i| i.op == Opcode::ForEachSeat) && eops.iter().any(|i| i.op == Opcode::PutOntoBattlefield));
+}
+
+/// CR 611.2e, 614.12, 701.23a: a card found by a search, put with counters while an effect
+/// holds as it enters: the effect is added to the found card inside the put's own batch.
+#[test]
+fn a_found_card_put_with_counters_takes_the_effects_that_hold_as_it_enters() {
+    let search = Effect::Library(Box::new(Library::SearchUpTo {
+        searcher: PlayerRef::You,
+        owner: PlayerRef::You,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Zone(Zone::Library),
+        ]),
+        max: Value::Fixed(1),
+        into: 0,
+    }));
+    let haste = Effect::Continuous(Continuous {
+        duration: Duration::Indefinite,
+        changes: vec![Change::GrantKeyword(Keyword::Haste)],
+        on: Recipient::Objects(ObjSet::Entering(1)),
+    });
+    let counted = put(ObjSet::Found(0), PlayerRef::You, false, Counter::PlusOne, Value::Fixed(1));
+    let body = body_of(vec![], vec![search, counted, haste]);
+    let ops = decode(&compile(&body, &Subtypes::default()).expect("compiles").ops);
+    let at = |op: Opcode| ops.iter().position(|i| i.op == op).expect("the op is there");
+    let put_at = at(Opcode::PutOntoBattlefield);
+    let effect_at = at(Opcode::AddEffect);
+    assert!(at(Opcode::BatchOpen) < put_at && put_at < at(Opcode::AddCounters));
+    assert!(at(Opcode::AddCounters) < effect_at && effect_at < at(Opcode::BatchClose));
+    assert_eq!(ops[effect_at].args[1], ops[put_at].args[0], "on the object just put");
 }
