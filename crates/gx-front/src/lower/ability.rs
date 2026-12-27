@@ -841,7 +841,8 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("TriggerRule") => super::again::ability(x),
         Some("Prototype") => super::proto::ability(x),
         Some("Backup") => super::backup::ability(x),
-        Some("Spree") => super::spree::ability(x),
+        // CR 702.172a, 702.183a: any number of the modes (at least one), or exactly one.
+        Some(k @ ("Spree" | "Tiered")) => super::spree::ability(x, k == "Tiered"),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
 }

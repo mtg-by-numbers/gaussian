@@ -1,9 +1,10 @@
-//! `gx-front::lower::spree`: spree (CR 702.172a), a spell whose modes each
-//! have a cost of their own, as one [`Effect::ModalWeighted`].
+//! `gx-front::lower::spree`: spree (CR 702.172a) and tiered (CR 702.183a), a spell whose
+//! modes each have a cost of their own, as one [`Effect::ModalWeighted`].
 //!
 //! `Spree { modes }` lists the modes, each one spell and the mana it adds to
 //! the total (CR 700.2h, 601.2f). The caster chooses one or more (CR 702.172a),
-//! so the spell is a pick of `1..=n` modes with no surcharge, budget or
+//! for `Tiered { modes }`, the same list, exactly one (CR 702.183a),
+//! so the spell is a pick of `1..=n` modes (tiered `1..=1`) with no surcharge, budget or
 //! repeat, and the mode costs beside the modes; targets and effects lower as
 //! any modal spell's (`lower::modal::one_mode`); a mode that reads what its own
 //! choice or move made is lowered from a copy with those reads marked (`m1_l19::branch`). Refused by name: a cost that
@@ -51,8 +52,8 @@ fn unfiltered(v: &Value) -> Value {
     }
 }
 
-/// The spell ability a `Spree` ability's arguments `x` lower to.
-pub fn ability(x: &Value) -> Result<Ability, Refusal> {
+/// The spell ability the arguments `x` of a `Spree`, or of a `Tiered` (`one`), lower to.
+pub fn ability(x: &Value, one: bool) -> Result<Ability, Refusal> {
     let options = x.get("modes").and_then(Value::arr).unwrap_or(&[]);
     if options.len() < 2 || options.len() > MAX_MODES {
         return Err(shape("spree count"));
@@ -114,11 +115,13 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         }
     }
     let n = u8::try_from(list.len()).map_err(|_| "engine:modes".to_owned())?;
+    // Wrong lowering (scenario mutant): tiered takes as many modes as spree.
+    let one = one && !crate::toggle::on("tiered-takes-several");
     let weighted = ModalWeighted {
         pick: ModalPick {
             modal: Modal { modes: list },
             min: 1,
-            max: n,
+            max: if one { 1 } else { n },
             surcharge: Default::default(),
         },
         budget: 0,

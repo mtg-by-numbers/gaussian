@@ -546,6 +546,8 @@ pub const LOWERED: &[&str] = &[
     "TurnSection::Untap",
     "TurnSection::Upkeep",
     "TurnSection::Draw",
+    // fam-keywords: tiered (CR 702.183a), `spree`.
+    "Ability::Tiered",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`
