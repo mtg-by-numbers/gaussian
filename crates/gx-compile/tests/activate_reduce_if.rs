@@ -89,7 +89,7 @@ fn a_power_up_compiles_to_the_reduction_by_its_own_cost_and_once_ever() {
         generic: 5,
         ..ManaCost::default()
     };
-    let row = power_up(generic.clone()).expect("compiles");
+    let row = power_up(generic).expect("compiles");
     let ab = &row.abilities[0];
     assert_eq!(ab.legs.len(), 2);
     assert!(leg::by_own_cost(&ab.legs[0]));
