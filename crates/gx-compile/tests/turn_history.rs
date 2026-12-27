@@ -428,6 +428,33 @@ fn a_created_token_watch_is_its_own_edge() {
     assert_eq!(c.tally.of(usize::from(tally::WATCH_FROM)), 3, "2 or more");
 }
 
+/// CR 508.1a, 506.1: an attack watch gives the number of creatures attacked with only when an
+/// attacker passes its filter at each attack of the turn or at none (a creature, a token). The
+/// engine counts one that attacks again a second time for any other filter, so a watch by subtype
+/// refuses by name; the same filter over another edge compiles, and so do the engine's two.
+#[test]
+fn an_attack_watch_by_a_changing_property_refuses_by_name() {
+    use gx_ir::filter::CardType;
+    let st = Subtypes::default();
+    let three = |of: Value| intervening(Cond::Compare(of, Cmp::Ge, Value::Fixed(3)));
+    let attacked = |f: Filter| {
+        Value::Expr(Box::new(Expr::Watched {
+            edge: WatchEdge::Attacked,
+            filter: Box::new(f),
+        }))
+    };
+    let got = compile(&three(watched(WatchEdge::Attacked, "Zombie")), &st).err();
+    assert_eq!(
+        got.as_deref(),
+        Some("compile:attack count by a changing property")
+    );
+    compile(&three(watched(WatchEdge::Entered, "Zombie")), &st).expect("an entry watch compiles");
+    for f in [Filter::Type(CardType::Creature), Filter::Token, Filter::Any] {
+        let c = compile(&three(attacked(f.clone())), &st).unwrap_or_else(|e| panic!("{f:?}: {e}"));
+        assert!(tally::same_each_attack(&c.watches[0].filter), "{f:?}");
+    }
+}
+
 /// A subtype's watch over the players `who`.
 fn watched_by(who: PlayerSet, name: &str) -> Value {
     Value::Expr(Box::new(Expr::WatchedBy {

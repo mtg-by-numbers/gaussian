@@ -153,6 +153,12 @@ pub(crate) fn watch_in(
         },
         filter: crate::filter::compile(f, site, st)?,
     };
+    // CR 508.1a, 506.1: the count is of the creatures attacked with. The engine counts one that
+    // attacks again in the turn a second time unless it passes the filter at each attack or at
+    // none, so a watch of any other filter is refused, by the engine's own test.
+    if w.edge == watch_tally::edge::ATTACKED && !watch_tally::same_each_attack(&w.filter) {
+        return Err("compile:attack count by a changing property".into());
+    }
     let k = match watches.iter().position(|x| *x == w) {
         Some(k) => k,
         None if watches.len() < watch_tally::MAX_WATCHES => {
