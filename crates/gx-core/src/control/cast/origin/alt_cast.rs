@@ -81,8 +81,18 @@ pub(in crate::control::cast) fn alt_castable<
         return Ok(false);
     };
     let command = !in_hand && commander::from_command(cx.g, seat, slot);
+    let rider = if prog.has_alt_riders() {
+        prog.alt_rider(card, face)
+    } else {
+        0
+    };
+    // CR 702.190a: a sneak cost may be paid only in the caster's own declare blockers step.
+    let sneak = rider == gx_prog::casting::rider::SNEAK;
+    if sneak && !sneak_step(cx.g, seat) {
+        return Ok(false);
+    }
     // CR 702.185a: a warp cost may be paid only from the caster's hand.
-    if prog.has_alt_riders() && prog.alt_rider(card, face) == gx_prog::casting::rider::WARP {
+    if rider == gx_prog::casting::rider::WARP {
         let hand = gx_state::zone::hand(usize::from(seat));
         if !cx
             .g
@@ -113,10 +123,37 @@ pub(in crate::control::cast) fn alt_castable<
     spell.cost = total::with_generic(rec.cost(spell.cost), tax);
     // CR 118.9: the alternative cost replaces the mana cost, including `{X}`.
     spell.x = 0;
+    if sneak {
+        spell.timing = Timing::Instant;
+    }
     memo.way = Some(super::super::Way::Alternative);
     let ok = pays(cx, seat, (slot, card, face), &spell, &rec.alt, memo);
     memo.way = None;
     ok
+}
+
+/// Whether it is `seat`'s own declare blockers step (CR 509, 702.190a).
+fn sneak_step<G: GameStore>(g: &mut G, seat: u8) -> bool {
+    let t = &g.regions().turn_plan;
+    t.active == seat && t.cursor == crate::control::step::id::BLOCKERS
+}
+
+/// Whether the printed cost of the spell `o` is a way to cast it now (CR 307.5, 702.190a): a
+/// sneak spell offered in the declare blockers step may have no other time for its mana cost.
+fn printed_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    seat: u8,
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let Some((card, face)) = face_of(cx.g, o).filter(|_| prog.has_alt_riders()) else {
+        return Ok(true);
+    };
+    Ok(prog.alt_rider(card, face) != gx_prog::casting::rider::SNEAK
+        || spell.timing == Timing::Instant
+        || prog.face(card, face).keywords & gx_view::chars::kw::FLASH != 0
+        || super::super::flash::ok(cx, seat, (card, face))?)
 }
 
 /// Whether `spell`, at the alternative cost with the other part `l`, can be cast and paid for.
@@ -328,6 +365,12 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     }
     let rec = *rec.1;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    if prog.has_alt_riders()
+        && prog.alt_rider(card, face) == gx_prog::casting::rider::SNEAK
+        && !sneak_step(cx.g, seat)
+    {
+        return false;
+    }
     affinity::holds(cx, seat, o.slot, &rec).unwrap_or(false)
 }
 
@@ -357,7 +400,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         };
     // CR 601.2b, 601.2c: the printed cost is a way to cast it only if an X the caster
     // can pay leaves every target a legal object.
-    let printed = paid && printed_x(cx, f, o, seat, spell)?;
+    let printed = paid && printed_now(cx, o, seat, spell)? && printed_x(cx, f, o, seat, spell)?;
     // The wrong engine (scoped point `AltPrintedOfferedUnpayable`) asks
     // whatever the printed cost's payability.
     if gx_state::mutant::on("alt-printed-offered-unpayable") {

@@ -42,7 +42,12 @@ fn web_slinging(x: &Value) -> Result<Ability, Refusal> {
 
 /// The mana cost of node `x` of mechanic `name`, with the move of one permanent its caster
 /// controls that passes `filter`.
-fn with_return(x: &Value, name: &str, filter: Filter, to: Destination) -> Result<Cost, Refusal> {
+pub(in super::super) fn with_return(
+    x: &Value,
+    name: &str,
+    filter: Filter,
+    to: Destination,
+) -> Result<Cost, Refusal> {
     let refused = || format!("engine:mechanic {name}");
     if !null(x.get("amount")) || !null(x.get("filter")) {
         return Err(refused());

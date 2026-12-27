@@ -192,3 +192,59 @@ fn other_instructions_are_left_alone() {
     let i = json(r#"{"kind":"ForEachObject","args":{}}"#);
     assert!(players::instruction(&i).is_none());
 }
+
+/// "Each of `set` loses `amount` life" as one operation, lowered.
+fn act(name: &str, set: &str, amount: &str) -> Result<Vec<Effect>, String> {
+    let a = json(&format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"{name}",
+          "args":{{"amount":{amount},"players":{set}}}}},"result":4294967295}}}}]}}}}}}"#
+    ));
+    match ability::ability(&a) {
+        Ok(Ability::Spell(b)) => Ok(b.effects),
+        Ok(other) => panic!("{other:?}"),
+        Err(e) => Err(e),
+    }
+}
+
+const OWN_LIFE: &str =
+    r#"{"kind":"PlayerNumber","args":{"number":"Life","player":{"kind":"Acting"}}}"#;
+
+/// CR 608.2c, 608.2h: "each opponent loses life equal to their life total" is a loop over the
+/// opponents, and the number read is the loop's player's own.
+#[test]
+fn an_amount_of_the_acting_player_is_read_for_each_player() {
+    let opponents = format!(r#"{{"kind":"OpponentsOf","args":{YOU}}}"#);
+    for (set, seats) in [
+        (r#"{"kind":"All"}"#, Seats::All),
+        (&opponents, Seats::Opponents),
+    ] {
+        let e = act("LoseLife", set, OWN_LIFE).unwrap();
+        let [Effect::ForEachPlayer(x)] = &e[..] else {
+            panic!("{e:?}")
+        };
+        let me = PlayerRef::Bound(x.binding);
+        assert_eq!(x.seats, seats);
+        assert_eq!(
+            x.body,
+            [Effect::LoseLife(
+                PlayerSet::One(me),
+                Num::Expr(Box::new(gx_ir::arith::Expr::Life(me)))
+            )]
+        );
+    }
+}
+
+/// CR 608.2h: every amount is found before anyone acts, and the loop finds each as it comes to
+/// the player. An amount that also reads another player's number stays refused.
+#[test]
+fn an_amount_that_reads_other_players_too_is_refused() {
+    let opponents = format!(r#"{{"kind":"OpponentsOf","args":{YOU}}}"#);
+    for other in [
+        r#"{"kind":"AmongPlayers","args":{"aggregation":"Minimum","number":"Life","players":{"kind":"All"}}}"#.to_owned(),
+        format!(r#"{{"kind":"PlayerNumber","args":{{"number":"Life","player":{YOU}}}}}"#),
+    ] {
+        let both = format!(r#"{{"kind":"Subtract","args":[{OWN_LIFE},{other}]}}"#);
+        assert!(act("LoseLife", &opponents, &both).is_err(), "{other}");
+    }
+}

@@ -579,6 +579,9 @@ fn turn_begin_resets_this_turn_tallies_and_attacks() {
     g.history[3][tally::FIRST] = 1;
     g.history[0][tally::COMMANDER_CASTS] = 1;
     g.history[0][tally::HISTORY_FROM] = 7;
+    // The end of the watch ids and the spare id, the last ones a turn clears.
+    g.history[2][48] = 4;
+    g.history[2][tally::HISTORY_FROM - 1] = 6;
     g.combat[at + 1] = 1 << 2;
     let snap = *g;
     let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
@@ -607,6 +610,7 @@ fn turn_begin_resets_this_turn_tallies_and_attacks() {
         "903.8: for the game"
     );
     assert_eq!(g.history[0][tally::HISTORY_FROM], 7);
+    assert_eq!((g.history[2][48], g.history[2][59]), (0, 0), "watches and the spare id");
     assert_eq!(g.combat[at + 1], 0, "attacked this turn starts again");
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert!(*g == snap, "byte-equal after the rollback");

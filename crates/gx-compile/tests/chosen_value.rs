@@ -19,33 +19,36 @@ use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::enter::{Choose, Entry};
 use gx_ir::filter::{CardType, Colour, Filter};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_prog::chosen::kind;
 use gx_prog::enter::flags;
 use gx_prog::filter::{self as pf, atom, cmp};
 
-fn entry_flags(e: &Entry) -> u8 {
+fn entry_asks(e: &Entry) -> (u8, u8) {
     let mut rows = Rows::default();
     row(e, &Subtypes::default(), &mut rows).expect("the entry compiles");
-    rows.entry().flags
+    let e = rows.entry();
+    assert_eq!(e.choose[1], kind::NONE);
+    (e.flags, e.choose[0])
 }
 
-/// CR 614.1c, 205.3m, 105.1: the choice is one flag, beside "tapped".
+/// CR 614.1c, 205.3m, 105.1: the choice is one kind, beside "tapped".
 #[test]
-fn the_entry_choice_sets_its_flag() {
+fn the_entry_choice_names_its_kind() {
     let choose = |c| Entry {
         choose: Some(c),
         ..Entry::default()
     };
     assert_eq!(
-        entry_flags(&choose(Choose::CreatureType)),
-        flags::CHOOSE_TYPE
+        entry_asks(&choose(Choose::CreatureType)),
+        (0, kind::TYPE)
     );
-    assert_eq!(entry_flags(&choose(Choose::Colour)), flags::CHOOSE_COLOUR);
+    assert_eq!(entry_asks(&choose(Choose::Colour)), (0, kind::COLOUR));
     let both = Entry {
         tapped: true,
         ..choose(Choose::CreatureType)
     };
-    assert_eq!(entry_flags(&both), flags::TAPPED | flags::CHOOSE_TYPE);
-    assert_eq!(entry_flags(&Entry::default()), 0);
+    assert_eq!(entry_asks(&both), (flags::TAPPED, kind::TYPE));
+    assert_eq!(entry_asks(&Entry::default()), (0, kind::NONE));
 }
 
 /// A face that chooses a type and a colour as it enters is refused by name.
@@ -204,10 +207,10 @@ fn the_excluded_colour_is_its_own_field() {
         (Colour::G, 5),
     ] {
         let e = entry(Choose::ColourExcept(c));
-        assert_eq!((e.flags, e.except), (flags::CHOOSE_COLOUR, want));
+        assert_eq!((e.choose, e.except), ([kind::COLOUR, 0], want));
     }
     let any = entry(Choose::Colour);
-    assert_eq!((any.flags, any.except), (flags::CHOOSE_COLOUR, 0));
+    assert_eq!((any.choose, any.except), ([kind::COLOUR, 0], 0));
     let mut rows = Rows::default();
     let st = Subtypes::default();
     let one = |c| Entry {

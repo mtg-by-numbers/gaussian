@@ -1,0 +1,37 @@
+# CR 702.187b, 400.7: nothing exiles a spell cast for its mayhem cost; it goes to the
+# graveyard as a new object, which was not discarded. The real instant that destroys
+# a creature (Oracle id 0e471b6d-4ba4-46aa-a802-81e401cbfa56).
+scenario a-real-mayhem-instant-goes-to-the-graveyard-and-is-not-cast-again
+cites 702.187b 400.7
+source cr-rule 702.187b
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Glider Crash" oracle 0e471b6d-4ba4-46aa-a802-81e401cbfa56
+
+[setup]
+card p1 battlefield "Pit Hound" as @hound
+card p2 battlefield "Pit Hound" as @foe
+card p1 hand "Glider Crash" as @s
+mana p1 {1}{B}{1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hound discard @s
+p1 cast @s as yard-cost target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+new-object @s
+zone @s graveyard
+not-castable-as @s yard-cost

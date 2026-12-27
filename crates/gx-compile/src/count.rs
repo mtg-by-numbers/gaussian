@@ -602,7 +602,8 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
                 Relation::OpponentSeat(_) => return Err("engine:opponent seat count".into()),
                 Relation::Bound(_) => return Err("engine:bound player count".into()),
                 Relation::EnchantedPlayer => return Err("engine:enchanted player count".into()),
-                Relation::DefendingPlayerOfSource => {
+                Relation::ControllerOf(_) => return Err("engine:object controller count".into()),
+                Relation::DefendingPlayerOfSource | Relation::DefendingPlayerOf(_) => {
                     return Err("engine:defending player count".into());
                 }
             };

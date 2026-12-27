@@ -193,15 +193,30 @@ fn opponent_cmp(hist: History, t: &Value) -> Result<Cond, Refusal> {
     }
 }
 
-/// "An opponent cast N or more [filtered] spells this turn" (CR 601.2i, 102.2).
+/// "An opponent cast N or more [filtered] spells this turn" (CR 601.2i, 102.2). A kind of spell
+/// with no fixed tally is watched, and only "one or more" reads: then some opponent has one
+/// exactly when the opponents' sum has one.
 fn opponent_spell_cast(h: &Value, s: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
     is(h, "window", "ThisTurn", "history window")?;
     is(s, "event", "Cast", "history event")?;
     if !bound_player(at(s, "players"), b) {
         return Err(shape("history recipient"));
     }
-    let hist = spell_history(at(s, "spells"))?;
-    opponent_cmp(hist, t)
+    let spells = at(s, "spells");
+    if let Some(hist) = spell_history(spells) {
+        return opponent_cmp(hist, t);
+    }
+    let op = comparison(at(args(t), "comparison"))?;
+    match (op, number(at(args(t), "value"))?) {
+        (gx_ir::value::Cmp::Ge, Num::Fixed(1)) | (gx_ir::value::Cmp::Gt, Num::Fixed(0)) => {}
+        _ => return Err(shape("history spell filter")),
+    }
+    let sum = Expr::WatchedBy {
+        who: PlayerSet::Opponents(PlayerRef::You),
+        edge: WatchEdge::Cast,
+        filter: Box::new(crate::lower::filter::filter(spells)?),
+    };
+    Ok(Cond::Compare(Num::Expr(Box::new(sum)), gx_ir::value::Cmp::Ge, Num::Fixed(1)))
 }
 
 /// "An opponent sacrificed N or more permanents this turn" (CR 701.21a, 102.2).
@@ -476,9 +491,9 @@ pub(super) fn history_players(v: &Value) -> Result<PlayerSet, Refusal> {
     }
 }
 
-/// The spell-cast tally for object filter `v`: any spell, any noncreature
-/// spell, or any instant or sorcery spell (CR 601.2i, 205.2a).
-fn spell_history(v: &Value) -> Result<History, Refusal> {
+/// The fixed spell-cast tally for object filter `v`: any spell, any noncreature
+/// spell, or any instant or sorcery spell (CR 601.2i, 205.2a); `None` for another kind.
+fn spell_history(v: &Value) -> Option<History> {
     let h = if super::m1p_yard_history::cast_from_graveyard(v) {
         History::CastFromGraveyard
     } else if kind(v) == Some("Any") {
@@ -495,26 +510,33 @@ fn spell_history(v: &Value) -> Result<History, Refusal> {
     {
         History::InstantSorcerySpellsCast
     } else {
-        return Err(shape("history spell filter"));
+        return None;
     };
     // Wrong compile (CR 601.2i, 205.2a): drops the noncreature or instant/sorcery
     // filter and reads every spell cast.
     if h != History::SpellsCast && crate::toggle::on("spell-cast-history-drops-filter") {
-        Ok(History::SpellsCast)
+        Some(History::SpellsCast)
     } else {
-        Ok(h)
+        Some(h)
     }
 }
 
 /// This turn's count of spells cast by `players` matching `spells` (CR 601.2i,
-/// 500.4).
+/// 500.4): a fixed tally, or for another kind of spell a watch of the casts.
 fn spell_cast(h: &Value, s: &Value) -> Result<Expr, Refusal> {
     is(h, "measure", "Occurrences", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
     is(s, "event", "Cast", "history event")?;
     let who = history_players(at(s, "players"))?;
-    let hist = spell_history(at(s, "spells"))?;
-    Ok(Expr::TurnHistory(who, hist))
+    let spells = at(s, "spells");
+    if let Some(hist) = spell_history(spells) {
+        return Ok(Expr::TurnHistory(who, hist));
+    }
+    let (edge, filter) = (WatchEdge::Cast, Box::new(crate::lower::filter::filter(spells)?));
+    Ok(match who {
+        PlayerSet::One(PlayerRef::You) => Expr::Watched { edge, filter },
+        _ => Expr::WatchedBy { who, edge, filter },
+    })
 }
 
 /// This turn's count of permanents sacrificed by `players` (CR 701.21a, 500.4).

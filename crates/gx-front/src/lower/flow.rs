@@ -45,6 +45,8 @@ pub const KINDS: &[&str] = &[
     "ObjectState::CastDuringOwnMainPhase",
     "CastCost::Spectacle",
     "CastCost::Surge",
+    "CastCost::Sneak",
+    "CastCost::WebSlinging",
     "ObjectFilter::KickedWith",
     "ObjectFilter::Cast",
     // CR 702.105a, 508.1: the attacked player has the most life (`mostlife`).
@@ -53,7 +55,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/21";
+pub const VERSION: &str = "flow/22";
 
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
 /// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
@@ -67,7 +69,8 @@ fn paid_state(f: &Value) -> Option<Cond> {
         _ => {}
     }
     let paid = args(f).get("CostPaid").and_then(Value::str);
-    matches!(paid, Some("Spectacle" | "Surge")).then_some(Cond::AltCostPaid)
+    matches!(paid, Some("Spectacle" | "Surge" | "Sneak" | "WebSlinging"))
+        .then_some(Cond::AltCostPaid)
 }
 
 std::thread_local! {

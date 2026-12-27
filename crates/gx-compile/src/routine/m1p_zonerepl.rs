@@ -121,6 +121,7 @@ fn dies_instead(
     if *to != Destination::Exile {
         return Err("engine:zonerepl dies destination".into());
     }
+    crate::routine::linked::refuse_unlinked("a replacement")?;
     let affected = match objects {
         Filter::SameObject(ObjRef::Source) => filter::SELF,
         Filter::Any => filter::ANY,
@@ -190,6 +191,7 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             if *to != Destination::Exile {
                 return Err("engine:zonerepl graveyard destination".into());
             }
+            crate::routine::linked::refuse_unlinked("a replacement")?;
             (
                 zq,
                 routine::code(routine::REDIRECT, routine::ZONE_EXILE),

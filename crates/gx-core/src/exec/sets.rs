@@ -21,7 +21,9 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing, position, zone_of};
+use super::{
+    Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing, position, zone_code, zone_of,
+};
 
 mod cast;
 mod random;
@@ -567,6 +569,41 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// `MOVE_SET`'s position code: the position, whether the members move in library order, and
+    /// whether they are exiled face down (CR 406.3).
+    fn set_position(zop: u16, op: Opcode) -> Result<(Pos, bool, bool), ExecError> {
+        let how = (zop >> 8) as u8;
+        let down = how & position::FACE_DOWN != 0 && zop as u8 == zone_code::EXILE;
+        let how = if down {
+            how & !position::FACE_DOWN
+        } else {
+            how
+        };
+        let by_library = how == position::IN_LIBRARY_ORDER;
+        let pos = match how & !position::IN_LIBRARY_ORDER {
+            // Engine point `top-position-goes-to-bottom` (CR 701.24g).
+            position::TOP if gx_state::mutant::on("top-position-goes-to-bottom") => Pos::Bottom,
+            position::TOP => Pos::Top,
+            position::BOTTOM => Pos::Bottom,
+            // Positions 2 and 3 (shuffled in, owner orders) are not built;
+            // 4, random, is `random`'s (routed there before this op).
+            _ => return Err(ExecError::Unsupported(op)),
+        };
+        Ok((pos, by_library, down))
+    }
+
+    /// Stages the card `r` becomes by the move just staged face down and known to no player
+    /// (CR 406.3): `TurnFaceDown` alone leaves it known to `owner`.
+    fn stage_unseen(&mut self, r: ObjRef, owner: u8, pc: u16) -> Result<(), ExecError> {
+        let after = ObjRef {
+            slot: r.slot,
+            incarnation: zone::next_incarnation(r.incarnation),
+        };
+        let row = |k| Event::new(k, 0).with_a(after.to_u32());
+        self.stage(row(K::TurnFaceDown), pc)?;
+        self.stage(row(K::Conceal).with_b(1 << owner), pc)
+    }
+
     /// `MOVE_SET` (02 "Planned semantics"; CR 400.7j, 608.2c): every member
     /// moves in one event batch, in slot order; the register then holds the
     /// objects that batch put into the destination zone ("exiled this
@@ -612,16 +649,7 @@ impl Exec<'_> {
             return Err(bad);
         }
         let capture = u64::from(Self::imm(c) >> 8 & 1);
-        let by_library = (zop >> 8) as u8 == position::IN_LIBRARY_ORDER;
-        let pos = match (zop >> 8) as u8 & !position::IN_LIBRARY_ORDER {
-            // Engine point `top-position-goes-to-bottom` (CR 701.24g).
-            position::TOP if gx_state::mutant::on("top-position-goes-to-bottom") => Pos::Bottom,
-            position::TOP => Pos::Top,
-            position::BOTTOM => Pos::Bottom,
-            // Positions 2 and 3 (shuffled in, owner orders) are not built;
-            // 4, random, is `random`'s (routed there before this op).
-            _ => return Err(ExecError::Unsupported(op)),
-        };
+        let (pos, by_library, down) = Self::set_position(zop, op)?;
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
         let (mut si, mut k) = (0, 0u8);
@@ -669,6 +697,9 @@ impl Exec<'_> {
                 },
                 pc,
             )?;
+            if down {
+                self.stage_unseen(r, owner, pc)?;
+            }
         }
         // The register is cleared and collects the batch (02 algorithm).
         for w in (0..t.len).step_by(8) {

@@ -58,7 +58,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, the rows of a token
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts.
-pub const OBJECT_MARKS: [u16; 30] = [
+pub const OBJECT_MARKS: [u16; 29] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -67,7 +67,6 @@ pub const OBJECT_MARKS: [u16; 30] = [
     crate::marks::link::SPENT_GC,
     crate::marks::link::SPENT_SNOW,
     crate::marks::link::MANA_WHEN_SPENT,
-    crate::marks::link::CHOSEN_SIZE,
     crate::marks::link::MADNESS,
     crate::marks::link::REPL_REFLEX,
     crate::marks::link::SUSPEND_HASTE,

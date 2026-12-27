@@ -318,6 +318,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider
+        | Casting::SneakRider
         | Casting::Retrace
         | Casting::JumpStart => 0,
         // CR 903.4: the alternative cost's mana symbols count, as they do
@@ -329,6 +330,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::Escape(c)
         | Casting::YardCost(c)
         | Casting::BeamMeUp(c)
+        | Casting::Mayhem(c)
         | Casting::PerTarget { cost: c, .. } => parts_colours(&c.parts),
         // M1P-13b: a condition on a way to cast adds no symbol.
         Casting::If(_, inner) => casting_colours(inner),

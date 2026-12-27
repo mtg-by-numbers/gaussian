@@ -326,7 +326,9 @@ pub(crate) fn any<'a>(set: &'a ObjSet) -> Option<Read<'a>> {
         MovedWhere(k, f) => (*k, Some(&**f), false),
         MovedBefore(k, f) => (*k, Some(&**f), true),
         One(_) | Zone { .. } | EventGroup | Created(_) | Union(_) => return None,
-        Found(_) | ChosenUpTo(_) | Held | RunWord | Affected(_) | Entering(_) => return None,
+        Found(_) | ChosenUpTo(_) | Held | RunWord | Affected(_) | Entering(_) | Top(_) => {
+            return None;
+        }
     };
     Some(Read { k, filter, before })
 }

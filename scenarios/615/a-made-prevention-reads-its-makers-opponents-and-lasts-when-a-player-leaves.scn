@@ -1,0 +1,65 @@
+# p2's instant (Oracle id 5799baed-3457-4bf2-adf3-239a41dcc1c8) prevents all damage creatures of
+# p2's opponents would deal this turn. "Your opponents" are the opponents of the player who made
+# the effect (CR 109.5, 611.2c), each source is judged as the damage would be dealt: a creature
+# that came later and one sacrificed to pay for its own ability count (CR 608.2h, 609.7), an
+# artifact and p2's own creature do not. The effect outlasts the first seat's departure (CR 800.4a).
+scenario a-made-prevention-reads-its-makers-opponents-and-lasts-when-a-player-leaves
+cites 615.1 609.7
+source cr-rule 615.1
+seats 4
+format duel
+tag replace damage oracle lki multiplayer
+def "Quiet Wood" oracle 5799baed-3457-4bf2-adf3-239a41dcc1c8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Mite" oracle 12b5fbe5-a426-4b7e-bef0-abea71170e49
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p2 hand "Quiet Wood" as @wood
+card p1 battlefield "Moss Bear" as @bear1
+card p2 battlefield "Moss Bear" as @bear2
+card p3 battlefield "Moss Bear" as @bear3
+card p1 battlefield "Rune Brace" as @brace
+card p3 battlefield "Ember Mite" as @mite
+card p4 hand "Moss Bear" as @late
+mana p2 {2}{G}
+mana p3 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @wood
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 op DEAL_DAMAGE @bear1 p3 2
+p2 op DEAL_DAMAGE @bear2 p3 1
+p1 op DEAL_DAMAGE @brace p3 3
+
+[expect]
+life p3 16
+
+[actions]
+p2 pass
+p3 activate @mite target @bear2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @mite graveyard
+damage @bear2 0
+
+[actions]
+p1 concede
+p3 op DEAL_DAMAGE @bear3 p4 2
+p2 op DEAL_DAMAGE @bear2 p4 1
+
+[expect]
+life p4 19

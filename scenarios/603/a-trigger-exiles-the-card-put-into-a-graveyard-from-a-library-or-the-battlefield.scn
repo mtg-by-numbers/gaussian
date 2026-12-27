@@ -1,0 +1,54 @@
+# Four seats. A real enchantment (Oracle id 994e27e1-0bff-47c9-a1e6-b9e3ae4ffb1e)
+# of p1 triggers whenever another card is put into a graveyard from anywhere and
+# exiles that card. The trigger does not look back (CR 603.6c, 603.10), so its card
+# is the one in the graveyard: p2's destroyed creature and p3's milled card are
+# exiled, and the card that lay in p2's graveyard before stays.
+scenario a-trigger-exiles-the-card-put-into-a-graveyard-from-a-library-or-the-battlefield
+cites 603.6c 603.10
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger exile mill oracle multiplayer
+engine-only "the cards are destroyed and milled by ops: where each came from is the fact, and a spell would only add its cast"
+def "Stand-in Rite" oracle 994e27e1-0bff-47c9-a1e6-b9e3ae4ffb1e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Rite" as @rite
+card p2 battlefield "Moss Bear" as @dead
+card p2 graveyard "Moss Bear" as @old
+card p3 library "Moss Bear" as @milled
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 op DESTROY @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dead exile
+zone @old graveyard
+
+[actions]
+p1 op MILL p3 1
+
+[expect]
+zone @milled graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @milled exile
+zone @old graveyard
+decision p1 priority

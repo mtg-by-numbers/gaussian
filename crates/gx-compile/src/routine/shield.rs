@@ -52,7 +52,8 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
             sources: Filter::SameObject(ObjRef::Source),
             ..x.clone()
         };
-        let idx = c.push_shield(crate::replace::created(&one, t.st)?)?;
+        let def = crate::replace::created(&one, &mut c.made_filters(t.st))?;
+        let idx = c.push_shield(def)?;
         for p in parts {
             if let Filter::SameObject(o) = p {
                 let recipient = resolve_obj(*o, t)?;
@@ -62,11 +63,19 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
         }
         return Ok(());
     }
+    let def = crate::replace::created(x, &mut c.made_filters(t.st))?;
+    let idx = c.push_shield(def)?;
+    if x.sources == Filter::SameObject(ObjRef::EventSubject) {
+        // CR 603.2, 608.2h: the object the trigger is about.
+        return super::evmember::each(c, t, |_, t, m| {
+            t.lines.push(format!("SHIELD {m}, #{SHIELD_ALL}, #{idx}"));
+            Ok(())
+        });
+    }
     let recipient = match &x.sources {
-        Filter::SameObject(o @ (ObjRef::Target(_) | ObjRef::Source)) => resolve_obj(*o, t)?,
+        Filter::SameObject(o) => resolve_obj(*o, t)?,
         _ => format!("#{SHIELD_NO_RECIPIENT}"),
     };
-    let idx = c.push_shield(crate::replace::created(x, t.st)?)?;
     t.lines
         .push(format!("SHIELD {recipient}, #{SHIELD_ALL}, #{idx}"));
     Ok(())

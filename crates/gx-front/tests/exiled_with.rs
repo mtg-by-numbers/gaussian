@@ -12,7 +12,7 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{Filter, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
 
 const SET: &str = r#"{"kind":"Zone","args":{"kind":"Card","scope":{"Shared":"Exile"},"filter":{"kind":"ExiledWith","args":{"kind":"Source"}}}}"#;
 
@@ -75,12 +75,24 @@ fn other_exiled_with_shapes_still_refuse() {
     }
 }
 
-/// A test of one object (a filter atom) is the per-object use: refused.
+/// CR 607.2a: "the creature cards exiled with this" is the linked set with the other test beside it.
 #[test]
-fn exiled_with_as_an_object_test_still_refuses() {
-    let per_object = SET.replace(
+fn the_exiled_with_set_may_be_narrowed() {
+    let narrowed = SET.replace(
         r#""filter":{"kind":"ExiledWith","args":{"kind":"Source"}}"#,
         r#""filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ExiledWith","args":{"kind":"Source"}}]}"#,
     );
-    assert!(lower::lower(&face(&per_object)).is_err());
+    let card = lower::lower(&face(&narrowed)).expect("the narrowed set lowers");
+    let Ability::Spell(body) = &card.abilities[0] else {
+        panic!("expected a spell ability");
+    };
+    let set = ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::ExiledWith { link: 0 },
+        ]),
+    };
+    assert_eq!(body.effects, vec![Effect::Move(set, Destination::Hand)]);
 }

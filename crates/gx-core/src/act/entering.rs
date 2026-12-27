@@ -39,8 +39,8 @@
 //! one definition phase 1 (`replace::entering`) and the departure rebuild
 //! (`control::replace::rebuild`) read.
 //!
-//! "As this enters, choose a creature type or a colour" ([`flags::CHOOSE_TYPE`],
-//! [`flags::CHOOSE_COLOUR`]; CR 614.1c, 614.12, 607.2, 205.3m, 105.1) is a
+//! "As this enters, choose a creature type or a colour" ([`gx_prog::chosen`];
+//! CR 614.1c, 614.12, 607.2, 205.3m, 105.1) is a
 //! choice of the entering permanent's controller-to-be, posed before the
 //! batch is written: staging inserts one staged mark row after the move
 //! ([`chosen`]), and [`stage`] reports it, so `act` holds the batch in a

@@ -1,0 +1,51 @@
+# Four seats. A real sorcery (Oracle id ad2e4ab0-d990-472d-8788-3f85215da51c)
+# untaps a creature an opponent controls and stops the other creatures its
+# controller controls from blocking this turn. That changes only a rule, so it
+# holds for a creature p2 gets afterwards too (CR 611.2c); p3's may block.
+scenario the-rest-of-a-targets-controllers-creatures-cannot-block-whenever-they-arrive
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag spell combat oracle multiplayer
+def "Stand-in Taunt" oracle ad2e4ab0-d990-472d-8788-3f85215da51c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 hand "Stand-in Taunt" as @taunt
+card p1 battlefield "Ember Drake" as @atk
+card p2 battlefield "Ember Drake" as @lure
+card p2 battlefield "Ember Drake" as @two
+card p2 hand "Ember Drake" as @late
+mana p1 {3}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 cast @taunt target @lure
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op MOVE @late battlefield
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered block @lure @atk
+not-offered block @two @atk
+decision p2 blockers
+not-offered block @late @atk

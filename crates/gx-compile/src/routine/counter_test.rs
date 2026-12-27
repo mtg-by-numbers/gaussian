@@ -38,7 +38,7 @@ pub(crate) fn in_filter(f: &Filter) -> bool {
 /// attachments of a departed object is gone and its last-known row keeps none.
 pub(crate) fn worn_in_filter(f: &Filter) -> bool {
     match f {
-        Filter::Modified | Filter::Equipped | Filter::Enchanted => true,
+        Filter::Modified | Filter::Equipped | Filter::Enchanted | Filter::HasAttached(_) => true,
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(worn_in_filter),
         Filter::Not(x) => worn_in_filter(x),
         _ => false,

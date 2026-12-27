@@ -306,6 +306,11 @@ pub enum WatchEdge {
     /// A copy of a permanent spell that becomes a token is not created
     /// (CR 608.3f, 707.10f).
     Created,
+    // fam-records (D-LABEL append)
+    /// A spell cast (CR 601.2i, "the red spells you cast this turn"): counted
+    /// for its caster, as it was when it became cast (CR 608.2h). A copy put
+    /// onto the stack is not cast (CR 707.10).
+    Cast,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.

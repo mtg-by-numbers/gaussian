@@ -1,0 +1,48 @@
+# p2's instant (Oracle id 0462e985-c99e-4404-b212-e9d8baecce72) deals 3 damage to a creature
+# with 5 toughness; a creature it dealt damage to goes to exile this turn instead of dying
+# (CR 614.1a, 614.6). The creature lives, p2 leaves the game, and the effect stays for the rest
+# of the turn (CR 611.2a): destroyed later the creature is exiled, and one that the spell never
+# damaged is put into its owner's graveyard.
+scenario a-made-exile-reads-the-damage-its-spell-dealt-and-lasts-when-its-maker-leaves
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format duel
+tag replace damage exile oracle multiplayer
+def "Late Ember" oracle 0462e985-c99e-4404-b212-e9d8baecce72
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p2 hand "Late Ember" as @ember
+card p1 battlefield "Ember Drake" as @killer
+card p3 battlefield "Ember Drake" as @burnt
+card p4 battlefield "Ember Drake" as @spared
+mana p2 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @ember target @burnt
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+damage @burnt 3
+zone @burnt battlefield
+
+[actions]
+p2 concede
+p1 op DEAL_DAMAGE @killer @burnt 9
+p1 op DEAL_DAMAGE @killer @spared 9
+p1 pass
+
+[expect]
+zone @burnt exile
+zone @spared graveyard

@@ -1,0 +1,61 @@
+# Four seats. A real enchantment (Oracle id 24547885) makes a token at an opponent's end step if
+# that player cast no creature spell this turn (CR 603.4, 601.2i). The second seat casts an instant
+# and no creature: it triggers. The third seat casts a creature spell: it does not.
+scenario a-real-end-step-token-needs-no-creature-spell-of-that-player
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger cast history turn token oracle multiplayer
+def "Wild Bargain" oracle 24547885-2e2c-4118-9d5e-4058471f289b
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Small Insight" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Wild Bargain"
+card p2 hand "Small Insight" as @i
+card p2 battlefield "Blue Isle" as @u
+card p3 hand "Plain Bear" as @bear
+card p3 battlefield "Green Wood" as @g1
+card p3 battlefield "Green Wood" as @g2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @i pay @u
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 1
+
+[actions]
+p2 pass-to p3 main1
+p3 cast @bear pay @g1 pay @g2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass-to p3 end
+
+[expect]
+events TriggerPend 1
+tokens p1 1

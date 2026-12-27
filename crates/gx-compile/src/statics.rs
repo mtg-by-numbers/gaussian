@@ -294,6 +294,10 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
     if pf.reads_mark() {
         return Err(HISTORY_IN_STATIC.into());
     }
+    // CR 509.1h, 506.7: the walk fills whom a member attacks, not these facts.
+    if let Some(fact) = crate::filter::sites::unwalked(&pf) {
+        return Err(atom(fact));
+    }
     if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));
     }
@@ -407,7 +411,10 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
         IrScope::Objects(s) => {
             debug_assert!(
                 crate::routine::results::any(s).is_some()
-                    || matches!(s, ObjSet::Found(_) | ObjSet::RunWord | ObjSet::Entering(_))
+                    || matches!(
+                        s,
+                        ObjSet::Found(_) | ObjSet::RunWord | ObjSet::Entering(_) | ObjSet::Top(_)
+                    )
             );
             return Err(atom("moved objects"));
         }

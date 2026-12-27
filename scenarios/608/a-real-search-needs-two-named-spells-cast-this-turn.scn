@@ -1,0 +1,50 @@
+# Four seats. A real instant (Oracle id 4f5978a6) draws two, discards one and, if its controller
+# cast a spell of each of two names this turn, may search for a card of a third name (CR 608.2h,
+# 601.2i, 201.2). With both cast, neither of them resolved, it asks and finds the card; each name is counted
+# apart.
+scenario a-real-search-needs-two-named-spells-cast-this-turn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast history search name oracle multiplayer
+def "Third Lesson" oracle 4f5978a6-40c2-49df-8277-48a6d4f6f23e
+def "Second Lesson" oracle a61f5100-aa38-4996-b23c-3ce4ed25ed09
+def "Small Insight" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Hidden Spirit" oracle 64e413c9-96e5-43c3-a182-84d53fef4327
+
+[setup]
+tape shuffle p1 6 5 4 3 2 1
+card p1 hand "Third Lesson" as @t
+card p1 hand "Second Lesson" as @s
+card p1 hand "Small Insight" as @i
+card p1 hand "Filler Card" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 library "Hidden Spirit" as @found
+mana p1 {U}{U}{U}{U}{2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @i
+p1 cast @s
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @found
+
+[expect]
+zone @found battlefield
+zone @x graveyard

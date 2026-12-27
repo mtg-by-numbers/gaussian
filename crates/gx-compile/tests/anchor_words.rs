@@ -18,7 +18,7 @@ use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value;
-use gx_prog::enter::flags;
+use gx_prog::chosen::kind;
 use gx_prog::spell::cond;
 
 /// CR 614.12b, 607.2f: a choice between two words sets one entry flag.
@@ -34,7 +34,7 @@ fn the_word_entry_sets_its_flag() {
         &mut rows,
     )
     .expect("the entry compiles");
-    assert_eq!(rows.entry().flags, flags::CHOOSE_WORD);
+    assert_eq!(rows.entry().choose, [kind::WORD, kind::NONE]);
     // A face that chooses a word and a colour is refused by name.
     assert_eq!(
         row(

@@ -1,0 +1,57 @@
+# Four seats. A real artifact (Oracle id e23bf6bd-bc97-425d-902a-c6b606e82b65)
+# exiles target creature its controller controls, then for its own sacrifice puts the
+# creature cards exiled with it onto the battlefield (CR 607.2a). A creature
+# card exiled by something else is not one of them, whoever owns it.
+scenario only-the-creature-cards-exiled-with-the-source-return
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile oracle multiplayer
+def "Stand-in Ark" oracle e23bf6bd-bc97-425d-902a-c6b606e82b65
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Ark" as @ark
+card p1 battlefield "Moss Bear" as @one
+card p1 battlefield "Ember Drake" as @two
+card p1 exile "Moss Bear" as @other
+card p2 exile "Moss Bear" as @theirs
+mana p1 {6}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 activate @ark target @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ark target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one exile
+zone @two exile
+
+[actions]
+p1 activate @ark ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+zone @two battlefield
+zone @other exile
+zone @theirs exile
+decision p1 priority

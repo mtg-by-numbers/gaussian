@@ -4,20 +4,16 @@
 //! D-M1S-3): the routine stages `SHIELD recipient, #SHIELD_ALL, #idx`, and the
 //! program serves the row's definition through `Program::repl_routine_at`.
 //!
-//! - [`Effect::PreventToObject`]: when its set is a battlefield filter with a
-//!   live `repl_index::filter` code (`CREATURE`, `CREATURE_YOU`,
-//!   `OPPONENT_CREATURE`, `YOUR_OBJECT`, `OPPONENT_NONTOKEN_CREATURE`,
-//!   `OPPONENT_OWNED_NONTOKEN_CREATURE`), stages one row keyed to
-//!   `ctx.controller` so permanents entering later in the turn are covered
-//!   (CR 615.1, 615.3); otherwise stages one `filter::SELF` row per object in
-//!   the set (incarnation-keyed, CR 400.7).
+//! - [`Effect::PreventToObject`]: a described set of permanents is one row of its
+//!   filter, which permanents entering later in the turn meet too (CR 611.2c,
+//!   615.3): a fixed code ([`live_affected`]) or a filter row of the routine; named
+//!   objects are one `filter::SELF` row each (incarnation-keyed, CR 400.7).
 //! - [`Effect::PreventToPlayers`]: stages one `filter::SELF` prevention row per
 //!   seat in `players` (CR 615.1, 615.1a, 510.2).
 //! - [`Effect::DieExileThisTurn`]: stages one `filter::SELF` die-to-exile
 //!   redirect row per object in the set (CR 614.1a, 614.6).
-//! - [`Effect::DieExileMatching`]: stages one live filtered die-to-exile
-//!   redirect row keyed to `ctx.controller`, covering permanents that enter
-//!   later in the turn (CR 614.1a, 614.6).
+//! - [`Effect::DieExileMatching`]: one die-to-exile redirect row of the filter,
+//!   in the same way (CR 611.2c, 614.1a, 614.6).
 //!
 //! Every row ends at cleanup (CR 514.2, `shield_dur::END_OF_TURN`).
 
@@ -31,12 +27,12 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Rela
 const SHIELD_ALL: u16 = crate::routine::shield::SHIELD_ALL;
 
 /// The recipient operand of a row with live affected code `affected`: the seat of
-/// the effect's controller for a relation that reads "you", else no recipient, so
-/// that no seat's departure ends the row (CR 800.4a).
+/// the effect's controller for a fixed code that reads "you", else no recipient, so
+/// that no seat's departure ends the row (CR 611.2a, 800.4a).
 fn keyed_to(affected: u16) -> String {
     match affected {
-        filter::ANY | filter::CREATURE => format!("#{}", gx_prog::op::SHIELD_NO_RECIPIENT),
-        _ => "ctx.controller".into(),
+        filter::CREATURE_YOU | filter::YOUR_OBJECT => "ctx.controller".into(),
+        _ => format!("#{}", gx_prog::op::SHIELD_NO_RECIPIENT),
     }
 }
 
@@ -58,7 +54,7 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             })
         }
         Effect::DieExileMatching { objects } => {
-            let affected = live_affected(objects, true).ok_or("engine:die exile filter")?;
+            let affected = affected_code(objects, true, c, t)?;
             let idx = c.push_shield(die_exile_def(affected))?;
             t.lines.push(format!(
                 "SHIELD {}, #{SHIELD_ALL}, #{idx}",
@@ -72,8 +68,8 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 players: None,
                 filter: f,
             } = &x.set
-                && let Some(affected) = live_affected(f, false)
             {
+                let affected = affected_code(f, false, c, t)?;
                 let idx = c.push_shield(prevent_def(x.combat_only, affected, filter::ANY))?;
                 t.lines.push(format!(
                     "SHIELD {}, #{SHIELD_ALL}, #{idx}",
@@ -91,13 +87,30 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             sources,
             combat_only,
         } => {
-            let source = player_source(sources, players)?;
+            let source = match player_source(sources, players) {
+                Some(code) => code,
+                None => c.made_filters(t.st).made_source(sources, *combat_only)?,
+            };
             let idx = c.push_shield(prevent_def(*combat_only, filter::SELF, source))?;
             each_seat(players, alone, t, |s| {
                 format!("SHIELD {s}, #{SHIELD_ALL}, #{idx}")
             })
         }
         _ => Err("compile:not an m1p line".into()),
+    }
+}
+
+/// The affected code of a row over every permanent passing `f`: a fixed code, else a
+/// filter row of the routine, whose "you" is the seat the shield row keeps.
+fn affected_code(
+    f: &Filter,
+    allow_any: bool,
+    c: &mut Compiled,
+    t: &Text<'_>,
+) -> Result<u16, Refusal> {
+    match live_affected(f, allow_any) {
+        Some(code) => Ok(code),
+        None => c.made_filters(t.st).made_affected(f),
     }
 }
 
@@ -132,7 +145,7 @@ const fn die_exile_def(affected: u16) -> ReplDef {
 }
 
 /// Maps a live battlefield permanent filter to its `repl_index::filter`
-/// affected code (CR 614.1a, 615.1a). `allow_any` permits `filter::ANY`
+/// affected code (CR 614.1a, 615.1a), `None` for one that needs a filter row. `allow_any` permits `filter::ANY`
 /// (valid for `ZoneClass::Die`, which fires only on permanents; not for
 /// `DamageDealt`, where `ANY` would also match players).
 fn live_affected(f: &Filter, allow_any: bool) -> Option<u16> {
@@ -140,36 +153,26 @@ fn live_affected(f: &Filter, allow_any: bool) -> Option<u16> {
         Filter::AllOf(v) => v.as_slice(),
         other => core::slice::from_ref(other),
     };
-    let (mut creature, mut ctl, mut owner_opp, mut not_token) = (false, None, false, false);
+    let (mut creature, mut yours) = (false, false);
     for p in parts {
         match p {
             Filter::Any | Filter::Permanent => {}
             Filter::Type(CardType::Creature) => creature = true,
-            Filter::Controller(r @ (Relation::You | Relation::Opponent)) => {
-                if ctl.replace(*r).is_some_and(|prev| prev != *r) {
-                    return None;
-                }
-            }
-            Filter::Owner(Relation::Opponent) => owner_opp = true,
-            Filter::Not(inner) if matches!(**inner, Filter::Token) => not_token = true,
+            Filter::Controller(Relation::You) => yours = true,
             _ => return None,
         }
     }
-    match (creature, ctl, owner_opp, not_token) {
-        (false, None, false, false) if allow_any => Some(filter::ANY),
-        (false, Some(Relation::You), false, false) => Some(filter::YOUR_OBJECT),
-        (true, None, false, false) => Some(filter::CREATURE),
-        (true, Some(Relation::You), false, false) => Some(filter::CREATURE_YOU),
-        (true, Some(Relation::Opponent), false, false) => Some(filter::OPPONENT_CREATURE),
-        (true, Some(Relation::Opponent), false, true) => Some(filter::OPPONENT_NONTOKEN_CREATURE),
-        (true, None, true, true) => Some(filter::OPPONENT_OWNED_NONTOKEN_CREATURE),
-        _ => None,
+    match (creature, yours) {
+        (false, false) => allow_any.then_some(filter::ANY),
+        (false, true) => Some(filter::YOUR_OBJECT),
+        (true, false) => Some(filter::CREATURE),
+        (true, true) => Some(filter::CREATURE_YOU),
     }
 }
 
 /// Maps a player-prevention shield's source clause to its `repl_index::filter`
-/// source code (CR 615.1, 615.2).
-fn player_source(sources: &Filter, players: &PlayerSet) -> Result<u16, Refusal> {
+/// source code (CR 615.1, 615.2), or `None` for a source that needs a filter row.
+fn player_source(sources: &Filter, players: &PlayerSet) -> Option<u16> {
     let code = match sources {
         Filter::Any => filter::ANY,
         Filter::Type(CardType::Creature) => filter::CREATURE,
@@ -189,7 +192,7 @@ fn player_source(sources: &Filter, players: &PlayerSet) -> Result<u16, Refusal> 
         Filter::Controller(Relation::Opponent) if *players == PlayerSet::One(PlayerRef::You) => {
             filter::OPPONENT
         }
-        _ => return Err("engine:created shield sources".into()),
+        _ => return None,
     };
-    Ok(code)
+    Some(code)
 }

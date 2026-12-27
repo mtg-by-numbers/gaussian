@@ -12,7 +12,8 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
-    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Zone,
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Top,
+    Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -20,12 +21,12 @@ use gx_ir::value::{Cmp, Value as Num};
 std::thread_local! {
     /// The zone a self zone-change trigger's source moved to, while that
     /// trigger's announcement and body are lowered (CR 400.7e, 603.6).
-    static SELF_MOVED_TO: Cell<Option<Zone>> = const { Cell::new(None) };
+    static SELF_MOVED_TO: Cell<Option<(Zone, ObjRef)>> = const { Cell::new(None) };
 }
 
 /// Restores the previous [`SELF_MOVED_TO`] when dropped, so an early `?`
 /// return cannot leave a zone set for the next trigger.
-pub struct SelfMovedTo(Option<Zone>);
+pub struct SelfMovedTo(Option<(Zone, ObjRef)>);
 
 impl Drop for SelfMovedTo {
     fn drop(&mut self) {
@@ -35,11 +36,11 @@ impl Drop for SelfMovedTo {
 
 /// Sets [`SELF_MOVED_TO`] for the rest of the caller's scope, returning it to
 /// what it was after ([`SelfMovedTo`]).
-pub fn self_moved_to(zone: Option<Zone>) -> SelfMovedTo {
+pub fn self_moved_to(zone: Option<(Zone, ObjRef)>) -> SelfMovedTo {
     SelfMovedTo(SELF_MOVED_TO.with(|c| c.replace(zone)))
 }
 
-fn refuse<T>(ty: &str, v: &Value) -> Result<T, Refusal> {
+pub(super) fn refuse<T>(ty: &str, v: &Value) -> Result<T, Refusal> {
     Err(format!(
         "{ty}::{}",
         kind(v).or_else(|| v.str()).unwrap_or("?")
@@ -210,14 +211,12 @@ pub(crate) fn paid_object(v: &Value, (want_phase, want_view): (&str, &str)) -> O
 
 /// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
 /// became in the zone it moved to (CR 400.7: "not the card this became in the
-/// graveyard", 400.7e, 603.6). The second only lowers inside a trigger on the
-/// source's own zone change, [`SELF_MOVED_TO`]; anywhere else the query keeps
-/// [`obj_ref`]'s refusal.
+/// graveyard", 400.7e, 603.6), or the card the object of its event became there.
+/// Those only lower inside a trigger on that zone change, [`SELF_MOVED_TO`];
+/// anywhere else the query keeps [`obj_ref`]'s refusal.
 fn same_object(v: &Value) -> Result<Filter, Refusal> {
-    match source_card_zone(v) {
-        Some(z) if SELF_MOVED_TO.with(Cell::get) == Some(z) => {
-            Ok(Filter::SameObject(ObjRef::SourceCard))
-        }
+    match (source_card_zone(v), SELF_MOVED_TO.with(Cell::get)) {
+        (Some(z), Some((to, card))) if z == to => Ok(Filter::SameObject(card)),
         _ => Ok(Filter::SameObject(obj_ref(v)?)),
     }
 }
@@ -425,6 +424,8 @@ pub(crate) fn relation_of(p: PlayerSet) -> Option<Relation> {
         }
         PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Relation::EnchantedPlayer,
         PlayerSet::One(PlayerRef::Bound(k)) => Relation::Bound(k),
+        PlayerSet::One(PlayerRef::ControllerOf(o)) => Relation::ControllerOf(o),
+        PlayerSet::One(PlayerRef::DefendingPlayerOf(o)) => Relation::DefendingPlayerOf(o),
         _ => return None,
     })
 }
@@ -545,13 +546,20 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             p => match relation_of(p) {
                 Some(r @ (Relation::You | Relation::Opponent)) => Filter::Owner(r),
                 // CR 108.3, 115.1: cards or permanents a chosen target player owns.
-                Some(r @ Relation::TargetPlayer(_)) if kind(a) == Some("One") => Filter::Owner(r),
+                // CR 108.3, 608.2c: or the player the enclosing "each player" is at.
+                Some(r @ (Relation::TargetPlayer(_) | Relation::Bound(_)))
+                    if kind(a) == Some("One") =>
+                {
+                    Filter::Owner(r)
+                }
                 _ => return Err(shape("relation")),
             },
         },
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
+        // CR 301.5, 303.4: a permanent that passes the filter is attached to the object.
+        Some("HasAttached") => Filter::HasAttached(Box::new(filter(a)?)),
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
         Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
         // CR 509.1g: a creature blocking the named object.
@@ -753,6 +761,30 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
                 filter: and(k, f),
             })
         }
+        // CR 401.1: the top cards of a library.
+        Some("Take") => {
+            let (player, n) = super::library::top(v)?;
+            Ok(ObjSet::Top(Box::new(Top { player, n })))
+        }
+        // "Other than it": a zone's objects without one named object.
+        Some("Difference") => {
+            let out = a.get("excluding").filter(|x| kind(x) == Some("One"));
+            let Some(o) = out.map(|x| obj_ref(args(x))).transpose()? else {
+                return refuse("ObjectSet", v);
+            };
+            match set(a.get("objects").unwrap_or(&Value::Null))? {
+                ObjSet::Zone {
+                    zone,
+                    players,
+                    filter,
+                } => Ok(ObjSet::Zone {
+                    zone,
+                    players,
+                    filter: and(filter, Filter::Not(Box::new(Filter::SameObject(o)))),
+                }),
+                _ => refuse("ObjectSet", v),
+            }
+        }
         Some("Matching") => matching_zone(v, a),
         Some("EventGroup") => Ok(ObjSet::EventGroup),
         // CR 510.2, 608.2c: the sources of a damage trigger's recipient group.
@@ -855,6 +887,7 @@ fn present_state_only(f: &Value) -> bool {
             | "HasKeywordFamily"
             | "SameObject"
             | "AttachedTo"
+            | "HasAttached"
             | "BlockedByObject"
             | "BlockingObject"
             | "SharesNameWith"

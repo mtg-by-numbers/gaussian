@@ -37,14 +37,14 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 use std::collections::BTreeSet;
 
-use gx_compile::layout::{Row, compile, types};
+use gx_compile::layout::{Row, types};
 use gx_front::ogram;
 use gx_prog::format::{LegalityField, Status};
 use gx_prog::table::NameId;
 
 use super::link::Pool;
 use super::names::{Line, Resolved, Section};
-use crate::real::Missing;
+use crate::real::{Missing, compile_lowered};
 
 /// The primary types in the order a card's first one counts (land,
 /// creature, planeswalker, battle, artifact, enchantment, instant,
@@ -344,7 +344,11 @@ impl Stock {
         let st = gx_compile::filter::Subtypes::default();
         let mut cands = Vec::new();
         for l in pool.all().filter(|l| !l.is_meld_result()) {
-            let Ok(row) = compile(&l.card, &st) else {
+            // CR 712.1: a stand-in is a whole card, so every face must compile.
+            let Ok(rows) = compile_lowered(l, &st) else {
+                continue;
+            };
+            let Some(row) = rows.first() else {
                 continue;
             };
             let faces: Vec<_> = core::iter::once(&l.card).chain(&l.faces).collect();
@@ -352,7 +356,7 @@ impl Stock {
             let word = crate::real::legality_of(legal.get(&l.oracle_id));
             let status = word.get(LegalityField::Commander);
             let produces = deck_f.produces.or(deck_f.land_types.mana()).bits();
-            let primary = primary_of_row(&row);
+            let primary = primary_of_row(row);
             let (mut cand_role, avoid) = facts
                 .get(&l.oracle_id)
                 .map_or((0, false), |f| (f.role, f.avoid));

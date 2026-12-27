@@ -98,7 +98,10 @@ pub(in crate::control::cast) fn leg<G: EmitStore>(
     if as_ != CAST_AS || gx_state::mutant::on("escape-no-exile") {
         return None;
     }
-    record(prog, card, face).map(|c| c.alt)
+    // CR 702.187b: a mayhem cost is mana alone.
+    record(prog, card, face)
+        .filter(|c| !c.mayhem())
+        .map(|c| c.alt)
 }
 
 /// Whether `seat` may cast the graveyard card `(slot, card)` with escape now:
@@ -130,6 +133,9 @@ pub(super) fn castable<
         slot,
         incarnation: inc,
     };
+    if rec.mayhem() && !crate::marks::discarded(cx.g, o.to_u32()) {
+        return Ok(false);
+    }
     let have = costs::count(cx, o, seat, &rec.alt)?;
     let yard = rec.alt.kind == spell_legs::EXILE_FROM_GRAVEYARD;
     // The cards still to come, walked once and only for an exile leg.

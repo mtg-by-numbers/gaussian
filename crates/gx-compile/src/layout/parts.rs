@@ -724,6 +724,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     spell_modes(row, b)?;
     modal_check(row.modes, &row.targets)?;
     row.created = r.created;
+    row.created_filters = r.created_filters;
     row.copy_excepts = r.copy_excepts;
     row.copy_names = r.copy_names;
     if row.watches.is_empty() {

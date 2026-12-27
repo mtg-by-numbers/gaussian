@@ -110,6 +110,8 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
         tally::CASTS | tally::NONCREATURE_SPELLS_CAST | tally::INSTANT_SORCERY_SPELLS_CAST => {
             i32::from(counted) == i32::from(c.value)
         }
+        // A spell of a watched kind (`edge::CAST`): one cast is one batch.
+        watch if watch >= tally::WATCH_FROM => i32::from(counted) == i32::from(c.value),
         tally::LIFE_GAINED => first_of_batch(ev, later, K::GainLife, counted),
         tally::LIFE_LOST => first_of_batch(ev, later, K::LoseLife, counted),
         _ => false,

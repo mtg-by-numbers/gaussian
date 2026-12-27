@@ -13,8 +13,8 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetBase, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::effect::{Body, Destination, Effect, Players, Recipient, Target, TargetBase, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::modal::Modal;
@@ -372,4 +372,33 @@ fn modal_arms_do_not_share_a_return() {
         ..Default::default()
     };
     assert!(compile(&b, &Subtypes::default()).is_ok());
+}
+
+/// CR 608.2b, 608.2h: a target that left before the resolution has no last-known controller
+/// here, so a second target "that creature's controller controls" refuses, unless the first
+/// deals all the damage there is and nothing happens without it.
+#[test]
+fn a_target_of_an_earlier_targets_controller_refuses() {
+    let second = Target {
+        filter: Filter::Controller(Relation::ControllerOf(ObjRef::Target(0))),
+        ..creature()
+    };
+    let by_first = Effect::DamageFrom {
+        source: ObjRef::Target(0),
+        to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
+        amount: power_of(0),
+    };
+    let gain = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1));
+    let got = |effects: Vec<Effect>| {
+        let targets = vec![creature(), second.clone()];
+        let b = Body {
+            targets,
+            effects,
+            ..Default::default()
+        };
+        compile(&b, &Subtypes::default()).err()
+    };
+    assert_eq!(got(vec![by_first.clone()]), None);
+    let want = "engine:target of an earlier target's controller";
+    assert_eq!(got(vec![by_first, gain]).as_deref(), Some(want));
 }

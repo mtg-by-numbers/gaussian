@@ -7,20 +7,17 @@
 //! amount or the X its spell was cast with ([`flags::X0`], [`flags::X1`];
 //! CR 107.3m). A counter pair with amount 0 and no X flag is none. With
 //! [`flags::TAPPED_IF`] it enters tapped when both [`Entry::conds`] hold
-//! ("enters tapped unless you control ...", CR 614.1c, 614.12). With
-//! [`flags::CHOOSE_TYPE`] or [`flags::CHOOSE_COLOUR`] its controller chooses
-//! a creature type (CR 205.3m) or a colour (CR 105.1) as it enters
-//! (CR 614.1c, 614.12), written as a mark on the object the move makes
-//! (`gx_core::chosen`); [`flags::CHOOSE_WORD`] chooses between two words with
-//! no rules meaning (CR 614.12b, 607.2f) and marks the index it chose.
+//! ("enters tapped unless you control ...", CR 614.1c, 614.12). Its
+//! controller chooses a value of each kind of [`Entry::choose`] as it enters
+//! (CR 614.1c, 614.12; [`crate::chosen`]), written as a mark on the object the
+//! move makes (`gx_core::chosen`).
 //!
 //! A counted entry ([`Entry::counted`]; "enters with a +1/+1 counter for each
 //! Zombie card in your graveyard", CR 122.6, 614.1c) has counter pair 0's
 //! amount counted as it enters: the number of objects passing
 //! `conds[1].filter` (a [`cond::COUNT`] test whose filter names its zone),
 //! read before the batch is written (CR 614.12); with `conds[1].cmp` of
-//! [`counted::MAX_POWER`] the amount is the greatest power among them. Every flag bit is taken, so
-//! the mark is `conds[1]` itself: it is a count test only while
+//! [`counted::MAX_POWER`] the amount is the greatest power among them. The mark is `conds[1]` itself: it is a count test only while
 //! [`flags::TAPPED_IF`] is clear (when that flag is set `conds` are its two
 //! tests), and an entry that is both refuses at compile time.
 //!
@@ -123,24 +120,10 @@ pub mod flags {
     /// It enters tapped when both of the entry's conditions hold (CR
     /// 614.1c, 614.12), read as the permanent would enter.
     pub const TAPPED_IF: u8 = 8;
-    /// As it enters, its controller chooses a creature type (CR 614.1c,
-    /// 614.12, 205.3m): the choice is a mark on the object the move makes
-    /// (`gx_core::chosen::chosen_type`), which every ability that reads "the
-    /// chosen type" reads (CR 607.2).
-    pub const CHOOSE_TYPE: u8 = 16;
-    /// As it enters, its controller chooses a colour (CR 614.1c, 614.12,
-    /// 105.1), written as `gx_core::chosen::chosen_colour`.
-    pub const CHOOSE_COLOUR: u8 = 32;
     /// Its echo is due whenever it comes under a player's control (CR
     /// 702.30a): entering and a control change write the "echo due" mark
     /// (`gx_core::act::echo`) that `cond::ECHO` reads.
     pub const ECHO: u8 = 64;
-    /// As it enters, its controller chooses between two words with no rules
-    /// meaning (CR 614.1c, 614.12b, 607.2f), written as
-    /// `gx_core::chosen::chosen_word`: the index of the word it chose. The
-    /// abilities anchored to a word (CR 607.2m) read it through
-    /// [`cond::CHOSEN_WORD`](crate::spell::cond::CHOSEN_WORD).
-    pub const CHOOSE_WORD: u8 = 128;
 }
 
 /// One face's entry: what its own replacement effects change as it enters.
@@ -148,6 +131,11 @@ pub mod flags {
 pub struct Entry {
     /// [`flags`] bits; 0 for none.
     pub flags: u8,
+    /// The kinds of value its controller chooses as it enters
+    /// ([`crate::chosen::kind`]; CR 614.1c, 614.12), in the order they are
+    /// asked; 0 for none. Every ability that reads "the chosen" value reads
+    /// the mark of its kind (CR 607.2).
+    pub choose: [u8; 2],
     /// Up to two (counter id, amount) pairs it enters with (CR 122.6);
     /// the amount is ignored when the pair's X flag is set.
     pub counters: [(u8, u8); 2],
@@ -199,16 +187,15 @@ pub struct Entry {
     /// tapped; with none, it enters tapped and nothing is asked. A
     /// [`cond::LIFE`] test is no reveal but a price in life ([`Entry::price`]).
     pub reveal: Cond,
-    /// With [`flags::CHOOSE_COLOUR`]: the colour it may not choose ("choose a
+    /// With a choice of a colour: the colour it may not choose ("choose a
     /// colour other than black", CR 105.1, 614.1c), as a colour index 0 to 4
-    /// in W U B R G order plus 1; 0 for a choice of any colour. Every flag bit
-    /// is taken, so it is a field of its own. The other colours keep their
+    /// in W U B R G order plus 1; 0 for a choice of any colour. The other colours keep their
     /// option numbers, so a recorded choice means the same colour either way.
     pub except: u8,
     /// It enters prepared (CR 723.3a, 614.1c): the move that puts it onto the
     /// battlefield also designates it prepared and makes the copy of its
     /// prepare spell (`gx_core::exec::prepare`'s rows), so there is no moment
-    /// in which it is not. Every flag bit is taken, so it is a field of its own.
+    /// in which it is not.
     pub prepared: bool,
     /// A token face whose making effect says "tapped" (CR 111.3, 614.1d):
     /// `CREATE_TOKEN` puts it onto the battlefield tapped. Not one of the
@@ -217,13 +204,12 @@ pub struct Entry {
     pub made_tapped: bool,
     /// It may enter as a copy (CR 614.1c, 707.2): a [`cond::COUNT`] row whose filter names the
     /// permanents it may copy and whose `value` is 1 when it enters tapped (CR 614.1d); else
-    /// [`cond::NONE`]. Every flag bit is taken, so it is a field of its own.
+    /// [`cond::NONE`].
     pub copy: Cond,
     /// The day and night keyword this face carries ([`bound`]; CR 702.145a).
     /// A daybound card enters transformed at night (CR 702.145b, 614.1c), and
     /// a bound face is turned over only by the day and night rules
-    /// (`gx_core::control::daynight`). Every flag bit is taken, so it is a
-    /// field of its own.
+    /// (`gx_core::control::daynight`).
     pub bound: u8,
 }
 
@@ -237,6 +223,7 @@ impl Entry {
     /// Nothing changes as it enters.
     pub const NONE: Entry = Entry {
         flags: 0,
+        choose: [0; 2],
         counters: [(0, 0); 2],
         conds: [Cond::NONE; 2],
         sizes: [None; 2],
@@ -258,6 +245,7 @@ impl Entry {
     pub const fn any(&self) -> bool {
         let [(_, a), (_, b)] = self.counters;
         self.flags != 0
+            || self.choose[0] != 0
             || a != 0
             || b != 0
             || self.sizes[0].is_some()

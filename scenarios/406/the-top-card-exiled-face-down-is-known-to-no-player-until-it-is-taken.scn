@@ -1,0 +1,45 @@
+# Four seats. A real creature (Oracle id a88f3881-4f43-4473-965f-f5c24ae5752f)
+# exiles the top card of its controller's library face down whenever it attacks. No
+# player may look at that card, p1 included (CR 406.3). Its other ability puts the
+# cards exiled with it into their owner's hand, where p1 sees the card.
+scenario the-top-card-exiled-face-down-is-known-to-no-player-until-it-is-taken
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag exile attack hidden oracle multiplayer
+def "Stand-in Courier" oracle a88f3881-4f43-4473-965f-f5c24ae5752f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Courier" as @courier
+card p1 hand "Moss Bear" as @held
+card p1 library "Moss Bear" as @top
+mana p1 {R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @courier p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top exile
+face-down @top
+hidden-from @top p1
+hidden-from @top p2
+hidden-from @top p3
+hidden-from @top p4
+count p1 library 5

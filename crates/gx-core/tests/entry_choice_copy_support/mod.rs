@@ -6,6 +6,7 @@ use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal;
 use gx_log::log::FullRing;
+use gx_prog::chosen::kind;
 use gx_prog::enter::{Entry, Grant, flags};
 use gx_prog::filter::{self as pf, Atom, Clause, Filter as ProgFilter, Subtypes};
 use gx_prog::op::assemble;
@@ -278,11 +279,11 @@ impl Program for Book {
     fn entry(&self, card: u16, face: u8) -> Entry {
         match card {
             TYPE_BEAST | TYPE_RELIC | GOBLIN_TYPE_BEAST | SHIFT_TYPE_BEAST => Entry {
-                flags: flags::CHOOSE_TYPE,
+                choose: [kind::TYPE, 0],
                 ..Entry::NONE
             },
             TINT_BEAST => Entry {
-                flags: flags::CHOOSE_COLOUR,
+                choose: [kind::COLOUR, 0],
                 ..Entry::NONE
             },
             SLEEPY_BEAST => Entry {

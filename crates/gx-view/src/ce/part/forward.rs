@@ -216,6 +216,27 @@ macro_rules! forward_program {
         fn part_filter(&$s, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
             $inner.part_filter(routine, part)
         }
+        fn side_flags(&$s) -> u32 {
+            $inner.side_flags()
+        }
+        fn side_filter(&$s, table: u8, key: u32) -> Option<&gx_prog::filter::Filter> {
+            $inner.side_filter(table, key)
+        }
+        fn cast_extra(&$s, card: u16, face: u8, record: u8) -> Option<&gx_prog::side::CastExtra> {
+            $inner.cast_extra(card, face, record)
+        }
+        fn pick_rules(&$s, routine: u16) -> Option<&gx_prog::side::PickRules> {
+            $inner.pick_rules(routine)
+        }
+        fn permit_printed(&$s, card: u16, face: u8, record: u8) -> Option<u16> {
+            $inner.permit_printed(card, face, record)
+        }
+        fn permit_made(&$s, routine: u16, index: u8) -> Option<u16> {
+            $inner.permit_made(routine, index)
+        }
+        fn permit(&$s, at: u16) -> Option<&gx_prog::side::Permit> {
+            $inner.permit(at)
+        }
         fn has_count_status(&$s) -> bool {
             $inner.has_count_status()
         }

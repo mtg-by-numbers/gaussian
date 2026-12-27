@@ -3,22 +3,22 @@
 //! (`Zone { kind: Card, scope: Shared(Exile), filter: ExiledWith(Source) }`),
 //! lowers to `ObjSet::Zone { Exile, filter: ExiledWith { link: 0 } }`: the
 //! face's first link id, the one `m1_t10` and `gx-compile::routine::linked`
-//! use. The compile half turns that set into `LINKED_SET` and writes the link
+//! use. "The creature cards exiled with this" (`AllOf` with that one member) is the
+//! same set with the other tests beside the link. The compile half turns that set into `LINKED_SET` and writes the link
 //! on the face's exile of a target.
 //!
 //! `ExiledWith` as a test of one object (a target filter, a static scope, a
 //! filter atom) is not lowered here: `lower::filter::filter` still refuses it,
 //! because a per-object test has no source to read a pool for (the static
-//! reader is left, #1940). Any other source than `Source`, any other zone and
-//! any further condition on the set keep today's refusal.
+//! reader is left, #1940). Any other source than `Source` and any other zone keep
+//! today's refusal.
 //!
 //! The lane keeps its lowering in this one file (a new `src` file needs a row
 //! in the shared `cache::LOWER_SOURCES`); no shared lowering file changes.
 
-use super::super::{args, kind};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use gx_ir::filter::{Filter, ObjSet, Zone};
+use gx_ir::filter::ObjSet;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &["ObjectFilter::ExiledWith"];
@@ -29,25 +29,8 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-/// `Zone { Card, Shared(Exile), ExiledWith(Source) }` as the linked set;
-/// `None` for every other `ObjectSet`.
+/// `Zone { Card, Shared(Exile), ExiledWith(Source) }` as the linked set, narrowed by the other
+/// members of an `AllOf` beside the link; `None` for every other `ObjectSet`.
 fn exiled_with(v: &Value) -> Answer<ObjSet> {
-    if kind(v) != Some("Zone") {
-        return None;
-    }
-    let a = args(v);
-    let f = a.get("filter")?;
-    if kind(f) != Some("ExiledWith") {
-        return None;
-    }
-    let exile = a.get("scope").and_then(|s| s.get("Shared")).and_then(Value::str) == Some("Exile");
-    let card = a.get("kind").and_then(Value::str) == Some("Card");
-    if !(exile && card && kind(args(f)) == Some("Source")) {
-        return None;
-    }
-    Some(Ok(ObjSet::Zone {
-        zone: Zone::Exile,
-        players: None,
-        filter: Filter::ExiledWith { link: 0 },
-    }))
+    super::linked_pick::linked_set(v)
 }

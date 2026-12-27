@@ -301,7 +301,10 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
             controller,
             rest,
         } => split_found(*take, (*to, *tapped, controller), *rest, c, t)?,
-        Library::ExileTop { player, n } => exile_top(player, n, c, t)?,
+        Library::ExileTop { player, n } => exile_top(player, n, EXILE_IN_ORDER, c, t)?,
+        Library::ExileTopFaceDown { player, n } => {
+            exile_top(player, n, EXILE_IN_ORDER | EXILE_FACE_DOWN, c, t)?;
+        }
         Library::RevealTop { player, n } => super::reveal_top::line(player, *n, c, t)?,
         Library::PutAttacking { .. } => put_attacking(x, c, t)?,
         Library::RevealPiles { .. } | Library::RevealPilesChosen { .. } => piles::of(x, c, t)?,
@@ -346,16 +349,6 @@ fn put_set_battlefield(
 ) -> Result<(), Refusal> {
     let (flags, under_owner) = put_flags(to, tapped, controller);
     c.library = true;
-    if let Some(link) = super::linked::reader(set) {
-        return put_linked_battlefield(
-            super::linked::mapped(link),
-            flags,
-            controller,
-            under_owner,
-            c,
-            t,
-        );
-    }
     let enter = super::entering::take(t);
     if let Some((k, f)) = super::results::as_set(set, t) {
         let mark = t.next;
@@ -411,44 +404,6 @@ fn put_set_battlefield(
     )
 }
 
-/// Puts the cards exiled with this under `link` onto the battlefield in one
-/// batch (CR 607.2a, 110.2a; under each card's owner when `under_owner`).
-fn put_linked_battlefield(
-    link: u8,
-    flags: u8,
-    controller: &PlayerRef,
-    under_owner: bool,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if t.batched || t.found_live {
-        return Err("engine:linked set in a batch".into());
-    }
-    let s = super::sacrifice::free_set(t, "linked put")?;
-    let mark = t.next;
-    let who = if under_owner {
-        "ctx.controller".to_owned()
-    } else {
-        player(controller, t)?
-    };
-    let r = t.reg()?;
-    t.lines.push(format!("LINKED_SET s{s}, #{link}"));
-    t.lines.push("BATCH_OPEN".into());
-    let head = t.pc();
-    t.lines.push(String::new());
-    t.lines
-        .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{flags}"));
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.pc();
-    t.lines.push("BATCH_CLOSE".into());
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_IN r{r}, s{s}, #{end}");
-    }
-    c.regs = c.regs.max(t.next);
-    t.next = mark;
-    Ok(())
-}
-
 /// Compiles [`Library::PutAttacking`] (CR 508.4, 506.3, 400.6, 110.2a, 122.6).
 fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let Library::PutAttacking {
@@ -496,10 +451,14 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
 /// library order (`gx-core::exec::position::IN_LIBRARY_ORDER`, bit 4 of the
 /// position byte; CR 401.1, 406.1, 406.2).
 const EXILE_IN_ORDER: u16 = 0x10 << 8 | 5;
+/// The bit of the same operand for cards exiled face down
+/// (`gx-core::exec::position::FACE_DOWN`; CR 406.3).
+const EXILE_FACE_DOWN: u16 = 0x20 << 8;
 /// `MOVE_SET`'s cause operand: `Cause::Exile` (`gx-state::zone`).
 const EXILE: u8 = 3;
 
-/// Compiles [`Library::ExileTop`] (CR 401.1, 406.1, 406.2, 608.2c):
+/// Compiles [`Library::ExileTop`] and [`Library::ExileTopFaceDown`], which differ in the zone
+/// operand `to` (CR 401.1, 406.1, 406.2, 406.3, 608.2c):
 /// `TAKE_TOP sN, seat, n`; `MOVE_SET sN, #(exile, in library order), #3`.
 /// The top `n` cards of `who`'s library move to face-up exile in one batch
 /// with cause `Exile`; `sN` then holds only the cards that arrived in exile
@@ -509,6 +468,7 @@ const EXILE: u8 = 3;
 fn exile_top(
     who: &PlayerRef,
     n: &Value,
+    to: u16,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -540,8 +500,7 @@ fn exile_top(
     t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {count}"));
     c.regs = c.regs.max(t.next);
     t.next = mark;
-    t.lines
-        .push(format!("MOVE_SET s{reg}, #{EXILE_IN_ORDER}, #{EXILE}"));
+    t.lines.push(format!("MOVE_SET s{reg}, #{to}, #{EXILE}"));
     if let Some(r) = dst {
         t.lines.push(format!("LOAD r{r}, #0"));
         let next = t.pc() + 1;
@@ -549,7 +508,7 @@ fn exile_top(
     }
     super::results::leave(t, t.this_way.at, super::results::Place::Set(reg));
     super::results::capture(reg, true, t)?;
-    super::linked::moved(reg, EXILE_IN_ORDER, t)
+    super::linked::moved(reg, to, t)
 }
 
 /// `SEARCH`'s counts flag for a look's choice among `s1`
