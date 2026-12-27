@@ -41,5 +41,6 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     HostRef {
         obj: source,
         creature_types: chars::creature_types_of(prog, chars::subtypes(prog, &e), all),
+        name: e.name,
     }
 }

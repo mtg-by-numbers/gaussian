@@ -29,6 +29,9 @@ std::thread_local! {
     static IN_OBJ_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the body being lowered belongs to a becomes-a-target trigger.
     static IN_TARGET_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether the body belongs to a "whenever a player casts a spell" trigger, whose event is
+    /// about that one spell ([`in_cast_body`]).
+    static IN_CAST_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the triggering event's subject is necessarily `ObjRef::Source`.
     static SUBJECT_IS_SOURCE: Cell<bool> = const { Cell::new(false) };
     /// Whether the body belongs to the source's own enters-the-battlefield
@@ -201,7 +204,9 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let held = HOLDS_ONE.with(|c| c.replace(false));
     let inside = IN_HELD.with(|c| c.replace(held));
     let own = OWN_EVENT.with(|c| c.replace(about_source(ev)));
+    let cast = IN_CAST_BODY.with(|c| c.replace(matches!(ev, TriggerEvent::Cast { .. })));
     let out = object_scope(ev, held, f);
+    IN_CAST_BODY.with(|c| c.set(cast));
     HOLDS_ONE.with(|c| c.set(held));
     IN_HELD.with(|c| c.set(inside));
     OWN_EVENT.with(|c| c.set(own));
@@ -330,6 +335,12 @@ pub fn pair() -> Option<(bool, bool)> {
 /// Whether the body being lowered is a single-object trigger's (group-carrying).
 pub fn in_body() -> bool {
     IN_BODY.with(Cell::get) || IN_OBJ_BODY.with(Cell::get)
+}
+
+/// Whether the body being lowered is a cast trigger's, whose event subject is the spell.
+/// The spell is no permanent, so each form that names it says so (CR 603.2, 608.2h).
+pub fn in_cast_body() -> bool {
+    IN_CAST_BODY.with(Cell::get)
 }
 
 /// Whether the body belongs to a zone-change trigger (reads `ctx.event_a`).

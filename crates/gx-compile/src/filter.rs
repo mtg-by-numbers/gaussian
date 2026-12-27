@@ -438,6 +438,7 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
         Filter::Equipped => worn_lit(atom::worn::EQUIPPED, neg),
         Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
+        Filter::HasAttached(f) => worn_lit(host::has_attached(f)?, neg),
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
         Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),
@@ -566,7 +567,7 @@ pub(super) fn literal(
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::BlockingObject(o) => blocking_lit(*o, neg)?,
-        Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
+        Filter::SharesNameWith(o) => relation::shares_name(*o, neg, site)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
         Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.

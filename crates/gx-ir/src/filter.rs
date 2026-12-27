@@ -545,6 +545,10 @@ pub enum Filter {
     Blocked,
     /// The creature's power compares with its toughness as stated (CR 208.1).
     PowerVsToughness(Cmp),
+    // fam-objects: appended last.
+    /// The object has a permanent attached to it that passes the filter, "you" being the
+    /// filter's own (CR 301.5, 303.4): "enchanted by an Aura you control".
+    HasAttached(Box<Filter>),
 }
 
 /// What an object has been marked as ([`Filter::Designated`]); no part of its characteristics.

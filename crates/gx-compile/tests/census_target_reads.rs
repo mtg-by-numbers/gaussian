@@ -208,6 +208,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
         Filter::Not(x)
         | Filter::AttachedToMatching(x)
+        | Filter::HasAttached(x)
         | Filter::HasTargetMatching(x)
         | Filter::AbilityOf(x) => {
             filter(x, seen)

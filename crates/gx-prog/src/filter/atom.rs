@@ -456,7 +456,7 @@ pub const ROWS: &[Row] = &[
     // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
     row!(DEALT_DAMAGE_TO_EVENT_OBJECT, needs: n::MARK | n::EVENT_PLAYER, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
     // CR 301.5, 303.4, 608.2h, 205.3m: attachment link and host creature types.
-    row!(HOST_REF, needs: n::SUBTYPES | n::ATTACHED, parts: p::HOST_REF, chars: cf::CHARS_SUBTYPES, own: f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE),
+    row!(HOST_REF, needs: n::SUBTYPES | n::ATTACHED, parts: p::HOST_REF, chars: cf::CHARS_SUBTYPES | cf::CHARS_NAME, own: f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE),
     row!(ATTACHED_TO_EVENT_OBJECT, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_OBJECT, own: f::ATTACH),
     row!(TARGET_HOST, needs: n::TARGETS, parts: p::TARGETS, own: f::ATTACH),
     // CR 105.1, 105.2: the candidate's colours.
@@ -587,6 +587,9 @@ pub mod worn {
     /// A counter of any kind, an Equipment, or an Aura its controller
     /// controls (CR 700.9).
     pub const MODIFIED: u8 = 4;
+    /// An Aura the filter's "you" controls is attached (CR 303.4, 109.5). On the stack the
+    /// bit is `stack_fact::AIMS_AT_OTHER`'s, which no permanent has.
+    pub const YOUR_AURA: u8 = 8;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads

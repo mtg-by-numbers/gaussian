@@ -121,13 +121,19 @@ pub(super) fn controlled_with_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
 /// form compiles: the atom's NE is "not the same name", true for an object with
 /// no name, while "a different name than" is false for one (CR 201.2c), so a
 /// negated form refuses by name until a distinct atom says which is meant.
-pub(super) fn shares_name(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+pub(super) fn shares_name(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     match o {
         _ if neg => Err("engine:filter different name".into()),
         ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => {
             Ok(Lit::Atom(atom::SHARES_NAME, cmp::EQ, i16::from(i)))
         }
         ObjRef::Source => Ok(Lit::Atom(atom::SOURCE_NAME, cmp::EQ, 1)),
+        // CR 201.2a, 603.2, 608.2h: the object the trigger's event is about.
+        ObjRef::EventSubject if site == Site::Routine => Ok(Lit::Atom(
+            atom::HOST_REF,
+            cmp::EQ,
+            host_ref::SHARES_EVENT_NAME,
+        )),
         _ => Err("engine:filter shares name".into()),
     }
 }

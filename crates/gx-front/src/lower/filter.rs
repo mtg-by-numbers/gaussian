@@ -558,6 +558,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
+        // CR 301.5, 303.4: a permanent that passes the filter is attached to the object.
+        Some("HasAttached") => Filter::HasAttached(Box::new(filter(a)?)),
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
         Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
         // CR 509.1g: a creature blocking the named object.
@@ -866,6 +868,7 @@ fn present_state_only(f: &Value) -> bool {
             | "HasKeywordFamily"
             | "SameObject"
             | "AttachedTo"
+            | "HasAttached"
             | "BlockedByObject"
             | "BlockingObject"
             | "SharesNameWith"

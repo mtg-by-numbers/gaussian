@@ -40,6 +40,18 @@ fn mask(f: &Filter) -> Result<u8, Refusal> {
     })
 }
 
+/// The [`atom::worn`] bit of [`Filter::HasAttached`]`(f)`: an Aura "you" control
+/// (CR 303.4, 109.5). The state is a mask, so any other attached permanent refuses.
+pub(super) fn has_attached(f: &Filter) -> Result<u8, Refusal> {
+    let aura = |s: &Filter| matches!(s, Filter::Subtype(x) if x == "Aura");
+    match f {
+        Filter::AllOf(v) if matches!(v.as_slice(), [a, Filter::Controller(Relation::You)] if aura(a)) => {
+            Ok(atom::worn::YOUR_AURA)
+        }
+        _ => Err("engine:attached permanent filter".into()),
+    }
+}
+
 /// Whether the wrong engine `name` is on: the host a routine reads is the
 /// object itself, not the one it is attached to (a scenario mutant, CR 303.4,
 /// 608.2h). The host read is the filter's relation, so its mutants live here.

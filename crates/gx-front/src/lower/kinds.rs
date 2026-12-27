@@ -382,6 +382,7 @@ pub const LOWERED: &[&str] = &[
     // fam-objects
     "ObjectSet::Take",
     "SequenceEnd::Top",
+    "ObjectFilter::HasAttached",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`
