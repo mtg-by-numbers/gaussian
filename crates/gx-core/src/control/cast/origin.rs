@@ -588,11 +588,10 @@ fn testable_here<
     if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);
     }
-    let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
     // CR 601.3e, 702.8a: a flash permission applies to every way of casting,
     // the card's own flash-for record (CR 601.3c) included.
     let mut ff = None;
-    if spell.timing == Timing::Sorcery && !flash {
+    if spell.timing == Timing::Sorcery && printed.keywords & gx_view::chars::kw::FLASH == 0 {
         let (who, records) = ((card, face), cx.env.has_casting);
         let ok = super::flash_for::timely(cx, memo, seat, who, (records, spell), &mut ff)?;
         let open = memo.window.is_some_and(|w| w.0);
@@ -635,8 +634,7 @@ fn testable_here<
             printed_cost,
             ..costmods::taxed::Way::PRINTED
         };
-        let who = (seat, slot, card, face);
-        return Ok(ok && !costmods::taxed::listing_refuses(cx, memo, who, spell, way)?);
+        return Ok(ok && !costmods::taxed::listing_refuses(cx, memo, id, spell, way)?);
     }
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
