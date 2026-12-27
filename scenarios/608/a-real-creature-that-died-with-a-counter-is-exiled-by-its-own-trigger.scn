@@ -1,0 +1,29 @@
+# A creature (Oracle id 72586a7a) exiles itself as it dies if it had a death counter, and comes back with
+# one if it had none. The counter is gone with the permanent; the trigger reads it as it last
+# existed (CR 608.2h, 122.2). Here it had one.
+scenario a-real-creature-that-died-with-a-counter-is-exiled-by-its-own-trigger
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger last-known-information oracle
+engine-only "the death is an op: the trigger reads the counter the creature had, not what killed it"
+def "Twice Bird" oracle 72586a7a-3c73-4012-8664-1db0f268eb60
+
+[setup]
+card p1 battlefield "Twice Bird" as @bird counter death 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bird
+
+p1 pass
+p2 pass
+
+[expect]
+count p1 exile 1
+count p1 graveyard 0
+count p1 battlefield 0

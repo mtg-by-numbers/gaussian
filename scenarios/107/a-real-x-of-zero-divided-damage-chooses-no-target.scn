@@ -1,0 +1,42 @@
+# CR 601.2d, 107.3a, 601.2c: a real instant (Oracle id 025939a0) whose X is the life paid, with X = 0. Each
+# target of a divided amount takes at least 1, so with 0 to divide none may be chosen: the
+# spell is on the stack at once and does nothing.
+scenario a-real-x-of-zero-divided-damage-chooses-no-target
+cites 107.3a
+source cr-rule 107.3a
+seats 4
+format commander
+tag target divide x life oracle multiplayer
+def "Dark Pact" oracle 025939a0-424a-41bf-8fc9-2ef9ea5485f7
+def "Marsh Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Dark Pact" as @pact
+card p2 battlefield "Marsh Vole" as @v2
+card p3 battlefield "Marsh Vole" as @v3
+mana p1 {1}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pact x 0
+
+[expect]
+decision p1 priority
+stack 1
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pact graveyard
+damage @v2 0
+damage @v3 0

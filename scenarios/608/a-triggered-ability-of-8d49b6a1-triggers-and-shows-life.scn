@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-8d49b6a1-triggers-and-shows-life
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format commander
 tag oracle

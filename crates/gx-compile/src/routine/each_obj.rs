@@ -35,14 +35,17 @@ pub(super) fn each_obj_ops(
         if r.filter.is_none()
             && let Some(reg) = r.card(t)
         {
-            if batch_one && !alone {
-                t.lines.push("BATCH_OPEN".into());
-            }
-            emit(&format!("r{reg}"), &mut t.lines);
-            if batch_one && !alone {
-                t.lines.push("BATCH_CLOSE".into());
-            }
-            return Ok(());
+            let o = format!("r{reg}");
+            return if_there(&o, t, |t| {
+                if batch_one && !alone {
+                    t.lines.push("BATCH_OPEN".into());
+                }
+                emit(&o, &mut t.lines);
+                if batch_one && !alone {
+                    t.lines.push("BATCH_CLOSE".into());
+                }
+                Ok(())
+            });
         }
         // CR 608.2c, 400.7j: the objects an earlier instruction picked and kept, or moved.
         if pick::kept(r.k) || !alone && results::has_set(usize::from(r.k), t) {

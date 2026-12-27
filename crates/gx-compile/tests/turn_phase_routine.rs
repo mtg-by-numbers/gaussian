@@ -167,3 +167,67 @@ fn skip_this_turn_compiles_to_step_skip_shield() {
         Some("compile:skip part".to_owned())
     );
 }
+
+/// Compiles the acts of one ability, in order.
+fn compile_all(acts: Vec<KeywordAct>) -> Result<String, String> {
+    let ev = TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Battlefield,
+        objects: Filter::Any,
+    };
+    let b = Body {
+        effects: acts.into_iter().map(|a| Effect::KeywordAct(Box::new(a))).collect(),
+        ..Default::default()
+    };
+    let row = layout::trigger_row(&ev, &b, &Subtypes::default())?;
+    let mut text = String::new();
+    disassemble(&row.ops, &mut text).expect("the routine disassembles");
+    Ok(text)
+}
+
+/// CR 725.1, 725.2: nothing of the ability is done after the turn or the phase has ended.
+#[test]
+fn the_end_of_the_turn_is_the_last_instruction_or_refuses() {
+    for (act, op) in [
+        (KeywordAct::EndTurn, "END_TURN"),
+        (KeywordAct::EndCombat, "END_COMBAT"),
+    ] {
+        let extra = KeywordAct::ExtraTurn(PlayerRef::You);
+        let text = compile_all(vec![extra.clone(), act.clone()]).expect("compiles");
+        let ops: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+        let at = ops.iter().position(|l| l.starts_with(op)).expect("ends");
+        assert!(ops[at + 1..].iter().all(|l| l.starts_with("RET")), "{text}");
+        assert_eq!(
+            compile_all(vec![act, extra]).err(),
+            Some("compile:instruction after the end of the turn".to_owned())
+        );
+    }
+}
+
+/// CR 708.8, 701.3d, 509.1h: an action done to permanents, once for each object of a set in one
+/// batch; a set of cards in another zone refuses, since the engine would do nothing to them.
+#[test]
+fn an_action_done_to_permanents_is_one_op_each_and_refuses_another_zone() {
+    let set = |zone| ObjSet::Zone {
+        zone,
+        players: None,
+        filter: Filter::Any,
+    };
+    type Act = fn(ObjSet) -> KeywordAct;
+    let acts: [(Act, &str); 3] = [
+        (KeywordAct::TurnFaceUp, "TURN_FACE_UP"),
+        (KeywordAct::Unattach, "UNATTACH"),
+        (KeywordAct::BecomeBlocked, "BECOME_BLOCKED"),
+    ];
+    for (act, op) in acts {
+        let one = compile(act(ObjSet::One(ObjRef::Source))).expect("compiles");
+        assert_eq!(count(&one, &format!("{op} ctx.self")), 1, "{one}");
+        let each = compile(act(set(Zone::Battlefield))).expect("compiles");
+        let at = |p: &str| each.lines().position(|l| l.starts_with(p)).unwrap_or(usize::MAX);
+        assert!(at("BATCH_OPEN") < at(op) && at(op) < at("BATCH_CLOSE"), "{each}");
+        assert_eq!(
+            compile(act(set(Zone::Exile))).err(),
+            Some(format!("compile:{op} outside the battlefield"))
+        );
+    }
+}

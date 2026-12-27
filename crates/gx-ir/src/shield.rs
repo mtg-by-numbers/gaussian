@@ -257,3 +257,65 @@ pub enum RiderThen {
     /// (CR 615.12).
     PutThatMany,
 }
+
+// fam-replace (appended)
+/// Damage that is replaced, or prevented whole, and what happens then
+/// ([`Repl::DamageBody`](crate::ability::Repl::DamageBody); CR 614.1a, 614.6, 615.5).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DamageBody {
+    /// The damage sources.
+    pub sources: crate::filter::Filter,
+    /// The objects it would be dealt to, `None` for no object.
+    pub objects: Option<crate::filter::Filter>,
+    /// The players it would be dealt to, `None` for no player.
+    pub players: Option<crate::filter::PlayerSet>,
+    /// Combat damage, noncombat damage or both (CR 120.2).
+    pub kind: DamageClass,
+    /// The damage is prevented (CR 615.1); otherwise something else happens instead (CR 614.6).
+    pub prevents: bool,
+    /// What happens, in printed order.
+    pub steps: Vec<BodyStep>,
+}
+
+/// One step of a [`DamageBody`], done `times` times the damage plus `fixed`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BodyStep {
+    /// What is done.
+    pub act: BodyAct,
+    /// How many for each 1 damage.
+    pub times: u8,
+    /// How many whatever the damage.
+    pub fixed: u8,
+    /// It counts the damage prevented, not the damage there was (CR 615.12).
+    pub prevented: bool,
+}
+
+/// What a [`BodyStep`] does.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BodyAct {
+    /// The controller puts counters on this permanent (CR 122.1).
+    Put(crate::effect::Counter, BodyOn),
+    /// Counters are removed from it.
+    Remove(crate::effect::Counter, BodyOn),
+    /// The player mills cards (CR 701.17a).
+    Mill(BodyOn),
+    /// Cards from the top of the player's library are exiled.
+    ExileTop(BodyOn),
+    /// The controller creates this token, the face's `count` 1 (CR 111.2).
+    Tokens(Box<crate::tokens::CreateTokens>),
+    /// The controller draws cards (CR 121.1).
+    Draw,
+    /// The controller gains life (CR 119.3).
+    GainLife,
+}
+
+/// Whom or what a [`BodyAct`] is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BodyOn {
+    /// The controller of the replacement.
+    You,
+    /// What the damage would be dealt to.
+    Affected,
+    /// The permanent the replacement belongs to.
+    Source,
+}

@@ -1,6 +1,6 @@
 scenario a-spell-of-8af798a9-resolves-and-shows-control-and-tapping-and-keywords
-cites 608
-source cr-rule 608
+cites 608.2n
+source cr-rule 608.2n
 seats 4
 format commander
 tag oracle

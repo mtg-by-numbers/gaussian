@@ -1,0 +1,58 @@
+# A sorcery (Oracle id a6c8c660) has the third player choose a creature they control and bars their other
+# creatures from blocking this turn. They control none: nothing is chosen and nothing is spared, so the
+# creature with flash that they cast later cannot block, while the first and second players have no part in it
+# (CR 608.2d, 609.3, 611.2c).
+scenario a-ban-on-other-creatures-blocking-with-none-chosen-bars-every-one-that-comes
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag effect combat choose oracle multiplayer
+def "Stand-in Decree" oracle a6c8c660-2b06-4395-8c86-dd540760d9ae
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Late Ambush" oracle 1d5e32b1-1a2d-4b3d-80f2-f8c688b90587
+
+[setup]
+card p2 hand "Stand-in Decree" as @decree
+card p2 battlefield "Field Cub" as @a1
+card p2 battlefield "Field Cub" as @a2
+card p1 battlefield "Field Cub" as @b1
+card p3 hand "Late Ambush" as @late
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {2}{R}
+mana p3 {2}{G}
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 cast @decree target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @late
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a1 p3
+p2 attack @a2 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @late battlefield
+decision p1 blockers blockers
+offered block @b1 @a2
+not-offered block @late @a1

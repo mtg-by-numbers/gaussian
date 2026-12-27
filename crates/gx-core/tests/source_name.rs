@@ -318,25 +318,7 @@ impl<'a> World<'a> {
 }
 
 #[test]
-fn front_lowers_self_name_and_prog_evaluates_source_name_atom() {
-    let same = gx_front::json::parse(br#"{"kind":"Name","args":"Wisp Scout"}"#).unwrap();
-    let other = gx_front::json::parse(br#"{"kind":"Name","args":"Other Bird"}"#).unwrap();
-    {
-        let _g = gx_front::lower::meld::hold_name("Wisp Scout");
-        assert_eq!(
-            gx_front::lower::filter::filter(&same),
-            Ok(IrFilter::SharesNameWith(IrRef::Source))
-        );
-        assert_eq!(
-            gx_front::lower::filter::filter(&other),
-            Ok(IrFilter::Named("Other Bird".into()))
-        );
-    }
-    assert_eq!(
-        gx_front::lower::filter::filter(&same),
-        Ok(IrFilter::Named("Wisp Scout".into()))
-    );
-
+fn prog_evaluates_source_name_atom() {
     let mk = |op| {
         let mut f = Filter::ANY;
         f.atoms[0] = Atom {

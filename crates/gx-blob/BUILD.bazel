@@ -26,5 +26,7 @@ rust_library(
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_blob",
+    # The save an older build wrote, which `tests/older_save.rs` reads.
+    compile_data = ["src/lib.rs"] + glob(["tests/older_save/*.blob"]),
     deps = ["//crates/gx-state:gx_state"],
 )

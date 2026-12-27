@@ -1,0 +1,57 @@
+scenario choices-are-made-in-turn-order-c6ca1f21
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c6ca1f21-3aaf-4a5e-938e-7daed67a9d6e
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p3 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p4 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose yes
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose no
+
+[expect]
+life p1 40
+life p2 35
+life p3 35
+life p4 40
+zone @c1 graveyard
+decision p1 priority

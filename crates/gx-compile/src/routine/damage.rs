@@ -184,6 +184,18 @@ pub(super) fn deal(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    super::if_there(src, t, |t| deal_to(src, to, n, alone, c, t))
+}
+
+/// [`deal`] from a source that is there.
+fn deal_to(
+    src: &str,
+    to: &Recipient,
+    n: &str,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let op = |o: &str| format!("DEAL_DAMAGE {src}, {o}, {n}");
     match to {
         Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,

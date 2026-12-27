@@ -1,0 +1,52 @@
+# Four seats. A miracle cost of {X}{R} (Oracle id 13822dcf-0639-4852-9a7f-e1d55719e82c): X is
+# announced as the spell is cast from the trigger, and that much damage is dealt to the target
+# player and to each creature of that player.
+scenario a-real-miracle-cost-with-x-announces-x
+cites 702.94 702.94a
+source cr-rule 702.94
+seats 4
+format commander
+tag keyword miracle oracle multiplayer
+def "Stand-in Fire" oracle 13822dcf-0639-4852-9a7f-e1d55719e82c
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Two" as @d
+card p1 library "Stand-in Fire" as @m
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {2}{U}{3}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose 3
+p1 choose p2
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @b graveyard

@@ -1,0 +1,41 @@
+scenario a-matching-event-triggers-the-ability-cb1e1acc
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle cb1e1acc-3805-418b-bed1-65838ddb1d62
+def "Card B" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Card C" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p1 hand "Card B" as @c3
+card p2 hand "Card B" as @c4
+card p1 battlefield "Card C" as @c5
+card p2 battlefield "Card D" as @c6
+card p1 hand "Card E" as @c7
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2 target @c1
+
+[expect]
+count p1 stack 2
+power @c1 2
+
+[actions]
+p1 cast @c3 target @c1
+
+[expect]
+count p1 stack 3

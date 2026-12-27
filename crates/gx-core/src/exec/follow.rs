@@ -145,7 +145,8 @@ impl Exec<'_> {
             obs,
         ) {
             Ok(crate::act::Acted::Done { result, .. }) => self.result = result,
-            Ok(crate::act::Acted::Suspended { frame, .. }) => {
+            Ok(crate::act::Acted::Suspended { frame, result, .. }) => {
+                self.result = result;
                 return Err(ExecError::Suspended { pc, frame });
             }
             Err(crate::act::ActError::Emit { row, err }) => {

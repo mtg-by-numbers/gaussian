@@ -1,0 +1,69 @@
+scenario choices-are-made-in-turn-order-bffb7d30
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle bffb7d30-b9a4-4529-a3fc-c82d6cd4b599
+def "Card B" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+
+[setup]
+card p1 battlefield "Card A" as @c1
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p3 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p4 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p3 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose no
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose no
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose yes
+
+[expect]
+pool p4 9
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 activate @c2 target p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 39

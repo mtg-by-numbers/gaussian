@@ -1,0 +1,48 @@
+scenario the-ring-tempts-and-a-bearer-is-chosen-3d36f0ab
+cites 701.54a
+source cr-rule 701.54a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 3d36f0ab-d333-4a08-ad1b-5b7e1ddb647c
+def "Card B" oracle 3f8a8650-0e38-4926-8f48-526351e6a863
+def "Card C" oracle 413bc18b-1579-41b5-a778-3a29def52bb0
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card F" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card G" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "Card H" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {G}{C}{C}{C}
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 library "Card E" as @c5
+card p1 library "Card F" as @c6
+card p1 library "Card G" as @c7
+card p1 library "Card H" as @c8
+card p1 library "Card G" as @c9
+tape pick 2 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c2
+
+[expect]
+zone @c6 battlefield
+tapped @c6
+zone @c8 battlefield
+zone @c9 library
+ring-bearer @c2

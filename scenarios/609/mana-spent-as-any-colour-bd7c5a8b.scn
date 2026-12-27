@@ -1,0 +1,50 @@
+scenario mana-spent-as-any-colour-bd7c5a8b
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle bd7c5a8b-cf62-41e1-a664-b16e3e5d142b
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "Card E" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p3 library "Card B" as @c2
+card p3 library "Card C" as @c3
+card p3 library "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 exile
+zone @c3 library
+
+[actions]
+p1 cast @c2 face 3 as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38

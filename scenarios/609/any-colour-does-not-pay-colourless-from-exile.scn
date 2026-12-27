@@ -7,8 +7,8 @@ source cr-rule 609.4b
 seats 4
 format commander
 tag exile cast mana
-def "Colour Brazier" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #102; RET"
-def "Type Brazier" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #54; RET"
+def "Colour Brazier" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #322; RET"
+def "Type Brazier" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #258; RET"
 def "Hollow Drone" creature 1/1 cost {C}
 def "Verdant Imp" creature 2/2 colour G cost {G}
 def "Ember Plot" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}

@@ -1,0 +1,21 @@
+scenario power-and-toughness-apply-in-sublayers-6f4848d4
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6f4848d4-a5dc-4c71-955c-ad2b1cbb7ede
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 3
+toughness @c1 2
+has-keyword @c1 flying

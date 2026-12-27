@@ -11,7 +11,7 @@ use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
-use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients, Subject};
 use gx_ir::effect::{Body, Counter, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -114,7 +114,7 @@ fn hits_player(effect: Effect) -> Ability {
     let event = TriggerEvent::Damage(Box::new(DamageEvent {
         sources: Filter::SameObject(ObjRef::Source),
         recipients: Recipients::Players(PlayerSet::All),
-        combat_only: true,
+        kind: DamageKind::Combat,
         subject: Subject::Recipient,
         per: Per::SourceRecipient,
     }));

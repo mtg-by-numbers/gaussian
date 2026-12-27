@@ -9,6 +9,7 @@ use std::sync::Arc;
 use gx_bench::real::{Missing, RealBook};
 use gx_bench::real_cmdr::link;
 use gx_encode::facts::{CardFacts, CardLib, card_key, global_cardlib_checked};
+use gx_prog::side::Permit;
 use gx_prog::spell::{MAX_TRIGGERS, On};
 use gx_view::ce::part::{Face, Filter, NoProgram, Op, Part, Program, Static, layer, layout};
 
@@ -179,6 +180,11 @@ fn kw_part(routine: u16) -> Option<Part> {
     })
 }
 
+/// The row of the permission a staged card in exile has when the wire says a player may play it but
+/// not by which effect: "you may play that card this turn" (`gx_core`'s `PLAY_PERMIT`). It is the
+/// last row a program may have; one that has it too answers for itself.
+pub const STAGED_PERMIT: u16 = gx_prog::side::PERMIT_ROWS as u16 - 1;
+
 #[derive(Clone)]
 struct StubRouter {
     base: DynProg,
@@ -207,6 +213,11 @@ impl StubRouter {
             Some(p) => (i == 0).then_some(p),
             None => self.base.part(routine, i),
         }
+    }
+    fn permit(&self, at: u16) -> Option<&Permit> {
+        self.base
+            .permit(at)
+            .or_else(|| (at == STAGED_PERMIT).then_some(&Permit::PLAIN))
     }
     fn face(&self, c: u16, f: u8) -> Face {
         match c.checked_sub(self.stub_base) {

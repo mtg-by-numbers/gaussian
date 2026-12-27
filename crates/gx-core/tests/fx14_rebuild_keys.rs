@@ -556,6 +556,7 @@ fn open_frame_departures_preserve_applied_sets_and_log() {
     // CR 400.7: one row more; then for the creature-left `Tally` row beside
     // it, the departing permanent being a creature, CR 400.7: one row more;
     // then for the `FrameSet` of each real choice the turn counts, CR 733.3,
-    // and the 24-byte `Turn` frame: six rows more).
-    assert_eq!(w.log_digest(), (215, 4_446_686_610_013_418_409));
+    // and the 24-byte `Turn` frame: six rows more; then for the batch numbers of the
+    // three draws, each its own batch, CR 121.2: no row more).
+    assert_eq!(w.log_digest(), (215, 2_589_011_060_207_904_760));
 }

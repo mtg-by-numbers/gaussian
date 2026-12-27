@@ -8,8 +8,8 @@ source cr-rule 601.1
 seats 4
 format commander
 tag exile cast land
-def "Cast Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #46; RET"
-def "Play Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #38; RET"
+def "Cast Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #386; RET"
+def "Play Brazier" artifact activated {0} "LOAD r1, #2; IMPULSE_EXILE r1, #1, #194; RET"
 def "Far Dell" land
 def "Far Moor" land
 

@@ -124,11 +124,16 @@ pub(crate) struct Scratch<'a> {
 /// given.
 fn named_lit(table: &Subtypes, name: &str, neg: bool) -> Result<Lit, Refusal> {
     let id = table.resolve_card_name(name).ok_or("engine:name filter")?;
-    Ok(Lit::Atom(
-        atom::NAME_IS,
-        if neg { cmp::NE } else { cmp::EQ },
-        id as i16,
-    ))
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    // Wrong compiles, on purpose, for the scenario mutants: the name the source has now, and a
+    // "not named" that takes a namesake too.
+    if crate::toggle::on("card-name-is-the-sources-name") {
+        return Ok(Lit::Atom(atom::SOURCE_NAME, op, 1));
+    }
+    if neg && crate::toggle::on("not-named-offers-namesakes") {
+        return Ok(Lit::True);
+    }
+    Ok(Lit::Atom(atom::NAME_IS, op, id as i16))
 }
 
 /// The `needs` bits ([`needs::X`], [`needs::OPERANDS`], [`needs::TARGETS`])
@@ -209,7 +214,7 @@ pub(crate) fn invert(c: Cmp) -> Cmp {
     }
 }
 
-fn cmp_code(c: Cmp) -> u8 {
+pub(crate) fn cmp_code(c: Cmp) -> u8 {
     match c {
         Cmp::Eq => cmp::EQ,
         Cmp::Ne => cmp::NE,
@@ -479,6 +484,8 @@ fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
         Filter::Warped => return Err("engine:cast for its warp cost site".into()),
         Filter::SingleTarget => stack::single(neg),
         Filter::OneSameTarget => stack::fact(stack::only(), neg),
+        // CR 115.1: only the filter of a target that is a player (`layout::quality`).
+        Filter::Player(_) => return Err("engine:player quality site".into()),
         _ => return Err("compile:filter literal".into()),
     })
 }
@@ -606,6 +613,7 @@ pub(super) fn literal(
         | Filter::NthCast(..)
         | Filter::Warped
         | Filter::SingleTarget
+        | Filter::Player(_)
         | Filter::OneSameTarget => cast_or_targets(f, neg, site)?,
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
     })

@@ -268,7 +268,7 @@ fn the_shapes_it_leaves_refuse_by_name() {
 }
 
 /// The ops it does not take keep today's refusals: a scry or surveil that
-/// is not a constant 0 to 6 for you, and a move of selected objects to a zone the
+/// names no player, and a move of selected objects to a zone the
 /// family does not put into. A move of a non-selected object set onto the
 /// battlefield lowers to `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }`.
 #[test]
@@ -277,17 +277,14 @@ fn what_it_does_not_take_keeps_todays_refusal() {
         let e = json(&format!(r#"{{"kind":"{k}","args":{{}}}}"#));
         assert!(library::effect(k, &e).is_none(), "{k}");
         assert_eq!(refusal(ability::effect(&e)), format!("Operation::{k}"));
-        // A variable amount, a seventh card, another player: not taken.
-        for (n, who) in [
-            (r#"{"kind":"AnnouncedX"}"#, YOU),
-            (r#"{"kind":"Constant","args":7}"#, YOU),
-            (r#"{"kind":"Constant","args":-1}"#, YOU),
-            (r#"{"kind":"Constant","args":1}"#, r#"{"kind":"Acting"}"#),
+        // Any number of any one player's: how many the engine looks at is the compiler's to ask.
+        for n in [
+            r#"{"kind":"AnnouncedX"}"#,
+            r#"{"kind":"Constant","args":7}"#,
         ] {
-            let e = look(k, n, who);
-            let a = e.get("args").unwrap();
-            assert!(library::effect(k, a).is_none(), "{k} {n} {who}");
-            assert_eq!(refusal(ability::effect(&e)), format!("Operation::{k}"));
+            let e = look(k, n, YOU);
+            let read = library::effect(k, e.get("args").unwrap());
+            assert!(matches!(read, Some(Ok(_))), "{k} {n} {read:?}");
         }
     }
     let exile = r#"{"Exile":{"visibility":"FaceDown"}}"#;

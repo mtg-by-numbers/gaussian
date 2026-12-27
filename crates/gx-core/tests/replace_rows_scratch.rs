@@ -196,7 +196,7 @@ fn three_damage_rows_with_optional_replacement_matches_origin_main() {
     .unwrap();
     assert_eq!(armed.disarm(), 0);
     let frame0 = match acted0 {
-        Acted::Suspended { frame, batch } => (frame, batch),
+        Acted::Suspended { frame, batch, .. } => (frame, batch),
         other => panic!("expected suspension, got {other:?}"),
     };
     assert_eq!(frame0, EXP_FRAME0);
@@ -248,7 +248,7 @@ fn three_damage_rows_with_optional_replacement_matches_origin_main() {
         },
     );
     let frame1 = match acted1 {
-        Acted::Suspended { frame, batch } => (frame, batch),
+        Acted::Suspended { frame, batch, .. } => (frame, batch),
         other => panic!("expected suspension after answer 1, got {other:?}"),
     };
     assert_eq!(frame1, EXP_FRAME1);
@@ -265,7 +265,7 @@ fn three_damage_rows_with_optional_replacement_matches_origin_main() {
         },
     );
     let frame2 = match acted2 {
-        Acted::Suspended { frame, batch } => (frame, batch),
+        Acted::Suspended { frame, batch, .. } => (frame, batch),
         other => panic!("expected suspension at row 1, got {other:?}"),
     };
     assert_eq!(frame2, EXP_FRAME2);

@@ -1,0 +1,22 @@
+scenario devotion-counts-mana-symbols-f8b1ac76
+cites 700.5
+source cr-rule 700.5
+seats 4
+format commander
+tag oracle
+def "Card A" oracle f8b1ac76-2f9b-454e-a20a-1cb79c23f414
+def "Card B" oracle feb244f8-bcb1-44cf-9940-2719221a7309
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+mana p1 {C}{C}{C}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @c1

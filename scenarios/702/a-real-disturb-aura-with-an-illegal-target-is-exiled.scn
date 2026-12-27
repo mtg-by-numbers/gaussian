@@ -1,0 +1,41 @@
+# CR 608.2b, 614.1a: an Aura spell cast with disturb whose target is gone does not resolve, and it is exiled in
+# place of its owner's graveyard (Oracle id 389bcb9f-4e66-4704-9968-a1c1574ec2c8).
+scenario a-real-disturb-aura-with-an-illegal-target-is-exiled
+cites 702.146a 113.6
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Grave Trooper" oracle 389bcb9f-4e66-4704-9968-a1c1574ec2c8
+def "Ready Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Unbind" oracle fae37e28-e137-4177-b973-fa8b4dd8f409
+
+[setup]
+card p1 graveyard "Grave Trooper" as @a
+card p1 battlefield "Ready Bear" as @bear
+card p2 hand "Unbind" as @u
+mana p1 {3}{W}
+mana p2 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a as disturb target @bear
+p1 pass
+p2 cast @u target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @a exile

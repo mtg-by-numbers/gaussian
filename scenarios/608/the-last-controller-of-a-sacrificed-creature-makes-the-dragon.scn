@@ -1,0 +1,38 @@
+# p1 takes p2's creature and names it with the second ability of a real planeswalker (Oracle id
+# e70a93e4-2fe7-46d3-8958-153ab2fcfd99). p1 last controlled it, so p1 makes the token (CR
+# 608.2h).
+scenario the-last-controller-of-a-sacrificed-creature-makes-the-dragon
+cites 608.2h 701.21a
+source cr-rule 608.2h
+seats 3
+format duel
+tag spell sacrifice oracle multiplayer
+def "Mad Smith" oracle e70a93e4-2fe7-46d3-8958-153ab2fcfd99
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Borrowed Blade" oracle 3dc8d15a-3ca7-4d1f-a819-c1b7f947a59e
+
+[setup]
+card p1 battlefield "Mad Smith" as @walker counter loyalty 7
+card p1 hand "Borrowed Blade" as @take
+card p2 battlefield "Plain Bear" as @bear
+mana p1 {R}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @take target @bear
+p1 pass
+p2 pass
+p3 pass
+p1 activate @walker ability 1 target @bear
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @bear graveyard
+tokens p1 1 creature
+tokens p2 0 creature

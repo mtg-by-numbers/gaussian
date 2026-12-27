@@ -1,0 +1,64 @@
+scenario a-spell-is-cast-as-though-it-had-flash-efe9c3e0
+cites 601.3b
+source cr-rule 601.3b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle efe9c3e0-7315-408e-9903-9d25a681039b
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card E" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card F" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card G" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card H" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card I" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+card p1 battlefield "Card F" as @c6
+card p1 battlefield "Card F" as @c7
+card p1 battlefield "Card F" as @c8
+card p1 library "Card G" as @c9
+card p1 library "Card F" as @c10
+card p1 library "Card H" as @c11
+card p1 library "Card I" as @c12
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c11 exile
+zone @c12 library
+
+[actions]
+p1 play @c10
+p1 cast @c9 face 2 as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c11 face 2 as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @c11 battlefield

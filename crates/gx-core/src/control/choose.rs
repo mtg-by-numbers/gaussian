@@ -67,6 +67,7 @@ pub(super) mod discard;
 mod flow;
 pub mod kind;
 pub(crate) mod library;
+pub(crate) mod miracle;
 pub(crate) mod mixed;
 mod modal;
 pub mod name;

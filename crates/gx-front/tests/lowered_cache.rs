@@ -4,6 +4,7 @@
 gx_alloc::install!();
 
 use gx_front::lower::cache::{LOWER_SOURCES, seal, seal_owned, unseal, write_atomic};
+use gx_front::lower::evict::KEEP_KEYS;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
@@ -247,13 +248,15 @@ fn touch(path: &Path, age_secs: u64) {
 }
 
 #[test]
-fn eviction_keeps_the_newest_eight_keys_and_the_written_one() {
+fn eviction_keeps_the_newest_keys_and_the_written_one() {
+    let n = u64::try_from(KEEP_KEYS).expect("small") + 4;
+    let last = n - 1;
     let dir = scratch("cache-evict");
     for own in ["faces.jsonl.gz", "oracle-source.jsonl.gz", "manifest.json"] {
         touch(&dir.join(own), 10_000);
     }
-    // Twelve keys of each kind; key 0 is the oldest, key 11 the newest.
-    for i in 0..12u64 {
+    // Four keys of each kind more than are kept; key 0 is the oldest.
+    for i in 0..n {
         let age = 1000 - i * 10;
         touch(&dir.join(format!("lowered-k{i}.jsonl")), age);
         touch(&dir.join(format!("lowered-k{i}.idx")), age);
@@ -265,7 +268,7 @@ fn eviction_keeps_the_newest_eight_keys_and_the_written_one() {
     write_atomic(&dir.join("lowered-k0.jsonl"), &seal(b"a\n"));
     let has = |n: &str| dir.join(n).exists();
     assert!(has("lowered-k0.jsonl") && has("lowered-k0.idx"));
-    for i in 5..12 {
+    for i in 5..n {
         assert!(has(&format!("lowered-k{i}.jsonl")), "k{i}");
     }
     for i in 1..5 {
@@ -277,11 +280,11 @@ fn eviction_keeps_the_newest_eight_keys_and_the_written_one() {
     for own in ["faces.jsonl.gz", "oracle-source.jsonl.gz", "manifest.json"] {
         assert!(has(own), "{own}");
     }
-    write_atomic(&dir.join("verdicts-k11.tsv"), &seal(b"a\n"));
-    write_atomic(&dir.join("cmdr-decks-v1-k11.tsv"), &seal(b"a\n"));
+    write_atomic(&dir.join(format!("verdicts-k{last}.tsv")), &seal(b"a\n"));
+    write_atomic(&dir.join(format!("cmdr-decks-v1-k{last}.tsv")), &seal(b"a\n"));
     assert!(!has("verdicts-k0.tsv") && !has("cmdr-decks-v1-k3.tsv"));
     assert!(has("verdicts-k5.tsv") && has("cmdr-decks-v1-k5.tsv"));
-    write_atomic(&dir.join("names-k11.tsv"), &seal(b"a\n"));
+    write_atomic(&dir.join(format!("names-k{last}.tsv")), &seal(b"a\n"));
     assert!(!has("names-k0.tsv") && !has("names-k3.tsv") && has("names-k5.tsv"));
     assert!(!has_tmp_file(&dir));
 }

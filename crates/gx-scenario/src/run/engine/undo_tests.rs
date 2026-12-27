@@ -5,22 +5,35 @@
 use super::*;
 use gx_state::event::{open_mark, rollback};
 
+mod another_entry;
 mod cast_targets;
+mod connive_count;
 mod copied_trigger;
+mod copy_abilities;
 mod counted_values;
+mod damage_body;
 mod discarded;
+mod distinct_set;
+mod disturb;
+mod divided_word;
+mod drawn_one_by_one;
 mod emblem;
 mod exiled_and_named;
 mod given_ban;
 mod given_suspend;
 mod held_while_out;
+mod impossible_option;
 mod kept_counters;
+mod later_draws;
+mod miracle;
 mod permit_row;
 mod prevented;
+mod set_abilities;
 mod spliced_copy;
 mod target_chooser;
 mod unprevented;
 mod until;
+mod while_over;
 
 /// Two "one of each instead" effects, one that adds a token of the second kind and one that adds
 /// one of the third: 15 tokens after three answers.
@@ -249,6 +262,54 @@ fn undone_and_forked(text: &str, asks: usize) {
     for x in wants {
         assert!(matches!(e.observe(x), Observed::Holds), "{x:?}");
     }
+}
+
+/// CR 701.38: four players vote on two words, two votes each.
+const VOTE: &str = "scenario undo-between-two-votes
+cites 701.38 701.38a
+source cr-rule 701.38
+seats 4
+format duel
+tag vote oracle multiplayer
+def \"Grim Council\" oracle ee7d2c2f-e32f-4be6-82ac-ff1e32055376
+def \"Plain Bear\" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand \"Grim Council\" as @grim
+card p2 battlefield \"Plain Bear\" as @bear
+mana p1 {B}{B}
+autopay
+card p1 library \"Filler Card\" x 12
+card p2 library \"Filler Card\" x 12
+card p3 library \"Filler Card\" x 12
+card p4 library \"Filler Card\" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @grim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 1
+p3 choose 1
+p4 choose 0
+
+[expect]
+decision p1 priority main1
+zone @bear battlefield
+life p1 20
+life p2 16
+life p3 16
+life p4 16
+";
+
+/// Each vote is taken back, forked and given: the votes counted so far are part of the game.
+#[test]
+fn a_vote_between_two_others_is_undone_and_forked() {
+    undone_and_forked(VOTE, 4);
 }
 
 /// Plays the scenario file `name` (its folder and stem); each action is taken back, forked, saved,

@@ -285,7 +285,7 @@ fn permanent_source<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> bool {
 
 /// The seat mask `src` dealt damage of any kind to this turn (CR 120.3a): its
 /// [`link::DAMAGE_SEAT_ANY`] row, 0 for none.
-fn any_seats<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> u16 {
+pub(crate) fn any_seats<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> u16 {
     let r = g.regions();
     crate::marks::used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))

@@ -1,0 +1,40 @@
+scenario a-countered-spell-does-not-resolve-fddac567
+cites 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle fddac567-c42c-453b-9c82-c3140b374a06
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{4}
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card C" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 4
+
+[actions]
+p1 op DESTROY @c1
+
+[expect]
+zone @c1 graveyard
+decision p1 priority main1
+count p1 battlefield 2

@@ -34,6 +34,16 @@ impl Text<'_> {
             .ok_or_else(|| "compile:manifested object before its manifest".into())
     }
 
+    /// Whether operand `o` is a register that stays 0 when there was nothing to pick, to exile or
+    /// to put where the instruction said (CR 608.2c, 608.2d). A returned object's is dead instead
+    /// ([`Text::pin_returned`]).
+    fn may_be_nothing(&self, o: &str) -> bool {
+        let Some(r) = o.strip_prefix('r').and_then(|r| r.parse::<u8>().ok()) else {
+            return false;
+        };
+        self.picked.contains(&r) || self.exiled.contains(&r) || self.this_way.holds_card(r)
+    }
+
     /// The operand holding the card the body's `k`th single-card top-of-library
     /// exile moved to exile (`ObjRef::Exiled`, CR 406.1, 608.2c); a read before
     /// that exile compiled has no register and refuses.
@@ -66,7 +76,9 @@ impl Text<'_> {
     /// instruction of the body reads (`ObjRef::Returned`, CR 400.7, 608.2c):
     /// the put leaves the new object in it (`exec::moved`). `None` for a set
     /// no `Returned` names, a return of anything but the source or the object
-    /// an event moved, or a body that reads none.
+    /// an event moved, or a body that reads none. The register is dead until the
+    /// put writes it: a card that is no longer where the return looks for it
+    /// returns nothing, and an op that reads the object does nothing (CR 608.2h).
     pub(crate) fn pin_returned(
         &mut self,
         set: &gx_ir::filter::ObjSet,
@@ -91,6 +103,12 @@ impl Text<'_> {
         }
         let r = self.reg()?;
         self.returned.push(r);
+        // A seat is attached to nothing: a read with no value. A number that an earlier op left
+        // there would be read as a seat, and a counter for "it" stops the game (scenarios/603,
+        // a-real-creature-whose-card-was-exiled-in-answer-does-not-come-back).
+        let attached = gx_prog::filter::prop::ATTACHED;
+        let line = format!("GET r{r}, ctx.controller, #{attached}");
+        self.lines.push(line);
         Ok(Some(r))
     }
 
@@ -178,6 +196,12 @@ impl Text<'_> {
         let info = self.asof.before();
         if info & self.asof.after_return() != 0 {
             return Err("compile:target read after return".into());
+        }
+        // CR 608.2h, 707.2: a copy of a permanent that left copies it as it last existed, and the op
+        // reads the card that its register follows (#7797).
+        let gone = self.asof.copied_gone();
+        if (0..8u8).any(|i| gone & (1 << i) != 0 && super::look_back::permanent_target(i, self)) {
+            return Err("engine:copy of a permanent that left".into());
         }
         for i in (0..8u8).filter(|i| info & (1 << i) != 0) {
             let k = self.reg()?;
@@ -274,4 +298,28 @@ impl Text<'_> {
             }
         }
     }
+}
+
+/// Writes `put`, a step on operand `o`, jumped over when `o` holds nothing (CR 608.2d, 609.3): its
+/// 0 is also the first player's seat, so an op that takes a player would act on them.
+pub(crate) fn if_there(
+    o: &str,
+    t: &mut Text<'_>,
+    put: impl FnOnce(&mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant `NothingIsTheFirstPlayer`): no jump.
+    if t.there.as_deref() == Some(o)
+        || !t.may_be_nothing(o)
+        || crate::toggle::on("nothing-is-the-first-player")
+    {
+        return put(t);
+    }
+    let at = super::flow::hole(t);
+    let outer = t.there.replace(o.to_owned());
+    let done = put(t);
+    t.there = outer;
+    done?;
+    let after = t.pc();
+    super::flow::fill(t, at, format!("JUMP_IF_NOT {o}, #{after}"));
+    Ok(())
 }

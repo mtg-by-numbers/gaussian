@@ -431,22 +431,30 @@ impl Exec<'_> {
 
     /// The number `prop` (a `pf::values` code) asks for of the objects passing `f`: its
     /// different values among them, or the size of the largest group that shares one. Past
-    /// 128 values it refuses. `OTHER` leaves the routine's own source out of the set.
+    /// 128 values it refuses. `OTHER` leaves the routine's own source out of the set; `SET`
+    /// counts the members of a set register, whatever zone they are in, and takes no filter:
+    /// a card revealed and shuffled into a library as it was discarded counts too (CR 701.9c).
     fn count_distinct<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         f: &pf::Filter,
-        prop: u8,
-        pc: u16,
-        bad: ExecError,
+        index: Arg,
+        (pc, op): (u16, Opcode),
     ) -> Result<u32, ExecError>
     where
         G::Derived: Buffer,
     {
         self.pull_chars(g, d, pc)?;
         let prog = self.work.derive.prog;
-        let (other, prop) = (prop & pf::values::OTHER != 0, prop & !pf::values::OTHER);
+        let bad = ExecError::Operand { pc, op };
+        let pf::values::Asked { prop, other, set } =
+            pf::values::read(Self::imm(index)).ok_or(bad)?;
+        let set = match set {
+            Some(i) if f.is_any() => Some(self.set_reg(g, Arg::Imm(u16::from(i)), pc, op)?),
+            Some(_) => return Err(bad),
+            None => None,
+        };
         let source = self.ctx_of(Ctx::Source);
         // Engine points: each object counts for a value of its own (CR 208.1, 201.2).
         let every = match prop {
@@ -455,7 +463,13 @@ impl Exec<'_> {
         };
         let mut seen = gx_view::chars::values::Values::new(prop);
         let mut from = 0usize;
-        while let Some(o) = self.query_next(g, d, f, from) {
+        while let Some(o) = match set {
+            // Engine point (CR 608.2c): counts every permanent instead.
+            Some((t, reg)) if !gx_state::mutant::on("distinct-set-is-the-battlefield") => {
+                Self::member_from(g, t, reg, from)
+            }
+            _ => self.query_next(g, d, f, from),
+        } {
             from = usize::from(ObjRef::from_u32(o).slot) + 1;
             // CR 109.2: "other" leaves the source out. Engine point: counts it.
             if other && o == source && !gx_state::mutant::on("distinct-counts-the-source") {
@@ -537,7 +551,7 @@ impl Exec<'_> {
             // CR 208.1, 205.2a, 305.6, 105.2: how many different values.
             Opcode::CountDistinct => {
                 let f = Self::query_filter(routine, b, pc, op)?;
-                let n = self.count_distinct(g, d, &f, Self::imm(c) as u8, pc, bad)?;
+                let n = self.count_distinct(g, d, &f, c, (pc, op))?;
                 self.set(a, n);
             }
             // CR 208.4b: the base power (index 0) or toughness (1) of the object.

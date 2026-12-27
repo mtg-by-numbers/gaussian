@@ -22,6 +22,7 @@
 //! (CR 702.6a "creature you control").
 
 mod ability_source;
+pub(crate) mod quality;
 mod source_face;
 
 use gx_prog::filter::{self, Candidate, FilterCx};
@@ -126,18 +127,20 @@ fn resolve_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// Whether seat `v` is a legal target for `spec` of a spell or ability
 /// controlled by `by` (CR 115.1, 702.11c): a live seat the spec takes, and
 /// not a seat with hexproof that `by` does not control (its own spells and
-/// abilities may still target it, CR 702.11c).
+/// abilities may still target it, CR 702.11c), nor one without the quality the spec asks
+/// ([`quality`]).
 #[inline]
 fn player_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     v: u32,
-    by: u8,
+    (by, source, q): (u8, u32, u32),
 ) -> Result<bool, StepError> {
     if !(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0) {
         return Ok(false);
     }
-    Ok(!player_rules::hexproof(cx, v as u8, by)?)
+    Ok(!player_rules::hexproof(cx, v as u8, by)?
+        && (!spec.asks_seat() || quality::holds(cx, &spec.filter, v as u8, (by, source, q), None)?))
 }
 
 /// Like [`legal`], except "hexproof from [quality]" (CR 702.11d) reads the
@@ -153,7 +156,7 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     q: u32,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return player_legal(cx, spec, v, by);
+        return player_legal(cx, spec, v, (by, source, q));
     }
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);
@@ -182,7 +185,7 @@ pub(crate) fn legal_pulled_prepared<
     fx: &FilterCx,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return player_legal(cx, spec, v, by);
+        return player_legal(cx, spec, v, (by, fx.source, q));
     }
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);

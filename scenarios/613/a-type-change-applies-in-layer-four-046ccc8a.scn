@@ -1,0 +1,25 @@
+scenario a-type-change-applies-in-layer-four-046ccc8a
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 046ccc8a-ec0d-4dc5-b41d-5e8a6d86812a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 6781f8ae-2a86-4e3d-bc43-48809c9d6c26
+def "Card D" oracle f881378b-b539-4ea8-981d-e01ee82af105
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-type @c1 creature

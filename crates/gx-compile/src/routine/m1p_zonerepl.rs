@@ -181,6 +181,8 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             let (zq, affected) = match objects {
                 Filter::Any => (GRAVEYARD, filter::ANY),
                 f if spell_card(f) => (GRAVEYARD, filter::SPELL_CARD),
+                // The source itself in whatever zone it is (CR 113.6).
+                Filter::SameObject(ObjRef::Source) => (GRAVEYARD, filter::SELF_ANYWHERE),
                 f if opponent_owned_off_battlefield_creature(f) => {
                     (TO_GRAVEYARD, filter::OPPONENT_OWNED_NONTOKEN_CREATURE)
                 }

@@ -18,7 +18,7 @@
 //! and only when nothing between wrote `s0`; any other shape keeps the
 //! refusal `compile:one object as a set`.
 
-use gx_ir::effect::{Effect, KeywordAct, Recipient};
+use gx_ir::effect::{AttachHost, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 use super::{Compiled, Text};
@@ -58,8 +58,19 @@ fn reads(e: &Effect) -> bool {
             then, otherwise, ..
         } => arm_reads(then) || arm_reads(otherwise),
         Effect::KeywordAct(a) => match &**a {
-            KeywordAct::Suspect(s) => matches!(s, ObjSet::Created(_)),
+            KeywordAct::Suspect(s)
+            | KeywordAct::AttachChosen {
+                host: AttachHost::Each(s) | AttachHost::Among(s),
+                ..
+            } => matches!(s, ObjSet::Created(_)),
             KeywordAct::Clash(win) => arm_reads(win),
+            _ => false,
+        },
+        // "You may attach an Equipment you control to it": one pick list for each.
+        Effect::May(l) => match &l[..] {
+            [e @ Effect::KeywordAct(a)] => {
+                matches!(**a, KeywordAct::AttachChosen { .. }) && reads(e)
+            }
             _ => false,
         },
         _ => false,

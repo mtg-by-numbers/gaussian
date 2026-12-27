@@ -1,0 +1,40 @@
+scenario a-trigger-condition-puts-its-effect-on-e41be9ad
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e41be9ad-3717-4f25-a8e0-c9947a2a0227
+def "Card B" oracle c15bb7eb-aaaa-4468-9641-8f706d6137e8
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2  counter lore 1
+card p2 battlefield "Card B" as @c3  counter lore 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c2 lore 2
+counter @c3 lore 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3

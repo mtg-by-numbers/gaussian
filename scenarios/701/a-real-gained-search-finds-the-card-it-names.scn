@@ -1,0 +1,36 @@
+# CR 201.2: a real search for a card with its own card's name (Oracle id e6b27729), used by another
+# creature that has the ability (2fdeb920, from a graveyard), finds the card named, not a card with
+# the name of the creature that has it now.
+scenario a-real-gained-search-finds-the-card-it-names
+cites 701.23
+source cr-rule 701.23
+seats 4
+format commander
+tag filter copy oracle multiplayer
+def "Grave Ooze" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Hushed Band" oracle e6b27729-fea5-46c9-8624-07ba291791df
+
+[setup]
+card p1 battlefield "Grave Ooze" as @ooze
+card p1 graveyard "Hushed Band" as @lender
+card p1 library "Hushed Band" as @named
+card p1 library "Grave Ooze" as @twin
+mana p1 {1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @ooze ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @named
+not-offered choose @twin

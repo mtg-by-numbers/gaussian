@@ -77,6 +77,17 @@ macro_rules! items {
             let _ = (card, face);
             0
         }
+        /// Whether some card has miracle (CR 702.94a): the first card drawn in a turn is looked at
+        /// only then. False by default.
+        fn has_miracle(&self) -> bool {
+            false
+        }
+        /// Whether face `face` of card `card` has miracle (CR 702.94a); its cost is in
+        /// `madness_cost`'s cell. False by default.
+        fn miracle(&self, card: u16, face: u8) -> bool {
+            let _ = (card, face);
+            false
+        }
         /// Precomputed plain-mana `(word, identity)` for printed ability `i` of
         /// `(card, face)` (`None`: not precomputed; `Some(None)`: not plain;
         /// `Some(Some((u32::MAX, id)))`: plain without a single constant word).

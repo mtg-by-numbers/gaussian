@@ -6,6 +6,7 @@
 //! | `Move` of the bound seat's cards of one zone to `d` | the one move of every looped seat's cards of that zone (`dest::line`), whose set a later line reads | 101.4, 608.2c |
 //! | `Discard` of the bound seat's whole hand | the one discard of every looped seat's hand | 701.9a, 101.4 |
 //! | `Discard` of `n` cards by the bound seat, or "may discard a card" | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #3, #4` | 101.4, 701.9b, 608.2d |
+//! | `Discard` of all but `n` cards by the bound seat | the same loop: the seat's hand joins `sP`, and what its `CHOOSE_HAND` keeps leaves it | 101.4, 701.9b |
 //! | "may sacrifice a permanent" by the bound seat | the one optional sacrifice every looped seat chooses for (`sacrifice::line_optional`) | 101.4, 701.21a, 608.2d |
 //! | one `ChooseCards` of the bound seat | [`super::chosen`]'s, which leaves the set of what every seat moved | 101.4, 608.2c |
 //! | the same under one `If` of the loop's player ("each player who can't discards a card") | the same, the choice of a seat the condition does not hold for jumped over | 101.4, 608.2c |
@@ -30,7 +31,6 @@ use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
-use gx_prog::filter::seats;
 use gx_prog::op::choose_hand;
 
 /// `MOVE_SET`'s zone operand: the owner's graveyard.
@@ -56,7 +56,7 @@ fn discarded_with(reg: u8, cause: u8, t: &mut Text<'_>) {
 
 /// Discards the cards of `s{reg}` as one batch and notes the set for a later read
 /// (CR 101.4, 701.9a, 400.7j).
-fn discarded(reg: u8, t: &mut Text<'_>) {
+pub(super) fn discarded(reg: u8, t: &mut Text<'_>) {
     discarded_with(reg, DISCARD, t);
 }
 
@@ -64,6 +64,18 @@ fn discarded(reg: u8, t: &mut Text<'_>) {
 fn hands(who: &PlayerSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let reg = last_set(t)?;
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    hold_hands(who, reg, c, t)?;
+    discarded(reg, t);
+    Ok(())
+}
+
+/// Adds every card in the hands of `who` to `s{reg}`.
+pub(super) fn hold_hands(
+    who: &PlayerSet,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let hand = ObjSet::Zone {
         zone: Zone::Hand,
         players: Some(*who),
@@ -71,9 +83,7 @@ fn hands(who: &PlayerSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
     };
     each_obj(&hand, true, false, t, c, |o| {
         format!("SET_ADD s{reg}, {o}, #0")
-    })?;
-    discarded(reg, t);
-    Ok(())
+    })
 }
 
 /// "Then puts all cards they exiled this way onto the battlefield" in a loop over
@@ -127,12 +137,14 @@ fn at_once(x: &ForEach) -> Option<Effect> {
         [Effect::ChooseAct(a)] if a.player == bound && a.n == 1 => (&a.set, a.act),
         _ => return None,
     };
+    let seats = match x.seats {
+        Seats::AllFromYou => return None,
+        Seats::All => EachSeats::All,
+        Seats::Opponents => EachSeats::Opponents,
+    };
     format!("{set:?}").contains("Bound(").then(|| {
         Effect::ChooseEach(Box::new(ChooseEach {
-            seats: match x.seats {
-                Seats::All => EachSeats::All,
-                Seats::Opponents => EachSeats::Opponents,
-            },
+            seats,
             chooser: EachChooser::Seat,
             binding: x.binding,
             set: set.clone(),
@@ -162,6 +174,15 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     }
     if let Some(e) = exiled(x).filter(|_| !t.batched) {
         super::effect(&e, c, t)?;
+        return Ok(true);
+    }
+    if let [Effect::Discard(d)] = &x.body[..]
+        && let Discard::AllBut { player, keep } = &**d
+        && *player == PlayerRef::Bound(x.binding)
+        && !t.batched
+        && c.adds.is_empty()
+    {
+        all_but(x, keep, c, t)?;
         return Ok(true);
     }
     let read = t.this_way.read();
@@ -217,6 +238,7 @@ fn read_after(
 ) -> Result<bool, Refusal> {
     let bound = PlayerSet::One(PlayerRef::Bound(x.binding));
     let who = match x.seats {
+        Seats::AllFromYou => return Ok(false),
         Seats::All => PlayerSet::All,
         Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
     };
@@ -329,10 +351,7 @@ pub(in crate::routine) fn discard_by_seats(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let code = match seats {
-        Seats::All => seats::ALL,
-        Seats::Opponents => seats::OPPONENTS,
-    };
+    let code = super::super::seats::code(seats);
     let all = last_set(t)?;
     t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
     let own = last_set(t)?;
@@ -380,6 +399,31 @@ pub(in crate::routine) fn discard_by_seats(
     Ok(())
 }
 
+/// "Each player discards all but `keep` cards": every seat chooses what it keeps in turn order,
+/// then all the other cards go at once (CR 101.4, 701.9b).
+fn all_but(x: &ForEach, keep: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let all = last_set(t)?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let kept = last_set(t)?;
+    let code = super::super::seats::code(x.seats);
+    let mark = t.next;
+    let s = t.reg()?;
+    let who = PlayerRef::Bound(x.binding);
+    let head = super::open(t);
+    t.bound.push((x.binding, s));
+    let done = super::super::discard::hold_all_but((who, keep), (all, kept), c, t);
+    t.bound.pop();
+    done?;
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    t.release(mark, c);
+    discarded(all, t);
+    Ok(())
+}
+
 /// Compiles a multi-player dynamically counted sacrifice (`ForEachPlayer` over
 /// `sacrifice::counted_pick`, CR 101.4, 701.21a, 609.3): every seat picks its
 /// own count via `CHOOSE_OBJ` in APNAP order into a union set register, then
@@ -394,10 +438,7 @@ fn counted_sacrifice(
     let all = sacrifice::free_set(t, "sacrifice")?;
     t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
     let own = sacrifice::free_set(t, "sacrifice")?;
-    let code = match x.seats {
-        Seats::All => seats::ALL,
-        Seats::Opponents => seats::OPPONENTS,
-    };
+    let code = super::super::seats::code(x.seats);
     let mark = t.next;
     let s = t.reg()?;
     let body_mark = t.next;

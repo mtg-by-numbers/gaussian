@@ -159,7 +159,7 @@ fn hidden_exile(card: u16, seat: u8) -> String {
         Event::new(K::TurnFaceDown, 0).with_a(o),
         Event::new(K::Conceal, 0).with_a(o).with_b(1 << 1),
         Event::new(K::LookAt, 0).with_a(o).with_b(1 << 2),
-        Event::new(K::LinkSet, 0).with_a(o).with_b(0x7F6F | 2 << 16),
+        Event::new(K::LinkSet, 0).with_a(o).with_b(0x7F58 | 2 << 16),
     ];
     for ev in &rows[1..] {
         em(&mut g, &mut d, *ev);

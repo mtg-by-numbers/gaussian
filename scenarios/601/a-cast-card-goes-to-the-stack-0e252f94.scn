@@ -1,0 +1,28 @@
+scenario a-cast-card-goes-to-the-stack-0e252f94
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 0e252f94-7731-45e1-bdbb-1bd11441577e
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {W}{W}{U}{U}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 +1/+1 6
+stats @c1 6 6

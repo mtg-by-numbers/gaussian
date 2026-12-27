@@ -89,6 +89,8 @@ pub struct Rows {
     /// The exceptions of that copy and the name it has, until the program's table gives them the number
     /// that [`copy::TEMPLATE`] holds (CR 707.9b).
     pub copy_except: Option<(gx_prog::copy::CopyExcept, String)>,
+    /// The abilities of those exceptions, by their rows among the card's granted ones (CR 707.9a).
+    pub copy_given: Vec<crate::statics::Op>,
 }
 
 /// Whether a triggered ability's body is an echo trigger (its leading
@@ -216,6 +218,9 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
             | (copy::UNTIL_END_OF_TURN * i16::from(c.until_end_of_turn)),
         ..Cond::NONE
     });
+    if c.except.this_ability {
+        return Err("engine:copy exception this ability".into());
+    }
     if !c.except.is_empty() {
         let ex = crate::routine::m1p::copytok::compile_except(&c.except, st)?;
         rows.copy_except = Some((ex, c.except.name.clone().unwrap_or_default()));
@@ -225,7 +230,13 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
 
 /// Compiles the entry `e` into `rows`.
 pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
-    row_with_filters(e, st, rows, &mut Vec::new())
+    row_with_filters(e, st, rows, &mut Vec::new())?;
+    match &e.copy {
+        Some(c) if !c.except.add_abilities.is_empty() => {
+            Err("engine:copy exception ability".into())
+        }
+        _ => Ok(()),
+    }
 }
 
 /// [`row`], with the face's replacement filter rows, which an entry grant may name

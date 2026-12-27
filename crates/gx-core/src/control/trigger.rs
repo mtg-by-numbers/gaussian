@@ -38,6 +38,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
 
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
+use crate::act::while_over;
 use crate::control::priority::apnap;
 use crate::legal::{Sink, class, class_of, code};
 
@@ -337,9 +338,19 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // run with no savepoint, which would journal and zero-fill every one
     // (329-F11).
     // The mark of an ability with no choice can stall on a full pool.
-    let unlinked = crate::chosen::makes_unlinked(cx.g, p.source);
+    // So can that of one whose duration ended while it waited (CR 611.2b).
+    let none = {
+        let r = cx.g.regions();
+        super::step::none_used(r.links_free, r.links.len())
+    };
+    let marks = if none {
+        0
+    } else {
+        let unlinked = crate::chosen::makes_unlinked(cx.g, p.source);
+        u32::from(unlinked) << 16 | u32::from(while_over::waited(cx.g, p.source, p.batch))
+    };
     let r = cx.g.regions();
-    if !r.mb.is_open() && p.group_at == 0 && !unlinked {
+    if !r.mb.is_open() && p.group_at == 0 && marks == 0 {
         let used = r
             .pending_free
             .get(row / 32)
@@ -348,13 +359,13 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !used || !pc_in {
             return Err(StepError::OutOfRange);
         }
-        return put_rows(cx, f, row, obj, &p, (program, unlinked));
+        return put_rows(cx, f, row, obj, &p, (program, marks));
     }
     // The rows and the stage write are all or
     // nothing (D4): a stall on the second leaves no `TriggerPut` behind.
     // One savepoint (or mark) per trigger put, never per event.
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::stall)?;
-    if let Err(e) = put_rows(cx, f, row, obj, &p, (program, unlinked)) {
+    if let Err(e) = put_rows(cx, f, row, obj, &p, (program, marks)) {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         return Err(e);
     }
@@ -369,7 +380,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     obj: ObjRef,
     p: &gx_state::store::d08_triggers::Pending,
-    (program, unlinked): (bool, bool),
+    (program, marks): (bool, u32),
 ) -> Result<(), StepError> {
     let b = cx.batch()?;
     // CR 603.3b: what triggers from here until the round's last trigger is
@@ -390,16 +401,15 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             0
         });
     let r = cx.emit_with(&push, &[])?;
-    // CR 607.5a: no choice was made for an ability a copy effect gave.
-    if unlinked {
-        cx.emit_with(&crate::chosen::unlinked_row(r.to_u32(), b), &[])?;
-    }
     // The row's LKI references pass to the object (D17, CR 608.2h; F14).
     let tp = Event::new(K::TriggerPut, b)
         .with_a(r.to_u32())
         .with_c(row as u32)
         .with_cause(trig_put::PUT);
     cx.emit_with(&tp, &[])?;
+    if marks != 0 {
+        mark(cx, r.to_u32(), p, marks, b)?;
+    }
     if p.defending() != 0 {
         keep_moved(cx, r, p.defending(), b)?;
     }
@@ -414,6 +424,28 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             targets::BASE
         };
         cx.set_pc(f.at, pc)?;
+    }
+    Ok(())
+}
+
+/// Writes `marks` on the ability `obj` that was the trigger `p`: above the low half, that no choice was made
+/// for it (CR 607.5a, an ability a copy effect gave); in it, its durations that are over (CR 611.2b).
+#[cold]
+#[inline(never)]
+fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: u32,
+    p: &gx_state::store::d08_triggers::Pending,
+    marks: u32,
+    b: u16,
+) -> Result<(), StepError> {
+    if marks >> 16 != 0 {
+        cx.emit_with(&crate::chosen::unlinked_row(obj, b), &[])?;
+    }
+    let over = marks as u16;
+    if over != 0 {
+        let from = (p.source, p.batch, over);
+        while_over::put::<J, L, G>((&mut *cx.g, &mut *cx.d, &mut *cx.log), obj, from, b)?;
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-b0d3fd57-triggers-and-shows-mana
-cites 603
-source cr-rule 603
+cites 603.1
+source cr-rule 603.1
 seats 4
 format duel
 tag replace

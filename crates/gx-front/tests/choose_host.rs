@@ -1,4 +1,4 @@
-//! Choosing a permanent and attaching to it (`gx_front::lower::lanes::sb_host`,
+//! Choosing a permanent and attaching to it (`gx_front::lower::attach`,
 //! CR 608.2d, 701.3a): the pair `ChooseObjects` + `Attach(Result)` lowers to
 //! `Effect::AttachToChosen`, one pick list; any other pair keeps refusing.
 //!

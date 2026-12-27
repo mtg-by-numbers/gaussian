@@ -1,0 +1,49 @@
+# Four seats. The ability of a real artifact (Oracle id fef502af-6e79-4c55-a86a-b45adb3fc64a) puts a
+# counter on it or takes one off. With no counter there the second can't be done, so it can't be
+# chosen (CR 608.2d): nothing is asked and a counter comes. Then there is one, and p1 is asked.
+scenario a-real-choice-to-remove-a-counter-is-not-offered-where-there-is-none
+cites 101.3
+source cr-rule 101.3
+seats 4
+format commander
+tag choice trigger oracle multiplayer
+def "Slow Kettle" oracle fef502af-6e79-4c55-a86a-b45adb3fc64a
+
+[setup]
+card p1 battlefield "Slow Kettle" as @k
+mana p1 {2}{B}{B}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+counter @k plague 1
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose no
+offered choose yes
+
+[actions]
+p1 choose 1
+
+[expect]
+counter @k plague 0

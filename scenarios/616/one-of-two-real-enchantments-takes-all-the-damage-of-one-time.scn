@@ -1,0 +1,49 @@
+# Two of Card A (Oracle id 655ae8e7-372b-4d8d-b33f-4aca46831abb) could each put counters on itself
+# in place of damage to their controller. Two creatures deal combat damage at one time: the player
+# chooses one of the two, and it gets a counter for each 1 of all of it (CR 510.2, 616.1).
+scenario one-of-two-real-enchantments-takes-all-the-damage-of-one-time
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag damage counters replacement choice combat oracle
+def "Card A" oracle 655ae8e7-372b-4d8d-b33f-4aca46831abb
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A" as @one
+card p1 battlefield "Card A" as @other
+card p2 battlefield "Card B" as @d1
+card p2 battlefield "Card B" as @d2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 begin-combat number 6
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @d1 p1
+p2 attack @d2 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @other
+
+[expect]
+counter @one depletion 0
+counter @other depletion 10
+life p1 40

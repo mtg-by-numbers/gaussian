@@ -1,0 +1,31 @@
+scenario the-untap-step-untaps-what-may-untap-fa5a9083
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle fa5a9083-e6f7-4f61-9327-a6b96db220c7
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Card E" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2 tapped
+card p1 battlefield "Card C" as @c3 tapped
+card p1 battlefield "Card D" as @c4 tapped
+card p2 battlefield "Card E" as @c5 tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end-combat
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @c5
+tapped @c2

@@ -23,6 +23,7 @@ use gx_ir::keyword::Keyword;
 mod costs;
 mod event;
 mod nest;
+mod once;
 mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
@@ -114,6 +115,15 @@ fn target(t: &Value, at: usize, chosen: bool) -> Result<Target, Refusal> {
     }
     let f = filter(field(t, "filter"))?;
     let tk = field(t, "kind");
+    // CR 115.1: a player of some quality ("target player who ...", "another target player").
+    if tk.str() == Some("Player") && f == Filter::Any && !null(t.get("players")) {
+        let (players, filter) = super::players::quality::target(field(t, "players"))?;
+        return Ok(Target {
+            kind: TargetKind::Player,
+            filter,
+            players,
+        });
+    }
     // The players a target may name: any player, or an opponent of the
     // controller ("target opponent", CR 102.2, 115.1c); any other set refuses.
     let players = match t.get("players") {
@@ -675,6 +685,9 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
 /// [`triggered`] of `x` once a tapped-for-mana trigger's "its controller" is
 /// read as the tapper.
 fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
+    if let Some(x) = once::without_limit(x) {
+        return triggered(&x, orig_ev).map(once::limited);
+    }
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
     if let Some(r) = super::lanes::triggered(x, orig_ev) {
         return r;

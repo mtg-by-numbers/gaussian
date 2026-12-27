@@ -1,0 +1,46 @@
+# "When this token enters" of the exception sees the token enter (CR 707.9a, 603.6a): the token fights, the
+# creature it copied does not.
+scenario a-real-token-copy-fights-as-it-enters-by-the-ability-of-its-exception
+cites 707.9a
+source cr-rule 707.9a
+seats 4
+format commander
+tag copy exception oracle grant
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card S" oracle 9080a7bb-2b8b-42af-9f5b-a9f374ecb801
+
+[setup]
+card p1 battlefield "Card B" as @bear
+card p2 battlefield "Card B" as @theirs
+card p1 hand "Card S" as @spell
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+await-copy @token @bear
+card p1 library "Card B" x 8
+card p2 library "Card B" x 8
+card p3 library "Card B" x 8
+card p4 library "Card B" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1 creature
+decision p1 choose
+offered choose @theirs
+not-offered choose @bear
+
+[actions]
+p1 choose @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @theirs graveyard
+zone @bear battlefield
+tokens p1 0 creature

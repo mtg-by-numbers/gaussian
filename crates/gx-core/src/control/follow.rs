@@ -49,7 +49,7 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::follow_seen;
 
 use super::{Ctx, GameStore, StepError};
-use crate::act::echo;
+use crate::act::{echo, while_over};
 
 mod hideaway;
 pub(crate) mod while_out;
@@ -242,6 +242,11 @@ fn emit_change_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     changes: &[Event],
     b: u16,
 ) -> Result<(), StepError> {
+    // CR 611.2b: before the rows, which say who loses the permanent.
+    if cx.env.derive.prog.rare() & gx_prog::rare::SOURCE_WHILE != 0 {
+        let prog = cx.env.derive.prog;
+        while_over::note::<J, L, G>((&mut *cx.g, &mut *cx.d, &mut *cx.log), prog, changes, b)?;
+    }
     for ev in changes {
         cx.emit_with(ev, &[])?;
         hideaway::new_controller_looks(cx, ev.a, ev.seat())?;

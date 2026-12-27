@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-/// How many keys of each kind survive an eviction.
-pub const KEEP_KEYS: usize = 8;
+/// How many keys of each kind survive an eviction: more than the trees that work at one time on one machine, or
+/// they delete each other's files. The largest kind, `lowered-`, takes about 200 MB a key and 16 s to build.
+pub const KEEP_KEYS: usize = 32;
 
 /// The cache kinds: file-name prefix and the extensions that make a key's files.
 const KINDS: &[(&str, &[&str])] = &[

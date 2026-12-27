@@ -1,0 +1,44 @@
+# A creature of p1 (Oracle id 4d5fd9f0-ecb3-4b91-ae55-f02336d7cf37) enters and phases out and in before its
+# trigger is put on the stack. The trigger still asks for a target, but the duration "for as long as you
+# control" the source was over before the effect would begin, so p2 keeps the creature (CR 611.2b).
+scenario a-real-control-effect-is-lost-when-its-source-phases-out-and-in-before-its-trigger-is-on-the-stack
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag trigger control phasing multiplayer oracle
+def "Tin Walker" oracle d2343af0-468b-42bc-8a0c-347c10f7e2f3
+def "Ring Ranger" oracle 4d5fd9f0-ecb3-4b91-ae55-f02336d7cf37
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Ring Ranger" as @src
+card p1 battlefield "Stand-in Wood" as @m1
+card p2 battlefield "Tin Walker" as @tin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @src p1 0
+p1 op PHASE_OUT @src
+p1 op PHASE_IN @src
+p1 choose target @tin
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @src
+
+[expect]
+count p1 stack 0
+controller @src p1
+controller @tin p2

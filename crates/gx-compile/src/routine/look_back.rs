@@ -191,7 +191,7 @@ fn flatten(f: &Filter, out: &mut Vec<Filter>) {
 }
 
 /// Whether target `i` is a permanent.
-fn permanent_target(i: u8, t: &Text<'_>) -> bool {
+pub(super) fn permanent_target(i: u8, t: &Text<'_>) -> bool {
     const HERE: TargetBase = TargetBase::Object(Zone::Battlefield);
     t.targets.get(usize::from(i)).is_some_and(|x| {
         matches!(

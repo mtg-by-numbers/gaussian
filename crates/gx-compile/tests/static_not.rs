@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::statics::{StaticRow, cond, row};
 use gx_ir::change::Change;
-use gx_ir::filter::{CardType, Filter, Relation};
+use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
@@ -102,4 +102,75 @@ fn the_threshold_gates_have_their_own_codes() {
         (r.cond, r.arg),
         (cond::DEVOTION_AT_LEAST, (0b1_0000, 5 | cond::NOT))
     );
+}
+
+/// The row of `c` as it is, on the host of its source with `attached`.
+fn whole(c: StaticCond, attached: bool) -> Result<StaticRow, String> {
+    let s = StaticAbility {
+        scope: if attached {
+            Scope::Attached
+        } else {
+            Scope::This
+        },
+        changes: vec![Change::Rule(Box::new(Rule::CantAttack))],
+        cond: Some(c),
+    };
+    row(&s, &Subtypes::default(), &mut Vec::new())
+}
+
+fn where_(filter: Filter, n: u8) -> StaticCond {
+    let filter = Box::new(filter);
+    StaticCond::ControlsWhere { filter, n }
+}
+
+fn some_opponent(c: StaticCond) -> StaticCond {
+    StaticCond::SomePlayer(PlayerSet::Opponents(PlayerRef::You), Box::new(c))
+}
+
+/// "An opponent controls an [X]", "you control an [X] or a [Y]" and their negations are one count
+/// of at least one, and "the host is not [X]" one test of the host (CR 611.3a, 109.4, 303.4m):
+/// the payment check knows no tree (#7770).
+#[test]
+fn a_tree_that_one_row_can_say_is_that_row() {
+    let creature = || StaticCond::ControlsAtLeast(CardType::Creature, 1);
+    let red = || where_(Filter::Colour(Colour::R), 1);
+    let either = || StaticCond::Any(vec![creature(), red()]);
+    let not = |c| StaticCond::Not(Box::new(c));
+    for (c, n) in [
+        (some_opponent(creature()), 1),
+        (some_opponent(red()), 1),
+        (not(some_opponent(creature())), 1 | cond::NOT),
+        (either(), 1),
+        (not(either()), 1 | cond::NOT),
+    ] {
+        let r = whole(c.clone(), false).expect("compiles");
+        assert_eq!((r.cond, r.arg), (cond::CONTROLS_AT_LEAST, (0, n)), "{c:?}");
+        assert!(r.cond_tree.is_none() && r.cond_filter.is_some(), "{c:?}");
+    }
+    let host = StaticCond::HostMatches(Box::new(Filter::Colour(Colour::R)));
+    let (is, is_not) = (whole(host.clone(), true), whole(not(host), true));
+    let (is, is_not) = (is.expect("compiles"), is_not.expect("compiles"));
+    assert_eq!((is_not.cond, is_not.arg), (cond::HOST_MATCHES, (0, 0)));
+    assert!(is_not.cond_tree.is_none());
+    assert_ne!(is_not.cond_filter, is.cond_filter);
+}
+
+/// One count would say something else: two that may be of two opponents or of two kinds, both
+/// conditions at once, and a number for which no count of permanents stands. It refuses by name for
+/// as long as the payment check knows no tree (#7770), and so does a player's designation.
+#[test]
+fn a_condition_the_payment_check_does_not_know_refuses() {
+    let two = || StaticCond::ControlsAtLeast(CardType::Creature, 2);
+    let one = || StaticCond::ControlsAtLeast(CardType::Artifact, 1);
+    for c in [
+        some_opponent(two()),
+        some_opponent(StaticCond::HandAtLeast(1)),
+        StaticCond::Any(vec![one(), two()]),
+        StaticCond::All(vec![one(), StaticCond::LifeAtLeast(5)]),
+        StaticCond::EnduringStory,
+        StaticCond::YouAreMonarch,
+    ] {
+        let r = whole(c.clone(), false).err();
+        assert_eq!(r.as_deref(), Some("engine:static condition beside a payment"), "{c:?}");
+    }
 }

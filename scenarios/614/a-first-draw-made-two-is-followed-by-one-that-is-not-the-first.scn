@@ -1,0 +1,29 @@
+# One permanent of p1 makes each draw two, another each but the first of the draw step. Only the
+# first applies to the step's draw. Of the two cards the first is the first of the step; the second
+# is not, so the other permanent makes it two, and the one that made it never meets it again (CR
+# 121.2, 614.5): three cards.
+scenario a-first-draw-made-two-is-followed-by-one-that-is-not-the-first
+cites 614.5 614.6
+source cr-rule 614.5
+seats 2
+format duel
+tag replacement draw turn oracle
+def "Second Glass" oracle d5c4d36c-54b3-4149-906b-a57a670260fc
+def "First Glass" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Second Glass"
+card p1 battlefield "First Glass"
+card p1 library "Plain Bear" x 30
+card p2 library "Plain Bear" x 30
+turn p1 upkeep number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority draw
+count p1 hand 3

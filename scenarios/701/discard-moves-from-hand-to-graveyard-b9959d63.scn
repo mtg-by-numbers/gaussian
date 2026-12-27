@@ -1,0 +1,36 @@
+scenario discard-moves-from-hand-to-graveyard-b9959d63
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle b9959d63-5489-4ed1-a04e-9d6ba4a5f68e
+def "Card B" oracle 64e29bfc-9313-4e8c-808c-bc27f6b018a6
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {B}
+card p2 hand "Card B" as @c2
+card p2 hand "Card C" as @c3
+card p2 hand "Card D" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c2
+
+[expect]
+zone @c2 graveyard
+zone @c3 hand
+zone @c4 hand

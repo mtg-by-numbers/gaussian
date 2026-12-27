@@ -322,6 +322,10 @@ pub const DISTINCT_COLOURS: u8 = 67;
 /// The controller's life total less the one they started with compares by `cmp` with `value`
 /// (CR 103.4, 119.1, 603.4).
 pub const LIFE_OVER_START: u8 = 68;
+/// The counters the event puts on its object take that object's number of counters of the
+/// event's kind from below `value` to `value` or more (CR 122.7, 603.2): "when the fourth plan
+/// counter is put on this enchantment". Tested when the event occurs, never at resolution.
+pub const COUNTER_NTH: u8 = 69;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -432,4 +436,5 @@ pub const ALL: &[(u8, &str)] = &[
     (SUM_TOUGHNESS, "SUM_TOUGHNESS"),
     (DISTINCT_COLOURS, "DISTINCT_COLOURS"),
     (LIFE_OVER_START, "LIFE_OVER_START"),
+    (COUNTER_NTH, "COUNTER_NTH"),
 ];

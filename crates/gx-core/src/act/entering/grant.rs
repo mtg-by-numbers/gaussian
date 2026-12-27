@@ -44,7 +44,7 @@ use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, status};
 use gx_view::ce::part::{Program, copy_val};
-use gx_view::chars::{self, ch_flag, has_subtype, kw, values_patched};
+use gx_view::chars::{self, ch_flag, has_subtype, values_patched};
 use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 
 use crate::replace::ReplError;
@@ -187,7 +187,7 @@ impl Entering {
             types: shown.types,
             subtypes,
             patch,
-            changeling: shown.keywords & kw::CHANGELING != 0,
+            changeling: chars::every_creature_type(&shown),
             ctl,
             face: (card, face),
             seen: None,

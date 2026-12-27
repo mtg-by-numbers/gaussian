@@ -40,7 +40,7 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
 
@@ -73,7 +73,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/18";
+pub const VERSION: &str = "cda/19";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -530,6 +530,8 @@ fn base_counts(v: &Value) -> bool {
             Some([a, b]) if kind(a) == Some("CountObjects") && kind(b) == Some("CountObjects")
         ),
         Some("EventHistory") => own_tally(v),
+        // CR 122.1: the counters of one kind on the source itself.
+        Some("CountCounters") => own_counters(v),
         _ => false,
     }
 }
@@ -560,6 +562,15 @@ fn own_tally(v: &Value) -> bool {
     matches!(
         number(v),
         Ok(Num::Expr(e)) if matches!(*e, Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _))
+    )
+}
+
+/// Whether `v` is the counters of one kind on the source ("equal to the number of time counters on
+/// it"; CR 122.1, 604.3a). Another object's, or counters of every kind, are not.
+fn own_counters(v: &Value) -> bool {
+    matches!(
+        number(v),
+        Ok(Num::Expr(e)) if matches!(*e, Expr::CountersOn(Some(_), ObjRef::Source))
     )
 }
 

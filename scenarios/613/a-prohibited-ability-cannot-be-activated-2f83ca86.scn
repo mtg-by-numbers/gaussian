@@ -1,0 +1,21 @@
+scenario a-prohibited-ability-cannot-be-activated-2f83ca86
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 2f83ca86-e23d-40f7-8085-6928d8cfef9b
+def "Card B" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p2 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c2

@@ -32,7 +32,7 @@ fn row_of(event: TriggerEvent) -> Result<layout::TriggerRow, String> {
 fn counters(counter: Counter) -> TriggerEvent {
     TriggerEvent::CountersPut {
         objects: Filter::SameObject(ObjRef::Source),
-        counter,
+        counter: Some(counter),
         by: Some(PlayerSet::One(PlayerRef::You)),
     }
 }
@@ -64,7 +64,10 @@ fn a_trigger_on_each_counter_carries_the_each_mark() {
     let whole = row_of(counters(Counter::PlusOne)).expect("the trigger compiles");
     let row = row_of(each()).expect("the trigger compiles");
     assert_eq!(whole.this & EACH, 0);
-    assert_eq!((row.on, row.seat, row.this), (whole.on, whole.seat, whole.this | EACH));
+    assert_eq!(
+        (row.on, row.seat, row.this),
+        (whole.on, whole.seat, whole.this | EACH)
+    );
     let once = row_of(TriggerEvent::OnceEachTurn(Box::new(each()))).expect("compiles");
     assert_eq!(once.this, row.this | ONCE);
 }
@@ -171,7 +174,10 @@ fn a_removal_by_you_carries_its_mode_and_seat() {
 #[test]
 fn a_removal_the_row_cannot_carry_refuses() {
     let kind = Some("engine:counters removed kind".to_owned());
-    assert_eq!(row_of(removed(Some(Counter::Lore), None, false)).err(), kind);
+    assert_eq!(
+        row_of(removed(Some(Counter::Lore), None, false)).err(),
+        kind
+    );
     assert_eq!(row_of(removed(None, None, true)).err(), kind);
     let opp = Some(PlayerSet::Opponents(PlayerRef::You));
     assert_eq!(
@@ -209,4 +215,35 @@ fn an_exile_trigger_needs_suspend() {
             Default::default(),
         )));
     assert_eq!(gx_compile::cycling::exile_ok(&card), Ok(()));
+}
+
+/// CR 603.2c, 122.6: counters of any kind, one or more on a batch of objects, and each counter of a
+/// kind but +1/+1 and -1/-1 are `On::Counter` rows with no marks but the one that hears each.
+#[test]
+fn any_kind_and_a_batch_of_objects_are_counter_rows() {
+    let put = |counter| TriggerEvent::CountersPut {
+        objects: Filter::Any,
+        counter,
+        by: None,
+    };
+    let batch = |ev| TriggerEvent::Batch(Box::new(ev));
+    let any = row_of(put(None)).expect("any kind compiles");
+    assert_eq!((any.on, any.this), (On::Counter(On::ANY_COUNTER), 0));
+    let all = row_of(batch(put(Some(Counter::PlusOne)))).expect("a batch compiles");
+    assert_eq!(
+        (all.on, all.this),
+        (On::Counter(1), gx_prog::spell::this::BATCH)
+    );
+    let lore = TriggerEvent::EachCounterPut {
+        objects: Filter::Any,
+        counter: Counter::Lore,
+        by: None,
+    };
+    let each = row_of(lore.clone()).expect("each lore counter compiles");
+    assert!(matches!(each.on, On::Counter(k) if k != On::ANY_COUNTER));
+    assert_eq!(each.this, 0x04, "`counters::EACH`");
+    assert_eq!(
+        row_of(batch(lore)).err(),
+        Some("engine:batch counters trigger".to_owned())
+    );
 }

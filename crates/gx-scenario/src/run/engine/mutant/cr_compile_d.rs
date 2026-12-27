@@ -85,6 +85,9 @@ group! {
     /// its own result for the object it visits, so the result is an object
     /// number and the choice offers no creature (wrong, CR 701.21a, 608.2h).
     FoldResultRegisterReused,
+    /// The different values among the lands one player controls are counted among every player's
+    /// (wrong, CR 305.6, 608.2h).
+    DistinctSetIgnoresWhose,
     /// "Up to two target creatures can't block this turn" puts its effect on
     /// the spell's source, not on the creatures it was cast at, so they may
     /// still block (wrong, CR 611.2c, 509.1b).
@@ -300,6 +303,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-promised-gift-returns-a-creature-after-the-greatest-power-sacrifice"],
     ),
     (
+        M::DistinctSetIgnoresWhose,
+        &["305.6", "608.2h"],
+        &[
+            "a-real-upkeep-gains-life-for-the-land-types-of-the-player-whose-upkeep-it-is",
+            "a-real-sorcery-draws-for-the-land-types-of-its-target-player",
+        ],
+    ),
+    (
         M::TargetsEffectOnSource,
         &["509.1b"],
         &["up-to-two-target-creatures-cant-block-this-turn"],
@@ -419,26 +430,42 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::m1p_dmgrepl",
     ),
     (M::LoyaltyMinusAdds, "gx-compile::routine::m1p_loyalty"),
-    (M::PrintedLoyaltyIsOne, "gx-front::lower::lanes::m1p_loyalty"),
+    (
+        M::PrintedLoyaltyIsOne,
+        "gx-front::lower::lanes::m1p_loyalty",
+    ),
     (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
     (M::DeckCopiesDropped, "gx-compile::layout::identity"),
-    (M::AdditionalCombatDropped, "gx-compile::routine::m1p_combat"),
-    (M::AdditionalCombatOnYourTurnOnly, "gx-compile::routine::m1p_combat"),
+    (
+        M::AdditionalCombatDropped,
+        "gx-compile::routine::m1p_combat",
+    ),
+    (
+        M::AdditionalCombatOnYourTurnOnly,
+        "gx-compile::routine::m1p_combat",
+    ),
     (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
     (M::SacrificeThisSkipped, "gx-compile::routine::sacrifice"),
     (M::TokenTappedOnFace, "gx-compile::tokens"),
     (M::AttachedLkiNamesSource, "gx-compile::routine::guards"),
     (M::AttachInstrToSource, "gx-compile::routine::attach"),
     (M::CountersDoubledByOne, "gx-compile::routine::counters_on"),
-    (M::CountersOnReadsOtherKind, "gx-compile::routine::counters_on"),
+    (
+        M::CountersOnReadsOtherKind,
+        "gx-compile::routine::counters_on",
+    ),
     (M::HistoryTestAfterMove, "gx-compile::routine::counters_on"),
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
     (M::DrawnOpOmitted, "gx-compile::routine"),
-    (M::PutAttackingNotAttacking, "gx-compile::routine::m1p_combat"),
+    (
+        M::PutAttackingNotAttacking,
+        "gx-compile::routine::m1p_combat",
+    ),
     (M::DethroneNotCompiled, "gx-compile::mech::dethrone"),
     (M::FoldResultRegisterReused, "gx-compile::routine::arith"),
+    (M::DistinctSetIgnoresWhose, "gx-compile::routine::arith"),
     (M::TargetsEffectOnSource, "gx-front::lower::effects"),
     (
         M::PackTacticsCountsEveryCreature,
@@ -451,7 +478,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
     (M::ModalXWordKeepsPlaces, "gx-front::lower::modal"),
-    (M::TapChoiceDropsController, "gx-front::lower::lanes::m1p_choose"),
+    (
+        M::TapChoiceDropsController,
+        "gx-front::lower::lanes::m1p_choose",
+    ),
     (M::BecomesTypeKeepsOthers, "gx-front::lower::cda"),
     (M::CardMisreadKept, "gx-front::lower::misread"),
     (M::AmountsReadOneHigher, "gx-front::lower::misread"),
@@ -464,7 +494,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergySomeIsAny, "gx-compile::routine::pay_any"),
     (M::TakeInitiativeMakesMonarch, "gx-compile::routine::seam"),
     (M::HeldMovedEmpty, "gx-compile::routine::delayed_trigger"),
-    (M::HeldSearchPutEmpty, "gx-compile::routine::delayed_trigger"),
+    (
+        M::HeldSearchPutEmpty,
+        "gx-compile::routine::delayed_trigger",
+    ),
     (M::ZoneReturnNextEndDropped, "gx-compile::routine::until"),
     (
         M::DifferentColoursMayRepeat,
@@ -501,6 +534,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PutAttackingNotAttacking => "put-attacking-not-attacking",
         M::DethroneNotCompiled => "dethrone-not-compiled",
         M::FoldResultRegisterReused => "fold-result-register-reused",
+        M::DistinctSetIgnoresWhose => "distinct-set-ignores-whose",
         M::TargetsEffectOnSource => "targets-effect-on-source",
         M::PackTacticsCountsEveryCreature => "pack-tactics-counts-every-creature",
         M::PackTacticsRecheckedOnResolution => "pack-tactics-rechecked-on-resolution",

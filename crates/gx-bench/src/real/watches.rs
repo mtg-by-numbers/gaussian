@@ -10,22 +10,22 @@
 //! with it, and empties the local lists; `Program::history_watches` serves the
 //! table. An id not in its routine's list is an error at build time, and so
 //! are more than [`MAX_WATCHES`] distinct watches, or [`MAX_CHANGING_ATTACKS`] that count
-//! attackers by what may change: never a wrap. A held
-//! permission's `IMPULSE_EXILE` window names its watch in the field
-//! `gx_prog::spell::impulse_bits::window::WATCH` (bits 8 to 12), which [`link`]
-//! rewrites too, and so is an activation condition's leg (CR 602.5b) and the tally of a cost modifier of the nth
+//! attackers by what may change: never a wrap. [`link`] rewrites too the condition of a permission a
+//! routine gives (`Row::permits`, CR 611.2a), an activation condition's leg (CR 602.5b) and the
+//! tally of a cost modifier of the nth
 //! spell of a turn (`CostMod::tally`, CR 601.2f).
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::side::Permit;
 use gx_prog::spell::Cond;
 use gx_prog::spell::Leg;
-use gx_prog::spell::impulse_bits::window;
 use gx_prog::spell::tally::{ACT_HISTORY, history_filter, history_of};
 use gx_prog::spell::tally::{
-    Clamp, MAX_CHANGING_ATTACKS, MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch, changing_attack,
+    Clamp, MAX_ANOTHER, MAX_CHANGING_ATTACKS, MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch,
+    changing_attack, edge,
 };
 
 /// The program's watched filters, by watch index.
@@ -55,6 +55,14 @@ impl Watches {
                 "more than {MAX_CHANGING_ATTACKS} watched filters of attackers that may change \
                  in a turn (\"you attacked with a [filter] this turn\") in one program: \
                  an attacker's mark has {MAX_CHANGING_ATTACKS} flags for them"
+            ));
+        }
+        let another = |x: &Watch| x.edge == edge::ANOTHER_ENTERED;
+        if another(&w) && self.0.iter().filter(|x| another(x)).count() >= MAX_ANOTHER {
+            return Err(format!(
+                "more than {MAX_ANOTHER} watched filters of another permanent's entry \
+                 (\"another [filter] entered this turn\") in one program: \
+                 a permanent's mark has {MAX_ANOTHER} flags for them"
             ));
         }
         self.0.push(w);
@@ -94,24 +102,6 @@ fn patch(
         let Ok(mut ins) = Instr::decode(*op) else {
             continue;
         };
-        // #4402: a held permission's window carries its watch's routine-local
-        // index plus one in the window's watch field.
-        if ins.op == Opcode::ImpulseExile {
-            if let Some(Arg::Imm(win)) = ins.args.get(2).copied()
-                && window::WATCH.get(win) != 0
-            {
-                let k = usize::from(window::WATCH.get(win)) - 1;
-                let g = *map
-                    .get(k)
-                    .ok_or_else(|| format!("impulse watch {k} is not in its routine's list"))?;
-                if let Some(a) = ins.args.get_mut(2) {
-                    *a =
-                        Arg::Imm(win & !window::WATCH.mask() | window::WATCH.put(u16::from(g) + 1));
-                }
-                *op = ins.encode().map_err(|e| format!("{e:?}"))?;
-            }
-            continue;
-        }
         if ins.op != Opcode::GetTally {
             continue;
         }
@@ -143,6 +133,11 @@ fn patch_cond(c: &mut Cond, map: &[u8]) -> Result<(), String> {
         c.filter.clauses[0].want = u128::from(g);
     }
     Ok(())
+}
+
+/// The conditions of the permissions a routine gives.
+fn patch_permits(permits: &mut [Permit], map: &[u8]) -> Result<(), String> {
+    (permits.iter_mut()).try_for_each(|p| patch_cond(&mut p.cond, map))
 }
 
 /// An activated ability's activation condition legs (`tally::ACT_HISTORY`,
@@ -177,6 +172,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
     for r in rows.iter_mut().chain(backs.iter_mut()) {
         let map = patch(&mut r.ops, None, &mut r.tally, &mut r.watches, &mut t)?;
         patch_casting(&mut r.casting.records, &map)?;
+        patch_permits(&mut r.permits, &map)?;
         let list = &mut r.cost_mods.watches;
         let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;
         for m in r.cost_mods.mods.iter_mut().filter(|m| m.nth != 0) {
@@ -191,6 +187,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
         for a in &mut r.abilities {
             let map = patch(&mut a.ops, None, &mut a.tally, &mut a.watches, &mut t)?;
             patch_legs(&mut a.legs, &map)?;
+            patch_permits(&mut a.permits, &map)?;
         }
         for tr in &mut r.triggers {
             let map = patch(
@@ -200,6 +197,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
                 &mut tr.watches,
                 &mut t,
             )?;
+            patch_permits(&mut tr.permits, &map)?;
             for m in &mut tr.members {
                 patch_cond(m, &map)?;
             }

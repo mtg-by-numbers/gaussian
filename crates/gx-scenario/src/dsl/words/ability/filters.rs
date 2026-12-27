@@ -76,6 +76,7 @@ fn where_of(
         ("not-source-card", _) => Where::NotSourceCard,
         ("source-card", _) => Where::SourceCard,
         ("meld-partner", _) => Where::MeldPartner,
+        ("same-name", _) => Where::SameName,
         ("attacking-you", _) => Where::AttackingYou,
         ("attacked-you", _) => Where::AttackedYou,
         ("activated-this-turn", _) => Where::ActivatedThisTurn,

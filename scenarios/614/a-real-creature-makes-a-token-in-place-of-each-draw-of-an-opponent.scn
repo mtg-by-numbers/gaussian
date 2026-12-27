@@ -1,0 +1,27 @@
+# p2's creature has p2 create a Treasure token in place of each draw of p1 (CR 111.2, 614.6): two
+# draws are two tokens and no card.
+scenario a-real-creature-makes-a-token-in-place-of-each-draw-of-an-opponent
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replacement draw token oracle
+engine-only "the draws are ops: whose draw is replaced is the fact, and a cast adds nothing"
+def "Quick Pirate" oracle 2f533667-e29b-4bec-897a-e7a9eee08314
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Quick Pirate"
+card p1 library "Plain Bear" x 30
+card p2 library "Plain Bear" x 30
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 2
+
+[expect]
+count p1 hand 0
+count p1 library 30
+count p2 battlefield 3
+count p2 hand 0

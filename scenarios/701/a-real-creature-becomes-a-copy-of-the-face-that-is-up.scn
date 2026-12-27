@@ -1,0 +1,81 @@
+# A copy of a transformed permanent has the values of the face that is up (CR 707.2, 712.8), under the name of the
+# exception. A creature that is a copy of the front of such a card is no double-faced card: told to transform,
+# it does nothing (CR 701.28a), and it keeps the ability of its exception.
+scenario a-real-creature-becomes-a-copy-of-the-face-that-is-up
+cites 701.27c
+source cr-rule 701.27c
+seats 4
+format commander
+tag copy exception oracle grant
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card F" oracle d2aff0ea-5474-4329-ae6a-80ee4908ee8d
+def "Card I" oracle 9be1d4b1-064d-4051-aafc-ca48def28e3b
+def "Card X" oracle 1916f120-4418-404a-aed5-b95ebf60d3a3
+
+[setup]
+card p1 battlefield "Card F" as @faces
+card p1 battlefield "Card I" as @man
+card p1 battlefield "Card X" as @shape
+card p1 graveyard "Card F" as @dead
+card p2 graveyard "Card B" as @more
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{U}{U}{U}{U}{20}
+card p1 library "Card B" x 8
+card p2 library "Card B" x 8
+card p3 library "Card B" x 8
+card p4 library "Card B" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @faces ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @man ability 0 target @faces
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @faces 4
+power @man 4
+toughness @man 4
+
+[actions]
+p1 activate @shape ability 0 target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @shape 2
+toughness @shape 1
+
+[actions]
+p1 activate @shape ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @shape 2
+toughness @shape 1
+offered activate @shape 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+power @man 1
+toughness @man 4
+power @shape 2

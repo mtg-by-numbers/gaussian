@@ -15,12 +15,10 @@ group! {
     /// divided damage lands swapped between the targets (CR 601.2d). Engine
     /// point `divided-shares-swapped` in `gx-core::exec::choice`.
     DividedSharesSwapped,
-    /// A divided spell whose amount is read as it is cast (the greatest power
-    /// among its caster's creatures) lets more targets be chosen than that
-    /// amount, though each takes at least 1 (CR 601.2d). Engine point
-    /// `divide-read-uncapped` in `gx-core::control::cast::divide` (`run_cap`:
-    /// the run word's picks).
-    DivideReadUncapped,
+    /// "X damage divided as you choose among any number of targets" divides at most 8, the places
+    /// of a target word, whatever X is (wrong, CR 601.2d). Engine point
+    /// `divided-amount-held-to-eight` in `gx-core::control::cast::run` (`allowed`).
+    DividedAmountHeldToEight,
     /// An activated ability that divides an amount never writes the shares it
     /// is answered, so each target is dealt 0 (CR 601.2d, 602.2b). Engine point `activate-share-dropped` in
     /// `gx-core::control::activate::divide`.
@@ -58,7 +56,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::DividedSharesSwapped, "divided-shares-swapped"),
-    (M::DivideReadUncapped, "divide-read-uncapped"),
+    (M::DividedAmountHeldToEight, "divided-amount-held-to-eight"),
     (M::ActivateShareDropped, "activate-share-dropped"),
     (M::ActivateShareMayBeZero, "activate-share-may-be-zero"),
     (M::TriggerShareDropped, "trigger-share-dropped"),
@@ -87,12 +85,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::DivideReadUncapped,
-        &["601.2c"],
-        &[
-            "a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount",
-            "a-real-divided-damage-ends-its-targets-at-an-amount-of-nine",
-        ],
+        M::DividedAmountHeldToEight,
+        &["601.2d"],
+        &["a-real-x-of-twelve-is-divided-between-two-attackers"],
     ),
     (
         M::ActivateShareDropped,
@@ -140,9 +135,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DividedSharesSwapped, "gx-core::exec::choice"),
-    (M::DivideReadUncapped, "gx-core::control::cast::divide"),
-    (M::ActivateShareDropped, "gx-core::control::activate::divide"),
-    (M::ActivateShareMayBeZero, "gx-core::control::activate::divide"),
+    (M::DividedAmountHeldToEight, "gx-core::control::cast::run"),
+    (
+        M::ActivateShareDropped,
+        "gx-core::control::activate::divide",
+    ),
+    (
+        M::ActivateShareMayBeZero,
+        "gx-core::control::activate::divide",
+    ),
     (M::TriggerShareDropped, "gx-core::control::trigger::divide"),
     (M::TriggerShareMayBeZero, "gx-core::control::trigger::divide"),
     (M::DividedCountersFixedOne, "gx-compile::routine::divided"),

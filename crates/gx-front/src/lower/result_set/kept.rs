@@ -9,8 +9,8 @@
 //!
 //! Asked last, for the reads that `m1_thisway` could not name by the index of an effect; the
 //! reads of a `Result` once the body refused `shape:result after` ([`results`]). The
-//! tests of which read names which objects are [`super`]'s. A mover in a loop has one set for each
-//! pass and is not kept; a trigger's own body reads its own results.
+//! tests of which read names which objects are [`super`]'s. A mover in a loop over
+//! players keeps one set, what all its passes moved; a trigger's own body reads its own results.
 
 use super::{
     ARMS, FAM, Read, acted_on, cards_only, fits, leaves, moved_one_choice, parse, result, sent_to,
@@ -130,7 +130,8 @@ fn movers<'a>(x: &'a Value, out: &mut Vec<(i64, &'a Value)>) {
                 out.push((r, op));
             }
         }
-        Some("If" | "Optional") => {
+        // A loop's moves go into one set that is emptied before the first pass (CR 608.2c).
+        Some("If" | "Optional" | "ForEachPlayer") => {
             for arm in ARMS {
                 let list = a.get(arm).and_then(|b| b.get("instructions"));
                 for i in list.and_then(Value::arr).unwrap_or(&[]) {
@@ -151,7 +152,7 @@ fn keep(x: &Value, r: i64) -> Value {
         }
         return with(x, "args", with(a, KEEP, Value::Int(i64::from(KEPT) + r)));
     }
-    if !matches!(kind(x), Some("If" | "Optional")) {
+    if !matches!(kind(x), Some("If" | "Optional" | "ForEachPlayer")) {
         return x.clone();
     }
     let mut a = a.clone();

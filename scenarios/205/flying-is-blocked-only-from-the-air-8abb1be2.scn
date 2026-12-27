@@ -1,0 +1,31 @@
+scenario flying-is-blocked-only-from-the-air-8abb1be2
+cites 205.2a
+source cr-rule 205.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 8abb1be2-d02b-4a78-9fcb-d2c9102a840b
+def "Card B" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Card C" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Card D" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+commander p1 "Card B" battlefield as @c2
+commander p2 "Card B" battlefield as @c3
+card p1 battlefield "Card C" as @c4
+card p1 battlefield "Card D" as @c5
+card p1 battlefield "Card E" as @c6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @c2 flying
+has-keyword @c5 flying
+not-keyword @c3 flying
+not-keyword @c6 flying

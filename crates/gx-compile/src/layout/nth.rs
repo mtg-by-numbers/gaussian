@@ -84,6 +84,15 @@ fn tally(
     })
 }
 
+/// The condition of "the Nth counter is put" (CR 122.7, 603.2).
+fn counter(nth: u8) -> spell::Cond {
+    spell::Cond {
+        kind: spell::cond::COUNTER_NTH,
+        value: i16::from(nth),
+        ..spell::Cond::NONE
+    }
+}
+
 /// A trigger row's condition and the members of a compound one.
 type Row = (spell::Cond, [spell::Cond; 2]);
 
@@ -127,6 +136,10 @@ pub(super) fn cond(
     // The condition of the body alone, with its own members.
     let plain = || -> Result<Row, Refusal> {
         let c = routine::trigger_cond_on(body, on, st)?;
+        if let TriggerEvent::NthCounterPut { nth, .. } = ev {
+            // CR 122.6, 603.4: the count, beside any condition of the body.
+            return both(counter(*nth), c);
+        }
         Ok((c, routine::trigger_members(body, on, c, st)?))
     };
     Ok(match nth {

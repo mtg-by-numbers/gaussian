@@ -8,8 +8,8 @@
 //! | the same, then `Move(the revealed cards but the pile moved -> their owner's graveyard)` | `Library::RevealPiles { player: You, n: N, rest: Graveyard }` |
 //! | the same two with `SeparatePiles(one of your opponents choosing, the revealed cards, you separating)` | `Library::RevealPilesChosen { player: You, n: N, rest }` |
 //!
-//! A chain is found in an ability's instruction lists at any depth by rewriting a copy (as
-//! `attach_any` does): the four become one operation of this lane's own, `GxPiles`, which the
+//! A chain is found in an ability's instruction lists at any depth by rewriting a copy:
+//! the four become one operation of this lane's own, `GxPiles`, which the
 //! `effect` hook lowers. The kinds of the chain are in `lower::kinds::LOWERED`.
 //! Any other shape keeps its refusals.
 //!

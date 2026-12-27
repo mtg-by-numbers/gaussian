@@ -1,13 +1,11 @@
-//! `gx-core::control::cast::divide`: a divided spell whose amount is read as
-//! it is cast (CR 601.2d, 208.1; `gx_prog::spell::DIVIDE_MAX_POWER`).
+//! `gx-core::control::cast::divide`: the amount a spell divides among its targets
+//! (CR 601.2d) and the shares of a run word's picks.
 //!
-//! "N damage divided as you choose among any number of target creatures,
-//! where N is the greatest power among creatures you control": the amount is
-//! the greatest power among the creatures the caster controls, read while the
-//! targets and shares are announced (nothing changes between 601.2c and
-//! 601.2d). Each target takes at least 1 (CR 601.2d), so no more targets are
-//! chosen than the amount: at the target stage only `DONE` follows the
-//! target that makes their number equal it (an amount of 0 chooses none).
+//! "X damage divided as you choose among any number of target creatures": the amount and the
+//! most targets are one number ([`DIVIDE_WORD`]), since each target takes at least 1. The run
+//! word reads it ([`run::allowed`]) while the targets and shares are announced; nothing changes
+//! between 601.2c and 601.2d. The shares are kept on the stack, so the division stands whatever
+//! the number is as the spell resolves.
 //!
 //! Cost: a spell whose `divide` has no [`DIVIDE_READ`] bit pays one test.
 //!
@@ -21,14 +19,12 @@
 //! A spell that divides nothing, or divides over places, pays one `divide` test and one
 //! `Program::run_word` read here.
 
-use gx_prog::spell::{DIVIDE_MAX_POWER, DIVIDE_READ, Spell};
+use gx_prog::spell::{DIVIDE_READ, DIVIDE_WORD, Spell};
 use gx_state::event::{EmitStore, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
-use gx_view::chars;
-use gx_view::derive::{Buffer, Program, ViewId};
+use gx_view::derive::Program;
 
 use super::{Ctx, GameStore, StepError};
 
@@ -38,54 +34,21 @@ pub(super) const MAX_SHARES: usize = 2 * (stack_word::MAX_RUN - 1);
 const _: () = assert!(stack_word::run_words(MAX_SHARES) == stack_word::MAX_RUN);
 const _: () = assert!(MAX_SHARES < u64::BITS as usize);
 
-/// The amount `spell` divides when `seat` casts it (CR 601.2d): its constant,
-/// or the number it reads now.
-pub(in crate::control) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The amount `spell`, stack object `o` cast by `seat` in the frame at `at`, divides (CR 601.2d):
+/// its constant, or the most targets its run word allows.
+pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
-    seat: u8,
+    (o, seat): (ObjRef, u8),
+    at: usize,
 ) -> Result<u16, StepError> {
     if spell.divide & DIVIDE_READ == 0 {
         return Ok(spell.divide);
     }
-    if spell.divide != DIVIDE_MAX_POWER {
+    if spell.divide != DIVIDE_WORD {
         return Ok(0);
     }
-    cx.pull(ViewId::Chars)?;
-    let v = cx.d.view();
-    let r = cx.g.regions();
-    let bf = zone::battlefield(r.n);
-    let mut most = 0i16;
-    for (i, s) in r.slots.iter().enumerate() {
-        if s.zone == bf
-            && s.status & status::PHASED_OUT == 0
-            && chars::get(&v, i).is_some_and(|e| e.controller() == seat)
-        {
-            most = most.max(chars::power(&v, i).unwrap_or(0));
-        }
-    }
-    Ok(u16::try_from(most).unwrap_or(0))
-}
-
-/// Whether target `i` of stack object `o` may not be chosen: the spell reads
-/// its amount and the targets before `i` already number it (CR 601.2d). Only
-/// `DONE` is then offered or taken.
-pub(super) fn capped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spell: &Spell<'_>,
-    o: ObjRef,
-    seat: u8,
-    i: usize,
-) -> Result<bool, StepError> {
-    if spell.divide & DIVIDE_READ == 0 {
-        return Ok(false);
-    }
-    let chosen = super::targets_of(cx.g, o, i.min(8))
-        .iter()
-        .take(i)
-        .filter(|&&t| t != crate::exec::UNCHOSEN)
-        .count();
-    Ok(chosen >= usize::from(total(cx, spell, seat)?))
+    super::run::allowed(cx, (o, seat), spell, at)
 }
 
 /// The entry where the picks of `spell`'s run word start, when it divides over one.
@@ -181,25 +144,18 @@ pub(in crate::control) fn words<G: EmitStore + ?Sized>(
     stack_word::run_words(super::targets_run(g, o).1) as u8
 }
 
-/// The most picks the run word of `spell` takes as `seat` casts it (CR 601.2d): each target
-/// takes at least 1 of the amount, so no more than it; unbounded for a spell dividing nothing.
-pub(in crate::control) fn run_cap<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spell: &Spell<'_>,
-    seat: u8,
-) -> Result<usize, StepError> {
-    if spell.divide == 0 || gx_state::mutant::on("divide-read-uncapped") {
-        return Ok(usize::MAX);
-    }
-    let most = usize::from(total(cx, spell, seat)?);
+/// The most picks the run word of `spell` takes for the amount it divides (CR 601.2d): each target
+/// takes at least 1 of a constant, so no more than it; the word itself bounds an amount it reads
+/// ([`DIVIDE_WORD`]); unbounded for a spell dividing nothing.
+pub(in crate::control) fn run_cap(spell: &Spell<'_>) -> usize {
+    let most = match spell.divide {
+        0 => return usize::MAX,
+        n if n & DIVIDE_READ != 0 => usize::MAX,
+        n => usize::from(n),
+    };
     // Engine point (CR 601.2c, 601.2d): the old spread, the word held to seven places.
     if gx_state::mutant::on("divided-run-held-to-seven") {
-        return Ok(most.min(7));
+        return most.min(7);
     }
-    Ok(most)
+    most
 }

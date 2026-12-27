@@ -52,8 +52,10 @@ pub const KINDS: &[&str] = &[
     "DamageSubject::Recipient",
     "DamageRecipients::Objects",
     "ReplacedPlayerEvent::Draw",
+    "ReplacedPlayerEvent::DrawExceptFirstInDrawStep",
     "ReplacedPlayerEvent::GainLife",
     "ReplacedPlayerEvent::GetEnergy",
+    "ReplacedPlayerEvent::LoseLife",
     "Operation::ModifyEvent",
     "EventChange::PreventDamage",
     "DamagePrevention::All",
@@ -114,7 +116,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             .or_else(|| prevent_counters(damage, x))
             .or_else(|| then?.ok())
             .or_else(|| super::replace_from::prevent_from(damage, x))
-            .or_else(|| redirect_damage(damage, x))?
+            .or_else(|| redirect_damage(damage, x))
+            .or_else(|| super::replace_body::repl(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
         super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
@@ -137,6 +140,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         } else {
             gain_life_plus(player, x)
                 .or_else(|| super::replace_less::gain_instead(player, x))
+                .or_else(|| super::replace_less::lose_times(player, x))
                 .or_else(|| super::replace_draw::repl(player, x))?
         }
     };
@@ -496,7 +500,7 @@ fn get_energy_times(player: &Value, x: &Value) -> Option<Repl> {
 
 /// `Multiply(Constant n, EventAmount)` (either order) as `n`, from 2 on:
 /// "`n` times that much" (CR 107.1, 614.1a).
-fn times_constant(v: &Value) -> Option<u8> {
+pub(super) fn times_constant(v: &Value) -> Option<u8> {
     if kind(v) != Some("Multiply") {
         return None;
     }

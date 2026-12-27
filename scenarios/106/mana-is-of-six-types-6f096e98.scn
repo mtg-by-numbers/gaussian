@@ -1,0 +1,24 @@
+scenario mana-is-of-six-types-6f096e98
+cites 106.1a
+source cr-rule 106.1a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6f096e98-d351-4050-90ed-4c6f12e129d6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+mana p1 {C}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 4
+
+[expect]
+pool p1 1
+stack 0

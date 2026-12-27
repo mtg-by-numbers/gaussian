@@ -44,9 +44,10 @@ use d12_state_blob::BlobHeader;
 
 /// The blob header's magic (12-blob-header.toml, `magic`).
 pub const MAGIC: [u8; 4] = *b"GXB1";
-/// Bumped by hand for a new history fact (D17): a history fact changes what
-/// a tally id means without changing any record's shape.
-pub const HISTORY_REV: u16 = 2;
+/// Bumped by hand for a new history fact (D17), which changes what a tally id
+/// means without changing any record's shape, and for a mark's value that means
+/// another thing (3: the permission to play a card is a row of the program).
+pub const HISTORY_REV: u16 = 3;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

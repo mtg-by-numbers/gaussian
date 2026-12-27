@@ -16,7 +16,7 @@
 //! | `Row.madness`: the cost in pips | `Program::madness_cost`, the cost the trigger's cast pays (`gx-core::control::cast::origin::madness`) |
 //!
 //! Refused: `engine:madness cost` (a hybrid or Phyrexian pip),
-//! `engine:madness twice` (a second madness on one face).
+//! `engine:madness twice` (a second madness, or miracle, on one face).
 
 use crate::filter::Refusal;
 use crate::layout::{Row, pips};
@@ -31,6 +31,24 @@ pub const TO_GRAVEYARD: u16 = 1 << 7;
 
 /// Compiles `Keyword::Madness(m)` into `row` (CR 702.35a, 702.35b, 107.3a).
 pub(crate) fn keyword(m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
+    cost(m, row)?;
+    // The wrong compile (`MadnessNotReplaced`) leaves the discard alone.
+    if !crate::toggle::on("madness-not-replaced") {
+        row.repl.push(def());
+    }
+    Ok(())
+}
+
+/// Compiles `Keyword::Miracle(m)` into `row` (CR 702.94a, 107.3a): the cost in madness's cells,
+/// which the trigger's cast pays, and the mark that the card asks as it is drawn.
+pub(crate) fn miracle(m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
+    cost(m, row)?;
+    row.miracle = true;
+    Ok(())
+}
+
+/// The one cost cell of a card that a trigger offers to cast for another cost.
+fn cost(m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
     if !m.flex.is_empty() {
         return Err("engine:madness cost".into());
     }
@@ -39,10 +57,6 @@ pub(crate) fn keyword(m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
     }
     row.madness = Some(pips(m));
     row.madness_x = m.x;
-    // The wrong compile (`MadnessNotReplaced`) leaves the discard alone.
-    if !crate::toggle::on("madness-not-replaced") {
-        row.repl.push(def());
-    }
     Ok(())
 }
 

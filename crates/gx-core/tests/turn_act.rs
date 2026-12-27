@@ -279,8 +279,8 @@ fn the_draw_step_draw_is_replaced() {
         .collect();
     assert_eq!(draws.len(), 2, "one draw replaced by two: {draws:?}");
     assert!(
-        draws.iter().all(|&(s, b)| s == s0 && b == draws[0].1),
-        "one batch"
+        draws.iter().all(|&(s, _)| s == s0) && draws[0].1 != draws[1].1,
+        "one player's, one made after the other (CR 121.2): {draws:?}"
     );
 }
 

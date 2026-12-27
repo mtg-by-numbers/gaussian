@@ -70,6 +70,6 @@ fn exiled_with_refuses() {
 /// resolving effect is `tests/copy_of.rs`.
 #[test]
 fn copy_of_static_refuses() {
-    let got = face(static_of(Scope::This, Change::CopyOf(ObjRef::Source)));
+    let got = face(static_of(Scope::This, Change::CopyOf(ObjRef::Source, Box::default())));
     assert_eq!(got.as_deref(), Some("engine:copy of not built"));
 }

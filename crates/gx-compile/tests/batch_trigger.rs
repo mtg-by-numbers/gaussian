@@ -188,7 +188,7 @@ fn refuses_event_group_on_batch_damage_and_draw() {
     let damage_ev = TriggerEvent::Damage(Box::new(DamageEvent {
         sources: Filter::Type(CardType::Creature),
         recipients: Recipients::Players(PlayerSet::Opponents(PlayerRef::You)),
-        combat_only: true,
+        kind: gx_ir::dmgtrig::DamageKind::Combat,
         subject: Subject::Source,
         per: Per::SourceRecipient,
     }));

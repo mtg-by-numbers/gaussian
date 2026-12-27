@@ -1,0 +1,27 @@
+# A payment of life is a loss of that much life (CR 119.4), so an effect that doubles the loss doubles
+# it: p2 activates an ability that costs {2} and 2 life on p1's turn and loses 4.
+scenario a-real-creature-doubles-the-life-an-opponent-pays
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replacement life cost oracle
+def "Card A" oracle 469956a2-7cd4-4695-b8f4-c841526f160d
+def "Card B" oracle a5e3ca74-ec33-4679-9366-8b1a45048783
+
+[setup]
+card p1 battlefield "Card A" as @demon
+card p2 battlefield "Card B" as @host
+mana p2 {C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @host ability 0
+
+[expect]
+life p2 16
+life p1 20

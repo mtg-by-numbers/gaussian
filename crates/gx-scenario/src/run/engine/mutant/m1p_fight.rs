@@ -39,7 +39,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OtherOpponentsIncludeNamed,
         &["102.3"],
-        &["each-other-opponent-takes-the-damage-and-a-mode-is-chosen-once-a-turn"],
+        &[
+            "each-other-opponent-takes-the-damage-and-a-mode-is-chosen-once-a-turn",
+            "a-real-spell-cast-lets-each-opponent-of-its-caster-draw",
+            "a-real-dead-creature-pays-each-opponent-of-its-controller",
+        ],
     ),
     (
         M::WinGameLosesInstead,

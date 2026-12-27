@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-0752fe67-triggers-3
-cites 603
-source cr-rule 603
+cites 603.10
+source cr-rule 603.10
 seats 4
 format commander
 tag oracle

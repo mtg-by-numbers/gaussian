@@ -1,0 +1,28 @@
+scenario controlling-a-commander-means-on-the-battlefield-6a0b1b7e
+cites 903.3d
+source cr-rule 903.3d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6a0b1b7e-1a93-4c00-be94-8fa56af57468
+def "Card B" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+commander p1 "Card B" battlefield as @c2
+commander p2 "Card B" battlefield as @c3
+card p1 battlefield "Card C" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @c2 menace
+has-keyword @c2 deathtouch
+not-keyword @c4 menace
+not-keyword @c3 deathtouch
+not-keyword @c1 menace

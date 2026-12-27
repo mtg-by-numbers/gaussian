@@ -1,0 +1,45 @@
+scenario a-trigger-happens-an-additional-time-637c5583
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 95175d35-c815-47bd-8e69-427972b567b6
+def "Card B" oracle 637c5583-4683-4ae4-8b4e-f5da42a772c7
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Card C" as @c3
+card p1 library "Card C" as @c4
+card p1 library "Card C" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c2 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+stack 0

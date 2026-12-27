@@ -33,7 +33,7 @@ fn stateless(id: u16) -> bool {
 /// Whether the candidates `sub` (two or more, `first` the lowest of them) are
 /// one ability several times over: equal entries but for their source, whose
 /// sources are the same card under the same controller; mandatory, not for one
-/// use, and [`stateless`]. Regeneration shields of one permanent also count:
+/// use, [`stateless`], and nothing is done to the source itself ([`super::body::on_source`]). Regeneration shields of one permanent also count:
 /// equal but for the row each one spends (CR 701.19a). So do effects that each
 /// prevent all of the damage, whoever made them ([`prevents_all`]).
 ///
@@ -48,8 +48,8 @@ pub(super) fn never_ordered() -> bool {
 #[inline]
 pub(super) fn all<G: EmitStore + ?Sized>(
     g: &mut G,
-    idx: &ReplIndex<'_>,
-    ch: &View<'_>,
+    prog: &dyn gx_view::ce::part::Program,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
     sub: &Bits,
     first: (usize, &ReplEntry),
 ) -> bool {
@@ -59,7 +59,7 @@ pub(super) fn all<G: EmitStore + ?Sized>(
     let mut m = *sub;
     repl_index::remove(&mut m, first.0);
     repl_index::first(&m).is_some_and(|j| idx.entry(j).routine == first.1.routine)
-        && same(g, idx, ch, m, first.1)
+        && same(g, prog, (idx, ch), m, first.1)
 }
 
 /// [`all`] once the routines of `e` and the lowest of the others, `rest`, are
@@ -68,8 +68,8 @@ pub(super) fn all<G: EmitStore + ?Sized>(
 #[inline(never)]
 fn same<G: EmitStore + ?Sized>(
     g: &mut G,
-    idx: &ReplIndex<'_>,
-    ch: &View<'_>,
+    prog: &dyn gx_view::ce::part::Program,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
     rest: Bits,
     e: &ReplEntry,
 ) -> bool {
@@ -81,6 +81,7 @@ fn same<G: EmitStore + ?Sized>(
     if (e.shield != NIL && !regen)
         || e.flags() & (flags::OPTIONAL | flags::ONCE) != 0
         || !(regen || stateless(e.routine))
+        || super::body::on_source(prog, e.routine)
     {
         return false;
     }
@@ -146,6 +147,7 @@ pub fn repeated<G: EmitStore + ?Sized>(
         || a.shield != NIL
         || a.flags() & (flags::OPTIONAL | flags::ONCE) != 0
         || !stateless(a.routine)
+        || super::body::is_body(a.routine)
     {
         return false;
     }
@@ -217,7 +219,11 @@ fn still_slow(idx: &ReplIndex<'_>, ev: &Event, cand: Bits) -> Bits {
 }
 
 /// The card and the controller of the object at `source`.
-fn origin<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, source: u32) -> Option<(u16, u8)> {
+pub(super) fn origin<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    source: u32,
+) -> Option<(u16, u8)> {
     let si = slot_of(g, source)?;
     let card = g.regions().slots.get(si)?.card;
     Some((card, controller_of(g, ch, source)?))

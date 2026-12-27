@@ -41,6 +41,14 @@ group! {
     /// A madness cast ignores `{X}` in the madness cost, so X is never
     /// announced and reads 0 (CR 702.35b, 107.3a).
     MadnessXUnannounced,
+    /// Every card with miracle that a player draws asks, not only the first card
+    /// drawn in the turn (CR 702.94a).
+    MiracleOnAnyDraw,
+    /// Where one draw is replaced by several, a miracle card asks only after the
+    /// last of them (CR 121.2, 702.94a).
+    MiracleAskedAfterEveryDraw,
+    /// A card revealed for miracle puts no trigger on the stack (CR 702.94a).
+    MiracleRevealWithoutTrigger,
     /// A leaves-the-battlefield trigger of its own source carries no count of
     /// the +1/+1 counters the source had as it last existed: it reads 0
     /// (CR 603.10a, 702.43a).
@@ -76,6 +84,15 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MadnessSpellExiled, "madness-spell-exiled"),
     (M::MadnessBranchUnpaid, "madness-branch-unpaid"),
     (M::MadnessXUnannounced, "madness-x-unannounced"),
+    (M::MiracleOnAnyDraw, "miracle-on-any-draw"),
+    (
+        M::MiracleAskedAfterEveryDraw,
+        "miracle-asked-after-every-draw",
+    ),
+    (
+        M::MiracleRevealWithoutTrigger,
+        "miracle-reveal-without-trigger",
+    ),
     (M::DiesCountersReadZero, "dies-counters-read-zero"),
     (M::DelayedControllerActive, "delayed-controller-active"),
     (M::DelayedDamageNamesNone, "delayed-damage-names-none"),
@@ -147,6 +164,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::MiracleOnAnyDraw,
+        &["702.94", "702.94a"],
+        &["a-real-miracle-card-drawn-second-in-the-turn-asks-nothing"],
+    ),
+    (
+        M::MiracleAskedAfterEveryDraw,
+        &["702.94a"],
+        &["a-real-miracle-question-stands-between-the-two-draws-a-replacement-made"],
+    ),
+    (
+        M::MiracleRevealWithoutTrigger,
+        &["702.94", "702.94a"],
+        &["a-real-miracle-card-drawn-in-the-draw-step-is-cast-from-its-trigger"],
+    ),
+    (
         M::MadnessXUnannounced,
         &["702.35b"],
         &["a-real-madness-branch-spell-uses-announced-x-when-cast-for-madness"],
@@ -209,6 +241,15 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::MadnessXUnannounced,
         "gx-core::control::cast::origin::madness",
+    ),
+    (M::MiracleOnAnyDraw, "gx-core::trigger::miracle"),
+    (
+        M::MiracleAskedAfterEveryDraw,
+        "gx-core::trigger::miracle",
+    ),
+    (
+        M::MiracleRevealWithoutTrigger,
+        "gx-core::control::choose::miracle",
     ),
     (M::DiesCountersReadZero, "gx-core::trigger"),
     (M::DelayedControllerActive, "gx-core::exec::delay"),

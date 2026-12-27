@@ -317,7 +317,7 @@ impl Exec<'_> {
     /// Reuses an identical staged `PatchAdd` in this batch, or (nothing staged
     /// that could free it) a live pool row with the same content, or stages a
     /// new one (CR 707.9b, 111.3). A patch is a value: its holders only count.
-    fn stage_patch<G: EmitStore + ?Sized>(
+    pub(super) fn stage_patch<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         body: &PatchBody,

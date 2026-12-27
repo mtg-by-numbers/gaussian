@@ -146,6 +146,7 @@ pub(crate) use guards::{
 };
 pub use mana_choices::mana_choices;
 pub(crate) use operand::{emit_choose_hand_word, emit_choose_objs_word, filter_ref};
+pub(crate) use regs::if_there;
 use seats::each_seat;
 pub(crate) use value::amount;
 pub(super) use value::player;
@@ -283,6 +284,9 @@ pub(crate) struct Text<'s> {
     /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h): the
     /// filters tested, the first the lowest bit.
     paid_cond: Vec<gx_ir::filter::Filter>,
+    /// The copies made so far whose exception gives them abilities: each has an entry of the effect
+    /// table ([`crate::effects::next_part`]; CR 707.9a).
+    pub(crate) copies_given: usize,
     /// True while a `BATCH_OPEN` is open (inner loops omit nested `BATCH_OPEN`/`BATCH_CLOSE`).
     batched: bool,
     /// True only inside a CR 608.2f union batch (`flow::batch_if`), where each
@@ -356,6 +360,8 @@ pub(crate) struct Text<'s> {
     pub(super) exiled: Vec<u8>,
     pub(super) returned: Vec<u8>,
     pub(super) picked: Vec<u8>,
+    /// The operand the step being written has asked about already ([`if_there`]).
+    pub(super) there: Option<String>,
     /// True when compiling the body of a delayed trigger with a held set
     /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
     pub(super) held: bool,
@@ -769,6 +775,7 @@ fn new_text<'s>(
         paid_object: kind.paid_object,
         spell: kind.spell,
         paid_cond: targets::paid_cond(b).map_or_else(Vec::new, |(_, fs)| fs),
+        copies_given: 0,
         batched: false,
         dedup_seats: false,
         batch_ones: Vec::new(),
@@ -798,6 +805,7 @@ fn new_text<'s>(
         exiled: Vec::new(),
         returned: Vec::new(),
         picked: Vec::new(),
+        there: None,
         held: kind.held,
         once: kind.once,
         resolved: None,
@@ -849,6 +857,7 @@ fn compile_at(
         look_back::keep(&b.effects, i, &mut c, &mut t)?;
     }
     t.lines.push("RET".into());
+    keyword_act::end_is_last(&t.lines)?;
     word::place(&mut t.lines)?;
     word_library::place(&mut t.lines);
     let eg = t

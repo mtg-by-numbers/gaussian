@@ -1,0 +1,19 @@
+scenario flying-is-blocked-only-from-the-air-79b56cf8
+cites 702.9
+source cr-rule 702.9
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 79b56cf8-d573-40cf-b797-6b4eef2bed23
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @c1 flying

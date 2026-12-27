@@ -105,7 +105,14 @@ impl Exec<'_> {
             .ok_or(ExecError::Operand { pc, op })
     }
 
-    /// The first seat at or after turn-order position `k` from the active
+    /// The seat a walk over seat set `set` begins at: the ability's controller for
+    /// [`seat_set::FROM_YOU`] (CR 701.38a), else the active player (CR 101.4).
+    fn first_asked(&self, set: u16) -> usize {
+        let you = set == seat_set::FROM_YOU && !gx_state::mutant::on("from-you-from-active");
+        self.ctx_of(if you { Ctx::Controller } else { Ctx::Active }) as usize
+    }
+
+    /// The first seat at or after turn-order position `k` from [`Self::first_asked`]'s
     /// seat in seat set `set` (`gx_prog::filter::seats`).
     pub(super) fn first_seat<G: EmitStore + ?Sized>(
         &self,
@@ -123,13 +130,13 @@ impl Exec<'_> {
                 .unwrap_or(0),
         );
         let seat0 = gx_state::mutant::on("each-seat-from-seat-zero"); // CR 701.38a
-        let active = self.ctx_of(Ctx::Active) as usize * usize::from(!seat0);
+        let from = self.first_asked(set) * usize::from(!seat0);
         let me = self.ctx_of(Ctx::Controller) as usize;
         (k..n)
-            .map(|i| (active + i) % n.max(1))
+            .map(|i| (from + i) % n.max(1))
             .find(|&s| {
                 (left & (1 << s) == 0 || set == seat_set::EVERY_OPPONENT)
-                    && (set == seat_set::ALL || s != me)
+                    && (matches!(set, seat_set::ALL | seat_set::FROM_YOU) || s != me)
             })
             .map(|s| s as u32)
     }
@@ -771,9 +778,9 @@ impl Exec<'_> {
             }
         } else {
             let n = seats(g).max(1);
-            let active = self.ctx_of(Ctx::Active) as usize;
+            let from = self.first_asked(Self::imm(b));
             let k = match cur {
-                Some(s) if (s as usize) < n => (s as usize + n - active % n) % n + 1,
+                Some(s) if (s as usize) < n => (s as usize + n - from % n) % n + 1,
                 _ => n,
             };
             self.first_seat(g, Self::imm(b), k)

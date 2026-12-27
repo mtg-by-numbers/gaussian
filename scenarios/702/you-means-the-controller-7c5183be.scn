@@ -1,0 +1,23 @@
+scenario you-means-the-controller-7c5183be
+cites 702.9
+source cr-rule 702.9
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7c5183be-cddf-48fb-a4b5-dc5f6faf26de
+def "Card B" oracle d26b27db-a567-4631-b4b6-7294222fbdd1
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 1
+toughness @c1 4
+has-keyword @c1 flying

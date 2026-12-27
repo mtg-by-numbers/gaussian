@@ -1,0 +1,33 @@
+scenario only-flying-or-reach-blocks-a-flyer-a3e10b9b
+cites 702.17b
+source cr-rule 702.17b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a3e10b9b-9349-4b44-a46c-c825293dbd05
+def "Card B" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @c2 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @c1 @c2
+
+[expect]
+blocking @c1

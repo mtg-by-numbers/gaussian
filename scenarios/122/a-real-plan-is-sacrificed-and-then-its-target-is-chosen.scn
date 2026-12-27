@@ -1,0 +1,60 @@
+# Four seats. The enchantment of Oracle id 3cd15225 has three plan counters and a land of p1 enters:
+# one ability puts a +1/+1 counter on a creature and the fourth plan counter on the enchantment
+# (CR 122.7). It is sacrificed, and only then is the creature chosen that gets the indestructible
+# counter (CR 603.12).
+scenario a-real-plan-is-sacrificed-and-then-its-target-is-chosen
+cites 122.7
+source cr-rule 122.7
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Land Plan" oracle 3cd15225-e9b6-4998-b545-76536c72e948
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Land Plan" as @e counter plan 3
+card p1 battlefield "Bear" as @a
+card p1 hand "Wood" as @w
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @w
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @e plan 4
+counter @a +1/+1 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+zone @e graveyard
+count p1 stack 1
+counter @a indestructible 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+counter @a indestructible 1
+counter @a +1/+1 1

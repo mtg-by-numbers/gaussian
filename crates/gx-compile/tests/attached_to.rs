@@ -252,7 +252,7 @@ fn attached_to_filter_atom_damage_target_count_and_owner_loop_compile() {
 
     // Damage trigger: attached creature deals combat damage to a creature.
     let dmg = DamageEvent {
-        combat_only: true,
+        kind: gx_ir::dmgtrig::DamageKind::Combat,
         sources: Filter::SameObject(ObjRef::AttachedToSource),
         recipients: Recipients::Objects(Filter::Type(CardType::Creature)),
         subject: Subject::Source,

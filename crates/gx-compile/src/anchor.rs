@@ -14,8 +14,8 @@
 //!
 //! Refused by name: an anchored ability that is not a triggered ability
 //! (`shape:anchor word on <kind>`; the release's static-anchored cards stay
-//! refused), and an anchored trigger that already has a trigger-time
-//! condition of its own (`shape:anchor word with a trigger condition`).
+//! refused), and an anchored trigger that already has two trigger-time
+//! conditions of its own (`shape:anchor word with several conditions`); one stands beside the word's.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -74,17 +74,26 @@ pub fn row(word: u8, ability: &Ability, st: &Subtypes, row: &mut Row) -> Result<
         return Err("engine:triggers per face".into());
     }
     let mut r = trigger_row(event, body, st)?;
-    // CR 603.4: the trigger's own intervening "if" is a second test at the
-    // same moment, and an anchored trigger carries the word's alone.
-    if r.cond.kind != cond::NONE {
-        return Err("shape:anchor word with a trigger condition".into());
-    }
     // Wrong compile: the trigger tests the other word (CR 614.12c).
-    r.cond = anchored_cond(if toggle::on("anchor-tests-other-word") {
+    let anchored = anchored_cond(if toggle::on("anchor-tests-other-word") {
         1 - word
     } else {
         word
     });
+    // CR 603.4: the trigger's own condition is a second test at the same moment.
+    (r.cond, r.members) = match r.cond.kind {
+        cond::NONE => (anchored, r.members),
+        cond::ALL_OF | cond::ANY_OF => {
+            return Err("shape:anchor word with several conditions".into());
+        }
+        _ => (
+            Cond {
+                kind: cond::ALL_OF,
+                ..Cond::NONE
+            },
+            [anchored, r.cond],
+        ),
+    };
     row.triggers.push(r);
     Ok(())
 }

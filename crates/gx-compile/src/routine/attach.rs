@@ -5,6 +5,7 @@
 //! | `Effect::Attach { what, to }`, neither the event's object | `ATTACH_TO what, to` | 701.3a |
 //! | either one `ObjRef::EventSubject`, in a trigger body | `FOR_EACH_OBJ m, #group, #end`; `ATTACH_TO` with `m` in its place; `NEXT` | 603.2, 608.2h |
 //! | `Effect::AttachToChosen { what, player, set }` | the set's members into `s` (`FOR_EACH_OBJ`, `SET_ADD`); `SET_OP s, s, #5` (`#6 + r` for the object of register `r`) keeps those `what` can be attached to; `CHOOSE_HAND` among `s`; `FOR_EACH_IN m, s, #end`; `ATTACH_TO what, m`; `NEXT` (one pick list, an empty pick attaches nothing) | 608.2d, 701.3a |
+//! | `KeywordAct::AttachChosen { what, player, picks, host }` | the host in `h`, or `FOR_EACH_IN h` of the hosts; the members of `what` into `s`; `SET_OP s, s, #22 + h` keeps those that can be attached to it; `CHOOSE_HAND` among `s`; `ATTACH_TO` of each | 608.2d, 701.3a |
 //! | `EventSubject` outside a trigger | refused `engine:event subject outside a trigger` | 603.2 |
 //!
 //! `ATTACH_TO` (`gx-core::exec::attach`) does nothing when either object is
@@ -19,7 +20,7 @@ use super::{
     Compiled, Refusal, Text, each_obj, emit_choose_objs_word, event_group_filter_ref, filter_ref,
     operand::emit_choose_hand_word, player, resolve_obj,
 };
-use gx_ir::effect::Effect;
+use gx_ir::effect::{AttachHost, Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_prog::op::{choose_hand, choose_objs};
 
@@ -38,8 +39,12 @@ pub(super) fn line(
     };
     if what != ObjRef::EventSubject && to != ObjRef::EventSubject {
         let (a, b) = (resolve_obj(what, t)?, resolve_obj(to, t)?);
-        t.lines.push(format!("ATTACH_TO {a}, {b}"));
-        return Ok(());
+        return super::if_there(&a, t, |t| {
+            super::if_there(&b, t, |t| {
+                t.lines.push(format!("ATTACH_TO {a}, {b}"));
+                Ok(())
+            })
+        });
     }
     if !t.trigger {
         return Err("engine:event subject outside a trigger".into());
@@ -188,29 +193,31 @@ pub(super) fn pick(
     })
 }
 
-/// Compiles `KeywordAct::AttachAnyToChosen { what, player, host }` (CR 701.3a, 608.2d): a
-/// `CHOOSE_OBJS` of exactly one host, the members of `what` that can be attached to it
-/// (`SET_OP` 22 + r), a `CHOOSE_HAND` of any number among them, then an `ATTACH_TO` of
-/// each pick to the host. With no host nothing more is asked.
-pub(super) fn attach_any(
-    what: &ObjSet,
-    who: &PlayerRef,
-    host: &ObjSet,
+/// Compiles `KeywordAct::AttachChosen { what, player, picks, host }` (CR 701.3a, 608.2d): the host in
+/// a scalar register ([`hosts`]), the members of `what` that can be attached to it (`SET_OP` 22 + r),
+/// a `CHOOSE_HAND` of `picks` among them (`may`: of none too), then an `ATTACH_TO` of each pick to the
+/// host. With no host nothing more is asked; of several hosts each has its question, one after the other.
+pub(super) fn chosen(
+    a: &KeywordAct,
+    may: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let KeywordAct::AttachChosen {
+        what,
+        player: who,
+        picks: (min, max),
+        host,
+    } = a
+    else {
+        return Err("compile:keyword action routed to attach".into());
+    };
     if !c.adds.is_empty() {
         return Err("engine:choose host in a mana ability".into());
     }
     if t.batched {
         return Err("engine:choose host in a batch".into());
     }
-    let hosts = pick(host, who, (1, 1), c, t)?;
-    let max = if crate::toggle::on("attach-any-picks-one") {
-        1
-    } else {
-        u8::MAX
-    };
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
@@ -219,11 +226,21 @@ pub(super) fn attach_any(
     else {
         return Err("engine:choose host set".into());
     };
+    let min = if may { 0 } else { *min };
+    let max = if crate::toggle::on("attach-any-picks-one") {
+        1
+    } else {
+        *max
+    };
     let mark = t.next;
+    let from = hosts(host, who, c, t)?;
     let (h, w) = (t.reg()?, t.reg()?);
     let outer = t.pc();
     // Names the hosts' set before `free_set` looks for another; its end follows below.
-    t.lines.push(format!("FOR_EACH_IN r{h}, s{hosts}, #0"));
+    match &from {
+        Host::Set(s) => t.lines.push(format!("FOR_EACH_IN r{h}, s{s}, #0")),
+        Host::Object(o) => t.lines.push(format!("LOAD r{h}, {o}")),
+    }
     let things = super::sacrifice::free_set(t, "choose host")?;
     members(filter, things, c, t)?;
     // Wrong compile (CR 608.2d): what cannot be attached to the host is a choice too.
@@ -233,23 +250,100 @@ pub(super) fn attach_any(
     }
     let seat = player(who, t)?;
     let k = t.reg()?;
-    emit_choose_hand_word(k, &seat, 0, max, choose_hand::AMONG, c, t);
+    emit_choose_hand_word(k, &seat, min, max, choose_hand::AMONG, c, t);
     t.lines.push(format!("CHOOSE_HAND r{things}, #0, r{k}"));
     let inner = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("ATTACH_TO r{w}, r{h}"));
     t.lines.push(format!("NEXT #{inner}"));
-    let in_end = t.pc();
-    t.lines.push(format!("NEXT #{outer}"));
     let end = t.pc();
-    if let Some(l) = t.lines.get_mut(outer) {
-        *l = format!("FOR_EACH_IN r{h}, s{hosts}, #{end}");
-    }
     if let Some(l) = t.lines.get_mut(inner) {
-        *l = format!("FOR_EACH_IN r{w}, s{things}, #{in_end}");
+        *l = format!("FOR_EACH_IN r{w}, s{things}, #{end}");
+    }
+    if let Host::Set(s) = from {
+        // Wrong compile (CR 608.2c): only the first host has its question.
+        if !crate::toggle::on("attach-each-asks-once") {
+            t.lines.push(format!("NEXT #{outer}"));
+        }
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(outer) {
+            *l = format!("FOR_EACH_IN r{h}, s{s}, #{end}");
+        }
     }
     t.next = mark;
     Ok(())
+}
+
+/// "You may" of a [`chosen`] that you do and nothing after it: the pick, of none too (CR 608.2d);
+/// `None` for any other optional action.
+pub(super) fn may(
+    a: &KeywordAct,
+    rest: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    let KeywordAct::AttachChosen {
+        player: PlayerRef::You,
+        ..
+    } = a
+    else {
+        return None;
+    };
+    // Wrong compile (CR 608.2d): a yes or no comes before the pick list.
+    if crate::toggle::on("attach-may-asks-yes-no") {
+        return None;
+    }
+    if !rest.is_empty() {
+        return Some(Err("engine:attach beside other optional steps".into()));
+    }
+    Some(chosen(a, true, c, t))
+}
+
+/// Where a routine holds the host of [`chosen`].
+enum Host {
+    /// Each member of a set register.
+    Set(u8),
+    /// An operand.
+    Object(String),
+}
+
+/// The host of [`chosen`]: an object as it is, each of a set, or one of a set, picked by `who`
+/// (`CHOOSE_OBJS` of exactly one). Of several objects just created `who` picks one (CR 608.2c: "it" is one of them).
+fn hosts(
+    host: &AttachHost,
+    who: &PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Host, Refusal> {
+    match host {
+        AttachHost::Object(o) => Ok(Host::Object(resolve_obj(*o, t)?)),
+        AttachHost::Each(set) => {
+            let s = super::sacrifice::free_set(t, "choose host")?;
+            t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+            each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
+            Ok(Host::Set(s))
+        }
+        AttachHost::Among(ObjSet::Created(_)) => {
+            super::created::ready(t)?;
+            let s = super::sacrifice::free_set(t, "choose host")?;
+            t.lines.push(format!("SET_OP s{s}, s0, #1"));
+            let seat = player(who, t)?;
+            let (one, k) = (t.reg()?, t.reg()?);
+            // One object is "it": nothing is asked.
+            t.lines.push(format!("COUNT_SET r{one}, s{s}, #0"));
+            t.lines.push(format!("EQ r{one}, r{one}, #1"));
+            let skip = t.pc();
+            t.lines.push(String::new());
+            emit_choose_hand_word(k, &seat, 1, 1, choose_hand::AMONG, c, t);
+            t.lines.push(format!("CHOOSE_HAND r{s}, #0, r{k}"));
+            let end = t.pc();
+            if let Some(l) = t.lines.get_mut(skip) {
+                *l = format!("JUMP_IF r{one}, #{end}");
+            }
+            Ok(Host::Set(s))
+        }
+        AttachHost::Among(set) => pick(set, who, (1, 1), c, t).map(Host::Set),
+    }
 }
 
 /// Compiles `Effect::PutAttached { set, controller, host }` (CR 303.4h, 303.4i,

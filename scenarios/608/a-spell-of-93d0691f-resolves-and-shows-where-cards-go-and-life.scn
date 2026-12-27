@@ -1,6 +1,6 @@
 scenario a-spell-of-93d0691f-resolves-and-shows-where-cards-go-and-life
-cites 608
-source cr-rule 608
+cites 608.2n
+source cr-rule 608.2n
 seats 4
 format commander
 tag oracle

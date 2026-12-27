@@ -1,0 +1,28 @@
+scenario targets-are-chosen-by-the-controller-6d7be242
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6d7be242-a072-40ce-b540-95880506cccd
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Card A" as @c1
+mana p2 {U}
+card p1 hand "Card B" as @c2
+mana p1 {C}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2
+p1 pass
+
+[expect]
+not-offered cast @c1
+decision p2 priority

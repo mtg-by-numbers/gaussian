@@ -217,7 +217,7 @@ fn walk_special(
             Filter::Subtype(name) => set_special(sp, Special::NotSubtype(st.id(name).ok()?)),
             _ => walk(f, c, st).ok(),
         },
-        Filter::Named(name) => set_special(sp, Special::Named(st.card_name(name)?)),
+        Filter::Named(name) => set_special(sp, Special::Named(st.resolve_card_name(name)?)),
         Filter::SharesNameWith(ObjRef::Source) => set_special(sp, Special::Named(0)),
         Filter::ChosenColour => set_special(sp, Special::ChosenColour),
         other => walk(other, c, st).ok(),

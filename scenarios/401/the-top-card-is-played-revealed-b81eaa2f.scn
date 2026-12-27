@@ -1,0 +1,39 @@
+scenario the-top-card-is-played-revealed-b81eaa2f
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag oracle
+def "Card A" oracle b81eaa2f-0554-41c6-bdf6-d1cb73b8f56f
+def "Card B" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card C" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 library "Card B" as @c2
+card p1 library "Card C" as @c3
+mana p1 {G}{G}{G}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Elf
+p1 cast @c2 as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c3 as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c3 battlefield
+zone @c2 battlefield

@@ -240,7 +240,7 @@ impl PartRow {
 pub mod cond;
 
 mod tree;
-pub use tree::CondTree;
+pub use tree::{CondTree, cond_tree};
 
 /// One static ability: its parts, in printed order, and its condition code.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -297,7 +297,7 @@ pub type Rows = Vec<StaticRow>;
 fn no_part(c: &Change) -> Refusal {
     match c {
         Change::ProhibitGameEnd { .. } => "engine:prohibit game end scope",
-        Change::CopyOf(_) => "engine:copy of not built",
+        Change::CopyOf(..) => "engine:copy of not built",
         Change::Pump { .. } => "engine:static amount",
         Change::SetBasePtExpr { .. } => "engine:static set pt expr",
         Change::Times { .. } => "engine:static times",
@@ -714,7 +714,7 @@ fn cond_watch(
     match c {
         Some(StaticCond::Watched(edge, f, _)) => {
             let mut one = Vec::with_capacity(1);
-            crate::routine::m1p::history::watch_in(*edge, f, &mut one, st)?;
+            crate::routine::m1p::history::watch_of_source(*edge, f, &mut one, st)?;
             Ok(one.pop())
         }
         Some(StaticCond::Not(inner) | StaticCond::AltCostPaid(inner)) => {
@@ -856,7 +856,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         Change::FlashFor(_)
         | Change::ProhibitGameEnd { .. }
         | Change::NoDraws
-        | Change::CopyOf(_)
+        | Change::CopyOf(..)
         | Change::Pump { .. }
         | Change::SetBasePtExpr { .. }
         | Change::BoastCostLess { .. }

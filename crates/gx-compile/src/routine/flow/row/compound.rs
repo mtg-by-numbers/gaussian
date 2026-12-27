@@ -72,7 +72,7 @@ pub(super) fn pair(
     let mut listed = Vec::new();
     for (x, r) in [a, b].into_iter().zip(&mut rows) {
         if let Some((edge, f)) = watched(x) {
-            let id = history::watch_in(edge, f, &mut listed, st)?;
+            let id = history::watch_of_source(edge, f, &mut listed, st)?;
             r.filter.clauses[0].want += u128::from(id - tally::watch_local(0));
         }
     }

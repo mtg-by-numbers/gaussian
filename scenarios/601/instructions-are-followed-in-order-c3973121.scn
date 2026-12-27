@@ -1,0 +1,44 @@
+scenario instructions-are-followed-in-order-c3973121
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c3973121-ed59-48b3-8efa-754a1b2c704d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+p1 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c2 p2
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+life p3 38
+zone @c1 graveyard
+power @c2 2

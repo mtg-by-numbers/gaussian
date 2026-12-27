@@ -7,7 +7,8 @@ mod filtered;
 
 use super::{
     COUNT_DISTINCT_SHIFT, EXT_DISTINCT_TYPES, EXT_FLAGS, REL_YOU, SCALE_EXT, SCALE_MAX,
-    distinct_on_field, ext_of, pack, pack_scale, packed, sum, turn_tally, zone_of,
+    counters_on_source, distinct_on_field, ext_of, pack, pack_scale, packed, sum, turn_tally,
+    zone_of,
 };
 use crate::filter::Subtypes;
 use gx_ir::arith::{DistinctProp, Expr};
@@ -49,12 +50,13 @@ pub fn size_arg_scaled(v: &Value, st: &Subtypes, sides: (bool, bool)) -> Option<
     Some((arg, ext | scale))
 }
 
-/// Unscaled CDA size count: plain/sum/distinct-yard counts, this-turn tallies,
+/// Unscaled CDA size count: plain/sum/distinct-yard counts, this-turn tallies, the source's counters,
 /// distinct land types/colours/names on battlefield, mana symbols (devotion or
 /// graveyard chroma), and greatest mana value (battlefield, graveyard, or both).
 pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     packed(v, st)
         .or_else(|| turn_tally(v).map(|a| (a, 0)))
+        .or_else(|| counters_on_source(v))
         .or_else(|| distinct_on_field(v, st))
         .or_else(|| distinct_names(v, st))
         .or_else(|| mana_symbols(v, st))

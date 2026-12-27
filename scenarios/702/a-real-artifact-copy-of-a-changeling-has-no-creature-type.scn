@@ -1,0 +1,48 @@
+# A copy that is an artifact and no creature keeps the ability "this is every creature type" and has none of them
+# (CR 205.3d, 702.73a, 707.9b): it is not counted among the Goblins.
+scenario a-real-artifact-copy-of-a-changeling-has-no-creature-type
+cites 702.73a
+source cr-rule 702.73a
+seats 4
+format commander
+tag copy exception oracle grant
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 64ebdd6f-acde-4aab-a86b-2798bad5f70c
+def "Card A" oracle d50b1d2e-1825-432a-ab73-068fdc356f50
+def "Card G" oracle 68418069-f615-40ef-ae0d-764192acae00
+
+[setup]
+card p1 battlefield "Card A" as @every
+card p1 battlefield "Card G" as @maker
+card p1 hand "Card C" as @copy
+mana p1 {U}{U}{U}{U}{U}{U}{R}{R}{R}{R}{R}{10}
+card p1 library "Card B" x 8
+card p2 library "Card B" x 8
+card p3 library "Card B" x 8
+card p4 library "Card B" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @every
+
+[expect]
+same-name @copy @every
+not-type @copy creature
+not-subtype @copy Goblin
+subtype @every Goblin
+
+[actions]
+p1 activate @maker ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature

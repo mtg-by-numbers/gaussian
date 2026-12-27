@@ -159,15 +159,16 @@ fn more_places_and_another_library_lower() {
 fn unknown_parts_refuse_by_name() {
     let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
     let opponents = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
-    refused(&[("@OWNER@", target)], "who");
+    // CR 400.3: a card of another player's library goes to its owner's hand, whoever looks.
+    ok(&[("@OWNER@", target)], &["whose: Target(0)", "by: You", "Move(Moved(129), Hand)"]);
     refused(&[("@CHOOSER@", opponents)], "who");
     refused(&[("@NODE@", r#"{"kind":"Variable"}"#)], "count");
     refused(&[("@COUNT@", r#"{"AtLeast":{"kind":"Constant","args":1}}"#)], "take");
     let down = EXILE.replace("FaceUp", "FaceDown");
     assert_ne!(down, EXILE);
     refused(&[("@CAN@", &down), ("@DEST@", &down)], "to");
-    // Another player's library: no card of it goes to your hand (CR 400.3).
-    refused(&[("@CAN@", FIELD)], "constraint");
+    // CR 110.4a: "that can enter the battlefield" leaves the permanent cards to pick from.
+    ok(&[("@CAN@", FIELD)], &["Type(Planeswalker)", "n: Some(Fixed(1))", "Move(Moved(129), Hand)"]);
     refused(&[("@REST@", &rest(Some("Alphabetical")))], "rest");
     refused(&[("@REST@", "null")], "rest");
     let up_to = r#"{"UpTo":{"kind":"Constant","args":1}}"#;

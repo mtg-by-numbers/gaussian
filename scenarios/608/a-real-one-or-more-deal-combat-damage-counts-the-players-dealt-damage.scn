@@ -1,0 +1,68 @@
+# CR 603.2c, 510.2, 608.2h. An ability hears p1's Pirates hit opponents and makes one Treasure token
+# for every opponent that was hit (Oracle id a66f8b44). Three Pirates of p1
+# hit p2, p2 and p3 at once, and a creature that is no Pirate hits p4: one trigger, two tokens. The
+# ability that hears any creatures hit any players (Oracle id 7857c7b6) triggers once too.
+scenario a-real-one-or-more-deal-combat-damage-counts-the-players-dealt-damage
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger damage combat batch tokens oracle multiplayer
+def "Card A" oracle a66f8b44-0163-4456-b152-4acefab896a4
+def "Card B" oracle 7857c7b6-9676-47ac-bb28-d0b4cbda5fa7
+def "Raider" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card B"
+card p1 battlefield "Raider" as @a
+card p1 battlefield "Raider" as @b
+card p1 battlefield "Raider" as @c
+card p1 battlefield "Bear" as @d
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p3
+p1 attack @d p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 38
+life p4 38
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 0
+count p1 battlefield 8

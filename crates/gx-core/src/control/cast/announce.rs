@@ -308,7 +308,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let seat = cx.read(at + SEAT, 1) as u8;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let total = divide::total(cx, &spell, seat)?;
+        let total = divide::total(cx, &spell, (o, seat), at)?;
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, (i, total));
         (u32::from(lo), u32::from(hi))
     } else {
@@ -453,7 +453,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let words = divide::words(cx.g, prog, &spell, o);
     let (pool, index, count, b) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let total = divide::total(cx, &spell, seat)?;
+        let total = divide::total(cx, &spell, (o, seat), at)?;
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, (i, total));
         if v < u32::from(lo) || v > u32::from(hi) {
             return Err(StepError::OutOfRange);

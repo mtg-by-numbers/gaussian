@@ -3,10 +3,10 @@
 
 mod adapt;
 mod ascend;
+pub(super) mod each;
 pub(super) mod empower;
 mod learn;
 mod skip;
-mod suspect;
 
 use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
@@ -167,6 +167,16 @@ pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>
     }
     if let Some(r) = adapt::action(a, act) {
         return Some(r);
+    }
+    // CR 725.1, 725.2: the same steps whoever ends the turn or the phase.
+    if let Some(k @ ("EndTheTurn" | "EndCombat")) = act.str() {
+        let end = match k {
+            "EndCombat" => KeywordAct::EndCombat,
+            _ => KeywordAct::EndTurn,
+        };
+        return Some(
+            player_set(field(a, "actor")).map(|_| vec![Effect::KeywordAct(Box::new(end))]),
+        );
     }
     if act.str() == Some("Ascend") {
         return Some(ascend::lower(field(a, "actor")));
@@ -398,7 +408,7 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if field(field(a, "action"), "Goad").obj().is_some() {
         return super::lanes::goad::each(a);
     }
-    if let Some(r) = suspect::each(a) {
+    if let Some(r) = each::lower(a) {
         return r;
     }
     let airbend = field(a, "action").str() == Some("Airbend");
@@ -725,15 +735,18 @@ pub(super) fn recruit(a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// amount that is not a constant (an X, a count) refuses `shape:endure amount`;
 /// only "you" endures.
 pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, Zone};
-    use gx_ir::flow::Cond;
+    use gx_ir::filter::{CardType, Colour, ObjRef, ObjSet, PlayerRef};
     use gx_ir::tokens::{CreateTokens, TokenFace};
-    use gx_ir::value::{Cmp, Value as Num};
+    use gx_ir::value::Value as Num;
     super::statics::check_keys(x, &["amount", "object"]).map_err(|_| shape("endure"))?;
     if !is_you(field(a, "actor")) {
         return Err(shape("endure actor"));
     }
     let obj = obj_ref(field(x, "object"))?;
+    // Whether it is still there is tested for the source alone (`gx-compile::routine::flow::may`).
+    if obj != ObjRef::Source {
+        return Err(shape("endure object"));
+    }
     let Num::Fixed(n) = number(field(x, "amount"))? else {
         return Err(shape("endure amount"));
     };
@@ -777,26 +790,8 @@ pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         who,
         face,
     }))];
-    let choice = Effect::MayByElse(who, Box::new([counters, token.clone()]));
-    // The counters cannot be put on a permanent that has left the battlefield,
-    // so the choice is not offered and the token is made (CR 701.63a, 608.2d).
-    // Mutant: the choice is asked whether or not the permanent is there.
-    if crate::toggle::on("endure-asks-when-gone") {
-        return Ok(vec![choice]);
-    }
-    Ok(vec![Effect::If {
-        // The same object, one of the battlefield's: a read of the permanent
-        // itself sees it as it last existed (CR 400.7, 608.2h).
-        cond: Cond::Compare(
-            Num::Count(Box::new(ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter: Filter::SameObject(obj),
-            })),
-            Cmp::Ge,
-            Num::Fixed(1),
-        ),
-        then: vec![choice],
-        otherwise: token,
-    }])
+    let choice = Effect::MayByElse(who, Box::new([counters, token]));
+    // With the permanent gone the counters can't be put, so nothing is asked and the token is made
+    // (CR 701.63a, 608.2d): `gx-compile::routine::flow::may` tests that for the source.
+    Ok(vec![choice])
 }

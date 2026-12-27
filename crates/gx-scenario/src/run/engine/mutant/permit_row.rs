@@ -41,6 +41,14 @@ const BETWEEN: &str = "a-real-permission-until-your-next-turn-covers-the-turns-b
 const NEXT: &str = "a-real-permission-for-your-next-turn-is-closed-before-and-after-it";
 const THEFT: &str = "a-real-permission-lets-mana-of-any-type-pay-until-the-next-end-step";
 
+const WINDOWS: &str = "exiled-cards-playable-until-a-window-ends";
+const LAND_DROP: &str = "a-land-exiled-this-way-is-played-as-the-land-drop";
+const JUNK: &str = "a-junk-token-exiles-the-top-card-to-play";
+const COMBAT: &str = "a-real-combat-damage-exile-lets-its-controller-cast-but-not-play-lands";
+
+const KEPT_FREE: &str = "a-real-free-cast-of-an-exiled-card-ends-with-the-turn";
+const KEPT_OF_THEIRS: &str = "a-real-spell-of-an-opponents-library-is-cast-for-nothing-this-turn";
+
 const X_FREE: &str = "a-real-permission-to-play-for-nothing-makes-x-zero";
 
 const BACK: &str = "a-real-card-exiled-to-be-played-is-played-as-the-land-its-back-is";
@@ -53,12 +61,16 @@ const BACK_NEXT: &str = "a-real-permission-for-your-next-turn-plays-the-land-on-
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::OutlivesItsTurn, &["609.4b", "611.1"], &[BETWEEN, NEXT, THEFT]),
+    (
+        M::OutlivesItsTurn,
+        &["609.4b", "611.1", "601.3", "513.1", "305.2", "111.10t"],
+        &[BETWEEN, NEXT, THEFT, WINDOWS, LAND_DROP, JUNK, KEPT_FREE],
+    ),
     (M::EndsAsItsLastTurnBegins, &["611.1"], &[NEXT]),
-    (M::ForEverySeat, &["609.4b"], &[THEFT]),
+    (M::ForEverySeat, &["609.4b", "611.1"], &[THEFT, KEPT_FREE]),
     (M::CoversAnySpell, &["601.3"], &[FREE]),
-    (M::CastOnlyPlaysLands, &["601.3", "611.1"], &[FREE, BACK_CAST]),
-    (M::FreeCastPays, &["601.2f"], &[FREE, X_FREE]),
+    (M::CastOnlyPlaysLands, &["601.3", "611.1", "406.1"], &[FREE, BACK_CAST, COMBAT]),
+    (M::FreeCastPays, &["601.2f", "601.3"], &[FREE, X_FREE, KEPT_OF_THEIRS]),
     (M::BackLandNotOffered, &["305.1"], &[BACK, BACK_NEXT, BACK_GROUP, BACK_YARD, BACK_TOP]),
 ];
 

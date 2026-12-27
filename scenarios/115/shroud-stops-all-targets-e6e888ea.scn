@@ -1,0 +1,37 @@
+scenario shroud-stops-all-targets-e6e888ea
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e6e888ea-9935-4df2-a344-c54637e55f43
+def "Card B" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+def "Card E" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card F" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card C" as @c4
+card p2 hand "Card D" as @c5
+card p2 hand "Card E" as @c6
+mana p2 {G}{C}{R}
+card p1 battlefield "Card F" as @c7 attached @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @c5
+
+[expect]
+not-offered choose @c2
+offered choose @c1
+decision p2 choose

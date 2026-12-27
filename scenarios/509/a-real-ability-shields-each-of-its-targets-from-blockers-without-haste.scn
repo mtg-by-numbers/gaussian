@@ -1,0 +1,60 @@
+# CR 509.1b, 601.2c, 611.2c: a real artifact (Oracle id 83a3897c): up to X target creatures p1 controls gain
+# haste and can't be blocked this turn except by creatures with haste, X the number of its kind p1
+# controls. p1 controls two and picks two of three attackers: the third may be blocked by anyone.
+scenario a-real-ability-shields-each-of-its-targets-from-blockers-without-haste
+cites 509.1b 611.2c
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat target oracle multiplayer
+def "Odd Doll" oracle 83a3897c-c245-4fad-b253-3f8bbe6445fb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hot Ogre" oracle cdb84830-faf2-4beb-8d57-ad696d75876b
+
+[setup]
+card p1 battlefield "Odd Doll" as @doll
+card p1 battlefield "Odd Doll" as @spare
+card p1 battlefield "Moss Bear" as @one sick
+card p1 battlefield "Moss Bear" as @two
+card p1 battlefield "Moss Bear" as @three
+card p2 battlefield "Hot Ogre" as @hot
+card p2 battlefield "Moss Bear" as @slow
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @doll ability 5
+p1 choose target @one
+p1 choose target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p2
+p1 attack @three p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @hot @one
+not-offered block @slow @one
+offered block @hot @two
+not-offered block @slow @two
+offered block @slow @three

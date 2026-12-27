@@ -1,0 +1,25 @@
+scenario the-if-clause-is-checked-twice-08aaafc7
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 08aaafc7-5fc0-4c28-a361-2a22536ec080
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+mana p1 {G}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2
+
+[expect]
+stack 1

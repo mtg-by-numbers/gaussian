@@ -194,7 +194,8 @@ fn three_draw_replacements_apply_once_per_event() {
     assert!(t.answer::<NoJournal>(ea).is_err());
     assert!(*t.g == snap, "a refused answer wrote");
     let o = t.answer::<NoJournal>(eb).unwrap();
-    assert!(matches!(o, Acted::Done { emitted: 4, .. }), "{o:?}");
+    // The two draws before it were done, as two life gains, before it was looked at (CR 121.2).
+    assert!(matches!(o, Acted::Done { emitted: 2, .. }), "{o:?}");
     assert_eq!(t.g.seats[0].life, 24);
     assert_eq!(t.in_zone(zone::hand(0)), 0);
     assert_eq!(t.in_zone(zone::library(0)), 9);

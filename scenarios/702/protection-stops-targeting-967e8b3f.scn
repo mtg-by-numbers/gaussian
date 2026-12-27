@@ -1,0 +1,29 @@
+scenario protection-stops-targeting-967e8b3f
+cites 702.16b
+source cr-rule 702.16b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 967e8b3f-8266-4d9a-a38b-d0e10184e1e4
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 hand "Card C" as @c3
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @c3
+
+[expect]
+offered choose @c2
+decision p2 choose

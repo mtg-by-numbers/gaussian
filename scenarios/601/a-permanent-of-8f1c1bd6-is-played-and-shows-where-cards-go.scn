@@ -1,0 +1,37 @@
+scenario a-permanent-of-8f1c1bd6-is-played-and-shows-where-cards-go
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 8f1c1bd6-8420-4de2-81f4-5faa419da301
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle d69aa624-23d1-406a-b7e0-9140a6f57929
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {U}{B}
+card p1 library "Card B" as @c2
+card p1 library "Card B" as @c3
+card p1 library "Card C" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 face 1 as half
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c2
+p1 choose @c3
+
+[expect]
+zone @c2 graveyard
+zone @c3 graveyard
+zone @c4 hand

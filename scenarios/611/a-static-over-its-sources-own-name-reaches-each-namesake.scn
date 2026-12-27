@@ -1,0 +1,40 @@
+# CR 611.3a, 201.2a, 201.5: a static raises each creature with its source's own name. Two seats
+# control one each, so each of the two gets +1/+1 twice; a creature with another name gets nothing.
+# When one is destroyed, its static ends, and only the other's own is left. Four seats.
+scenario a-static-over-its-sources-own-name-reaches-each-namesake
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers name multiplayer
+engine-only "the removal is an op: how the creature leaves is not what the static reads"
+def "Kin Warden" creature 2/2 static pump +1/+1 creatures where same-name
+def "Lone Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Kin Warden" as @first
+card p2 battlefield "Kin Warden" as @second
+card p3 battlefield "Lone Vole" as @vole
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @first 4
+toughness @first 4
+power @second 4
+toughness @second 4
+power @vole 2
+toughness @vole 2
+
+[actions]
+p1 op DESTROY @first
+
+[expect]
+zone @first graveyard
+power @second 3
+toughness @second 3
+power @vole 2

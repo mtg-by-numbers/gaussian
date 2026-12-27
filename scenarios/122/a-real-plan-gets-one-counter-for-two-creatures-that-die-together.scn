@@ -1,0 +1,59 @@
+# Four seats. The enchantment of Oracle id 4f69d2f9 has one plan counter. Two creatures of p1 die at
+# the same time: one card, one life and one counter (CR 603.2c). One more dies: the third counter is
+# put (CR 122.7), it is sacrificed and three tokens are made.
+scenario a-real-plan-gets-one-counter-for-two-creatures-that-die-together
+cites 122.7
+source cr-rule 122.7
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+engine-only "two creatures die at once by a state-based check and one by an op: what kills them is not what the trigger reads"
+def "Death Plan" oracle 4f69d2f9-c16a-4752-9026-794a29d73af8
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Death Plan" as @e counter plan 1
+card p1 battlefield "Bear" as @a damage 2
+card p1 battlefield "Bear" as @b damage 2
+card p1 battlefield "Bear" as @c
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @e plan 2
+count p1 hand 1
+life p1 39
+count p1 stack 0
+
+[actions]
+p1 op DESTROY @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @e plan 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e graveyard
+count p1 battlefield 3
+count p1 hand 2
+life p1 38

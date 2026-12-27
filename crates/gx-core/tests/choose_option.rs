@@ -722,3 +722,42 @@ fn multi_option_bounds_stop_at_max_zero_min_and_departed_seat() {
     let after = w.cast_and_resolve(sp, &mut Vec::new());
     assert_eq!((after.kind, w.g.seats[0].life), (DecisionKind::Priority, 40));
 }
+
+/// CR 608.2d: an option that can't be done is not listed and not taken; the others keep their
+/// numbers. With one left nothing is asked and it is the answer; with none the answer is 0.
+#[test]
+fn an_option_that_cannot_be_done_is_not_offered() {
+    let routine = |barred: u32| {
+        format!(
+            "ADD r1, ctx.controller, #{}\nLOAD r0, #7\nCHOOSE_VALUE r0, #{}, r1\n\
+             GAIN_LIFE ctx.controller, r0\nRET",
+            barred << gx_prog::op::OPTION_BARRED,
+            BASE + 3
+        )
+    };
+    let mut w = World::start(Book::new(&routine(0b010), &[]), 31, NoLog);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let ch = w.cast_and_resolve(spell, &mut Vec::new());
+    assert_eq!((ch.kind, ch.seat, ch.count), (DecisionKind::Choose, 0, 2));
+    let all = [code(class::CHOOSE, 0), code(class::CHOOSE, 2)];
+    assert_eq!(w.offered(&ch), all);
+    let refused = w.with(|cx| {
+        let f = cx.frame(ch.frame).expect("its frame");
+        gx_core::control::choose::resume(cx, f, ch, code(class::CHOOSE, 1))
+    });
+    assert_eq!(refused, Err(gx_core::control::StepError::OutOfRange));
+    let two = w.find(&ch, code(class::CHOOSE, 2)).expect("offered");
+    let Outcome::Decision(done) = w.apply_armed(&ch, two) else {
+        panic!("priority after the resolution");
+    };
+    assert_eq!(done.kind, DecisionKind::Priority);
+    assert_eq!(w.g.seats[0].life, 42);
+
+    for (barred, life) in [(0b011, 42), (0b101, 41), (0b111, 40)] {
+        let mut w = World::start(Book::new(&routine(barred), &[]), 31, NoLog);
+        let spell = w.create_in_hand(CARD_SPELL, 0);
+        let next = w.cast_and_resolve(spell, &mut Vec::new());
+        assert_eq!(next.kind, DecisionKind::Priority, "{barred:#b}: not asked");
+        assert_eq!(w.g.seats[0].life, life, "{barred:#b}");
+    }
+}

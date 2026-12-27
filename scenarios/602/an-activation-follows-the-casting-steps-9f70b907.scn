@@ -1,0 +1,30 @@
+scenario an-activation-follows-the-casting-steps-9f70b907
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9f70b907-586f-4c5d-bb7f-8aadf640ada9
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card C" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+
+[setup]
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{4}
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 choose 0
+
+[expect]
+offered choose @c3
+not-offered choose @c2
+decision p1 choose

@@ -14,16 +14,19 @@ pub use gx_prog::repl::program::{COND_BASE, PLAYER_YOU_ACTIVE, SELF_ACTIVE};
 use gx_prog::spell::{Cond, cond};
 
 impl<'a> ProgFilters<'a> {
-    /// [`new`](Self::new) with `conds` for conditional replacement rows (`Program::repl_cond`).
+    /// [`new`](Self::new) with `conds` for conditional replacement rows (`Program::repl_cond`)
+    /// and `bodies` for the rows of `Program::repl_body`.
     pub fn with_conds(
         st: &'a Subtypes,
         rows: &'a mut Vec<gx_prog::filter::Filter>,
         conds: &'a mut Vec<(Cond, u16)>,
+        bodies: &'a mut Vec<gx_prog::repl::body::Body>,
     ) -> Self {
         Self {
             st,
             rows,
             conds: Some(conds),
+            bodies: Some(bodies),
         }
     }
 }

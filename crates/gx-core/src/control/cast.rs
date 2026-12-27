@@ -775,7 +775,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
         let from = origin::rebound::note(cx, at, o)?;
-        origin::rebound::note_exile(cx, f.below, o)?;
+        origin::rebound::note_leaving(cx, f.below, o)?;
         let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
             .with_cause(from);
@@ -934,11 +934,9 @@ fn offer_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(());
     }
-    // CR 601.2d: no more targets than the amount divided among them.
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     if bound == count::Bound::Capped
         || count::read_capped(cx, &spell, (o, seat, false), i)?
-        || divide::capped(cx, &spell, o, seat, i)?
         || per_target::capped(cx, f, &spell, o)?
     {
         return Ok(());
@@ -1014,8 +1012,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(at + SEAT, 1) as u8;
     if let Some(s) = spell
         && usize::from(i) < s.targets.len()
-        && (divide::capped(cx, &s, o, seat, usize::from(i))?
-            || count::bound(cx, s.routine, at, usize::from(i)) == count::Bound::Capped
+        && (count::bound(cx, s.routine, at, usize::from(i)) == count::Bound::Capped
             || count::read_capped(cx, &s, (o, seat, false), usize::from(i))?
             || per_target::capped(cx, f, &s, o)?)
     {

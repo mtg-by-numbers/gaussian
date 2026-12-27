@@ -270,6 +270,8 @@ pub fn load_fixed_from(
 ) -> Result<RealCmdr, Missing> {
     let ids = fixed_ids();
     let st = gx_compile::filter::Subtypes::default();
+    // CR 201.2: a card's text may name a card, itself too.
+    crate::real::faces::name_cards(all, &st);
     let mut pool = Vec::with_capacity(ids.len());
     for &id in &ids {
         let idx = all
@@ -307,6 +309,8 @@ pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
     let all = lower::cached(&rel).map_err(|e| broken(&e))?;
     let legal = rel.legalities().map_err(|e| broken(&e))?;
     let st = gx_compile::filter::Subtypes::default();
+    // CR 201.2: a card's text may name a card, itself too.
+    crate::real::faces::name_cards(&all, &st);
     let pool: Vec<PoolCard<'_>> = all
         .iter()
         .filter(|l| legality::is_commander_legal(legal.get(&l.oracle_id)))

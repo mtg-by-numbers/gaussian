@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-ec17b9db-triggers-and-shows-size-and-keywords
-cites 603
-source cr-rule 603
+cites 603.1
+source cr-rule 603.1
 seats 4
 format commander
 tag oracle

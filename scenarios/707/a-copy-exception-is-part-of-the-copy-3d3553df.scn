@@ -1,0 +1,59 @@
+scenario a-copy-exception-is-part-of-the-copy-3d3553df
+cites 707.9b
+source cr-rule 707.9b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 3d3553df-0036-47d9-b0e3-4a3261a0f73c
+def "Card B" oracle c178953c-3888-4edd-9d0c-265bd82b1d24
+def "Card C" oracle ad0070db-6454-41cb-861f-8f5b8fc2a3b8
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p1 hand "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c4
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c4
+p1 cast @c3 target @c1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c5
+p1 choose @c4
+
+[expect]
+power @c1 3
+subtype @c1 Synth
+power @c2 2
+subtype @c2 Rogue
+not-subtype @c2 Synth

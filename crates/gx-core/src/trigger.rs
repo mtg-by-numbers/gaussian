@@ -63,6 +63,7 @@ pub mod keyword;
 mod last_removed;
 pub(crate) mod layer6;
 pub mod madness;
+pub mod miracle;
 mod observe;
 pub(crate) mod player;
 pub(crate) mod program;

@@ -1,0 +1,24 @@
+# CR 101.2: disturb lets its owner cast the card, and an effect that says players can't cast spells from
+# graveyards wins (Oracle ids 600db821-4210-4996-a3f7-e05a143e50c2 and 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd).
+scenario a-real-ban-on-graveyard-spells-stops-a-disturb-cast
+cites 702.146a 101.2 601.3
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Dawn Watcher" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Tomb Seal" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+
+[setup]
+card p1 graveyard "Dawn Watcher" as @c
+card p2 battlefield "Tomb Seal"
+mana p1 {3}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @c disturb

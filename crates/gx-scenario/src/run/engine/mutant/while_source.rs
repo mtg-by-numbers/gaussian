@@ -36,8 +36,8 @@ const TAPPED_UNTAP: &str =
     "a-real-effect-for-as-long-as-its-source-remains-tapped-ends-when-it-untaps";
 const TAPPED_LEAVE: &str =
     "a-real-effect-for-as-long-as-its-source-remains-tapped-ends-when-it-leaves";
-const TAPPED_NEVER: &str =
-    "a-real-effect-for-as-long-as-its-source-remains-tapped-never-begins-when-untapped-first";
+const COPIED_UNTAPPED: &str =
+    "a-real-copy-made-while-its-source-is-untapped-never-begins-its-effect";
 
 const COUNTER: &str = "a-real-effect-for-as-long-as-it-has-a-counter-ends-with-the-last-counter";
 
@@ -57,7 +57,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ControlledIgnoresControl, &["611.2b"], &[TAKEN]),
     (M::TappedEndsWithTurn, &["611.2b"], &[TAPPED_UNTAP]),
     (M::TappedNeverEnds, &["611.2b"], &[TAPPED_UNTAP, TAPPED_LEAVE]),
-    (M::TappedBeginsUntapped, &["611.2b"], &[TAPPED_NEVER]),
+    (M::TappedBeginsUntapped, &["611.2b"], &[COPIED_UNTAPPED]),
     (M::CounterEndsWithTurn, &["611.2b"], &[COUNTER]),
     (M::CounterNeverEnds, &["611.2b"], &[COUNTER]),
 ];

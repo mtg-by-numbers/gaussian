@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-900b9409-triggers-and-shows-life-2
-cites 603
-source cr-rule 603
+cites 603.10
+source cr-rule 603.10
 seats 4
 format duel
 tag resolve

@@ -20,13 +20,14 @@ use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flag
 
 mod alike;
 mod apnap;
+mod body;
 pub(crate) mod chance;
 mod contest;
 mod counters;
 pub(crate) mod creation;
 mod damage_amount;
 mod damage_to;
-mod drawn;
+pub(crate) mod drawn;
 mod each_token;
 mod entering;
 mod filters;
@@ -207,6 +208,14 @@ impl<'a> Rows<'a> {
     /// The staged rows.
     pub fn rows(&self) -> &[Event] {
         self.ev.get(..self.n).unwrap_or(&[])
+    }
+
+    /// Drops the first `n` rows, which are written.
+    pub(crate) fn drop_first(&mut self, n: usize) {
+        let n = n.min(self.n);
+        self.ev.copy_within(n..self.n, 0);
+        self.applied.copy_within(n..self.n, 0);
+        self.n -= n;
     }
 
     pub(crate) fn remove(&mut self, at: usize) {
@@ -482,6 +491,8 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         routine::PREVENT if then::is_then(id) => then::apply(g, ch, rows, at, arg)?,
         // The rider is staged once the entry is applied (`rider::after`).
         routine::PREVENT if then_from::is_from(id) => result::PREVENTED,
+        routine::PREVENT if body::is_body(id) && ev.kind == K::Draw as u8 => result::INSTEAD,
+        routine::PREVENT if body::is_body(id) => result::MODIFIED,
         routine::PREVENT => {
             match ev
                 .event_kind()

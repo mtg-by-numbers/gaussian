@@ -1,0 +1,27 @@
+# Two effects that each double a loss of life apply one after the other, each once (CR 616.1,
+# 614.5): 1 life lost by p2 on p1's turn is 4. p1 is no opponent of their own
+# controller, and loses 1.
+scenario two-real-creatures-double-an-opponents-loss-of-life-twice
+cites 614.5
+source cr-rule 614.5
+seats 2
+format duel
+tag replacement life twice oracle
+engine-only "the losses of life are ops: how often each is doubled is the fact, and a cast adds nothing"
+def "Card A" oracle 469956a2-7cd4-4695-b8f4-c841526f160d
+
+[setup]
+card p1 battlefield "Card A" as @one
+card p1 battlefield "Card A" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 1
+p1 op LOSE_LIFE p1 1
+
+[expect]
+life p2 16
+life p1 19

@@ -13,7 +13,8 @@
 //!
 //! The cards are written as a transition, its first result or the cards in exile among them;
 //! [`ability`] writes the one form the reader of moved sets takes, `InZone(Exile, Transition)`: a
-//! card a replacement sent elsewhere is no exiled card (CR 614.6). It takes the permissions that the
+//! card a replacement sent elsewhere is no exiled card (CR 614.6). A set that an earlier
+//! instruction kept (`library::until`'s exile) is taken as it is. It takes the permissions that the
 //! engine's older marks have no room for ([`wants`]); the others stay with `lanes::m1p_impulse`.
 //!
 //! Every other term, duration or player refuses `shape:permission to play named cards`.
@@ -26,6 +27,7 @@ use crate::json::Value;
 use crate::lower::effect_on::{in_exile, moved};
 use crate::lower::filter::{filter, player_ref, set};
 use crate::lower::lanes::m1_thisway::with;
+use crate::lower::lanes::pick_set::KEPT_SET;
 use crate::lower::statics::check_keys;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -50,7 +52,13 @@ fn permission(a: &Value) -> Option<&Value> {
     };
     let exile = matches!(p.get("origins")?.arr()?, [Value::Str(z)] if z == "Exile");
     let cards = p.get("cards")?;
-    (exile && (moved(cards).is_some() || kind(cards) == Some("InZone"))).then_some(p)
+    (exile && (moved(cards).is_some() || one_set(cards))).then_some(p)
+}
+
+/// Whether `cards` is a set the reader of sets takes as it is: the one form of a move's cards, or
+/// a set an earlier instruction kept (`lanes::pick_set::KEPT_SET`), which holds cards in exile.
+fn one_set(cards: &Value) -> bool {
+    matches!(kind(cards), Some("InZone" | KEPT_SET))
 }
 
 /// The one player the effect is about.
@@ -198,7 +206,7 @@ fn terms(p: &Value) -> Option<GrantPrice> {
 
 /// One `CreateContinuousEffect` by its arguments: a permission in the one form, else `None`.
 pub(super) fn effect(a: &Value) -> Option<Result<Effect, Refusal>> {
-    let p = permission(a).filter(|p| p.get("cards").and_then(kind) == Some("InZone"))?;
+    let p = permission(a).filter(|p| p.get("cards").is_some_and(one_set))?;
     Some(grant(a, p))
 }
 

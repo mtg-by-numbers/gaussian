@@ -26,6 +26,11 @@ group! {
     /// batch of combat damage to that player, not once (CR 603.2c, 510.2,
     /// 120.3a broken).
     LifeLossTriggersPerSource,
+    /// "One or more creatures deal combat damage to one or more players" carries one player,
+    /// however many were dealt damage at once (CR 603.2c broken).
+    DamageBatchCountsOnePlayer,
+    /// A trigger on noncombat damage hears combat damage too (CR 603.2, 120.2 broken).
+    NoncombatRowHearsCombat,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,7 +45,18 @@ pub const POINTS: &[(M, &str)] = &[
         M::CounterPlacementsSumFirstOnly,
         "counter-placements-sum-first-only",
     ),
-    (M::LifeLossTriggersPerSource, "life-loss-triggers-per-source"),
+    (
+        M::LifeLossTriggersPerSource,
+        "life-loss-triggers-per-source",
+    ),
+    (
+        M::DamageBatchCountsOnePlayer,
+        "damage-batch-counts-one-player",
+    ),
+    (
+        M::NoncombatRowHearsCombat,
+        "noncombat-damage-row-hears-combat",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -74,6 +90,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["119.3"],
         &["simultaneous-combat-damage-is-one-opponent-life-loss-event"],
     ),
+    (
+        M::DamageBatchCountsOnePlayer,
+        &["608.2h"],
+        &[
+            "a-real-one-or-more-deal-combat-damage-counts-the-players-dealt-damage",
+            "a-real-trigger-may-draw-a-card-for-each-opponent-its-zombies-hit",
+        ],
+    ),
+    (
+        M::NoncombatRowHearsCombat,
+        &["120.2b"],
+        &[
+            "real-triggers-on-noncombat-damage-do-not-hear-combat-damage",
+            "a-real-creature-dealt-noncombat-damage-makes-that-many-tokens",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -81,6 +113,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastSubjectReadsSource, "gx-core::trigger::observe"),
     (M::SecondPlacementDropped, "gx-core::exec::seat_ops"),
     (M::CounterPlacementsTriggerEach, "gx-core::trigger::observe"),
-    (M::CounterPlacementsSumFirstOnly, "gx-core::trigger::observe"),
+    (
+        M::CounterPlacementsSumFirstOnly,
+        "gx-core::trigger::observe",
+    ),
     (M::LifeLossTriggersPerSource, "gx-core::trigger::dmgtrig"),
+    (M::DamageBatchCountsOnePlayer, "gx-core::trigger::dmgtrig"),
+    (M::NoncombatRowHearsCombat, "gx-core::trigger::dmgtrig"),
 ];

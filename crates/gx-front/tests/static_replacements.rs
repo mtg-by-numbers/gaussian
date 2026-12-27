@@ -547,6 +547,26 @@ fn a_gain_of_life_becomes_none_or_a_loss() {
     assert!(gain(&[operation("LoseLife", much, YOU)]).is_err());
 }
 
+/// CR 119.3, 614.1a: a loss of life becomes twice that much for the player who loses it;
+/// another player's loss, or a loss of a number of its own, keeps the refusal.
+#[test]
+fn a_loss_of_life_becomes_twice_as_much() {
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    let two = r#"{"kind":"Constant","args":2}"#;
+    let twice = format!(r#"{{"kind":"Multiply","args":[{two},{{"kind":"EventAmount"}}]}}"#);
+    let lose = |amount: &str, who: &str| {
+        let then = [operation("LoseLife", amount, who)];
+        ability::ability(&player_event("LoseLife", OPPONENTS, &then))
+    };
+    let want = Repl::LoseLifeTimes {
+        players: PlayerSet::Opponents(PlayerRef::You),
+        factor: 2,
+    };
+    assert_eq!(lose(&twice, THAT_PLAYER), Ok(Ability::Replacement(want)));
+    assert!(lose(&twice, YOU).is_err());
+    assert!(lose(two, THAT_PLAYER).is_err());
+}
+
 /// CR 104.2b, 121.6, 614.11: a draw becomes no draw, more draws, more draws and a
 /// loss of life, or a win; another player's draw keeps the refusal.
 #[test]
@@ -567,13 +587,85 @@ fn a_draw_becomes_something_else() {
         (vec![win], DrawnInstead::Win),
     ] {
         let players = PlayerSet::One(PlayerRef::You);
-        let want = Repl::DrawInstead { players, instead };
+        let later = false;
+        let want = Repl::DrawInstead {
+            players,
+            later,
+            instead,
+        };
         assert_eq!(yours(&then), Ok(Ability::Replacement(want)));
     }
-    // "If an opponent would draw a card, you draw two instead" is another player's draw.
-    let theirs = player_event("Draw", OPPONENTS, &[operation("Draw", two, YOU)]);
-    assert!(ability::ability(&theirs).is_err());
-    // "Except the first one they draw in each of their draw steps" is another event.
+    // "Except the first one you draw in each of your draw steps" is said with the draw.
     let later = player_event("DrawExceptFirstInDrawStep", YOU, &[operation("Draw", two, YOU)]);
-    assert!(ability::ability(&later).is_err());
+    let want = Repl::DrawInstead {
+        players: PlayerSet::One(PlayerRef::You),
+        later: true,
+        instead: DrawnInstead::Draw(2),
+    };
+    assert_eq!(ability::ability(&later), Ok(Ability::Replacement(want)));
+}
+
+/// CR 614.6: an opponent's draw is replaced by what the replacement's controller does; that player
+/// drawing instead of the controller keeps the refusal.
+#[test]
+fn a_draw_of_an_opponent_becomes_something_you_do() {
+    use gx_front::ir::ability::DrawnInstead;
+    use gx_front::ir::shield::{BodyAct, BodyStep};
+    let two = r#"{"kind":"Constant","args":2}"#;
+    let of = |then: &[String]| ability::ability(&player_event("Draw", OPPONENTS, then));
+    for (name, act) in [("Draw", BodyAct::Draw), ("GainLife", BodyAct::GainLife)] {
+        let Ok(Ability::Replacement(Repl::DrawInstead { instead, .. })) =
+            of(&[operation(name, two, YOU)])
+        else {
+            panic!("{name} is refused")
+        };
+        let step = BodyStep {
+            act,
+            times: 0,
+            fixed: 2,
+            prevented: false,
+        };
+        assert_eq!(instead, DrawnInstead::Step(step));
+        assert!(of(&[operation(name, two, OPPONENTS)]).is_err());
+    }
+}
+
+/// CR 614.6, 615.5: damage that is replaced, or prevented whole, is followed by counters and
+/// milled cards in printed order; a kind of counter a player picks keeps the refusal.
+#[test]
+fn damage_is_replaced_by_counters_and_a_mill() {
+    use gx_front::ir::effect::Counter;
+    use gx_front::ir::shield::{BodyAct, BodyOn};
+    let much = r#"{"kind":"EventAmount"}"#;
+    let this = r#"{"kind":"Objects","args":{"kind":"One","args":{"kind":"Source"}}}"#;
+    let put = |n: &str, selection: &str| {
+        let p = format!(
+            r#"{{"amount":{n},"kind":{{"PowerToughness":[1,1]}},"recipients":{this},"selection":{selection}}}"#
+        );
+        format!(r#"{{"kind":"PutCounters","args":{{"placements":[{p}]}}}}"#)
+    };
+    let event = damage_event("Any", r#"{"Players":{"kind":"All"}}"#, ANY);
+    let read = |change: &str, then: &[String]| {
+        let rest = then.iter().map(|op| effect(1, op));
+        let body: Vec<_> = [effect(0, &modify(change))].into_iter().chain(rest).collect();
+        match ability::ability(&replacement("Battlefield", &event, &body)) {
+            Ok(Ability::Replacement(Repl::DamageBody(b))) => Some(*b),
+            _ => None,
+        }
+    };
+    let mill = operation("Mill", much, THAT_PLAYER);
+    let b = read(r#""Cancel""#, &[put(much, "null"), mill.clone()]).expect("two steps");
+    assert!(!b.prevents && b.objects.is_none());
+    let steps: Vec<_> = b.steps.iter().map(|s| (&s.act, s.times, s.fixed)).collect();
+    let (counters, cards) = (
+        BodyAct::Put(Counter::PlusOne, BodyOn::Source),
+        BodyAct::Mill(BodyOn::Affected),
+    );
+    assert_eq!(steps, [(&counters, 1, 0), (&cards, 1, 0)]);
+    let two = r#"{"kind":"Constant","args":2}"#;
+    let b = read(r#"{"PreventDamage":"All"}"#, &[put(two, "null")]).expect("one step");
+    assert!(b.prevents && (b.steps[0].times, b.steps[0].fixed) == (0, 2));
+    assert!(read(r#""Cancel""#, &[put(much, "{}")]).is_none());
+    assert!(read(r#""Cancel""#, &[mill.clone(), mill.clone(), mill]).is_none());
+    assert!(read(r#""Cancel""#, &[operation("Mill", two, THAT_PLAYER)]).is_none());
 }

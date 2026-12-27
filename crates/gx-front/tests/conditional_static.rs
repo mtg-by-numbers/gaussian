@@ -157,14 +157,14 @@ fn source_attacking() {
     assert_eq!(lower_cond(c), Ok(StaticCond::SourceAttacking));
 }
 
-/// CR 506.6, 611.3a: "as long as it's attacking alone".
+/// CR 506.5, 611.3a: "as long as it's attacking alone".
 #[test]
 fn source_attacking_alone() {
     let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"State","args":"AttackingAlone"}}}"#;
     assert_eq!(lower_cond(c), Ok(StaticCond::SourceAttackingAlone));
 }
 
-/// CR 506.6, 303.4, 611.3a: "as long as enchanted creature is attacking alone".
+/// CR 506.5, 303.4, 611.3a: "as long as enchanted creature is attacking alone".
 #[test]
 fn host_attacking_alone() {
     let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"AttachedTo","args":{"kind":"Source"}},"filter":{"kind":"State","args":"AttackingAlone"}}}"#;

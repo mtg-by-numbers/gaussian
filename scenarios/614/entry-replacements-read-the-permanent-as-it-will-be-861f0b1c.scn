@@ -1,0 +1,24 @@
+scenario entry-replacements-read-the-permanent-as-it-will-be-861f0b1c
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 861f0b1c-3b37-4d38-9232-e42565247076
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 play @c2
+
+[expect]
+tapped @c2

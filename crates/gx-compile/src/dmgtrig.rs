@@ -26,7 +26,7 @@
 
 use crate::filter::Refusal;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::dmgtrig::{DamageEvent, Per, Recipients};
+use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Cond, On, cond, seat, this};
@@ -48,6 +48,9 @@ pub mod bits {
     pub const SRC_SELF: u8 = 1 << 6;
     /// The source must be the object the row's source is attached to now (with `ON_RECIPIENT`).
     pub const SRC_ATTACHED: u8 = 1 << 7;
+    /// Only damage that is not combat damage (CR 120.2), from any source: both source bits at
+    /// once, which no source meets (nothing is attached to itself, CR 301.5c).
+    pub const NONCOMBAT: u8 = SRC_SELF | SRC_ATTACHED;
 }
 
 /// The program event, the `seat` byte ([`bits`]) and the filter on the
@@ -69,8 +72,15 @@ pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
         Some(_) if recipient_beside(x).is_some() => (0, &x.sources),
         Some(_) => return Err("engine:damage object tests".into()),
     };
-    let combat = if x.combat_only { bits::COMBAT } else { 0 };
-    Ok((On::Damage, rel | class | combat | extra, objects))
+    let kind = match x.kind {
+        DamageKind::Any => 0,
+        DamageKind::Combat => bits::COMBAT,
+        DamageKind::Noncombat if extra & bits::NONCOMBAT != 0 => {
+            return Err("engine:noncombat damage of one source to a tested object".into());
+        }
+        DamageKind::Noncombat => bits::NONCOMBAT,
+    };
+    Ok((On::Damage, rel | class | kind | extra, objects))
 }
 
 /// The test of the recipient a row about the source leaves to its condition (CR 603.2, 120.3):

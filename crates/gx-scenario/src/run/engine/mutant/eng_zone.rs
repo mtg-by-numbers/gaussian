@@ -69,6 +69,9 @@ group! {
     /// `COUNT_DISTINCT` of the permanents "other than" the source counts the
     /// source's own kinds too (wrong, CR 608.2h).
     DistinctCountsTheSource,
+    /// `COUNT_DISTINCT` over a set register counts every permanent, not the set's members (wrong,
+    /// CR 608.2c).
+    DistinctSetIsTheBattlefield,
     /// An object with every creature type is in no group of a creature type (wrong, CR 702.73a).
     LargestGroupSkipsChangelings,
     /// A static pump of the different basic land types or colours counts the
@@ -105,12 +108,31 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ColourCountOne, "colour-count-one"),
     (M::DistinctCountsObjects, "distinct-counts-objects"),
     (M::DistinctReadsPrintedPower, "distinct-reads-printed-power"),
-    (M::DistinctNamesCountsObjects, "distinct-names-counts-objects"),
+    (
+        M::DistinctNamesCountsObjects,
+        "distinct-names-counts-objects",
+    ),
     (M::DistinctCountsTheSource, "distinct-counts-the-source"),
-    (M::LargestGroupSkipsChangelings, "largest-group-skips-changelings"),
-    (M::StaticDistinctCountsPermanents, "static-distinct-counts-permanents"),
-    (M::StaticDistinctOneTypePerLand, "static-distinct-one-type-per-land"),
-    (M::StaticDistinctIgnoresController, "static-distinct-ignores-controller"),
+    (
+        M::DistinctSetIsTheBattlefield,
+        "distinct-set-is-the-battlefield",
+    ),
+    (
+        M::LargestGroupSkipsChangelings,
+        "largest-group-skips-changelings",
+    ),
+    (
+        M::StaticDistinctCountsPermanents,
+        "static-distinct-counts-permanents",
+    ),
+    (
+        M::StaticDistinctOneTypePerLand,
+        "static-distinct-one-type-per-land",
+    ),
+    (
+        M::StaticDistinctIgnoresController,
+        "static-distinct-ignores-controller",
+    ),
     (M::OwnEntryNot616Candidate, "own-entry-not-616-candidate"),
 ];
 
@@ -206,7 +228,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.44c"],
         &["a-real-explore-by-a-gone-permanent-still-reveals"],
     ),
-    (M::LeftBattlefieldUntallied, &["701.8a"], &["a-real-revolt-spell-destroys-a-bigger-creature-after-your-permanent-left"]),
+    (
+        M::LeftBattlefieldUntallied,
+        &["701.8a"],
+        &["a-real-revolt-spell-destroys-a-bigger-creature-after-your-permanent-left"],
+    ),
     (
         M::ColourCountOne,
         &["105.2b"],
@@ -241,6 +267,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DistinctCountsTheSource,
         &["608.2h"],
         &["an-impulse-exile-counts-the-kinds-among-other-permanents"],
+    ),
+    (
+        M::DistinctSetIsTheBattlefield,
+        &["608.2h"],
+        &[
+            "a-real-discard-makes-a-token-for-each-card-type-discarded",
+            "a-real-attacker-draws-for-the-card-types-every-player-discarded",
+        ],
     ),
     (
         M::StaticDistinctCountsPermanents,
@@ -291,9 +325,19 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
     (M::DistinctNamesCountsObjects, "gx-core::exec::query"),
     (M::DistinctCountsTheSource, "gx-core::exec::query"),
+    (M::DistinctSetIsTheBattlefield, "gx-core::exec::query"),
     (M::LargestGroupSkipsChangelings, "gx-view::chars::values"),
-    (M::StaticDistinctCountsPermanents, "gx-view::chars::scope::count"),
-    (M::StaticDistinctOneTypePerLand, "gx-view::chars::scope::count"),
-    (M::StaticDistinctIgnoresController, "gx-view::chars::scope::count"),
+    (
+        M::StaticDistinctCountsPermanents,
+        "gx-view::chars::scope::count",
+    ),
+    (
+        M::StaticDistinctOneTypePerLand,
+        "gx-view::chars::scope::count",
+    ),
+    (
+        M::StaticDistinctIgnoresController,
+        "gx-view::chars::scope::count",
+    ),
     (M::OwnEntryNot616Candidate, "gx-core::act::entering::own"),
 ];

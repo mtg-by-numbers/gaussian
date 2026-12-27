@@ -1,0 +1,48 @@
+# The ability of p1's real creature (Oracle id 23a265ef-d651-4d8d-94dd-0072f83541f9) has target
+# player draw a card and another target player make a token. The second word can't name the player
+# the first one named (CR 115.3, 601.2c), and may name its own controller.
+scenario another-target-player-is-not-the-first
+cites 608.1
+source cr-rule 608.1
+seats 3
+format duel
+tag target oracle
+def "Twin Maker" oracle 23a265ef-d651-4d8d-94dd-0072f83541f9
+
+[setup]
+card p1 battlefield "Twin Maker" as @maker
+mana p1 {U}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @maker ability 0
+
+[expect]
+decision p1 choose
+offered choose p1
+offered choose p2
+offered choose p3
+
+[actions]
+p1 choose p2
+
+[expect]
+decision p1 choose
+offered choose p1
+not-offered choose p2
+offered choose p3
+
+[actions]
+p1 choose p1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p2 hand 1
+count p1 battlefield 2

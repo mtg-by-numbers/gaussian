@@ -37,7 +37,7 @@ pub(super) fn row_holds<G: EmitStore + ?Sized>(
     v: &gx_view::derive::View<'_>,
     prog: &dyn gx_view::derive::Program,
     c: &Cond,
-    ctl: u8,
+    (ctl, source): (u8, u32),
     ev: Option<&gx_state::event::Event>,
 ) -> bool {
     c.tally_id().is_some_and(|id| {
@@ -45,7 +45,7 @@ pub(super) fn row_holds<G: EmitStore + ?Sized>(
         let actor = (id & tally::EVENT_SEAT != 0)
             .then(|| super::event_seat(g, v, ev))
             .flatten();
-        turn_history(g, prog, c, ctl, actor, id)
+        turn_history(g, prog, c, (ctl, source), actor, id)
     })
 }
 
@@ -57,7 +57,7 @@ pub(super) fn turn_history<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
     c: &Cond,
-    ctl: u8,
+    (ctl, source): (u8, u32),
     actor: Option<u8>,
     id: u16,
 ) -> bool {
@@ -73,7 +73,8 @@ pub(super) fn turn_history<G: EmitStore + ?Sized>(
         if id == tally::LIFE_LOST && gx_state::mutant::on("some-player-is-an-opponent-only") {
             return false;
         }
-        return crate::exec::tally::read(g, usize::from(ctl), id).is_some_and(test);
+        return crate::exec::tally::read_for(g, prog, (usize::from(ctl), id), source)
+            .is_some_and(test);
     }
     let id = id & !tally::ANY_OPPONENT;
     // Engine point: "some player" reads the table's sum, two players who lost

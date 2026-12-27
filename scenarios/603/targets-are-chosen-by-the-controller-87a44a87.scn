@@ -1,0 +1,28 @@
+scenario targets-are-chosen-by-the-controller-87a44a87
+cites 603.2b
+source cr-rule 603.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 87a44a87-a2a5-4193-a163-e4846e5b8387
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered choose p2
+offered choose p4
+not-offered choose p1
+decision p1 choose

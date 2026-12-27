@@ -42,6 +42,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-activated-ability-chooses-as-many-targets-as-it-has-counters",
             "a-real-spell-chooses-as-many-targets-as-copies-of-it-are-buried",
             "a-real-trigger-chooses-as-many-targets-as-it-was-kicked",
+            "a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount",
+            "a-real-divided-damage-ends-its-targets-at-an-amount-of-nine",
         ],
     ),
     (

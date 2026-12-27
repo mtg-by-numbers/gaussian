@@ -1,0 +1,39 @@
+# CR 701.9a, 608.2c, 107.1b: the same creature attacks while no player has a card in hand: nobody discards,
+# no card type is among no cards, and p1 draws nothing. The land and the creature already in
+# graveyards are not cards discarded this way.
+scenario a-real-attacker-draws-nothing-when-no-player-could-discard
+cites 101.3
+source cr-rule 101.3
+seats 4
+format commander
+tag trigger attack discard card-types draw oracle multiplayer
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mad Mage" oracle 6d3ca5cb-781d-4608-b7f1-38c020536376
+
+[setup]
+card p1 battlefield "Mad Mage" as @mage
+card p1 graveyard "Green Wood"
+card p3 graveyard "Moss Bear"
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @mage p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 hand 0
+count p1 library 12

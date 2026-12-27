@@ -4,7 +4,7 @@
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
-use super::{ReplDef, class, filter, kind, less, qual, routine};
+use super::{ProgFilters, ReplDef, class, filter, kind, less, qual, routine};
 use crate::filter::Refusal;
 use gx_ir::ability::DrawnInstead;
 use gx_ir::filter::PlayerSet;
@@ -13,10 +13,10 @@ pub use gx_prog::repl::drawn::{AND_LOSE, WIN};
 /// The most cards one replaced draw may become.
 pub const MOST: u8 = 7;
 
-/// The row that replaces each draw of `players` with `instead`.
-pub(super) fn def(players: &PlayerSet, instead: DrawnInstead) -> Result<ReplDef, Refusal> {
+/// The routine that makes `instead` of one draw.
+fn routine(instead: &DrawnInstead) -> Result<u16, Refusal> {
     let refused = || Refusal::from("engine:replaced draw count");
-    let routine = match instead {
+    Ok(match *instead {
         DrawnInstead::Nothing => routine::code(routine::DROP, 0),
         // Wrong compile (scenario mutant `DrawInsteadOfWin`): the win is a draw.
         DrawnInstead::Win if crate::toggle::on("draw-instead-of-win") => {
@@ -36,11 +36,28 @@ pub(super) fn def(players: &PlayerSet, instead: DrawnInstead) -> Result<ReplDef,
             }
         }
         _ => return Err(refused()),
+    })
+}
+
+/// The row that has `instead` in place of each draw of `players`; `later`, of none that is the
+/// first of its player's own draw step. `out` is the face's rows so far.
+pub(super) fn def(
+    players: &PlayerSet,
+    later: bool,
+    instead: &DrawnInstead,
+    out: &[ReplDef],
+    pf: &mut ProgFilters<'_>,
+) -> Result<ReplDef, Refusal> {
+    let routine = match instead {
+        DrawnInstead::Step(s) => super::body::number(false, core::slice::from_ref(s), out, pf)?,
+        _ => routine(instead)?,
     };
+    // Wrong compile (scenario mutant `LaterDrawIsAnyDraw`): the first one is replaced too.
+    let later = later && !crate::toggle::on("later-draw-is-any-draw");
     Ok(ReplDef {
         kind: kind::DRAW,
         zq: 0,
-        qualifier: qual::ANY,
+        qualifier: if later { qual::LATER_DRAW } else { qual::ANY },
         class: class::OTHER,
         flags: 0,
         routine,

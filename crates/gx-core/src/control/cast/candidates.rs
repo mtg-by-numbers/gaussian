@@ -180,7 +180,10 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         for s in 0..n as u32 {
             // CR 702.11c: an opponent's spell or ability can't target a seat
             // with hexproof.
-            if live & (1 << s) == 0 || player_rules::hexproof(cx, s as u8, by)? {
+            if live & (1 << s) == 0
+                || player_rules::hexproof(cx, s as u8, by)?
+                || !seat_has(cx, spec, me, (by, source), chosen, s as u8)?
+            {
                 continue;
             }
             if !each(s) {
@@ -281,6 +284,24 @@ pub(crate) fn answered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
 }
 
+/// Whether `seat` has the quality `spec` asks of a player ([`target::quality`]).
+#[inline]
+fn seat_has<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    me: u16,
+    (by, source): (u8, u32),
+    chosen: Option<&[u32; gx_prog::filter::MAX_TARGET_REFS]>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    if !spec.asks_seat() {
+        return Ok(true);
+    }
+    cx.pull(ViewId::Chars)?;
+    let (source, _, q) = resolve_source_pulled(cx, me, source);
+    target::quality::holds(cx, &spec.filter, seat, (by, source, q), chosen)
+}
+
 /// First legal target candidate code for `spec`, or `None` when no legal
 /// candidate exists (CR 115.1, 115.5, 601.2c).
 pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -297,7 +318,9 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             let s = live.trailing_zeros();
             // CR 702.11c: an opponent's spell or ability can't target a seat
             // with hexproof.
-            if !player_rules::hexproof(cx, s as u8, by)? {
+            if !player_rules::hexproof(cx, s as u8, by)?
+                && seat_has(cx, spec, me, (by, source), None, s as u8)?
+            {
                 return Ok(Some(s));
             }
             live &= live - 1;

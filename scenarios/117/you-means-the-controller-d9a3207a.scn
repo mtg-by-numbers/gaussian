@@ -1,0 +1,29 @@
+scenario you-means-the-controller-d9a3207a
+cites 117.3a
+source cr-rule 117.3a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle d9a3207a-a330-4517-967e-f37c9a9f1355
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 draw
+
+[expect]
+stack 0
+counter @c1 +1/+1 0

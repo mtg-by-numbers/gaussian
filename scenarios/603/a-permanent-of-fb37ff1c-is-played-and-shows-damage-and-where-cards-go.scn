@@ -1,0 +1,52 @@
+scenario a-permanent-of-fb37ff1c-is-played-and-shows-damage-and-where-cards-go
+cites 603.10
+source cr-rule 603.10
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 39a9323d-dddc-42ac-929d-3f4fa7c87567
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card C" oracle fb37ff1c-7461-4a16-b27f-6eef0db937fe
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card C" as @c3
+tape coin heads
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @c3 @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+damage @c3 0
+zone @c3 battlefield

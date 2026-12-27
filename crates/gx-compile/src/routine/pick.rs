@@ -6,6 +6,7 @@
 //! | the objects offered | `SET_OP sP, sP, #0`; one `SET_ADD sP` for each (`mill_this_way::collect_into`) | 608.2c |
 //! | a player picks | `CHOOSE_HAND rP, #0, rK` in the mode `AMONG`: one pick list over `sP`; the picks replace it | 608.2d, 609.3 |
 //! | picked at random | `CHOOSE_RANDOM rP, #0, rK` in the mode `AMONG`: one draw for each pick, among those left | 608.2d, 701.9b |
+//! | `also` | for each: its objects into `sN` without the picks (`#3`), the same pick over `sN`, and `SET_OP sP, sN, #2` | 608.2d |
 //! | `rest` | `SET_OP sR, sP, #2` before the pick and `#3` after it: what was offered and not picked | 608.2c |
 //! | a later read of `Moved(keep)` | the ops of a move's set (`mill_this_way::each_moved`): `FOR_EACH_IN`, `COUNT_SET` | 608.2c |
 //!
@@ -85,12 +86,26 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         None => None,
     };
     let k = word(x, c, t)?;
+    let word = t.next;
     let op = if x.at_random {
         "CHOOSE_RANDOM"
     } else {
         "CHOOSE_HAND"
     };
     t.lines.push(format!("{op} r{set}, #0, r{k}"));
+    if let Some((first, more)) = x.also.split_first() {
+        // CR 608.2d: each object fills one place, so what is picked is offered no more.
+        let next = sacrifice::free_set(t, "pick")?;
+        for from in std::iter::once(first).chain(more) {
+            t.lines.push(format!("SET_OP s{next}, s{next}, #0"));
+            mill_this_way::collect_into(from, next, c, t)?;
+            c.regs = c.regs.max(t.next);
+            t.next = word;
+            left_over(next, set, t);
+            t.lines.push(format!("{op} r{next}, #0, r{k}"));
+            t.lines.push(format!("SET_OP s{set}, s{next}, #{UNION}"));
+        }
+    }
     c.regs = c.regs.max(t.next);
     t.next = mark;
     if let Some((_, r)) = rest {

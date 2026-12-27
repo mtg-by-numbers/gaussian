@@ -1,0 +1,36 @@
+# Four seats. An entering permanent offers to tap itself and does more when it does. It was tapped
+# in answer to that trigger, so it can't be tapped and p1 is not asked.
+scenario a-real-may-tap-its-source-is-not-asked-where-it-is-already-tapped
+cites 701.26a 608.2d
+source cr-rule 701.26a
+seats 4
+format commander
+tag oracle keyword multiplayer
+def "Card" oracle 85dec6cf-6f27-4eb0-834b-5f6fbbe25fc8
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pond" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+[setup]
+autopay
+card p1 hand "Card" as @c
+mana p1 {W}{W}{W}{W}{W}
+card p1 battlefield "Bear" as @b
+card p1 library "Pond" x 9
+card p2 library "Pond" x 9
+card p3 library "Pond" x 9
+card p4 library "Pond" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 cast @c
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op TAP @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority

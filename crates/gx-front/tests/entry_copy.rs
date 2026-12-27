@@ -93,8 +93,9 @@ fn another_exception_zone_and_duration_refuse() {
     let named = |b: String| lower(&[optional(&[b])]).err().unwrap_or_default();
     assert_eq!(named(copy_of(r#"[{"x":1}]"#, "Battlefield", "null")), "CopyException::?");
     assert_eq!(named(copy_of("null", "Battlefield", "null")), "shape:enter copy exceptions");
+    // A quoted ability is read where a granted one is, and refused by the name of what it lacks.
     let quoted = r#"[{"kind":"AddAbilities","args":[{"kind":"Keyword","args":{"kind":"Haste"}},{"kind":"Triggered","args":{}}]}]"#;
-    assert_eq!(named(copy_of(quoted, "Battlefield", "null")), "CopyException::AddAbilities");
+    assert_eq!(named(copy_of(quoted, "Battlefield", "null")), "EventSpec::?");
     assert_eq!(named(copy_of("[]", "Graveyard", "null")), "shape:enter copy zone");
     assert_eq!(named(copy_of("[]", "Battlefield", r#""UntilLeaves""#)), "shape:enter copy until");
 }

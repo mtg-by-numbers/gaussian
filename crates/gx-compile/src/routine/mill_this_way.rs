@@ -19,6 +19,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::m1p::look;
 use super::results::{self, Place, fact};
 use super::{Compiled, Text, amount, dest, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
@@ -268,13 +269,14 @@ pub(super) fn move_matching(
         t.lines.push(format!("MOVE_SET s{tmp}, #{zone}, #0"));
         return Ok(());
     }
-    if d == Destination::LibraryTop
+    let bottom = d == Destination::LibraryBottom;
+    if (d == Destination::LibraryTop || bottom)
         && *f == Filter::Zone(Zone::Library)
         && !t.batched
         && !crate::toggle::on("shown-rest-stays-on-top")
     {
         // CR 401.4, 400.7, 608.2c: collect the remaining revealed cards into
-        // `s1` and let the controller order them onto the top of their library.
+        // `s1` and let the controller order them onto that end of their library.
         let reg = results::moved_reg(k, t)?;
         let dst = if reg == 1 {
             sacrifice::free_set(t, "move matching")?
@@ -287,7 +289,12 @@ pub(super) fn move_matching(
             t.lines.push(format!("SET_OP s1, s{dst}, #1"));
         }
         c.library = true;
-        return super::m1p::look::order_rest(0, "ctx.controller", c, t);
+        let zone = if bottom {
+            look::LIBRARY_BOTTOM
+        } else {
+            look::LIBRARY_TOP
+        };
+        return look::order_rest(zone, "ctx.controller", c, t);
     }
     let op = dest::move_op(d, c)?;
     each_moved(k, f, !t.batched, c, t, |o| op.replace("{o}", o))

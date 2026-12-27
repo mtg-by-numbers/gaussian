@@ -29,6 +29,20 @@ pub(super) fn gain_def(players: &PlayerSet, lose: bool) -> Result<ReplDef, Refus
     })
 }
 
+/// The row of a loss of life by `players` that becomes `factor` times as much.
+pub(super) fn lose_def(players: &PlayerSet, factor: u8) -> Result<ReplDef, Refusal> {
+    Ok(ReplDef {
+        kind: kind::LOSE_LIFE,
+        zq: 0,
+        qualifier: qual::ANY,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::MULTIPLY, u16::from(factor)),
+        affected: seats(players)?,
+        source: filter::ANY,
+    })
+}
+
 /// The affected filter of an event that happens to `players`.
 pub(super) fn seats(players: &PlayerSet) -> Result<u16, Refusal> {
     Ok(match players {

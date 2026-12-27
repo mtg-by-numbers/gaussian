@@ -1,0 +1,98 @@
+# CR 603.2, 120.2, 510.2. Abilities that hear damage that is not combat damage. p1 controls three
+# real cards with one (Oracle ids d9f1dc61, 5291deb9 and 81f35914) and hits p2 with a creature: no
+# ability triggers. Then a spell of p1 deals 2 damage to p2, and each triggers once: p1 draws two cards.
+# The same spell at p1 itself is not damage to an opponent.
+scenario real-triggers-on-noncombat-damage-do-not-hear-combat-damage
+cites 120.2b
+source cr-rule 120.2b
+seats 4
+format commander
+tag trigger damage combat oracle multiplayer
+def "Card A" oracle d9f1dc61-831e-4244-a2da-aa9da6fd5b50
+def "Card B" oracle 5291deb9-0b89-42c2-bde6-26f88931c3f4
+def "Card C" oracle 81f35914-73bf-429f-ba20-32e23ac30159
+def "Hot Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card B" as @grows
+card p1 battlefield "Card C" as @counts
+card p1 battlefield "Bear" as @bear
+card p1 hand "Hot Bolt" as @one
+card p1 hand "Hot Bolt" as @two
+card p1 battlefield "Red Ridge" as @m
+card p1 battlefield "Red Ridge" as @n
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+events TriggerPend 0
+
+[actions]
+p1 pass-to p1 main2
+
+[actions]
+p1 cast @one target p1 pay @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+events TriggerPend 0
+
+[actions]
+p1 cast @two target p2 pay @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+events TriggerPend 3
+
+[actions]
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+counter @counts +1/+1 1
+power @grows 2
+has-keyword @grows double-strike

@@ -57,6 +57,7 @@ pub use keyword::{
     LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit, granted_bits, keyword_bit,
 };
 pub(crate) mod paid;
+mod quality;
 mod split;
 mod statetrig;
 mod targeting;
@@ -389,6 +390,9 @@ pub struct Row {
     pub repl_filters: Vec<gx_prog::filter::Filter>,
     /// Condition and inner affected filter rows (`Program::repl_cond`).
     pub repl_conds: Vec<(spell::Cond, u16)>,
+    /// What its replacements do in place of damage (`Program::repl_body`); a token step names a
+    /// rider index until the program is built.
+    pub repl_bodies: Vec<gx_prog::repl::body::Body>,
     /// Spell-resolution shields (`crate::replace::created`; `Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
@@ -459,6 +463,8 @@ pub struct Row {
     pub madness: Option<Pips>,
     /// Its madness cost's `{X}` count (CR 702.35a, 107.3a; `Program::madness_x`); 0 without.
     pub madness_x: u8,
+    /// It has miracle (CR 702.94a; `Program::miracle`), whose cost is in the two cells above.
+    pub miracle: bool,
     /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
     pub bestow: Option<crate::bestow::Bestow>,
     /// The tallies its spell routine compares with a constant (`Compiled::tally`).

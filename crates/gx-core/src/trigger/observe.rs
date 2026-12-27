@@ -442,13 +442,13 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     let subject = leader_subject(g, prog, &e, &at);
                     let mut amount =
                         dmgtrig::all_sources(rows, ev, carry::amount(g, &e, &at, back));
-                    // CR 120.10: an excess-damage row hears the batch's excess only.
-                    if ev.kind == K::DamageDealt as u8 && dmgtrig::excess_row(prog, &e) {
-                        let n = dmgtrig::excess(g, d, rows, ri, back);
+                    if ev.kind == K::DamageDealt as u8
+                        && let Some(n) = dmgtrig::of_batch(g, d, prog, (&e, ctl), &at, back)
+                    {
                         if n == 0 {
                             continue;
                         }
-                        amount = u16::try_from(n).unwrap_or(u16::MAX);
+                        amount = n;
                     }
                     let (times, amount) = last_removed::occurrences(prog, &e, ev, amount);
                     let amount = super::attack::leader_amount(prog, &e, ev, amount);
@@ -532,6 +532,8 @@ fn fold_counters(
         let same = x.subject == subject
             && same_ability(&idx.entry(x.entry as usize), e)
             && (ev.kind == K::RemoveCounters as u8
+                // A row of every kind (`On::ANY_COUNTER`) counts them all.
+                || e.qualifier == 0
                 || first.is_some_and(|r| r.c() & 0xff == ev.c() & 0xff));
         if !same {
             continue;

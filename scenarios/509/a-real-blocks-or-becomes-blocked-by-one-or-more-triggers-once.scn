@@ -1,0 +1,57 @@
+# CR 509.3d, 603.2c. A creature gets +2/+0 when black creatures are on the other side of a block with
+# it, however many (Oracle id 3c6a32e8). Blocked by two black creatures and a green one, it triggers once.
+# The one that hears blue and black creatures (Oracle id 9c9b1871), blocked by the green one alone, does not
+# trigger.
+scenario a-real-blocks-or-becomes-blocked-by-one-or-more-triggers-once
+cites 509.3d
+source cr-rule 509.3d
+seats 4
+format commander
+tag trigger combat block oracle multiplayer
+def "Card A" oracle 3c6a32e8-0c2a-45cb-8b79-c7f022fe5129
+def "Card B" oracle 9c9b1871-e776-4373-ba89-e009131cb6f7
+def "Night Bug" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @priest
+card p1 battlefield "Card B" as @beast
+card p2 battlefield "Night Bug" as @x
+card p2 battlefield "Night Bug" as @y
+card p2 battlefield "Bear" as @z
+card p2 battlefield "Bear" as @w
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @priest p2
+p1 attack @beast p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @x @priest
+p2 block @y @priest
+p2 block @z @priest
+p2 block @w @beast
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @priest 5
+power @beast 2

@@ -228,7 +228,7 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
 /// The first part of the routine's next table entry: one entry per
 /// `ADD_EFFECT`, per `DELAY` (a delayed trigger's row, `routine::delayed_trigger`)
 /// and per `REFLEX` (a reflexive trigger's row, `routine::reflexive`) emitted
-/// so far, in [`crate::walk::all`] order.
+/// so far, and one per copy whose exception gives it abilities, in [`crate::walk::all`] order.
 pub(crate) fn next_part(t: &Text<'_>) -> Result<usize, Refusal> {
     let k = t
         .lines
@@ -239,6 +239,7 @@ pub(crate) fn next_part(t: &Text<'_>) -> Result<usize, Refusal> {
                 .any(|p| l.starts_with(p))
         })
         .count();
+    let k = k + t.copies_given;
     if k >= MAX_EFFECTS {
         return Err("engine:effect count".into());
     }
@@ -328,7 +329,7 @@ fn parts(
                 Change::AddTypesFromLinked(_) => return Err(not_built("add types from linked")),
                 Change::GainActivatedOf(_) => return Err(not_built("abilities of a set")),
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
-                Change::CopyOf(o) => EffectPart::new(crate::layout::copy::copy_of(o)?, true),
+                Change::CopyOf(..) => EffectPart::new(crate::layout::copy::copy_of()?, true),
                 // M1P-0b (seam M1P): the permit, mana and small lanes build these.
                 Change::PlayFromTop { .. }
                 | Change::PlayFromTopGrant { .. }
@@ -382,19 +383,56 @@ fn delayed(
     Ok(EffectPart::new(Op::GrantTrigger(k), false))
 }
 
+/// The exceptions of a copy that `e` makes (CR 707.9).
+fn copy_except(e: &Effect) -> Option<&gx_ir::tokens::CopyExcept> {
+    match e {
+        Effect::CreateTokenCopies(k) | Effect::CreateTokenCopiesAttacking(k, _) => Some(&k.except),
+        Effect::CreateTokenCopiesEach(k) => Some(&k.except),
+        Effect::Continuous(x) => crate::layout::copy::one(x).ok()?.map(|(_, e)| e),
+        _ => None,
+    }
+}
+
+/// The abilities that the exception of a copy `e` makes gives the copy (CR 707.9a).
+fn copy_given(e: &Effect) -> &[Ability] {
+    copy_except(e).map_or(&[], |x| &x.add_abilities)
+}
+
+/// The ops that name the abilities a copy exception gives, their rows among the card's granted ones;
+/// a template holds [`gx_prog::copy::GIVEN`].
+pub(crate) fn copy_ops(
+    abilities: &[Ability],
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    let mut ops = Vec::new();
+    for a in abilities {
+        let mut more = Vec::new();
+        ops.push(grant_part(a, st, granted, &mut more)?.op);
+        ops.extend(more.into_iter().map(|p| p.op));
+    }
+    // Any other op is no ability a copiable value names.
+    let named = |o: &Op| matches!(o, Op::GrantTrigger(_) | Op::GrantActivated(_));
+    if ops.len() > gx_prog::copy::GIVEN || !ops.iter().all(named) {
+        return Err("engine:copy exception ability".into());
+    }
+    Ok(ops)
+}
+
 /// Whether `e` takes a place of the effect table by itself.
 fn has_part(e: &Effect) -> bool {
-    matches!(
-        e,
-        Effect::Continuous(_)
-            | Effect::DelayedTrigger(_)
-            | Effect::AddManaWhenSpent(_)
-            | Effect::Reflexive { .. }
-            | Effect::Amass { .. }
-            | Effect::KeywordAct(_)
-            | Effect::GainControlThen(..)
-            | Effect::SeatAbility(_)
-    )
+    !copy_given(e).is_empty()
+        || matches!(
+            e,
+            Effect::Continuous(_)
+                | Effect::DelayedTrigger(_)
+                | Effect::AddManaWhenSpent(_)
+                | Effect::Reflexive { .. }
+                | Effect::Amass { .. }
+                | Effect::KeywordAct(_)
+                | Effect::GainControlThen(..)
+                | Effect::SeatAbility(_)
+        )
 }
 
 /// [`table`] with the card's granted list, which a grant part appends to.
@@ -420,6 +458,10 @@ pub(crate) fn table_with(
         }
         if let Some(parts) = ring_parts(e).or_else(|| suspect::parts(e)) {
             t.push(parts);
+        }
+        // CR 707.9a: named by the copy's template alone, never applied as an effect.
+        if !copy_given(e).is_empty() {
+            t.push(copy_parts(e, st, granted)?);
         }
         if let Effect::SeatAbility(x) = e {
             t.push(vec![seat::part(x, st, granted)?]);
@@ -451,6 +493,21 @@ pub(crate) fn table_with(
         }
     }
     Ok(t)
+}
+
+/// The abilities that the exception of the copy `e` makes gives (CR 707.9a), one place left for "this ability".
+fn copy_parts(
+    e: &Effect,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Result<Vec<EffectPart>, Refusal> {
+    let ops = copy_ops(copy_given(e), st, granted)?;
+    let this = copy_except(e).is_some_and(|x| x.this_ability);
+    if ops.len() + usize::from(this) > gx_prog::copy::GIVEN {
+        return Err("engine:copy exception ability".into());
+    }
+    let parts = ops.into_iter().map(|op| EffectPart::new(op, false));
+    Ok(parts.collect())
 }
 
 /// The Ring-bearer's two parts of a tempt (CR 701.54a, 701.54c): the marked
@@ -518,6 +575,12 @@ pub(crate) fn rows_with(
             Ability::Spell(b) => r.spell = table_with(b, st, granted)?,
             Ability::Activated { body, .. } => r.abilities.push(table_with(body, st, granted)?),
             Ability::Triggered { body, .. } => r.triggers.push(table_with(body, st, granted)?),
+            // CR 607.2m: an ability after a word is a trigger row like any other.
+            Ability::Anchored { ability, .. } => {
+                if let Ability::Triggered { body, .. } = &**ability {
+                    r.triggers.push(table_with(body, st, granted)?);
+                }
+            }
             _ => {}
         }
     }
@@ -665,12 +728,14 @@ fn emit_add(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if block::emit_reg(x, c, t)? {
-        block::emit_event_subject_add(o, (part, dur), c, t)
-    } else {
-        t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
-        Ok(())
-    }
+    crate::routine::if_there(o, t, |t| {
+        if block::emit_reg(x, c, t)? {
+            block::emit_event_subject_add(o, (part, dur), c, t)
+        } else {
+            t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
+            Ok(())
+        }
+    })
 }
 
 /// Emits `x` on one resolved object operand `o`.

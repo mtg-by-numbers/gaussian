@@ -1,0 +1,45 @@
+# Four seats. Cards are drawn one at a time (CR 121.2), so the question about the first card
+# of a spell that draws two is answered before the second is drawn. Both cards have miracle:
+# only the first is asked about, whatever the answer is.
+scenario a-real-miracle-question-stands-between-the-two-draws-of-one-spell
+cites 702.94 702.94a
+source cr-rule 702.94
+seats 4
+format commander
+tag keyword miracle oracle multiplayer
+def "Stand-in Bolt" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+def "Stand-in Tide" oracle 4245ee98-2d4c-49d1-8d07-80760cae2bf9
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 hand "Stand-in Two" as @d
+card p1 library "Stand-in Bolt" as @m
+card p1 library "Stand-in Tide" as @n
+mana p1 {2}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @m hand
+zone @n library
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 priority main1
+zone @m hand
+zone @n hand
+count p1 stack 0

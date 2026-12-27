@@ -87,7 +87,7 @@ fn measure(binding: &Value, cond: &Value) -> Result<Measure, Refusal> {
 
 /// [`measure`] for the comparison `want`: `Gt` is "has more", `Lt` "has
 /// fewer" (the bound player's side compared with the controller's).
-fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Measure, Refusal> {
+pub(super) fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Measure, Refusal> {
     let b = binding
         .int()
         .ok_or_else(|| shape("exists player binding"))?;
@@ -434,9 +434,12 @@ pub(crate) fn controls_extreme(
 }
 
 /// The number of players a `CountPlayers` `v` of a `Matching` finds, alone or within another set
-/// (CR 603.4, 608.2h), or `None` for any other set.
+/// (CR 603.4, 608.2h), or of the players a batch of damage was dealt to; `None` for any other set.
 pub(in crate::lower) fn count(v: &Value) -> Option<Result<Num, Refusal>> {
     let ps = args(v);
+    if kind(ps) == Some("DamageRecipients") {
+        return crate::lower::dmgtrig::dealt_to().map(Ok);
+    }
     let (outer, m) = match (kind(ps)?, args(ps).arr()) {
         ("Matching", _) => (None, ps),
         ("Intersection", Some([o, m])) if kind(m) == Some("Matching") => (Some(o), m),

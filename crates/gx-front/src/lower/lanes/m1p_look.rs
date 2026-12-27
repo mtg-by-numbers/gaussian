@@ -485,7 +485,9 @@ fn match_may_look_bottom(ins: &[Value], at: usize) -> Option<(usize, Value)> {
 }
 
 /// An instruction array with its matched chains replaced; `None` when none matched.
-fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
+///
+/// A chain `look_read` refuses becomes its refusal, or is left for `shown_set` when `general` is set.
+fn rewrite(ins: &[Value], general: bool) -> Option<Vec<Value>> {
     let mut out = Vec::with_capacity(ins.len());
     let mut same = 0;
     let mut searched: Vec<i64> = Vec::new();
@@ -501,8 +503,13 @@ fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
             out.push(one);
             i += used;
         } else if let Some((used, one)) = match_look(ins, i) {
-            out.push(one);
-            i += used;
+            if general && (refused(&one) || read_later(ins, i, used)) {
+                out.push(super::shown_set::to_mark(&ins[i]));
+                i += 1;
+            } else {
+                out.push(one);
+                i += used;
+            }
         } else if let Some((used, two)) = match_shuffle_in(ins, i) {
             out.extend(two);
             i += used;
@@ -512,6 +519,9 @@ fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
         } else if let Some((used, two)) = match_found(ins, i, &searched) {
             out.extend(two);
             i += used;
+        } else if general && folded(ins, i).is_some_and(|used| read_later(ins, i, used)) {
+            out.push(super::shown_set::to_mark(&ins[i]));
+            i += 1;
         } else {
             if let Some((Some(r), "Search", _)) = effect_op(&ins[i]) {
                 searched.push(r);
@@ -524,19 +534,48 @@ fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
     (same < ins.len()).then_some(out)
 }
 
-/// `v` with every `instructions` array (at any depth) rewritten; `None` when
+/// Whether `one` is a chain `look_read` refused.
+fn refused(one: &Value) -> bool {
+    effect_op(one).is_some_and(|(_, _, a)| a.get("refuse").is_some())
+}
+
+/// The length of the chain from the look `ins[at]` that `library::look` reads as one effect.
+fn folded(ins: &[Value], at: usize) -> Option<usize> {
+    let (_, "LookAt", _) = effect_op(&ins[at])? else { return None };
+    crate::lower::library::look::lower_at(ins, at, &[]).map(|(used, _)| used)
+}
+
+/// Whether an instruction after the chain `ins[at..at + used]` reads what a move in it moved.
+fn read_later(ins: &[Value], at: usize, used: usize) -> bool {
+    fn reads(v: &Value, moves: &[i64]) -> bool {
+        match v {
+            Value::Obj(m) => {
+                let of = matches!(kind(v), Some("Transition" | "TransitionWhere"));
+                let r = args(v).get("result").and_then(Value::int).filter(|_| of);
+                r.is_some_and(|r| moves.contains(&r)) || m.iter().any(|(_, x)| reads(x, moves))
+            }
+            Value::Arr(xs) => xs.iter().any(|x| reads(x, moves)),
+            _ => false,
+        }
+    }
+    let (chain, later) = ins[at..].split_at(used);
+    let moves: Vec<i64> = chain.iter().filter_map(|x| effect_op(x)?.0).collect();
+    later.iter().any(|x| reads(x, &moves))
+}
+
+/// `v` with every `instructions` array (at any depth) rewritten ([`rewrite`]); `None` when
 /// nothing matched.
-fn walk(v: &Value) -> Option<Value> {
+fn walk(v: &Value, general: bool) -> Option<Value> {
     match v {
         Value::Obj(m) => {
             let mut out: Option<Vec<(String, Value)>> = None;
             for (i, (k, x)) in m.iter().enumerate() {
-                let inner = walk(x);
+                let inner = walk(x, general);
                 let base = inner.as_ref().unwrap_or(x);
                 let again = (k == "instructions")
                     .then(|| base.arr())
                     .flatten()
-                    .and_then(rewrite);
+                    .and_then(|l| rewrite(l, general));
                 if let Some(new) = again {
                     out.get_or_insert_with(|| m.clone())[i].1 = Value::Arr(new);
                 } else if let Some(new) = inner {
@@ -548,7 +587,7 @@ fn walk(v: &Value) -> Option<Value> {
         Value::Arr(xs) => {
             let mut out: Option<Vec<Value>> = None;
             for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = walk(x) {
+                if let Some(new) = walk(x, general) {
                     out.get_or_insert_with(|| xs.clone())[i] = new;
                 }
             }
@@ -559,10 +598,25 @@ fn walk(v: &Value) -> Option<Value> {
 }
 
 /// An ability holding a look chain of this lane: lowered from a copy whose
-/// chains are this lane's synthetic operations; `None` for any other.
+/// chains are this lane's synthetic operations; `None` for any other. A chain
+/// `look_read` refuses may be one `shown_set` reads instruction by instruction, and so is a chain
+/// whose moved cards a later instruction names ([`read_later`]).
 fn ability(a: &Value) -> Answer<Ability> {
-    let copy = walk(a)?;
-    Some(super::m1_thisway::lowered_copy(a, &copy))
+    let mut refusal = None;
+    let copy = walk(a, false);
+    let own = copy.as_ref().and_then(|copy| {
+        crate::fields::attempt(|| {
+            let lowered = super::m1_thisway::lowered_copy(a, copy);
+            lowered.map_err(|e| refusal = Some(e)).ok()
+        })
+    });
+    let general = || {
+        crate::fields::attempt(|| {
+            let rest = walk(a, true);
+            super::shown_set::looked(a, rest.as_ref().or(copy.as_ref().map(|_| a))?)
+        })
+    };
+    own.or_else(general).map(Ok).or(refusal.map(Err))
 }
 
 /// The two synthetic operations.
@@ -610,6 +664,15 @@ fn implies_permanent(f: &Filter) -> bool {
     }
 }
 
+/// The permanent cards that pass `f` (CR 400.6).
+pub(crate) fn permanent(f: Filter) -> Filter {
+    match f {
+        f if implies_permanent(&f) => f,
+        Filter::Any => permanent_types(),
+        f => Filter::AllOf(vec![f, permanent_types()]),
+    }
+}
+
 /// Where a taken card goes, and the others, as `look_read` names them.
 fn places(a: &Value) -> (Dest, Rest) {
     let to = match field(a, "to").str() {
@@ -652,11 +715,10 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
         crate::fields::read_rewritten(since, raw, x);
     }
     // CR 400.6: only a permanent card can go onto the battlefield.
-    let pick = match (matches!(field(a, "permanent"), Value::Bool(true)), pick) {
-        (true, p) if implies_permanent(&p) => p,
-        (true, Filter::Any) => permanent_types(),
-        (true, p) => Filter::AllOf(vec![p, permanent_types()]),
-        (false, p) => p,
+    let pick = if matches!(field(a, "permanent"), Value::Bool(true)) {
+        permanent(pick)
+    } else {
+        pick
     };
     let take = match field(a, "take") {
         Value::Int(k) => Take::UpTo(u8::try_from(*k).map_err(|_| shape("look take"))?),

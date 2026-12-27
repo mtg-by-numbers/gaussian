@@ -1,0 +1,43 @@
+# p1's real enchantment (Oracle id 2b749918-f425-4243-aabb-7350bb74403c) triggers at each player's
+# upkeep. In p2's upkeep p2 chooses the target, who must be an opponent of p2 with more life than
+# p2: p1 with 15 against 10, and not p3, who also has 10 (CR 603.3d).
+scenario a-player-with-more-life-than-the-one-whose-upkeep-it-is-is-the-target
+cites 603.3d
+source cr-rule 603.3d
+seats 3
+format duel
+tag target oracle trigger
+def "Life Pact" oracle 2b749918-f425-4243-aabb-7350bb74403c
+
+[setup]
+card p1 battlefield "Life Pact" as @pact
+life p1 15
+life p2 10
+life p3 10
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+offered choose p1
+not-offered choose p2
+not-offered choose p3
+
+[actions]
+p2 choose p1
+p2 pass
+p3 pass
+p1 pass
+p2 choose yes
+
+[expect]
+life p1 14
+life p2 10

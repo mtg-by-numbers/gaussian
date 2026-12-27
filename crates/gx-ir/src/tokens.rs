@@ -80,15 +80,28 @@ pub struct CreateTokens {
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CopyExcept {
     pub set_colours: Option<Vec<Colour>>,
+    /// "In addition to its other colors": colours added (CR 707.9b).
+    pub add_colours: Vec<Colour>,
     pub add_subtypes: Vec<String>,
+    /// The copy has no other subtype of the kind of `add_subtypes`: "it's a Zombie" leaves no other creature
+    /// type, "it's a Vehicle artifact" no other artifact type (CR 707.9b, 205.1a).
+    pub subtypes_only: bool,
     pub set_pt: Option<(i16, i16)>,
     pub no_mana_cost: bool,
     /// "In addition to its other types": card types added (CR 707.9b, 205.1b).
     pub add_types: Vec<CardType>,
+    /// `add_types` are the only card types of the copy ("it loses all other card types", CR 205.1a).
+    pub types_only: bool,
     /// "It isn't legendary": supertypes removed (CR 707.9b, 205.4).
     pub remove_supertypes: Vec<Supertype>,
+    /// "It's legendary": supertypes added (CR 707.9b, 205.4).
+    pub add_supertypes: Vec<Supertype>,
     /// Plain keywords the copy has as a copiable value (CR 707.9a).
     pub add_keywords: Vec<Keyword>,
+    /// Abilities that are no plain keyword, which the copy has as copiable values (CR 707.9a).
+    pub add_abilities: Vec<crate::ability::Ability>,
+    /// "It has this ability": the ability that makes the copy is one of them (CR 707.9a).
+    pub this_ability: bool,
     /// "Its name is X": the copy's name, a copiable value (CR 707.9b, 201.2).
     pub name: Option<String>,
 }
@@ -96,12 +109,16 @@ pub struct CopyExcept {
 impl CopyExcept {
     pub fn is_empty(&self) -> bool {
         self.set_colours.is_none()
+            && self.add_colours.is_empty()
+            && self.add_supertypes.is_empty()
             && self.add_subtypes.is_empty()
             && self.set_pt.is_none()
             && !self.no_mana_cost
             && self.add_types.is_empty()
             && self.remove_supertypes.is_empty()
             && self.add_keywords.is_empty()
+            && self.add_abilities.is_empty()
+            && !self.this_ability
             && self.name.is_none()
     }
 }

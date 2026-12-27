@@ -84,7 +84,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         i = next;
         // The rules entries that follow, in this order: its shield and finality counters' (CR 122.1c,
         // 122.1h), a commander's (903.9b), its draw entry while it is in a library (121.1), an
-        // unearthed permanent's (702.84a) and a spell's own (702.88a, 614.1a).
+        // unearthed permanent's (702.84a) and a spell's own (702.88a, 614.1a, 702.27a).
         let rules = [
             (commanders && repl_index::commander_here(slot, f.n)).then(repl_index::commander_def),
             (commanders && repl_index::commander_drawable(slot, f.n))

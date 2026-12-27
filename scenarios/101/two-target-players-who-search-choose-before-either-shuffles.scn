@@ -1,0 +1,76 @@
+# Each of two target players searches, shuffles and puts the card on top: both choose, in turn
+# order, before either library is shuffled (CR 101.4, 608.2e).
+scenario two-target-players-who-search-choose-before-either-shuffles
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6dfb50d7-359b-4644-90e3-7ecdacee7c12
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card E" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p2 hand "Card A" as @s
+mana p2 {B}
+card p1 library "Card B" as @l1_0
+card p1 library "Card C" as @l1_1
+card p1 library "Card D" as @l1_2
+card p1 library "Card E" as @l1_3
+card p1 library "Card E" as @l1_4
+card p1 library "Card E" as @l1_5
+card p2 library "Card B" as @l2_0
+card p2 library "Card C" as @l2_1
+card p2 library "Card D" as @l2_2
+card p2 library "Card E" as @l2_3
+card p2 library "Card E" as @l2_4
+card p2 library "Card E" as @l2_5
+card p3 library "Card B" as @l3_0
+card p3 library "Card C" as @l3_1
+card p3 library "Card D" as @l3_2
+card p3 library "Card E" as @l3_3
+card p3 library "Card E" as @l3_4
+card p3 library "Card E" as @l3_5
+card p4 library "Card B" as @l4_0
+card p4 library "Card C" as @l4_1
+card p4 library "Card D" as @l4_2
+card p4 library "Card E" as @l4_3
+card p4 library "Card E" as @l4_4
+card p4 library "Card E" as @l4_5
+tape shuffle p3 6 5 4 3 2 1
+tape shuffle p1 6 5 4 3 2 1
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target p3 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+not-offered choose done
+
+[actions]
+p3 choose @l3_3
+
+[expect]
+decision p1 choose
+zone @l3_3 library
+events Shuffle 0
+
+[actions]
+p1 choose @l1_2
+
+[expect]
+library p3 @l3_3
+library p1 @l1_2
+events Shuffle 2
+count p3 library 6
+count p3 hand 0
+zone @s graveyard
+decision p2 priority

@@ -1,0 +1,30 @@
+scenario hexproof-stops-opposing-targets-e26f0fcd
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e26f0fcd-d6d2-4e7b-82dd-711bc0b9dad3
+def "Card B" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 hand "Card C" as @c3
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @c3
+
+[expect]
+not-offered choose @c2
+offered choose @c1
+decision p2 choose

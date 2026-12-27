@@ -1,6 +1,6 @@
 scenario a-static-ability-of-cb029c0f-applies-only-where-it-should
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format commander
 tag oracle

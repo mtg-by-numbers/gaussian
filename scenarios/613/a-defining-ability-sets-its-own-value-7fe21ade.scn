@@ -1,0 +1,23 @@
+scenario a-defining-ability-sets-its-own-value-7fe21ade
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7fe21ade-01f1-45ff-9b70-bc6302c3d284
+def "Card B" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c1 2
+toughness @c1 1

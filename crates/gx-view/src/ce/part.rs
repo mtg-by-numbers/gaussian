@@ -31,6 +31,20 @@ mod printed;
 pub use printed::printed_counter;
 mod program;
 
+/// Whether the ops of some spell or ability of `p` answer `asks`. False for a program without
+/// [`Program::card_masks`].
+fn any_text<P: Program + ?Sized>(
+    p: &P,
+    asks: fn(&[gx_prog::op::d02_ir_program_filters::Op]) -> bool,
+) -> bool {
+    p.card_masks().is_some()
+        && (0..=u16::MAX).any(|r| {
+            p.spell_by_routine(r).is_some_and(|s| asks(s.ops))
+                || p.ability_by_routine(r).is_some_and(|a| asks(a.effect.ops))
+                || p.trigger_by_routine(r).is_some_and(|t| asks(t.effect.ops))
+        })
+}
+
 /// The program reads of `ce` and `chars` (F6): the one input besides the
 /// store, `derived` and `Scratch`. The trait body is the per-area groups under
 /// `program/` (invoked at its end) plus the methods below.
@@ -626,17 +640,12 @@ pub trait Program {
     /// that is given is served by its routine only: asked once, for [`Self::rare`]. False for a program
     /// without [`Self::card_masks`].
     fn has_source_pick(&self) -> bool {
-        let picks = gx_prog::op::picks_source;
-        self.card_masks().is_some()
-            && (0..=u16::MAX).any(|r| {
-                self.spell_by_routine(r).is_some_and(|s| picks(s.ops))
-                    || self
-                        .ability_by_routine(r)
-                        .is_some_and(|a| picks(a.effect.ops))
-                    || self
-                        .trigger_by_routine(r)
-                        .is_some_and(|t| picks(t.effect.ops))
-            })
+        any_text(self, gx_prog::op::picks_source)
+    }
+    /// Whether some ability makes an effect for as long as its source remains tapped, controlled or phased
+    /// in (CR 611.2b), a given ability included; asked once, for [`Self::rare`].
+    fn has_source_while(&self) -> bool {
+        any_text(self, |ops| gx_prog::op::while_source(ops) != 0)
     }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
     /// 601.3e, 702.11c). Empty by default.
@@ -754,6 +763,10 @@ pub trait Program {
     fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept {
         let _ = id;
         gx_prog::copy::CopyExcept::NONE
+    }
+    /// Whether some copy exception gives an ability ([`gx_prog::copy::CopyExcept::given`], CR 707.9a).
+    fn has_copy_abilities(&self) -> bool {
+        false
     }
     /// The filters the program's cards ask about as "a [filter] entered (died)
     /// under your control this turn" (#4400): watch `k` counts in this-turn

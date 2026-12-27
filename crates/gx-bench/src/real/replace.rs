@@ -16,12 +16,14 @@
 
 use gx_compile::layout::Row;
 use gx_compile::replace as c;
+use gx_prog::repl::body::{self, Body, act};
 use gx_state::event::EventKind;
 use gx_state::zone::ZoneClass;
 use gx_view::repl_index::ReplDef;
 
 const _: () = assert!(c::kind::DAMAGE_DEALT == EventKind::DamageDealt as u8);
 const _: () = assert!(c::kind::GAIN_LIFE == EventKind::GainLife as u8);
+const _: () = assert!(c::kind::LOSE_LIFE == EventKind::LoseLife as u8);
 const _: () = assert!(c::kind::ZONE_MOVE == EventKind::ZoneMove as u8);
 const _: () = assert!(c::kind::SEAT_LEAVES == EventKind::SeatLeaves as u8);
 const _: () = assert!(c::kind::GAME_OVER == EventKind::GameOver as u8);
@@ -41,6 +43,8 @@ pub struct Replaces {
     trigger_created: Vec<Vec<Vec<ReplDef>>>,
     /// Per card, the token card id of each exile rider (`Program::repl_token`).
     riders: Vec<Vec<u16>>,
+    /// The distinct body rows of all cards (`Program::repl_body`).
+    bodies: Vec<Body>,
     /// Some card serves a definition (`Program::has_repl_defs`).
     any: bool,
     /// Some card serves a created shield (`Program::has_repl_routines`).
@@ -58,8 +62,12 @@ impl Replaces {
         let mut ability_created = Vec::with_capacity(rows.len());
         let mut trigger_created = Vec::with_capacity(rows.len());
         let (mut any, mut routines) = (false, false);
-        for r in rows {
-            let v: Vec<ReplDef> = r.repl.iter().map(def).collect::<Result<_, _>>()?;
+        let mut bodies = Vec::new();
+        for (i, r) in rows.iter().enumerate() {
+            let tokens = riders.get(i).map_or(&[][..], Vec::as_slice);
+            let v: Vec<ReplDef> = (r.repl.iter())
+                .map(|d| numbered(def(d)?, &r.repl_bodies, tokens, &mut bodies))
+                .collect::<Result<_, _>>()?;
             any |= !v.is_empty();
             by_card.push(v);
             let one: Vec<ReplDef> = r.created.iter().map(def).collect::<Result<_, _>>()?;
@@ -81,6 +89,7 @@ impl Replaces {
             ability_created,
             trigger_created,
             riders,
+            bodies,
             any,
             routines,
         })
@@ -122,6 +131,11 @@ impl Replaces {
             .get(usize::from(i))?
             .get(idx)
             .copied()
+    }
+
+    /// Body row `k` (`Program::repl_body`).
+    pub fn body(&self, k: u8) -> Option<&Body> {
+        self.bodies.get(usize::from(k))
     }
 
     /// Whether some definition says that a move can't happen (`Program::has_cant_move`, CR 614.17).
@@ -194,6 +208,7 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
     let kind = match d.kind {
         c::kind::DAMAGE_DEALT => EventKind::DamageDealt,
         c::kind::GAIN_LIFE => EventKind::GainLife,
+        c::kind::LOSE_LIFE => EventKind::LoseLife,
         c::kind::ADD_COUNTERS => EventKind::AddCounters,
         c::kind::ZONE_MOVE => EventKind::ZoneMove,
         c::kind::DRAW => EventKind::Draw,
@@ -211,4 +226,31 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
         affected: d.affected,
         source: d.source,
     })
+}
+
+/// `d` with the program's number of the body row it names, if it names one of its face's rows
+/// `own`: equal rows of all cards are one. `tokens` has the card ids of the face's rider tokens.
+fn numbered(
+    mut d: ReplDef,
+    own: &[Body],
+    tokens: &[u16],
+    all: &mut Vec<Body>,
+) -> Result<ReplDef, String> {
+    let Some(k) = body::row(d.routine) else {
+        return Ok(d);
+    };
+    let k = usize::from(k) & usize::from(body::BODY_TOKENS - body::BODY - 1);
+    let mut b = *own.get(k).ok_or("replacement body row")?;
+    for s in b.steps.iter_mut().filter(|s| s.act == act::TOKENS) {
+        s.what = *tokens
+            .get(usize::from(s.what))
+            .ok_or("replacement body token")?;
+    }
+    let at = all.iter().position(|x| *x == b).unwrap_or_else(|| {
+        all.push(b);
+        all.len() - 1
+    });
+    let at = u8::try_from(at).map_err(|_| "replacement bodies in one program")?;
+    d.routine = body::routine(at);
+    Ok(d)
 }

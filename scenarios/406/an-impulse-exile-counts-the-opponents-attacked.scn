@@ -10,7 +10,7 @@ seats 4
 format commander
 tag combat exile cast multiplayer
 def "Filler Bear" creature 2/2
-def "Tally Read" instant cost {0} does "GET_TALLY r0, ctx.controller, #4116; IMPULSE_EXILE ctx.controller, r0, #2; RET"
+def "Tally Read" instant cost {0} does "GET_TALLY r0, ctx.controller, #4116; IMPULSE_EXILE ctx.controller, r0, #64; RET"
 def "Quick Scout" creature 2/1 cost {0} keywords flash
 
 [setup]

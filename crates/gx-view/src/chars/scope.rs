@@ -552,7 +552,7 @@ impl Walk<'_, '_> {
                 .is_some_and(|s| s.life >= i32::from(n)),
             c if crate::ce::cond::is_yard(c) => self.yard_holds(q, ctl),
             static_cond::DEVOTION_AT_LEAST => self.devotion_holds(q, ctl),
-            static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl),
+            static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl, q.e.src),
             static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
             static_cond::LINKED_CREATURE_CARD => {
                 crate::ce::linked::entry_holds(self.f, self.prog, q.e.src, n)
@@ -576,10 +576,26 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// Whether tally `id` of `ctl` holds the entry of `src` itself, for a static that asks for
+    /// another's (CR 400.7): the source's `gx_prog::spell::tally::OWN_ENTRY` mark tells.
+    fn own_entry(&self, id: u16, ctl: u8, src: u32) -> bool {
+        use crate::repl_index::unearth::{has_live_links, live_links};
+        use gx_prog::spell::tally::{OWN_ENTRY, own_entry};
+        let (f, watches) = (self.f, self.prog.history_watches());
+        // The value with every flag: whether the watch asks for another at all.
+        own_entry(watches, id, ctl, !7 | u16::from(ctl))
+            && has_live_links(f.links_free, f.links.len())
+            && live_links(f.links_free, f.links.len())
+                .filter_map(|i| f.links.get(i))
+                .any(|r| {
+                    r.link == OWN_ENTRY && r.owner == src && own_entry(watches, id, ctl, r.value)
+                })
+    }
+
     /// Whether `ctl`'s own this-turn tally `id` (CR 500.4) is at least `n` (CR 611.3a).
     #[cold]
     #[inline(never)]
-    fn history_holds(&self, (id, n): (u16, u8), ctl: u8) -> bool {
+    fn history_holds(&self, (id, n): (u16, u8), ctl: u8, src: u32) -> bool {
         gx_prog::spell::tally::assert_read(self.prog.tally_reads(), id);
         let tally = |s: usize| {
             self.f
@@ -593,7 +609,7 @@ impl Walk<'_, '_> {
         let have = if gx_state::mutant::on("static-turn-history-any-seat") {
             (0..self.f.n_seats).map(tally).sum()
         } else {
-            tally(usize::from(ctl))
+            tally(usize::from(ctl)) - i32::from(self.own_entry(id, ctl, src))
         };
         // Engine point: "two or more" reads as "more than two" (CR 611.3a).
         if gx_state::mutant::on("static-turn-history-strict") {

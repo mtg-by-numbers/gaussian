@@ -196,6 +196,9 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if super::then_from::is_from(e.routine) {
         return super::then_from::after(g, prog, ch, rows, at, e);
     }
+    if let Some(k) = gx_prog::repl::body::row(e.routine) {
+        return super::body::after(g, prog, ch, rows, at, (e, k));
+    }
     if let Some(faces) = routine::each_faces(e.routine) {
         return super::each_token::after(g, prog, ch, (idx, rows), (at, e, faces));
     }

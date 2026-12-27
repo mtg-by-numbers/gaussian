@@ -126,7 +126,7 @@ pub(crate) fn watch(
     c: &mut Compiled,
     t: &Text<'_>,
 ) -> Result<u16, Refusal> {
-    watch_in(edge, f, &mut c.watches, t.st)
+    watch_of_source(edge, f, &mut c.watches, t.st)
 }
 
 /// The `tally::edge` code of `edge`.
@@ -143,6 +143,7 @@ fn edge_code(edge: WatchEdge) -> u8 {
         WatchEdge::LeftBattlefield => watch_tally::edge::LEFT_BATTLEFIELD,
         WatchEdge::CombatDamage => watch_tally::edge::COMBAT_DAMAGE,
         WatchEdge::NoncombatDamage => watch_tally::edge::NONCOMBAT_DAMAGE,
+        WatchEdge::AnotherEntered => watch_tally::edge::ANOTHER_ENTERED,
     }
 }
 
@@ -167,6 +168,21 @@ pub(crate) fn one_opponents(k: &Cond) -> Option<(WatchEdge, &gx_ir::filter::Filt
 
 /// [`watch`] into the list `watches` (an activation leg's, CR 602.5b).
 pub(crate) fn watch_in(
+    edge: WatchEdge,
+    f: &gx_ir::filter::Filter,
+    watches: &mut Vec<Watch>,
+    st: &crate::filter::Subtypes,
+) -> Result<u16, Refusal> {
+    // CR 400.7: the count alone does not tell the source's own entry from another's.
+    if edge == WatchEdge::AnotherEntered {
+        return Err("engine:another entry read without its source".into());
+    }
+    watch_of_source(edge, f, watches, st)
+}
+
+/// [`watch_in`] for a reader that knows its source, which leaves out the source's own entry
+/// (`gx-core::exec::tally::read_for` and the statics' `history_holds`).
+pub(crate) fn watch_of_source(
     edge: WatchEdge,
     f: &gx_ir::filter::Filter,
     watches: &mut Vec<Watch>,
@@ -298,10 +314,24 @@ pub(in crate::routine) fn watched(
         return other_casts(kind, c, t);
     }
     let id = watch(edge, f, c, t)?;
+    let seat = asker(edge, "ctx.controller".to_owned(), t)?;
     let d = t.reg()?;
-    t.lines
-        .push(format!("GET_TALLY r{d}, ctx.controller, #{id}"));
+    t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
     Ok(format!("r{d}"))
+}
+
+/// The seat operand `seat` of the `GET_TALLY` of a watch of `edge`. A count of "another"
+/// permanent takes it from a register: the readers of mana abilities that keep no source
+/// (`gx-core::control::activate`, `potential::branch` and `question::exact`) read a tally only
+/// of `ctx.controller`, so they answer "unknown" and never the count with the source's own
+/// entry in it (CR 400.7).
+fn asker(edge: WatchEdge, seat: String, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if edge != WatchEdge::AnotherEntered {
+        return Ok(seat);
+    }
+    let r = t.reg()?;
+    t.lines.push(format!("LOAD r{r}, {seat}"));
+    Ok(format!("r{r}"))
 }
 
 /// The register holding the tally of the watch over the players `who` (CR
@@ -319,6 +349,7 @@ pub(in crate::routine) fn watched_by(
     if let PlayerSet::One(r) = who {
         let id = watch(edge, f, c, t)?;
         let seat = super::super::player(r, t)?;
+        let seat = asker(edge, seat, t)?;
         let d = t.reg()?;
         t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
         return Ok(format!("r{d}"));
@@ -327,16 +358,16 @@ pub(in crate::routine) fn watched_by(
         return Err("engine:watched filter over those players".into());
     }
     let id = watch(edge, f, c, t)?;
+    let seat = asker(edge, "ctx.controller".to_owned(), t)?;
     let d = t.reg()?;
     t.lines.push(format!(
-        "GET_TALLY r{d}, ctx.controller, #{}",
+        "GET_TALLY r{d}, {seat}, #{}",
         id | tally::EVERY_SEAT
     ));
     if matches!(who, PlayerSet::Opponents(_)) {
         c.tally.unbounded(id);
         let own = t.reg()?;
-        t.lines
-            .push(format!("GET_TALLY r{own}, ctx.controller, #{id}"));
+        t.lines.push(format!("GET_TALLY r{own}, {seat}, #{id}"));
         t.lines.push(format!("SUB r{d}, r{d}, r{own}"));
     }
     Ok(format!("r{d}"))

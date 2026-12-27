@@ -107,6 +107,7 @@ pub mod sacrifice;
 pub mod untap_next;
 // M1L.
 pub mod replace;
+mod replace_body;
 mod replace_counter;
 mod replace_dies;
 mod replace_draw;
@@ -305,8 +306,6 @@ fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
     mech::kw3::bargain::check_face(abs)?;
     mech::kw3::replicate::check_face(abs)?;
     mech::kw3::conspire::check_face(abs)?;
-    // CR 201.5: hold the face's own name so a self-name filter lowers to `SharesNameWith(Source)`.
-    let _face_name = meld::hold_name(&f.name);
     // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the
     // words of its own face's entry choice (CORE-3, `lanes::core_word`).
     let words = lanes::core_word::face_words(abs);

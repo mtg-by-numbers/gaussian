@@ -1,10 +1,10 @@
-# CR 506.6, 303.4: the enchanted creature is not attacking alone when another
-# creature attacks the same player. A real Aura (Oracle id cb660c6d-dc8b-4779-8613-6acf19418baa)
+# CR 506.5, 303.4: the enchanted creature is not attacking alone when another
+# creature attacks beside it. A real Aura (Oracle id cb660c6d-dc8b-4779-8613-6acf19418baa)
 # enchants p1's creature. Four seats: it and p1's bear both attack p2, so p2's
 # creature is offered a block of each.
 scenario an-enchanted-creature-attacking-beside-another-at-the-same-player-is-not-alone
-cites 506.6
-source cr-rule 506.6
+cites 506.5
+source cr-rule 506.5
 seats 4
 format commander
 tag combat block multiplayer attach oracle

@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-2624b5c5-triggers-and-shows-where-cards-go
-cites 603
-source cr-rule 603
+cites 603.3d
+source cr-rule 603.3d
 seats 4
 format duel
 tag resolve

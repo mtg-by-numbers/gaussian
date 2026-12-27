@@ -1,0 +1,27 @@
+scenario ward-asks-the-targeting-player-to-pay-9f6fc734
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 9f6fc734-4935-42d9-93a0-1b5ad8d8d277
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card B" as @c2
+mana p2 {R}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @c2
+p2 choose target @c1
+
+[expect]
+stack 1

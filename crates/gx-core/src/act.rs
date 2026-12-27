@@ -20,7 +20,9 @@
 //! probe-free (D4).
 
 use gx_state::event::emit::kind_of;
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, next_batch};
+use gx_state::event::{
+    EmitError, EmitStore, Event, EventKind as K, commit_guard, guard, next_batch, undo_guard,
+};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -53,7 +55,20 @@ pub enum Acted {
         frame: u16,
         /// The batch id.
         batch: u16,
+        /// `replace::result` bits so far.
+        result: u8,
     },
+}
+
+impl Acted {
+    /// The batch of `rows` waits in, or under, the frame at `frame`.
+    pub(crate) const fn waits(rows: &Rows<'_>, frame: u16, batch: u16) -> Self {
+        Self::Suspended {
+            frame,
+            batch,
+            result: rows.result,
+        }
+    }
 }
 
 /// Why a batch stopped.
@@ -95,9 +110,10 @@ mod points;
 mod quiet;
 pub mod shuffle;
 mod tally;
+pub(crate) mod while_over;
 pub(crate) use tally::attack_flags;
-mod toxic;
-use commit::commit;
+pub(crate) mod toxic;
+use commit::{commit, commit_held};
 use shuffle::ShuffleSource;
 pub(crate) use toxic::damage_to_leaver;
 pub mod observe;
@@ -243,7 +259,13 @@ where
                 phase1: false,
                 shuf,
             };
-            commit::<J, L, G, O>(g, d, log, pcx, p.events, batch, run)?;
+            if let Some(frame) = commit::<J, L, G, O>(g, d, log, pcx, p.events, batch, run)? {
+                return Ok(Acted::Suspended {
+                    frame,
+                    batch,
+                    result: 0,
+                });
+            }
             return Ok(Acted::Done {
                 batch,
                 emitted: p.events.len() as u16,
@@ -351,7 +373,10 @@ where
         shuf,
     };
     replace::rider::unlink(rows);
-    commit::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows.rows(), batch, run)?;
+    let asked = commit_held::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, batch, run)?;
+    if let Some(frame) = asked {
+        return Ok(Acted::waits(rows, frame, batch));
+    }
     Ok(Acted::Done {
         batch,
         emitted: rows.n as u16,
@@ -384,14 +409,125 @@ where
         let frame =
             control::replace::suspend_ahead::<J, L, G>(g, d, log, rows, (batch, 0), run.payload)
                 .map_err(ActError::Frame)?;
-        return Ok(Acted::Suspended { frame, batch });
+        return Ok(Acted::waits(rows, frame, batch));
     }
     let chance_shuf = if pcx.prog.has_chance_rows() {
         run.shuf
     } else {
         None
     };
-    match replace::phase1_via(g, d, pcx, rows, 0, None, chance_shuf)? {
+    let next = replace::phase1_via(g, d, pcx, rows, 0, None, chance_shuf)?;
+    if let Phase1::Choose { cursor, .. } = next
+        && replace::drawn::waits(rows, cursor)
+    {
+        return one_by_one::<J, L, G, O>(g, d, log, pcx, rows, (batch, cursor), run);
+    }
+    finish_at::<J, L, G, O>(g, d, log, pcx, rows, (batch, choosing, next), run)
+}
+
+/// Draws that took the place of one draw, the next of them, row `cut`, one that something may
+/// replace: the rows before it are written as `batch`, then phase 1 looks at it and those after it
+/// anew, as a batch of their own (CR 121.2). All or nothing.
+#[cold]
+#[inline(never)]
+fn one_by_one<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (mut batch, mut cut): (u16, usize),
+    run: Run<'_, O>,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
+    let shuf = run.shuf.filter(|_| pcx.prog.has_chance_rows());
+    let mut written = 0;
+    let out = (|| loop {
+        let again = Run {
+            obs: &mut *run.obs,
+            ..run
+        };
+        if let Some(frame) =
+            commit::commit_first::<J, L, G, O>(g, d, log, pcx, rows, (batch, cut), again)?
+        {
+            return Ok(Acted::waits(rows, frame, batch));
+        }
+        written += cut as u16;
+        batch = next_batch(g).map_err(ActError::Batch)?;
+        let next = replace::phase1_via(g, d, pcx, rows, 0, None, shuf)?;
+        match next {
+            Phase1::Choose { cursor, .. } if replace::drawn::waits(rows, cursor) => cut = cursor,
+            _ => {
+                let run = Run {
+                    obs: &mut *run.obs,
+                    ..run
+                };
+                let at = (batch, true, next);
+                return finish_at::<J, L, G, O>(g, d, log, pcx, rows, at, run);
+            }
+        }
+    })()
+    .map(|acted| match acted {
+        Acted::Done {
+            batch,
+            emitted,
+            result,
+        } => Acted::Done {
+            batch,
+            emitted: emitted + written,
+            result,
+        },
+        waits @ Acted::Suspended { .. } => waits,
+    });
+    if out.is_err() {
+        undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
+        return out;
+    }
+    commit_guard::<J, L, G>(g, log, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))?;
+    out
+}
+
+/// [`one_by_one`] on a batch resumed from a `Replace` frame. Observes nothing.
+pub(crate) fn draw_on<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    at: (u16, usize),
+    (payload, shuf): (&[u16], Option<&dyn ShuffleSource>),
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+{
+    let run = Run {
+        payload,
+        obs: &mut observe::NoObserve,
+        phase1: true,
+        shuf,
+    };
+    one_by_one::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, at, run)
+}
+
+/// What follows phase 1, which stopped at `next`: a question's frame, or phases 2 to 4.
+fn finish_at<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (batch, choosing, next): (u16, bool, Phase1),
+    run: Run<'_, O>,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    match next {
         Phase1::Choose {
             cursor,
             cand,
@@ -409,7 +545,7 @@ where
             entering::late::staged_so(rows);
             let frame = control::replace::suspend::<J, L, G>(g, d, log, rows, &open, run.payload)
                 .map_err(ActError::Frame)?;
-            Ok(Acted::Suspended { frame, batch })
+            Ok(Acted::waits(rows, frame, batch))
         }
         Phase1::Ahead { cursor } => {
             take_batch(g, batch)?;
@@ -418,7 +554,7 @@ where
             let frame =
                 control::replace::suspend_ahead::<J, L, G>(g, d, log, rows, at, run.payload)
                     .map_err(ActError::Frame)?;
-            Ok(Acted::Suspended { frame, batch })
+            Ok(Acted::waits(rows, frame, batch))
         }
         Phase1::Done => {
             // CR 614.1c, 614.12, 614.17c, 607.2: "as this enters, choose ..."
@@ -431,12 +567,15 @@ where
                 let frame =
                     control::replace::suspend_entry::<J, L, G>(g, d, log, rows, batch, run.payload)
                         .map_err(ActError::Frame)?;
-                return Ok(Acted::Suspended { frame, batch });
+                return Ok(Acted::waits(rows, frame, batch));
             }
             replace::rider::unlink(rows);
-            commit::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, run)?;
+            let asked = commit_held::<J, L, G, O>(g, d, log, pcx, rows, batch, run)?;
             if pcx.prog.has_turn_entries() && entering::turn::after_flip() {
                 entering::turn::emit_after::<J, L, G>(g, d, log, pcx, rows.rows())?;
+            }
+            if let Some(frame) = asked {
+                return Ok(Acted::waits(rows, frame, batch));
             }
             Ok(Acted::Done {
                 batch,

@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-3cd3cdc9-stays-silent-and-shows-offers-and-where-cards-go-and-life
-cites 603
-source cr-rule 603
+cites 603.1
+source cr-rule 603.1
 seats 4
 format duel
 tag resolve

@@ -6,7 +6,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
-use gx_ir::effect::{Body, Effect, KeywordAct};
+use gx_ir::effect::{AttachHost, Body, Effect, KeywordAct};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
 
 fn lands() -> ObjSet {
@@ -85,10 +85,11 @@ fn another_set_refuses_by_name() {
 /// the host is left in one set register and what is attached to it is gathered in another.
 #[test]
 fn hosts_and_attachments_are_kept_in_two_sets() {
-    let e = Effect::KeywordAct(Box::new(KeywordAct::AttachAnyToChosen {
+    let e = Effect::KeywordAct(Box::new(KeywordAct::AttachChosen {
         what: lands(),
         player: PlayerRef::You,
-        host: lands(),
+        picks: (0, u8::MAX),
+        host: AttachHost::Among(lands()),
     }));
     let got = routine::compile(&body(vec![e]), &Subtypes::default()).expect("compiles");
     let mut t = String::new();

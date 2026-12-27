@@ -144,17 +144,17 @@ pub enum StaticCond {
     /// their hand ("at most `k` cards in hand" is [`Self::Not`] of this with
     /// `k + 1`; CR 611.3a, 402.1).
     HandAtLeast(u8),
-    // #4924 (506.6; D-LABEL append)
-    /// Applies only while its source is attacking a player alone: it attacks
-    /// a player and no other creature attacks that player ("can't be blocked
-    /// as long as it's attacking alone"; CR 506.6, 611.3a). Read at a
+    // #4924 (506.5; D-LABEL append)
+    /// Applies only while its source is attacking alone: no other creature
+    /// is attacking, whomever it attacks ("can't be blocked as long as it's
+    /// attacking alone"; CR 506.5, 611.3a). Read at a
     /// combat declaration like [`Self::SourceAttacking`], so it serves only a
     /// "can't be blocked" rule of its own source.
     SourceAttackingAlone,
-    // #4924 (506.6; D-LABEL append)
+    // #4924 (506.5; D-LABEL append)
     /// Applies only while the permanent its source is attached to is
-    /// attacking a player alone ("enchanted creature can't be blocked as long
-    /// as it's attacking alone"; CR 506.6, 303.4, 611.3a). Read at a combat
+    /// attacking alone ("enchanted creature can't be blocked as long
+    /// as it's attacking alone"; CR 506.5, 303.4, 611.3a). Read at a combat
     /// declaration like [`Self::SourceAttackingAlone`], on the host.
     HostAttackingAlone,
     // SIGN: gx-4e1d ascend (D-LABEL append)
@@ -242,7 +242,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::FlashFor(_) => (8, 0, 0, None),
         Change::ProhibitGameEnd { win } => (9, i32::from(*win), 0, None),
         // The object reference holds no bits in the key, as the filters above.
-        Change::CopyOf(_) => (11, 0, 0, None),
+        Change::CopyOf(..) => (11, 0, 0, None),
         // The granted ability holds no bits in the key, as the filters above.
         Change::GrantAbility(_) => (12, 0, 0, None),
         Change::SetPtFromLinked(n) => (13, i32::from(*n), 0, None),

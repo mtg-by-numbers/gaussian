@@ -110,7 +110,7 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
         // CR 608.2c, 608.2f: "for each of them, ...", the body once per pick.
         Effect::ForEachObject(x) => w(&x.set) && !names_word(&format!("{:?}", x.body), p),
         Effect::KeywordAct(a) => {
-            matches!(&**a, KeywordAct::PhaseOut(s) | KeywordAct::AirbendEach(s) if w(s))
+            matches!(&**a, KeywordAct::PhaseOut(s) | KeywordAct::AirbendEach(s) | KeywordAct::BecomeBlocked(s) if w(s))
         }
         Effect::Library(l) => matches!(&**l, Library::Put {
             from: Chosen::Set(s),

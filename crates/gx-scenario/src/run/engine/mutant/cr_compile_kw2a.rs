@@ -27,9 +27,6 @@ group! {
     /// Fabricate always puts the counters: no choice, and no Servos when the
     /// permanent is gone (wrong, CR 702.123a).
     FabricateAlwaysCounters,
-    /// Fabricate offers the choice even when the permanent is gone, so its
-    /// controller may take counters that cannot be put (wrong, CR 702.123a).
-    FabricateChoiceWhenGone,
     /// Mentor may target any attacking creature, not only one with lesser
     /// power (wrong, CR 702.134a).
     MentorAnyPower,
@@ -108,11 +105,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::FabricateAlwaysCounters,
-        &["702.123a"],
-        &["a-real-fabricate-creature-takes-counters-or-servos"],
-    ),
-    (
-        M::FabricateChoiceWhenGone,
         &["702.123a"],
         &["a-real-fabricate-creature-takes-counters-or-servos"],
     ),
@@ -212,7 +204,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ForMirrodinAttachDropped, "gx-front::lower::mech::kw3"),
     (M::JobSelectAttachDropped, "gx-front::lower::mech::kw3"),
     (M::FabricateAlwaysCounters, "gx-front::lower::mech::kw3"),
-    (M::FabricateChoiceWhenGone, "gx-front::lower::mech::kw3"),
     (M::MentorAnyPower, "gx-front::lower::mech::kw3"),
     (M::TrainingAnyPower, "gx-front::lower::mech::kw3"),
     (M::BattleCryPumpsSource, "gx-front::lower::mech::kw3"),
@@ -239,7 +230,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ForMirrodinAttachDropped => "for-mirrodin-attach-dropped",
         M::JobSelectAttachDropped => "job-select-attach-dropped",
         M::FabricateAlwaysCounters => "fabricate-always-counters",
-        M::FabricateChoiceWhenGone => "fabricate-choice-when-gone",
         M::MentorAnyPower => "mentor-any-power",
         M::TrainingAnyPower => "training-any-power",
         M::BattleCryPumpsSource => "battle-cry-pumps-source",

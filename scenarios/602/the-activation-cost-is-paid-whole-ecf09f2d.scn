@@ -1,0 +1,37 @@
+scenario the-activation-cost-is-paid-whole-ecf09f2d
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle ecf09f2d-a886-4ec8-8ff6-fe15d87b1375
+def "Card B" oracle d26b27db-a567-4631-b4b6-7294222fbdd1
+def "Card C" oracle 74f67dcf-5afb-45aa-8d4b-3cdb23f6f2a1
+def "Card D" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter +1/+1 2
+card p1 battlefield "Card B" as @c2
+card p1 library "Card C" as @c3
+card p1 library "Card D" as @c4
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c3
+
+[expect]
+zone @c3 hand
+zone @c2 graveyard
+tapped @c1

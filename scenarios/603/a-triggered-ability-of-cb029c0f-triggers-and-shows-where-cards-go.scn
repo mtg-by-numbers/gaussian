@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-cb029c0f-triggers-and-shows-where-cards-go
-cites 603
-source cr-rule 603
+cites 603.1
+source cr-rule 603.1
 seats 4
 format commander
 tag oracle

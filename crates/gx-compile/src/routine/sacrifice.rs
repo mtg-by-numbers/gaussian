@@ -95,7 +95,17 @@ pub(super) fn names_set(t: &Text<'_>, i: u8) -> bool {
 /// instruction, `what` naming it in the refusal (`sacrifice`,
 /// `put from hand`) when every set register is taken.
 pub(super) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
-    (0..MAX_SET)
+    free_from(0, t, what)
+}
+
+/// The first set register that no line names and no search (`s0`) or look (`s1`) takes, for a set
+/// kept while they run.
+pub(super) fn free_set_past_library(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
+    free_from(2, t, what)
+}
+
+fn free_from(first: u8, t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
+    (first..MAX_SET)
         .find(|&i| !names_set(t, i))
         .ok_or_else(|| format!("engine:{what} beside a set register"))
 }
@@ -234,9 +244,15 @@ fn line_fixed(
     if *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
     }
-    if let ObjSet::One(ObjRef::Target(i)) = *set {
-        let obj = super::resolve_obj(ObjRef::Target(i), t)?;
-        return fixed_obj(players, &obj, false, t).map(|_| ());
+    // CR 113.10, 701.21a: a target or the object that gave the ability, by whoever controls it
+    // now; one that is gone is not moved (CR 400.7).
+    if let ObjSet::One(o @ (ObjRef::Target(_) | ObjRef::GrantingObject)) = *set {
+        let obj = super::resolve_obj(o, t)?;
+        if *players != PlayerSet::One(PlayerRef::ControllerOf(o)) {
+            return fixed_obj(players, &obj, false, t).map(|_| ());
+        }
+        t.lines.push(format!("MOVE {obj}, #3, #2"));
+        return Ok(());
     }
     if *set == ObjSet::Held && t.held {
         match players {
@@ -262,16 +278,6 @@ fn line_fixed(
     ) {
         let host = super::host_lki(t)?;
         t.lines.push(format!("MOVE {host}, #3, #2"));
-        return Ok(());
-    }
-    // CR 113.10, 701.21a: the object that gave the ability, by whoever controls it now; one that
-    // is gone is not moved (CR 400.7).
-    if *set == ObjSet::One(ObjRef::GrantingObject) {
-        let obj = super::resolve_obj(ObjRef::GrantingObject, t)?;
-        if *players != PlayerSet::One(PlayerRef::ControllerOf(ObjRef::GrantingObject)) {
-            return fixed_obj(players, &obj, false, t).map(|_| ());
-        }
-        t.lines.push(format!("MOVE {obj}, #3, #2"));
         return Ok(());
     }
     match players {
@@ -400,9 +406,11 @@ fn fixed_obj(
     // controller, whoever that is, so the guard tests liveness only.
     let own =
         obj == "ctx.self" && *players == PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source));
-    if *players != PlayerSet::One(PlayerRef::You) && !own {
-        return Err("engine:sacrifice players".into());
-    }
+    let by = match *players {
+        PlayerSet::One(p @ (PlayerRef::You | PlayerRef::EventSubject)) => p,
+        _ if own => PlayerRef::You,
+        _ => return Err("engine:sacrifice players".into()),
+    };
     if t.batched {
         return Err("engine:sacrifice this in a batch".into());
     }
@@ -413,11 +421,7 @@ fn fixed_obj(
     } else {
         None
     };
-    let you = if own {
-        String::new()
-    } else {
-        player(&PlayerRef::You, t)?
-    };
+    let you = if own { String::new() } else { player(&by, t)? };
     let k = t.reg()?;
     t.lines.push(format!(
         "GET r{k}, {obj}, #{}",

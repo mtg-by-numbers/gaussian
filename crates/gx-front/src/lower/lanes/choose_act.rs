@@ -9,7 +9,10 @@
 //! A second shape acts on the rest: `ChooseObjects` (or a `ForEachPlayer` of
 //! `All` around one, each player choosing among what they control, CR 101.4)
 //! then an act on a battlefield set that leaves out `Selected` (a `Not(InSet)`
-//! or `Not(SameObject(Result))` conjunct) lowers to `Effect::ChooseRest`.
+//! or `Not(SameObject(Result))` conjunct), or that is `Unselected`, lowers to
+//! `Effect::ChooseRest`. So does `SacrificeAllBut n` in such a loop: each player
+//! keeps `n` of their choice (CR 701.21a, 101.4). Where each player chooses, `n` may be the
+//! greatest or least of a number among all players: it is the same for each of them.
 //!
 //! A "greatest `P` among" conjunct (`Extreme`, highest, `P` a power, toughness or
 //! mana value) reads as "`P` equals the greatest `P` of that set": the set's own
@@ -140,7 +143,7 @@ use super::Hooks;
 use super::m1_thisway::with;
 use crate::json::Value;
 use crate::lower::ability::destination;
-use crate::lower::filter::{filter, player_ref, set};
+use crate::lower::filter::{filter, number, player_ref, set};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::{
     ChooseAct, ChooseActKind, ChooseKinds, ChooseRest, Effect, KindsChooser, RestChooser,
@@ -406,6 +409,7 @@ fn act_kind(k: &str, act: &Value) -> Result<ChooseActKind, Refusal> {
             ChooseActKind::DestroyNoRegen
         }
         "Destroy" => ChooseActKind::Destroy,
+        "Sacrifice" | "SacrificeAllBut" => ChooseActKind::Sacrifice,
         _ => match act.get("tapped") {
             Some(Value::Bool(true)) => ChooseActKind::Tap,
             _ => ChooseActKind::Untap,
@@ -419,7 +423,7 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
         return Some((2, lower_kinds(&k, &ins[at + 2..])));
     }
     if let Some(r) = matched_rest(ins, at) {
-        return Some((2, lower_rest(&r, &ins[at + 2..])));
+        return Some((r.used, lower_rest(&r, &ins[at + r.used..])));
     }
     if let Some(e) = each::matched(ins, at) {
         return Some((2, each::lower(&e, &ins[at + 2..])));
@@ -433,23 +437,32 @@ struct Rest<'a> {
     player: &'a Value,
     each: bool,
     objects: &'a Value,
-    n: u8,
+    n: &'a Value,
     up_to: bool,
     act_kind: &'a str,
     act: &'a Value,
     res: i64,
     /// The act's set without the leave-out conjunct.
     rest: Value,
+    /// The instructions the choice and the act take: one for "all but `n`".
+    used: usize,
 }
 
 /// "up to n" (`true`), "as many as can" or "exactly n".
-fn count_up(v: &Value) -> Option<(u8, bool)> {
-    let [(k, x)] = v.obj()? else { return None };
-    if k != "UpTo" {
-        return count(v).map(|n| (n, false));
+fn count_up(v: &Value, each: bool) -> Option<(&Value, bool)> {
+    let [(k, n)] = v.obj()? else { return None };
+    let up = k == "UpTo";
+    ((up || k == "AsManyAsCan" || k == "Exactly") && keepable(n, each && !up)).then_some((n, up))
+}
+
+/// Whether `n` is a number of permanents to choose: one from 1 to [`MAX_N`], or for `each` player
+/// the greatest or least of a number among all players.
+fn keepable(n: &Value, each: bool) -> bool {
+    match kind(n) {
+        Some("Constant") => args(n).int().is_some_and(|n| (1..=MAX_N).contains(&n)),
+        Some("AmongPlayers") => each && kind(field(args(n), "players")) == Some("All"),
+        _ => false,
     }
-    let n = (kind(x) == Some("Constant")).then(|| args(x).int()).flatten()?;
-    (1..=MAX_N).contains(&n).then_some((n as u8, true))
 }
 
 fn battlefield(objects: &Value) -> bool {
@@ -476,20 +489,25 @@ fn leaves_out(x: &Value, res: i64) -> bool {
 
 fn matched_rest(ins: &[Value], at: usize) -> Option<Rest<'_>> {
     let first = ins.get(at)?;
-    let (each, choose) = if kind(first) == Some("ForEachPlayer") {
+    let (binding, choose) = if kind(first) == Some("ForEachPlayer") {
         let a = args(first);
         let body = field(field(a, "body"), "instructions").arr()?;
         let ok = kind(field(a, "players")) == Some("All")
             && field(a, "starting_with").is_null()
             && !matches!(a.get("in_chosen_direction"), Some(Value::Bool(true)))
             && body.len() == 1;
-        (ok.then_some(true)?, body.first()?)
+        (ok.then(|| field(a, "binding"))?, body.first()?)
     } else {
-        (false, first)
+        (&Value::Null, first)
     };
-    let (res, "ChooseObjects", ca) = effect_op(choose)? else {
+    let each = !binding.is_null();
+    let (res, op, ca) = effect_op(choose)?;
+    if op == "SacrificeAllBut" && each {
+        return all_but(binding, ca);
+    }
+    if op != "ChooseObjects" {
         return None;
-    };
+    }
     let (_, act_kind, act) = effect_op(ins.get(at + 1)?)?;
     let objects = field(ca, "objects");
     let target = field(act, "objects");
@@ -497,13 +515,19 @@ fn matched_rest(ins: &[Value], at: usize) -> Option<Rest<'_>> {
         "Move" => empty(act.get("qualifiers")),
         "Destroy" => true,
         "SetTapped" => matches!(act.get("tapped"), Some(Value::Bool(_))),
+        "Sacrifice" => each && field(act, "choose").is_null() && kind(field(act, "players")) == Some("All"),
         _ => false,
     };
-    if !(battlefield(objects) && battlefield(target) && act_ok && empty(ca.get("constraints"))) {
+    if !(battlefield(objects) && act_ok && empty(ca.get("constraints"))) {
         return None;
     }
-    let rest = strip(target, |x| leaves_out(x, res))?;
-    let (n, up_to) = count_up(field(ca, "count"))?;
+    let unpicked = kind(target) == Some("Unselected") && args(target).int() == Some(res);
+    let rest = if unpicked {
+        without_control(objects, field(ca, "player"))?
+    } else {
+        strip(Some(target).filter(|t| battlefield(t))?, |x| leaves_out(x, res))?
+    };
+    let (n, up_to) = count_up(field(ca, "count"), each)?;
     Some(Rest {
         player: field(ca, "player"),
         each,
@@ -514,6 +538,27 @@ fn matched_rest(ins: &[Value], at: usize) -> Option<Rest<'_>> {
         act,
         res,
         rest,
+        used: 2,
+    })
+}
+
+/// The sacrifice of every permanent of a set but the ones each player keeps: the operation `a` in
+/// a loop of the players bound by `binding`.
+fn all_but<'a>(binding: &Value, a: &'a Value) -> Option<Rest<'a>> {
+    let (players, keep, objects) = (field(a, "players"), field(a, "keep"), field(a, "objects"));
+    let player = Some(args(players)).filter(|p| kind(players) == Some("One") && args(p) == binding)?;
+    let own = battlefield(objects) && !has_control(objects) && keepable(keep, true);
+    own.then(|| Rest {
+        player,
+        each: true,
+        objects,
+        n: keep,
+        up_to: false,
+        act_kind: "SacrificeAllBut",
+        act: a,
+        res: UNUSED,
+        rest: objects.clone(),
+        used: 1,
     })
 }
 
@@ -524,6 +569,9 @@ fn lower_rest(r: &Rest<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
     let refused = || shape("choose another player's permanents");
     let you = r.player.get("kind").is_some_and(|k| k.str() == Some("AbilityController"));
     let (chooser, pick) = match (r.each, without_control(r.objects, r.player)) {
+        (true, None) if r.used == 1 && kind(r.player) == Some("Bound") => {
+            (RestChooser::EachControls, r.objects.clone())
+        }
         // Each player: the loop's own player is the chooser.
         (true, Some(p)) if kind(r.player) == Some("Bound") => (RestChooser::EachControls, p),
         (true, _) => return Err(refused()),
@@ -555,7 +603,7 @@ fn lower_rest(r: &Rest<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
         chooser,
         pick,
         rest,
-        n: r.n,
+        n: number(r.n)?,
         up_to: r.up_to,
         act,
     })))
@@ -607,12 +655,12 @@ fn matched_kinds(ins: &[Value], at: usize) -> Option<Kinds<'_>> {
         return None;
     };
     let kinds = (name == "OneForEach").then(|| list.arr()).flatten()?;
-    let (n, up_to) = count_up(field(ca, "count"))?;
+    let (n, up_to) = count_up(field(ca, "count"), false)?;
     let (_, "Sacrifice", sac) = effect_op(ins.get(at + 1)?)? else {
         return None;
     };
     let (objects, target) = (field(ca, "objects"), field(sac, "objects"));
-    let whole = field(sac, "choose").is_null() && battlefield(objects) && usize::from(n) == kinds.len();
+    let whole = field(sac, "choose").is_null() && battlefield(objects) && args(n).int() == i64::try_from(kinds.len()).ok();
     let Some(loops) = binding else {
         // "Sacrifice a creature, an artifact, and a land": the picks themselves go.
         let you = |v: &Value| kind(v) == Some("AbilityController");
@@ -652,7 +700,8 @@ pub(super) fn one_for_each(ins: &[Value]) -> Option<Vec<Value>> {
     };
     let picks = field(act, "objects");
     let among = field(ca, "objects");
-    let ok = count_up(field(ca, "count"))? == (u8::try_from(kinds.len()).ok()?, true)
+    let ok = count_up(field(ca, "count"), false)
+        .is_some_and(|(n, up)| up && args(n).int() == i64::try_from(kinds.len()).ok())
         && kind(field(ca, "player")) == Some("AbilityController")
         && kind(among) == Some("Transition")
         && kind(picks) == Some("Selected")

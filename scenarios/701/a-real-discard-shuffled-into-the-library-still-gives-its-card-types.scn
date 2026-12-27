@@ -1,0 +1,38 @@
+# CR 701.9c, 614.1a: a card revealed and shuffled into its owner's library in place of the graveyard was
+# still discarded, and its values are those it was revealed with. The real instant (Oracle id
+# 6df1c314) with X = 1 discards such an artifact creature (Oracle id e80772e2): two card types,
+# two tokens.
+scenario a-real-discard-shuffled-into-the-library-still-gives-its-card-types
+cites 701.9c 614.1a 205.2a
+source cr-rule 701.9c
+seats 4
+format commander
+tag discard card-types replacement token oracle multiplayer
+def "Grim Rite" oracle 6df1c314-b97b-4bbc-8b7e-a07785347a49
+def "Steel Giant" oracle e80772e2-8623-4094-81a2-70828b2b151c
+
+[setup]
+autopay
+mana p1 {U}{1}
+card p1 hand "Grim Rite" as @rite
+card p1 hand "Steel Giant" as @giant
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @giant
+
+[expect]
+zone @giant library
+count p1 graveyard 1
+tokens p1 2 creature

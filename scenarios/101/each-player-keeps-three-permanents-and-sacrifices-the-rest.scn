@@ -1,0 +1,79 @@
+# p1's real sorcery (Oracle id 60e95faf-1496-4298-9588-52b50b05fc6b): each player chooses
+# three permanents they control, then sacrifices the rest. The active player chooses first,
+# each among their own, and nothing moves before the last choice. p2 controls three permanents
+# only and chooses them all (CR 101.4, 701.21a).
+scenario each-player-keeps-three-permanents-and-sacrifices-the-rest
+cites 101.4 701.21a
+source cr-rule 101.4
+seats 3
+format duel
+tag spell choose oracle multiplayer
+def "Even Fire" oracle 60e95faf-1496-4298-9588-52b50b05fc6b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Even Fire" as @spell
+card p1 battlefield "Plain Bear" as @a1
+card p1 battlefield "Plain Bear" as @a2
+card p1 battlefield "Plain Bear" as @a3
+card p1 battlefield "Plain Bear" as @a4
+card p2 battlefield "Plain Forest" as @b1
+card p2 battlefield "Plain Forest" as @b2
+card p2 battlefield "Plain Forest" as @b3
+card p3 battlefield "Plain Bear" as @c1
+card p3 battlefield "Plain Bear" as @c2
+card p3 battlefield "Plain Bear" as @c3
+card p3 battlefield "Plain Bear" as @c4
+card p3 battlefield "Plain Bear" as @c5
+mana p1 {R}{W}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @a1
+not-offered choose @c1
+not-offered choose done
+
+[actions]
+p1 choose @a1
+p1 choose @a2
+p1 choose @a4
+
+[expect]
+decision p2 choose
+zone @a3 battlefield
+not-offered choose @a3
+
+[actions]
+p2 choose @b1
+p2 choose @b2
+p2 choose @b3
+
+[actions]
+p3 choose @c1
+p3 choose @c3
+p3 choose @c5
+
+[expect]
+zone @a1 battlefield
+zone @a2 battlefield
+zone @a3 graveyard
+zone @a4 battlefield
+zone @b1 battlefield
+zone @b3 battlefield
+zone @c1 battlefield
+zone @c2 graveyard
+zone @c3 battlefield
+zone @c4 graveyard
+zone @c5 battlefield

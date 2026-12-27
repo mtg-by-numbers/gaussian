@@ -16,7 +16,7 @@ use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::cast::{announce, divide, modes, share_of};
+use super::super::cast::{announce, modes, share_of};
 use super::{CURSOR, SEAT, stage, targets};
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -90,11 +90,8 @@ fn bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
 ) -> Result<(usize, u16, u16), StepError> {
     let at = f.at as usize;
-    let (i, seat) = (
-        cx.read(at + CURSOR, 1) as usize,
-        cx.read(at + SEAT, 1) as u8,
-    );
-    let total = divide::total(cx, &ab.effect, seat)?;
+    let i = cx.read(at + CURSOR, 1) as usize;
+    let total = ab.effect.divide;
     let o = targets::stack_obj(cx, f);
     let prog = cx.env.derive.prog;
     let (lo, hi) = announce::share_bounds(cx.g, prog, o, &ab.effect, (i, total));

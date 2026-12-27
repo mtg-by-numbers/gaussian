@@ -55,6 +55,29 @@ impl Filter {
         (self.atoms.iter().take(usize::from(self.atoms_n))).find(|a| a.kind == atom::ALIKE)
     }
 
+    /// Whether a target player is set against the one the event names
+    /// ([`atom::seat_quality::EVENT`]).
+    pub fn asks_event_seat(&self) -> bool {
+        (self.atoms.iter().take(usize::from(self.atoms_n)))
+            .any(|a| a.kind == atom::SEAT_QUALITY && a.value & atom::seat_quality::EVENT != 0)
+    }
+
+    /// The filter one player's objects are counted by for [`atom::SEAT_QUALITY`]: this one
+    /// without what it asks of the player.
+    pub fn counted_by(&self) -> Self {
+        let mut f = *self;
+        f.atoms_n = 0;
+        for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
+            if !matches!(a.kind, atom::SEAT_QUALITY | atom::TARGET_REF)
+                && let Some(to) = f.atoms.get_mut(usize::from(f.atoms_n))
+            {
+                *to = *a;
+                f.atoms_n += 1;
+            }
+        }
+        f.with_reads()
+    }
+
     /// Whether an atom reads the controller of a target that is an object
     /// ([`atom::OF_OBJECT`], CR 109.4, 608.2h).
     pub fn reads_target_controller(&self) -> bool {

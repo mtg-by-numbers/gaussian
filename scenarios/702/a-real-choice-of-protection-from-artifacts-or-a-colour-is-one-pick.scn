@@ -1,0 +1,38 @@
+# An artifact cannot target the creature that chose artifacts. Artifacts or a colour are one choice as the ability resolves (CR 608.2d, 702.16a).
+scenario a-real-choice-of-protection-from-artifacts-or-a-colour-is-one-pick
+cites 702.16b
+source cr-rule 702.16b
+seats 2
+format commander
+tag oracle grant choice
+def "Card A" oracle cddf2e46-79dc-4d6f-bb67-db55d966e8e2
+def "Card C" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card T" oracle f9afad36-933f-4d18-acb7-32e5cb5c8161
+def "Card O" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card C" as @f1
+card p1 battlefield "Card C" as @f2
+card p1 battlefield "Card C" as @f3
+card p1 battlefield "Card T" as @tool
+card p1 battlefield "Card O" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @it ability 0
+p1 choose @f1
+p1 choose @f2
+p1 pass
+p2 pass
+p1 choose 5
+p1 activate @tool ability 0
+
+[expect]
+decision p1 choose
+has-keyword @it protection
+offered choose @other
+not-offered choose @it

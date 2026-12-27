@@ -1,0 +1,51 @@
+# Four seats. A creature enters and, if its controller cast it, mills four cards; when they do, a small creature card of
+# theirs returns. The "when you do" stands behind the intervening "if" (CR 603.4) and still waits for the mill: its target
+# is chosen after the four cards are in the graveyard (CR 603.12).
+scenario a-real-cast-only-trigger-returns-a-card-when-its-mill-was-done
+cites 603.3d
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Grave Warden" oracle 0c3d86b6-5dcd-4016-9b4a-d4f66b1e963f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grave Warden" as @w
+card p1 graveyard "Moss Bear" as @bear
+mana p1 {C}{W}{B}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+zone @bear graveyard
+count p1 graveyard 5
+decision p1 choose
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+count p1 graveyard 4

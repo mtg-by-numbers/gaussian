@@ -1,5 +1,5 @@
 //! A play permission over the cards a mill put in a graveyard compiles to one
-//! `MAY_PLAY` per card still there (CR 305.1, 601.3, 701.17a): the mill keeps
+//! `PERMIT` per card still there (CR 305.1, 601.3, 701.17a): the mill keeps
 //! its set register, and the permission loops over it. A permission over a
 //! set no mill made refuses by name. Invented shapes only.
 
@@ -30,25 +30,26 @@ fn ops(b: &Body) -> Vec<Instr> {
 }
 
 /// "Mill a card, then play it this turn" keeps the mill's set and marks each
-/// card of it: the mill's `MOVE_SET` comes first, then the loop's `MAY_PLAY`.
+/// card of it: the mill's `MOVE_SET` comes first, then the loop's `PERMIT`.
 #[test]
 fn a_permission_over_the_milled_cards_marks_each() {
     let b = body(vec![mill(), Effect::MayPlayThisTurn(ObjSet::Moved(0), false)]);
     let i = ops(&b);
     let at = |op| i.iter().position(|x| x.op == op);
-    let (moved, play) = (at(Opcode::MoveSet), at(Opcode::MayPlay));
+    let (moved, play) = (at(Opcode::MoveSet), at(Opcode::Permit));
     assert!(moved.is_some() && play.is_some(), "{i:?}");
     assert!(moved < play, "the cards are milled before they are marked");
     assert!(at(Opcode::ForEachIn).is_some(), "one mark per milled card");
 }
 
-/// A cast-only permission is the same ops with the operand set.
+/// The permission's row says cast only, or not.
 #[test]
-fn a_cast_only_permission_sets_the_operand() {
-    let b = body(vec![mill(), Effect::MayPlayThisTurn(ObjSet::Moved(0), true)]);
-    let play = ops(&b).into_iter().find(|x| x.op == Opcode::MayPlay).expect("MAY_PLAY");
-    assert_ne!(play.args, ops(&body(vec![mill(), Effect::MayPlayThisTurn(ObjSet::Moved(0), false)]))
-        .into_iter().find(|x| x.op == Opcode::MayPlay).expect("MAY_PLAY").args);
+fn a_cast_only_permission_is_cast_only() {
+    for only in [true, false] {
+        let b = body(vec![mill(), Effect::MayPlayThisTurn(ObjSet::Moved(0), only)]);
+        let c = compile(&b, &Subtypes::default()).expect("compiles");
+        assert_eq!(c.permits.iter().map(|p| p.cast_only).collect::<Vec<_>>(), [only]);
+    }
 }
 
 /// With no mill before it the set names nothing: the compile refuses by name.

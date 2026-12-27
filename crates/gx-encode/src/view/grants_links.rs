@@ -308,8 +308,6 @@ impl SeatView<'_> {
             link::FORETOLD
             | link::PLOTTED
             | link::WARPED
-            | link::EXILE_PERMIT
-            | link::EXILE_HELD
             | link::PLAY_PERMIT
             | link::TURN_RULE
             | link::GAME_RULE => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),

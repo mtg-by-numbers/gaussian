@@ -29,6 +29,17 @@ pub enum Subject {
     Recipient,
 }
 
+/// Which damage counts (CR 120.2, 510.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DamageKind {
+    /// Damage of any kind.
+    Any,
+    /// Combat damage only (CR 510.2).
+    Combat,
+    /// Only damage that is not combat damage.
+    Noncombat,
+}
+
 /// How one batch of damage divides into occurrences that trigger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Per {
@@ -49,8 +60,8 @@ pub struct DamageEvent {
     pub sources: Filter,
     /// What the damage must be dealt to.
     pub recipients: Recipients,
-    /// Combat damage only (CR 510.2); false for damage of any kind.
-    pub combat_only: bool,
+    /// The kind of damage.
+    pub kind: DamageKind,
     /// The side the ability is about.
     pub subject: Subject,
     /// How a batch groups into occurrences.

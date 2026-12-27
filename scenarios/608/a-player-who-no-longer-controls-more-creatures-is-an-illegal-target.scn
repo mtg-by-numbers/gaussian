@@ -1,0 +1,60 @@
+# p1's real enchantment (Oracle id cf0dcb27-f02e-4065-81dc-75fbbb09ea3f) targets a player who
+# controls more creatures than the player whose upkeep it is: p1 with two against p2's one, not p3
+# with one. p2 destroys one of the two in response, and the ability does nothing (CR 608.2b).
+scenario a-player-who-no-longer-controls-more-creatures-is-an-illegal-target
+cites 608.1 603.3d
+source cr-rule 608.1
+seats 3
+format duel
+tag target oracle trigger
+def "Herd Pact" oracle cf0dcb27-f02e-4065-81dc-75fbbb09ea3f
+def "Quick End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p2 battlefield "Black Mire" x 3
+card p1 battlefield "Herd Pact" as @pact
+card p1 battlefield "Plain Bear" as @one
+card p1 battlefield "Plain Bear"
+card p2 battlefield "Plain Bear"
+card p3 battlefield "Plain Bear"
+card p2 hand "Quick End" as @end
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+offered choose p1
+not-offered choose p2
+not-offered choose p3
+
+[actions]
+p2 choose p1
+p2 cast @end target @one
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @one graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+stack 0
+decision p2 priority upkeep
+count p2 graveyard 1

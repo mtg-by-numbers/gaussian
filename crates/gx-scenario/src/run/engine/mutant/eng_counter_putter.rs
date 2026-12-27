@@ -105,6 +105,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-trigger-on-a-counter-triggers-for-each-counter-put-at-once",
             "a-real-trigger-on-a-counter-hears-each-counter-a-creature-enters-with",
+            "a-real-trigger-hears-each-lore-counter-its-controller-puts-on-a-saga",
         ],
     ),
 ];

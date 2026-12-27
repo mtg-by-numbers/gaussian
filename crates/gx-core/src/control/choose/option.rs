@@ -7,7 +7,8 @@
 //! Single-pick (`CHOOSE_VALUE dst, #(OPTION_BASE + n), seat`,
 //! `exec::choice::option`) keeps `n` in `filter` (high byte 0): the legal list
 //! is `CHOOSE | 0` to `CHOOSE | n - 1` with no `DONE` (`min = max = 1`), and
-//! [`deliver_picks`] writes the chosen index into register `reg`.
+//! [`deliver_picks`] writes the chosen index into register `reg`. Until it is answered the pick
+//! set (`SET`) holds the options that can't be done ([`bar`]), which are not listed (CR 608.2d).
 //!
 //! Multi-pick (`CHOOSE_VALUE dst, #choose_option::pack(n, min, max), seat`)
 //! sets [`MULTI_FLAG`] in `filter` and uses the frame's existing pick set
@@ -139,6 +140,16 @@ pub(crate) fn set_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx.set(usize::from(at) + FILTER, 2, u64::from(n))
 }
 
+/// Leaves the options of `barred` out of the unanswered single-pick `OPTION` frame at `at`: they
+/// can't be done, so they can't be chosen (CR 608.2d).
+pub(crate) fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    barred: u8,
+) -> Result<(), StepError> {
+    cx.set(usize::from(at) + SET, 4, u64::from(barred))
+}
+
 /// Records `n` options in the single-pick `OPTION` frame at `at` and marks it
 /// as an optional `{X}` payment ask ([`PAY_X_FLAG`]).
 pub(crate) fn set_pay_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -209,15 +220,13 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     }
     if !multi(cx, at) {
-        match paying(cx, at)? {
-            None => {
-                sink.push_range(code(class::CHOOSE, 0), n);
-            }
-            Some(open) => {
-                for i in (0..n.min(32)).filter(|i| open >> i & 1 != 0) {
-                    sink.push(code(class::CHOOSE, i));
-                }
-            }
+        let open = open(cx, at)?;
+        if open == u32::MAX {
+            sink.push_range(code(class::CHOOSE, 0), n);
+            return Ok(());
+        }
+        for i in (0..n.min(32)).filter(|i| open >> i & 1 != 0) {
+            sink.push(code(class::CHOOSE, i));
         }
         return Ok(());
     }
@@ -231,6 +240,15 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         sink.push(code(class::DONE, 0));
     }
     Ok(())
+}
+
+/// The options the unanswered single-pick `OPTION` frame at `at` lists, a bit each.
+fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<u32, StepError> {
+    let barred = cx.read(at + SET, 4) as u32;
+    Ok(paying(cx, at)?.unwrap_or(u32::MAX) & !barred)
 }
 
 /// The options a mana ability's question lists while a cost is being paid, when not all
@@ -273,7 +291,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         // An answer the question does not list is refused.
         if class_of(action) != class::CHOOSE
             || i >= n
-            || paying(cx, at)?.is_some_and(|open| open.checked_shr(i).unwrap_or(0) & 1 == 0)
+            || open(cx, at)?.checked_shr(i).unwrap_or(0) & 1 == 0
         {
             return Err(StepError::OutOfRange);
         }

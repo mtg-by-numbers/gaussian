@@ -729,6 +729,23 @@ fn choose_one_of_the_exiled_cards() {
     assert_eq!(got, Ok(chosen(2, PlayUntil::EndOfYourNextTurn)));
 }
 
+/// CR 608.2d, 601.3, 611.2a: another player chooses the card, and the permission is yours over the
+/// one card they chose.
+#[test]
+fn a_card_another_player_chose_is_yours_to_play() {
+    use gx_front::ir::effect::GrantUntil;
+    use gx_front::ir::filter::ObjSet;
+    let other = r#"{"kind": "EventSubject"}"#;
+    let got = effects(&[exile(2), pick_of(other, AS_ONE), permit("Either", CHOSEN, "Exile", NEXT_TURN)]);
+    let got = got.expect("the pick and the permission lower");
+    let [_, Effect::Pick(k), Effect::PlayGrant(p)] = &got[..] else {
+        panic!("not an exile, a pick and a permission: {got:?}");
+    };
+    assert_eq!((k.by, k.up_to), (PlayerRef::EventSubject, false));
+    assert_eq!((&p.cards, p.player), (&ObjSet::Moved(k.keep), PlayerRef::You));
+    assert_eq!((p.until, p.cast_only), (GrantUntil::EndOfNextTurn, false));
+}
+
 /// The shapes next to it stay refused by name, never lowered as the plain exile.
 #[test]
 fn choose_one_shapes_that_stay_refused() {
@@ -736,17 +753,11 @@ fn choose_one_shapes_that_stay_refused() {
         let e = effects(ins).expect_err("refused");
         assert!(e.contains(what), "{e}");
     };
-    // Another player chooses.
-    let other = r#"{"kind": "EventSubject"}"#;
-    refused(
-        &[exile(2), pick_of(other, AS_ONE), permit("Either", CHOSEN, "Exile", NEXT_TURN)],
-        "Duration::UntilEndOfNextTurn",
-    );
-    // Two cards are chosen, not one.
+    // Two cards are chosen, not one: "that card" names neither.
     let two = r#"{"AsManyAsCan": {"args": 2, "kind": "Constant"}}"#;
     refused(
         &[exile(3), pick_of(YOU, two), permit("Either", CHOSEN, "Exile", NEXT_TURN)],
-        "Duration::UntilEndOfNextTurn",
+        "pick read",
     );
     // A face-down exile, a held window and another's library.
     refused(

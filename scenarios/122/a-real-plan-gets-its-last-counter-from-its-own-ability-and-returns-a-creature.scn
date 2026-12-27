@@ -1,0 +1,57 @@
+# Four seats. The enchantment of Oracle id 4777fa96 has three plan counters. p1 taps a creature of the
+# type it names: one card is milled and the fourth counter put (CR 122.7). It is sacrificed, and then
+# the creature card is chosen that comes back (CR 603.12).
+scenario a-real-plan-gets-its-last-counter-from-its-own-ability-and-returns-a-creature
+cites 122.7
+source cr-rule 122.7
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Yard Plan" oracle 4777fa96-12a5-42d5-840f-ddd85f4a4b68
+def "Helper" oracle a1afb796-1b0b-4f41-9c8f-5320c9af5989
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Yard Plan" as @e counter plan 3
+card p1 battlefield "Helper" as @h
+card p1 graveyard "Bear" as @b
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e ability 0
+p1 choose @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @h
+counter @e plan 4
+count p1 graveyard 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+zone @e graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+count p1 stack 0

@@ -1,0 +1,23 @@
+scenario any-target-takes-a-creature-or-a-player-77d6c141
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 77d6c141-5670-4120-9346-dc2fdcb66e50
+def "Card B" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {U}{C}
+autopay
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @c1

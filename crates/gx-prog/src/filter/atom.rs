@@ -329,6 +329,10 @@ pub const SHARES_COLOUR: u8 = 48;
 /// `EQ` only; reads the candidate's type bits against [`FilterCx::sigs`](super::FilterCx::sigs).
 pub const SHARES_TYPE: u8 = 49;
 
+/// A quality of a target that is a player (CR 115.1, 601.2c, 608.2b): `value` is a
+/// [`seat_quality`], read by `gx-core::target::quality` alone. The rest of its filter is what one
+/// player's objects are counted by; no object passes a filter with this atom.
+pub const SEAT_QUALITY: u8 = 67;
 /// The colour bits (white to green; CR 105.1) of the signature's colour field that
 /// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
 pub const SHARED_COLOURS: u32 = 0x1f;
@@ -488,6 +492,8 @@ pub const ROWS: &[Row] = &[
     row!(GOADED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
     // CR 205.2a, 205.3m: the candidate's card types or creature types.
     row!(ALIKE, needs: n::TARGETS | n::SUBTYPES, parts: p::TARGETS, chars: cf::CHARS_TYPES | cf::CHARS_SUBTYPES),
+    // CR 115.1: read of a seat, never of a candidate object.
+    row!(SEAT_QUALITY),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -573,6 +579,33 @@ pub mod turn_history {
     pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
     /// Dealt damage to the triggering event's object this turn (CR 120.3, 603.2).
     pub const DEALT_TO_EVENT: u8 = 1 << 6;
+}
+
+/// The `value` of a [`SEAT_QUALITY`] atom. Bits 0 to 3 are the quality, bit 4 the other player of
+/// the first three.
+pub mod seat_quality {
+    /// Is not the other player.
+    pub const NOT: i16 = 0;
+    /// Its life total compares by `cmp` with the other player's (CR 119.1).
+    pub const LIFE: i16 = 1;
+    /// The objects that pass the filter for it compare in number with the other player's.
+    pub const COUNT: i16 = 2;
+    /// It is the active player (CR 102.1).
+    pub const ACTIVE: i16 = 3;
+    /// It attacked this turn (CR 508.1).
+    pub const ATTACKED: i16 = 4;
+    /// It lost life this turn (CR 119.3).
+    pub const LOST_LIFE: i16 = 5;
+    /// The source dealt it damage this turn (CR 120.3a).
+    pub const DAMAGED: i16 = 6;
+    /// The source dealt it combat damage this turn (CR 510.2).
+    pub const COMBAT_DAMAGED: i16 = 7;
+    /// The source's owner (CR 108.3), for [`NOT`].
+    pub const NOT_OWNER: i16 = 8;
+    /// Mask of the quality.
+    pub const WHAT: i16 = 15;
+    /// The other player is the one the triggering event names (CR 603.2), else the controller.
+    pub const EVENT: i16 = 16;
 }
 
 /// The `value` of a [`DEALT_DAMAGE_TO_PLAYER`] atom (CR 120.3a, 102.2).

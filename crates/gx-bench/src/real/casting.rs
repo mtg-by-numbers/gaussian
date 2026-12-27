@@ -39,6 +39,8 @@ pub struct Castings {
     madness_x: Vec<u8>,
     /// Some card has madness.
     any_madness: bool,
+    /// Whether each card has miracle (CR 702.94a), whose cost is in the same cell; and whether one does.
+    miracle: (Vec<bool>, bool),
     /// The rider on each card's alternative cost (CR 702.109a, 702.152a), and
     /// whether some card has one.
     riders: (Vec<u8>, bool),
@@ -85,6 +87,10 @@ impl Castings {
             madness: rows.iter().map(|r| r.madness).collect(),
             madness_x: rows.iter().map(|r| r.madness_x).collect(),
             any_madness: rows.iter().any(|r| r.madness.is_some()),
+            miracle: (
+                rows.iter().map(|r| r.miracle).collect(),
+                rows.iter().any(|r| r.miracle),
+            ),
             riders: (
                 rows.iter().map(|r| r.casting.rider).collect(),
                 rows.iter().any(|r| r.casting.rider != 0),
@@ -219,6 +225,19 @@ impl Castings {
             .unwrap_or(0)
     }
 
+    /// Whether some card has miracle (`Program::has_miracle`).
+    pub fn any_miracle(&self) -> bool {
+        self.miracle.1
+    }
+
+    /// Whether card id `card` has miracle (`Program::miracle`).
+    pub fn miracle(&self, card: u16) -> bool {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.miracle.0.get(k))
+            .is_some_and(|&m| m)
+    }
+
     /// Whether some card has a dash or blitz rider (`Program::has_alt_riders`).
     pub fn any_rider(&self) -> bool {
         self.riders.1
@@ -258,6 +277,12 @@ macro_rules! madness_methods {
         }
         fn madness_x(&$s, card: u16, f: u8) -> u8 {
             $s.casting.madness_x($s.dfc.row_of(card, f))
+        }
+        fn has_miracle(&$s) -> bool {
+            $s.casting.any_miracle()
+        }
+        fn miracle(&$s, card: u16, f: u8) -> bool {
+            $s.casting.miracle($s.dfc.row_of(card, f))
         }
     };
 }

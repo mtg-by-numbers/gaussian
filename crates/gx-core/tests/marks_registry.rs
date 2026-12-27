@@ -31,16 +31,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     (
         "gx-view/src/seat_view.rs",
         "0x7F58",
-        "mirror of link::EXILE_PERMIT (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
-    ),
-    (
-        "gx-view/src/seat_view.rs",
-        "0x7F6F",
-        "mirror of link::EXILE_HELD (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
-    ),
-    (
-        "gx-view/src/seat_view.rs",
-        "0x7FA0",
         "mirror of link::PLAY_PERMIT (gx-view has no gx-core edge), pinned by public_links_are_the_registry_ids",
     ),
     (
@@ -66,16 +56,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     (
         "gx-blob/src/redact.rs",
         "0x7F58",
-        "mirror of link::EXILE_PERMIT (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
-    ),
-    (
-        "gx-blob/src/redact.rs",
-        "0x7F6F",
-        "mirror of link::EXILE_HELD (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
-    ),
-    (
-        "gx-blob/src/redact.rs",
-        "0x7FA0",
         "mirror of link::PLAY_PERMIT (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
     ),
     (
@@ -277,6 +257,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-prog/src/enter.rs",
         "0x7FB4",
         "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_CHARGE reads",
+    ),
+    (
+        "gx-prog/src/spell/tally.rs",
+        "0x7E92",
+        "the layout of the mark, which marks::link::OWN_ENTRY reads (gx-view has no gx-core edge)",
     ),
     (
         "gx-prog/src/chosen.rs",
@@ -622,8 +607,6 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::ENTRY_COPY, "staged, taken out by the entry stage"),
     (link::ENTER_PRICE, "staged, taken out by the entry stage"),
     (link::HELD, "its delayed record frees it (trigger::held)"),
-    (link::EXILE_PERMIT, "the exile permit sweep frees it"),
-    (link::EXILE_HELD, "the exile permit sweep frees it"),
     (link::PLAY_PERMIT, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),
     (
@@ -693,8 +676,6 @@ fn public_links_are_the_registry_ids() {
         link::FORETOLD,
         link::PLOTTED,
         link::WARPED,
-        link::EXILE_PERMIT,
-        link::EXILE_HELD,
         link::PLAY_PERMIT,
         link::HELD,
     ];
@@ -708,8 +689,6 @@ fn public_links_are_the_registry_ids() {
             link::FORETOLD,
             link::PLOTTED,
             link::WARPED,
-            link::EXILE_PERMIT,
-            link::EXILE_HELD,
             link::PLAY_PERMIT,
         ]
         .contains(&id);

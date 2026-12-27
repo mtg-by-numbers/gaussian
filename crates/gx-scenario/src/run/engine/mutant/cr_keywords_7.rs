@@ -26,9 +26,6 @@ group! {
     /// Endure always puts the counters: the controller is not asked (wrong,
     /// CR 701.63a).
     EndureCountersOnly,
-    /// Endure asks for the counters or the token even when the permanent is
-    /// gone (wrong, CR 701.63a, 608.2d).
-    EndureAsksWhenGone,
     /// Recruit's test reads the card it drew, not the card it discarded, when
     /// it is inside another effect (wrong, CR 608.2c, 701.70a).
     RecruitReadsTheDraw,
@@ -71,7 +68,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::EndureCountersOnly => Some("endure-counters-only"),
         M::EndureNoCounters => Some("endure-no-counters"),
         M::EndureAbilityController => Some("endure-ability-controller"),
-        M::EndureAsksWhenGone => Some("endure-asks-when-gone"),
         M::RecruitReadsTheDraw => Some("recruit-reads-the-draw"),
         M::ForageSacrificesAny => Some("forage-sacrifices-any"),
         M::ForageExilesTwo => Some("forage-exiles-two"),
@@ -157,11 +153,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::EndureAsksWhenGone,
-        &["701.63a"],
-        &["a-real-endure-with-the-creature-gone-makes-the-token-and-asks-nothing"],
-    ),
-    (
         M::ForageSacrificesAny,
         &["701.61a"],
         &["a-real-forage-creature-sacrifices-a-food-when-the-graveyard-is-short"],
@@ -225,7 +216,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EndureCountersOnly, "gx-front::lower::keyword_act"),
     (M::EndureNoCounters, "gx-front::lower::keyword_act"),
     (M::EndureAbilityController, "gx-front::lower::keyword_act"),
-    (M::EndureAsksWhenGone, "gx-front::lower::keyword_act"),
     (M::ForageSacrificesAny, "gx-front::lower::keyword_act"),
     (M::ForageExilesTwo, "gx-front::lower::keyword_act"),
     (M::DetainKeepsAbilities, "gx-front::lower::keyword_act"),

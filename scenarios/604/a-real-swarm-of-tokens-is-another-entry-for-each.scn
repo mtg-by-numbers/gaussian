@@ -1,0 +1,54 @@
+# Four seats. A creature (Oracle id 48f7217e) entered this turn alone and is 3/5; one spell then makes
+# 107 creatures at once, and it gets its +2/+0 (CR 603.6a, 400.7). A second one that enters after the
+# swarm has it at once.
+scenario a-real-swarm-of-tokens-is-another-entry-for-each
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag turn-history static token oracle multiplayer
+def "Lone Giant" oracle 48f7217e-ae11-44bd-ac42-7c8d9dd5dc36
+def "Card Maker" oracle b2347910-d6c6-4681-8316-7ef27056485c
+
+[setup]
+card p1 hand "Lone Giant" as @a
+card p1 hand "Lone Giant" as @b
+card p1 hand "Card Maker" as @spell
+mana p1 {G}{G}{W}{113}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+
+[actions]
+p1 cast @spell x 107
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 107 creature
+power @a 5
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @b 5

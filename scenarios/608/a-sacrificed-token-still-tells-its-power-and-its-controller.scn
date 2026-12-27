@@ -1,0 +1,47 @@
+# The target of p1's real instant (Oracle id 4d80bac5-ce62-4c5c-873a-ce81d2697842) is a 2/2 token of
+# p1, which no graveyard keeps. Its power and controller are those it last had, so p1 makes two
+# tokens (CR 608.2h, 111.7).
+scenario a-sacrificed-token-still-tells-its-power-and-its-controller
+cites 608.2h
+source cr-rule 608.2h
+seats 3
+format duel
+tag spell sacrifice oracle multiplayer
+def "Return To Wood" oracle 4d80bac5-ce62-4c5c-873a-ce81d2697842
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Echo" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 hand "Return To Wood" as @spell
+card p1 hand "Echo" as @echo
+card p1 battlefield "Plain Bear" as @bear
+mana p1 {G}{C}{C}{3}{U}{U}{U}
+await-copy @tok @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @echo target @bear
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 1 creature
+zone @tok battlefield
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose target @tok
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @bear battlefield
+tokens p1 2 creature
+tokens p2 0 creature

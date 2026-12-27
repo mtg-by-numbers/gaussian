@@ -78,6 +78,7 @@ files! {
     m1_z11_mutants = "m1_z11_mutants.rs",
     m1_z8_mutants = "m1_z8_mutants.rs",
     many_questions = "many_questions.rs",
+    miracle_ask = "miracle_ask.rs",
     misread_mutant = "misread_mutant.rs",
     modes_mutants = "modes_mutants.rs",
     monitors = "monitors.rs",
@@ -162,6 +163,7 @@ files! {
     vizier_turn_up = "vizier_turn_up.rs",
     vizier_unasked = "vizier_unasked.rs",
     vizier_who_pays = "vizier_who_pays.rs",
+    while_over = "while_over.rs",
     window_object_costs = "window_object_costs.rs",
     word_claims = "word_claims.rs",
 }

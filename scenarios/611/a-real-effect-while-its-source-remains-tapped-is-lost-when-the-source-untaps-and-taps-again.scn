@@ -1,0 +1,70 @@
+# Four seats. p1's artifact (Oracle id f07f98bb-4190-4643-aeb9-c5eaf358c97c) gives a creature +1/+1
+# for as long as it remains tapped. It is activated for one creature, untapped with that ability on
+# the stack, and activated again for the other. The duration of the first effect ended before the
+# effect would begin, so the first creature gets nothing though the artifact is tapped again; the
+# second does (CR 611.2b), until the artifact untaps.
+scenario a-real-effect-while-its-source-remains-tapped-is-lost-when-the-source-untaps-and-taps-again
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect status untap multiplayer oracle
+def "Plain Horn" oracle f07f98bb-4190-4643-aeb9-c5eaf358c97c
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Other Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Plain Horn" as @src
+card p1 battlefield "Plain Giant" as @first
+card p1 battlefield "Other Giant" as @second
+mana p1 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src target @first
+p1 op UNTAP @src
+p1 activate @src target @second
+
+[expect]
+tapped @src
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @second 4
+toughness @second 4
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tapped @src
+power @first 3
+toughness @first 3
+power @second 4
+toughness @second 4
+
+[actions]
+p1 op UNTAP @src
+p1 pass
+
+[expect]
+power @first 3
+toughness @first 3
+power @second 3
+toughness @second 3

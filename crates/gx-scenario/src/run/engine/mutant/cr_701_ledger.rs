@@ -33,6 +33,8 @@ group! {
     SurveilIgnoresTopOrder,
     /// A round of seats starts at seat 0, not the specified player (CR 701.38a).
     EachSeatFromSeatZero,
+    /// A round that starts with the controller starts with the active player (CR 701.38a).
+    FromYouFromActive,
     /// An exerted permanent never untaps again (CR 701.43a).
     ExertNeverClears,
     /// A cloaked card has no ward (CR 701.58a).
@@ -49,6 +51,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TopPositionGoesToBottom, "top-position-goes-to-bottom"),
     (M::SurveilIgnoresTopOrder, "surveil-ignores-top-order"),
     (M::EachSeatFromSeatZero, "each-seat-from-seat-zero"),
+    (M::FromYouFromActive, "from-you-from-active"),
     (M::ExertNeverClears, "exert-never-clears"),
     (M::CloakHasNoWard, "cloak-has-no-ward"),
     (M::HealRemovesOneMore, "heal-removes-one-more"),
@@ -72,6 +75,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::EachSeatFromSeatZero, &["701.38a"], &["a-vote-goes-round-in-turn-order"]),
     (M::EachSeatFromSeatZero, &["701.55d"], &["a-villainous-choice-is-faced-in-apnap-order"]),
     (M::EachSeatFromSeatZero, &["121.2c"], &["several-seats-draw-in-turn-order-from-the-active-seat"]),
+    (M::FromYouFromActive, &["701.38b"], &["a-vote-starts-with-the-controller-on-another-players-turn"]),
     (M::ExertNeverClears, &["701.43a"], &["an-exerted-creature-does-not-untap-next-turn"]),
     // The same bits hold a "your next untap step" lock.
     (M::ExertNeverClears, &["502.3"], &["a-real-your-untap-lock-is-used-up-while-another-player-has-the-creature"]),
@@ -92,6 +96,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TopPositionGoesToBottom, "gx-state::event"),
     (M::SurveilIgnoresTopOrder, "gx-core::exec"),
     (M::EachSeatFromSeatZero, "gx-core::control::choose"),
+    (M::FromYouFromActive, "gx-core::exec::each"),
     (M::ExertNeverClears, "gx-core::exec"),
     (M::CloakHasNoWard, "event"),
     (M::HealRemovesOneMore, "gx-core::exec::obj_ops"),

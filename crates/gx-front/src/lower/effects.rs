@@ -228,21 +228,45 @@ fn live_designated(affected: &Value) -> bool {
     k == "Objects" && designated(objs)
 }
 
+/// Whether the object reference `o` is one object, known as the effect resolves.
+fn fixed(o: &Value) -> bool {
+    matches!(
+        kind(o),
+        Some(
+            "Source"
+                | "Target"
+                | "AttachedTo"
+                | "AttachedToCurrentOrLastKnown"
+                | "EventSubject"
+                | "Result"
+        )
+    )
+}
+
+/// The objects of "this creature and target creature": a set of battlefield permanents whose
+/// filter names each one, known as the effect resolves (CR 611.2c).
+pub(super) fn each_named(objs: &Value) -> Option<Vec<&Value>> {
+    let zone = args(objs);
+    let shared = zone
+        .get("scope")
+        .and_then(|s| s.get("Shared"))
+        .and_then(Value::str);
+    let f = zone
+        .get("filter")
+        .filter(|_| kind(objs) == Some("Zone") && shared == Some("Battlefield"))?;
+    let xs = args(f)
+        .arr()
+        .filter(|xs| kind(f) == Some("AnyOf") && !xs.is_empty())?;
+    let one = |x| Some(args(x)).filter(|o| kind(x) == Some("SameObject") && fixed(o));
+    xs.iter().map(one).collect()
+}
+
 /// One `ObjectSet` of designated objects, or a non-empty union of them.
 fn designated(objs: &Value) -> bool {
     match kind(objs) {
         // A single fixed object determined as the effect resolves (CR 608.2c, 608.2h, 611.2c).
-        Some("One") => matches!(
-            kind(args(objs)),
-            Some(
-                "Source"
-                    | "Target"
-                    | "AttachedTo"
-                    | "AttachedToCurrentOrLastKnown"
-                    | "EventSubject"
-                    | "Result"
-            )
-        ),
+        Some("One") => fixed(args(objs)),
+        Some("Zone") => each_named(objs).is_some(),
         // The objects an earlier instruction made are fixed too (CR 608.2c, 611.2c).
         Some("Targets" | "Created") => args(objs).int().is_some(),
         // A resolved `Transition` or `Affected` names the specific objects an earlier
@@ -560,7 +584,14 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     let mut sets = Vec::new();
     let since = crate::fields::mark();
-    super::filter::set_list(objs, &mut sets)?;
+    match each_named(objs) {
+        Some(xs) => {
+            for x in xs {
+                sets.push(ObjSet::One(super::filter::obj_ref(x)?));
+            }
+        }
+        None => super::filter::set_list(objs, &mut sets)?,
+    }
     read_counter_object(a, since);
     let changes = a
         .get("changes")

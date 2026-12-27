@@ -1,0 +1,35 @@
+scenario morph-casts-face-down-2f6e9ab8
+cites 702.9
+source cr-rule 702.9
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 2f6e9ab8-6951-4c5f-bcde-0e96e0fe87f2
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {C}{C}{C}{W}{W}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c1 2
+not-keyword @c1 flying
+
+[actions]
+p1 play @c1 up
+
+[expect]
+power @c1 4
+has-keyword @c1 flying

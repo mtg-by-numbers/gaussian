@@ -26,6 +26,10 @@ group! {
     AskedPlayersCountAsTakers,
     /// The same of an act that moves nothing: a player who declines counts (wrong, CR 608.2c).
     CountsAPlayerWhoDeclined,
+    /// Each vote is counted for the first word (wrong, CR 701.38a).
+    EachVoteIsForTheFirstWord,
+    /// "Or the vote is tied" is not read, so a tie does nothing (wrong, CR 701.38).
+    ATiedVoteDoesNothing,
     /// "Any player may": the first player who accepts ends the asking (wrong, CR 118.12).
     StopsAskingAfterAPlayerPaid,
     /// "Any player may": each player does what they chose before the next is asked (wrong, CR 101.4).
@@ -83,6 +87,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AskedPlayersCountAsTakers,
         &["608.2h"],
         &["a-real-spell-returns-one-more-creature-for-each-opponent-who-returned-one"],
+    ),
+    (
+        M::EachVoteIsForTheFirstWord,
+        &["701.38b"],
+        &["a-word-nobody-votes-for-counts-no-votes"],
+    ),
+    (
+        M::ATiedVoteDoesNothing,
+        &["701.38b"],
+        &["a-tied-vote-does-what-the-second-word-says"],
     ),
     (
         M::CountsAPlayerWhoDeclined,
@@ -147,6 +161,11 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-front::lower::lanes::m1_earlier",
     ),
     (
+        M::EachVoteIsForTheFirstWord,
+        "gx-front::lower::players::vote",
+    ),
+    (M::ATiedVoteDoesNothing, "gx-front::lower::players::vote"),
+    (
         M::CountsAPlayerWhoDeclined,
         "gx-front::lower::players::took",
     ),
@@ -175,6 +194,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::PerPlayerDiscardsInTurn => "per-player-discards-in-turn",
         M::PerPlayerKindsReadLate => "per-player-kinds-read-late",
         M::AskedPlayersCountAsTakers => "asked-players-count-as-takers",
+        M::EachVoteIsForTheFirstWord => "each-vote-is-for-the-first-word",
+        M::ATiedVoteDoesNothing => "a-tied-vote-does-nothing",
         M::CountsAPlayerWhoDeclined => "counts-a-player-who-declined",
         M::StopsAskingAfterAPlayerPaid => "stops-asking-after-a-player-paid",
         M::PaysBeforeTheNextIsAsked => "pays-before-the-next-is-asked",

@@ -1,0 +1,43 @@
+# Card A (Oracle id cef72b9b-91b1-47ff-ab6e-91d3c548e98b) is blocked by two creatures. The combat
+# damage of each is prevented and one +1/+1 counter follows each prevention, whatever the damage
+# (CR 615.5). Damage outside combat is dealt.
+scenario a-real-creature-gets-one-counter-for-each-creature-whose-damage-is-prevented
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag prevent damage counters combat oracle
+def "Card A" oracle cef72b9b-91b1-47ff-ab6e-91d3c548e98b
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A" as @big
+card p2 battlefield "Card B" as @a
+card p2 battlefield "Card B" as @b
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 30
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @big p2
+p1 pass
+p2 pass
+p2 block @a @big
+p2 block @b @big
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass-to p1 main2
+
+[expect]
+counter @big +1/+1 2
+damage @big 0
+
+[actions]
+p1 op DEAL_DAMAGE @a @big 1
+
+[expect]
+counter @big +1/+1 2
+damage @big 1

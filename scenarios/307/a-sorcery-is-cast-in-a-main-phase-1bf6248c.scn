@@ -1,0 +1,22 @@
+scenario a-sorcery-is-cast-in-a-main-phase-1bf6248c
+cites 307.1
+source cr-rule 307.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 1bf6248c-658c-4540-8bee-81af79d349be
+def "Card B" oracle f3fad295-1af2-4ecc-8546-b121ad6be27b
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Card B" as @c2
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[expect]
+not-castable-as @c2 top

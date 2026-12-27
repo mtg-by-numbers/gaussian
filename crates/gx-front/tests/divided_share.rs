@@ -113,7 +113,7 @@ fn any_number_of_targets_divide_a_total_read_at_cast() {
 }
 
 /// CR 601.2c, 601.2d, 115.1d: the same word naming objects ("among any number of target
-/// creatures") is one optional place and a run word with no X bound (#4344): the damage is
+/// creatures") is one optional place and a run word bounded by that total (#4344): the damage is
 /// dealt to the run word's picks, each with the share at the place, and the divided form
 /// keeps the total read at cast. An activated ability's such word keeps the seven places.
 #[test]
@@ -130,6 +130,13 @@ fn an_object_word_divides_a_total_read_at_cast_over_a_run_word() {
     assert_eq!(
         (b.counts.len(), b.counts[0].places, b.counts[0].min_x, b.counts[0].max_x),
         (1, 1, false, false)
+    );
+    let Some(TargetForm::Divided { total, .. }) = &b.divided else {
+        panic!("not divided: {:?}", b.divided);
+    };
+    assert_eq!(
+        b.read.as_ref().map(|r| (r.start, r.places, &r.max)),
+        Some((0, 1, total))
     );
     assert_eq!(
         b.effects,

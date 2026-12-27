@@ -1,0 +1,96 @@
+# CR 603.12, 603.3d: a trigger made as another ability resolves chooses its own targets as it is put
+# on the stack. p1's real creature (Oracle id 6031d854-10a8-43da-b5c4-b561194bcd4e) deals 4 combat
+# damage to p2, and its trigger targets p3 alone, who mills four. p1 collects evidence, and the second
+# trigger targets a nonland card in the graveyard of p2, the player who was dealt the damage: not one
+# of p3, the target of the first trigger, and no land. p1 casts it without paying.
+scenario a-when-you-do-target-is-numbered-after-the-targets-of-its-trigger
+cites 603.3d
+source cr-rule 603.3d
+seats 3
+format duel
+tag trigger oracle multiplayer
+def "Night Reader" oracle 6031d854-10a8-43da-b5c4-b561194bcd4e
+def "Rebel Call" oracle cf113674-f809-4b97-9e8d-e22385446ddb
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Night Reader" as @reader
+card p1 graveyard "Rebel Call" as @big1
+card p1 graveyard "Rebel Call" as @big2
+card p2 graveyard "Plain Bear" as @bear
+card p2 graveyard "Plain Forest" as @land
+card p3 graveyard "Plain Bear" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @reader p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 16
+decision p1 choose
+offered choose p1
+offered choose p2
+offered choose p3
+
+[actions]
+p1 choose target p3
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p3 graveyard 5
+count p2 graveyard 2
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @big1
+p1 choose @big2
+
+[expect]
+decision p1 choose
+offered target @bear
+not-offered target @land
+not-offered target @other
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+not-offered choose @other
+
+[actions]
+p1 choose @bear
+
+[expect]
+count p1 stack 1
+zone @bear stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @bear battlefield
+controller @bear p1

@@ -1,0 +1,28 @@
+scenario an-attack-requirement-is-obeyed-a09da13e
+cites 500.2
+source cr-rule 500.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a09da13e-f8a3-410e-941a-9912d2cfe7de
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers

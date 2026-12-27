@@ -1,6 +1,6 @@
 // group: EngEscape + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_escape`: wrong engines for escape
-//! (CR 702.138). Each variant turns on a cold `gx_state::mutant::on` point in
+//! (CR 702.138) and disturb (CR 702.146). Each variant turns on a cold `gx_state::mutant::on` point in
 //! `gx-core`'s cast origin that breaks one half of what the id says. Compiled
 //! in a debug build only.
 
@@ -18,6 +18,9 @@ group! {
     NotMarked,
     /// A permanent cast from the hand is marked as escaped too (CR 702.138b).
     MarkedFromHand,
+    /// A card with disturb is tested as its front face, so its back Aura is offered with nothing
+    /// to enchant (CR 702.146a, 712.8c).
+    DisturbTestsFrontFace,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CountsItself, "escape-counts-itself"),
     (M::NotMarked, "escape-not-marked"),
     (M::MarkedFromHand, "escape-marked-from-hand"),
+    (M::DisturbTestsFrontFace, "disturb-tests-front-face"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -77,6 +81,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.138c"],
         &["a-real-escaped-creature-enters-with-counters-and-one-cast-from-hand-does-not"],
     ),
+    (
+        M::DisturbTestsFrontFace,
+        &["702.146a"],
+        &["a-real-disturb-aura-needs-a-creature-to-target"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -86,4 +95,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountsItself, "gx-core::control::cast"),
     (M::NotMarked, "gx-core::control::cast::origin"),
     (M::MarkedFromHand, "gx-core::control::cast::origin"),
+    (M::DisturbTestsFrontFace, "gx-core::control::cast::origin"),
 ];

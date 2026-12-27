@@ -52,6 +52,7 @@ use super::{
 use crate::act::{self, ActError, Acted};
 
 mod draw;
+pub(crate) mod draws;
 mod ends;
 mod lore;
 mod pool;
@@ -512,7 +513,10 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         id::BEGIN_COMBAT if here && gx_state::mutant::on("status-lost-at-step-change") => {
             untap::untap(cx, f.at, a)?;
         }
-        id::DRAW if here && !draw_after_priority() => draw(cx, f.at, a)?,
+        id::DRAW if here && !draw_after_priority() => {
+            draws::note(cx, at, a)?;
+            draw(cx, f.at, a)?;
+        }
         // CR 503.1, 702.62a: suspend's upkeep trigger, for each suspended card.
         // CR 702.30a: then the upkeep that has begun ends each echo gain.
         id::UPKEEP if here => {

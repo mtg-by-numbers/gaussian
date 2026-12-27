@@ -496,6 +496,17 @@ stored as `WHILE_CONTROLLED` (`gx-core::control::step::ends::outlasts_phasing`).
 before `WHILE_PHASED_IN` holds "for as long as it remains" as `WHILE_ON_BATTLEFIELD`, and plays
 on so.
 
+**A duration that ends before its effect begins** (CR 611.2b): the effect does nothing, also when the
+source is tapped, controlled or phased in again as the ability resolves. `gx-core::act::while_over` writes a
+link row (`WHILE_OVER`, freed as a turn begins) on each ability on the stack whose text has such a
+duration on its source, with the batch that untaps the source, gives it to another player or phases it
+out. A trigger that waits to be put on the stack is noted on its source with its batch, and the row moves
+to the ability. `ADD_EFFECT` reads it before it makes a record. A copy of the ability does not take it
+(CR 707.10): it is no characteristic and no choice, and the copy's own duration has not ended. A counter
+duration needs none: every ability with one puts the counter itself. Only a program with such a text pays
+(`rare::SOURCE_WHILE`). A save from before the row has none, and an ability on its stack is read by the
+source's state alone.
+
 **Dependency candidates and the order of one layer (target design).**
 
 ![How two CDA effects are ordered: same class test, trial-apply, edge, Tarjan SCC, earliest ready](img/06-layers-dependency.svg)

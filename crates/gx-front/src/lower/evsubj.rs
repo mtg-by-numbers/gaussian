@@ -177,6 +177,8 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::Explores(_)
         | TriggerEvent::Fights(_)
         | TriggerEvent::TurnedFaceUp(_)
+        | TriggerEvent::CountersPut { .. }
+        | TriggerEvent::EachCounterPut { .. }
         | TriggerEvent::Cast { .. }
         | TriggerEvent::CastGiven { .. } => true,
         // The group names the dealing source for a source's trigger (one
@@ -245,6 +247,8 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::Explores(_)
             | TriggerEvent::Fights(_)
             | TriggerEvent::TurnedFaceUp(_)
+            | TriggerEvent::CountersPut { .. }
+            | TriggerEvent::EachCounterPut { .. }
     ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d))
         || held;
     let target = matches!(ev, TriggerEvent::BecomesTarget { .. });

@@ -141,21 +141,17 @@ fn named_body(name: &str) -> String {
     )
 }
 
-/// CR 201.4, 201.5, 113.2c: a name inside an ability granted to another object
-/// is the card named, a literal `Named` filter; the card's own ability naming
-/// itself is a self-name test. Red before the fix: the grant lowered to
-/// `SharesNameWith(Source)`, which counts the grantee.
+/// CR 201.2, 201.4, 113.2c: a name is the card named, a literal `Named` filter, in an ability
+/// granted to another object and in the card's own; `SharesNameWith(Source)` would count the
+/// namesakes of whatever has the ability now.
 #[test]
-fn a_name_in_a_granted_ability_stays_the_card_named() {
-    use gx_front::lower::meld::hold_name;
-    let _face = hold_name("Stand In");
+fn a_name_in_an_ability_is_the_card_named() {
     let payload = activated().replace(BODY, &named_body("Stand In"));
     let got = format!("{:?}", granted(&grant(&payload)).expect("the grant lowers"));
     assert!(got.contains("Named(\"Stand In\")"), "{got}");
     assert!(!got.contains("SharesNameWith"), "{got}");
 
-    // The card's own (ungranted) ability naming itself keeps the self-name test.
     let own = json(&activated().replace(BODY, &named_body("Stand In")));
     let own = format!("{:?}", ability::ability(&own).expect("lowers"));
-    assert!(own.contains("SharesNameWith"), "{own}");
+    assert!(own.contains("Named(\"Stand In\")"), "{own}");
 }

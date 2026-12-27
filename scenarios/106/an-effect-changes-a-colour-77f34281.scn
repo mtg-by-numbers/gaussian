@@ -1,0 +1,36 @@
+scenario an-effect-changes-a-colour-77f34281
+cites 106.1b
+source cr-rule 106.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 77f34281-6f93-4043-a13d-8d83014e7620
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {U}{C}
+card p1 battlefield "Card B" as @c2
+card p1 library "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 choose target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 choose 2
+p1 choose done
+
+[expect]
+colour @c2 W B
+count p1 hand 1

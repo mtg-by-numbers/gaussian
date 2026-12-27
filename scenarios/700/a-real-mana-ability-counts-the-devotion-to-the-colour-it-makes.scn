@@ -1,0 +1,33 @@
+# One green mana for each green mana symbol in the costs of the permanents, none for a symbol of
+# another colour (CR 700.5).
+scenario a-real-mana-ability-counts-the-devotion-to-the-colour-it-makes
+cites 700.5
+source cr-rule 700.5
+seats 2
+format commander
+tag oracle grant choice
+def "Card A" oracle cfb8cdde-11f6-441a-942b-32d8c191fc90
+def "Card B" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+def "Card D" oracle 23be5c68-6530-474d-b677-551da4745b3c
+def "Right Spell" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+def "Other Spell" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+card p1 hand "Right Spell" as @right
+card p1 hand "Other Spell" as @other
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card B" as @one
+card p1 battlefield "Card B" as @two
+card p1 battlefield "Card D" as @three
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @it ability 4
+
+[expect]
+pool p1 2
+castable @right
+not-castable @other

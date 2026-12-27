@@ -1,0 +1,36 @@
+scenario a-flip-is-won-or-lost-85b8902f
+cites 701.26a
+source cr-rule 701.26a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 85b8902f-2515-4ded-b28a-a83334f089f1
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p3 battlefield "Card C" as @c3
+card p2 battlefield "Card D" as @c4
+tape coin tails
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+zone @c2 battlefield
+zone @c3 battlefield
+tapped @c1

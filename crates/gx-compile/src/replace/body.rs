@@ -1,0 +1,97 @@
+//! `gx-compile::replace::body`: damage that is replaced, or prevented whole, and what happens
+//! then ([`DamageBody`]; CR 614.1a, 614.6, 615.5).
+//!
+//! One damage row whose routine names a body row of the face (`gx_prog::repl::body`,
+//! `Program::repl_body`). A row with a token takes the next rider index as an exile rider does,
+//! and the program build puts the token's card id in its place. The engine runs the steps right
+//! after the damage is replaced (`gx-core::replace::body`).
+
+use super::{ProgFilters, ReplDef, flags, routine};
+use crate::filter::Refusal;
+use crate::routine::counter;
+use crate::routine::m1p::dmgrepl_any;
+use gx_ir::shield::{BodyAct, BodyOn, BodyStep, DamageBody, DamageClass};
+use gx_prog::repl::body::{BODY, BODY_TOKENS, Body, STEPS, Step, act, on};
+
+/// Pushes the row of `b` onto `out`: one for the objects and the players together, or one each
+/// where no code names both (damage goes to one of them).
+pub(super) fn rows(
+    b: &DamageBody,
+    out: &mut Vec<ReplDef>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(), Refusal> {
+    let source = dmgrepl_any::source_code(&b.sources, b.kind == DamageClass::Combat, pf)?;
+    let affected = dmgrepl_any::recipients(b.objects.as_ref(), b.players.as_ref(), |f| pf.code(f))?;
+    // The engine has no place for these behind damage (`gx-core::replace::body::after`).
+    if (b.steps.iter()).any(|s| matches!(s.act, BodyAct::Draw | BodyAct::GainLife)) {
+        return Err("engine:replacement body act".into());
+    }
+    let routine = number(b.prevents, &b.steps, out, pf)?;
+    if routine::arg(routine) >= BODY_TOKENS && affected.len() > 1 {
+        return Err("engine:replacement body tokens".into());
+    }
+    let flags = if b.prevents { flags::PREVENTION } else { 0 };
+    out.extend(affected.into_iter().map(|affected| ReplDef {
+        affected,
+        source,
+        ..dmgrepl_any::template(b.kind, flags, routine)
+    }));
+    Ok(())
+}
+
+/// The routine of a new body row of `steps` on the face whose rows so far are `out`.
+pub(super) fn number(
+    prevents: bool,
+    steps: &[BodyStep],
+    out: &[ReplDef],
+    pf: &mut ProgFilters<'_>,
+) -> Result<u16, Refusal> {
+    let rider = out.iter().map(|d| routine::riders(d.routine)).sum();
+    let mut body = Body::of(prevents);
+    if steps.len() > STEPS {
+        return Err("engine:replacement body steps".into());
+    }
+    for (to, s) in body.steps.iter_mut().zip(steps) {
+        *to = step(s, rider)?;
+    }
+    let tokens = body.steps.iter().filter(|s| s.act == act::TOKENS).count();
+    if tokens > 1 {
+        return Err("engine:replacement body tokens".into());
+    }
+    let first = if tokens == 0 { BODY } else { BODY_TOKENS };
+    let bodies = pf.bodies.as_mut().ok_or("engine:replacement body site")?;
+    let k = u16::try_from(bodies.len()).map_err(|_| "engine:replacement bodies")?;
+    if k >= BODY_TOKENS - BODY {
+        return Err("engine:replacement bodies".into());
+    }
+    bodies.push(body);
+    Ok(routine::code(routine::PREVENT, first | k))
+}
+
+/// The row of one step; `rider` is the next rider index of the face's tokens.
+fn step(s: &BodyStep, rider: usize) -> Result<Step, Refusal> {
+    let (act, on, what) = match &s.act {
+        BodyAct::Put(k, on) => (act::PUT, *on, u16::from(counter::of(*k)?)),
+        BodyAct::Remove(k, on) => (act::REMOVE, *on, u16::from(counter::of(*k)?)),
+        BodyAct::Mill(on) => (act::MILL, *on, 0),
+        BodyAct::ExileTop(on) => (act::EXILE_TOP, *on, 0),
+        BodyAct::Tokens(_) => {
+            let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
+            (act::TOKENS, BodyOn::You, rider)
+        }
+        BodyAct::Draw => (act::DRAW, BodyOn::You, 0),
+        BodyAct::GainLife => (act::GAIN, BodyOn::You, 0),
+    };
+    Ok(Step {
+        act,
+        on: match on {
+            BodyOn::You => on::YOU,
+            BodyOn::Affected => on::AFFECTED,
+            BodyOn::Source => on::SOURCE,
+        },
+        times: s.times,
+        fixed: s.fixed,
+        prevented: s.prevented,
+        what,
+    })
+}

@@ -17,7 +17,9 @@ use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::derive::{Program, Source};
 use gx_view::sba_cand::{counter, counters_in};
-use gx_view::trig_index::{ABILITY_RECORD, filter, flags, put_each, removal_each, removal_mode};
+use gx_view::trig_index::{
+    ABILITY_RECORD, counters, filter, flags, put_each, removal_each, removal_mode,
+};
 
 /// The most occurrences one removal is for a row that hears each counter
 /// removed (CR 603.2c). A placement has no such cap: as many triggers as
@@ -45,14 +47,19 @@ pub(super) fn heard<G: EmitStore + ?Sized>(
     kind != Some(K::RemoveCounters) || qualifier == 0 || every() || leaves_none(g, ev)
 }
 
-/// The counters row program entry `e` is, by its `this` byte: `None` for an
-/// entry with no such row.
+/// The marks of the counters row program entry `e` is: `None` for an entry
+/// with no such row.
 fn removal_row(prog: &dyn Program, e: &TrigEntry) -> Option<u8> {
     if e.subject_filter & filter::PROGRAM == 0 {
         return None;
     }
     let t = prog.trigger_by_routine(e.ability & !ABILITY_RECORD)?;
-    (t.on == On::Enter).then_some(t.this)
+    match t.on {
+        On::Enter => Some(t.this),
+        // CR 122.6: a row about another kind of counter keeps only the mark that hears each one.
+        On::Counter(_) => Some(t.this & counters::EACH | counters::THIS),
+        _ => None,
+    }
 }
 
 /// Whether `ev` takes counters off an object and entry `e` hears "one or more" of them: what one

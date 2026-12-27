@@ -243,6 +243,13 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
                 },
             )
         }
+        // CR 614.1a, 113.6: the source itself, wherever it is.
+        ("Everywhere", [one]) => (objects == Filter::SameObject(ObjRef::Source)
+            && change(one)?.get("SetDestination")?.str() == Some("Exile"))
+        .then_some(Repl::ToGraveyardInstead {
+            objects,
+            to: Destination::Exile,
+        }),
         ("Everywhere", [reveal, shuffle]) => (objects == Filter::SameObject(ObjRef::Source)
             && reveals_source(reveal)
             && change(shuffle)?.get("SetDestination")?.str() == Some("OwnersLibraryShuffled"))

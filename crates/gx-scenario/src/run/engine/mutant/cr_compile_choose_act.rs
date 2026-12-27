@@ -122,7 +122,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EachSearchInTurn,
         &["101.4"],
-        &["a-real-each-player-search-chooses-in-turn-order-then-all-put-together"],
+        &[
+            "a-real-each-player-search-chooses-in-turn-order-then-all-put-together",
+            "an-instant-asks-every-player-before-the-first-hand-is-discarded",
+        ],
     ),
     (
         M::EachChooseMoveInTurn,

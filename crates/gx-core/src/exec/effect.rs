@@ -41,11 +41,12 @@ use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d07_replacement::Shield;
 use gx_state::zone;
-use gx_view::derive::Source;
+use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
 pub(crate) mod arrival;
+mod copied;
 mod designated;
 mod full_records;
 mod full_sets;
@@ -189,14 +190,18 @@ impl Exec<'_> {
     pub(super) fn effect_step<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         match ins.op {
             Opcode::Shield => self.shield_step(g, routine, ins, pc),
             Opcode::Regenerate => self.regenerate_step(g, routine, ins, pc),
-            _ => self.add_effect_step(g, routine, ins, pc),
+            _ => self.add_effect_step(g, d, routine, ins, pc),
         }
     }
 
@@ -376,6 +381,9 @@ impl Exec<'_> {
                     let v = self.regs.r.get(r).copied().unwrap_or(0);
                     return Ok(Some([v as u16 as i16, (v >> 16) as u16 as i16, 0]));
                 }
+                if p.op == gx_view::ce::part::Op::Copy {
+                    return Ok(self.copy_regs((p.p, p.t)));
+                }
                 return Ok(match (reg(p.p)?, reg(p.t)?) {
                     (Some(x), Some(y)) => Some([x, y, 0]),
                     _ => None,
@@ -444,14 +452,51 @@ impl Exec<'_> {
         Ok(!self.replace_ring_bearer(g, ctl, scope, pc)?)
     }
 
-    /// Runs `ADD_EFFECT` (CR 611.2).
-    fn add_effect_step<G: EmitStore + ?Sized>(
+    /// Whether an effect of duration `dur_kind` on its source `src` begins (CR 611.2b): the duration did not
+    /// end before now, and "for as long as you control" it has the ability's controller control it now.
+    fn begins<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
+        (src, dur_kind): (u32, u8),
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if crate::act::while_over::is_over(g, self.stack_obj, dur_kind) {
+            return Ok(false);
+        }
+        // Engine point (CR 611.2b): wrong, nobody asks who controls the source, so the effect begins and ends.
+        if dur_kind != dur::WHILE_CONTROLLED
+            || gx_state::mutant::on("while-controlled-begins-for-anyone")
+        {
+            return Ok(true);
+        }
+        let Some(si) = live_existing(g, src) else {
+            return Ok(false);
+        };
+        let derive = &mut self.work.derive;
+        derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(crate::exec::error::derive_err(pc))?;
+        let you = self.ctx.slots.get(Ctx::Controller as usize).copied();
+        let has = gx_view::chars::controller_at(&d.view(), si);
+        Ok(has.map(u32::from) == you)
+    }
+
+    /// Runs `ADD_EFFECT` (CR 611.2).
+    fn add_effect_step<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
@@ -521,7 +566,10 @@ impl Exec<'_> {
                 | dur::WHILE_PHASED_IN
         ) {
             let lone = (set == 0 && !live_scope).then_some(ctr);
-            let Some((dk, u)) = guard::while_until(dur_kind, (src, lone), on_battlefield(g, src))
+            let Some((dk, u)) = self
+                .begins(g, d, (src, dur_kind), pc)?
+                .then(|| guard::while_until(dur_kind, (src, lone), on_battlefield(g, src)))
+                .flatten()
             else {
                 return Ok(());
             };
@@ -545,6 +593,7 @@ impl Exec<'_> {
             self.end_superseded(g, &rec, pc)?;
         }
         self.stage_record(g, rec, (set, ctr), pc)?;
+        self.end_older_copies(g, &rec, pc)?;
         if suspect {
             self.flag_designation(g, scope, gx_state::facts::id::SUSPECTED, true, pc)?;
         }
@@ -665,6 +714,7 @@ impl Exec<'_> {
                 return Ok(());
             }
         }
+        self.copy_record(g, &mut rec, pc)?;
         let r = g.regions();
         let spare = (0..r.ce.len()).find(|&k| free(r.ce_free, k) && !self.claims(recs, k));
         let k = spare.map_or_else(|| self.free_a_record(g, pc), Ok)?;

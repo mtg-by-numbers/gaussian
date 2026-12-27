@@ -209,6 +209,9 @@ pub mod seats {
     pub const OPPONENTS: u16 = 1;
     /// The same, and those who left the game: for what a player did (CR 800.4i).
     pub const EVERY_OPPONENT: u16 = 2;
+    /// Every seat still in the game, the ability's controller first (CR 701.38a). Every other set
+    /// is visited from the active player (CR 101.4).
+    pub const FROM_YOU: u16 = 3;
 }
 
 /// `COUNT_DISTINCT`'s index codes: the property whose different values are counted, or (the
@@ -234,4 +237,45 @@ pub mod values {
     pub const ONE_CREATURE_TYPE: u8 = 8;
     /// Set beside a code: the routine's own source is left out ("other").
     pub const OTHER: u8 = 0x80;
+    /// Set beside a code: the members of a set register are counted, not the objects a filter
+    /// names; bits 8 to 10 are the register's number.
+    pub const SET: u8 = 0x40;
+    /// The set registers a routine has.
+    const REGISTERS: u8 = 6;
+
+    /// What an index word asks for.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Asked {
+        /// The property code.
+        pub prop: u8,
+        /// The routine's own source is left out.
+        pub other: bool,
+        /// The set register counted.
+        pub set: Option<u8>,
+    }
+
+    /// The index word of `code` over set register `reg`.
+    pub const fn over(code: u8, reg: u8) -> u16 {
+        (code | SET) as u16 | (reg as u16) << 8
+    }
+
+    /// Reads index word `w`; `None` for an unknown property, a register a routine does not
+    /// have, and a register's number without [`SET`].
+    pub const fn read(w: u16) -> Option<Asked> {
+        let (code, reg) = (w as u8, (w >> 8) as u8);
+        let prop = code & !(OTHER | SET);
+        let set = match code & SET != 0 {
+            true => Some(reg),
+            false => None,
+        };
+        let most = if set.is_some() { REGISTERS } else { 1 };
+        if prop > ONE_CREATURE_TYPE || reg >= most {
+            return None;
+        }
+        Some(Asked {
+            prop,
+            other: code & OTHER != 0,
+            set,
+        })
+    }
 }

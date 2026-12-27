@@ -1,0 +1,50 @@
+# A real artifact (Oracle id fed77e0a-a4a6-4409-9cab-bf0fc2cd9f9b) goes to target player other
+# than its owner. The owner is p1 whoever controls it, so p2, who got it, may name p2 or p3 and
+# not p1 (CR 108.3, 601.2c).
+scenario a-player-other-than-the-owner-is-another-player-for-each-controller
+cites 608.1
+source cr-rule 608.1
+seats 3
+format duel
+tag target oracle
+def "Passed Idol" oracle fed77e0a-a4a6-4409-9cab-bf0fc2cd9f9b
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 battlefield "White Meadow" x 2
+card p1 battlefield "Passed Idol" as @idol
+mana p1 {C}{C}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @idol ability 0
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+not-offered choose p1
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+controller @idol p2
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @idol ability 0
+
+[expect]
+decision p2 choose
+offered choose p2
+offered choose p3
+not-offered choose p1

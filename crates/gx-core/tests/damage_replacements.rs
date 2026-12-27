@@ -183,6 +183,7 @@ impl Prog {
             .concat(),
             draw_two: defs_of(Repl::DrawInstead {
                 players: PlayerSet::One(PlayerRef::You),
+                later: false,
                 instead: DrawnInstead::Draw(2),
             }),
             cant_draw: vec![ReplDef {
@@ -708,12 +709,18 @@ fn cant_draw_beats_draw_two_instead() {
         let mut pcx = PullCx::new(&w.prog, &mut *w.x);
         let p = replace::phase1(&mut *w.g, &mut *w.d, &mut pcx, &mut rows, 0, None)
             .expect("phase1");
-        assert_eq!(p, Phase1::Done);
-        rows.n
+        (p, rows.n)
     };
-    assert_eq!(run(&mut w), 2);
+    // CR 121.2: the first draw is made before the second is looked at. Nothing is asked for it.
+    let second = Phase1::Choose {
+        cursor: 1,
+        cand: repl_index::EMPTY,
+        own_cand: false,
+        decider: 0,
+    };
+    assert_eq!(run(&mut w), (second, 2));
     w.create(1, CANT_DRAW);
-    assert_eq!(run(&mut w), 0);
+    assert_eq!(run(&mut w), (Phase1::Done, 0));
 }
 
 /// CR 615.12, 615.5, 510.2: "that many" counters after a prevention are put for all the damage of

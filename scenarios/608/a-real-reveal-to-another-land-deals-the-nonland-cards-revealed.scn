@@ -1,0 +1,47 @@
+# The same artifact as beside this file, with a land that is no Mountain: the damage is the number of nonland
+# cards revealed, two (CR 608.2c, 608.2h).
+scenario a-real-reveal-to-another-land-deals-the-nonland-cards-revealed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle library reveal multiplayer
+def "Stand-in Charm" oracle c9b1557b-70b1-44f2-9fc2-7aa0b035b187
+def "Card Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Charm" as @charm
+mana p1 {3}
+card p1 library "Moss Bear" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Card Land" as @w
+card p1 library "Moss Bear" as @under
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @charm target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events Reveal 3
+life p2 40
+offered choose @a
+offered choose @w
+not-offered choose @under
+
+[actions]
+p1 choose @w
+p1 choose @a
+
+[expect]
+decision p1 priority main1
+life p2 38
+library p1 @under @w @a @b

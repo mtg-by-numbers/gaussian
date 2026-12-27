@@ -1,0 +1,34 @@
+scenario a-step-beginning-triggers-0f12aec9
+cites 603.2b
+source cr-rule 603.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 0f12aec9-5898-4261-bebd-1b545e0aea68
+
+[setup]
+card p1 battlefield "Card A" as @c1  counter lore 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main2
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+counter @c1 lore 3

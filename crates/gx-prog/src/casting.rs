@@ -342,6 +342,8 @@ impl Casting {
     pub const BEAM_ME_UP: u16 = 1;
     /// The `subtype` of a [`flag::YARD_COST`] record that is mayhem (CR 702.187b).
     pub const MAYHEM: u16 = 1;
+    /// The `subtype` of a [`flag::YARD_COST`] record that is disturb (CR 702.146a).
+    pub const DISTURB: u16 = 2;
 
     /// Whether this record is of the keyword flashback itself (CR 702.34a), for a
     /// filter that asks for the keyword and not for the way to cast.
@@ -363,6 +365,13 @@ impl Casting {
     /// own: both pay mana and one other leg (CR 702.138a, 601.3).
     pub const fn legged(&self) -> bool {
         self.escape() || self.yard_cost()
+    }
+
+    /// Whether this is a disturb permission: the card is cast from its owner's graveyard as its
+    /// back face, for [`Self::pips`] (CR 702.146a).
+    #[inline]
+    pub const fn disturb(&self) -> bool {
+        self.yard_cost() && self.subtype == Self::DISTURB
     }
 
     /// Whether this record is a graveyard cast for a cost of mana and one

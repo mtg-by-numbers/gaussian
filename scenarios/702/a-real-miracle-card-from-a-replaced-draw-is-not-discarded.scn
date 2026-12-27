@@ -1,0 +1,44 @@
+# Four seats. An ability draws a card, reveals it and discards it if it is not a land. The draw is
+# replaced by two, so nothing more is done to a card drawn (CR 121.6c), miracle or not.
+scenario a-real-miracle-card-from-a-replaced-draw-is-not-discarded
+cites 702.94 702.94a 121.6c
+source cr-rule 702.94
+seats 4
+format commander
+tag keyword miracle replacement oracle multiplayer
+def "Stand-in Bolt" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+def "Stand-in Two" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Stand-in Seer" oracle 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Seer" as @b
+card p1 battlefield "Stand-in Two" as @r
+mana p1 {R}
+card p1 library "Stand-in Bolt" as @m
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority main1
+zone @m hand
+count p1 hand 2
+count p1 graveyard 0
+count p1 stack 1

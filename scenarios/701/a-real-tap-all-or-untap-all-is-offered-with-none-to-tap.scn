@@ -1,0 +1,66 @@
+# Four seats. As a creature dies, a real enchantment (Oracle id c8cd2b52-6d32-413f-9b26-2f9d436dbeae) has p1 tap the untapped
+# creatures that share a type with it or untap the tapped ones. An action on all of a set applies to however
+# many there are, none too, so both can be chosen with nothing to tap, and with nothing to untap (CR
+# 701.26b): the untap of none does nothing.
+scenario a-real-tap-all-or-untap-all-is-offered-with-none-to-tap
+cites 701.26b
+source cr-rule 701.26b
+seats 4
+format commander
+tag choice trigger oracle multiplayer
+def "Low Tide" oracle c8cd2b52-6d32-413f-9b26-2f9d436dbeae
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Low Tide" as @t
+card p1 battlefield "Ash Bear" as @a tapped
+card p2 battlefield "Ash Bear" as @b tapped
+card p3 battlefield "Ash Bear" as @d
+card p3 battlefield "Ash Bear" as @e tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose no
+offered choose yes
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority
+untapped @a
+untapped @b
+untapped @e
+
+[actions]
+p1 op DESTROY @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose no
+offered choose yes
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority
+untapped @a
+untapped @b

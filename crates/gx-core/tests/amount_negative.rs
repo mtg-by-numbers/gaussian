@@ -15,7 +15,8 @@ use gx_state::journal::{Full, FullLog, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::{NoProgram, PullCx};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::derive::PullCx;
 
 /// Where the one set register's tail sits in the frame bytes.
 const SETS: u16 = 0;
@@ -50,6 +51,31 @@ impl ChanceSource for Tape {
     }
     fn shuffle(&mut self, _order: &mut [u16]) -> Result<(), ChanceError> {
         Ok(())
+    }
+}
+
+/// No card, and one permission to play a card that any routine makes: the ops that exile a card for a
+/// player name it.
+struct OnePermission;
+
+impl Program for OnePermission {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face::default()
+    }
+    fn subtypes(&self, _: u16, _: u8) -> gx_prog::filter::Subtypes {
+        [0; gx_prog::filter::SUBTYPE_CELLS]
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn permit_made(&self, _: u16, index: u8) -> Option<u16> {
+        (index == 0).then_some(0)
+    }
+    fn permit(&self, at: u16) -> Option<&gx_prog::side::Permit> {
+        (at == 0).then_some(&gx_prog::side::Permit::PLAIN)
     }
 }
 
@@ -116,7 +142,7 @@ impl Board {
             Work {
                 staged: &mut staged,
                 payload: &mut payload,
-                derive: PullCx::new(&NoProgram, &mut *self.x),
+                derive: PullCx::new(&OnePermission, &mut *self.x),
             },
         );
         ex.sets = Some(SETS);

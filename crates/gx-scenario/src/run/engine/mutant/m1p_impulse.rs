@@ -8,11 +8,6 @@ use super::hooks::Hooks;
 
 group! {
     M1pImpulse;
-    /// A permission an impulse exile left a card outlives its window: the
-    /// listing treats every row of the seat as open whatever turn or step
-    /// it is (CR 611.2a, 513.1). Engine point `impulse-window-outlives` in
-    /// `gx-core::control::cast::origin::exile_permit`.
-    ImpulseWindowOutlives,
     /// A permission to cast a card from another zone lists a card with one face
     /// and the plain layout only: none with bestow, no prototype, split,
     /// Adventurer or double-faced one (CR 702.103a, 702.160a, 709.3, 712.8,
@@ -25,7 +20,6 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (M::ImpulseWindowOutlives, "impulse-window-outlives"),
     (
         M::PermitsListPlainCardsOnly,
         "permits-list-plain-cards-only",
@@ -40,15 +34,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::ImpulseWindowOutlives,
-        &["601.3", "513.1", "305.2", "111.10t"],
-        &[
-            "exiled-cards-playable-until-a-window-ends",
-            "a-land-exiled-this-way-is-played-as-the-land-drop",
-            "a-junk-token-exiles-the-top-card-to-play",
-        ],
-    ),
     (
         M::PermitsListPlainCardsOnly,
         &["601.3e", "702.103a"],
@@ -70,10 +55,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (
-        M::ImpulseWindowOutlives,
-        "gx-core::control::cast::origin::exile_permit",
-    ),
     (
         M::PermitsListPlainCardsOnly,
         "gx-core::control::cast::origin::faced",

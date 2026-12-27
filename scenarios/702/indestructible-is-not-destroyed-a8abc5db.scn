@@ -1,0 +1,27 @@
+scenario indestructible-is-not-destroyed-a8abc5db
+cites 702.12b
+source cr-rule 702.12b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a8abc5db-4e0b-488d-898a-8109690d5099
+def "Card B" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+commander p1 "Card B" battlefield as @c2
+commander p2 "Card B" battlefield as @c3
+card p1 battlefield "Card C" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @c1 indestructible
+has-keyword @c2 indestructible
+not-keyword @c4 indestructible
+not-keyword @c3 indestructible

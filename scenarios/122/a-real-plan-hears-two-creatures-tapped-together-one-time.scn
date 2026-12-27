@@ -1,0 +1,67 @@
+# Four seats. The enchantment of Oracle id f91c860e has three plan counters. Two creatures of p1
+# attack and are tapped at the same time: one counter, the fourth (CR 603.2c, 122.7). It is
+# sacrificed, and up to two cards are then chosen; p1 takes one (CR 603.12, 115.1d).
+scenario a-real-plan-hears-two-creatures-tapped-together-one-time
+cites 122.7
+source cr-rule 122.7
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Tap Plan" oracle f91c860e-3feb-4a5a-b7ef-4e7d38d61c75
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Hand Return Note" oracle 06e2ce8e-7341-4448-8625-cb1574eb179d
+
+[setup]
+card p1 battlefield "Tap Plan" as @e counter plan 3
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+card p1 graveyard "Hand Return Note" as @r
+card p1 hand "Bear" as @c
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+
+[expect]
+counter @e plan 4
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r
+
+[expect]
+zone @e graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r hand
+count p1 stack 0

@@ -1,6 +1,6 @@
 scenario a-spell-of-a4372c4c-resolves-and-shows-where-cards-go-and-control
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format commander
 tag oracle

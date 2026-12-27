@@ -76,7 +76,7 @@ fn renown_lowers_and_compiles() {
         TriggerEvent::Damage(Box::new(DamageEvent {
             sources: Filter::SameObject(ObjRef::Source),
             recipients: Recipients::Players(PlayerSet::All),
-            combat_only: true,
+            kind: gx_ir::dmgtrig::DamageKind::Combat,
             subject: Subject::Source,
             per: Per::SourceRecipient,
         }))

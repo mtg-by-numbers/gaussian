@@ -1,0 +1,55 @@
+scenario a-cast-card-goes-to-the-stack-7accdc91
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 7accdc91-3140-4096-a71f-0cee38d29e96
+def "Card B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card C" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{G}{G}
+autopay
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p1 hand "Card C" as @c3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+power @c1 4
+toughness @c1 1
+
+[actions]
+p1 cast @c3 target @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+power @c1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c1 4
+toughness @c1 7

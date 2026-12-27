@@ -25,8 +25,8 @@ use gx_view::ce::part::{Op, Part, Program, layer};
 
 /// Duration `(dur_kind, until)` for a "for as long as" continuous effect on
 /// its source (CR 611.2b); `None` when the source's status prevents the
-/// duration from starting (gone from the battlefield, or already untapped for
-/// `WHILE_TAPPED`).
+/// duration from starting (gone from the battlefield, phased out, or already
+/// untapped for `WHILE_TAPPED`).
 ///
 /// `WHILE_COUNTER` needs one scoped object (`lone` is the counter id then):
 /// its `until` is the id, and with no counter on the object the record ends at
@@ -41,6 +41,10 @@ pub(super) fn while_until(
         return lone.map(|id| (dur_kind, u32::from(id)));
     }
     let st = status?;
+    // CR 702.26b, 702.26f: nothing sees a permanent that is phased out.
+    if gx_prog::op::while_kind::of(dur_kind) != 0 && st & zone::status::PHASED_OUT != 0 {
+        return None;
+    }
     if dur_kind == dur::WHILE_TAPPED && st & zone::status::TAPPED == 0 {
         if !gx_state::mutant::on("while-tapped-begins-untapped") {
             return None;

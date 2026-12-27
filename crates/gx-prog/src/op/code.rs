@@ -540,7 +540,7 @@ ops! {
 
     InSet = 0xA0 "IN_SET" Overflow [Dst Set Obj] reads [] chars [] emits [];
     TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];
-    CopyValue = 0xA3 "COPY_VALUE" Overflow [Dst Obj None] reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [];
+    CopyValue = 0xA3 "COPY_VALUE" Overflow [Dst Obj Index] reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [];
     Regenerate = 0xA4 "REGENERATE" Overflow [Obj Index None] reads [SHIELDS INCARNATION] chars []
         emits [ShieldAdd];
     DestroyNoRegen = 0xA5 "DESTROY_NO_REGEN" Overflow [Obj None None] reads [ZONE] chars [CHARS_ABILITIES]
@@ -576,11 +576,11 @@ ops! {
     OnceTaken = 0xB2 "ONCE_TAKEN" Overflow [Dst Index None] reads [LINK] chars [] emits [];
     // The action was taken: record it for the source's tag (CR 603.2h, 400.7).
     OnceMark = 0xB3 "ONCE_MARK" Overflow [Index None None] reads [LINK] chars [] emits [LinkSet];
-    // CR 701.65a: exile the permanent and mark it for its owner to cast for {2}.
-    Airbend = 0xB4 "AIRBEND" Overflow [Obj None None] reads [ZONE] chars [] emits [ZoneMove LinkSet];
+    // CR 701.65a: exile the permanent; its owner gets permission `idx` of the routine over the card.
+    Airbend = 0xB4 "AIRBEND" Overflow [Obj Index None] reads [ZONE] chars [] emits [ZoneMove LinkSet];
     // CR 707.10d: `n` copies on top of the stack, ordered by their controller.
     OrderCopies = 0xB5 "ORDER_COPIES" Overflow [Val None None] reads [STACK] chars [] emits [StackWord];
-    // CR 305.1, 601.3: mark a card in a graveyard its controller may play (or cast) this turn.
+    // CR 702.62a, 702.170d: the card in exile gains suspend or becomes plotted (`casting::exiled_gains`).
     MayPlay = 0xB6 "MAY_PLAY" Overflow [Obj Index None] reads [LINK ZONE TURN] chars [] emits [LinkSet];
     // CR 115.1, 707.10d: the only target of a stack object, when it is one object.
     SoleTarget = 0xB7 "SOLE_TARGET" Overflow [Dst Obj None] reads [STACK] chars [] emits [];

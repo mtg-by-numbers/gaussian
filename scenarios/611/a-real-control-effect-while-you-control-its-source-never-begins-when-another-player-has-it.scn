@@ -1,0 +1,52 @@
+# Four seats. p1's creature (Oracle id 9a410f83-ed92-4b55-834a-c7cec8f5d1e2) would gain control of
+# p2's artifact creature (d2343af0-468b-42bc-8a0c-347c10f7e2f3) for as long as p1 controls the
+# first. With the ability on the stack p2 gains control of the source (an instant,
+# 484b3586-c0ed-4793-a3c0-e99f265e092d), so the effect never begins, not for a moment (CR 611.2b):
+# p2 has controlled the artifact creature without a break since p2's turn began and can still tap
+# it for mana (CR 302.6).
+scenario a-real-control-effect-while-you-control-its-source-never-begins-when-another-player-has-it
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect control multiplayer oracle
+def "Lamp Thief" oracle 9a410f83-ed92-4b55-834a-c7cec8f5d1e2
+def "Tin Walker" oracle d2343af0-468b-42bc-8a0c-347c10f7e2f3
+def "Hot Bribe" oracle 484b3586-c0ed-4793-a3c0-e99f265e092d
+
+[setup]
+card p1 battlefield "Lamp Thief" as @src
+card p2 battlefield "Tin Walker" as @tin
+card p2 hand "Hot Bribe" as @take
+mana p1 {1}{R}{R}
+mana p2 {4}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src target @tin
+p1 pass
+p2 cast @take target @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+controller @src p2
+controller @tin p2
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @tin 0

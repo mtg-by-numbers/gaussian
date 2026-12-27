@@ -2,23 +2,33 @@
 //! who it is for, how two of them on one card add up, a player who leaves, a full links pool.
 
 use super::*;
+use gx_prog::filter::cmp;
 use gx_prog::side::{Permit, price, until};
+use gx_prog::spell::{tally::WATCH_FROM, turn_history};
 
 const fn row(until: u8) -> Permit {
     Permit {
         until,
-        cast_only: false,
-        price: price::OWN,
-        spells: None,
-        cond: gx_prog::spell::Cond::NONE,
+        ..Permit::PLAIN
     }
 }
 
-/// This turn; until the end of the player's next turn; during it.
-pub(super) static ROWS: [Permit; 3] = [
-    row(until::END_OF_TURN),
+/// This turn; until the end of the player's next turn; during it; until their next end step; while
+/// the card is there: with their own cost, with mana of any type, and once watch 0 has counted.
+pub(super) static ROWS: [Permit; 7] = [
+    Permit::PLAIN,
     row(until::END_OF_YOUR_NEXT_TURN),
     row(until::DURING_YOUR_NEXT_TURN),
+    row(until::YOUR_NEXT_END_STEP),
+    row(until::WHILE_THERE),
+    Permit {
+        price: price::ANY_TYPE,
+        ..row(until::WHILE_THERE)
+    },
+    Permit {
+        cond: turn_history(WATCH_FROM, cmp::GE, 1),
+        ..row(until::WHILE_THERE)
+    },
 ];
 
 impl World {

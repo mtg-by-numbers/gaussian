@@ -1,0 +1,53 @@
+# Four seats. The creature of Oracle id c1b9475e hears its controller put time counters on a
+# permanent that player controls. A card suspended with five time counters is in exile and no
+# permanent (CR 110.1): nothing triggers. A creature of p1 that enters with two time counters is
+# given them by p1 (CR 122.6a): one token, however many counters.
+scenario a-real-watcher-of-time-counters-hears-a-permanent-and-not-a-suspended-card
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger suspend oracle multiplayer
+def "Time Watcher" oracle c1b9475e-a272-4820-b5f0-25f7a94ff834
+def "Slow Beast" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Vanisher" oracle 4921a314-fce7-4f3c-8546-6cf520a2c104
+
+[setup]
+card p1 battlefield "Time Watcher" as @k
+card p1 hand "Slow Beast" as @b
+card p1 hand "Vanisher" as @v
+mana p1 {G}{B}{3}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @b suspend
+
+[expect]
+zone @b exile
+count p1 stack 0
+
+[actions]
+p1 cast @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 battlefield 3

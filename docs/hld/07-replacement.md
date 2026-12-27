@@ -535,6 +535,18 @@ each 1 damage prevented this way" counts none. So "put a +1/+1 counter" has two 
 `ALL_PUT_THAT_MANY` and `ALL_PUT_COUNTERS`. The front reads the event's amount as the first and
 the performed prevention as the second (`replace_then::Much`).
 
+**What takes the place of damage** (CR 614.1a, 614.6, 615.5): counters put or removed, cards milled or
+exiled from a library, or tokens, for each 1 damage, a multiple of it, or a fixed number. Up to two
+steps are one row of the program's body table (`gx_prog::repl::body`, `Program::repl_body`); equal rows of
+several cards are one. The entry's routine is `PREVENT` with an argument from `0xE00`, whose low byte names the row. The
+entry has the `PREVENTION` flag when the damage is prevented, and no flag when something else happens
+"instead". `replace::body` takes the damage row away and stages the steps. Counters and tokens stand
+behind the last damage of the batch, and "that many" counters for damage of several sources at one time
+are one event (CR 615.5). A step says whether it counts the damage there was or the damage prevented
+(`Step::prevented`; `then::place` decides as above). Two copies of an effect that each
+change their own permanent are a choice (CR 616.1), and the one chosen takes all the damage of that
+time (`body::one_for_all`).
+
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
 created by `ShieldAdd` (kind 86): a prevention effect is a continuous
@@ -615,7 +627,10 @@ rows of its routine (side table `SHIELD_ROW`, `gx-prog::side`): "you" in one is 
 `controller` and the source its `source`. `Effect::MakeReplacement` is the one record
 of such an effect (`gx-front::lower::replace_made` reads it, `gx-compile::routine::made`
 compiles it): the row keeps the one object or player the effect names, and what the effect
-describes is a filter. Body rows share the shield
+describes is a filter. A body row says what happens in
+place of damage or of a draw (`gx_prog::repl::body`). "Except the first one they draw in each of
+their draw steps" is the qualifier `LATER_DRAW`: the `Step` frame of a draw step keeps how many cards
+the active player had drawn as it began (`control::step::draws`). Body rows share the shield
 table's existing cleanup and departure lifetimes.
 
 **Regeneration shield** (CR 614.8, 701.19): a shield row with flags bit 0 set

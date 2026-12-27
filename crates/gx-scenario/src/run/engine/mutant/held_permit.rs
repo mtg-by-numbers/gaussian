@@ -2,7 +2,7 @@
 //! `gx-scenario::run::engine::mutant::held_permit`: the engine points of a
 //! permission held while the card stays in exile (CR 611.2a, 609.4b, 406.3),
 //! one-line wrong branches behind `gx_state::mutant::on("name")` in
-//! `gx-core::control::cast::origin::exile_permit` and the op that writes it.
+//! `gx-core::control::cast::origin::permit` and the op that writes it.
 //! Compiled in a debug build only.
 
 group! {
@@ -54,11 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (
         M::HeldEndsWithTurn,
-        "gx-core::control::cast::origin::exile_permit",
+        "gx-core::control::cast::origin::permit",
     ),
     (M::HeldForTheOwner, "gx-core::exec::m1p_impulse"),
     (
         M::AnyManaEverywhere,
-        "gx-core::control::cast::origin::exile_permit",
+        "gx-core::control::cast::origin::permit",
     ),
 ];

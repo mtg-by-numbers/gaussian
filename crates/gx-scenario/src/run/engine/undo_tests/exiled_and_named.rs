@@ -43,6 +43,54 @@ zone @spell exile
 decision p1 priority main1
 ";
 
+/// Buyback and the exile replace one move; the last answer says which applies (CR 616.1).
+const BOUGHT_BACK: &str = "scenario undo-over-buyback-ordered-with-an-exile
+cites 616.1 614.1a 702.27a
+source cr-rule 616.1
+seats 4
+format commander
+tag replace keyword oracle multiplayer
+def \"Yard Caster\" oracle e4d52559-7624-48b2-96ba-e52ada6c507a
+def \"Bounce Back\" oracle 77637eff-2963-4402-88f3-ca346f762fc8
+def \"Target Thing\" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand \"Yard Caster\" as @s
+card p1 graveyard \"Bounce Back\" as @k
+card p2 battlefield \"Target Thing\" as @v
+mana p1 {U}{U}{C}{C}{C}{C}{C}{C}{C}
+card p1 library \"Filler Card\" x 8
+card p2 library \"Filler Card\" x 8
+card p3 library \"Filler Card\" x 8
+card p4 library \"Filler Card\" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @k
+p1 choose yes
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @k hand
+count p1 exile 0
+";
+
 /// Two finds, the second among the cards of another name. One shuffle for each time the second
 /// answer is given.
 const NAMED: &str = "scenario undo-in-a-search-for-different-names
@@ -90,4 +138,9 @@ fn a_cast_that_exiles_is_undone_and_forked() {
 #[test]
 fn a_search_for_different_names_is_undone_and_forked() {
     undone_and_forked(NAMED, 2);
+}
+
+#[test]
+fn a_buyback_ordered_with_an_exile_is_undone_and_forked() {
+    undone_and_forked(BOUGHT_BACK, 1);
 }

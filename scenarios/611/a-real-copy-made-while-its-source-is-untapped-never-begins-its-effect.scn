@@ -1,0 +1,60 @@
+# Four seats. p1's artifact (Oracle id f07f98bb-4190-4643-aeb9-c5eaf358c97c) gives a creature +1/+1
+# for as long as it remains tapped. With the ability on the stack it untaps; then p1 copies the
+# ability (0bf299da-1854-4153-baea-3cee2eb01ee8) for the other creature. The artifact is not tapped
+# at any time from the making of the copy to its end, so its effect never begins (CR 611.2b).
+scenario a-real-copy-made-while-its-source-is-untapped-never-begins-its-effect
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect stack copy status untap multiplayer oracle
+def "Plain Horn" oracle f07f98bb-4190-4643-aeb9-c5eaf358c97c
+def "Echo Engine" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Other Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Plain Horn" as @src
+card p1 battlefield "Echo Engine" as @eng
+card p1 battlefield "Plain Giant" as @first
+card p1 battlefield "Other Giant" as @second
+await-ability @horn @src
+mana p1 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src target @first
+p1 op UNTAP @src
+p1 activate @eng
+p1 choose target @horn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @src
+power @second 3
+toughness @second 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @first 3
+power @second 3

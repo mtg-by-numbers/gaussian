@@ -16,6 +16,10 @@ pub struct Pick {
     pub by: PlayerRef,
     /// The objects offered, as the instruction begins.
     pub from: ObjSet,
+    /// "A creature card and/or a land card": after the pick out of `from`, one more pick of the
+    /// same number out of each of these, among the objects not picked yet (CR 608.2d). All the
+    /// picks are kept as one set.
+    pub also: Vec<ObjSet>,
     /// How many: as many of them as there are (CR 609.3). `None`: any number.
     pub n: Option<Value>,
     /// Fewer than `n` may be picked, none included.

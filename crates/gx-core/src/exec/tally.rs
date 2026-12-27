@@ -10,6 +10,7 @@
 
 use gx_prog::spell::tally::{
     BIT_COUNT, EVERY_SEAT, LANDS_PLAYED, MASKS, THIS_COMBAT, WATCH_FROM, edge, found_after_leaving,
+    own_entry,
 };
 use gx_state::event::{EmitStore, tally};
 
@@ -61,6 +62,38 @@ pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, s: usize, id: u16) -> Optio
             .filter_map(|row| row.get(i))
             .fold(0u32, |a, &v| a.saturating_add(u32::from(v))),
     )
+}
+
+/// [`read`] for the object `source` that asks: a watch that counts "another" permanent's entry
+/// (`edge::ANOTHER_ENTERED`) leaves out the source's own, which its `marks::link::OWN_ENTRY` row
+/// tells (CR 400.7: a source that left and came back is a new object, with a row of its own).
+pub(crate) fn read_for<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    (s, id): (usize, u16),
+    source: u32,
+) -> Option<u32> {
+    let n = read(g, s, id)?;
+    let k = usize::from((id & 0xFF).saturating_sub(WATCH_FROM));
+    let another = |w: &gx_prog::spell::tally::Watch| w.edge == edge::ANOTHER_ENTERED;
+    if id & 0xFF < WATCH_FROM || !prog.history_watches().get(k).is_some_and(another) {
+        return Some(n);
+    }
+    let mark = crate::marks::link_value(g, source, crate::marks::link::OWN_ENTRY);
+    let own = own_entry(prog.history_watches(), id, s as u8, mark);
+    Some(n.saturating_sub(u32::from(own)))
+}
+
+/// [`read_for`] the permanent in `slot`, whose own ability asks.
+pub(crate) fn read_own<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    of: (usize, u16),
+    slot: u16,
+) -> Option<u32> {
+    let incarnation = g.regions().slots.get(usize::from(slot))?.incarnation;
+    let source = gx_state::store::ObjRef { slot, incarnation };
+    read_for(g, prog, of, source.to_u32())
 }
 
 /// Whether "an opponent did it this turn", the tally `id`, passes over seat `s` that left the game.

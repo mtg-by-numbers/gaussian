@@ -1,0 +1,49 @@
+scenario choices-are-made-as-it-resolves-784bda96
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 784bda96-5bc1-47bc-a69e-e38b047ed914
+def "Card B" oracle 133f5d30-d883-493e-93a1-cf9583db460b
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+not-keyword @c1 first-strike
+not-keyword @c1 vigilance
+has-keyword @c1 trample
+tapped @c2
+power @c1 2
+toughness @c1 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @c1 first-strike
+not-keyword @c1 vigilance
+not-keyword @c1 trample

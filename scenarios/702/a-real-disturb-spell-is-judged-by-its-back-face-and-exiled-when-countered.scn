@@ -1,0 +1,44 @@
+# CR 712.8c, 202.3b: a spell cast with disturb is its back face, with its front face's mana value. The
+# real {2}{W} creature (Oracle id 600db821-4210-4996-a3f7-e05a143e50c2) cast for {3}{W} has mana value 3, so
+# a counterspell for mana value 4 or more has no target; one for creature spells has. The countered spell is
+# exiled by its own replacement, which works on the stack (CR 113.6).
+scenario a-real-disturb-spell-is-judged-by-its-back-face-and-exiled-when-countered
+cites 702.146a 113.6
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Dawn Watcher" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Big Denial" oracle 11e02134-7b1a-46a4-a89e-7539dd1efada
+def "Beast Denial" oracle 250f8642-9754-48fd-8f09-70ed13d7a42c
+
+[setup]
+card p1 graveyard "Dawn Watcher" as @c
+card p2 hand "Big Denial" as @big
+card p2 hand "Beast Denial" as @beast
+mana p1 {3}{W}
+mana p2 {1}{U}{1}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c as disturb
+p1 pass
+
+[expect]
+not-castable @big
+castable @beast
+
+[actions]
+p2 cast @beast target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c exile

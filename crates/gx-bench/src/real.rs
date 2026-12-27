@@ -576,6 +576,9 @@ impl Program for RealBook {
     fn repl_token(&self, card: u16, rider: u16) -> u16 {
         self.replace.token(card, rider)
     }
+    fn repl_body(&self, k: u8) -> Option<&gx_prog::repl::body::Body> {
+        self.replace.body(k)
+    }
     fn repl_defs(&self, card: u16, f: u8) -> &[gx_view::repl_index::ReplDef] {
         self.replace.of_card(self.dfc.row_of(card, f))
     }
@@ -618,6 +621,9 @@ impl Program for RealBook {
     }
     #[rustfmt::skip]
     fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept { self.copy.get(id) }
+    fn has_copy_abilities(&self) -> bool {
+        self.copy.any_given()
+    }
     #[rustfmt::skip]
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { self.watches.all() }
     #[rustfmt::skip]
@@ -641,7 +647,7 @@ impl RealBook {
     pub fn of(cards: &[&lower::Lowered]) -> Result<Self, String> {
         // One subtype table for the program: faces and filters agree.
         let st = Subtypes::default();
-        faces::name_cards(cards, &st);
+        faces::name_cards(cards.iter().copied(), &st);
         let (mut rows, cases) = case::compile_all(cards, &st)?;
         // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
         let mut backs = faces::compile(cards, &mut rows, &st)?;
@@ -687,7 +693,9 @@ impl RealBook {
         let combat = rule::Combat::of(&rows);
         let players = rule::Players::of(&rows);
         let replace = replace::Replaces::of(&rows, riders)?;
-        let faces = mech::faces(&rows, &token_names, cards.len());
+        let mut names = faces::name_ids(cards, &st);
+        names.extend(&token_names);
+        let faces = mech::faces(&rows, &names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows_of::flex(&rows);
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());

@@ -1,0 +1,40 @@
+# CR 603.2, 714.3a. An ability hears each lore counter that its controller puts on a Saga of their own,
+# and gives a +1/+1 counter to another creature (Oracle id eedd74c4). Two lore counters put at once by p1 are two
+# triggers; one that p2 puts, or one that p1 puts on p2's Saga, is none, and a counter of another kind
+# is none.
+scenario a-real-trigger-hears-each-lore-counter-its-controller-puts-on-a-saga
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag trigger counters saga oracle multiplayer
+engine-only "the counters are ops: the player who puts them is stated by who runs the op"
+def "Card A" oracle eedd74c4-42d1-41ba-9051-dc518e45ebbb
+def "Old Tale" oracle 1ae54fe7-b1d3-4c13-a8ef-f502cf3eb1a0
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @teller
+card p1 battlefield "Old Tale" as @mine counter lore 1
+card p2 battlefield "Old Tale" as @theirs counter lore 1
+card p1 battlefield "Bear" as @bear
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 op ADD_COUNTERS @mine shield 1
+p1 op ADD_COUNTERS @mine shield 1
+p1 op ADD_COUNTERS @theirs shield 1
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op ADD_COUNTERS @mine lore 2
+
+[expect]
+events TriggerPend 4

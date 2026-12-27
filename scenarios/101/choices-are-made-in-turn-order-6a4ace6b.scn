@@ -1,0 +1,65 @@
+scenario choices-are-made-in-turn-order-6a4ace6b
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 6a4ace6b-ef3a-4d11-89d7-958f98dcc445
+def "Card B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p3 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p4 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p2 hand "Card B" as @c2
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @c2 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c1 target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose yes
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose no
+
+[expect]
+life p2 35
+life p3 35
+zone @c1 graveyard
+stack 1

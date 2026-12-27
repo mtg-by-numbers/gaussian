@@ -1,6 +1,6 @@
 scenario a-spell-of-4921dac2-resolves-and-shows-where-cards-go
-cites 608
-source cr-rule 608
+cites 608.2d
+source cr-rule 608.2d
 seats 4
 format duel
 tag resolve

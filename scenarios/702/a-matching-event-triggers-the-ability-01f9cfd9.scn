@@ -1,0 +1,28 @@
+scenario a-matching-event-triggers-the-ability-01f9cfd9
+cites 702.11b
+source cr-rule 702.11b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 01f9cfd9-47da-4dbe-a21e-53eccad3864a
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p2 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+mana p2 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c2
+
+[expect]
+not-offered target @c1
+offered choose p2
+decision p1 choose

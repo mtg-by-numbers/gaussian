@@ -1,0 +1,38 @@
+scenario a-party-counts-one-of-each-role-95a0ca48
+cites 700.8
+source cr-rule 700.8
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 11f21b50-b4b6-449e-a66a-eedd2920ed93
+def "Card B" oracle 95a0ca48-d924-47f4-86ed-42c673ee778c
+def "Card C" oracle 76b003e0-15af-4f22-bdf2-1ade5430964a
+def "Card D" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+mana p1 {W}{C}{C}{C}
+await @c5 "1/1"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 8

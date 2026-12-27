@@ -1,53 +1,23 @@
-//! `gx-core::control::cast::origin::exile_permit`: a card in exile its
-//! controller may play for a time (CR 406.1, 601.2, 305.1, 611.2a, 513.1).
+//! `gx-core::control::cast::origin::exile_permit`: the cards in exile or a graveyard that a player
+//! may play for a time (CR 406.1, 601.2, 305.1, 611.2a, 513.1).
 //!
-//! A resolving "exile the top cards of your library; you may play them
-//! until ..." marks each exiled card (`IMPULSE_EXILE`,
-//! `marks::link::EXILE_PERMIT`): the row's owner is the card's `ObjRef`, so
-//! the permission dies with the object (CR 400.7: a card that leaves exile
-//! and comes back is a new one), and its value packs the seat that may play
-//! it, the window and the turn it opened in ([`value`]):
+//! Such a card has a mark of its own: a permission the program describes (`PLAY_PERMIT`,
+//! [`super::permit`]), or a foretold, plotted, warped or prepared card's. This file makes the one
+//! pass over the links pool that finds them for a listing ([`slots`]), lists the casts ([`push`])
+//! and, as a turn begins, frees the marks that are over ([`sweep`]). A mark names an object, so a
+//! card that leaves its zone has none (CR 400.7).
 //!
-//! | mode | meaning | valid |
-//! |---|---|---|
-//! | [`THIS_TURN`] | until the end of turn `t` | while the turn is `t` |
-//! | [`NEXT_TURN`] | until the end of the seat's next turn | now, until the turn sweep promotes it to `THIS_TURN` when the seat's next turn begins |
-//! | [`NEXT_END`] | until the seat's next end step | now, until the sweep promotes it to `TURN_END` when the seat's next turn begins |
-//! | [`TURN_END`] | until the end step of turn `t` begins (CR 513.1) | while the turn is `t` and its step is before the end step |
+//! A permitted nonland card is offered as a cast at its own mana cost with its normal timing
+//! (cast-as mode [`super::EXILE_PERMIT`]; the same printed tests as a graveyard permission, CR
+//! 601.2f, 601.3) and a permitted land as the turn's land play (`control::land`, CR 305.1, 305.2: it
+//! uses a land drop, so none is offered when none is left). A card with several permissions is
+//! listed once. A cast that spends mana of any type is listed with every coloured pip made generic,
+//! with face nibble [`HELD_FACE`] that [`begin`] turns into cast-as mode [`HELD_CAST_AS`], so the
+//! payment prices this cast alone (CR 609.4b; "spend this mana only on" stays, CR 106.6).
 //!
-//! A window that opens during the seat's own turn before its end step and
-//! says "your next end step" is that turn's end step, so [`window`] opens it
-//! as `TURN_END`. A turn that begins is any turn (an extra one, a seat that
-//! skipped one): the sweep promotes at the first turn of the seat after the
-//! row's own, and frees every row whose window has ended or whose card has
-//! left exile.
-//!
-//! **A permission held while the card stays in exile** (CR 611.2a, 400.7): its
-//! own mark, `marks::link::EXILE_HELD` (`IMPULSE_EXILE` window 3), holds the
-//! seat that may play, `cast only` and `mana of any type` ([`held_value`]) and
-//! no window: the sweep frees it when the card is no longer the object it
-//! marked. A card with both marks is listed once; `cast only` is never a land
-//! play. A cast under `any type` is listed with every coloured pip made
-//! generic, with face nibble [`HELD_FACE`] that [`begin`] turns into cast-as
-//! mode [`HELD_CAST_AS`], so the payment prices this cast alone (CR 609.4b;
-//! "spend this mana only on" stays, CR 106.6).
-//!
-//! A held row may also name one of the program's watches (#4402, "during any
-//! turn you attacked with a token"): it is offered only while the seat's tally
-//! of that watch (`act::tally`, cleared as a turn begins) is at least 1, asked
-//! for a row that names one; a row that names none costs nothing more.
-//!
-//! The listing offers a permitted nonland card as a cast at its own mana
-//! cost with its normal timing (cast-as mode [`super::EXILE_PERMIT`]; the
-//! same printed tests as a graveyard permission, CR 601.2f, 601.3) and a
-//! permitted land as the turn's land play (`control::land`, CR 305.1, 305.2:
-//! it uses a land drop, so none is offered when none is left).
-//!
-//! Cost: nothing when the links pool holds no `EXILE_PERMIT` row (one bitmap
-//! test per listing); else one pass over the pool's used rows.
+//! Cost: nothing when the links pool holds no such row (one bitmap test per listing); else one pass
+//! over the pool's used rows.
 
-use gx_prog::spell::impulse_bits::held;
-use gx_prog::spell::tally::WATCH_FROM;
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -60,27 +30,10 @@ use super::super::{Listing, SlotWalk, operand};
 use super::permit::Turned;
 use super::spend::Spend;
 use super::top_permit::generic;
-use crate::control::land::land_faces;
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::{
-    EXILE_HELD, EXILE_PERMIT, FORETOLD, PLAY_PERMIT, PLOTTED, PREPARED_COPY, WARPED,
-};
+use crate::marks::link::{FORETOLD, PLAY_PERMIT, PLOTTED, PREPARED_COPY, WARPED};
 use crate::marks::used_rows;
-
-/// Until the end of the turn the row opened in.
-pub const THIS_TURN: u8 = 0;
-/// Until the end of the seat's next turn, which has not begun.
-pub const NEXT_TURN: u8 = 1;
-/// Until the seat's next end step, which has not begun.
-pub const NEXT_END: u8 = 2;
-/// Until the end step of the turn the row opened in begins.
-pub const TURN_END: u8 = 3;
-
-/// The held mark's `cast only` and `mana of any type` bits.
-const HELD_CAST_ONLY: u16 = held::CAST_ONLY.mask();
-const HELD_ANY: u16 = held::ANY_TYPE.mask();
-const HELD_COLOUR: u16 = held::ANY_COLOUR.mask();
 
 /// The face nibble under the impulse mode of a cast that spends mana of any
 /// type (CR 609.4b); [`begin`] rewrites it to cast-as mode [`HELD_CAST_AS`],
@@ -94,12 +47,6 @@ pub const HELD_CAST_AS_COLOUR: u8 = 23;
 pub const HELD_FACE_TWO: u8 = 6;
 pub const HELD_CAST_AS_TWO: u8 = 26;
 
-/// An airbent card's held value: its owner `seat` may cast it, never play it as a
-/// land, paying {2} (CR 701.65a). The positions are `impulse_bits::held`.
-pub(crate) const fn airbend_value(seat: u8) -> u16 {
-    held_value(seat, true, Spend::No, 0) | held::PAY_TWO.mask()
-}
-
 /// The {2} an airbent card's cast pays (CR 701.65a) in place of its mana cost
 /// `cost`. The wrong engine (`airbent-pays-mana-cost`) keeps the mana cost.
 pub(super) fn pay_two(cost: Pips) -> Pips {
@@ -111,96 +58,11 @@ pub(super) fn pay_two(cost: Pips) -> Pips {
     p
 }
 
-/// Whether zone `z` is a graveyard at `n` seats: a card `MAY_PLAY` marked there
+/// Whether zone `z` is a graveyard at `n` seats: a card marked there
 /// is played from it as a card in exile is (CR 305.1, 601.3). A mark names one
 /// object, so a card that moved on is never read as this one (CR 400.7).
 pub(super) const fn in_graveyard(z: u8, n: usize) -> bool {
     (z as usize) < 3 * n && z % 3 == 2
-}
-
-/// The land card type bit (02-signature order).
-const LAND: u16 = 1 << 8;
-
-/// The bit of a timed row's value that lets the card be cast but never played
-/// as a land ("you may cast spells from among those cards", CR 601.2, 305.1).
-const CAST_ONLY: u16 = 1 << 15;
-
-/// A row's value: the `seat` (3 bits) that may play the card, its `mode` (2
-/// bits), the low 10 bits of the `turn` it is valid in and, in the top bit,
-/// whether it is cast only ([`CAST_ONLY`]).
-pub const fn value(seat: u8, mode: u8, turn: u32) -> u16 {
-    (seat & 7) as u16 | ((mode & 3) as u16) << 3 | ((turn & 0x3FF) as u16) << 5
-}
-
-/// A held row's value: the `seat` (3 bits), `cast_only`, how mana is spent, and
-/// the `watch` (0 none, else the program's watch plus one: the permission holds
-/// only in a turn the seat's tally of that watch is at least 1, #4402). The
-/// positions are `gx_prog::spell::impulse_bits::held`.
-pub(crate) const fn held_value(seat: u8, cast_only: bool, spend: Spend, watch: u8) -> u16 {
-    let how = match spend {
-        Spend::No => 0,
-        Spend::Type => HELD_ANY,
-        Spend::Colour => HELD_COLOUR,
-    };
-    held::SEAT.put(seat as u16)
-        | held::CAST_ONLY.put(cast_only as u16)
-        | how
-        | held::WATCH.put(watch as u16)
-}
-
-/// Whether a held row's value `v` holds in this turn for its seat: it names no
-/// watch, or the seat's tally of it (`history`, one row a seat) is at least 1.
-fn held_now(v: u16, history: &[[u16; 64]]) -> bool {
-    let w = usize::from(held::WATCH.get(v));
-    // The wrong engine (`held-permit-condition-ignored`) never asks.
-    if w == 0 || gx_state::mutant::on("held-permit-condition-ignored") {
-        return true;
-    }
-    history
-        .get(usize::from(held::SEAT.get(v)))
-        .and_then(|row| row.get(usize::from(WATCH_FROM) + w - 1))
-        .is_some_and(|&n| n >= 1)
-}
-
-/// The mode and turn bits of a row's value.
-const fn parts(v: u16) -> (u8, u32) {
-    (((v >> 3) & 3) as u8, ((v >> 5) & 0x3FF) as u32)
-}
-
-/// The value a window opens with (CR 611.2a, 513.1): `until` is the
-/// `IMPULSE_EXILE` window operand (0 this turn, 1 the end of the seat's next
-/// turn, 2 its next end step), opened for `seat` in turn `turn` (the active
-/// seat `active`, at step `cursor`).
-pub const fn window(
-    until: u8,
-    seat: u8,
-    (turn, active, cursor): (u32, u8, u8),
-    cast_only: bool,
-) -> u16 {
-    let mode = match until {
-        1 => NEXT_TURN,
-        2 if active == seat && cursor < step::id::END => TURN_END,
-        2 => NEXT_END,
-        _ => THIS_TURN,
-    };
-    value(seat, mode, turn) | if cast_only { CAST_ONLY } else { 0 }
-}
-
-/// Whether a row's value `v` is a permission for `seat` now, in turn `turn`
-/// at step `cursor`.
-fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
-    if (v & 7) as u8 != seat {
-        return false;
-    }
-    if outlives() {
-        return true;
-    }
-    let (mode, t) = parts(v);
-    match mode {
-        THIS_TURN => t == turn & 0x3FF,
-        TURN_END => t == turn & 0x3FF && cursor < step::id::END,
-        _ => true,
-    }
 }
 
 /// Whether a `WARPED` row's value `v` lets `seat` cast the card in turn `turn`:
@@ -225,30 +87,6 @@ fn warped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::foretell::holds(w, slot)
 }
 
-/// Inserts `owner`'s slot into `walk` when it is still in exile or a graveyard
-/// with its current incarnation and matches `lands`.
-#[inline(always)]
-fn insert_permit_slot(
-    prog: &dyn gx_view::derive::Program,
-    slots: &[Slot],
-    (exile, n_seats, lands): (u8, usize, bool),
-    owner: u32,
-    walk: &mut SlotWalk,
-) {
-    let o = ObjRef::from_u32(owner);
-    if let Some(s) = slots.get(usize::from(o.slot))
-        && s.incarnation == o.incarnation
-        && (s.zone == exile || in_graveyard(s.zone, n_seats))
-        && (if lands {
-            land_faces(prog, prog.features().faces, s.card) != 0
-        } else {
-            prog.face(s.card, 0).types & LAND == 0
-        })
-    {
-        walk.insert(o.slot);
-    }
-}
-
 /// Inserts `owner`'s slot into `walk` when it is still in `exile` with its
 /// current incarnation.
 #[inline(always)]
@@ -262,49 +100,29 @@ fn insert_exile_slot(slots: &[Slot], exile: u8, owner: u32, walk: &mut SlotWalk)
     }
 }
 
-/// Whether an `EXILE_PERMIT` row is live for `seat` and allowed as `lands` (CR 305.1).
-#[inline(always)]
-fn permit_valid(value: u16, seat: u8, (turn, cursor): (u32, u8), lands: bool) -> bool {
-    // Engine point (CR 305.1): wrong, a cast-only timed permission plays lands.
-    valid(value, seat, turn, cursor)
-        && !(lands
-            && value & CAST_ONLY != 0
-            && !gx_state::mutant::on("cast-only-timed-permit-plays-lands"))
-}
-
-/// Processes one link row inside [`slots`], returning its id when other files read it: a
+/// Processes one link row inside [`slots`], returning its id when another file reads it: a
 /// `PREPARED_COPY` or a `PLAY_PERMIT`; else 0.
 #[inline(always)]
 fn visit_slot_link<M>(
-    prog: &dyn gx_view::derive::Program,
     r: &gx_state::event::Regions<'_, M>,
     (seat, exile, lands, check_warped): (u8, u8, bool, bool),
     (link, value, owner): (u16, u16, u32),
     walk: &mut SlotWalk,
 ) -> u16 {
-    let (turn, cursor) = (r.turn_plan.turn_no, r.turn_plan.cursor);
+    let turn = r.turn_plan.turn_no;
     match link {
-        EXILE_PERMIT if permit_valid(value, seat, (turn, cursor), lands) => {
-            insert_permit_slot(prog, r.slots, (exile, r.n, lands), owner, walk);
-        }
-        EXILE_HELD
-            if (value & 7) as u8 == seat
-                && !(lands && value & HELD_CAST_ONLY != 0)
-                && held_now(value, &*r.history) =>
-        {
-            insert_permit_slot(prog, r.slots, (exile, r.n, lands), owner, walk);
-        }
-        FORETOLD if !lands && super::foretell::later(value, seat, turn) => {
+        PLAY_PERMIT => return PLAY_PERMIT,
+        _ if lands => {}
+        FORETOLD if super::foretell::later(value, seat, turn) => {
             insert_exile_slot(r.slots, exile, owner, walk);
         }
-        PLOTTED if !lands && super::plot::later(value, seat, turn) => {
+        PLOTTED if super::plot::later(value, seat, turn) => {
             insert_exile_slot(r.slots, exile, owner, walk);
         }
         WARPED if check_warped && warped_later(value, seat, turn) => {
             insert_exile_slot(r.slots, exile, owner, walk);
         }
-        PREPARED_COPY if !lands => return PREPARED_COPY,
-        PLAY_PERMIT => return PLAY_PERMIT,
+        PREPARED_COPY => return PREPARED_COPY,
         _ => {}
     }
     0
@@ -329,8 +147,7 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if !has_any {
         return;
     }
-    let prog = cx.env.derive.prog;
-    let check_warped = !lands && prog.has_alt_riders();
+    let check_warped = !lands && cx.env.derive.prog.has_alt_riders();
     let (mut has_prepared, mut has_rows) = (false, false);
     {
         let r = cx.g.regions();
@@ -338,7 +155,6 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         for i in used_rows(r.links_free, r.links.len()) {
             if let Some(rec) = r.links.get(i) {
                 let other = visit_slot_link(
-                    prog,
                     &r,
                     (seat, exile, lands, check_warped),
                     (rec.link, rec.value, rec.owner),
@@ -357,47 +173,14 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     }
 }
 
-/// [`slots`] of the impulse permissions alone.
-fn permitted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    lands: bool,
-) -> SlotWalk {
-    let mut walk = SlotWalk::empty();
-    let prog = cx.env.derive.prog;
-    let r = cx.g.regions();
-    let (turn, cursor) = (r.turn_plan.turn_no, r.turn_plan.cursor);
-    let exile = zone::exile(r.n);
-    for i in used_rows(r.links_free, r.links.len()) {
-        let Some(rec) = r.links.get(i) else {
-            continue;
-        };
-        let ok = match rec.link {
-            EXILE_PERMIT => permit_valid(rec.value, seat, (turn, cursor), lands),
-            // CR 611.2a: no window; a land play only without `cast only`.
-            EXILE_HELD => {
-                (rec.value & 7) as u8 == seat
-                    && !(lands && rec.value & HELD_CAST_ONLY != 0)
-                    && held_now(rec.value, &*r.history)
-            }
-            _ => false,
-        };
-        if ok {
-            insert_permit_slot(prog, r.slots, (exile, r.n, lands), rec.owner, &mut walk);
-        }
-    }
-    walk
-}
-
-/// Whether a permission to play the card itself at its own cost, timed or held, names face `face`
+/// Whether a permission to play the card itself at its own cost names face `face`
 /// of the nonland card in `slot` for `seat` now: not a foretold, plotted or warped card's own.
 pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face): (u16, u8),
 ) -> bool {
-    super::foretell::holds(permitted(cx, seat, false), slot)
-        || rows(cx, seat, (slot, face)).is_some_and(|t| t.own.is_some())
+    rows(cx, seat, (slot, face)).is_some_and(|t| t.own.is_some())
 }
 
 /// What the program's permissions on the card in `slot` let `seat` do with its face `face`
@@ -558,34 +341,16 @@ fn face_down<
         ))
 }
 
-/// Whether a live `EXILE_HELD` row of the card in `slot` lets `seat` cast it for
-/// {2} (CR 701.65a). One bitmap test when none is held.
+/// Whether a permission on the card in `slot` lets `seat` cast it for {2} (CR 701.65a).
 pub(super) fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
 ) -> bool {
-    if !crate::marks::any_mark(cx.g, EXILE_HELD) {
-        return false;
-    }
-    let r = cx.g.regions();
-    let exile = zone::exile(r.n);
-    used_rows(r.links_free, r.links.len()).any(|i| {
-        r.links.get(i).is_some_and(|rec| {
-            let o = ObjRef::from_u32(rec.owner);
-            rec.link == EXILE_HELD
-                && (rec.value & 7) as u8 == seat
-                && rec.value & held::PAY_TWO.mask() != 0
-                && o.slot == slot
-                && r.slots
-                    .get(usize::from(o.slot))
-                    .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile)
-        })
-    })
+    rows(cx, seat, (slot, 0)).is_some_and(|t| t.two)
 }
 
-/// How a live `EXILE_HELD` row of the card in `slot` lets `seat` spend mana to
-/// cast it (CR 609.4b). One bitmap test when none is held.
+/// How the permissions on the card in `slot` let `seat` spend mana to cast it (CR 609.4b).
 pub(in crate::control::cast) fn held_any<
     J: Journal,
     L: FullLog + ?Sized,
@@ -596,33 +361,9 @@ pub(in crate::control::cast) fn held_any<
     seat: u8,
     slot: u16,
 ) -> Spend {
-    let row = rows(cx, seat, (slot, 0))
+    rows(cx, seat, (slot, 0))
         .and_then(|t| t.own)
-        .unwrap_or(Spend::No);
-    if !crate::marks::any_mark(cx.g, EXILE_HELD) {
-        return row;
-    }
-    let r = cx.g.regions();
-    let exile = zone::exile(r.n);
-    used_rows(r.links_free, r.links.len()).fold(row, |best, i| {
-        let how = r.links.get(i).map_or(Spend::No, |rec| {
-            let o = ObjRef::from_u32(rec.owner);
-            let live = rec.link == EXILE_HELD
-                && (rec.value & 7) as u8 == seat
-                // The wrong engine (`held-permit-any-mana-everywhere`) gives the
-                // bit of one card to every card of the seat.
-                && (o.slot == slot || gx_state::mutant::on("held-permit-any-mana-everywhere"))
-                && r.slots
-                    .get(usize::from(o.slot))
-                    .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile);
-            if live {
-                Spend::of(rec.value & HELD_ANY != 0, rec.value & HELD_COLOUR != 0)
-            } else {
-                Spend::No
-            }
-        });
-        best.max(how)
-    })
+        .unwrap_or(Spend::No)
 }
 
 /// How the spell in `slot` was cast under a held permission that lets mana of
@@ -666,6 +407,10 @@ pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
 pub(crate) fn sweep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
+    // Most games hold no such mark: one pass over the used rows says so.
+    if !any(cx.g) {
+        return Ok(());
+    }
     let mut batch = None;
     let rows = cx.g.regions().links.len();
     // First what is over, then what goes on: a row whose last turn begins now is not over by it.
@@ -696,32 +441,21 @@ fn renew<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     b: u16,
 ) -> Result<(), StepError> {
     let clear = Event::new(K::LinkClear, b).with_c(row as u32);
-    let Some((id, owner, v)) = promote else {
-        cx.emit_with(&clear, &[])?;
+    cx.emit_with(&clear, &[])?;
+    let Some((owner, v)) = promote else {
         return Ok(());
     };
+    // A card may have more than one permission: each row is known by its value.
     let set = Event::new(K::LinkSet, b)
         .with_a(owner)
-        .with_b(u32::from(id) | u32::from(v) << 16);
-    if id == PLAY_PERMIT {
-        // A card may have more than one: each row is known by its value.
-        cx.emit_with(&clear, &[])?;
-        cx.emit_with(&set.with_cause(gx_state::event::emit::LINK_BY_VALUE), &[])?;
-    } else {
-        cx.emit_with(&set, &[])?;
-    }
+        .with_b(u32::from(PLAY_PERMIT) | u32::from(v) << 16)
+        .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+    cx.emit_with(&set, &[])?;
     Ok(())
 }
 
-/// Whether a foretold, plotted, warped or held row is over: its card left exile
-/// and is a new object (CR 400.7); a held one ends on that alone (CR 611.2a).
-fn over(link: u16, there: bool) -> bool {
-    matches!(link, FORETOLD | PLOTTED | WARPED | EXILE_HELD) && !there
-        || link == EXILE_HELD && gx_state::mutant::on("held-permit-ends-with-turn")
-}
-
-/// A row that goes on with another value: its id, its owner and that value.
-type Promoted = (u16, u32, u16);
+/// A permission that goes on with another value: its owner and that value.
+type Promoted = (u32, u16);
 
 /// The first row the sweep must act on: its index and, for a promotion, what it
 /// becomes; `None` in the second place frees the row. `ending`: only rows that are over, else only
@@ -735,7 +469,7 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     });
     let prog = cx.env.derive.prog;
     let r = cx.g.regions();
-    let (turn, active) = (r.turn_plan.turn_no, r.turn_plan.active);
+    let active = r.turn_plan.active;
     let exile = zone::exile(r.n);
     for i in used_rows(r.links_free, r.links.len()) {
         let rec = r.links.get(i)?;
@@ -744,35 +478,18 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             s.incarnation == o.incarnation && (s.zone == exile || in_graveyard(s.zone, r.n))
         });
         let next = match rec.link {
-            EXILE_PERMIT => timed(rec.value, there, (turn, active)),
             PLAY_PERMIT => super::permit::turned(prog, rec, there, (active, gone)),
-            link if over(link, there) => Turned::Ends,
+            // A foretold, plotted or warped card that moved is a new object (CR 400.7).
+            FORETOLD | PLOTTED | WARPED if !there => Turned::Ends,
             _ => Turned::Stays,
         };
         match next {
             Turned::Ends if ending => return Some((i, None)),
-            Turned::Last(v) if !ending => return Some((i, Some((rec.link, rec.owner, v)))),
+            Turned::Last(v) if !ending => return Some((i, Some((rec.owner, v)))),
             _ => {}
         }
     }
     None
-}
-
-/// What the beginning of turn `turn` of `active` does to an `EXILE_PERMIT` row of value `v`; `there`:
-/// its card is still the one it marked (CR 400.7).
-fn timed(v: u16, there: bool, (turn, active): (u32, u8)) -> Turned {
-    if !there {
-        return Turned::Ends;
-    }
-    let ((mode, t), seat) = (parts(v), (v & 7) as u8);
-    let earlier = t != turn & 0x3FF;
-    let to = |mode| Turned::Last(value(seat, mode, turn) | v & CAST_ONLY);
-    match mode {
-        THIS_TURN | TURN_END if earlier && !outlives() => Turned::Ends,
-        NEXT_TURN if earlier && seat == active => to(THIS_TURN),
-        NEXT_END if earlier && seat == active => to(TURN_END),
-        _ => Turned::Stays,
-    }
 }
 
 /// Whether the links pool holds an impulse permission, a foretold mark or a
@@ -780,23 +497,15 @@ fn timed(v: u16, there: bool, (turn, active): (u32, u8)) -> Turned {
 /// One pass over the pool's used rows, as `marks::any_mark` makes for one id.
 pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
     let r = g.regions();
-    if crate::control::step::none_used(r.links_free, r.links.len()) {
-        return false;
-    }
-    used_rows(r.links_free, r.links.len()).any(|i| {
-        r.links.get(i).is_some_and(|rec| {
-            matches!(
-                rec.link,
-                EXILE_PERMIT
-                    | EXILE_HELD
-                    | PLAY_PERMIT
-                    | FORETOLD
-                    | PLOTTED
-                    | WARPED
-                    | PREPARED_COPY
-            )
+    !step::none_used(r.links_free, r.links.len())
+        && used_rows(r.links_free, r.links.len()).any(|i| {
+            r.links.get(i).is_some_and(|rec| {
+                matches!(
+                    rec.link,
+                    PLAY_PERMIT | FORETOLD | PLOTTED | WARPED | PREPARED_COPY
+                )
+            })
         })
-    })
 }
 
 /// Adds `seat`'s permitted lands in exile to `walk` (CR 305.1); one bitmap
@@ -806,17 +515,7 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     seat: u8,
     walk: &mut SlotWalk,
 ) {
-    if ![EXILE_PERMIT, EXILE_HELD, PLAY_PERMIT]
-        .iter()
-        .any(|&id| crate::marks::any_mark(cx.g, id))
-    {
-        return;
+    if crate::marks::any_mark(cx.g, PLAY_PERMIT) {
+        super::permit::slots(cx, seat, true, walk);
     }
-    slots(cx, seat, true, walk);
-}
-
-/// The engine point of the `ImpulseWindowOutlives` mutant: a window that does
-/// not end. One site, read by the listing and the sweep.
-fn outlives() -> bool {
-    gx_state::mutant::on("impulse-window-outlives")
 }

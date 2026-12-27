@@ -1,0 +1,72 @@
+# CR 603.2c: one event gives one trigger, whatever it holds. A real spell of p1 deals 2 damage to each
+# player at once. The ability that hears noncombat damage to a group of opponents (Oracle id e8c36337)
+# triggers once, the one that hears it for a single opponent (Oracle id 5a0eb270) once for each of the
+# three.
+scenario a-real-one-or-more-opponents-dealt-damage-is-heard-once-and-each-opponent-once
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag trigger damage batch oracle multiplayer
+def "Card A" oracle e8c36337-135c-460d-a1da-cc01743dda71
+def "Card B" oracle 5a0eb270-b142-45da-87a2-2f1c4e25db17
+def "Old Tale" oracle 83f426db-3b25-4407-afd0-0465e3900c24
+
+[setup]
+card p1 battlefield "Card A" as @once
+card p1 battlefield "Card B" as @each
+card p1 hand "Old Tale" as @tale
+mana p1 {1}{U}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @tale
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+life p2 38
+life p4 38
+events TriggerPend 5
+
+[actions]
+p1 order 0
+p1 order 1
+p1 order 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @once 3
+power @each 11

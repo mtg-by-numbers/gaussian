@@ -144,7 +144,14 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
             gx_ir::effect::KeywordAct::PhaseOut(s)
             | gx_ir::effect::KeywordAct::AirbendEach(s)
             | gx_ir::effect::KeywordAct::Suspect(s)
-            | gx_ir::effect::KeywordAct::Unsuspect(s) => Some(s),
+            | gx_ir::effect::KeywordAct::TurnFaceUp(s)
+            | gx_ir::effect::KeywordAct::Unattach(s)
+            | gx_ir::effect::KeywordAct::BecomeBlocked(s)
+            | gx_ir::effect::KeywordAct::Unsuspect(s)
+            | gx_ir::effect::KeywordAct::AttachChosen {
+                host: gx_ir::effect::AttachHost::Each(s),
+                ..
+            } => Some(s),
             _ => None,
         },
         _ => None,

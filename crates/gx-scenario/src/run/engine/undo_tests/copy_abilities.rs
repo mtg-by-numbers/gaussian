@@ -1,0 +1,52 @@
+//! Undo, fork, save and load of copies whose exception gives them an ability (CR 707.9a): a token and
+//! a creature that entered as a copy of it. The games are the scenario files'.
+
+use super::*;
+
+#[test]
+fn a_copy_of_a_token_with_an_ability_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "707/a-real-token-copy-has-the-ability-of-its-exception-and-so-has-a-copy-of-it",
+    );
+}
+
+#[test]
+fn a_creature_that_entered_as_a_copy_with_an_ability_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "707/a-real-creature-that-entered-as-a-copy-uses-the-ability-of-its-exception",
+    );
+}
+
+#[test]
+fn a_permanent_that_becomes_a_copy_with_exceptions_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "707/a-real-creature-that-becomes-a-copy-keeps-the-ability-that-made-it",
+    );
+    each_action_undone_and_forked("707/a-real-creature-is-a-copy-until-its-controllers-next-turn");
+    each_action_undone_and_forked(
+        "707/a-real-creature-that-pays-to-become-a-copy-has-the-whole-ability-again",
+    );
+}
+
+#[test]
+fn damage_heard_by_a_copy_of_the_same_name_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "707/a-real-copy-hears-the-damage-of-each-creature-of-the-copied-name",
+    );
+}
+
+#[test]
+fn copies_with_other_types_and_supertypes_are_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "707/a-real-artifact-that-entered-as-a-copy-of-a-creature-loses-that-type",
+    );
+    each_action_undone_and_forked(
+        "704/a-real-copy-that-is-legendary-and-keeps-its-name-meets-the-legend-rule",
+    );
+    each_action_undone_and_forked(
+        "707/a-real-token-copy-that-is-a-frog-has-no-other-creature-type",
+    );
+    each_action_undone_and_forked(
+        "707/a-real-vehicle-enters-as-a-copy-that-is-a-vehicle-artifact-only",
+    );
+}

@@ -79,7 +79,8 @@ fn an_unread_draw_emits_no_drawn() {
     assert!(!codes(&got).contains(&drawn), "no DRAWN for unread draw");
 }
 
-/// "Draw a card, then exile it." uses `DRAWN` and `EXILE`.
+/// "Draw a card, then exile it." uses `DRAWN` and `EXILE`; with no card drawn nothing is exiled
+/// (CR 609.3).
 #[test]
 fn draw_then_exile_emits_drawn() {
     let got = compile(vec![
@@ -88,7 +89,7 @@ fn draw_then_exile_emits_drawn() {
     ])
     .expect("compiles");
     let want =
-        assemble_text("DRAW ctx.controller, #1\nDRAWN r0\nEXILE r0\nRET").expect("assembles");
+        assemble_text("DRAW ctx.controller, #1\nDRAWN r0\nJUMP_IF_NOT r0, #4\nEXILE r0\nRET").expect("assembles");
     assert_eq!(format!("{:?}", got.ops), format!("{:?}", want));
 }
 

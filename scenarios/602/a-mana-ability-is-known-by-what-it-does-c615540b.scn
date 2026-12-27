@@ -1,0 +1,24 @@
+scenario a-mana-ability-is-known-by-what-it-does-c615540b
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c615540b-bf85-4e16-8ac2-9d541cba732f
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1
+
+[expect]
+zone @c1 graveyard
+pool p1 2
+stack 0

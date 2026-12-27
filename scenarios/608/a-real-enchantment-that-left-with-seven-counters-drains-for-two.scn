@@ -1,0 +1,29 @@
+# An enchantment (Oracle id eae07535) puts a counter on itself as a creature dies and drains the target
+# for 2 instead of 1 if it has seven or more. It leaves with the ability on the stack, so no counter is
+# put on it, and the test reads the 7 it last had (CR 608.2h).
+scenario a-real-enchantment-that-left-with-seven-counters-drains-for-two
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger last-known-information oracle
+def "Quest Font" oracle eae07535-487b-48ac-b99e-b4b62286254c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quest Font" as @font counter quest 7
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+p1 choose target p2
+p1 op DESTROY @font
+p1 pass
+p2 pass
+
+[expect]
+life p2 18

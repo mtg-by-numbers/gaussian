@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-ac285479-triggers-and-shows-tapping
-cites 603
-source cr-rule 603
+cites 603.10
+source cr-rule 603.10
 seats 4
 format commander
 tag oracle

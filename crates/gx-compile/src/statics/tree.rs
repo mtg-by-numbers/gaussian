@@ -9,7 +9,7 @@
 
 use super::{Op, PartRow, StaticCond, cond, cond_arg, cond_gate, gate};
 use crate::filter::{Refusal, Subtypes};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 use gx_prog::cond_tree::{Group, Node, Tree};
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 use gx_prog::static_cond::{Compound, Leaf, When};
@@ -45,22 +45,60 @@ pub(super) struct Gate {
     pub tree: Option<Box<CondTree>>,
 }
 
-/// The gate of a static with condition `c`, layer parts `parts` and combat check flags `flags`:
-/// a tree, or the one row of `c`.
+/// The gate of a static with condition `c`, layer parts `parts` and combat check flags `flags`.
+/// One whose code the payment check does not know refuses: beside such a permanent it refuses
+/// plays that are right (CR 601.2g; #7770, `tools/spike/test_condition_codes.py`).
 pub(super) fn gate_of(
     c: Option<&StaticCond>,
     parts: &[PartRow],
     flags: u8,
     st: &Subtypes,
 ) -> Result<Gate, Refusal> {
+    let gate = any_gate(c, parts, flags, st)?;
+    if matches!(gate.cond, cond::COMPOUND | cond::HAS_DESIGNATION) {
+        return Err("engine:static condition beside a payment".to_owned());
+    }
+    Ok(gate)
+}
+
+/// The tree of condition `c` beside layer parts `parts`, without the payment refusal of [`gate_of`]:
+/// for the tests of the walk that decides a tree (#7770). No card is compiled through it.
+pub fn cond_tree(c: &StaticCond, parts: &[PartRow], st: &Subtypes) -> Result<CondTree, Refusal> {
+    let tree = any_gate(Some(c), parts, 0, st)?.tree;
+    tree.map(|t| *t)
+        .ok_or_else(|| "engine:static tree one row".to_owned())
+}
+
+/// [`gate_of`] with every code: a tree, or the one row of `c`.
+fn any_gate(
+    c: Option<&StaticCond>,
+    parts: &[PartRow],
+    flags: u8,
+    st: &Subtypes,
+) -> Result<Gate, Refusal> {
     if let Some(t) = tree(c, parts, st)? {
-        return Ok(Gate {
+        // The payment check knows no tree (#7770): one row that says the same is taken instead.
+        let one = c.and_then(one_row).and_then(|c| {
+            // A filter past the row's room or reads leaves the tree.
+            row(Some(&c), parts, flags, st).ok()
+        });
+        return Ok(one.unwrap_or(Gate {
             cond: cond::COMPOUND,
             arg: (0, 0),
             filter: None,
             tree: Some(Box::new(t)),
-        });
+        }));
     }
+    row(c, parts, flags, st)
+}
+
+/// The one row of `c`, which is no tree.
+fn row(
+    c: Option<&StaticCond>,
+    parts: &[PartRow],
+    flags: u8,
+    st: &Subtypes,
+) -> Result<Gate, Refusal> {
     let (cond, arg) = cond_arg(c, parts.is_empty(), flags, st)?;
     // Ward and an ability remover ask the seat too (`gx_view::ce::designation_gate`).
     if cond == self::cond::HAS_DESIGNATION && counts(parts, kw::EXALTED | kw::FLANKING) {
@@ -72,6 +110,74 @@ pub(super) fn gate_of(
         filter: cond_gate(c, parts, st)?,
         tree: None,
     })
+}
+
+/// The condition of one row that holds exactly when the tree `c` does, if there is one: "the host
+/// is not [X]" is a host that passes "not [X]" (with no host neither holds, CR 303.4m); "you control an
+/// [X] or a [Y]" and "an opponent controls an [X]" are one count of at least one (CR 611.3a,
+/// 109.4), and so are their negations.
+fn one_row(c: &StaticCond) -> Option<StaticCond> {
+    match c {
+        StaticCond::Not(x) => match &**x {
+            StaticCond::HostMatches(f) => {
+                Some(StaticCond::HostMatches(Box::new(Filter::Not(f.clone()))))
+            }
+            x => Some(StaticCond::Not(Box::new(one_count(x)?))),
+        },
+        c => one_count(c),
+    }
+}
+
+/// [`one_row`] of a condition that is no negation.
+fn one_count(c: &StaticCond) -> Option<StaticCond> {
+    let filter = match c {
+        StaticCond::Any(v) => {
+            let of = v.iter().map(|x| one_of(x, Relation::You));
+            Filter::AnyOf(of.collect::<Option<_>>()?)
+        }
+        StaticCond::SomePlayer(PlayerSet::Opponents(PlayerRef::You), x) => {
+            one_of(x, Relation::Opponent)?
+        }
+        _ => return None,
+    };
+    let filter = Box::new(filter);
+    Some(StaticCond::ControlsWhere { filter, n: 1 })
+}
+
+/// What `c`, "you control at least one [X]", counts, `who` being that "you". Two or more is
+/// another matter: they need not be the same [X], or the same opponent's.
+fn one_of(c: &StaticCond, who: Relation) -> Option<Filter> {
+    let mut of = match c {
+        StaticCond::ControlsAtLeast(t, 1) => vec![Filter::Type(*t)],
+        StaticCond::ControlsWhere { filter, n: 1 } => match &**filter {
+            Filter::AllOf(v) => v.clone(),
+            f => vec![f.clone()],
+        },
+        _ => return None,
+    };
+    // A count that names no controller is of "yours" too (CR 109.4).
+    of.retain(|f| *f != Filter::Controller(Relation::You));
+    if !of.iter().all(printed) {
+        return None;
+    }
+    of.push(Filter::Controller(who));
+    Some(Filter::AllOf(of))
+}
+
+/// Whether `f` asks only what an object is, and so nothing of a player.
+fn printed(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(printed),
+        Filter::Not(x) => printed(x),
+        f => matches!(
+            f,
+            Filter::Any
+                | Filter::Permanent
+                | Filter::Type(_)
+                | Filter::Subtype(_)
+                | Filter::Colour(_)
+        ),
+    }
 }
 
 /// Whether a part is read by the readers that count the instances of a keyword or that test an

@@ -1,0 +1,49 @@
+# p1's real creature (Oracle id 80745dea-2335-43fc-9915-f62e0436e73b) enters. p3 has left the
+# game, so p1, p2 and p4 vote in turn (CR 701.38a, 800.4a): two for the first word, a +1/+1
+# counter each, and one for the second, a token.
+scenario a-player-who-left-does-not-vote-and-each-vote-counts-for-its-word
+cites 701.38b
+source cr-rule 701.38b
+seats 4
+format duel
+tag vote oracle multiplayer trigger
+def "Camp Speaker" oracle 80745dea-2335-43fc-9915-f62e0436e73b
+
+[setup]
+card p1 hand "Camp Speaker" as @captain
+mana p1 {W}{W}{W}{W}{W}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p3 concede
+p1 cast @captain
+p1 pass
+p2 pass
+p4 pass
+p1 pass
+p2 pass
+p4 pass
+p1 choose 0
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose 0
+
+[expect]
+decision p1 priority main1
+power @captain 4
+count p1 battlefield 2

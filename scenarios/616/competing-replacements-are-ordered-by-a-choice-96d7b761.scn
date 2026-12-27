@@ -1,0 +1,65 @@
+scenario competing-replacements-are-ordered-by-a-choice-96d7b761
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 96d7b761-b0b2-4ba3-98bd-3a9191ba544e
+def "Card B" oracle 340bbe8b-e987-4c3e-ab4e-9dee63e57d4f
+def "Card C" oracle c30ffe3f-ec1b-4af5-b817-7ef9a1c5d2f3
+def "Card D" oracle 3d3553df-0036-47d9-b0e3-4a3261a0f73c
+def "Card E" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+
+[setup]
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{9}{9}
+card p1 hand "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p1 hand "Card C" as @c3
+card p1 hand "Card D" as @c4
+card p1 battlefield "Card E" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @c1 p1 0
+p1 choose @c5
+
+[expect]
+zone @c1 battlefield
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @c2 p1 0
+p1 choose @c1
+
+[expect]
+zone @c2 battlefield
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @c3 p1 0
+p1 choose @c2
+
+[expect]
+zone @c3 battlefield
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @c4 p1 0
+p1 choose @c3
+
+[expect]
+zone @c4 battlefield
+
+[actions]
+p1 op DESTROY @c1
+p1 op DESTROY @c2
+p1 op DESTROY @c3
+
+[expect]
+stats @c4 7 7
+subtype @c4 Dragon
+has-keyword @c4 flying
+subtype @c4 Synth
+has-type @c4 artifact

@@ -1,0 +1,36 @@
+# The same instant (Oracle id 563e9574-3f60-4558-88cb-aaf97caa7515) on a creature that is no
+# Warrior: it gets +2/+2, and p1 is asked nothing about Equipment (CR 608.2c).
+scenario a-creature-of-another-type-is-offered-no-equipment
+cites 608.1
+source cr-rule 608.1
+seats 3
+format duel
+tag spell attach oracle multiplayer
+def "Quick Arms" oracle 563e9574-3f60-4558-88cb-aaf97caa7515
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Spur" oracle 04979f18-1ba8-47a3-a078-ab6b84bfac72
+
+[setup]
+card p1 hand "Quick Arms" as @spell
+card p1 battlefield "Plain Bear" as @host
+card p1 battlefield "Plain Spur" as @e1
+card p1 battlefield "Plain Spur" as @e2
+card p2 battlefield "Plain Spur" as @theirs
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @host
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority main1
+unattached @e1
+unattached @e2
+stats @host 4 4

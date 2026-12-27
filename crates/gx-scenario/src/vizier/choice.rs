@@ -79,9 +79,10 @@ fn is_pick_list(p: &PendingChoice) -> bool {
     matches!(p.topic, "permanent" | "hand" | "library")
 }
 
-/// A tap / untap / decline list: the fixture answers it with two booleans.
+/// A tap / untap / decline list: the fixture answers it with two booleans. An option that can't be
+/// done is left out of it (CR 608.2d); each of the others keeps its number.
 pub(super) fn three_way(p: &PendingChoice) -> bool {
-    p.options == Some(Options::OneOf) && p.choices == [0, 1, 2]
+    p.options == Some(Options::OneOf) && matches!(p.choices.as_slice(), [0, 1, 2] | [1, 2] | [0, 2])
 }
 
 /// The engine's answer to a fixture's `true`/`false` at an option list: the
@@ -807,6 +808,11 @@ impl Driver<'_> {
         }
         if is_false && self.next_is_word(at, by) {
             self.option_false = true;
+            return Ok(true);
+        }
+        // With no second option offered one `false` declines.
+        if is_false && !p.choices.contains(&1) {
+            self.apply(by, Verb::Choose, vec![Arg::Int(2)])?;
             return Ok(true);
         }
         Ok(false)

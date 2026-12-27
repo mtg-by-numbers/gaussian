@@ -95,7 +95,11 @@ impl Exec<'_> {
         }
         // One batch per draw, so `iter` counts the draws done; a restart
         // continues from there (W4-7).
-        self.drawn = None;
+        // A restart past the last draw keeps the card that draw left (`Exec::aux`).
+        self.drawn = match core::mem::take(&mut self.aux) {
+            0 => None,
+            o => Self::in_hand(g, s, ObjRef::from_u32(o)).filter(|_| self.iter > 0),
+        };
         while u32::from(self.iter) < count {
             // Engine point (CR 121.2): a multi-card draw stops after the first
             // draw resumes from a replacement choice instead of offering each draw.
@@ -118,7 +122,7 @@ impl Exec<'_> {
                 break;
             }
             self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
-            self.flush::<J, L, G>(g, d, log, pc)?;
+            self.flush_draw::<J, L, G>(g, d, log, (s, top), pc)?;
             if Self::game_over(g) {
                 break;
             }
@@ -128,8 +132,7 @@ impl Exec<'_> {
             // CR 121.6c, 614.11b: a draw a replacement touched leaves no
             // card for an additional action; an empty library has none.
             // Engine point (`gx-scenario` `mutant::rules_scn_609_616`).
-            let replaced =
-                self.result != 0 && !gx_state::mutant::on("replaced-draw-keeps-its-card");
+            let replaced = self.result != 0 && !crate::replace::drawn::keeps_its_card();
             // The drawn card is a new object in the hand (CR 400.7): its
             // slot's incarnation now, not the one it had in the library.
             self.drawn = top
@@ -158,6 +161,49 @@ impl Exec<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Writes one draw of `top` by seat `s`. When it waits on a question, `aux` keeps the card for
+    /// the restart: asked by a replacement the draw may still be, the card as it is in the library;
+    /// asked by the drawn card itself (CR 702.94a), the draw is done. A replaced draw leaves none
+    /// (CR 121.6c); one replaced by the answer takes it back (`control::resolve::draw_replaced`).
+    #[inline(always)]
+    fn flush_draw<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (s, top): (u8, Option<ObjRef>),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let done = self.flush::<J, L, G>(g, d, log, pc);
+        if done.is_err() && (self.result == 0 || crate::replace::drawn::keeps_its_card()) {
+            // Wrong rule (scenario mutant `DeclinedReplacementLosesTheCard`): only a done draw's.
+            let lost = gx_state::mutant::on("declined-replacement-loses-the-drawn-card");
+            self.aux = top.map_or(0, |o| {
+                Self::in_hand(g, s, o).unwrap_or(if lost { 0 } else { o.to_u32() })
+            });
+        }
+        done.map(|_| ())
+    }
+
+    /// The card `o`, named in the library or in the hand, as it is in seat `s`'s hand now; none
+    /// when it is not there, or has been elsewhere since (CR 400.7).
+    #[cold]
+    fn in_hand<G: EmitStore + ?Sized>(g: &mut G, s: u8, o: ObjRef) -> Option<u32> {
+        let sl = g.regions().slots.get(usize::from(o.slot))?;
+        let same = sl.incarnation == o.incarnation
+            || sl.incarnation == zone::next_incarnation(o.incarnation);
+        (sl.zone == zone::hand(usize::from(s)) && same).then(|| {
+            ObjRef {
+                slot: o.slot,
+                incarnation: sl.incarnation,
+            }
+            .to_u32()
+        })
     }
 
     /// Engine point (`gx-scenario` `mutant::eng_split_one_card`, `eng_inset_frames`):

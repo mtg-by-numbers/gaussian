@@ -68,18 +68,20 @@ pub enum KeywordAct {
     /// The source Vehicle becomes crewed (CR 702.122e): a crew ability of it
     /// resolves, which a "whenever this becomes crewed" trigger hears.
     BecomeCrewed,
-    /// `player` chooses one permanent of the battlefield set `host`, then any number of the
-    /// permanents of the battlefield set `what`, as the instruction resolves, and each of those
-    /// is attached to the host (CR 701.3a, 608.2d): one chosen permanent, then any number of
-    /// attachments moved onto it. With no host nothing is attached; what cannot be
-    /// attached to the pick stays where it is (CR 701.3b).
-    AttachAnyToChosen {
+    /// `player` chooses `picks.0` to `picks.1` permanents of the battlefield set `what` that can be
+    /// attached to the host, as the instruction resolves, and each is attached to it (CR 701.3a,
+    /// 608.2d). With no host nothing is attached, and
+    /// with several the player picks for one after the other; what cannot be attached to it is no choice
+    /// (CR 701.3b).
+    AttachChosen {
         /// The Auras, Equipment or Fortifications that may be attached: a battlefield `Zone` set.
         what: ObjSet,
         /// Who chooses.
         player: PlayerRef,
-        /// The permanents the host is chosen among: a battlefield `Zone` set.
-        host: ObjSet,
+        /// The fewest and the most picked; 255 is any number.
+        picks: (u8, u8),
+        /// What they are attached to.
+        host: AttachHost,
     },
     // #4760 (appended)
     /// "Clash with an opponent" (CR 701.30a, 701.30b): the controller chooses
@@ -162,6 +164,19 @@ pub enum KeywordAct {
         /// Whether chance picks, and nobody chooses.
         at_random: bool,
     },
+    // 12-27, keywords (appended)
+    /// The turn ends (CR 725.1): the stack is exiled, with what is resolving, and the turn goes
+    /// to its cleanup step. Nothing after it in the same instructions happens.
+    EndTurn,
+    /// The combat phase ends (CR 725.2); outside combat nothing happens (CR 725.2g).
+    EndCombat,
+    /// Each face-down permanent of the set turns face up (CR 708.8), unless its card is an
+    /// instant or a sorcery, which is shown and stays (CR 701.40g).
+    TurnFaceUp(ObjSet),
+    /// Each attachment of the set comes off what it is attached to and stays (CR 701.3d).
+    Unattach(ObjSet),
+    /// Each attacking creature of the set becomes blocked, by nothing (CR 509.1h).
+    BecomeBlocked(ObjSet),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].
@@ -173,4 +188,16 @@ pub enum ManifestKind {
     Cloak,
     /// Manifest dread (CR 701.62a).
     Dread,
+}
+
+/// What [`KeywordAct::AttachChosen`] attaches its picks to.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AttachHost {
+    /// This object ("attach any number of Equipment you control to it").
+    Object(ObjRef),
+    /// One of the set, chosen first by the same player: a battlefield `Zone` set, or the objects just
+    /// created, of which "it" is one.
+    Among(ObjSet),
+    /// Each object of the set, one after the other. One that is gone takes nothing.
+    Each(ObjSet),
 }

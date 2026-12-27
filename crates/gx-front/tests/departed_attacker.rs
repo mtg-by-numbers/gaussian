@@ -80,11 +80,18 @@ fn a_leaving_token_trigger_tests_the_event_object_attacking() {
     assert!(matches!(otherwise.as_slice(), [Effect::LoseLife(..)]), "{otherwise:?}");
 }
 
-/// The same question over the source, which may be gone, keeps its refusal.
+/// CR 608.2h: the same question over the source is asked in the body, of the source as it last existed.
 #[test]
-fn the_source_attacking_on_a_leaves_trigger_refuses() {
+fn the_source_attacking_on_a_leaves_trigger_is_asked_in_the_body() {
     let Some(r) = judge(&creature("Source")) else {
         return;
     };
-    assert!(r.is_err(), "a source test on a look-back trigger lowers");
+    let l = r.expect("the face lowers through the census");
+    let Ability::Triggered { body, .. } = &l.card.abilities[0] else {
+        panic!("not a triggered ability: {:?}", l.card.abilities[0]);
+    };
+    let [Effect::If { cond, .. }] = body.effects.as_slice() else {
+        panic!("one conditional: {:?}", body.effects);
+    };
+    assert_eq!(*cond, Cond::Is(gx_ir::filter::ObjRef::Source, Filter::Attacking));
 }

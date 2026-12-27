@@ -1,0 +1,35 @@
+scenario instructions-are-followed-in-order-76aea8c6
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 76aea8c6-3bab-45e9-afb4-65e5597bb2fa
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card D" oracle 6034e7c1-b3ec-4927-b517-f8e3ca87252e
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {W}{C}
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Card C" as @c4
+card p1 battlefield "Card D" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c2 3
+count p1 hand 1

@@ -1,6 +1,6 @@
 scenario an-activated-ability-of-a15b83df-is-used-and-shows-where-cards-go
-cites 602
-source cr-rule 602
+cites 602.2b
+source cr-rule 602.2b
 seats 4
 format duel
 tag replace

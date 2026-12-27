@@ -374,7 +374,14 @@ pub(super) fn line_attached(
         t.lines.push("BATCH_OPEN".into());
     }
     if let Some(op) = host_op {
-        emit_attached((d, j), (&who, &op), (fixed, from.as_deref()), t)?;
+        let emit =
+            |t: &mut Text<'_>| emit_attached((d, j), (&who, &op), (fixed, from.as_deref()), t);
+        // An Aura token with nothing to enchant is not created (CR 303.4i, 111.1).
+        if k.face.subtypes.iter().any(|s| s == "Aura") {
+            super::if_there(&op, t, emit)?;
+        } else {
+            emit(t)?;
+        }
     } else {
         let (group, member) = (super::event_group_filter_ref(c), t.reg()?);
         let head = t.pc();

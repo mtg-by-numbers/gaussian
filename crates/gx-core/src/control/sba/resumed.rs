@@ -18,6 +18,7 @@ pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     acted: Acted,
 ) -> Result<(), StepError> {
+    super::super::resolve::draw_replaced(cx, acted)?;
     let Acted::Done { emitted, .. } = acted else {
         return Ok(());
     };

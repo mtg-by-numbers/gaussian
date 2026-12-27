@@ -14,7 +14,9 @@ use super::{
     APNAP, CKIND, DEST, PICKED, Pick, REG, SEAT, SET, START, answers, byte, has, kind, picked_slot,
     pull_chars, round, slots,
 };
-use super::{chosen, damage, flow, library, mixed, modal, name, object, option, pay, player, set};
+use super::{
+    chosen, damage, flow, library, miracle, mixed, modal, name, object, option, pay, player, set,
+};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, priority, step};
 use gx_view::chars;
 use gx_view::derive::Buffer;
@@ -34,6 +36,9 @@ pub(super) fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let dest = cx.read(at + DEST, 2) as u16;
     let reg = byte(cx.g, at + REG);
     let n = cx.seats();
+    if miracle::is(cx.g, at) {
+        return miracle::deliver(cx, f).map(|()| 0);
+    }
     if k == kind::DAMAGE {
         return damage::deliver_amount(cx, f).map(|()| 0);
     }

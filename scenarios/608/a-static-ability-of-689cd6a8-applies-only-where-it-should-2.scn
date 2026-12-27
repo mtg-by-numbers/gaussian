@@ -1,6 +1,6 @@
 scenario a-static-ability-of-689cd6a8-applies-only-where-it-should-2
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format commander
 tag oracle

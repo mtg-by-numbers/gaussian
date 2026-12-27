@@ -1,0 +1,28 @@
+scenario a-delayed-trigger-is-made-on-resolution-ed77fdf2
+cites 111.2
+source cr-rule 111.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle ed77fdf2-59c0-4310-9b12-80d28beeaeef
+
+[setup]
+card p1 battlefield "Card A" as @c1
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+tapped @c1

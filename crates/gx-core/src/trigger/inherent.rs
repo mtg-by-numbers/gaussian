@@ -97,6 +97,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | SPEED_UP
             | super::siege::SIEGE_DEFEAT
             | super::madness::MADNESS
+            | super::miracle::MIRACLE
             | super::repl_reflex::REPL_REFLEX
             | super::initiative::VENTURE
     ) || matches!(
@@ -171,7 +172,7 @@ pub(super) fn holds<G: EmitStore + ?Sized>(g: &mut G, seat: u8, id: u8) -> bool 
 }
 
 /// Emits one pending inherent trigger for `controller` with `source` and `ability` in `batch`.
-fn pend_inherent<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+pub(super) fn pend_inherent<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,

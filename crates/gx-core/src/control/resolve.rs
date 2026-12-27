@@ -691,6 +691,48 @@ pub(in crate::control) fn exiles<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     cx.read(usize::from(at) + AUX, 4) as u32 & crate::exec::cast_flag::EXILES != 0
 }
 
+/// CR 121.6c: once a replacement applied to the draw that the `DRAW` of a `Resolve` frame waits
+/// on, the card kept for the text after it ([`AUX`]) is not one that draw drew, wherever it went.
+/// `acted` is the draw's batch, finished or at its next question.
+pub(super) fn draw_replaced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    acted: crate::act::Acted,
+) -> Result<(), StepError> {
+    use crate::act::Acted;
+    let (Acted::Done { result, .. } | Acted::Suspended { result, .. }) = acted;
+    if result == 0 || crate::replace::drawn::keeps_its_card() {
+        return Ok(());
+    }
+    let mut f = cx.top();
+    // At its next question the batch waits above the frame of its text.
+    while let (Acted::Suspended { .. }, Some(q)) = (acted, f)
+        && matches!(q.kind, super::FrameKind::Replace | super::FrameKind::Choose)
+    {
+        f = cx.frame(q.below);
+    }
+    let Some(f) = f.filter(|f| f.kind == super::FrameKind::Resolve) else {
+        return Ok(());
+    };
+    let at = f.at as usize;
+    if cx.read(at + AUX, 4) == 0 {
+        return Ok(());
+    }
+    let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    let routine = cx.read(at + offset_of!(FrameResolve, routine), 2) as u16;
+    let prog = cx.env.derive.prog;
+    let (_, found, _, fused) = fused::lookup(cx.g, prog, o, (routine, fl));
+    let waits = found.and_then(|spell| {
+        let ops = splice::half(prog, (fused, fl, routine), spell).ops;
+        ops.get(usize::from(f.pc)).map(|op| op.opcode)
+    });
+    // The word is another op's own otherwise.
+    if waits == Some(gx_prog::op::Opcode::Draw as u8) {
+        cx.set(at + AUX, 4, 0)?;
+    }
+    Ok(())
+}
+
 /// Writes `v` into register `reg` of the `Resolve` frame at `at` (a
 /// choice's answer, CR 608.2d; `choose::flow`): the frame runs on with it.
 /// A register past the frame's is a bad frame.

@@ -14,6 +14,7 @@ use crate::replace::{self as repl, MAX_ROWS, Rows};
 
 mod keyed;
 
+pub(crate) use keyed::Waiting;
 use keyed::{Entries, collect_entries};
 pub(super) use keyed::{build_translation, remap_set};
 
@@ -330,7 +331,8 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             *w |= 1 << (i % 64);
         }
     }
-    let entries = collect_entries(cx, &applied_union)?;
+    let entries = collect_entries((&*cx.g, &mut *cx.d, &mut cx.env.derive), &applied_union)
+        .map_err(super::super::derive_error)?;
     let entering = asks_entry(cx, f, rows)?;
     Ok(Keys {
         at: f.at,
@@ -686,7 +688,7 @@ fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             let frame =
                 super::suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
                     .map_err(crate::act::ActError::Frame)?;
-            Ok(crate::act::Acted::Suspended { frame, batch })
+            Ok(crate::act::Acted::waits(rows, frame, batch))
         } else {
             let env = &mut *cx.env;
             crate::act::commit_done::<J, L, G>(
@@ -733,7 +735,8 @@ fn translate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if repl_index::is_empty(applied_union) {
         return Ok(());
     }
-    let to = build_translation(cx, entries)?;
+    let to = build_translation((&*cx.g, &mut *cx.d, &mut cx.env.derive), entries)
+        .map_err(super::super::derive_error)?;
     for a in rows.applied.iter_mut().take(rows.n) {
         *a = remap_set(*a, &to);
     }

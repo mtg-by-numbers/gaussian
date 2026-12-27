@@ -1,0 +1,63 @@
+# CR 603.2, 120.2. A creature makes one Treasure token for each noncombat damage it is dealt (Oracle id
+# ce2fc562). A creature blocks it and deals it combat damage: nothing. A spell deals it
+# 2 damage: two tokens. Its flying keeps it from being blocked, so it is the blocker here.
+scenario a-real-creature-dealt-noncombat-damage-makes-that-many-tokens
+cites 120.2b
+source cr-rule 120.2b
+seats 4
+format commander
+tag trigger damage tokens combat oracle multiplayer
+def "Card A" oracle ce2fc562-7a71-4846-bfef-0a7c5f6c1ff3
+def "Hot Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @wyrm
+card p2 battlefield "Bear" as @bear
+card p2 hand "Hot Bolt" as @bolt
+card p2 battlefield "Red Ridge" as @m
+turn p2 begin-combat
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @bear p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @wyrm @bear
+p2 pass-to p2 main2
+
+[expect]
+zone @bear graveyard
+damage @wyrm 2
+events TriggerPend 0
+
+[actions]
+p2 cast @bolt target @wyrm pay @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+damage @wyrm 4
+count p1 battlefield 3

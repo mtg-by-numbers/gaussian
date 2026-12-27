@@ -9,6 +9,8 @@
 //! | `ChooseOne([a, b])`, alone or in a `May` ([`lists`]) | `ChooseAmong` of the two, in a `May` with an empty third list | 608.2d |
 //! | `ChooseAmongBy(who, lists)` | as `ChooseAmong`, the seat of `who` in place of `ctx.controller` | 608.2d, 701.55a, 800.4g |
 //!
+//! An option whose first action can't be done is not offered (CR 608.2d; [`barred`]).
+//!
 //! One decision of `n` options, option `i` the `i`th list (a colour choice
 //! poses W U B R G in that order). The answer is delivered before any list
 //! runs, so a list's effects see the choice made (CR 608.2d).
@@ -20,6 +22,7 @@
 //!
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md).
 
+use super::flow::{can, can_be_impossible};
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
@@ -104,6 +107,14 @@ fn line(
         Some(who) if !crate::toggle::on("may-by-controller-decides") => super::player(&who, t)?,
         _ => "ctx.controller".to_owned(),
     };
+    let seat = match who {
+        None => barred(lists, seat, c, t)?,
+        // A villainous choice can take an impossible option (CR 701.55b), any other can't.
+        Some(_) if lists.iter().flat_map(|l| l.first()).any(can_be_impossible) => {
+            return Err("compile:impossible option of another player".into());
+        }
+        Some(_) => seat,
+    };
     pick(
         lists,
         (gx_prog::op::OPTION_BASE + n, 0),
@@ -111,6 +122,45 @@ fn line(
         c,
         t,
     )
+}
+
+/// The chooser operand of a choice among `lists`: `seat`, with a bit for each list that begins with
+/// an action that can't be done now (CR 608.2d; `gx_prog::op::OPTION_BARRED`).
+fn barred(
+    lists: &[Vec<Effect>],
+    seat: String,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if lists.iter().any(|l| {
+        matches!(
+            l.first(),
+            Some(Effect::Sacrifice { .. } | Effect::Discard(_) | Effect::Transform(_))
+        )
+        // With no option left the first list runs and does nothing: true of one step alone.
+        || l.len() > 1 && l.first().is_some_and(can_be_impossible)
+    }) {
+        return Err("compile:option that can be impossible".into());
+    }
+    if !lists.iter().flat_map(|l| l.first()).any(can_be_impossible)
+        || crate::toggle::on("impossible-option-offered")
+    {
+        return Ok(seat);
+    }
+    let word = t.reg()?;
+    t.lines.push(format!("ADD r{word}, {seat}, #0"));
+    for (i, list) in lists.iter().enumerate() {
+        let Some(e) = list.first().filter(|e| can_be_impossible(e)) else {
+            continue;
+        };
+        let mark = t.next;
+        let can = can(e, c, t)?;
+        t.lines.push(format!("JUMP_IF {can}, #{}", t.pc() + 2));
+        let bit = 1u32 << (gx_prog::op::OPTION_BARRED as usize + i);
+        t.lines.push(format!("ADD r{word}, r{word}, #{bit}"));
+        t.release(mark, c);
+    }
+    Ok(format!("r{word}"))
 }
 
 /// Compiles "choose one or more of `n` options" into `t`: `lists` holds one

@@ -46,7 +46,7 @@ fn hits_a_player(per: Per) -> DamageEvent {
     DamageEvent {
         sources: Filter::Type(CardType::Creature),
         recipients: Recipients::Players(PlayerSet::Opponents(PlayerRef::You)),
-        combat_only: true,
+        kind: gx_ir::dmgtrig::DamageKind::Combat,
         subject: Subject::Source,
         per,
     }
@@ -69,7 +69,7 @@ fn a_creature_dealt_damage_reads_that_creature() {
     let ev = TriggerEvent::Damage(Box::new(DamageEvent {
         sources: Filter::Any,
         recipients: Recipients::Objects(Filter::Type(CardType::Creature)),
-        combat_only: false,
+        kind: gx_ir::dmgtrig::DamageKind::Any,
         subject: Subject::Recipient,
         per: Per::SourceRecipient,
     }));
@@ -96,4 +96,22 @@ fn damage_grouped_into_one_trigger_is_refused_only_as_a_batch() {
     let row = layout::compile(&card(per_recipient), &st).expect("the sources of a recipient");
     assert_ne!(row.triggers[0].this & this::GROUP, 0);
     assert_ne!(row.triggers[0].this & this::PER_RECIPIENT, 0);
+}
+
+/// CR 120.2: noncombat damage is one mark of the row, which leaves no room for a test of the
+/// source beside a test of the recipient.
+#[test]
+fn noncombat_damage_is_a_mark_of_the_row() {
+    use gx_compile::dmgtrig::{bits, row};
+    let mut d = hits_a_player(Per::SourceRecipient);
+    d.kind = gx_ir::dmgtrig::DamageKind::Noncombat;
+    let (_, seat, _) = row(&d).expect("noncombat damage compiles");
+    assert_eq!(seat & (bits::NONCOMBAT | bits::COMBAT), bits::NONCOMBAT);
+    d.recipients = Recipients::Objects(Filter::Type(CardType::Creature));
+    d.subject = Subject::Recipient;
+    d.sources = Filter::SameObject(gx_ir::filter::ObjRef::Source);
+    assert_eq!(
+        row(&d).err(),
+        Some("engine:noncombat damage of one source to a tested object".to_owned())
+    );
 }

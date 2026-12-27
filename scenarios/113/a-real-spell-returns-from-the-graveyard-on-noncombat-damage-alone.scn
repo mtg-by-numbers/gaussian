@@ -1,0 +1,66 @@
+# CR 113.6b, 603.2. A sorcery (Oracle id 1be4bb28) with a second ability that works in the graveyard: noncombat
+# damage of its owner's sources to an opponent lets the owner pay {2} for its return to hand.
+# Combat damage of p1 does not trigger it; a spell's does, and p1 pays. The same card on p3's side does
+# not hear p1's damage.
+scenario a-real-spell-returns-from-the-graveyard-on-noncombat-damage-alone
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag trigger damage graveyard cost oracle multiplayer
+def "Card A" oracle 1be4bb28-6ad7-4df9-98b7-fa32061e7a95
+def "Hot Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 graveyard "Card A" as @back
+card p3 graveyard "Card A" as @other
+card p1 hand "Hot Bolt" as @bolt
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Red Ridge" as @m
+card p1 battlefield "Red Ridge" as @n
+card p1 battlefield "Red Ridge" as @o
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+events TriggerPend 0
+
+[actions]
+p1 cast @bolt target p2 pay @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @n
+p1 activate @o
+
+[expect]
+zone @back hand
+zone @other graveyard
+tapped @n
+tapped @o

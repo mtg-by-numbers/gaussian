@@ -1,0 +1,45 @@
+# A creature (Oracle id 8ba2f559) draws and reveals a card, and discards it if it is not a land. A card with
+# dredge in the graveyard asks to replace the draw and is declined: the draw was not replaced, so the creature
+# card it drew is revealed and discarded (CR 121.6c, 702.52a).
+scenario a-real-draw-whose-dredge-is-declined-still-discards-the-card-it-drew
+cites 121.6c
+source cr-rule 121.6c
+seats 4
+format commander
+tag draw replace resolve choose oracle multiplayer
+
+def "Desert Seer" oracle 8ba2f559-f9bd-48ef-9fef-6dffe768f4ed
+def "Dredging Imp Five" oracle e005bc76-4985-4ec6-b9f6-cf6d0d9f5df4
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Desert Seer" as @seer
+card p1 graveyard "Dredging Imp Five" as @imp
+card p1 library "Plain Bear" as @bear
+card p1 library "Plain Bear" as @second
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 32768
+
+[expect]
+decision p1 priority main1
+zone @imp graveyard
+zone @bear graveyard
+zone @second library
+count p1 hand 0

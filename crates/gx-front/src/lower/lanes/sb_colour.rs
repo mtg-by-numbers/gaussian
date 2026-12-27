@@ -6,6 +6,7 @@
 //! | `ChooseValue { kind: Color, choosers: One(AbilityController), options: [AnyColor], count: Exactly 1 }` (result unused), then the instructions up to the last that names `Chosen(Color)` | `Effect::ChooseAmong` of five lists, W U B R G: each those instructions with `Chosen(Color)` read as that colour |
 //! | the same with no listed options and `count: AtLeast 1` ("the colour or colours of your choice"), read by `ChosenColor` changes | `Effect::ChooseSubset` of 31 lists, one per non-empty set of the five colours |
 //! | `ChooseValue { kind: Ability, choosers: One(AbilityController), options: [a, b, ..], count: Exactly 1 }`, then the instructions up to the last that names the ability | `Effect::ChooseAmong` of one list per option, in the order of the text: each those instructions with `ChosenAbility` read as `GrantKeyword(option)` and a lost `TheChosenAbility` as the option (CR 113.10, 613.1f) |
+//! | the action `ChooseProtection` ("protection from artifacts or from the colour of your choice"), then the instructions that name the colour | `Effect::ChooseAmong` of six lists: the five colours, then artifacts where the text names the colour (CR 702.16a) |
 //!
 //! A target creature of yours gaining protection from the chosen colour until
 //! end of turn, all permanents of the chosen colour returned, or creatures of
@@ -17,7 +18,9 @@
 //! five options on resolution (CR 608.2d), not a mode chosen on casting (CR
 //! 700.2). Any other chooser, option set or reference keeps the refusal:
 //! another player choosing, a choice nothing names, a name of the choice past
-//! the instructions, a nested choice, or any other `Chosen` read in the range.
+//! the instructions, a nested choice, or any other `Chosen` read in the range, but for the creature
+//! type the source chose as it entered. Mana of the chosen colour, and mana symbols counted of it,
+//! name it too (CR 106.1, 700.5).
 //! The kind `Operation::ChooseValue` is exempted only inside an ability whose
 //! every `ChooseValue` is such a choice ([`exempt`]).
 //!
@@ -63,6 +66,8 @@ enum Choice<'a> {
     Colours,
     /// One of the abilities listed.
     Ability(&'a [Value]),
+    /// "Protection from artifacts or from the colour of your choice".
+    Protection,
 }
 
 /// The choice made, as the instructions of one list name it.
@@ -72,6 +77,8 @@ enum Named<'a> {
     Colours(&'a [&'a str]),
     /// This option of a choice of an ability.
     Ability(&'a Value),
+    /// Artifacts, where the text names the chosen colour.
+    Artifact,
 }
 
 /// How instruction `inst` is the controller's choice of colours or of an ability whose result
@@ -82,7 +89,8 @@ fn choice(inst: &Value) -> Option<Choice<'_>> {
     }
     let a = args(inst);
     let op = at(a, "operation");
-    if kind(op) != Some("ChooseValue") {
+    let protection = protection_choice(op);
+    if kind(op) != Some("ChooseValue") && !protection {
         return None;
     }
     let unused = at(a, "result")
@@ -90,6 +98,9 @@ fn choice(inst: &Value) -> Option<Choice<'_>> {
         .or_else(|| at(a, "result").int().and_then(|i| u64::try_from(i).ok()));
     if !unused.is_some_and(|r| r >= UNUSED) {
         return None;
+    }
+    if protection {
+        return Some(Choice::Protection);
     }
     let o = args(op);
     let chooser = at(o, "choosers");
@@ -128,6 +139,15 @@ fn choice(inst: &Value) -> Option<Choice<'_>> {
     }
 }
 
+/// Whether operation `op` is the controller's choice of artifacts or a colour (CR 702.16a).
+fn protection_choice(op: &Value) -> bool {
+    let actor = at(args(op), "actor");
+    kind(op) == Some("Keyword")
+        && at(args(op), "action").str() == Some("ChooseProtection")
+        && kind(actor) == Some("One")
+        && kind(args(actor)) == Some("AbilityController")
+}
+
 /// Whether `v` is a `ChosenColor` change (CR 613.1e).
 fn chosen_change(v: &Value) -> bool {
     kind(v) == Some("ChosenColor")
@@ -152,6 +172,21 @@ fn names_ability(v: &Value) -> bool {
 fn keyword(o: &Value) -> Option<&Value> {
     let a = args(o);
     (kind(o) == Some("Ability") && kind(a) == Some("Keyword")).then(|| args(a))
+}
+
+/// Whether `v` reads the chosen colour.
+fn of_colour(v: &Value) -> bool {
+    kind(v) == Some("Chosen") && args(v).str() == Some("Color")
+}
+
+/// Whether the field `k: v` is the colour of mana made, or of mana symbols counted, and is the
+/// chosen one (CR 106.1, 700.5).
+fn mana_field(k: &str, v: &Value) -> bool {
+    match k {
+        "color" => v.str() == Some("Chosen"),
+        "colors" => matches!(v.arr(), Some([x]) if x.str() == Some("Chosen")),
+        _ => false,
+    }
 }
 
 /// Whether the object `v` holds a `ChosenColor` change at any depth.
@@ -186,11 +221,13 @@ fn reads(v: &Value, c: Choice<'_>, own: &mut bool, other: &mut bool) {
             let of_ability = matches!(c, Choice::Ability(_));
             if names_ability(v) {
                 *(if of_ability { &mut *own } else { &mut *other }) = true;
-            } else if chosen_change(v)
-                || (kind(v) == Some("Chosen") && args(v).str() == Some("Color"))
+            } else if kv.iter().any(|(k, x)| mana_field(k, x)) || chosen_change(v)
+                || of_colour(v)
             {
                 *(if of_ability { &mut *other } else { &mut *own }) = true;
-            } else if matches!(kind(v), Some("Chosen" | "ChooseValue")) {
+            } else if matches!(kind(v), Some("Chosen" | "ChooseValue"))
+                && !(kind(v) == Some("Chosen") && args(v).str() == Some("CreatureType"))
+            {
                 *other = true;
             }
             kv.iter().for_each(|(_, x)| reads(x, c, own, other));
@@ -205,14 +242,19 @@ fn named(v: &Value, n: Named<'_>) -> Value {
     let o = match n {
         Named::Colours(cs) => return coloured(v, cs),
         Named::Ability(o) => o,
+        Named::Artifact => &Value::Null,
     };
     match (v, keyword(o)) {
+        (Value::Obj(_), _) if matches!(n, Named::Artifact) && of_colour(v) => Value::Obj(vec![
+            ("args".to_owned(), Value::Str("Artifact".to_owned())),
+            ("kind".to_owned(), Value::Str("CardType".to_owned())),
+        ]),
         (Value::Arr(xs), _) => Value::Arr(xs.iter().map(|x| named(x, n)).collect()),
         (Value::Obj(_), Some(k)) if ability_change(v) => Value::Obj(vec![
             ("args".to_owned(), k.clone()),
             ("kind".to_owned(), Value::Str("GrantKeyword".to_owned())),
         ]),
-        (Value::Obj(_), None) if ability_term(v) => o.clone(),
+        (Value::Obj(_), None) if ability_term(v) && !matches!(n, Named::Artifact) => o.clone(),
         (Value::Obj(kv), _) => {
             Value::Obj(kv.iter().map(|(k, x)| (k.clone(), named(x, n))).collect())
         }
@@ -256,13 +298,20 @@ fn coloured(v: &Value, cs: &[&str]) -> Value {
             ),
             ("kind".to_owned(), Value::Str("Colors".to_owned())),
         ]),
-        Value::Obj(_) if kind(v) == Some("Chosen") && args(v).str() == Some("Color") => {
+        Value::Obj(_) if of_colour(v) => {
             Value::Obj(vec![
                 ("args".to_owned(), Value::Str(cs[0].to_owned())),
                 ("kind".to_owned(), Value::Str("Color".to_owned())),
             ])
         }
-        Value::Obj(kv) => Value::Obj(kv.iter().map(|(k, x)| (k.clone(), coloured(x, cs))).collect()),
+        Value::Obj(kv) => {
+            let c = |k: &str, x: &Value| match (mana_field(k, x), x) {
+                (true, Value::Arr(_)) => Value::Arr(vec![Value::Str(cs[0].to_owned())]),
+                (true, _) => Value::Str(cs[0].to_owned()),
+                _ => coloured(x, cs),
+            };
+            Value::Obj(kv.iter().map(|(k, x)| (k.clone(), c(k, x))).collect())
+        }
         x => x.clone(),
     }
 }
@@ -288,13 +337,13 @@ fn matched(ins: &[Value], at: usize) -> Option<(usize, Choice<'_>)> {
     last.map(|j| (j - at + 1, what))
 }
 
-/// Whether `v` holds a `Chosen(Color)` read at any depth.
+/// Whether `v` holds a `Chosen(Color)` read, or mana of the chosen colour, at any depth.
 fn plain(v: &Value) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(plain),
         Value::Obj(kv) => {
-            (kind(v) == Some("Chosen") && args(v).str() == Some("Color"))
-                || kv.iter().any(|(_, x)| plain(x))
+            of_colour(v)
+                || kv.iter().any(|(k, x)| mana_field(k, x) || plain(x))
         }
         _ => false,
     }
@@ -347,18 +396,21 @@ fn arm(rest: &[Value], n: Named<'_>, credit: bool) -> Result<Vec<Effect>, Refusa
 pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
     let (used, what) = matched(ins, at)?;
     let rest = &ins[at + 1..at + used];
+    // Wrong on purpose (test-only): every list is the first of the choice.
+    let of = |i: usize| if crate::toggle::on("chosen-ability-is-the-first") { 0 } else { i };
+    // The five colours, then artifacts where the choice has them.
+    let first = |n: usize| {
+        (0..n).map(|i| {
+            let c = COLOURS.get(of(i));
+            arm(rest, c.map_or(Named::Artifact, |c| Named::Colours(core::slice::from_ref(c))), i == 0)
+        })
+    };
     let lists = match what {
         Choice::Colours => return Some((used, subsets(rest))),
-        Choice::Colour => COLOURS
-            .iter()
-            .enumerate()
-            .map(|(i, c)| arm(rest, Named::Colours(&[c]), i == 0))
-            .collect::<Result<Vec<_>, _>>(),
-        // Wrong on purpose (test-only): every list gives the first ability.
+        Choice::Colour => first(5).collect::<Result<Vec<_>, _>>(),
+        Choice::Protection => first(6).collect(),
         Choice::Ability(os) => (0..os.len())
-            .map(|i| if crate::toggle::on("chosen-ability-is-the-first") { 0 } else { i })
-            .enumerate()
-            .map(|(i, o)| arm(rest, Named::Ability(&os[o]), i == 0))
+            .map(|i| arm(rest, Named::Ability(&os[of(i)]), i == 0))
             .collect(),
     };
     Some((used, lists.map(Effect::ChooseAmong)))
@@ -369,9 +421,10 @@ pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, R
 /// after one (CR 613.1e), as for the names of a chosen ability, or, for `ChoiceCount::AtLeast`, every such count is
 /// the count of a choice of one or more colours (CR 105.3).
 fn exempt(a: &Value, k: &str) -> bool {
-    let mut n = [0; 8];
+    let mut n = [0; 10];
     tally(a, &mut n);
     match k {
+        "KeywordAction::ChooseProtection" => n[8] > 0 && n[8] == n[9],
         "Operation::ChooseValue" => n[0] > 0 && n[0] == n[1],
         "ValueKind::Ability" | "Change::ChosenAbility" | "Operand::Term[CheckHasable/TheChosenAbility]" => {
             n[0] == n[1] && n[6] > 0 && n[6] == n[7]
@@ -387,13 +440,13 @@ fn exempt(a: &Value, k: &str) -> bool {
 /// (`n[2]`) and those inside a matched choice's instructions (`n[3]`), the
 /// `AtLeast` counts (`n[4]`), the matched choices of one or more colours
 /// (`n[5]`), the names of a chosen ability (`n[6]`) and those inside a matched choice's
-/// instructions (`n[7]`).
-fn tally(v: &Value, n: &mut [usize; 8]) {
+/// instructions (`n[7]`), the choices of a protection (`n[8]`) and the matched ones (`n[9]`).
+fn tally(v: &Value, n: &mut [usize; 10]) {
     match v {
         Value::Arr(xs) => {
             for (i, x) in xs.iter().enumerate() {
                 if let Some((used, what)) = matched(xs, i) {
-                    n[1] += 1;
+                    n[if matches!(what, Choice::Protection) { 9 } else { 1 }] += 1;
                     n[5] += usize::from(matches!(what, Choice::Colours));
                     for x in &xs[i + 1..i + used] {
                         count(x, chosen_change, &mut n[3]);
@@ -405,6 +458,7 @@ fn tally(v: &Value, n: &mut [usize; 8]) {
         }
         Value::Obj(kv) => {
             n[0] += usize::from(kind(v) == Some("ChooseValue"));
+            n[8] += usize::from(at(args(v), "action").str() == Some("ChooseProtection"));
             n[2] += usize::from(chosen_change(v));
             n[6] += usize::from(names_ability(v));
             n[4] += kv.iter().filter(|(k, _)| k == "AtLeast").count();

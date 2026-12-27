@@ -1,6 +1,6 @@
 scenario a-spell-of-313aee0e-resolves-and-shows-where-cards-go-and-counters
-cites 608
-source cr-rule 608
+cites 608.3a
+source cr-rule 608.3a
 seats 4
 format duel
 tag replace

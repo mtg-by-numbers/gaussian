@@ -68,7 +68,7 @@ pub(in crate::control::cast) fn cast_with<G: GameStore>(
 /// other part, if its permission is active (CR 702.138a, 601.3, 118.9).
 fn record(prog: &dyn Program, card: u16, face: u8) -> Option<Casting> {
     chars::casting_active(prog, card, face)
-        .find(|c| c.legged())
+        .find(|c| c.legged() && !c.disturb())
         .copied()
 }
 

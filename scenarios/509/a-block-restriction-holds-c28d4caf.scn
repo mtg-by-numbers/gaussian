@@ -1,0 +1,33 @@
+scenario a-block-restriction-holds-c28d4caf
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c28d4caf-9b7c-40b1-9cbe-275ca9dae06a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered block @c3 @c2

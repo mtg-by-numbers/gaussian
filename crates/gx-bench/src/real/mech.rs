@@ -304,16 +304,11 @@ fn sorcery_timed(r: &Row) -> bool {
 }
 
 /// Each row's layer-0 face, with its keyword mechanics' bytes
-/// ([`face`]); the rows past the cards are token faces named by
-/// `tokens` (in order) after the `cards` first rows; a card's name id is its
-/// card id and a back face's (a row past the tokens) is its own row id.
-pub(super) fn faces(rows: &[Row], tokens: &[u32], cards: usize) -> Vec<Face> {
-    let first = cards;
+/// ([`face`]). `names` holds the name ids of the cards and of the token faces
+/// after them; a back face's (a row past the tokens) is its own row id.
+pub(super) fn faces(rows: &[Row], names: &[u32]) -> Vec<Face> {
     rows.iter()
         .enumerate()
-        .map(|(i, r)| {
-            let token = i.checked_sub(first).and_then(|k| tokens.get(k).copied());
-            face(r, token.unwrap_or(i as u32 + 1))
-        })
+        .map(|(i, r)| face(r, names.get(i).copied().unwrap_or(i as u32 + 1)))
         .collect()
 }

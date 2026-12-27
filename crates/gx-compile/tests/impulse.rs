@@ -1,6 +1,6 @@
 //! `Library::ExilePlayable` compiles to one `IMPULSE_EXILE` (CR 406.1, 601.2,
-//! 305.1): the player, the count and the window (bit 0 choose one, bits 1 to
-//! 2 the `PlayUntil`) are the op's operands; any other shape refuses by name.
+//! 305.1): the player, the count and the window are the op's operands, and how long and at
+//! what price is the permission the window names; any other shape refuses by name.
 
 gx_alloc::install!();
 
@@ -13,7 +13,10 @@ use gx_ir::flow::Cond;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::{Cmp, Value};
+use gx_prog::filter::cmp;
 use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::side::{Permit, price, until};
+use gx_prog::spell::impulse_bits::window as w;
 
 fn body(player: PlayerRef, n: Value, choose_one: bool, until: PlayUntil) -> Body {
     Body {
@@ -34,24 +37,35 @@ fn impulse(b: &Body) -> Result<([Arg; 3], bool), String> {
     let ins: Vec<Instr> = c
         .ops
         .iter()
-        .filter_map(|&w| Instr::decode(w).ok())
+        .filter_map(|&op| Instr::decode(op).ok())
         .filter(|i| i.op == Opcode::ImpulseExile)
         .collect();
     assert_eq!(ins.len(), 1, "one IMPULSE_EXILE per instruction");
     Ok((ins[0].args, c.library))
 }
 
-/// CR 601.2, 305.1: the window rides the third operand.
+/// The window operand of [`impulse`], and the one permission of the routine, which it names.
+fn window(b: &Body) -> (u16, Permit) {
+    let c = compile(b, &Subtypes::default()).expect("compiles");
+    let Arg::Imm(win) = impulse(b).expect("compiles").0[2] else {
+        panic!("an immediate window")
+    };
+    assert_eq!((c.permits.len(), w::PERMIT.get(win)), (1, 0));
+    (win, c.permits[0])
+}
+
+/// CR 601.2, 305.1: the window names a permission that lasts as long as the text says.
 #[test]
-fn the_window_is_the_index_operand() {
-    for (until, imm) in [
-        (PlayUntil::ThisTurn, 0),
-        (PlayUntil::EndOfYourNextTurn, 2),
-        (PlayUntil::YourNextEndStep, 4),
+fn the_permission_lasts_as_long_as_the_text_says() {
+    for (until, row) in [
+        (PlayUntil::ThisTurn, until::END_OF_TURN),
+        (PlayUntil::EndOfYourNextTurn, until::END_OF_YOUR_NEXT_TURN),
+        (PlayUntil::YourNextEndStep, until::YOUR_NEXT_END_STEP),
     ] {
-        let (args, library) =
-            impulse(&body(PlayerRef::You, Value::Fixed(2), false, until)).expect("compiles");
-        assert_eq!(args[2], Arg::Imm(imm), "{until:?}");
+        let b = body(PlayerRef::You, Value::Fixed(2), false, until);
+        let (args, library) = impulse(&b).expect("compiles");
+        let want = Permit { until: row, ..Permit::PLAIN };
+        assert_eq!(window(&b), (0, want), "{until:?}");
         assert_eq!(args[1], Arg::Imm(2), "the count");
         assert!(library, "the top cards leave a library");
     }
@@ -88,7 +102,7 @@ fn a_count_of_objects_is_counted_first() {
     let ops: Vec<Opcode> = c
         .ops
         .iter()
-        .filter_map(|&w| Instr::decode(w).ok())
+        .filter_map(|&op| Instr::decode(op).ok())
         .map(|i| i.op)
         .collect();
     let at = ops
@@ -119,7 +133,7 @@ fn a_zero_count_still_compiles() {
 }
 
 /// The choice of one card (CR 608.2d): the top `n` cards taken into `s1`, a look's
-/// `SEARCH` of one among them, then the op with the window's bit 0.
+/// `SEARCH` of one among them, then the op with the window's `CHOOSE`.
 #[test]
 fn choosing_one_picks_before_the_exile_and_marks_the_pick() {
     let b = body(PlayerRef::You, Value::Fixed(2), true, PlayUntil::EndOfYourNextTurn);
@@ -127,13 +141,12 @@ fn choosing_one_picks_before_the_exile_and_marks_the_pick() {
     let ops: Vec<Opcode> = c
         .ops
         .iter()
-        .filter_map(|&w| Instr::decode(w).ok())
+        .filter_map(|&op| Instr::decode(op).ok())
         .map(|i| i.op)
         .collect();
     let at = ops.iter().position(|o| *o == Opcode::ImpulseExile).expect("the op");
     assert_eq!(&ops[at - 3..at], &[Opcode::TakeTop, Opcode::Load, Opcode::Search], "{ops:?}");
-    let (args, _) = impulse(&b).expect("compiles");
-    assert_eq!(args[2], Arg::Imm(1 | 1 << 1), "bit 0 and the next-turn window");
+    assert_eq!(window(&b).0, w::CHOOSE.put(1));
 }
 
 fn held(
@@ -179,18 +192,30 @@ fn held_if(until: HeldUntil, condition: Cond) -> Body {
     b
 }
 
-/// #4402: a condition names its watch (routine-local index plus one) in bits 8
-/// to 12 of the window, lists the watch once with the attack edge, and the loop
-/// fingerprint keeps its tally; two permissions over the same filter share it.
+/// #4402: a condition is the permission's, over its watch (routine-local), which the routine lists
+/// once with the attack edge; the loop fingerprint keeps its tally.
 #[test]
 fn a_condition_names_its_watch() {
     let b = held_if(HeldUntil::WhileExiled, attacked(Filter::Token, 1));
     let c = compile(&b, &Subtypes::default()).expect("compiles");
-    let ins = c.ops.iter().filter_map(|&w| Instr::decode(w).ok()).find(|i| i.op == Opcode::ImpulseExile);
-    assert_eq!(ins.map(|i| i.args[2]), Some(Arg::Imm(0b10_0110 | 1 << 8)));
+    let want = gx_prog::spell::turn_history(gx_prog::spell::tally::watch_local(0), cmp::GE, 1);
+    assert_eq!(window(&b).1.cond, want);
     assert_eq!(c.watches.len(), 1);
     assert_eq!(c.watches[0].edge, gx_prog::spell::tally::edge::ATTACKED);
     assert_eq!(c.tally.of(usize::from(gx_prog::spell::tally::WATCH_FROM)), 2);
+}
+
+/// CR 400.7: a held permission has no source left to ask, so "another ... entered" refuses by name.
+#[test]
+fn a_condition_of_anothers_entry_refuses() {
+    let mut cond = attacked(Filter::Token, 1);
+    if let Cond::Compare(Value::Expr(e), ..) = &mut cond
+        && let Expr::Watched { edge, .. } = &mut **e
+    {
+        *edge = WatchEdge::AnotherEntered;
+    }
+    let b = held_if(HeldUntil::WhileExiled, cond);
+    assert_eq!(impulse(&b).err().as_deref(), Some("engine:another entry read without its source"));
 }
 
 /// A condition other than at least one watched attacker, or with a window that
@@ -205,35 +230,33 @@ fn a_condition_that_is_not_the_watch_refuses() {
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held condition"));
 }
 
-/// CR 611.2a, 609.4b: the held window is `until` 3, bit 3 cast only, bit 4 any
-/// type, bit 5 "the controller plays", bit 6 any colour; the first operand is the library's player.
+/// CR 611.2a, 609.4b: the controller plays while the card stays, cast only, with mana of any type or
+/// colour as the text says; the first operand is the library's player.
 #[test]
-fn the_held_window_is_the_index_operand() {
-    for (flags, imm) in [
-        ((false, false, false), 0b10_0110),
-        ((true, false, false), 0b10_1110),
-        ((false, true, false), 0b11_0110),
-        ((true, true, false), 0b11_1110),
-        ((false, false, true), 0b110_0110),
+fn a_held_permission_says_how_it_is_cast() {
+    for (flags, cast_only, price) in [
+        ((false, false, false), false, price::OWN),
+        ((true, false, false), true, price::OWN),
+        ((false, true, false), false, price::ANY_TYPE),
+        ((true, true, false), true, price::ANY_TYPE),
+        ((false, false, true), false, price::ANY_COLOUR),
     ] {
         let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::WhileExiled, flags);
-        let (args, library) = impulse(&b).expect("compiles");
-        assert_eq!(args[2], Arg::Imm(imm), "{flags:?}");
-        assert!(library);
+        let want = Permit { until: until::WHILE_THERE, cast_only, price, ..Permit::PLAIN };
+        assert_eq!(window(&b), (w::CONTROLLER.put(1), want), "{flags:?}");
+        assert!(impulse(&b).expect("compiles").1);
     }
     let b = held((PlayerRef::Target(0), PlayerRef::You), HeldUntil::ThisTurn, (false, false, false));
+    assert_eq!(window(&b), (w::CONTROLLER.put(1), Permit::PLAIN), "another library for a turn");
     let (args, _) = impulse(&b).expect("compiles");
-    assert_eq!(args[2], Arg::Imm(0b10_0000), "another library for a turn");
     assert_ne!(args[0], Arg::Imm(0), "the library's player is read");
 }
 
-/// Cast only for a turn is the window with bit 3 set (CR 601.2, 305.1); the
-/// owner may not play: refused by name.
+/// Cast only for a turn (CR 601.2, 305.1); the owner may not play: refused by name.
 #[test]
 fn a_held_part_without_its_window_refuses() {
     let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false, false));
-    let (args, _) = impulse(&b).expect("compiles");
-    assert_eq!(args[2], Arg::Imm(0b10_1000), "cast only for a turn");
+    assert_eq!(window(&b).1, Permit { cast_only: true, ..Permit::PLAIN });
     let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false, false));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held player"));
 }
@@ -251,22 +274,21 @@ fn hidden(owner: PlayerRef, until: HeldUntil, spend: (bool, bool, bool)) -> Body
     b
 }
 
-/// CR 406.3, 609.4b: face down is bit 7 and any colour bit 6: each alone, and
-/// both at once, are different windows. Face down needs the held window.
+/// CR 406.3, 609.4b: face down is the window's, any colour the permission's, and one text may have
+/// both. Face down needs a permission that lasts while the card stays.
 #[test]
-fn face_down_and_any_colour_are_two_bits() {
+fn face_down_and_any_colour_are_told_apart() {
     let you = PlayerRef::You;
-    let window = |b: &Body| match impulse(b).expect("compiles").0[2] {
-        Arg::Imm(w) => w,
-        other => panic!("an immediate: {other:?}"),
-    };
     let (none, colour) = ((false, false, false), (false, false, true));
-    let plain = window(&held((you, you), HeldUntil::WhileExiled, none));
-    let any_colour = window(&held((you, you), HeldUntil::WhileExiled, colour));
-    let down = window(&hidden(you, HeldUntil::WhileExiled, none));
-    let both = window(&hidden(you, HeldUntil::WhileExiled, colour));
-    assert_eq!((any_colour ^ plain, down ^ plain), (1 << 6, 1 << 7));
-    assert_eq!(both, plain | 1 << 6 | 1 << 7);
+    for (flags, price) in [(none, price::OWN), (colour, price::ANY_COLOUR)] {
+        for (down, b) in [
+            (0, held((you, you), HeldUntil::WhileExiled, flags)),
+            (1, hidden(you, HeldUntil::WhileExiled, flags)),
+        ] {
+            let (win, p) = window(&b);
+            assert_eq!((w::FACE_DOWN.get(win), p.price), (down, price));
+        }
+    }
     let timed = hidden(you, HeldUntil::ThisTurn, none);
     assert_eq!(impulse(&timed).err().as_deref(), Some("engine:impulse held window"));
 }
@@ -292,24 +314,23 @@ fn a_loop_over_some_players_reads_each_ones_library() {
         ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
-    let ops: Vec<Instr> = c.ops.iter().filter_map(|&w| Instr::decode(w).ok()).collect();
+    let ops: Vec<Instr> = c.ops.iter().filter_map(|&op| Instr::decode(op).ok()).collect();
     let at = |op: Opcode| ops.iter().position(|i| i.op == op).expect("the op is there");
     let (head, get) = (at(Opcode::ForEachSeat), at(Opcode::CountCounters));
     let (exile, next) = (at(Opcode::ImpulseExile), at(Opcode::Next));
     assert!(head < get && get < exile && exile < next, "{ops:?}");
     assert_eq!(ops[get].args[1], ops[head].args[0], "each one's own counters");
     assert_eq!(ops[exile].args[0], ops[head].args[0], "each one's own library");
-    assert_eq!(ops[exile].args[2], Arg::Imm(0b1110_0110));
+    assert_eq!(ops[exile].args[2], Arg::Imm(w::CONTROLLER.put(1) | w::FACE_DOWN.put(1)));
 }
 
 /// CR 608.2c, 603.7c: a delayed trigger that holds what the exile took (`Moved(0)`, the exile's own
-/// effect) makes the op leave the cards in a set register (window bits 13 to 15, the register plus
+/// effect) makes the op leave the cards in a set register (the window's `RESULT`, the register plus
 /// one) and `DELAY` holds that register; with no such reader the window has no result bits.
 #[test]
 fn a_held_reader_makes_the_exile_leave_its_cards_in_a_set_register() {
     use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
     use gx_ir::filter::ObjSet;
-    use gx_prog::spell::impulse_bits::window as w;
     let exile = Effect::Library(Box::new(Library::ExilePlayable {
         player: PlayerRef::You,
         n: Value::Fixed(2),

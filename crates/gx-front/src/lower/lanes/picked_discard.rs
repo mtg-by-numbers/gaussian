@@ -7,6 +7,7 @@
 //! | `ChooseObjects { player: p, objects: cards of p's hand, count: AnyNumber, UpTo n, AsManyAsCan n or Exactly n }` then `DiscardObjects { Selected(r) }` | `Discard::Picked` | 608.2d, 609.3, 701.9b |
 //! | `Reveal { p's hand }` then `DiscardObjects { cards of p's hand }` | `Effect::Reveal`, `Discard::Objects` of the hand set | 701.20a, 701.9a |
 //! | `ChooseObjects { player: p, objects: p's hand, count: AsManyAsCan 1 }` then `DiscardObjects { p's hand but Result(r) }` | `Discard::AllBut` | 608.2d, 609.3 |
+//! | a loop of every player over `ChooseObjects { p's hand, AsManyAsCan n }`, then one over `DiscardObjects { p's hand in Unselected(r) }` | one loop over `Discard::AllBut` | 101.4, 608.2d |
 //! | cards shown, and another player's choice among them | `super::shown_discard` | 608.2d, 701.20a |
 //! | `DiscardAllBut { keep, players: One(p) }` | `Discard::AllBut` | 608.2d, 609.3 |
 //!
@@ -23,6 +24,7 @@ use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers; the others it reads are in `lower::kinds::LOWERED`.
@@ -122,6 +124,48 @@ fn chosen(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
         })
 }
 
+/// The binding and the one instruction of a loop over every player.
+fn each_player(v: &Value) -> Option<(&Value, &Value)> {
+    let a = (kind(v) == Some("ForEachPlayer")).then(|| args(v))?;
+    let [one] = field(field(a, "body"), "instructions").arr()? else {
+        return None;
+    };
+    (kind(field(a, "players")) == Some("All")
+        && field(a, "starting_with").is_null()
+        && !matches!(a.get("in_chosen_direction"), Some(Value::Bool(true))))
+    .then(|| (field(a, "binding"), one))
+}
+
+/// The loops of a choice of `n` cards to keep in each hand and of the discard of the others.
+fn each_keeps(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
+    let (own, choice) = each_player(ins.get(at)?)?;
+    let (also, act) = each_player(ins.get(at + 1)?)?;
+    let ((r, "ChooseObjects", ca), (_, "DiscardObjects", da)) = (effect_op(choice)?, effect_op(act)?) else {
+        return None;
+    };
+    let ((who, f), (of, rest)) = (hand(field(ca, "objects"))?, hand(field(da, "objects"))?);
+    let bound = |v: &Value, b: &Value| kind(v) == Some("Bound") && args(v) == b;
+    let left = args(rest);
+    let ok = bound(who, own)
+        && field(ca, "player") == who
+        && bound(of, also)
+        && kind(f) == Some("Any")
+        && ca.get("constraints").is_none_or(|c| c.arr().is_some_and(<[_]>::is_empty))
+        && keys(da, &["objects"])
+        && kind(rest) == Some("InSet")
+        && kind(left) == Some("Unselected")
+        && args(left).int() == Some(r);
+    let n = field(ca, "count").get("AsManyAsCan").filter(|_| ok)?;
+    let binding = own.int().and_then(|b| u8::try_from(b).ok())?;
+    Some(number(n).and_then(|keep| {
+        Ok(Effect::ForEachPlayer(Box::new(ForEach {
+            seats: Seats::All,
+            binding,
+            body: vec![all_but(player_ref(who)?, keep)],
+        })))
+    }))
+}
+
 fn picked(who: &Value, f: &Value, n: u8, upto: bool) -> Result<Effect, Refusal> {
     Ok(Effect::Discard(Box::new(Discard::Picked {
         player: player_ref(who)?,
@@ -166,6 +210,7 @@ fn revealed(ins: &[Value], at: usize) -> Option<Result<Vec<Effect>, Refusal>> {
 /// (module docs) or of `super::shown_discard`: its length and its effects.
 pub(crate) fn run(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     chosen(ins, at)
+        .or_else(|| each_keeps(ins, at))
         .map(|e| e.map(|e| vec![e]))
         .or_else(|| revealed(ins, at))
         .map(|r| (2, r))

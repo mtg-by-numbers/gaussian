@@ -616,7 +616,7 @@ fn record_word(w: Word<'_>, s: &super::modeword::ModeSpread, first: u8) {
 
 /// Shifts target references inside each target spec's `filter` of a mode
 /// announcement `ann` by `by`, leaving each spec's own `slot` mode-local.
-fn shift_ann(ann: &Value, by: i64) -> Value {
+pub(in crate::lower) fn shift_ann(ann: &Value, by: i64) -> Value {
     let mut out = ann.clone();
     if let Value::Obj(m) = &mut out
         && let Some((_, Value::Arr(ts))) = m.iter_mut().find(|(n, _)| n == "targets")
@@ -647,7 +647,7 @@ pub(super) fn own_targets(v: &Value) -> bool {
 /// in order (`Target { slot, index }` and `Targets(slot)`, both adjacently
 /// tagged and externally tagged as in `DamageRecipients`). An ability inside it with targets of
 /// its own ([`own_targets`]) keeps its numbers.
-fn shift(v: &Value, by: i64) -> Value {
+pub(in crate::lower) fn shift(v: &Value, by: i64) -> Value {
     if own_targets(v) {
         return v.clone();
     }

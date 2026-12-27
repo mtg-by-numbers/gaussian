@@ -1,0 +1,58 @@
+# p1's real creature (Oracle id 56940b6c-90ab-491b-a88a-4cd4a8adfbdb) enters and p1 may attach
+# any number of Auras and Equipment they control to it. An Aura on another creature moves over
+# and an Equipment is attached; an Aura that enchants a land cannot be attached to it and is
+# no choice (CR 701.3a, 701.3b).
+scenario any-number-of-auras-and-equipment-move-to-the-creature-that-entered
+cites 701.3
+source cr-rule 701.3
+seats 3
+format duel
+tag spell attach oracle multiplayer
+def "Armed Angel" oracle 56940b6c-90ab-491b-a88a-4cd4a8adfbdb
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Spur" oracle 04979f18-1ba8-47a3-a078-ab6b84bfac72
+def "Dark Might" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Land Charm" oracle 09381494-393d-4ddf-b79f-7c0ae5dce912
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Armed Angel" as @angel
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Plain Forest" as @land
+card p1 battlefield "Plain Spur" as @spur
+card p1 battlefield "Dark Might" as @might attached @bear
+card p1 battlefield "Land Charm" as @charm attached @land
+mana p1 {W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @angel
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @spur
+offered choose @might
+offered choose done
+not-offered choose @charm
+
+[actions]
+p1 choose @spur
+p1 choose @might
+
+[expect]
+decision p1 priority main1
+attached @spur @angel
+attached @might @angel
+attached @charm @land
+stats @angel 5 9
+stats @bear 4 4

@@ -160,7 +160,7 @@ fn dmgtrig_in_body_restores_after_panic() {
     let ev = TriggerEvent::Damage(Box::new(DamageEvent {
         sources: Filter::Any,
         recipients: Recipients::Players(PlayerSet::All),
-        combat_only: false,
+        kind: gx_ir::dmgtrig::DamageKind::Any,
         subject: Subject::Source,
         per: Per::SourceRecipient,
     }));

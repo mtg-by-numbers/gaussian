@@ -1,0 +1,26 @@
+scenario a-prohibited-ability-cannot-be-activated-de44e7c8
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag oracle
+def "Card A" oracle de44e7c8-01f9-44f9-9716-9e8a5b82b1ff
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card D" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card B" as @c2
+card p2 hand "Card C" as @c3
+card p2 hand "Card D" as @c4
+tape pick 3 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p1
+
+[expect]
+not-offered activate @c1

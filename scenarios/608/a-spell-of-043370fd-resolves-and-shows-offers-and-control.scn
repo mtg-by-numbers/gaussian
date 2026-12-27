@@ -1,6 +1,6 @@
 scenario a-spell-of-043370fd-resolves-and-shows-offers-and-control
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format duel
 tag resolve

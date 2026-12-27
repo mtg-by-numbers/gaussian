@@ -1,0 +1,59 @@
+scenario a-cast-card-goes-to-the-stack-a5424e33
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a5424e33-ff4e-4c82-8aa9-9d25ced7830a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {R}{R}{3}
+card p2 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p2 battlefield "Card C" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 x 3 target @c4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c2
+p1 choose @c3
+p1 choose @c4
+
+[expect]
+decision p1 priority
+count p1 stack 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @c4 2
+damage @c2 1
+damage @c3 1

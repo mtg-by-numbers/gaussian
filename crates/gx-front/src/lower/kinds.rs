@@ -17,6 +17,17 @@ pub const LOWERED: &[&str] = &[
     // chop: suspect and its end (CR 701.60), read by `lower::keyword_act::suspect`.
     "ObjectKeywordAction::Suspect",
     "ObjectKeywordAction::Unsuspect",
+    // The other rows of `lower::keyword_act::each`, and the end of a turn or a combat phase.
+    "KeywordAction::BecomeBlocked",
+    "ObjectKeywordAction::BecomeBlocked",
+    "KeywordAction::TurnFaceUp",
+    "ObjectKeywordAction::TurnFaceUp",
+    "KeywordAction::Unattach",
+    "ObjectKeywordAction::Unattach",
+    "ObjectKeywordAction::Transform",
+    "ObjectKeywordAction::Convert",
+    "KeywordAction::EndTheTurn",
+    "KeywordAction::EndCombat",
     // Combat rules over a group, read by `lower::rule` (CR 508.1c, 509.1b).
     "RuleChange::CombatGroup",
     "CombatRole::BlockedAttacker",
@@ -611,6 +622,13 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Attack",
     "EventSpec::AttackUnblocked",
     "Condition::PlayerTook",
+    // Votes for words (CR 701.38), `players::vote`.
+    "Operation::Vote",
+    "Ballot::Words",
+    "VoteOption::Word",
+    "Expr::Votes",
+    "Condition::Voted",
+    "Condition::MostVotes",
     // A count of this turn's events (CR 608.2i), `players::dealt` and `history`.
     "Expr::EventHistory",
     "HistoryMeasure::Occurrences",

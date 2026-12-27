@@ -1,0 +1,56 @@
+scenario competing-replacements-are-ordered-by-a-choice-1ce239f2
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 1ce239f2-79ad-4a30-8e8f-f985045f78dc
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{9}{9}
+card p1 hand "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p2 battlefield "Card B" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @c1 p1 0
+p1 choose @c2
+
+[expect]
+zone @c1 battlefield
+
+[actions]
+p1 op MOVE @c1 hand
+p1 op PUT_ONTO_BATTLEFIELD @c1 p1 0
+p1 choose @c2
+
+[expect]
+zone @c1 battlefield
+
+[actions]
+p1 op MOVE @c1 hand
+p1 op PUT_ONTO_BATTLEFIELD @c1 p1 0
+p1 choose @c2
+
+[expect]
+zone @c1 battlefield
+
+[actions]
+p1 op MOVE @c1 hand
+p1 op PUT_ONTO_BATTLEFIELD @c1 p1 0
+p1 choose @c2
+
+[expect]
+zone @c1 battlefield
+not-subtype @c1 Villain
+stats @c1 3 3
+subtype @c1 Giant
+has-type @c1 creature
+power @c2 3

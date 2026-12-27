@@ -54,11 +54,11 @@ const EXILE_PERMIT: u8 = 12;
 const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
 const G: Pips = [0, 0, 0, 0, 1, 0, 0, 0];
 
-/// The window operands of `IMPULSE_EXILE`: this turn, the end of the seat's
-/// next turn, its next end step.
-const THIS_TURN: u16 = 0;
-const NEXT_TURN: u16 = 2;
-const NEXT_END: u16 = 4;
+/// The window operands of `IMPULSE_EXILE` for the owner of the library, each naming a permission of
+/// [`permit::ROWS`]: this turn, the end of the seat's next turn, its next end step.
+const THIS_TURN: u16 = win_bits::PERMIT.put(0);
+const NEXT_TURN: u16 = win_bits::PERMIT.put(1);
+const NEXT_END: u16 = win_bits::PERMIT.put(3);
 
 struct Guide {
     ret: [Op; 2],
@@ -253,7 +253,7 @@ impl World {
     }
 
     fn rows(&self) -> usize {
-        self.rows_of(link::EXILE_PERMIT)
+        self.rows_of(link::PLAY_PERMIT)
     }
 
     /// The live rows of link `id`.
@@ -655,9 +655,11 @@ fn a_count_past_the_batch_fails_by_name() {
     assert_eq!(w.g.zones[usize::from(zone::library(1))].len, before);
 }
 
-/// Held window operands: `until` 3, the controller's (bit 5), mana of any type (bit 4).
-const HELD: u16 = 3 << 1 | 1 << 5;
-const ANY: u16 = 1 << 4;
+/// Held window operands: the controller plays for as long as the card stays, at its own cost, with
+/// mana of any type, or while the program's watch 0 has counted this turn.
+const HELD: u16 = win_bits::CONTROLLER.put(1) | win_bits::PERMIT.put(4);
+const HELD_ANY: u16 = win_bits::CONTROLLER.put(1) | win_bits::PERMIT.put(5);
+const HELD_WATCH: u16 = win_bits::CONTROLLER.put(1) | win_bits::PERMIT.put(6);
 
 /// CR 406.3, 108.3, 611.2a, 400.7: the controller plays a card exiled from
 /// another seat's library for as long as it stays, with no window: it is still
@@ -681,7 +683,7 @@ fn a_held_card_of_another_seat_lasts_across_turns() {
     w.emit(Event::zone_move(b, o.to_u32(), pack_dest(zone::graveyard(3), Pos::Top), Cause::Effect));
     let at = w.at().0;
     w.go(|(n, _, s)| n > at && s == gx_core::control::step::id::MAIN1);
-    assert_eq!(w.rows_of(link::EXILE_HELD), 0, "freed with the next turn's sweep");
+    assert_eq!(w.rows_of(link::PLAY_PERMIT), 0, "freed with the next turn's sweep");
 }
 
 /// CR 609.4b: red mana pays `{G}` for the card whose permission says so and
@@ -695,15 +697,16 @@ fn any_type_pays_for_this_cast_alone() {
     w.mana(1, 3);
     assert!(w.casts(1).is_empty(), "red does not pay {{G}} without the bit");
     let o = w.on_top(3, GREEN);
-    w.held(1, 3, 1, HELD | ANY);
+    w.held(1, 3, 1, HELD_ANY);
     let o = w.now(o);
     let face = gx_core::control::cast::operand(o.slot, 3, EXILE_PERMIT);
     assert_eq!(w.casts(1), [code(class::CAST, face)], "only the card with the bit");
     w.with(|cx| {
         let b = cx.batch().unwrap();
         let ev = Event::new(K::LinkSet, b).with_a(o.to_u32());
-        let v = 1u16 | (cx.g.turn_plan.turn_no as u16 & 0x7FF) << 5;
-        cx.emit_with(&ev.with_b(u32::from(link::EXILE_PERMIT) | u32::from(v) << 16), &[]).unwrap();
+        let v = link::play_permit(1, 0, true);
+        let ev = ev.with_b(u32::from(link::PLAY_PERMIT) | u32::from(v) << 16);
+        cx.emit_with(&ev.with_cause(gx_state::event::emit::LINK_BY_VALUE), &[]).unwrap();
     });
     assert_eq!(w.casts(1).len(), 1, "two marks, one listing");
     w.with(|cx| {
@@ -722,15 +725,9 @@ fn any_type_pays_for_this_cast_alone() {
 fn thirty_two_held_cards_fit_the_pool() {
     let mut w = World::new();
     for seat in 0..4 {
-        w.held(seat, seat, 8, HELD | ANY);
+        w.held(seat, seat, 8, HELD_ANY);
     }
-    assert_eq!(w.rows_of(link::EXILE_HELD), 32);
-}
-
-/// Held window operand: watch `k` of the program plus one, in the watch field
-/// (bits 8 to 12, #4402).
-const fn watch(k: u16) -> u16 {
-    win_bits::WATCH.put(k + 1)
+    assert_eq!(w.rows_of(link::PLAY_PERMIT), 32);
 }
 
 /// #4402, CR 611.2a, 508.1a: a held permission that names a watch is offered
@@ -741,7 +738,7 @@ fn a_held_condition_asks_the_seats_tally() {
     let mut w = World::new();
     let (turn, _, _) = w.main1();
     let (bound, free) = (w.on_top(3, FLASH), w.on_top(3, FLASH));
-    for x in [HELD, HELD | watch(0)] { w.held(1, 3, 1, x); }
+    for x in [HELD, HELD_WATCH] { w.held(1, 3, 1, x); }
     let (bound, free) = (w.now(bound), w.now(free));
     let from = usize::from(gx_prog::spell::tally::WATCH_FROM);
     w.pool(1);
@@ -754,7 +751,7 @@ fn a_held_condition_asks_the_seats_tally() {
     w.go(|(n, _, s)| n > turn && s == gx_core::control::step::id::MAIN1);
     w.pool(1);
     assert_eq!(w.casts(1).len(), 1, "a later turn with no attack");
-    assert_eq!(w.rows_of(link::EXILE_HELD), 2, "the mark itself lasts");
+    assert_eq!(w.rows_of(link::PLAY_PERMIT), 2, "the mark itself lasts");
 }
 
 #[path = "impulse/face_down.rs"]

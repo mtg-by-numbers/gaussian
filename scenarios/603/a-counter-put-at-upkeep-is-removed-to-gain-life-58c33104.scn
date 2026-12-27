@@ -1,0 +1,42 @@
+scenario a-counter-put-at-upkeep-is-removed-to-gain-life-58c33104
+cites 603.2b
+source cr-rule 603.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 58c33104-2406-4849-88f3-d629e433aca0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a devotion 1
+life p1 40
+
+[actions]
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a devotion 0
+tapped @a
+life p1 41

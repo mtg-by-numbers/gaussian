@@ -38,6 +38,9 @@ group! {
     /// ability's own source instead of the permanent chosen (wrong, CR
     /// 608.2c, 608.2d).
     PickedObjectIsTheSource,
+    /// A step on a permanent that was to be chosen acts on the first player when there was none to
+    /// choose (wrong, CR 608.2d, 609.3).
+    NothingIsTheFirstPlayer,
     /// A filtered cast from cards exiled by an earlier instruction drops the
     /// card filter and offers any spell among them (wrong, CR 608.2g, 608.2d).
     ExiledCastIgnoresFilter,
@@ -55,6 +58,8 @@ group! {
 }
 
 const MOVED_HOST: &str = "a-real-destroyed-equipment-is-read-as-it-was-last-attached";
+const LAST_POWER: &str = "tokens-for-the-power-of-a-sacrificed-creature-count-its-counters";
+const LAST_CONTROLLER: &str = "the-last-controller-of-a-sacrificed-creature-makes-the-tokens";
 const EXILER: &str = "a-real-exile-spell-has-the-creatures-controller-manifest";
 const TWO: &str = "a-real-manifest-spell-takes-two-cards-one-at-a-time";
 const SURGE: &str = "a-real-manifest-spell-puts-its-counters-on-the-card-it-manifested";
@@ -115,10 +120,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &[GIANT, COPY, LESSER, AMASS_DAMAGE, AMASS_MILL, AMASS_GEAR, SPREE_PICK],
     ),
+    (
+        M::NothingIsTheFirstPlayer,
+        &["608.2h"],
+        &[
+            "a-redirect-to-a-chosen-permanent-with-none-to-choose-moves-no-damage",
+            "damage-to-the-creature-with-the-least-toughness-with-no-creature-is-dealt-to-no-one",
+        ],
+    ),
     (M::ExiledCastIgnoresFilter, &["608.2g"], &[PILOT_CAST]),
     (M::ExiledRestTopOfLibrary, &["608.2g"], &[PILOT_CAST]),
     (M::ControllerReadAfterControlChange, &["608.2h"], &[CONTROL_THEN_DRAW]),
-    (M::MovedTargetReadAsTheOpRuns, &["608.2h"], &[MOVED_HOST, EXILER]),
+    (M::MovedTargetReadAsTheOpRuns, &["608.2h"], &[MOVED_HOST, EXILER, LAST_POWER, LAST_CONTROLLER]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -131,6 +144,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReturnedObjectIsTheOldOne, "gx-compile::routine::regs"),
     (M::HeldReturnedIsTheSource, "gx-compile::routine::delayed_trigger"),
     (M::PickedObjectIsTheSource, "gx-compile::routine::regs"),
+    (M::NothingIsTheFirstPlayer, "gx-compile::routine::regs"),
     (M::ExiledCastIgnoresFilter, "gx-compile::routine::reveal_top"),
     (M::ExiledRestTopOfLibrary, "gx-compile::routine::mill_this_way"),
     (M::ControllerReadAfterControlChange, "gx-compile::routine::value"),
@@ -149,6 +163,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ReturnedObjectIsTheOldOne => "returned-object-is-the-old-one",
         M::HeldReturnedIsTheSource => "held-returned-is-the-source",
         M::PickedObjectIsTheSource => "picked-object-is-the-source",
+        M::NothingIsTheFirstPlayer => "nothing-is-the-first-player",
         M::ExiledCastIgnoresFilter => "exiled-cast-ignores-filter",
         M::ExiledRestTopOfLibrary => "exiled-rest-top-of-library",
         M::ControllerReadAfterControlChange => "controller-read-after-control-change",

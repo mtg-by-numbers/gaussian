@@ -1,0 +1,37 @@
+# Card A (Oracle id 1b92501c-80fe-4ae7-834e-72f57ba41a6a) has 8 +1/+1 counters. 3 damage to it is
+# prevented; three counters are removed and three tokens created (CR 615.5). 1 damage that can't be
+# prevented is dealt, and one counter is removed and one token created all the same (CR 615.12).
+scenario a-real-creature-trades-counters-for-tokens-as-its-damage-is-prevented
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag prevent damage counters token oracle
+engine-only "the damage is an op from a real creature: no cast takes part in what the damage meets"
+def "Card A" oracle 1b92501c-80fe-4ae7-834e-72f57ba41a6a
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A" as @spirit counter +1/+1 8
+card p2 battlefield "Card B" as @drake
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 30
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @drake @spirit 3
+
+[expect]
+counter @spirit +1/+1 5
+damage @spirit 0
+count p1 battlefield 4
+count p2 battlefield 1
+
+[actions]
+p1 op DEAL_DAMAGE_UNPREVENTABLE @drake @spirit 1
+
+[expect]
+counter @spirit +1/+1 4
+damage @spirit 1
+count p1 battlefield 5

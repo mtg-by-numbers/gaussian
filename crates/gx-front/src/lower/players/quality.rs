@@ -1,0 +1,146 @@
+//! `gx-front::lower::players::quality`: the players a target may name (CR 115.1, 601.2c): "target
+//! player who ...", "another target player", "target opponent whose turn it is".
+//!
+//! | Set | Reads as |
+//! |---|---|
+//! | the opponents of the controller, or every other player | [`Players::Opponents`] |
+//! | every player other than an earlier target | "another target", as for an object |
+//! | every player other than one more | [`Quality::Not`] |
+//! | the active player | [`Quality::Active`] |
+//! | a `Matching` of a measure against another player's | [`Quality::Than`], by [`who::measure_by`] |
+//! | a `Matching` of a history of this turn | [`Quality::Attacked`], [`Quality::LostLife`], [`Quality::DamagedBySource`] |
+//!
+//! An `Intersection` asks all of its members. Any other set refuses `shape:player target`.
+
+use super::super::filter::{comparison, player_ref, target_index};
+use super::{dealt, who};
+use crate::json::Value;
+use crate::lower::{Refusal, args, flow, kind, shape};
+use gx_ir::arith::{Expr, History};
+use gx_ir::effect::Players;
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::players::Quality;
+use gx_ir::value::{Cmp, Value as Num};
+
+fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// The players of the set `set` as a target: whether they are opponents, and what else is asked.
+pub(in crate::lower) fn target(set: &Value) -> Result<(Players, Filter), Refusal> {
+    let members = match kind(set) {
+        Some("Intersection") => args(set).arr().ok_or_else(|| shape("player target"))?,
+        _ => std::slice::from_ref(set),
+    };
+    let (mut players, mut asked) = (Players::All, Vec::new());
+    for m in members {
+        match member(m)? {
+            Some(Filter::Any) => {}
+            Some(f) => asked.push(f),
+            None => players = Players::Opponents,
+        }
+    }
+    let filter = match asked.len() {
+        0 => Filter::Any,
+        1 => asked.remove(0),
+        _ => Filter::AllOf(asked),
+    };
+    Ok((players, filter))
+}
+
+/// What one set asks of a player; `None` for an opponent of the controller.
+fn member(m: &Value) -> Result<Option<Filter>, Refusal> {
+    let a = args(m);
+    let quality = match (kind(m), kind(a)) {
+        (Some("All"), _) => return Ok(Some(Filter::Any)),
+        // CR 102.3: in a free-for-all game every other player is an opponent.
+        (Some("OpponentsOf" | "OthersThan"), Some("AbilityController")) => return Ok(None),
+        (Some("OpponentsOf" | "OthersThan"), Some("Target")) => {
+            let first = Filter::SameObject(ObjRef::Target(target_index(args(a))?));
+            return Ok(Some(Filter::Not(Box::new(first))));
+        }
+        (Some("OpponentsOf" | "OthersThan"), _) => Quality::Not(player_ref(a)?),
+        (Some("One"), Some("Active")) => Quality::Active,
+        (Some("Matching"), _) => matching(at(a, "binding"), at(a, "condition"))?,
+        _ => return Err(shape("player target")),
+    };
+    Ok(Some(Filter::Player(Box::new(quality))))
+}
+
+/// The quality `cond` of the player bound by `binding`.
+fn matching(binding: &Value, cond: &Value) -> Result<Quality, Refusal> {
+    let refused = || shape("player target");
+    let (a, b) = (args(cond), binding.int().ok_or_else(refused)?);
+    let (left, test) = (at(a, "left"), at(a, "test"));
+    if kind(cond) != Some("Compare") {
+        return Err(refused());
+    }
+    if kind(left) != Some("EventHistory") {
+        let (other, asked) = against(cond)?;
+        let op = comparison(at(args(test), "comparison"))?;
+        if !matches!(op, Cmp::Gt | Cmp::Lt) {
+            return Err(refused());
+        }
+        let since = crate::fields::mark();
+        let by = who::measure_by(binding, &asked, op)?;
+        crate::fields::read_rewritten(since, cond, &asked);
+        return Ok(Quality::Than(by, op, other));
+    }
+    let h = args(left);
+    if at(h, "event").get("Damage").is_some() {
+        return dealt::by_source(h, test).map(Quality::DamagedBySource);
+    }
+    if attacked(h, b) && dealt::at_least_one(test).is_ok() {
+        return Ok(Quality::Attacked);
+    }
+    let own = who::unbound(cond, b);
+    let since = crate::fields::mark();
+    let lost = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::LifeLost);
+    if flow::condition(&own)? != Cond::Compare(Num::Expr(Box::new(lost)), Cmp::Ge, Num::Fixed(1)) {
+        return Err(refused());
+    }
+    crate::fields::read_rewritten(since, cond, &own);
+    Ok(Quality::LostLife)
+}
+
+/// Whether the history `h` is "attacked this turn" of the player bound by `b` (CR 508.1).
+fn attacked(h: &Value, b: i64) -> bool {
+    let p = at(at(h, "event"), "Player");
+    let of = at(p, "players");
+    at(h, "measure").str() == Some("Occurrences")
+        && at(h, "window").str() == Some("ThisTurn")
+        && at(p, "event").str() == Some("Attacks")
+        && at(p, "objects").is_null()
+        && kind(of) == Some("One")
+        && kind(args(of)) == Some("Bound")
+        && args(args(of)).int() == Some(b)
+}
+
+/// The player a comparison is with, and `cond` with the controller in that player's place.
+fn against(cond: &Value) -> Result<(PlayerRef, Value), Refusal> {
+    let named = |k: &str| super::holds_word(cond, k);
+    match (named("EventSubject"), named("AbilityController")) {
+        (false, true) => Ok((PlayerRef::You, cond.clone())),
+        (true, false) => Ok((PlayerRef::EventSubject, renamed(cond))),
+        _ => Err(shape("player target")),
+    }
+}
+
+/// `v` with the controller in place of the event's player.
+fn renamed(v: &Value) -> Value {
+    match v {
+        Value::Arr(a) => Value::Arr(a.iter().map(renamed).collect()),
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| match x.str() {
+                    Some("EventSubject") if k == "kind" => {
+                        (k.clone(), Value::Str("AbilityController".into()))
+                    }
+                    _ => (k.clone(), renamed(x)),
+                })
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}

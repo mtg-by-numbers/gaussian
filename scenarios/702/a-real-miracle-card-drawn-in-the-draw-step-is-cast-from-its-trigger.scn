@@ -1,0 +1,68 @@
+# Four seats. p1 draws, as the first card of its turn, an instant that deals 5 damage and has
+# miracle {R} (Oracle id 78260893-c443-44c8-ab45-ce86ef347d98). It is asked, reveals the card,
+# and the trigger goes on the stack; the card stays in the hand. As the trigger resolves p1
+# casts it for {R} from one land, and the spell is then an ordinary one.
+scenario a-real-miracle-card-drawn-in-the-draw-step-is-cast-from-its-trigger
+cites 702.94 702.94a
+source cr-rule 702.94
+seats 4
+format commander
+tag keyword miracle oracle multiplayer
+def "Stand-in Bolt" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+def "Stand-in Red" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 library "Stand-in Bolt" as @m
+card p1 battlefield "Stand-in Red" as @r
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @m hand
+known @m p1
+count p1 stack 0
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority draw
+zone @m hand
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose p2
+p1 activate @r
+
+[expect]
+new-object @m
+zone @m stack
+tapped @r
+decision p1 priority draw
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+zone @m graveyard

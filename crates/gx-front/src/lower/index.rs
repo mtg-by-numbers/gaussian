@@ -27,7 +27,7 @@ use scan::scan_line;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
@@ -53,8 +53,8 @@ struct Entry {
 #[derive(Clone, Debug)]
 pub struct Index {
     path: PathBuf,
-    /// The cache file, held open from [`Index::open`]: another process's
-    /// eviction (`evict`) may unlink `path` at any time, and an open handle
+    /// The cache file, held open since before its first byte was read ([`load_held`]): another
+    /// process's eviction (`evict`) may unlink `path` at any time, and an open handle
     /// keeps reading the same bytes (`None` for an in-memory index).
     file: Option<Arc<File>>,
     schema: Value,
@@ -354,12 +354,25 @@ fn sidecar_path(jsonl_path: &Path) -> PathBuf {
     jsonl_path.with_extension("idx")
 }
 
+/// The index of the cache at `jsonl_path`; `None` when it is absent or not valid, and the caller builds it.
 fn try_load(jsonl_path: &Path, schema: &Value) -> Option<Index> {
-    if let Some(idx) = try_load_sidecar(jsonl_path, schema) {
+    load_held(File::open(jsonl_path).ok()?, jsonl_path, schema)
+}
+
+/// The index of the cache file `held`, opened from `jsonl_path`. The file is opened once, before anything is
+/// read: another process's eviction (`evict`) may unlink the path at any later moment, and the index keeps
+/// this handle.
+fn load_held(held: File, jsonl_path: &Path, schema: &Value) -> Option<Index> {
+    let held = Arc::new(held);
+    if let Some(mut idx) = try_load_sidecar(&held, jsonl_path, schema) {
+        idx.file = Some(held);
         return Some(idx);
     }
-    let bytes = std::fs::read(jsonl_path).ok()?;
-    let idx = from_sealed_jsonl(jsonl_path, &bytes, schema)?;
+    let mut bytes = Vec::new();
+    (&*held).seek(SeekFrom::Start(0)).ok()?;
+    (&*held).read_to_end(&mut bytes).ok()?;
+    let mut idx = from_sealed_jsonl(jsonl_path, &bytes, schema)?;
+    idx.file = Some(held);
     if let Some((header, _, _)) = split_header(&bytes) {
         let raw = format_sidecar(bytes.len() as u64, header, &idx.entries);
         cache::write_atomic(&sidecar_path(jsonl_path), &cache::seal(&raw));
@@ -367,8 +380,7 @@ fn try_load(jsonl_path: &Path, schema: &Value) -> Option<Index> {
     Some(idx)
 }
 
-fn read_jsonl_stamp(jsonl_path: &Path) -> Option<(u64, String)> {
-    let mut file = File::open(jsonl_path).ok()?;
+fn read_jsonl_stamp(mut file: &File) -> Option<(u64, String)> {
     let file_len = file.metadata().ok()?.len();
     let mut head = [0u8; MAX_HEADER_LEN];
     let n = file.read(&mut head).ok()?;
@@ -379,8 +391,8 @@ fn read_jsonl_stamp(jsonl_path: &Path) -> Option<(u64, String)> {
         .then(|| (file_len, header.to_owned()))
 }
 
-fn try_load_sidecar(jsonl_path: &Path, schema: &Value) -> Option<Index> {
-    let (file_len, header) = read_jsonl_stamp(jsonl_path)?;
+fn try_load_sidecar(held: &File, jsonl_path: &Path, schema: &Value) -> Option<Index> {
+    let (file_len, header) = read_jsonl_stamp(held)?;
     let idx_bytes = std::fs::read(sidecar_path(jsonl_path)).ok()?;
     from_sealed_sidecar(jsonl_path, file_len, &header, &idx_bytes, schema)
 }
@@ -476,13 +488,9 @@ fn build_index(path: &Path, mut entries: Vec<Entry>, schema: &Value) -> Option<I
         by_name,
         by_folded,
     } = build_lookups(&entries);
-    // Open now, once: a later eviction of the path must not fail a lookup.
-    // A path that cannot be opened (a test's in-memory bytes) still builds the
-    // index; its lookups fail with `Io` as they did before the handle was held.
-    let file = File::open(path).ok().map(Arc::new);
     Some(Index {
         path: path.to_path_buf(),
-        file,
+        file: None,
         schema: schema.clone(),
         entries,
         by_id,
@@ -659,31 +667,62 @@ mod tests {
 mod evict_tests {
     use super::*;
 
-    /// Another process's eviction unlinks the cache file mid-run (#2459); an
-    /// opened index keeps reading its bytes instead of failing `lower_at`.
-    #[test]
-    fn an_opened_index_survives_its_file_being_unlinked() {
+    /// A clean scratch folder of one test.
+    fn scratch(name: &str) -> PathBuf {
         let base = std::env::var_os("TEST_TMPDIR")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
-        let dir = base.join(format!("gx-index-evict-{}", std::process::id()));
+        let dir = base.join(format!("gx-index-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("scratch dir");
+        dir
+    }
+
+    /// A sealed cache of one card in `dir`, and that card's line.
+    fn one_card(dir: &Path) -> (PathBuf, &'static [u8]) {
+        let line = br#"{"identity":{"provider_id":"a"},"name":"A"}"#;
         let path = dir.join("lowered-k.jsonl");
-        std::fs::write(&path, b"header\nabcdef\n").expect("write");
-        let entries = vec![Entry {
-            oracle_id: "a".into(),
-            name: "A".into(),
-            offset: 7,
-            len: 6,
-        }];
-        let idx = build_index(&path, entries, &Value::Null).expect("index");
+        std::fs::write(&path, cache::seal(&[&line[..], b"\n"].concat())).expect("write");
+        (path, line)
+    }
+
+    /// The bytes of card "a", read as a lookup reads them.
+    fn read_a(idx: &Index) -> Vec<u8> {
+        let r = idx.byte_range("a").expect("card");
+        let mut buf = vec![0u8; (r.end - r.start) as usize];
+        let file = idx.handle().expect("the index holds its file");
+        file.read_exact_at(&mut buf, r.start).expect("read");
+        buf
+    }
+
+    /// Another process's eviction unlinks the cache file mid-run (#2459): an opened index keeps reading its
+    /// bytes, whether the file went after the index was made or between its opening and its first read,
+    /// with the sidecar and without it.
+    #[test]
+    fn an_index_survives_its_file_being_unlinked_at_any_moment() {
+        let dir = scratch("unlinked");
+        let (path, line) = one_card(&dir);
+        let after = try_load(&path, &Value::Null).expect("index");
+        assert!(sidecar_path(&path).exists());
+        let held = File::open(&path).expect("open");
         std::fs::remove_file(&path).expect("evict");
-        let mut buf = vec![0u8; 6];
-        idx.handle()
-            .expect("handle")
-            .read_exact_at(&mut buf, 7)
-            .expect("read after unlink");
-        assert_eq!(buf, b"abcdef");
+        assert_eq!(read_a(&after), line);
+        let by_sidecar = load_held(held.try_clone().expect("handle"), &path, &Value::Null);
+        assert_eq!(read_a(&by_sidecar.expect("by the sidecar")), line);
+        std::fs::remove_file(sidecar_path(&path)).expect("evict the sidecar");
+        let by_scan = load_held(held, &path, &Value::Null);
+        assert_eq!(read_a(&by_scan.expect("by a scan")), line);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A sidecar left behind without its cache file gives no index, so [`Index::open`] builds the cache again.
+    #[test]
+    fn a_sidecar_without_its_file_gives_no_index() {
+        let dir = scratch("sidecar");
+        let (path, _) = one_card(&dir);
+        try_load(&path, &Value::Null).expect("index");
+        std::fs::remove_file(&path).expect("evict");
+        assert!(sidecar_path(&path).exists());
+        assert!(try_load(&path, &Value::Null).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

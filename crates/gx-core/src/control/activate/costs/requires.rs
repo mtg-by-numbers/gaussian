@@ -208,7 +208,7 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         );
     }
     if l.n & tally::ACT_HISTORY != 0 {
-        return history(cx, seat, l);
+        return history(cx, seat, slot, l);
     }
     // CR 702.178a, 702.179e, 602.5b: "Max speed — ..." activation gate.
     if l.n & leg::MAX_SPEED != 0 {
@@ -257,6 +257,7 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    slot: u16,
     l: &Leg,
 ) -> bool {
     // Engine point: the tally is never read.
@@ -268,7 +269,8 @@ fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let want = i64::from(l.n & 0xFF);
     gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), id);
-    crate::exec::tally::read(cx.g, usize::from(seat), id).is_some_and(|n| {
+    let prog = cx.env.derive.prog;
+    crate::exec::tally::read_own(cx.g, prog, (usize::from(seat), id), slot).is_some_and(|n| {
         let n = i64::from(n);
         match op {
             cmp::EQ => n == want,

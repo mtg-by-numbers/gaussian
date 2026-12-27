@@ -155,12 +155,11 @@ pub mod flags {
     /// A [`super::Kind::CantAttackYou`] check also covers the planeswalkers
     /// its controller controls (CR 508.1c).
     pub const OR_PLANESWALKERS: u8 = 4;
-    /// The check applies only while its source is attacking a player and no
-    /// other creature attacks that player (CR 506.6).
+    /// The check applies only while its source is attacking and no other
+    /// creature is (CR 506.5).
     pub const SOURCE_ATTACKING_ALONE: u8 = 8;
     /// The check applies only while the permanent its source is attached to
-    /// is attacking a player and no other creature attacks that player
-    /// (CR 506.6, 303.4).
+    /// is attacking and no other creature is (CR 506.5, 303.4).
     pub const HOST_ATTACKING_ALONE: u8 = 16;
     /// The check applies only while its source's controller has an enduring
     /// story (CR 702.195b, 611.3a).

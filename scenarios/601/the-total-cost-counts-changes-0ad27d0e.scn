@@ -1,0 +1,22 @@
+scenario the-total-cost-counts-changes-0ad27d0e
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 0ad27d0e-b6c3-4c3f-a389-285d889b6a65
+def "Card B" oracle 1c0a53fc-8037-46e3-90ea-cb8b73631a83
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @c2

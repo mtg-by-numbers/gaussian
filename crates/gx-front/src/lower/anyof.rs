@@ -19,7 +19,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/12";
+pub const VERSION: &str = "anyof/13";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -335,8 +335,8 @@ fn same_non_batch_kind(src_ev: &TriggerEvent, other: &TriggerEvent) -> bool {
         // Alike but for the source, and one occurrence for each source.
         (T::Damage(a), T::Damage(b)) => {
             a.per != Per::Recipient
-                && (&a.recipients, a.combat_only, a.subject, a.per)
-                    == (&b.recipients, b.combat_only, b.subject, b.per)
+                && (&a.recipients, a.kind, a.subject, a.per)
+                    == (&b.recipients, b.kind, b.subject, b.per)
         }
         (T::Leaves(_), T::Leaves(_))
         | (T::Attacks(_), T::Attacks(_))
@@ -425,7 +425,9 @@ fn class(e: &TriggerEvent) -> Class {
         T::Damage(_) => Class::Other(7),
         T::Discards(_) | T::Discarded { .. } => Class::Other(8),
         // CR 603.2, 122.1a: counters put is its own occurrence.
-        T::CountersPut { .. } | T::EachCounterPut { .. } => Class::Other(9),
+        T::CountersPut { .. } | T::EachCounterPut { .. } | T::NthCounterPut { .. } => {
+            Class::Other(9)
+        }
         // CR 603.2, 122.1: a counter running out is its own occurrence; it is
         // also a removal, so never disjoint from one (CR 122.6).
         T::LastCounterRemoved { .. } | T::CountersRemoved { .. } => Class::Other(35),
@@ -516,6 +518,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         T::AttacksDefender { attackers, .. } | T::AttacksEnchanted { attackers } => Some(attackers),
         T::CountersPut { objects, .. }
         | T::EachCounterPut { objects, .. }
+        | T::NthCounterPut { objects, .. }
         | T::LastCounterRemoved { objects, .. }
         | T::CountersRemoved { objects, .. }
         | T::ControlChange { objects, .. }
@@ -636,6 +639,6 @@ fn recipients_disjoint(x: &DamageEvent, y: &DamageEvent) -> bool {
         && x.per != Per::Source
         && y.per != Per::Source
         && x.sources == y.sources
-        && x.combat_only == y.combat_only
+        && x.kind == y.kind
         && x.subject == y.subject
 }

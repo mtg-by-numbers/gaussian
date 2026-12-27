@@ -63,7 +63,7 @@ fn this_deals_combat_damage_to_a_player() {
         DamageEvent {
             sources: Filter::SameObject(ObjRef::Source),
             recipients: Recipients::Players(PlayerSet::All),
-            combat_only: true,
+            kind: gx_ir::dmgtrig::DamageKind::Combat,
             subject: Subject::Source,
             per: Per::SourceRecipient,
         }
@@ -82,7 +82,7 @@ fn any_damage_to_an_opponent_and_to_objects() {
         "Source",
     ))
     .unwrap();
-    assert!(!d.combat_only);
+    assert_eq!(d.kind, gx_ir::dmgtrig::DamageKind::Any);
     assert_eq!(d.sources, Filter::Type(CardType::Creature));
     assert_eq!(
         d.recipients,
@@ -135,8 +135,13 @@ fn grouped_by_recipient() {
 fn grouped_by_source() {
     let d = lower(&spec(SRC, r#""Any""#, "Any", "Source", "Source")).unwrap();
     assert_eq!(
-        (d.per, d.subject, d.combat_only, d.recipients),
-        (Per::Source, Subject::Source, false, Recipients::Either)
+        (d.per, d.subject, d.kind, d.recipients),
+        (
+            Per::Source,
+            Subject::Source,
+            gx_ir::dmgtrig::DamageKind::Any,
+            Recipients::Either
+        )
     );
     let d = lower(&spec(
         r#"{"kind":"CardType","args":"Creature"}"#,
@@ -147,8 +152,13 @@ fn grouped_by_source() {
     ))
     .unwrap();
     assert_eq!(
-        (d.per, d.subject, d.combat_only, d.recipients),
-        (Per::Source, Subject::Source, true, Recipients::Either)
+        (d.per, d.subject, d.kind, d.recipients),
+        (
+            Per::Source,
+            Subject::Source,
+            gx_ir::dmgtrig::DamageKind::Combat,
+            Recipients::Either
+        )
     );
 }
 
@@ -186,12 +196,12 @@ fn that_much_lowers_in_a_damage_trigger_only() {
 #[test]
 fn refusals_by_shape() {
     assert_eq!(
-        refusal(&spec(SRC, PLAYERS, "Combat", "Batch", "Source")),
+        refusal(&spec(SRC, PLAYERS, "Combat", "Turn", "Source")),
         "shape:damage grouping"
     );
     assert_eq!(
         refusal(&spec(SRC, PLAYERS, "Excess", "SourceRecipient", "Source")),
-        "shape:damage kind"
+        "DamageKind::Excess"
     );
     assert_eq!(
         refusal(&spec(
@@ -265,7 +275,7 @@ fn the_ability_lowers_end_to_end() {
         Ability::Triggered {
             event: TriggerEvent::Damage(d),
             ..
-        } => assert!(d.combat_only),
+        } => assert_eq!(d.kind, gx_ir::dmgtrig::DamageKind::Combat),
         a => panic!("{a:?}"),
     }
 }
@@ -278,9 +288,8 @@ fn that_player_of_damage_to_you_refuses() {
         "args":{"players":{"kind":"One","args":{"kind":"EventSubject"}},
         "amount":{"kind":"Constant","args":1}}}}}]}"#;
     let lowers = |of: &str, grouping: &str| {
-        let to = format!(
-            r#"{{"Players":{{"kind":"{of}","args":{{"kind":"AbilityController"}}}}}}"#
-        );
+        let to =
+            format!(r#"{{"Players":{{"kind":"{of}","args":{{"kind":"AbilityController"}}}}}}"#);
         let ev = spec(ANY, &to, "Any", grouping, "Source");
         ability::ability(&json(&format!(
             r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
@@ -378,7 +387,10 @@ fn that_creature_is_the_damaged_object() {
     assert_eq!(d.subject, Subject::Recipient);
     assert_eq!(d.sources, Filter::SameObject(ObjRef::Source));
     let said = format!("{:?}", body.effects);
-    assert!(said.contains("EventGroup") && said.contains("One(Source)"), "{said}");
+    assert!(
+        said.contains("EventGroup") && said.contains("One(Source)"),
+        "{said}"
+    );
 
     let beast = r#"{"kind":"Subtype","args":"Beast"}"#;
     let tested = lower(beast, "SourceRecipient", &[HIT]).expect("lowers");
@@ -402,10 +414,56 @@ fn that_creature_is_the_damaged_object() {
     );
     // A tested source keeps its event, which has no row in the compiler.
     let both = lower(beast, "SourceRecipient", &[DEALER]).expect("lowers");
-    assert!(matches!(both, Ability::Triggered { event: TriggerEvent::Damage(d), .. }
-        if d.subject == Subject::Source && d.sources == other));
+    assert!(
+        matches!(both, Ability::Triggered { event: TriggerEvent::Damage(d), .. }
+        if d.subject == Subject::Source && d.sources == other)
+    );
     assert_eq!(
         refused(lower(SRC, "Source", &[HIT])),
         "shape:damage recipients of one source"
     );
+}
+
+/// CR 603.2c, 120.2: "one or more creatures deal damage to one or more players" is a batch, and
+/// noncombat damage is a kind of its own.
+#[test]
+fn a_batch_of_damage_and_noncombat_damage() {
+    let ev = json(&spec(SRC, PLAYERS, "Noncombat", "Batch", "Source"));
+    match dmgtrig::event(&ev).expect("taken").expect("lowers") {
+        TriggerEvent::Batch(inner) => match *inner {
+            TriggerEvent::Damage(d) => {
+                assert_eq!(d.kind, gx_ir::dmgtrig::DamageKind::Noncombat);
+                assert_eq!(d.per, Per::SourceRecipient);
+            }
+            e => panic!("{e:?}"),
+        },
+        e => panic!("{e:?}"),
+    }
+}
+
+/// CR 603.2c, 608.2h: "equal to the number of opponents dealt damage this way" is the batch's own
+/// number, "that much" damage of a batch is not read, and the number means nothing to any other
+/// damage trigger.
+#[test]
+fn the_players_a_batch_was_dealt_to_are_counted_in_its_body_alone() {
+    let count = r#"{"kind":"CountPlayers","args":{"kind":"DamageRecipients"}}"#;
+    let gain = |grouping: &str, amount: &str| {
+        let ev = spec(SRC, PLAYERS, "Combat", grouping, "Source");
+        let body = format!(
+            r#"{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"GainLife",
+            "args":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},
+            "amount":{amount}}}}}}}}}]}}"#
+        );
+        let a = json(&format!(
+            r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},"body":{body},"event":{ev}}}}}"#
+        ));
+        ability::ability(&a).map(|a| format!("{a:?}"))
+    };
+    let counted = gain("Batch", count).expect("counts the players");
+    assert!(counted.contains("EventAmount"), "{counted}");
+    let elsewhere = gain("SourceRecipient", count).expect_err("one player each");
+    assert_eq!(elsewhere, "Expr::CountPlayers");
+    let much = gain("Batch", r#"{"kind":"EventAmount"}"#).expect_err("no total");
+    assert_eq!(much, "Expr::EventAmount");
 }

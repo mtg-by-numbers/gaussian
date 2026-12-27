@@ -27,6 +27,17 @@ group! {
     /// A conditional exception is judged before the same effect's other
     /// changes (a type it adds), not on the copy they make (CR 707.9f).
     CopyConditionBeforeTypes,
+    /// An ability a copy exception gives is dropped: the copy has only those of what it copied
+    /// (wrong, CR 707.9a).
+    CopyExceptionAbilityDropped,
+    /// An ability a copy exception gave is not copied from the copy (wrong, CR 707.9a).
+    CopyExceptionAbilityLostOnRecopy,
+    /// "It loses all other card types" and "it's a Zombie" leave the copied types (wrong, CR 707.9b, 205.1a).
+    CopyExceptionOtherTypesKept,
+    /// The supertypes a copy exception adds are dropped (wrong, CR 707.9b, 205.4).
+    CopyExceptionSupertypeNotAdded,
+    /// A permanent that becomes a copy has none of the exceptions of the effect (wrong, CR 707.9).
+    BecomeCopyExceptionsDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +48,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyExceptionsNotApplied, "copy-exceptions-not-applied"),
     (M::CopyConditionIgnored, "copy-exception-condition-ignored"),
     (M::CopyConditionBeforeTypes, "copy-exception-condition-before-types"),
+    (M::CopyExceptionAbilityDropped, "copy-exception-ability-dropped"),
+    (M::CopyExceptionAbilityLostOnRecopy, "copy-exception-ability-lost-on-recopy"),
+    (M::CopyExceptionOtherTypesKept, "copy-exception-other-types-kept"),
+    (M::CopyExceptionSupertypeNotAdded, "copy-exception-supertype-not-added"),
+    (M::BecomeCopyExceptionsDropped, "become-copy-exceptions-dropped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -75,6 +91,47 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.9f"],
         &["a-conditional-copy-exception-counts-the-type-the-same-effect-adds"],
     ),
+    (
+        M::CopyExceptionAbilityDropped,
+        &["707.9a", "613.2c"],
+        &[
+            "a-real-copy-with-an-ability-of-its-exception-is-sacrificed-as-it-is-a-target",
+            "a-real-creature-that-entered-as-a-copy-destroys-one-of-the-same-name",
+            "a-real-effect-that-takes-all-abilities-takes-the-one-of-a-copy-exception",
+            "a-real-permanent-that-becomes-a-copy-of-a-copy-has-the-ability-of-its-exception",
+            "a-real-token-copy-fights-as-it-enters-by-the-ability-of-its-exception",
+            "a-real-token-copy-has-the-ability-of-its-exception-and-so-has-a-copy-of-it",
+        ],
+    ),
+    (
+        M::CopyExceptionAbilityLostOnRecopy,
+        &["707.9a"],
+        &[
+            "a-real-permanent-that-becomes-a-copy-of-a-copy-has-the-ability-of-its-exception",
+            "a-real-token-copy-has-the-ability-of-its-exception-and-so-has-a-copy-of-it",
+        ],
+    ),
+    (
+        M::CopyExceptionOtherTypesKept,
+        &["707.9b"],
+        &[
+            "a-real-artifact-that-entered-as-a-copy-of-a-creature-loses-that-type",
+            "a-real-token-copy-that-is-a-frog-has-no-other-creature-type",
+        ],
+    ),
+    (
+        M::CopyExceptionSupertypeNotAdded,
+        &["704.5j"],
+        &["a-real-copy-that-is-legendary-and-keeps-its-name-meets-the-legend-rule"],
+    ),
+    (
+        M::BecomeCopyExceptionsDropped,
+        &["707.9a"],
+        &[
+            "a-real-creature-that-becomes-a-copy-keeps-the-ability-that-made-it",
+            "a-real-creature-that-pays-to-become-a-copy-has-the-whole-ability-again",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -85,4 +142,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyExceptionsNotApplied, "gx-view::chars"),
     (M::CopyConditionIgnored, "gx-view::chars"),
     (M::CopyConditionBeforeTypes, "gx-view::chars"),
+    (M::CopyExceptionAbilityDropped, "gx-view::chars"),
+    (M::CopyExceptionAbilityLostOnRecopy, "gx-view::chars"),
+    (M::CopyExceptionOtherTypesKept, "gx-view::chars"),
+    (M::CopyExceptionSupertypeNotAdded, "gx-view::chars"),
+    (M::BecomeCopyExceptionsDropped, "gx-core::exec::effect::copied"),
 ];

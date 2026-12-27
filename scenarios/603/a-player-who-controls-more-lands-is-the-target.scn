@@ -1,0 +1,35 @@
+# p1's real enchantment (Oracle id 87038354-6762-4069-be34-7d40ae308a8d) targets an opponent of
+# the player whose upkeep it is who controls more lands: p3 with three against p2's two, and not
+# p1 with two and a creature (CR 603.3d).
+scenario a-player-who-controls-more-lands-is-the-target
+cites 603.3d
+source cr-rule 603.3d
+seats 3
+format duel
+tag target oracle trigger
+def "Land Pact" oracle 87038354-6762-4069-be34-7d40ae308a8d
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Land Pact" as @pact
+card p1 battlefield "Green Glade" x 2
+card p1 battlefield "Plain Bear"
+card p2 battlefield "Green Glade" x 2
+card p3 battlefield "Green Glade" x 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+offered choose p3
+not-offered choose p1
+not-offered choose p2

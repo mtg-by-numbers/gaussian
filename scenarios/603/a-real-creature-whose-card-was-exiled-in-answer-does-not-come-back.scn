@@ -1,0 +1,35 @@
+# The creature that comes back with a counter when it died without one (Oracle id 72586a7a), its
+# card exiled from the graveyard in answer to the trigger (Oracle id 1573f7f9): the ability looks for it
+# only in the graveyard, so there is nothing to return and nothing to put a counter on, and the game
+# goes on (CR 603.6c, 400.7).
+scenario a-real-creature-whose-card-was-exiled-in-answer-does-not-come-back
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+format duel
+tag trigger last-known-information oracle
+def "Twice Bird" oracle 72586a7a-3c73-4012-8664-1db0f268eb60
+def "Grave Taker" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+
+[setup]
+card p1 battlefield "Twice Bird" as @bird
+card p2 battlefield "Grave Taker" as @taker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bird
+p1 pass
+p2 activate @taker target p1
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @bird exile
+count p1 battlefield 0
+count p1 graveyard 0
+life p1 20

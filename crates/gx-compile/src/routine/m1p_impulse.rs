@@ -5,8 +5,8 @@
 //! |---|---|---|
 //! | `Library::ExilePlayable { player, n, until }` | `IMPULSE_EXILE player, #n, #window` | 406.1, 601.2, 305.1 |
 //!
-//! The window operand is `choose_one | until << 1`, `until` 0 this turn, 1 the
-//! end of the player's next turn, 2 the player's next end step
+//! The window operand (`gx_prog::spell::impulse_bits`) names the permission the cards get, a row
+//! of the program (`Compiled::permits`) that says how long it lasts and what a cast costs
 //! (`gx_core::control::cast::origin::exile_permit`). The op exiles the top `n`
 //! cards (all there are when the library is shorter, CR 121.6a) and marks each
 //! for the player. The count is a constant, X or a count of objects (read as
@@ -16,30 +16,27 @@
 //! `engine:impulse choose one` until a lane builds the choice (the release has
 //! no parse tree for it, so no card reaches this refusal).
 //!
-//! `Library::ExileHeld { owner, n, player: You, until, cast_only, any_mana, any_colour }` is
-//! `IMPULSE_EXILE owner, #n, #window` too (CR 611.2a, 400.7, 609.4b): the window
-//! adds `until` 3 (while the card stays in exile), bit 3 cast only, bit 4 mana of
-//! any type, bit 5 "the controller plays, not the library's owner", bit 6 any
-//! colour (not {C}; not with bit 4) and bit 7 face down, with the look for that
-//! player alone (CR 406.3). Any of them but bit 5 with a window that ends on time
-//! refuses `engine:impulse held window`, a player other than the controller `engine:impulse held player`.
+//! `Library::ExileHeld { owner, n, player: You, .. }` is `IMPULSE_EXILE owner, #n, #window` too (CR
+//! 611.2a, 400.7, 609.4b): the window adds "the controller plays, not the library's owner", and face
+//! down, with the look for that player alone (CR 406.3). Mana of any type or colour, or face down,
+//! with a window that ends on time refuses `engine:impulse held window`, a player other than the
+//! controller `engine:impulse held player`.
 //!
 //! A `condition` (#4402, "during any turn you attacked with a token") is
-//! `Compare(Watched { .. }, Ge, 1)`: the window's bits 8 to 12 hold the
-//! routine-local index of its watch plus one (`gx-bench`'s link rewrites it to
-//! the program's, as it does a `GET_TALLY` id), 0 for none; the core's `valid`
-//! then needs the seat's tally of that watch to be at least 1. Any other
-//! condition, or one with a window that ends on time, refuses `engine:impulse
-//! held condition`. The bit positions are `gx_prog::spell::impulse_bits`.
+//! `Compare(Watched { .. }, Ge, 1)`: the permission's own condition, the seat's tally of a watch of
+//! the routine. Any other condition, or one with a window that ends on time, refuses
+//! `engine:impulse held condition`.
 
 use crate::filter::Refusal;
+use crate::routine::cast_permit::{made, own};
 use crate::routine::{Compiled, Text, filter_ref, player};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, PlayerRef};
 use gx_ir::flow::Cond;
 use gx_ir::library::{HeldUntil, Library, PlayUntil};
 use gx_ir::value::{Cmp, Value};
-use gx_prog::spell::impulse_bits::window as w;
+use gx_prog::side::{Permit, price, until};
+use gx_prog::spell::{self as row, impulse_bits::window as w};
 
 /// `SEARCH`'s counts flag for a look's choice among `s1`.
 const SEARCH_LOOK: u32 = 0x8000;
@@ -53,12 +50,7 @@ pub(crate) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let until = match until {
-        PlayUntil::ThisTurn => 0,
-        PlayUntil::EndOfYourNextTurn => 1,
-        PlayUntil::YourNextEndStep => 2,
-    };
-    emit(who, n, choose_one, until << 1, c, t)
+    emit(who, n, choose_one, (0, own(until, false)), c, t)
 }
 
 /// Compiles `owner` exiling the top `n` cards for the controller to play
@@ -84,53 +76,54 @@ pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         return Err("engine:impulse held player".into());
     }
     let until = match until {
-        HeldUntil::ThisTurn => 0,
-        HeldUntil::EndOfYourNextTurn => 1,
-        HeldUntil::YourNextEndStep => 2,
-        HeldUntil::WhileExiled => 3,
+        HeldUntil::ThisTurn => until::END_OF_TURN,
+        HeldUntil::EndOfYourNextTurn => until::END_OF_YOUR_NEXT_TURN,
+        HeldUntil::YourNextEndStep => until::YOUR_NEXT_END_STEP,
+        HeldUntil::WhileExiled => until::WHILE_THERE,
     };
-    // Cast only rides in the timed mark too (CR 601.2, 305.1).
-    let timed = any_mana || any_colour || face_down;
-    if until != 3 && timed || any_mana && any_colour {
+    let timed = until != until::WHILE_THERE;
+    if timed && (any_mana || any_colour || face_down) || any_mana && any_colour {
         return Err("engine:impulse held window".into());
     }
-    let watch = match condition {
-        None => 0,
-        Some(_) if until != 3 => return Err("engine:impulse held condition".into()),
-        Some(cond) => watch_of(cond, c, t)?,
+    let row = Permit {
+        until,
+        cast_only,
+        price: match (any_mana, any_colour) {
+            (true, _) => price::ANY_TYPE,
+            (_, true) => price::ANY_COLOUR,
+            _ => price::OWN,
+        },
+        spells: None,
+        cond: match condition {
+            None => row::Cond::NONE,
+            Some(_) if timed => return Err("engine:impulse held condition".into()),
+            Some(cond) => watched(cond, c, t)?,
+        },
     };
-    let window = w::UNTIL.put(until)
-        | w::CAST_ONLY.put(u16::from(cast_only))
-        | w::ANY_TYPE.put(u16::from(any_mana))
-        | w::ANY_COLOUR.put(u16::from(any_colour))
-        | w::CONTROLLER.put(1)
-        | w::FACE_DOWN.put(u16::from(face_down))
-        | w::WATCH.put(watch);
-    emit(owner, n, false, window, c, t)
+    let window = w::CONTROLLER.put(1) | w::FACE_DOWN.put(u16::from(face_down));
+    emit(owner, n, false, (window, row), c, t)
 }
 
-/// The routine-local watch index plus one of a held permission's condition:
-/// the controller's tally of a watched filter is at least 1 (#4402).
-fn watch_of(cond: &Cond, c: &mut Compiled, t: &Text<'_>) -> Result<u16, Refusal> {
+/// A held permission's condition: the controller's tally of a watched filter is at least 1 (#4402).
+fn watched(cond: &Cond, c: &mut Compiled, t: &Text<'_>) -> Result<row::Cond, Refusal> {
     let Cond::Compare(Value::Expr(e), Cmp::Ge, Value::Fixed(1)) = cond else {
         return Err("engine:impulse held condition".into());
     };
     let Expr::Watched { edge, filter } = &**e else {
         return Err("engine:impulse held condition".into());
     };
-    let id = super::history::watch(*edge, filter, c, t)?;
-    // The loop fingerprint tells 0 from 1 or more of it (CR 104.4b, 733.4).
-    c.tally.compares(id, 1);
-    Ok((id & 0xFF) - gx_prog::spell::tally::WATCH_FROM + 1)
+    // It counts without a source, so a watch that leaves out its source's own entry is refused.
+    let id = super::history::watch_in(*edge, filter, &mut c.watches, t.st)?;
+    Ok(row::turn_history(id, gx_prog::filter::cmp::GE, 1))
 }
 
-/// The `IMPULSE_EXILE` line of `who`'s library, `n` cards and `window` (the
-/// operand without `choose_one`).
+/// The `IMPULSE_EXILE` line of `who`'s library, `n` cards, `window` (the operand without its
+/// choice, its result and its permission) and the permission `row`.
 fn emit(
     who: &PlayerRef,
     n: &Value,
     choose_one: bool,
-    window: u16,
+    (window, row): (u16, Permit),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -138,9 +131,6 @@ fn emit(
         && *k < 0
     {
         return Err("engine:impulse amount".into());
-    }
-    if choose_one && (window >> 1) & 3 == 3 {
-        return Err("engine:impulse choose one".into());
     }
     if !c.adds.is_empty() {
         return Err("engine:impulse in a mana ability".into());
@@ -172,7 +162,8 @@ fn emit(
             t.lines.push(format!("SEARCH r{k}, {f}, ctx.controller"));
         }
     }
-    let mut window = window | u16::from(choose_one);
+    let i = made(row, c)?;
+    let mut window = window | w::CHOOSE.put(u16::from(choose_one)) | w::PERMIT.put(u16::from(i));
     // CR 608.2c, 603.7c: a later instruction that reads these cards (a delayed trigger that holds
     // them) finds them in a set register the op leaves them in.
     let result = if t.this_way.read() {

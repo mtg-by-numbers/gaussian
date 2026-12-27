@@ -49,6 +49,10 @@ pub const LOWERED: &[&str] = &[
     "Ability::Mechanic",
     "ActivationOrigin::Equip",
     "Operation::Attach",
+    "Operation::AttachChosen",
+    // `super::attach`: a test of the chosen host; in any other filter it still refuses.
+    "ObjectFilter::CouldBeEnchantedBy",
+    "Operation::AttachEach",
     "EnchantHosts::Permanents",
     "EnchantHosts::Players",
     "Keyword::Protection",

@@ -62,6 +62,8 @@ pub(super) struct Seen {
     /// Bit mask of targets read as `TargetBecame` before any move of them.
     pub(super) became_early: u8,
     pub(super) info_after_return: u8,
+    /// Bit mask of targets copied after an instruction moved them ([`leaf::copied_gone`]).
+    pub(super) copied_gone: u8,
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))` (CR 400.7j).
     paid: u8,
     /// The first property `p` those reads name (the ability's X).
@@ -452,6 +454,16 @@ pub(crate) fn reads_moved(v: &Value) -> bool {
     s.live_moved
 }
 
+/// What a chosen attachment is put on.
+fn attach_host(h: &gx_ir::effect::AttachHost, seen: &mut Seen) {
+    match h {
+        gx_ir::effect::AttachHost::Object(o) => obj_ref(*o, seen),
+        gx_ir::effect::AttachHost::Among(s) | gx_ir::effect::AttachHost::Each(s) => {
+            obj_set(s, seen)
+        }
+    }
+}
+
 fn obj_set(s: &ObjSet, seen: &mut Seen) {
     match s {
         ObjSet::One(o) => obj_ref(*o, seen),
@@ -539,6 +551,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         }
         Filter::HasAttached(f) => filter(f, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
+        Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r)
@@ -595,6 +608,13 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::CastFrom(_)
         | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
+    }
+}
+
+/// The targets a quality of a player reads: those of the filter it counts by.
+fn quality(q: &gx_ir::players::Quality, seen: &mut Seen) {
+    if let gx_ir::players::Quality::Than(gx_ir::flow::Measure::Count(f), ..) = q {
+        filter(f, seen);
     }
 }
 
@@ -919,6 +939,57 @@ fn effect(e: &Effect, seen: &mut Seen) {
     }
 }
 
+/// The targets a keyword action reads.
+fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
+    use gx_ir::effect::KeywordAct;
+    match a {
+        KeywordAct::Connive(o, n) => {
+            obj_ref(*o, seen);
+            value(n, seen);
+        }
+        KeywordAct::ExtraTurn(p)
+        | KeywordAct::RingTempts(p)
+        | KeywordAct::AttackNextTurn { player: p, .. }
+        | KeywordAct::GetCitysBlessing(p)
+        | KeywordAct::SkipNext { player: p, .. }
+        | KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
+        KeywordAct::BecomeDayNight(_)
+        | KeywordAct::Exploit
+        | KeywordAct::EndTurn
+        | KeywordAct::EndCombat
+        | KeywordAct::BecomeCrewed => {}
+        KeywordAct::AttachChosen {
+            what, player, host, ..
+        } => {
+            obj_set(what, seen);
+            player_ref(*player, seen);
+            attach_host(host, seen);
+        }
+        KeywordAct::Airbend(o) => obj_ref(*o, seen),
+        KeywordAct::AirbendEach(s) => obj_set(s, seen),
+        KeywordAct::Monstrosity(n) => value(n, seen),
+        KeywordAct::PhaseOut(s)
+        | KeywordAct::TurnFaceUp(s)
+        | KeywordAct::Unattach(s)
+        | KeywordAct::BecomeBlocked(s)
+        | KeywordAct::Suspect(s)
+        | KeywordAct::Unsuspect(s) => obj_set(s, seen),
+        KeywordAct::Manifest { who, count, .. } => {
+            player_ref(*who, seen);
+            value(count, seen);
+        }
+        KeywordAct::Clash(then) => effects(then, seen),
+        KeywordAct::ChosePlayer { chooser, from, .. } => {
+            player_ref(*chooser, seen);
+            player_set(from, seen);
+        }
+        KeywordAct::CountersOnChosen { set, n, .. } => {
+            obj_set(set, seen);
+            value(n, seen);
+        }
+    }
+}
+
 /// The reads of the effects that follow `effect`'s: continuous effects, branches,
 /// choices, costs, discards and values.
 fn effect_rest(e: &Effect, seen: &mut Seen) {
@@ -958,45 +1029,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
-        Effect::KeywordAct(a) => match &**a {
-            gx_ir::effect::KeywordAct::Connive(o, n) => {
-                obj_ref(*o, seen);
-                value(n, seen);
-            }
-            gx_ir::effect::KeywordAct::ExtraTurn(p)
-            | gx_ir::effect::KeywordAct::RingTempts(p)
-            | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
-            | gx_ir::effect::KeywordAct::GetCitysBlessing(p)
-            | gx_ir::effect::KeywordAct::SkipNext { player: p, .. }
-            | gx_ir::effect::KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
-            gx_ir::effect::KeywordAct::BecomeDayNight(_)
-            | gx_ir::effect::KeywordAct::Exploit
-            | gx_ir::effect::KeywordAct::BecomeCrewed => {}
-            gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {
-                obj_set(what, seen);
-                player_ref(*player, seen);
-                obj_set(host, seen);
-            }
-            gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
-            gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
-            gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
-            gx_ir::effect::KeywordAct::PhaseOut(s)
-            | gx_ir::effect::KeywordAct::Suspect(s)
-            | gx_ir::effect::KeywordAct::Unsuspect(s) => obj_set(s, seen),
-            gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
-                player_ref(*who, seen);
-                value(count, seen);
-            }
-            gx_ir::effect::KeywordAct::Clash(then) => effects(then, seen),
-            gx_ir::effect::KeywordAct::ChosePlayer { chooser, from, .. } => {
-                player_ref(*chooser, seen);
-                player_set(from, seen);
-            }
-            gx_ir::effect::KeywordAct::CountersOnChosen { set, n, .. } => {
-                obj_set(set, seen);
-                value(n, seen);
-            }
-        },
+        Effect::KeywordAct(a) => keyword_act(a, seen),
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
         // keeps an exhaustive match over `Effect`).

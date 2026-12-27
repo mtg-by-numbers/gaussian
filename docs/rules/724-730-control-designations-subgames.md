@@ -48,14 +48,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 724.8 | The controller keeps making their own decisions | `gx-core::control::pose`: only a decision whose seat is the controlled seat is redirected | `decision` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
 | 724.9 | Control of oneself changes nothing | `turn::ended` writes `CONTROLLED_BY` 0 when the newest record's controller is the seat itself | `view` | deviates; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
 | 725 | Group title | none | `definition` | none |
-| 725.1 | Ending the turn: a fixed procedure | `gx-core::exec` `END_TURN` op | `op` | follows; gx follows |
+| 725.1 | Ending the turn: a fixed procedure | `gx-core::exec` `END_TURN` op, the last instruction of its routine (`gx-compile::routine::keyword_act::end_is_last` refuses an effect after it) | `op` | follows; gx follows |
 | 725.1a | Waiting triggers cease to exist | `END_TURN`: clear `PENDING` trigger records | `op` | follows; gx follows |
 | 725.1b | Exile every stack object; others outside battlefield and command zone cease to exist | `END_TURN`: `ZoneMove` cause Exile for each stack object | `op` | follows; gx follows |
 | 725.1c | Check SBAs; no priority, no triggers put | `gx-core::control::sba` frame flagged no-priority | `frame` | follows; gx follows |
 | 725.1d | The phase or step ends; remove from combat; skip to cleanup | `gx-core::control::turn` unwinds frames, turn plan cursor to Cleanup | `frame` | follows; gx follows |
 | 725.1e | No "beginning of the end step" triggers | `gx-core::control::turn` end step skipped, no `StepBegin` | `frame` | follows; gx follows |
 | 725.1f | Triggers from the process wait for cleanup priority | `gx-core::control::step` cleanup 514.3a check | `frame` | follows; gx follows |
-| 725.2 | Ending the combat phase: a fixed procedure | `gx-core::exec` `END_COMBAT` op | `op` | follows; gx follows |
+| 725.2 | Ending the combat phase: a fixed procedure | `gx-core::exec` `END_COMBAT` op, the last instruction of its routine as `END_TURN` is | `op` | follows; gx follows |
 | 725.2a | Waiting triggers cease to exist | `END_COMBAT`: clear `PENDING` trigger records | `op` | partial: no test of its own |
 | 725.2b | Exile every stack object | `END_COMBAT`: `ZoneMove` cause Exile | `op` | follows; gx follows |
 | 725.2c | Check SBAs; no priority | `gx-core::control::sba` frame flagged no-priority | `frame` | partial: shares the per-step check |

@@ -1,0 +1,37 @@
+scenario loyalty-is-used-once-a-turn-at-sorcery-speed-4686f776
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 4686f776-2055-470c-bd99-7c4bb32902c0
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter loyalty 5
+card p1 library "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 battlefield "Card C" as @c4
+card p1 battlefield "Card C" as @c5
+card p1 battlefield "Card C" as @c6
+card p1 battlefield "Card C" as @c7
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c1 ability 0 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+counter @c1 loyalty 6
+not-offered activate @c1 1

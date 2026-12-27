@@ -237,48 +237,29 @@ pub(super) fn promote_fixed_distinct(
     (out, extra)
 }
 
-/// Whether `v` is the greatest power among the creatures its caster controls
-/// (CR 208.1): the one amount a divided word reads as the spell is cast.
-fn max_power_yours(v: &gx_ir::value::Value) -> bool {
-    use gx_ir::arith::Expr;
-    use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Relation, Zone};
-    let gx_ir::value::Value::Expr(e) = v else {
-        return false;
-    };
-    let Expr::Most(
-        Prop::Power,
-        ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter,
-        },
-    ) = &**e
-    else {
-        return false;
-    };
-    let mine = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Controller(Relation::You),
-    ]);
-    *filter == mine.clone() || *filter == Filter::AllOf(vec![Filter::Permanent, mine])
+/// Whether `total` is the number the run word of `b` allows no more targets than: the announced X
+/// or the number it reads from the game (CR 601.2c, 601.2d).
+fn word_reads(b: &Body, total: &gx_ir::value::Value) -> bool {
+    let by_x = *total == gx_ir::value::Value::X && b.counts.first().is_some_and(|c| c.max_x);
+    crate::routine::run_index(b) != 0 && (by_x || b.read.as_ref().is_some_and(|r| r.max == *total))
 }
 
 /// The amount `b` divides among its targets at 601.2d (CR 601.2d): the
 /// constant total of its divided word, at least one to each of its targets;
-/// 0 for a body with none. A share read with no division, a total that is
-/// not constant, or one smaller than the targets, refuses.
+/// 0 for a body with none. A total read as the spell is cast is the most targets its run word
+/// allows ([`word_reads`]); read any other way, as over the places of a word that may name a
+/// player, it refuses, and so do a share read with no division and a constant smaller than the
+/// targets.
 pub(super) fn divide(b: &gx_ir::effect::Body) -> Result<u16, crate::filter::Refusal> {
     use gx_ir::effect::TargetForm;
     use gx_ir::value::Value;
     let total = match &b.divided {
         None if crate::routine::targets::share_mask(&b.effects) == 0 => return Ok(0),
         None => return Err("compile:share without division".into()),
-        // CR 601.2d: a total read as the spell is cast; the engine caps the
-        // targets at it, so no target count is checked here.
         Some(TargetForm::Divided { up_to, total, .. })
-            if up_to == total && max_power_yours(total) =>
+            if up_to == total && word_reads(b, total) =>
         {
-            return Ok(gx_prog::spell::DIVIDE_MAX_POWER);
+            return Ok(gx_prog::spell::DIVIDE_WORD);
         }
         Some(TargetForm::Divided {
             total: Value::Fixed(n),
@@ -294,52 +275,57 @@ pub(super) fn divide(b: &gx_ir::effect::Body) -> Result<u16, crate::filter::Refu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gx_ir::arith::Expr;
-    use gx_ir::effect::{Body, Players, TargetForm};
-    use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Relation, Zone};
+    use gx_ir::effect::{Effect, Players, Recipient, TargetCount, TargetForm, TargetRead};
+    use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
     use gx_ir::value::Value;
 
-    fn most_power(f: Filter) -> Value {
-        Value::Expr(Box::new(Expr::Most(
-            Prop::Power,
-            ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter: f,
-            },
-        )))
-    }
-
-    fn body(total: Value) -> Body {
+    /// "`total` damage divided as you choose among any number of target creatures", its word
+    /// bounded by X when `max_x`.
+    fn body(total: Value, max_x: bool, read: Option<Value>) -> Body {
         let t = Target {
-            kind: TargetKind::Any,
-            filter: Filter::Any,
+            kind: TargetKind::UpTo(TargetBase::Object(Zone::Battlefield), 0),
+            filter: Filter::Type(CardType::Creature),
             players: Players::All,
         };
         Body {
-            targets: vec![t.clone(); 4],
-            effects: vec![],
+            targets: vec![t.clone()],
+            effects: vec![Effect::Damage {
+                to: Recipient::Objects(ObjSet::RunWord),
+                amount: Value::Share(0),
+            }],
             divided: Some(TargetForm::Divided {
                 spec: t,
                 up_to: total.clone(),
                 total,
             }),
+            counts: vec![TargetCount {
+                start: 0,
+                places: 1,
+                min_x: false,
+                max_x,
+            }],
+            read: read.map(|max| TargetRead {
+                start: 0,
+                places: 1,
+                max,
+            }),
             ..Default::default()
         }
     }
 
-    /// CR 601.2d: the greatest power among the caster's creatures is a total
-    /// read as the spell is cast, whatever the number of its targets; any
-    /// other read total refuses.
+    /// CR 601.2c, 601.2d: the amount is read once, by the word it bounds; an amount the word does
+    /// not read, or a word of places, refuses.
     #[test]
-    fn a_total_read_at_cast_is_kept_for_the_engine() {
-        let mine = Filter::AllOf(vec![
-            Filter::Type(CardType::Creature),
-            Filter::Controller(Relation::You),
-        ]);
-        let b = body(most_power(mine));
-        assert_eq!(divide(&b), Ok(gx_prog::spell::DIVIDE_MAX_POWER));
-        let theirs = Filter::Controller(Relation::Opponent);
-        assert!(divide(&body(most_power(theirs))).is_err());
+    fn a_total_read_at_cast_is_the_most_targets_its_word_allows() {
+        let count = || Value::Count(Box::new(ObjSet::RunWord));
+        let word = Ok(gx_prog::spell::DIVIDE_WORD);
+        assert_eq!(divide(&body(Value::X, true, None)), word);
+        assert_eq!(divide(&body(count(), false, Some(count()))), word);
+        assert!(divide(&body(Value::X, false, None)).is_err());
+        assert!(divide(&body(count(), true, None)).is_err());
+        assert!(divide(&body(count(), false, Some(Value::Fixed(3)))).is_err());
+        let mut places = body(Value::X, true, None);
+        places.effects.clear();
+        assert!(divide(&places).is_err());
     }
 }

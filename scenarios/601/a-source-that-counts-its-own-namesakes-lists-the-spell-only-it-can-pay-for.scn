@@ -1,0 +1,38 @@
+# CR 601.2g, 605.3a, 201.5: Card A adds one colourless mana, or two while its controller has two or
+# more permanents with its own name. p1 has two of them, so each adds two: a spell for {4} can be
+# cast and one for {5} can't.
+scenario a-source-that-counts-its-own-namesakes-lists-the-spell-only-it-can-pay-for
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag mana cast name multiplayer
+def "Card A" artifact activated {T} "COUNT r0, #2; LE r0, #2, r0; JUMP_IF r0, #5; ADD_MANA ctx.controller, k1; JUMP #6; ADD_MANA ctx.controller, k0; RET" adds {C}{C} adds {C} filter "artifact you-control same-name"
+def "Card B" creature 4/4 cost {4}
+def "Card C" creature 5/5 cost {5}
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card A" as @b
+card p1 hand "Card B" as @four
+card p1 hand "Card C" as @five
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @four
+not-castable @five
+
+[actions]
+p1 cast @four pay @a pay @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @four battlefield

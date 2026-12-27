@@ -17,7 +17,6 @@ use crate::filter::Refusal;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::players::{ForEach, Seats};
-use gx_prog::filter::seats;
 
 // One octal digit holds every answer.
 const _: () = assert!(gx_prog::op::OPTION_MAX <= 8);
@@ -71,10 +70,7 @@ fn open(t: &mut Text<'_>) -> usize {
 
 /// Ends the loop over `who` that [`open`] began at `head`, its seat in `s`.
 fn close(head: usize, s: u8, who: Seats, t: &mut Text<'_>) {
-    let code = match who {
-        Seats::All => seats::ALL,
-        Seats::Opponents => seats::OPPONENTS,
-    };
+    let code = super::super::seats::code(who);
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     t.lines[head] = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");

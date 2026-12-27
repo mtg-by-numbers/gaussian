@@ -2,10 +2,10 @@
 //!
 //! "Whenever this deals combat damage to a player" and its relatives lower to
 //! [`DamageEvent`]. Lowered: damage from permanents (or from any source with no
-//! test on it), combat damage or damage of any kind, to players, to objects or to
+//! test on it), combat damage, damage that is not, or damage of any kind, to players, to objects or to
 //! either, one occurrence for each source and recipient, one for each
 //! recipient (CR 510.2: several sources at once), or one for each source
-//! (CR 603.2c, 510.2: several recipients at once). In such a trigger's body,
+//! (CR 603.2c, 510.2: several recipients at once), or one for the whole batch. In such a trigger's body,
 //! `EventAmount` ("that much") lowers to `Expr::EventAmount` (CR 603.2, 120.3),
 //! also in the body of a trigger on life gained or lost (CR 119.3);
 //! anywhere else it refuses by its kind as before. Refused by name: other
@@ -23,7 +23,7 @@ use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::arith::Expr;
-use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+use gx_ir::dmgtrig::{DamageEvent, DamageKind, Per, Recipients, Subject};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
@@ -38,6 +38,7 @@ pub const KINDS: &[&str] = &[
     "DamageGrouping::SourceRecipient",
     "DamageGrouping::Recipient",
     "DamageGrouping::Source",
+    "DamageGrouping::Batch",
     "DamageRecipients::Players",
     "DamageRecipients::Objects",
     "DamageRecipients::ObjectsAndPlayers",
@@ -47,15 +48,17 @@ pub const KINDS: &[&str] = &[
     "DamageSourceKind::Spell",
     "DamageKind::Combat",
     "DamageKind::Any",
+    "DamageKind::Noncombat",
     "DamageSubject::Source",
     "DamageSubject::Recipient",
     "Expr::EventAmount",
     "ObjectSet::Damage",
     "ObjectRef::Damage",
+    "PlayerSet::DamageRecipients",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/10";
+pub const VERSION: &str = "dmgtrig/11";
 
 /// [`IN_BODY`]: not a damage trigger's body.
 const NONE: u8 = 0;
@@ -77,6 +80,9 @@ const EVENT: u8 = 5;
 const TO_YOU: u8 = 6;
 /// [`IN_BODY`]: [`MEMBERS`] and [`TO_YOU`] at once.
 const MEMBERS_TO_YOU: u8 = 7;
+/// [`IN_BODY`]: the body of a trigger on a batch of damage to players, which may count those
+/// players and reads no amount of damage (CR 603.2c, 608.2h, [`dealt_to`]).
+const DEALT_TO: u8 = 8;
 
 std::thread_local! {
     /// What kind of damage trigger's body is being lowered ([`NONE`], [`DAMAGE`], [`MEMBERS`]).
@@ -107,6 +113,11 @@ fn about_source(d: &DamageEvent) -> u8 {
     }
 }
 
+/// Whether `ev` is damage dealt to players.
+fn damaged_players(ev: &TriggerEvent) -> bool {
+    matches!(ev, TriggerEvent::Damage(d) if matches!(d.recipients, Recipients::Players(_)))
+}
+
 /// Runs `f`, the lowering of the body of a trigger on `event`, with
 /// `EventAmount` lowered when `event` is damage ([`amount`]).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
@@ -127,6 +138,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         {
             MOVED
         }
+        TriggerEvent::Batch(x) if damaged_players(x) => DEALT_TO,
         TriggerEvent::OnceEachTurn(x) => return body(x, f),
         _ => NONE,
     };
@@ -137,7 +149,9 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 /// Runs `f`, the lowering of the condition of the trigger event `ev`, with
 /// `EventAmount` lowered when `ev` is damage: "is dealt 3 or more damage" (CR 603.2, 120.3).
 pub(super) fn event_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
-    let on = if ev.get("Damage").is_some() {
+    // A batch's damage has no one amount to compare.
+    let one = |d: &Value| !batched(d);
+    let on = if ev.get("Damage").is_some_and(one) {
         EVENT
     } else {
         NONE
@@ -172,7 +186,14 @@ pub fn amount() -> Option<Num> {
     if on == MOVED {
         return Some(Num::Count(Box::new(ObjSet::EventGroup)));
     }
-    (on != NONE).then(|| Num::Expr(Box::new(Expr::EventAmount)))
+    // The engine counts a batch's players, not its damage.
+    (!matches!(on, NONE | DEALT_TO)).then(|| Num::Expr(Box::new(Expr::EventAmount)))
+}
+
+/// The number of players a batch of damage was dealt to (`CountPlayers` of `DamageRecipients`), in
+/// that trigger's body: the event's own number there (CR 603.2c, 608.2h). `None` anywhere else.
+pub(super) fn dealt_to() -> Option<Num> {
+    (IN_BODY.with(Cell::get) == DEALT_TO).then(|| Num::Expr(Box::new(Expr::EventAmount)))
 }
 
 /// `ObjectSet::Damage` of the sources ("those creatures", CR 510.2, 603.2c, 608.2c):
@@ -187,7 +208,15 @@ pub fn members(args: &Value) -> Option<ObjSet> {
 /// The event an `EventSpec` `ev` of damage lowers to, or `None` for today's `<kind>Event::<event>` refusal (`super::ability::trigger_event`).
 pub fn event(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
     let a = ev.get("Damage")?;
-    Some(damage(a).map(sides))
+    let batch = batched(a);
+    Some(damage(a).map(sides).map(|ev| {
+        if batch {
+            // CR 603.2c, 510.2: "one or more creatures deal damage to one or more players".
+            TriggerEvent::Batch(Box::new(ev))
+        } else {
+            ev
+        }
+    }))
 }
 
 /// The event of `d`: the plain damage event, or, for damage about a tested
@@ -264,7 +293,8 @@ fn rebound(v: &Value, n: i64) -> Value {
 }
 
 /// What one event of the damage `d` is when several sources deal damage, or several
-/// recipients are dealt it, at the same time (CR 510.2, 603.2c). The one reader of `grouping`.
+/// recipients are dealt it, at the same time (CR 510.2, 603.2c). `None`: a grouping not read,
+/// or all of it at once ([`batched`]). These two are the readers of `grouping`.
 fn per(d: &Value) -> Option<Per> {
     match field(d, "grouping").str()? {
         "SourceRecipient" => Some(Per::SourceRecipient),
@@ -272,6 +302,11 @@ fn per(d: &Value) -> Option<Per> {
         "Source" => Some(Per::Source),
         _ => None,
     }
+}
+
+/// Whether all the damage `d` dealt at the same time is one event (CR 603.2c).
+fn batched(d: &Value) -> bool {
+    field(d, "grouping").str() == Some("Batch")
 }
 
 /// Whether the damage `d` can be read hit by hit, a hit being one source's damage to one
@@ -287,16 +322,20 @@ pub(super) fn by_hit(d: &Value, whole: bool) -> bool {
 }
 
 fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
-    let combat_only = match field(a, "kind").str() {
-        Some("Combat") => true,
-        Some("Any") => false,
-        _ => return Err(shape("damage kind")),
+    let kind = match field(a, "kind").str() {
+        Some("Combat") => DamageKind::Combat,
+        Some("Noncombat") => DamageKind::Noncombat,
+        Some("Any") => DamageKind::Any,
+        other => return Err(format!("DamageKind::{}", other.unwrap_or("?"))),
     };
-    let per = match per(a).ok_or_else(|| shape("damage grouping"))? {
-        Per::Source if crate::toggle::on("dmgtrig-source-as-source-recipient") => {
+    let per = match per(a) {
+        Some(Per::Source) if crate::toggle::on("dmgtrig-source-as-source-recipient") => {
             Per::SourceRecipient
         }
-        per => per,
+        Some(per) => per,
+        // A batch is every occurrence of the event at once ([`event`]).
+        None if batched(a) => Per::SourceRecipient,
+        None => return Err(shape("damage grouping")),
     };
     let subject = match field(a, "subject").str() {
         Some("Source") => Subject::Source,
@@ -315,7 +354,7 @@ fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
     Ok(DamageEvent {
         sources,
         recipients: recipients(field(a, "recipients"))?,
-        combat_only,
+        kind,
         subject,
         per,
     })

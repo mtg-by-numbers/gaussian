@@ -134,12 +134,26 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
     }
     let mut from_regs = false;
     let check = match r {
-        Rule::BlockedBy(_) if !one => return Err("engine:blocked by effect set".to_owned()),
+        // A loop's objects share one record, and `effect_block` reads a check by the object of its
+        // own record: the targets of a word have one each, a live set is read by its description.
+        Rule::BlockedBy(_)
+            if !one
+                && !matches!(
+                    x.on,
+                    Recipient::Live(_) | Recipient::Objects(ObjSet::RunWord)
+                ) =>
+        {
+            return Err("engine:blocked by effect set".to_owned());
+        }
         Rule::BlockExtra(_) if !one => return Err("engine:block extra effect set".to_owned()),
         Rule::NoCombatDamage if !one && !matches!(x.on, Recipient::Objects(ObjSet::EventGroup)) => {
             return Err("engine:no combat damage set".to_owned());
         }
-        Rule::BlockedBy(by) => crate::combat::blocked_by_effect(by, st)?,
+        // CR 611.2c: a change of the rules reads a live set as the blockers are declared.
+        Rule::BlockedBy(by) => match &x.on {
+            Recipient::Live(s) => crate::combat::blocked_by_live(by, s, st)?,
+            _ => crate::combat::blocked_by_effect(by, st)?,
+        },
         Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
         Rule::NoCombatDamage => crate::combat::no_combat_damage(),
         Rule::AssignAsUnblocked { may } if one => {

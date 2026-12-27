@@ -1,6 +1,6 @@
 scenario a-triggered-ability-of-27b945ad-triggers-and-shows-damage-and-life
-cites 603
-source cr-rule 603
+cites 603.3d
+source cr-rule 603.3d
 seats 4
 format commander
 tag oracle

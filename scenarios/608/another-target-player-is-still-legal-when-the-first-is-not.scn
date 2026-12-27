@@ -1,0 +1,40 @@
+# The ability of p1's real creature (Oracle id 23a265ef-d651-4d8d-94dd-0072f83541f9) targets p2
+# and another player, p3. p2 gains hexproof in response, so p2 is an illegal target and draws
+# nothing; p3 is another player than p2 still, and makes the token (CR 608.2b).
+scenario another-target-player-is-still-legal-when-the-first-is-not
+cites 608.1
+source cr-rule 608.1
+seats 3
+format duel
+tag target oracle
+def "Twin Maker" oracle 23a265ef-d651-4d8d-94dd-0072f83541f9
+def "Quiet Ward" oracle 489a60f1-83f8-465b-918f-7d63d4f76d14
+
+[setup]
+card p1 battlefield "Twin Maker" as @maker
+card p2 hand "Quiet Ward" as @ward
+mana p1 {U}
+mana p2 {W}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @maker ability 0
+p1 choose p2
+p1 choose p3
+p1 pass
+p2 cast @ward
+p2 pass
+p3 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p2 hand 0
+count p3 battlefield 1

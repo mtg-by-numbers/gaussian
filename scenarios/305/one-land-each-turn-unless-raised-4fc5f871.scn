@@ -1,0 +1,62 @@
+scenario one-land-each-turn-unless-raised-4fc5f871
+cites 305.2
+source cr-rule 305.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 4fc5f871-a809-4a4a-adfb-eb4cd52837c8
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p3 library "Card B" as @c2
+card p3 library "Card C" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 35
+zone @c2 exile
+zone @c3 exile
+
+[actions]
+p1 pass-to p1 main2
+p1 play @c2
+
+[expect]
+controller @c2 p1
+
+[actions]
+p1 cast @c3 face 2 as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38

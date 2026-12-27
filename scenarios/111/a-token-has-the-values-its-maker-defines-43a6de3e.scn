@@ -1,0 +1,31 @@
+scenario a-token-has-the-values-its-maker-defines-43a6de3e
+cites 111.3
+source cr-rule 111.3
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 43a6de3e-152e-4af1-acec-53405742425c
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {U}{C}
+await @c2 "1/1"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 1
+power @c2 1
+colour @c2 U R
+counter @c2 +1/+1 0

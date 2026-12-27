@@ -3,7 +3,7 @@
 //! held play permission that holds only in a turn its controller attacked with
 //! a watched creature (#4402; CR 611.2a, 508.1a), one-line wrong branches
 //! behind `gx_state::mutant::on("name")` in
-//! `gx-core::control::cast::origin::exile_permit` and `gx-core::act::tally`.
+//! `gx-core::control::cast::origin::permit` and `gx-core::act::tally`.
 //! Compiled in a debug build only.
 
 group! {
@@ -72,7 +72,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (
         M::ConditionIgnored,
-        "gx-core::control::cast::origin::exile_permit",
+        "gx-core::control::cast::origin::permit",
     ),
     (M::AttackWatchCountsAny, "gx-core::act::tally"),
     (M::AttackWatchForgets, "gx-core::act::tally::attacked"),

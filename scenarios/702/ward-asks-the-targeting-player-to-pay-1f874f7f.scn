@@ -1,0 +1,31 @@
+scenario ward-asks-the-targeting-player-to-pay-1f874f7f
+cites 702.21a
+source cr-rule 702.21a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 1f874f7f-b959-4de5-a5db-e65a90ac2f9d
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p2 hand "Card B" as @c2
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @c2 target @c1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c1 battlefield
+zone @c2 graveyard

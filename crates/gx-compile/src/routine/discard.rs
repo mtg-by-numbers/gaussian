@@ -24,6 +24,7 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
 
 pub(super) mod picked;
+pub(super) use picked::hold_all_but;
 mod shown;
 
 /// `DISCARD`'s flag for "at random" (`gx-core::exec::discard::random`, CR 701.9b).

@@ -239,7 +239,7 @@ impl Prog {
     pub fn name_id(&self, name: &str) -> Option<u32> {
         match self {
             Prog::Scen(p) => p.name_id(name),
-            Prog::Real(b) => b.names.get(name).map(|&r| r as u32 + 1),
+            Prog::Real(b) => (b.names.get(name)).map(|&r| b.book.face(r as u16 + 1, 0).name),
         }
     }
 
@@ -563,46 +563,7 @@ pub(super) fn build(
             .map_err(|e| at(0, refused(e)))?;
         cards.extend(dungeons.cards.iter().cloned());
         facts::append_meld_results(&opened.index, &mut cards);
-        use gx_front::ir::ability::{Ability, Repl};
-        use gx_front::ir::shield::DamageHow;
-        if mutation == Mutation::PreventionIgnored {
-            // A card that also changes damage keeps those rows: only its prevention goes.
-            for l in &mut cards {
-                l.card.abilities.retain(|a| {
-                    !matches!(a, Ability::Replacement(Repl::DamageEdit(e)) if e.how == DamageHow::PreventHalfUp)
-                });
-            }
-        }
-        if mutation == Mutation::InsteadIgnored {
-            for l in &mut cards {
-                l.card.abilities.retain(|a| {
-                    !matches!(
-                        a,
-                        Ability::Replacement(Repl::DamageEdit(e)) if e.how != DamageHow::PreventHalfUp
-                    ) && !matches!(
-                        a,
-                        Ability::Replacement(
-                            Repl::DamageMultiply { .. }
-                                | Repl::DamagePlus { .. }
-                                | Repl::DiesExileInstead { .. }
-                                | Repl::DiesExileInsteadReflexive { .. }
-                                | Repl::ToGraveyardInstead { .. }
-                                | Repl::DiesInstead { .. }
-                                | Repl::SelfToLibraryShuffled { .. }
-                                | Repl::SelfDiscardedInstead { .. }
-                                | Repl::TokensTimes(_)
-                                | Repl::TokensChange { .. }
-                                | Repl::TokensOf { .. }
-                                | Repl::TokensMay(_)
-                                | Repl::PutCounters(_)
-                                | Repl::GainLifeInstead { .. }
-                                | Repl::DrawInstead { .. }
-                                | Repl::TokensEach { .. }
-                        )
-                    )
-                });
-            }
-        }
+        forget(&mut cards, mutation);
         let refs: Vec<&Lowered> = cards.iter().collect();
         let book = RealBook::of(&refs).map_err(|e| at(0, refused(format!("oracle: {e}"))))?;
         let rows = (1..=u16::MAX)
@@ -705,6 +666,53 @@ fn card_loyalty(l: &Lowered) -> Vec<Option<u8>> {
             })?
         })
         .collect()
+}
+
+/// The wrong engines that take a card's preventions or its other damage and "instead" rows away.
+fn forget(cards: &mut [Lowered], mutation: Mutation) {
+    use gx_front::ir::ability::{Ability, Repl};
+    use gx_front::ir::shield::DamageHow;
+    if mutation == Mutation::PreventionIgnored {
+        // A card that also changes damage keeps those rows: only its prevention goes.
+        for l in cards.iter_mut() {
+            l.card.abilities.retain(|a| {
+                !matches!(a, Ability::Replacement(Repl::DamageEdit(e)) if e.how == DamageHow::PreventHalfUp)
+                    && !matches!(a, Ability::Replacement(Repl::DamageBody(b)) if b.prevents)
+            });
+        }
+    }
+    if mutation == Mutation::InsteadIgnored {
+        for l in cards.iter_mut() {
+            l.card.abilities.retain(|a| {
+                !matches!(
+                    a,
+                    Ability::Replacement(Repl::DamageEdit(e)) if e.how != DamageHow::PreventHalfUp
+                ) && !matches!(a, Ability::Replacement(Repl::DamageBody(b)) if !b.prevents)
+                    && !matches!(
+                        a,
+                        Ability::Replacement(
+                            Repl::DamageMultiply { .. }
+                                | Repl::DamagePlus { .. }
+                                | Repl::DiesExileInstead { .. }
+                                | Repl::DiesExileInsteadReflexive { .. }
+                                | Repl::ToGraveyardInstead { .. }
+                                | Repl::DiesInstead { .. }
+                                | Repl::SelfToLibraryShuffled { .. }
+                                | Repl::SelfDiscardedInstead { .. }
+                                | Repl::TokensTimes(_)
+                                | Repl::TokensChange { .. }
+                                | Repl::TokensOf { .. }
+                                | Repl::TokensMay(_)
+                                | Repl::PutCounters(_)
+                                | Repl::GainLifeInstead { .. }
+                                | Repl::LoseLifeTimes { .. }
+                                | Repl::DrawInstead { .. }
+                                | Repl::TokensEach { .. }
+                        )
+                    )
+            });
+        }
+    }
 }
 
 #[cfg(test)]

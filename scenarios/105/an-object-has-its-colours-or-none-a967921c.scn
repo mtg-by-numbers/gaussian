@@ -1,0 +1,29 @@
+scenario an-object-has-its-colours-or-none-a967921c
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle a967921c-cfd4-422c-a08b-42cdd80f89c0
+def "Card B" oracle a35c2e20-eb90-4132-b65f-be1fcb569819
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card C" as @c3
+card p2 battlefield "Card B" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @c2 4
+toughness @c2 4
+power @c3 2
+toughness @c3 2
+power @c4 3
+toughness @c4 3

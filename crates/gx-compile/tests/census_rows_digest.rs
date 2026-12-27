@@ -46,7 +46,9 @@ fn gives_its_last_rows(r: &layout::Row) -> bool {
     let x = &r.effects;
     let effects = x.triggers.iter().chain(&x.abilities).chain([&x.spell]);
     let ops = (r.statics.iter().flat_map(|s| &s.parts).map(|p| p.op))
-        .chain(effects.flatten().flatten().map(|p| p.op));
+        .chain(effects.flatten().flatten().map(|p| p.op))
+        // CR 707.9a: the exceptions of an entry as a copy name theirs in no part of an effect.
+        .chain(r.enter.copy_given.iter().copied());
     let given: Vec<usize> = ops
         .filter_map(|op| match op {
             Op::GrantActivated(k) => Some(usize::from(k)),
@@ -54,6 +56,20 @@ fn gives_its_last_rows(r: &layout::Row) -> bool {
         })
         .collect();
     (own..r.abilities.len()).all(|k| given.contains(&k))
+}
+
+/// Whether [`gives_its_last_rows`] refuses `r`, a face that may enter as a copy with an ability, once an
+/// ability of its own takes the last place, and once the copy no longer names what it gives; a face
+/// with no such ability says nothing, nor one that gives the ability it prints, which is one row of its own.
+fn an_own_row_there_is_refused(r: &layout::Row) -> Option<bool> {
+    let named = |op: &Op| matches!(op, Op::GrantActivated(_));
+    if r.granted_abilities == 0 || !r.enter.copy_given.iter().any(named) {
+        return None;
+    }
+    let (mut own_last, mut unnamed) = (r.clone(), r.clone());
+    own_last.abilities.push(r.abilities.first()?.clone());
+    unnamed.enter.copy_given.clear();
+    Some(!gives_its_last_rows(&own_last) && !gives_its_last_rows(&unnamed))
 }
 
 #[test]
@@ -75,6 +91,7 @@ fn every_cards_compiled_rows_have_one_digest() {
     let mut out = std::env::var_os(OUT).map(|p| std::fs::File::create(p).expect("the digest file"));
     let (mut all, mut compiled) = (BASIS, 0usize);
     let mut out_of_place: Vec<String> = Vec::new();
+    let mut refused: Vec<bool> = Vec::new();
     for l in cards.iter() {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
@@ -95,6 +112,7 @@ fn every_cards_compiled_rows_have_one_digest() {
                 if !rows.iter().all(gives_its_last_rows) {
                     out_of_place.push(l.oracle_id.to_string());
                 }
+                refused.extend(rows.iter().filter_map(an_own_row_there_is_refused));
                 format!("{rows:?}")
             }
             Err(e) => format!("ERR {e:?}"),
@@ -113,6 +131,10 @@ fn every_cards_compiled_rows_have_one_digest() {
         out_of_place.is_empty(),
         "{} card(s) with an ability of their own among the given ones: {out_of_place:?}",
         out_of_place.len()
+    );
+    assert!(
+        !refused.is_empty() && refused.iter().all(|&r| r),
+        "an ability of the card's own passes for one its copy exception gives: {refused:?}"
     );
     assert!(compiled != 0, "no card of the release compiles: the census stopped seeing the pool");
 }

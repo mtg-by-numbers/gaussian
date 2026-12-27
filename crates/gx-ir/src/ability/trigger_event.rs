@@ -79,8 +79,9 @@ pub enum TriggerEvent {
     CountersPut {
         /// What the object must be.
         objects: Filter,
-        /// The counter kind.
-        counter: crate::effect::Counter,
+        /// The counter kind, any when `None`: counters of several kinds put on one object at
+        /// once are one occurrence.
+        counter: Option<crate::effect::Counter>,
         /// Who puts them, any when `None`.
         by: Option<PlayerSet>,
     },
@@ -528,5 +529,18 @@ pub enum TriggerEvent {
         players: PlayerSet,
         /// What the land must be, as it entered.
         objects: Filter,
+    },
+    // fam-counters
+    /// The Nth counter of a kind is put on an object (CR 122.7, 603.2): "when the fourth plan
+    /// counter is put on this enchantment". It occurs when a placement takes the object's
+    /// number of counters of the kind from below N to N or more, so once however many are put,
+    /// and again after enough of them were taken off.
+    NthCounterPut {
+        /// What the object must be.
+        objects: Filter,
+        /// The counter kind.
+        counter: crate::effect::Counter,
+        /// N, 1 or more.
+        nth: u8,
     },
 }

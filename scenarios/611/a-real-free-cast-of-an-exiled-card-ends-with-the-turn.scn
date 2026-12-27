@@ -1,0 +1,53 @@
+# CR 611.2a, 601.3: the permission a loyalty ability gives (Oracle id
+# cb33e07b-9599-4979-991f-df0c43ddac31) covers the card for this turn only, and only its
+# controller, not the owner of the card.
+scenario a-real-free-cast-of-an-exiled-card-ends-with-the-turn
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag planeswalker exile cast duration oracle multiplayer
+def "Stand-in Dragon" oracle cb33e07b-9599-4979-991f-df0c43ddac31
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @walker counter loyalty 7
+card p2 library "Green Grove" as @land
+card p2 library "Quick Aid" as @aid
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0 target p2
+p1 pass-to p1 empty
+
+[expect]
+zone @land exile
+zone @aid exile
+castable-as @aid plotted
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-castable-as @aid plotted
+
+[actions]
+p2 pass-to p1 end
+
+[expect]
+castable-as @aid plotted
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 empty
+
+[expect]
+zone @aid exile
+not-castable-as @aid plotted

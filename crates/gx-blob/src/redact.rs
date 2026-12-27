@@ -49,9 +49,7 @@ pub const PUBLIC_LINKS: &[u16] = &[
     0x7F5B, // FORETOLD
     0x7F5A, // PLOTTED
     0x7F6E, // WARPED
-    0x7F58, // EXILE_PERMIT
-    0x7F6F, // EXILE_HELD
-    0x7FA0, // PLAY_PERMIT
+    0x7F58, // PLAY_PERMIT
     0x7F69, // HELD
 ];
 

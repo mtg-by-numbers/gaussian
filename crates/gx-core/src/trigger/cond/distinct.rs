@@ -4,7 +4,7 @@
 //!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
-use gx_prog::filter::{FilterCx, values};
+use gx_prog::filter::{Filter, FilterCx, values};
 use gx_prog::spell::{Cond, cond};
 use gx_state::event::EmitStore;
 use gx_view::chars::values::Values;
@@ -24,10 +24,30 @@ pub(super) const fn property(kind: u8) -> Option<u8> {
     })
 }
 
-/// Whether the number of different values `c` asks for, among the objects its filter names,
-/// compares with its value.
+/// The number `property` (a `values` code) asks for of the objects passing `f`: its different
+/// values among them, or the largest group that shares one. It reads the view only, so a trigger
+/// may ask it while its event is matched.
 #[cold]
 #[inline(never)]
+pub(crate) fn number<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (v, prog): (&View<'_>, &dyn Program),
+    f: &Filter,
+    cx: &FilterCx,
+    property: u8,
+) -> u32 {
+    let mut seen = Values::new(property);
+    // Engine point (CR 603.4): counts the objects, not their different values.
+    let every = gx_state::mutant::on("distinct-if-counts-objects");
+    super::each_passing(g, v, prog, f, cx, |_, e| {
+        // Past the most values told apart, one more changes no answer: no card asks for so many.
+        let _ = seen.add(prog, e, every);
+    });
+    seen.number()
+}
+
+/// Whether the number of different values `c` asks for, among the objects its filter names,
+/// compares with its value.
 pub(super) fn holds<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
@@ -35,15 +55,8 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
     c: &Cond,
     cx: &FilterCx,
 ) -> bool {
-    let Some(property) = property(c.kind) else {
-        return false;
-    };
-    let mut seen = Values::new(property);
-    // Engine point (CR 603.4): counts the objects, not their different values.
-    let every = gx_state::mutant::on("distinct-if-counts-objects");
-    super::each_passing(g, v, prog, &c.filter, cx, |_, e| {
-        // Past the most values told apart, one more changes no answer: no card asks for so many.
-        let _ = seen.add(prog, e, every);
-    });
-    super::compare(seen.number() as i32, c.cmp, c.value)
+    property(c.kind).is_some_and(|p| {
+        let n = number(g, (v, prog), &c.filter, cx, p);
+        super::compare(n as i32, c.cmp, c.value)
+    })
 }

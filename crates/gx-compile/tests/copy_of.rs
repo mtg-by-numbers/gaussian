@@ -40,7 +40,7 @@ fn spell(changes: Vec<Change>) -> Card {
 
 /// A copy of target 0.
 fn copy_of_target() -> Change {
-    Change::CopyOf(ObjRef::Target(0))
+    Change::CopyOf(ObjRef::Target(0), Box::default())
 }
 
 /// CR 707.2, 613.1a: the routine reads the value, then makes the effect, and
@@ -72,7 +72,7 @@ fn a_copy_change_compiles_to_copy_value_and_a_part() {
 /// `shape:two copy changes`.
 #[test]
 fn two_copy_changes_refuse() {
-    let card = spell(vec![copy_of_target(), Change::CopyOf(ObjRef::Source)]);
+    let card = spell(vec![copy_of_target(), Change::CopyOf(ObjRef::Source, Box::default())]);
     assert_eq!(
         compile(&card, &Subtypes::default()).unwrap_err(),
         "shape:two copy changes"
@@ -95,4 +95,36 @@ fn a_copy_change_beside_an_x_pump_refuses() {
         compile(&card, &Subtypes::default()).unwrap_err(),
         "engine:effect copy registers"
     );
+}
+
+/// CR 608.2h, 707.2: a copy of a permanent that the same body returned to a hand or exiled is not
+/// built (#7797): its op would read the card that the permanent became. The copy of a creature that
+/// died, and of a card that left a graveyard, stay.
+#[test]
+fn a_copy_of_a_permanent_that_left_is_refused_by_name() {
+    use gx_front::{census::Schema, lower, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("copy_of: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const OFF: [&str; 4] = ["1c6f95fd", "4489f362", "7e49f689", "a200daec"];
+    const ON: [&str; 4] = ["1a2ab12a", "87bcc935", "a375b935", "b8ee0dfc"];
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let st = Subtypes::default();
+    let mut seen = Vec::new();
+    rel.faces(|f, _| {
+        let id = f.oracle_id.get(..8).unwrap_or("").to_owned();
+        let off = OFF.contains(&id.as_str());
+        if !off && !ON.contains(&id.as_str()) {
+            return;
+        }
+        let card = lower::judge(&schema, f).expect("the front lowers it");
+        let got = compile(&card.card, &st).err();
+        let want = off.then(|| "engine:copy of a permanent that left".to_owned());
+        assert_eq!(got, want, "{id}");
+        seen.push(id);
+    })
+    .expect("the release reads");
+    assert_eq!(seen.len(), OFF.len() + ON.len(), "{seen:?}");
 }

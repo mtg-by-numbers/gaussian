@@ -29,6 +29,7 @@
 //! | `CreateTokens(k)` | `COLLECT_NEXT s0` ahead of the creation ops; `COUNT_SET rD, s0, #0` (the tokens that were made); the guard; `REFLEX` | 111.1 |
 //! | `Library(Surveil \| Scry(You, Fixed(n)))` | `COUNT` of your library before `SURVEIL`/`SCRY` (0 when `n <= 0` or library empty); the guard; `REFLEX` | 701.22b, 701.25b |
 //! | `Library(Shuffle(One(You)))` | `SHUFFLE ctx.controller`; `LOAD rD, #1`; the guard; `REFLEX` | 701.24a |
+//! | `KeywordAct(Connive(o, Fixed(n)))` | the connive; `LOAD rD, #1` (a permanent connives even if some of it was impossible); the guard; `REFLEX` | 701.50f |
 //! | `AddMana` / `AddManaMore` / `AddManaCounted` | `POOL_COUNT` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 106.3 |
 //! | `Damage { to: Players(One(p)), .. }` | `GET LIFE` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 120.3a |
 //! | `RemoveCounters(One(o), k, n)` | `COUNT_COUNTERS` before and after; `SUB`; `MAX min_need, n, #1`; `LE`; the guard; `REFLEX` | 122.1, 608.2d |
@@ -67,7 +68,7 @@ use crate::layout::granted::Granted;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, ChooseActKind, Counter, Destination, Effect, Recipient};
+use gx_ir::effect::{Body, ChooseActKind, Counter, Destination, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::pay::Pay;
@@ -396,6 +397,8 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
         }
         | Effect::Tap(ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => Ok(()),
         Effect::Move(_, d) if move_code(*d).is_some() => Ok(()),
+        // CR 701.50f: it connives even if some or all of its steps were impossible.
+        Effect::KeywordAct(x) if matches!(**x, KeywordAct::Connive(_, Value::Fixed(_))) => Ok(()),
         Effect::Library(x)
             if matches!(
                 **x,
@@ -663,6 +666,7 @@ fn performing(
         | Effect::CreateTokensBlocking(..)
         | Effect::CreateTokenCopiesAttacking(..) => made(e, c, t),
         Effect::Library(x) => library_op(x, e, c, t),
+        Effect::KeywordAct(_) => always(e, c, t),
         Effect::AddMana(_)
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
@@ -785,6 +789,15 @@ fn made(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Instruction `e`, which is always performed (CR 701.24a, 701.50f).
+fn always(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    super::line(e, c, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("LOAD r{r}, #1"));
+    t.done = Some(r);
+    Ok(())
+}
+
 /// `Library` (`Surveil`, `Scry`, `Shuffle`) before a reflexive trigger:
 /// surveil/scry of 0 or an empty library does nothing (CR 701.22b, 701.25b);
 /// shuffling your own library is always performed (CR 701.24a).
@@ -809,13 +822,7 @@ fn library_op(x: &Library, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Re
             t.done = Some(r);
             Ok(())
         }
-        Library::Shuffle(PlayerSet::One(PlayerRef::You)) => {
-            super::line(e, c, t)?;
-            let r = t.reg()?;
-            t.lines.push(format!("LOAD r{r}, #1"));
-            t.done = Some(r);
-            Ok(())
-        }
+        Library::Shuffle(PlayerSet::One(PlayerRef::You)) => always(e, c, t),
         _ => Err("engine:reflexive after Library".into()),
     }
 }

@@ -28,6 +28,7 @@ fn body(n: i32, at_random: bool, rest: Option<u8>) -> Body {
             from: ObjSet::Union(arms),
             n: Some(Value::Fixed(n)),
             up_to: false,
+            also: Vec::new(),
             at_random,
             keep: KEPT,
             rest,

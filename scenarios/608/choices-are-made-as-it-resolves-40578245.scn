@@ -1,0 +1,34 @@
+scenario choices-are-made-as-it-resolves-40578245
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 40578245-2cb8-4a6a-aeff-2252719c2d1c
+def "Card B" oracle cfaaead2-09e8-47cb-9e39-8570b8d8de86
+def "Card C" oracle ec664e13-b7c4-4ca3-80d6-55a564d97937
+
+[setup]
+card p1 battlefield "Card A" as @c1 tapped
+card p1 battlefield "Card B" as @c2 tapped
+card p1 battlefield "Card C" as @c3 tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose @c2
+p1 choose @c3
+p1 choose done
+
+[expect]
+tapped @c2
+tapped @c3
+untapped @c1

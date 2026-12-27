@@ -1,0 +1,34 @@
+# One ability for each colour, as a mana ability does not use the stack; the amount is the count of
+# different powers among the creatures (CR 605.1a, 605.3b).
+scenario a-real-mana-ability-makes-as-much-of-one-chosen-colour-as-it-counts
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format commander
+tag oracle grant choice
+def "Card A" oracle a99ce9db-9b7d-45a0-bee7-0875fc62ca48
+def "Card B" oracle 5e1fd76b-46c8-41b5-87b3-e078f7a47535
+def "Card D" oracle 23be5c68-6530-474d-b677-551da4745b3c
+def "Right Spell" oracle 249b722e-2f4c-4884-bebb-e967f4fd3238
+def "Other Spell" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+
+[setup]
+card p1 hand "Right Spell" as @right
+card p1 hand "Other Spell" as @other
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card B" as @one
+card p1 battlefield "Card B" as @two
+card p1 battlefield "Card D" as @three
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @it ability 1
+
+[expect]
+pool p1 2
+castable @right
+not-castable @other
+count p1 stack 0

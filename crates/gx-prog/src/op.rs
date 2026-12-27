@@ -53,6 +53,10 @@ pub const OPTION_MAX: u16 = 8;
 /// A flag of the option immediate: a seat that has left is not asked and the
 /// answer stays 0, where otherwise its choice passes to a live seat (CR 800.4g).
 pub const OPTION_LIVE: u16 = 0x200;
+/// Where the chooser operand of a one-pick option choice holds the options that can't be done (CR
+/// 608.2d): bit `OPTION_BARRED + i` for option `i`, above the seat. They are not listed, and with
+/// one option left or none nothing is asked.
+pub const OPTION_BARRED: u32 = 8;
 /// `SHIELD`'s `form` operand (02 "Op catalogue"; CR 615.7): `0x00..=0x7F` stages
 /// a body row (definition index on the creating routine); `SHIELD_PLAIN` (`0x80`)
 /// stages a plain prevention shield row (`flags = 0`, `rider = 0`);
@@ -147,6 +151,39 @@ pub fn picks_source(ops: &[d02_ir_program_filters::Op]) -> bool {
             && Instr::decode(*op).is_ok_and(|i| matches!(i.args[2], Arg::Imm(k) if once_source(k)))
     })
 }
+
+/// The durations of an effect that follow the source of the ability that makes it (CR 611.2b), a bit each.
+pub mod while_kind {
+    /// For as long as the source remains tapped.
+    pub const TAPPED: u8 = 1;
+    /// For as long as the ability's controller controls the source.
+    pub const CONTROLLED: u8 = 2;
+    /// For as long as the source stays on the battlefield and phased in (CR 702.26f).
+    pub const PHASED_IN: u8 = 4;
+
+    /// The bit of `ADD_EFFECT`'s duration code `dur` (`ce::dur`), 0 for any other duration.
+    #[must_use]
+    pub const fn of(dur: u8) -> u8 {
+        match dur {
+            4 => CONTROLLED,
+            8 => TAPPED,
+            10 => PHASED_IN,
+            _ => 0,
+        }
+    }
+}
+
+/// The [`while_kind`] bits of the effects `ops` make (CR 611.2b).
+pub fn while_source(ops: &[d02_ir_program_filters::Op]) -> u8 {
+    ops.iter()
+        .filter(|op| op.is(Opcode::AddEffect))
+        .filter_map(|op| Instr::decode(*op).ok())
+        .fold(0, |m, i| match i.args[2] {
+            Arg::Imm(k) => m | while_kind::of((k & 0xFF) as u8),
+            _ => m,
+        })
+}
+
 /// A chosen-source `SHIELD` form carries, from this bit up, the properties of
 /// the source the shield rechecks as damage would be dealt (CR 615.9,
 /// 609.7b): the bits below; none set means no property. A source with any one

@@ -102,8 +102,7 @@ fn a_host_test_against_the_most_common_colour_refuses() {
 }
 
 /// CR 800.4i: what an opponent who left did this turn still counts, and the walk asks only the
-/// players still in the game, so "an opponent was dealt damage this turn" refuses. What a player
-/// has now stays.
+/// players still in the game, so "an opponent was dealt damage this turn" refuses by name.
 #[test]
 fn a_turn_history_of_some_opponent_refuses() {
     let some = |c| {
@@ -121,5 +120,9 @@ fn a_turn_history_of_some_opponent_refuses() {
         some(StaticCond::TurnHistory(History::DamageTaken, 1)).err().as_deref(),
         Some("engine:static tree player history")
     );
-    assert!(some(StaticCond::LifeAtLeast(10)).is_ok());
+    // A tree the walk could decide, which the payment check does not know yet (#7770).
+    assert_eq!(
+        some(StaticCond::LifeAtLeast(10)).err().as_deref(),
+        Some("engine:static condition beside a payment")
+    );
 }

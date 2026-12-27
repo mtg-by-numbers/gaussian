@@ -111,15 +111,21 @@ pub const PLAYER: u8 = 15;
 /// register, the objects stay where they are (CR 700.3c).
 pub const PILE: u8 = 16;
 
+/// The question whether a card with miracle is revealed as it is drawn (CR 702.94a): past the
+/// nibble as [`PILE`] is, and routed as a [`FLOW`] question. Pushed by `act` right after the draw,
+/// never by an op; the answer goes to no other frame. Handled in `choose/miracle.rs`.
+pub const MIRACLE: u8 = 17;
+
 /// The last kind: [`push`](super::push) refuses any past it.
-pub const LAST: u8 = PILE;
+pub const LAST: u8 = MIRACLE;
 
 /// The kind a frame of kind `k` is routed as: `k` itself (flag bits and all)
 /// below 16, the family a wide kind borrows its candidates and delivery from
-/// ([`PILE`] is a [`SET`]).
+/// ([`PILE`] is a [`SET`], [`MIRACLE`] a [`FLOW`]).
 pub const fn host(k: u8) -> u8 {
     match k {
         PILE => SET,
+        MIRACLE => FLOW,
         _ => k,
     }
 }

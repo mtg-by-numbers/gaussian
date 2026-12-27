@@ -48,6 +48,8 @@ pub mod bits {
     pub const SRC_SELF: u8 = 1 << 6;
     /// The source must be the object the row's source is attached to now.
     pub const SRC_ATTACHED: u8 = 1 << 7;
+    /// Only damage that is not combat damage: both source bits, which no source meets.
+    pub const NONCOMBAT: u8 = SRC_SELF | SRC_ATTACHED;
 }
 
 /// The row's `this` bit for damage grouped by recipient (`gx_compile::dmgtrig::this_bits`).
@@ -174,14 +176,48 @@ pub(super) fn all_sources(rows: &[Event], ev: &Event, amount: u16) -> u16 {
     u16::try_from(n).unwrap_or(u16::MAX)
 }
 
-/// Whether entry `e` is an excess-damage row ([`this::EXCESS`], CR 120.10).
+/// The amount of an entry `e` that is about the whole batch of the damage at `at`, not about one
+/// occurrence: the excess damage of an excess-damage row ([`this::EXCESS`], CR 120.10), which hears
+/// nothing when it is 0, or for a "one or more" row ([`this::BATCH`]) the number of players the
+/// damage it hears is dealt to (CR 603.2c). `None` for any other row. `back` is phase 2.
 #[cold]
 #[inline(never)]
-pub(super) fn excess_row(prog: &dyn Program, e: &TrigEntry) -> bool {
-    e.subject_filter & filter::PROGRAM != 0
-        && prog
-            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
-            .is_some_and(|t| t.on == gx_prog::spell::On::Damage && t.this & this::EXCESS != 0)
+pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (e, ctl): (&TrigEntry, u8),
+    at: &Seen<'_>,
+    back: bool,
+) -> Option<u16> {
+    if e.subject_filter & filter::PROGRAM == 0 {
+        return None;
+    }
+    let row = e.ability & !gx_view::trig_index::ABILITY_RECORD;
+    let t = (prog.trigger_by_routine(row)).filter(|t| t.on == gx_prog::spell::On::Damage)?;
+    if t.this & this::EXCESS != 0 {
+        let n = excess(g, d, at.rows, at.ri, back);
+        return Some(u16::try_from(n).unwrap_or(u16::MAX));
+    }
+    if t.this & this::BATCH == 0 {
+        return None;
+    }
+    let mut dealt = 0u32;
+    for ri in at.ri..at.rows.len() {
+        let Some(ev) = at.rows.get(ri).filter(|r| r.kind == K::DamageDealt as u8) else {
+            continue;
+        };
+        if ev.b < SEAT_LIMIT && matches(g, d, prog, &t, e, &Seen { ev, ri, ..*at }, ctl) {
+            dealt |= 1u32 << (ev.b & 31);
+        }
+    }
+    // Engine point (CR 603.2c): every batch is heard as damage to one player.
+    let one = gx_state::mutant::on("damage-batch-counts-one-player");
+    Some(if one {
+        1
+    } else {
+        dealt.count_ones().max(1) as u16
+    })
 }
 
 /// The excess damage the damage row `rows[ri]`'s recipient is dealt in its
@@ -312,10 +348,14 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     } else if class == bits::PLAYER {
         return false;
     }
-    if fl & bits::SRC_SELF != 0 && ev.a != e.source {
+    if fl & bits::NONCOMBAT == bits::NONCOMBAT {
+        // CR 120.2, 510.2. Engine point: combat damage counts too.
+        if ev.flags() & COMBAT != 0 && !gx_state::mutant::on("noncombat-damage-row-hears-combat") {
+            return false;
+        }
+    } else if fl & bits::SRC_SELF != 0 && ev.a != e.source {
         return false;
-    }
-    if fl & bits::SRC_ATTACHED != 0 {
+    } else if fl & bits::SRC_ATTACHED != 0 {
         let host = super::attached_of(g.regions().slots, e.source);
         if host == 0 || ev.a != host {
             return false;
@@ -359,6 +399,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         },
         source_card: 0,
         protector: crate::chosen::protector_cx(g, &t.filter, e.source),
+        source_name: crate::filter_cx::source_name(g, &v, prog, &t.filter, e.source, 0),
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom that

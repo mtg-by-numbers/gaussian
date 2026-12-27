@@ -1,0 +1,42 @@
+# Card A (Oracle id b16085d5-6d00-4d47-ab8b-d18d55c72141) is a 7/7 whose damage is prevented and
+# followed by that many -1/-1 counters on it (CR 615.5); Card B (Oracle id
+# ee7f698d-55c5-4a7a-803d-304febe6a758), a 5/5, gets them instead of damage and dies of five (CR
+# 614.6, 704.5f).
+scenario a-real-creature-shrinks-for-the-damage-that-is-prevented
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag prevent replace damage counters oracle
+engine-only "the damage is an op from a real creature: no cast takes part in what the damage meets"
+def "Card A" oracle b16085d5-6d00-4d47-ab8b-d18d55c72141
+def "Card B" oracle ee7f698d-55c5-4a7a-803d-304febe6a758
+def "Card C" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Card A" as @beast
+card p1 battlefield "Card B" as @plant
+card p2 battlefield "Card C" as @drake
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 30
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @drake @beast 3
+p1 op DEAL_DAMAGE @drake @plant 2
+
+[expect]
+counter @beast -1/-1 3
+damage @beast 0
+power @beast 4
+toughness @beast 4
+counter @plant -1/-1 2
+damage @plant 0
+
+[actions]
+p1 op DEAL_DAMAGE @drake @plant 3
+p1 pass
+
+[expect]
+zone @plant graveyard

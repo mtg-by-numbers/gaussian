@@ -393,6 +393,12 @@ macro_rules! forward_program {
         fn madness_x(&$s, card: u16, face: u8) -> u8 {
             $inner.madness_x(card, face)
         }
+        fn has_miracle(&$s) -> bool {
+            $inner.has_miracle()
+        }
+        fn miracle(&$s, card: u16, face: u8) -> bool {
+            $inner.miracle(card, face)
+        }
         fn has_rebound(&$s) -> bool {
             $inner.has_rebound()
         }
@@ -461,6 +467,9 @@ macro_rules! forward_program {
         }
         fn has_source_pick(&$s) -> bool {
             $inner.has_source_pick()
+        }
+        fn has_source_while(&$s) -> bool {
+            $inner.has_source_while()
         }
         fn player_rules(&$s, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
             $inner.player_rules(card, face)
@@ -609,6 +618,9 @@ macro_rules! forward_program {
         fn repl_token(&$s, card: u16, rider: u16) -> u16 {
             $inner.repl_token(card, rider)
         }
+        fn repl_body(&$s, k: u8) -> Option<&gx_prog::repl::body::Body> {
+            $inner.repl_body(k)
+        }
         fn has_repl_routines(&$s) -> bool {
             $inner.has_repl_routines()
         }
@@ -683,6 +695,9 @@ macro_rules! forward_program {
         }
         fn copy_except(&$s, id: u16) -> gx_prog::copy::CopyExcept {
             $inner.copy_except(id)
+        }
+        fn has_copy_abilities(&$s) -> bool {
+            $inner.has_copy_abilities()
         }
         fn history_watches(&$s) -> &[gx_prog::spell::tally::Watch] {
             $inner.history_watches()

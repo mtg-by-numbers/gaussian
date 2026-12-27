@@ -1,0 +1,36 @@
+# Four seats. A real creature (Oracle id fa519a46-11ab-4ab8-9286-904ce2746c03) may have two counters taken off as it attacks, and
+# then stops a creature from blocking. With one counter there two can't be taken, so nothing is asked
+# (CR 608.2d) and the second part, which waits for the first, does not come (CR 118.12).
+scenario a-real-may-remove-counters-is-not-asked-with-too-few-there
+cites 608.2d 118.12
+source cr-rule 608.2d
+seats 4
+format commander
+tag choice trigger oracle multiplayer
+def "Rust Hound" oracle fa519a46-11ab-4ab8-9286-904ce2746c03
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Rust Hound" as @c counter oil 1
+card p2 battlefield "Ash Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c oil 1
+count p1 stack 0
+decision p1 priority

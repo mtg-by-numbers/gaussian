@@ -1,6 +1,6 @@
 scenario a-spell-of-2f921740-resolves-and-shows-control-and-counters
-cites 608
-source cr-rule 608
+cites 608.1
+source cr-rule 608.1
 seats 4
 format duel
 tag replace

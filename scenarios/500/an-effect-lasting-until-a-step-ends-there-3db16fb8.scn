@@ -1,0 +1,23 @@
+scenario an-effect-lasting-until-a-step-ends-there-3db16fb8
+cites 500.4
+source cr-rule 500.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 3db16fb8-5650-4568-b975-42ad3d44ebcd
+
+[setup]
+card p2 battlefield "Card A" as @c1
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+pool p1 0

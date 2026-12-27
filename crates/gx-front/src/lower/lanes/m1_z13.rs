@@ -234,10 +234,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     }
     let x2 = map_members(x, |k, v| if k == "body" { as_source(v) } else { v.clone() });
     let since = crate::fields::mark();
-    let lowered = {
-        let _deferred = flow::defer_event_check();
-        shared_triggered(&x2, ev)
-    };
+    let lowered = shared_triggered(&x2, ev);
     let lowered = lowered.and_then(|a| match a {
         Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) || evsubj::holds_one() => {
             if convert(&mut body.effects) != subject {

@@ -284,8 +284,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0xa778` (42872,
-  replacing `0x5350`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0x9ed8` (40664,
+  replacing `0x7ac7`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -319,7 +319,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   object is so hidden — since a hidden agenda's named card lives there (CR
   702.106b, [15](15-everything-in.md)) — except the public kinds in
   `gx-view::seat_view::PUBLIC_LINKS` (`FORETOLD`, `PLOTTED`, `WARPED`,
-  `EXILE_PERMIT`, `EXILE_HELD`, `PLAY_PERMIT`, `HELD`; restated in `gx-blob::redact::PUBLIC_LINKS`
+  `PLAY_PERMIT`, `HELD`; restated in `gx-blob::redact::PUBLIC_LINKS`
   and pinned equal by `gx-scenario`), whose values carry only public facts (CR
   406.3, 702.143a, 702.170a); a library becomes its count plus the known
   positions; then re-canonicalise.

@@ -606,6 +606,9 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         // CR 715.2a: a chapter ability's chapter number.
         ("SagaChapter", _) => crate::lower::saga::event(a)?,
         ("Batch", _) => batch(a)?,
+        // CR 122.6: counters put on an object, or taken off it.
+        ("Counters", _) => crate::lower::counter::heard::event(a, true)?,
+        ("NthCounter", _) => crate::lower::counter::heard::nth(a)?,
         // CR 603.2: "the first time each turn" and "the Nth time each turn"
         // around a player event's own points or cards.
         ("FirstEachTurn", None) => nth(trigger_event(a)?, 1)?,
@@ -630,8 +633,18 @@ fn batch(a: &Value) -> Result<TriggerEvent, Refusal> {
     if attack_by(a).is_some() {
         return attacks_with(a, field(field(a, "event"), "Attack"));
     }
+    if let Some(c) = crate::lower::counter::heard::batched(a) {
+        return crate::lower::counter::heard::event(c, false);
+    }
     let per = field(a, "per").str();
-    if per != Some("Whole") {
+    // CR 509.3a, 509.3d: the pairs of one creature, "blocks one or more black creatures", are all
+    // the pairs of the batch when the creature is this one.
+    let pairs = field(a, "event").get("Pair");
+    let own = pairs.is_some_and(|p| {
+        let o = field(p, "objects");
+        kind(o) == Some("SameObject") && kind(args(o)) == Some("Source")
+    });
+    if per != Some("Whole") && !(per == Some("Subject") && own) {
         return Err(format!("BatchPer::{}", per.unwrap_or("?")));
     }
     if !null(a.get("count")) {
@@ -639,6 +652,11 @@ fn batch(a: &Value) -> Result<TriggerEvent, Refusal> {
     }
     if !null(a.get("including")) {
         return Err(shape("batch including"));
+    }
+    // CR 603.2c: "one or more counters are put on one or more creatures".
+    if let Some(c) = field(a, "event").get("Counters") {
+        let each_object = crate::lower::counter::heard::event(c, false)?;
+        return Ok(TriggerEvent::Batch(Box::new(each_object)));
     }
     let inner = trigger_event(field(a, "event"))?;
     if matches!(inner, TriggerEvent::Batch(_)) {

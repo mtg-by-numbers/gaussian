@@ -59,9 +59,8 @@ pub const ABSENT: &str = "pool:absent";
 pub const OVERSIZE: &str = "link:deck size";
 /// The reason for lists naming more than [`ID_SPACE`] distinct cards.
 pub const PAST_ID_SPACE: &str = "link:id space";
-/// The compiler's refusal of a card that reads a name the program's name table
-/// lacks (`gx_compile::filter`, CR 201.4).
-const NAME_FILTER: &str = "engine:name filter";
+/// The parser kind of a card name in a filter (`gx_front::lower::kinds`, CR 201.2).
+const NAMED: &str = "ObjectFilter::Name";
 /// The reason when the chosen cards compile one by one but not as one
 /// program (the program's own error follows in [`Refused::cards`]).
 pub const PROGRAM: &str = "link:program";
@@ -197,12 +196,12 @@ impl Pool {
     /// The census's refusal of a lowered card, `None` when it compiles: every
     /// face with its Class level bars or Case marks ([`compile_lowered`]), and
     /// a name it reads found among the pool's names (CR 201.4), as the census
-    /// gives every card's. The names are given only to a card refused for a
+    /// gives every card's. The names are given only to a refused card that reads a
     /// name, so other cards never build the table.
     fn census_refusal(&self, l: &lower::Lowered) -> Option<String> {
         let st = gx_compile::filter::Subtypes::default();
         match compile_lowered(l, &st) {
-            Err(k) if k == NAME_FILTER => {
+            Err(_) if l.kinds.contains(NAMED) => {
                 let st = gx_compile::filter::Subtypes::default();
                 st.set_card_names(
                     (0..self.index.len())

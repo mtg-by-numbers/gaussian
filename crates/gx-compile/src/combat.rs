@@ -239,7 +239,19 @@ pub fn blocked_by_effect(by: &IrFilter, st: &Subtypes) -> Result<Check, Refusal>
     })
 }
 
-/// Whether `c` is a condition on "attacking alone" (CR 506.6), read as a check flag.
+/// [`blocked_by_effect`] over the live battlefield set `on` (CR 611.2c): the check itself names
+/// the attackers, tested as the blockers are declared.
+pub fn blocked_by_live(by: &IrFilter, on: &ObjSet, st: &Subtypes) -> Result<Check, Refusal> {
+    let (scope, who) = group(&IrScope::Objects(on.clone()), st)?;
+    let check = blocked_by_effect(by, st)?;
+    Ok(Check {
+        scope,
+        who,
+        ..check
+    })
+}
+
+/// Whether `c` is a condition on "attacking alone" (CR 506.5), read as a check flag.
 pub fn alone_cond(c: &gx_ir::statics::StaticCond) -> bool {
     use gx_ir::statics::StaticCond::{HostAttackingAlone, SourceAttackingAlone};
     matches!(c, SourceAttackingAlone | HostAttackingAlone)
@@ -272,7 +284,7 @@ pub fn while_defender_controls(
     Ok(Some(c))
 }
 
-/// The check flag of a static gated on "attacking alone" (CR 506.6): zero for
+/// The check flag of a static gated on "attacking alone" (CR 506.5): zero for
 /// any other static. Such a static serves only a lone "can't be blocked" rule
 /// (`engine:attacking alone condition` otherwise): it has no layer condition.
 pub fn alone_flags(s: &gx_ir::statics::StaticAbility) -> Result<u8, Refusal> {
@@ -292,7 +304,7 @@ pub fn alone_flags(s: &gx_ir::statics::StaticAbility) -> Result<u8, Refusal> {
 }
 
 /// The check of "can't be blocked as long as it's attacking alone" over the
-/// static scope `sc` (CR 506.6, 509.1b): the source's own check, which no
+/// static scope `sc` (CR 506.5, 509.1b): the source's own check, which no
 /// blocker passes while it holds: the source itself, or, for the host's
 /// condition, the object the source is attached to. Any other scope refuses.
 fn unblockable_alone(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {

@@ -1,0 +1,44 @@
+scenario a-shared-name-makes-the-same-name-947835a2
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 947835a2-a72f-44e2-a183-99dcb019d6ff
+def "Card B" oracle 03a9ac3f-f6e4-4ade-9770-cf723434b7e8
+def "Card C" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Card D" oracle 10871545-1c44-4e31-a49a-5b16c3b5cac5
+def "Card E" oracle 19b25d09-563f-4159-9ce0-c0343564bd3b
+def "Card F" oracle 53fb9a9b-1f5d-48c9-88c0-0864c187f15e
+def "Card G" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c1
+mana p1 {R}{R}{R}{C}{C}{C}{C}{C}
+card p1 library "Card B" as @c2
+card p1 library "Card B" as @c3
+card p1 library "Card C" as @c4
+card p1 library "Card D" as @c5
+card p1 library "Card E" as @c6
+card p1 library "Card F" as @c7
+card p1 library "Card G" as @c8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c2
+
+[expect]
+not-offered choose @c3
+offered choose @c4
+not-offered choose @c8
+decision p1 choose

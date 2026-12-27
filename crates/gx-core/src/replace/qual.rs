@@ -92,6 +92,9 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
     let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
     match qual::row(e.qualifier) {
         Some(r) => r.causes & cause != 0,
+        None if e.qualifier == qual::LATER_DRAW => {
+            ev.event_kind() == Some(K::Draw) && super::drawn::later(g, ev)
+        }
         None => super::chance::qual_ok(e.qualifier, ev),
     }
 }
