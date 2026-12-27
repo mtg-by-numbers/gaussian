@@ -598,7 +598,7 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
 pub fn fill_facts(c: &mut Candidate, w: u64, kicked: bool) {
     const KICKED: u8 = 1 << (gx_prog::filter::atom::fact::KICKED - 16);
     c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
-    c.turn_history = gx_state::facts::turn_history_byte(w) | u8::from(kicked) * KICKED;
+    c.turn_history = gx_state::facts::turn_history_byte(w) | (u8::from(kicked) * KICKED);
 }
 
 /// Whether the object in slot `s` was kicked (CR 702.33d). An ability on the stack was not,
