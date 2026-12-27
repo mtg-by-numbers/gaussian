@@ -98,8 +98,3 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     };
     Some((2, lowered()))
 }
-
-/// Whether `ins[at]` starts the pair (for the census exemption).
-pub(crate) fn is_pair(ins: &[Value], at: usize) -> bool {
-    matched(ins, at).is_some()
-}

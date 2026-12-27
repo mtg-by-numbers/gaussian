@@ -484,6 +484,8 @@ pub const LOWERED: &[&str] = &[
     // `library::bf_state` reads how a card enters and refuses the rest `shape:arrival`.
     "BattlefieldState::AttachedTo",
     "BattlefieldState::Attacking",
+    // The put that takes the pick reads what it says of the destination.
+    "SelectionConstraint::CanMoveTo",
     "TurnWindow::Combat",
     "TurnWindow::BeforeBlockersDeclared",
     "TurnWindow::BeforeCombatDamage",
