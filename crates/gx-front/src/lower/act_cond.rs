@@ -5,7 +5,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, shape};
+use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{ActCond, Step};
 use gx_ir::arith::{DistinctProp, Expr, History, WatchEdge};
@@ -23,7 +23,56 @@ pub(super) fn cond(c: &Value) -> Result<ActCond, Refusal> {
     if let Some(w) = super::casting::when::window(c) {
         return Ok(ActCond::CombatWindow(w));
     }
+    if let Some(n) = super::statics::over_start(c).filter(|n| *n >= 1) {
+        return Ok(ActCond::LifeAtLeastAboveStart(n));
+    }
     of(super::flow::condition(c)?)
+}
+
+/// "An opponent controls K or more X" (CR 102.2) as the reduction's leg tests it: K and X.
+pub(super) fn opponent_controls(c: &Value) -> Option<(u8, Filter)> {
+    let a = args(c);
+    let players = a.get("players")?;
+    if kind(c) != Some("ExistsPlayer")
+        || kind(players) != Some("OpponentsOf")
+        || kind(args(players)) != Some("AbilityController")
+    {
+        return None;
+    }
+    let whole = a.get("condition")?;
+    let read = super::lanes::m1_l17::unbound(whole, a.get("binding")?.int()?);
+    let since = crate::fields::mark();
+    let lowered = cond(&read).ok()?;
+    // #3536: what the test read in the copy is the card's condition, read.
+    crate::fields::read_rewritten(since, whole, &read);
+    match lowered {
+        ActCond::Controls { n, filter } => Some((n, filter)),
+        _ => None,
+    }
+}
+
+/// Whether the leg of `c` reads the source's controller, whom another player's activation (CR
+/// 602.2) is not.
+pub(super) fn activators_own(c: &ActCond) -> bool {
+    names_source(c)
+        || matches!(
+            c,
+            ActCond::SourceMatches(_)
+                | ActCond::TurnHistory { .. }
+                | ActCond::Watched { .. }
+                | ActCond::TotalPower { .. }
+                | ActCond::DifferentPowers { .. }
+                | ActCond::YardWhere { .. }
+                | ActCond::YardTypes(_)
+                | ActCond::Opponent(_)
+                | ActCond::DifferentAmong { .. }
+                | ActCond::YardAndBoard { .. }
+                | ActCond::AllOf(_)
+                | ActCond::Not(_)
+                | ActCond::ExileOwned(_)
+                | ActCond::MaxPerTurnCount(_)
+                | ActCond::LifeAtLeastAboveStart(_)
+        )
 }
 
 /// The lowered condition `c` as the leg's.
@@ -255,7 +304,7 @@ fn any_of(v: Vec<Cond>) -> Result<ActCond, Refusal> {
 
 /// The filter of the activator's own permanents in `set`, which must name them; `Any` when
 /// it names nothing else.
-fn yours(set: ObjSet) -> Result<Filter, Refusal> {
+pub(super) fn yours(set: ObjSet) -> Result<Filter, Refusal> {
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
@@ -415,9 +464,9 @@ fn host(f: Filter) -> Result<ActCond, Refusal> {
 }
 
 /// Whether `c` is an [`any_of`] union with a source arm.
-pub(super) fn names_source(c: Option<&ActCond>) -> bool {
+fn names_source(c: &ActCond) -> bool {
     let source = |f: &Filter| matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::SameObject(ObjRef::Source)));
-    matches!(c, Some(ActCond::Controls { filter: Filter::AnyOf(v), .. }) if v.iter().any(source))
+    matches!(c, ActCond::Controls { filter: Filter::AnyOf(v), .. } if v.iter().any(source))
 }
 
 /// The leaves the source's own test reads beyond a count's (CR 602.5b): a
@@ -449,7 +498,7 @@ pub(super) fn flatten(f: Filter, out: &mut Vec<Filter>) {
 /// rest is only a card type, a subtype, a colour, a supertype (or its
 /// negation, "nonbasic") or a fixed power test, joined
 /// by `AllOf` or `AnyOf` (anything else the leg could not test).
-pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
+fn counted(f: Filter) -> Result<Filter, Refusal> {
     counted_with(f, |_| false)
 }
 

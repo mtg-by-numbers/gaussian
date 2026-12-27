@@ -9,7 +9,7 @@ use crate::lower::filter::{filter, number, set};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::Mana;
-use gx_ir::filter::Colour;
+use gx_ir::filter::{Colour, Filter, ObjRef};
 
 /// A mana type name, colourless included.
 pub fn mana(n: Option<&str>) -> Option<Mana> {
@@ -235,6 +235,19 @@ fn is_put_hand_top_action(a: &Value) -> bool {
         && top
 }
 
+/// "Reveal this card from your hand", forecast's cost (CR 702.57b): the behold of the source
+/// itself, which reveals a card of the payer's hand and moves nothing. Nothing keeps it revealed
+/// after the cost is paid.
+fn reveals_itself(a: &Value) -> bool {
+    let one = field(a, "count")
+        .get("Exactly")
+        .is_some_and(|e| kind(e) == Some("Constant") && args(e).int() == Some(1));
+    let f = field(a, "filter");
+    one && kind(f) == Some("SameObject")
+        && kind(args(f)) == Some("Source")
+        && matches!(a.get("random"), Some(Value::Bool(false)))
+}
+
 pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if p.str() == Some("TapSymbol") {
         return Ok(CostPart::Tap);
@@ -273,6 +286,7 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         // CR 107.3a, 602.2b: "sacrifice X permanents" takes the announced X.
         // CR 701.43a: "exert this creature", the source alone.
         "Exert" if kind(a) == Some("Source") => CostPart::Exert,
+        "Reveal" if reveals_itself(a) => CostPart::Behold(Filter::SameObject(ObjRef::Source)),
         "Sacrifice" => sacrifice_part(a)?,
         "Discard" => CostPart::Discard {
             count: match number(field(a, "count"))? {

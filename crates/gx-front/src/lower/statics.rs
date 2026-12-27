@@ -53,6 +53,7 @@ use std::cell::RefCell;
 
 mod cond;
 mod gate;
+pub(in crate::lower) use cond::over_start;
 pub(super) mod lose;
 mod object;
 mod tree;

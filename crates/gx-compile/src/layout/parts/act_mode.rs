@@ -72,7 +72,7 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
 /// The leg of "activate only if an opponent ..." (CR 602.5b, 102.2, 800.4a):
 /// the activator's own test of the same condition, of kind
 /// `spell_legs::REQUIRES_OPPONENT`, which the engine asks of each opponent
-/// still in the game. The forms are the front end's (`m1_t2::opponent`): N or
+/// still in the game. The forms are the front end's (`act_cond::opponent`): N or
 /// more poison counters (CR 122.1f), a this-turn tally (CR 500.4), their turn
 /// (CR 102.1), N or more cards in their graveyard (CR 404.1) or permanents
 /// they control passing a filter (CR 109.5); any other refuses by name.

@@ -17,9 +17,6 @@
 //! - Controlling the artifact of the highest mana value (a tie counts): a
 //!   controls reading (`flow::controls`) of at least one `Extreme` of a set lowers to
 //!   [`Cond::HighestAmong`] (the highest only, never the lowest).
-//! - An activation limit of a life total at least N above its starting
-//!   value: the activation condition lowers to
-//!   [`ActCond::LifeAtLeastAboveStart`] through the `limits` hook.
 //!
 //! - "if you're the monarch": a `PlayerState` of `Monarch` for the controller
 //!   lowers to [`Cond::Monarch`], read inside a routine branch by a `GET` of
@@ -29,8 +26,8 @@
 use super::super::filter::{comparison, number, player_ref, relation_of, set};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, empty, kind, null, shape};
-use gx_ir::ability::{Ability, ActCond, Limits, Step};
+use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::ability::{Ability, Step};
 use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
@@ -49,7 +46,6 @@ pub const KINDS: &[&str] = &[
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    limits: Some(limits),
     number: Some(opponents_with_more),
     ..Hooks::NONE
 };
@@ -59,7 +55,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// `v` with every player bound by loop `b` read as the ability's controller.
-fn unbound(v: &Value, b: i64) -> Value {
+pub(in crate::lower) fn unbound(v: &Value, b: i64) -> Value {
     if kind(v) == Some("Bound") && args(v).int() == Some(b) {
         return Value::Obj(vec![(
             "kind".to_owned(),
@@ -876,46 +872,4 @@ fn rewrite_body_counts(a: &Value) -> Option<Value> {
     }
     let aa = raw(a, "args")?;
     changed.then(|| mk_node(k, set_field(aa, "body", mk_obj(&[("instructions", Value::Arr(out))])).unwrap()))
-}
-
-/// An activated ability's limits when the condition is "your life total is at
-/// least N greater than your starting life total" (CR 602.5b, 903.7); every
-/// other limits node is the next lane's.
-fn limits(l: &Value) -> Answer<Limits> {
-    let c = field(l, "condition");
-    let a = args(c);
-    let t = args(field(a, "test"));
-    let sum = field(t, "value");
-    let you = |p: &Value| kind(p) == Some("AbilityController");
-    let life = kind(field(a, "left")) == Some("PlayerNumber")
-        && field(args(field(a, "left")), "number").str() == Some("Life")
-        && you(field(args(field(a, "left")), "player"));
-    let [start, n] = args(sum).arr()? else {
-        return None;
-    };
-    if !(life
-        && kind(c) == Some("Compare")
-        && kind(sum) == Some("Add")
-        && kind(start) == Some("StartingLife")
-        && you(args(start))
-        && field(t, "comparison").str() == Some("GreaterOrEqual"))
-    {
-        return None;
-    }
-    let n = (kind(n) == Some("Constant"))
-        .then(|| args(n).int())
-        .flatten()
-        .and_then(|n| u8::try_from(n).ok());
-    let once = crate::lower::activators::once(l).ok()?;
-    let plain = null(l.get("activators")) && null(l.get("keyword")) && empty(l.get("modifiers"));
-    Some(match n {
-        Some(n) if n >= 1 && plain => Ok(Limits {
-            sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
-            once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
-            cond: Some(ActCond::LifeAtLeastAboveStart(n)),
-            once,
-            ..Limits::default()
-        }),
-        _ => Err(shape("activation limits")),
-    })
 }

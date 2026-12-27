@@ -281,13 +281,9 @@ fn compare(c: &Value) -> Result<StaticCond, Refusal> {
     }
     // A threshold over the seat's recorded start (CR 119.1, 103.4): the bonus
     // is a constant, and only the controller's own life total reads it.
-    let Some(k) = starting_bonus(args(t)) else {
-        return Err(refuse());
-    };
-    if kind(left) != Some("PlayerNumber") || !controller_life(args(left)) {
-        return Err(refuse());
-    }
-    Ok(StaticCond::LifeOverStart(k))
+    over_start(c)
+        .map(StaticCond::LifeOverStart)
+        .ok_or_else(refuse)
 }
 
 /// "At most `n`" of the controller's hand (or "exactly 0" of it) or life
@@ -348,6 +344,18 @@ fn constant_of(t: &Value, comparison: &str) -> Option<u8> {
         .then(|| v.get("args")?.int())
         .flatten()
         .and_then(|n| u8::try_from(n).ok())
+}
+
+/// The least `k` the condition `c` asks of the controller's life over their starting life, `None`
+/// for any other condition.
+pub(in crate::lower) fn over_start(c: &Value) -> Option<u8> {
+    let a = args(c);
+    let (left, t) = (a.get("left")?, a.get("test")?);
+    if kind(c) != Some("Compare") || kind(t) != Some("Compare") {
+        return None;
+    }
+    let k = starting_bonus(args(t))?;
+    (kind(left) == Some("PlayerNumber") && controller_life(args(left))).then_some(k)
 }
 
 /// The least `k` a `Compare` test asks of the seat's life over its starting

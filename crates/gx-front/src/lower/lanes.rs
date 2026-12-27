@@ -18,7 +18,7 @@
 
 use super::Refusal;
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Effect, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
@@ -32,8 +32,6 @@ pub type Answer<T> = Option<Result<T, Refusal>>;
 pub struct Hooks {
     /// One ability, before `WithPresentation` is unwrapped (`ability::ability`).
     pub ability: Option<fn(&Value) -> Answer<Ability>>,
-    /// An activated ability's `limits` (`ability::limits`).
-    pub limits: Option<fn(&Value) -> Answer<Limits>>,
     /// An `Operation` by its kind and arguments (`ability::effect`).
     pub effect: Option<fn(&str, &Value) -> Answer<Effect>>,
     /// A `CostPart` by its kind and arguments (`ability`'s cost parts).
@@ -62,7 +60,6 @@ impl Hooks {
     /// No hook set: the lane leaves every lowering as it is.
     pub const NONE: Hooks = Hooks {
         ability: None,
-        limits: None,
         effect: None,
         cost_part: None,
         target: None,
@@ -113,11 +110,6 @@ pub fn key() -> String {
 /// [`Hooks::ability`] of the first lane that answers.
 pub fn ability(a: &Value) -> Answer<Ability> {
     first(|h| h.ability.and_then(|f| f(a)))
-}
-
-/// [`Hooks::limits`] of the first lane that answers.
-pub fn limits(l: &Value) -> Answer<Limits> {
-    first(|h| h.limits.and_then(|f| f(l)))
 }
 
 /// [`Hooks::effect`] of the first lane that answers.

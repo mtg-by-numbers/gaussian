@@ -455,6 +455,12 @@ pub const LOWERED: &[&str] = &[
     "MovementDestination::Exile",
     "MovementDestination::Library",
     "LibraryChooser::Owners",
+    // An activated ability's limits and the change of its cost (CR 602.5, 601.2f): `activators`,
+    // which refuses every other keyword and modifier by shape.
+    "ActivationRule::Cost",
+    "ActivationRule::MaxPerTurn",
+    "Change::ActivationRule",
+    "ActivatedKeyword::Forecast",
     // fam-state-condition: `lower::transform::state`.
     "ObjectState::Monstrous",
     "ObjectState::Renowned",
