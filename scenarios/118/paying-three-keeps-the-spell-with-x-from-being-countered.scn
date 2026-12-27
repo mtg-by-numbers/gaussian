@@ -1,0 +1,45 @@
+# A real creature (Oracle id 36a3c910-95b8-45a2-9f84-5681336d868c) is sacrificed to counter a
+# spell with {X} in its cost unless its controller pays {3} (CR 118.12a); paying keeps it.
+scenario paying-three-keeps-the-spell-with-x-from-being-countered
+cites 118.12a 107.3a
+source cr-rule 118.12a
+seats 2
+format duel
+tag oracle cost cast x
+def "Stand-in Cleric" oracle 36a3c910-95b8-45a2-9f84-5681336d868c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Frostwind Surge" oracle 049e9963-1b74-476f-9a81-dbfae543e1c5
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @c
+card p1 battlefield "Moss Bear" as @b1
+card p1 battlefield "Moss Bear" as @b2
+card p1 hand "Frostwind Surge" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+mana p1 {W}{W}{W}{U}{U}{U}{G}{G}{G}{5}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x x 0
+p1 activate @c ability 0 sacrifice @c target @x
+
+[expect]
+stack 2
+pool p1 13
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+stack 1
+zone @x stack
+pool p1 10

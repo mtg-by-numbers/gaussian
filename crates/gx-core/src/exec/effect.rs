@@ -418,6 +418,25 @@ impl Exec<'_> {
         Some(ObjRef { slot, incarnation }.to_u32())
     }
 
+    /// CR 701.54a: clears the way for `scope` to be its controller's Ring-bearer;
+    /// `false` when no record is to be made.
+    fn take_ring_bearer<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        scope: u32,
+        pc: u16,
+    ) -> Result<bool, ExecError> {
+        if on_battlefield(g, scope).is_none() {
+            return Ok(false);
+        }
+        let ctl = self
+            .ctx
+            .slots
+            .get(Ctx::Controller as usize)
+            .map_or(0, |&s| s as u8);
+        Ok(!self.replace_ring_bearer(g, ctl, scope, pc)?)
+    }
+
     /// Runs `ADD_EFFECT` (CR 611.2).
     fn add_effect_step<G: EmitStore + ?Sized>(
         &mut self,
@@ -482,15 +501,7 @@ impl Exec<'_> {
             dur_kind = designated::suspect_dur(dur_kind);
             scope
         } else if ring {
-            if set != 0 || on_battlefield(g, scope).is_none() {
-                return Ok(());
-            }
-            let ctl = self
-                .ctx
-                .slots
-                .get(Ctx::Controller as usize)
-                .map_or(0, |&s| s as u8);
-            if self.replace_ring_bearer(g, ctl, scope, pc)? {
+            if set != 0 || !self.take_ring_bearer(g, scope, pc)? {
                 return Ok(());
             }
             scope

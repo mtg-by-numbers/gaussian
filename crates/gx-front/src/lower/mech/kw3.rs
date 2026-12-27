@@ -96,43 +96,18 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
             (1, 1),
             ("job-select-attach-dropped", "job-select-on-attack"),
         )),
-        // CR 702.45a: two triggered abilities, which `bushido::abilities`
-        // makes (`dedup::push_ability`); never one.
-        "Bushido" => Err(refused()),
-        // CR 702.58a: entry counters and an enters trigger, which
-        // `graft::abilities` makes (`dedup::push_ability`); never one.
-        // CR 702.44a: sunburst's entry counters, of a kind the face's types decide
-        // (`sunburst::abilities`); never one.
-        // CR 702.32a: entry counters and an upkeep trigger, which
-        // `ent_counters::abilities` makes; never one.
-        "Graft" | "Sunburst" | "Fading" => Err(refused()),
-        // CR 702.156a: entry counters and an enters trigger, which
-        // `ravenous::abilities` makes; never one.
-        "Ravenous" => Err(refused()),
-        // CR 702.63a-b: entry counters and two triggers, which
-        // `vanishing::abilities` makes; never one.
-        "Vanishing" | "VanishingEnters" => Err(refused()),
-        // CR 702.153a: the optional cost and the cast trigger, which
-        // `casualty::abilities` makes; never one.
-        "Casualty" => Err(refused()),
-        // CR 702.166a: the optional cost, which `bargain::abilities` makes.
-        "Bargain" => Err(refused()),
-        // CR 702.56a: the repeatable cost and the cast trigger, which
-        // `replicate::abilities` makes; never one.
-        "Replicate" => Err(refused()),
-        // CR 702.78a: the tap cost and the cast trigger, which
-        // `conspire::abilities` makes; never one.
-        "Conspire" => Err(refused()),
-        // CR 702.72a: two linked triggers, which `champion::abilities` makes.
-        "Champion" => Err(refused()),
+        // Never one ability: their own modules make their abilities
+        // (`dedup::push_ability`). CR 702.45a (two triggers); 702.58a, 702.44a,
+        // 702.32a, 702.156a, 702.63a-b (entry counters and triggers); 702.153a,
+        // 702.166a, 702.56a, 702.78a (an optional cost, a cast trigger); 702.72a.
+        "Bushido" | "Graft" | "Sunburst" | "Fading" | "Ravenous" | "Vanishing"
+        | "VanishingEnters" | "Casualty" | "Bargain" | "Replicate" | "Conspire" | "Champion" => {
+            Err(refused())
+        }
         // CR 702.154a: the optional cost to attack; the engine's own trigger
         // follows it.
         "Enlist" if unit => Ok(enlist()),
         "Enlist" => Err(refused()),
-        // CR 702.136a: the face's own entry with the riot choice.
-        "Riot" => return riot::mechanic(name, x),
-        // CR 702.54a: the face's own entry with a conditional counter amount.
-        "Bloodthirst" | "BloodthirstX" => return bloodthirst::mechanic(name, x),
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
         "Mentor" | "Training" if unit => Ok(attack_counter(name)),
         // CR 702.133a: a graveyard cast permission with a discard cost.
@@ -147,23 +122,29 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "BattleCry" | "Cascade" => {
             Err(refused())
         }
-        _ => {
-            return kw4::mechanic(name, x)
-                .or_else(|| unearth::mechanic(name, x))
-                .or_else(|| mobilize::mechanic(name, x))
-                .or_else(|| unleash::mechanic(name, x))
-                .or_else(|| pick::mechanic(name, x))
-                .or_else(|| bestow::mechanic(name, x))
-                .or_else(|| cumulative::mechanic(name, x))
-                .or_else(|| scavenge::mechanic(name, x))
-                .or_else(|| transmute::mechanic(name, x))
-                .or_else(|| transfigure::mechanic(name, x))
-                .or_else(|| recover::mechanic(name, x))
-                .or_else(|| embalm::mechanic(name, x))
-                .or_else(|| encore::mechanic(name, x))
-                .or_else(|| later(name, x));
-        }
+        _ => return sibling(name, x),
     })
+}
+
+/// The mechanics the sibling modules lower, each by its own names (CR 702.136a
+/// riot and 702.54a bloodthirst among them), then [`later`]'s.
+fn sibling(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
+    riot::mechanic(name, x)
+        .or_else(|| bloodthirst::mechanic(name, x))
+        .or_else(|| kw4::mechanic(name, x))
+        .or_else(|| unearth::mechanic(name, x))
+        .or_else(|| mobilize::mechanic(name, x))
+        .or_else(|| unleash::mechanic(name, x))
+        .or_else(|| pick::mechanic(name, x))
+        .or_else(|| bestow::mechanic(name, x))
+        .or_else(|| cumulative::mechanic(name, x))
+        .or_else(|| scavenge::mechanic(name, x))
+        .or_else(|| transmute::mechanic(name, x))
+        .or_else(|| transfigure::mechanic(name, x))
+        .or_else(|| recover::mechanic(name, x))
+        .or_else(|| embalm::mechanic(name, x))
+        .or_else(|| encore::mechanic(name, x))
+        .or_else(|| later(name, x))
 }
 
 /// [`mechanic`] for the last of its children, kept apart for the length of one function.
