@@ -16,8 +16,9 @@
 //! then its line goes, in the change that cured it. A line also says what is wrong, so one mistake
 //! cannot take the place of another.
 //!
-//! A pull request plays the fixed boards, the listed ones and the first of each deal. The deals in
-//! full (`deal_shard_*`) run every two hours on main (`manual` in BUILD.bazel).
+//! A pull request plays the fixed boards, the listed ones and the first of each deal, in two targets
+//! (`_shard_e` in a test's name, `pr_shards` in BUILD.bazel). The deals in full
+//! (`deal_shard_*`) run every two hours on main (`manual` there).
 
 gx_alloc::install!();
 
@@ -420,7 +421,7 @@ impl Check {
 
 /// A card that stops compiling would take its boards out of the check: it fails here by its id.
 #[test]
-fn every_card_of_the_table_can_be_played() {
+fn every_card_of_the_table_can_be_played_shard_e() {
     let Some(c) = Check::new() else { return };
     let ids = (c.cards.perms.iter().map(|p| &p.id))
         .chain(c.cards.spells.iter().map(|s| &s.id))
@@ -445,7 +446,7 @@ fn every_card_of_the_table_can_be_played() {
 /// from the rules, so the program that tries every order is itself checked here. The engine compares
 /// each count of a payment window with the search that it saves, here and in no other test.
 #[test]
-fn the_boards_of_the_payment_bugs() {
+fn the_boards_of_the_payment_bugs_shard_e() {
     let Some(mut c) = Check::new() else { return };
     c.compare = true;
     let (mut boards, mut alone) = (Vec::new(), Vec::new());
@@ -477,13 +478,13 @@ fn the_known_wrong_boards_are_still_wrong() {
 }
 
 #[test]
-fn the_first_dealt_boards() {
+fn the_first_dealt_boards_shard_e() {
     let Some(c) = Check::new() else { return };
     c.hold(&c.play(&c.dealt(|_| true, FIRST)));
 }
 
 #[test]
-fn the_first_dealt_boards_are_begun() {
+fn the_first_dealt_boards_are_begun_shard_e() {
     let Some(c) = Check::new() else { return };
     c.hold(&c.play(&c.begun(&c.dealt(|_| true, FIRST_BEGUN))));
 }

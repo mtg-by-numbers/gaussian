@@ -363,6 +363,8 @@ gx_tests(
     },
     # Full runs only in the 2-hourly gate on main (docs/hld/16-scenarios.md).
     manual = ["payment_truth", "proof"],
+    # The pull request's part of the payment check, in two targets: in one it took over 128 s.
+    pr_shards = {"payment_truth": ["e"]},
     shard_cpus = {
         "corpus": 4,
         "payment_truth": 4,
@@ -370,6 +372,7 @@ gx_tests(
         "payment_truth_b": 4,
         "payment_truth_c": 4,
         "payment_truth_d": 4,
+        "payment_truth_e": 4,
         "trials": 4,
         "trials_a": 4,
         "trials_b": 4,

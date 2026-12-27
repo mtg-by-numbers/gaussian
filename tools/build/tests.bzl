@@ -148,7 +148,7 @@ def gx_unit_test(name, crate, **kwargs):
         fail("gx_unit_test: tests/*.rs files belong to gx_tests; a unit test names its crate only")
     rust_test(name = name, crate = crate, **kwargs)
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None, heavy = [], solo = [], bundle_size = BUNDLE_SIZE, variants = {}, shard_cpus = {}, manual = []):
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None, heavy = [], solo = [], bundle_size = BUNDLE_SIZE, variants = {}, shard_cpus = {}, manual = [], pr_shards = {}):
     """Declares the crate's integration tests: tests/*.rs linked into a few bundled rust_tests.
 
     Args:
@@ -188,6 +188,8 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             tagged `manual` and run their `#[ignore]` functions. Each runs as three
             processes, so such a test has to read Bazel's `TEST_TOTAL_SHARDS`. The full run on main names them
             (`tools/ci/shard.py`, `MAIN_ONLY`), a pull request never does.
+        pr_shards: {"<test name>": ["e", ...]} more shard letters of a file in `shards`, for targets
+            that every run has, also where the file is `manual`.
         oracle: the `ORACLE` struct from `//tools/build:card_data.bzl`; required
             when `card_data` or `census_data` is non-empty, since only that load
             puts the release repository in this crate's analysis.
@@ -231,6 +233,9 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         for name in names:
             if name not in known:
                 fail("gx_tests: {} names unknown test '{}'".format(what, name))
+    for name in pr_shards:
+        if name not in shards:
+            fail("gx_tests: pr_shards names '{}', which has no shards".format(name))
     card_data_set = {name: True for name in card_data}
     census_data_set = {name: True for name in census_data}
     heavy_set = {name: True for name in heavy}
@@ -262,17 +267,18 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             continue
         env, tags, test_data = _settings([name], name in heavy_set, data, card_data_set, census_data_set, oracle)
         skips = []
-        for letter in shards.get(name, []):
+        for letter in shards.get(name, []) + pr_shards.get(name, []):
+            by_hand = name in manual and letter not in pr_shards.get(name, [])
             skips += ["--skip", "_shard_" + letter]
             cpus = shard_cpus.get(name + "_" + letter, 0)
             _shard_test(
                 name = name + "_" + letter,
                 binary = ":" + name,
-                args = ["_shard_" + letter] + (["--include-ignored"] if name in manual else []),
-                tags = tags + (["cpu:" + str(cpus)] if cpus else []) + (["manual"] if name in manual else []),
+                args = ["_shard_" + letter] + (["--include-ignored"] if by_hand else []),
+                tags = tags + (["cpu:" + str(cpus)] if cpus else []) + (["manual"] if by_hand else []),
                 env = {"RUST_TEST_THREADS": str(cpus)} if cpus else {},
                 # Each process of a long shard has the time limit to itself.
-                shard_count = 3 if name in manual else None,
+                shard_count = 3 if by_hand else None,
             )
         cpus = shard_cpus.get(name, 0)
         if cpus:
