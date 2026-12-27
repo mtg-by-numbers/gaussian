@@ -20,6 +20,8 @@ group! {
     TotalCapPlusOne,
     /// A cap of the cast X is read as 0 (CR 601.2c, 107.3m).
     TotalCapXZero,
+    /// Cards "from a single graveyard" may stand in any graveyards (CR 601.2c).
+    OneGraveyardDropped,
 }
 
 const KICKED: &str = "a-real-kicked-spell-gives-any-number-of-creatures-indestructible";
@@ -29,6 +31,9 @@ const MV8: &str = "a-real-sorcery-targets-allies-with-total-mana-value-eight-or-
 const POW10: &str = "a-real-sorcery-targets-creature-cards-with-total-power-ten-or-less";
 const XCAP: &str = "a-real-creature-destroys-artifacts-and-enchantments-of-total-mana-value-x-or-less";
 const MV10: &str = "a-real-graveyard-creature-returns-artifacts-of-total-mana-value-ten-or-less";
+
+const THREE: &str = "three-real-targets-from-one-graveyard-are-chosen-only-where-three-stand";
+const UP_TO_TWO: &str = "a-real-up-to-two-target-word-takes-both-from-the-first-ones-graveyard";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -40,6 +45,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TotalPropSwapped, &["601.2c"], &[MV8, POW10, XCAP, MV10]),
     (M::TotalCapPlusOne, &["601.2c"], &[MV8, MV10]),
     (M::TotalCapXZero, &["601.2c"], &[XCAP]),
+    (M::OneGraveyardDropped, &["601.2c"], &[THREE, UP_TO_TWO]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -49,6 +55,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TotalPropSwapped, "gx-front::lower::lanes::m1_t4"),
     (M::TotalCapPlusOne, "gx-front::lower::lanes::m1_t4"),
     (M::TotalCapXZero, "gx-front::lower::lanes::m1_t4"),
+    (M::OneGraveyardDropped, "gx-front::lower::lanes::m1_t4"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -60,5 +67,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::TotalPropSwapped => "total-prop-swapped",
         M::TotalCapPlusOne => "total-cap-plus-one",
         M::TotalCapXZero => "total-cap-x-zero",
+        M::OneGraveyardDropped => "one-graveyard-dropped",
     }
 }

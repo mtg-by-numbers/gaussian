@@ -76,6 +76,44 @@ fn cap_of(a: &Value, triggered: bool) -> Option<TotalCap> {
     }
 }
 
+/// Whether the one constraint of target spec `t` is that its cards share an owner, in graveyards:
+/// "from a single graveyard" (CR 400.3, 601.2c). Each later target of the word compares with the
+/// first ([`share`]), which says it for all of them.
+pub(in crate::lower) fn one_graveyard(t: &Value) -> bool {
+    let only = |v: Option<&Value>, k: &str| match v.and_then(Value::arr) {
+        Some([one]) => one.get(k).unwrap_or(one).str().map(str::to_owned),
+        _ => None,
+    };
+    let zones = (t.get("kind").and_then(|k| k.get("Object"))).and_then(|o| o.get("zones"));
+    only(t.get("constraints"), "CommonProperty").as_deref() == Some("Owners")
+        && only(zones, "").as_deref() == Some("Graveyard")
+}
+
+/// Adds to target spec `t`, a later target of the word at slot `slot`, that its controller (a
+/// card in a graveyard: its owner, CR 108.4a) is that of the first target of the word.
+pub(in crate::lower) fn share(t: &mut Value, slot: usize) {
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), a),
+        ])
+    };
+    let first = Value::Obj(vec![
+        ("slot".into(), Value::Int(slot as i64)),
+        ("index".into(), Value::Int(0)),
+    ]);
+    let same = node(
+        "ControlledBy",
+        node("One", node("ControllerOf", node("Target", first))),
+    );
+    if let Value::Obj(fields) = t
+        && let Some((_, v)) = fields.iter_mut().find(|(k, _)| k == "filter")
+    {
+        let own = core::mem::replace(v, Value::Null);
+        *v = node("AllOf", Value::Arr(vec![own, same]));
+    }
+}
+
 /// [`variable`], and with `Some(triggered)` an "any number of target" object
 /// word that carries one [`total_of`] constraint.
 pub(in crate::lower) fn variable_with(t: &Value, totals: Option<bool>) -> Option<Var> {

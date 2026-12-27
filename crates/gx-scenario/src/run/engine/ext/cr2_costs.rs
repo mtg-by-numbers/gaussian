@@ -106,6 +106,11 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 702.138a: an escape card's cast from its owner's graveyard
         // (`gx_core::control::cast::origin::escape::FACE`, face nibble 3).
         "escape" => Some((YARD, 3)),
+        // CR 702.34a, 113.10: a cast with a flashback the card was given, or of a split card's
+        // half with it (`gx_core::control::cast::origin::given::FACE`, face nibbles 4 to 6).
+        "given-flashback" => Some((YARD, 4)),
+        "given-flashback-left" => Some((YARD, 5)),
+        "given-flashback-right" => Some((YARD, 6)),
         // CR 601.3, 118.9: a card's cast from its owner's graveyard for a cost of its own
         // (the same face nibble as escape's: the record decides which it is).
         "yard-cost" => Some((YARD, 3)),
@@ -125,8 +130,8 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
 /// Whether the pending decision lists casting the card in a play permission's
 /// `mode` and type nibble (CR 601.3).
 fn cast_listed<G: Layout>(g: &mut Game<G>, h: &str, (mode, face): (u8, u8), want: bool) -> Observed {
-    let si = if face == PREPARED_FACE {
-        match cast_slot(g, h, face) {
+    let si = if (mode, face) == (IMPULSE, PREPARED_FACE) {
+        match cast_slot(g, h, (mode, face)) {
             Ok(s) => s as usize,
             // No copy: the cast is not listed.
             Err(_) => return if want { Observed::Differs("no copy".into()) } else { Observed::Holds },
@@ -249,10 +254,10 @@ const IMPULSE: u8 = 12;
 /// The face nibble of the prepared copy's cast under the impulse mode.
 const PREPARED_FACE: u8 = 5;
 
-/// The slot a cast of `face` names for the handle `h`: for the prepared copy
+/// The slot a cast of `way`, a mode and a face nibble, names for the handle `h`: for the prepared copy
 /// (CR 723.3c) the handle names the permanent and the cast the copy in exile.
-fn cast_slot<G: Layout>(g: &mut Game<G>, h: &str, face: u8) -> Result<u32, Refusal> {
-    if face != PREPARED_FACE {
+fn cast_slot<G: Layout>(g: &mut Game<G>, h: &str, way: (u8, u8)) -> Result<u32, Refusal> {
+    if way != (IMPULSE, PREPARED_FACE) {
         return g.slot_of_card(h);
     }
     let perm = g.slot_of(h)?;
@@ -300,7 +305,7 @@ fn cast_mode<G: Layout>(
     (mode, face): (u8, u8),
     rest: &[Arg],
 ) -> Result<Vec<Answer>, Refusal> {
-    let slot = cast_slot(g, h, face)?;
+    let slot = cast_slot(g, h, (mode, face))?;
     let cast = gx_core::control::cast::operand(slot as u16, face, mode);
     let mut out = vec![Answer {
         want: code(class::CAST, cast),

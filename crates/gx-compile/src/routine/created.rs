@@ -181,7 +181,13 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
     let kept = if indexed {
         super::affected::plan(list)?
     } else {
+        super::affected::arm(list, t.this_way.at)?
+    };
+    // CR 608.2c: "if you drew no card this way" beside the draw, in the same arm.
+    let measured = if indexed {
         None
+    } else {
+        t.performed.arm(list, t.this_way.at)?
     };
     let list = kept.as_ref().map_or(list, |p| &p.list[..]);
     if !indexed {
@@ -196,13 +202,23 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
             t.lines.push(COLLECT.into());
         }
         super::affected::gather(kept.as_ref(), i, c, t)?;
+        let open = match measured {
+            Some(m) if m == i => Some(super::arith::performed_open(&list[i], t)?),
+            _ => None,
+        };
         super::reflexive::step(list, i, c, t)?;
+        if let Some(regs) = open {
+            super::arith::performed_after(&list[i], t.this_way.at, regs, t)?;
+        }
         t.release(mark, c);
         if indexed {
             super::look_back::keep(list, i, c, t)?;
         }
     }
     t.affected = outer;
+    if measured.is_some() {
+        t.performed.close_arm();
+    }
     Ok(())
 }
 

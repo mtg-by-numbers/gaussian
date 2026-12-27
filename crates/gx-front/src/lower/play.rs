@@ -5,7 +5,8 @@
 //! (`action: CastSpell`, `actor: One(AbilityController)`, terms of `cost: Free`
 //! and `into_exile: false` alone, `count: Exactly(Constant 1)` or `AnyNumber`
 //! ([`ANY`]: one at a time, the caster's choice each time, CR 608.2g, 107.1c), `cards`
-//! lowered by [`super::filter::set`] and, when a zone's cards, a hand's). Any
+//! lowered by [`super::filter::set`] and, when a zone's cards, a hand's); and
+//! playing the one card a hideaway hid (`action: Either`, [`hidden`]). Any
 //! other arrangement refuses by shape.
 //!
 //! Schema 239 folded `PlayWith` into `PlayCards` and the `PlayPermissionWith`
@@ -59,15 +60,29 @@ pub(crate) fn bare(p: &Value) -> bool {
         .all(|k| null(p.get(k)))
 }
 
-/// Lowers the arguments of one `Operation::PlayCards` (CR 608.2g, 118.9).
-pub fn effect(a: &Value) -> Result<Effect, Refusal> {
-    if a.get("action").and_then(Value::str) != Some("CastSpell") {
-        return Err(shape("play cards action"));
-    }
-    let actor = a.get("actor").unwrap_or(&Value::Null);
-    if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
-        return Err(shape("play cards actor"));
-    }
+/// Whether `PlayCards` `a` is the free play of the one card exiled with the source (CR 702.75a,
+/// 607.2a, 305.3): the card a hideaway hid, a land or a spell.
+pub(super) fn hidden(a: &Value) -> bool {
+    let at = |k: &str| a.get(k).unwrap_or(&Value::Null);
+    let (actor, cards) = (at("actor"), at("cards"));
+    let q = args(args(cards));
+    let one = at("count").get("Exactly");
+    let free = |(cost, exile): (&Value, &Value)| {
+        cost.str() == Some("Free") && exile == &Value::Bool(false)
+    };
+    plain_terms(a).is_some_and(free)
+        && kind(actor) == Some("One")
+        && kind(args(actor)) == Some("AbilityController")
+        && one.is_some_and(|c| kind(c) == Some("Constant") && args(c).int() == Some(1))
+        && kind(cards) == Some("One")
+        && kind(args(cards)) == Some("Query")
+        && q.get("index").and_then(Value::int) == Some(0)
+        && q.get("objects").is_some_and(super::filter::is_linked)
+}
+
+/// Whether the cast of `PlayCards` `a` is free (CR 118.9), else at its cost; any other term is
+/// refused.
+pub(super) fn free(a: &Value) -> Result<bool, Refusal> {
     let Some((cost, into_exile)) = plain_terms(a) else {
         return Err(shape("play cards terms"));
     };
@@ -79,6 +94,24 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if !matches!(into_exile, Value::Bool(false)) {
         return Err(shape("play cards into exile"));
     }
+    Ok(free)
+}
+
+/// Lowers the arguments of one `Operation::PlayCards` (CR 608.2g, 118.9).
+pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    match a.get("action").and_then(Value::str) {
+        Some("CastSpell") => {}
+        Some("Either") if hidden(a) => {
+            read_terms(a);
+            return Ok(Effect::PlayHidden { link: 0 });
+        }
+        _ => return Err(shape("play cards action")),
+    }
+    let actor = a.get("actor").unwrap_or(&Value::Null);
+    if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
+        return Err(shape("play cards actor"));
+    }
+    let free = free(a)?;
     let count = a.get("count").unwrap_or(&Value::Null);
     let any = count.str() == Some("AnyNumber");
     let up_to_one = count

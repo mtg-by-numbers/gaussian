@@ -19,7 +19,9 @@ pub use acts::*;
 mod target;
 pub use target::{Recipient, Target, TargetBase, TargetForm, TargetKind};
 mod body;
-pub use body::{Body, TargetCount, TargetRead, TargetTotal, TotalCap, TotalProp};
+pub use body::{
+    Body, Chooser, TargetChooser, TargetCount, TargetRead, TargetTotal, TotalCap, TotalProp,
+};
 /// One effect instruction (CR 608.2c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Effect {

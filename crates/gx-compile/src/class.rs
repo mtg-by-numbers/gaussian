@@ -114,7 +114,13 @@ fn validate(bars: &[ClassBar], ability_count: usize) -> Result<(), Refusal> {
 /// cannot be gated by [`ClassRows`] and must be refused at Class level 2+.
 pub(crate) fn level_gated_ok(ab: &Ability) -> bool {
     match ab {
-        Ability::Static(s) => !(s.cond == Some(StaticCond::TenPermanents) && s.changes.is_empty()),
+        Ability::Static(s) => {
+            let gives = matches!(
+                s.cond,
+                Some(StaticCond::TenPermanents | StaticCond::Storied)
+            );
+            !(gives && s.changes.is_empty())
+        }
         Ability::Triggered { .. } | Ability::Activated { .. } => true,
         Ability::Keyword(_)
         | Ability::Spell(_)
@@ -184,7 +190,7 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
             return Err("engine:ability count".into());
         }
         let up_to = u8::try_from(i + 2).map_err(|_| "engine:class levels")?;
-        row.abilities.push(AbilityRow {
+        let level = AbilityRow {
             cost: pips(&bar.cost),
             // CR 107.4e, 107.4f, 602.2b: each symbol is announced, as any ability's.
             legs: crate::mech::flex_legs(&bar.cost)?,
@@ -192,9 +198,9 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
             regs: 1,
             sorcery: true,
             ..AbilityRow::default()
-        });
-        row.tokens.abilities.push(Vec::new());
-        row.effects.abilities.push(Vec::new());
+        };
+        // CR 717.2a: a level ability is the Class's own, whatever it gives others.
+        crate::layout::granted::add_own(&mut row, level);
         class.ability_req.push((0, up_to));
         row.identity |= bar.cost.colour_mask();
     }

@@ -600,6 +600,8 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn has_ascend(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn gives_designations(&self) -> u8 { 4 }
     fn choosable_names(&self) -> &[u32] {
         &[3, 7]
     }
@@ -742,6 +744,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
             && p.has_yard_grants()
             && p.has_dynamic_static_conds()
             && p.has_ascend()
+            && p.gives_designations() == 4
     );
     assert_eq!(p.static_cond(1, 0, 0), static_cond::MONARCH);
     assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));

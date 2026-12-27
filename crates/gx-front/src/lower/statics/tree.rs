@@ -68,7 +68,11 @@ fn rewritten(of: &Value, copy: &Value, s: &StaticAbility) -> Option<StaticCond> 
 /// `v` with the player bound as `b` standing as the ability's controller; `None` when the
 /// controller is named in it already. The numbers of the binding go into `named`. The look reads
 /// no member: the lowering that follows does.
-fn asked_of<'a>(v: &'a Value, b: i64, named: &mut Vec<&'a Value>) -> Option<Value> {
+pub(in crate::lower) fn asked_of<'a>(
+    v: &'a Value,
+    b: i64,
+    named: &mut Vec<&'a Value>,
+) -> Option<Value> {
     Some(match v {
         Value::Arr(xs) => {
             let xs = xs.iter().map(|x| asked_of(x, b, named));

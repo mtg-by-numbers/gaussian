@@ -213,7 +213,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 44 | turn | `SkipNext` | seat, c skip bit (0 untap, 1 upkeep, 2 draw, 3 combat, 4 turn), flags 1 clears it | `TURN_PLAN` | 500.11 |
 | 45 | combat | `DeclareAttacker` | seat attacking seat (layer 2's), a attacker, b target, c a permanent target's layer-2 controller plus one, flags entered | `COMBAT`, `HISTORY` | 508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking` |
 | 46 | combat | `DeclareBlocker` | a blocker, b attacker, flags first pair, entered | `COMBAT`, `HISTORY` | 509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking`; flags bit 2 is 509.1h with `a` an unblocked attacker and no blocker: its row is marked blocked, no pair (`BECOME_BLOCKED`) |
-| 47 | combat | `RemoveFromCombat` | a obj | `COMBAT` | 506.4 explicit removals: an effect, type loss (the combat check), phasing, regeneration; a zone move or control change clears combat in its own fold |
+| 47 | combat | `RemoveFromCombat` | a obj; 0 with flag 1 when no combatant is left, flags bit 0: the combat phase ends (511.3), and every left row goes | `COMBAT` | 506.4 explicit removals: an effect, type loss (the combat check), phasing, regeneration; a zone move or control change clears combat in its own fold |
 | 48 | effect | `CeAdd` | c ce record, a payload offset, flags keep stamp | `CE`, `TIMESTAMP` | 611.2 |
 | 49 | effect | `CeEnd` | c ce record | `CE` | 611.2b, 514.2, 800.4a; `EndEffect` |
 | 50 | effect | `ShieldUse` | a source of the prevented damage, c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
@@ -224,7 +224,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
 | 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
-| 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS`, `SEAT_MARKS` | concede (104.3a), 800.4a; `PlayerLeft` |
+| 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS`, `SEAT_MARKS`, `COMBAT` | concede (104.3a), 800.4a; `PlayerLeft`; `COMBAT`: the left rows of its attacks and of attacks on it go |
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
 | 60 | game | `Restart` | none | `GAME` | restart (728) |
 | 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts; ids 5 to 7 (creatures died, damage taken, nonland permanents entered) are zeroed at `TurnBegin` and never written by a `Tally` event; `DamageDealt` adds the amount dealt to a seat into damage taken (per #2249; the writers for ids 5 and 7 are a queued follow-up) |

@@ -8,11 +8,15 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::arith::Expr;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::Library;
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
+
+/// The index that names what the instruction a reflexive trigger follows moved (`routine::reflexive::CARRIED`).
+const CARRIED: u8 = u8::MAX;
 
 /// `step`, then a reflexive trigger with an empty body, inside a `May`.
 fn after(step: Effect) -> Body {
@@ -256,6 +260,54 @@ fn other_shapes_refuse_by_name() {
         Destination::LibraryShuffled,
     ));
     assert_eq!(ops(&shuffled).unwrap_err(), "engine:reflexive after Move");
+}
+
+/// A sacrifice of `count` creatures you choose, then "when you do, gain life" of `reads`.
+fn life_after_sacrifice(count: u8, reads: Value) -> Result<Vec<Opcode>, String> {
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Any,
+    };
+    let players = PlayerSet::One(PlayerRef::You);
+    let step = match count {
+        1 => Effect::Sacrifice {
+            players,
+            set,
+            one: true,
+        },
+        count => Effect::SacrificeN {
+            players,
+            set,
+            count,
+        },
+    };
+    let mut body = after(step);
+    if let Effect::May(steps) = &mut body.effects[0]
+        && let Effect::Reflexive { body, .. } = &mut steps[1]
+    {
+        body.effects = vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), reads)];
+    }
+    ops(&body)
+}
+
+/// CR 603.12, 608.2h: the number a reflexive trigger reads of the object sacrificed is taken
+/// before the object moves; one number goes along, of one object.
+#[test]
+fn a_number_of_the_sacrificed_object_is_read_before_it_moves() {
+    let of = |p| Value::Expr(Box::new(Expr::Sum(p, ObjSet::Moved(CARRIED))));
+    let ops = life_after_sacrifice(1, of(Prop::Power)).expect("one creature's power is carried");
+    assert!(
+        in_order(&ops, &[Opcode::Get, Opcode::Max, Opcode::MoveSet, Opcode::CountSet]),
+        "{ops:?}"
+    );
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+    let two = Value::Expr(Box::new(Expr::Add(of(Prop::Power), of(Prop::Toughness))));
+    assert_eq!(
+        life_after_sacrifice(1, two).unwrap_err(),
+        "engine:reflexive two numbers"
+    );
+    assert!(life_after_sacrifice(2, of(Prop::Power)).is_err());
 }
 
 /// A land whose activated ability does `step`, then may put a reflexive

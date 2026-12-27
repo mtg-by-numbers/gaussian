@@ -106,8 +106,10 @@ fn word_kind(t: &Value) -> bool {
     })
 }
 
+/// No chooser, division or constraint but one [`one_graveyard`] reads.
 fn plain_word(t: &Value) -> bool {
-    plain(t, "chooser") && plain(t, "constraints") && plain(t, "distribute")
+    let free = plain(t, "constraints") || crate::lower::total_word::one_graveyard(t);
+    plain(t, "chooser") && free && plain(t, "distribute")
 }
 
 /// The most targets of a plain range word this lane lowers (module table).

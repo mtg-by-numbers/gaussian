@@ -1,0 +1,73 @@
+# A real creature (Oracle id fdd4b3a9-83ce-41bf-82e2-7808657e2c09): as it enters its controller may
+# draw a card for each colour of mana spent to cast it, and discards two if one or more were drawn
+# this way (CR 608.2c). Three colours: three cards, then two of them are discarded. Cast for
+# colourless mana alone it draws none, so nothing is discarded.
+scenario a-real-creature-discards-two-only-when-it-drew-a-card
+cites 121.2
+source cr-rule 121.2
+seats 2
+format duel
+tag draw discard mana oracle
+def "Old Shell" oracle fdd4b3a9-83ce-41bf-82e2-7808657e2c09
+def "Grey Flat" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Old Shell" as @first
+card p1 hand "Old Shell" as @second
+card p1 hand "Moss Bear" as @a
+card p1 hand "Moss Bear" as @b
+card p1 battlefield "Grey Flat" as @l1
+card p1 battlefield "Grey Flat" as @l2
+card p1 battlefield "Grey Flat" as @l3
+card p1 battlefield "Grey Flat" as @l4
+card p1 battlefield "Grey Flat" as @l5
+card p1 battlefield "Grey Flat" as @l6
+card p1 battlefield "Grey Flat" as @l7
+mana p1 {W}{U}{B}{4}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+events Draw 3
+count p1 hand 6
+decision p1 choose
+
+[actions]
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+count p1 hand 4
+
+[actions]
+p1 cast @second pay @l1 pay @l2 pay @l3 pay @l4 pay @l5 pay @l6 pay @l7
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+events Draw 3
+count p1 hand 3
+decision p1 priority main1
+
+# An instruction to draw two draws two (CR 121.2).
+[actions]
+p1 op DRAW p1 2
+
+[expect]
+count p1 hand 5

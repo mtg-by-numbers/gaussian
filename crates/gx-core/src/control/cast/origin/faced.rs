@@ -32,7 +32,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::ce::part::layout;
 
 use super::super::{Listing, UNCASTABLE, faces, operand};
-use super::{aftermath, alt_cast, exile_permit, prepared, printed_testable};
+use super::{aftermath, alt_cast, exile_permit, given, prepared, printed_testable};
 use crate::control::{Ctx, GameStore};
 use crate::legal::{Sink, class, code};
 
@@ -72,6 +72,9 @@ pub(super) fn codes<
     }
     let named = permitted && exile_permit::names(cx, seat, slot);
     if named && !others(cx, seat, (slot, card), lay, sink, memo) {
+        return Some(false);
+    }
+    if recorded && lay == layout::SPLIT && !given::push(cx, seat, (slot, card), sink, memo) {
         return Some(false);
     }
     let yard = recorded || (named && exile_permit::from_graveyard(cx.g, slot));

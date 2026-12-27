@@ -452,7 +452,7 @@ ordinal = 47
 name = "RemoveFromCombat"
 group = "combat"
 writes = ["COMBAT"]
-payload = [{ operand = "a", width = 32, means = "obj" }]
+payload = [{ operand = "a", width = 32, means = "obj; 0 with flag 1 when no combatant is left" }, { operand = "flags", width = 4, means = "bit 0: the combat phase ends (511.3), and every left row goes" }]
 names = "506.4 explicit removals: an effect, type loss (the combat check), phasing, regeneration; a zone move or control change clears combat in its own fold"
 
 [[kind]]
@@ -500,7 +500,7 @@ ordinal = 53
 name = "TriggerPend"
 group = "effect"
 writes = ["PENDING", "LKI", "STACK"]
-payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "a", width = 32, means = "payload offset of the record; its LKI images, the event group and any facts words follow it (cause bits 1, 2, 8, 16, 32, 64, 128)" }, { operand = "b", width = 32, means = "what the source was attacking as it left plus 1, when the ability reads it, else 0" }]
+payload = [{ operand = "c", width = 24, means = "how many words of kept counters end the payload (122.2, 603.10a), 0 for nearly every row; the fold takes the lowest free pending record" }, { operand = "a", width = 32, means = "payload offset of the record; its LKI images, the event group and any facts words follow it (cause bits 1, 2, 8, 16, 32, 64, 128)" }, { operand = "b", width = 32, means = "what the source was attacking as it left plus 1, when the ability reads it, else 0" }]
 names = "603.2, 608.2h: a facts word follows its object's LKI image when the cause names it (32 the subject's, 64 the source's, 128 each group member's, D-ARCH1)"
 
 [[kind]]
@@ -539,9 +539,9 @@ names = "flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `Die
 ordinal = 58
 name = "SeatLeaves"
 group = "game"
-writes = ["SEAT_STATUS", "SEAT_MARKS"]
+writes = ["SEAT_STATUS", "SEAT_MARKS", "COMBAT"]
 payload = [{ operand = "b", width = 32, means = "seat mask" }, { operand = "cause", width = 8, means = "reason: 0 lose, 1 concede; one seat per row from now on (a mask with several seats is still folded)" }]
-names = "concede (104.3a), 800.4a; `PlayerLeft`"
+names = "concede (104.3a), 800.4a; `PlayerLeft`; `COMBAT`: the left rows of its attacks and of attacks on it go"
 
 [[kind]]
 ordinal = 59

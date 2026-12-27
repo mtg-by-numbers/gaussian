@@ -20,6 +20,8 @@ group! {
     HeldRowsKept,
     /// A once-only held delayed record is not ended when it fires (CR 603.7b).
     HeldNotOnce,
+    /// A delayed trigger forgets an object that was gone before the trigger was made (CR 608.2h).
+    HeldGoneObjectForgotten,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HeldDepartedKept, "held-departed-kept"),
     (M::HeldRowsKept, "held-rows-kept"),
     (M::HeldNotOnce, "held-not-once"),
+    (M::HeldGoneObjectForgotten, "held-gone-object-forgotten"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -56,6 +59,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7c"],
         &["a-delayed-trigger-holds-only-what-its-own-resolution-exiled"],
     ),
+    (
+        M::HeldGoneObjectForgotten,
+        &["608.2h"],
+        &[
+            "a-real-delayed-copy-is-of-the-artifact-that-was-sacrificed",
+            "a-real-delayed-copy-is-of-its-own-source-that-was-sacrificed",
+            "a-real-delayed-copy-is-of-the-token-that-was-sacrificed",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -64,4 +76,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldDepartedKept, "gx-core::trigger::held"),
     (M::HeldRowsKept, "gx-core::trigger::held"),
     (M::HeldNotOnce, "gx-core::trigger"),
+    (M::HeldGoneObjectForgotten, "gx-core::exec::delay"),
 ];

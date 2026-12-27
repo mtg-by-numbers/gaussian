@@ -1,0 +1,55 @@
+# A real creature (Oracle id 95d51048-be32-4c5f-8b75-fca3a891c9d6) draws a card as it enters if its
+# controller has a creature with a counter on it; if no card was drawn this way, it gets a +1/+1
+# counter. The first one's draw is replaced by a dredge (Oracle id
+# cdc4048a-73ec-4ec1-a179-2b36c397bf1a): a card comes to the hand, but none was drawn (CR 121.6), so it
+# gets the counter. The second one, in the same turn, draws, and gets none.
+scenario a-real-creature-that-dredged-in-place-of-its-draw-drew-no-card
+cites 702.52a
+source cr-rule 702.52a
+seats 2
+format duel
+tag draw replace counters oracle
+def "Loyal Hound" oracle 95d51048-be32-4c5f-8b75-fca3a891c9d6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stage Dredge Land" oracle cdc4048a-73ec-4ec1-a179-2b36c397bf1a
+
+[setup]
+card p1 hand "Loyal Hound" as @first
+card p1 hand "Loyal Hound" as @second
+card p1 battlefield "Moss Bear" as @bear counter +1/+1 1
+card p1 graveyard "Stage Dredge Land" as @dredge
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @dredge
+
+[expect]
+zone @dredge hand
+events Draw 0
+counter @first +1/+1 1
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+events Draw 1
+counter @second +1/+1 0
+counter @first +1/+1 1

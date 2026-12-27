@@ -180,9 +180,10 @@ fn modal_trigger_carries_modes_and_compiles_mode_ops() {
     assert!(opcodes(&trig.ops).contains(&Opcode::Mode));
 }
 
-/// `Effect::ModalPick` outside a top-level spell body refuses `engine:modes pick`.
+/// `Effect::ModalPick` is the whole body of a spell or of a triggered ability
+/// (CR 603.3c, 700.2d); anywhere else it refuses `engine:modes pick`.
 #[test]
-fn modal_pick_outside_spell_body_refuses() {
+fn modal_pick_of_a_trigger_is_its_rows_and_refuses_elsewhere() {
     let pick = || {
         Effect::ModalPick(Box::new(ModalPick {
             modal: Modal {
@@ -208,10 +209,9 @@ fn modal_pick_outside_spell_body_refuses() {
         }],
         ..Card::default()
     };
-    assert_eq!(
-        compile(&trig_card, &Subtypes::default()).err().as_deref(),
-        Some("engine:modes pick")
-    );
+    let row = compile(&trig_card, &Subtypes::default()).expect("the trigger compiles");
+    let t = &row.triggers[0];
+    assert_eq!((t.modes, t.mode_pick.min, t.mode_pick.max), (2, 1, 2));
 
     // Activated ability.
     let act_card = Card {

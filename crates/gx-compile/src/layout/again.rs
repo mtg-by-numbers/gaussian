@@ -38,11 +38,16 @@ pub(super) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Re
     }
     let sources = compile(&x.sources, st)?;
     let cause = x.cause.as_ref().map(|ev| cause(ev, st)).transpose()?;
-    let when = x.condition.as_ref().map(|c| condition(c, st)).transpose()?;
+    let (when, seat) = match x.condition.as_ref() {
+        // CR 702.195b, 611.3a: the controller's designation, no test of the permanent.
+        Some(StaticCond::EnduringStory) => (None, Some(crate::statics::STORY as u8)),
+        c => (c.map(|c| condition(c, st)).transpose()?, None),
+    };
     rows.push(Again {
         sources,
         cause,
         when,
+        seat,
     });
     Ok(())
 }

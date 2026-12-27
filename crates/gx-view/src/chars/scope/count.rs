@@ -692,7 +692,7 @@ impl Walk<'_, '_> {
             self.pt_count(p, ctl, e)
         };
         let (sp, st) = if matches!(p.op, Op::ModPtCount | Op::SetPtCount) {
-            gx_prog::count::unpack_scale(p.ext, p.p, p.t)
+            gx_prog::count::unpack_scale(gx_prog::count::scale_word(p.arg, p.ext), p.p, p.t)
         } else {
             (p.p, p.t)
         };
@@ -717,7 +717,8 @@ impl Walk<'_, '_> {
     ) {
         let (dp, dt) = self.pt_count_delta(p, ctl, e);
         let set = p.op == Op::SetPtCount;
-        let (sp, st) = gx_prog::count::unpack_scale(p.ext, p.p, p.t);
+        let (sp, st) =
+            gx_prog::count::unpack_scale(gx_prog::count::scale_word(p.arg, p.ext), p.p, p.t);
         // Engine point (CR 604.3): wrong, a counted-size CDA applies only on
         // the battlefield, leaving the card's printed `*` as 0 elsewhere.
         let bf_only = e.flags & crate::ce::flag::CDA != 0

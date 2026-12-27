@@ -1,0 +1,99 @@
+# Four seats. One spell targets two creatures with "ward, discard a card" (Oracle id
+# c3731735-2b78-4a15-bff4-4d8559401f68): each has its own trigger and its own cost, paid apart (CR
+# 702.21a). Then a warded creature is destroyed by its own controller, whose spell its ward does not
+# hear, before its trigger resolves: the trigger is independent of its source (CR 113.7a) and still
+# asks. A player who says no to that loses the spell.
+scenario a-real-discard-ward-asks-once-for-each-target-and-after-its-permanent-left
+cites 702.21a
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword ward trigger cost oracle multiplayer
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Warded Rogue" oracle c3731735-2b78-4a15-bff4-4d8559401f68
+def "Stand-in Bolt" oracle b5d5cfc0-17e0-42d1-b5bd-9f27b11191f9
+def "Clean Kill" oracle 6257c2fd-005f-41e3-8a72-af76df1eb134
+
+[setup]
+card p2 battlefield "Warded Rogue" as @w1
+card p2 battlefield "Warded Rogue" as @w2
+card p2 battlefield "Warded Rogue" as @w3
+card p1 hand "Stand-in Bolt" as @twin
+card p1 hand "Clean Kill" as @bolt
+card p1 hand "Dull Golem" as @x
+card p1 hand "Dull Golem" as @y
+card p1 hand "Dull Golem" as @z
+card p2 hand "Clean Kill" as @own
+mana p1 {R}{R}{R}{R}{R}{R}{B}{B}{B}{B}{B}{B}
+mana p2 {B}{R}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @twin target @w1 target @w2
+p2 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose @x
+
+[expect]
+zone @x graveyard
+zone @y hand
+zone @twin stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y graveyard
+zone @w1 graveyard
+zone @w2 graveyard
+
+[actions]
+p1 cast @bolt target @w3
+p1 pass
+p2 cast @own target @w3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w3 graveyard
+zone @bolt stack
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @bolt graveyard
+zone @z hand
+count p1 stack 0
+count p2 stack 0

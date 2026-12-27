@@ -431,8 +431,13 @@ impl Opened {
                 if kept.iter().all(|l| l.rows.is_empty()) {
                     return Some(kept);
                 }
+                let triggers = c
+                    .abilities
+                    .iter()
+                    .filter(|a| lines::is_triggered(a))
+                    .count();
                 Some(match self.face_text(l, fi) {
-                    Some(t) => lines::by_text(t, kept),
+                    Some(t) => lines::by_text(t, kept, triggers),
                     None => kept,
                 })
             })

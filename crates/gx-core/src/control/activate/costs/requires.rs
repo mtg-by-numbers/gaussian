@@ -152,6 +152,35 @@ pub(in crate::control::activate) fn outlasts<
     have >= need
 }
 
+/// CR 602.5b, 102.1: "activate only during your turn", its upkeep, a turn that is not yours, or
+/// a combat timing window (CR 506.8g).
+fn turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    n: u16,
+) -> bool {
+    if n & leg::COMBAT_WINDOW != 0 {
+        return gx_state::mutant::on("activate-combat-window-ignored")
+            || crate::control::cast::turn_bound::combat_window_ok(
+                cx.g,
+                seat,
+                (n as u8) & gx_prog::casting::combat_window::MASK,
+            );
+    }
+    // CR 602.5b, 800.4j: a turn whose player left goes on without an active player, and is not
+    // the activator's.
+    let theirs = n & leg::NOT_YOURS != 0;
+    // CR 503.1: the upkeep is the activator's own, so the active seat is
+    // tested with the step.
+    // Engine point: the turn is not read.
+    ((crate::control::step::active(cx.g) == seat) != theirs
+        || gx_state::mutant::on("act-your-turn-ignored"))
+        && (theirs
+            || n & leg::YOUR_UPKEEP == 0
+            || gx_state::mutant::on("upkeep-step-ignored")
+            || cx.g.regions().turn_plan.cursor == crate::control::step::id::UPKEEP)
+}
+
 /// [`holds`] for a leg with a mode bit: kept out of line, so the common count
 /// stays as short as it was.
 #[inline(never)]
@@ -164,24 +193,8 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.n & leg::LIFE_ABOVE_START != 0 {
         return life(cx, seat, l.n);
     }
-    // CR 602.5b, 102.1: "activate only during your turn" or combat timing window (CR 506.8g).
     if l.n & leg::YOUR_TURN != 0 {
-        if l.n & leg::COMBAT_WINDOW != 0 {
-            return gx_state::mutant::on("activate-combat-window-ignored")
-                || crate::control::cast::turn_bound::combat_window_ok(
-                    cx.g,
-                    seat,
-                    (l.n & 0x000F) as u8,
-                );
-        }
-        // CR 503.1: the upkeep is the activator's own, so the active seat is
-        // tested with the step.
-        // Engine point: the turn is not read.
-        return (crate::control::step::active(cx.g) == seat
-            || gx_state::mutant::on("act-your-turn-ignored"))
-            && (l.n & leg::YOUR_UPKEEP == 0
-                || gx_state::mutant::on("upkeep-step-ignored")
-                || cx.g.regions().turn_plan.cursor == crate::control::step::id::UPKEEP);
+        return turn(cx, seat, l.n);
     }
     if l.n & leg::CARDS_IN != 0 {
         return cards_in(cx, seat, l.n);
@@ -199,6 +212,10 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 702.178a, 702.179e, 602.5b: "Max speed — ..." activation gate.
     if l.n & leg::MAX_SPEED != 0 {
+        // CR 702.131c, 602.5b: "activate only if you have the city's blessing".
+        if l.n & leg::BLESSING != 0 {
+            return crate::trigger::cond::blessed_row(cx.g, seat);
+        }
         // Engine point (CR 702.178b): a max speed ability functions only from
         // the battlefield, not from the zone its own text names.
         if gx_state::mutant::on("max-speed-battlefield-only") {

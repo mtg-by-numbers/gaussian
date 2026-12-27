@@ -40,6 +40,9 @@ pub enum Step {
     // SIGN (gx-a4e7, #7324): appended last.
     /// The untap step (CR 502).
     Untap,
+    // fam-periods
+    /// The declare blockers step (CR 509).
+    DeclareBlockers,
 }
 
 mod trigger_event;
@@ -259,6 +262,9 @@ pub enum ActCond {
     /// source's own mana cost, type by type, while the source entered this turn (CR 702.193a,
     /// 702.193b); paired with `once` on [`Limits`].
     PowerUp,
+    // fam-conditions (D-LABEL append)
+    /// Only if the activator has the city's blessing (CR 702.131c, 602.5b).
+    CitysBlessing,
 }
 
 /// Timing limits of an activated ability (CR 602.5).

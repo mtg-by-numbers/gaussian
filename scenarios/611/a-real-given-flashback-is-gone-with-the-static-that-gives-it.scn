@@ -1,0 +1,53 @@
+# The flashback lasts while the static gives it (CR 611.3a): only during p1's turn, and not once the
+# permanent that gives it has left. A spell already cast with it goes on and is exiled (CR 702.34a).
+scenario a-real-given-flashback-is-gone-with-the-static-that-gives-it
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag cast flashback grant oracle multiplayer static
+def "Night Library" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Break" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+
+[setup]
+card p1 battlefield "Night Library" as @lib
+card p1 graveyard "Spark" as @one
+card p1 graveyard "Spark" as @two
+card p2 hand "Break" as @break
+mana p1 {R}{R}
+mana p2 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @two given-flashback
+
+[actions]
+p1 cast @one as given-flashback target p3
+p1 pass
+p2 cast @break target @lib
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @lib graveyard
+zone @one stack
+not-castable-as @two given-flashback
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one exile
+life p3 37
+not-castable-as @two given-flashback

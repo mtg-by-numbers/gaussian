@@ -29,7 +29,7 @@ use gx_state::store::d10_combat::FrameBlockers;
 use super::afford::Blocks;
 use super::checks;
 use super::pay::Layout as PayLayout;
-use super::{kw, operand, split};
+use super::{operand, split};
 use crate::control::step::propose_one;
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
@@ -395,15 +395,9 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_a(u.obj.to_u32())
         .with_b(c.obj);
     if per_blocker_mutant() {
-        let flanking_ctl = (!u.any(kw::FLANKING) || flanking_point())
-            .then(|| super::unit(cx, gx_state::store::ObjRef::from_u32(c.obj).slot as usize))
-            .flatten()
-            .filter(|a| a.any(kw::FLANKING))
-            .map(|a| (a.controller, c.obj));
         propose_one(cx, f.at, ev)?;
-        if let Some((ctl, att)) = flanking_ctl {
-            pend_flanking_instances(cx, ctl, att, u.obj.to_u32())?;
-        }
+        cx.pull(gx_view::derive::ViewId::Chars)?;
+        pend_flanking_pair(cx, u.obj.to_u32(), c.obj)?;
     } else {
         let b = cx.batch()?;
         let ev = Event { batch: b, ..ev };
@@ -420,54 +414,16 @@ pub(super) fn per_blocker_mutant() -> bool {
     gx_state::mutant::on("block-trigger-per-blocker")
 }
 
-/// CR 702.25a-b: pends one flanking trigger per flanking instance on `att`
-/// when `blk` does not have flanking. Caller pulled `chars`.
+/// CR 702.25a-b: the flanking triggers of the declared pair `blk`, `att`
+/// (`trigger::keyword::flanking_blocked`). Caller pulled `chars`.
 pub(super) fn pend_flanking_pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     blk: u32,
     att: u32,
 ) -> Result<(), StepError> {
-    let blk_slot = gx_state::store::ObjRef::from_u32(blk).slot as usize;
-    let Some(u) = super::unit(cx, blk_slot) else {
-        return Ok(());
-    };
-    if u.any(kw::FLANKING) && !flanking_point() {
-        return Ok(());
-    }
-    let att_slot = gx_state::store::ObjRef::from_u32(att).slot as usize;
-    let Some(a) = super::unit(cx, att_slot) else {
-        return Ok(());
-    };
-    if !a.any(kw::FLANKING) {
-        return Ok(());
-    }
-    pend_flanking_instances(cx, a.controller, att, blk)
-}
-
-/// CR 702.25b / CR 113.7: pends one flanking trigger per instance on `att`.
-fn pend_flanking_instances<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ctl: u8,
-    att: u32,
-    blk: u32,
-) -> Result<(), StepError> {
-    let slot = gx_state::store::ObjRef::from_u32(att).slot as usize;
-    let n = usize::from(crate::trigger::keyword::flanking_instances(cx, slot)?);
-    // CR 603.2d: each instance as often as it triggers.
-    let ev = Event::new(K::DeclareBlocker, 0).with_a(blk).with_b(att);
-    let times = crate::trigger::times(cx.g, &*cx.d, cx.env.derive.prog, att, &ev);
-    for _ in 0..n * times {
-        crate::trigger::keyword::pend_flanking::<J, L, G>(cx.g, cx.d, cx.log, ctl, att, blk)
-            .map_err(crate::trigger::step_error)?;
-    }
-    Ok(())
-}
-
-/// Engine point (CR 702.25a): a blocker with flanking is weakened too.
-/// Debug builds only.
-#[cold]
-fn flanking_point() -> bool {
-    gx_state::mutant::on("flanking-blocker-flanking-ignored")
+    let prog = cx.env.derive.prog;
+    crate::trigger::keyword::flanking_blocked::<J, L, G>(cx.g, cx.d, cx.log, prog, (blk, att))
+        .map_err(crate::trigger::step_error)
 }
 
 /// Sets remaining block capacity on `prob` when `active` grants extra blocks (CR 509.1a, 509.1c).

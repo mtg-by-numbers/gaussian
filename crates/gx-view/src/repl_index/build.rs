@@ -929,7 +929,7 @@ fn slot_may_hear(
         if counters::lists(f, s) || unearth::unearth_here(f, s, si) {
             return true;
         }
-    } else if !crate::emblem::is_emblem(s, prog, f.n) {
+    } else if !crate::emblem::commands(s, prog, f.n) {
         return everywhere::lists((prog, served), copies, s, ch, si)
             || (prev_mask != 0 && yard_grant::in_granted_yard(prev_mask, s))
             || (yard_grant::outlives_source()

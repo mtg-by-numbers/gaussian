@@ -1,0 +1,34 @@
+# CR 508.1c, 802.3a: a creature that may not attack a player with an untapped land (Oracle id
+# 77a963a3-473a-4c34-bc46-8ef016a92c0c) is asked of each defender: p2's land is
+# untapped and p3's is tapped, so only p3 can be attacked. A creature with defender beside it (Oracle id
+# 263b3472-b437-4889-af5e-c7537abb6cb6) attacks nobody.
+scenario a-creature-cannot-attack-a-player-who-controls-an-untapped-land
+cites 508.1c 802.3a
+source cr-rule 508.1c
+seats 3
+format commander
+tag combat oracle
+def "Shy Orc" oracle 77a963a3-473a-4c34-bc46-8ef016a92c0c
+def "Still Ogre" oracle 263b3472-b437-4889-af5e-c7537abb6cb6
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Shy Orc" as @orc
+card p1 battlefield "Still Ogre" as @still
+card p2 battlefield "Plain Field" as @open
+card p3 battlefield "Plain Field" tapped as @shut
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @orc p2
+offered attack @orc p3
+not-offered attack @still p3

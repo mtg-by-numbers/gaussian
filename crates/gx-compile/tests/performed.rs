@@ -86,9 +86,10 @@ fn a_drain_gains_the_difference_of_the_life_totals() {
 }
 
 /// "Each opponent draws a card; you draw a card for each card drawn this way":
-/// the cards in every hand before and after the draws.
+/// the cards every player drew this turn, before and after the draws (CR 121.6: a card that a
+/// replacement put into a hand was not drawn).
 #[test]
-fn a_draw_counts_the_cards_that_arrived() {
+fn a_draw_counts_the_cards_drawn() {
     let draw = Effect::Draw(opponents(), Value::Fixed(1));
     let mine = Effect::Draw(you(), num(Expr::Performed(0)));
     let got = compile(vec![draw, mine]).expect("compiles");
@@ -96,12 +97,12 @@ fn a_draw_counts_the_cards_that_arrived() {
         &got,
         &[
             "LOAD r0, #0",
-            "COUNT r2, #0",
+            "GET_TALLY r2, ctx.controller, #258",
             "SUB r0, r0, r2",
             "FOR_EACH_SEAT r3, #1, #6",
             "DRAW r3, #1",
             "NEXT #3",
-            "COUNT r2, #10",
+            "GET_TALLY r2, ctx.controller, #258",
             "ADD r0, r0, r2",
             "MAX r0, r0, #0",
             "DRAW ctx.controller, r0",
@@ -227,4 +228,62 @@ fn a_dungeons_completed_count_is_one_get_of_the_seat() {
     let gain = Effect::GainLife(you(), num(Expr::DungeonsCompleted(PlayerRef::You)));
     let got = compile(vec![gain]).expect("compiles");
     same(&got, &["GET r0, ctx.controller, #36", "GAIN_LIFE ctx.controller, r0"]);
+}
+
+fn always() -> gx_ir::flow::Cond {
+    gx_ir::flow::Cond::Compare(Value::Fixed(1), gx_ir::value::Cmp::Ge, Value::Fixed(1))
+}
+
+fn drew_none() -> gx_ir::flow::Cond {
+    gx_ir::flow::Cond::Compare(num(Expr::Performed(0)), gx_ir::value::Cmp::Eq, Value::Fixed(0))
+}
+
+fn arm(then: Vec<Effect>) -> Effect {
+    Effect::If {
+        cond: always(),
+        then,
+        otherwise: Vec::new(),
+    }
+}
+
+/// "If ..., draw a card. If you drew no card this way, gain 1 life": the read
+/// in the arm names the one step of that arm that has an amount (CR 608.2c), measured around that
+/// step alone.
+#[test]
+fn a_read_in_an_arm_is_of_the_step_before_it() {
+    let then = vec![
+        Effect::Draw(you(), Value::Fixed(1)),
+        Effect::If {
+            cond: drew_none(),
+            then: vec![Effect::GainLife(you(), Value::Fixed(1))],
+            otherwise: Vec::new(),
+        },
+    ];
+    let got = compile(vec![arm(then)]).expect("compiles");
+    let at = |s: &str| got.lines().filter(|l| l.starts_with(s)).count();
+    assert_eq!(at("GET_TALLY"), 2, "read before and after the draw: {got}");
+    let pos = |s: &str| got.lines().position(|l| l.starts_with(s));
+    assert!(pos("GET_TALLY") < pos("DRAW") && pos("DRAW") < pos("MAX"), "{got}");
+}
+
+/// Two steps before the read have an amount: which one it names is not told, so it refuses.
+#[test]
+fn a_read_after_two_steps_of_an_arm_refuses() {
+    let then = vec![
+        Effect::Draw(you(), Value::Fixed(1)),
+        Effect::GainLife(you(), Value::Fixed(1)),
+        Effect::LoseLife(you(), num(Expr::Performed(0))),
+    ];
+    assert!(compile(vec![arm(then)]).is_err());
+}
+
+/// A read outside the arm, of a step beside another one in it, refuses as before.
+#[test]
+fn a_read_after_an_arm_of_two_steps_refuses() {
+    let then = vec![
+        Effect::Draw(you(), Value::Fixed(1)),
+        Effect::GainLife(you(), Value::Fixed(1)),
+    ];
+    let read = Effect::LoseLife(you(), num(Expr::Performed(0)));
+    assert!(compile(vec![arm(then), read]).is_err());
 }

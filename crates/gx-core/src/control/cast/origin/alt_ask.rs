@@ -14,7 +14,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::candidates::feasible::x;
-use super::{FLASHBACK, MADNESS, alt_cast, foretell};
+use super::{FLASHBACK, MADNESS, alt_cast, foretell, given};
 use crate::control::cast::{FLAGS, SEAT, flag};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -71,6 +71,7 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         as_,
         Some(
             FLASHBACK
+                | given::CAST_AS
                 | MADNESS
                 | foretell::CAST_AS
                 | super::exile_permit::HELD_CAST_AS_TWO

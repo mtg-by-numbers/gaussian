@@ -103,7 +103,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     seen.refs.push(o);
     match o {
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
-        ObjRef::HostOfSourceHost | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
+        ObjRef::HostOfSourceHost | ObjRef::GrantingObject | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
@@ -360,11 +360,11 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) | Cond::CitysBlessing(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
+        Cond::Monarch(p) | Cond::CitysBlessing(p) | Cond::EnduringStory(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
-        Cond::DuringStep(_) | Cond::DuringCombat => {}
+        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),

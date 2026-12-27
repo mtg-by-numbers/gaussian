@@ -1,0 +1,27 @@
+# Four seats. An activated ability whose "up to one target" places have no legal
+# object at all asks no target and goes on the stack (CR 601.2c, 602.2b): no
+# opponent of p1 controls a nonland permanent (Oracle id 86851bdb). (#7731)
+scenario an-ability-with-no-legal-object-for-an-up-to-one-target-asks-nothing
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag target activation oracle multiplayer
+def "Stand-in Mask" oracle 86851bdb-9b2f-4407-97a1-a6a9f2e0ef66
+
+[setup]
+card p1 battlefield "Stand-in Mask" as @w counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1
+
+[expect]
+decision p1 priority main1
+count p1 stack 1
+counter @w loyalty 3

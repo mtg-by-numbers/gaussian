@@ -77,7 +77,7 @@ pub use error::ExecError;
 use error::derive_err;
 pub(crate) use library::mill_asked;
 use obj_ops::live_existing;
-pub use seat_ops::{EACH_KIND_COUNTER, ENTERING_COUNTER};
+pub use seat_ops::{EACH_KIND_COUNTER, ENTERING_COUNTER, KINDS_OF_COUNTER};
 pub use sets::{cast_flag, set_op};
 pub(crate) use sets::{face_fits, face_value};
 pub use types::{Context, Done, Regs, Routine, Work};

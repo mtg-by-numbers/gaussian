@@ -106,27 +106,88 @@ where
     ))
 }
 
-/// CR 702.25a, 702.25b: pends one [`FLANKING_DEBUFF`] trigger controlled by
-/// `attacker_ctl`, whose source is `attacker`, the creature with flanking
-/// (CR 113.7), giving `blocker` -1/-1 until end of turn.
-pub fn pend_flanking<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+/// CR 702.25a, 702.25b: `blocker` came to block `attacker`. When the attacker has flanking and
+/// the blocker has not, pends one [`FLANKING_DEBUFF`] trigger for each instance, as often as it
+/// triggers (CR 603.2d), controlled by the attacker's controller; its source is the attacker
+/// (CR 113.7) and it gives the blocker -1/-1 until end of turn. Assumes `d` holds fresh `chars`.
+pub(crate) fn flanking_blocked<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    attacker_ctl: u8,
-    attacker: u32,
-    blocker: u32,
-) -> Result<(), TrigError> {
-    let batch = next_batch(g)?;
-    pend::<J, L, G>(
-        g,
-        d,
-        log,
-        attacker_ctl,
-        (attacker, blocker),
-        FLANKING_DEBUFF,
-        batch,
-    )
+    prog: &dyn gx_view::derive::Program,
+    (blocker, attacker): (u32, u32),
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    let slot = |o: u32| usize::from(ObjRef::from_u32(o).slot);
+    let on = |g: &mut G, o: u32| {
+        let r = g.regions();
+        gx_state::store::resolve(r.slots, ObjRef::from_u32(o))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .is_some_and(|s| s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT == 0)
+    };
+    let v = d.view();
+    let (Some(a), Some(b)) = (
+        chars::get(&v, slot(attacker)),
+        chars::get(&v, slot(blocker)),
+    ) else {
+        return Ok(());
+    };
+    // Engine point (CR 702.25a): a blocker with flanking is weakened too.
+    let spared =
+        chars::has(&b, kw::FLANKING) && !gx_state::mutant::on("flanking-blocker-flanking-ignored");
+    if !chars::has(&a, kw::FLANKING) || spared || !on(g, attacker) || !on(g, blocker) {
+        return Ok(());
+    }
+    let n = usize::from(super::instances::flanking(g, &*d, prog, slot(attacker)));
+    let ev = Event::new(K::DeclareBlocker, 0)
+        .with_a(blocker)
+        .with_b(attacker);
+    for _ in 0..n * times(g, &*d, prog, attacker, &ev) {
+        let batch = next_batch(g)?;
+        let pair = (attacker, blocker);
+        pend::<J, L, G>(g, d, log, a.controller(), pair, FLANKING_DEBUFF, batch)?;
+    }
+    Ok(())
+}
+
+/// Whether `ev` puts a creature into a block no player declared (CR 509.4).
+fn entered(ev: &Event) -> bool {
+    ev.event_kind() == Some(K::DeclareBlocker)
+        && ev.flags() & super::super::program::ENTERED_BLOCKER != 0
+}
+
+/// Whether `rows` puts a creature into a block no player declared (CR 509.4). Asked only while a
+/// creature is in combat.
+#[inline]
+pub(crate) fn any_entered_blocking(rows: &[Event]) -> bool {
+    rows.iter().any(entered)
+}
+
+/// CR 509.3d: "becomes blocked by a creature" also hears an effect that makes a creature block,
+/// so flanking triggers for each such row of a written batch ([`flanking_blocked`]); a declared
+/// block is heard once the whole declaration is done (`control::combat::block`).
+#[cold]
+#[inline(never)]
+pub(crate) fn pend_entered_blocking<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    rows: &[Event],
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point (CR 509.3d): only a declared blocker sets flanking off.
+    if gx_state::mutant::on("flanking-hears-declared-blocks-only") {
+        return Ok(());
+    }
+    pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
+        .map_err(TrigError::Derive)?;
+    for ev in rows.iter().filter(|e| entered(e)) {
+        flanking_blocked::<J, L, G>(g, d, log, pcx.prog, (ev.a, ev.b))?;
+    }
+    Ok(())
 }
 
 /// CR 702.154a: pends one [`ENLIST_PUMP`] trigger controlled by `ctl`, whose

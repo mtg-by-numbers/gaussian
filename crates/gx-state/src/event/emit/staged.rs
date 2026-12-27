@@ -164,7 +164,8 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
                     ) * FACTS_WORDS;
                 n += 1 + count * per;
             }
-            Some(n)
+            // The counters of the objects that left (`triggers::spill`'s `kept`).
+            Some(n + ev.c() as usize)
         }
         K::PendingLki => Some(TRIG_LKI_WORDS + facts_words(ev.cause & pending_lki::FACTS != 0)),
         K::GroupLki => Some(TRIG_LKI_WORDS + facts_words(ev.cause & group_lki_cause::FACTS != 0)),

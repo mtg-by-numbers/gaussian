@@ -51,17 +51,21 @@ pub(super) fn unit_repl(
     Ok(Ability::Replacement(r))
 }
 
-/// `Ascend` on a permanent (CR 702.131b): a static ability that changes nothing
-/// itself; while its controller controls ten or more permanents the engine
-/// (`gx-core::control::ascend`) gives them the city's blessing.
-pub(super) fn ascend(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+/// `Ascend` (CR 702.131b) or `Storied` (CR 702.195a) on a permanent: a static ability that
+/// changes nothing itself; while its controller controls what `on` asks for the engine
+/// (`gx-core::control::ascend`) gives them the city's blessing or an enduring story.
+pub(super) fn watch(
+    x: &Value,
+    on: StaticCond,
+    refused: &dyn Fn() -> Refusal,
+) -> Result<Ability, Refusal> {
     if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
         return Err(refused());
     }
     Ok(Ability::Static(StaticAbility {
         scope: Scope::This,
         changes: Vec::new(),
-        cond: Some(StaticCond::TenPermanents),
+        cond: Some(on),
     }))
 }
 

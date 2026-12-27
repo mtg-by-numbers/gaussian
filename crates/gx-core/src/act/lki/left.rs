@@ -1,19 +1,27 @@
-//! What an object was linked to before the batch that moves it: its host (CR 603.10c) and
-//! what it was attacking (CR 608.2h, 113.7a), for the triggers the batch makes; and which
-//! waiting abilities read the latter.
+//! What an object was linked to before the batch that moves it: its host (CR 603.10c),
+//! what it was attacking (CR 608.2h, 113.7a) and the counters it had (CR 122.2), for the
+//! triggers the batch makes; and which waiting abilities read what it was attacking.
 //!
 //! The store keeps what a departed object was attacking only for an ability of that object
 //! that reads it (`GET` of `prop::ATTACKED`; `gx_state`'s `spill::attacking`): [`awaited`]
 //! asks the abilities that wait as it leaves, [`heard`] those its leaving triggers.
 //!
+//! The counters go with a trigger only when an ability that reads counters triggered on the
+//! object or is its own ([`any_counted`]): the trigger is written after the move, which clears
+//! them, and an ability that waited already has them from the fold before the move.
+//!
 //! Cost: one status bit for an object that leaves and is no attacker. The routines are read
-//! only for an attacking creature that leaves with an ability of its own waiting or triggering.
+//! only for an attacking creature that leaves with an ability of its own waiting or triggering,
+//! and for an object with counters whose leaving triggers something.
 
 use gx_prog::filter::prop;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Spell;
-use gx_state::event::emit::{Regions, attacked_kept_unread, combat_attacked, kind_of, pflag};
+use gx_state::event::emit::{
+    EmitError, KeptCells, Regions, attacked_kept_unread, combat_attacked, kind_of, pflag,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{Capacity, CapacityExceeded};
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::derive::{Buffer, Program};
@@ -31,6 +39,20 @@ pub struct Left {
     /// What it was attacking, plus 1, when an ability its leaving triggers reads it; else 0.
     pub(crate) attacked: u32,
 }
+
+/// What a batch's objects were before it.
+#[derive(Clone, Copy, Default)]
+pub struct LeftRows<'a> {
+    /// One a row; none when no object of the batch had a link.
+    pub(crate) rows: &'a [Left],
+    /// The counters of the objects that left with some and whose leaving triggered an ability
+    /// that reads counters.
+    pub(crate) kept: &'a [KeptCells],
+}
+
+/// The most objects whose counters one batch keeps: as many as the last-known spill pool of the
+/// largest store has entries, each of them taking at least one.
+pub(crate) const MAX_KEPT: usize = gx_state::store::n8::S / 8;
 
 /// Whether effect `s` reads what an object is attacking and does something else when it does
 /// not know. A creature put onto the battlefield attacking, for which the text has a defender of
@@ -122,6 +144,92 @@ pub(in crate::act) fn any_heard<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         .any(|ev| super::is_object_move(ev) && attacks(&r, ev.a) && heard(d, prog, m, ev.a))
 }
 
+/// Whether effect `s` reads the counters on an object.
+fn reads_counters(s: &Spell<'_>) -> bool {
+    s.ops.iter().any(|o| {
+        o.is(Opcode::CountCounters)
+            || o.is(Opcode::AddCounters)
+                && Instr::decode(*o)
+                    .is_ok_and(|x| x.args[1] == Arg::Imm(crate::exec::KINDS_OF_COUNTER))
+    })
+}
+
+/// The counters on `obj`, when it has some and an ability that phase 2 matched in `m`, on `obj`
+/// or of `obj`, reads counters.
+fn counted<B: ?Sized, D: Buffer + ?Sized>(
+    r: &Regions<'_, B>,
+    d: &D,
+    prog: &dyn Program,
+    m: &Matches<'_>,
+    obj: u32,
+) -> Option<KeptCells> {
+    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))?;
+    let s = r.slots.get(usize::from(si)).filter(|s| KeptCells::any(s))?;
+    let kept = KeptCells::of(obj, s, r.counter_spill)?;
+    let idx = trig_index::read(d).ok()?;
+    m.as_slice()
+        .iter()
+        .any(|x| {
+            let e = idx.entry(usize::from(x.entry));
+            (e.source == obj || x.subject == obj)
+                && e.subject_filter & filter::PROGRAM != 0
+                && e.ability & ABILITY_RECORD == 0
+                && prog
+                    .trigger_by_routine(e.ability)
+                    .is_some_and(|t| reads_counters(&t.effect))
+        })
+        .then_some(kept)
+}
+
+/// Whether a row moves an object whose counters a trigger of the batch reads.
+#[inline]
+pub(in crate::act) fn any_counted<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    rows: &[Event],
+    m: &Matches<'_>,
+) -> bool {
+    // Engine point (CR 122.2, 603.10a): wrong, an object that left had no counters.
+    if !m.any_counters
+        || m.as_slice().is_empty()
+        || gx_state::mutant::on("leaving-counters-not-kept")
+    {
+        return false;
+    }
+    let r = g.regions();
+    rows.iter()
+        .any(|ev| super::is_object_move(ev) && counted(&r, d, prog, m, ev.a).is_some())
+}
+
+/// [`with_left`]'s `f` with the counters of the objects that [`any_counted`] found.
+#[cold]
+#[inline(never)]
+fn with_kept<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &mut D, &dyn Program),
+    rows: &[Event],
+    left: &[Left],
+    m: &mut Matches<'_>,
+    f: impl FnOnce(&mut G, &mut D, &mut Matches<'_>, LeftRows<'_>) -> Result<(), ActError>,
+) -> Result<(), ActError> {
+    let mut kept = [KeptCells::NONE; MAX_KEPT];
+    let mut n = 0usize;
+    let r = g.regions();
+    for ev in rows.iter().filter(|ev| super::is_object_move(ev)) {
+        if let Some(k) = counted(&r, &*d, prog, m, ev.a) {
+            let full = EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: 1,
+                free: 0,
+            });
+            *kept.get_mut(n).ok_or(ActError::Trigger(full.into()))? = k;
+            n += 1;
+        }
+    }
+    let kept = kept.get(..n).unwrap_or(&[]);
+    f(g, d, m, LeftRows { rows: left, kept })
+}
+
 /// Captures, for each row that moves an object or changes what it is attached to, what
 /// [`Left`] says, into a cold stack array, and invokes `f` with it. Kept `#[cold]` and
 /// `#[inline(never)]` so that a batch with nothing to say pays no stack space and no fill
@@ -131,8 +239,8 @@ pub(in crate::act) fn any_heard<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
 pub(in crate::act) fn with_left<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     (g, d, prog): (&mut G, &mut D, &dyn Program),
     rows: &[Event],
-    m: &mut Matches<'_>,
-    f: impl FnOnce(&mut G, &mut D, &mut Matches<'_>, &[Left]) -> Result<(), ActError>,
+    (m, counters): (&mut Matches<'_>, bool),
+    f: impl FnOnce(&mut G, &mut D, &mut Matches<'_>, LeftRows<'_>) -> Result<(), ActError>,
 ) -> Result<(), ActError> {
     const NONE: Left = Left {
         host: 0,
@@ -162,5 +270,10 @@ pub(in crate::act) fn with_left<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }
     }
     let n = rows.len().min(crate::trigger::MAX_MATCHES);
-    f(g, d, m, left.get(..n).unwrap_or(&[]))
+    let left = left.get(..n).unwrap_or(&[]);
+    if counters {
+        return with_kept((g, d, prog), rows, left, m, f);
+    }
+    let kept = &[];
+    f(g, d, m, LeftRows { rows: left, kept })
 }

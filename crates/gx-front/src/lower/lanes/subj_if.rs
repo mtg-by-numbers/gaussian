@@ -12,6 +12,7 @@
 
 use super::super::{args, kind};
 use super::Hooks;
+use super::m1_z13::map_members;
 use crate::json::Value;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -108,6 +109,22 @@ fn leaves_self(ev: &Value) -> bool {
     leaves && a.get("objects").is_some_and(is_self)
 }
 
+/// The triggered ability `x`, whose source is the object that left, with its intervening "if"
+/// asked of the event's object: the same object, as it left (CR 603.10a).
+fn asking_subject(x: &Value) -> Value {
+    let subject = Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))]);
+    map_members(x, |k, v| match k {
+        "intervening_if" => map_members(v, |k, v| match k {
+            "args" => map_members(v, |k, v| match k {
+                "object" => subject.clone(),
+                _ => v.clone(),
+            }),
+            _ => v.clone(),
+        }),
+        _ => v.clone(),
+    })
+}
+
 /// The triggered ability `x` on `ev` without its intervening "if" about the event's object, as
 /// the ability's members and its event; `None` for any other "if".
 pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
@@ -117,6 +134,9 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
         .flatten();
     let self_leave = obj == Some("Source") && leaves_self(ev);
     let subject = obj == Some("EventSubject") || self_leave;
+    if self_leave && crate::lower::counter::some(args(test).get("filter")?) {
+        return Some((asking_subject(x), ev.clone()));
+    }
     // A counter of any kind has its own test of the object as it left (CR 603.10a).
     if !subject || crate::lower::counter::had_any(args(test)) {
         return None;

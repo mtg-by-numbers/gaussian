@@ -64,15 +64,40 @@ pub(in crate::routine) fn event_row_of(k: &IrCond) -> Option<Cond> {
     }
 }
 
+/// The first line of a spell or activated ability that asks how its own object was cast after it
+/// moved that object: `GET rK, ctx.self, #CAST_FROM`, held for the whole body (CR 608.2h: the
+/// facts of the cast as the object last had them, and no instruction changes them). A triggered
+/// ability needs none: it holds its source's last-known row.
+pub(in crate::routine) fn prologue(
+    b: &gx_ir::effect::Body,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // The wrong compile (`CastForgottenAsItMoves`) reads the object that is gone.
+    if t.trigger
+        || !crate::routine::targets::asks_cast_after_move(b)
+        || crate::toggle::on("cast-forgotten-as-it-moves")
+    {
+        return Ok(());
+    }
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.self, #{}", prop::CAST_FROM));
+    t.cast_from = Some(r);
+    Ok(())
+}
+
 /// The resolution re-test (CR 603.4): 1 when the source's spell was cast (from
 /// `z`), else 0.
 pub(in crate::routine) fn test(z: Option<Zone>, t: &mut Text<'_>) -> Result<String, Refusal> {
     let d = t.reg()?;
-    t.lines
-        .push(format!("GET r{d}, ctx.self, #{}", prop::CAST_FROM));
+    let from = t.cast_from.unwrap_or(d);
+    if t.cast_from.is_none() {
+        t.lines
+            .push(format!("GET r{d}, ctx.self, #{}", prop::CAST_FROM));
+    }
     match want(z) {
-        0 => t.lines.push(format!("NE r{d}, r{d}, #0")),
-        n => t.lines.push(format!("EQ r{d}, r{d}, #{n}")),
+        0 => t.lines.push(format!("NE r{d}, r{from}, #0")),
+        n => t.lines.push(format!("EQ r{d}, r{from}, #{n}")),
     }
     Ok(format!("r{d}"))
 }

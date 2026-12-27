@@ -9,7 +9,8 @@
 //!   event's subject follows, and [`pend::SOURCE_LKI`] says one of the
 //!   source follows it (or, with [`pend::SOURCE_IS_SUBJECT`], that the
 //!   subject's row serves both). `b` is what the source was attacking as it left, plus 1,
-//!   when the ability reads it (CR 608.2h), else 0. The fold takes the lowest free pending row
+//!   when the ability reads it (CR 608.2h), else 0. `c` is how many words of kept counters end the
+//!   payload (`spill::kept`; CR 122.2, 603.10a), 0 for none. The fold takes the lowest free pending row
 //!   (08 "Lifetimes"), the lowest free LKI rows, and for a state trigger
 //!   (`flags` [`pflag::STATE`]) a trigger record with `on_stack` set (CR 603.8).
 //! - `TriggerPut`: `c` is the pending row, `cause` [`put::PUT`] or
@@ -385,24 +386,24 @@ mod spill;
 mod sweep;
 mod turn;
 use bytes::{R, W};
+pub(in crate::event::emit) use group::GROUP_AT;
 pub(in crate::event::emit) use group::LkiDeltas;
-pub(in crate::event::emit) use group::{GROUP_AT, ability_group_whole};
 pub use group::{
-    GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT, GROUP_TAG, GROUP_TAG_MASK, MAX_TAG_WORDS,
-    MODE_TAG, TAG_BITS, ability_group, ability_group_is_named, ability_group_word_offset,
-    ability_other, ability_tag_run, ability_tag_word, decode_group, encode_group, lone_choice_at,
-    lone_group_word, members_of,
+    GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT, GROUP_TAG, GROUP_TAG_MASK,
+    MAX_TAG_WORDS, MODE_TAG, TAG_BITS, ability_giver, ability_group, ability_group_is_named,
+    ability_group_whole, ability_group_word_offset, ability_other, ability_tag_run,
+    ability_tag_word, decode_group, encode_group, lone_choice_at, lone_group_word, members_of,
 };
 pub use group_lki::group_lki_cause;
 pub(super) use restore::restore;
 pub use source_lki::{HOST_ROW, ability_host_row, ability_source_host, source_lki_cause};
-pub(in crate::event::emit) use spill::Spills;
 pub use spill::{
-    MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage, attacked_kept_unread, chain_head,
-    combat_attacked, combat_blocked_by, lki_row_attached, lki_row_attacked,
-    lki_row_attacked_retarget, lki_row_blocking, lki_row_counter, lki_row_facts,
-    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
+    KEPT_WORDS, KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_CELLS, MAX_SPELL_WORDS, SpellImage,
+    attacked_kept_unread, chain_head, combat_attacked, combat_blocked_by, lki_row_attached,
+    lki_row_attacked, lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter,
+    lki_row_facts, lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
 };
+pub(in crate::event::emit) use spill::{Spills, kept_row, kept_tail};
 pub(super) use sweep::Sweep;
 
 // ---------------------------------------------------------------- folds
@@ -551,6 +552,20 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// Journals pending row `row` and its free bit, which a `TriggerPend` writes. In line, as the
+    /// row is an image of its own for every trigger.
+    #[inline(always)]
+    fn pending_save(&mut self, row: usize, batch: u16) -> Result<(), EmitError> {
+        let prior = self
+            .pending
+            .get(row)
+            .map(pending_to_bytes)
+            .ok_or(pend_full())?;
+        let off = Pending::SIZE * row;
+        self.save_row::<{ region::PENDING }>(target::PENDING, off, &prior, batch)?;
+        self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, batch)
+    }
+
     /// `TriggerPend` (CR 603.2, 603.3a; 08 "Observe").
     pub(super) fn fold_trigger_pend(
         &mut self,
@@ -589,6 +604,7 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             (None, None)
         };
+        let tail = kept_tail(ev, words, next)?;
         let source = if both { subject } else { source };
         let need_lki = u32::from(subject.is_some()) + u32::from(source.is_some());
         let sub_plan = match &subject {
@@ -610,6 +626,12 @@ impl<B: MarkOps> Regions<'_, B> {
         if !one_row {
             self.spills_save(&mut spills, src_plan, src_facts, ev.batch)?;
         }
+        let kept = || {
+            kept_row(sub_plan, (&subject, sub_facts), true)
+                .into_iter()
+                .chain(kept_row(src_plan, (&source, src_facts), !one_row))
+        };
+        self.kept_save(&mut spills, tail, kept, ev.batch)?;
         // Journal everything first.
         if let Some(plan) = src_plan {
             self.attacked_save(plan, ev.b, ev.batch)?;
@@ -626,18 +648,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if let (Some((r, fresh)), false) = (src_plan, one_row) {
             self.lki_save(r, fresh, ev.batch)?;
         }
-        let prior = self
-            .pending
-            .get(row)
-            .map(pending_to_bytes)
-            .ok_or(pend_full())?;
-        self.save_row::<{ region::PENDING }>(
-            target::PENDING,
-            Pending::SIZE * row,
-            &prior,
-            ev.batch,
-        )?;
-        self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, ev.batch)?;
+        self.pending_save(row, ev.batch)?;
         let (mark, turn) = self.record_marks(&p, ev.batch)?;
         // Then write.
         p.subject_lki = NO_LKI;
@@ -653,6 +664,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.attacked_put(r, ev.b);
             p.source_lki = r as u16;
         }
+        self.kept_put(&mut spills, tail, kept);
         self.set_bit(region::PENDING, target::PENDING_FREE, row, false);
         self.mark_put(mark, p.source, p.ability, true);
         self.mark_turn_put(turn, p.source, p.ability);

@@ -176,7 +176,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FaceDownSourceTriggers, "gx-view::trig_index::rebuild"),
     (
         M::TriggerModeListedWithoutTarget,
-        "gx-core::control::trigger::targets",
+        "gx-core::control::trigger::modes",
     ),
     (M::AnyOfFirstAlternativeOnly, "gx-front::lower::anyof"),
     (M::OrTriggerDropsUpTo, "gx-front::lower::anyof"),

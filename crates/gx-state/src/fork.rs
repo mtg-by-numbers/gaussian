@@ -699,10 +699,19 @@ macro_rules! layout {
                 copy_rows(&mut dg.order, &g.order, on);
                 // The combat tables below both counts in the combat header,
                 // read before the header is copied: a row past the count is
-                // `ZERO` in both.
+                // `ZERO` or a left row in both.
                 let rows = combat_count(&g.combat, COMBAT_ROWS, g.combatants.len());
                 let rows = rows.max(combat_count(&dg.combat, COMBAT_ROWS, dg.combatants.len()));
                 copy_rows(&mut dg.combatants, &g.combatants, rows);
+                // And the left rows at its end, from the first of either store.
+                let left = crate::event::emit::left_rows;
+                let left = left(&g.combatants).max(left(&dg.combatants));
+                let first = g.combatants.len() - left;
+                if let (Some(to), Some(from)) =
+                    (dg.combatants.get_mut(first..), g.combatants.get(first..))
+                {
+                    to.copy_from_slice(from);
+                }
                 let pairs = combat_count(&g.combat, COMBAT_PAIRS, g.block_pairs.len());
                 let pairs = pairs.max(combat_count(&dg.combat, COMBAT_PAIRS, dg.block_pairs.len()));
                 copy_rows(&mut dg.block_pairs, &g.block_pairs, pairs);

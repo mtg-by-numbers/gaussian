@@ -91,6 +91,20 @@ pub const LOWERED: &[&str] = &[
     "PlayerHistory::ActivatedGraveyardAbility",
     "PlayerHistory::AttackedWithTotalPower",
     "PlayerState::InTheirUpkeep",
+    // The times `lower::period` reads.
+    "Condition::Window",
+    "TurnWindow::AfterUpkeep",
+    "TurnWindow::BeforeBlockersDeclared",
+    "TurnWindow::BeforeEndOfCombatStep",
+    "TurnWindow::BeforeEndStep",
+    "TurnWindow::DeclareAttackers",
+    "TurnWindow::DeclareBlockers",
+    "TurnWindow::DrawStep",
+    "TurnWindow::EndOfCombatStep",
+    "TurnWindow::EndStep",
+    "TurnWindow::FirstCombat",
+    "TurnWindow::MainPhase",
+    "TurnWindow::Upkeep",
     "TurnWindow::AfterBlockersDeclared",
     "TurnWindow::BeforeAttackersDeclared",
     "TurnWindow::BeforeCombatDamage",
@@ -312,6 +326,7 @@ pub const LOWERED: &[&str] = &[
     "PlayerSet::OpponentsOf",
     "PlayerSet::Targets",
     "ObjectRef::Source",
+    "ObjectRef::GrantingObject",
     "ObjectRef::Target",
     "ObjectRef::AttachedTo",
     // "Enchanted creature" read when the ability resolves: the source's host,
@@ -499,6 +514,7 @@ pub const LOWERED: &[&str] = &[
     "PlayerState::InTheirUpkeep",
     "PlayerState::MaxSpeed",
     "PlayerState::CitysBlessing",
+    "PlayerState::EnduringStory",
     "PlayerState::CommittedCrime",
     "PlayerState::Descended",
     "PlayerState::CompletedDungeon",
@@ -512,11 +528,6 @@ pub const LOWERED: &[&str] = &[
     "BattlefieldState::Attacking",
     // The put that takes the pick reads what it says of the destination.
     "SelectionConstraint::CanMoveTo",
-    "TurnWindow::Combat",
-    "TurnWindow::BeforeBlockersDeclared",
-    "TurnWindow::BeforeCombatDamage",
-    "TurnWindow::BeforeAttackersDeclared",
-    "TurnWindow::AfterBlockersDeclared",
     // fam-objects
     "ObjectSet::Take",
     "SequenceEnd::Top",
@@ -533,6 +544,25 @@ pub const LOWERED: &[&str] = &[
     "StackTrait::SingleTarget",
     // The cards exiled with this (CR 607.2a), only as a set: `filter::linked_set`.
     "ObjectFilter::ExiledWith",
+    "CardPlayAction::Either",
+    // Cards looked at, revealed or exiled until one fits, and what is done with them (CR 701.20,
+    // 406.1): `library::look`, `lanes::m1p_look` and `lanes::m1p_reveal`.
+    "Operation::MoveTopCard",
+    "Operation::ExileLibraryUntil",
+    "ExileLibraryStop::Matching",
+    "ObjectSet::ExileUntilMatches",
+    "SelectionConstraint::CanMoveTo",
+    // Said of a permanent as it is put onto the battlefield (CR 303.4f, 611.2c):
+    // `lanes::m1_t15` and `lanes::arrive_changes`.
+    "BattlefieldState::AttachedTo",
+    "BattlefieldState::Changes",
+    // "You may draw a card. If you do" (CR 118.12): `lanes::pay_by_doing`.
+    "CostPart::Draw",
+    // A set noted once and named by what follows (CR 608.2c): `lanes::note_objects`.
+    "Operation::NoteObjects",
+    // What a permission to play gives the spell (CR 611.2c): `lanes::m1p_permit`.
+    "Operand::Duration",
+    "Operand::Term[SpellEffect/AddAbilityUntil]",
     // Counters on an object (CR 122.1), `counter::filter`; who blocks together, `rule`.
     "ObjectFilter::Counters",
     "RuleChange::CombatGroup",
@@ -564,15 +594,19 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Attack",
     "EventSpec::AttackUnblocked",
     "Condition::PlayerTook",
-    // A count of this turn's events (CR 608.2i), `players::dealt` and `lanes::m1p_history`.
+    // A count of this turn's events (CR 608.2i), `players::dealt` and `history`.
     "Expr::EventHistory",
     "HistoryMeasure::Occurrences",
+    "HistoryMeasure::TotalAmount",
     "HistoryWindow::ThisTurn",
+    "HistoryWindow::LastTurn",
+    "PlayerEvent::PlaysLand",
+    "Condition::PlayerIsActive",
     // `lower::result_set`.
     "ObjectSet::Affected",
     "ObjectFilter::InSet",
     "ObjectRef::Discarded",
-    // fam-records: `lanes::m1p_history_who`.
+    // fam-records: `history::nth_cast`, `filter`.
     "CastScope::Turn",
     "ObjectFilter::NthCast",
     "ObjectState::Warped",

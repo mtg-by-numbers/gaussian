@@ -1,0 +1,40 @@
+# Four seats. A real ability (Oracle id 11284767-7095-4e0e-bc60-c69d58098348) lets "creatures
+# you control with defender" attack this turn, and its effect lasts the turn whatever becomes of
+# its source (CR 611.2a): with the source destroyed, p1's creature with defender can attack.
+scenario a-real-live-permission-goes-on-after-its-source-left
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag effect combat oracle multiplayer
+def "Stand-in Gargoyle" oracle 11284767-7095-4e0e-bc60-c69d58098348
+def "Stand-in Shade" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p1 battlefield "Stand-in Gargoyle" as @gargoyle
+card p1 battlefield "Stand-in Shade" as @shade
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @gargoyle ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @gargoyle
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gargoyle graveyard
+decision p1 attackers attackers
+offered attack @shade p2

@@ -25,7 +25,8 @@ use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::{ABILITY_RECORD, flags};
 
 use super::group::RUN_WORDS;
-use super::{Before, Matches, TrigError, stage};
+use super::{Before, Matches, TrigError, kept, stage};
+use crate::act::lki::LeftRows;
 
 /// `Delayed.flags` bit 1: the named permanent phased out "until" this delayed
 /// event and must not phase in at its controller's untap step (CR 610.4a).
@@ -126,19 +127,31 @@ pub(crate) const fn returns_alone(d: &Delayed) -> bool {
     d.flags & UNTIL != 0 && d.kind != K::StepBegin as u8
 }
 
-/// The object `rec` names (CR 610.3), setting `p.subject` to it; `0` for a
-/// record that names none or a pending row that is not a delayed record's.
+/// The object `rec` names (CR 610.3), setting `p.subject` to it, for its match on event `ev`
+/// about `subject`; `0` for a record that names none or a pending row that is not a delayed record's.
+/// For a granted trigger whose text names it, the object that gave the trigger, and the row says so
+/// (CR 113.10, 201.5a).
 #[inline]
 pub(super) fn named_of<G: EmitStore + Source + ?Sized>(
     g: &mut G,
-    e: &TrigEntry,
+    (e, ev, subject): (&TrigEntry, &Event, u32),
     p: &mut Pending,
 ) -> u32 {
     if e.flags & flags::DELAYED == 0 {
-        return 0;
+        let Some(giver) = super::group::given_by(g, e) else {
+            return 0;
+        };
+        p.set_giver();
+        return giver;
     }
     let d = g.facts().delayed.get(e.row as usize).copied();
-    let named = d.map_or(0, |d| d.named);
+    // CR 603.7c, 120.3: a trigger that follows the source of damage and says "that creature" of
+    // the damaged one is about the latter, which its match names.
+    let damaged = ev.kind == K::DamageDealt as u8 && e.flags & flags::GROUP != 0 && subject != 0;
+    let named = d.map_or(0, |d| match d.flags & NAMED != 0 && damaged {
+        true => subject,
+        false => d.named,
+    });
     if named != 0 {
         p.subject = named;
         // CR 610.3, 610.3d: an "until" return is a one-shot effect, never a
@@ -187,8 +200,7 @@ where
     }
     let ev = s.event(batch).with_cause(s.cause | pbit::GROUP);
     let used = w.get(..at + 3).ok_or(TrigError::Full)?;
-    emit::<J, L, G>(g, d, log, &ev, used)?;
-    Ok(())
+    kept::emit_pend::<J, L, G>(g, d, log, (ev, used), before.2, kept::own(p))
 }
 
 /// A reflexive trigger (CR 603.12): the resolving routine pends routine
@@ -332,5 +344,11 @@ where
     }
     let bf = gx_state::zone::battlefield(g.regions().n);
     let none = Matches::default();
-    Some(super::image::lki_image(g, d, source, bf, (&none, &[], &[])))
+    Some(super::image::lki_image(
+        g,
+        d,
+        source,
+        bf,
+        (&none, &[], LeftRows::default()),
+    ))
 }

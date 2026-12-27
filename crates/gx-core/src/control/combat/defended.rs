@@ -71,29 +71,47 @@ pub fn defended_of<G: EmitStore + ?Sized>(g: &mut G, attacker: u16) -> Option<u8
 }
 
 /// The defending player of the attacking creature `source` (an `ObjRef` word; CR 506.2, 508.5),
-/// or [`gx_prog::filter::NO_DEFENDING`] when it is not an attacker of the current combat. One pass
-/// over the combat table's live rows.
+/// also when it has left the current combat, or [`gx_prog::filter::NO_DEFENDING`] when it was no
+/// attacker of it. One pass over the combat table's live rows.
 pub(crate) fn defending_of_source<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> u8 {
-    row_of(g, source)
-        .and_then(|row| defended_of(g, row))
-        .unwrap_or(gx_prog::filter::NO_DEFENDING)
+    match last_attack(g, source) {
+        0 => gx_prog::filter::NO_DEFENDING,
+        v => in_game(g, u64::from(v)).unwrap_or(gx_prog::filter::NO_DEFENDING),
+    }
 }
 
-/// The row of the attacker `source`, if it is one.
-fn row_of<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> Option<u16> {
+/// The player that creature `source` attacks, or attacked last before it left this combat, seat
+/// + 1; 0 for none. Engine point: one that left names nobody.
+fn last_attack<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> u8 {
     use gx_state::event::emit::combat_role::{ATTACKER, MASK};
     let r = g.regions();
     let n = super::rows(r.combat).min(r.combatants.len());
-    let mut live = r.combatants.get(..n)?.iter();
-    let row = live.position(|c| c.obj == source && c.flags & MASK == ATTACKER)?;
-    u16::try_from(row).ok()
+    let mut live = r.combatants.get(..n).unwrap_or(&[]).iter();
+    if let Some(c) = live.find(|c| c.obj == source && c.flags & MASK == ATTACKER) {
+        return c.defending;
+    }
+    left_seat(&r, source)
+}
+
+/// [`last_attack`] of a creature that attacks no more.
+fn left_seat<B: ?Sized>(r: &Regions<'_, B>, source: u32) -> u8 {
+    if gx_state::mutant::on("left-attacker-names-nobody") {
+        return 0;
+    }
+    gx_state::event::emit::left_defending(r.combatants, source)
+}
+
+/// The defending player of the attacker `gone`, seat + 1, that has just left the battlefield; 0
+/// for any other object. One compare while no attacker has left this combat.
+pub(crate) fn defending_of_left<G: EmitStore + ?Sized>(g: &mut G, gone: u32) -> u8 {
+    left_seat(&g.regions(), gone)
 }
 
 /// CR 508.5: the defending player of `attacker`, for the ability `asker` on the stack (0 for
-/// none): of its attack while it attacks, else the one `asker` keeps ([`kept_by`]), else
+/// none): of its last attack this combat, else the one `asker` keeps ([`kept_by`]), else
 /// [`gx_prog::filter::NO_DEFENDING`].
 pub(crate) fn defending_player<G: EmitStore + ?Sized>(g: &mut G, attacker: u32, asker: u32) -> u8 {
-    if row_of(g, attacker).is_some() {
+    if last_attack(g, attacker) != 0 {
         return defending_of_source(g, attacker);
     }
     kept_by(g, asker)
@@ -107,7 +125,10 @@ pub(crate) fn defending_player<G: EmitStore + ?Sized>(g: &mut G, attacker: u32, 
 pub(crate) fn handed_on<G: EmitStore + ?Sized>(g: &mut G, source: u32, asker: u32) -> Option<u8> {
     match kept_by(g, asker) {
         Some(v) if v != 0 => in_game(g, v),
-        _ => row_of(g, source).and_then(|row| defended_of(g, row)),
+        _ => {
+            let v = last_attack(g, source);
+            in_game(g, u64::from(v))
+        }
     }
 }
 

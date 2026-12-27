@@ -223,7 +223,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReflexiveUnguarded, "gx-compile::routine::reflexive"),
     (M::ReflexiveDropped, "gx-compile::routine::reflexive"),
     (M::TokenNameFromSubtypes, "gx-front::lower::tokens"),
-    (M::OwnLifeHistoryEverySeat, "gx-front::lower::lanes::m1p_history"),
+    (M::OwnLifeHistoryEverySeat, "gx-front::lower::history"),
     (M::SplitFoundTakesAll, "gx-compile::routine::library"),
     (M::SplitFoundRestToGraveyard, "gx-compile::routine::library"),
     (M::SplitFoundSwapped, "gx-compile::routine::library"),

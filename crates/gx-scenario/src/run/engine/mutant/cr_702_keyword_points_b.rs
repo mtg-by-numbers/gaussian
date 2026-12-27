@@ -84,6 +84,14 @@ group! {
     /// looked, so blessing-gated effects are not applied before they do
     /// (CR 702.131d).
     AscendAfterTriggers,
+    /// Two permanents that count give an enduring story, not three (CR 702.195a).
+    StoriedAtTwo,
+    /// A legendary artifact counts twice for storied (CR 702.195a).
+    StoryCountsEachKind,
+    /// Any player's enduring story is everybody's (CR 702.195b).
+    StoryReadAnySeat,
+    /// The story is given only after the triggers have looked (CR 702.195c).
+    StoryAfterTriggers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -112,6 +120,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AscendStaticAtNine, "ascend-at-nine"),
     (M::BlessingOneSeat, "blessing-one-holder"),
     (M::AscendAfterTriggers, "ascend-after-triggers"),
+    (M::StoriedAtTwo, "storied-at-two"),
+    (M::StoryCountsEachKind, "story-counts-each-kind"),
+    (M::StoryReadAnySeat, "story-read-any-seat"),
+    (M::StoryAfterTriggers, "story-after-triggers"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -129,6 +141,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AscendStaticAtNine, &["702.131b"]),
     (M::BlessingOneSeat, &["702.131c"]),
     (M::AscendAfterTriggers, &["702.131d"]),
+    (M::StoriedAtTwo, &["702.195a"]),
+    (M::StoryCountsEachKind, &["702.195a"]),
+    (M::StoryReadAnySeat, &["702.195b"]),
+    (M::StoryAfterTriggers, &["702.195c"]),
 ];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
@@ -232,4 +248,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlessingOneSeat, "gx-core::control::ascend"),
     (M::BlessingOneSeat, "gx-core::exec::status"),
     (M::AscendAfterTriggers, "gx-core::control::ascend"),
+    (M::StoriedAtTwo, "gx-core::control::ascend"),
+    (M::StoryCountsEachKind, "gx-core::control::ascend"),
+    (M::StoryReadAnySeat, "gx-view::ce::cond"),
+    (M::StoryAfterTriggers, "gx-core::control::ascend"),
 ];

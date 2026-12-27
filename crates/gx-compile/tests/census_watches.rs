@@ -20,7 +20,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
 use gx_compile::tokens::Face;
 use gx_front::{lower, ogram};
-use gx_prog::spell::tally::{MAX_WATCHES, Watch};
+use gx_prog::spell::tally::{MAX_CHANGING_ATTACKS, MAX_WATCHES, Watch, changing_attack};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The four decks: a `# <deck>` line, then its Oracle ids, one a line.
@@ -176,5 +176,12 @@ fn the_four_decks_with_the_most_watches_fit_in_one_game() {
         "four real decks need {} watches and a game holds {MAX_WATCHES}: \
          stop, the owner decides (a card that needs a new one must wait)",
         game.len()
+    );
+    let changing = table.iter().filter(|w| changing_attack(w)).count();
+    println!("census: watches of attackers by what may change {changing}");
+    assert!(
+        changing <= MAX_CHANGING_ATTACKS,
+        "all cards together need {changing} watches of attackers by what may change and a game \
+         holds {MAX_CHANGING_ATTACKS}: count them for real decks, as above"
     );
 }

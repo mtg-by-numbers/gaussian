@@ -93,6 +93,8 @@ fn turn_and_card_counts_compile_to_mode_bits() {
     };
     assert_eq!(n_of(ActCond::YourTurn), leg::YOUR_TURN);
     assert_eq!(n_of(ActCond::YourUpkeep), leg::YOUR_TURN | leg::YOUR_UPKEEP);
+    let theirs = ActCond::Not(Box::new(ActCond::YourTurn));
+    assert_eq!(n_of(theirs), leg::YOUR_TURN | leg::NOT_YOURS);
     let yard = ActCond::CardsIn {
         zone: Zone::Graveyard,
         n: 7,

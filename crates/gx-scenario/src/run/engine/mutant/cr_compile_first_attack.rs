@@ -1,7 +1,7 @@
 // group: CrCompileFirstAttack + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_compile_first_attack`: the wrong
 //! compiles of "the first time this creature attacks each turn" (CR 603.2,
-//! 508.1), each a `toggle::on("name")` branch in `gx-compile::layout::nth`
+//! 508.1) and of the ability and the card a trigger is of (CR 603.7h, 400.7e), each a `toggle::on("name")` branch in the module of `HOMES`
 //! ([`toggle`] names it), turned on while the scenario's `oracle` card table
 //! is built.
 
@@ -22,6 +22,16 @@ group! {
     /// each turn": a creation before the source arrived leaves the next one the
     /// first (wrong, CR 603.2, against 603.2h).
     TokenCreatedIsOnceEachTurn,
+    /// "Whenever you cast or copy" counts its resolutions apart for each of its events (wrong, CR 603.7h).
+    EachEventCountsItsResolutions,
+    /// "Another creature card" on a trigger of a permanent that leaves offers the card it became (wrong,
+    /// CR 400.7e).
+    OwnCardIsAnother,
+    /// "You may return it at the beginning of the next end step" is asked as the first ability resolves
+    /// (wrong, CR 603.7c).
+    DelayedMayAskedNow,
+    /// The same choice is offered for a card that has left the graveyard (wrong, CR 608.2d).
+    DelayedMayAskedOfGone,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -48,6 +58,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2h"],
         &["a-real-first-token-creation-counts-turn-tally"],
     ),
+    (
+        M::EachEventCountsItsResolutions,
+        &["603.7h"],
+        &["the-resolutions-of-a-cast-or-copy-trigger-are-counted-together"],
+    ),
+    (
+        M::OwnCardIsAnother,
+        &["400.7e"],
+        &["a-creature-that-returns-another-creature-card-as-it-leaves-is-not-that-card"],
+    ),
+    (
+        M::DelayedMayAskedNow,
+        &["603.7c"],
+        &["a-return-at-the-next-end-step-that-may-happen-is-asked-for-then"],
+    ),
+    (
+        M::DelayedMayAskedOfGone,
+        &["603.7c"],
+        &["a-return-at-the-next-end-step-that-may-happen-is-asked-for-then"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -56,6 +86,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FirstAttackCountsEveryAttack, "gx-compile::layout::nth"),
     (M::LifeLossIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::TokenCreatedIsOnceEachTurn, "gx-compile::layout::nth"),
+    (M::EachEventCountsItsResolutions, "gx-compile::routine::resolved"),
+    (M::OwnCardIsAnother, "gx-front::lower::ability"),
+    (M::DelayedMayAskedNow, "gx-front::lower::flow"),
+    (M::DelayedMayAskedOfGone, "gx-front::lower::flow"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -65,5 +99,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::FirstAttackCountsEveryAttack => "first-attack-counts-every-attack",
         M::LifeLossIsOnceEachTurn => "first-life-loss-is-once-each-turn",
         M::TokenCreatedIsOnceEachTurn => "first-token-created-is-once-each-turn",
+        M::EachEventCountsItsResolutions => "each-event-counts-its-resolutions",
+        M::OwnCardIsAnother => "own-card-is-another",
+        M::DelayedMayAskedNow => "delayed-may-asked-now",
+        M::DelayedMayAskedOfGone => "delayed-may-asked-of-gone",
     }
 }

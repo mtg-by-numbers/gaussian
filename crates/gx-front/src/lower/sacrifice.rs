@@ -123,6 +123,10 @@ fn is_single_sac(players: PlayerSet, objects: &ObjSet) -> bool {
         ) | (
             ObjSet::One(ObjRef::AttachedToSource),
             PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)),
+        ) | (
+            // CR 113.10, 201.5a: the object that gave the ability.
+            ObjSet::One(ObjRef::GrantingObject),
+            PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::GrantingObject)),
         )
     );
     // CR 603.7c: what a delayed trigger holds, by you or by its own controller.

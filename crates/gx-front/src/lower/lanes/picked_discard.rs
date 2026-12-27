@@ -10,10 +10,8 @@
 //! | cards shown, and another player's choice among them | `super::shown_discard` | 608.2d, 701.20a |
 //! | `DiscardAllBut { keep, players: One(p) }` | `Discard::AllBut` | 608.2d, 609.3 |
 //!
-//! The kinds a run holds are exempted only when every one of them in the
-//! ability sits in a run of this lane ([`exempt`]); any other choice or discard
-//! of objects keeps its refusal by name. "Discarded this way" reads the discard
-//! by its effect index (`m1_thisway`).
+//! Any other choice or discard of objects keeps its refusal by name. "Discarded
+//! this way" reads the discard by its effect index (`m1_thisway`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -21,18 +19,19 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers; the others it reads are exempted by [`exempt`].
+/// The parser kinds this lane lowers; the others it reads are in `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &["Operation::DiscardAllBut"];
 
 /// This lane's hooks; its runs are asked by `ability::instructions`.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
+    ability: Some(misplaced),
     ..Hooks::NONE
 };
 
@@ -173,6 +172,11 @@ pub(crate) fn run(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>
         .or_else(|| super::shown_discard::run(ins, at))
 }
 
+/// An ability with a run whose "if you do" steps would read the wrong effect refuses.
+fn misplaced(a: &Value) -> Answer<Ability> {
+    super::shown_discard::misplaced(a).then(|| Err(shape("this way source")))
+}
+
 /// `DiscardAllBut` of one player.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if k != "DiscardAllBut" {
@@ -184,72 +188,4 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     } else {
         Err(shape("discard all but players"))
     })
-}
-
-/// The kinds of a run, in [`tally`]'s order.
-const HELD: [&str; N] = [
-    "ChooseObjects",
-    "DiscardObjects",
-    "Reveal",
-    "LookAt",
-    "RevealFromHand",
-    "Observed",
-    "AnyNumber",
-];
-/// How many kinds [`HELD`] lists; the last is a word, not a node.
-const N: usize = 7;
-
-fn exempt(a: &Value, k: &str) -> bool {
-    let at = match k {
-        "Operation::ChooseObjects" => 0,
-        "Operation::DiscardObjects" => 1,
-        "Operation::Reveal" => 2,
-        "Operation::LookAt" => 3,
-        "Operation::RevealFromHand" => 4,
-        "ObjectSet::Observed" => 5,
-        "Count::AnyNumber" => 6,
-        _ => return false,
-    };
-    let (all, mine) = tally(a);
-    all[at] > 0 && all[at] == mine[at] && !super::shown_discard::misplaced(a)
-}
-
-/// How many of each kind of [`HELD`] `v` holds, and how many of them in a run
-/// of this lane that lowers.
-fn tally(v: &Value) -> ([usize; N], [usize; N]) {
-    let mut out = ([0; N], [0; N]);
-    let add = |out: &mut ([usize; N], [usize; N]), x: ([usize; N], [usize; N]), taken: bool| {
-        for i in 0..N {
-            out.0[i] += x.0[i];
-            out.1[i] += if taken { x.0[i] } else { x.1[i] };
-        }
-    };
-    match v {
-        Value::Arr(xs) => {
-            let mut left = 0usize;
-            for (i, x) in xs.iter().enumerate() {
-                // A read of an earlier instruction is marked only when the body
-                // lowers, which judges it then.
-                if left == 0
-                    && let Some((used, r)) = run(xs, i)
-                    && r.as_ref().map_or_else(|e| *e == shape("this way source"), |_| true)
-                {
-                    left = used;
-                }
-                add(&mut out, tally(x), left > 0);
-                left = left.saturating_sub(1);
-            }
-        }
-        Value::Obj(kv) => {
-            if let Some(i) = kind(v).and_then(|k| HELD.iter().position(|h| *h == k)) {
-                out.0[i] += 1;
-            }
-            for (_, x) in kv {
-                out.0[N - 1] += usize::from(x.str() == Some(HELD[N - 1]));
-                add(&mut out, tally(x), false);
-            }
-        }
-        _ => {}
-    }
-    out
 }

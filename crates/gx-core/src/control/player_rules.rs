@@ -151,10 +151,10 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
         let Some(s) = r.slots.get(usize::from(si)) else {
             break;
         };
-        // An emblem's abilities work in the command zone; a commander's there do not.
+        // An emblem's or a conspiracy's abilities work in the command zone; a commander's there do not.
         if s.status & status::PHASED_OUT != 0
             || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
-            || !(s.zone == zone::battlefield(r.n) || gx_view::emblem::is_emblem(s, prog, r.n))
+            || !(s.zone == zone::battlefield(r.n) || gx_view::emblem::commands(s, prog, r.n))
         {
             continue;
         }
@@ -181,12 +181,18 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     }
 }
 
+/// Whether the program has a static to give that is no layer part: a rule about a player, or a way
+/// to cast its card (CR 113.10).
+#[inline]
+pub(in crate::control) fn can_give(prog: &dyn Program) -> bool {
+    prog.side_flags() & gx_prog::side::flag(gx_prog::side::GIVEN_RULES) != 0
+}
+
 /// Whether some object may be given a static that is a rule about its controller (CR 113.10): a
 /// program whose given statics have none, and a board that gives none, answers from one bit.
 #[inline]
 pub(in crate::control) fn given(prog: &dyn Program, v: &View<'_>) -> bool {
-    prog.side_flags() & gx_prog::side::flag(gx_prog::side::GIVEN_RULES) != 0
-        && chars::granted_high_water(v.chars_spill) != 0
+    can_give(prog) && chars::granted_high_water(v.chars_spill) != 0
 }
 
 /// Calls `each` for every granted static on slot `idx` that carries player rules.

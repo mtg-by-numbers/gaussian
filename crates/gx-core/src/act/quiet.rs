@@ -159,8 +159,16 @@ where
             return Ok(());
         };
         emit_rows::<J, L, G>(g, d, log, pcx.prog, gone, batch, pay)?;
-        crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (gone, &[]), batch, matches)
-            .map_err(ActError::Trigger)?;
+        crate::trigger::after_write::<J, L, G>(
+            g,
+            d,
+            log,
+            pcx,
+            (gone, crate::act::lki::LeftRows::default()),
+            batch,
+            matches,
+        )
+        .map_err(ActError::Trigger)?;
     }
 }
 
@@ -189,6 +197,14 @@ where
         return Ok(());
     };
     emit_rows::<J, L, G>(g, d, log, pcx.prog, fell, batch, pay)?;
-    crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (fell, &[]), batch, matches)
-        .map_err(ActError::Trigger)
+    crate::trigger::after_write::<J, L, G>(
+        g,
+        d,
+        log,
+        pcx,
+        (fell, crate::act::lki::LeftRows::default()),
+        batch,
+        matches,
+    )
+    .map_err(ActError::Trigger)
 }

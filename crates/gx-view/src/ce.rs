@@ -25,6 +25,7 @@ mod build;
 mod builtin;
 pub(crate) mod cond;
 pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
+pub use cond::{designated, designation_gate, designations_given, seat_has};
 mod delta;
 pub(crate) use delta::for_granted_parts;
 pub use delta::tap_scoped;
@@ -59,7 +60,7 @@ use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use part::{layer, zone_bit};
 use quiet::quiet;
-pub(crate) use quiet::{any_monarch, seat_blessed, seat_max_speed};
+pub(crate) use quiet::{any_monarch, seat_blessed, seat_designated, seat_max_speed};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
@@ -92,6 +93,26 @@ pub const RECORD_PARTS: u8 = 8;
 
 /// `CeEntry.record` of a static's entry: no store record.
 pub const NO_RECORD: u16 = 0xFFFF;
+
+/// The program filter entry `e` tests beside the five tests of its part: a
+/// static's (CR 611.3a), or a resolved effect's that only changes the rules, so
+/// that its set is not fixed as it begins (CR 611.2c). An effect that changes
+/// characteristics or control has a fixed set and answers `None`. Ask
+/// [`Program::has_part_filters`](part::Program::has_part_filters) first.
+#[inline]
+pub fn scope_filter<'p>(
+    prog: &'p dyn part::Program,
+    e: &CeEntry,
+) -> Option<&'p gx_prog::filter::Filter> {
+    if e.record != NO_RECORD && (e.layer != layer::RULES || e.scope != ce_scope::NONE) {
+        return None;
+    }
+    // Engine point (CR 611.2c): wrong, a live effect reaches whatever passes the five tests.
+    if e.record != NO_RECORD && gx_state::mutant::on("live-effect-filter-unread") {
+        return None;
+    }
+    prog.part_filter(e.routine, e.part)
+}
 
 /// `CeEntry.flags` bits (06-ce-entry.toml: cda, locked, granted, full walk,
 /// dormant, walk-made), plus `MULTI` in the spare bit.

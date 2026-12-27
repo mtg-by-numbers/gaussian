@@ -250,7 +250,7 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The active seat (the store header's `active`, CR 102.1).
-pub fn active<G: EmitStore>(g: &mut G) -> u8 {
+pub fn active<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
     g.regions()
         .header
         .seat_fields

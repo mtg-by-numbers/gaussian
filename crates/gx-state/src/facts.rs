@@ -118,6 +118,10 @@ pub mod chars_spill_kind {
     /// oldest grant first (`routine` then the granting effect's low 13
     /// timestamp bits).
     pub const GRANTED_ONCE_TRIGGER: u8 = 9;
+    /// A chain entry holding triggered abilities granted in layer 6 whose text names the object
+    /// that gave them (CR 113.10, 201.5a): pairs of u16 words in `items`, oldest grant first
+    /// (`routine` then that object's slot).
+    pub const GRANTED_NAMED_TRIGGER: u8 = 10;
 }
 
 /// u16 words a staged payload carries a facts word in: the word
@@ -649,6 +653,7 @@ mod tests {
             chars_spill_kind::GRANTED_LANDWALK,
             chars_spill_kind::GRANTED_PROTECTION_CHOSEN,
             chars_spill_kind::GRANTED_ONCE_TRIGGER,
+            chars_spill_kind::GRANTED_NAMED_TRIGGER,
         ];
         let lki = [
             lki_spill_kind::FACTS,

@@ -18,7 +18,7 @@
 //! hidden slot in them; every other frame byte is public (12 "Redact").
 //!
 //! [`sees`] and [`hidden`] are the per-slot query a session calls;
-//! [`redact_slot`], [`redact_links`] and [`redact_frames`] are the store-side
+//! [`redact_slot`], [`redact_links`], [`redact_left`] and [`redact_frames`] are the store-side
 //! half of 12's agreement check, whose blob-side half is `gx-blob::redact`. Both read only `KNOWN` and `ZONE`
 //! and write nothing in the store. Cost: one byte test per slot asked; no
 //! game state, no derived buffer, nothing per event: a game with no
@@ -32,6 +32,7 @@ use gx_state::event::emit::{CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, fr
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::{Control, FrameChoose, FrameResolve};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_state::store::d10_combat::Combatant;
 use gx_state::zone::{self, ZoneKind, status};
 
 /// This view's id in derive's dependency order (D4).
@@ -173,6 +174,21 @@ pub fn redact_links(
             && slots.get(owner).is_some_and(|s| hidden(s, seat, n))
         {
             l.value = 0;
+            k += 1;
+        }
+    }
+    k
+}
+
+/// Clears the creature of every left row of the combat table (a row of no combatant, CR 508.5)
+/// whose slot holds an object hidden from `seat` now (12 "Redact"), in a copy the caller owns.
+/// Returns how many.
+pub fn redact_left(rows: &mut [Combatant], slots: &[Slot], seat: u8, n: usize) -> usize {
+    let mut k = 0;
+    for c in rows.iter_mut().filter(|c| c.obj == 0) {
+        let now = slots.get(usize::from(c.declared_target as u16));
+        if c.declared_target != 0 && now.is_some_and(|s| hidden(s, seat, n)) {
+            c.declared_target = 0;
             k += 1;
         }
     }

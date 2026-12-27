@@ -4,7 +4,7 @@
 //!   same views, where `P+` is `P` (hidden identities, generator, hidden links)
 //!   plus every hidden slot's non-public status bits and every hidden slot's
 //!   bit in a `Choose` or `Resolve` frame rewritten;
-//! - with the identities blanked, its slots, links and frames are
+//! - with the identities blanked, its slots, links, frames and combatants are
 //!   `gx-blob::redact`'s;
 //! - its views equal a rebuild, and a world dealt from it is today's world
 //!   wherever the fence cleared no status or frame bit;
@@ -193,7 +193,7 @@ fn fence(fx: &mut Fixture, c: &mut Counts) {
     }
 }
 
-/// With the identities blanked, the seat root's slots, links and frames are
+/// With the identities blanked, the seat root's slots, links, frames and combatants are
 /// `gx-blob::redact`'s. Returns the cases compared.
 fn against_redact(fx: &mut Fixture) -> u32 {
     let mut s = SeatRoot::new();
@@ -217,6 +217,8 @@ fn against_redact(fx: &mut Fixture) -> u32 {
             assert!(slots == back.slots, "{l} d={d}: slots differ from redact's");
             assert!(s.store().links == back.links, "{l} d={d}: links differ");
             assert!(s.store().frames == back.frames, "{l} d={d}: frames differ");
+            let rows = s.store().combatants == back.combatants;
+            assert!(rows, "{l} d={d}: combatants differ");
             cases += 1;
         }
     }

@@ -191,6 +191,18 @@ pub const DIVIDE_READ: u16 = 0x8000;
 /// controls (CR 208.1, 601.2d); its targets are "any number" up to that amount.
 pub const DIVIDE_MAX_POWER: u16 = DIVIDE_READ | 1;
 
+/// Whether the text `ops` of an ability names the object that gave it (CR 113.10, 201.5a): only
+/// for such an ability is the giver kept as it goes on the stack.
+#[must_use]
+pub fn names_giver(ops: &[Op]) -> bool {
+    ops.iter().any(|w| {
+        w.opcode == crate::op::Opcode::Get as u8
+            && crate::op::Instr::decode(*w).is_ok_and(|i| {
+                i.args[2] == crate::op::Arg::Imm(u16::from(crate::filter::prop::GIVEN_BY))
+            })
+    })
+}
+
 impl Spell<'_> {
     /// A spell with no cost and no effect: what an ability with no routine
     /// resolves as.
@@ -216,7 +228,8 @@ impl Spell<'_> {
 /// a "choose one" spell reads [`ModePick::ONE`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ModePick {
-    /// The fewest modes chosen (at least 1; 0 only with a `budget`, CR 700.2i).
+    /// The fewest modes chosen (at least 1; 0 only with a `budget`, CR 700.2i, or for a
+    /// triggered ability's "up to one", which with none leaves the stack, CR 603.3c).
     pub min: u8,
     /// The most modes chosen; a mode is chosen at most once (CR 700.2d).
     pub max: u8,
@@ -669,9 +682,12 @@ pub mod leg {
     /// With [`YOUR_TURN`]: the step cursor must be the upkeep too, "activate
     /// only during your upkeep" (CR 602.5b, 503.1).
     pub const YOUR_UPKEEP: u16 = 0x0001;
-    /// With [`YOUR_TURN`]: test the combat timing window in `n & 0x000F`
+    /// With [`YOUR_TURN`]: test the timing window in `n & 0x007F`
     /// (`crate::casting::combat_window`; CR 506.8, 506.8g).
     pub const COMBAT_WINDOW: u16 = 0x0080;
+    /// With [`YOUR_TURN`]: only while the activator is not the active player, "activate only if
+    /// it's not your turn" (CR 602.5b), which holds too while there is none (CR 800.4j).
+    pub const NOT_YOURS: u16 = 0x0002;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that counts every card in
     /// the activator's graveyard, or their hand with [`IN_HAND`]: at least
     /// `n & 0xFF` cards, or exactly that many with [`EXACT`] (CR 602.5b,
@@ -697,8 +713,11 @@ pub mod leg {
     pub const HOST_UNTAPPED: u16 = 0x0002;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests max speed:
     /// activate only if the activator has max speed (`speed >= 4`, CR 702.178a,
-    /// 702.179e, 602.5b). The rest of `n` and the filter are unused.
+    /// 702.179e, 602.5b). The rest of `n`, but [`BLESSING`]'s bit, and the filter are unused.
     pub const MAX_SPEED: u16 = 0x0100;
+    /// With [`MAX_SPEED`]: activate only if the activator has the city's blessing instead (CR
+    /// 702.131c, 602.5b).
+    pub const BLESSING: u16 = 0x0001;
     /// Put `n & 0xFF` counters of the kind `n >> 8` on the source as a cost (CR
     /// 118.3, 602.2b), in the cost stage under the activation's undo mark
     /// (`gx-core::control::activate::costs::counters`).

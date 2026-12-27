@@ -1,8 +1,9 @@
 //! `gx-core::act::tally::attacked`: the opponents-attacked tally (CR 508.6,
 //! 500.4; `OPPONENTS_ATTACKED`, id 20), written for a program that reads it.
 
-use super::{ActError, Pre};
+use super::{ActError, Pre, edge};
 use crate::replace::ReplError;
+use gx_prog::spell::tally::attack_flag;
 use gx_state::event::emit::combat_role;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
@@ -92,9 +93,9 @@ pub(super) fn mark<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    if ev.b & 0xFFFF != u32::from(crate::marks::link::ATTACKS_TURN) {
+    let Some(now) = crate::marks::attacks::Attacks::written(ev) else {
         return Ok(());
-    }
+    };
     let watched = !pcx.prog.history_watches().is_empty();
     let read = pcx.prog.tally_reads() & (1 << gx_prog::spell::tally::OPPONENTS_ATTACKED) != 0;
     if !watched && !read {
@@ -105,10 +106,48 @@ where
         *pulled = true;
     }
     if watched {
-        super::tally_watch_attack(g, d, pcx.prog, (ev.a, ev.b >> 16 > 1), pre);
+        super::tally_watch_attack(g, d, pcx.prog, (ev.a, now.times > 1), pre);
     }
     if read {
         tally(g, d, ev.a, pre);
     }
     Ok(())
+}
+
+/// The flags (`gx_prog::spell::tally::attack_flag`) of the watches the attacker `obj` passes as
+/// it is now (CR 508.1). `d` holds fresh `chars`.
+#[cold]
+#[inline(never)]
+pub(crate) fn attack_flags<G: EmitStore>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn gx_view::derive::Program,
+    obj: u32,
+) -> u16
+where
+    G::Derived: Buffer,
+{
+    // Engine point: which watches have counted the creature is not kept.
+    if gx_state::mutant::on("attack-watch-forgets-whom-it-counted") {
+        return 0;
+    }
+    let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(obj)) else {
+        return 0;
+    };
+    let Some(e) = chars::get(&d.view(), usize::from(si)) else {
+        return 0;
+    };
+    let slot = g.regions().slots.get(usize::from(si));
+    let watches = prog.history_watches();
+    let mut flags = 0;
+    let hit = |k| flags |= attack_flag(watches, k).unwrap_or(0);
+    super::watch_hits(
+        prog,
+        watches,
+        edge::ATTACKED,
+        (&e, obj, slot),
+        e.controller(),
+        hit,
+    );
+    flags
 }

@@ -30,6 +30,18 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let chosen = chosen_of(cx.g, q, fx.targets.len());
     set_targets(cx.g, &*cx.d, f, fx, &chosen);
+    // CR 108.4a, 608.2b: a card that left a graveyard since it was chosen was its owner's, and
+    // its slot keeps the owner wherever the card goes. Engine point: it says nobody's.
+    if f.reads_target_controller() && !gx_state::mutant::on("gone-target-shares-no-player") {
+        for (to, &t) in fx.target_seats.iter_mut().zip(&fx.targets) {
+            if t != 0
+                && *to == gx_prog::filter::NO_TARGET_SEAT
+                && let Some(s) = (cx.g.regions().slots).get(usize::from(ObjRef::from_u32(t).slot))
+            {
+                *to = s.owner();
+            }
+        }
+    }
     Ok(())
 }
 

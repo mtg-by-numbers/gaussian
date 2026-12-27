@@ -6,7 +6,7 @@
 //! One list per card, from its row's `mode_targets` (and per trigger from
 //! `TriggerRow::mode_targets`): the first target index of each mode, then one
 //! past the last. A spell or trigger that is not modal has an empty list.
-//! `picks` holds each card's spell `ModePick` (`ModePick::ONE` when it is not
+//! `picks` holds each card's spell `ModePick` (a trigger's stands beside its offsets) (`ModePick::ONE` when it is not
 //! a multi-mode or surcharge spell).
 //!
 //! Cost: built once with the program; a read is one vector index, made
@@ -28,7 +28,7 @@ pub struct Modes {
     chooser: Vec<u8>,
     extra: Vec<(Vec<u8>, Vec<gx_prog::spell::Pips>, u32)>,
     costs: bool,
-    by_trigger: Vec<Vec<Vec<u8>>>,
+    by_trigger: Vec<Vec<(Vec<u8>, ModePick)>>,
     /// Each card's activated abilities' offsets (CR 602.2b, 700.2c).
     by_ability: Vec<Vec<Vec<u8>>>,
     /// Each card's triggers' `TriggerRow::mode_history`.
@@ -47,7 +47,11 @@ impl Modes {
             costs: rows.iter().any(|r| !r.mode_extra.1.is_empty()),
             by_trigger: rows
                 .iter()
-                .map(|r| r.triggers.iter().map(|t| t.mode_targets.clone()).collect())
+                .map(|r| {
+                    let of =
+                        |t: &gx_compile::layout::TriggerRow| (t.mode_targets.clone(), t.mode_pick);
+                    r.triggers.iter().map(of).collect()
+                })
                 .collect(),
             by_ability: rows
                 .iter()
@@ -63,11 +67,8 @@ impl Modes {
     /// The offsets of the spell or trigger whose routine is `routine`
     /// (`Program::mode_targets`).
     pub fn of_routine(&self, routine: u16) -> &[u8] {
-        if let Some((c, i)) = trigger_split(routine) {
-            return usize::from(c)
-                .checked_sub(1)
-                .and_then(|c| self.by_trigger.get(c)?.get(usize::from(i)))
-                .map_or(&[], Vec::as_slice);
+        if let Some(t) = trigger_split(routine) {
+            return self.trigger(t).map_or(&[], |t| &t.0);
         }
         if let Some(k) = routine.checked_sub(ABILITIES) {
             return usize::from(k / 8)
@@ -85,9 +86,18 @@ impl Modes {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// How many modes the spell whose routine is `routine` chooses and its
-    /// per-extra-mode surcharge (`Program::mode_pick`).
+    /// The offsets and pick of trigger `i` of card `c`.
+    fn trigger(&self, (c, i): (u16, u8)) -> Option<&(Vec<u8>, ModePick)> {
+        let c = usize::from(c).checked_sub(1)?;
+        self.by_trigger.get(c)?.get(usize::from(i))
+    }
+
+    /// How many modes the spell or trigger whose routine is `routine` chooses and a
+    /// spell's per-extra-mode surcharge (`Program::mode_pick`).
     pub fn pick_of_routine(&self, routine: u16) -> ModePick {
+        if let Some(t) = trigger_split(routine) {
+            return self.trigger(t).map_or(ModePick::ONE, |t| t.1);
+        }
         (routine < statics::BASE)
             .then(|| {
                 usize::from(routine)

@@ -255,8 +255,9 @@ pub mod link {
     /// The same for a modal trigger that remembers them this turn only.
     /// Per-turn. M1P-12b's.
     pub const MODES_TURN: u16 = 0x7E06;
-    /// How many times this object was declared as an attacker this turn,
-    /// saturating at `u16::MAX` (CR 603.2, 508.1, 508.4, 514.2, 400.7).
+    /// How many times this object was declared as an attacker this turn, and the watches that
+    /// have counted it (CR 603.2, 508.1, 508.4, 514.2, 400.7): read and written through
+    /// [`super::attacks`] alone.
     /// Put-attacking entries and reselects do not increment it. Per-turn:
     /// freed when the next turn begins.
     pub const ATTACKS_TURN: u16 = 0x7E07;
@@ -790,6 +791,7 @@ pub mod routine {
     pub const REGION: (u16, u16) = (0x7E00, 0x7FFF);
 }
 
+pub mod attacks;
 pub mod read;
 pub mod turn_rule;
 

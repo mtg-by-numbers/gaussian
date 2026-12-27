@@ -36,8 +36,10 @@ fn a_crime_or_a_descent_is_a_tally_of_at_least_one() {
         Ok(StaticCond::TurnHistory(History::Descended, 1))
     );
     assert_eq!(cond_of("CommittedCrime", true), Ok(StaticCond::Not(Box::new(crimes))));
-    // Another state of the player is still refused.
-    assert!(cond_of("Monarch", false).is_err());
+    // CR 725.1, 611.3a: the monarchy of the controller is a condition of its own.
+    assert_eq!(cond_of("Monarch", false), Ok(StaticCond::YouAreMonarch));
+    // A state with no reader is refused.
+    assert!(cond_of("NoSuchState", false).is_err());
 }
 
 #[test]

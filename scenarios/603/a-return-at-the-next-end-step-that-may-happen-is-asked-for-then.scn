@@ -1,0 +1,99 @@
+# When an Aura or Equipment its controller controls is put into a graveyard, a creature (Oracle id
+# 80f8fb4c-cc6d-4b41-abb3-471dc96d4b2a) lets them return that card at the beginning of the next end step.
+# The choice is made as that delayed trigger resolves (CR 603.7c), not as it is made: yes for the first
+# Equipment; no for the second, which was destroyed in the end step and waits for the next one, with the
+# creature gone by then; and nothing is asked for the third, whose card has left the graveyard (CR 608.2d).
+scenario a-return-at-the-next-end-step-that-may-happen-is-asked-for-then
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed optional oracle
+def "Bright Smith" oracle 80f8fb4c-cc6d-4b41-abb3-471dc96d4b2a
+def "Iron Glove" oracle 1aaddaeb-baab-42b6-a442-d97339da54db
+
+[setup]
+card p1 battlefield "Bright Smith" as @smith
+card p1 battlefield "Iron Glove" as @e1
+card p1 battlefield "Iron Glove" as @e2
+card p1 battlefield "Iron Glove" as @e3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 op DESTROY @e1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+count p1 stack 0
+zone @e1 graveyard
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @e1 hand
+
+[actions]
+p1 op DESTROY @e2
+p1 pass
+p2 pass
+p1 op DESTROY @e3
+p1 pass
+p2 pass
+p1 op DESTROY @smith
+p1 op MOVE @e3 exile
+
+[expect]
+decision p1 priority end
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 main2
+p2 pass
+p1 pass
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority end
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p2 priority end
+count p1 stack 0
+zone @e2 graveyard
+zone @e3 exile

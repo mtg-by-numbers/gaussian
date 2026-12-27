@@ -193,6 +193,24 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     picks::pending(cx, f, (i as usize, n as usize))
 }
 
+/// CR 601.2c, 602.2b: whether the target at the cursor, an "up to" one with nothing left to
+/// choose, was passed unasked: it and the rest of its word stay unchosen, as `DONE` leaves them.
+/// A target that must be chosen is asked without a listing. The cast's twin is
+/// `cast::modes::targets_stage`.
+pub(super) fn pass_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    let i = cx.read(f.at as usize + CURSOR, 1) as usize;
+    let me = stack_obj(cx, f).slot;
+    let up_to = i >= ab.effect.targets.len() || upto::optional(upto::mask_of(cx, me), i);
+    if !up_to || !upto::only_done(|sink| enumerate(cx, f, DecisionKind::Choose, sink))? {
+        return Ok(false);
+    }
+    resume(cx, f, upto::DONE).map(|()| true)
+}
+
 /// The target decision's list: every legal candidate for the target at
 /// the cursor, ascending (seats, then slots + 16), never the ability itself
 /// (CR 115.5); the source only when the filter says "another". A view-pool
@@ -331,8 +349,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at + CURSOR, 1, next as u64)
 }
 
-/// CR 702.21a: pends ward triggers for any opponent-controlled ward permanent
-/// targeted by the committed activated ability.
+/// CR 700.13: the ability is activated; with its targets it may be a crime.
 pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -340,7 +357,7 @@ pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> Result<(), StepError> {
     let raw = cx.read(f.at as usize + STACK_OBJ, 4) as u32;
     if raw != 0 {
-        crate::trigger::becomes_target::targeted(cx, ObjRef::from_u32(raw), seat)?;
+        crate::trigger::becomes_target::committed(cx, ObjRef::from_u32(raw), seat)?;
     }
     Ok(())
 }

@@ -95,6 +95,7 @@ mod points;
 mod quiet;
 pub mod shuffle;
 mod tally;
+pub(crate) use tally::attack_flags;
 mod toxic;
 use commit::commit;
 use shuffle::ShuffleSource;
@@ -102,8 +103,8 @@ pub(crate) use toxic::damage_to_leaver;
 pub mod observe;
 
 pub(crate) use lki::{
-    ability_source_lki, group_lki_row, held_lki, held_lki_attached, held_lki_counters,
-    held_lki_owner, held_spell_row, lki_card_slot, pending_source_lki,
+    ability_source_lki, group_lki_row, held_lki, held_lki_attached, held_lki_cells,
+    held_lki_counters, held_lki_owner, held_spell_row, lki_card_slot, pending_source_lki,
 };
 
 /// A collecting set member's last-known image (CR 608.2h, 400.7j): see

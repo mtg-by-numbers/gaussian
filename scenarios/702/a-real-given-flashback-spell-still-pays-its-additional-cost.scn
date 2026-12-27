@@ -1,0 +1,38 @@
+# Given flashback replaces the mana cost alone (CR 118.9d): the sacrifice the card asks for is still
+# paid (CR 118.8), and with no creature to give up the card cannot be cast.
+scenario a-real-given-flashback-spell-still-pays-its-additional-cost
+cites 702.34a
+source cr-rule 702.34a
+seats 4
+format commander
+tag cast flashback grant oracle multiplayer additional-cost
+def "Night Library" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+def "Burnt Gift" oracle 0b67dff0-5bb7-44fe-a72b-d3b1a6c0ee72
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Night Library" as @lib
+card p1 graveyard "Burnt Gift" as @one
+card p1 graveyard "Burnt Gift" as @two
+card p1 battlefield "Moss Cub" as @cub
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one as given-flashback
+p1 choose @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub graveyard
+zone @one exile
+pool p1 4
+not-castable-as @two given-flashback

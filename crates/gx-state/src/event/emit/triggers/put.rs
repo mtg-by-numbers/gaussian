@@ -13,6 +13,9 @@ pub const DROP: u8 = 1;
 /// The bit of [`Pending::reserve`] (`flags2`, `08-pending.toml`) that says that the last entry of the
 /// run at `group_at` is the event's other object, not a member of the group.
 const OTHER: u16 = 1 << 8;
+/// The next bit of `flags2`: the last entry of the run is the object that gave the ability (CR
+/// 113.10, 201.5a), behind the event's other object when it has both.
+const GIVER: u16 = 1 << 9;
 
 /// The parts of a pending row's `reserve` (`08-pending.toml`). These alone read and write it.
 impl Pending {
@@ -46,9 +49,27 @@ impl Pending {
         self.reserve |= OTHER;
     }
 
-    /// The run word of the event group's members, without the event's other object; 0 for none.
+    /// Whether the last entry of the run at `group_at` is the object that gave the ability.
+    pub const fn has_giver(&self) -> bool {
+        self.reserve & GIVER != 0
+    }
+
+    /// Says that the last entry of the staged group is the object that gave the ability.
+    pub const fn set_giver(&mut self) {
+        self.reserve |= GIVER;
+    }
+
+    /// The bits of the group word on the stack that say what the run ends with.
+    pub(super) const fn ends(&self) -> u32 {
+        let other = if self.has_other() { GROUP_OTHER_BIT } else { 0 };
+        let giver = if self.has_giver() { GROUP_GIVER_BIT } else { 0 };
+        other | giver
+    }
+
+    /// The run word of the event group's members, without the event's other object and the giver;
+    /// 0 for none.
     pub const fn members_at(&self) -> u16 {
-        members_of(self.group_at, self.has_other())
+        members_of(self.group_at, self.ends())
     }
 
     /// Whether the put names a player in the facts word: the event's, with no subject LKI

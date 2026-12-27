@@ -1,0 +1,57 @@
+# A real Equipment (Oracle id 8242cd78-6675-43b5-8924-0a88c3aa6f76) hears its creature
+# attack in the turn's opening combat only, and adds a combat phase. The phase it
+# adds is a later one (CR 500.8), so attacking there does not trigger (CR 603.4) and
+# the postcombat main phase follows. Four seats.
+scenario a-real-if-of-the-first-combat-phase-adds-one-more-and-not-a-third
+cites 500.8 603.4
+source cr-rule 500.8
+seats 4
+format commander
+tag combat turn trigger oracle multiplayer
+def "Stand-in Horn" oracle 8242cd78-6675-43b5-8924-0a88c3aa6f76
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hound" as @hound
+card p1 battlefield "Stand-in Horn" attached @hound as @horn
+turn p1 begin-combat number 3
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @hound
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2

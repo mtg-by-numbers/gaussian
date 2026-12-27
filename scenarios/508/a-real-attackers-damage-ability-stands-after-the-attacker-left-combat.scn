@@ -1,0 +1,64 @@
+# p1's real creature (Oracle id de672a4b-07eb-4be8-a03f-23dfbb7ac0fa,
+# 6/6) attacks p2. Its ability deals 1 damage to a
+# creature the defending player controls, so p2's creature alone may be chosen. p1 activates it
+# twice and the attacker is then removed from combat: p2 is still the player it was attacking (CR
+# 508.5), the target is still legal (CR 608.2b), and the 2/2 takes 2 damage and dies.
+scenario a-real-attackers-damage-ability-stands-after-the-attacker-left-combat
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag combat target multiplayer oracle
+def "Ember Wyrm" oracle de672a4b-07eb-4be8-a03f-23dfbb7ac0fa
+def "Ember Flat" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ember Flat" as @m1
+card p1 battlefield "Ember Flat" as @m2
+card p1 battlefield "Ember Wyrm" as @wyrm
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @two
+card p3 battlefield "Plain Bear" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wyrm p2
+p1 attack done
+p1 activate @m1
+p1 activate @wyrm
+
+[expect]
+decision p1 choose
+offered target @two
+not-offered target @three
+not-offered target @mine
+
+[actions]
+p1 choose target @two
+p1 activate @m2
+p1 activate @wyrm
+p1 choose target @two
+p1 op REMOVE_FROM_COMBAT @wyrm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+zone @three battlefield
+zone @mine battlefield

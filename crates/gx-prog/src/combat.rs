@@ -162,6 +162,15 @@ pub mod flags {
     /// is attacking a player and no other creature attacks that player
     /// (CR 506.6, 303.4).
     pub const HOST_ATTACKING_ALONE: u8 = 16;
+    /// The check applies only while its source's controller has an enduring
+    /// story (CR 702.195b, 611.3a).
+    pub const ENDURING_STORY: u8 = 32;
+    /// The [`super::Kind::CantAttackUnless`] check forbids a defender who does control one
+    /// ("can't attack if defending player controls ...", CR 508.1c).
+    /// The [`super::Kind::CantBeBlockedBy`] check applies only while the attacker's defending
+    /// player controls at least [`super::Check::pips`]`[0]` permanents that pass
+    /// [`super::Check::who`], read with that player as "you" (CR 506.2, 509.1b).
+    pub const DEFENDER_CONTROLS: u8 = 64;
 }
 
 impl Check {

@@ -1,7 +1,7 @@
 //! "If you attacked with creatures with total power N or greater this combat"
 //! (`Condition::PlayerDid` of `PlayerHistory::AttackedWithTotalPower` in
 //! `ObjectWindow::ThisCombat` for `AbilityController`, CR 603.4, 508.1, 508.4)
-//! lowers in `m1p_history` to `Cond::OnEvent` over the sum of powers of
+//! lowers in `history` to `Cond::OnEvent` over the sum of powers of
 //! attacking creatures the controller controls. Another window, another player
 //! or a non-constant number refuses by shape; another history beside it
 //! refuses by its own name.

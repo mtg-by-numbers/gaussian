@@ -245,6 +245,33 @@ pub fn alone_cond(c: &gx_ir::statics::StaticCond) -> bool {
     matches!(c, SourceAttackingAlone | HostAttackingAlone)
 }
 
+/// The check of rule `x` of static `s` while its source's defending player controls something
+/// (CR 506.2, 509.1b): the source's own "can't be blocked", by any creature or by some. `None`
+/// for a static without that condition; any other rule or scope refuses.
+pub fn while_defender_controls(
+    x: &Rule,
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+) -> Result<Option<Check>, Refusal> {
+    let Some(gx_ir::statics::StaticCond::DefenderControls { filter, n }) = &s.cond else {
+        return Ok(None);
+    };
+    let any = IrFilter::Any;
+    let by = match x {
+        Rule::CantBeBlocked => &any,
+        Rule::BlockedBy(by) => by,
+        _ => return Err("engine:defending player condition".to_owned()),
+    };
+    let mut c = blocked_by(by, &s.scope, st)?;
+    if c.scope != CheckScope::SelfOnly || c.who != Filter::ANY {
+        return Err("engine:defending player condition scope".to_owned());
+    }
+    c.flags = gx_prog::combat::flags::DEFENDER_CONTROLS;
+    c.who = crate::filter::compile_with(filter, Site::Combat, st, crate::filter::fills::COMBAT)?;
+    c.pips[0] = *n;
+    Ok(Some(c))
+}
+
 /// The check flag of a static gated on "attacking alone" (CR 506.6): zero for
 /// any other static. Such a static serves only a lone "can't be blocked" rule
 /// (`engine:attacking alone condition` otherwise): it has no layer condition.
@@ -608,7 +635,7 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
     })
 }
 
-/// The check a [`Rule::CantAttackYou`] or [`Rule::CantAttackUnless`] over the
+/// The check a [`Rule::CantAttackYou`] or [`Rule::CantAttackUnless`] (`CantAttackIf`) over the
 /// static scope `sc` compiles to (CR 508.1c, 802.3a), gated by `flags`
 /// (CR 611.3a). The scope is the static's own subject, as a blocker rule's is
 /// ([`group`]); the "you" is the source's controller for the first and the
@@ -626,9 +653,13 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
                 },
             Filter::ANY,
         ),
-        Rule::CantAttackUnless(f) => (
+        Rule::CantAttackUnless(f) | Rule::CantAttackIf(f) => (
             Kind::CantAttackUnless,
-            flags,
+            if matches!(x, Rule::CantAttackIf(_)) {
+                flags | gx_prog::combat::flags::DEFENDER_CONTROLS
+            } else {
+                flags
+            },
             crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT)?,
         ),
         _ => return Err("engine:attack where scope".to_owned()),

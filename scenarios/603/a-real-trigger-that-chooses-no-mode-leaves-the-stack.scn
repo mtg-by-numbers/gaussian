@@ -1,0 +1,37 @@
+# A real enters ability that may choose no mode: with none chosen it is gone and nothing happens.
+scenario a-real-trigger-that-chooses-no-mode-leaves-the-stack
+cites 603.3c
+source cr-rule 603.3c
+seats 4
+format commander
+tag oracle
+def "Stub Herald" oracle df7397b6-9a37-4012-8677-ae8e3b7c4bc3
+def "Stub Pond" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Stub Relic" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Stub Herald" as @c
+card p2 battlefield "Stub Relic" as @a
+mana p1 {G}{G}{G}{G}
+card p1 library "Stub Pond" x 9
+card p2 library "Stub Pond" x 9
+card p3 library "Stub Pond" x 9
+card p4 library "Stub Pond" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+offered mode 0
+not-offered mode 1
+offered mode done
+[actions]
+p1 choose done
+[expect]
+count p1 stack 0
+decision p1 priority main1
+zone @a battlefield

@@ -125,7 +125,13 @@ Every width scales with the seat count S
 ([01](01-store-identity-zones.md#byte-ledger) gives S and every row's bytes).
 The combatant table holds S/4 rows and as many block pairs; row indexes are u16.
 A combatant or block pair past S/4 is a capacity stall, counted, never a silent
-drop; G0 measures the largest token combat in the corpus against it. An object's
+drop; G0 measures the largest token combat in the corpus against it. An attacker that
+leaves combat leaves a *left row* at the END of the table: the creature and the player it
+was attacking, still its defending player (508.5). The header's count is that of the
+combatants alone, and every other field of a left row is 0, so no reader takes it for a
+combatant. Where the two ends meet a combatant takes the place of the oldest left row: left
+rows never cause a stall. They go as the combat phase ends, early or not, and with the
+attacking or the defending player who leaves the game (800.4a). An object's
 combat role is the attacking and blocking bits of its slot status; its row is
 found by a scan of the live rows, which number a few dozen in a typical combat.
 An attacked planeswalker or battle has its own `ATTACKED` row, written by the

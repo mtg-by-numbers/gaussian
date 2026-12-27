@@ -1,6 +1,6 @@
 //! Lowering of per-turn spell-cast (`SpellsCast`, `NoncreatureSpellsCast`,
 //! `InstantSorcerySpellsCast`) and sacrifice (`Sacrifices`) `Expr::EventHistory`
-//! expressions in `gx-front::lower::lanes::m1p_history` (CR 500.4, 601.2i,
+//! expressions in `gx-front::lower::history` (CR 500.4, 601.2i,
 //! 602.5b, 608.2c, 611.3a, 701.21a; #4070).
 
 gx_alloc::install!();

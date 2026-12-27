@@ -177,6 +177,8 @@ pub mod designation {
     pub const INITIATIVE: u8 = 1;
     /// The city's blessing (CR 702.131).
     pub const CITYS_BLESSING: u8 = 2;
+    /// An enduring story (CR 702.195b).
+    pub const ENDURING_STORY: u8 = 3;
     /// Speed (CR 702.179): the seat's `speed` byte takes the value.
     pub const SPEED: u8 = 8;
     /// The commander pending-return bits of the seat's `cmdr_flags` (13,

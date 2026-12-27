@@ -20,8 +20,7 @@
 //! when the very next instruction puts that card on top: the shuffled-in card
 //! is then back on top, the same library state (CR 401.4: the card is not
 //! shuffled, then put on top). Every other shuffle excluding cards, order,
-//! chooser, destination or count keeps its refusal; the chain kinds are
-//! exempted only inside an ability holding one of these chains.
+//! chooser, destination or count keeps its refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -35,8 +34,8 @@ use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, PlayerRef};
 use gx_ir::library::{Dest, Library, Rest, Take};
 
-/// The parser kinds this lane lowers everywhere they appear: none (every
-/// chain kind lowers only inside a matched chain, [`exempt`]).
+/// The parser kinds this lane lowers: none here, the ones it reads are in
+/// `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -44,7 +43,6 @@ pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -52,86 +50,6 @@ pub const HOOKS: Hooks = Hooks {
 const LOOK: &str = "GxLookArrange";
 /// The synthetic operation a matched put-on-top becomes.
 const TOP: &str = "GxPutFoundOnTop";
-
-/// Chain flag: the look at the top and the optional take of the top card.
-const TOP_CARD: u8 = 1;
-/// Chain flag: the reveal, the any-number take and the graveyard rest.
-const DIG: u8 = 2;
-/// Chain flag: the shuffle excluding the found card, then put on top.
-const FOUND: u8 = 4;
-/// Chain flag: the reveal of a player's top card and its mandatory move.
-const REVEAL_TOP: u8 = 8;
-
-/// Chain flag: the top card you may put somewhere, else elsewhere (`library::top_else`).
-const TOP_ELSE: u8 = 16;
-
-/// The kinds a chain flag exempts.
-const KINDS_OF: [(u8, &[&str]); 5] = [
-    (
-        TOP_ELSE,
-        &[
-            "Operation::LookAt",
-            "Operation::Reveal",
-            "SequenceEnd::Top",
-            "SequenceEnd::Bottom",
-            "ObjectSet::Take",
-            "Operation::MoveTopCard",
-            "Condition::PaymentChosen",
-        ],
-    ),
-    (
-        TOP_CARD,
-        &[
-            "Operation::LookAt",
-            "SequenceEnd::Top",
-            "ObjectSet::Take",
-            "Operation::MoveTopCard",
-        ],
-    ),
-    (
-        DIG,
-        &[
-            "Operation::LookAt",
-            "Operation::Reveal",
-            "SequenceEnd::Top",
-            "SequenceEnd::Bottom",
-            "ObjectSet::Take",
-            "Operation::ChooseObjects",
-            "Operation::ReorderLibrary",
-            "SelectionConstraint::CanMoveTo",
-            "Count::AnyNumber",
-            "Count::UpTo",
-            "Count::AsManyAsCan",
-            "Count::Exactly",
-            "CardOrder::Random",
-            "CardOrder::Chosen",
-            "ObjectSet::Matching",
-            "ObjectSet::Observed",
-            "ObjectSet::InZone",
-            "ObjectSet::Difference",
-            "ObjectSet::Union",
-            "ObjectSet::Transition",
-            "ObjectPhase::Before",
-        ],
-    ),
-    (
-        FOUND,
-        &[
-            "Operation::ReorderLibrary",
-            "CardOrder::Chosen",
-            "SequenceEnd::Top",
-        ],
-    ),
-    (
-        REVEAL_TOP,
-        &[
-            "Operation::Reveal",
-            "SequenceEnd::Top",
-            "ObjectSet::Take",
-            "Operation::MoveTopCard",
-        ],
-    ),
-];
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -566,40 +484,32 @@ fn match_may_look_bottom(ins: &[Value], at: usize) -> Option<(usize, Value)> {
     Some((2, optional))
 }
 
-/// An instruction array with its matched chains replaced, and the flags of
-/// the chains found; `None` when none matched.
-fn rewrite(ins: &[Value]) -> Option<(Vec<Value>, u8)> {
+/// An instruction array with its matched chains replaced; `None` when none matched.
+fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
     let mut out = Vec::with_capacity(ins.len());
-    let mut flags = 0;
+    let mut same = 0;
     let mut searched: Vec<i64> = Vec::new();
     let mut i = 0;
     while i < ins.len() {
         if let Some(parts) = top_else::read(ins, i) {
-            flags |= TOP_ELSE;
             out.push(synthetic(LOOK, obj(parts)));
             i += 3;
         } else if let Some((used, one)) = match_may_look_bottom(ins, i) {
-            flags |= TOP_ELSE;
             out.push(one);
             i += used;
         } else if let Some((used, one)) = match_top_card(ins, i) {
-            flags |= TOP_CARD;
             out.push(one);
             i += used;
         } else if let Some((used, one)) = match_look(ins, i) {
-            flags |= DIG;
             out.push(one);
             i += used;
         } else if let Some((used, two)) = match_shuffle_in(ins, i) {
-            flags |= REVEAL_TOP;
             out.extend(two);
             i += used;
         } else if let Some((used, one)) = match_reveal_top(ins, i) {
-            flags |= REVEAL_TOP;
             out.push(one);
             i += used;
         } else if let Some((used, two)) = match_found(ins, i, &searched) {
-            flags |= FOUND;
             out.extend(two);
             i += used;
         } else {
@@ -607,27 +517,27 @@ fn rewrite(ins: &[Value]) -> Option<(Vec<Value>, u8)> {
                 searched.push(r);
             }
             out.push(ins[i].clone());
+            same += 1;
             i += 1;
         }
     }
-    (flags != 0).then_some((out, flags))
+    (same < ins.len()).then_some(out)
 }
 
 /// `v` with every `instructions` array (at any depth) rewritten; `None` when
-/// nothing matched. `flags` collects the chains found.
-fn walk(v: &Value, flags: &mut u8) -> Option<Value> {
+/// nothing matched.
+fn walk(v: &Value) -> Option<Value> {
     match v {
         Value::Obj(m) => {
             let mut out: Option<Vec<(String, Value)>> = None;
             for (i, (k, x)) in m.iter().enumerate() {
-                let inner = walk(x, flags);
+                let inner = walk(x);
                 let base = inner.as_ref().unwrap_or(x);
                 let again = (k == "instructions")
                     .then(|| base.arr())
                     .flatten()
                     .and_then(rewrite);
-                if let Some((new, f)) = again {
-                    *flags |= f;
+                if let Some(new) = again {
                     out.get_or_insert_with(|| m.clone())[i].1 = Value::Arr(new);
                 } else if let Some(new) = inner {
                     out.get_or_insert_with(|| m.clone())[i].1 = new;
@@ -638,7 +548,7 @@ fn walk(v: &Value, flags: &mut u8) -> Option<Value> {
         Value::Arr(xs) => {
             let mut out: Option<Vec<Value>> = None;
             for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = walk(x, flags) {
+                if let Some(new) = walk(x) {
                     out.get_or_insert_with(|| xs.clone())[i] = new;
                 }
             }
@@ -651,20 +561,8 @@ fn walk(v: &Value, flags: &mut u8) -> Option<Value> {
 /// An ability holding a look chain of this lane: lowered from a copy whose
 /// chains are this lane's synthetic operations; `None` for any other.
 fn ability(a: &Value) -> Answer<Ability> {
-    let mut flags = 0;
-    let copy = walk(a, &mut flags)?;
+    let copy = walk(a)?;
     Some(super::m1_thisway::lowered_copy(a, &copy))
-}
-
-/// Whether kind `k` inside ability `a` is lowered by a chain this lane
-/// matched there (CR 701.20, 701.23).
-fn exempt(a: &Value, k: &str) -> bool {
-    let wanted = |f: u8| KINDS_OF.iter().any(|(b, ks)| f & b != 0 && ks.contains(&k));
-    if !KINDS_OF.iter().any(|(_, ks)| ks.contains(&k)) {
-        return false;
-    }
-    let mut flags = 0;
-    walk(a, &mut flags).is_some() && wanted(flags)
 }
 
 /// The two synthetic operations.

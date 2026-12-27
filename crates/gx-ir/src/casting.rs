@@ -196,6 +196,9 @@ pub enum Casting {
     /// permanent this spell becomes enters tapped and attacking what the creature returned
     /// for it attacked. The cost itself is the face's [`Casting::AlternativeCost`].
     SneakRider,
+    // fam-conditions (D-LABEL append)
+    /// CR 601.3: cast only while the condition holds, the caster being "you".
+    OnlyIf(Box<crate::flow::Cond>),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).
@@ -212,4 +215,43 @@ pub enum CombatWindow {
     /// "Only during combat after blockers are declared" (CR 506.8f, 506.8c); closed
     /// for a combat phase whose declare blockers step is skipped. Appended.
     DuringCombatAfterBlockers,
+    // fam-periods
+    /// A part of the turn, in the turns named (CR 500.1, 102.1, 506.8).
+    During(Period, Turns),
+}
+
+/// A part of a turn a [`CombatWindow::During`] names (CR 500.1, 506.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Period {
+    /// The whole turn.
+    Turn,
+    /// One step or main phase: any turn's, so "during any upkeep step".
+    Step(crate::ability::Step),
+    /// Every step of a combat phase (CR 506.1, 506.8c).
+    Combat,
+    /// Every time but a combat phase's (CR 506.1).
+    NotCombat,
+    /// Before the first combat phase's blockers are declared (CR 506.8b, 506.8d, 506.8e).
+    BeforeBlockers,
+    /// Before the first combat phase's end of combat step (CR 506.8d, 506.8e).
+    BeforeEndOfCombat,
+    /// Once the upkeep step is over (CR 503.1).
+    AfterUpkeep,
+    /// Until the end step begins (CR 513.1).
+    BeforeEndStep,
+    /// Either main phase (CR 505.1).
+    Main,
+    /// The first combat phase of the turn (CR 506.1, 500.8).
+    FirstCombat,
+}
+
+/// Whose turns a [`Period`] is in (CR 102.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Turns {
+    /// Every player's.
+    Any,
+    /// Only those of the player who casts or activates.
+    Yours,
+    /// Only those of that player's opponents.
+    Opponents,
 }

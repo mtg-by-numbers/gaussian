@@ -98,6 +98,14 @@ pub const CAP1_LURE: u16 = 129;
 pub const BANDER: u16 = 130;
 /// A 3/3 creature with trample (CR 702.19a).
 pub const TRAMPLER: u16 = 131;
+/// An Aura and an Equipment without an ability (CR 303.4, 301.5).
+pub const PLAIN_AURA: u16 = 132;
+pub const PLAIN_BLADE: u16 = 133;
+/// "Creatures you control can't be blocked by enchanted / equipped / modified
+/// creatures" (CR 509.1b, 700.9).
+pub const VEIL_ENCHANTED: u16 = 134;
+pub const VEIL_EQUIPPED: u16 = 135;
+pub const VEIL_MODIFIED: u16 = 136;
 
 const FLY_GRANT_ROUTINE: u16 = 0x2014;
 const MUST_ATK_ROUTINE: u16 = 0x2010;
@@ -264,6 +272,24 @@ const CHK_BLOCKED_BY_SMALL: [Check; 1] = [Check {
     who: gx_prog::filter::Filter::ANY,
     by: SMALL_BLOCKER,
 }];
+/// The veil's check for a blocker that has the [`atom::worn`] bit `mask`.
+const fn blocked_by_worn(mask: u8) -> [Check; 1] {
+    use gx_prog::filter::{Atom, Filter, atom};
+    let mut by = Filter::ANY;
+    by.atoms[0] = Atom {
+        kind: atom::WORN,
+        cmp: gx_prog::filter::cmp::EQ,
+        value: mask as i16,
+        clauses: 0xff,
+    };
+    by.atoms_n = 1;
+    let mut c = CHK_BLOCKED_BY_SMALL[0];
+    c.by = by.with_needs();
+    [c]
+}
+const CHK_BLOCKED_BY_ENCHANTED: [Check; 1] = blocked_by_worn(gx_prog::filter::atom::worn::ENCHANTED);
+const CHK_BLOCKED_BY_EQUIPPED: [Check; 1] = blocked_by_worn(gx_prog::filter::atom::worn::EQUIPPED);
+const CHK_BLOCKED_BY_MODIFIED: [Check; 1] = blocked_by_worn(gx_prog::filter::atom::worn::MODIFIED);
 /// Creature with flying, tested on the blocker's signature (CR 509.1c, 702.9).
 const FLYING_BLOCKER: gx_prog::filter::Filter = {
     let bits = (ty::CREATURE as u128) | ((kw::FLYING as u128) << gx_prog::filter::sig::KEYWORDS);
@@ -370,12 +396,18 @@ impl Program for Book {
                 name: u32::from(card),
                 ..Face::default()
             },
-            VEIL | FLY_GRANTER => Face {
+            PLAIN_BLADE => Face {
+                types: ty::ARTIFACT,
+                attach: gx_view::ce::part::attach::EQUIPMENT,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            VEIL | FLY_GRANTER | VEIL_ENCHANTED | VEIL_EQUIPPED | VEIL_MODIFIED => Face {
                 types: ty::ENCHANTMENT,
                 name: u32::from(card),
                 ..Face::default()
             },
-            HOST_MARK | GOAD_AURA => Face {
+            HOST_MARK | GOAD_AURA | PLAIN_AURA => Face {
                 types: ty::ENCHANTMENT,
                 attach: gx_view::ce::part::attach::AURA,
                 name: u32::from(card),
@@ -485,6 +517,21 @@ impl Program for Book {
         }
     }
 
+    /// Subtype 1 is Equipment, subtype 2 Aura.
+    fn attachment_subtypes(&self) -> [u16; 2] {
+        [1, 2]
+    }
+
+    fn subtypes(&self, card: u16, _face: u8) -> gx_prog::filter::Subtypes {
+        let mut s = [0; gx_prog::filter::SUBTYPE_CELLS];
+        s[0] = match card {
+            PLAIN_BLADE => 1,
+            PLAIN_AURA => 2,
+            _ => 0,
+        };
+        s
+    }
+
     fn has_combat_checks(&self) -> bool {
         true
     }
@@ -504,6 +551,9 @@ impl Program for Book {
             GATE_WARD => &CHK_GATED_ATK_1,
             GATE_GUARD => &CHK_GATED_BLK_1,
             VEIL => &CHK_BLOCKED_BY_SMALL,
+            VEIL_ENCHANTED => &CHK_BLOCKED_BY_ENCHANTED,
+            VEIL_EQUIPPED => &CHK_BLOCKED_BY_EQUIPPED,
+            VEIL_MODIFIED => &CHK_BLOCKED_BY_MODIFIED,
             FLYING_LURE => &CHK_FLYING_LURE,
             HOST_MARK => &CHK_ATTACK_HOST_CTL,
             GOAD_AURA => &CHK_GOADED_ATTACHED,
@@ -705,6 +755,15 @@ impl<J: Journal, L: FullLog + StartLog, P: Program + Default> W<J, L, P> {
         self.g.slots[r.slot as usize].set_controller(owner);
         self.g.slots[r.slot as usize].status &= !status::SICK;
         r
+    }
+
+    /// Attaches `x` to `host` (CR 701.3a).
+    pub fn attach(&mut self, x: ObjRef, host: ObjRef) {
+        let ev = Event::new(EventKind::Attach, 0)
+            .with_a(x.to_u32())
+            .with_b(host.to_u32());
+        gx_state::event::emit::<J, L, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
+            .unwrap();
     }
 
     pub fn codes(&mut self, d: &Decision) -> Vec<u32> {

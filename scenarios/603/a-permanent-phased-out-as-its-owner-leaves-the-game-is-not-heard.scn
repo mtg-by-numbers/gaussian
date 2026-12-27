@@ -1,0 +1,31 @@
+# Four seats. A creature of p2 under the control of p1 is phased out as p2
+# concedes. It leaves the game with its owner (CR 800.4a), but only a phased-in
+# permanent is heard leaving the battlefield (CR 603.6c, 702.26b): the watcher
+# of p1 (Oracle id 21ad3d41) does not trigger.
+scenario a-permanent-phased-out-as-its-owner-leaves-the-game-is-not-heard
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Parting Guard" oracle 21ad3d41-54e9-48f9-b150-be65f52ae464
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Parting Guard" as @guard
+card p2 battlefield "Moss Bear" as @b1 controller p1 phased-out
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 concede
+
+[expect]
+decision p3 priority main1
+count p1 stack 0
+power @guard 1

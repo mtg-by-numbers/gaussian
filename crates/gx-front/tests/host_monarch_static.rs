@@ -83,13 +83,23 @@ fn the_hosts_controller_monarch_static_judges() {
     assert_eq!(cond_of(&l), Some(StaticCond::HostControllerIsMonarch));
 }
 
-/// Another player, another state and an `otherwise` branch each still refuse.
+/// CR 611.3a: "as long as you're the monarch" asks the static's own controller, not the host's.
+#[test]
+fn the_controllers_monarch_static_judges() {
+    let yours = state(r#"{"kind":"AbilityController"}"#, "Monarch");
+    let Some(r) = judge(&conditional(&yours, "[]")) else {
+        return;
+    };
+    let l = r.expect("the monarch static lowers through the census");
+    assert_eq!(cond_of(&l), Some(StaticCond::YouAreMonarch));
+    let l = judge(&conditional(&not(&yours), "[]")).expect("release").expect("lowers");
+    assert_eq!(cond_of(&l), Some(StaticCond::Not(Box::new(StaticCond::YouAreMonarch))));
+}
+
+/// Another state and an `otherwise` branch each still refuse.
 #[test]
 fn other_player_state_shapes_still_refuse() {
-    let you = r#"{"kind":"AbilityController"}"#;
     let cases = [
-        conditional(&state(you, "Monarch"), "[]"),
-        conditional(&not(&state(you, "Monarch")), "[]"),
         conditional(&state(HOST_CONTROLLER, "CitysBlessing"), "[]"),
         conditional(&state(HOST_CONTROLLER, "Monarch"), r#"[{"kind":"Static"}]"#),
     ];

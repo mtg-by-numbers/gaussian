@@ -66,25 +66,8 @@ pub const KINDS: &[&str] = &[
 /// This lane's hooks: a static of play permissions.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// Whether this lane lowers the rider's operand kinds inside ability `a`
-/// (CR 611.2c): only when the whole static lowers to a granting permission.
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(
-        k,
-        "Operand::List"
-            | "Operand::Ability"
-            | "Operand::Duration"
-            | "Operand::Term[SpellEffect/AddAbilityUntil]"
-    ) && matches!(
-        ability(a),
-        Some(Ok(Ability::Static(StaticAbility { changes, .. })))
-            if matches!(changes.as_slice(), [Change::PlayFromTopGrant { .. }])
-    )
-}
 
 /// The one-entry object's key and value.
 fn only(v: &Value) -> Option<(&str, &Value)> {

@@ -1,0 +1,58 @@
+# Four seats. "Becomes blocked by a creature" also triggers when an effect puts
+# a creature onto the battlefield blocking (CR 509.3d). A real 2/2 with flanking
+# (Oracle id 0bf619f9) attacks p2 and is not blocked; p2 makes a 1/1 token that
+# blocks it (Oracle id ee79b00d). Flanking triggers once, and the token gets
+# -1/-1 and dies. (#7723)
+scenario a-token-that-enters-blocking-a-creature-with-flanking-is-weakened
+cites 509.3d 702.25a
+source cr-rule 509.3d
+seats 4
+format commander
+tag combat trigger keyword oracle multiplayer
+def "Lancer Stand-in" oracle 0bf619f9-4b19-404c-995f-f23a4b859dd4
+def "Moss Wall" oracle ee79b00d-9b2a-454d-a20c-edb073ef69cf
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Lancer Stand-in" as @lancer
+card p2 hand "Moss Wall" as @spell
+card p2 battlefield "Green Glade" as @g1
+card p2 battlefield "Green Glade" as @g2
+card p2 battlefield "Green Glade" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lancer p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @spell target @lancer pay @g1 pay @g2 pay @g3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocked @lancer
+count p1 stack 1
+count p2 battlefield 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p2 battlefield 3

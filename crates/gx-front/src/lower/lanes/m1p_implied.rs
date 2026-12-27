@@ -1,36 +1,45 @@
-//! `gx-front::lower::lanes::m1p_implied`: implied either-zone colour-setting
-//! spells ("target spell or permanent becomes [colour]", CR 105.3, 115.1,
-//! 601.2c, 613.1e, 707.10c).
+//! `gx-front::lower::lanes::m1p_implied`: one target that may be of either of two
+//! or three kinds ("target spell or permanent", "target card in a graveyard or
+//! permanent"; CR 115.1, 601.2c, 707.10c).
 //!
-//! Lowers a `ModeMechanism::Implied` spell whose two options target one spell
-//! on the stack (`ChangeSpell` with `SpellSubject::One`) and one permanent on
-//! the battlefield (`CreateContinuousEffect`, `Duration::Indefinite`), both
-//! applying the same colour-set change, to one `TargetKind::Either(Stack,
-//! Battlefield)` filtered by `AnyOf(spell, permanent)` and one indefinite
-//! `Effect::Continuous`. Other implied shapes refuse `shape:implied modes`.
-//! `ModeMechanism::Implied`, `Operation::ChangeSpell` and `SpellSubject::One`
-//! are exempted only inside an ability this lane lowers (`exempt`).
+//! The parser writes such a word as modes nobody announces
+//! (`ModeMechanism::Implied`), one option for each kind. It is no choice of a
+//! mode: the spell has one target, and a player who may change it (CR 115.7,
+//! 707.10c) may take the other kind. [`flat`] writes the holder of such modes (a
+//! spell, a trigger, an activated ability, or one option of an announced "choose
+//! one") again with one target spec whose kind is `Union`, and the one body its
+//! options share; [`target`] lowers that spec to one [`TargetKind::Either`] (or
+//! `Among`) whose filter names the zone beside each kind's own words.
+//!
+//! The options share a body when they are alike but for the numbers of unread
+//! results, "in exile" said of a target chosen in exile, and `ChangeSpell` beside
+//! the same change of a permanent with no duration. Refused by name:
+//! `shape:mode requires` (an option under a condition, asked as the spell is cast),
+//! `shape:implied retarget` ("change the target of target spell or ability": the
+//! parser drops what the new target must be) and `shape:implied modes` for the rest.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::super::ability::announcement;
-use super::super::{Refusal, args, cda, effects, empty, filter, kind, null, shape};
+use super::super::ability::{ability, object_target};
+use super::super::{Refusal, args, empty, filter, kind, null, shape};
 use super::Hooks;
+use crate::fields;
 use crate::json::Value;
-use gx_ir::cda::{CdaChange, Mode};
-use gx_ir::change::Change;
-use gx_ir::continuous::{Continuous, Duration};
-use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::ability::Ability;
+use gx_ir::effect::{Players, Target, TargetKind};
 use gx_ir::filter::{Filter, Zone};
 
-/// Kinds lowered globally: none; accepted per-ability through [`exempt`].
-pub const KINDS: &[&str] = &[];
+/// Kinds lowered in every ability: an implied mode this lane does not lower refuses by shape.
+pub const KINDS: &[&str] = &["ModeMechanism::Implied"];
 
-/// Census exemption hook (`lower::modal` calls [`lower`] before `Announced`).
+/// Census exemption hook: `ChangeSpell` is lowered only as one side of a union.
 pub const HOOKS: Hooks = Hooks {
     exempt: Some(exempt),
     ..Hooks::NONE
 };
+
+/// The first result number the parser gives an instruction nothing reads.
+const UNREAD: i64 = u32::MAX as i64 - 0xFFFF;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -40,9 +49,9 @@ fn is(v: &Value, k: &str, want: &str) -> bool {
     v.get(k).and_then(Value::str) == Some(want)
 }
 
-fn keys(v: &Value, want: &[&str]) -> bool {
-    v.obj()
-        .is_some_and(|m| m.len() == want.len() && want.iter().all(|k| m.iter().any(|(n, _)| n == k)))
+fn exempt(a: &Value, k: &str) -> bool {
+    matches!(k, "Operation::ChangeSpell" | "SpellSubject::One")
+        && implied(args(presented(a))).is_some_and(|m| union(m).is_ok())
 }
 
 fn presented(mut a: &Value) -> &Value {
@@ -52,156 +61,263 @@ fn presented(mut a: &Value) -> &Value {
     a
 }
 
-fn exempt(a: &Value, k: &str) -> bool {
-    if !matches!(
-        k,
-        "ModeMechanism::Implied" | "Operation::ChangeSpell" | "SpellSubject::One"
-    ) {
-        return false;
-    }
+/// The spell, trigger or activated ability `a` whose own modes are implied (CR 115.1).
+pub fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
     let a = presented(a);
-    let x = args(a);
-    let Some(modes) = (kind(a) == Some("Spell"))
-        .then(|| x.get("announcement").and_then(|n| n.get("modes")))
+    let k = kind(a).filter(|k| matches!(*k, "Spell" | "Triggered" | "Activated"))?;
+    let copy = match flat(args(a))? {
+        Ok(copy) => copy,
+        Err(why) => return Some(Err(why)),
+    };
+    let copy = Value::Obj(vec![
+        ("kind".to_owned(), Value::Str(k.to_owned())),
+        ("args".to_owned(), copy),
+    ]);
+    let since = fields::mark();
+    let r = ability(&copy);
+    credit(since, args(a), args(&copy));
+    Some(r)
+}
+
+/// The implied modes of `x`, the holder of an `announcement` and a `body`.
+fn implied(x: &Value) -> Option<&Value> {
+    let modes = x.get("announcement")?.get("modes")?;
+    is(modes, "mechanism", "Implied").then_some(modes)
+}
+
+/// A copy of `x` whose implied modes are one target and one body, or `None` when it has
+/// none. [`credit`] after the copy is lowered.
+pub fn flat(x: &Value) -> Option<Result<Value, Refusal>> {
+    let modes = implied(x)?;
+    let bare = empty(x.get("body").and_then(|b| b.get("instructions")))
+        && empty(field(x, "announcement").get("targets"));
+    if !bare {
+        return Some(Err(shape("implied modes")));
+    }
+    Some(union(modes).map(|(spec, body)| {
+        let ann = Value::Obj(vec![
+            ("modes".to_owned(), Value::Null),
+            ("targets".to_owned(), Value::Arr(vec![spec])),
+        ]);
+        let mut out = x.clone();
+        if let Value::Obj(m) = &mut out {
+            for (k, v) in m.iter_mut() {
+                match k.as_str() {
+                    "announcement" => *v = ann.clone(),
+                    "body" => *v = body.clone(),
+                    _ => {}
+                }
+            }
+        }
+        out
+    }))
+}
+
+/// Credits what the lowering of `copy` ([`flat`] of `orig`) read since `since` to `orig`.
+pub fn credit(since: fields::Mark, orig: &Value, copy: &Value) {
+    fields::read_rewritten(since, orig, copy);
+    let options = implied(orig).and_then(|m| m.get("options")).and_then(Value::arr);
+    let specs = field(copy, "announcement").get("targets").and_then(Value::arr);
+    let kinds = specs
+        .and_then(|t| t.first())
+        .and_then(|t| t.get("kind")?.get("Union")?.arr());
+    let body = copy.get("body");
+    for (o, k) in options.unwrap_or(&[]).iter().zip(kinds.unwrap_or(&[])) {
+        let spec = field(o, "announcement").get("targets").and_then(Value::arr);
+        if let Some(t) = spec.and_then(<[Value]>::first) {
+            fields::read_rewritten(since, t, k);
+        }
+        match (o.get("body"), body) {
+            (Some(b), Some(c)) if b == c => fields::read_rewritten(since, b, c),
+            // Alike by `same`: the body kept for all options is read in its place.
+            (Some(b), _) => fields::consume(b, "CR 115.1: one body for either kind of target"),
+            _ => {}
+        }
+    }
+}
+
+/// The one target spec and the one body of implied `modes`.
+fn union(modes: &Value) -> Result<(Value, Value), Refusal> {
+    let no = || shape("implied modes");
+    let rules = field(modes, "rules");
+    let one = |k| {
+        let n = field(field(modes, "count"), k);
+        kind(n) == Some("Constant") && args(n).int() == Some(1)
+    };
+    let plain = one("minimum")
+        && one("maximum")
+        && null(modes.get("budget"))
+        && is(rules, "acceptance", "Required")
+        && is(rules, "availability", "Any")
+        && is(rules, "repetition", "OnceEach")
+        && is(rules, "targets", "MayShare")
+        && null(rules.get("surcharge"));
+    let options = modes.get("options").and_then(Value::arr).unwrap_or(&[]);
+    if !plain || !(2..=3).contains(&options.len()) {
+        return Err(no());
+    }
+    let mut specs = Vec::new();
+    for o in options {
+        // CR 601.2b: the condition is asked as the spell is cast, not as it resolves.
+        if !null(o.get("requires")) {
+            return Err(shape("mode requires"));
+        }
+        let ann = field(o, "announcement");
+        let Some([t]) = ann.get("targets").and_then(Value::arr) else {
+            return Err(no());
+        };
+        if o.get("weight").and_then(Value::int) != Some(1) || !null(ann.get("modes")) {
+            return Err(no());
+        }
+        specs.push((t, target_zone(t).ok_or_else(no)?, field(o, "body")));
+    }
+    // The body kept is the one that names its target plainly, a permanent's before others.
+    let kept = specs.iter().find(|s| s.1 == "Battlefield").unwrap_or(&specs[0]);
+    for (t, zone, body) in &specs {
+        if !alike(t, kept.0) || !same(kept.2, body, (zone, kept.1)) {
+            return Err(no());
+        }
+    }
+    if holds(kept.2, "Retarget") {
+        return Err(shape("implied retarget"));
+    }
+    let Value::Obj(members) = kept.0 else {
+        return Err(no());
+    };
+    let spec = members.iter().map(|(k, v)| {
+        let v = match k.as_str() {
+            "kind" => Value::Obj(vec![(
+                "Union".to_owned(),
+                Value::Arr(specs.iter().map(|s| s.0.clone()).collect()),
+            )]),
+            "filter" => Value::Obj(vec![("kind".to_owned(), Value::Str("Any".to_owned()))]),
+            _ => v.clone(),
+        };
+        (k.clone(), v)
+    });
+    Ok((Value::Obj(spec.collect()), kept.2.clone()))
+}
+
+/// The one zone of a spec of exactly one object target.
+fn target_zone(t: &Value) -> Option<&str> {
+    let n = t.get("count")?.get("Exactly")?;
+    let [z] = t.get("kind")?.get("Object")?.get("zones")?.arr()? else {
+        return None;
+    };
+    (kind(n) == Some("Constant") && args(n).int() == Some(1))
+        .then(|| z.str())
         .flatten()
-    else {
+}
+
+/// Whether two specs differ in nothing but the kind of object and its filter.
+fn alike(a: &Value, b: &Value) -> bool {
+    let (Value::Obj(a), Value::Obj(b)) = (a, b) else {
         return false;
     };
-    let one = |k| {
-        modes
-            .get("count")
-            .and_then(|c| c.get(k))
-            .filter(|v| kind(v) == Some("Constant"))
-            .and_then(|v| args(v).int())
-            == Some(1)
-    };
-    one("minimum") && one("maximum") && matches!(lower(x, modes, 1, 1, true), Some(Ok(_)))
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| x.0 == y.0 && (matches!(x.0.as_str(), "kind" | "filter") || x.1 == y.1))
 }
 
-/// Lowers a `ModeMechanism::Implied` colour-setting spell; returns `None` for
-/// non-implied modes and `Some(Err(shape("implied modes")))` for other implied shapes.
-pub fn lower(
-    x: &Value,
-    modes: &Value,
-    min: u8,
-    max: u8,
-    allow_pick: bool,
-) -> Option<Result<Body, Refusal>> {
-    if modes.get("mechanism").and_then(Value::str) != Some("Implied") {
-        return None;
-    }
-    Some(lower_implied(x, modes, min, max, allow_pick).ok_or_else(|| shape("implied modes")))
+/// Whether `v` is the option's own target.
+fn own_target(v: &Value) -> bool {
+    kind(v) == Some("Target") && filter::target_index(args(v)).ok() == Some(0)
 }
 
-fn lower_implied(x: &Value, modes: &Value, min: u8, max: u8, allow_pick: bool) -> Option<Body> {
-    if !allow_pick || min != 1 || max != 1 {
-        return None;
+/// Whether the body part `b` of the option whose target is in zone `zones.0` does to its
+/// target what `kept` does (module doc).
+fn same(kept: &Value, b: &Value, zones: (&str, &str)) -> bool {
+    // "In exile" of a target chosen there: it is one only while it stays (CR 400.7).
+    if kind(b) == Some("InZone") && kind(kept) != Some("InZone") {
+        let inner = field(args(b), "objects");
+        return is(args(b), "zone", zones.0)
+            && kind(inner) == Some("One")
+            && own_target(args(inner))
+            && kept == inner;
     }
-    let rules = modes.get("rules")?;
-    if !is(rules, "acceptance", "Required")
-        || !is(rules, "availability", "Any")
-        || !is(rules, "repetition", "OnceEach")
-        || !is(rules, "targets", "MayShare")
-        || !null(rules.get("surcharge"))
-        || !null(modes.get("budget"))
-        || !empty(x.get("body").and_then(|b| b.get("instructions")))
-        || !empty(x.get("announcement").and_then(|a| a.get("targets")))
-    {
-        return None;
+    if kind(b) == Some("ChangeSpell") && kind(kept) == Some("CreateContinuousEffect") {
+        return zones == ("Stack", "Battlefield") && same_change(args(kept), args(b));
     }
-    let [o0, o1] = modes.get("options").and_then(Value::arr)? else {
-        return None;
-    };
-    let ((z0, f0, c0), (z1, f1, c1)) = (option(o0)?, option(o1)?);
-    if z0 == z1 || c0 != c1 {
-        return None;
-    }
-    let (spell_f, perm_f) = match (z0, z1) {
-        (Zone::Stack, Zone::Battlefield) => (f0, f1),
-        (Zone::Battlefield, Zone::Stack) => (f1, f0),
-        _ => return None,
-    };
-    Some(Body {
-        targets: vec![Target {
-            kind: TargetKind::Either(Zone::Stack, Zone::Battlefield),
-            filter: Filter::AnyOf(vec![spell_f, perm_f]),
-            players: Players::All,
-        }],
-        effects: vec![Effect::Continuous(Continuous {
-            on: Recipient::Target(0),
-            changes: vec![c0],
-            duration: Duration::Indefinite,
-        })],
-        ..Default::default()
-    })
-}
-
-fn option(o: &Value) -> Option<(Zone, Filter, Change)> {
-    if !null(o.get("requires")) || o.get("weight").and_then(Value::int) != Some(1) {
-        return None;
-    }
-    let targets = announcement(o.get("announcement")).ok()?;
-    let [t] = targets.as_slice() else {
-        return None;
-    };
-    let TargetKind::Object(zone) = t.kind else {
-        return None;
-    };
-    if t.players != Players::All {
-        return None;
-    }
-    let [inst] = o.get("body").and_then(|b| b.get("instructions")).and_then(Value::arr)? else {
-        return None;
-    };
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let op = field(args(inst), "operation");
-    let (flt, ch) = match (zone, kind(op)) {
-        (Zone::Stack, Some("ChangeSpell")) => (t.filter.clone(), change_spell(args(op))?),
-        (Zone::Battlefield, Some("CreateContinuousEffect")) => {
-            let perm = match &t.filter {
-                Filter::Any => Filter::Permanent,
-                f => Filter::AllOf(vec![Filter::Permanent, f.clone()]),
-            };
-            (perm, continuous_colour_set(args(op))?)
+    match (kept, b) {
+        (Value::Arr(x), Value::Arr(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(x, y, zones))
         }
-        _ => return None,
-    };
-    Some((zone, flt, ch))
+        (Value::Obj(x), Value::Obj(y)) => {
+            x.len() == y.len()
+                && x.iter().zip(y).all(|(x, y)| {
+                    let unread = |v: &Value| v.int().is_some_and(|n| n >= UNREAD);
+                    let free = x.0 == "result" && unread(&x.1) && unread(&y.1);
+                    x.0 == y.0 && (free || same(&x.1, &y.1, zones))
+                })
+        }
+        _ => kept == b,
+    }
 }
 
-fn change_spell(a: &Value) -> Option<Change> {
-    if !keys(a, &["changes", "subject"]) {
-        return None;
-    }
-    let one = field(a, "subject").get("One")?;
-    if kind(one) != Some("Target") || filter::target_index(args(one)).ok() != Some(0) {
-        return None;
-    }
-    let [c] = field(a, "changes").arr()? else {
-        return None;
-    };
-    let ch = cda::change(c)?.ok()?;
-    is_colour_set(&ch).then_some(ch)
+/// Whether `spell`, a `ChangeSpell`, sets the colour of the option's target as `perm`, a
+/// continuous effect of no duration, sets the permanent's (CR 105.3, 613.1e, 707.10c).
+fn same_change(perm: &Value, spell: &Value) -> bool {
+    let sets = |c: &Value| kind(c) == Some("Colors") && is(args(c), "mode", "Set");
+    let on = field(perm, "affected").get("Objects");
+    matches!(field(spell, "changes").arr(), Some([c]) if sets(c))
+        && spell.obj().is_some_and(|m| m.len() == 2)
+        && field(spell, "changes") == field(perm, "changes")
+        && field(spell, "subject").get("One").is_some_and(own_target)
+        && on.is_some_and(|o| kind(o) == Some("One") && own_target(args(o)))
+        && is(perm, "duration", "Indefinite")
 }
 
-fn continuous_colour_set(a: &Value) -> Option<Change> {
-    let Effect::Continuous(c) = effects::effect(a).ok()? else {
-        return None;
-    };
-    if c.duration != Duration::Indefinite || c.on != Recipient::Target(0) {
-        return None;
-    }
-    let [ch] = c.changes.as_slice() else {
-        return None;
-    };
-    is_colour_set(ch).then(|| ch.clone())
+/// Whether an operation of kind `k` stands anywhere in `v`.
+fn holds(v: &Value, k: &str) -> bool {
+    kind(v) == Some(k)
+        || match v {
+            Value::Arr(a) => a.iter().any(|x| holds(x, k)),
+            Value::Obj(m) => m.iter().any(|(_, x)| holds(x, k)),
+            _ => false,
+        }
 }
 
-fn is_colour_set(ch: &Change) -> bool {
-    matches!(
-        ch,
-        Change::Cda(c) if !c.cda && matches!(c.change, CdaChange::Colors { mode: Mode::Set, .. })
-    )
+/// The target of a `Union` of `specs`: an object that is one of them, each in its zone.
+pub fn target(specs: &[Value]) -> Result<Target, Refusal> {
+    let mut parts = Vec::new();
+    for s in specs {
+        let one = object_target(field(s, "kind"), filter::filter(field(s, "filter"))?)?;
+        let TargetKind::Object(z) = one.kind else {
+            return Err(shape("implied modes"));
+        };
+        parts.push((z, one.filter));
+    }
+    let mut zones: Vec<Zone> = parts.iter().map(|p| p.0).collect();
+    zones.sort_by_key(|&z| (z != Zone::Stack, z));
+    zones.dedup();
+    // Wrong lowering (scenario mutant, CR 115.1): only the permanents, or the first zone.
+    let alone = crate::toggle::on("spell-or-permanent-as-permanent");
+    let kept = zones.iter().find(|&&z| z == Zone::Battlefield).or(zones.first());
+    let kind = match *zones.as_slice() {
+        _ if let (true, Some(&z)) = (alone, kept) => TargetKind::Object(z),
+        [z] => TargetKind::Object(z),
+        [a, b] => TargetKind::Either(a, b),
+        [a, b, c] => TargetKind::Among([a, b, c]),
+        _ => return Err(shape("implied modes")),
+    };
+    let one = zones.len() == 1;
+    let filters = parts.into_iter().map(|(z, f)| {
+        let of_zone = match z {
+            // What is on the stack is named by its kind already: a spell, or an ability.
+            _ if one => return f,
+            Zone::Stack => return f,
+            Zone::Battlefield => Filter::Permanent,
+            z => Filter::Zone(z),
+        };
+        match f {
+            Filter::Any => of_zone,
+            f => Filter::AllOf(vec![of_zone, f]),
+        }
+    });
+    Ok(Target {
+        kind,
+        filter: Filter::AnyOf(filters.collect()),
+        players: Players::All,
+    })
 }

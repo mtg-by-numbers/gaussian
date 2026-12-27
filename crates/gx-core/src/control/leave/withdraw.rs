@@ -63,7 +63,7 @@ pub const WITHDRAWN: u32 = u32::MAX;
 /// the rows that cannot happen any more drop, the rest keep their applied
 /// sets in the new entry numbers through `keys`, and the next choice goes
 /// to its decider now); `TriggerOrder` drops a left seat's rows (800.4d)
-/// and, at a target stage, goes back to ordering, since the ability ceased
+/// and, at a target stage, goes back to ordering when the ability ceased
 /// with its controller; the declarations find nothing of a left seat's to
 /// declare; `Mulligan` passes to the next live seat. One header read when
 /// no decision is pending. A cast's or activation's decisions never reach
@@ -87,8 +87,8 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     crate::legal::clear_tag(cx.env.legal_tag);
     let top = cx.top().is_some_and(|t| t.at == d.frame);
     match cx.frame(d.frame) {
-        Some(f) if f.kind == FrameKind::TriggerOrder && left => {
-            super::super::trigger::withdrawn(cx, f)
+        Some(f) if f.kind == FrameKind::TriggerOrder => {
+            super::super::trigger::withdrawn(cx, f, left)
         }
         Some(f) if top => match (super::super::replace::entry_replace_frame(cx, f), keys) {
             (Some(r), Some(keys)) => {

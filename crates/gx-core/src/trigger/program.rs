@@ -27,7 +27,7 @@ use gx_view::trig_index::condition;
 /// `DeclareBlocker` (flags bit 1; CR 509.4): neither matches an "attacks"
 /// or "blocks" trigger (03, 08 "Bucket keys").
 const ENTERED_ATTACKER: u8 = 1;
-const ENTERED_BLOCKER: u8 = 2;
+pub(super) const ENTERED_BLOCKER: u8 = 2;
 /// `DeclareBlocker` flags bit 2: an attacker becomes blocked with no blocker.
 const BECOMES_BLOCKED: u8 = 4;
 
@@ -733,7 +733,8 @@ fn fill_subject<B: ?Sized>(
     crate::facts::fill_damage_pair(c, f, r, &cx, obj);
     // CR 702.51a: the face the subject has, live or held (a cast event's is a spell
     // on the stack).
-    chars::fill_family(c, f, view.1, ch);
+    let spill = si.map_or(&[][..], |_| view.0.chars_spill);
+    chars::fill_family(c, f, spill, view.1, ch);
     // A wrong read: the family asked as "was paid by tapping creatures".
     if gx_state::mutant::on("family-filter-asks-if-convoked")
         && !r.slots.iter().any(|s| s.status & status::TAPPED != 0)

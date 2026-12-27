@@ -46,6 +46,28 @@ pub struct Body {
     /// ("any number of target ... with total mana value 6 or less", CR 601.2c);
     /// the announce step keeps the chosen targets within each. Empty for none.
     pub totals: Vec<TargetTotal>,
+    /// The player who chooses some of the targets in place of the controller (CR 601.2c, 603.3d);
+    /// `None` when the controller chooses them all.
+    pub chooser: Option<TargetChooser>,
+}
+
+/// Targets a player other than the controller chooses (CR 601.2c, 603.3d). They are still the
+/// controller's targets: "you" in their filters is the controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TargetChooser {
+    /// Who chooses.
+    pub who: Chooser,
+    /// Which targets, bit `i` for target `i`.
+    pub places: u8,
+}
+
+/// Who chooses the targets of a [`TargetChooser`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Chooser {
+    /// One player: "target creature of their choice".
+    Player(PlayerRef),
+    /// An opponent the controller names: "target creature of an opponent's choice".
+    AnOpponent,
 }
 
 /// A characteristic a [`TargetTotal`] sums (CR 202.3, 208.1).

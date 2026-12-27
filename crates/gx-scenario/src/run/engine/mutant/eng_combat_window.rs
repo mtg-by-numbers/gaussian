@@ -33,6 +33,15 @@ group! {
     /// A bound on the caster's first turns refuses the cast in other players'
     /// turns too (CR 109.5).
     TurnBoundBindsOtherTurns,
+    // fam-periods
+    /// A window of one player's turns is open in every player's (CR 102.1).
+    WindowAnyTurn,
+    /// A window of one step is open in every step (CR 500.1).
+    StepWindowAnyStep,
+    /// A combat phase an effect added is still "the first of the turn" (CR 500.8).
+    AddedCombatIsFirst,
+    /// A trigger whose event names a part of the turn fires in any other (CR 505.1, 506.1).
+    TrigWindowIgnored,
 }
 
 /// Engine point names.
@@ -51,6 +60,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BecomeBlockedUnannounced, "become-blocked-unannounced"),
     (M::AfterBlkSkipped, "after-blockers-opens-when-skipped"),
     (M::TurnBoundBindsOtherTurns, "turn-bound-binds-other-turns"),
+    (M::WindowAnyTurn, "window-any-players-turn"),
+    (M::StepWindowAnyStep, "step-window-any-step"),
+    (M::AddedCombatIsFirst, "first-combat-phase-is-any"),
+    (M::TrigWindowIgnored, "trigger-window-ignored"),
 ];
 
 /// No rule-wide mutants.
@@ -81,6 +94,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AfterBlkSkipped, &["506.8f"], &["after-blockers-closes-when-the-declare-blockers-step-is-skipped"]),
     (M::BecomeBlockedUnannounced, &["509.3c"], &["an-attacker-made-blocked-by-a-spell-becomes-blocked"]),
     (M::TurnBoundBindsOtherTurns, &["101.2"], &["a-real-spell-barred-in-its-casters-first-turns-is-cast-in-an-opponents-turn"]),
+    (M::WindowAnyTurn, &["506.8c"], &["a-real-spell-of-combat-on-an-opponents-turn-is-not-cast-in-its-casters-own"]),
+    (M::StepWindowAnyStep, &["602.5"], &["a-real-ability-of-any-upkeep-step-is-offered-in-another-players-upkeep-only"]),
+    (M::StepWindowAnyStep, &["601.3"], &["a-real-spell-of-its-casters-end-step-waits-for-that-players-own"]),
+    (M::AddedCombatIsFirst, &["500.8"], &["a-real-if-of-the-first-combat-phase-adds-one-more-and-not-a-third"]),
+    (M::AddedCombatIsFirst, &["500.8"], &["a-real-if-of-the-first-combat-phase-is-read-as-the-attack-resolves"]),
+    (M::ActIgnored, &["506.1"], &["a-real-ability-barred-during-combat-is-back-after-it"]),
+    (M::CastIgnored, &["601.3"], &["a-real-spell-after-an-opponents-upkeep-waits-for-the-draw-step"]),
+    (M::ActIgnored, &["506.8b"], &["a-real-ability-before-blockers-closes-when-the-block-is-made"]),
+    (M::TrigWindowIgnored, &["505.1"], &["a-real-trigger-of-a-spell-cast-in-your-main-phase-is-silent-in-combat"]),
+    (M::TrigWindowIgnored, &["506.1"], &["a-real-trigger-of-dying-during-combat-is-silent-in-the-main-phase"]),
 ];
 
 /// Module each engine point breaks.
@@ -99,4 +122,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BecomeBlockedUnannounced, "gx-core::exec::enter_blocking"),
     (M::AfterBlkSkipped, "gx-core::control::cast::turn_bound"),
     (M::TurnBoundBindsOtherTurns, "gx-core::control::cast::turn_bound"),
+    (M::WindowAnyTurn, "gx-core::control::cast::turn_bound"),
+    (M::StepWindowAnyStep, "gx-core::control::cast::turn_bound"),
+    (M::AddedCombatIsFirst, "gx-core::control::cast::turn_bound"),
+    (M::TrigWindowIgnored, "gx-core::trigger::cond"),
 ];

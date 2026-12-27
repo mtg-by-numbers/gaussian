@@ -165,12 +165,17 @@ fn store_pools(g: &St) -> Vec<(&'static str, Extent)> {
     pool!(g, v, "piles", piles, piles_free, Pile::ZERO);
     pool!(g, v, "stickers", stickers, stickers_free, Sticker::ZERO);
     // The two combat tables are dense below a count in the combat header and
-    // `ZERO` above it.
+    // `ZERO` above it, but for the left rows at the end of the combatants (CR 508.5).
     let n = u16::from_le_bytes([g.combat[4], g.combat[5]]) as usize;
+    let left = gx_state::event::emit::left_rows(&g.combatants);
     let np = u16::from_le_bytes([g.combat[6], g.combat[7]]) as usize;
     assert!(
-        tail_is_free(&g.combatants, n, Combatant::ZERO),
-        "combatants: a row above the count is not ZERO"
+        tail_is_free(
+            &g.combatants[..g.combatants.len() - left],
+            n,
+            Combatant::ZERO
+        ),
+        "combatants: a row above the count is neither ZERO nor a left row"
     );
     assert!(
         tail_is_free(&g.block_pairs, np, BlockPair::ZERO),

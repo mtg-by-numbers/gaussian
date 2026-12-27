@@ -138,3 +138,23 @@ fn a_granted_once_each_turn_trigger_mark_survives_export_and_restamp() {
     // Cut 11: after @g left and returned as a new object (stale mark cleared to 0; @g fresh).
     play_board(TRIG_BOARD, 11, trip);
 }
+
+/// A delayed trigger that will make a copy of a sacrificed token keeps the token as it last existed
+/// (CR 603.7c, 608.2h; #7740).
+const GONE_BOARD: &str = "scenario t\ncites 608.2h\nsource cr-rule 608.2h\nseats 2\nformat duel\n\
+def \"Copier\" oracle 0752fe67-9b8a-42c0-90e3-087d426b2f3b\n\
+def \"Gray Golem\" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53\n\
+def \"Eater\" oracle 06a94ea3-6cda-42fe-ba3b-40a0e9044f8e\n\
+[setup]\ncard p1 battlefield \"Copier\" as @copier\ncard p1 battlefield \"Gray Golem\" as @golem token\n\
+card p1 battlefield \"Eater\" as @eater\nmana p1 {2}\nawait @tok \"Gray Golem\"\n\
+card p1 library \"Filler Card\" x 5\ncard p2 library \"Filler Card\" x 5\nturn p1 main2\npriority p1\n\
+[actions]\np1 activate @eater\np1 choose @golem\np1 pass\np2 pass\np1 choose yes\n\
+p1 pass\np2 pass\np1 pass\np2 pass\np1 pass\np2 pass\n\
+[expect]\ntokens p1 1 creature\nstats @tok 6 2\n";
+
+#[test]
+fn a_delayed_copy_of_an_object_that_is_gone_survives_an_export_and_import() {
+    // Cut 5: the delayed trigger waits. Cut 9: it is on the stack.
+    play_board(GONE_BOARD, 5, trip);
+    play_board(GONE_BOARD, 9, trip);
+}

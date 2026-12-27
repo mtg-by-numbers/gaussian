@@ -11,6 +11,7 @@
 //! | the same over cards of any player's graveyard, the chooser any player; a plain arrival under the controller is `Destination::BattlefieldYours` when the chooser is not the controller | `Effect::ChooseCards { set: Zone { Graveyard, players }, to: None \| Some(BattlefieldYours) }` (CR 608.2d, 110.2a, 400.3) |
 //! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` (a creature card among the cards milled by the earlier instruction) | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: UpTo n }` then `SetTapped { Selected(r), tapped: false }` | `Effect::Untap(ObjSet::ChosenUpTo { player: You, set, n })` (CR 608.2d, 609.3, 701.26b) |
+//! | the same over the cards in exile linked to the source (`filter::linked_set`), `n` of them, to their owner's hand or the battlefield under you | `Effect::ChooseCards { player: You, set: Zone { Exile, filter: ExiledWith { link: 0 } .. }, n, to: Some(Hand) \| None }` (CR 607.2a, 406.6, 608.2d) |
 //!
 //! Two more shapes stand beside them:
 //!
@@ -27,12 +28,13 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::destination;
-use crate::lower::filter::{player_ref, set, set_list};
+use crate::lower::filter::{linked_set, player_ref, set, set_list};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none of its own.
+/// The parser kinds this lane lowers (joined to `lower::lowered`): none here,
+/// the ones it reads are in `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -244,6 +246,12 @@ fn single_hand_bf(you: bool, one: bool, objects: &Value, dest: &Value) -> bool {
         && !arrives_attached(dest)
 }
 
+/// Whether `dest` is its owner's hand and nothing else about the card.
+fn to_hand(dest: &Value) -> bool {
+    let hand = dest.get("OwnersHand");
+    hand.is_some_and(|h| empty(h.get("counters")) && empty(h.get("states")))
+}
+
 /// Matches the pair at `ins[at]` and `ins[at + 1]`: a choice of exactly the
 /// one object the ability's controller picks from a set, then a move of that
 /// choice to its owner's hand or onto the battlefield.
@@ -309,6 +317,14 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             None => To::Zone(dest),
         };
         return Some(pair(true, to));
+    }
+    if you && !count.1 && !can_move_battlefield && linked_set(objects).is_some() {
+        // CR 607.2a, 406.6: one pick among the cards exiled with the source.
+        match plain_arrival(dest) {
+            Some(false) => return Some(pair(true, To::Battlefield { tapped: false })),
+            None if to_hand(dest) => return Some(pair(true, To::Zone(dest))),
+            _ => {}
+        }
     }
     if players_cards(objects) && !single_hand_bf(you, one, objects, dest) {
         let to = match plain_arrival(dest) {
@@ -471,10 +487,6 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     if let Some(r) = super::sb_host::pair(ins, at) {
         return Some(r);
     }
-    // "A card exiled with this": one pick of the linked set (CR 607.2a).
-    if let Some(r) = super::linked_pick::pair(ins, at) {
-        return Some(r);
-    }
     if create_and_attach(ins, at) {
         return Some((3, token_and_attach(field(args(&ins[at]), "operation"))));
     }
@@ -586,6 +598,8 @@ pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
                 && matches!((za, zb), (Zone::Hand, Zone::Graveyard) | (Zone::Graveyard, Zone::Hand))
         ),
         ObjSet::Moved(_) | ObjSet::MovedWhere(..) => player == PlayerRef::You,
+        // The cards exiled with the source ([`linked_set`]), never another set of exile.
+        ObjSet::Zone { zone: Zone::Exile, players: None, .. } => linked_set(p.objects).is_some(),
         _ => false,
     };
     if !own {
@@ -594,7 +608,7 @@ pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     // Wrong lowering (scenario mutant): the pick is over the ability
     // controller's hand, not the chooser's own.
     if crate::toggle::on("that-player-pick-from-controller")
-        && let ObjSet::Zone { players, .. } = &mut set
+        && let ObjSet::Zone { players: players @ Some(_), .. } = &mut set
     {
         *players = Some(PlayerSet::One(PlayerRef::You));
     }

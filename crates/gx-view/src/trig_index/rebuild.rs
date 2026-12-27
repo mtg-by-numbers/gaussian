@@ -204,6 +204,29 @@ fn unlisted_second(on: gx_prog::spell::On) -> bool {
         || (on == On::Die && gx_state::mutant::on("second-die-trigger-unlisted"))
 }
 
+/// The word a granted trigger's record keeps of its grant (`gx-view::chars`'s `granted`).
+#[derive(Clone, Copy)]
+enum Grant {
+    /// The low timestamp bits, for a once-each-turn trigger.
+    Time(u16),
+    /// The slot of the object that gave it, for a trigger that names it: the entry's `row`
+    /// (CR 113.10, 201.5a).
+    Giver(u16),
+}
+
+impl Grant {
+    /// What the second word of each pair of a chain entry of `kind` is; `None` for a kind that
+    /// holds no pairs of a trigger.
+    fn of(kind: u8) -> Option<fn(u16) -> Self> {
+        use gx_state::facts::chars_spill_kind as k;
+        match kind {
+            k::GRANTED_ONCE_TRIGGER => Some(Self::Time),
+            k::GRANTED_NAMED_TRIGGER => Some(Self::Giver),
+            _ => None,
+        }
+    }
+}
+
 /// Adds the entry of one program trigger `t` of a source at `src`, slot `si`,
 /// with its batch flag (08 "Data").
 fn add_trigger(
@@ -212,7 +235,7 @@ fn add_trigger(
     t: &gx_prog::spell::Trigger<'_>,
     src: u32,
     si: usize,
-    grant_ts: Option<u16>,
+    grant: Option<Grant>,
 ) -> Result<(), DeriveError> {
     // Engine points (CR 508.1, 510.3a): attack and damage triggers are unlisted.
     if (t.on == gx_prog::spell::On::Damage && gx_state::mutant::on("damage-trigger-unlisted"))
@@ -225,7 +248,13 @@ fn add_trigger(
         e.flags |= flags::BATCH;
     }
     if e.flags & flags::ONCE_EACH_TURN != 0 {
-        e.row = b.once_row(prog, &e, si, grant_ts);
+        let ts13 = match grant {
+            Some(Grant::Time(ts13)) => Some(ts13),
+            _ => None,
+        };
+        e.row = b.once_row(prog, &e, si, ts13);
+    } else if let Some(Grant::Giver(slot)) = grant {
+        e.row = slot;
     }
     twins::add_row(b, t, &e, zq, Some(si))
 }
@@ -248,6 +277,7 @@ fn add_granted(
     if gx_state::mutant::on("granted-instance-unlisted") {
         return Ok(());
     }
+    use gx_state::facts::chars_spill_kind as k;
     let mut cell = usize::from(head);
     let mut left = usize::from(count);
     // A link outside the pool or an empty entry ends the chain: the walk
@@ -259,34 +289,32 @@ fn add_granted(
         };
         let byte = |i: usize| e.get(i).copied().unwrap_or(0);
         let kind = byte(2);
-        let k = usize::from(byte(3)).min(left);
+        let n = usize::from(byte(3)).min(left);
         let next = usize::from(u16::from_le_bytes([byte(0), byte(1)]));
         let word = |i: usize| {
             e.get(4 + 2 * i..6 + 2 * i)
                 .and_then(|x| x.try_into().ok())
                 .map(u16::from_le_bytes)
         };
-        if kind == gx_state::facts::chars_spill_kind::GRANTED_TRIGGER {
-            for i in 0..k {
+        if kind == k::GRANTED_TRIGGER {
+            for i in 0..n {
                 if let Some(t) = word(i).and_then(|r| prog.trigger_by_routine(r)) {
                     add_trigger(b, prog, &t, src, si, None)?;
                 }
             }
-        } else if kind == gx_state::facts::chars_spill_kind::GRANTED_ONCE_TRIGGER {
-            let mut i = 0;
-            while i + 1 < k {
-                if let (Some(r), Some(ts13)) = (word(i), word(i + 1))
+        } else if let Some(of) = Grant::of(kind) {
+            for i in (1..n).step_by(2) {
+                if let (Some(r), Some(w)) = (word(i - 1), word(i))
                     && let Some(t) = prog.trigger_by_routine(r)
                 {
-                    add_trigger(b, prog, &t, src, si, Some(ts13))?;
+                    add_trigger(b, prog, &t, src, si, Some(of(w)))?;
                 }
-                i += 2;
             }
         }
-        if k == 0 {
+        if n == 0 {
             break;
         }
-        left -= k;
+        left -= n;
         cell = next;
     }
     Ok(())

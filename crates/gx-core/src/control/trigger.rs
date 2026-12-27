@@ -41,8 +41,10 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::control::priority::apnap;
 use crate::legal::{Sink, class, class_of, code};
 
+mod chooser;
 pub(in crate::control) mod count;
 mod divide;
+mod modes;
 mod run;
 pub(crate) mod targets;
 mod until;
@@ -91,6 +93,10 @@ const BOUND_SET: u64 = 1 << 16;
 /// Set in the stored bound once a census has found a row that waits: the
 /// listing of a decision then filters by the bound, and otherwise (the common
 /// round, no trigger set off while the triggers were put) it reads no batch.
+///
+/// Bits 20 to 27 are [`chooser`]'s, 0 but while another player chooses an
+/// ability's targets: the mark of a held row keeps them, and a round's first
+/// put and its end write the whole word once they are 0 again.
 const BOUND_HELD: u64 = 1 << 17;
 
 /// The batch of this round's first put, if one has been made (CR 603.3b): a
@@ -440,15 +446,23 @@ pub(super) fn departed_kept() -> bool {
     gx_state::mutant::on("departed-triggers-kept")
 }
 
-/// A decision of this frame was withdrawn because its answerer left the
-/// game (13 "Leave"): at a target stage the ability ceased with its
-/// controller (CR 800.4a), so the frame goes back to ordering; the
-/// ordering stage itself drops the left seat's rows (800.4d) when it runs.
+/// A decision of this frame was withdrawn because a player left the game (13
+/// "Leave"; `left`: its answerer): at a target stage the ability ceased with
+/// its controller (CR 800.4a), so the frame goes back to ordering; the
+/// ordering stage itself drops the left seat's rows (800.4d) when it runs. An
+/// ability whose targets another player chooses stays while its controller is
+/// in the game: somebody else is asked (800.4g, [`chooser`]).
 pub(super) fn withdrawn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    left: bool,
 ) -> Result<(), StepError> {
-    if f.pc >= targets::MODE_PC {
+    let ceased = match chooser::controller(cx, f) {
+        Some(ctl) => cx.live_mask() >> (ctl & 7) & 1 == 0,
+        None => left,
+    };
+    if ceased && f.pc >= targets::MODE_PC {
+        chooser::done(cx, f)?;
         cx.set_pc(f.at, 0)?;
     }
     Ok(())

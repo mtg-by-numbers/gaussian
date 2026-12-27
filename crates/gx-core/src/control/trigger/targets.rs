@@ -27,7 +27,7 @@
 
 use gx_prog::spell::Spell;
 use gx_prog::spell::Trigger;
-use gx_state::event::emit::{MODE_TAG, ability_tag_word};
+use gx_state::event::emit::{MODE_TAG, TAG_BITS, ability_tag_word};
 use gx_state::event::{
     EmitError, Event, EventKind as K, commit_guard, guard, stack_word, undo_guard,
 };
@@ -39,7 +39,7 @@ use gx_state::zone::{self, Cause};
 use super::super::cast::candidates::feasible::joint;
 use super::super::cast::candidates::{first_candidate, listed, upto};
 use super::super::cast::modes;
-use super::{Ctx, FrameRef, GameStore, StepError};
+use super::{Ctx, FrameRef, GameStore, StepError, chooser};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
 
@@ -96,12 +96,7 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(true);
     }
     if t.effect.modes > 0 {
-        for m in 0..u32::from(t.effect.modes) {
-            if mode_viable(cx, &t.effect, m, u16::MAX, by)? {
-                return Ok(true);
-            }
-        }
-        return Ok(false);
+        return super::modes::enough(cx, &t.effect, u16::MAX, by);
     }
     // CR 603.3d: a spec that reads an earlier target is judged over its choices.
     joint::all(cx, (t.effect.targets, t.effect.routine), u16::MAX, by)
@@ -214,22 +209,6 @@ pub(crate) fn mark_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(())
 }
 
-/// Whether some mode of `t` has a legal candidate for every target (CR
-/// 700.2a).
-fn any_mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    t: &Spell<'_>,
-    slot: u16,
-    by: (u8, u32),
-) -> Result<bool, StepError> {
-    for m in 0..u32::from(t.modes) {
-        if mode_viable(cx, t, m, slot, by)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
 /// The top stack object, its controller (with its source, CR 113.7) and
 /// its trigger's targets.
 pub(super) fn top<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -275,13 +254,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<Stage, StepError> {
     let pc = f.pc;
     if pc == MODE_PC {
-        let Some((o, by, t)) = top(cx) else {
-            return Ok(Stage::Done);
-        };
-        if any_mode_viable(cx, &t.effect, o.slot, by)? {
-            return Ok(Stage::Ask(by.0));
-        }
-        return removed(cx, f, o);
+        return super::modes::stage(cx, f);
     }
     if pc >= DIVIDE_BASE {
         return super::divide::stage(cx, f);
@@ -358,7 +331,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         first_candidate(cx, spec, o.slot, by)?.is_some()
     };
     if has {
-        return Ok(Stage::Ask(by.0));
+        return chooser::asked(cx, f, (t.effect.routine, i), (o, by.0)).map(Stage::Ask);
     }
     removed(cx, f, o)
 }
@@ -373,6 +346,7 @@ fn finish_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     seat: u8,
     effect: &Spell<'_>,
 ) -> Result<Stage, StepError> {
+    chooser::done(cx, f)?;
     crate::trigger::becomes_target::targeted(cx, o, seat)?;
     if effect.divide > 0
         && let Some(first) = super::divide::next(cx, o, effect, 0)
@@ -438,7 +412,7 @@ pub(in crate::control) fn take_off<
 /// A stall between them under an open mark
 /// would leave this stage reading the ability below. Rare path, so the
 /// savepoint is taken always.
-fn removed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn removed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
@@ -463,6 +437,7 @@ fn remove<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_a(o.to_u32())
         .with_cause(Cause::Resolve as u8);
     cx.emit_with(&pop, &[])?;
+    chooser::done(cx, f)?;
     cx.set_pc(f.at, 0)
 }
 
@@ -476,18 +451,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     if f.pc == MODE_PC {
-        let Some((o, by, t)) = top(cx) else {
-            return Ok(());
-        };
-        for m in 0..u32::from(t.effect.modes) {
-            if (mode_viable(cx, &t.effect, m, o.slot, by)?
-                || gx_state::mutant::on("trigger-mode-listed-without-target"))
-                && !sink.push(code(class::CHOOSE, m))
-            {
-                return Ok(());
-            }
-        }
-        return Ok(());
+        return super::modes::enumerate(cx, sink);
     }
     if f.pc >= DIVIDE_BASE {
         return super::divide::enumerate(cx, f, sink);
@@ -500,6 +464,12 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     };
     if let Some(r) = super::run::enumerate(cx, (o, by, &t), usize::from(i), sink) {
         return r;
+    }
+    if let chooser::Who::Name(seats) =
+        chooser::who(cx, f, (t.effect.routine, usize::from(i)), (o, by.0))
+    {
+        chooser::list(seats, sink);
+        return Ok(());
     }
     let ts = (t.effect.targets, usize::from(i));
     if !upto::offer_done(cx, o.slot, usize::from(i), sink)? {
@@ -524,23 +494,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     if f.pc == MODE_PC {
-        let (o, by, t) = top(cx).ok_or(StepError::OutOfRange)?;
-        let m = arg_of(action);
-        if class_of(action) != class::CHOOSE
-            || m >= u32::from(t.effect.modes)
-            || !mode_viable(cx, &t.effect, m, o.slot, by)?
-        {
-            return Err(StepError::OutOfRange);
-        }
-        mark_mode(cx, &t.effect, by.1, m)?;
-        write_mode(cx, o, MODE_TAG | 1u32 << m)?;
-        // CR 700.17: the controller faces a dilemma.
-        crate::trigger::dilemma::record(cx, by.0)?;
-        let first = {
-            let prog = cx.env.derive.prog;
-            modes::range_with(cx.g, prog, &t.effect, o, false).next_from(0)
-        };
-        return cx.set_pc(f.at, first.map_or(0, |k| BASE + k as u16));
+        return super::modes::resume(cx, f, action);
     }
     if f.pc >= DIVIDE_BASE {
         return super::divide::resume(cx, f, action);
@@ -549,6 +503,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let (o, by, t) = top(cx).ok_or(StepError::OutOfRange)?;
     if let Some(r) = super::run::resume(cx, f, (o, by, &t), action) {
         return r;
+    }
+    if let chooser::Who::Name(seats) =
+        chooser::who(cx, f, (t.effect.routine, usize::from(i)), (o, by.0))
+    {
+        return chooser::answer(cx, f, seats, action);
     }
     let spec = *t
         .effect
@@ -633,7 +592,7 @@ pub(crate) fn write_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 (true, 1)
             }
             None => (stack_word::lone_of(at).is_some(), 0),
-            Some((first, count)) if count < MODE_RUN_MAX => {
+            Some((first, count)) if count <= MODE_RUN_MAX => {
                 let words = r
                     .choices
                     .get(first..first + count)
@@ -646,6 +605,19 @@ pub(crate) fn write_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             Some(_) => return Err(StepError::OutOfRange),
         }
     };
+    // A mode after the first joins the word already there (CR 700.2d).
+    if super::super::cast::mode_of(cx.g, o) != 0
+        && let Some(k) = (0..n).find(|&k| buf.get(k).is_some_and(|w| w & !TAG_BITS == MODE_TAG))
+    {
+        let b = cx.batch()?;
+        let c = stack_word::c(stack_word::CHOICES, k as u8, n as u8);
+        let ev = Event::new(K::StackWord, b)
+            .with_a(o.to_u32())
+            .with_b(word)
+            .with_c(c);
+        cx.emit_with(&ev, &[])?;
+        return Ok(());
+    }
     if let Some(dst) = buf.get_mut(n) {
         *dst = word;
     }

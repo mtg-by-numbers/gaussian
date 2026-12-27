@@ -1,0 +1,56 @@
+# Four seats, two of them gone. p1's real creature (Oracle id
+# 9fff90b6-98ef-4f78-b08d-7e46dfc03403) takes p2's last life after p4 left. p2 can't choose the
+# target of the trigger (CR 603.3d), and p3 is the only opponent there is: p1 is asked nothing
+# and p3 chooses (CR 800.4g).
+scenario a-target-the-last-opponent-chooses-is-asked-of-them-at-once
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag trigger target oracle multiplayer leave
+def "Iron Gryphon" oracle 9fff90b6-98ef-4f78-b08d-7e46dfc03403
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Iron Gryphon" as @g1
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @two
+card p3 battlefield "Plain Bear" as @three
+card p4 battlefield "Plain Bear" as @four
+card p3 battlefield "Plain Bear" as @five
+life p2 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p4 concede
+p1 pass
+p2 pass
+p3 pass
+p1 attack @g1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+lost p2
+decision p3 choose
+offered target @three
+offered target @five
+not-offered target @mine
+
+[actions]
+p3 choose target @five
+p1 pass
+p3 pass
+
+[expect]
+zone @five graveyard
+zone @three battlefield

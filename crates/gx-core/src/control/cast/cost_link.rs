@@ -23,7 +23,7 @@ use super::super::{Ctx, GameStore, StepError};
 use crate::marks::used_rows;
 use crate::trigger::link::tag;
 
-/// The link id the face's own exile reads (`gx-front`'s `core_link` lane).
+/// The link id the face's own exile reads (`gx-front`'s `filter::linked_set`).
 const FACE_LINK: u32 = 0;
 
 /// Whether spell `o`'s face has a routine that reads the cards exiled with it

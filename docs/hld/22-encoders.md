@@ -421,7 +421,7 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-
 | `seats` | `poison` | `u16` | `Num` | `Seat.poison` |
 | `seats` | `rad` | `u16` | `Num` | `Seat.rad` |
 | `seats` | `energy` | `u16` | `Num` | `Seat.energy` |
-| `seats` | `designations` | `u8` | `Bits` | `Seat.designations` (monarch, initiative, city's blessing) |
+| `seats` | `designations` | `u8` | `Bits` | `Seat.designations` (monarch, initiative, city's blessing, enduring story) |
 | `seats` | `lands_played` | `u8` | `Num` | `Seat.lands_played` |
 | `seats` | `hand` | `u16` | `Num` | `zone::hand(abs)` length |
 | `seats` | `library` | `u16` | `Num` | `zone::library(abs)` length |

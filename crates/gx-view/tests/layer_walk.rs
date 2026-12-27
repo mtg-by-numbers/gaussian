@@ -547,6 +547,24 @@ macro_rules! suite {
                 assert_eq!(chars::power(&d.view(), 1), Some(2), "no lord bonus");
             }
 
+            /// 406.3a, 708.2a: face down on the battlefield is a 2/2 creature; face down in
+            /// exile is a card with no characteristics.
+            #[test]
+            fn face_down_in_exile_has_no_characteristics() {
+                let mut g = Box::new(St::EMPTY);
+                let mut d = Box::new(Dv::ZERO);
+                assert!(create(&mut g, &mut d, 0, 1, 0, zone::battlefield(N))); // bear
+                assert!(create(&mut g, &mut d, 1, 1, 0, zone::exile(N))); // bear
+                for s in 0..2 {
+                    g.slots[s].status |= gx_state::zone::status::FACE_DOWN;
+                }
+                chars::pull(&*g, &mut *d, &Prog, &mut *sc()).unwrap();
+                let v = d.view();
+                let of = |s| chars::get(&v, s).map(|e| (chars::types(&e), e.power, e.toughness));
+                assert_eq!(of(0), Some((CREATURE, 2, 2)));
+                assert_eq!(of(1), Some((0, 0, 0)));
+            }
+
             /// 613.6 and 613.1f: an ability remover with a set-P/T part makes every
             /// creature 1/1 and keyword-less; a lord whose ability is removed in layer 6
             /// before its layer-7c part is dormant, while the remover's own 7b part,

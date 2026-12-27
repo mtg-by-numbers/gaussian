@@ -200,13 +200,14 @@ pub(super) fn printed_lines(
     out
 }
 
-/// `lines` numbered by the face's text where the text prints more lines than the
-/// lowered card kept: two printed lines may lower to one ability (two statics of
-/// the same objects), a deck rule prints a line, and a line that gives several
+/// `lines` numbered by the face's text where the text prints more or fewer lines
+/// than the lowered card kept: two printed lines may lower to one ability (two
+/// statics of the same objects), a deck rule prints a line, one line may lower to
+/// two triggered abilities ("when X and when Y"), and a line that gives several
 /// quoted abilities counts once for each (CR 113.1). The activated abilities keep
 /// their order; without exactly as many activated lines in the text, or with a
 /// special action to place, `lines` stands.
-pub(super) fn by_text(text: &str, lines: Vec<Line>) -> Vec<Line> {
+pub(super) fn by_text(text: &str, lines: Vec<Line>, triggers: usize) -> Vec<Line> {
     let mut printed: Vec<bool> = Vec::new();
     for l in text.lines() {
         let (plain, quoted) = unquoted(l);
@@ -217,11 +218,15 @@ pub(super) fn by_text(text: &str, lines: Vec<Line>) -> Vec<Line> {
             continue;
         }
         printed.extend(core::iter::repeat_n(false, quoted.saturating_sub(1)));
-        printed.push(plain.contains(':') || ACTIVATED_WORDS.iter().any(|w| plain.starts_with(w)));
+        printed.push(activated_line(plain));
     }
     let mut rows = lines.iter().map(|l| &l.rows).filter(|r| !r.is_empty());
     let activated = printed.iter().filter(|a| **a).count();
-    if printed.len() <= lines.len()
+    // Fewer lines than the card kept counts only where one printed line gave
+    // two triggered abilities: elsewhere one line may hold two abilities.
+    let joined = triggers > text.lines().filter(|l| triggers_on(l)).count();
+    if printed.len() == lines.len()
+        || (printed.len() < lines.len() && !joined)
         || activated != rows.clone().count()
         || lines.iter().any(|l| l.special.is_some())
     {
@@ -236,8 +241,38 @@ pub(super) fn by_text(text: &str, lines: Vec<Line>) -> Vec<Line> {
         .collect()
 }
 
-/// Keywords that are activated abilities and print no colon (CR 702.6a, 702.67a, 702.151a).
-const ACTIVATED_WORDS: &[&str] = &["Equip ", "Equip\u{2014}", "Fortify ", "Reconfigure "];
+/// Whether `a` is a triggered ability.
+pub(super) fn is_triggered(a: &gx_front::ir::ability::Ability) -> bool {
+    matches!(a, gx_front::ir::ability::Ability::Triggered { .. })
+}
+
+/// Whether printed line `l` is a triggered ability's (CR 603.1), after any
+/// ability word.
+fn triggers_on(l: &str) -> bool {
+    let l = l.split_once(" \u{2014} ").map_or(l, |(_, rest)| rest);
+    ["When ", "Whenever ", "At "]
+        .iter()
+        .any(|w| l.starts_with(w))
+}
+
+/// Whether the printed line `plain` (no reminder, no quote) is an activated
+/// ability: it prints a colon, or is a keyword that is one and prints none
+/// (CR 702.6a, 702.29a, 702.29e, 702.67a, 702.122a, 702.151a).
+fn activated_line(plain: &str) -> bool {
+    plain.contains(':')
+        || ACTIVATED_WORDS.iter().any(|w| plain.starts_with(w))
+        || (plain.split_whitespace().next()).is_some_and(|w| w.ends_with("ycling"))
+}
+
+/// Keywords that are activated abilities and print no colon.
+const ACTIVATED_WORDS: &[&str] = &[
+    "Equip ",
+    "Equip\u{2014}",
+    "Fortify ",
+    "Reconfigure ",
+    "Basic landcycling ",
+    "Crew ",
+];
 
 /// `line` without its quoted abilities and its reminder text, and how many
 /// quoted abilities it has.

@@ -182,8 +182,20 @@ fn node(last: u8, p: &Plan) -> [u8; 2] {
 /// one not yet taken that follows an id the node completes (CR 500.8, 500.9)
 /// and does not wait for its [`mate`]; the entries after the step before
 /// those after its phase. An entry is added while what it follows runs, so
-/// the first node to complete that id is that one.
+/// the first node to complete that id is that one. A turn with no inserted
+/// entry pays one test.
+#[inline]
 pub fn child(pos: &Pos, p: &Plan) -> Option<u8> {
+    if p.n_ins == 0 {
+        return None;
+    }
+    waiting_child(pos, p)
+}
+
+/// [`child`] of a turn that has inserted entries.
+#[cold]
+#[inline(never)]
+fn waiting_child(pos: &Pos, p: &Plan) -> Option<u8> {
     let left = |e: u8| pos.done & (1 << e) == 0;
     // Engine point (CR 510.4, 500.8): wrong, an entry added while an older
     // added phase waits runs in that phase, not in the one that is running.
@@ -207,6 +219,8 @@ pub fn child(pos: &Pos, p: &Plan) -> Option<u8> {
 /// step the turn stands at (of the phase entry in progress, or the last base
 /// step run) when it completes the id `e` follows, else the newest older
 /// entry of that id that ran.
+#[cold]
+#[inline(never)]
 fn up(pos: &Pos, p: &Plan, e: u8) -> u8 {
     let after = ins(p, e).1;
     let at = match (pos.prog >> 4).checked_sub(1) {

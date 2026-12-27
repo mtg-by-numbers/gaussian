@@ -68,3 +68,41 @@ fn pump_then_untap_of_the_same_set_compiles() {
         ops(&alone)
     );
 }
+
+fn arm(then: Vec<Effect>) -> Effect {
+    Effect::If {
+        cond: gx_ir::flow::Cond::Compare(
+            gx_ir::value::Value::Fixed(1),
+            gx_ir::value::Cmp::Ge,
+            gx_ir::value::Value::Fixed(1),
+        ),
+        then,
+        otherwise: Vec::new(),
+    }
+}
+
+/// "If ..., tap all creatures target player controls. Those creatures don't untap": the group of a
+/// step in an arm is gathered once, before the tap, and the later step of the arm walks it (CR
+/// 608.2c, 611.2c).
+#[test]
+fn a_group_tapped_in_an_arm_is_walked_by_the_next_step() {
+    let c = compile(vec![arm(vec![
+        Effect::Tap(creatures_of_target()),
+        Effect::SkipNextUntap(ObjSet::Affected(0)),
+    ])])
+    .expect("compiles");
+    let o = ops(&c);
+    let n = |x: Opcode| o.iter().filter(|y| **y == x).count();
+    assert_eq!((n(Opcode::ForEachObj), n(Opcode::ForEachIn)), (1, 2), "{o:?}");
+}
+
+/// Two steps of the arm act on a set: the read does not say which.
+#[test]
+fn a_group_after_two_acts_in_an_arm_refuses() {
+    let steps = vec![
+        Effect::Tap(creatures_of_target()),
+        Effect::Untap(creatures_of_target()),
+        Effect::SkipNextUntap(ObjSet::Affected(0)),
+    ];
+    assert!(compile(vec![arm(steps)]).is_err());
+}

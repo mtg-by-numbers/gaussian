@@ -1,0 +1,43 @@
+# Player 1's instant (Oracle id 565ba85c-bad8-4cbd-a2ff-b4384b886308) is aimed at player 2's
+# creature. Player 3 changes its target (Oracle id c68627b1-025c-48c9-9646-98eb2d268e71), and a
+# creature spell on the stack is offered in its place (CR 115.7a). Four seats.
+scenario a-real-spell-or-permanent-target-changes-its-kind-when-changed
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag oracle target multiplayer
+def "Tide Verdict" oracle 565ba85c-bad8-4cbd-a2ff-b4384b886308
+def "Plain Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Plain Diver" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Bent Aim" oracle c68627b1-025c-48c9-9646-98eb2d268e71
+
+[setup]
+card p2 battlefield "Plain Raider" as @perm
+card p1 hand "Plain Raider" as @cs
+card p3 hand "Bent Aim" as @echo
+card p1 hand "Tide Verdict" as @sb
+mana p1 {R}{R}{U}{U}{U}{U}
+mana p3 {U}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cs
+p1 cast @sb target @perm
+p1 pass
+p2 pass
+p3 cast @echo target @sb
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+offered choose @cs

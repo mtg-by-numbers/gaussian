@@ -11,7 +11,8 @@
 //! status bits only; then blanks the value of every linked-ability record
 //! (CR 607) whose owner is so hidden (702.106b), except a kind of
 //! [`PUBLIC_LINKS`] (foretelling and its kin are special actions everyone sees,
-//! CR 702.143a; which card lies face down stays hidden, 406.3), and seals the header's hash
+//! CR 702.143a; which card lies face down stays hidden, 406.3), and the creature of every left row
+//! of the combat table that is so hidden now, and seals the header's hash
 //! again. In the control stack it clears the bit of every hidden slot in a
 //! `Choose` frame's object picks and candidates and in a `Resolve` frame's
 //! set registers (CR 400.2: they name hidden cards); every other frame byte is
@@ -37,6 +38,7 @@ use gx_state::event::emit::{
 use gx_state::store::d01_store_identity_zones::slot_at;
 use gx_state::store::d04_control_stack::{Control, FrameChoose, FrameResolve};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_state::store::d10_combat::Combatant;
 use gx_state::zone::{self, ZoneKind, status};
 
 /// The link ids whose value stays when the record's owner is hidden: the
@@ -186,6 +188,17 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
             );
         }
     }
+    let (r0, r1) = payload(blob, layout.sections, "combatants").ok_or(CodecError::Hash)?;
+    let (head, rows) = dst
+        .split_at_mut_checked(r0)
+        .ok_or(CodecError::Truncated { at: r0, need: r1 })?;
+    let slots = head
+        .get(s0..s1)
+        .ok_or(CodecError::Truncated { at: s0, need: s1 })?;
+    let rows = rows
+        .get_mut(..r1 - r0)
+        .ok_or(CodecError::Truncated { at: r0, need: r1 })?;
+    blank_left(rows, slots, seat, n);
     let (c0, c1) = payload(blob, layout.sections, "control").ok_or(CodecError::Hash)?;
     let (f0, f1) = payload(blob, layout.sections, "frames").ok_or(CodecError::Hash)?;
     let (head, tail) = dst
@@ -208,6 +221,21 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
     h.get(&mut Reader::new(out))?;
     seal(out, end, h)?;
     Ok(end)
+}
+
+/// Clears the creature of every left row of the combat table (a row of no combatant, CR 508.5)
+/// whose slot holds an object hidden from `seat` now: it would say which card that is.
+fn blank_left(rows: &mut [u8], slots: &[u8], seat: u8, n: usize) {
+    for r in rows.as_chunks_mut::<{ Combatant::SIZE }>().0 {
+        if r.starts_with(&[0; 4]) {
+            let was = offset_of!(Combatant, declared_target);
+            let at = usize::from(u16_at(r, was)) * slot_at::SIZE;
+            let now = slots.get(at..at + slot_at::SIZE);
+            if now.is_some_and(|s| hidden(s, seat, n)) {
+                put(r, was, &0u32.to_le_bytes());
+            }
+        }
+    }
 }
 
 /// Clears, in the slot bitset `set`, the bit of every slot hidden from `seat`.

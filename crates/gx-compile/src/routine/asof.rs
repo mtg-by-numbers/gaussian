@@ -106,6 +106,7 @@ fn decide(what: ObjRef, read: Read, (before, start): (u8, u8)) -> AsOf {
         ObjRef::HostOfTarget(_)
         | ObjRef::AttachedToSourceLki
         | ObjRef::HostOfSourceHost
+        | ObjRef::GrantingObject
         | ObjRef::HostOfBound(_)
         | ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget

@@ -30,7 +30,7 @@ pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
 
 /// Whether the leg `l` writes a number into the ability's choice run as it is
 /// announced or paid (`gx-core::control::activate::costs::records_x`).
-fn records_x(l: &spell::Leg) -> bool {
+pub(in crate::layout) fn records_x(l: &spell::Leg) -> bool {
     use gx_prog::spell_legs as k;
     announces_x(l)
         || matches!(
@@ -101,7 +101,11 @@ pub(in crate::layout) fn ability_modal_targets(
     legs: &[spell::Leg],
     st: &Subtypes,
 ) -> Result<(u8, Vec<u8>, Vec<spell::Target>, u16), Refusal> {
-    let (modes, offsets) = super::trigger_modes(body, body.targets.len())?;
+    let (modes, offsets, pick) = super::trigger_modes(body, body.targets.len())?;
+    // An activation asks for one mode (`gx-core::control::activate::modes`).
+    if pick != spell::ModePick::ONE {
+        return Err("engine:modes pick".into());
+    }
     let (out, extra) = ability_targets(&body.targets, (legs, modes > 0), st)?;
     modal_check(modes, &out)?;
     refuse_recorded(modes, legs)?;

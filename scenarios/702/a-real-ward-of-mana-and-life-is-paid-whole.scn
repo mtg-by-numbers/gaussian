@@ -1,0 +1,100 @@
+# Four seats. A creature with "ward, {2} and 2 life" (Oracle id
+# 46c99d67-8307-4af0-afd0-377714806614). A cost is paid whole or not at all (CR 118.3): with the mana
+# and 1 life, or with the life and one mana, there is nothing to pay and the spell is countered (CR
+# 702.21a, 119.4). With both, the player may still say no, and a yes takes the mana and the life.
+scenario a-real-ward-of-mana-and-life-is-paid-whole
+cites 702.21a 118.3 119.4
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword ward trigger cost life oracle multiplayer
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Warded Shark" oracle 46c99d67-8307-4af0-afd0-377714806614
+def "Clean Kill" oracle 6257c2fd-005f-41e3-8a72-af76df1eb134
+
+[setup]
+card p2 battlefield "Warded Shark" as @w1
+card p3 battlefield "Warded Shark" as @w2
+card p1 hand "Clean Kill" as @b1
+card p1 hand "Clean Kill" as @b2
+card p3 hand "Clean Kill" as @b3
+card p4 hand "Clean Kill" as @b4
+life p1 5
+life p3 1
+life p4 5
+mana p1 {B}{R}{B}{R}{U}{U}{U}{U}
+mana p3 {B}{R}{U}{U}
+mana p4 {B}{R}{U}
+card p1 library "Dull Golem" x 5
+card p2 library "Dull Golem" x 5
+card p3 library "Dull Golem" x 5
+card p4 library "Dull Golem" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @b3 target @w1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @b3 graveyard
+life p3 1
+pool p3 2
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 cast @b4 target @w1
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b4 graveyard
+life p4 5
+pool p4 1
+zone @w1 battlefield
+
+[actions]
+p1 cast @b1 target @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @b1 graveyard
+zone @w1 battlefield
+life p1 5
+pool p1 6
+
+[actions]
+p1 cast @b2 target @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+life p1 3
+pool p1 2
+zone @b2 stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w2 graveyard

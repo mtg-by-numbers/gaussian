@@ -36,6 +36,8 @@ group! {
     BattleDamageKeepsDefense,
     /// No object of the command zone is a source of damage (wrong, CR 120.7).
     SourcePickNoCommandZone,
+    /// A conspiracy face up in the command zone does nothing (wrong, CR 113.6p, 315.5).
+    ConspiracyInert,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -54,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ToxicDamageLosesNoLife, "toxic-damage-loses-no-life"),
     (M::BattleDamageKeepsDefense, "battle-damage-keeps-defense"),
     (M::SourcePickNoCommandZone, "source-pick-no-command-zone"),
+    (M::ConspiracyInert, "conspiracy-inert"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -139,6 +142,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["120.7"],
         &["a-source-of-damage-may-be-an-object-of-the-command-zone"],
     ),
+    (
+        M::ConspiracyInert,
+        &["315.5"],
+        &["a-conspiracy-face-up-in-the-command-zone-changes-the-damage-of-its-owners-creatures"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -157,4 +165,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ToxicDamageLosesNoLife, "gx-core::act"),
     (M::BattleDamageKeepsDefense, "gx-core::act"),
     (M::SourcePickNoCommandZone, "gx-core::control::choose"),
+    (M::ConspiracyInert, "gx-view::emblem"),
 ];

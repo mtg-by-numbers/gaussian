@@ -54,6 +54,15 @@ pub(crate) fn host_lki(t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{r}"))
 }
 
+/// The register holding the object that gave this ability (CR 113.10, 201.5a), which may be gone
+/// by now: an op on it then does nothing, and a read of it is as it last was (CR 608.2h).
+pub(crate) fn giver(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.self, #{}", prop::GIVEN_BY));
+    Ok(format!("r{r}"))
+}
+
 /// The host of target `i`, or of the source's host (CR 301.5, 303.4, 608.2h):
 /// the `ATTACHED` read of a register a departed target left holds its
 /// last-known host. `None` for any other reference.
@@ -102,6 +111,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::Paid(_) => Err("compile:paid object as an object (guard)".into()),
         // CR 608.2h, 303.4: the same read, outside a batch (`host_lki`).
         ObjRef::AttachedToSourceLki => host_lki(t),
+        ObjRef::GrantingObject => giver(t),
         // CR 400.7: the register the move of target `i` left holds the object
         // it made (`exec::moved`), so the read takes it as it is.
         ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
@@ -138,6 +148,7 @@ fn skippable(o: &ObjRef) -> bool {
             | ObjRef::Target(_)
             | ObjRef::HostOfTarget(_)
             | ObjRef::HostOfSourceHost
+            | ObjRef::GrantingObject
             | ObjRef::EventDestination
             | ObjRef::EventSpellSoleTarget
             | ObjRef::Picked(_)
@@ -208,7 +219,7 @@ pub(crate) fn emit_skips(
                 return Err("engine:object after a move not built: skip source".into());
             }
             // CR 400.7, 603.6c: the object the event's move made.
-            ObjRef::EventDestination => super::event_destination(t)?,
+            ObjRef::EventDestination | ObjRef::GrantingObject => resolve_obj(ex, t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
             ObjRef::Manifested(k) => t.made_operand(k)?,
             ObjRef::Exiled(k) => t.exiled_operand(k)?,

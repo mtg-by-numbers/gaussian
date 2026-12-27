@@ -63,9 +63,9 @@ pub use gx_prog::count::{
     REL_OPPONENT, REL_YOU,
 };
 use gx_prog::count::{
-    COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, DISTINCT_COLOURS, DISTINCT_LAND_TYPES,
-    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN,
-    SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
+    COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, COUNTERS_SCALE_SHIFT, DISTINCT_COLOURS,
+    DISTINCT_LAND_TYPES, EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES,
+    EXT_FLAGS, EXT_TOKEN, SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -262,6 +262,10 @@ pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16
                 .flatten()
         })?;
     let scale = pack_scale(sp, sm);
+    const COUNTERS: u16 = EXT_FLAGS | EXT_COUNTERS;
+    if ext & COUNTERS == COUNTERS {
+        return Some((arg | u64::from(scale) << COUNTERS_SCALE_SHIFT, ext));
+    }
     // The multipliers and the flag tests share `ext`'s high byte.
     if ext & EXT_FLAGS != 0 && scale & SCALE_EXT != 0 {
         return None;

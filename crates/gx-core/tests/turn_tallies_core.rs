@@ -560,9 +560,7 @@ fn attack(
         .with_seat(by)
         .with_c(u32::from(def) + 1);
     gx_state::event::emit::<Full, _, St>(g, d, &mut NoLog, &ev, &[]).expect("declare");
-    let mark = Event::new(K::LinkSet, 0)
-        .with_a(atk.to_u32())
-        .with_b(u32::from(gx_core::marks::link::ATTACKS_TURN) | 1 << 16);
+    let mark = gx_core::marks::attacks::Attacks::default().again(0).event(atk.to_u32());
     run_with(prog, g, d, x, &[mark]);
 }
 

@@ -125,7 +125,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackWalkersAsPlayers, "gx-front::lower::rule"),
     (M::AttackUnlessFilterDropped, "gx-front::lower::rule"),
     (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
-    (M::AttackedCountReadsEntries, "gx-front::lower::arith"),
+    (M::AttackedCountReadsEntries, "gx-front::lower::history"),
     (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
     (M::TallyStaticReadsDescended, "gx-front::lower::statics::cond"),
     (M::TallyStaticNoMinimum, "gx-front::lower::statics::cond"),

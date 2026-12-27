@@ -130,9 +130,15 @@ fn holds<B: ?Sized>(
             have >= u32::from(n)
         }
         static_cond::LIFE_AT_LEAST => r.seats.get(seat).is_some_and(|s| s.life >= i32::from(n)),
-        static_cond::CITYS_BLESSING => r.seats.get(seat).is_some_and(|s| {
-            s.designations & (1u8 << gx_state::event::designation::CITYS_BLESSING) != 0
-        }),
+        static_cond::CITYS_BLESSING | static_cond::HAS_DESIGNATION => {
+            let id = if code == static_cond::HAS_DESIGNATION {
+                mask
+            } else {
+                gx_state::event::designation::CITYS_BLESSING.into()
+            };
+            let held = r.seats.get(seat).map_or(0, |s| s.designations);
+            gx_view::ce::designated(held, id)
+        }
         static_cond::SOURCE_MATCHES => source_matches(prog, (r, si), ent, idx, mask, staged),
         _ => return true,
     };

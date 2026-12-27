@@ -51,10 +51,10 @@ fn an_ability_counts_the_source() {
     }
 }
 
-/// An event that is not a departure compiles; the source's own leave and a
-/// batch of leaves refuse by name (no row holds the count there).
+/// Every event compiles, the source's own leaving too (CR 603.10a, 608.2h): the trigger it makes
+/// keeps the counters the source had, and the routine reads them with `COUNT_COUNTERS`.
 #[test]
-fn a_trigger_row_needs_an_event_that_is_not_a_departure() {
+fn a_trigger_row_counts_the_source_that_left() {
     let st = Subtypes::default();
     trigger_row(&step(), &body(Counter::Charge), &st).expect("an upkeep trigger");
     trigger_row(&step(), &body(Counter::PlusOne), &st).expect("an upkeep +1/+1 trigger");
@@ -63,13 +63,10 @@ fn a_trigger_row_needs_an_event_that_is_not_a_departure() {
         to: Zone::Graveyard,
         objects: Filter::SameObject(ObjRef::Source),
     };
-    let e = trigger_row(&dies, &body(Counter::Charge), &st)
-        .err()
-        .unwrap_or_default();
-    assert_eq!(e, "engine:counters as it last existed");
     let leaves = TriggerEvent::Leaves(Filter::SameObject(ObjRef::Source));
-    let e = trigger_row(&leaves, &body(Counter::Charge), &st)
-        .err()
-        .unwrap_or_default();
-    assert_eq!(e, "engine:counters as it last existed");
+    for ev in [dies, leaves] {
+        let row = trigger_row(&ev, &body(Counter::Charge), &st).expect("its own leaving");
+        let counts = |&op: &_| Instr::decode(op).is_ok_and(|i| i.op == Opcode::CountCounters);
+        assert!(row.ops.iter().any(counts), "{ev:?}");
+    }
 }

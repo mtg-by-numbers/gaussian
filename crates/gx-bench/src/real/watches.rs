@@ -9,7 +9,8 @@
 //! program's (`WATCH_FROM + position`) and the routine's loop-fingerprint caps
 //! with it, and empties the local lists; `Program::history_watches` serves the
 //! table. An id not in its routine's list is an error at build time, and so
-//! are more than [`MAX_WATCHES`] distinct watches: never a wrap. A held
+//! are more than [`MAX_WATCHES`] distinct watches, or [`MAX_CHANGING_ATTACKS`] that count
+//! attackers by what may change: never a wrap. A held
 //! permission's `IMPULSE_EXILE` window names its watch in the field
 //! `gx_prog::spell::impulse_bits::window::WATCH` (bits 8 to 12), which [`link`]
 //! rewrites too, and so is an activation condition's leg (CR 602.5b) and the tally of a cost modifier of the nth
@@ -23,7 +24,9 @@ use gx_prog::spell::Cond;
 use gx_prog::spell::Leg;
 use gx_prog::spell::impulse_bits::window;
 use gx_prog::spell::tally::{ACT_HISTORY, history_filter, history_of};
-use gx_prog::spell::tally::{Clamp, MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch};
+use gx_prog::spell::tally::{
+    Clamp, MAX_CHANGING_ATTACKS, MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch, changing_attack,
+};
 
 /// The program's watched filters, by watch index.
 #[derive(Default)]
@@ -44,6 +47,14 @@ impl Watches {
                 "more than {MAX_WATCHES} distinct watched filters in one program \
                  (\"a [filter] entered or died under your control this turn\"): \
                  the seat's history row has {MAX_WATCHES} ids for them"
+            ));
+        }
+        let changing = self.0.iter().filter(|x| changing_attack(x)).count();
+        if changing_attack(&w) && changing >= MAX_CHANGING_ATTACKS {
+            return Err(format!(
+                "more than {MAX_CHANGING_ATTACKS} watched filters of attackers that may change \
+                 in a turn (\"you attacked with a [filter] this turn\") in one program: \
+                 an attacker's mark has {MAX_CHANGING_ATTACKS} flags for them"
             ));
         }
         self.0.push(w);

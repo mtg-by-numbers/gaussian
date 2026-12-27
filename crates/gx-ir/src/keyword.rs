@@ -271,6 +271,10 @@ pub enum Keyword {
     /// 702.141a: encore whose cost is not plain mana, such as the mana cost
     /// of the card that has it; plain mana stays [`Keyword::Encore`].
     EncoreCost(Box<crate::cost::Cost>),
+    // fam-numbers (D-LABEL append)
+    /// 702.21a: ward whose cost is more than plain mana or a life payment alone:
+    /// "ward—discard a card", "ward—{2}, pay 2 life".
+    WardCost(Box<crate::cost::Cost>),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

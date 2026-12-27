@@ -164,6 +164,29 @@ pub mod combat_window {
     pub const BEFORE_COMBAT_DAMAGE: u8 = 4;
     /// "Only during combat after blockers are declared" (CR 506.8c, 506.8f).
     pub const DURING_COMBAT_AFTER_BLOCKERS: u8 = 5;
+    /// "Only before blockers are declared", of the first combat phase (CR 506.8b, 506.8d).
+    pub const BEFORE_BLOCKERS: u8 = 6;
+    /// "Only before the end of combat step", of the first combat phase (CR 506.8d).
+    pub const BEFORE_END_COMBAT: u8 = 7;
+    /// "Not during combat" (CR 506.1).
+    pub const NOT_COMBAT: u8 = 8;
+    /// "Only after the upkeep step" (CR 503.1).
+    pub const AFTER_UPKEEP: u8 = 9;
+    /// "Only before the end step" (CR 513.1).
+    pub const BEFORE_END_STEP: u8 = 10;
+    /// Either main phase (CR 505.1).
+    pub const MAIN: u8 = 11;
+    /// The first combat phase of the turn (CR 506.1, 500.8).
+    pub const FIRST_COMBAT: u8 = 12;
+    /// With a step id in the low four bits: only in that step (CR 500.1).
+    pub const STEP: u8 = 0x10;
+    /// Added to any code, or alone: only in the seat's own turns (CR 102.1).
+    pub const YOURS: u8 = 0x20;
+    /// Added to any code, or alone: only in another seat's turns (CR 102.1).
+    pub const OPPONENTS: u8 = 0x40;
+    /// The bits of a code and its riders: what an activation leg keeps
+    /// (`crate::spell::leg::COMBAT_WINDOW`).
+    pub const MASK: u8 = 0x7F;
 }
 
 /// The seat-counter id (low byte of [`Casting::subtype`], with
@@ -296,6 +319,13 @@ impl Casting {
         paid_targets: 0,
         beyond: 0,
     };
+
+    /// Whether the record says nothing itself: "cast this only if", whose condition stands
+    /// beside it (`Program::cast_extra`; CR 601.3).
+    #[must_use]
+    pub fn only_if(&self) -> bool {
+        *self == Self::NONE
+    }
 
     /// The [`Self::subtype`] of a [`flag::FLASHBACK`] record that is another
     /// keyword with the same way to cast: beam me up (CR 702.196a). A flashback

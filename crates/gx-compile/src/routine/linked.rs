@@ -67,7 +67,7 @@ pub(crate) fn paragraph(c: &Card, idx: usize) -> Paragraph {
     let held = Paragraph {
         face: FACE.get(),
         para: PARA.get(),
-        _index: super::resolved::ability(idx),
+        _index: super::resolved::ability(super::resolved::first_event(c, idx)),
     };
     let p = c.paragraph(idx);
     if p != 0 && split(c) && !crate::toggle::on("paragraph-link-is-face-wide") {

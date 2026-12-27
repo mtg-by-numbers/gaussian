@@ -1,0 +1,33 @@
+# "Cast this spell only during your end step" (CR 601.3, 513.1) on a real instant
+# (Oracle id 925f11c3-fd32-4aa7-a130-6554b81ad3eb): not in its caster's second main
+# phase, but in the end step after it. Four seats.
+scenario a-real-spell-of-its-casters-end-step-waits-for-that-players-own
+cites 601.3 513.1
+source cr-rule 601.3
+seats 4
+format commander
+tag cast timing oracle multiplayer
+def "Stand-in Pact" oracle 925f11c3-fd32-4aa7-a130-6554b81ad3eb
+def "Black Moor" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Pact" as @pact
+card p1 battlefield "Black Moor" as @b1
+card p1 battlefield "Black Moor" as @b2
+card p1 battlefield "Black Moor" as @b3
+card p1 battlefield "Black Moor" as @b4
+card p1 battlefield "Black Moor" as @b5
+turn p1 main2 number 3
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+[expect]
+not-castable @pact
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+castable @pact

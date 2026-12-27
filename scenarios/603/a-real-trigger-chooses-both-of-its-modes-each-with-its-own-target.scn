@@ -1,0 +1,51 @@
+# A real enters ability that takes one mode or both: the second mode is optional, and each has a target.
+scenario a-real-trigger-chooses-both-of-its-modes-each-with-its-own-target
+cites 603.3c
+source cr-rule 603.3c
+seats 4
+format commander
+tag oracle
+def "Stub Herald" oracle f536a518-160e-4267-89da-3d34accc6d2c
+def "Stub Ember" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stub Pond" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 hand "Stub Herald" as @c
+card p2 battlefield "Stub Ember" as @k
+card p2 battlefield "Stub Ember" as @t tapped
+mana p1 {W}{W}
+card p1 library "Stub Pond" x 9
+card p2 library "Stub Pond" x 9
+card p3 library "Stub Pond" x 9
+card p4 library "Stub Pond" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode done
+[actions]
+p1 choose 1
+[expect]
+offered mode 0
+not-offered mode 1
+offered mode done
+[actions]
+p1 choose 0
+p1 choose @k
+p1 choose @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tapped @k
+untapped @t
+count p1 stack 0
+decision p1 priority main1

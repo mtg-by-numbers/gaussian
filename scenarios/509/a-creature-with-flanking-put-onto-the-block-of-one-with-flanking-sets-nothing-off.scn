@@ -1,0 +1,66 @@
+# Four seats. Flanking weakens only a creature without flanking (CR 702.25a),
+# also when an effect puts the creature into the block (CR 509.3d). p1's 2/2
+# with flanking is blocked by p2's 2/2 with flanking and nothing triggers; then
+# p2's creature without it is put into the block too, and flanking triggers
+# once. (#7723)
+scenario a-creature-with-flanking-put-onto-the-block-of-one-with-flanking-sets-nothing-off
+cites 509.3d 702.25a
+source cr-rule 509.3d
+seats 4
+format commander
+tag combat trigger keyword multiplayer
+def "Mounted Lancer" creature 2/2 keywords flanking
+def "Foot Guard" creature 2/3
+def "Shield Bell" artifact activated {T} "ENTER_BLOCKING r0, r1; RET" target creature target creature
+
+[setup]
+card p1 battlefield "Mounted Lancer" as @lancer
+card p2 battlefield "Mounted Lancer" as @mounted
+card p2 battlefield "Foot Guard" as @foot
+card p2 battlefield "Shield Bell" as @bell
+card p2 battlefield "Shield Bell" as @bell2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lancer p2
+p1 pass
+p2 activate @bell target @mounted target @lancer
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocking @mounted
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 activate @bell2 target @foot target @lancer
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocking @foot
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @foot 1 2
+stats @mounted 2 2

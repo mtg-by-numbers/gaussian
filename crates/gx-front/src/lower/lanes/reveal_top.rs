@@ -22,8 +22,7 @@
 //! copy whose readers carry that index in a `revealed` member, which the `set`
 //! hook reads. Whole-hand `Reveal` stays untouched for `shown_set`. Chains that
 //! `library::look`, `library::look_read`, `picked_discard`, or `hand_discard`
-//! lower, and any `Observed(r)` this lane does not mark, keep their refusals
-//! ([`exempt`] stays false).
+//! lower, and any `Observed(r)` this lane does not mark, keep their refusals.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -42,7 +41,8 @@ use gx_ir::library::Library;
 use gx_ir::play::PlayCards;
 use gx_ir::value::Cmp;
 
-/// The parser kinds this lane lowers: none globally ([`exempt`] decides per ability).
+/// The parser kinds this lane lowers: none here, the ones it reads are in
+/// `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
@@ -50,7 +50,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
     set: Some(set),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -228,26 +227,6 @@ fn wrong_names(f: Filter) -> Filter {
     }
 }
 
-/// Whether ability `a` is one this lane lowers for kind `k`.
-fn exempt(a: &Value, k: &str) -> bool {
-    let ok: fn(&Value) -> bool = match k {
-        "Operation::Reveal" => |c| !holds(c, "Reveal"),
-        "Operation::LookAt" => |c| !holds(c, "LookAt"),
-        "ObjectSet::Observed" => |c| !holds(c, "Observed"),
-        "ObjectSet::InZone" => |c| !holds(c, "InZone"),
-        "Operation::ChooseObjects" => |c| !holds(c, "ChooseObjects"),
-        "SelectionConstraint::CanMoveTo" => |c| !holds_key(c, "CanMoveTo"),
-        "ObjectSet::Take" => |c| !holds(c, "Take"),
-        "ObjectFilter::InSet" => |c| !holds(c, "InSet"),
-        "Operation::ReorderLibrary" | "CardOrder::Random" | "SequenceEnd::Bottom" => {
-            |c| !holds(c, "ReorderLibrary")
-        }
-        "Condition::PaymentChosen" => |c| !holds(c, "PaymentChosen"),
-        _ => return false,
-    };
-    matches!(copy(a), Ok(Some(c)) if !left(&c) && ok(&c))
-}
-
 /// Whether `c` still holds an unmarked reader or an unfinished `top_card` reveal.
 fn left(c: &Value) -> bool {
     holds(c, "Observed")
@@ -269,14 +248,6 @@ fn holds(v: &Value, k: &str) -> bool {
             hit || m.iter().any(|(_, x)| holds(x, k))
         }
         Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        _ => false,
-    }
-}
-
-fn holds_key(v: &Value, key: &str) -> bool {
-    match v {
-        Value::Obj(m) => m.iter().any(|(k, x)| k == key || holds_key(x, key)),
-        Value::Arr(xs) => xs.iter().any(|x| holds_key(x, key)),
         _ => false,
     }
 }
@@ -351,7 +322,7 @@ fn find_source<'a>(ins: &'a [Value]) -> Option<Found<'a>> {
                 Some(of(LOOK_HAND, obj(&[("player", who.clone())]))),
             )
         } else {
-            // Whole-hand `Reveal` is lowered and exempted by `shown_set`.
+            // Whole-hand `Reveal` is lowered by `shown_set`.
             (None, None)
         };
         return Some(Found {

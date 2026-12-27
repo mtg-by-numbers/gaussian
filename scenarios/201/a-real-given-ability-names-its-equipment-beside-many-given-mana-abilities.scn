@@ -1,0 +1,46 @@
+# Five enchantments give the creature a mana ability of any colour, 25 abilities in all, beside the two
+# its Equipment give. The mana abilities take no place in what is looked up: the ability still names the
+# Equipment that gave it (CR 113.10, 201.5a).
+scenario a-real-given-ability-names-its-equipment-beside-many-given-mana-abilities
+cites 201.5a
+source cr-rule 201.5a
+seats 4
+format commander
+tag grant activate oracle multiplayer attach mana
+def "Homing Blade" oracle 3c032e74-69c6-48ca-95d4-51aa3d894c14
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Drinking Knife" oracle 43a2bd01-3fce-4191-a08a-1e379c7770b0
+def "Rite" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+
+[setup]
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Bear" as @food
+card p1 battlefield "Homing Blade" as @blade attached @bear
+card p1 battlefield "Rite" as @r1
+card p1 battlefield "Rite" as @r2
+card p1 battlefield "Rite" as @r3
+card p1 battlefield "Rite" as @r4
+card p1 battlefield "Rite" as @r5
+card p1 battlefield "Drinking Knife" as @knife attached @bear
+card p1 battlefield "Drinking Knife" as @other
+await-ability @drink @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bear ability 26
+p1 choose @food
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @food graveyard
+counter @knife blood 1
+counter @other blood 0
+zone @blade battlefield

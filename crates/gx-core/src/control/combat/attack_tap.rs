@@ -82,6 +82,8 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let memory = part != Part::Taps
         && (prog.has_when_attacked()
             || prog.tally_reads() & (1 << gx_prog::spell::tally::OPPONENTS_ATTACKED) != 0);
+    let changing = part != Part::Taps
+        && (prog.history_watches().iter()).any(gx_prog::spell::tally::changing_attack);
     let mut seen = 0u8;
     let mut spared = false;
     for i in from..n {
@@ -119,7 +121,7 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             k += 1;
         }
         // CR 603.2, 508.1: per-object this-turn count of declared attacks.
-        k = super::attack_count::stage_count(cx, k, c.obj)?;
+        k = super::attack_count::stage_count(cx, k, c.obj, changing)?;
         // CR 508.1, 508.6: the seat it attacks, for a "been attacked this
         // step" cast restriction; only a program with such a restriction asks.
         if memory {

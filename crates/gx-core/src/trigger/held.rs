@@ -18,10 +18,18 @@
 //! of damage may take one (CR 609.7a). Only that choice reads them; [`group_run`] leaves them out. When the record ends (fire-once, turn
 //! expiry or controller departure), [`end_rows`] stages `LinkClear` for every
 //! held row of that record in the same batch. No allocation.
+//!
+//! A record may keep one object that was gone before the record was made, as its last-known row
+//! (`Delayed.named_lki`, `gx_prog::delayed::KEEP`; CR 608.2h). [`pend_kept`] hands that row on as the
+//! group's one member; the record's own reference goes with `DelayedEnd`.
 
-use gx_state::event::emit::{LINK_BY_VALUE, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, pend as pbit};
+use gx_state::event::emit::{
+    LINK_BY_VALUE, NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, lki_row_facts, lki_to_bytes,
+    pend as pbit,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_state::store::{self, ObjRef};
@@ -31,7 +39,8 @@ use gx_view::trig_index::flags;
 use crate::marks::link::GONE_CARD;
 
 use super::group::{MAX_GROUP_WORDS, RUN_WORDS, group_full, keeps_32};
-use super::{Before, TrigError, is_free, link, stage};
+use super::image::put_image;
+use super::{Before, TrigError, is_free, kept, link, stage};
 
 /// Whether `e` is a delayed trigger entry whose record owns a held-object set
 /// (`link::HELD`, CR 603.7c).
@@ -226,12 +235,86 @@ where
 {
     const RUN: usize = stack_word::MAX_RUN;
     const GROUP: usize = stack_word::MAX_GROUP;
+    if let Some(l) = kept(g, rec.1) {
+        return pend_kept::<J, L, G>(g, d, log, rec, of, &l);
+    }
     if pend_sized::<J, L, G, RUN, RUN_WORDS>(g, d, log, rec, of)?
         || pend_sized::<J, L, G, GROUP, MAX_GROUP_WORDS>(g, d, log, rec, of)?
     {
         return Ok(());
     }
     Err(group_full())
+}
+
+/// The last-known row delayed record `row` keeps, and its facts word (CR 608.2h).
+fn kept<G: EmitStore + ?Sized>(g: &mut G, row: u16) -> Option<(Lki, u64)> {
+    let r = g.regions();
+    let at = r.delayed.get(usize::from(row))?.named_lki;
+    if at == NO_LKI {
+        return None;
+    }
+    let l = r.lki.get(usize::from(at)).copied()?;
+    Some((l, lki_row_facts(&l, r.lki_spill).unwrap_or(0)))
+}
+
+/// `TriggerPend` of a record that keeps the last-known row `l`: a group of that one object with
+/// its image (CR 603.7c, 608.2h). A source that is the object is read from the same image.
+#[cold]
+#[inline(never)]
+fn pend_kept<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (p, _, batch): (&Pending, u16, u16),
+    (from, event_subject, live_unattach, before): (u8, u32, bool, Before<'_>),
+    (l, facts): &(Lki, u64),
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    const N: usize = TRIG_RECORD_WORDS + 3 * (TRIG_LKI_WORDS + gx_state::facts::WORDS) + 1 + 2;
+    let img = lki_to_bytes(l);
+    let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
+    let mut cause = s.cause;
+    let mut w = [0u16; N];
+    let mut at = TRIG_RECORD_WORDS;
+    let own =
+        p.source == l.old && cause & (pbit::SOURCE_LKI | pbit::SUBJECT_LKI) == pbit::SOURCE_LKI;
+    if own {
+        cause &= !pbit::SOURCE_FACTS;
+    }
+    for (image, word) in [
+        (pbit::SUBJECT_LKI, pbit::SUBJECT_FACTS),
+        (pbit::SOURCE_LKI, pbit::SOURCE_FACTS),
+    ] {
+        at += if cause & image != 0 {
+            TRIG_LKI_WORDS
+        } else {
+            0
+        };
+        at += if cause & word != 0 {
+            gx_state::facts::WORDS
+        } else {
+            0
+        };
+    }
+    if let (Some(dst), Some(src)) = (w.get_mut(..at), s.w.get(..at)) {
+        dst.copy_from_slice(src);
+    }
+    if own {
+        put_image(&mut w, TRIG_RECORD_WORDS, img, 0, 0);
+    }
+    if let Some([n, lo, hi]) = w.get_mut(at..at + 3) {
+        (*n, *lo, *hi) = (1, l.old as u16, (l.old >> 16) as u16);
+    }
+    at += 3;
+    let bit = put_image(&mut w, at, img, *facts, pbit::GROUP_FACTS);
+    at += TRIG_LKI_WORDS + if bit != 0 { gx_state::facts::WORDS } else { 0 };
+    let ev = s
+        .event(batch)
+        .with_cause(cause | bit | pbit::GROUP | pbit::GROUP_LKI);
+    let used = w.get(..at).ok_or(TrigError::Full)?;
+    kept::emit_pend::<J, L, G>(g, d, log, (ev, used), before.2, kept::own(p))
 }
 
 /// [`pend`] for a set of at most `N` live objects, `W` staged words; `false`, with nothing
@@ -265,7 +348,7 @@ where
     let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
     if count == 0 {
         let ev = s.event(batch);
-        emit::<J, L, G>(g, d, log, &ev, &s.w)?;
+        kept::emit_pend::<J, L, G>(g, d, log, (ev, &s.w), before.2, kept::own(p))?;
         return Ok(true);
     }
     let images = usize::from(s.cause & pbit::SUBJECT_LKI != 0)
@@ -292,7 +375,7 @@ where
     }
     let ev = s.event(batch).with_cause(s.cause | pbit::GROUP);
     let used = w.get(..end).ok_or(TrigError::Full)?;
-    emit::<J, L, G>(g, d, log, &ev, used)?;
+    kept::emit_pend::<J, L, G>(g, d, log, (ev, used), before.2, kept::own(p))?;
     Ok(true)
 }
 

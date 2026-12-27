@@ -77,16 +77,11 @@ use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 
-/// None: `CostPart::Draw` and `PutCounters` are accepted through [`exempt`],
-/// only in a pair this lane lowers.
+/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the census exemption (`pair` is called from
-/// `ability::instructions`).
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// This lane's hooks: none (`pair` is called from `ability::instructions`).
+pub const HOOKS: Hooks = Hooks::NONE;
 
 /// The operations an action may be: each happens whenever it is chosen.
 const ACTIONS: &[&str] = &[
@@ -828,28 +823,4 @@ fn credit(
     let steps = if beside { then } else { inner.get(acts.len()..).unwrap_or(&[]) };
     let pairs = acts.into_iter().zip(inner).chain(p.then.iter().zip(steps));
     pairs.for_each(|(o, n)| crate::fields::read_rewritten(since, o, n));
-}
-
-/// The number of pairs this lane takes in `v`.
-fn pairs(v: &Value) -> usize {
-    match v {
-        Value::Arr(xs) => {
-            let own = (0..xs.len())
-                .filter(|&i| {
-                    matched(xs, i).is_some()
-                        || gain_control_pair(xs, i).is_some()
-                        || milled_mandatory_pair(xs, i).is_some()
-                })
-                .count();
-            own + xs.iter().map(pairs).sum::<usize>()
-        }
-        Value::Obj(m) => m.iter().map(|(_, x)| pairs(x)).sum(),
-        _ => 0,
-    }
-}
-
-/// The two cost parts are lowered only in an ability holding a pair this lane
-/// takes; a part left over keeps the shared lowering's refusal.
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(k, "CostPart::Draw" | "CostPart::PutCounters") && pairs(a) > 0
 }

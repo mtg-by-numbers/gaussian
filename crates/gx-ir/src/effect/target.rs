@@ -68,6 +68,9 @@ pub enum TargetKind {
     /// Chosen only if the spell was not kicked (CR 702.33d, 601.2c): a
     /// required target of the unkicked branch replaced when kicked.
     UnkickedOnly(TargetBase),
+    /// An object in any of three zones (CR 115.1, 601.2c): "target spell, permanent or card in
+    /// a graveyard", one target as [`TargetKind::Either`] is.
+    Among([Zone; 3]),
 }
 
 /// How many objects or players one target word announces (CR 115.1, 601.2c).

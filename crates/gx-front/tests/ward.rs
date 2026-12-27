@@ -1,8 +1,9 @@
 //! Printed `Ward {cost}` (CR 702.21a) lowers to
 //! `Ability::Keyword(Keyword::Ward(cost))` when its cost is exactly one mana
 //! part, or to `Keyword::WardLife(n)` when it is exactly one `Life` part of a
-//! constant N (CR 119.4), through a reminder wrapper or not; any other cost
-//! refuses `shape:ward cost`. Two printed wards are two abilities (CR 702.21b:
+//! constant N from 1 to 15 (CR 119.4), through a reminder wrapper or not; a cost of
+//! other parts is `Keyword::WardCost`, and no part or an `{X}` refuses
+//! `shape:ward cost`. Two printed wards are two abilities (CR 702.21b:
 //! each triggers), never merged as a redundant keyword. Invented stand-in faces
 //! only.
 
@@ -66,16 +67,51 @@ fn ward_life_lowers() {
     assert_eq!(lower::ability::ability(&parse(&ward_reminder(parts))), want);
 }
 
-/// A ward cost that is not exactly one mana part without `{X}` or one constant
-/// `Life` part refuses `shape:ward cost` (two parts, no part, `{X}`, a
-/// non-constant life amount).
+/// CR 702.21a: a cost of other parts keeps every part, in order.
 #[test]
-fn ward_other_costs_refuse() {
+fn a_ward_of_other_parts_lowers_whole() {
+    use gx_ir::cost::{Cost, CostPart};
+    use gx_ir::filter::Filter;
+    use gx_ir::value::Value as V;
+    let discard = |random: bool| {
+        format!(
+            r#"{{"Discard":{{"count":{{"kind":"Constant","args":1}},"filter":{{"kind":"Any"}},"random":{random}}}}}"#
+        )
+    };
+    let card = |random| CostPart::Discard {
+        count: 1,
+        filter: Filter::Any,
+        random,
+    };
+    let life = r#"{"Life":{"kind":"Constant","args":2}}"#;
+    for (parts, want) in [
+        (
+            format!(r#"[{{"Mana":[{{"Generic":2}}]}},{life}]"#),
+            vec![
+                CostPart::Mana(generic(2)),
+                CostPart::PayLife(V::Fixed(2)),
+            ],
+        ),
+        (format!("[{}]", discard(false)), vec![card(false)]),
+        (format!("[{}]", discard(true)), vec![card(true)]),
+    ] {
+        assert_eq!(
+            lower::ability::ability(&parse(&ward(&parts))),
+            Ok(Ability::Keyword(Keyword::WardCost(Box::new(Cost {
+                parts: want
+            })))),
+            "{parts}"
+        );
+    }
+}
+
+/// No part at all, and an `{X}` nobody announces, refuse by name.
+#[test]
+fn a_ward_with_no_cost_or_an_x_refuses() {
     for parts in [
-        r#"[{"Mana":[{"Generic":1}]},{"Life":{"kind":"Constant","args":2}}]"#,
         r#"[]"#,
         r#"[{"Mana":["X"]}]"#,
-        r#"[{"Life":{"kind":"AnnouncedX"}}]"#,
+        r#"[{"Mana":["X"]},{"Life":{"kind":"Constant","args":2}}]"#,
     ] {
         assert_eq!(
             lower::ability::ability(&parse(&ward(parts))),

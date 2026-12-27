@@ -167,8 +167,9 @@ pub const BODY_WORDS: usize = log::RING_ROWS;
 
 /// The version of the staged stream's framing: the first word of
 /// [`Record::bodies`] (12 "Invariants and verify"). A replay of another
-/// version is [`ReplayError::StagedVersion`].
-pub const STAGED_VERSION: u16 = 1;
+/// version is [`ReplayError::StagedVersion`]. 2: a `TriggerPend` entry may end with the
+/// counters of the objects that left (its `c` words).
+pub const STAGED_VERSION: u16 = 2;
 
 /// Words of a staged entry's header: a u32, low word first.
 const HEADER_WORDS: usize = 2;

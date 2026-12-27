@@ -1,5 +1,5 @@
-//! Side table `PART`: the program filter of a static's scope, beside the five tests
-//! of its part (CR 611.3a).
+//! Side table `PART`: the program filter of a static's scope, or of a resolving
+//! effect's that is read live, beside the five tests of its part (CR 611.2c, 611.3a).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -18,5 +18,6 @@ pub(super) fn rows(rows: &[Row], statics: &Statics) -> Vec<(u32, Filter)> {
             out.extend(parts.filter_map(|(k, p)| Some((side::key(routine, k, 0), p.scope.prog?))));
         }
     }
+    out.extend(super::super::effects::scopes(rows));
     out
 }

@@ -1,0 +1,66 @@
+# A creature (Oracle id b7efcb42-aa52-4d13-8c7c-b2db2dd51afd) returns another target creature card from its
+# controller's graveyard to their hand as it enters and as it leaves. As it dies, the card it became is not
+# another one (CR 400.7e): with no other creature card there the trigger has no target. As it enters, each
+# creature card there is one.
+scenario a-creature-that-returns-another-creature-card-as-it-leaves-is-not-that-card
+cites 400.7e
+source cr-rule 400.7e
+seats 2
+format duel
+tag trigger target zone oracle
+def "Root Mender" oracle b7efcb42-aa52-4d13-8c7c-b2db2dd51afd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Root Mender" as @alone
+card p2 battlefield "Root Mender" as @self
+card p2 graveyard "Moss Bear" as @c1
+card p2 graveyard "Moss Bear" as @c2
+card p2 graveyard "Moss Bear" as @c3
+card p2 hand "Root Mender" as @enters
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @alone
+
+[expect]
+zone @alone graveyard
+count p1 stack 0
+decision p1 priority main1
+
+[actions]
+p1 op DESTROY @self
+
+[expect]
+decision p2 choose
+offered target @c1
+offered target @c2
+
+[actions]
+p2 choose target @c1
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 hand
+zone @self graveyard
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @enters p2 0
+
+[expect]
+decision p2 choose
+offered target @c2
+offered target @c3
+
+[actions]
+p2 choose target @c3
+p1 pass
+p2 pass
+
+[expect]
+zone @c3 hand
+zone @c2 graveyard

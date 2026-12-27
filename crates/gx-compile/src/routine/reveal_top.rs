@@ -172,7 +172,8 @@ pub(super) fn cast(
         Some(v) => {
             let (cap, _) = super::m1p::reveal::cast_cap(Some(v), c, t)?;
             let cap = cap.ok_or_else(|| Refusal::from("engine:play cards set"))?;
-            (cap, CAST_FREE | CAST_MAY)
+            // "You may cast a spell from among them": one choice among them all, or none (CR 608.2c).
+            (cap, CAST_FREE | CAST_ONE | CAST_MAY)
         }
     };
     t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));

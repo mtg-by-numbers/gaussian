@@ -180,3 +180,25 @@ fn lines_are_counted_as_the_text_prints_them() {
         assert_ne!(code, Code::Legal, "{id}: {out}");
     }
 }
+
+/// "When it enters and when you sacrifice it" on one line, then "{2}, {T},
+/// sacrifice: gain 3 life".
+const TWICE: &str = "5fe3aabd-3271-41bf-ae50-f6efaba7c4ae";
+
+/// CR 603.1, 113.1: one printed line that is two triggered abilities takes one
+/// number.
+#[test]
+fn a_line_with_two_triggers_is_one_line() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ colorless: 2 }};\n{}",
+        card("source", TWICE, 'A', "")
+    );
+    let go = |n: u32| format!("A activate $source ability printed {n};");
+    legal(&state, &go(2), &["A.life = 23"]);
+    // The control: line 1 is the trigger.
+    let (code, out) = run(&state, &go(1));
+    assert_ne!(code, Code::Legal, "{out}");
+}

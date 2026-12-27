@@ -666,11 +666,6 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.set(at + PICKED, 1, u64::from(picked.saturating_add(1)))
 }
 
-/// Whether the slot holds a counter (CR 122.1: never an ability).
-fn has_counter(s: &Slot) -> bool {
-    s.stack_source == 0 && (s.counters_0 | s.counters_1 | s.counters_2 != 0 || s.spill != zone::END)
-}
-
 /// Marks the candidates of the mixed frame `at`: the battlefield permanents
 /// that pass `f` and hold a counter, and the live seats that hold a seat
 /// counter.
@@ -688,7 +683,14 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let base = at + SET + set_bytes(s);
     for i in 0..s {
         let b = byte(cx.g, base + i / 8);
-        if b >> (i % 8) & 1 != 0 && !cx.g.regions().slots.get(i).is_some_and(has_counter) {
+        if b >> (i % 8) & 1 != 0
+            && !cx
+                .g
+                .regions()
+                .slots
+                .get(i)
+                .is_some_and(gx_state::event::emit::KeptCells::any)
+        {
             cx.set(base + i / 8, 1, u64::from(b & !(1 << (i % 8))))?;
         }
     }

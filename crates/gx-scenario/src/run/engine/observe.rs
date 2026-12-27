@@ -8,7 +8,7 @@ mod amounts;
 mod objects;
 
 use super::{Game, Layout};
-use crate::dsl::Expect;
+use crate::dsl::{Expect, Zone};
 use crate::run::Observed;
 use gx_state::event::EventKind;
 use gx_state::store::{self, ObjRef};
@@ -92,16 +92,7 @@ impl<G: Layout> Game<G> {
             }),
             Expect::Counter(h, kind, v) => self.counter(h, kind, *v),
             Expect::Combat(h, f) => self.combat_fact(h, *f),
-            Expect::Castable(h, want) => match self.live_slot(h) {
-                None => Observed::Differs("no live object".into()),
-                Some(si) => match self.listed(code(
-                    class::CAST,
-                    gx_core::control::cast::operand(si as u16, 0, 0),
-                )) {
-                    Ok(l) => check(l == *want, format!("castable {l}")),
-                    Err(e) => broken("castable", e),
-                },
-            },
+            Expect::Castable(h, want) => self.plain_castable(h, *want),
             Expect::Offered(..)
             | Expect::Poison(..)
             | Expect::Rad(..)
@@ -142,6 +133,42 @@ impl<G: Layout> Game<G> {
             | Expect::ChosenWord(..)
             | Expect::ChosenPlayer(..) => self.entry_choice(e),
             Expect::Picked(want) => self.picked(want),
+        }
+    }
+
+    /// `castable` and `not-castable` ask about one play, the cast of the card's one face
+    /// from its hand or the command zone (CR 601.2a). A card elsewhere, or one with more
+    /// than one way to cast it, is cast by another action code, which this one never
+    /// matches: such a line is an error, not a `not-castable` that holds on any engine.
+    fn plain_castable(&mut self, h: &str, want: bool) -> Observed {
+        use gx_view::ce::part::{Program, layout};
+        let Some(si) = self.live_slot(h) else {
+            return Observed::Differs("no live object".into());
+        };
+        let slot = self.g.regions().slots[si];
+        let many = matches!(
+            self.prog.layout(slot.card),
+            layout::SPLIT
+                | layout::MODAL
+                | layout::ADVENTURE
+                | layout::PROTOTYPE
+                | layout::OMEN
+                | layout::ROOM
+                | layout::BESTOW
+        );
+        let elsewhere = !matches!(self.zone_name(slot.zone), Some(Zone::Hand | Zone::Command));
+        if many || elsewhere {
+            return Observed::Broken(format!(
+                "castable @{h} does not say which cast: use castable-face @{h} N [half|fused|aftermath|..], \
+                 castable-yard, castable-turn, castable-impulse, castable-as, or offered cast @{h} as flashback"
+            ));
+        }
+        match self.listed(code(
+            class::CAST,
+            gx_core::control::cast::operand(si as u16, 0, 0),
+        )) {
+            Ok(l) => check(l == want, format!("castable {l}")),
+            Err(e) => broken("castable", e),
         }
     }
 

@@ -77,3 +77,26 @@ fn a_shuffle_nobody_reads_is_unchanged() {
     ]);
     assert!(routine::compile(&b, &Subtypes::default()).is_ok());
 }
+
+/// CR 401.4, 701.24a: the cards' owner is asked for no order when the next instruction shuffles the
+/// library they went to. A shuffle that may not happen, of another library, or later, keeps the question.
+#[test]
+fn an_order_is_asked_unless_that_library_is_shuffled_next() {
+    use gx_ir::library::Library;
+    use gx_prog::op::{Instr, Opcode};
+    let asks = |then: Vec<Effect>| {
+        let mut list = vec![Effect::Move(zone(Zone::Graveyard, Filter::Any), Destination::LibraryTop)];
+        list.extend(then);
+        list.push(Effect::Draw(you(), read()));
+        let c = routine::compile(&body(list), &Subtypes::default()).expect("compiles");
+        c.ops
+            .iter()
+            .any(|o| Instr::decode(*o).is_ok_and(|i| i.op == Opcode::Search))
+    };
+    let shuffle = |p| Effect::Library(Box::new(Library::Shuffle(p)));
+    assert!(!asks(vec![shuffle(you())]));
+    assert!(asks(vec![]));
+    assert!(asks(vec![Effect::May(vec![shuffle(you())])]));
+    assert!(asks(vec![shuffle(PlayerSet::Opponents(PlayerRef::You))]));
+    assert!(asks(vec![Effect::GainLife(you(), Value::Fixed(1)), shuffle(you())]));
+}

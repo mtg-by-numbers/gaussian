@@ -21,6 +21,8 @@ pub struct Matches<'a> {
     /// Whether any `ZoneMove` row in phase 2 had a nonzero facts word (the same
     /// scan, for the word `lki_image` keeps; D-ARCH1).
     pub(super) any_facts: bool,
+    /// Whether an object the batch moves had a counter before it (CR 122.2).
+    pub(crate) any_counters: bool,
     /// Whether phase 2's pull left `trig_index` fresh by the fresh mask (no
     /// live dynamic static condition): phase 4's no-pull test needs it.
     pub(super) fresh: bool,
@@ -93,6 +95,7 @@ impl Matches<'_> {
             n: 0,
             any_kicks: false,
             any_facts: false,
+            any_counters: false,
             fresh: false,
             m: None,
             before_small: [BeforeRow::NONE; SMALL_ROWS],

@@ -1,0 +1,273 @@
+# Four seats. Forty creatures with four kinds of counters each are destroyed at once under one
+# real artifact that takes the counters of the dead. Every one of the forty abilities finds the
+# counters of its own creature (CR 122.8, 603.10a).
+scenario a-real-wipe-of-forty-creatures-with-four-kinds-of-counters-keeps-each-count
+cites 122.8
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Vault" oracle 1946ded1-5f53-409f-b0a6-5433bb0357d2
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wipe" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+
+[setup]
+card p1 hand "Stand-in Wipe" as @w
+mana p1 {2}{W}{W}
+card p1 battlefield "Stand-in Vault" as @o
+card p1 battlefield "Stand-in Vole" as @m0 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m1 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m2 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m3 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m4 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m5 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m6 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m7 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m8 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m9 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m10 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m11 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m12 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m13 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m14 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m15 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m16 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m17 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m18 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m19 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m20 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m21 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m22 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m23 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m24 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m25 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m26 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m27 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m28 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m29 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m30 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m31 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m32 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m33 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m34 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m35 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m36 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m37 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m38 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 battlefield "Stand-in Vole" as @m39 counter +1/+1 1 counter charge 1 counter flying 1 counter lifelink 1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 order 12
+p1 order 13
+p1 order 14
+p1 order 15
+p1 order 16
+p1 order 17
+p1 order 18
+p1 order 19
+p1 order 20
+p1 order 21
+p1 order 22
+p1 order 23
+p1 order 24
+p1 order 25
+p1 order 26
+p1 order 27
+p1 order 28
+p1 order 29
+p1 order 30
+p1 order 31
+p1 order 32
+p1 order 33
+p1 order 34
+p1 order 35
+p1 order 36
+p1 order 37
+p1 order 38
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @o +1/+1 40
+counter @o charge 40

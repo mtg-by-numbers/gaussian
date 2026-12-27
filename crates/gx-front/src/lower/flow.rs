@@ -10,15 +10,15 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{and, comparison, filter, number, obj_ref};
+use super::filter::{and, comparison, filter, number, obj_ref, player_ref};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Step, TriggerEvent};
-use gx_ir::arith::Expr;
+use gx_ir::arith::{Expr, History};
 use gx_ir::casting::Pips;
-use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Relation, Zone};
+use gx_ir::effect::{Counter, Effect};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::{Cond, DayNight};
 use gx_ir::value::{Cmp, Value as Num};
 use std::cell::{Cell, RefCell};
@@ -55,7 +55,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/23";
+pub const VERSION: &str = "flow/24";
 
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
 /// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
@@ -181,10 +181,40 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
     if let Some(one) = super::picks::up_to(who, &mut steps) {
         return Ok(one);
     }
+    if who.is_none()
+        && let Some(later) = asked_later(&mut steps)
+    {
+        return Ok(later);
+    }
     Ok(match who {
         None => Effect::May(steps),
         Some(who) => Effect::MayBy(who, steps),
     })
+}
+
+/// An optional step that is all delayed, such as a return at the next end step: the choice is part of what
+/// happens then, made as the delayed trigger resolves (CR 603.7, 608.2d). `steps` is all of what is optional; with
+/// another step beside the delayed one the choice is made now.
+fn asked_later(steps: &mut Vec<Effect>) -> Option<Effect> {
+    // Wrong lowering (scenario mutant): asked as the trigger is made.
+    if toggle::on("delayed-may-asked-now") {
+        return None;
+    }
+    let [Effect::DelayedTrigger(d)] = steps.as_mut_slice() else {
+        return None;
+    };
+    let may = Effect::May(core::mem::take(&mut d.body.effects));
+    // CR 608.2d: nothing is asked of a card that is not where it was kept.
+    d.body.effects = match d.hold {
+        // Wrong lowering (scenario mutant): asked although the card is gone.
+        Some(_) if !toggle::on("delayed-may-asked-of-gone") => vec![Effect::If {
+            cond: Cond::Compare(Num::Count(Box::new(ObjSet::Held)), Cmp::Ge, Num::Fixed(1)),
+            then: vec![may],
+            otherwise: Vec::new(),
+        }],
+        _ => vec![may],
+    };
+    steps.pop()
 }
 
 /// A `ChooseOne` instruction's arguments `a` (CR 608.2d): the controller's
@@ -442,6 +472,7 @@ fn tests_source(e: &Effect) -> bool {
             Cond::OpponentHasMore(_)
             | Cond::Monarch(_)
             | Cond::CitysBlessing(_)
+            | Cond::EnduringStory(_)
             | Cond::LibrarySearched
             | Cond::Kept(_)
             | Cond::MaxSpeed(_)
@@ -455,6 +486,7 @@ fn tests_source(e: &Effect) -> bool {
             // Seam M1-combat (M1Z-8): the turn's step, not the source.
             Cond::DuringStep(_)
             | Cond::DuringCombat
+            | Cond::During(..)
             | Cond::ActivePlayerIs(_)
             | Cond::OpponentHistory(..)
             | Cond::OpponentCounters(..)
@@ -556,7 +588,9 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     if let Some(v) = controls(c) {
         return controls_cond(&v);
     }
-    if let Some(cond) = super::found_read::cond(c) {
+    // CR 500.1, 102.1: a part of the turn, and whose.
+    let period = super::period::cond(c).map(Ok);
+    if let Some(cond) = period.or_else(|| super::found_read::cond(c)) {
         return cond;
     }
     Ok(match kind(c) {
@@ -590,19 +624,16 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
                 .unwrap_or_else(|| Err("Condition::ExistsPlayer".to_owned()));
         }
         // CR 726.2: "if you're the monarch", else today's refusal.
-        Some("PlayerState") => {
-            return super::lanes::m1_l17::player_state(c)
-                .unwrap_or_else(|| Err("Condition::PlayerState".to_owned()));
-        }
+        Some("PlayerState") => return player_state(a),
         // Written by `super::players::took` only: a player an earlier loop kept.
         Some("KeptPlayer") => Cond::Kept(super::filter::player_ref(a)?),
         // CR 701.24a: "if you search your library this way".
         Some("Searched") => return super::library::zones::searched(c),
-        // CR 102.1: "during your turn" (the history lane).
-        Some("PlayerIsActive") => return super::lanes::m1p_history::active(a),
+        // CR 102.1: "during your turn".
+        Some("PlayerIsActive") => Cond::ActivePlayerIs(super::filter::player_ref(a)?),
         // CR 603.4, 508.1, 508.4: the total power of the creatures you attacked with this combat is at least N.
         Some("PlayerDid") => {
-            return super::lanes::m1p_history::player_did(a)
+            return super::history::player_did(a)
                 .unwrap_or_else(|| Err("Condition::PlayerDid".to_owned()));
         }
         // A payment or what a player did: the pay family, else today's refusal.
@@ -611,6 +642,71 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
                 .unwrap_or_else(|| Err(format!("Condition::{}", other.unwrap_or("?"))));
         }
     })
+}
+
+/// The condition `PlayerState` of payload `a` (CR 726.2, 702.131c, 702.179e,
+/// 700.13, 700.11, 309.7, 700.8c, 122.1f, 505.1); any other state or
+/// non-controller `Monarch` refuses by shape.
+fn player_state(a: &Value) -> Result<Cond, Refusal> {
+    let p = player_ref(field(a, "player")).map_err(|_| shape("player state"))?;
+    let hist = |h| {
+        Cond::Compare(
+            Num::Expr(Box::new(Expr::TurnHistory(PlayerSet::One(p), h))),
+            Cmp::Ge,
+            Num::Fixed(1),
+        )
+    };
+    match (p, field(a, "state").str()) {
+        (PlayerRef::You, Some("Monarch")) => Ok(Cond::Monarch(PlayerRef::You)),
+        (PlayerRef::You, Some("CitysBlessing")) => {
+            // CR 702.131c, 702.131d: the designation, not a count of permanents.
+            Ok(if toggle::on("blessing-read-as-monarch") {
+                Cond::Monarch(PlayerRef::You)
+            } else {
+                Cond::CitysBlessing(PlayerRef::You)
+            })
+        }
+        (p, Some("CitysBlessing")) => Ok(Cond::CitysBlessing(p)),
+        // CR 702.195b: the designation, not a count of permanents.
+        (p, Some("EnduringStory")) => Ok(Cond::EnduringStory(p)),
+        (p, Some("MaxSpeed")) => Ok(Cond::MaxSpeed(p)),
+        (_, Some("CommittedCrime")) => Ok(hist(History::Crimes)),
+        (_, Some("Descended")) => Ok(hist(History::Descended)),
+        // CR 309.7: at least one dungeon completed.
+        (p, Some("CompletedDungeon")) => Ok(Cond::Compare(
+            Num::Expr(Box::new(Expr::DungeonsCompleted(p))),
+            Cmp::Ge,
+            Num::Fixed(1),
+        )),
+        (p, Some("FullParty")) => Ok(Cond::Compare(
+            Num::Expr(Box::new(Expr::PartySize(p))),
+            Cmp::Ge,
+            Num::Fixed(4),
+        )),
+        // CR 122.1f: a player is poisoned iff they have one or more poison counters.
+        (p, Some("Poisoned")) => Ok(Cond::Compare(
+            Num::Expr(Box::new(Expr::PlayerCounters(
+                Counter::Poison,
+                PlayerSet::One(p),
+            ))),
+            Cmp::Ge,
+            Num::Fixed(1),
+        )),
+        // CR 503.1: it is the upkeep step of that player's turn.
+        (p, Some("InTheirUpkeep")) => Ok(Cond::All(vec![
+            Cond::ActivePlayerIs(p),
+            Cond::DuringStep(Step::Upkeep),
+        ])),
+        // CR 505.1: it is that player's turn and a main phase.
+        (p, Some("InTheirMainPhase")) => Ok(Cond::All(vec![
+            Cond::ActivePlayerIs(p),
+            Cond::Any(vec![
+                Cond::DuringStep(Step::PrecombatMain),
+                Cond::DuringStep(Step::PostcombatMain),
+            ]),
+        ])),
+        _ => Err(shape("player state")),
+    }
 }
 
 /// Lowers the "you control N or more X" reading `v` (CR 109.5), or "a player who controls".
@@ -651,7 +747,7 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     if kind(t) != Some("Compare") {
         return Err(format!("NumberTest::{}", kind(t).unwrap_or("?")));
     }
-    if let Some(r) = super::lanes::m1p_history::occurred(left, t)
+    if let Some(r) = super::history::cond(left, t)
         .or_else(|| super::lanes::paid_cast::cond(left, t))
         .or_else(|| super::dice::cond(left, t))
     {

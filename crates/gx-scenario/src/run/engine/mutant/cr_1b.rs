@@ -47,8 +47,6 @@ group! {
     PlusCountersIgnored,
     /// +1/+1 and -1/-1 counters on one permanent stay (CR 122.3).
     CountersStay,
-    /// Moving counters copies them: the first object keeps its own (CR 122.5).
-    MovedCountersCopied,
     /// A spell copy on the stack is not offered as a `target spell` candidate (CR 112.1a).
     SpellCopyNotASpell,
 }
@@ -70,7 +68,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PoisonLossDeferred, &["122.1f"]),
     (M::PlusCountersIgnored, &["122.1a"]),
     (M::CountersStay, &["122.3"]),
-    (M::MovedCountersCopied, &["122.5"]),
     (M::SpellCopyNotASpell, &["112.1a"]),
 ];
 
@@ -143,10 +140,7 @@ impl<G: Layout> Game<G> {
             }
             Mutation::SpellStaysInHand if b.decided => self.recall_spells(b)?,
             Mutation::PlusCountersIgnored => self.drop_counters(counter::PLUS_ONE),
-            Mutation::CountersStay if b.decided => self.restore_counters(b, false),
-            Mutation::MovedCountersCopied if b.cr.op == Some(Opcode::MoveCounters) => {
-                self.restore_counters(b, true);
-            }
+            Mutation::CountersStay if b.decided => self.restore_counters(b),
             _ => {}
         }
         Ok(())
@@ -233,8 +227,8 @@ impl<G: Layout> Game<G> {
     }
 
     /// The counters an object had before the action, put back on the objects
-    /// still there; with `fewer`, only those that now have fewer.
-    fn restore_counters(&mut self, b: &Before, fewer: bool) {
+    /// still there.
+    fn restore_counters(&mut self, b: &Before) {
         for (i, old) in b.slots.iter().enumerate() {
             let Some(now) = self.g.regions().slots.get(i).copied() else {
                 continue;
@@ -242,7 +236,7 @@ impl<G: Layout> Game<G> {
             let same = now.zone == old.zone && now.incarnation == old.incarnation;
             let lost = [old.counters_0, old.counters_1, old.counters_2]
                 != [now.counters_0, now.counters_1, now.counters_2];
-            if same && lost && (!fewer || now.counters_0 < old.counters_0) {
+            if same && lost {
                 self.write_slot(i, |s| {
                     s.counters_0 = old.counters_0;
                     s.counters_1 = old.counters_1;

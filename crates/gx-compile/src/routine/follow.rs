@@ -122,8 +122,16 @@ pub(super) fn check_late(plan: &super::asof::Plan) -> Result<(), Refusal> {
 /// before the move is written (`gx-core::trigger::carry`). Any other row
 /// refuses by name.
 pub fn counters_lki(ev: &TriggerEvent, batch: bool, c: &super::Compiled) -> Result<(), Refusal> {
+    if c.reads_counters_lki && (batch || !own_leave(ev)) {
+        return Err("engine:counters as it last existed off its own leave".into());
+    }
+    Ok(())
+}
+
+/// Whether `ev` is the source's own leaving of the battlefield, and nothing else.
+fn own_leave(ev: &TriggerEvent) -> bool {
     let me = |f: &Filter| *f == Filter::SameObject(ObjRef::Source);
-    let own = match ev {
+    match ev {
         TriggerEvent::ZoneChange {
             from: Some(Zone::Battlefield),
             objects,
@@ -131,24 +139,11 @@ pub fn counters_lki(ev: &TriggerEvent, batch: bool, c: &super::Compiled) -> Resu
         } => me(objects),
         TriggerEvent::Leaves(objects) => me(objects),
         _ => false,
-    };
-    if c.reads_counters_lki && (batch || !own) {
-        return Err("engine:counters as it last existed off its own leave".into());
     }
-    Ok(())
 }
 
-/// Whether a trigger whose routine `c` is may count the counters on its
-/// source (`CountersOn(_, Source)`, CR 608.2h, 122.2). The count of a source
-/// that left is read from the row its ability holds, written before the
-/// departing move; a pending trigger that move itself forms has no such row
-/// (its image is taken after the move), so only an event that cannot be the
-/// source's own departure compiles: a step, a chapter, a cast, damage, an
-/// attack or a block. Any other row refuses by name.
-pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Refusal> {
-    if c.reads_source_counters && !is_before_move(ev) {
-        return Err("engine:counters as it last existed".into());
-    }
+/// Refuses by name a trigger on `ev` whose routine `c` picks among a group that left.
+pub fn group_pick(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Refusal> {
     // CR 400.7: a member of a group that left the battlefield is held as it was, and a pick is
     // among what the members became, which no op reads for a group yet.
     if c.picks_group && left_battlefield(ev) {
@@ -170,41 +165,12 @@ fn left_battlefield(ev: &TriggerEvent) -> bool {
     }
 }
 
-fn is_before_move(ev: &TriggerEvent) -> bool {
-    match ev {
-        TriggerEvent::Step { .. }
-        | TriggerEvent::Chapter(_)
-        | TriggerEvent::Cast { .. }
-        | TriggerEvent::CastGiven { .. }
-        | TriggerEvent::Damage(_)
-        | TriggerEvent::AttacksWith { .. }
-        | TriggerEvent::AttacksTogether { .. }
-        | TriggerEvent::AttacksPlayer { .. }
-        | TriggerEvent::AttacksEachDefender { .. }
-        | TriggerEvent::AttacksEnchantedPlayer { .. }
-        | TriggerEvent::AttacksEnchanted { .. }
-        | TriggerEvent::Attacks(_)
-        | TriggerEvent::AttacksAlone(_)
-        | TriggerEvent::Blocks(_)
-        // CR 122.6: a removal of counters is never the source's departure.
-        | TriggerEvent::CountersRemoved { .. } => true,
-        TriggerEvent::ZoneChange {
-            from,
-            to: Zone::Battlefield,
-            ..
-        } if *from != Some(Zone::Battlefield) => true,
-        TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::FromNthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
-            is_before_move(inner)
-        }
-        _ => false,
-    }
-}
-
 std::thread_local! {
     static SOURCE_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Runs `f` with [`source_live`] set from `ev` (CR 608.2h, 122.2).
+/// Runs `f` with [`source_live`] set from `ev` (CR 608.2h, 122.2): any event but the source's own
+/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]).
 pub fn with_source_live<R>(ev: &TriggerEvent, f: impl FnOnce() -> R) -> R {
     struct Restore(bool);
     impl Drop for Restore {
@@ -212,7 +178,7 @@ pub fn with_source_live<R>(ev: &TriggerEvent, f: impl FnOnce() -> R) -> R {
             SOURCE_LIVE.with(|c| c.set(self.0));
         }
     }
-    let _r = Restore(SOURCE_LIVE.with(|c| c.replace(is_before_move(ev))));
+    let _r = Restore(SOURCE_LIVE.with(|c| c.replace(!own_leave(ev))));
     f()
 }
 

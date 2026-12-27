@@ -165,8 +165,13 @@ fn rows(g: &St) -> Vec<(Event, Vec<u16>)> {
             pending_group(o),
         ),
         (
-            Event::new(K::TriggerPend, 6).with_c(1),
+            Event::new(K::TriggerPend, 6),
             pending_group(o)[..TRIG_RECORD_WORDS].to_vec(),
+        ),
+        // The object of the image left with three counters of kind 1 (its `c` last words).
+        (
+            Event::new(K::TriggerPend, 6).with_c(5).with_cause(group),
+            [pending_group(o), vec![5, 5, 1, 0x301, 0]].concat(),
         ),
         (
             Event::new(K::PendingLki, 7).with_c(1),
@@ -235,7 +240,7 @@ fn the_staged_stream_is_framed() {
             at += 2 + p.len();
         }
         assert_eq!(at, b.len());
-        assert_eq!(verify(&rec, &g).map(|r| r.events).ok(), Some(9));
+        assert_eq!(verify(&rec, &g).map(|r| r.events).ok(), Some(10));
     });
 }
 
@@ -262,10 +267,10 @@ fn replay_checks_the_framing() {
             Some(ReplayError::StagedKind { index: 0 })
         );
         rec.bodies_mut()[1] = (rec.bodies()[1] & !0xff) | u16::from(K::FramePush as u8);
-        rec.bodies_mut()[0] = 2;
+        rec.bodies_mut()[0] = 1;
         assert_eq!(
             replay(&rec).err(),
-            Some(ReplayError::StagedVersion { found: 2 })
+            Some(ReplayError::StagedVersion { found: 1 })
         );
         rec.bodies_mut()[0] = STAGED_VERSION;
         assert!(replay(&rec).is_ok());

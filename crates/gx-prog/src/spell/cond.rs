@@ -76,6 +76,10 @@ pub const EVENT_N: u8 = 19;
 /// 603.4): "when this enters during the declare attackers step". Unused
 /// until M1Z-8; the trigger path reads it as false until then.
 pub const STEP: u8 = 20;
+/// With [`STEP`], beside a timing window code in the low byte
+/// ([`crate::casting::combat_window`]): the controller is in that window
+/// (CR 500.1, 506.1, 102.1), tested as any step.
+pub const IN_WINDOW: i16 = 0x100;
 /// The controller holds the monarch designation (CR 726.2, 603.4): "if
 /// you're the monarch", tested when the event occurs; the routine tests
 /// it again on resolution with a `GET` of `filter::prop::MONARCH`.
@@ -293,6 +297,7 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     DEFENDER_COUNT,
     CITYS_BLESSING,
     DURING_COMBAT,
+    STEP,
 ];
 
 /// The name of `kind` in [`ALL`].

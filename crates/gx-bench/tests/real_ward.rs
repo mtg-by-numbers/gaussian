@@ -92,6 +92,31 @@ fn ward_life_creature(id: &str, n: i64) -> Lowered {
     }
 }
 
+/// CR 702.21a: a ward of other parts reaches the engine whole, by an index past
+/// what a life ward uses, so neither a mana nor a life ward's cost is read for it.
+#[test]
+fn a_ward_of_other_parts_reaches_the_engine() {
+    use gx_core::trigger::keyword::{WARD_BASE, WARD_LIFE_BASE, ward_cost_ability, ward_life_n};
+    use gx_prog::spell::leg;
+    let a = ward_life_creature("00000000-0000-0000-0000-000000021005", 3);
+    let mut b = ward_creature("00000000-0000-0000-0000-000000021006", r#"[{"Generic":2}]"#);
+    let node = r#"{"kind":"Keyword","args":{"kind":"Ward","args":{"parts":[{"Mana":[{"Generic":2}]},{"Life":{"kind":"Constant","args":2}}]}}}"#;
+    let v = json::parse(node.as_bytes()).expect("ward JSON parses");
+    b.card.abilities = vec![lower::ability::ability(&v).expect("ward lowers")];
+    let book = RealBook::of(&[&a, &b]).expect("ward pool compiles");
+    assert_eq!(book.ward_life(1, 0), 3);
+    assert_eq!(book.ward_life(2, 0), 0x80);
+    let code = WARD_LIFE_BASE | 0x80;
+    let ab = ward_cost_ability(&book, code).expect("its cost");
+    assert_eq!(ab.cost, [0, 0, 0, 0, 0, 0, 0, 2]);
+    assert_eq!((ab.costs[0].kind, ab.costs[0].n), (leg::LIFE, 2));
+    assert_eq!(ab.costs.len(), 1);
+    assert_eq!(ward_life_n(code), 0, "it is no payment of 128 life");
+    assert!(ward_cost_ability(&book, code | 1).is_none(), "no such row");
+    let plain = ward_cost_ability(&book, WARD_BASE | 2).expect("ward {2}");
+    assert!(plain.costs.is_empty());
+}
+
 /// CR 702.21a, 119.4: a printed "ward - pay 3 life" face carries the ward bit
 /// and answers `Program::ward_life` with 3, and no face without it does.
 #[test]

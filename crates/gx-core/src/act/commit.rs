@@ -35,6 +35,14 @@ const COMBAT_INPUTS: gx_state::event::facet::FacetSet = gx_state::event::facet::
     | gx_state::event::facet::ATTACH
     | gx_state::event::facet::PHASING;
 
+/// What a batch asks of the combat table; 0 while no creature is in combat.
+mod fight {
+    /// The combat check runs (CR 506.4).
+    pub(super) const CHECK: u8 = 1;
+    /// A row puts a creature into a block no player declared (CR 509.4).
+    pub(super) const ENTERED: u8 = 2;
+}
+
 /// [`commit_rows`] with the combat check (10 "Combat check", CR 506.4):
 /// while the combatant table is not empty, a batch whose write-set meets
 /// [`COMBAT_INPUTS`] pulls `chars` and emits a `RemoveFromCombat` per
@@ -55,9 +63,14 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let combat = crate::control::combat::rows(&*g.regions().combat) != 0
-        && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
-        && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
+    let combat = if crate::control::combat::rows(&*g.regions().combat) != 0 {
+        let check = rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
+            && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
+        let entered = crate::trigger::keyword::any_entered_blocking(rows);
+        (fight::CHECK * u8::from(check)) | (fight::ENTERED * u8::from(entered))
+    } else {
+        0
+    };
     let rare = pcx.prog.rare();
     if tally::may_tally(rows) {
         tally::with_scan(g, d, pcx, rows, |g, d, pcx, pre| {
@@ -88,7 +101,7 @@ fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, pre, rare): (Run<'_, O>, bool, Option<&tally::Pre<'_>>, u32),
+    (run, combat, pre, rare): (Run<'_, O>, u8, Option<&tally::Pre<'_>>, u32),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -124,13 +137,7 @@ fn commit_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, snaps, pre, rare): (
-        Run<'_, O>,
-        bool,
-        lki::Snaps<'_>,
-        Option<&tally::Pre<'_>>,
-        u32,
-    ),
+    (run, combat, snaps, pre, rare): (Run<'_, O>, u8, lki::Snaps<'_>, Option<&tally::Pre<'_>>, u32),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -161,7 +168,7 @@ where
     if rare & gx_prog::rare::SAGA != 0 {
         crate::trigger::program::chapter::one_lore_row_each(rows).map_err(ActError::Trigger)?;
     }
-    if !combat
+    if combat == 0
         && !inherent_dmg
         && !speed_loss
         && !siege_rem
@@ -192,9 +199,11 @@ where
         let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
         let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
         let attacked = lki::any_heard(g, &*d, pcx.prog, rows, matches);
-        if attacked || any_attached && !matches.as_slice().is_empty() {
+        let counters = lki::any_counted(g, &*d, pcx.prog, rows, matches);
+        if attacked || counters || any_attached && !matches.as_slice().is_empty() {
             let prog = pcx.prog;
-            lki::with_left((g, d, prog), rows, matches, |g, d, matches, left| {
+            let asked = (matches, counters);
+            lki::with_left((g, d, prog), rows, asked, |g, d, matches, left| {
                 commit_phases::<J, L, G>(
                     (g, d, log, pcx),
                     (rows, left, batch),
@@ -206,7 +215,7 @@ where
         } else {
             commit_phases::<J, L, G>(
                 (g, d, log, pcx),
-                (rows, &[], batch),
+                (rows, lki::LeftRows::default(), batch),
                 (pay, snaps, pre),
                 flags,
                 matches,
@@ -267,10 +276,10 @@ fn with_lists(
 /// rolls the batch back with it (W4-12; 03 "Savepoints").
 fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
-    (rows, left, batch): (&[Event], &[lki::Left], u16),
+    (rows, left, batch): (&[Event], lki::LeftRows<'_>, u16),
     (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, Option<&tally::Pre<'_>>),
     (combat, inherent_dmg, speed_loss, siege_watch, (room, taken)): (
-        bool,
+        u8,
         bool,
         bool,
         Option<&crate::trigger::siege::SiegeWatch>,
@@ -284,7 +293,7 @@ where
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
     let res = (|| -> Result<(), ActError> {
         // CR 509.3e: the blocker counts before the batch writes.
-        let counts = if combat {
+        let counts = if combat & fight::CHECK != 0 {
             crate::control::combat::count::Counts::take(g)
         } else {
             crate::control::combat::count::Counts::NONE
@@ -343,6 +352,9 @@ where
             if taken {
                 crate::trigger::initiative::pend_taken::<J, L, G>(g, d, log, rows, batch)?;
             }
+            if combat & fight::ENTERED != 0 {
+                crate::trigger::keyword::pend_entered_blocking::<J, L, G>((g, d, log), pcx, rows)?;
+            }
             if room {
                 crate::trigger::room::pend_entered::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
                 crate::trigger::door::pend_opened::<J, L, G>(g, d, log, pcx, (rows, batch))?;
@@ -353,7 +365,7 @@ where
         if let Some(held) = &held {
             held.emit::<J, L, G>((g, d, log), batch, true)?;
         }
-        if combat {
+        if combat & fight::CHECK != 0 {
             leave_combat::<J, L, G>(g, d, log, pcx, (batch, pay), matches)?;
             blockers_fell::<J, L, G>((g, d, log, pcx), (rows, batch, pay), (&counts, matches))?;
         }

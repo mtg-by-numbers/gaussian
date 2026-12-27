@@ -333,6 +333,7 @@ pub(crate) fn row_with_watches(
         },
         // These write `rows` themselves (`pushed`).
         Casting::Convoke
+        | Casting::OnlyIf(_)
         | Casting::Improvise
         | Casting::Delve
         | Casting::Retrace
@@ -377,7 +378,7 @@ pub(crate) fn row_with_watches(
     Ok(())
 }
 
-/// The ways to cast `x` that write `rows` themselves: convoke (CR 702.51a,
+/// The ways to cast `x` that write `rows` themselves: "cast this only if", convoke (CR 702.51a,
 /// 702.51d: coloured and generic mana by tapping creatures), improvise (CR
 /// 702.126a, 702.126c: generic mana by tapping artifacts), delve (CR 702.66a,
 /// 702.66c: generic mana by exiling cards from the caster's graveyard), and
@@ -404,6 +405,8 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             },
         ),
+        // CR 601.3: a condition beside a record that says nothing else.
+        Casting::OnlyIf(c) => crate::routine::m1p::castcond::only_if(c, st, rows),
         Casting::Retrace => yard::retrace(rows),
         Casting::JumpStart => yard::jump_start(rows),
         Casting::Escape(c) => yard::escape(c, st, rows),
@@ -777,5 +780,45 @@ pub(crate) const fn combat_window_code(w: gx_ir::casting::CombatWindow) -> u8 {
         W::YourTurnBeforeAttackers => C::YOUR_TURN_BEFORE_ATTACKERS,
         W::BeforeCombatDamage => C::BEFORE_COMBAT_DAMAGE,
         W::DuringCombatAfterBlockers => C::DURING_COMBAT_AFTER_BLOCKERS,
+        W::During(p, t) => during_code(p, t),
+    }
+}
+
+/// The `combat_window` code of a part of the turn in the turns named: the one
+/// number a cast limit, an activation limit and a condition carry.
+pub(crate) const fn during_code(p: gx_ir::casting::Period, t: gx_ir::casting::Turns) -> u8 {
+    period_code(p) | turns_code(t)
+}
+
+/// [`during_code`] as the value of a trigger's `cond::STEP` row (CR 500.1, 603.4).
+pub(crate) const fn during_row(p: gx_ir::casting::Period, t: gx_ir::casting::Turns) -> i16 {
+    gx_prog::spell::cond::IN_WINDOW | during_code(p, t) as i16
+}
+
+/// The `combat_window` code of a part of the turn (CR 500.1, 506.8).
+const fn period_code(p: gx_ir::casting::Period) -> u8 {
+    use gx_ir::casting::Period as P;
+    use prog::combat_window as C;
+    match p {
+        P::Turn => C::NONE,
+        P::Step(s) => C::STEP | crate::layout::parts::step_id(s),
+        P::Combat => C::DURING_COMBAT,
+        P::NotCombat => C::NOT_COMBAT,
+        P::BeforeBlockers => C::BEFORE_BLOCKERS,
+        P::BeforeEndOfCombat => C::BEFORE_END_COMBAT,
+        P::AfterUpkeep => C::AFTER_UPKEEP,
+        P::BeforeEndStep => C::BEFORE_END_STEP,
+        P::Main => C::MAIN,
+        P::FirstCombat => C::FIRST_COMBAT,
+    }
+}
+
+/// The rider bit of whose turns a period is in (CR 102.1).
+const fn turns_code(t: gx_ir::casting::Turns) -> u8 {
+    use gx_ir::casting::Turns as T;
+    match t {
+        T::Any => 0,
+        T::Yours => prog::combat_window::YOURS,
+        T::Opponents => prog::combat_window::OPPONENTS,
     }
 }

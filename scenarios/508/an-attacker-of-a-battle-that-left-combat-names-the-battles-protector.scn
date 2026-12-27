@@ -1,0 +1,41 @@
+# p1's creature attacks a battle that p2 controls and p3 protects, and is removed from combat.
+# The battle's protector was the defending player (CR 508.5, 310.8d), so the ability activated
+# afterwards names p3, not p2.
+scenario an-attacker-of-a-battle-that-left-combat-names-the-battles-protector
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Late Scout" creature 2/2 activated {0} "GET r0, ctx.self, #19; LOSE_LIFE r0, #3; RET"
+def "Frontline Hold" battle subtype Siege defense 4
+
+[setup]
+card p1 battlefield "Late Scout" as @atk
+card p2 battlefield "Frontline Hold" as @hold counter defense 4
+protector @hold p3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk @hold
+p1 op REMOVE_FROM_COMBAT @atk
+p1 activate @atk ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 37
+life p4 40

@@ -46,7 +46,7 @@ use d12_state_blob::BlobHeader;
 pub const MAGIC: [u8; 4] = *b"GXB1";
 /// Bumped by hand for a new history fact (D17): a history fact changes what
 /// a tally id means without changing any record's shape.
-pub const HISTORY_REV: u16 = 1;
+pub const HISTORY_REV: u16 = 2;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

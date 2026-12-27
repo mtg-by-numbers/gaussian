@@ -7,6 +7,7 @@ use gx_state::event::{open_mark, rollback};
 
 mod held_while_out;
 mod prevented;
+mod target_chooser;
 
 /// Two "one of each instead" effects, one that adds a token of the second kind and one that adds
 /// one of the third: 15 tokens after three answers.

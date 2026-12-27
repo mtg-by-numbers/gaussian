@@ -1,0 +1,78 @@
+# Four seats. Two of p1's real creatures (Oracle id 9fff90b6-98ef-4f78-b08d-7e46dfc03403) damage at
+# once: one takes p2's last life, one damages p3. p2 has lost before the triggers go on the stack
+# (CR 704.3, 603.3b), so for the first p1 names who chooses (CR 800.4g): p4. The second is p3's to
+# choose, as printed, and p4's part in the first says nothing about it (CR 603.3d).
+scenario two-triggers-of-one-round-each-ask-anew-who-chooses-for-the-player-that-lost
+cites 800.4g 603.3d
+source cr-rule 800.4g
+seats 4
+format commander
+tag trigger target oracle multiplayer leave
+def "Iron Gryphon" oracle 9fff90b6-98ef-4f78-b08d-7e46dfc03403
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Iron Gryphon" as @g1
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @two
+card p3 battlefield "Plain Bear" as @three
+card p4 battlefield "Plain Bear" as @four
+card p1 battlefield "Iron Gryphon" as @g2
+life p2 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g1 p2
+p1 attack @g2 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 choose
+offered choose p3
+offered choose p4
+not-offered choose p2
+
+[actions]
+p1 choose p4
+p4 choose target @three
+
+[expect]
+decision p3 choose
+offered target @three
+offered target @four
+
+[actions]
+p3 choose target @four
+p1 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three graveyard
+zone @four graveyard
+zone @mine battlefield

@@ -12,8 +12,8 @@
 //! for a row whose mask is 0.
 
 use crate::filter::Refusal;
-use gx_ir::effect::{Body, Target, TargetBase, TargetKind};
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::effect::{Body, Chooser, Target, TargetBase, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_prog::filter::MAX_TARGET_REFS;
 
 /// The plain kind of `k`: an up-to target's base, any other kind as it is.
@@ -87,6 +87,39 @@ pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
             })
         })
         .collect()
+}
+
+/// The rules over the targets of a triggered ability with `modes` modes (side table
+/// `PICK_RULES`): who chooses them (CR 603.3d). The targets of a mode, of a divided amount and
+/// of a run word are chosen elsewhere, by the controller, and refuse another chooser.
+pub fn picks(b: &Body, modes: u8) -> Result<Option<gx_prog::side::PickRules>, Refusal> {
+    use gx_prog::side::{PickRules, chooser};
+    let Some(c) = b.chooser else {
+        return Ok(None);
+    };
+    let plain = modes == 0
+        && usize::from(c.places) < 1 << b.targets.len()
+        && b.divided.is_none()
+        && b.per_player.is_none()
+        && b.read.is_none()
+        && b.counts.is_empty();
+    let chooser = match c.who {
+        Chooser::Player(PlayerRef::EventSubject) if plain => chooser::EVENT_PLAYER,
+        Chooser::AnOpponent if plain => chooser::AN_OPPONENT,
+        _ => return Err("engine:target chooser".into()),
+    };
+    Ok(Some(PickRules {
+        chooser,
+        places: c.places,
+    }))
+}
+
+/// Refuses a spell or an activated ability whose targets another player chooses.
+pub fn own_choice(b: &Body) -> Result<(), Refusal> {
+    match b.chooser {
+        None => Ok(()),
+        Some(_) => Err("engine:target chooser".into()),
+    }
 }
 
 /// The target-count mask of an activated ability with cost legs `legs`: an X

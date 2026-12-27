@@ -1,0 +1,30 @@
+# Four seats. A real Aura of p1 (Oracle id 2e41ae94) is attached to a creature
+# of p2. p1 passes and p2 concedes: the creature leaves the game with its owner
+# (CR 800.4a), and the Aura, attached to nothing, is put into its owner's
+# graveyard before p3 receives priority (CR 704.3, 704.5m).
+scenario an-aura-goes-to-the-graveyard-as-the-permanent-it-is-on-leaves-with-its-owner
+cites 704.5m
+source cr-rule 704.5m
+seats 4
+format commander
+tag sba attach oracle multiplayer
+def "Climbing Vine" oracle 2e41ae94-db31-4060-881b-a2f6d834c1ee
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Bear" as @b1
+card p1 battlefield "Climbing Vine" as @vine attached @b1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 concede
+
+[expect]
+decision p3 priority main1
+zone @vine graveyard

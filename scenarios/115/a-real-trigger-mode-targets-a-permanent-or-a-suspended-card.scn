@@ -1,0 +1,56 @@
+# The second mode of an entering creature's trigger puts time counters on one target, a
+# permanent that has one or a suspended card (Oracle id 3afe854a-7daa-4745-a5d9-04879e5d940a).
+# A permanent with none, a card with suspend and no counter, and an exiled card with counters
+# and no suspend are not offered. Four seats.
+scenario a-real-trigger-mode-targets-a-permanent-or-a-suspended-card
+cites 115.1d
+source cr-rule 115.1d
+seats 4
+format commander
+tag oracle target multiplayer
+def "Sand Seer" oracle 3afe854a-7daa-4745-a5d9-04879e5d940a
+def "Slow Bull" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Plain Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Plain Diver" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p2 exile "Slow Bull" as @sus counter time 2
+card p2 exile "Slow Bull" as @nosus
+card p2 exile "Plain Raider" as @xt counter time 2
+card p2 battlefield "Plain Raider" as @pt counter time 3
+card p2 battlefield "Plain Diver" as @p0
+card p1 hand "Sand Seer" as @m
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 choose 1
+
+[expect]
+offered choose @sus
+offered choose @pt
+not-offered choose @p0
+not-offered choose @nosus
+not-offered choose @xt
+
+[actions]
+p1 choose @pt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @pt time 5

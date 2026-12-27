@@ -1,0 +1,84 @@
+# Four seats. p1's real creature (Oracle id 9fff90b6-98ef-4f78-b08d-7e46dfc03403) damages p2, so p2
+# chooses the target, a nonland permanent an opponent of p1 controls (CR 603.3d). p2 leaves the
+# game in place of choosing. The ability is p1's and stays: p1 names another opponent to choose,
+# and could not name itself or p2 (CR 800.4g). p1 names p4, and p4 chooses p3's creature.
+scenario a-target-another-player-chooses-is-chosen-by-another-opponent-when-they-leave
+cites 800.4g 603.3d
+source cr-rule 800.4g
+seats 4
+format commander
+tag trigger target oracle multiplayer leave
+def "Iron Gryphon" oracle 9fff90b6-98ef-4f78-b08d-7e46dfc03403
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Iron Gryphon" as @g1
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @two
+card p3 battlefield "Plain Bear" as @three
+card p4 battlefield "Plain Bear" as @four
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered target @two
+offered target @three
+offered target @four
+not-offered target @mine
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+decision p1 choose
+offered choose p3
+offered choose p4
+not-offered choose p1
+not-offered choose p2
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p4 choose
+offered target @three
+offered target @four
+not-offered target @mine
+
+[actions]
+p4 choose target @three
+
+[expect]
+decision p1 priority
+count p1 stack 1
+
+[actions]
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three graveyard
+zone @four battlefield
+zone @mine battlefield

@@ -3,7 +3,7 @@
 
 use super::delta::entry_at_bytes;
 use super::part::Program;
-use super::{NO_RECORD, entry_from_bytes};
+use super::{entry_from_bytes, scope_filter};
 use gx_prog::filter::Filter;
 use gx_state::event::facet;
 
@@ -20,9 +20,6 @@ pub(crate) fn history_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> bool 
     prog.has_part_filters()
         && (0..n).any(|i| {
             let e = entry_from_bytes(entry_at_bytes(ents, i));
-            e.record == NO_RECORD
-                && prog
-                    .part_filter(e.routine, e.part)
-                    .is_some_and(reads_history)
+            scope_filter(prog, &e).is_some_and(reads_history)
         })
 }

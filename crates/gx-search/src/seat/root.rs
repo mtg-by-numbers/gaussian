@@ -14,6 +14,8 @@
 //! - **frames**: the bit of every hidden slot in a `Choose` frame's picks and
 //!   candidates and in a `Resolve` frame's set registers is cleared
 //!   (`seat_view::redact_frames`, redact's rule; owner decision Q15);
+//! - **left rows**: the creature of a left row of the combat table is cleared when
+//!   it is hidden now (`seat_view::redact_left`, redact's rule);
 //! - **links**: the value of every linked-ability record whose owner is hidden
 //!   is blanked ([`Redeal::blank_hidden_links`]);
 //! - **generator**: the header's generator is zeroed (every world reseeds it);
@@ -284,6 +286,7 @@ impl SeatRoot {
         let status_cleared = clear_status(sg, sd, seat);
         let frame_bits =
             seat_view::redact_frames(&mut sg.frames, &sg.control, &sg.slots, seat, lay::N) as u32;
+        seat_view::redact_left(&mut sg.combatants, &sg.slots, seat, lay::N);
         let (hidden, moved) = match lists {
             Lists::Exact => self.re.sort_identities(sg, seat),
         };

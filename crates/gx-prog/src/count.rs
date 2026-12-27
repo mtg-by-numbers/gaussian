@@ -213,7 +213,8 @@ pub const EXT_TOKEN: u16 = 1 << 14;
 
 /// Bit 15 of a count `ext` under [`EXT_FLAGS`]: the count is the number of
 /// counters of the kind in `arg` bits 0..8 on the effect's source (CR 122.1,
-/// 604.3; "for each charge counter on it"). No other `arg` bit is read.
+/// 604.3; "for each charge counter on it"). `arg` bits 24..32 hold the multipliers
+/// ([`scale_word`]), and no other `arg` bit is read.
 pub const EXT_COUNTERS: u16 = 1 << 15;
 
 /// Bit 5 of a count `ext` under [`COUNT_YARD`]: the count is the number of
@@ -242,6 +243,20 @@ pub const fn pack_scale(p: i8, t: i8) -> u16 {
         0
     } else {
         (((p as u8 & 0x0F) as u16) << 8) | (((t as u8 & 0x0F) as u16) << 12)
+    }
+}
+
+/// Where the counters form ([`EXT_COUNTERS`]) keeps [`pack_scale`]'s byte: `arg` shifted by this.
+pub const COUNTERS_SCALE_SHIFT: u32 = 16;
+
+/// The word [`unpack_scale`] reads for a count `(arg, ext)`: `ext`, but the counters form keeps its
+/// multipliers in `arg`, since its `ext` has the flags there.
+pub const fn scale_word(arg: u64, ext: u16) -> u16 {
+    const FORM: u16 = EXT_FLAGS | EXT_COUNTERS;
+    if ext & FORM == FORM {
+        (arg >> COUNTERS_SCALE_SHIFT) as u16 & SCALE_EXT
+    } else {
+        ext
     }
 }
 

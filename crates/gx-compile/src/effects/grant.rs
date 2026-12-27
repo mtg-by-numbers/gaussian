@@ -20,7 +20,9 @@ pub(super) fn grant_part(
     granted: &mut Vec<Granted>,
     more: &mut Vec<EffectPart>,
 ) -> Result<EffectPart, Refusal> {
+    let was = granted.len();
     let mut ops = crate::layout::granted::grant_all(a, st, granted)?.into_iter();
+    crate::layout::granted::no_giver(granted, was)?;
     let op = ops.next().ok_or("engine:granted ability kind")?;
     more.extend(ops.map(|op| EffectPart::new(op, false)));
     Ok(EffectPart::new(op, false))

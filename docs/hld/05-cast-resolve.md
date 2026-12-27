@@ -52,7 +52,10 @@ The priority listing has already checked the 601.3 permission. The undo mark is 
 before `PushSpell` (601.2a), so rollback removes the spell from the stack too.
 Announce walks kickers, gift, modes, alternative and additional costs, X and
 hybrid splits (601.2b); targets (601.2c) and division (601.2d) follow; Check
-is 601.2e and 601.6; Total locks the cost (601.2f); the cost stage's tap part
+is 601.2e and 601.6, and there, before a cost can take a target or what hears it
+away, "becomes the target" and ward are heard (603.2, 702.21a), their triggers
+pending inside the undo mark (an `Activate` frame does it as its targets end,
+602.2b); Total locks the cost (601.2f); the cost stage's tap part
 (stage 9) pays an alternative cost's non-mana parts; mana abilities run inline
 (605.3b); Pay follows 601.2h's order; `CastCommitted` (601.2i) closes the mark,
 fires triggers and gives the caster priority.
@@ -2196,6 +2199,13 @@ is the hand cast's, face and mode, as the spell is the same; a permission that
 changes what is paid (mana of any type, {2}) offers face 0 only, since its own
 cast-as mode is what says so.
 
+A flashback a card was GIVEN (`cast::origin::given`, CR 702.34a, 113.10) is read from the card's own
+given statics (`GrantedStatic::casting`) while it lies in its owner's graveyard, and is listed beside
+what the card prints: one offer at its mana cost, or one for each half of a split card at that half's
+cost and timing (CR 709.3a). The cast carries mode 27, so it is exiled as it leaves the stack and goes on
+if what gave the ability is gone. "A card with flashback" counts it (`chars::fill_family`). A program that
+gives none answers from one bit.
+
 ![Graveyard cast listing: records or a live mark gate the walk; three permissions produce CAST codes.](img/05-graveyard-casts.svg)
 
 
@@ -3090,7 +3100,11 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    those are dropped, and no place outside the word reading its targets;
    `joint::filter_word`) takes the same rule: a place may not keep a target an earlier place of its word now holds
    (`joint::word_repeats`), and the margin replaces the joint lookahead, which would ask
-   a later place to change even where it may keep a target that left. The mark tells
+   a later place to change even where it may keep a target that left. A word "from a single
+   graveyard" (each later place compares its card's owner with the first one's) is judged by
+   `cast::shared`: a first card needs a card of its graveyard for every later place whose
+   card still stands, and a place the change made illegal is asked with neither its old card
+   nor `DONE` (CR 115.7d). The mark tells
    such a word from a second word "another target" of the same spec, whose target a
    copy may leave unchanged though illegal (CR 707.10c): the lowering writes a fixed
    word's exclusions as `Filter::WordPlace` (an IR variant read as `SameObject` of that

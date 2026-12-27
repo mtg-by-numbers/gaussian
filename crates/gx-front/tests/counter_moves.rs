@@ -108,9 +108,37 @@ fn the_counters_an_object_has_put_on_another_lower() {
     };
     assert_eq!(**e, Expr::CountersOn(Some(Counter::PlusOne), ObjRef::Source));
     for (op, want) in [
-        (copy("All", "null"), "shape:moved counter kind"),
+        (copy("One", "null"), "shape:counter copies"),
         (copy("One", PLUS), "shape:counter copies"),
     ] {
         assert_eq!(lowered(&op), Err(want.to_owned()), "{op}");
     }
+    // "Its counters": each kind by its own number.
+    let effects = lowered(&copy("All", "null")).expect("lowers");
+    let [
+        Effect::AddCounters {
+            counter: Counter::EachKind,
+            count: Num::Expr(e),
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(**e, Expr::CountersOn(None, ObjRef::Source));
+}
+
+/// CR 122.5: "all counters" with no kind named are every counter of every kind.
+#[test]
+fn a_move_of_every_kind_lowers() {
+    let op = moves("AbilityController", r#""All""#, SOURCE, "null");
+    assert_eq!(
+        lowered(&op),
+        Ok(vec![Effect::MoveCounters {
+            from: ObjRef::Source,
+            to: ObjRef::Source,
+            counter: Counter::EachKind,
+            count: None,
+        }])
+    );
 }

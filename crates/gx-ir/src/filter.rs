@@ -175,6 +175,10 @@ pub enum ObjRef {
     Bound(u8),
     /// The object that one is attached to, or was last (CR 301.5, 303.4, 608.2h).
     HostOfBound(u8),
+    /// The object whose static ability gave this ability to its source (CR 113.10, 201.5a):
+    /// "this Equipment" inside "equipped creature has '...'". It is that very object as it was
+    /// when the ability was activated or triggered (CR 400.7), last known once it left (608.2h).
+    GrantingObject,
 }
 
 /// One player the ability names.

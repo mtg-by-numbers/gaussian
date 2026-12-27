@@ -8,7 +8,8 @@ use gx_core::control::combat;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, arg_of, class, class_of};
-use gx_core::marks::{link, link_value};
+use gx_core::marks::attacks::{self, Attacks};
+use gx_core::marks::link;
 use gx_prog::filter::{Filter, cmp};
 use gx_prog::spell::{Cond, On, Spell, Trigger, obj_turn_nth, seat, this};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
@@ -192,12 +193,12 @@ impl World {
     }
 
     fn set_attack_count(&mut self, obj: ObjRef, n: u16) {
-        let b = u32::from(link::ATTACKS_TURN) | (u32::from(n) << 16);
+        let b = Attacks { times: n, counted: 0 }.event(obj.to_u32()).b;
         self.emit_one(K::LinkSet, |e| e.with_a(obj.to_u32()).with_b(b));
     }
 
     fn attacks_count(&mut self, obj: ObjRef) -> u16 {
-        link_value(&mut *self.g, obj.to_u32(), link::ATTACKS_TURN)
+        attacks::of(&mut *self.g, obj.to_u32()).times
     }
 
     fn stack_abilities(&mut self) -> Vec<u16> {

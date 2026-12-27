@@ -785,6 +785,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match f.pc {
         stage::PROPOSE => {
             let o = stages::propose(cx, seat, src, &ab)?;
+            costs::named_giver(cx, (src, o), at, &ab)?;
             let n = ab.effect.targets.len().min(8);
             // The targets stage keeps the ability's own stack object in this
             // word, and so does a cost leg that records a number on it
@@ -819,6 +820,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: super::DecisionKind::Choose,
         })),
         stage::ANNOUNCE => cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue),
+        stage::TARGETS if targets::pending(cx, f)? && targets::pass_empty(cx, f, &ab)? => {
+            Ok(Flow::Continue)
+        }
         stage::TARGETS if targets::pending(cx, f)? => Ok(Flow::Decide(super::Ask {
             seat,
             answerer: seat,

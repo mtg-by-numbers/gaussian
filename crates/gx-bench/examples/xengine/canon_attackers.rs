@@ -277,6 +277,14 @@ impl AttackTaxState {
                     if check.flags & gx_prog::combat::flags::SOURCE_UNTAPPED != 0 && tapped {
                         continue;
                     }
+                    // CR 702.195b: "as long as you have an enduring story", likewise.
+                    if check.flags & gx_prog::combat::flags::ENDURING_STORY != 0
+                        && r.seats.get(usize::from(ctl)).is_none_or(|p| {
+                            p.designations & 1 << gx_state::event::designation::ENDURING_STORY == 0
+                        })
+                    {
+                        continue;
+                    }
                     if check.kind == CombatCheckKind::AttackCost
                         && !is_zero_pips(&check.pips)
                         && let Some(dst) = rows.get_mut(n_rows)

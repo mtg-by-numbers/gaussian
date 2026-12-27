@@ -21,7 +21,7 @@
 //! Refused by name: invalid or non-constant counts (`shape:modes count`:
 //! `min < 1`, `min > max`, `max > modes`, a conditional count other than
 //! "more than one while its caster controls a commander" (a spell's, lowered to
-//! [`Effect::ModalCommander`]), or triggered count other than 1), an unsupported surcharge (`shape:modes surcharge`:
+//! [`Effect::ModalCommander`]), or a spell's that may be none), an unsupported surcharge (`shape:modes surcharge`:
 //! non-mana or multi-part surcharge, `{X}`/flex pips, or surcharge with
 //! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`: not a constant, or a mode that fits no copy,
 //! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
@@ -72,7 +72,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/16";
+pub const VERSION: &str = "modal/18";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -192,16 +192,14 @@ fn has_outer(x: &Value) -> bool {
     some("body", "instructions") || some("announcement", "targets")
 }
 
-/// One modal spell (`allow_pick: true`) or "choose one" triggered ability
-/// (`allow_pick: false`): its `modes` checked and each mode lowered.
+/// One modal spell (`allow_pick: true`) or modal triggered or activated ability
+/// (`allow_pick: false`: no budget, no surcharge, no mode twice): its `modes` checked and each mode lowered.
 fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     let (min, max, commander) = counts(modes.get("count"), allow_pick)?;
     let budget = budget(modes.get("budget"))?;
-    if (min < 1 && budget == 0) || min > max || (!allow_pick && (min != 1 || max != 1)) {
+    // CR 603.3c: "up to one" of a triggered ability may choose none, and it leaves the stack.
+    if (min < 1 && budget == 0 && allow_pick) || min > max || max < 1 {
         return Err(shape("modes count"));
-    }
-    if let Some(body) = lanes::m1p_implied::lower(x, modes, min, max, allow_pick) {
-        return body;
     }
     let announced = modes.get("mechanism").and_then(|m| m.get("Announced"));
     let other = announced.is_some_and(|a| allow_pick && opponent_chooser(a.get("chooser")));
@@ -252,7 +250,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         totals,
         weights,
         same,
-    } = shape_of.fill(options, allow_pick)?;
+    } = shape_of.fill_flat(options)?;
     if list.len() < 2 || usize::from(max) > list.len() {
         return Err(shape("modes count"));
     }
@@ -375,10 +373,33 @@ struct Filled {
 }
 
 impl Copies {
+    /// [`Copies::fill`], an option of implied modes written as one of one target first
+    /// (CR 115.1; `lanes::m1p_implied`).
+    fn fill_flat(self, options: &[Value]) -> Result<Filled, Refusal> {
+        use lanes::m1p_implied::{credit, flat};
+        let copies: Vec<Option<Value>> = options
+            .iter()
+            .map(|o| flat(o).transpose())
+            .collect::<Result<_, _>>()?;
+        let whole: Vec<&Value> = options
+            .iter()
+            .zip(&copies)
+            .map(|(o, c)| c.as_ref().unwrap_or(o))
+            .collect();
+        let since = crate::fields::mark();
+        let filled = self.fill(&whole)?;
+        for (o, c) in options.iter().zip(&copies) {
+            if let Some(c) = c {
+                credit(since, o, c);
+            }
+        }
+        Ok(filled)
+    }
+
     /// Lowers every option. A spell's mode may carry a word whose number X
     /// sets (CR 601.2c, 107.3a), taking what the other modes leave of the
     /// targets in all.
-    fn fill(mut self, options: &[Value], _allow_pick: bool) -> Result<Filled, Refusal> {
+    fn fill(mut self, options: &[&Value]) -> Result<Filled, Refusal> {
         let fixed: Vec<usize> = options
             .iter()
             .map(|o| {
@@ -402,7 +423,7 @@ impl Copies {
             && words.count() == 1
             && !crate::toggle::on("modal-x-word-keeps-places");
         let mut f = Filled::default();
-        for (o, own) in options.iter().zip(fixed) {
+        for (&o, own) in options.iter().zip(fixed) {
             self.add(
                 (o, own),
                 (&mut f.targets, &mut f.list, &mut f.counts, &mut f.totals),

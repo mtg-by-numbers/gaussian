@@ -21,7 +21,7 @@ use gx_prog::filter::{OBJECT_SUBTYPE_CELLS, object_subtypes};
 use gx_state::event::emit::patch::PATCH_SIZE;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d11_copy_faces::Patch;
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
 
 const MAX_PATCH_DEPTH: usize = 16;
 
@@ -186,7 +186,7 @@ pub(super) fn layer0_of(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face
     let r = if slot.pile != 0 {
         pile_layer0(f, prog, slot)
     } else {
-        layer0(prog, slot)
+        layer0(f.n, prog, slot)
     };
     #[cfg(debug_assertions)]
     let r = wrong_layer0(f.n, prog, slot, r);
@@ -252,8 +252,9 @@ fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u3
 
 /// Layer 0 and 1b of `slot`: the face values and the copy value. A token or
 /// copy names its `base` patch (CR 111.4, 707.10); a face-down permanent
-/// shows its profile (708.2), and copying it copies the profile (707.2).
-pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+/// shows its profile (708.2), and copying it copies the profile (707.2). A card face down
+/// anywhere else, as in exile, shows nothing (406.3a).
+pub(super) fn layer0(n: usize, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     // Engine point (CR 712.12): wrong, a face-down double-faced permanent
     // shows its own face.
     if slot.status & status::FACE_DOWN != 0
@@ -268,7 +269,14 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
             copy_val::PROFILE | slot.down
         };
         let v = copy_val::pack(slot.card, shown, 0);
-        let mut f = prog.face_down(slot.down);
+        // Engine point (CR 406.3a): wrong, a card face down in exile is a 2/2 creature card.
+        let mut f = if [zone::battlefield(n), zone::stack(n)].contains(&slot.zone)
+            || gx_state::mutant::on("face-down-in-exile-is-a-creature")
+        {
+            prog.face_down(slot.down)
+        } else {
+            Face::NOTHING
+        };
         // Engine point (CR 702.37c): a face-down permanent keeps its mana value.
         if gx_state::mutant::on("face-down-keeps-mana-value") {
             f.mana_value = prog.face(slot.card, slot.face).mana_value;
@@ -335,7 +343,7 @@ fn face_mutants(prog: &dyn Program, slot: &Slot) -> u8 {
 pub(super) fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     use gx_state::event::emit::pile::{self, PILE_MELD, PILE_MERGE};
     if slot.status & status::FACE_DOWN != 0 {
-        return layer0(prog, slot);
+        return layer0(f.n, prog, slot);
     }
     let p = f
         .piles

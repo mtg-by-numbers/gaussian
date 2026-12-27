@@ -30,6 +30,11 @@ pub(crate) enum Kind {
     NoCombatDamage,
 }
 
+/// Whether `x` is a rule for players or for no combat damage, which no static of objects holds.
+pub(crate) const fn for_players(x: &Rule) -> bool {
+    matches!(kind(x), Kind::Seat | Kind::NoCombatDamage)
+}
+
 /// The one place that says what sort of rule `x` is: no `_` arm, so a new rule must choose.
 pub(crate) const fn kind(x: &Rule) -> Kind {
     match x {
@@ -57,7 +62,9 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::MustBlock
         | Rule::MustBlockObject(_)
         | Rule::MustAttackPlayer(_) => Kind::CombatReq,
-        Rule::CantAttackYou { .. } | Rule::CantAttackUnless(_) => Kind::AttackWhere,
+        Rule::CantAttackYou { .. } | Rule::CantAttackUnless(_) | Rule::CantAttackIf(_) => {
+            Kind::AttackWhere
+        }
         Rule::BlockedBy(_)
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)

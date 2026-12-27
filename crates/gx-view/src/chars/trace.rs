@@ -34,6 +34,8 @@ pub struct L6Step {
     /// The timestamp of the effect that made it (CR 613.7): one per effect,
     /// and not reused by another.
     pub ts: u32,
+    /// The object that made it (CR 113.10): the static's source, or the effect's.
+    pub src: u32,
 }
 
 /// What a trace reads off the walk.
@@ -50,13 +52,14 @@ pub(super) fn note_base(walk: &[ChEntry], target: usize, out: &mut Option<(i16, 
 }
 
 impl L6Step {
-    /// The step of part `p` of the entry made at timestamp `ts`.
-    pub(super) fn new(p: &crate::ce::part::Part, reaches: bool, ts: u32) -> Self {
+    /// The step of part `p` of the entry `src` made at timestamp `ts`.
+    pub(super) fn new(p: &crate::ce::part::Part, reaches: bool, (src, ts): (u32, u32)) -> Self {
         Self {
             op: p.op,
             arg: p.arg,
             reaches,
             ts,
+            src,
         }
     }
 }

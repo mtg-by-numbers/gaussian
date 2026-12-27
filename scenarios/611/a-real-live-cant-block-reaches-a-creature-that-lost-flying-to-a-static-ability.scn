@@ -1,0 +1,51 @@
+# Four seats. A real sorcery (Oracle id 6cfd2cd8-a86e-48fe-a85a-9a3444b5030c) stops creatures
+# without flying from blocking this turn (CR 611.2c). A real enchantment (Oracle id
+# ed7bdb3e-5c51-4547-9266-76a791e0b2b0) that enters afterwards takes all abilities from creatures
+# (CR 613.1f), so p2's creature printed with flying cannot block either.
+scenario a-real-live-cant-block-reaches-a-creature-that-lost-flying-to-a-static-ability
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag effect combat oracle multiplayer
+def "Stand-in Quake" oracle 6cfd2cd8-a86e-48fe-a85a-9a3444b5030c
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Gull" oracle 1a36d2a8-6117-4828-bbe2-bc63212d29d8
+def "Stand-in Hush" oracle ed7bdb3e-5c51-4547-9266-76a791e0b2b0
+
+[setup]
+card p1 hand "Stand-in Quake" as @quake
+card p1 battlefield "Field Cub" as @a
+mana p1 {1}{R}
+card p1 hand "Stand-in Hush" as @hush
+card p2 battlefield "Field Gull" as @gull
+card p3 battlefield "Field Gull" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @quake
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @hush battlefield
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-keyword @gull flying
+count p1 stack 0
+not-offered block @gull @a

@@ -31,20 +31,11 @@ pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
 /// The synthetic operation a matched chain becomes.
 const OP: &str = "GxPileSet";
-
-/// The kinds a matched chain is exempted for.
-const KINDS_OF: [&str; 4] = [
-    "Operation::SeparatePiles",
-    "ObjectSet::Selected",
-    "ObjectSet::Unselected",
-    "PlayerRef::OneOf",
-];
 
 /// Whether `v` is `Selected(r)` (`chosen`) or `Unselected(r)` (not).
 fn pile_of(v: &Value, r: i64, chosen: bool) -> bool {
@@ -165,11 +156,6 @@ fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
 /// An ability holding the chain, lowered from a copy with the synthetic operation; `None` else.
 fn ability(a: &Value) -> Answer<Ability> {
     Some(lower_ability(&walk_by(a, rewrite)?))
-}
-
-/// Whether kind `k` inside ability `a` is lowered by a chain this lane matched there.
-fn exempt(a: &Value, k: &str) -> bool {
-    KINDS_OF.contains(&k) && walk_by(a, rewrite).is_some()
 }
 
 fn fate_of(v: &Value) -> Option<PileFate> {

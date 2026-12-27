@@ -68,10 +68,7 @@ pub fn board_reads_hand_or_stack(v: &derive::View<'_>) -> bool {
 fn reads_pt(prog: &dyn Program, e: &super::CeEntry, cond: u8) -> bool {
     matches!(cond, static_cond::HOST_MATCHES | static_cond::COMPOUND)
         || (prog.has_part_filters()
-            && e.record == ce::NO_RECORD
-            && prog
-                .part_filter(e.routine, e.part)
-                .is_some_and(|f| f.chars_reads & cf::CHARS_PT != 0))
+            && ce::scope_filter(prog, e).is_some_and(|f| f.chars_reads & cf::CHARS_PT != 0))
 }
 
 /// The characteristics fields a card's move from a hand to the stack can

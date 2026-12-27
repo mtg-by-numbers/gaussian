@@ -1,10 +1,13 @@
-//! `gx-core::control::ascend`: Ascend static ability check (CR 702.131b, 702.131c, 702.131d).
+//! `gx-core::control::ascend`: the static abilities that give their controller a designation for
+//! the rest of the game: ascend (CR 702.131b, 702.131c, 702.131d) and storied (CR 702.195a to
+//! 702.195c). One walk serves both; [`face_gives`] and [`earned`] hold what differs.
 //!
 //! Ascend on a permanent is a static ability (not a CR 704 state-based action):
 //! as soon as its controller controls ten or more permanents and does not have
 //! the city's blessing, that player gets the city's blessing for the rest of
 //! the game (CR 702.131b, 702.131c), and continuous effects are reapplied
-//! before checking for triggered abilities (CR 702.131d).
+//! before checking for triggered abilities (CR 702.131d). Storied is the same with an enduring
+//! story for three or more permanents that are artifacts, legendary or Sagas, each counted once.
 //!
 //! When `!prog.has_ascend()`, both entry points ([`hook`] from
 //! `control::priority::sba_hook` and [`grant_before_triggers`] from
@@ -15,14 +18,17 @@
 
 use core::mem::offset_of;
 
+use gx_prog::subtype_kinds::ty::ARTIFACT;
 use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d04_control_stack::FramePriority;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{Program, static_cond};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+use gx_view::sba_cand;
 
 use super::priority::flag as prio_flag;
 use super::{Ctx, Flow, FrameKind, GameStore, StepError, sba};
@@ -31,43 +37,61 @@ use crate::trigger::TrigError;
 
 const FLAGS: usize = offset_of!(FramePriority, flags);
 const BLESSING_BIT: u8 = 1 << designation::CITYS_BLESSING;
+const STORY_BIT: u8 = 1 << designation::ENDURING_STORY;
+/// Every designation bit an ability this module checks can give.
+const GIVEN: u8 = BLESSING_BIT | STORY_BIT;
+/// The most rows one check stages: each seat gains or, at an engine point, loses each.
+const ROWS: usize = 16;
 
-/// Whether face `(card, face)` carries an Ascend static ability (CR 702.131b).
-fn face_has_ascend(prog: &dyn Program, card: u16, face: u8) -> bool {
+/// The designation bits the static abilities of face `(card, face)` can give (CR 702.131b,
+/// 702.195a).
+fn face_gives(prog: &dyn Program, card: u16, face: u8) -> u8 {
     let n = prog.statics(card, face).len().min(usize::from(u8::MAX));
-    (0..n).any(|i| prog.static_cond(card, face, i as u8) == static_cond::TEN_PERMANENTS)
+    (0..n as u8)
+        .filter(|&i| prog.static_cond(card, face, i) == static_cond::TEN_PERMANENTS)
+        .fold(0, |m, i| {
+            let id = prog.static_cond_arg(card, face, i).0;
+            m | gx_view::ce::designations_given(static_cond::TEN_PERMANENTS, id)
+        })
 }
 
-/// Bitmask of live seats that do not yet hold the city's blessing, control an
-/// Ascend permanent, and control at least ten phased-in battlefield permanents
-/// (CR 702.131b, 702.26b, 708.2a, 613.1b, 613.1f).
+/// What one seat controls, as the abilities count it.
+#[derive(Clone, Copy, Default)]
+struct Board {
+    /// Its permanents.
+    all: u16,
+    /// Those of them that are an artifact, legendary or a Saga.
+    story: u16,
+    /// The designation bits its abilities can give.
+    gives: u8,
+}
+
+/// The designation bits each live seat gets now: those it does not have, that an ability of a
+/// permanent it controls gives, for what it controls among the phased-in permanents (CR 702.131b,
+/// 702.195a, 702.26b, 708.2a, 613.1b, 613.1f).
 ///
 /// Requires `ViewId::Chars` to be current in `d`.
-fn qualifying_seats<G: Source + ?Sized, D: Buffer + ?Sized>(
-    g: &G,
-    d: &D,
-    prog: &dyn Program,
-) -> u8 {
+fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Program) -> [u8; 8] {
     let f = g.facts();
     let n_seats = f.n_seats.min(f.n).min(8);
-    let mut need = 0u8;
-    for (i, s) in f.seats.iter().take(n_seats).enumerate() {
-        let bit = 1u8 << i;
-        if f.left & bit == 0 && s.designations & BLESSING_BIT == 0 {
-            need |= bit;
+    let mut need = [0u8; 8];
+    // Only what a card of the set gives: an ascend set whose seats all have the blessing is done.
+    let given = GIVEN & prog.gives_designations();
+    for (i, (s, need)) in f.seats.iter().take(n_seats).zip(&mut need).enumerate() {
+        if f.left & (1u8 << i) == 0 {
+            *need = given & !s.designations;
         }
     }
-    if need == 0 {
-        return 0;
+    if need == [0; 8] {
+        return need;
     }
     let v = d.view();
     let outlasts = |rec: &_| super::step::outlasts_phasing(prog, rec);
     if gx_view::ce::watch(g, &v, gx_view::ce::Point::Check, &outlasts, &mut []).total != 0 {
-        return 0;
+        return [0; 8];
     }
     let copies = chars::copies(v.ce_orders);
-    let mut count = [0u16; 8];
-    let mut has_ascend = 0u8;
+    let mut boards = [Board::default(); 8];
     for &si_u16 in zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n)) {
         let si = usize::from(si_u16);
         let Some(slot) = f.slots.get(si) else {
@@ -78,35 +102,83 @@ fn qualifying_seats<G: Source + ?Sized, D: Buffer + ?Sized>(
         }
         let ch = chars::get(&v, si);
         let ctl = usize::from(ch.map_or_else(|| slot.controller(), |e| e.controller()));
-        if ctl >= 8 || need & (1u8 << ctl) == 0 {
+        let (Some(b), Some(&need)) = (boards.get_mut(ctl), need.get(ctl)) else {
+            continue;
+        };
+        if need == 0 {
             continue;
         }
-        if let Some(c) = count.get_mut(ctl) {
-            *c = c.saturating_add(1);
-        }
-        let bit = 1u8 << ctl;
-        if has_ascend & bit == 0
+        b.all = b.all.saturating_add(1);
+        b.story = b
+            .story
+            .saturating_add(ch.map_or(0, |e| story_kinds(prog, &e)));
+        if need & !b.gives != 0
             && slot.status & status::FACE_DOWN == 0
             && ch.is_none_or(|e| e.flags & ch_flag::LOST_ALL == 0)
             && let Some((card, face)) = chars::ability_face(prog, copies, slot, v.chars, si)
-            && face_has_ascend(prog, card, face)
         {
-            has_ascend |= bit;
+            b.gives |= face_gives(prog, card, face);
         }
     }
-    let mut out = 0u8;
-    for (s, &n) in count.iter().enumerate() {
-        let bit = 1u8 << s;
-        if has_ascend & bit != 0 && ascended(n) {
-            out |= bit;
+    for (need, b) in need.iter_mut().zip(&boards) {
+        *need &= b.gives & earned(b);
+    }
+    need
+}
+
+/// How often a permanent counts for storied: once if it is an artifact, legendary or a Saga
+/// (CR 702.195a).
+fn story_kinds(prog: &dyn Program, e: &ChEntry) -> u16 {
+    let saga = prog.saga_subtype();
+    let kinds = [
+        chars::types(e) & ARTIFACT != 0,
+        sba_cand::supertypes(e) & sba_cand::ty::LEGENDARY != 0,
+        saga != 0 && chars::has_subtype(prog, e, saga),
+    ];
+    let n = kinds.into_iter().map(u16::from).sum::<u16>();
+    // Engine point (CR 702.195a): wrong, a legendary artifact counts twice.
+    if n > 1 && gx_state::mutant::on("story-counts-each-kind") {
+        n
+    } else {
+        n.min(1)
+    }
+}
+
+/// The designation bits what is on `b` is enough for (CR 702.131b, 702.195a).
+fn earned(b: &Board) -> u8 {
+    // Engine point (CR 702.195a): wrong, two are enough for a story.
+    let story = b.story >= 3 || b.story == 2 && gx_state::mutant::on("storied-at-two");
+    (u8::from(ascended(b.all)) * BLESSING_BIT) | (u8::from(story) * STORY_BIT)
+}
+
+/// The `Designate` rows of `gains`, seats ascending, then those [`one_seat_point`] adds.
+fn rows<G: Source + ?Sized>(g: &G, gains: &[u8; 8], batch: u16) -> ([Event; ROWS], usize) {
+    let mut out = [Event::ZERO; ROWS];
+    let mut n = 0usize;
+    let mut push = |ev| {
+        if let Some(dst) = out.get_mut(n) {
+            *dst = ev;
+            n += 1;
+        }
+    };
+    for (seat, &bits) in gains.iter().enumerate() {
+        for id in [designation::CITYS_BLESSING, designation::ENDURING_STORY] {
+            if bits & (1 << id) != 0 {
+                push(
+                    Event::new(K::Designate, batch)
+                        .with_seat(seat as u8)
+                        .with_c(u32::from(id)),
+                );
+            }
         }
     }
-    out
+    one_seat_point(g, gains, batch, &mut push);
+    (out, n)
 }
 
 /// Seat-check hook run from [`super::priority::sba_hook`] after durations and
 /// a departure's rest, before SBAs and triggers (CR 702.131b, 117.5). Costs
-/// one flag read when the program has no Ascend permanent.
+/// one flag read when the program has no permanent with ascend or storied.
 #[inline]
 pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -129,28 +201,11 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .derive
         .pull(&*cx.g, cx.d, ViewId::Chars)
         .map_err(super::derive_error)?;
-    let mask = qualifying_seats(&*cx.g, cx.d, cx.env.derive.prog);
-    if mask == 0 {
+    let gains = gains(&*cx.g, cx.d, cx.env.derive.prog);
+    if gains == [0; 8] {
         return Ok(None);
     }
-    let mut rows = [Event::ZERO; 8];
-    let mut n = 0usize;
-    for seat in 0..8u8 {
-        if mask & (1u8 << seat) != 0
-            && let Some(dst) = rows.get_mut(n)
-        {
-            *dst = Event::new(K::Designate, 0)
-                .with_seat(seat)
-                .with_c(u32::from(designation::CITYS_BLESSING));
-            n += 1;
-        }
-    }
-    one_seat_point(&*cx.g, mask, 0, |ev| {
-        if let Some(dst) = rows.get_mut(n) {
-            *dst = ev;
-            n += 1;
-        }
-    });
+    let (rows, n) = rows(&*cx.g, &gains, 0);
     if let Some(batch) = rows.get(..n) {
         act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive, batch, &[], &[])
             .map_err(|e| super::act_error(e, StepError::Derive))?;
@@ -161,10 +216,10 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Some(Flow::Continue))
 }
 
-/// Grants the city's blessing inside `act`'s post-write phase right before
+/// Grants the city's blessing and an enduring story inside `act`'s post-write phase right before
 /// `trigger::after_write` pulls `trig_index` and `chars`, so continuous effects
-/// gated on the blessing are reapplied before triggered abilities check
-/// (CR 702.131b, 702.131d).
+/// gated on them are reapplied before triggered abilities check
+/// (CR 702.131b, 702.131d, 702.195c).
 #[cold]
 #[inline(never)]
 pub(crate) fn grant_before_triggers<
@@ -188,27 +243,16 @@ where
     }
     pcx.pull(&*g, &mut *d, ViewId::Chars)
         .map_err(TrigError::Derive)?;
-    let mask = qualifying_seats(&*g, &*d, pcx.prog);
-    if mask == 0 {
+    let mut gains = gains(&*g, &*d, pcx.prog);
+    // Engine point (CR 702.195c): wrong, a story waits as the blessing does above.
+    if gx_state::mutant::on("story-after-triggers") {
+        gains.iter_mut().for_each(|m| *m &= !STORY_BIT);
+    }
+    if gains == [0; 8] {
         return Ok(());
     }
-    for seat in 0..8u8 {
-        if mask & (1u8 << seat) != 0 {
-            let ev = Event::new(K::Designate, batch)
-                .with_seat(seat)
-                .with_c(u32::from(designation::CITYS_BLESSING));
-            emit::<J, L, G>(g, d, log, &ev, &[])?;
-        }
-    }
-    let mut lost = [Event::ZERO; 8];
-    let mut k = 0usize;
-    one_seat_point(&*g, mask, batch, |ev| {
-        if let Some(dst) = lost.get_mut(k) {
-            *dst = ev;
-            k += 1;
-        }
-    });
-    for ev in lost.iter().take(k) {
+    let (rows, n) = rows(&*g, &gains, batch);
+    for ev in rows.iter().take(n) {
         emit::<J, L, G>(g, d, log, ev, &[])?;
     }
     Ok(())
@@ -235,15 +279,21 @@ pub(crate) fn one_holder_point() -> bool {
 }
 
 /// With [`one_holder_point`] on, an `Undesignate` row in `batch` for each
-/// seat that holds the blessing as the seats in `mask` get it.
+/// seat that holds the blessing as those of `gains` get it.
 #[cold]
-fn one_seat_point<G: Source + ?Sized>(g: &G, mask: u8, batch: u16, mut push: impl FnMut(Event)) {
-    if !one_holder_point() {
+fn one_seat_point<G: Source + ?Sized>(
+    g: &G,
+    gains: &[u8; 8],
+    batch: u16,
+    push: &mut impl FnMut(Event),
+) {
+    if !one_holder_point() || gains.iter().all(|m| m & BLESSING_BIT == 0) {
         return;
     }
     let f = g.facts();
-    for (i, s) in f.seats.iter().take(f.n_seats.min(8)).enumerate() {
-        if mask & (1u8 << i) == 0 && s.designations & BLESSING_BIT != 0 {
+    let seats = f.seats.iter().zip(gains).take(f.n_seats.min(8));
+    for (i, (s, gain)) in seats.enumerate() {
+        if gain & BLESSING_BIT == 0 && s.designations & BLESSING_BIT != 0 {
             push(
                 Event::new(K::Undesignate, batch)
                     .with_seat(i as u8)

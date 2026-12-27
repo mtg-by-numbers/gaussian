@@ -1,0 +1,61 @@
+# Four seats. Whenever a creature enters, its controller may have a creature of their choice get
+# -3/-3 until end of turn (p1's real enchantment, Oracle id
+# 68d11f97-da97-4738-bb3e-e6730bd014e8). p2 casts a creature: p2 chooses the target as the ability
+# goes on the stack (CR 603.3d). It is p1's ability, so p2 may choose p1's hexproof creature and
+# may not choose p2's own (CR 702.11b). p2 then decides as it resolves (CR 608.2d).
+scenario a-real-trigger-on-a-creature-that-enters-lets-its-controller-choose-the-target
+cites 603.3d 702.11b
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Dread Shrine" oracle 68d11f97-da97-4738-bb3e-e6730bd014e8
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Veiled Lynx" oracle 43c449d1-51a9-45e0-8102-823a6811ff54
+
+[setup]
+card p1 battlefield "Dread Shrine" as @shrine
+card p1 battlefield "Veiled Lynx" as @hidden
+card p2 battlefield "Veiled Lynx" as @lynx
+card p3 battlefield "Tall Runner" as @runner
+card p2 hand "Dusk Rat" as @rat
+mana p2 {5}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @rat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered target @rat
+offered target @runner
+offered target @hidden
+not-offered target @lynx
+
+[actions]
+p2 choose target @hidden
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+stats @hidden 1 2
+stats @lynx 4 5
+stats @runner 3 3

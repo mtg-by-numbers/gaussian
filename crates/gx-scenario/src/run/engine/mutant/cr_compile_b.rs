@@ -597,8 +597,8 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::ChosenCardsCountOne, "gx-compile::routine::put_from_hand"),
     (M::CreatedTokenAttachDropped, "gx-front::lower::lanes::m1_t15"),
     (M::StrictStartLifeReadsAtLeast, "gx-front::lower::statics"),
-    (M::DrawHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
-    (M::LeftHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
+    (M::DrawHistoryEverySeat, "gx-front::lower::history"),
+    (M::LeftHistoryEverySeat, "gx-front::lower::history"),
     (
         M::DamageMultiplyRecipientsRestricted,
         "gx-compile::routine::m1p_dmgrepl",
@@ -641,11 +641,11 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     ),
     (
         M::SpellCastHistoryDropsFilter,
-        "gx-front::lower::lanes::m1p_history",
+        "gx-front::lower::history",
     ),
     (
         M::SacrificeHistoryEverySeat,
-        "gx-front::lower::lanes::m1p_history",
+        "gx-front::lower::history",
     ),
     (
         M::BattlefieldArrivalDropsCounters,

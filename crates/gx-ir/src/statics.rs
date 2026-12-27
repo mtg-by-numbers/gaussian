@@ -182,6 +182,24 @@ pub enum StaticCond {
     /// the filter accepts, is at least `n` (CR 611.3a, 500.4): an artifact that entered under your
     /// control this turn.
     Watched(crate::arith::WatchEdge, Box<Filter>, u8),
+    // fam-keywords, appended
+    /// Storied on a permanent (CR 702.195a): with no change of its own, like
+    /// [`Self::TenPermanents`]; three artifacts, legendary permanents or Sagas give its
+    /// controller an enduring story.
+    Storied,
+    /// The ability's controller has an enduring story (CR 702.195b).
+    EnduringStory,
+    /// Applies only while the static's controller is the monarch (CR 726.2, 611.3a).
+    YouAreMonarch,
+    /// Applies only while the defending player of its source controls at least `n` permanents
+    /// the filter accepts, that player being the filter's "you" (CR 506.2, 509.1b, 611.3a):
+    /// read as blockers are declared, so it serves only the source's own "can't be blocked".
+    DefenderControls {
+        /// The permanents counted.
+        filter: Box<Filter>,
+        /// The least count.
+        n: u8,
+    },
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

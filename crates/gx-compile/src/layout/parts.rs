@@ -21,7 +21,9 @@ pub(crate) use legs::{
     is_half_life, leg, leg_x, move_leg, move_set_reason, part_reason, random_discard,
     self_leaving_last, yard_leg,
 };
-pub(super) use xtarget::{ability_modal_targets, announces_x, modal_check, trigger_targets};
+pub(super) use xtarget::{
+    ability_modal_targets, announces_x, modal_check, records_x, trigger_targets,
+};
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
@@ -63,18 +65,17 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
             ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
         TargetKind::Player => return Err("compile:player target filter".into()),
-        TargetKind::Object(z) => {
+        TargetKind::Object(_) | TargetKind::Either(..) | TargetKind::Among(_) => {
+            let zones = match kind {
+                TargetKind::Object(z) => 1 << zone_code(z),
+                TargetKind::Either(a, b) => 1 << zone_code(a) | 1 << zone_code(b),
+                TargetKind::Among(z) => z.iter().fold(0, |m, &z| m | 1 << zone_code(z)),
+                _ => 0,
+            };
             let (types, rem) = filter::peel_types(&t.filter);
             spell::Target {
                 filter: filter::compile_with(&rem, site, st, filter::fills::TARGET)?,
-                ..spell::Target::plain(1 << zone_code(z), types, false)
-            }
-        }
-        TargetKind::Either(a, b) => {
-            let (types, rem) = filter::peel_types(&t.filter);
-            spell::Target {
-                filter: filter::compile_with(&rem, site, st, filter::fills::TARGET)?,
-                ..spell::Target::plain(1 << zone_code(a) | 1 << zone_code(b), types, false)
+                ..spell::Target::plain(zones, types, false)
             }
         }
         TargetKind::GiftOnly(_)
@@ -293,7 +294,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         | ActCond::CardsIn { .. }
         | ActCond::TurnHistory { .. }
         | ActCond::Watched { .. }
-        | ActCond::MaxSpeed) => act_mode::leg(c),
+        | ActCond::MaxSpeed
+        | ActCond::CitysBlessing) => act_mode::leg(c),
         // CR 602.5b: names or colours, both zones, "fewer than", a life
         // total, two conditions; anything else refuses by name.
         c => act_mode::more(c, st),
@@ -421,29 +423,37 @@ fn pick_modes(
     Ok(())
 }
 
-/// Extracts `(modes, mode_targets)` for a triggered ability body (CR 603.3c),
-/// refusing `ModalPick` outside a spell body (`engine:modes pick`).
+/// The modes, their target offsets and how many are chosen of a triggered ability's
+/// body (CR 603.3c, 700.2d), refusing a pick that is not the whole body, or one
+/// with a budget, a cost or a commander (`engine:modes pick`).
 pub(super) fn trigger_modes(
     body: &gx_ir::effect::Body,
     targets: usize,
-) -> Result<(u8, Vec<u8>), Refusal> {
+) -> Result<(u8, Vec<u8>, spell::ModePick), Refusal> {
     use gx_ir::effect::Effect;
-    if has_modal_pick(&body.effects) {
-        return Err("engine:modes pick".into());
-    }
-    let modal = match body.effects.as_slice() {
+    let one = spell::ModePick::ONE;
+    let (m, pick) = match body.effects.as_slice() {
         [Effect::Modal(m)]
         | [Effect::Intervening(_), Effect::Modal(m)]
-        | [Effect::ModesUnchosen { .. }, Effect::Modal(m)] => Some(m),
-        _ => None,
+        | [Effect::ModesUnchosen { .. }, Effect::Modal(m)] => (&**m, one),
+        [Effect::ModalPick(p)] | [Effect::Intervening(_), Effect::ModalPick(p)]
+            if p.min <= p.max
+                && usize::from(p.max) <= p.modal.modes.len()
+                && p.surcharge == Default::default() =>
+        {
+            let (min, max) = (p.min, p.max);
+            (&p.modal, spell::ModePick { min, max, ..one })
+        }
+        e if has_modal_pick(e) => return Err("engine:modes pick".into()),
+        _ => return Ok((0, Vec::new(), one)),
     };
-    let Some(m) = modal else {
-        return Ok((0, Vec::new()));
-    };
+    if m.modes.iter().any(|(_, v)| has_modal_pick(v)) {
+        return Err("engine:modes pick".into());
+    }
     let n = u8::try_from(m.modes.len()).map_err(|_| "engine:modes")?;
     let mut mt: Vec<u8> = m.modes.iter().map(|(first, _)| *first).collect();
     mt.push(targets as u8);
-    Ok((n, mt))
+    Ok((n, mt, pick))
 }
 
 /// The step id of a step (16's `STEP` words; `gx-core::control::step::id`).
@@ -457,6 +467,7 @@ pub(crate) const fn step_id(s: Step) -> u8 {
         Step::PostcombatMain => 9,
         Step::End => 10,
         Step::DeclareAttackers => 5,
+        Step::DeclareBlockers => 6,
         Step::EndCombat => 8,
     }
 }
@@ -678,6 +689,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if b.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
+    super::upto::own_choice(b)?;
     let in_modal = matches!(
         b.effects.as_slice(),
         [gx_ir::effect::Effect::Modal(_)]

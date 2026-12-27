@@ -1,0 +1,61 @@
+# Four seats. For the rest of the turn a real artifact (Oracle id
+# bf034a20-e362-4f38-9bf9-857777c62598) destroys each non-Wall creature the target deals combat
+# damage to. The trigger follows the source of the damage (CR 603.7c, 510.2): the 10/10 target
+# and the 6/11 that blocks it both survive the damage, and the blocker is destroyed.
+scenario a-real-this-turn-trigger-destroys-what-the-chosen-creature-hit
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Stand-in Snare" oracle bf034a20-e362-4f38-9bf9-857777c62598
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shade" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p1 battlefield "Stand-in Snare" as @snare
+card p1 battlefield "Plain Cub" as @cub counter +1/+1 8
+card p2 battlefield "Stand-in Shade" as @blocker counter +1/+1 6
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @snare ability 0 target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cub p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blocker @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @blocker graveyard
+zone @cub battlefield
+zone @snare battlefield

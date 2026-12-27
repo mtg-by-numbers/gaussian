@@ -378,7 +378,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     );
     chars::fill_printed(&mut c, &spec.filter, prog, slot); // CR 702.29b
     if let Some(e) = &e {
-        chars::fill_family(&mut c, &spec.filter, prog, e); // CR 702.51a
+        chars::fill_family(&mut c, &spec.filter, cx.d.view().chars_spill, prog, e); // CR 702.51a
     }
     let fl = &spec.filter;
     if fl.reads_defender() {

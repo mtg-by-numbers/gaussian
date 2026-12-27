@@ -14,12 +14,15 @@
 //! EQ r1, r0, #2 ; JUMP_IF_NOT r1, next              the "second time" step
 //! ```
 //!
-//! `idx` is the ability's index in its face, set by `layout::abilities` while
+//! `idx` is the ability's index in its face, for an ability of several events the first one's
+//! ([`first_event`]), set by `layout::abilities` while
 //! the ability compiles ([`ability`]); a body compiled outside a face's
 //! ability, or at an index with no mark, refuses.
 
 use super::Text;
 use crate::filter::Refusal;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
 use gx_ir::effect::Body;
 use std::cell::Cell;
 
@@ -40,6 +43,24 @@ impl Drop for Index {
 /// Marks the ability at face index `idx` as the one being compiled.
 pub(crate) fn ability(idx: usize) -> Index {
     Index(INDEX.replace(u8::try_from(idx).ok()))
+}
+
+/// The face index of the first event of the ability at `idx`: an "or" trigger is one ability with one
+/// count, compiled to a trigger with the same body for each of its events, one after another (CR 603.7h).
+pub(super) fn first_event(c: &Card, idx: usize) -> usize {
+    let body = |i: usize| match c.abilities.get(i) {
+        Some(Ability::Triggered { body, .. }) => Some(body),
+        _ => None,
+    };
+    // Wrong compile (scenario mutant): each event has a count of its own.
+    if crate::toggle::on("each-event-counts-its-resolutions") {
+        return idx;
+    }
+    let mut at = idx;
+    while at > 0 && body(at).is_some() && body(at - 1) == body(at) {
+        at -= 1;
+    }
+    at
 }
 
 /// The routine's first line when the body reads the count: `RESOLVED`, its

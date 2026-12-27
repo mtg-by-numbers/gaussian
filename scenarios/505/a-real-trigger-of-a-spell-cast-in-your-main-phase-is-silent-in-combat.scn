@@ -1,0 +1,40 @@
+# A real enchantment (Oracle id 898e480d-c44e-4080-910a-f53e4ee471e1) hears the instants
+# its controller casts in their own main phases: the phase is a
+# fact of the cast (CR 505.1). An instant cast in the beginning of combat
+# step does not trigger it; one cast in the postcombat main phase, also a main
+# phase, does. Four seats.
+scenario a-real-trigger-of-a-spell-cast-in-your-main-phase-is-silent-in-combat
+cites 505.1
+source cr-rule 505.1
+seats 4
+format commander
+tag trigger cast timing oracle multiplayer
+def "Stand-in Sigil" oracle 898e480d-c44e-4080-910a-f53e4ee471e1
+def "Ember Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Sigil" as @sigil
+card p1 hand "Ember Bolt" as @first
+card p1 hand "Ember Bolt" as @second
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 cast @first target p2 pay @r1
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass-to p1 main2
+p1 cast @second target p2 pay @r2
+
+[expect]
+events TriggerPend 1

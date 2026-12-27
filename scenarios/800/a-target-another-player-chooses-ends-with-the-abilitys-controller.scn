@@ -1,0 +1,56 @@
+# Four seats. p2 chooses the target of p1's real trigger (Oracle id
+# 9fff90b6-98ef-4f78-b08d-7e46dfc03403), and p1 leaves the game before p2 has answered. The ability
+# is p1's and goes with p1 (CR 800.4a): nobody is asked any more, and nothing is destroyed. The
+# creature of p4 that p1 controlled is exiled.
+scenario a-target-another-player-chooses-ends-with-the-abilitys-controller
+cites 800.4a
+source cr-rule 800.4a
+seats 4
+format commander
+tag trigger target oracle multiplayer leave
+def "Iron Gryphon" oracle 9fff90b6-98ef-4f78-b08d-7e46dfc03403
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Iron Gryphon" as @g1
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @two
+card p3 battlefield "Plain Bear" as @three
+card p4 battlefield "Plain Bear" as @four
+card p4 battlefield "Plain Bear" controller p1 as @lent
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+decision p2 priority
+stack 0
+zone @two battlefield
+zone @three battlefield
+zone @four battlefield
+zone @lent exile

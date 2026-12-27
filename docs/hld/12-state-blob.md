@@ -350,7 +350,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   The control stack is redacted by one rule (CR 400.2): object picks and
   candidates of a `Choose` frame and a `Resolve` frame's set registers lose
   hidden slots' bits; every other frame byte is public (`gx-view::seat_view::redact_frames`
-  is the store-side half).
+  is the store-side half). A left row of the combat table ([10](10-combat.md)) loses
+  its creature when that slot is hidden now (`redact_left`).
   A mark section's saved bytes are zeroed in a seat blob (record headers
   stay): a record can hold a hidden card's prior identity, and a seat view
   is never rolled back. The library count with known positions and the re-canonicalisation are
@@ -411,7 +412,7 @@ differential runs, so it never touches the play budget.
 - **Replay determinism**: a replay (blob plus actions plus random results)
   run twice gives equal blobs at every sync point.
 - **The record's staged stream is framed** (#439): its first word is the
-  version (`STAGED_VERSION`, 1), then each staged row's entry is a header
+  version (`STAGED_VERSION`, 2), then each staged row's entry is a header
   (two words: the row's kind in bits 0 to 7, the word count in bits 8 to 31)
   and its words. Replay refuses another version, a header that names
   another kind than its row's, and a count the staging rule

@@ -28,7 +28,7 @@ use gx_core::legal::{self, class, code};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
-use gx_prog::spell::{On, Spell, Target, Trigger, seat, this};
+use gx_prog::spell::{ModePick, On, Spell, Target, Trigger, seat, this};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{GROUP_TAG, MODE_TAG, ability_group, ability_group_word_offset};
 use gx_state::event::{Event, stack_word};
@@ -62,6 +62,8 @@ const RT_PLAIN: u16 = 205;
 /// `TriggerOrder`'s pc at the mode choice (`control/trigger/targets.rs`
 /// `MODE_PC`).
 const MODE_PC: u16 = 0x0080;
+/// The answer that chooses no further mode.
+const DONE: u32 = code(class::DONE, 0);
 const DECK: [u16; 20] = [FILL; 20];
 
 const NO_TARGETS: [Target; 0] = [];
@@ -80,6 +82,8 @@ struct Book {
     destroy_or_gain: [Instr; 9],
     creature_or_artifact: [Instr; 9],
     plain: [Instr; 2],
+    /// How many modes each trigger chooses (`Program::mode_pick`).
+    pick: ModePick,
 }
 
 impl Book {
@@ -112,7 +116,18 @@ impl Book {
             destroy_or_gain,
             creature_or_artifact,
             plain,
+            pick: ModePick::ONE,
         }
+    }
+
+    /// The same cards, each trigger choosing from `min` to `max` modes.
+    fn choosing(min: u8, max: u8) -> Self {
+        let pick = ModePick {
+            min,
+            max,
+            ..ModePick::ONE
+        };
+        Self { pick, ..Self::new() }
     }
 
     /// The trigger whose effect routine is `rt`: two modes, one chosen.
@@ -193,6 +208,9 @@ impl Program for Book {
     }
     fn trigger_batch(&self, routine: u16) -> bool {
         routine == RT_GROUP
+    }
+    fn mode_pick(&self, _: u16) -> ModePick {
+        self.pick
     }
     fn mode_targets(&self, routine: u16) -> &[u8] {
         match routine {
@@ -680,4 +698,69 @@ fn a_trigger_without_modes_keeps_its_target_stage() {
     let next = w.answer(&d, object(bear));
     w.drain(next, |_, _| {});
     assert!(!w.in_zone(bear, zone::battlefield(n4::N)));
+}
+
+/// CR 603.3c, 700.2a: a trigger that must choose two modes and can choose only one
+/// is removed from the stack, with no mode asked for.
+#[test]
+fn a_trigger_short_of_a_mode_it_must_choose_is_dropped() {
+    let book = Book::choosing(2, 2);
+    let mut w = World::new(9, &book);
+    let s0 = w.main1();
+    let life = w.life(s0);
+    w.board(s0, DESTROY_OR_GAIN);
+
+    let d = w.until(|w, d| d.kind == DecisionKind::Priority && w.pending_count() == 0);
+    assert_eq!(d.topic, Topic::Plain);
+    assert_eq!(w.stack_len(), 0, "one mode of two has no target");
+    assert_eq!(w.life(s0), life, "the other mode does not run");
+    assert_eq!(w.pools_empty(), (true, true, true));
+}
+
+/// CR 700.2d, D-ARCH1: the second mode of a grouped trigger joins the first in its
+/// mode word, and the event-group word beside it stays as it was.
+#[test]
+fn a_second_mode_joins_the_mode_word_and_keeps_the_group() {
+    let book = Book::choosing(1, 2);
+    let mut w = World::new(10, &book);
+    let s0 = w.main1();
+    let src = w.spawn(s0, SELF_GROUP, zone::graveyard(usize::from(s0)));
+    w.enters(src);
+
+    let d = w.until(|_, d| d.kind == DecisionKind::Choose && d.topic == Topic::Announce);
+    assert_eq!(w.codes(&d), vec![pick(0), pick(1)], "one mode at least");
+    let d = w.answer(&d, pick(1));
+    assert_eq!(w.posing_pc(&d), Some(MODE_PC), "the mode stage asks again");
+    assert_eq!(w.codes(&d), vec![pick(0), DONE], "a chosen mode is not listed");
+    let group = |w: &World<'_>, o: ObjRef| {
+        ability_group(&w.g.slots, &w.g.choices, usize::from(o.slot))
+    };
+    let top = w.stack_top();
+    let before = group(&w, top);
+    assert!(before.is_some(), "the trigger has its event group");
+    let next = w.answer(&d, pick(0));
+    let top = w.stack_top();
+    assert_eq!(cast::mode_of(&mut *w.g, top), 3, "both modes' bits");
+    assert_eq!(w.run_words(top).1, 2, "still one mode word");
+    assert_eq!(group(&w, top), before);
+    w.drain(next, |_, _| {});
+    assert_eq!(w.pools_empty(), (true, true, true), "every pool is freed");
+}
+
+/// CR 603.3c: with none chosen, a trigger that may choose up to one mode leaves the stack.
+#[test]
+fn a_trigger_that_chooses_no_mode_leaves_the_stack() {
+    let book = Book::choosing(0, 1);
+    let mut w = World::new(11, &book);
+    let s0 = w.main1();
+    let life = w.life(s0);
+    w.board(s0, GAIN_OR_DRAW);
+
+    let d = w.until(|_, d| d.kind == DecisionKind::Choose && d.topic == Topic::Announce);
+    assert_eq!(w.codes(&d), vec![pick(0), pick(1), DONE]);
+    let next = w.answer(&d, DONE);
+    assert_eq!(next.kind, DecisionKind::Priority);
+    assert_eq!(w.stack_len(), 0);
+    assert_eq!(w.life(s0), life);
+    assert_eq!(w.pools_empty(), (true, true, true));
 }

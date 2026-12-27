@@ -1,0 +1,58 @@
+# A Class whose first level gives the artifacts of its controller an activated ability
+# is offered its own level abilities and never the one it gives (CR 113.10a, 717.2a).
+# The artifact has that ability after its own, and level 2 hears the life it gains.
+scenario a-real-class-gives-its-ability-and-is-offered-its-own-levels
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e802bf11-d3c7-4aad-8e85-99b39ff50d70
+def "Card B" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Card A" as @class
+card p1 battlefield "Card B" as @rock
+mana p1 {7}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @class 0
+not-offered activate @class 1
+not-offered activate @class 2
+offered activate @rock 1
+
+[actions]
+p1 activate @class ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @class battlefield
+life p1 40
+not-offered activate @class 0
+offered activate @class 1
+not-offered activate @class 2
+
+[actions]
+p1 activate @rock ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @class battlefield
+life p1 43
+count p1 battlefield 2

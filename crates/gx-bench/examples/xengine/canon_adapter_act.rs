@@ -40,6 +40,8 @@ const TOP: u8 = 13;
 /// `0`: foretold 1, plotted 2, held 3 and 4 and airbent 6 (its {2}, CR
 /// 701.65a) under `EXILE_PERMIT` (CR 702.143a, 702.170d); retrace 1, jump-start 2 and escape 3 under `YARD`
 /// (CR 702.81a, 702.133a, 702.138a, cast from a graveyard like flashback);
+/// 4 to 6 there are a given flashback of the whole card or of a split card's left
+/// or right half (CR 702.34a, 709.3a), so the half stays;
 /// the granting top cast 1 under `TOP`; a face-down cast from a graveyard, 7 and
 /// 8 for the rule it uses, under `FACE_DOWN` (CR 708.4). FREE_HAND 14 and MADNESS 16 are
 /// alternative costs; GRAVE_TYPE 15 keeps its mode, its face nibble is a
@@ -55,7 +57,11 @@ const fn cast_x(face: u8, mode: u8) -> u16 {
             | (TOP, 1)
             | (FACE_DOWN, 7 | 8)
     );
-    let eff_face = if marker { 0 } else { face };
+    let eff_face = match (mode, face) {
+        (YARD, 4..=6) => face - 4,
+        _ if marker => 0,
+        _ => face,
+    };
     let eff_mode = match mode {
         8..=13 => 0,
         FREE_HAND | FACE_DOWN => 1,
@@ -262,6 +268,13 @@ mod cast_x_tests {
     fn a_cast_marked_by_its_face_nibble_is_the_front_face() {
         for yard in 1..=3 {
             assert_eq!(cast_x(yard, 9), 0, "graveyard marker {yard}");
+        }
+        for half in 0..=2 {
+            assert_eq!(
+                cast_x(4 + half, 9),
+                u16::from(half),
+                "given flashback {half}"
+            );
         }
         for exile in 1..=4 {
             assert_eq!(cast_x(exile, 12), 0, "exile marker {exile}");

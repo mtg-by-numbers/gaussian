@@ -1,0 +1,72 @@
+# CR 506.2, 509.1b, 611.3a: four seats. A creature (Oracle id
+# 4fa46972-d953-4328-9c31-96e134234133) can't be blocked while the defending player controls an
+# artifact; another (Oracle id 898f0824-cf4c-4e34-8407-9a32fdae6dcb) can't be blocked by creatures
+# with power 2 or greater while that player controls a snow land. Each asks the player it attacks,
+# or whose planeswalker it attacks (CR 508.5): p1's own artifact and p3's change nothing for an
+# attack on p2, and p3's stops the blocks of the two that attack p3 and p3's planeswalker, not of the
+# plain creature beside them.
+scenario a-creature-is-unblockable-while-the-player-it-attacks-controls-a-kind
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat static multiplayer oracle
+def "Tinker Beast" oracle 4fa46972-d953-4328-9c31-96e134234133
+def "Frost Fox" oracle 898f0824-cf4c-4e34-8407-9a32fdae6dcb
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Trinket" oracle 1436dd81-496e-42a5-b210-fb5b9cdf073f
+def "Icy Field" oracle 46a07b53-ff58-4bd6-80dd-ded2eb0e29a3
+def "Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Big Guard" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Small Guard" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+
+[setup]
+card p1 battlefield "Tinker Beast" as @beast
+card p1 battlefield "Tinker Beast" as @second
+card p1 battlefield "Tinker Beast" as @third
+card p1 battlefield "Plain Cub" as @cub
+card p1 battlefield "Frost Fox" as @fox
+card p1 battlefield "Trinket" as @own
+card p2 battlefield "Icy Field" as @ice
+card p2 battlefield "Big Guard" as @big
+card p2 battlefield "Small Guard" as @small
+card p3 battlefield "Trinket" as @theirs
+card p3 battlefield "Big Guard" as @guard
+card p3 battlefield "Seer" as @seer counter loyalty 7
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @beast p2
+p1 attack @second p3
+p1 attack @third @seer
+p1 attack @cub p3
+p1 attack @fox p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @big @beast
+offered block @small @beast
+not-offered block @big @fox
+offered block @small @fox
+
+[actions]
+p2 block done
+
+[expect]
+decision p3 blockers blockers
+offered block @guard @cub
+not-offered block @guard @second
+not-offered block @guard @third

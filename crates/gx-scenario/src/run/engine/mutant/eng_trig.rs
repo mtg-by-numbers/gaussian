@@ -172,7 +172,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DelayedDamageFollowsDamaged,
         &["603.7c"],
-        &["a-real-this-turn-trigger-draws-for-damage-to-a-planeswalker"],
+        &[
+            "a-real-this-turn-trigger-draws-for-damage-to-a-planeswalker",
+            "a-real-this-turn-trigger-destroys-what-the-chosen-creature-hit",
+            "a-real-this-turn-trigger-destroys-a-creature-hit-by-first-strike",
+            "a-real-this-turn-trigger-is-silent-for-damage-to-the-chosen-creature",
+        ],
     ),
     (
         M::TargetOwnerUnread,

@@ -237,6 +237,10 @@ fn object(
         Zone::Battlefield => ("permanent", Some(usize::from(o.controller))),
         Zone::Stack if o.stack_ability => ("stack_ability", Some(usize::from(o.controller))),
         Zone::Stack => ("spell", Some(usize::from(o.controller))),
+        // CR 114.1: an emblem has a controller; a card there has none.
+        Zone::Command if alias.starts_with("created_emblem_") => {
+            ("emblem", Some(usize::from(o.controller)))
+        }
         _ => ("zone_card", None),
     };
     let face_up = !o.face_down();

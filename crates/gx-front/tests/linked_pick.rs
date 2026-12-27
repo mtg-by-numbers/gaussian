@@ -1,5 +1,5 @@
-//! A pick among the cards exiled with the source (`gx_front::lower::lanes::
-//! linked_pick`; CR 607.2a, 608.2d): one `Effect::ChooseCards` pick list over
+//! A pick among the cards exiled with the source (`gx_front::lower::filter::
+//! linked_set`; CR 607.2a, 608.2d): one `Effect::ChooseCards` pick list over
 //! the linked set (`ExiledWith { link: 0 }`), narrowed by the other members of
 //! an `AllOf`, then the move to a hand or onto the battlefield. All samples
 //! are hand-written JSON in the parser's shape: no card text.

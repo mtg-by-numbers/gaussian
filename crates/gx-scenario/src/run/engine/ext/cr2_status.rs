@@ -25,6 +25,7 @@ fn id_of(name: &str) -> Option<u8> {
         "monarch" => designation::MONARCH,
         "initiative" => designation::INITIATIVE,
         "citys-blessing" => designation::CITYS_BLESSING,
+        "enduring-story" => designation::ENDURING_STORY,
         _ => return None,
     })
 }

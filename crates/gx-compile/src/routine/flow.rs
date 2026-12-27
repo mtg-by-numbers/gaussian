@@ -45,6 +45,7 @@ use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_ir::{discard::Discard, effect::Effect, effect::TargetKind};
 use gx_prog::filter::prop;
+pub(super) use row::cast::prologue as cast_prologue;
 pub(super) use row::{cond, members};
 use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
 
@@ -801,6 +802,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
         C::Monarch(p) => seat_prop(p, prop::MONARCH, t)?,
         C::CitysBlessing(p) => seat_prop(p, prop::CITYS_BLESSING, t)?,
+        C::EnduringStory(p) => seat_prop(p, prop::ENDURING_STORY, t)?,
         // CR 701.24a, 608.2c: whether the search before searched the library.
         C::LibrarySearched => super::library::library_searched(t)?,
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
@@ -817,6 +819,7 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(st) => cmps::step_now(*st, t)?,
         C::DuringCombat => cmps::not_built()?,
+        C::During(p, whose) => cmps::period_now(*p, *whose, t)?,
         // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.

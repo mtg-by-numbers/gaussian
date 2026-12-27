@@ -52,6 +52,7 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
             leg::YOUR_TURN | leg::COMBAT_WINDOW | u16::from(crate::casting::combat_window_code(w))
         }
         ActCond::MaxSpeed => leg::MAX_SPEED,
+        ActCond::CitysBlessing => leg::MAX_SPEED | leg::BLESSING,
         ActCond::CardsIn { zone, n, exact } => {
             let z = match zone {
                 Zone::Graveyard => 0,
@@ -278,7 +279,7 @@ pub(in crate::layout) fn not_granted(limits: &gx_ir::ability::Limits) -> Result<
 }
 
 /// The leg of [`ActCond::DifferentAmong`], [`ActCond::YardAndBoard`],
-/// [`ActCond::Not`] of a permanent count or a card count at least `n`, or
+/// [`ActCond::Not`] of the activator's turn, a permanent count or a card count at least `n`, or
 /// [`ActCond::LifeAtLeast`] (CR 602.5b); an `AllOf` is its arms' legs, each
 /// made by `ability_row`, and anything else refuses by name.
 pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::Leg, Refusal> {
@@ -304,6 +305,12 @@ pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::L
         ActCond::LifeAtLeast(n @ 1..=0xFF) => (
             leg::REQUIRES_CONTROL,
             leg::LIFE_ABOVE_START | spell_legs::LIFE_ABSOLUTE | n,
+            gx_prog::filter::Filter::ANY,
+        ),
+        // CR 102.1, 800.4j: "it's not your turn".
+        ActCond::Not(x) if **x == ActCond::YourTurn => (
+            leg::REQUIRES_CONTROL,
+            leg::YOUR_TURN | leg::NOT_YOURS,
             gx_prog::filter::Filter::ANY,
         ),
         // CR 602.5b: "fewer than" the count the inner condition asks for.

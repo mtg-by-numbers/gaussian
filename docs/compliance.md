@@ -445,7 +445,8 @@ An `activate ... ability printed N` counts the printed ability lines of the face
 from 1, statics and triggers included, a run of keywords with no activation as one line (CR 113.1),
 and names the activated ability on that line (`gx_compile::layout::ability_rows`). The lines are the
 text's own where it prints more of them than the lowered card has abilities (two statics that lower
-to one, a deck rule), and a line that gives several quoted abilities counts once for each. When printed
+to one, a deck rule), and where it prints fewer because one line is two triggered abilities, and a
+line that gives several quoted abilities counts once for each. When printed
 line `N` is a keyword special action — morph, megamorph or disguise (cast face down for `{3}` from
 hand, or `play ... up` on a face-down permanent, CR 116.2b, 702.37, 702.168), suspend (CR 116.2f,
 702.62a), foretell (CR 116.2h, 702.143a) or plot (CR 116.2k, 702.170a) — the driver dispatches
@@ -499,6 +500,9 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library`, `life_total`, and `rule` for any other loss such as poison or commander damage (with `draw` when every seat left); players lost for different reasons, or one for several at once, refuse the case |
 
 </details>
+
+An emblem has no handle of the case's own: it is named `created_emblem_N` in the command zone, with
+the role `emblem` and its controller (CR 114.1, 114.2).
 
 ### What is refused
 

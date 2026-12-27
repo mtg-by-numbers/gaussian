@@ -227,7 +227,7 @@ impl Exec<'_> {
             let st = (&*r.slots, &*r.counter_spill);
             chars::fill_counters(&mut c, f, st.1, st.0.get(si)); // CR 122.1
             chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
-            chars::fill_face(&mut c, f, prog, r.slots.get(si), &e); // CR 702.29b, 702.51a
+            chars::fill_face(&mut c, f, (v.chars_spill, prog), r.slots.get(si), &e); // CR 702.29b, 702.51a
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
                 c.blocked_by =
@@ -245,7 +245,7 @@ impl Exec<'_> {
         let mut c = gx_view::chars::candidate(prog, &e, raw, f, slot);
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, raw);
-        gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a: the face it had
+        gx_view::chars::fill_family(&mut c, f, &[], prog, &e); // CR 702.51a: the face it had
         pf::test(f, &c, &cx)
     }
 
@@ -451,7 +451,12 @@ impl Exec<'_> {
     }
 
     /// Seat-valued `GET` properties (`LIFE` to `MAX_SPEED`): `Some(val)`, else `None`.
-    fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: &mut u8) -> Option<Option<u32>> {
+    fn seat_prop<G: EmitStore + ?Sized>(
+        g: &mut G,
+        v: u32,
+        p: &mut u8,
+        arg: u8,
+    ) -> Option<Option<u32>> {
         // CR 115.4, 608.2h: seat (< SEAT_LIMIT) returns itself; object falls through to CONTROLLER.
         if *p == prop::PLAYER_OR_CONTROLLER {
             if v < SEAT_LIMIT {
@@ -471,10 +476,19 @@ impl Exec<'_> {
             prop::CITYS_BLESSING => {
                 s.map(|i| u32::from(crate::trigger::cond::blessed_row(g, i as u8)))
             }
+            prop::ENDURING_STORY => {
+                s.map(|i| u32::from(crate::trigger::cond::story_row(g, i as u8)))
+            }
             prop::ATTACKED_THIS_TURN => {
                 s.map(|i| u32::from(crate::trigger::cond::attacked_this_turn(g, i as u8)))
             }
             prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
+            // CR 500.1, 102.1: whether the seat is in the timing window the high byte names.
+            prop::STEP if arg != 0 => s.map(|i| {
+                u32::from(crate::control::cast::turn_bound::combat_window_ok(
+                    g, i as u8, arg,
+                ))
+            }),
             prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)), // CR 500.1
             prop::CMDR_CASTS => s.map(|i| crate::control::commander::casts(g, i as u8)),
             // Engine point (CR 309.7; wrong): the completed count reads 0.
@@ -628,7 +642,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        if let Some(ans) = Self::seat_prop(g, v, &mut p) {
+        if let Some(ans) = Self::seat_prop(g, v, &mut p, arg) {
             return Ok(ans);
         }
         if p == PIPS {
@@ -643,6 +657,9 @@ impl Exec<'_> {
         }
         if p == prop::CHOSEN {
             return Ok(crate::chosen::value(g, self.stack_obj, v, arg).map(u32::from));
+        }
+        if p == prop::GIVEN_BY {
+            return Ok(crate::trigger::giver(g, self.stack_obj));
         }
         if p == prop::PARTY {
             return self.party_of(g, d, v, pc);

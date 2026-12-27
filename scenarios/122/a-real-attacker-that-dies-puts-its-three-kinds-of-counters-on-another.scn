@@ -1,0 +1,42 @@
+# Four seats. An attacking creature with three kinds of counters is destroyed. Its ability puts
+# one of each kind on another creature (CR 122.8, 603.10a).
+scenario a-real-attacker-that-dies-puts-its-three-kinds-of-counters-on-another
+cites 122.8
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Pupil" oracle 37fd3a9d-74fe-4180-805a-b865e7228a77
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Pupil" as @s counter +1/+1 1 counter flying 1 counter trample 1
+card p1 battlefield "Stand-in Vole" as @g
+card p2 hand "Stand-in Kill" as @k
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 attack done
+p1 op DESTROY @s
+p1 choose target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @g +1/+1 1
+counter @g flying 1
+counter @g trample 1

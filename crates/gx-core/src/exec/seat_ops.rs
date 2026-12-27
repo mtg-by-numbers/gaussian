@@ -37,6 +37,11 @@ pub const ENTERING_COUNTER: u16 = 0x100;
 /// `n = 1` removes every counter of every kind).
 pub const EACH_KIND_COUNTER: u16 = 0x200;
 
+/// `ADD_COUNTERS` counter-operand flag with id 0 (`b`): `c` is an object, and the counters are
+/// "its counters", as many of each kind as it has, or had as it left (CR 122.8, 608.2h). A put:
+/// nothing is taken off that object.
+pub const KINDS_OF_COUNTER: u16 = 0x400;
+
 /// Whether seat `s` has left the game, so a draw, mana or counters for it do
 /// nothing (CR 800.4a, 101.3). Engine point: wrong, a departed seat acts.
 #[inline(always)]
@@ -344,6 +349,9 @@ impl Exec<'_> {
             return Ok(());
         };
         let raw = Self::imm(b);
+        if raw == KINDS_OF_COUNTER && op == Opcode::AddCounters {
+            return self.put_counters_of(g, (o, n), pc);
+        }
         let scaled = raw == EACH_KIND_COUNTER;
         let (entering, id) = Self::counter_id(op, if scaled { 0 } else { raw });
         let count = amount(n);

@@ -280,9 +280,8 @@ pub struct Watch {
 
 /// Whether an attacker passes `f` at each of its attacks of a turn or at none: `f` asks at most
 /// whether it is a creature, as every attacker is (CR 508.1a), and a token, as an object is or is
-/// not for good (CR 111.1). The engine counts a creature that attacks again in the turn (CR 506.1)
-/// once for such a watch and once more for any other, so only such a watch gives the number of
-/// creatures a player attacked with; the compiler refuses the others by this same test.
+/// not for good (CR 111.1). A creature that attacks again in the turn (CR 506.1) has then been
+/// counted by its first attack; for any other filter the engine keeps an [`attack_flag`].
 pub fn same_each_attack(f: &crate::filter::Filter) -> bool {
     use crate::filter::{patch, sig, status};
     let creature = crate::subtype_kinds::ty::CREATURE;
@@ -290,6 +289,27 @@ pub fn same_each_attack(f: &crate::filter::Filter) -> bool {
     f.atoms_n == 0
         && (f.clauses.iter().take(usize::from(f.n)))
             .all(|c| c.patch == patch::NONE && c.mask & !fixed == 0)
+}
+
+/// Most [`changing_attack`] watches one program holds: each has a flag in the 16-bit mark of an
+/// attacker, beside its 4-bit number of attacks. One more is a build error, never a wrap.
+pub const MAX_CHANGING_ATTACKS: usize = 12;
+
+/// Whether `w` counts attackers by what may change between two attacks of a turn.
+pub fn changing_attack(w: &Watch) -> bool {
+    w.edge == edge::ATTACKED && !same_each_attack(&w.filter)
+}
+
+/// The flag that says watch `k` of the program's `watches` has counted an attacker this turn:
+/// bit `i` for the `i`-th [`changing_attack`] watch, `None` for any other watch.
+pub fn attack_flag(watches: &[Watch], k: usize) -> Option<u16> {
+    watches.get(k).filter(|w| changing_attack(w))?;
+    let i = watches
+        .iter()
+        .take(k)
+        .filter(|w| changing_attack(w))
+        .count();
+    (i < MAX_CHANGING_ATTACKS).then(|| 1 << i)
 }
 
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:

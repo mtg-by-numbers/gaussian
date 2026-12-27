@@ -1,9 +1,9 @@
 //! `gx-core::trigger::becomes_target`: "whenever a permanent becomes the
 //! target of a spell or ability" (CR 603.2, 115.1, 601.2c, 602.2b, 603.3d).
 //!
-//! No event of the catalogue says that an object was targeted, so the
-//! targeting stack object's commit stages one `Act` row per distinct object
-//! target, with the controller of the spell or ability in `seat`, and observes
+//! No event of the catalogue says that an object was targeted, so the frame
+//! that chose the last target, before it asks for a cost ([`chosen`]), stages
+//! one `Act` row per distinct object target, with the controller of the spell or ability in `seat`, and observes
 //! it as one closing batch ([`super::observe_batch`], as ward's own pends
 //! are). The rows are never emitted: each trigger that matches carries the
 //! seat as its event player (D-M5), so "that player" survives the spell or
@@ -303,11 +303,43 @@ pub(super) fn tally<J: Journal, L: FullLog + ?Sized, G: GameStore>(
         .map_err(|e| super::TrigError::Emit(gx_state::event::EmitError::Mark(e)))
 }
 
-/// A player put `stack_obj` on the stack with its targets chosen, by casting a
-/// spell, activating an ability or a triggered ability of theirs (CR 601.2c,
-/// 602.2b, 603.3d): what [`new_targets`] hears, then the crime they may make
-/// (CR 700.13), which a targeted player makes too, so it does not wait on an
-/// object target.
+/// The last target of a spell being cast or an ability being activated is chosen (CR 601.2c, 602.2b), and
+/// no cost is paid yet: what [`new_targets`] hears. The triggers wait for the next priority (CR 603.3), and
+/// the mark of the cast or activation undoes them if it is taken back (CR 734.1).
+pub(crate) fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+) -> Result<(), StepError> {
+    if asked_late() {
+        return Ok(());
+    }
+    new_targets(cx, stack_obj, caster)
+}
+
+/// Engine point (CR 601.2c, 603.2, wrong): the targets are heard once every cost is paid.
+fn asked_late() -> bool {
+    gx_state::mutant::on("becomes-target-after-the-costs")
+}
+
+/// The spell is cast or the ability activated (CR 601.2i, 602.2b): the crime its targets may make (CR
+/// 700.13), which a targeted player makes too, so it does not wait on an object target.
+pub(crate) fn committed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+) -> Result<(), StepError> {
+    if asked_late() {
+        new_targets(cx, stack_obj, caster)?;
+    }
+    if cx.env.derive.prog.has_crimes() {
+        crime(cx, stack_obj, caster)?;
+    }
+    Ok(())
+}
+
+/// A triggered ability is put on the stack with its targets chosen (CR 603.3d), which costs nothing: what
+/// [`new_targets`] hears, then the crime they may make (CR 700.13).
 pub fn targeted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     stack_obj: ObjRef,

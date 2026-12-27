@@ -1,6 +1,6 @@
 # Four seats. A real legendary creature (Oracle id 60644afe-9645-45a1-9eac-70f327daa6a7): on attack, reveal
 # the top card; cast it free up to p1's count of different land names (here 2); draw if it is still on top.
-# The top card is a real creature of mana value 2: p1 declines to cast it; it is still on top and p1 draws it.
+# The top card is a real creature of mana value 2: p1 is asked which card to cast and takes none; it is still on top and p1 draws it.
 scenario a-kept-castable-card-is-drawn
 cites 608.2g
 source cr-rule 608.2g
@@ -35,7 +35,7 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose no
+p1 choose done
 
 [expect]
 zone @top hand

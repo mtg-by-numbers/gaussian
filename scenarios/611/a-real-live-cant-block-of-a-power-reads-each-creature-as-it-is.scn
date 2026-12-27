@@ -1,0 +1,54 @@
+# Four seats. A mode of a real instant (Oracle id 418bc6c8-972b-4f07-aac0-8d003b9c1b17) stops
+# creatures with power 3 or less from blocking this turn (CR 611.2c). It asks again as the
+# block is declared: a creature that has grown to power 4 since can block, one that was
+# power 4 and shrank cannot.
+scenario a-real-live-cant-block-of-a-power-reads-each-creature-as-it-is
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag effect combat oracle multiplayer
+def "Stand-in Order" oracle 418bc6c8-972b-4f07-aac0-8d003b9c1b17
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Order" as @order
+card p1 battlefield "Field Cub" as @a
+card p2 battlefield "Field Cub" as @grown
+card p2 battlefield "Field Cub" as @shrunk
+card p2 battlefield "Field Cub" as @small
+mana p1 {G}{U}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @shrunk +1/+1 2
+p1 cast @order mode 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_COUNTERS @grown +1/+1 2
+p1 op REMOVE_COUNTERS @shrunk +1/+1 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @grown 4
+power @shrunk 3
+decision p2 blockers blockers
+offered block @grown @a
+not-offered block @shrunk @a
+not-offered block @small @a

@@ -1,0 +1,47 @@
+# Four seats. A real sorcery (Oracle id 9f66855d-3ae8-4163-a5f1-aa23a9cd06a5) stops green
+# creatures and white creatures from blocking this turn (CR 611.2c). A face-down creature has no
+# colour (CR 708.2a), so p2's face-down green card can block and the same card face up cannot.
+scenario a-real-live-cant-block-of-a-colour-spares-a-face-down-creature
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag effect combat oracle multiplayer
+def "Stand-in Clamour" oracle 9f66855d-3ae8-4163-a5f1-aa23a9cd06a5
+def "Field Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Clamour" as @clamour
+card p1 battlefield "Field Cub" as @a
+mana p1 {1}{R}
+card p2 battlefield "Field Cub" as @cub
+card p2 battlefield "Field Cub" as @down face-down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @clamour
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @down
+decision p2 blockers blockers
+offered block @down @a
+not-offered block @cub @a

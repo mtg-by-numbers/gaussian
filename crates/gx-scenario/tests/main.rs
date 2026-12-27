@@ -72,6 +72,7 @@ files! {
     known_mana = "known_mana.rs",
     known_settle = "known_settle.rs",
     known_shuffle = "known_shuffle.rs",
+    leaving_counters_stop = "leaving_counters_stop.rs",
     ledger = "ledger.rs",
     look_at_mutant = "look_at_mutant.rs",
     m1_t8_mutants = "m1_t8_mutants.rs",

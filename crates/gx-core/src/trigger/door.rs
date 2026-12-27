@@ -149,7 +149,14 @@ where
     let rows = [ev];
     let mut m = Matches::new();
     super::observe::collect(g, &*d, pcx.prog, &rows, batch, false, &mut m)?;
-    super::pend::<J, L, G>(g, d, log, (&rows, &[]), batch, &m)
+    super::pend::<J, L, G>(
+        g,
+        d,
+        log,
+        (&rows, crate::act::lki::LeftRows::default()),
+        batch,
+        &m,
+    )
 }
 
 /// Phase 4: pends the door triggers of `rows` (module docs).

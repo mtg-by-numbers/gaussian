@@ -16,10 +16,8 @@
 //! ability (nested bodies too), replaces it in a copy by one lane-private
 //! `Effect` whose operation is `M1pRevealUntilRest` or `M1pDiscover`, and
 //! lowers the copy with the shared lowering; the `effect` hook then lowers
-//! those two kinds. The chain's own kinds (`Operation::RevealUntil`,
-//! `ObjectSet::Observed`, `ObjectSet::InZone`) are exempted only inside an
-//! ability that holds the matched chain ([`exempt`]); any other arrangement of
-//! them keeps its refusal by name. A discover with any other actor or an
+//! those two kinds. Any other arrangement of the chain's own kinds keeps its
+//! refusal by name. A discover with any other actor or an
 //! amount that is not a constant refuses `shape:discover actor` or
 //! `shape:discover amount`.
 //!
@@ -47,7 +45,6 @@ pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     set: Some(found_set),
     number: Some(until::number),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -57,34 +54,6 @@ const UNTIL: &str = "M1pRevealUntilRest";
 const DISCOVER: &str = "M1pDiscover";
 /// The lane-private object set of a discover's found card.
 pub(crate) const FOUND: &str = "M1pFound";
-/// The chain kinds exempted inside an ability holding the graveyard chain.
-const CHAIN: &[&str] = &[
-    "Operation::RevealUntil",
-    "ObjectSet::Observed",
-    "ObjectSet::InZone",
-];
-/// The kinds exempted inside an ability whose reveal-until chains are all read
-/// by [`until`], where the rewritten copy holds none of them.
-const PARTS: &[(&str, &str)] = &[
-    ("Operation::RevealUntil", "RevealUntil"),
-    ("Operation::ReorderLibrary", "ReorderLibrary"),
-    ("ObjectSet::Observed", "Observed"),
-    ("ObjectSet::Difference", "Difference"),
-    ("ObjectSet::InZone", "InZone"),
-    ("CardOrder::Random", "ReorderLibrary"),
-    ("CardOrder::Chosen", "ReorderLibrary"),
-    ("SequenceEnd::Bottom", "ReorderLibrary"),
-    ("Expr::ObjectProperty", "ObjectProperty"),
-];
-/// The kinds exempted inside an ability holding an `ExileLibraryUntil` chain.
-const EXILE_UNTIL: &[&str] = &[
-    "Operation::ExileLibraryUntil",
-    "ExileLibraryStop::Matching",
-    "ObjectSet::ExileUntilMatches",
-];
-/// Additional kinds exempted only for the hand-fallback exile chain.
-const EXILE_HAND_EXTRA: &[&str] = &["ObjectSet::InZone"];
-
 /// The value of a member, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -328,44 +297,6 @@ fn exile_bottom_chain(ins: &[Value], at: usize) -> Option<ExileChain<'_>> {
     ok.then(|| ((res, library, field(m, "filter"), pc), pc))
 }
 
-/// Whether `v` holds a chain (`grave`: graveyard chain, `exile_hand`: hand
-/// exile chain, `exile_stay`: stay-in-exile chain, `discovers`: discover).
-fn holds_any(v: &Value, grave: bool, exile_hand: bool, exile_stay: bool, discovers: bool) -> bool {
-    let at = |ins: &[Value], i| {
-        (grave && (chain(ins, i).is_some() || until::chain(ins, i).is_some()))
-            || (exile_hand && exile_chain(ins, i).is_some())
-            || (exile_stay
-                && (exile_stay_chain(ins, i).is_some() || exile_bottom_chain(ins, i).is_some()))
-    };
-    match v {
-        Value::Obj(m) => {
-            (discovers && is_discover(v))
-                || m.iter().any(|(k, x)| {
-                    let own = k == "instructions"
-                        && x.arr()
-                            .is_some_and(|ins| (0..ins.len()).any(|i| at(ins, i)));
-                    own || holds_any(x, grave, exile_hand, exile_stay, discovers)
-                })
-        }
-        Value::Arr(xs) => xs
-            .iter()
-            .any(|x| holds_any(x, grave, exile_hand, exile_stay, discovers)),
-        _ => false,
-    }
-}
-
-/// Whether `v` holds the graveyard chain ([`chain`]).
-fn holds_grave(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => m.iter().any(|(k, x)| {
-            let ins = x.arr().filter(|_| k == "instructions").unwrap_or(&[]);
-            (0..ins.len()).any(|i| chain(ins, i).is_some()) || holds_grave(x)
-        }),
-        Value::Arr(xs) => xs.iter().any(holds_grave),
-        _ => false,
-    }
-}
-
 /// `v` with each `Recorded(k)` of a result in `ks` replaced by the
 /// lane-private found set; `None` when none is.
 fn found_refs(v: &Value, ks: &[i64]) -> Option<Value> {
@@ -395,15 +326,6 @@ fn found_refs(v: &Value, ks: &[i64]) -> Option<Value> {
             })
         }
         _ => None,
-    }
-}
-
-/// Whether `v` holds a node of kind `k` anywhere.
-fn has_kind(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| has_kind(x, k)),
-        Value::Arr(xs) => xs.iter().any(|x| has_kind(x, k)),
-        _ => false,
     }
 }
 
@@ -564,40 +486,7 @@ fn rewrite_body(ins: &[Value]) -> Option<Value> {
 /// An ability holding a chain or a discover: lowered from a copy with each
 /// replaced by its lane-private effect; `None` for any other.
 fn ability(a: &Value) -> Answer<Ability> {
-    if !holds_any(a, true, true, true, true) {
-        return None;
-    }
     rewrite(a).map(|copy| super::m1_thisway::lowered_copy(a, &copy))
-}
-
-/// Whether kind `k` inside ability `a` must not be refused: the chain's own
-/// kinds, only where the ability holds the matched chain (CR 701.20a); a
-/// recorded set, only where every one reads a discover's found card.
-fn exempt(a: &Value, k: &str) -> bool {
-    match k {
-        "ObjectSet::Recorded" => {
-            holds_any(a, false, false, false, true)
-                && rewrite(a).is_some_and(|c| !has_kind(&c, "Recorded"))
-        }
-        _ if EXILE_UNTIL.contains(&k) => {
-            holds_any(a, false, true, true, false)
-                && rewrite(a).is_some_and(|c| {
-                    !has_kind(&c, "ExileLibraryUntil") && !has_kind(&c, "ExileUntilMatches")
-                })
-        }
-        _ if EXILE_HAND_EXTRA.contains(&k) => {
-            holds_any(a, false, true, false, false)
-                || (k == "ObjectSet::InZone" && holds_any(a, true, false, false, false))
-        }
-        _ => {
-            (CHAIN.contains(&k) && holds_grave(a))
-                || PARTS.iter().any(|(name, node)| {
-                    *name == k
-                        && holds_any(a, true, false, false, false)
-                        && rewrite(a).is_some_and(|c| !has_kind(&c, node))
-                })
-        }
-    }
 }
 
 /// The lane-private found set (CR 701.57a, 608.2h).

@@ -97,6 +97,7 @@ pub(crate) fn ability_row(
     let paid = paid::mark(cost, body, &mut legs, st)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
     parts::self_leaving_last(&mut legs);
+    super::upto::own_choice(body)?;
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }

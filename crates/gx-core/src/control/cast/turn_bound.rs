@@ -1,9 +1,10 @@
 //! The cast restrictions "not during the caster's own turns before their
-//! `n`-th" (CR 601.3, 117.1a, 109.5) and "only during the declare attackers step and only if you've been
+//! `n`-th" (CR 601.3, 117.1a, 109.5), "only if" a condition holds (CR 601.3) and "only during the declare attackers step and only if you've been
 //! attacked this step" (CR 601.3, 508.1), as a face's casting records name
 //! them, read by `castable_card` in the parent module.
 
 use gx_prog::casting::combat_window;
+use gx_prog::side;
 use gx_state::event::emit::{combat_at, combat_header_flag};
 use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
@@ -33,7 +34,11 @@ fn bounds(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> (u8, bool
 /// Whether `seat` is inside combat timing window `code` (CR 506.8, 506.8a-e, 506.8g).
 #[cold]
 #[inline(never)]
-pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> bool {
+pub(crate) fn combat_window_ok<G: gx_state::event::emit::EmitStore + ?Sized>(
+    g: &mut G,
+    seat: u8,
+    code: u8,
+) -> bool {
     let r = g.regions();
     let (cur, px) = (
         r.turn_plan.cursor,
@@ -47,7 +52,10 @@ pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> b
         (px == 0 && (cur < id::MAIN2 || gx_state::mutant::on("before-skipped-combat-allows-main2")))
             || ((px == 1 || gx_state::mutant::on("first-combat-allows-later-combat")) && cur < step)
     };
-    match code {
+    if !turn_named(step::active(g) == seat, code) {
+        return false;
+    }
+    match code & !(combat_window::YOURS | combat_window::OPPONENTS) {
         combat_window::DURING_COMBAT => (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cur),
         combat_window::DURING_COMBAT_BEFORE_BLOCKERS => {
             if px > 1 && gx_state::mutant::on("during-combat-first-phase-only") {
@@ -77,6 +85,35 @@ pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> b
                     || gx_state::mutant::on("after-blockers-opens-when-skipped"))
         }
         combat_window::BEFORE_COMBAT_DAMAGE => before_first(id::DAMAGE) || skipped_end,
+        combat_window::BEFORE_BLOCKERS => before_first(id::BLOCKERS) || skipped_end,
+        combat_window::BEFORE_END_COMBAT => before_first(id::END_COMBAT),
+        c => part_of_turn(cur, px, c),
+    }
+}
+
+/// Whether it is a turn `code` names (CR 102.1): `mine`, the asking seat's own.
+fn turn_named(mine: bool, code: u8) -> bool {
+    gx_state::mutant::on("window-any-players-turn")
+        || (code & combat_window::YOURS == 0 || mine)
+            && (code & combat_window::OPPONENTS == 0 || !mine)
+}
+
+/// Whether the step `cur`, with `px` combat phases begun this turn, is in the
+/// part of a turn `code` names (CR 500.1, 505.1, 506.1); another code bounds nothing.
+fn part_of_turn(cur: u8, px: u8, code: u8) -> bool {
+    match code {
+        combat_window::NOT_COMBAT => !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cur),
+        combat_window::AFTER_UPKEEP => cur > id::UPKEEP,
+        combat_window::BEFORE_END_STEP => cur < id::END,
+        combat_window::MAIN => cur == id::MAIN1 || cur == id::MAIN2,
+        // CR 500.8: a combat phase an effect added is a later one.
+        combat_window::FIRST_COMBAT => {
+            (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cur)
+                && (px == 1 || gx_state::mutant::on("first-combat-phase-is-any"))
+        }
+        c if c & combat_window::STEP != 0 => {
+            cur == c & !combat_window::STEP || gx_state::mutant::on("step-window-any-step")
+        }
         _ => true,
     }
 }
@@ -112,15 +149,41 @@ fn attacked_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
     crate::marks::attacked_in_step(g, seat, step)
 }
 
+/// Whether the conditions of the face's "cast this only if" hold for `seat` casting the card in
+/// `slot` (CR 601.3); true for a face with none.
+fn conditions<J, L, G, C>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (card, face): (u16, u8),
+) -> Result<bool, StepError>
+where
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+{
+    let prog = cx.env.derive.prog;
+    if prog.side_flags() & side::flag(side::CAST_EXTRA) == 0 {
+        return Ok(true);
+    }
+    for rec in chars::casting_active(prog, card, face).filter(|c| c.only_if()) {
+        // Whose turn it is and what happened this turn are no change of the board.
+        cx.env.step_read = true;
+        if !super::affinity::extra_holds(cx, (seat, slot), (card, face), rec)? && !unrestricted() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Whether `seat` may cast the card in `slot` now, by the face's cast
 /// restrictions (CR 601.3, 117.1a, 508.1): true for a face with none, else
 /// in another seat's turn or once the seat's own turns begun reach the bound,
 /// and only in the step in which the seat was attacked if a record asks for it.
 pub(super) fn allows<J, L, G, C>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    card: u16,
-    face: u8,
+    (seat, slot): (u8, u16),
+    (card, face): (u16, u8),
 ) -> Result<bool, StepError>
 where
     J: Journal,
@@ -137,8 +200,12 @@ where
     }
     if window != combat_window::NONE
         && !gx_state::mutant::on("cast-combat-window-ignored")
+        && !unrestricted()
         && !combat_window_ok(cx.g, seat, window)
     {
+        return Ok(false);
+    }
+    if !conditions(cx, (seat, slot), (card, face))? {
         return Ok(false);
     }
     // CR 109.5: the turns the bound names are the caster's own. Engine point:
@@ -162,7 +229,7 @@ where
 pub(super) fn refuses<J, L, G, C, const MODS: bool, const FLEX: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
-    seat: u8,
+    (seat, slot): (u8, u16),
     (card, face): (u16, u8),
 ) -> Result<bool, StepError>
 where
@@ -171,7 +238,7 @@ where
     G: GameStore,
     C: ChanceSource,
 {
-    if allows(cx, seat, card, face)? {
+    if allows(cx, (seat, slot), (card, face))? {
         return Ok(false);
     }
     memo.note_paid(card, face, false);

@@ -490,7 +490,14 @@ where
             gx_state::event::next_batch(g)?;
         }
         if !matches.as_slice().is_empty() {
-            super::pend::<J, L, G>(g, d, log, (rows, &[]), batch, matches)?;
+            super::pend::<J, L, G>(
+                g,
+                d,
+                log,
+                (rows, crate::act::lki::LeftRows::default()),
+                batch,
+                matches,
+            )?;
         }
         if inherent {
             super::inherent::combat_damage::<J, L, G>(g, d, log, pcx.prog, rows, batch)?;

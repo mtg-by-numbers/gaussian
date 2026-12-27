@@ -198,6 +198,13 @@ pub enum Cond {
     /// The player is in the set [`crate::effect::Effect::KeepPlayer`] filled earlier in the
     /// same body (CR 608.2c, 608.2h).
     Kept(PlayerRef),
+    // fam-keywords, appended
+    /// The player has an enduring story (CR 702.195b).
+    EnduringStory(PlayerRef),
+    // fam-periods
+    /// A part of the turn, in the turns named, "you" being the controller
+    /// (CR 500.1, 102.1, 603.4): "if it's the first combat phase of the turn".
+    During(crate::casting::Period, crate::casting::Turns),
 }
 
 /// The game's day and night designation (CR 732.1).

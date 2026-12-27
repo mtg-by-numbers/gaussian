@@ -73,6 +73,7 @@ pub(crate) mod found_read;
 pub mod gift;
 pub mod grant;
 mod held;
+pub(crate) mod history;
 pub mod kicker_branch;
 pub mod lanes;
 pub mod library;
@@ -97,6 +98,7 @@ pub mod dmgtrig;
 pub mod mana;
 pub mod owners;
 pub mod pay;
+mod period;
 pub mod player_rule;
 pub mod players;
 pub mod rule;
@@ -629,19 +631,7 @@ pub(crate) fn judge_as(
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
         let tap_ok = any_number_lowers(a);
-        let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
-            && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
-        {
-            let mut sk = BTreeSet::new();
-            schema.ability(&scrubbed, &mut sk);
-            for flt in filters {
-                schema.filter(flt, &mut sk);
-            }
-            Some(sk)
-        } else {
-            None
-        };
-        for k in scrubbed_kinds.as_ref().unwrap_or(&akinds) {
+        for k in &akinds {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
                 && !(tap_ok && k == "Count::AnyNumber")

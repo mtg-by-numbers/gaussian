@@ -13,7 +13,10 @@ use super::filter::{filter, number, obj_ref, player_set, set, zone};
 use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::effect::{
+    Body, Chooser, Counter, Destination, Effect, Players, Recipient, Target, TargetChooser,
+    TargetKind,
+};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
@@ -41,8 +44,11 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(null_v())
 }
 /// Lowers an `Object` target kind (single zone, or stack-or-battlefield; CR 113.1, 115.1).
-fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
+pub(super) fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
     use gx_ir::filter::Zone;
+    if let Some(specs) = tk.get("Union").and_then(Value::arr) {
+        return super::lanes::m1p_implied::target(specs);
+    }
     let obj = tk
         .get("Object")
         .ok_or_else(|| format!("TargetKind::{}", tk.str().unwrap_or("?")))?;
@@ -88,8 +94,9 @@ fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
     })
 }
 
-/// One `TargetSpec` at announcement position `at`.
-fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
+/// One `TargetSpec` at announcement position `at`; `chosen`: the caller lowers who chooses it
+/// ([`chooser`]).
+fn target(t: &Value, at: usize, chosen: bool) -> Result<Target, Refusal> {
     // An M1 lane's target spec (SEAM-M1), else today's checks.
     if let Some(r) = super::lanes::target(t, at) {
         return r;
@@ -98,11 +105,13 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
         return Err(shape("target slot order"));
     }
     if count_one(field(t, "count"))? != 1
-        || !null(t.get("chooser"))
         || !empty(t.get("constraints"))
         || !null(t.get("distribute"))
     {
         return Err(shape("target count"));
+    }
+    if !chosen && !null(t.get("chooser")) {
+        return Err(shape("target chooser"));
     }
     let f = filter(field(t, "filter"))?;
     let tk = field(t, "kind");
@@ -146,8 +155,43 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     })
 }
 
+/// Who chooses which targets of the triggered ability with announcement `a` in place of its
+/// controller (CR 603.3d); `None` for none. Two such players refuse.
+fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
+    let mut out: Option<TargetChooser> = None;
+    for (i, t) in a
+        .and_then(|a| a.get("targets")?.arr())
+        .unwrap_or(&[])
+        .iter()
+        .enumerate()
+    {
+        let Some(c) = t.get("chooser").filter(|c| !c.is_null()) else {
+            continue;
+        };
+        let opponent = kind(c) == Some("OneOf")
+            && kind(args(c)) == Some("OpponentsOf")
+            && kind(args(args(c))) == Some("AbilityController");
+        let who = if opponent {
+            Chooser::AnOpponent
+        } else {
+            Chooser::Player(super::filter::player_ref(c)?)
+        };
+        let places = out.map_or(0, |o| o.places) | 1u8.checked_shl(i as u32).unwrap_or(0);
+        if i >= 8 || out.is_some_and(|o| o.who != who) {
+            return Err(shape("target chooser"));
+        }
+        out = Some(TargetChooser { who, places });
+    }
+    Ok(out)
+}
+
 /// An `Announcement`: its targets (modes are another family).
 pub fn announcement(a: Option<&Value>) -> Result<Vec<Target>, Refusal> {
+    announced(a, false)
+}
+
+/// [`announcement`]; `chosen`: the caller lowers who chooses the targets ([`chooser`]).
+fn announced(a: Option<&Value>, chosen: bool) -> Result<Vec<Target>, Refusal> {
     let a = a.unwrap_or(null_v());
     if !null(a.get("modes")) {
         return Err("ModeSelection".into());
@@ -157,7 +201,7 @@ pub fn announcement(a: Option<&Value>) -> Result<Vec<Target>, Refusal> {
         .unwrap_or(&[])
         .iter()
         .enumerate()
-        .map(|(i, t)| target(t, i))
+        .map(|(i, t)| target(t, i, chosen))
         .collect()
 }
 
@@ -285,6 +329,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         super::library::effect(k, a)
             .or_else(|| super::pay::effect(k, a))
             .or_else(|| super::discard::effect(k, a))
+            .or_else(|| super::result_set::effect(k, a))
             .or_else(|| super::counter::effect(k, a))
             .or_else(|| super::sacrifice::effect(k, a))
             .or_else(|| super::untap_next::effect(k, a))
@@ -674,12 +719,43 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
         _ => None,
     });
     let mut b = triggered_body(x, ev, &event)?;
+    own_card_is_no_other(&event, &mut b);
     debug_assert_eq!(lead.is_some(), trigger_has_lead(x, orig_ev));
     if let Some(e) = lead {
         b.effects.insert(0, e);
     }
     super::flow::check_event(&event, &b.effects)?;
     Ok(Ability::Triggered { event, body: b })
+}
+
+/// "Another creature card" as the target of a trigger on its source leaving the battlefield: the card the
+/// source became is not another one (CR 400.7e), though it is a new object. The enters half of "enters or
+/// leaves" is a trigger of its own, whose source is no card in that zone.
+fn own_card_is_no_other(event: &TriggerEvent, b: &mut Body) {
+    use gx_ir::filter::Zone::Battlefield;
+    let left = match event {
+        TriggerEvent::Leaves(o) => o,
+        TriggerEvent::ZoneChange {
+            from: Some(Battlefield),
+            objects,
+            ..
+        } => objects,
+        _ => return,
+    };
+    // Wrong lowering (scenario mutant): the source's own card is offered.
+    if !super::evsubj::is_self_source(left) || crate::toggle::on("own-card-is-another") {
+        return;
+    }
+    let source = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    for t in &mut b.targets {
+        if let (TargetKind::Object(z), Filter::AllOf(parts)) = (t.kind, &mut t.filter)
+            && z != Battlefield
+        {
+            for p in parts.iter_mut().filter(|p| **p == source) {
+                *p = Filter::Not(Box::new(Filter::SameObject(ObjRef::SourceCard)));
+            }
+        }
+    }
 }
 
 /// The body of the trigger `x` on `event`, which the `EventSpec` `ev` lowered to.
@@ -691,7 +767,8 @@ fn triggered_body(x: &Value, ev: &Value, event: &TriggerEvent) -> Result<Body, R
     // name the triggering event's player (`ControllerOf(EventStackObject)`).
     super::evsubj::naming_attacker(ev, || {
         super::evsubj::body(event, || {
-            let ann = announcement(x.get("announcement"));
+            let ann = x.get("announcement");
+            let ann = chooser(ann).and_then(|who| Ok((announced(ann, true)?, who)));
             // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
             // as the attacking player (the active player); single-creature attack
             // triggers go through `evsubj` to resolve controller at resolution time.
@@ -700,7 +777,9 @@ fn triggered_body(x: &Value, ev: &Value, event: &TriggerEvent) -> Result<Body, R
                     if !null(field(x, "announcement").get("modes")) {
                         super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
                     } else {
-                        body(x.get("body"), ann?)
+                        let (targets, chooser) = ann?;
+                        let b = body(x.get("body"), targets)?;
+                        Ok(Body { chooser, ..b })
                     }
                 })
             })
@@ -728,18 +807,24 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
     }
 }
 
+/// The readers of a whole ability: two rewrites, an M1 lane's ability (SEAM-M1), a named card in a
+/// zone; `None` leaves it to the arms of [`ability`].
+fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
+    super::arrived::ability(a)
+        .or_else(|| super::player_rule::replacement(a))
+        .or_else(|| super::history::another::ability(a))
+        .or_else(|| super::lanes::ability(a))
+        .or_else(|| super::result_set::ability(a))
+}
+
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     if let Some(why) = super::lanes::blocking::refused(a) {
         return Err(why);
     }
+    let implied = super::lanes::m1p_implied::whole(a);
     let _payments = super::pay::number::enter(a);
-    // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), a named card in a zone, else today's arms.
-    let whole = super::arrived::ability(a)
-        .or_else(|| super::player_rule::replacement(a))
-        .or_else(|| super::lanes::ability(a))
-        .or_else(|| super::result_set::ability(a));
-    if let Some(r) = whole {
+    if let Some(r) = implied.or_else(|| whole(a)) {
         return r;
     }
     let mut a = a;

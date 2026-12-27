@@ -2,7 +2,7 @@
 //! drawn is one draw, CR 500.4 "this turn" ends with the turn): an
 //! `EventHistory` of one player's `Draws` events this turn lowers to that
 //! player's `Draws` tally, `Expr::TurnHistory(One(p), History::Draws)`
-//! (`gx-front::lower::lanes::sb_draws`). Another measure, window, player set
+//! (`gx-front::lower::history`). Another measure, window, player set
 //! or an object filter refuses by shape. Real faces: a spell counting the
 //! controller's draws (Oracle id e05abb6b), one counting a target player's
 //! (c68b4003), and an end-step trigger whose intervening if compares the

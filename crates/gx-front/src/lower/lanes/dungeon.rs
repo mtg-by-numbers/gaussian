@@ -4,8 +4,6 @@
 //! |---|---|---|
 //! | `DungeonRoom { name, leads_to, body }`, `body` a spell ability | `Ability::Triggered` of `TriggerEvent::Room { name, leads_to }` with that body | 309.4 |
 //!
-//! | `PlayerState` `CompletedDungeon` of the ability's controller | `Cond::Compare(DungeonsCompleted(You), Ge, 1)` | 309.7 |
-//!
 //! | `Unique` of `VentureOnlyByName` | `Ability::Keyword(Keyword::VentureOnlyByName)` | 701.49d |
 //!
 //! A room is lowered in the order the face lists it, which `gx-compile` reads as
@@ -18,10 +16,6 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{args, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::arith::Expr;
-use gx_ir::filter::PlayerRef;
-use gx_ir::flow::Cond;
-use gx_ir::value::{Cmp, Value as Num};
 use gx_ir::keyword::Keyword;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -77,13 +71,4 @@ fn room(x: &Value) -> Result<Ability, crate::lower::Refusal> {
         },
         body,
     })
-}
-
-/// The controller has completed a dungeon: the completed count is at least one (CR 309.7).
-pub(super) fn completed_cond() -> Cond {
-    Cond::Compare(
-        Num::Expr(Box::new(Expr::DungeonsCompleted(PlayerRef::You))),
-        Cmp::Ge,
-        Num::Fixed(1),
-    )
 }

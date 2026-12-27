@@ -1,0 +1,38 @@
+# Four seats. The ability a dying creature made is countered by a real instant: no counter is put
+# on its target (CR 122.8, 701.6a).
+scenario a-real-countered-leaving-trigger-puts-no-counters
+cites 122.8 701.6a
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger zones oracle multiplayer
+def "Stand-in Robot" oracle aa704b26-729a-4d0f-b92d-56aadb1e20b9
+def "Stand-in Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Denial" oracle b3b00911-ece7-4484-bc36-f211ce72b6cc
+
+[setup]
+card p2 hand "Stand-in Denial" as @n
+mana p2 {U}
+card p1 battlefield "Stand-in Robot" as @r counter +1/+1 4
+await-ability @t @r
+card p1 battlefield "Stand-in Vole" as @v
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @r
+p1 choose target @v
+p1 pass
+p2 cast @n target @t
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @v +1/+1 0
+stack 0

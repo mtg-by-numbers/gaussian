@@ -1,0 +1,66 @@
+# A real sorcery (Oracle id 4c9d9d47-1eb6-4981-ba83-d5ec04906e71) takes control of a Spacecraft (Oracle
+# id 320ed2ec-ef06-41fb-ac8a-72579f11544c) with three charge counters, untaps it and puts ten more on
+# it. If they were put, ten are removed at the beginning of the next end step (CR 608.2c, 603.7b); the
+# three stay. Cast on a creature that is no Spacecraft, it puts none and waits for nothing.
+scenario a-real-spell-takes-back-the-counters-it-put-on-a-borrowed-spacecraft
+cites 603.7b
+source cr-rule 603.7b
+seats 2
+format duel
+tag counters control delayed oracle
+def "Hot Wire" oracle 4c9d9d47-1eb6-4981-ba83-d5ec04906e71
+def "Wurm Rampart" oracle 320ed2ec-ef06-41fb-ac8a-72579f11544c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Hot Wire" as @wire
+card p1 hand "Hot Wire" as @more
+card p2 battlefield "Wurm Rampart" as @craft tapped counter charge 3
+card p2 battlefield "Moss Bear" as @bear
+mana p1 {4}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @wire target @craft
+p1 pass
+p2 pass
+
+[expect]
+controller @craft p1
+untapped @craft
+counter @craft charge 13
+
+[actions]
+p1 cast @more target @bear
+p1 pass
+p2 pass
+
+[expect]
+controller @bear p1
+counter @bear charge 0
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+counter @craft charge 3
+events TriggerPend 1
+
+# The end step after that one takes no more (CR 603.7b).
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+counter @craft charge 3

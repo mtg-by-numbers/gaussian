@@ -182,8 +182,9 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Madness(m)
             | Keyword::Suspend(_, m),
         ) => cost_colours(m),
-        // CR 903.4: the mana symbols of an equip cost with more than mana.
+        // CR 903.4: the mana symbols of an equip or ward cost with more than mana.
         Ability::Keyword(Keyword::EquipWhere { cost, .. }) => parts_colours(&cost.parts),
+        Ability::Keyword(Keyword::WardCost(cost)) => parts_colours(&cost.parts),
         Ability::Scoped(x) => ability_colours(&x.ability),
         Ability::Casting(x) => casting_colours(x),
         Ability::Prototype { cost, .. } => cost_colours(cost),
@@ -317,6 +318,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::OnlyAfterTurn(_)
         | Casting::OnlyWhenAttacked
         | Casting::OnlyCombatWindow(_)
+        | Casting::OnlyIf(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
