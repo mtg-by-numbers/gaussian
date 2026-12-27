@@ -48,6 +48,33 @@ impl Filter {
             .any(|a| matches!(a.kind, atom::SHARES_COLOUR | atom::SHARES_TYPE))
     }
 
+    /// Whether an atom reads the controller of a target that is an object
+    /// ([`atom::OF_OBJECT`], CR 109.4, 608.2h).
+    pub fn reads_target_controller(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::CONTROLLER_TARGET_PLAYER && a.value & atom::OF_OBJECT != 0)
+    }
+
+    /// Whether an atom reads what the triggering event's object became
+    /// ([`atom::BECAME`], CR 400.7e).
+    pub fn reads_event_became(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::EVENT_OBJECT && a.value == atom::BECAME)
+    }
+
+    /// Whether an atom reads whom the triggering event's object attacks
+    /// ([`atom::OF_EVENT_OBJECT`], CR 508.5).
+    pub fn reads_event_defending(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::DEFENDING_PLAYER && a.value == atom::OF_EVENT_OBJECT)
+    }
+
     /// Whether an atom reads the source's host ([`atom::HOST_REF`]), so
     /// [`FilterCx::host`](super::FilterCx::host) must be filled (CR 608.2h).
     pub fn reads_host_ref(&self) -> bool {

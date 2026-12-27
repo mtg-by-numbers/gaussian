@@ -243,6 +243,14 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
         (false, Relation::OpponentSeat(i)) => {
             Ok(Lit::Atom(atom::SEAT_OFFSET, op, i16::from(i) + 1))
         }
+        // CR 109.4, 608.2h: the controller of an earlier target.
+        (false, Relation::ControllerOf(ObjRef::Target(k))) => relation::controlled_with_target(k, neg),
+        // CR 506.2, 508.5: the player the event's attacker attacks.
+        (false, Relation::DefendingPlayerOf(ObjRef::EventSubject)) => {
+            Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, atom::OF_EVENT_OBJECT))
+        }
+        (_, Relation::ControllerOf(_)) => Err("engine:filter controller of object".into()),
+        (_, Relation::DefendingPlayerOf(_)) => Err("engine:defending player of object".into()),
         (true, Relation::OpponentSeat(_)) => Err("engine:opponent seat relation".into()),
         // CR 608.2c: only a loop body's count reads the seat; the loop
         // compiler (`routine::players`) turns it into a register first.
@@ -393,6 +401,10 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
         ObjRef::Target(i) => relation::compile(i, neg, site)?,
         ObjRef::HostOfTarget(i) => relation::host_of_target(i, neg)?,
         ObjRef::EventSubject => Lit::Atom(atom::EVENT_OBJECT, op, 1),
+        // CR 400.7e, 603.3d: the card the event's object became.
+        ObjRef::EventDestination if site == Site::TriggerTarget => {
+            Lit::Atom(atom::EVENT_OBJECT, op, atom::BECAME)
+        }
         _ => return Err("engine:filter same object atom".into()),
     })
 }
@@ -669,6 +681,11 @@ pub(crate) fn compile_in(
         && (pf.holds(atom::BLOCKING_SOURCE) || pf.holds(atom::BLOCKED_BY_SOURCE))
     {
         return Err("engine:filter blocking two objects".into());
+    }
+    // CR 400.7e: one word holds the event's object or what it became, never both.
+    let names = |v| pf.atoms.iter().take(usize::from(pf.atoms_n)).any(|a| a.kind == atom::EVENT_OBJECT && a.value == v);
+    if pf.reads_event_became() && (names(1) || pf.reads_event_defending()) {
+        return Err("engine:filter event object and what it became".into());
     }
     let missing = pf.needs
         & (needs::X

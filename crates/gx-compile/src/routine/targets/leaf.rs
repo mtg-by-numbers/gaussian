@@ -327,6 +327,8 @@ pub(super) fn tokens(k: &gx_ir::tokens::CreateTokens, seen: &mut Seen) {
 pub(in crate::routine) struct Ctl {
     pub(in crate::routine) controlled: u8,
     pub(in crate::routine) read: u8,
+    /// Those a filter names ("creatures its controller controls").
+    pub(in crate::routine) filter: u8,
 }
 
 /// Notes that `p` names the controller of target `i`.

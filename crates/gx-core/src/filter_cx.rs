@@ -128,8 +128,17 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if f.is_any() {
         return Ok(FilterCx::default());
     }
+    // CR 603.2: the object the triggering event is about, read only by a filter that names it.
+    let event_object = if f.reads_event_became() {
+        crate::act::lki::event_became(cx.g, q)
+    } else if f.reads_event_object() {
+        regs::event_object(cx.g, q)
+    } else {
+        0
+    };
     let mut fx = FilterCx {
         controller: by,
+        event_object,
         seats: cx.seats() as u8,
         source,
         attached: if f.reads_attached() {
@@ -147,11 +156,17 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         // row first, else the attack trigger's saved seat), read only for the
         // defending-player atom.
         defending: if f.reads_defending() {
+            // CR 508.5, 603.2: the event's attacker for "defending player" of it.
+            let attacker = if f.reads_event_defending() {
+                event_object
+            } else {
+                source
+            };
             crate::control::combat::defended::defending_of_stack(
                 cx.g,
                 &cx.d.view(),
                 cx.env.derive.prog,
-                source,
+                attacker,
                 q,
             )
         } else {

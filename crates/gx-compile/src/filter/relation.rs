@@ -106,6 +106,16 @@ pub(super) fn controlled_by_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
     )
 }
 
+/// "Controlled by the controller of target `i`" (`neg`: "not"), or by target `i` when it is
+/// a player: the `CONTROLLER_TARGET_PLAYER` atom with its `OF_OBJECT` flag (CR 109.4, 115.4,
+/// 608.2h).
+pub(super) fn controlled_with_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
+    match controlled_by_target(i, neg)? {
+        Lit::Atom(k, op, v) => Ok(Lit::Atom(k, op, v | atom::OF_OBJECT)),
+        other => Ok(other),
+    }
+}
+
 /// "The same name as target `i`" (`SHARES_NAME`) or "the same name as this
 /// object" (`SOURCE_NAME`; CR 201.2a, 201.5, 115.3, 608.2c). Only the positive
 /// form compiles: the atom's NE is "not the same name", true for an object with
@@ -175,7 +185,9 @@ pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
         | Filter::SharesNameWith(ObjRef::Target(i))
         | Filter::SharesWith(_, ObjRef::Target(i)) => usize::from(*i) >= k,
         Filter::Owner(Relation::TargetPlayer(i))
-        | Filter::Controller(Relation::TargetPlayer(i)) => usize::from(*i) >= k,
+        | Filter::Controller(
+            Relation::TargetPlayer(i) | Relation::ControllerOf(ObjRef::Target(i)),
+        ) => usize::from(*i) >= k,
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| forward_ref(x, k)),
         Filter::Not(x) => forward_ref(x, k),
         _ => false,

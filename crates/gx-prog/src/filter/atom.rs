@@ -95,8 +95,11 @@ pub const ATTACKED_CONTROLLER_THIS_COMBAT: u8 = 19;
 /// Its controller is the defending player of the ability's source (CR 506.2,
 /// 506.3d): `EQ` is, `NE` is not. Read against
 /// [`FilterCx::defending`](super::FilterCx::defending); a source that is not
-/// attacking has none and matches nothing (`EQ` false, `NE` true).
+/// attacking has none and matches nothing (`EQ` false, `NE` true). `value` is 1, or
+/// [`OF_EVENT_OBJECT`] for the player the triggering event's attacker attacks (CR 508.5).
 pub const DEFENDING_PLAYER: u8 = 20;
+/// The `value` of a [`DEFENDING_PLAYER`] atom about the triggering event's object.
+pub const OF_EVENT_OBJECT: i16 = 2;
 /// Its controller is the player the triggering event names (CR 603.2,
 /// 603.2: "that player controls"): `EQ` is, `NE` is not. Read against
 /// [`FilterCx::event_player`](super::FilterCx::event_player); an ability with
@@ -186,14 +189,24 @@ pub const MELD_PARTNER: u8 = 37;
 /// The candidate is the object the triggering event names (CR 603.2, 608.2h):
 /// `EQ` is, `NE` is "other than" it. Reads [`Candidate::obj`](super::Candidate::obj)
 /// against [`FilterCx::event_object`](super::FilterCx::event_object); an ability
-/// with no such object matches nothing (`EQ` false, `NE` true).
+/// with no such object matches nothing (`EQ` false, `NE` true). `value` is 1, or
+/// [`BECAME`] for the object that one became in the zone it moved to (CR 400.7e).
 pub const EVENT_OBJECT: u8 = 38;
+/// The `value` of an [`EVENT_OBJECT`] atom about what the event's object became.
+pub const BECAME: i16 = 2;
 /// The candidate is controlled by the player chosen as earlier target `value`
 /// (`value < MAX_TARGET_REFS`; CR 109.4, 115.1, 115.3): `EQ` is, `NE` is not.
 /// Reads the candidate's controller signature bits against
 /// [`FilterCx::target_seats`](super::FilterCx::target_seats); a target that is
-/// not chosen or not a player matches nothing (`EQ` false, `NE` true).
+/// not chosen or not a player matches nothing (`EQ` false, `NE` true). The low byte
+/// of `value` names the target, past [`OF_OBJECT`].
 pub const CONTROLLER_TARGET_PLAYER: u8 = 39;
+/// The flag on a [`CONTROLLER_TARGET_PLAYER`] atom's `value`: the seat is the target's
+/// own, or the controller of a target that is an object, as it last existed once it
+/// left (CR 109.4, 115.4, 608.2h). The engine fills
+/// [`FilterCx::target_seats`](super::FilterCx::target_seats) for it; the test reads
+/// `value as u8`.
+pub const OF_OBJECT: i16 = 0x100;
 /// The candidate has the same name as the ability's source (CR 201.2a, 201.5):
 /// `EQ` shares it, `NE` does not. Reads
 /// [`Candidate::name`](super::Candidate::name) against

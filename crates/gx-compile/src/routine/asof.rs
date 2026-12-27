@@ -78,6 +78,7 @@ pub struct Plan {
     moved: u8,
     after_return: u8,
     too_early: u8,
+    filter_start: u8,
     counted: Vec<(Option<Counter>, u8)>,
     this_way: (u8, u8),
 }
@@ -143,6 +144,7 @@ impl Plan {
             moved: s.moved,
             after_return: s.info_after_return,
             too_early: s.became_early,
+            filter_start: start & s.ctl.filter,
             this_way: (s.this_way, s.this_way_lki),
             counted: s.counted,
         }
@@ -163,6 +165,12 @@ impl Plan {
     /// body changes who controls them and names that controller.
     pub fn start(&self) -> u8 {
         self.start
+    }
+
+    /// The [`Plan::start`] targets whose controller a filter names: it reads the controller
+    /// as it is tested, after the change.
+    pub(super) fn filter_start(&self) -> u8 {
+        self.filter_start
     }
 
     /// Bit mask of the targets `i` the body can move with a zone op of its own (`Destroy`,

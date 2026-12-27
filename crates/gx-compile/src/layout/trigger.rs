@@ -273,8 +273,9 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
 /// Whether a row on `on` marks a group (CR 603.12, 603.2): `REFLEX` carries the
 /// first trigger's one event object, which that row marks as its group when its
 /// reflexive trigger reads it; the reflexive row itself (`row`) marks none.
-/// Refuses a read of an event with no single object. A target filter that totals over the group (CR 603.2c) marks the
-/// row too, for the stack object carries the group that total is read from: it
+/// Refuses a read of an event with no single object. A target filter that totals over the group (CR 603.2c) or
+/// reads its object marks the
+/// row too, for the stack object carries the group that is read from: it
 /// needs a batch of objects, and a held or reflexive row has none.
 fn reflex_marks(
     (ev, body, targets): (&TriggerEvent, &Body, &[gx_prog::spell::Target]),
@@ -284,7 +285,9 @@ fn reflex_marks(
     if reads && !(routine::carries_group(on) && !batch && dmgtrig_groups(ev, batch)) {
         return Err("engine:event group without a batch of objects".into());
     }
-    let sum = targets.iter().any(|t| t.filter.reads_group_sum());
+    let sum = targets
+        .iter()
+        .any(|t| t.filter.reads_group_sum() || t.filter.reads_event_object());
     if sum && (held || row || !(routine::carries_group(on) && dmgtrig_groups(ev, batch))) {
         return Err("engine:event group without a batch of objects".into());
     }

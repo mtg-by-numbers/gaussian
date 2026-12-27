@@ -1,0 +1,41 @@
+# Four seats. A real instant (Oracle id eb16f188-fe12-4a13-9947-d43cd6ce270c)
+# deals damage to target player or planeswalker and 1 damage to each creature
+# that player or that planeswalker's controller controls. The target is p3's
+# planeswalker, which 4 damage kills: p3's creature is dealt 1, no other
+# player's is (CR 115.4, 109.4).
+scenario a-planeswalkers-controller-is-the-player-whose-creatures-are-hit
+cites 115.4 109.4
+source cr-rule 115.4
+seats 4
+format commander
+tag spell damage oracle multiplayer
+def "Stand-in Blast" oracle eb16f188-fe12-4a13-9947-d43cd6ce270c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 hand "Stand-in Blast" as @blast
+card p1 battlefield "Moss Bear" as @mine
+card p2 battlefield "Moss Bear" as @two
+card p3 battlefield "Moss Bear" as @three
+card p3 battlefield "Mind Sage" as @sage counter loyalty 3
+mana p1 {4}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 cast @blast target @sage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sage graveyard
+damage @three 1
+damage @two 0
+damage @mine 0

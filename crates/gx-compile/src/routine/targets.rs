@@ -329,6 +329,13 @@ fn relation(r: Relation, seen: &mut Seen) {
         | Relation::EnchantedPlayer
         | Relation::OpponentSeat(_) => {}
         Relation::TargetPlayer(i) => note(i, seen),
+        Relation::ControllerOf(o) => {
+            player_ref(PlayerRef::ControllerOf(o), seen);
+            if let ObjRef::Target(i @ 0..8) = o {
+                seen.ctl.filter |= 1 << i;
+            }
+        }
+        Relation::DefendingPlayerOf(o) => player_ref(PlayerRef::DefendingPlayerOf(o), seen),
         Relation::EventSubject | Relation::Bound(_) => seen.outer = true,
     }
 }

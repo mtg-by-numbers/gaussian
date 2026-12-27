@@ -1,0 +1,42 @@
+# Four seats. A real instant (Oracle id 6125f993-970c-469a-b557-23d4dc6684f4)
+# destroys p2's creature, then gives -2/-0 to the other creatures its controller
+# controls. The target is gone by then, so its controller is the player who
+# controlled it as it last existed (CR 608.2h): p2's other creature shrinks,
+# those of p1 and p3 do not.
+scenario the-other-creatures-of-a-destroyed-targets-controller-shrink
+cites 608.2h 109.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag spell destroy oracle multiplayer
+def "Stand-in Edict" oracle 6125f993-970c-469a-b557-23d4dc6684f4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 hand "Stand-in Edict" as @edict
+card p1 battlefield "Ember Drake" as @mine
+card p2 battlefield "Moss Bear" as @victim
+card p2 battlefield "Ember Drake" as @two
+card p3 battlefield "Ember Drake" as @three
+mana p1 {5}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 cast @edict target @victim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @victim
+power @two 3
+toughness @two 5
+power @mine 5
+power @three 5

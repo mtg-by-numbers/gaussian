@@ -100,6 +100,7 @@ pub(crate) fn set_targets<
     {
         fx.target_seats = [gx_prog::filter::NO_TARGET_SEAT; gx_prog::filter::MAX_TARGET_REFS];
     }
+    fill_controllers(g, d, f, fx);
     fill_hosts(g, f, fx);
     fill_names(g, d, f, fx);
 }
@@ -133,6 +134,40 @@ fn fill_hosts<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, f: &Filter, fx:
     }
 }
 
+/// Fills `fx.target_seats` with the controller of each target that is an object, for a
+/// filter that reads it (CR 109.4, 608.2h): now, or as it last existed.
+fn fill_controllers<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    f: &Filter,
+    fx: &mut FilterCx,
+) {
+    if !f.reads_target_controller() {
+        return;
+    }
+    for (to, &t) in fx.target_seats.iter_mut().zip(&fx.targets) {
+        if t != 0
+            && let Some(e) = target_chars(g, d, t)
+        {
+            *to = e.controller();
+        }
+    }
+}
+
+/// The characteristics of target `t` now, or as it last existed when the resolving
+/// object moved it (CR 608.2h); `None` for one gone with no row.
+fn target_chars<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    t: u32,
+) -> Option<gx_state::store::d06_layers::ChEntry> {
+    match gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t)) {
+        Some(si) => gx_view::chars::get(&d.view(), usize::from(si)),
+        None if gx_state::mutant::on("departed-target-shares-nothing") => None,
+        None => crate::act::lki::held_lki(g, None, t),
+    }
+}
+
 /// Fills `fx.names` with the name ids of the targets in `fx.targets`, for a
 /// filter that compares names (CR 201.2a), and `fx.sigs` with their low signature
 /// words, for one that compares colours or card types (CR 105.2, 205.2a). A target the
@@ -154,13 +189,9 @@ fn fill_names<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::Buffer
     }
     for (i, &t) in fx.targets.iter().enumerate() {
         let (mut name, mut sig) = (0, 0);
-        let e = match gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t)) {
-            _ if t < SEAT_LIMIT => None,
-            Some(si) => gx_view::chars::get(&d.view(), usize::from(si)),
-            None if gx_state::mutant::on("departed-target-shares-nothing") => None,
-            None => crate::act::lki::held_lki(g, None, t),
-        };
-        if let Some(e) = e {
+        if t >= SEAT_LIMIT
+            && let Some(e) = target_chars(g, d, t)
+        {
             (name, sig) = (e.name, u128::from_le_bytes(e.signature) as u32);
         }
         if names && let Some(n) = fx.names.get_mut(i) {

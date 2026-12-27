@@ -379,6 +379,8 @@ fn split_clauses(
         Filter::Controller(
             r @ (Relation::TargetPlayer(_)
             | Relation::EventSubject
+            | Relation::ControllerOf(_)
+            | Relation::DefendingPlayerOf(_)
             | Relation::DefendingPlayerOfSource),
         ) => guards.extend(seat_guard(*r)),
         _ => keep.push(f.clone()),
@@ -391,7 +393,7 @@ fn split_clauses(
 /// wrong compiles drop the relation, so every controller's objects pass.
 fn seat_guard(r: Relation) -> Option<DynCompare> {
     let dropped = match r {
-        Relation::TargetPlayer(_) => "target-player-relation-dropped",
+        Relation::TargetPlayer(_) | Relation::ControllerOf(_) => "target-player-relation-dropped",
         Relation::EventSubject => "event-player-relation-dropped",
         _ => "defending-player-relation-dropped",
     };
@@ -538,6 +540,8 @@ pub(crate) fn eval_guards(
                     &match r {
                         Relation::EventSubject => PlayerRef::EventSubject,
                         Relation::TargetPlayer(k) => PlayerRef::Target(*k),
+                        Relation::ControllerOf(o) => PlayerRef::ControllerOf(*o),
+                        Relation::DefendingPlayerOf(o) => PlayerRef::DefendingPlayerOf(*o),
                         _ => return Err("engine:player relation guard".into()),
                     },
                     t,

@@ -267,6 +267,13 @@ pub enum Relation {
     /// Read from the source's attachment, so a site that fills no attachment
     /// refuses it by name.
     EnchantedPlayer,
+    // fam-objects: appended last.
+    /// Controlled by the player who controls the named object, now or as it last
+    /// existed (CR 109.4, 608.2h): "each other creature its controller controls".
+    /// A target that is a player names that player (CR 115.4).
+    ControllerOf(ObjRef),
+    /// Controlled by the player the named attacking creature attacks (CR 506.2, 508.5).
+    DefendingPlayerOf(ObjRef),
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).

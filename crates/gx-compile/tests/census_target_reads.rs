@@ -119,10 +119,14 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     }
 }
 
-/// A filter's relation atom: `Relation::TargetPlayer(i)` names player target `i`, not an object.
+/// A filter's relation atom: `Relation::TargetPlayer(i)` names player target `i`, not an
+/// object; the controller of an object and whom it attacks name that object.
 fn relation(r: Relation, seen: &mut Seen) {
-    if let Relation::TargetPlayer(i) = r {
-        seen.note(i, |_| {});
+    match r {
+        Relation::TargetPlayer(i) => seen.note(i, |_| {}),
+        Relation::ControllerOf(o) => player_ref(PlayerRef::ControllerOf(o), seen),
+        Relation::DefendingPlayerOf(o) => player_ref(PlayerRef::DefendingPlayerOf(o), seen),
+        _ => {}
     }
 }
 

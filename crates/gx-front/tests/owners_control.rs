@@ -56,12 +56,14 @@ fn owners_regain_control_of_creatures() {
 }
 
 /// A change that is not control, a limited duration, or a set that does not
-/// name its owner by the loop's player is not this shape and keeps a refusal.
+/// name its owner by the loop's player is not this shape. The first lowers as the
+/// loop it is (CR 108.3), the others keep a refusal.
 #[test]
 fn any_other_shape_keeps_its_refusal() {
     let parts = format!("{CREATURE},{OWNED}");
     let other = r#"{"kind":"SetController","args":{"kind":"AbilityController"}}"#;
-    assert!(lowered(other, &parts, "Indefinite").is_err());
+    let own_loop = lowered(other, &parts, "Indefinite").expect("lowers as a loop");
+    assert!(!own_loop.iter().any(|e| matches!(e, Effect::OwnersGainControl(_))));
     assert!(lowered(&control(), &parts, "UntilEndOfTurn").is_err());
     // No owner conjunct: the set is not the owners' own.
     assert!(lowered(&control(), CREATURE, "Indefinite").is_err());
