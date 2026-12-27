@@ -170,22 +170,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         return Ok(true);
     }
     let bound = PlayerSet::One(PlayerRef::Bound(x.binding));
-    let who = match x.seats {
-        Seats::All => PlayerSet::All,
-        Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
-    };
-    let other = || Err::<bool, Refusal>("engine:loop read this way".into());
-    let (one, only) = match &x.body[..] {
-        [
-            Effect::If {
-                cond,
-                then,
-                otherwise,
-            },
-        ] if otherwise.is_empty() && then.len() == 1 => (&then[0], Some(cond)),
-        [e] => (e, None),
-        _ if read => return other(),
-        _ => return Ok(false),
+    let (one, only) = match sole(&x.body) {
+        Some(found) => found,
+        None if read => return Err(OTHER.into()),
+        None => return Ok(false),
     };
     if let Some(p) = picks(one, &bound, only)
         && (read || only.is_some())
@@ -198,8 +186,40 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         return Ok(false);
     }
     if only.is_some() || t.batched {
-        return other();
+        return Err(OTHER.into());
     }
+    read_after(x, one, c, t)
+}
+
+const OTHER: &str = "engine:loop read this way";
+
+/// The one instruction of the loop's body, and the condition it stands under.
+fn sole(body: &[Effect]) -> Option<(&Effect, Option<&Cond>)> {
+    match body {
+        [
+            Effect::If {
+                cond,
+                then,
+                otherwise,
+            },
+        ] if otherwise.is_empty() && then.len() == 1 => then.first().map(|e| (e, Some(cond))),
+        [e] => Some((e, None)),
+        _ => None,
+    }
+}
+
+/// A loop whose outcome is read later: every seat acts at once (CR 101.4, 608.2d).
+fn read_after(
+    x: &ForEach,
+    one: &Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<bool, Refusal> {
+    let bound = PlayerSet::One(PlayerRef::Bound(x.binding));
+    let who = match x.seats {
+        Seats::All => PlayerSet::All,
+        Seats::Opponents => PlayerSet::Opponents(PlayerRef::You),
+    };
     match one {
         // CR 101.4, 608.2d: `chosen` asks every seat and moves the cards at once.
         Effect::ChooseCards(_) if super::chosen::takes(x) => return Ok(false),
@@ -218,7 +238,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
                 };
                 sacrifice::line_optional(&each, c, t)?;
             }
-            _ => return other(),
+            _ => return Err(OTHER.into()),
         },
         Effect::Move(
             ObjSet::Zone {
@@ -236,7 +256,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
             dest::line(&all, *d, false, c, t)?;
         }
         e if whole_hand(e, &bound) => hands(&who, c, t)?,
-        _ => return other(),
+        _ => return Err(OTHER.into()),
     }
     Ok(true)
 }

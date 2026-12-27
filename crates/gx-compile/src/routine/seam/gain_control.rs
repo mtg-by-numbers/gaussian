@@ -10,6 +10,21 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_prog::filter::prop;
 
+/// The effect that gives `obj` to the player in `r{seat}`, with `r0` put back after it.
+fn add(t: &mut Text<'_>, part: usize, obj: String, target_0: bool, seat: u8, save: Option<u8>) {
+    let Some(sv) = save else {
+        t.lines
+            .push(format!("ADD_EFFECT #{part}, {obj}, #{INDEFINITE}"));
+        return;
+    };
+    let apply_obj = if target_0 { format!("r{sv}") } else { obj };
+    t.lines.push(format!("LOAD r{sv}, r0"));
+    t.lines.push(format!("LOAD r0, r{seat}"));
+    t.lines
+        .push(format!("ADD_EFFECT #{part}, {apply_obj}, #{INDEFINITE}"));
+    t.lines.push(format!("LOAD r0, r{sv}"));
+}
+
 /// Compiles `Effect::GainControlThen(to, on, then)` into `t`.
 pub(in crate::routine) fn line(
     to: PlayerRef,
@@ -73,21 +88,8 @@ pub(in crate::routine) fn line(
     t.lines.push(String::new());
     let apply = t.pc();
     if !crate::toggle::on("pay-by-doing-gain-control-no-control") {
-        if let Some(sv) = save {
-            let apply_obj = if on == ObjRef::Target(0) {
-                format!("r{sv}")
-            } else {
-                obj
-            };
-            t.lines.push(format!("LOAD r{sv}, r0"));
-            t.lines.push(format!("LOAD r0, r{seat}"));
-            t.lines
-                .push(format!("ADD_EFFECT #{part}, {apply_obj}, #{INDEFINITE}"));
-            t.lines.push(format!("LOAD r0, r{sv}"));
-        } else {
-            t.lines
-                .push(format!("ADD_EFFECT #{part}, {obj}, #{INDEFINITE}"));
-        }
+        let target_0 = on == ObjRef::Target(0);
+        add(t, part, obj, target_0, seat, save);
     }
     t.release(mark, c);
     for e in then {

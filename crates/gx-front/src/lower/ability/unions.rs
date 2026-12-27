@@ -3,6 +3,7 @@
 //! (CR 608.2f), for [`super::effects_of`].
 
 use super::*;
+use gx_ir::filter::ObjSet;
 use gx_ir::flow::Cond;
 
 /// Wraps two or more arms of a union in one simultaneous batch (CR 608.2f)
@@ -297,6 +298,64 @@ fn is_union(v: &Value) -> bool {
         || super::super::filter::is_zone_player_union(v)
 }
 
+/// The sets a union of the `objects` of `a` names.
+fn sets_of(a: &Value) -> Result<Vec<ObjSet>, Refusal> {
+    let mut sets = Vec::new();
+    super::super::filter::set_list(field(a, "objects"), &mut sets)?;
+    Ok(sets)
+}
+
+/// "Destroy" of a union of sets (CR 608.2f).
+fn destroy_union(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let destroy = super::destroy(a)?;
+    Ok(batch(sets_of(a)?.into_iter().map(destroy).collect()))
+}
+
+/// "Tap" or "untap" of a union of sets (CR 608.2f, 701.26a).
+fn tap_union(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let tapped = match a.get("tapped") {
+        Some(Value::Bool(b)) => *b,
+        _ => return Err(shape("tapped")),
+    };
+    let arm = |s| {
+        if tapped {
+            Effect::Tap(s)
+        } else {
+            Effect::Untap(s)
+        }
+    };
+    Ok(batch(sets_of(a)?.into_iter().map(arm).collect()))
+}
+
+/// A move of a union of sets to one place (CR 608.2f).
+fn move_union(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let dest = destination(field(a, "destination"))?;
+    let arms = sets_of(a)?.into_iter().map(|s| Effect::Move(s, dest));
+    Ok(batch(arms.collect()))
+}
+
+/// One placement of counters (CR 122.1).
+fn counters(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    // A named counter this engine has an id for (CR 122.1, 122.1d) is
+    // the M1 counter lane's; `None` keeps the `±1/±1` arm below.
+    if let Some(r) = super::super::lanes::effect("PutCounters", a) {
+        return r.map(|e| vec![e]);
+    }
+    let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
+        return Err(shape("placements"));
+    };
+    let counter = counter(field(p, "kind"))?;
+    let count = number(field(p, "amount"))?;
+    let mut ons = Vec::new();
+    recipients_objects_list(field(p, "recipients"), &mut ons)?;
+    let arm = |on| Effect::AddCounters {
+        on,
+        counter,
+        count: count.clone(),
+    };
+    Ok(batch(ons.into_iter().map(arm).collect()))
+}
+
 /// One `Operation` whose object set or recipients may be a union, lowered as
 /// one simultaneous batch when it expands to multiple arms (CR 608.2f); any
 /// other operation goes to [`super::effect`].
@@ -313,42 +372,14 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
             }
             super::super::effects::effects_of(a).map(batch)
         }
-        Some("Destroy") if is_union(field(a, "objects")) => {
-            let destroy = super::destroy(a)?;
-            let mut sets = Vec::new();
-            super::super::filter::set_list(field(a, "objects"), &mut sets)?;
-            Ok(batch(sets.into_iter().map(destroy).collect()))
-        }
-        Some("SetTapped") if is_union(field(a, "objects")) => {
-            let tapped = match a.get("tapped") {
-                Some(Value::Bool(b)) => *b,
-                _ => return Err(shape("tapped")),
-            };
-            let mut sets = Vec::new();
-            super::super::filter::set_list(field(a, "objects"), &mut sets)?;
-            Ok(batch(
-                sets.into_iter()
-                    .map(|s| {
-                        if tapped {
-                            Effect::Tap(s)
-                        } else {
-                            Effect::Untap(s)
-                        }
-                    })
-                    .collect(),
-            ))
-        }
+        Some("Destroy") if is_union(field(a, "objects")) => destroy_union(a),
+        Some("SetTapped") if is_union(field(a, "objects")) => tap_union(a),
         Some("Move")
             if is_union(field(a, "objects"))
                 && empty(a.get("qualifiers"))
                 && super::super::library::effect("Move", a).is_none() =>
         {
-            let dest = destination(field(a, "destination"))?;
-            let mut sets = Vec::new();
-            super::super::filter::set_list(field(a, "objects"), &mut sets)?;
-            Ok(batch(
-                sets.into_iter().map(|s| Effect::Move(s, dest)).collect(),
-            ))
+            move_union(a)
         }
         // A rider is `super::effect`'s alone (until schema 238 its own
         // operation, `DealDamageWith`): no union arm carries one.
@@ -365,29 +396,7 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
         {
             picked_put(a)
         }
-        Some("PutCounters") => {
-            // A named counter this engine has an id for (CR 122.1, 122.1d) is
-            // the M1 counter lane's; `None` keeps the `±1/±1` arm below.
-            if let Some(r) = super::super::lanes::effect("PutCounters", a) {
-                return r.map(|e| vec![e]);
-            }
-            let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
-                return Err(shape("placements"));
-            };
-            let counter = counter(field(p, "kind"))?;
-            let count = number(field(p, "amount"))?;
-            let mut ons = Vec::new();
-            recipients_objects_list(field(p, "recipients"), &mut ons)?;
-            Ok(batch(
-                ons.into_iter()
-                    .map(|on| Effect::AddCounters {
-                        on,
-                        counter,
-                        count: count.clone(),
-                    })
-                    .collect(),
-            ))
-        }
+        Some("PutCounters") => counters(a),
         Some(k @ ("Draw" | "GainLife" | "LoseLife" | "Mill")) if is_union(field(a, "players")) => {
             let sets = expand_players(field(a, "players"))?;
             let n = number(field(a, "amount"))?;
