@@ -7,7 +7,7 @@
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped, states: [Attacking { player: null, or_planeswalker: false }]] (you control) }` | `Effect::PutAttacking { from: filter }` (CR 508.4, 506.3) |
 //! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
-//! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
+//! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n \| AnyNumber }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
 //! | the same over cards of any player's graveyard, the chooser any player; a plain arrival under the controller is `Destination::BattlefieldYours` when the chooser is not the controller | `Effect::ChooseCards { set: Zone { Graveyard, players }, to: None \| Some(BattlefieldYours) }` (CR 608.2d, 110.2a, 400.3) |
 //! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` (a creature card among the cards milled by the earlier instruction) | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set, count: UpTo n }` then `SetTapped { Selected(r), tapped: false }` | `Effect::Untap(ObjSet::ChosenUpTo { player: You, set, n })` (CR 608.2d, 609.3, 701.26b) |
@@ -103,8 +103,12 @@ enum To<'a> {
 }
 
 /// The pick count of a `ChooseObjects`: "a"/"two" (as many as it can, CR
-/// 609.3), exactly `n`, or up to `n`, each a constant from 1.
+/// 609.3), exactly `n`, or up to `n`, each a constant from 1; any number is
+/// `(0, true)`, up to all there are.
 fn pick_count(count: &Value) -> Option<(u8, bool)> {
+    if count.str() == Some("AnyNumber") {
+        return Some((0, true));
+    }
     let (n, upto) = match count.obj()? {
         [(k, n)] if k == "AsManyAsCan" || k == "Exactly" => (n, false),
         [(k, n)] if k == "UpTo" => (n, true),
@@ -275,13 +279,29 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
         return None;
     }
     let dest = field(ma, "destination");
+    // Any number: the owner orders them in a library (CR 401.4); `pick_set` has the rest.
+    if count.0 == 0 && dest.get("Library").is_none() {
+        return None;
+    }
     if let Some(cd) = can_move_dest
-        && (cd != dest || plain_arrival(dest).or(chooser_arrival(dest, player)).is_none())
+        && (cd != dest
+            || plain_arrival(dest)
+                .or(chooser_arrival(dest, player))
+                .is_none())
     {
         return None;
     }
     let can_move_battlefield = can_move_dest.is_some();
     let objects = field(ca, "objects");
+    let pair = |cards, to| Pair {
+        objects,
+        player,
+        count,
+        cards,
+        to,
+        can_move_battlefield,
+        dest,
+    };
     // CR 608.2d, 400.3: cards a player picks from a hand or graveyard go to
     // any zone `ability::destination` lowers, or onto the battlefield; any
     // other set keeps the refusal by kind.
@@ -293,15 +313,7 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             None if dest.get("Battlefield").is_some() => return None,
             None => To::Zone(dest),
         };
-        return Some(Pair {
-            objects,
-            player,
-            count,
-            cards: true,
-            to,
-            can_move_battlefield,
-            dest,
-        });
+        return Some(pair(true, to));
     }
     if players_cards(objects) && !single_hand_bf(you, one, objects, dest) {
         let to = match plain_arrival(dest) {
@@ -310,28 +322,12 @@ pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             Some(_) => return None,
             None => other_to(dest, player, you)?,
         };
-        return Some(Pair {
-            objects,
-            player,
-            count,
-            cards: true,
-            to,
-            can_move_battlefield,
-            dest,
-        });
+        return Some(pair(true, to));
     }
     if !(you && one) {
         return None;
     }
-    Some(Pair {
-        objects,
-        player,
-        count,
-        cards: false,
-        to: single_to(dest, objects)?,
-        can_move_battlefield,
-        dest,
-    })
+    Some(pair(false, single_to(dest, objects)?))
 }
 
 /// Where the controller's one pick of `objects` goes: a permanent to its
@@ -573,7 +569,11 @@ pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
         set = crate::lower::library::look::permanent_cards(set);
     }
     let own = match &set {
-        ObjSet::Zone { zone: Zone::Graveyard, players: Some(_), .. } => true,
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(_),
+            ..
+        } => true,
         ObjSet::Zone {
             zone: Zone::Hand,
             players: Some(PlayerSet::One(q)),
@@ -606,7 +606,10 @@ pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let (to, tapped) = match p.to {
         To::Battlefield { tapped } => (None, tapped),
         To::Zone(d) => (Some(destination(d)?), false),
-        To::Attached => (Some(Destination::BattlefieldAttached(ObjRef::Source)), false),
+        To::Attached => (
+            Some(Destination::BattlefieldAttached(ObjRef::Source)),
+            false,
+        ),
         To::Yours { tapped } => (Some(Destination::BattlefieldYours), tapped),
         To::Hand | To::Attacking => return Err(shape("choose cards set")),
     };

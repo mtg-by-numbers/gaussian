@@ -1,0 +1,76 @@
+# Four seats. A real enchantment that enters (Oracle id 2962fe4c-bf48-454b-8a6b-0f8253352ae8) has its controller draw, then put
+# up to one land card from hand onto the battlefield, and gains them 4 life if that land is a
+# Cave. The condition reads the land put there (CR 608.2c, 400.7): a Cave already on the
+# battlefield does not count, for another land or for none.
+scenario a-real-land-put-from-hand-is-the-one-asked-about
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag resolve enters choose oracle multiplayer
+def "Stand-in Enchantment" oracle 2962fe4c-bf48-454b-8a6b-0f8253352ae8
+def "Stand-in Cave" oracle 861eb7d7-7616-4620-a4fd-4b8c3bf00dd1
+def "Forest Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stand-in Enchantment" as @one
+card p1 hand "Stand-in Enchantment" as @two
+card p1 hand "Stand-in Enchantment" as @three
+card p1 hand "Forest Land" as @forest
+card p1 hand "Stand-in Cave" as @cave
+card p1 battlefield "Stand-in Cave" as @old
+mana p1 {6}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+life p1 40
+zone @forest hand
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @forest
+
+[expect]
+zone @forest battlefield
+life p1 40
+
+[actions]
+p1 cast @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cave
+
+[expect]
+zone @cave battlefield
+life p1 44

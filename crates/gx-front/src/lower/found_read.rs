@@ -6,6 +6,7 @@
 //! | `TransitionWhere { Before, result: r, from: Library, to: Graveyard }` over the rest of a look | `ObjSet::Moved(i)`, `i` the look's effect index (`library::look_read::rest_mark`) | 608.2c, 401.4, 400.7j, 701.20a |
 //! | `Matching { filter, Union { Transition { Before, result: r } } }` over the take of a look to the hand | `ObjSet::MovedWhere(i, filter)`, `i` the look's effect index: the cards it took that pass `filter` (`library::look_read::taken_mark`) | 608.2c, 400.7j, 701.20a |
 //! | `One(Result { phase: After, result: r, index: 0 })` over a `Move` of `Selected` (a search's found card) to the battlefield, a hand or a graveyard | `ObjSet::Moved(i)`, `i` the move's effect index | 400.7, 608.2c |
+//! | the same two over a `Move` of the one object of a `ChooseObjects`, the pair one effect or inside the arm of an earlier `Optional` or `If` | the same, `i` that effect's index (`lanes::fam_results::producer`) | 608.2c, 608.2d |
 //! | `ObjectMatches { object: Result { After, index 0 }, filter }` over such a `Move` after a `Search` | `Cond::Compare(Count(MovedWhere(i, filter)), Ge, 1)` | 400.7, 608.2c |
 //!
 //! The release names the move by its `result` id; the node is resolved like
@@ -18,6 +19,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::lanes::fam_results;
 use super::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
 use crate::lower::filter::filter;
@@ -28,7 +30,7 @@ use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The zones a found card is put into whose new object a later read finds.
-const ZONES: &[&str] = &["Battlefield", "OwnersHand", "OwnersGraveyard"];
+const ZONES: &[&str] = &["Battlefield", "Exile", "OwnersHand", "OwnersGraveyard"];
 
 /// Whether `n` is `One(Result { After, index 0 })`, an `ObjectMatches` of a
 /// `Result`, or the count of a look's rest: a node [`resolve`] may mark.
@@ -71,12 +73,9 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     let Some(id) = a.get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some(i) = ins[..j].iter().position(|x| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(id)
-    }) else {
+    let Some((idx, op)) = fam_results::producer(ins, j, n, id)? else {
         return Ok(None);
     };
-    let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
     let m = args(op);
     let to = m.get("destination").unwrap_or(&Value::Null);
     if kind(op) != Some("Move")
@@ -85,20 +84,16 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     {
         return Ok(None);
     }
-    // Only a search's found card is a register the compiler keeps.
+    // A search's found card, or the one object of a choice: what the compiler keeps.
     let sel = args(m.get("objects").unwrap_or(&Value::Null)).int();
-    if !ins[..i].iter().any(|x| {
+    let found = ins[..j].iter().any(|x| {
         kind(x) == Some("Effect")
             && args(x).get("result").and_then(Value::int) == sel
             && kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("Search")
-    }) {
+    });
+    if !found && !fam_results::moved_one_choice(ins, j, op) {
         return Ok(None);
     }
-    // The effect index of the move: how many effects the body lowers to
-    // before it, the move being exactly one.
-    let Some(idx) = crate::lower::results::index(&ins[..i], &ins[..=i])? else {
-        return Ok(None);
-    };
     if test {
         // CR 608.2c, 400.7: the condition reads the object the move made.
         return Ok(Some(with(n, EFFECT, Value::Int(idx))));

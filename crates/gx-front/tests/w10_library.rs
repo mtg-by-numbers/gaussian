@@ -312,7 +312,7 @@ fn what_it_does_not_take_keeps_todays_refusal() {
             assert_eq!(refusal(ability::effect(&e)), format!("Operation::{k}"));
         }
     }
-    let exile = r#"{"Exile":{"visibility":"FaceUp"}}"#;
+    let exile = r#"{"Exile":{"visibility":"FaceDown"}}"#;
     assert_eq!(
         refusal(after_search(&put_text(exile, 0))),
         "ObjectSet::Selected"

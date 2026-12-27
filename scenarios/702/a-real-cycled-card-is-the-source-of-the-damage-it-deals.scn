@@ -1,0 +1,46 @@
+# Four seats. The source of the damage a cycled card's own trigger deals is that card, now
+# in its owner's graveyard (CR 702.29c, 109.5). A real red sorcery that may deal 1 to each
+# creature as it is cycled (Oracle id 463fc961-d34e-4f40-b383-5b78a0fcb5c8) is cycled: each creature is dealt 1 damage,
+# except one with protection from red (Oracle id 7220769a-9d63-4211-9365-9feaf4d9a518), whose damage from a red source is
+# prevented (CR 702.16e).
+scenario a-real-cycled-card-is-the-source-of-the-damage-it-deals
+cites 702.29c
+source cr-rule 702.29c
+seats 4
+format commander
+tag keyword cycling trigger damage oracle multiplayer
+def "Cycler" oracle 463fc961-d34e-4f40-b383-5b78a0fcb5c8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Warded Knight" oracle 7220769a-9d63-4211-9365-9feaf4d9a518
+
+[setup]
+card p1 hand "Cycler" as @cycled
+mana p1 {2}{R}
+card p1 battlefield "Moss Bear" as @mine
+card p2 battlefield "Moss Bear" as @theirs
+card p3 battlefield "Warded Knight" as @knight
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @cycled discard @cycled
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @cycled graveyard
+damage @mine 1
+damage @theirs 1
+damage @knight 0

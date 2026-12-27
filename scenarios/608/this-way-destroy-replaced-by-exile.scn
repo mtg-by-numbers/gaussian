@@ -1,0 +1,68 @@
+# CR 608.2c, 614.6: when a destroy is replaced by exile, no artifact was put
+# into a graveyard this way, so the follow-up damage does not happen
+# (Oracle id 85cf2403-b419-4364-8ac9-67dd1ceddf9e).
+scenario this-way-destroy-replaced-by-exile
+cites 608.2h 614.6
+source cr-rule 608.2h
+seats 2
+format duel
+tag resolve replace oracle
+
+def "Forge Breaker" oracle 85cf2403-b419-4364-8ac9-67dd1ceddf9e
+def "Grave Veil" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Iron Bauble" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Chalk Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Red Peak" x 4
+card p2 battlefield "Chalk Flat" x 2
+card p1 hand "Forge Breaker" as @brk1
+card p1 hand "Forge Breaker" as @brk2
+card p2 hand "Grave Veil" as @veil
+card p2 battlefield "Iron Bauble" as @art1
+card p2 battlefield "Iron Bauble" as @art2
+life p2 20
+card p1 library "Green Vale" x 5
+card p2 library "Green Vale" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @brk1
+p1 pass
+p2 pass
+p1 choose @art1
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+zone @art1 graveyard
+life p2 19
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @veil
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass-to p1 main1
+p1 cast @brk2
+p1 pass
+p2 pass
+p1 order 0
+p1 choose @art2
+p1 choose @art2
+p1 pass
+p2 pass
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @art2 exile
+life p2 19

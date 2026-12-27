@@ -267,16 +267,21 @@ fn an_optional_single_object_payment_exile_writes_the_link() {
             return_linked(3, Destination::Hand),
         ])
         .expect("single-object paid exile compiles beside a reader");
-        let without_reader =
-            face(vec![pays(of, 1, Destination::Exile)]).expect("no reader");
+        let without_reader = face(vec![pays(of, 1, Destination::Exile)]).expect("no reader");
         let to_hand = face(vec![
             pays(of, 1, Destination::Hand),
             return_linked(3, Destination::Hand),
         ])
         .expect("nothing is exiled");
         let link_op = assemble_text("LINK r1, #3").unwrap()[0];
-        assert!(with_reader.abilities[0].ops.contains(&link_op), "writes LINK");
-        assert!(!without_reader.abilities[0].ops.contains(&link_op), "no reader");
+        assert!(
+            with_reader.abilities[0].ops.contains(&link_op),
+            "writes LINK"
+        );
+        assert!(
+            !without_reader.abilities[0].ops.contains(&link_op),
+            "no reader"
+        );
         assert!(!to_hand.abilities[0].ops.contains(&link_op), "move to hand");
         let bad = gx_compile::toggle::with(Some("paid-exile-unlinked"), || {
             face(vec![
@@ -346,7 +351,12 @@ fn may_play_linked_makes_exiles_write_its_link() {
         owned: true,
     })));
     let row = face(vec![exile_target(), permit]).unwrap();
-    assert_eq!(ops(&row, 0), text("EXILE r0
+    assert_eq!(
+        ops(&row, 0),
+        text(
+            "EXILE r0
 LINK r0, #2
-RET"));
+RET"
+        )
+    );
 }

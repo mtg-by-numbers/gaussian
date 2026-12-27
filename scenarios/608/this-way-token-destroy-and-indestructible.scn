@@ -1,0 +1,66 @@
+# CR 608.2c, 701.8a, 111.7: an indestructible artifact is not destroyed and
+# causes no follow-up damage, whereas a destroyed artifact token is put into a
+# graveyard this way (dealing damage) and then ceases to exist as a state-based
+# action (Oracle id 85cf2403-b419-4364-8ac9-67dd1ceddf9e).
+scenario this-way-token-destroy-and-indestructible
+cites 608.2h 701.8a 111.7
+source cr-rule 608.2h
+seats 2
+format duel
+tag resolve token oracle
+
+def "Forge Breaker" oracle 85cf2403-b419-4364-8ac9-67dd1ceddf9e
+def "Steel Shard" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Coin Mint" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Red Peak" x 8
+card p2 battlefield "Red Peak" x 2
+card p1 hand "Forge Breaker" as @brk1
+card p1 hand "Forge Breaker" as @brk2
+card p2 battlefield "Steel Shard" as @ind
+card p2 hand "Coin Mint" as @rite
+await @tok "Treasure"
+life p2 20
+card p1 library "Green Vale" x 5
+card p2 library "Green Vale" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @rite
+p2 pass
+p1 pass
+p2 pass-to p1 main1
+p1 cast @brk1
+p1 pass
+p2 pass
+p1 choose @ind
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+zone @ind battlefield
+life p2 20
+
+[actions]
+p1 cast @brk2
+p1 pass
+p2 pass
+p1 order 0
+p1 choose @tok
+p1 choose @tok
+p1 pass
+p2 pass
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+tokens p2 0
+count p2 graveyard 1
+life p2 18

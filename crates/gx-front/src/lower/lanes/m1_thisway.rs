@@ -205,6 +205,9 @@ pub(in crate::lower) fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>
 
 /// An `ObjectSet` that reads what an earlier instruction moved.
 fn set(v: &Value) -> Answer<ObjSet> {
+    if let Some(r) = super::fam_results::read(v) {
+        return Some(r);
+    }
     match kind(v) {
         Some("Transition") => Some(moved(v)),
         // Marked by `look_read::rest_mark`; any other keeps its kind refusal.
@@ -333,6 +336,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
                 || crate::lower::found_read::is_read(v)
                 || super::m1_earlier::is_read(v)
                 || super::affected_set::is_read(v)
+                || super::fam_results::is_read(v)
                 || m.iter().any(|(_, x)| refers(x))
         }
         Value::Arr(xs) => xs.iter().any(refers),
@@ -540,7 +544,13 @@ pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value, self_exi
     let mut changed = false;
     let mut base = None;
     for (k, x) in out.iter_mut().enumerate() {
-        if let Some(new) = effect_at(ins, j, x)? {
+        // An arm in the arm reads the same earlier instructions (CR 608.2c).
+        let inner = match kind(x) {
+            Some("If") => branch(ins, j, x)?,
+            Some("Optional" | "ForEachPlayer") => crate::lower::thisway_lki::optional(ins, j, x)?,
+            _ => None,
+        };
+        if let Some(new) = inner.map_or_else(|| effect_at(ins, j, x), |new| Ok(Some(new)))? {
             *x = new;
             changed = true;
         } else if self_exile
@@ -593,6 +603,14 @@ pub(in crate::lower) fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Va
 /// life loss, life gain or draw (CR 608.2c, 119.3, 121.1). `Ok(None)` leaves the
 /// node for its hook's refusal.
 pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    match by_place(ins, j, n)? {
+        Some(m) => Ok(Some(m)),
+        None => super::fam_results::resolve(ins, j, n, by_place),
+    }
+}
+
+/// [`resolve`] by the places each family reads.
+fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = crate::lower::found_read::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
