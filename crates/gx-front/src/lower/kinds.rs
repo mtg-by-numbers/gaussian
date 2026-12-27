@@ -548,6 +548,8 @@ pub const LOWERED: &[&str] = &[
     "TurnSection::Draw",
     // fam-keywords: tiered (CR 702.183a), `spree`.
     "Ability::Tiered",
+    // fam-counters: the number is read by `lanes::m1_thisway` (CR 608.2c).
+    "Expr::CountersRemoved",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

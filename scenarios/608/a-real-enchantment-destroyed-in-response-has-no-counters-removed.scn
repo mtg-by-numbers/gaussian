@@ -1,0 +1,41 @@
+# The same enchantment with three flood counters is destroyed with its trigger on the stack:
+# nothing is removed, so "no counters were removed this way" and p1 draws; the counters it had
+# as it left are not the number (CR 608.2h). Real cards: Oracle ids
+# e6b20c30-88c2-4cb0-a5e4-46f1df924a7c, 380429d5-82db-449c-b9b9-3e82ab987972 and a Plains.
+scenario a-real-enchantment-destroyed-in-response-has-no-counters-removed
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag counters oracle
+def "Card A" oracle e6b20c30-88c2-4cb0-a5e4-46f1df924a7c
+def "Kill" oracle 380429d5-82db-449c-b9b9-3e82ab987972
+def "Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card A" as @src counter flood 3
+card p1 hand "Kill" as @kill
+card p1 battlefield "Land" as @l0
+card p1 battlefield "Land" as @l1
+card p1 battlefield "Land" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+p1 cast @kill target @src
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @src graveyard
+count p1 hand 1
+pool p1 0

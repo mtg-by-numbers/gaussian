@@ -44,7 +44,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{DistinctProp, Expr, Round};
-use gx_ir::effect::{Body, Effect, Recipient, TargetKind};
+use gx_ir::effect::{Body, Counter, Effect, Recipient, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
@@ -157,7 +157,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // as its event occurs and carried in the pending trigger's amount
         // (`ctx.event_n`); `layout::trigger_row` accepts it only on the
         // source's own leaves-the-battlefield row ([`super::counters_lki`]).
-        Expr::SubjectCountersLki(gx_ir::effect::Counter::PlusOne) if t.trigger => {
+        Expr::SubjectCountersLki(Counter::PlusOne) if t.trigger => {
             c.reads_counters_lki = true;
             Ok("ctx.event_n".into())
         }
@@ -663,6 +663,35 @@ fn object_damage(e: &Effect, t: &Text<'_>) -> Option<u8> {
     .then_some(i)
 }
 
+/// The one object effect `e` removes counters from, and of which kind (`None`:
+/// every kind): "removed this way" is then the fall in what it holds, so an
+/// object that left, or held fewer than asked, counts what really came off
+/// (CR 608.2c, 122.1). A set of objects has no one number.
+fn removed_from(e: &Effect) -> Option<(ObjRef, Option<Counter>)> {
+    match e {
+        Effect::RemoveCounters(ObjSet::One(o), k, _) => Some((*o, Some(*k))),
+        Effect::CountersWhole(ObjSet::One(o), Counter::EachKind, true) => Some((*o, None)),
+        _ => None,
+    }
+}
+
+/// One read of the counters on `o` into `acc`, added when `plus`, else taken
+/// away. `regs` are the unused seat register and the value register.
+fn held(
+    o: ObjRef,
+    k: Option<Counter>,
+    plus: bool,
+    (acc, _, v): (u8, u8, u8),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let op = if plus { "ADD" } else { "SUB" };
+    let id = k.map_or(Ok(0), super::counter::of)?;
+    let on = super::guards::resolve_obj(o, t)?;
+    t.lines.push(format!("COUNT_COUNTERS r{v}, {on}, #{id}"));
+    t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+    Ok(())
+}
+
 /// Emits one read of the quantity effect `e` changes into `acc`, signed: the
 /// sum of every seat's life total (a draw: the cards in every hand) is added
 /// when `plus`, else taken away. `regs` are the seat and value registers.
@@ -722,12 +751,15 @@ pub(super) fn performed_before(
         return Ok(None);
     }
     let object = object_damage(e, t);
-    let rises = object.is_some() || measure(e)?;
+    let removed = removed_from(e);
+    let rises = object.is_some() || (removed.is_none() && measure(e)?);
     let regs = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{}, #0", regs.0));
-    match object {
-        Some(i) => marked(i, false, regs, t),
-        None => sum(e, !rises, regs, c, t)?,
+    match (object, removed) {
+        (Some(i), _) => marked(i, false, regs, t),
+        // The counters before the removal, to take those left from.
+        (None, Some((o, k))) => held(o, k, true, regs, t)?,
+        (None, None) => sum(e, !rises, regs, c, t)?,
     }
     Ok(Some(regs))
 }
@@ -741,9 +773,10 @@ pub(super) fn performed_after(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    match object_damage(e, t) {
-        Some(i) => marked(i, true, regs, t),
-        None => sum(e, measure(e)?, regs, c, t)?,
+    match (object_damage(e, t), removed_from(e)) {
+        (Some(i), _) => marked(i, true, regs, t),
+        (None, Some((o, k))) => held(o, k, false, regs, t)?,
+        (None, None) => sum(e, measure(e)?, regs, c, t)?,
     }
     t.lines.push(format!("MAX r{0}, r{0}, #0", regs.0));
     t.performed.done.push((i, regs.0));
