@@ -526,11 +526,12 @@ fn to_graveyard_instead_compiles() {
         repl(instead(spells, Destination::Hand)),
         want("engine:zonerepl graveyard destination")
     );
+    // General card/token filters compile via ProgFilters (CR 614.1a).
     let got = repl(instead(
         Filter::Not(Box::new(Filter::Token)),
         Destination::Exile,
     ));
-    assert_eq!(got, want("engine:zonerepl graveyard objects"));
+    assert_eq!(got, None);
 }
 
 /// `Repl::SelfToLibraryShuffled`, revealed or not (CR 614.1a, 113.6, 401.3)

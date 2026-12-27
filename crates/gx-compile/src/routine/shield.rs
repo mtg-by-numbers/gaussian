@@ -42,6 +42,26 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
     // row when it no longer resolves (CR 608.2b).
     let spell = of_target_spell(x, t)?;
     let x = spell.as_ref().unwrap_or(x);
+    if let Filter::AnyOf(parts) = &x.sources
+        && !parts.is_empty()
+        && parts
+            .iter()
+            .all(|p| matches!(p, Filter::SameObject(ObjRef::Target(_) | ObjRef::Source)))
+    {
+        let one = CreatedShield {
+            sources: Filter::SameObject(ObjRef::Source),
+            ..x.clone()
+        };
+        let idx = c.push_shield(crate::replace::created(&one, t.st)?)?;
+        for p in parts {
+            if let Filter::SameObject(o) = p {
+                let recipient = resolve_obj(*o, t)?;
+                t.lines
+                    .push(format!("SHIELD {recipient}, #{SHIELD_ALL}, #{idx}"));
+            }
+        }
+        return Ok(());
+    }
     let recipient = match &x.sources {
         Filter::SameObject(o @ (ObjRef::Target(_) | ObjRef::Source)) => resolve_obj(*o, t)?,
         _ => "#0".to_owned(),

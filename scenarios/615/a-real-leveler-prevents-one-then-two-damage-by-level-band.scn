@@ -1,0 +1,72 @@
+# Card A (Oracle id ecc3e2ac-6534-4350-92f4-2c1f578d854e) is a leveler that
+# prevents 1 damage to its controller or a creature they control at levels 1-4
+# and prevents 2 damage at level 5+ (CR 615.10, 711.2a, 711.2b). At level 0 it
+# prevents nothing; at level 5 the first band is gone, so 2 is prevented, not 3.
+scenario a-real-leveler-prevents-one-then-two-damage-by-level-band
+cites 615.10 711.2a 711.2b
+source cr-rule 615.10
+seats 2
+format duel
+tag replace damage counters oracle
+def "Card A" oracle ecc3e2ac-6534-4350-92f4-2c1f578d854e
+def "Card B" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Card C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card A" as @lv
+card p1 battlefield "Card B" as @ally
+card p2 hand "Card C" as @bolt1
+card p2 hand "Card C" as @bolt2
+card p2 hand "Card C" as @bolt3
+card p2 hand "Card C" as @bolt4
+mana p1 {2}{W}
+mana p2 {R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+counter @lv level 0
+
+[actions]
+p1 pass
+p2 cast @bolt1 target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 17
+
+[actions]
+p1 activate @lv ability 0
+p1 pass
+p2 pass
+
+[expect]
+counter @lv level 1
+
+[actions]
+p1 pass
+p2 cast @bolt2 target p1
+p2 pass
+p1 pass
+p1 pass
+p2 cast @bolt3 target @ally
+p2 pass
+p1 pass
+
+[expect]
+life p1 15
+damage @ally 2
+
+[actions]
+p1 op ADD_COUNTERS @lv level 4
+p1 pass
+p2 cast @bolt4 target p1
+p2 pass
+p1 pass
+
+[expect]
+counter @lv level 5
+life p1 14
