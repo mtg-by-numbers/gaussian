@@ -13,6 +13,8 @@
 //! | `Zone { a graveyard's cards, InSet(Earlier { what: PutInGraveyard }) }` | the body's only instruction that puts permanents into a graveyard, a destroy or a sacrifice | `ObjSet::MovedWhere(i, in a graveyard)` | 608.2c, 400.7j |
 //! | `ObjectMatches` of a destroy's, a sacrifice's or a return's `Result { phase: Before }` | that instruction | `Count(MovedWhere(i, filter)) >= 1`; for "dies", `filter` is "in a graveyard" | 608.2c, 608.2h, 700.4 |
 //! | `Expr::Earlier { what: Returned, measure: Count, by }` | a move to its owner's hand | the count of `ObjSet::Moved(i)`; by you, of `MovedWhere(i, owned by you)` | 608.2c, 108.3 |
+//! | `PlayerTook { player: Bound(b), result: r }` | a discard, a sacrifice, or a card of their hand or graveyard put somewhere, one by each player of a loop | `Count(MovedBy { player: Bound(b) }) > 0`, read as above | 608.2c, 608.2d |
+//! | `CountPlayers(Matching(PlayerTook { .. }))` | the same | `Count(Moved(i))`: one object a player | 608.2c |
 //! | `Expr::Earlier { what: Milled, measure: Total(p) }` | the body's only mill | `Expr::Sum(p, Moved(i))` | 608.2h |
 //! | `Expr::Earlier { what: Exiled, measure: Of(p) }`, and `ObjectProperty` of that instruction's `Result` | an exile of one top card | `Expr::Sum(p, Moved(i))` | 608.2h, 400.7j |
 //!
@@ -77,7 +79,10 @@ const YARD: &str = "graveyard";
 
 /// Whether `v` is a read this lane marks and has not marked.
 pub(super) fn is_read(v: &Value) -> bool {
-    matches!(kind(v), Some("Recorded" | "MovedBy" | "Earlier")) && v.get(HOW).is_none()
+    matches!(
+        kind(v),
+        Some("Recorded" | "MovedBy" | "Earlier" | "PlayerTook")
+    ) && v.get(HOW).is_none()
 }
 
 /// The operation of an instruction before the read, and its effect's index.
@@ -89,7 +94,14 @@ struct Producer<'a> {
 
 /// Whether the operation `op` does the action the word `what` names.
 fn does(op: &Value, what: &str) -> bool {
-    kind(op).is_some_and(|k| Producer { at: 0, kind: k, op: args(op) }.does(what))
+    kind(op).is_some_and(|k| {
+        Producer {
+            at: 0,
+            kind: k,
+            op: args(op),
+        }
+        .does(what)
+    })
 }
 
 /// How many operations of `v`, at any depth, do the action `what`.
@@ -128,9 +140,13 @@ fn producer<'a>(
         (Some(r), _) => r,
         (None, Some(w)) => {
             let own = |x: &&Value| {
-                kind(x) == Some("Effect") && does(args(x).get("operation").unwrap_or(&Value::Null), w)
+                kind(x) == Some("Effect")
+                    && does(args(x).get("operation").unwrap_or(&Value::Null), w)
             };
-            let one = ins[..j].iter().find(own).and_then(|x| args(x).get("result"));
+            let one = ins[..j]
+                .iter()
+                .find(own)
+                .and_then(|x| args(x).get("result"));
             let all: usize = ins[..j].iter().map(|x| doers(x, w)).sum();
             one.and_then(Value::int)
                 .filter(|_| all == 1)
@@ -146,7 +162,11 @@ fn producer<'a>(
         .map(step)
         .find(|x| args(x).get("result").and_then(Value::int) == Some(r))
         .and_then(|x| kind(args(x).get("operation").unwrap_or(&Value::Null)));
-    let p = Producer { at, kind: k.unwrap_or(""), op };
+    let p = Producer {
+        at,
+        kind: k.unwrap_or(""),
+        op,
+    };
     if what.is_some_and(|w| !p.does(w)) {
         return Err(shape("earlier read"));
     }
@@ -155,7 +175,9 @@ fn producer<'a>(
 
 impl Producer<'_> {
     fn to(&self, zone: &str) -> bool {
-        self.op.get("destination").is_some_and(|d| d.get(zone).is_some())
+        self.op
+            .get("destination")
+            .is_some_and(|d| d.get(zone).is_some())
     }
 
     /// Whether it does the action the word `what` names.
@@ -230,7 +252,10 @@ fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, 
         }
         Some("Earlier") if a.get("measure").is_none() => {
             let who = by(a.get("by"))?;
-            Ok((producer(ins, j, r, a.get("what").and_then(Value::str))?, who))
+            Ok((
+                producer(ins, j, r, a.get("what").and_then(Value::str))?,
+                who,
+            ))
         }
         _ => Err(shape("earlier read")),
     }
@@ -238,7 +263,11 @@ fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, 
 
 /// `n` marked as a read of effect `at`, read as `how`.
 fn mark(n: &Value, at: i64, how: &str) -> Value {
-    with(&with(n, EFFECT, Value::Int(at)), HOW, Value::Str(how.to_owned()))
+    with(
+        &with(n, EFFECT, Value::Int(at)),
+        HOW,
+        Value::Str(how.to_owned()),
+    )
 }
 
 /// The marked copy of node `n`, read by instruction `j` of `ins`, when it holds one of this
@@ -251,7 +280,9 @@ pub(super) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         Some("CountObjects") => a,
         _ => n,
     };
-    let bare = (kind(e) == Some("Recorded")).then(|| args(e).int()).flatten();
+    let bare = (kind(e) == Some("Recorded"))
+        .then(|| args(e).int())
+        .flatten();
     if n.get(HOW).is_some() || bare.is_some_and(|r| !ours(ins, j, r)) {
         return Ok(None);
     }
@@ -274,6 +305,8 @@ pub(super) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
             Ok(Some(with(n, "args", mark(a, p.at, how))))
         }
         Some("ObjectProperty") => exiled_card(ins, j, n),
+        Some("CountPlayers") => takers(ins, j, a),
+        Some("PlayerTook") => took(ins, j, a),
         Some("Earlier") if a.get("measure").is_some() => measured(ins, j, n),
         Some("Recorded" | "Earlier" | "MovedBy") => match set_read(ins, j, n)? {
             (p, By::Nobody) if matches!(p.kind, "Mill" | "Discard") => Ok(Some(mark(n, p.at, ALL))),
@@ -281,6 +314,124 @@ pub(super) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         },
         _ => Ok(None),
     }
+}
+
+/// The effect index of the loop before `j` in which each player does `r` with one object of
+/// their own, or none when they decline or have none, and how a read finds whose it was.
+/// `None` for any other instruction: that somebody did it is then no question of what moved.
+fn own_move(ins: &[Value], j: usize, r: i64) -> Result<Option<(i64, &'static str)>, Refusal> {
+    let is = |x: &&Value| args(x).get("result").and_then(Value::int) == Some(r);
+    let Some((i, how)) = ins[..j].iter().enumerate().find_map(|(i, x)| {
+        let steps = each_does(x)?;
+        let last = steps.last().filter(is)?;
+        Some((i, one_of_theirs(steps, args(last).get("operation")?)?))
+    }) else {
+        return Ok(None);
+    };
+    Ok(crate::lower::results::index(&ins[..i], &ins[..=i])?.map(|at| (at, how)))
+}
+
+/// What each player of the loop `x` does, or may do.
+fn each_does(x: &Value) -> Option<&[Value]> {
+    let steps = args(x)
+        .get("body")
+        .filter(|_| kind(x) == Some("ForEachPlayer"))?;
+    match steps.get("instructions")?.arr()? {
+        [may] if kind(may) == Some("Optional") => args(may).get("body")?.get("instructions")?.arr(),
+        steps => Some(steps),
+    }
+}
+
+/// How a read finds whose the one object is that `op`, the last of a loop's `steps`, moves.
+fn one_of_theirs(steps: &[Value], op: &Value) -> Option<&'static str> {
+    let a = args(op);
+    let one = |n: Option<&Value>| {
+        n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1))
+    };
+    let bound = |p: Option<&Value>| p.is_some_and(|p| matches!(by(Some(p)), Ok(By::Bound)));
+    match (kind(op)?, steps) {
+        ("Discard", [_]) => (one(a.get("amount")) && bound(a.get("players"))).then_some(THEIRS),
+        ("Sacrifice", [_]) => {
+            let n = a.get("choose").and_then(|c| c.get("AsManyAsCan"));
+            (one(n) && bound(a.get("players"))).then_some(HELD)
+        }
+        ("Move", [pick, _]) => {
+            let c = args(args(pick).get("operation")?);
+            let from = args(c.get("objects")?).get("scope")?.get("Players")?;
+            let sel = a.get("objects")?;
+            (kind(args(pick).get("operation")?) == Some("ChooseObjects")
+                && kind(sel) == Some("Selected")
+                && args(sel).int() == args(pick).get("result")?.int()
+                && one(c.get("count")?.get("AsManyAsCan"))
+                && bound(c.get("player"))
+                && bound(from.get("players"))
+                && matches!(from.get("zone")?.str(), Some("Hand" | "Graveyard")))
+            .then_some(THEIRS)
+        }
+        _ => None,
+    }
+}
+
+/// A typed-form node.
+fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![
+        ("kind".into(), Value::Str(k.into())),
+        ("args".into(), a),
+    ])
+}
+
+/// `PlayerTook` of arguments `a`: whether one of the objects its instruction moved is the
+/// loop's player's (CR 608.2c). `Ok(None)` for an instruction [`own_move`] does not read.
+fn took(ins: &[Value], j: usize, a: &Value) -> Swap<Value> {
+    let (Some(p), Some(r)) = (a.get("player"), a.get("result").and_then(Value::int)) else {
+        return Ok(None);
+    };
+    let Some((at, how)) = own_move(ins, j, r)?.filter(|_| kind(p) == Some("Bound")) else {
+        return Ok(None);
+    };
+    let read = Value::Obj(vec![
+        ("player".into(), p.clone()),
+        ("result".into(), Value::Int(r)),
+    ]);
+    let test = Value::Obj(vec![
+        ("comparison".into(), Value::Str("Greater".into())),
+        ("value".into(), node("Constant", Value::Int(0))),
+    ]);
+    Ok(Some(node(
+        "Compare",
+        Value::Obj(vec![
+            (
+                "left".into(),
+                node("CountObjects", mark(&node("MovedBy", read), at, how)),
+            ),
+            ("test".into(), node("Compare", test)),
+        ]),
+    )))
+}
+
+/// "For each opponent who does": `CountPlayers` of the players `set` who did an instruction
+/// [`own_move`] reads, as the number of objects it moved, one a player (CR 608.2c).
+fn takers(ins: &[Value], j: usize, set: &Value) -> Swap<Value> {
+    let c = args(set).get("condition").unwrap_or(&Value::Null);
+    let bound = args(c).get("player").filter(|p| kind(p) == Some("Bound"));
+    let r = args(c).get("result").and_then(Value::int);
+    let (Some("Matching"), Some("PlayerTook"), Some(p), Some(r)) = (kind(set), kind(c), bound, r)
+    else {
+        return Ok(None);
+    };
+    if args(set).get("binding") != Some(args(p)) {
+        return Ok(None);
+    }
+    let Some((at, _)) = own_move(ins, j, r)? else {
+        return Ok(None);
+    };
+    // Wrong lowering (scenario mutant): every opponent asked counts, whether they did it or not.
+    if crate::toggle::on("asked-players-count-as-takers") {
+        let you = node("AbilityController", Value::Null);
+        return Ok(Some(node("CountPlayers", node("OpponentsOf", you))));
+    }
+    let read = node("Recorded", Value::Int(r));
+    Ok(Some(node("CountObjects", mark(&read, at, ALL))))
 }
 
 /// How a count for the loop's player reads what `p` moved: a discard or a move of cards
@@ -300,7 +451,11 @@ fn looped(p: &Producer<'_>, read: &Value) -> Result<&'static str, Refusal> {
 fn exiled_of(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let a = args(n);
     let f = a.get("filter").unwrap_or(&Value::Null);
-    let exile = a.get("scope").and_then(|s| s.get("Shared")).and_then(Value::str) == Some("Exile");
+    let exile = a
+        .get("scope")
+        .and_then(|s| s.get("Shared"))
+        .and_then(Value::str)
+        == Some("Exile");
     if !exile || kind(f) != Some("InSet") || kind(args(f)) != Some("MovedBy") {
         return Ok(None);
     }
@@ -311,7 +466,11 @@ fn exiled_of(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     crate::fields::read(f);
     let _ = a.get("kind");
     let inner = with(f, "args", mark(args(f), p.at, THEIRS));
-    Ok(Some(mark(&with(n, "args", with(a, "filter", inner)), p.at, THEIRS)))
+    Ok(Some(mark(
+        &with(n, "args", with(a, "filter", inner)),
+        p.at,
+        THEIRS,
+    )))
 }
 
 /// `Matching { filter, objects }` of `objects` `e`: the milled or discarded cards that pass.
@@ -371,7 +530,11 @@ fn graveyard_of(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     crate::fields::read(f);
     // The read inside is marked too, so that no later walk resolves it again.
     let inner = with(f, "args", mark(args(f), p.at, ALL));
-    Ok(Some(mark(&with(n, "args", with(a, "filter", inner)), p.at, YARD)))
+    Ok(Some(mark(
+        &with(n, "args", with(a, "filter", inner)),
+        p.at,
+        YARD,
+    )))
 }
 
 /// `ObjectProperty { object: Result { index: 0, result: r } }` of an exile of one top card:
@@ -388,7 +551,11 @@ fn exiled_card(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some((at, op)) = mover(ins, j, r, &["Move"])? else {
         return Ok(None);
     };
-    let p = Producer { at, kind: "Move", op };
+    let p = Producer {
+        at,
+        kind: "Move",
+        op,
+    };
     let known = a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown");
     if !p.exiles_top_card() || !known || prop(a.get("property")).is_err() {
         return Ok(None);

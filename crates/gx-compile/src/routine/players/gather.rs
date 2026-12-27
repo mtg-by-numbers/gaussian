@@ -6,6 +6,8 @@
 //! | `Move` of the bound seat's cards of one zone to `d` | the one move of every looped seat's cards of that zone (`dest::line`), whose set a later line reads | 101.4, 608.2c |
 //! | `Discard` of the bound seat's whole hand | the one discard of every looped seat's hand | 701.9a, 101.4 |
 //! | `Discard` of `n` cards by the bound seat, or "may discard a card" | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #3, #4` | 101.4, 701.9b, 608.2d |
+//! | "may sacrifice a permanent" by the bound seat | the one optional sacrifice every looped seat chooses for (`sacrifice::line_optional`) | 101.4, 701.21a, 608.2d |
+//! | one `ChooseCards` of the bound seat | [`super::chosen`]'s, which leaves the set of what every seat moved | 101.4, 608.2c |
 //! | the same under one `If` of the loop's player ("each player who can't discards a card") | the same, the choice of a seat the condition does not hold for jumped over | 101.4, 608.2c |
 //! | `Put` of the cards the bound seat owns of an earlier exile, every seat looped | one `Put` of the set, each card under its owner | 101.4, 110.2a |
 //!
@@ -163,6 +165,25 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         return other();
     }
     match one {
+        // CR 101.4, 608.2d: `chosen` asks every seat and moves the cards at once.
+        Effect::ChooseCards(_) if super::chosen::takes(x) => return Ok(false),
+        Effect::MayBy(p, v) if PlayerSet::One(*p) == bound => match &v[..] {
+            [
+                Effect::Sacrifice {
+                    players,
+                    set,
+                    one: true,
+                },
+            ] if *players == bound && !names_seat(set) => {
+                let each = Effect::Sacrifice {
+                    players: who,
+                    set: set.clone(),
+                    one: true,
+                };
+                sacrifice::line_optional(&each, c, t)?;
+            }
+            _ => return other(),
+        },
         Effect::Move(
             ObjSet::Zone {
                 zone,
@@ -187,6 +208,11 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
 /// Whether `f` tests anything of a looped player, which one set for every seat cannot.
 fn names_player(f: &Filter) -> bool {
     format!("{f:?}").contains("Bound(")
+}
+
+/// Whether `set` names a looped player anywhere.
+fn names_seat(set: &ObjSet) -> bool {
+    format!("{set:?}").contains("Bound(")
 }
 
 /// Whether `e` is a discard by `who` of every card in their hand.

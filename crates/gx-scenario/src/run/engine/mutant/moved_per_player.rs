@@ -22,6 +22,10 @@ group! {
     /// The kinds of the discarded cards are read after the draws, when one can be in a
     /// hand again (wrong, CR 608.2h).
     PerPlayerKindsReadLate,
+    /// "For each opponent who does" counts every opponent who was asked (wrong, CR 608.2c).
+    AskedPlayersCountAsTakers,
+    /// The same of an act that moves nothing: a player who declines counts (wrong, CR 608.2c).
+    CountsAPlayerWhoDeclined,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -43,6 +47,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-spell-has-each-player-draw-one-less-than-they-discarded",
             "a-real-creature-has-each-player-who-sacrificed-none-discard",
+            "a-real-creature-takes-life-only-from-the-opponents-who-sacrificed-nothing",
+            "a-real-permanent-draws-for-the-opponents-who-put-no-land",
         ],
     ),
     (
@@ -65,6 +71,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-creature-counts-a-discarded-card-that-was-dredged-back"],
     ),
+    (
+        M::AskedPlayersCountAsTakers,
+        &["608.2h"],
+        &["a-real-spell-returns-one-more-creature-for-each-opponent-who-returned-one"],
+    ),
+    (
+        M::CountsAPlayerWhoDeclined,
+        &["608.2h"],
+        &["a-real-permanent-makes-a-token-for-each-opponent-who-made-one"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -86,9 +102,14 @@ pub const HOMES: &[(M, &str)] = &[
         M::PerPlayerDiscardsInTurn,
         "gx-compile::routine::players::gather",
     ),
+    (M::PerPlayerKindsReadLate, "gx-compile::routine::look_back"),
     (
-        M::PerPlayerKindsReadLate,
-        "gx-compile::routine::look_back",
+        M::AskedPlayersCountAsTakers,
+        "gx-front::lower::lanes::m1_earlier",
+    ),
+    (
+        M::CountsAPlayerWhoDeclined,
+        "gx-front::lower::players::took",
     ),
 ];
 
@@ -101,5 +122,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PerPlayerAsksEveryone => "per-player-asks-everyone",
         M::PerPlayerDiscardsInTurn => "per-player-discards-in-turn",
         M::PerPlayerKindsReadLate => "per-player-kinds-read-late",
+        M::AskedPlayersCountAsTakers => "asked-players-count-as-takers",
+        M::CountsAPlayerWhoDeclined => "counts-a-player-who-declined",
     }
 }

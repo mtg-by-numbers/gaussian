@@ -99,6 +99,20 @@ const READS: &[(&str, &[&str])] = &[
         "65bc4f8a-3226-4648-862b-3f62736ff1ae",
         &["Compare(Count(MovedWhere(0, Owner(Bound(0)))), Gt, Fixed(0))"],
     ),
+    // "Each player who did not": none of what the loop moved was theirs, a permanent by who
+    // controlled it, a card by its owner.
+    (
+        "3909ff79-2103-407c-a812-a5a5a996fce2",
+        &["Not(Compare(Count(MovedBefore(0, Controller(Bound(0)))), Gt, Fixed(0)))"],
+    ),
+    (
+        "53ee4254-fef7-49ec-aafc-0320987764e6",
+        &["Not(Compare(Count(MovedWhere(1, Owner(Bound(0)))), Gt, Fixed(0)))"],
+    ),
+    // "For each opponent who does": one card a player.
+    ("06e1c0fa-767c-4204-972f-d98f770d85f3", &["Count(Moved(1))"]),
+    // The same of an act that moves nothing: a number that goes up inside the "may".
+    ("cc4f1023-09e4-4f27-8712-be72e9694a80", &["BindValue(0, Fixed(0))"]),
     // The set an effect acted on (CR 611.2c), also in an overload's text.
     ("e0d221da-16cd-4399-830f-eecc9a0912eb", &["Untap(Affected(0))"]),
     ("59925461-99f5-4217-8343-49c9b1ce24c1", &["Affected(0)"]),

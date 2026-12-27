@@ -384,6 +384,11 @@ pub const LOWERED: &[&str] = &[
     "SequenceEnd::Top",
     "ObjectFilter::HasAttached",
     "ObjectSet::Difference",
+    // fam-players: which players did (or did not do) what an earlier instruction says
+    // (CR 608.2c), `lanes::m1_earlier` and `players::took`; an act as a cost (CR 118.12), whose
+    // reader refuses every act but those it names.
+    "Condition::PlayerTook",
+    "CostPart::PlayerAction",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

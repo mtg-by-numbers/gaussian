@@ -12,7 +12,7 @@
 //! order is its owner's to choose, CR 401.4, and the union has no owner).
 //! Any other body keeps `players::line`'s loop.
 
-use super::super::{Compiled, Text, put_from_hand, sacrifice};
+use super::super::{Compiled, Text, put_from_hand, results, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
@@ -22,25 +22,35 @@ use gx_prog::filter::seats;
 /// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
 const PUT_OWNER: u8 = 32;
 
+/// Whether the body of `x` is a pick this module compiles: by the bound seat, or by the
+/// controller of a card of each seat's graveyard (CR 608.2d), and not put attached.
+pub(super) fn takes(x: &ForEach) -> bool {
+    let [Effect::ChooseCards(pick)] = &x.body[..] else {
+        return false;
+    };
+    let bound = PlayerRef::Bound(x.binding);
+    let theirs = matches!(
+        &pick.set,
+        ObjSet::Zone { zone: Zone::Graveyard, players: Some(PlayerSet::One(p)), .. } if *p == bound
+    );
+    (pick.player == bound || (theirs && pick.player == PlayerRef::You))
+        && !matches!(pick.to, Some(Destination::BattlefieldAttached(_)))
+}
+
 /// Compiles `x` as one round of choices and one simultaneous move when its
 /// body has that shape; `Ok(false)` leaves `x` to the loop of `players::line`.
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
     let [Effect::ChooseCards(pick)] = &x.body[..] else {
         return Ok(false);
     };
-    let bound = PlayerRef::Bound(x.binding);
-    // CR 608.2d: the controller picks a card of each seat's graveyard.
-    let theirs = matches!(
-        &pick.set,
-        ObjSet::Zone { zone: Zone::Graveyard, players: Some(PlayerSet::One(p)), .. } if *p == bound
-    ) && pick.player == PlayerRef::You;
-    if !(pick.player == bound || theirs) || t.batched {
+    if !takes(x) || t.batched {
         return Ok(false);
     }
+    let bound = PlayerRef::Bound(x.binding);
+    let theirs = pick.player == PlayerRef::You;
     // `to: None` is the battlefield (CR 110.2a): every card enters under its
     // owner, the seat that chose it from its own hand or graveyard.
     let moved = match pick.to {
-        Some(Destination::BattlefieldAttached(_)) => return Ok(false),
         Some(Destination::BattlefieldYours) => None,
         Some(d) => Some(put_from_hand::set_move(d, pick.n, c)?),
         None => None,
@@ -88,6 +98,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     match moved {
         Some((zone, cause, _)) => {
             t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}"));
+            results::record_this_way_reg(t, all);
             crate::routine::linked::moved(all, zone, t)?;
         }
         None => {
@@ -110,6 +121,14 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
 fn put_all(all: u8, (tapped, owners): (bool, bool), t: &mut Text<'_>) -> Result<(), Refusal> {
     let enter = crate::routine::entering::take(t);
     let o = t.reg()?;
+    // CR 400.7, 608.2c: a later instruction reads the permanents that arrived.
+    let arrived = if t.this_way.read() {
+        let set = sacrifice::free_set(t, "each player chooses cards")?;
+        t.lines.push(format!("COLLECT_NEXT s{set}"));
+        Some(set)
+    } else {
+        None
+    };
     t.lines.push("BATCH_OPEN".into());
     let at = t.pc();
     t.lines.push(String::new());
@@ -122,5 +141,8 @@ fn put_all(all: u8, (tapped, owners): (bool, bool), t: &mut Text<'_>) -> Result<
     let out = t.pc();
     t.lines.push("BATCH_CLOSE".into());
     t.lines[at] = format!("FOR_EACH_IN r{o}, s{all}, #{out}");
+    if let Some(set) = arrived {
+        results::record_this_way_reg(t, set);
+    }
     Ok(())
 }

@@ -1,0 +1,54 @@
+# Four seats. At the end step of its controller, a real permanent (Oracle id
+# 53ee4254-fef7-49ec-aafc-0320987764e6) draws a card, lets each player put a land card from their
+# hand onto the battlefield, and then each opponent who put none draws a card. p1 and p2 put a
+# land, p3 declines, p4 has none. The lands enter together (CR 101.4), and p3 and p4 draw (CR
+# 608.2c, 608.2h).
+scenario a-real-permanent-draws-for-the-opponents-who-put-no-land
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger lands oracle multiplayer players
+def "Stand-in Summit" oracle 53ee4254-fef7-49ec-aafc-0320987764e6
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Stand-in Summit" as @x
+card p1 hand "Plain Forest" as @l1
+card p2 hand "Plain Forest" as @l2
+card p3 hand "Plain Forest" as @l3
+card p4 hand "Filler Card" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l1
+p2 choose @l2
+
+[expect]
+decision p3 choose
+zone @l1 hand
+zone @l2 hand
+count p1 hand 2
+
+[actions]
+p3 choose done
+
+[expect]
+zone @l1 battlefield
+zone @l2 battlefield
+controller @l2 p2
+zone @l3 hand
+count p1 hand 1
+count p2 hand 0
+count p3 hand 2
+count p4 hand 2

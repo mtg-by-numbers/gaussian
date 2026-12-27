@@ -136,8 +136,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     line_with(e, false, c, t)
 }
 
-/// Compiles an optional single-permanent `Effect::Sacrifice` (`min` 0, `max` 1,
-/// CR 608.2d) into `t`.
+/// Compiles an optional `Effect::Sacrifice` of one permanent by each of its players (`min` 0,
+/// `max` 1, CR 608.2d) into `t`.
 pub(super) fn line_optional(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     line_with(e, true, c, t)
 }
@@ -317,8 +317,14 @@ fn seat_operand(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     if upto {
-        let s = player(&PlayerRef::You, t)?;
         let k = t.reg()?;
+        let PlayerSet::One(p) = players else {
+            // CR 101.4, 608.2d: every seat in turn order picks one or none.
+            t.lines
+                .push(format!("LOAD r{k}, #{}", 255 | CHOOSE_OBJ_UPTO));
+            return Ok(format!("r{k}"));
+        };
+        let s = player(p, t)?;
         t.lines.push(format!("ADD r{k}, {s}, #{CHOOSE_OBJ_UPTO}"));
         return Ok(format!("r{k}"));
     }
