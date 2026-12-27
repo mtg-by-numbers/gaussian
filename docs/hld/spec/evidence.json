@@ -1799,6 +1799,173 @@
     "tried": 22
    },
    "parity": null
+  },
+  {
+   "bench": {
+    "against": "66187f0d9a46",
+    "baseline": "3dbe90d5e2d9",
+    "drift_pct": {
+     "blob@4": 0.0,
+     "cast_resolve@4": 0.608,
+     "cmdr_mix@4": 0.578,
+     "cmdr_tokens@4": 1.745,
+     "derive_dirty1@4": 0.194,
+     "derive_dirty1@8": 0.191,
+     "fork@4": 0.0,
+     "legal@4": 1.41,
+     "legal@8": 1.37,
+     "real_cmdr_game@4": 1.354,
+     "real_cmdr_whole@4": 0.35,
+     "replace_choice@4": 1.466,
+     "search_mark@4": 1.528,
+     "search_mark@8": 1.298,
+     "search_redeal_cmdr@4": -0.014,
+     "search_sim_cmdr_d32_fork@4": 0.375,
+     "search_sim_cmdr_d32_mark@4": 0.102,
+     "search_sim_cmdr_d48_fork@4": 0.354,
+     "search_sim_cmdr_d48_mark@4": 0.242,
+     "search_sim_cmdr_d8_fork@4": 0.405,
+     "search_sim_cmdr_d8_mark@4": 0.136,
+     "search_tree_cmdr_s100@4": 0.871,
+     "search_tree_cmdr_s100_held8@4": 0.975,
+     "search_tree_cmdr_s100_opp0@4": 0.861,
+     "search_tree_cmdr_s100_skip@4": 0.907,
+     "search_tree_cmdr_s400@4": 1.278,
+     "search_tree_cmdr_s64@4": 0.889,
+     "transition@4": 0.564,
+     "transition@8": 0.798,
+     "trigger_wipe@4": 0.842,
+     "undo_1@4": 0.0
+    },
+    "rows": {
+     "blob@4": 2282630.0,
+     "cast_resolve@4": 202134.2,
+     "cmdr_mix@4": 196187286.0,
+     "cmdr_tokens@4": 197676196.0,
+     "derive_dirty1@4": 1033.5,
+     "derive_dirty1@8": 1051.5,
+     "fork@4": 50869.0,
+     "legal@4": 719.0,
+     "legal@8": 740.0,
+     "real_cmdr_game@4": 15692.7,
+     "real_cmdr_whole@4": 102486749.8,
+     "replace_choice@4": 8788.0,
+     "search_mark@4": 15722.8,
+     "search_mark@8": 16967.4,
+     "search_redeal_cmdr@4": 199234.5,
+     "search_sim_cmdr_d32_fork@4": 751355.8,
+     "search_sim_cmdr_d32_mark@4": 875304.0,
+     "search_sim_cmdr_d48_fork@4": 1087678.6,
+     "search_sim_cmdr_d48_mark@4": 1290099.7,
+     "search_sim_cmdr_d8_fork@4": 274005.6,
+     "search_sim_cmdr_d8_mark@4": 277542.8,
+     "search_tree_cmdr_s100@4": 33385471.6,
+     "search_tree_cmdr_s100_held8@4": 28295494.3,
+     "search_tree_cmdr_s100_opp0@4": 88396239.1,
+     "search_tree_cmdr_s100_skip@4": 44067042.6,
+     "search_tree_cmdr_s400@4": 151269764.8,
+     "search_tree_cmdr_s64@4": 20322047.2,
+     "transition@4": 5584.8,
+     "transition@8": 4181.5,
+     "trigger_wipe@4": 634984.2,
+     "undo_1@4": 940.0
+    },
+    "tolerance_pct": 2.0
+   },
+   "census": {
+    "cards": 32731,
+    "checked": 3066,
+    "compiled": 23906
+   },
+   "commit": "409428b27457c95d3ea192fc0b69d6a28ebfb463",
+   "date": "2026-12-26T23:58:35-07:00",
+   "four_seat": {
+    "deccap": 0,
+    "games": 1600,
+    "stalled": 0
+   },
+   "ledger": {
+    "deferred": 331,
+    "edge": 1415,
+    "fixture": 388,
+    "ids": 3330,
+    "na": 467,
+    "not_impl": 518,
+    "partial": 120,
+    "proven": 1894,
+    "sections": {
+     "1": {
+      "deferred": 43,
+      "na": 87,
+      "not_impl": 46,
+      "partial": 23,
+      "proven": 331
+     },
+     "2": {
+      "deferred": 1,
+      "na": 61,
+      "not_impl": 12,
+      "partial": 3,
+      "proven": 57
+     },
+     "3": {
+      "deferred": 1,
+      "na": 59,
+      "not_impl": 13,
+      "partial": 5,
+      "proven": 102
+     },
+     "4": {
+      "deferred": 6,
+      "na": 21,
+      "not_impl": 7,
+      "partial": 4,
+      "proven": 49
+     },
+     "5": {
+      "deferred": 3,
+      "na": 20,
+      "not_impl": 1,
+      "partial": 8,
+      "proven": 133
+     },
+     "6": {
+      "deferred": 0,
+      "na": 26,
+      "not_impl": 47,
+      "partial": 19,
+      "proven": 244
+     },
+     "7": {
+      "deferred": 39,
+      "na": 178,
+      "not_impl": 387,
+      "partial": 54,
+      "proven": 919
+     },
+     "8": {
+      "deferred": 145,
+      "na": 8,
+      "not_impl": 2,
+      "partial": 3,
+      "proven": 25
+     },
+     "9": {
+      "deferred": 93,
+      "na": 7,
+      "not_impl": 3,
+      "partial": 1,
+      "proven": 34
+     }
+    },
+    "shared": 25,
+    "weak": 91
+   },
+   "mutants": {
+    "killed": 27,
+    "tried": 39
+   },
+   "parity": null
   }
  ],
  "schema": 1
