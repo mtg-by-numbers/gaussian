@@ -1,0 +1,57 @@
+# p3 copies p2's instant (Oracle id 5799baed-3457-4bf2-adf3-239a41dcc1c8), which prevents all
+# damage creatures of its controller's opponents would deal this turn. The copy is p3's spell
+# (CR 707.10), so its effect is about p3's opponents: p2's creature deals none and p3's does.
+# Once p2's own spell has resolved too, p3's creature deals none either.
+scenario a-copied-prevention-reads-the-opponents-of-the-copys-controller
+cites 615.1
+source cr-rule 615.1
+seats 4
+format duel
+tag replace damage oracle copy multiplayer
+def "Quiet Wood" oracle 5799baed-3457-4bf2-adf3-239a41dcc1c8
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Quiet Wood" as @wood
+card p3 hand "Echo Charm" as @echo
+card p2 battlefield "Moss Bear" as @bear2
+card p3 battlefield "Moss Bear" as @bear3
+mana p2 {2}{G}
+mana p3 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @wood
+p2 pass
+p3 cast @echo target @wood
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op DEAL_DAMAGE @bear2 p4 2
+p3 op DEAL_DAMAGE @bear3 p4 3
+
+[expect]
+zone @wood stack
+life p4 17
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 op DEAL_DAMAGE @bear3 p4 3
+
+[expect]
+zone @wood graveyard
+life p4 17

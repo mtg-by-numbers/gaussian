@@ -17,6 +17,7 @@ use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{CreatedShield, PreventToObject};
+use gx_prog::side;
 use gx_state::event::emit::DEALT_COMBAT;
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::Undo;
@@ -37,7 +38,7 @@ const UNIT_RED: u16 = 104;
 const UNIT_BLUE: u16 = 105;
 const SPELL_ID: u16 = 201;
 
-struct Prog(Vec<ReplDef>);
+struct Prog(Vec<ReplDef>, Vec<gx_prog::filter::Filter>);
 
 impl Prog {
     fn of(row: &layout::Row) -> Self {
@@ -49,7 +50,7 @@ impl Prog {
             },
             zq: d.zq, qualifier: d.qualifier, class: d.class, flags: d.flags,
             routine: d.routine, affected: d.affected, source: d.source,
-        }).collect())
+        }).collect(), row.created_filters.clone())
     }
 }
 
@@ -67,6 +68,11 @@ impl Program for Prog {
     fn statics(&self, _: u16, _: u8) -> &[Static] { &[] }
     fn part(&self, _: u16, _: u8) -> Option<Part> { None }
     fn has_repl_routines(&self) -> bool { !self.0.is_empty() }
+    fn side_flags(&self) -> u32 { side::flag(side::SHIELD_ROW) }
+    fn side_filter(&self, table: u8, key: u32) -> Option<&gx_prog::filter::Filter> {
+        let mut rows = (0u8..).zip(&self.1);
+        rows.find(|&(k, _)| table == side::SHIELD_ROW && key == side::key(SPELL_ID, 0, k)).map(|(_, f)| f)
+    }
     fn repl_routine_at(&self, r: u16, idx: u16) -> Option<ReplDef> {
         (r == SPELL_ID).then(|| self.0.get(usize::from(idx)).copied()).flatten()
     }

@@ -119,6 +119,13 @@ impl<'a> ProgFilters<'a> {
         self.push(f, 0)
     }
 
+    /// The code of `f` as the affected filter of a row an effect makes (CR 611.2c, 614.1):
+    /// always a filter row, since the fixed codes read such a row's recipient as the
+    /// source. The maker's own choice is refused, as in [`made_source`](Self::made_source).
+    pub fn made_affected(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        self.push(f, crate::filter::fills::MADE)
+    }
+
     fn build(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
         match f {
             Filter::Any => Ok(filter::ANY),

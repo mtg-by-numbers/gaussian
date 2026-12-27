@@ -459,6 +459,17 @@ fn players_and_objects_and_players_prevention_lowers_unit_and_release() {
     assert_eq!(res.expect("player prevention lowers"), ptp(PlayerSet::All, Filter::Type(CardType::Creature), false));
     assert!(ledger.unread(&op).is_empty(), "{:?}", ledger.unread(&op));
 
+    // A word with no code of its own names permanents too (CR 109.2).
+    let op = json(&format!(
+        r#"{{"kind":"CreateReplacement","args":{{"body":{},"duration":"EndOfTurn",
+        "event":{{"Damage":{{"grouping":"SourceRecipient","kind":"Any",
+        "recipients":{{"Players":{{"kind":"All"}}}},"source_kind":"Permanent",
+        "sources":{{"args":"Enchantment","kind":"CardType"}},"subject":"Recipient"}}}},"limit":"UntilExpired"}}}}"#,
+        body(PREVENT)
+    ));
+    let enchantments = Filter::AllOf(vec![Filter::Type(CardType::Enchantment), Filter::Zone(Zone::Battlefield)]);
+    assert_eq!(ability::effect(&op), Ok(ptp(PlayerSet::All, enchantments, false)));
+
     for (kind, combat_only) in [("Any", false), ("Combat", true)] {
         let oap_spell = json(&format!(
             r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},

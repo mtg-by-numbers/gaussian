@@ -53,7 +53,9 @@ pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
 pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
 /// A replacement's affected filter, as the event is probed (CR 614.1): the
 /// probe reads no attachment and no combat state.
-pub const REPLACEMENT: u16 = counters::AT_SCOPE | needs::CHOSEN | needs::MARK;
+pub const REPLACEMENT: u16 = MADE | needs::CHOSEN;
+/// The same of a replacement an effect made, whose maker may be gone with its choice.
+pub const MADE: u16 = counters::AT_SCOPE | needs::MARK;
 /// The source of combat damage, live as it is dealt (CR 510.2): its counters,
 /// its attachments and its place in the combat.
 pub const COMBAT_SOURCE: u16 = counters::AT_SCOPE | needs::DEFENDER;

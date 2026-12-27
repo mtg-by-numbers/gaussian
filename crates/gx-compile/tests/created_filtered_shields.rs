@@ -33,8 +33,8 @@ fn dis(ops: &[Op]) -> String {
 /// names a seat, whose departure then ends the row (CR 800.4a).
 fn keyed(code: u16) -> &'static str {
     match code {
-        filter::ANY | filter::CREATURE => "SHIELD #15, #65535, #0",
-        _ => "SHIELD ctx.controller, #65535, #0",
+        filter::CREATURE_YOU | filter::YOUR_OBJECT => "SHIELD ctx.controller, #65535, #0",
+        _ => "SHIELD #15, #65535, #0",
     }
 }
 
@@ -121,7 +121,7 @@ fn prevent_to_players_compiles_for_player_sets_sources_and_abilities() {
 }
 
 #[test]
-fn prevent_to_object_compiles_live_filters_and_falls_back_for_other_sets() {
+fn prevent_to_object_compiles_every_described_set_to_one_live_row() {
     let st = Subtypes::default();
     st.id("Dog").expect("a subtype id");
     let pto = |f, combat_only| Effect::PreventToObject(Box::new(PreventToObject { set: bf_set(f), combat_only }));
@@ -130,23 +130,16 @@ fn prevent_to_object_compiles_live_filters_and_falls_back_for_other_sets() {
         (Filter::Type(CardType::Creature), filter::CREATURE),
         (Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Controller(Relation::You)]), filter::CREATURE_YOU),
         (Filter::AllOf(vec![Filter::Controller(Relation::You), Filter::Type(CardType::Creature)]), filter::CREATURE_YOU),
-        (Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Controller(Relation::Opponent)]), filter::OPPONENT_CREATURE),
+        (Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Controller(Relation::Opponent)]), filter::PROGRAM),
+        (Filter::Any, filter::PROGRAM),
+        (Filter::AllOf(vec![Filter::Type(CardType::Artifact), Filter::Type(CardType::Creature)]), filter::PROGRAM),
+        (Filter::AllOf(vec![Filter::Subtype("Dog".into()), Filter::Controller(Relation::You)]), filter::PROGRAM),
         (Filter::Controller(Relation::You), filter::YOUR_OBJECT),
     ] {
         let row = layout::compile(&spell(vec![pto(f, false)], vec![]), &st).unwrap();
         let text = dis(&row.ops);
         assert!(text.contains(keyed(want)) && !text.contains("FOR_EACH_OBJ"), "{text}");
         assert_eq!(row.created[0].affected, want);
-    }
-
-    for f in [
-        Filter::Any,
-        Filter::AllOf(vec![Filter::Type(CardType::Artifact), Filter::Type(CardType::Creature)]),
-        Filter::AllOf(vec![Filter::Subtype("Dog".into()), Filter::Controller(Relation::You)]),
-    ] {
-        let row = layout::compile(&spell(vec![pto(f, true)], vec![]), &st).unwrap();
-        assert!(dis(&row.ops).contains("FOR_EACH_OBJ"));
-        assert_eq!((row.created[0].affected, row.created[0].qualifier), (filter::SELF, qual::COMBAT));
     }
 }
 
@@ -158,10 +151,10 @@ fn die_exile_matching_compiles_live_filters_and_objects_and_players_pair() {
         (Filter::Any, filter::ANY),
         (cr.clone(), filter::CREATURE),
         (Filter::Controller(Relation::You), filter::YOUR_OBJECT),
-        (Filter::AllOf(vec![cr.clone(), Filter::Controller(Relation::Opponent)]), filter::OPPONENT_CREATURE),
+        (Filter::AllOf(vec![cr.clone(), Filter::Controller(Relation::Opponent)]), filter::PROGRAM),
         (Filter::AllOf(vec![cr.clone(), Filter::Controller(Relation::You)]), filter::CREATURE_YOU),
-        (Filter::AllOf(vec![cr.clone(), Filter::Controller(Relation::Opponent), Filter::Not(Box::new(Filter::Token))]), filter::OPPONENT_NONTOKEN_CREATURE),
-        (Filter::AllOf(vec![cr.clone(), Filter::Owner(Relation::Opponent), Filter::Not(Box::new(Filter::Token))]), filter::OPPONENT_OWNED_NONTOKEN_CREATURE),
+        (Filter::AllOf(vec![cr.clone(), Filter::Controller(Relation::Opponent), Filter::Not(Box::new(Filter::Token))]), filter::PROGRAM),
+        (Filter::AllOf(vec![cr.clone(), Filter::Owner(Relation::Opponent), Filter::Not(Box::new(Filter::Token))]), filter::PROGRAM),
     ] {
         let row = layout::compile(&spell(vec![Effect::DieExileMatching { objects }], vec![]), &st).unwrap();
         assert!(dis(&row.ops).contains(keyed(want)));
@@ -171,9 +164,6 @@ fn die_exile_matching_compiles_live_filters_and_objects_and_players_pair() {
             (kind::ZONE_MOVE, replace::DIE, routine::code(routine::REDIRECT, routine::ZONE_EXILE), want)
         );
     }
-
-    let err = layout::compile(&spell(vec![Effect::DieExileMatching { objects: Filter::Type(CardType::Artifact) }], vec![]), &st).unwrap_err();
-    assert_eq!(err, "engine:die exile filter");
 
     let pair = layout::compile(
         &spell(
