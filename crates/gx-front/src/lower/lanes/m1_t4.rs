@@ -267,57 +267,102 @@ fn rewrite_filter(v: &mut Value, m: &Map) {
     }
 }
 
+/// Raw object slice lookup without crediting the unread-field ledger.
+fn raw_obj(v: &Value) -> Option<&[(String, Value)]> {
+    match v {
+        Value::Obj(m) => Some(m),
+        _ => None,
+    }
+}
+
+/// Member `k` of `v`, found without crediting the unread-field ledger.
+fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    raw_obj(v)?.iter().find(|(n, _)| n == k).map(|(_, x)| x)
+}
+
+/// The target specs of `a` (without crediting the unread-field ledger).
+fn raw_spell_specs(a: &Value) -> Option<&[Value]> {
+    let mut x = a;
+    while matches!(
+        raw(x, "kind").and_then(Value::str),
+        Some("WithPresentation" | "Scoped")
+    ) {
+        x = raw(raw(x, "args")?, "ability")?;
+    }
+    let k = raw(x, "kind")?.str()?;
+    if !matches!(k, "Spell" | "Activated" | "Triggered") {
+        return None;
+    }
+    let ann = raw(raw(x, "args")?, "announcement")?;
+    if !raw(ann, "modes").is_none_or(Value::is_null) {
+        return None;
+    }
+    raw(ann, "targets")?.arr()
+}
+
 /// The slot `s` of `Not(InSet(Targets(s)))`, or `None`.
+/// Uses raw lookups and enforces exact `("kind", "args")` shape (`len() == 2`)
+/// on all three nodes so no extra sibling key is silently waived.
 fn not_in_set_targets(v: &Value) -> Option<i64> {
-    if v.get("kind").and_then(Value::str) != Some("Not") {
+    if raw_obj(v)?.len() != 2 || raw(v, "kind")?.str() != Some("Not") {
         return None;
     }
-    let inner = v.get("args")?;
-    if inner.get("kind").and_then(Value::str) != Some("InSet") {
+    let inner = raw(v, "args")?;
+    if raw_obj(inner)?.len() != 2 || raw(inner, "kind")?.str() != Some("InSet") {
         return None;
     }
-    let set = inner.get("args")?;
-    (set.get("kind").and_then(Value::str) == Some("Targets"))
-        .then(|| set.get("args").and_then(Value::int))
-        .flatten()
+    let set = raw(inner, "args")?;
+    if raw_obj(set)?.len() != 2 || raw(set, "kind")?.str() != Some("Targets") {
+        return None;
+    }
+    raw(set, "args")?.int()
 }
 
 /// Credits original `Not(InSet(Targets(s)))` target-filter nodes rewritten by
-/// [`rewrite_filter`] in `a`'s target specs.
-fn credit_not_in_set(v: &Value, m: &Map) {
-    if let Some(s) = not_in_set_targets(v)
+/// [`rewrite_filter`] into `AllOf(arms)` (`n >= 2`) by aligning against `arms[0]`.
+fn credit_not_in_set(since: crate::fields::Mark, orig: &Value, copy: &Value, m: &Map) {
+    if let Some(s) = not_in_set_targets(orig)
         && let Some((_, n)) = m.slot(s)
-        && n <= MAX_WORD
+        && (2..=MAX_WORD).contains(&n)
+        && raw(copy, "kind").and_then(Value::str) == Some("AllOf")
+        && let Some(arms) = raw(copy, "args").and_then(Value::arr)
+        && let Some(first) = arms.first()
     {
-        crate::fields::consume(
-            v,
-            "CR 115.3: target-set exclusion rewritten to per-target Not(SameObject)",
-        );
+        crate::fields::read_rewritten(since, orig, first);
         return;
     }
-    match v {
-        Value::Arr(a) => a.iter().for_each(|x| credit_not_in_set(x, m)),
-        Value::Obj(o) => o.iter().for_each(|(_, x)| credit_not_in_set(x, m)),
+    match (orig, copy) {
+        (Value::Obj(om), Value::Obj(_)) => {
+            for (k, v) in om {
+                if let Some(w) = raw(copy, k) {
+                    credit_not_in_set(since, v, w, m);
+                }
+            }
+        }
+        (Value::Arr(os), Value::Arr(cs)) if os.len() == cs.len() => {
+            for (v, w) in os.iter().zip(cs) {
+                credit_not_in_set(since, v, w, m);
+            }
+        }
         _ => {}
     }
 }
 
 /// Credits `orig`'s target-spec filters against their spread counterparts in
-/// `copy`, plus any `Not(InSet(Targets(s)))` nodes rewritten by [`rewrite_filter`].
+/// `copy`, plus any `Not(InSet(Targets(s)))` nodes rewritten into `AllOf(arms)`.
 fn credit_spec_filters(since: crate::fields::Mark, a: &Value, copy: &Value, m: &Map) {
-    let (Some((_, orig_ts)), Some((_, copy_ts))) = (spell_specs(a), spell_specs(copy)) else {
+    let (Some(orig_ts), Some(copy_ts)) = (raw_spell_specs(a), raw_spell_specs(copy)) else {
         return;
     };
     for (s, t) in orig_ts.iter().enumerate() {
-        let Some(f) = t.get("filter") else {
-            continue;
-        };
         if let Some((start, _)) = m.slot(s as i64)
-            && let Some(cf) = copy_ts.get(start as usize).and_then(|c| c.get("filter"))
+            && let Some(c) = copy_ts.get(start as usize)
         {
-            crate::fields::read_rewritten(since, f, cf);
+            crate::fields::read_rewritten(since, t, c);
+            if let (Some(f), Some(cf)) = (raw(t, "filter"), raw(c, "filter")) {
+                credit_not_in_set(since, f, cf, m);
+            }
         }
-        credit_not_in_set(f, m);
     }
 }
 

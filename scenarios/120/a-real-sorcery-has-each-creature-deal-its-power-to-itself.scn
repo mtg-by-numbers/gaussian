@@ -4,8 +4,8 @@
 # event (CR 120.8); a 2/2 dies to its own damage; a 2/4 survives with 2 damage
 # marked; a noncreature land is unaffected.
 scenario a-real-sorcery-has-each-creature-deal-its-power-to-itself
-cites 120.3e
-source cr-rule 120.3e
+cites 120.8
+source cr-rule 120.8
 seats 2
 format duel
 tag damage oracle

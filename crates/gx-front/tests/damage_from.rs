@@ -489,3 +489,117 @@ fn deal_damage_from_each_unread_key_refuses() {
         Some("shape:deal damage from each")
     );
 }
+
+/// #3536: an extra sibling key inside `Not`, `InSet`, or `Targets` of a
+/// `Not(InSet(Targets(0)))` target filter must prevent rewriting and never be
+/// waived by the unread-field ledger.
+#[test]
+fn not_in_set_targets_with_extra_sibling_key_is_not_waived() {
+    let cases = [
+        (
+            "Not",
+            r#"{"kind": "Not", "extra": true, "args": {"kind": "InSet", "args": {"kind": "Targets", "args": 0}}}"#,
+        ),
+        (
+            "InSet",
+            r#"{"kind": "Not", "args": {"kind": "InSet", "extra": true, "args": {"kind": "Targets", "args": 0}}}"#,
+        ),
+        (
+            "Targets",
+            r#"{"kind": "Not", "args": {"kind": "InSet", "args": {"kind": "Targets", "extra": true, "args": 0}}}"#,
+        ),
+    ];
+    for (node, excl) in cases {
+        let raw = format!(
+            r#"{{
+                "characteristics": {{
+                    "card_types": ["Instant"],
+                    "supertypes": [],
+                    "subtypes": [],
+                    "mana_cost": [{{"Generic": 2}}, {{"Color": "Green"}}]
+                }},
+                "abilities": [{{
+                    "kind": "Spell",
+                    "args": {{
+                        "announcement": {{
+                            "modes": null,
+                            "targets": [
+                                {{
+                                    "slot": 0,
+                                    "count": {{"UpTo": {{"kind": "Constant", "args": 2}}}},
+                                    "kind": {{"Object": {{"kind": "Permanent", "zones": ["Battlefield"]}}}},
+                                    "filter": {{
+                                        "kind": "AllOf",
+                                        "args": [
+                                            {{"kind": "CardType", "args": "Creature"}},
+                                            {{"kind": "ControlledBy", "args": {{"kind": "One", "args": {{"kind": "AbilityController"}}}}}}
+                                        ]
+                                    }},
+                                    "chooser": null,
+                                    "constraints": [],
+                                    "distribute": null,
+                                    "players": null
+                                }},
+                                {{
+                                    "slot": 1,
+                                    "count": {{"Exactly": {{"kind": "Constant", "args": 1}}}},
+                                    "kind": {{"Object": {{"kind": "Permanent", "zones": ["Battlefield"]}}}},
+                                    "filter": {{
+                                        "kind": "AllOf",
+                                        "args": [
+                                            {{"kind": "CardType", "args": "Creature"}},
+                                            {excl}
+                                        ]
+                                    }},
+                                    "chooser": null,
+                                    "constraints": [],
+                                    "distribute": null,
+                                    "players": null
+                                }}
+                            ]
+                        }},
+                        "body": {{
+                            "instructions": [{{
+                                "kind": "Effect",
+                                "args": {{
+                                    "operation": {{
+                                        "kind": "DealDamageFromEach",
+                                        "args": {{
+                                            "sources": {{"kind": "Targets", "args": 0}},
+                                            "recipients": {{
+                                                "kind": "Objects",
+                                                "args": {{"kind": "One", "args": {{"kind": "Target", "args": {{"slot": 1, "index": 0}}}}}}
+                                            }},
+                                            "amount": {{
+                                                "kind": "ObjectProperty",
+                                                "args": {{
+                                                    "property": "Power",
+                                                    "object": {{"kind": "Affected"}},
+                                                    "information": "CurrentOrLastKnown"
+                                                }}
+                                            }}
+                                        }}
+                                    }}
+                                }}
+                            }}]
+                        }}
+                    }}
+                }}]
+            }}"#
+        );
+        let f = face_rec(&raw);
+        let (res, ledger) = gx_front::fields::armed(&f.card, || lower::lower(&f));
+        assert_eq!(
+            res.err().as_deref(),
+            Some("ObjectFilter::InSet"),
+            "extra key in {node} must not rewrite Not(InSet(Targets(0)))"
+        );
+        let unread = ledger.unread(&f.card);
+        assert!(
+            unread
+                .iter()
+                .any(|p| p == "abilities[0].args.announcement.targets[1].filter"),
+            "filter with extra key in {node} must remain unread (never waived), got {unread:?}"
+        );
+    }
+}

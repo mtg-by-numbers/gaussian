@@ -5,8 +5,8 @@
 # while the other creature's does not; choosing only one source via `done`
 # skips the second optional slot cleanly.
 scenario a-real-instant-has-up-to-two-creatures-deal-their-power-to-another
-cites 120.3f
-source cr-rule 120.3f
+cites 120.4
+source cr-rule 120.4
 seats 2
 format duel
 tag damage oracle
