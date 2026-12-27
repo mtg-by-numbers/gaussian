@@ -1,0 +1,41 @@
+# CR 201.2, 613.4c: a real 4/4 creature with a +1/+1 counter on it (Oracle id
+# fb818376-6e87-4aa3-a050-4b5f82942593) gets +1/+1 for each land of one name
+# its controller controls. Two of three lands bear the name, so it is 7/7; the
+# opponent's land of that name and the basic land do not count. A third such
+# land makes it 8/8, and one that leaves takes its share away.
+scenario a-pump-counts-the-lands-of-one-name-you-control
+cites 613.4c
+source cr-rule 613.4c
+seats 2
+format duel
+tag layer names oracle
+def "Hollow Giant" oracle fb818376-6e87-4aa3-a050-4b5f82942593
+def "Grey Flat" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Hollow Giant" as @giant counter +1/+1 1
+card p1 battlefield "Grey Flat" as @flat
+card p1 battlefield "Grey Flat"
+card p1 battlefield "Deep Woods"
+card p1 hand "Grey Flat" as @third
+card p2 battlefield "Grey Flat"
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @giant 7 7
+
+[actions]
+p1 play @third
+
+[expect]
+stats @giant 8 8
+
+[actions]
+p1 op DESTROY @flat
+
+[expect]
+stats @giant 7 7

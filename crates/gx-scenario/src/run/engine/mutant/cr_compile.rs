@@ -256,6 +256,7 @@ impl super::Mutation {
             Self::RevealSet(m) => Some(super::reveal_set::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
             Self::PrintedName(m) => Some(super::printed_name::toggle(m)),
+            Self::ExcessCompile(m) => Some(super::excess_compile::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
             Self::ExchangeControl(m) => Some(super::exchange_control::toggle(m)),
             Self::SubjectIfOther(m) => Some(super::subject_if_other::toggle(m)),
@@ -319,7 +320,6 @@ impl super::Mutation {
             Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
-            Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
             _ => self.newest_toggle(),
         }
     }
@@ -327,7 +327,10 @@ impl super::Mutation {
     /// [`Self::later_toggle`], split for its length: new mutants go here.
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
+            Self::CountExt(m) => super::count_ext::toggle(m),
+            Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
             Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
+            Self::UntapSkip(m) => Some(super::untap_skip::toggle(m)),
             Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
             Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
             Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),

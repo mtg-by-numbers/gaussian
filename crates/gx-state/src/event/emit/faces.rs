@@ -357,8 +357,9 @@ pub mod cast_as {
 pub(super) struct FaceCarry {
     /// CR 707.10f: a copy of a permanent spell resolves into a token.
     token: bool,
-    /// CR 708.4: a face-down spell resolves face down, this profile.
-    down: Option<u8>,
+    /// CR 708.4, 708.5: a face-down spell resolves face down, this profile, known to the
+    /// seats that knew the spell.
+    down: Option<(u8, u8)>,
     /// CR 708.9: a face-down object leaving the battlefield or stack is revealed.
     reveal: bool,
     /// CR 716.3d: a resolved Adventure goes on an adventure in exile.
@@ -417,7 +418,7 @@ impl<B: MarkOps> Regions<'_, B> {
             token: resolves
                 && s.status & status::COPY != 0
                 && !crate::mutant::on("spell-copy-stays-card"),
-            down: (resolves && down).then_some(s.down),
+            down: (resolves && down).then_some((s.down, s.known)),
             reveal: down && !resolves && (from == stack || from == bf),
             adventure,
             prototype,
@@ -437,9 +438,10 @@ impl<B: MarkOps> Regions<'_, B> {
         if c.token {
             s.status |= status::TOKEN;
         }
-        if let Some(p) = c.down {
+        if let Some((p, known)) = c.down {
             s.status |= status::FACE_DOWN;
             s.down = p;
+            s.known = known;
         }
         if c.reveal {
             s.known = all;

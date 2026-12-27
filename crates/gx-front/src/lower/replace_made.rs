@@ -16,12 +16,13 @@ use super::replace::{
 use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind, shape};
 use crate::json::Value;
+use gx_ir::ability::{Ability, Repl};
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{
-    CreatedShield, DamageClass, MadeChange, MadeEvent, MadeReplacement, MadeTo, PreventToObject,
-    RedirectTo, RiderThen,
+    CreatedShield, DamageClass, MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo,
+    PreventToObject, RedirectTo, RiderThen,
 };
 use gx_ir::value::Value as Num;
 
@@ -45,6 +46,7 @@ pub(super) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
                     .map(effect_of)
                     .or_else(|| die_exile(a))
                     .or_else(|| exile_if_leaves(a))
+                    .or_else(|| printed(a))
             })
             .flatten()
             .map(Ok)
@@ -601,6 +603,75 @@ fn body(b: &Value, event: &MadeEvent) -> Option<MadeChange> {
     };
     // A result something else reads has no place in the row.
     (result(ins.last()?)? >= UNUSED).then_some(MadeChange::Prevent(then))
+}
+
+/// An effect worded as a permanent's own replacement is, read by the reader of those
+/// ([`super::replace::ability`]).
+fn printed(a: &Value) -> Option<Effect> {
+    let (once, amount) = limit(field(a, "limit"))?;
+    let until = until(field(a, "duration"))?;
+    let body = field(a, "body");
+    let unread = |i| field(args(i), "result").uint().is_some_and(|n| n >= UNUSED);
+    if amount.is_some() || !field(body, "instructions").arr()?.iter().all(unread) {
+        return None;
+    }
+    let (event, on) = named_player(field(a, "event"));
+    let x = Value::Obj(vec![
+        ("active".into(), Value::Str("Battlefield".into())),
+        ("event".into(), event),
+        ("body".into(), body.clone()),
+    ]);
+    let read = super::replace::ability(&x).or_else(|| {
+        super::lanes::ability(&Value::Obj(vec![
+            ("kind".into(), Value::Str("Replacement".into())),
+            ("args".into(), x.clone()),
+        ]))
+    });
+    let Ability::Replacement(repl) = read?.ok()? else {
+        return None;
+    };
+    // "The next time" is one event: cards are drawn one at a time (CR 121.2).
+    if once && !matches!(repl, Repl::DrawInstead { .. }) {
+        return None;
+    }
+    Some(Effect::MakePrinted(Box::new(MadePrinted {
+        repl,
+        on,
+        until,
+        once,
+    })))
+}
+
+/// `event`, and the player other than its controller whom the effect names for it: that player's
+/// event is then written as an opponent's, so that what the controller does stays apart from it.
+fn named_player(event: &Value) -> (Value, Option<PlayerRef>) {
+    let same = || (event.clone(), None);
+    let Some(e) = event.get("Player").and_then(Value::obj) else {
+        return same();
+    };
+    let whom = event.get("Player").map(|e| field(e, "players"));
+    let Some(Ok(PlayerSet::One(p))) = whom.map(filter::player_set) else {
+        return same();
+    };
+    if p == PlayerRef::You {
+        return same();
+    }
+    let opponents = Value::Obj(vec![
+        ("kind".into(), Value::Str("OpponentsOf".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![(
+                "kind".into(),
+                Value::Str("AbilityController".into()),
+            )]),
+        ),
+    ]);
+    let e = e.iter().map(|(k, v)| {
+        let v = if k == "players" { &opponents } else { v };
+        (k.clone(), v.clone())
+    });
+    let event = Value::Obj(vec![("Player".into(), Value::Obj(e.collect()))]);
+    (event, Some(p))
 }
 
 /// Any move off the battlefield that becomes an exile (CR 614.1a), of one object the effect

@@ -4,7 +4,7 @@
 //! | `CopyOnStack` | IR |
 //! |---|---|
 //! | the same, `targets: {"Each": a set}` or `{"To": one object}`, one copy | `Effect::CopySpellTo` (a copy for each member of the set, or one targeting the object; CR 707.10d, 707.10e) |
-//! | `object` a target, the source or `EventSubject`, `targets: "May"` or `"Same"`, `times` a constant 1 to 3 or a lowered count expression, one `actor`, no `card`, no `exceptions` | `Effect::CopySpell` (`retarget: true` for `"May"`, `false` for `"Same"`) |
+//! | `object` a target, the source or `EventSubject`, `targets: "May"` or `"Same"`, `times` a constant 1 to 3 or a lowered count expression, one `actor`, no `card`, the `exceptions` that `m1p_copytok::except` reads | `Effect::CopySpell` (`retarget: true` for `"May"`, `false` for `"Same"`) |
 //! | `Retarget`, the ability's controller, a target or the source, `targets: "Must"` or `"May"`, no trigger suppression | `Effect::ChangeTargets` (`CHANGE_TARGETS`; CR 115.7) |
 //!
 //! A set of copies' targets may leave out "the sole target of that spell"
@@ -93,9 +93,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         if !matches!(at(a, "card"), Value::Null) {
             return Err(shape("copy spell card"));
         }
-        if !at(a, "exceptions").arr().is_some_and(<[Value]>::is_empty) {
-            return Err(shape("copy spell exceptions"));
-        }
+        let except = super::m1p_copytok::except(at(a, "exceptions"))?;
         let obj = at(a, "object");
         let spell = if kind(obj) == Some("EventSubject") {
             ObjRef::EventSubject
@@ -128,6 +126,9 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             let Some(to) = named else {
                 return Err(shape("copy spell targets"));
             };
+            if !except.is_empty() {
+                return Err(shape("copy spell exceptions"));
+            }
             if !matches!(times, Num::Fixed(1)) {
                 return Err(shape("copy spell times"));
             }
@@ -144,6 +145,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             controller,
             times,
             retarget,
+            except,
         })))
     })
 }

@@ -46,11 +46,20 @@ fn patch_chain(patches: &[Patch], mut patch: u8) -> ([Link; MAX_PATCH_DEPTH], us
 
 /// Whether the patch chain of `patch` holds [`gx_prog::copy::SINGLE_FACED`].
 pub fn marked_single_faced(patches: &[Patch], patch: u8) -> bool {
+    marked(patches, patch, &[gx_prog::copy::SINGLE_FACED])
+}
+
+/// Whether the patch chain of `patch` says that its values, if a back face's, are of no front face:
+/// a single-faced token's or a copied back face's ([`gx_prog::copy::COPIED_BACK`], CR 202.3b, 707.8a).
+pub fn marked_frontless(patches: &[Patch], patch: u8) -> bool {
+    use gx_prog::copy::{COPIED_BACK, SINGLE_FACED};
+    marked(patches, patch, &[SINGLE_FACED, COPIED_BACK])
+}
+
+/// Whether the patch chain of `patch` holds one of `marks`.
+fn marked(patches: &[Patch], patch: u8, marks: &[u16]) -> bool {
     let (chain, len) = patch_chain(patches, patch);
-    chain
-        .iter()
-        .take(len)
-        .any(|&(t, _)| t == gx_prog::copy::SINGLE_FACED)
+    chain.iter().take(len).any(|(t, _)| marks.contains(t))
 }
 
 /// Whether the object in `slot` is a token that only has a double-faced card's
@@ -297,7 +306,7 @@ pub(super) fn layer0_of(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face
     let r = if slot.pile != 0 {
         pile_layer0(f, prog, slot)
     } else {
-        layer0(f.n, prog, slot)
+        layer0(f, prog, slot)
     };
     #[cfg(debug_assertions)]
     let r = wrong_layer0(f.n, prog, slot, r);
@@ -365,7 +374,7 @@ fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u3
 /// copy names its `base` patch (CR 111.4, 707.10); a face-down permanent
 /// shows its profile (708.2), and copying it copies the profile (707.2). A card face down
 /// anywhere else, as in exile, shows nothing (406.3a).
-pub(super) fn layer0(n: usize, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+fn layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     // Engine point (CR 712.12): wrong, a face-down double-faced permanent
     // shows its own face.
     if slot.status & status::FACE_DOWN != 0
@@ -379,9 +388,16 @@ pub(super) fn layer0(n: usize, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
         } else {
             copy_val::PROFILE | slot.down
         };
-        let v = copy_val::pack(slot.card, shown, 0);
+        // CR 708.2, 708.5: the profile alone is copied. What copies it (a token, an effect's record,
+        // a last known row) is seen by every player and names no card.
+        let named = if shown & copy_val::PROFILE == 0 {
+            slot.card
+        } else {
+            0
+        };
+        let v = copy_val::pack(named, shown, 0);
         // Engine point (CR 406.3a): wrong, a card face down in exile is a 2/2 creature card.
-        let mut f = if [zone::battlefield(n), zone::stack(n)].contains(&slot.zone)
+        let mut face = if [zone::battlefield(f.n), zone::stack(f.n)].contains(&slot.zone)
             || gx_state::mutant::on("face-down-in-exile-is-a-creature")
         {
             prog.face_down(slot.down)
@@ -390,13 +406,13 @@ pub(super) fn layer0(n: usize, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
         };
         // Engine point (CR 702.37c): a face-down permanent keeps its mana value.
         if gx_state::mutant::on("face-down-keeps-mana-value") {
-            f.mana_value = prog.face(slot.card, slot.face).mana_value;
+            face.mana_value = prog.face(slot.card, slot.face).mana_value;
         }
         // Engine point (CR 613.2b): layer 1b leaves the card's name.
         if gx_state::mutant::on("face-down-keeps-name") {
-            f.name = prog.face(slot.card, slot.face).name;
+            face.name = prog.face(slot.card, slot.face).name;
         }
-        return (f, v);
+        return (face, v);
     }
     let patch = if slot.status & (status::TOKEN | status::COPY) != 0 {
         copy_val::patch(slot.base)
@@ -404,23 +420,51 @@ pub(super) fn layer0(n: usize, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
         0
     };
     let v = copy_val::pack(slot.card, face_mutants(prog, slot), patch);
-    let mut f = face_of(prog, v);
-    f.mana_value = front_value(prog, v, f.mana_value);
-    (f, v)
+    let mut face = face_of(prog, v);
+    face.mana_value = front_value(prog, f.patches, v, face.mana_value);
+    (face, v)
 }
 
-/// The mana value of a spell or permanent whose layer-0 copy value is `v` and whose shown face has
-/// `own`: the back of a double-faced card and a flipped one take it from the front face's mana cost
-/// (CR 202.3b, 712.6d, 710.1c); one with copy exceptions has its own values.
+/// The mana value, before its copy exceptions, of a spell or permanent whose own layer-0 copy value
+/// is `v` and whose shown face has `own`: the back of a double-faced card and a flipped one take it
+/// from the front face's mana cost (CR 202.3b, 712.6d, 710.1c). So does a token copy, exceptions or
+/// not, for it has both faces (CR 707.8a, 707.10g), but for one of a permanent that only copied a
+/// back face ([`marked_frontless`]). A permanent that copies a back face is
+/// not asked: its value is that of the copied face, 0 (CR 202.3b).
 #[inline]
-pub(super) fn front_value(prog: &dyn Program, v: u32, own: u8) -> u8 {
-    let (card, face) = (copy_val::card(v), copy_val::face(v));
-    let back = face != 0 && face & copy_val::PROFILE == 0 && copy_val::patch(v) == 0;
-    if back && matches!(prog.layout(card), layout::TRANSFORMING | layout::FLIP) {
+fn front_value(prog: &dyn Program, patches: &[Patch], v: u32, own: u8) -> u8 {
+    let face = copy_val::face(v);
+    if face == 0 || face & copy_val::PROFILE != 0 {
+        return own;
+    }
+    back_value(prog, patches, v, own)
+}
+
+#[cold]
+#[inline(never)]
+fn back_value(prog: &dyn Program, patches: &[Patch], v: u32, own: u8) -> u8 {
+    let (card, patch) = (copy_val::card(v), copy_val::patch(v));
+    // Engine point (CR 707.8a): wrong, a copy with exceptions has no front face.
+    let bare = patch != 0 && gx_state::mutant::on("copy-exception-loses-front-face");
+    if matches!(prog.layout(card), layout::TRANSFORMING | layout::FLIP)
+        && !bare
+        && !marked_frontless(patches, patch)
+    {
         prog.face(card, 0).mana_value
     } else {
         own
     }
+}
+
+/// The mana value of a spell or permanent whose own layer-0 copy value is `v`, its copy exceptions
+/// applied ([`front_value`], CR 707.9b).
+pub fn own_mana_value(prog: &dyn Program, patches: &[Patch], v: u32) -> u8 {
+    let mut f = face_of(prog, v);
+    f.mana_value = front_value(prog, patches, v, f.mana_value);
+    if copy_val::patch(v) != 0 {
+        apply_patch_face(prog, patches, v, &mut f, None);
+    }
+    f.mana_value
 }
 
 /// The face slot `slot` shows at layer 0: its own, but for four wrong engines.
@@ -461,7 +505,7 @@ fn face_mutants(prog: &dyn Program, slot: &Slot) -> u8 {
 pub(super) fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     use gx_state::event::emit::pile::{self, PILE_MELD, PILE_MERGE};
     if slot.status & status::FACE_DOWN != 0 {
-        return layer0(f.n, prog, slot);
+        return layer0(f, prog, slot);
     }
     let p = f
         .piles
@@ -619,6 +663,10 @@ pub(super) fn apply(
     x.power = f.power;
     x.toughness = f.toughness;
     x.mana_value = f.mana_value;
+    // Engine point (CR 202.3b): wrong, a permanent that copies a back face has its front's.
+    if gx_state::mutant::on("copied-back-face-keeps-front-cost") {
+        x.mana_value = own_mana_value(prog, facts.patches, v);
+    }
     x.copy = v;
 }
 

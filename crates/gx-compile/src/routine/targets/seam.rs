@@ -3,7 +3,7 @@
 //! lane may still refuse it in compile. Moved out of `targets.rs` whole.
 
 use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
-use gx_ir::effect::{ChooseCards, Effect, Pick, RestChooser};
+use gx_ir::effect::{ChooseCards, CounterAct, CounterHolder, Effect, Pick, RestChooser};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 /// CR 610.3a: the returning objects and the object whose leaving returns them.
@@ -26,6 +26,15 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
             obj_ref(*to, seen);
             if let Some(n) = count {
                 value(n, seen);
+            }
+        }
+        Effect::PickedCounter(x) => {
+            match x.on {
+                CounterHolder::Object(o) => obj_ref(o, seen),
+                CounterHolder::Player(p) => player_ref(p, seen),
+            }
+            if let CounterAct::Move(to) = x.act {
+                obj_ref(to, seen);
             }
         }
         Effect::PutAttacking { from } => filter(from, seen),
@@ -69,9 +78,14 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
         | Effect::SkipYourNextUntap(s)
+        | Effect::SkipNextUntapLive(s)
         | Effect::BecomeRenowned(s)
         | Effect::MayPlayThisTurn(s, _)
         | Effect::ExiledGains(s, _) => obj_set(s, seen),
+        Effect::SkipSeatsNextUntap(p, s) => {
+            player_ref(*p, seen);
+            obj_set(s, seen);
+        }
         Effect::PlayGrant(x) => {
             obj_set(&x.cards, seen);
             player_ref(x.player, seen);
@@ -109,11 +123,7 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             value(&k.count, seen);
             at.iter().for_each(|p| player_ref(*p, seen));
         }
-        Effect::CreateTokensAttached(k, host, _) => {
-            super::tokens(k, seen);
-            obj_ref(*host, seen);
-        }
-        Effect::CreateTokensBlocking(k, host) => {
+        Effect::CreateTokensAttached(k, host, _) | Effect::CreateTokensBlocking(k, host) => {
             super::tokens(k, seen);
             obj_ref(*host, seen);
         }
@@ -266,7 +276,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
     }
 }
 
-/// CR 603.7c, 608.2h: the target, held set and kept player of a delayed trigger.
+/// CR 603.7c, 608.2h: the target, held set, kept player and kept number of a delayed trigger.
 fn delayed_trigger(d: &gx_ir::ability::DelayedTrigger, seen: &mut Seen) {
     if let Some(i) = d.subject {
         obj_ref(ObjRef::Target(i), seen);
@@ -278,6 +288,12 @@ fn delayed_trigger(d: &gx_ir::ability::DelayedTrigger, seen: &mut Seen) {
     }
     if let Some(p) = d.player {
         player_ref(p, seen);
+    }
+    // Wrong compile (scenario mutant): the number is read of the object after its move.
+    if let Some(n) = &d.number
+        && !crate::toggle::on("kept-number-read-after-the-move")
+    {
+        super::value(n, seen);
     }
 }
 

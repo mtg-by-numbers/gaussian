@@ -1,0 +1,40 @@
+# A real artifact creature (Oracle id f379fa0b-e9fc-4307-a574-a0c95e5e7f72) makes a token if its
+# controller has two nonland, nontoken permanents with the same name as one another. Two real Rooms
+# (Oracle id a341eb75-e6a0-468b-8c83-61102249c648) with no door unlocked have no name (CR 709.5), so they
+# are not such a pair (CR 201.2a). Four seats.
+scenario two-real-rooms-with-no-door-unlocked-are-no-two-permanents-of-one-name
+cites 709.5
+source cr-rule 709.5
+seats 4
+format commander
+tag name faces oracle multiplayer
+def "Watcher" oracle f379fa0b-e9fc-4307-a574-a0c95e5e7f72
+def "Hall Way" oracle a341eb75-e6a0-468b-8c83-61102249c648
+
+[setup]
+card p1 hand "Hall Way" as @a
+card p1 hand "Hall Way" as @b
+card p1 hand "Watcher" as @w
+mana p1 {5}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @a p1 0
+p1 op PUT_ONTO_BATTLEFIELD @b p1 0
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature

@@ -15,6 +15,9 @@ group! {
     DrawBodyDropped,
     /// A card drawn before the draw step is the first one drawn in it (wrong, CR 504.1).
     EarlierDrawIsFirst,
+    /// A number read as the damage would be dealt is 0: none is added or prevented (wrong, CR
+    /// 614.1a, 615.1).
+    BodyNumberIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -24,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ChosenPerSource, "replaced-damage-body-chosen-per-source"),
     (M::DrawBodyDropped, "replaced-draw-body-dropped"),
     (M::EarlierDrawIsFirst, "draw-before-the-step-is-its-first"),
+    (M::BodyNumberIgnored, "replaced-damage-body-number-ignored"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -64,6 +68,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["504.1"],
         &["cards-drawn-in-the-upkeep-are-not-the-first-of-the-draw-step"],
     ),
+    (
+        M::BodyNumberIgnored,
+        &["614.1a", "615.1"],
+        &[
+            "a-real-creature-adds-its-power-to-the-noncombat-damage-of-your-sources",
+            "a-real-enchantment-adds-its-counters-to-the-damage-of-your-sources",
+            "a-real-equipment-prevents-as-much-damage-as-you-have-creatures",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -73,4 +86,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenPerSource, "gx-core::replace::body"),
     (M::DrawBodyDropped, "gx-core::replace::body"),
     (M::EarlierDrawIsFirst, "gx-core::control::step::draws"),
+    (M::BodyNumberIgnored, "gx-core::replace::body"),
 ];

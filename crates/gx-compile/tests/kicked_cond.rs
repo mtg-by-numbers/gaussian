@@ -78,13 +78,13 @@ fn one_member_and_unlowered_kicked_compounds_still_refuse() {
     let all_single = creature_with_trigger(self_enters(), Cond::All(vec![Cond::Kicked]));
     assert_eq!(
         layout::compile(&all_single, &st).unwrap_err(),
-        "engine:intervening if All"
+        "engine:intervening if reads Get"
     );
 
     let any_single = creature_with_trigger(self_enters(), Cond::Any(vec![Cond::Kicked]));
     assert_eq!(
         layout::compile(&any_single, &st).unwrap_err(),
-        "engine:intervening if Any"
+        "engine:intervening if reads Get"
     );
 }
 

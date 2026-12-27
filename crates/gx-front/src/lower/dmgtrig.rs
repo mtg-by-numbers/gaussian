@@ -58,7 +58,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/11";
+pub const VERSION: &str = "dmgtrig/12";
 
 /// [`IN_BODY`]: not a damage trigger's body.
 const NONE: u8 = 0;
@@ -68,7 +68,7 @@ const DAMAGE: u8 = 1;
 /// "those creatures" is the batch's sources that hit the recipient ([`members`]).
 const MEMBERS: u8 = 2;
 /// [`IN_BODY`]: the body of a trigger on life gained or lost, whose "that
-/// much" is the event's points, or on counters put or removed in one batch.
+/// much" is the event's points, on counters put or removed in one batch, on energy or on a scry.
 const AMOUNT: u8 = 3;
 /// [`IN_BODY`]: the body of a trigger on the cards one event moves, whose "that
 /// many" counts them (CR 603.2c, 608.2h).
@@ -126,6 +126,8 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Damage(_) => DAMAGE,
         // CR 119.3: the engine keeps the points of a gain or loss on the trigger.
         TriggerEvent::GainsLife(_) | TriggerEvent::LosesLife(_) => AMOUNT,
+        // CR 701.22d, 107.14: the cards looked at while scrying, and the energy one event gives.
+        TriggerEvent::Scries(_) | TriggerEvent::GetsEnergy(_) => AMOUNT,
         // CR 603.2c, 122.6: the counters one event puts on, or takes from, one object.
         TriggerEvent::CountersPut { .. } | TriggerEvent::CountersRemoved { each: false, .. } => {
             AMOUNT
@@ -139,7 +141,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             MOVED
         }
         TriggerEvent::Batch(x) if damaged_players(x) => DEALT_TO,
-        TriggerEvent::OnceEachTurn(x) => return body(x, f),
+        TriggerEvent::OnceEachTurn(x) | TriggerEvent::NthEachTurn(x, _) => return body(x, f),
         _ => NONE,
     };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));

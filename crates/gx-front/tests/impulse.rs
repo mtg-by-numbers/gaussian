@@ -662,32 +662,42 @@ fn a_loop_that_is_not_exactly_the_exile_refuses() {
     }
 }
 
-/// CR 608.2c: only the loop's own player's poison counters compared with a
-/// number are read; another counter or another player keeps the refusal.
+/// CR 608.2c: only a condition of the loop's own player is read; one of another player keeps the
+/// refusal, and a counter the reader does not know refuses by its name.
 #[test]
 fn another_condition_on_the_players_refuses() {
     let after = permit_look(MANY, WHILE_ANY, (MANY, "AffectedPlayer"));
-    for set in [
-        poisoned(0, "EnergyCounter"),
-        poisoned(1, "PoisonCounter"),
-        poisoned(0, "PoisonCounter").replace(r#""binding": 0"#, r#""binding": 1"#),
+    let matching = "shape:player set Matching";
+    for (set, why) in [
+        (poisoned(0, "EnergyCounter"), "CounterName::EnergyCounter"),
+        (poisoned(1, "PoisonCounter"), matching),
+        (poisoned(0, "PoisonCounter").replace(r#""binding": 0"#, r#""binding": 1"#), matching),
     ] {
         let got = effects(&[each(&set, &[exile_down(1, BOUND)]), after.clone()]);
-        assert_eq!(got.err().as_deref(), Some("shape:player set Matching"), "{set}");
+        assert_eq!(got.err().as_deref(), Some(why), "{set}");
     }
 }
 
 /// CR 608.2c, 701.34a: a pass that could give a later player poison counters is
-/// not read player by player: the set keeps its refusal.
+/// not read player by player: the players are found before the first of them acts.
 #[test]
-fn a_pass_that_changes_the_condition_refuses() {
+fn a_pass_that_changes_the_condition_finds_the_players_first() {
     let proliferate = r#"{"kind": "Effect", "args": {"result": 4294967295, "operation": {
         "kind": "Keyword", "args": {"action": {"Proliferate": {"times": null}},
             "actor": {"kind": "One", "args": {"kind": "AbilityController"}}}}}}"#;
     let all = effects(&[each(OPPONENTS, &[proliferate.to_owned()])]);
     assert_eq!(one_loop(all), (Seats::Opponents, vec![Effect::Proliferate(PlayerRef::You)]));
     let got = effects(&[each(&poisoned(0, "PoisonCounter"), &[proliferate.to_owned()])]);
-    assert_eq!(got.err().as_deref(), Some("shape:player set Matching"));
+    let me = PlayerRef::Bound(0);
+    let poison = Expr::PlayerCounters(Counter::Poison, PlayerSet::One(me));
+    let three = Cond::Compare(Num::Expr(Box::new(poison)), Cmp::Ge, Num::Fixed(3));
+    let when = |cond, then| vec![Effect::If { cond, then: vec![then], otherwise: Vec::new() }];
+    let [Effect::ForEachPlayer(find), Effect::ForEachPlayer(act)] = &got.expect("lowers")[..] else {
+        panic!("two loops");
+    };
+    assert_eq!((find.seats, act.seats), (Seats::Opponents, Seats::Opponents));
+    assert_eq!(find.body, when(three, Effect::KeepPlayer(me)));
+    assert_eq!(act.body, when(Cond::Kept(me), Effect::Proliferate(PlayerRef::You)));
 }
 
 /// The pick of "choose one of them" over the exile's cards (result 0), by `who`,

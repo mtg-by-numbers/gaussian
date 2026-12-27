@@ -10,7 +10,7 @@
 //! |---|---|---|---|
 //! | a target | acted on | `Announced` | its followed register `r{i}` |
 //! | a target whose controller the body changes | its controller | `Start` | `GET` at pc 0 (#6032) |
-//! | a target the body moves, or its host | information | `Before` | `LOAD` copy at pc 0, the frame's target LKI (#1570) |
+//! | a target the body moves, or its host | information, or its copiable values | `Before` | `LOAD` copy at pc 0, the frame's target LKI (#1570) |
 //! | any other target | information | `Now` | `r{i}` as the op runs |
 //! | the object a step made (`TargetBecame`, `SourceBecame`, `Returned`, ...) | any | `After` | the register the step left |
 //! | a host as last attached, the event's object, a paid object | any | `LastKnown` | the held image |
@@ -78,7 +78,6 @@ pub struct Plan {
     moved: u8,
     after_return: u8,
     too_early: u8,
-    copied_gone: u8,
     filter_start: u8,
     counted: Vec<(Option<Counter>, u8)>,
     this_way: (u8, u8),
@@ -146,7 +145,6 @@ impl Plan {
             moved: s.moved,
             after_return: s.info_after_return,
             too_early: s.became_early,
-            copied_gone: s.copied_gone,
             filter_start: start & s.ctl.filter,
             this_way: (s.this_way, s.this_way_lki),
             counted: s.counted,
@@ -192,11 +190,6 @@ impl Plan {
     /// no such object exists yet (CR 400.7).
     pub(super) fn too_early(&self) -> u8 {
         self.too_early
-    }
-
-    /// Bit mask of the targets `i` the body copies after it moved them (CR 608.2h, 707.2).
-    pub(super) fn copied_gone(&self) -> u8 {
-        self.copied_gone
     }
 
     /// The `(kind, target)` pairs the body counts with `Expr::CountersOn`, once each

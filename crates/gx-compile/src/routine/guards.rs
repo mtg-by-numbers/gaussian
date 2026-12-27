@@ -10,11 +10,11 @@
 //! takes neither jump (CR 608.2b): the second one then skips the body rather
 //! than running it for an object the guard could not decide.
 
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
 
-use super::{Compiled, Text, amount};
+use super::{Compiled, Text};
 use crate::filter::Refusal;
 
 /// `Tap(One(AttachedToSourceLki))`: taps the object the source is attached to
@@ -412,6 +412,17 @@ fn seat_guard(r: Relation) -> Option<DynCompare> {
     (!crate::toggle::on(dropped)).then_some(DynCompare::Controller(r))
 }
 
+/// Whether a set of permanents is asked its power or toughness and not said to be of creatures: a
+/// noncreature permanent has neither (CR 208.3), and the engine keeps a 0 for it.
+fn sized(keep: &[Filter], guards: &[DynCompare]) -> bool {
+    let size = |p: &Prop| matches!(p, Prop::Power | Prop::Toughness);
+    let asked = |f: &Filter| matches!(f, Filter::Compare(p, ..) if size(p));
+    (keep.iter().any(asked)
+        || (guards.iter()).any(|g| matches!(g, DynCompare::Compare { prop, .. } if size(prop))))
+        && !keep.contains(&Filter::Type(CardType::Creature))
+        && !crate::toggle::on("noncreature-permanent-has-power-zero")
+}
+
 /// Splits an `ObjSet::Zone` into its static filter, excluded-object skips,
 /// dynamic owner guard, and dynamic `Filter::Compare` guards.
 pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
@@ -447,6 +458,9 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     let mut excluded = Vec::new();
     let mut guards = Vec::new();
     split_clauses(filter, &mut keep, &mut excluded, &mut guards);
+    if *zone == Zone::Battlefield && sized(&keep, &guards) {
+        keep.push(Filter::Type(CardType::Creature));
+    }
     let owner = match players {
         None | Some(PlayerSet::All) => None,
         Some(PlayerSet::One(PlayerRef::You)) => {
@@ -533,7 +547,7 @@ pub(crate) fn eval_guards(
                     Prop::ColorCount => prop::COLOR_COUNT,
                 },
                 cmp: *cmp,
-                rhs: amount(rhs, c, t)?,
+                rhs: super::arith::compared(*p, rhs, c, t)?,
             },
             DynCompare::Controller(Relation::DefendingPlayerOfSource) => {
                 let r = t.reg()?;

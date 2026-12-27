@@ -210,6 +210,9 @@ pub(super) fn tap(
             sacrifice::record_this_way_reg(t, reg);
             Ok(())
         }
-        _ => each_obj(s, alone, false, t, c, |o| format!("TAP {o}")),
+        _ => {
+            let by = pick::tapper(s, t)?;
+            each_obj(s, alone, false, t, c, |o| format!("TAP {o}{by}"))
+        }
     }
 }

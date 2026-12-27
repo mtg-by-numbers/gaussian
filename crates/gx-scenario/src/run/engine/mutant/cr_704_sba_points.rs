@@ -20,6 +20,9 @@ group! {
     DeathtouchMarkUnread,
     /// No permanent is legendary to the legend rule (CR 704.5j).
     LegendRuleUnread,
+    /// Two legends with one of two names in common are no group: all their names have to be the
+    /// same (wrong, CR 704.5j, 201.2a).
+    LegendsNeedEveryName,
     /// +1/+1 and -1/-1 counters stay side by side (CR 704.5q).
     OpposedCountersStay,
 }
@@ -33,6 +36,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LethalDamageUnread, "lethal-damage-unread"),
     (M::DeathtouchMarkUnread, "deathtouch-mark-unread"),
     (M::LegendRuleUnread, "legend-rule-unread"),
+    (M::LegendsNeedEveryName, "legends-need-every-name"),
     (M::OpposedCountersStay, "opposed-counters-stay"),
 ];
 
@@ -79,5 +83,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["deathtouch-twice-destroys-the-blocker"],
     ),
     (M::LegendRuleUnread, &["704.5j"], &["legend-rule-keeps-one"]),
+    (
+        M::LegendsNeedEveryName,
+        &["704.5j"],
+        &[
+            "legends-that-share-one-of-two-names-are-one-group",
+            "two-real-legendary-rooms-that-share-one-name-are-one-group",
+        ],
+    ),
     (M::OpposedCountersStay, &["704.5q"], &["counters-annihilate"]),
 ];

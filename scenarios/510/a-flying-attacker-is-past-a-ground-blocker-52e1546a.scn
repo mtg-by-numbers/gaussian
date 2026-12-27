@@ -1,0 +1,38 @@
+scenario a-flying-attacker-is-past-a-ground-blocker-52e1546a
+cites 510.1
+source cr-rule 510.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 52e1546a-63eb-48d7-acc4-81b912aabc90
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Card B" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+zone @x battlefield

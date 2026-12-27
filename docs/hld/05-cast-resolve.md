@@ -891,6 +891,16 @@ A card with disturb is cast from its owner's graveyard as its back face (`cast::
 702.146a, 712.8c): the record is the front face's, the action names face 1 cast as `TRANSFORMED`, and
 every test of the cast reads that face. That face has no mana cost, so the record's is the only one.
 
+A card with harmonize is cast from its owner's graveyard as one with flashback is, for the record's mana, and
+may have one creature tapped to cost less (`cast::origin::harmonize`; 702.180a). The caster is asked for the
+creature at the start of stage `TOTAL`, after the targets and before the total is locked. The rule has it
+chosen with the cost (702.180b), before the targets, by the same player: the target decision offers what can
+be paid with some creature or with none, so the same casts can be made. The creature is a `TAP_PAID` link row
+of the spell, as an improvise tap leaves, so the frame stores nothing. The power it has untapped comes off
+the generic mana (118.7a); then the total is locked and it is tapped, before the mana window, and no mana
+ability may give it up. A creature is offered when the cast can be paid with it tapped, which is found by
+doing it and taking it back (`control::real`); so is casting with none.
+
 X can also make the spell cheaper: a cost modifier may read its mana value ("mana value 5 or
 greater costs {1} less", 202.3e, 601.2f), and then a price asked at one X says nothing of the
 next. While such a modifier applies, or a target can take something off the cost,
@@ -2992,13 +3002,15 @@ kind.
   is illegal, the whole spell fails to resolve and leaves the stack without
   effect (CR 702.47d, 608.2b). Otherwise the main part's dead target bits sit in
   `dead` and the dead bits for targets past the main part wait in `half_dead`
-  (up to 7 bits, as a fused split spell's right half uses).
+  (up to 7 bits). On a fused split spell (CR 702.102b) the right half's bits stand
+  below them, since its targets come first; `fused::to_right` takes its own and
+  leaves the rest.
 - **Execution and set tail.** The `Resolve` frame's set tail is sized for the
   largest set-register count across the main spell and every spliced part. Every
   part runs with `ctx.self` equal to the spell on the stack, so self-references,
   damage sources and characteristics (colour, mana value, types) are the main
   spell's (CR 702.47c).
-- **Advancing parts.** When the main routine ends (where `fused::to_right` runs)
+- **Advancing parts.** When the main routine ends (a fused spell's: its right half's, CR 702.102d)
   and the spell's `spliced` fact is above `1`, the frame turns to the next part:
   it reads the lowest remaining `SPLICE_0..SPLICE_5` mark on the spell, loads
   that part's targets from the run into registers `0..`, slices its dead bits
@@ -3017,7 +3029,7 @@ kind.
   leavers own or control it, or a first text that may move its own spell) the
   parts not begun are written as link rows of the spell, which stay when their
   owner is gone: `LATER_TEXT` (the routine of a fused spell's right half; a
-  spliced part has its `SPLICE_i` mark already), and one `LATER_SEAT` or
+  spliced part, which comes after that half, has its `SPLICE_i` mark already), and one `LATER_SEAT` or
   `LATER_OBJECT_0..LATER_OBJECT_7` per target still legal at the recheck, by its
   place from the end of the run. The end of each text turns the frame to the next
   part from those rows and frees them. A fused spell's header `routine` then names
@@ -3048,8 +3060,6 @@ has it for all of them. Within a spliced text "this spell" is the copy (CR
   values `2..=7` and `SPLICE_0..SPLICE_5`).
 - At most **8 targets in all** per spell (bounded by the targets run and 8
   registers; at most 7 targets across spliced parts so their dead bits fit
-  `half_dead`).
-- **No splice onto a fused split spell** in the initial build (both share
   `half_dead`).
 - Past any cap, the candidate card is not offered at stage 1 — never silently
   dropped.

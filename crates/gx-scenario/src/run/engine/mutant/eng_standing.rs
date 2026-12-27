@@ -46,6 +46,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-full-party-is-the-controllers-own",
             "a-real-devotion-does-not-count-an-opponents-permanents",
+            "a-real-equipment-prevents-damage-only-while-its-controller-has-a-full-party",
         ],
     ),
 ];

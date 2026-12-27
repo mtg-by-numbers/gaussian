@@ -47,7 +47,7 @@ mod word;
 
 use super::filter::{and, filter, player_ref};
 use super::lanes::m1_t4::raw;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, is_false, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
@@ -59,6 +59,29 @@ use gx_ir::value::{Cmp, Value as Num};
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
 pub const VERSION: &str = "players/17";
+
+/// The loops of a `ForEachPlayer` `i` over the players of a `Matching` that no single loop asks
+/// each in turn ([`for_each`]): the players are found once, before the first of them acts
+/// (CR 608.2c, 608.2h), and a second loop acts for them ([`kept_loops`]).
+pub(super) fn found_first(i: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let a = raw(i, "args").filter(|_| raw_kind(i) == Some("ForEachPlayer"))?;
+    let n = binding_of(raw(a, "players")?)?;
+    let asked = |a| Some(for_each(a)).filter(|r| *r != Err(shape("player set Matching")));
+    if crate::fields::attempt(|| asked(a)).is_some() {
+        return None;
+    }
+    let set = a.get("players")?;
+    let (outer, m) = matching(set).map_or((None, args(set)), |(o, m)| (Some(o), m));
+    let its = |v: &Value| v.get("binding").and_then(Value::int) == Some(n);
+    let plain =
+        a.get("starting_with").is_none_or(Value::is_null) && is_false(a.get("in_chosen_direction"));
+    let own = |c: &&Value| only_bound(c, n);
+    let Some(c) = (m.get("condition").filter(own)).filter(|_| plain && its(a) && its(m)) else {
+        return Some(Err(shape("player set Matching")));
+    };
+    let body = super::ability::body(a.get("body"), Vec::new()).map(|b| b.effects);
+    Some(body.and_then(|body| kept_loops(body, (outer, n), (false, c), false)))
+}
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -454,11 +477,14 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
             ("args".into(), args),
         ])
     };
+    // A number of poison counters is asked of each player as the one loop comes to them
+    // ([`poisoned`]): what each then does changes nobody's.
+    let one_pass = BY_EACH.contains(&name) && holds(c, "CountCounters");
     let one = swap(op, set, &node("One", node("Bound", Value::Int(n))));
     let still = |x: &Value| name != "CreateTokens" && still(x);
     let amounts = ["amount", "tokens", "entry", "additional"];
     if !BY_KEPT.contains(&name)
-        || !(earlier || found_by_count(c, n))
+        || !(earlier || !one_pass && found_first_of(c, n))
         || amounts.iter().filter_map(|k| raw(a, k)).any(|x| {
             OTHERS
                 .iter()
@@ -469,15 +495,17 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
     }
     let since = crate::fields::mark();
     Some(
-        kept_loops(&one, (outer, n), (not, c), earlier).inspect(|_| {
-            crate::fields::read_rewritten(since, op, &one);
-            let mine = [raw(m, "binding"), raw(m, "condition")];
-            [Some(set)]
-                .into_iter()
-                .chain(mine)
-                .flatten()
-                .for_each(crate::fields::read);
-        }),
+        super::ability::effects_of(&one)
+            .and_then(|act| kept_loops(act, (outer, n), (not, c), earlier))
+            .inspect(|_| {
+                crate::fields::read_rewritten(since, op, &one);
+                let mine = [raw(m, "binding"), raw(m, "condition")];
+                [Some(set)]
+                    .into_iter()
+                    .chain(mine)
+                    .flatten()
+                    .for_each(crate::fields::read);
+            }),
     )
 }
 
@@ -497,9 +525,9 @@ fn holds_word(v: &Value, w: &str) -> bool {
     }
 }
 
-/// The loops of [`kept`]: `one` is the operation of the loop's player.
+/// The loops of [`kept`] and [`found_first`]: `act` is what the loop's player does.
 fn kept_loops(
-    one: &Value,
+    act: Vec<Effect>,
     (outer, n): (Option<&Value>, i64),
     (not, c): (bool, &Value),
     earlier: bool,
@@ -520,7 +548,6 @@ fn kept_loops(
         }))
     };
     let is = |cond: Cond, not: bool| if not { Cond::Not(Box::new(cond)) } else { cond };
-    let act = super::ability::effects_of(one)?;
     let found = super::flow::condition(c)?;
     if earlier {
         return Ok(vec![each(is(found, not), act)]);
@@ -531,21 +558,11 @@ fn kept_loops(
     ])
 }
 
-/// Whether the condition `c` compares a count of objects, named by the player `n` and no
-/// other, with a constant (CR 608.2h).
-fn found_by_count(c: &Value, n: i64) -> bool {
-    let test = |a: &Value| {
-        let (l, t) = (raw(a, "left")?, raw(a, "test")?);
-        let v = raw(raw(t, "args")?, "value")?;
-        let others = OTHERS.iter().filter(|k| **k != "Bound");
-        let ok = raw_kind(l) == Some("CountObjects")
-            && raw_kind(v) == Some("Constant")
-            && !others.into_iter().any(|k| holds(l, k))
-            && holds(l, "Bound")
-            && only_bound(l, n);
-        ok.then_some(())
-    };
-    raw_kind(c) == Some("Compare") && raw(c, "args").and_then(test).is_some()
+/// Whether the condition `c` asks something of the player `n` that one player can be asked, before
+/// any of them acts (CR 608.2h).
+fn found_first_of(c: &Value, n: i64) -> bool {
+    let asked = || super::flow::condition(c).ok().map(|_| ());
+    holds(c, "Bound") && only_bound(c, n) && crate::fields::attempt(asked).is_some()
 }
 
 /// Whether every loop's player `v` names is that of the binding `n`.

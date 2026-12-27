@@ -146,7 +146,8 @@ pub(crate) fn instr_in(
 
 /// First entry, after the recheck: the left half's dead bits stay in `dead`
 /// (bits `0..n1`, `n1` its target count), the right half's move shifted down
-/// into `half_dead` (CR 608.2b).
+/// into `half_dead` (CR 608.2b), below those of the spliced parts, whose targets
+/// follow the right half's (CR 702.47b).
 #[cold]
 #[inline(never)]
 pub(super) fn split_dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -157,10 +158,13 @@ pub(super) fn split_dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 ) -> Result<(), StepError> {
     let at = f.at as usize;
     let n1 = targets_of_half(cx.env.derive.prog, card, 1);
+    let n2 = targets_of_half(cx.env.derive.prog, card, 2);
+    let parts = cx.read(at + HALF_DEAD, 1) as u16;
     let dead = u16::from(cx.read(at + DEAD, 1) as u8);
     let (left, right) = (dead & ((1 << n1) - 1), dead >> n1);
-    if right != 0 {
-        cx.set(at + HALF_DEAD, 1, u64::from(right))?;
+    let later = (right | parts << n2) & 0xFF;
+    if later != parts {
+        cx.set(at + HALF_DEAD, 1, u64::from(later))?;
     }
     if left != dead {
         cx.set(at + DEAD, 1, u64::from(left))?;
@@ -179,8 +183,9 @@ fn targets_of_half(prog: &dyn Program, card: u16, face: u8) -> usize {
 
 /// The left half has ended: the frame turns to the right half (CR 702.102d).
 /// Registers `0..n2` take the stack object's targets `n1..n1 + n2` that are
-/// still legal, the dead mask becomes the right half's, `pc`, `iter` and `aux`
-/// restart, and the set registers are emptied. The frame runs again.
+/// still legal, the dead mask becomes the right half's, `half_dead` keeps the
+/// spliced parts', `pc`, `iter` and `aux` restart, and the set registers are
+/// emptied. The frame runs again.
 #[cold]
 #[inline(never)]
 pub(super) fn to_right<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -201,7 +206,8 @@ pub(super) fn to_right<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         targets_of_half(prog, card, 2),
     );
     let t = cast::targets_of(cx.g, o, n1 + n2);
-    let dead = cx.read(at + HALF_DEAD, 1) as u8;
+    let later = cx.read(at + HALF_DEAD, 1) as u16;
+    let (dead, parts) = ((later & ((1 << n2) - 1)) as u8, later >> n2);
     for i in 0..8 {
         let live = i < n2 && dead >> i & 1 == 0;
         let v = t.get(n1 + i).filter(|_| live).copied().unwrap_or(0);
@@ -213,7 +219,7 @@ pub(super) fn to_right<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.set(at + FLAGS, 1, u64::from(fl | flag::RIGHT_HALF))?;
     for (off, w, v) in [
         (DEAD, 1, u64::from(dead)),
-        (HALF_DEAD, 1, 0),
+        (HALF_DEAD, 1, u64::from(parts)),
         (ITER, 2, 0),
         (AUX, 4, 0),
     ] {
@@ -225,6 +231,11 @@ pub(super) fn to_right<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         cx.set_pc(f.at, 0)?;
     }
     empty_sets(cx, f)?;
+    // CR 608.2m: a right half that moves its own spell leaves the spliced parts to do.
+    let moves = |s: Spell<'_>| super::later::moves_itself(s.ops);
+    if super::splice::count(cx.g, o) != 0 && prog.spell(card, 2).is_some_and(moves) {
+        super::later::keep(cx, f, o)?;
+    }
     Ok(Flow::Continue)
 }
 

@@ -217,10 +217,12 @@ pub(super) fn retest(
     {
         return Ok(());
     }
+    let start = t.pc();
     let d = super::test(k, c, t)?;
     let next = t.pc() + 2;
     t.lines.push(format!("JUMP_IF {d}, #{next}"));
     t.lines.push("RET".into());
+    c.asks = u16::try_from(start).ok().zip(u16::try_from(next).ok());
     Ok(())
 }
 

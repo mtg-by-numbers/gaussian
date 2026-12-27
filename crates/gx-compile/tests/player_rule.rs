@@ -247,3 +247,40 @@ fn this() -> IrScope {
         filter: gx_front::ir::filter::Filter::Type(gx_front::ir::filter::CardType::Creature),
     })
 }
+
+/// "Untap this during each other player's untap step" and the same of "all artifacts you control"
+/// are rules of the seat whose filters say what untaps (CR 502.3); of permanents that are not its
+/// controller's there is no such rule.
+#[test]
+fn untap_in_each_other_players_step_keeps_what_untaps() {
+    use gx_front::ir::filter::{CardType, Filter, Relation};
+    let rule = |scope: IrScope| {
+        let stat = StaticAbility {
+            scope,
+            changes: vec![Change::Rule(Box::new(Rule::UntapEachOtherStep))],
+            cond: None,
+        };
+        let mut out = Vec::new();
+        gx_compile::player_rule::row(&stat, &Subtypes::default(), &mut out)
+            .map(|taken| (taken, out))
+    };
+    let yours = |fs: Vec<Filter>| {
+        IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(fs),
+        })
+    };
+    let (taken, own) = rule(IrScope::This).expect("compiles");
+    assert!(taken && own.len() == 1 && own[0].kind == kind::UNTAP_OTHERS);
+    let of = |t| rule(yours(vec![Filter::Type(t), Filter::Controller(Relation::You)]));
+    let artifacts = of(CardType::Artifact).expect("compiles").1;
+    let lands = of(CardType::Land).expect("compiles").1;
+    assert!(!own[0].filter.is_any() && !artifacts[0].filter.is_any());
+    assert_ne!(artifacts, lands);
+    assert_ne!(own, artifacts);
+    let all = rule(yours(vec![Filter::Controller(Relation::You)])).expect("compiles");
+    assert!(all.1[0].filter.is_any());
+    let anyones = rule(yours(vec![Filter::Type(CardType::Artifact)]));
+    assert_eq!(anyones, Ok((false, Vec::new())));
+}

@@ -79,9 +79,12 @@ pub(super) fn exile(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    super::linked::refuse_unlinked("an until")?;
     // M1P-17: the same exile and link, returned at the next end step.
     let end = t.this_way.ends();
+    // CR 607.2a: "each card exiled with it": the picks of a list are linked; no other form is.
+    if end || !matches!(s, ObjSet::ChosenUpTo(_)) {
+        super::linked::refuse_unlinked("an until")?;
+    }
     let refused = || {
         if end {
             m1p::delayed::refused()
@@ -262,6 +265,7 @@ fn exile_chosen(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if !crate::toggle::on("until-return-dropped") {
         hold(0, ROUTINE, t);
     }
+    super::linked::moved(0, 5, t)?;
     let after = t.pc();
     if let Some(at) = left {
         t.lines[at] = format!("JUMP #{after}");

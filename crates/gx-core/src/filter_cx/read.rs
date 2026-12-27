@@ -95,6 +95,8 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         kind::PROP_OF => source_prop(cx, fx.source, q, o.prop),
         // CR 603.2c, 608.2h: the total over the trigger's event group.
         kind::SUM_GROUP => group_sum(cx, o.prop, q),
+        // CR 603.2, 608.2h: "that much", as `ctx.event_n` reads it (`control::resolve`).
+        kind::EVENT_AMOUNT => event_amount(cx.g, q),
         // The kinds filled elsewhere: compile never stores them here, and 0 is
         // a value, never "not yet announced".
         _ => 0,
@@ -216,6 +218,17 @@ fn source_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let id = if kind == atom::ANY_COUNTER { 0 } else { kind };
     crate::act::held_lki_counters(cx.g, None, src, id).map_or(0, |n| n.min(i32::MAX as u32) as i32)
+}
+
+/// The amount of the event that triggered the ability on the stack `q`; 0 for anything else.
+fn event_amount<G: GameStore>(g: &mut G, q: u32) -> i32 {
+    let r = g.regions();
+    if gx_state::mutant::on("event-amount-operand-reads-zero") {
+        return 0;
+    }
+    store::resolve(r.slots, ObjRef::from_u32(q))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .map_or(0, |s| (s.counters_1 & 0xFFFF) as i32)
 }
 
 /// The total of characteristic `prop` over the event group the stack ability

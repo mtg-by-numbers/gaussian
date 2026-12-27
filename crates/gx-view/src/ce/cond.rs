@@ -53,8 +53,8 @@ pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> boo
 }
 
 /// Whether a row owned by the object in slot `si` can link an exiled card to
-/// the source of a `LINKED_CREATURE_CARD` condition (CR 607.2a): its owner is
-/// the card, in exile, or the source itself (`ce::linked`). Any other row, such
+/// the source of a `LINKED_CREATURE_CARD` condition, or of a size or abilities read from the cards
+/// exiled with it (CR 607.2a): its owner is the card, in exile, or the source itself (`ce::linked`). Any other row, such
 /// as a once-each-turn mark, is read by no condition. An owner that has left
 /// either place changed its zone, which the condition's facets hold.
 #[cold]
@@ -65,11 +65,20 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     };
     let (card, face) = super::statics::source_face(f, prog, slot, si);
     slot.zone == gx_state::zone::exile(f.n)
-        || (0..prog.statics(card, face).len()).any(|idx| {
-            any_code(prog, (card, face, idx as u8), |c| {
-                c == static_cond::LINKED_CREATURE_CARD
+        || prog
+            .statics(card, face)
+            .iter()
+            .enumerate()
+            .any(|(idx, st)| {
+                any_code(prog, (card, face, idx as u8), |c| {
+                    c == static_cond::LINKED_CREATURE_CARD
+                }) || (0..st.parts).any(|i| {
+                    super::part_of(prog, st.routine, i).is_some_and(|p| {
+                        p.op == super::part::Op::GrantActivatedOf
+                            || p.seat_codes() & head::dyn_code::LINKED_CREATURE_CARD != 0
+                    })
+                })
             })
-        })
 }
 
 /// Whether `ask` answers yes for the condition code of static `(card, face, idx)`, or for one
@@ -300,6 +309,25 @@ pub(crate) fn entry_filter<'p>(f: &Facts<'_>, prog: &'p dyn Program, slot: &Slot
     if e.flags & super::flag::GRANTED != 0 { return prog.granted_static(e.routine).and_then(|g| g.cond_filter); }
     let (card, face) = super::statics::entry_face(f, prog, slot, e);
     prog.static_cond_filter(card, face, (e.reserve >> 8) as u8)
+}
+
+/// The filter beside the static of entry `e`, whose size counts by it
+/// ([`gx_prog::count::counts_filter`]). `reserve` names a static by its condition, which this one
+/// has not, so it is found by its routine.
+pub(crate) fn size_filter<'p>(
+    f: &Facts<'_>,
+    prog: &'p dyn Program,
+    e: &super::CeEntry,
+) -> Option<&'p gx_prog::filter::Filter> {
+    if e.flags & super::flag::GRANTED != 0 {
+        return prog.granted_static(e.routine)?.cond_filter;
+    }
+    let slot = f.slots.get(f.resolve(e.src)?)?;
+    let (card, face) = super::statics::entry_face(f, prog, slot, e);
+    let i = super::statics::statics_of(prog, card, face)
+        .iter()
+        .position(|s| s.routine == e.routine)?;
+    prog.static_cond_filter(card, face, u8::try_from(i).ok()?)
 }
 
 #[cfg(test)]

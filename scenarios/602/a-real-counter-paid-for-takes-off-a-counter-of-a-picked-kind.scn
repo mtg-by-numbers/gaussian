@@ -1,0 +1,63 @@
+# Four seats. A creature of p2 has two charge counters, a shield counter and a +1/+1 counter. The
+# ability of the creature of Oracle id 159427f7 removes "a counter": p1, who controls it, picks the
+# kind as it resolves (CR 608.2d), among the kinds that are there and no other. Twice in one turn,
+# the second time with one kind gone (CR 122.1).
+scenario a-real-counter-paid-for-takes-off-a-counter-of-a-picked-kind
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Unmaker" oracle 159427f7-27fe-490d-ac78-fed092952f51
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Unmaker" as @u counter +1/+1 6
+card p2 battlefield "Bear" as @b counter charge 2 counter shield 1 counter +1/+1 1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @u ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose shield
+offered choose charge
+offered choose +1/+1
+not-offered choose stun
+
+[actions]
+p1 choose shield
+
+[expect]
+counter @b shield 0
+counter @b charge 2
+counter @b +1/+1 1
+
+[actions]
+p1 activate @u ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered choose shield
+
+[actions]
+p1 choose charge
+
+[expect]
+counter @b charge 1
+counter @b +1/+1 1
+counter @u +1/+1 2
+decision p1 priority main1

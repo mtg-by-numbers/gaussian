@@ -12,6 +12,7 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::{Arg, Ctx, Opcode};
+use gx_prog::table::name::shares;
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -417,7 +418,7 @@ impl Exec<'_> {
         while let Some(o) = self.query_next(g, d, f, from) {
             from = usize::from(ObjRef::from_u32(o).slot) + 1;
             let name = self.query_entry(g, d, o).map_or(0, |e| e.name);
-            if name == 0 || names.iter().take(n).any(|&x| x == name) {
+            if name == 0 || names.iter().take(n).any(|&x| shares(x, name)) {
                 all = false;
             }
             let Some(cell) = names.get_mut(n) else {
@@ -607,5 +608,5 @@ fn targets_pass(any: bool, hits: usize, n: usize) -> bool {
 /// Whether two name ids are one name (CR 201.2a); the test-only wrong engine
 /// `name-shares-any-named` reads any two as sharing.
 fn names_equal(p: u32, q: u32) -> bool {
-    p == q || gx_state::mutant::on("name-shares-any-named")
+    shares(p, q) || gx_state::mutant::on("name-shares-any-named")
 }

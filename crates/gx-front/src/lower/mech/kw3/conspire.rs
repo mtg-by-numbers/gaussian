@@ -117,6 +117,7 @@ fn conspire(mask: u8) -> Vec<Ability> {
             controller: PlayerRef::You,
             times: Num::Fixed(1),
             retarget: true,
+            except: gx_ir::tokens::CopyExcept::default(),
         })));
     }
     vec![

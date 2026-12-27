@@ -70,7 +70,10 @@ pub(crate) fn line(
     if c.targets > p {
         return Err("engine:effect copy registers".into());
     }
-    let obj = crate::effects::object_operand(&of, t)?;
+    let obj = match of {
+        ObjRef::Target(_) => crate::routine::m1p::copytok::copied_operand(of, t)?,
+        of => crate::effects::object_operand(&of, t)?,
+    };
     let except = if except.is_empty() {
         0
     } else {

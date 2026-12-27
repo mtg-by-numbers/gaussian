@@ -1,0 +1,60 @@
+# One additional land each turn, the top card revealed, and lands may be played from there: two lands
+# are played one after the other, each seen by every seat once it is on top; the third is seen and may
+# not be played (CR 305.2, 401.5).
+scenario a-real-additional-land-play-uses-the-revealed-top-card-twice
+cites 401.5 305.2
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static land multiplayer oracle
+def "Stand-in Shaman" oracle 6c5b02eb-7829-436a-8555-fea200e4b67f
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Shaman" as @src
+card p1 library "Stand-in Wood" as @one
+card p1 library "Stand-in Wood" as @two
+card p1 library "Stand-in Wood" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+known @one p2
+known @one p3
+known @one p4
+not-known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+playable @one
+
+[actions]
+p1 play @one
+
+[expect]
+known @two p1
+known @two p2
+known @two p3
+known @two p4
+playable @two
+
+[actions]
+p1 play @two
+
+[expect]
+zone @one battlefield
+zone @two battlefield
+known @three p1
+known @three p2
+known @three p3
+known @three p4
+not-playable @three

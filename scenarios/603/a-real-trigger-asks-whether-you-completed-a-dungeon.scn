@@ -1,0 +1,87 @@
+# A real card (Oracle id 27dbe95e) makes a creature a Bird as p1's combat begins, once p1 has completed
+# a dungeon: p1 has completed none at the first combat, and nothing triggers. Four ventures by a real
+# activated ability take p1 through the dungeon of five rooms, and in p1's next combat the ability
+# triggers and turns a 1/3 into a 1/1 flier (CR 603.4, 309.7).
+scenario a-real-trigger-asks-whether-you-completed-a-dungeon
+cites 603.4 309.7
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger flow oracle
+def "Bird Maker" oracle 27dbe95e-6274-416a-a45b-a2a0a64d5403
+def "Iron Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stone Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+autopay
+card p1 battlefield "Blue Isle" x 20
+card p1 battlefield "Bird Maker"
+card p1 battlefield "Iron Gate" as @gate
+card p2 battlefield "Stone Dwarf" as @dwarf
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p1 choose 2
+p1 pass
+p2 pass
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose done
+p2 choose done
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+dungeons-completed p1 1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered target @dwarf
+
+[actions]
+p1 choose target @dwarf
+p1 pass
+p2 pass
+
+[expect]
+stats @dwarf 1 1
+has-keyword @dwarf flying

@@ -107,6 +107,8 @@ pub(crate) struct Rare {
     pub(crate) word: u32,
     /// Some row has a state trigger (CR 603.8).
     state: bool,
+    /// Some row reads excess damage (CR 120.10).
+    excess: bool,
 }
 
 impl Rare {
@@ -128,14 +130,16 @@ impl Rare {
             state: rows
                 .iter()
                 .any(|r| r.triggers.iter().any(|t| t.on == gx_prog::spell::On::State)),
+            excess: rows.iter().any(Row::reads_excess),
         }
     }
 
-    /// These facts with the word `scan` read off the whole book: the state
-    /// bit is the rows' own, since the scan cannot tell it.
+    /// These facts with the word `scan` read off the whole book: the state and
+    /// excess bits are the rows' own, since the scan cannot tell them.
     pub(crate) fn with_word(mut self, scan: u32) -> Self {
-        let state = if self.state { gx_prog::rare::STATE } else { 0 };
-        self.word = (scan & !gx_prog::rare::STATE) | state;
+        use gx_prog::rare::{EXCESS, STATE};
+        let own = if self.state { STATE } else { 0 } | if self.excess { EXCESS } else { 0 };
+        self.word = (scan & !(STATE | EXCESS)) | own;
         self
     }
 }

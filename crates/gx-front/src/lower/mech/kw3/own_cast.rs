@@ -37,6 +37,7 @@ fn demonstrate() -> Ability {
             controller,
             times: Num::Fixed(1),
             retarget: true,
+            except: gx_ir::tokens::CopyExcept::default(),
         }))
     };
     let pick = KeywordAct::ChosePlayer {

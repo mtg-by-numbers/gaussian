@@ -84,6 +84,8 @@ pub struct RealBook {
     printed: Vec<Vec<String>>,
     /// Two-faced cards: their back-face rows, after the tokens ([`faces`]).
     dfc: faces::Faces,
+    /// The names a player may choose ([`faces::choosable`]).
+    choosable: Vec<u32>,
     /// Each row's layer-0 face, built once (`Program::face` is one copy).
     faces: Vec<Face>,
     /// Some row has two or more cost-free mana abilities (`Features::flex_mana`).
@@ -629,6 +631,8 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn name_count(&self) -> u32 { self.len() as u32 }
     #[rustfmt::skip]
+    fn choosable_names(&self) -> &[u32] { &self.choosable }
+    #[rustfmt::skip]
     fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] { &self.dungeons }
 }
 
@@ -693,8 +697,8 @@ impl RealBook {
         let combat = rule::Combat::of(&rows);
         let players = rule::Players::of(&rows);
         let replace = replace::Replaces::of(&rows, riders)?;
-        let mut names = faces::name_ids(cards, &st);
-        names.extend(&token_names);
+        let names = faces::name_ids(cards, &token_names, &st);
+        let choosable = faces::choosable(cards.len(), token_names.len(), &names);
         let faces = mech::faces(&rows, &names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows_of::flex(&rows);
@@ -717,6 +721,7 @@ impl RealBook {
             copy,
             watches,
             tokens: token_names.len(),
+            choosable,
             printed: linked.printed,
             dfc,
             faces,

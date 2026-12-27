@@ -107,6 +107,17 @@ fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(
         F::Warped if edge == WatchEdge::Cast => Ok(()),
         // CR 107.3: {X} in the mana cost of the spell cast, read from its face (a copy's is not cast).
         F::HasFamily(gx_ir::filter::KeywordFamily::HasX) if edge == WatchEdge::Cast => Ok(()),
+        // CR 601.2a, 400.3: "from your hand": the zone it was cast from, and its owner the caster.
+        F::CastFrom(_) if edge == WatchEdge::Cast => Ok(()),
+        F::AllOf(xs)
+            if edge == WatchEdge::Cast
+                && matches!(
+                    xs[..],
+                    [F::CastFrom(_), F::Owner(gx_ir::filter::Relation::You)]
+                ) =>
+        {
+            Ok(())
+        }
         F::Not(x) => reads_characteristics(x, edge),
         F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(|x| reads_characteristics(x, edge)),
         other => {
@@ -188,6 +199,28 @@ pub(crate) fn watch_of_source(
     watches: &mut Vec<Watch>,
     st: &crate::filter::Subtypes,
 ) -> Result<u16, Refusal> {
+    list(edge, f, false, watches, st)
+}
+
+/// The watch over the batches of `edge` that hold one or more objects of `f` ("for the first time
+/// each turn" of "one or more", CR 603.2, 603.2c).
+pub(crate) fn batches_of(
+    edge: WatchEdge,
+    f: &gx_ir::filter::Filter,
+    watches: &mut Vec<Watch>,
+    st: &crate::filter::Subtypes,
+) -> Result<u16, Refusal> {
+    list(edge, f, true, watches, st)
+}
+
+/// The id of the watch of `edge` over `f`, listed in `watches` once.
+fn list(
+    edge: WatchEdge,
+    f: &gx_ir::filter::Filter,
+    batches: bool,
+    watches: &mut Vec<Watch>,
+    st: &crate::filter::Subtypes,
+) -> Result<u16, Refusal> {
     reads_characteristics(f, edge)?;
     let (site, fills) = match edge {
         WatchEdge::Cast => (Site::CastWatch, fills::CAST_WATCH),
@@ -196,6 +229,7 @@ pub(crate) fn watch_of_source(
     let w = Watch {
         edge: edge_code(edge),
         filter: crate::filter::compile_with(f, site, st, fills)?,
+        batches,
     };
     let k = match watches.iter().position(|x| *x == w) {
         Some(k) => k,

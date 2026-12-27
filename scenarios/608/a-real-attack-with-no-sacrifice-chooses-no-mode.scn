@@ -1,0 +1,42 @@
+# Four seats. The same creature attacks and nothing is sacrificed: no mode is chosen.
+scenario a-real-attack-with-no-sacrifice-chooses-no-mode
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag modal reflexive sacrifice combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Leader" oracle 8e62d05a-6efd-4764-bca8-97895e0cb613
+
+[setup]
+card p1 battlefield "Stand-in Leader" as @c
+card p1 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+tokens p1 0 creature
+count p1 stack 0
+zone @b battlefield

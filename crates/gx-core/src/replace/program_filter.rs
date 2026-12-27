@@ -23,13 +23,13 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::ZoneClass;
 use gx_view::ce::part::Program;
 use gx_view::chars;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{NIL, program};
 
 /// Whether `ev`'s affected player or object passes `e`'s program affected filter.
 #[cold]
 #[inline(never)]
-pub(super) fn affected_ok<G: EmitStore + ?Sized>(
+pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -90,7 +90,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
 
 /// Whether `ev` passes the half of `e`'s union code its recipient is: a player
 /// the player code, anything else the object code (CR 614.5).
-fn union_ok<G: EmitStore + ?Sized>(
+fn union_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -112,7 +112,7 @@ fn union_ok<G: EmitStore + ?Sized>(
 
 /// Whether `e`'s conditional replacement row `k` holds now and `ev` passes its
 /// inner affected filter (CR 614.1, 615.1, 611.3a).
-fn cond_ok<G: EmitStore + ?Sized>(
+fn cond_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,

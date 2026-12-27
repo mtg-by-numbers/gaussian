@@ -160,6 +160,16 @@ fn trigger_limits_refuse_as_before() {
     );
 }
 
+/// Whether `a` triggers on one of several places of one count, "your first or second each turn" (CR
+/// 603.2), which is this family's own shape though its event names no alternatives.
+fn any_of_counts(a: &Value) -> bool {
+    ["args", "event", "NthEachTurn", "test", "kind"]
+        .iter()
+        .try_fold(a, |v, k| v.get(k))
+        .and_then(Value::str)
+        == Some("AnyOf")
+}
+
 /// Every ability of every face that lowers today and uses none of this
 /// family's kinds goes through `anyof::abilities` untouched (`None`), so the hook,
 /// which runs first, never takes a face from today's lowering (review
@@ -188,7 +198,7 @@ fn anyof_takes_nothing_that_lowers_today() {
         for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
             let mut kinds = BTreeSet::new();
             schema.ability(a, &mut kinds);
-            if kinds.iter().any(|k| anyof::KINDS.contains(&k.as_str())) {
+            if kinds.iter().any(|k| anyof::KINDS.contains(&k.as_str())) || any_of_counts(a) {
                 continue;
             }
             assert!(

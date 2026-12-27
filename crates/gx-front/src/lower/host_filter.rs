@@ -36,6 +36,8 @@ pub(super) fn attached_to(v: &Value) -> Result<Filter, Refusal> {
     let obj = match kind(target) {
         Some("Source") => ObjRef::Source,
         Some("Target") => ObjRef::Target(target_index(args(target))?),
+        // CR 301.5, 303.4: what else is attached to the source's own host.
+        Some("AttachedTo") if kind(args(target)) == Some("Source") => ObjRef::AttachedToSource,
         Some("InSet") => return lower(args(target)),
         // CR 509.3a, 603.2: the block pair's other creature; CR 608.2h, 303.4: the
         // source's host now or last known. Any other object stays refused.

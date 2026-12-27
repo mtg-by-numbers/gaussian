@@ -751,3 +751,34 @@ fn damage_that_is_replaced_names_a_body_row() {
     assert_eq!(routine::riders(name(BODY)), 0);
     assert_eq!(routine::riders(name(BODY_TOKENS | 2)), 1);
 }
+
+/// CR 614.1a, 615.1: a number read as the damage would be dealt is named in the body row; only a
+/// prevention carries the flag of one.
+#[test]
+fn a_number_the_board_gives_is_named_in_the_body_row() {
+    use gx_ir::shield::{BodyAct, BodyNumber, BodyStep, DamageBody};
+    use gx_prog::repl::body::{act, number};
+    for (step, prevents, want) in [
+        (BodyAct::More(BodyNumber::Power), false, (act::MORE, number::POWER)),
+        (BodyAct::PreventSome(BodyNumber::Creatures), true, (act::PREVENT, number::CREATURES)),
+    ] {
+        let card = Card {
+            types: vec![CardType::Creature],
+            pt: Some((2, 2)),
+            abilities: vec![Ability::Replacement(Repl::DamageBody(Box::new(DamageBody {
+                sources: Filter::Any,
+                objects: Some(Filter::SameObject(ObjRef::Source)),
+                players: None,
+                kind: DamageClass::Any,
+                prevents,
+                steps: vec![BodyStep { act: step, times: 1, fixed: 0, prevented: false }],
+            })))],
+            ..Card::default()
+        };
+        let row = compile(&card, &Subtypes::default()).expect("compiles");
+        let first = row.repl_bodies[0].steps[0];
+        assert_eq!((first.act, first.what), want);
+        assert_eq!(row.repl_bodies[0].prevents, prevents);
+        assert_eq!(row.repl[0].flags != 0, prevents);
+    }
+}

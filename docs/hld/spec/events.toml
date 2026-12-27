@@ -130,7 +130,7 @@ ordinal = 7
 name = "Tap"
 group = "status"
 writes = ["TAPPED"]
-payload = [{ operand = "a", width = 32, means = "obj" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "who taps it, none for its controller" }]
 names = "tap (701.26)"
 
 [[kind]]

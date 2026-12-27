@@ -580,6 +580,8 @@ pub mod impulse_bits;
 
 /// [`Cond`] kinds.
 pub mod cond;
+/// The ops of a condition the trigger row runs itself ([`cond::TESTED`]).
+pub mod tested;
 
 /// One triggered ability of a card face as the trigger path reads it (CR
 /// 603; 02 `AbilityRec` `trig_kind`, `trig_qual`, `trig_filter`, `effect`):

@@ -1,0 +1,54 @@
+# Four seats. When its controller gets energy, a real enchantment deals that much damage to any target (Oracle id
+# b73661a6). A real instant gives two (4262a726): p2 loses 2, though the player holds 5 energy in all. Another
+# player's energy triggers nothing.
+scenario a-real-energy-trigger-deals-as-much-damage-as-the-energy-got
+cites 107.14 608.2h
+source cr-rule 107.14
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Spark" oracle b73661a6-d136-4c65-804c-461e83484f4b
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+
+[setup]
+card p1 battlefield "Stand-in Spark"
+card p1 hand "Stand-in Insight" as @one
+card p2 hand "Stand-in Insight" as @two
+mana p1 {U}
+mana p2 {U}
+energy p1 3
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 5
+life p2 38
+
+[actions]
+p1 pass
+p2 cast @two
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+energy p2 2
+life p2 38
+count p1 stack 0

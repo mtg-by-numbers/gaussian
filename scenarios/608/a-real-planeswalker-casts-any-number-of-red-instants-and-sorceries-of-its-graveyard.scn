@@ -1,0 +1,68 @@
+# Four seats. A real planeswalker's last ability casts any number of red instant and sorcery
+# cards of the graveyard free, one after the other. The white instant, the red creature and
+# the red instant in the graveyard of p2 are not offered.
+scenario a-real-planeswalker-casts-any-number-of-red-instants-and-sorceries-of-its-graveyard
+cites 608.2g 606.4
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast graveyard loyalty oracle
+def "Stand-in Axe" oracle 387b6b07-a283-412d-94c3-f7f1dc76e858
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Ogre" oracle cf01312d-305a-4587-8f54-03ee471bdf8c
+def "Stand-in Walker" oracle 3fae28e6-2ffc-460e-9dd3-e321e8a53ba9
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @c counter loyalty 7
+card p1 graveyard "Stand-in Bolt" as @s
+card p1 graveyard "Stand-in Axe" as @t
+card p1 graveyard "Stand-in Balm" as @w
+card p1 graveyard "Stand-in Ogre" as @o
+card p2 graveyard "Stand-in Bolt" as @f
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s
+offered choose @t
+not-offered choose @w
+not-offered choose @o
+not-offered choose @f
+
+[actions]
+p1 choose @t
+p1 choose target p3
+
+[expect]
+offered choose @s
+
+[actions]
+p1 choose @s
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p3 35
+zone @s graveyard
+zone @c graveyard

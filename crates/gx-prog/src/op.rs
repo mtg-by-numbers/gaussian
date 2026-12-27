@@ -39,6 +39,10 @@ pub mod spec {
 // generated at build time, never committed.
 include!(env!("GX_GEN_LAYOUTS"));
 
+/// `TAP`'s `b`: the permanent's controller taps it, not the routine's (CR 701.26a): "that player
+/// taps an untapped creature they control".
+pub const TAPPED_BY_ITS_CONTROLLER: u16 = 1;
+
 /// The choice-slot immediate of `CHOOSE_VALUE` that offers `n` options is
 /// `OPTION_BASE + n` (CR 608.2d, 700.2; `gx-core::control::choose::option`);
 /// immediate 0 chooses a card name.
@@ -48,6 +52,29 @@ pub const OPTION_BASE: u16 = 0x100;
 /// spell or ability as its chosen type (CR 607.2;
 /// `gx-core::control::choose::chosen`).
 pub const CHOICE_TYPE: u16 = 1;
+/// The choice-slot immediates `CHOICE_COUNTER + r` of `CHOOSE_VALUE` choose a kind among the
+/// counters on the object or player in register `r` (CR 122.1, 608.2d): the answer is the
+/// counter id. One kind is taken without a question and none leaves 0.
+pub const CHOICE_COUNTER: u16 = 0x10;
+/// The counter operands `COUNTER_IN + r` of `ADD_COUNTERS`, `REMOVE_COUNTERS` and
+/// `MOVE_COUNTERS` (there the low byte): the kind is the one register `r` holds, and with none
+/// there nothing happens. Past every counter id and below the filters' "any kind".
+pub const COUNTER_IN: u16 = 0xF0;
+const _: () =
+    assert!(COUNTER_IN + enc::REGS <= filter_any() && CHOICE_COUNTER + enc::REGS <= OPTION_BASE);
+/// The filters' "any kind", as a counter operand.
+const fn filter_any() -> u16 {
+    crate::filter::atom::ANY_COUNTER as u16
+}
+
+/// The register a counter operand names its kind by ([`COUNTER_IN`]); `None` for a kind itself.
+pub const fn counter_in(id: u16) -> Option<u8> {
+    if id >= COUNTER_IN && id < COUNTER_IN + enc::REGS {
+        Some((id - COUNTER_IN) as u8)
+    } else {
+        None
+    }
+}
 /// The most options a `CHOOSE_VALUE` option choice offers.
 pub const OPTION_MAX: u16 = 8;
 /// A flag of the option immediate: a seat that has left is not asked and the
@@ -142,6 +169,18 @@ pub const fn once_source_any(form: u16) -> bool {
             | SHIELD_ONCE_SOURCE_ANY_BACK
             | SHIELD_ALL_SOURCE_ANY
     )
+}
+
+/// Whether `ops` copy a stack object (`Program::has_spell_copy`, CR 707.10).
+pub fn copies_spell(ops: &[d02_ir_program_filters::Op]) -> bool {
+    let of = |op: &d02_ir_program_filters::Op| {
+        op.is(Opcode::CopyStackObject)
+            || op.is(Opcode::CopyStackObjectSame)
+            || op.is(Opcode::CopyStackObjectTo)
+            || op.is(Opcode::CopyStackObjectFor)
+            || op.is(Opcode::CopyStackObjectExcept)
+    };
+    ops.iter().any(of)
 }
 
 /// Whether `ops` make a shield of a source of damage a player chooses (CR 609.7a).

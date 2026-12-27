@@ -66,8 +66,8 @@ const SINGLE: [(&str, Option<&str>); 23] = [
     ("1b2e0a60-844e-4db7-91fd-323497ab3cbf", None),
     ("2445fb97-a9c9-4078-8a8e-64b8c3951c4a", None),
     ("2f857ef6-c1e5-4b85-b3fb-8163be4895b5", None),
-    // A delayed return in the won step.
-    ("314a9604-34ec-4529-bd14-7b63be28669f", Some("shape:delayed return")),
+    // Its won step makes a delayed trigger that adds mana in the next main phase (CR 603.7).
+    ("314a9604-34ec-4529-bd14-7b63be28669f", None),
     ("398d57bb-4653-4652-aa42-7cea4317be0a", None),
     ("3c5e269e-1baa-4b40-8e0f-1763ac85dc6b", None),
     ("4a3fba0c-50b1-4139-834e-c8fc8e1315bb", None),

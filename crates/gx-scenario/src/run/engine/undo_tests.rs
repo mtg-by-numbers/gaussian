@@ -18,20 +18,27 @@ mod disturb;
 mod divided_word;
 mod drawn_one_by_one;
 mod emblem;
+mod excess;
 mod exiled_and_named;
+mod fused_splice;
 mod given_ban;
 mod given_suspend;
+mod harmonize;
 mod held_while_out;
 mod impossible_option;
 mod kept_counters;
 mod later_draws;
 mod miracle;
+mod one_event;
 mod permit_row;
 mod prevented;
 mod set_abilities;
+mod shown_cards;
 mod spliced_copy;
 mod target_chooser;
+mod tested_if;
 mod unprevented;
+mod untap_skip;
 mod until;
 mod while_over;
 
@@ -448,4 +455,13 @@ fn an_older_save_at_an_early_question_goes_on() {
             e.observe(x)
         );
     }
+}
+
+/// The question which kind of counter lists the kinds on an object or a player: the same ones after
+/// an undo, a load and in a fork, and the answer does the same (CR 122.1, 608.2d).
+#[test]
+fn a_question_about_a_counter_kind_is_undone_and_forked() {
+    each_action_undone_and_forked("608/a-counter-of-a-kind-its-controller-picks-is-removed");
+    each_action_undone_and_forked("122/a-real-second-counter-of-a-picked-kind-goes-on-a-player");
+    each_action_undone_and_forked("122/a-real-counter-of-a-picked-kind-moves-to-a-second-creature");
 }

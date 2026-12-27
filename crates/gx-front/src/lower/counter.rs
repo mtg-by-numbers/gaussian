@@ -51,12 +51,13 @@ use super::{Refusal, args, filter, kind as node_kind, null, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Counter, Effect};
+use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::{Cmp, Value as Num};
 
 mod cost;
 pub(in crate::lower) mod heard;
+mod picked;
 mod put;
 pub(in crate::lower) use cost::part as cost_part;
 pub(in crate::lower) use put::placed;
@@ -76,6 +77,8 @@ pub const KINDS: &[&str] = &[
     "Operation::DuplicateCounters",
     "Change::EntersWithCounters",
     "CounterCopies::All",
+    "CounterCopies::One",
+    "CounterCopies::OneOfEachKind",
     "CounterSource::On",
     "CounterKind::Named",
     "CounterName::StunCounter",
@@ -110,7 +113,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/11";
+pub const VERSION: &str = "counter/12";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -423,7 +426,8 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
         Value::Null if matches!(amount, Value::Str(s) if s == "All") => {
             return Ok(Effect::CountersWhole(on, Counter::EachKind, true));
         }
-        Value::Null => return Err(shape("counter removal kind")),
+        // CR 608.2d: "remove a counter from it", a kind its controller picks as it resolves.
+        Value::Null => return picked::one_off(&on, amount),
         k => object_kind(k)?,
     };
     let count = match (amount, &on) {
@@ -498,9 +502,16 @@ fn moved(a: &Value) -> Result<Effect, Refusal> {
         (_, Some(n)) => Some(number(n)?),
         _ => return Err(shape("moved counter amount")),
     };
+    let (from, to) = (one_object(a.get("from"))?, one_object(a.get("to"))?);
+    if null(a.get("kind")) && count == Some(Num::Fixed(1)) {
+        return Ok(picked::effect(
+            CounterHolder::Object(from),
+            CounterAct::Move(to),
+        ));
+    }
     Ok(Effect::MoveCounters {
-        from: one_object(a.get("from"))?,
-        to: one_object(a.get("to"))?,
+        from,
+        to,
         counter: one_kind(a, count.is_none())?,
         count,
     })
@@ -509,7 +520,7 @@ fn moved(a: &Value) -> Result<Effect, Refusal> {
 /// `DuplicateCounters` of one kind: as many as `from` has, or had as it left (CR 122.8).
 fn copied(a: &Value) -> Result<Effect, Refusal> {
     if a.get("copies").and_then(Value::str) != Some("All") {
-        return Err(shape("counter copies"));
+        return picked::more(a);
     }
     let k = one_kind(a, true)?;
     let named = (k != Counter::EachKind).then_some(k);

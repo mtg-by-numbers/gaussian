@@ -133,6 +133,14 @@ impl ScenarioTape {
     }
 }
 
+#[cfg(test)]
+impl ScenarioTape {
+    /// Passes over the rest of the script: what follows is drawn from the fallback.
+    pub(super) fn end_script(&mut self) {
+        self.at = self.recs.len();
+    }
+}
+
 impl ChanceSource for ScenarioTape {
     const FLAG: SourceFlag = SourceFlag::Tape;
 

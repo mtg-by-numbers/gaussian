@@ -1,0 +1,69 @@
+# p1 has forty creatures that each untap themselves during each other player's untap step (Oracle id
+# f064a39e-ebb3-47b5-bd06-f39b02b95eaf), all tapped. Each one's own rule is read, however many there are: in p3's
+# untap step the first, the thirty-third and the last untap, and a creature of p1 with no such rule stays tapped (CR 502.3).
+scenario a-real-crowd-of-soldiers-untaps-each-of-them-in-another-players-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag untap turn oracle multiplayer
+def "Stand-in Soldier" oracle f064a39e-ebb3-47b5-bd06-f39b02b95eaf
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Soldier" as @first tapped
+card p1 battlefield "Stand-in Soldier" as @s2 tapped
+card p1 battlefield "Stand-in Soldier" as @s3 tapped
+card p1 battlefield "Stand-in Soldier" as @s4 tapped
+card p1 battlefield "Stand-in Soldier" as @s5 tapped
+card p1 battlefield "Stand-in Soldier" as @s6 tapped
+card p1 battlefield "Stand-in Soldier" as @s7 tapped
+card p1 battlefield "Stand-in Soldier" as @s8 tapped
+card p1 battlefield "Stand-in Soldier" as @s9 tapped
+card p1 battlefield "Stand-in Soldier" as @s10 tapped
+card p1 battlefield "Stand-in Soldier" as @s11 tapped
+card p1 battlefield "Stand-in Soldier" as @s12 tapped
+card p1 battlefield "Stand-in Soldier" as @s13 tapped
+card p1 battlefield "Stand-in Soldier" as @s14 tapped
+card p1 battlefield "Stand-in Soldier" as @s15 tapped
+card p1 battlefield "Stand-in Soldier" as @s16 tapped
+card p1 battlefield "Stand-in Soldier" as @s17 tapped
+card p1 battlefield "Stand-in Soldier" as @s18 tapped
+card p1 battlefield "Stand-in Soldier" as @s19 tapped
+card p1 battlefield "Stand-in Soldier" as @s20 tapped
+card p1 battlefield "Stand-in Soldier" as @s21 tapped
+card p1 battlefield "Stand-in Soldier" as @s22 tapped
+card p1 battlefield "Stand-in Soldier" as @s23 tapped
+card p1 battlefield "Stand-in Soldier" as @s24 tapped
+card p1 battlefield "Stand-in Soldier" as @s25 tapped
+card p1 battlefield "Stand-in Soldier" as @s26 tapped
+card p1 battlefield "Stand-in Soldier" as @s27 tapped
+card p1 battlefield "Stand-in Soldier" as @s28 tapped
+card p1 battlefield "Stand-in Soldier" as @s29 tapped
+card p1 battlefield "Stand-in Soldier" as @s30 tapped
+card p1 battlefield "Stand-in Soldier" as @s31 tapped
+card p1 battlefield "Stand-in Soldier" as @s32 tapped
+card p1 battlefield "Stand-in Soldier" as @s33 tapped
+card p1 battlefield "Stand-in Soldier" as @s34 tapped
+card p1 battlefield "Stand-in Soldier" as @s35 tapped
+card p1 battlefield "Stand-in Soldier" as @s36 tapped
+card p1 battlefield "Stand-in Soldier" as @s37 tapped
+card p1 battlefield "Stand-in Soldier" as @s38 tapped
+card p1 battlefield "Stand-in Soldier" as @s39 tapped
+card p1 battlefield "Stand-in Soldier" as @last tapped
+card p1 battlefield "Stand-in Bear" as @bear tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+untapped @first
+untapped @s33
+untapped @last
+tapped @bear

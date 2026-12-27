@@ -26,7 +26,7 @@
 
 use super::library::look::{each_in, reveal_mask};
 use super::{Compiled, Text, player, sacrifice};
-use crate::effects::{CAST_ANY, CAST_FREE, CAST_ONE};
+use crate::effects::{CAST_FREE, CAST_ONE};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop};
 use gx_ir::play::PlayCards;
@@ -151,16 +151,16 @@ pub(super) fn cast(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let any = x.count == u8::MAX;
-    if (!x.free && (!may || any)) || !(x.count == 1 || any) || t.batched || !c.adds.is_empty() {
+    if (!x.free && (!may || any)) || t.batched || !c.adds.is_empty() {
         return Err("engine:play cards set".into());
     }
-    if any {
-        return cast_filtered(r.k, r.filter.unwrap_or(&Filter::Any), (x, true), c, t);
+    if x.count != 1 {
+        return cast_filtered(r.k, r.filter_or_any(), (x, may && !any), c, t);
     }
     let cap = match r.filter {
         None => None,
         Some(Filter::Compare(Prop::ManaValue, Cmp::Le, v)) if x.free && !may => Some(v),
-        Some(f) if may => return cast_filtered(r.k, f, (x, false), c, t),
+        Some(f) if may => return cast_filtered(r.k, f, (x, true), c, t),
         Some(_) => return Err("engine:play cards set".into()),
     };
     let reg = r.set(t)?;
@@ -183,42 +183,23 @@ pub(super) fn cast(
     Ok(())
 }
 
-/// Filters moved set `k` by `f` into a free set register and offers at most one cast (CR 608.2g,
-/// 608.2d), or with `any` any number of them, one pick at a time (CR 107.1c): `CAST` then keeps its
-/// pick list in the register after that one.
+/// Filters moved set `k` by `f` into a free set register and casts of those (CR 608.2g).
 fn cast_filtered(
     k: u8,
     f: &Filter,
-    (x, any): (&PlayCards, bool),
+    (x, may): (&PlayCards, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let pick = if any {
-        sacrifice::free_pair(t, "play cards")?
-    } else {
-        sacrifice::free_set(t, "play cards")?
-    };
     // Wrong compile (mutant `exiled-cast-ignores-filter`): drop the card filter.
-    let all = Filter::Any;
     let f = if crate::toggle::on("exiled-cast-ignores-filter") {
-        &all
+        &Filter::Any
     } else {
         f
     };
-    let asked = crate::effects::spell_asked(f);
-    let (kind, cap) = crate::effects::face_operands(&asked, c, t)?;
-    t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
-    super::mill_this_way::each_moved(k, &asked.card, false, c, t, |o| {
-        format!("SET_ADD s{pick}, {o}, #0")
-    })?;
-    let count = if any {
-        // Names the pick list, so the routine's set count holds it.
-        t.lines.push(format!("SET_OP s{0}, s{0}, #0", pick + 1));
-        CAST_ANY
-    } else {
-        CAST_ONE
-    };
-    let flags = crate::effects::asked_flags(x, !any) | count | kind;
-    t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
-    Ok(())
+    crate::effects::cast_among(x, may, f, c, t, |card, pick, c, t| {
+        super::mill_this_way::each_moved(k, card, false, c, t, |o| {
+            format!("SET_ADD s{pick}, {o}, #0")
+        })
+    })
 }

@@ -101,6 +101,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             to,
             amount: n,
         } => return by_event_subject(to, n, c, t),
+        // CR 120.2, 608.2h: the permanent this is attached to, as it was if it has left.
+        Effect::DamageFrom {
+            source: ObjRef::AttachedToSourceLki,
+            to,
+            amount: n,
+        } => (super::guards::host_lki(t)?, to, n),
         // CR 608.2c, 120.2: the permanent the body's pick chose deals the damage.
         Effect::DamageFrom {
             source: ObjRef::Picked(k),

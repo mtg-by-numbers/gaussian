@@ -31,6 +31,15 @@ group! {
     DamageBatchCountsOnePlayer,
     /// A trigger on noncombat damage hears combat damage too (CR 603.2, 120.2 broken).
     NoncombatRowHearsCombat,
+    /// "Whenever you tap a permanent" reads who controls the permanent, not whose effect tapped
+    /// it (CR 701.26a broken).
+    TappedByItsController,
+    /// What another player chooses and taps by the ability's instruction is tapped by the
+    /// ability's controller (CR 701.26a, 608.2d broken).
+    AnotherPlayersTapIsYours,
+    /// "One or more cards for the first time each turn" counts each card of the batch, so two cards
+    /// at once are no first time (CR 603.2, 603.2c broken).
+    BatchWatchCountsEachObject,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -56,6 +65,12 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::NoncombatRowHearsCombat,
         "noncombat-damage-row-hears-combat",
+    ),
+    (M::TappedByItsController, "tapped-by-its-controller"),
+    (M::AnotherPlayersTapIsYours, "another-players-tap-is-yours"),
+    (
+        M::BatchWatchCountsEachObject,
+        "batch-watch-counts-each-object",
     ),
 ];
 
@@ -106,6 +121,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-dealt-noncombat-damage-makes-that-many-tokens",
         ],
     ),
+    (
+        M::TappedByItsController,
+        &["701.26a"],
+        &[
+            "a-real-enchantments-own-tap-of-an-opponents-creature-is-heard",
+            "a-real-trigger-hears-you-tap-an-opponents-untapped-creature-alone",
+        ],
+    ),
+    (
+        M::AnotherPlayersTapIsYours,
+        &["701.26a"],
+        &["a-real-artifact-has-each-player-tap-their-own-and-its-controller-taps-nothing"],
+    ),
+    (
+        M::BatchWatchCountsEachObject,
+        &["701.9a", "603.1"],
+        &[
+            "a-real-trigger-hears-the-first-discard-of-one-or-more-cards-in-a-turn",
+            "a-real-trigger-hears-the-first-land-cards-put-into-your-graveyard-in-a-turn",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -120,4 +156,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifeLossTriggersPerSource, "gx-core::trigger::dmgtrig"),
     (M::DamageBatchCountsOnePlayer, "gx-core::trigger::dmgtrig"),
     (M::NoncombatRowHearsCombat, "gx-core::trigger::dmgtrig"),
+    (M::TappedByItsController, "gx-core::trigger::program"),
+    (M::AnotherPlayersTapIsYours, "gx-core::exec::obj_ops"),
+    (M::BatchWatchCountsEachObject, "gx-core::act::tally"),
 ];

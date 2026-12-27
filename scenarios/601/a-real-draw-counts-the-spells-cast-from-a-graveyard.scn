@@ -1,0 +1,47 @@
+# A spell draws a card for each spell its caster has cast this turn from anywhere other than their
+# hand (CR 601.2a). They cast two from their graveyard, one from their hand, and the spell itself from
+# their hand: two cards.
+scenario a-real-draw-counts-the-spells-cast-from-a-graveyard
+cites 601.2a
+source cr-rule 601.2a
+seats 2
+format duel
+tag cast draw graveyard oracle
+def "Stand-in Paradox" oracle 4d720849-56cd-4b78-b9a7-7b9484702f0f
+def "Stand-in Flash" oracle 3384606b-7724-4584-89fa-fbe006d5de1f
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Flash" as @y1
+card p1 graveyard "Stand-in Flash" as @y2
+card p1 hand "Stand-in Growth" as @own
+card p1 hand "Stand-in Paradox" as @draw
+mana p1 {B}{C}{C}{C}{B}{C}{C}{C}{G}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @y1 as flashback target p2
+p1 pass
+p2 pass
+p1 cast @y2 as flashback target p2
+p1 pass
+p2 pass
+p1 cast @own target @bear
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 cast @draw
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2

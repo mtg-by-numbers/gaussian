@@ -504,6 +504,14 @@ fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// Whether the damage `Choose` frame `f` still has an amount to ask for.
+pub(crate) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    matches!(open(cx, f), Ok(Some(a)) if a.lo <= a.hi)
+}
+
 /// The default amount of the damage `Choose` frame `f` (today's division:
 /// see the module doc); `None` when it poses no amount.
 pub fn default_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

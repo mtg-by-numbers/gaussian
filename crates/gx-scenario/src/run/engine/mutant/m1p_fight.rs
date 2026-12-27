@@ -63,7 +63,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SetBasePtClamps,
         &["107.1b"],
-        &["a-real-attack-trigger-sets-the-others-base-size-to-a-negative-power"],
+        &["a-real-attack-trigger-sets-the-others-base-size-to-a-negative-power", "a-real-base-power-is-set-to-one-more-than-a-greatest-power-below-zero"],
     ),
 ];
 

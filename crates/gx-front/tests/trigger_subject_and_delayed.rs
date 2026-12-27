@@ -153,3 +153,54 @@ fn a_made_trigger_never_follows_the_damaged_object() {
         assert!(r.contains("delayed trigger event target"), "{r}");
     }
 }
+
+/// The `CreateTrigger` until end of turn on `ev` with the body `ins`.
+fn made(ev: &str, ins: &str) -> Result<gx_front::ir::ability::DelayedTrigger, String> {
+    let make = eff(&format!(
+        r#"{{"kind":"CreateTrigger","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{ins}]}},"duration":"EndOfTurn","event":{ev},"intervening_if":null,"once":false}}}}"#
+    ));
+    match lower(&act(&make))? {
+        Ability::Activated { body, .. } => match body.effects.as_slice() {
+            [Effect::DelayedTrigger(d)] => Ok((**d).clone()),
+            other => Err(format!("{other:?}")),
+        },
+        other => Err(format!("{other:?}")),
+    }
+}
+
+/// CR 603.7c: a body that names the target the event follows reads the event's object; one whose
+/// event names none holds the target; another target of the creating ability is refused.
+#[test]
+fn a_made_trigger_reads_the_target_it_follows_or_holds_it() {
+    let target = |slot: u8| format!(r#"{{"kind":"Target","args":{{"index":0,"slot":{slot}}}}}"#);
+    let dies = format!(
+        r#"{{"ZoneChange":{{"from":"Battlefield","objects":{{"kind":"SameObject","args":{}}},"to":"Graveyard"}}}}"#,
+        target(0)
+    );
+    let lose = |slot: u8| {
+        eff(&format!(
+            r#"{{"kind":"LoseLife","args":{{"amount":{{"kind":"Constant","args":2}},"players":{{"kind":"One","args":{{"kind":"ControllerOf","args":{}}}}}}}}}"#,
+            target(slot)
+        ))
+    };
+    let d = made(&dies, &lose(0)).expect("the event's object");
+    assert_eq!((d.subject, d.hold), (Some(0), None));
+    // Its controller as it died (CR 603.10a), which the pending trigger carries.
+    assert!(matches!(
+        d.body.effects.as_slice(),
+        [Effect::LoseLife(PlayerSet::One(PlayerRef::EventSubject), _)]
+    ));
+    let refused = Err("shape:delayed trigger reads the creating targets".to_owned());
+    assert_eq!(made(&dies, &lose(1)).map(|d| d.hold), refused, "a second slot");
+    let both = format!("{},{}", lose(0), lose(1));
+    assert_eq!(made(&dies, &both).map(|d| d.hold), refused, "a second slot beside the first");
+    let second = lose(0).replace(r#""index":0"#, r#""index":1"#);
+    assert!(second != lose(0) && made(&dies, &second).is_err(), "a second object of the slot");
+    let gone = r#"{"Object":{"event":"LeavesBattlefield","objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
+    let destroy = eff(&format!(
+        r#"{{"kind":"Destroy","args":{{"objects":{{"kind":"One","args":{}}},"regeneration":true}}}}"#,
+        target(0)
+    ));
+    let d = made(gone, &destroy).expect("the target held");
+    assert_eq!((d.subject, d.hold), (None, Some(ObjSet::One(ObjRef::Target(0)))));
+}

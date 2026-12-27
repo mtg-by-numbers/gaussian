@@ -20,7 +20,9 @@
 //!   `LinkSet` row (`link::HELD_ID`, value = the record's delayed row) per
 //!   member in the `DelayedAdd` batch, up to `stack_word::MAX_GROUP` (320)
 //!   members (more fails by name with `ExecError::Staging`). With "keep" (`gx_prog::delayed::KEEP`)
-//!   an object that is gone already is kept as its last-known row, in `Delayed.named_lki` (CR 608.2h).
+//!   an object that is gone already is kept as its last-known row, in `Delayed.named_lki` (CR 608.2h). "number"
+//!   (`gx_prog::delayed::NUMBER`) keeps the number in the register the key names, in `Delayed.number`,
+//!   which is the amount of the trigger's pending row.
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!   With `gx_prog::delayed::PART` set, the rest names the running routine's
@@ -326,6 +328,16 @@ impl Exec<'_> {
         (usize::from(seat) < g.regions().n).then_some(seat + 1)
     }
 
+    /// The number a [`delayed::NUMBER`] key keeps (CR 603.7c, 608.2h); one below 0 is 0
+    /// (CR 107.1b). One the record has no room for fails by name, and is never cut off.
+    fn kept_number(&self, program: bool, key: u32, pc: u16) -> Result<u16, ExecError> {
+        let Some(reg) = delayed::number_of(key as u16).filter(|_| program) else {
+            return Ok(0);
+        };
+        let n = self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) as i32;
+        u16::try_from(n.max(0)).map_err(|_| ExecError::Staging(pc))
+    }
+
     /// Emits `DelayedAdd`, any held-object `LinkSet` rows, and any consumed
     /// `LinkClear` in one batch.
     fn emit_delayed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -474,7 +486,8 @@ impl Exec<'_> {
             controller,
             flags,
             player,
-            reserve: [0; 3],
+            reserve: 0,
+            number: self.kept_number(program, key, pc)?,
         };
         Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)?;
         // Engine points: the one-shot effect also does what the delayed trigger says,

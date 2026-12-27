@@ -5,7 +5,7 @@
     python3 tools/bench/stall_repro_migrate.py --from SHA --write SCHEMA TAG VERSION
     python3 tools/bench/stall_repro_migrate.py --from SHA --sparse SCHEMA VERSION ROWS [--write-sparse]
     python3 tools/bench/stall_repro_migrate.py --from SHA --defending SCHEMA VERSION [--write-defending]
-    python3 tools/bench/stall_repro_migrate.py --from SHA --history SCHEMA [--write-history]
+    python3 tools/bench/stall_repro_migrate.py --from SHA --history SCHEMA [--moved TAG VERSION] [--write-history]
 
 A change of the patch record (docs/hld/layouts/11-patch.toml) moves the store blob's
 schema, so `crates/gx-bench/tests/stall_repro/*.blob` no longer read. Recording again
@@ -38,8 +38,12 @@ file does not say who defended it. Both ways the script asserts that no other by
 of a creature's attacks-this-turn mark now holds the count in bits 0 to 3 and flags above them, so a
 file with such a mark above 15 is refused: its count would be read as flags. The marks of a play
 permission changed too: 0x7F58 and 0x7F6F held its terms and 0x7FA0 a row, and now 0x7F58 holds the
-row and the others are free, so a file with any of the three is refused. Both ways the script asserts
-that nothing but the schema and the hash moved.
+row and the others are free, so a file with any of the three is refused. Since the next revision (4)
+the name word of a last-known copy holds two name ids and 0x7E94 is the excess damage of the turn, so
+a file with a last-known copy or that mark is refused too. When a record changed in the same revision,
+`--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
+a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.
+Both ways the script asserts that nothing but the schema, that version and the hash moved.
 
 Decoding the migrated blobs under this build, and replaying them to their recorded
 stall, is `cargo test -p gx-bench --test tests stall_repro::` itself. Exit 1 on any failure.
@@ -261,33 +265,47 @@ def check_defending(name, old, new, schema, version):
 # The section of links, the bytes of one row (docs/hld/layouts/05-linked-ability-record.toml), and
 # the mark that counts a creature's attacks this turn (gx_core::marks::link::ATTACKS_TURN).
 LINKS, LINK, ATTACKS_TURN = 37, 8, 0x7E07
+# The section of last-known copies, and the mark of the excess damage of the turn.
+LAST_KNOWN, EXCESS = 10, 0x7E94
 PERMITS = (0x7F58, 0x7F6F, 0x7FA0)
 
 
-def history(old, schema):
-    """The repro file `old` at store schema `schema`, and how many attack marks it has."""
+def history(old, schema, moved=None):
+    """The repro file `old` at store schema `schema`, its empty section `moved[0]` at version `moved[1]`,
+    and how many attack marks it has."""
     head, blob = repro(old)
     assert head + pack(blob) == old, "the file packs back to its own bytes"
     ((_, payload),) = [(a, p) for t, _, a, p in frames(blob) if t == LINKS]
     assert len(payload) % LINK == 0, "whole link rows"
     links = list(struct.iter_unpack("<IHH", payload))
     assert not any(k in PERMITS for _, k, _ in links), "a play permission, whose mark changed"
+    assert not any(k == EXCESS for _, k, _ in links), "excess damage, a mark this revision gives a meaning"
+    ((_, copies),) = [(a, p) for t, _, a, p in frames(blob) if t == LAST_KNOWN]
+    assert not any(copies), "a last-known copy, whose name word changed"
     marks = [v for _, k, v in links if k == ATTACKS_TURN]
     assert all(v <= 15 for v in marks), f"an attack count above 15 in {marks}"
     head, blob = bytearray(head), bytearray(blob)
     struct.pack_into("<H", head, 10, schema)
     struct.pack_into("<H", blob, 4, schema)
+    if moved:
+        ((at, rows),) = [(a, p) for t, _, a, p in frames(blob) if t == moved[0]]
+        assert not any(rows), f"a live row in section {moved[0]}, whose record changed"
+        struct.pack_into("<H", blob, at + 2, moved[1])
     blob[16:32] = fnv(fnv(BASIS, blob[:HASHED]), blob[HEADER:]).to_bytes(16, "little")
     return bytes(head) + pack(bytes(blob)), len(marks)
 
 
-def check_history(name, old, new, schema):
-    """Asserts that `new` is `old` with the schema and the hash moved."""
-    want, n = history(old, schema)
+def check_history(name, old, new, schema, moved=None):
+    """Asserts that `new` is `old` with the schema, the version of the section `moved` and the hash moved."""
+    want, n = history(old, schema, moved)
     assert new == want, "the file is the old one with those fields replaced"
     (oh, ob), (nh, nb) = repro(old), repro(new)
     assert oh[:10] == nh[:10] and oh[12:] == nh[12:], "the repro header keeps all but the schema"
-    assert ob[:4] == nb[:4] and ob[6:16] == nb[6:16] and ob[HEADER:] == nb[HEADER:], "only schema and hash move"
+    assert ob[:4] == nb[:4] and ob[6:16] == nb[6:16], "only schema and hash move in the blob header"
+    of, nf = frames(ob), frames(nb)
+    assert [(t, a, p) for t, _, a, p in of] == [(t, a, p) for t, _, a, p in nf], "same sections, same payloads"
+    versions = [[t, v] for (t, ov, _, _), (_, v, _, _) in zip(of, nf) if ov != v]
+    assert versions == ([list(moved)] if moved else []), f"section versions {versions} moved"
     print(f"{name}: schema {schema}, {n} attack marks, none above 15, no permission, hash ok")
 
 
@@ -300,6 +318,7 @@ def main(argv=None):
     ap.add_argument("--defending", nargs=2, type=int, metavar=("SCHEMA", "VERSION"))
     ap.add_argument("--write-defending", action="store_true")
     ap.add_argument("--history", type=int, metavar="SCHEMA")
+    ap.add_argument("--moved", nargs=2, type=int, metavar=("TAG", "VERSION"))
     ap.add_argument("--write-history", action="store_true")
     a = ap.parse_args(argv)
     files = sorted(glob.glob(os.path.join(ROOT, DIR, "*.blob")))
@@ -315,8 +334,8 @@ def main(argv=None):
         try:
             if a.history:
                 if a.write_history:
-                    new, _ = history(old, a.history)
-                check_history(os.path.basename(rel), old, new, a.history)
+                    new, _ = history(old, a.history, a.moved)
+                check_history(os.path.basename(rel), old, new, a.history, a.moved)
                 if a.write_history:
                     with open(path, "wb") as fh:
                         fh.write(new)

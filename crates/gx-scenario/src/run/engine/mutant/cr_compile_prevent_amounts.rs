@@ -13,6 +13,9 @@ group! {
     PreventEachForgetsPlayers,
     /// Damage of every source is prevented, not of the named ones (wrong, CR 615.1).
     ShieldFromEverySource,
+    /// A replacement of what happens to the target is one of what happens to its maker (wrong,
+    /// CR 614.6).
+    MadeForItsMaker,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -41,6 +44,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.1"],
         &["a-real-spell-prevents-all-damage-one-target-spell-would-deal"],
     ),
+    (
+        M::MadeForItsMaker,
+        &["614.6"],
+        &[
+            "a-real-instant-gives-its-controller-each-draw-of-its-target-this-turn",
+            "a-real-instant-stops-the-life-its-target-would-gain-this-turn",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -48,6 +59,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PreventNextNumberAsOne, "gx-compile::routine::shield"),
     (M::PreventEachForgetsPlayers, "gx-front::lower::replace_made"),
     (M::ShieldFromEverySource, "gx-front::lower::replace_made"),
+    (M::MadeForItsMaker, "gx-compile::routine::made"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -56,5 +68,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PreventNextNumberAsOne => "prevent-next-number-as-one",
         M::PreventEachForgetsPlayers => "prevent-each-forgets-players",
         M::ShieldFromEverySource => "shield-from-every-source",
+        M::MadeForItsMaker => "made-for-its-maker",
     }
 }

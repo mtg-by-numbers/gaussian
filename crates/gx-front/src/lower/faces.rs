@@ -23,9 +23,7 @@ use super::{Lowered, Refusal, judge_as, shape, split};
 use crate::census::Schema;
 use crate::json::Value;
 use crate::ogram::FaceRec;
-use gx_ir::ability::Ability;
 use gx_ir::card::Layout;
-use gx_ir::casting::Casting;
 use std::collections::BTreeSet;
 
 /// The kinds that refuse one card, else its lowering. `faces` are the card's
@@ -106,28 +104,14 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
     }
     let mut judged = judged.into_iter().flatten();
     let mut out = judged.next().expect("a front face");
-    let mut back_name = String::new();
     for back in judged {
-        back_name = back.name;
+        out.face_names.push(back.name);
         out.kinds.extend(back.kinds);
         out.faces.push(back.card);
     }
     out.layout = layout;
     if matches!(layout, Layout::Split | Layout::Room) {
-        return split::combine_card(out, &back_name);
-    }
-    unread_copy(out, rest)
-}
-
-/// A copy with exceptions of a permanent whose back face is up is read without its front face's mana value
-/// (CR 707.8a, 202.3b), so a disturb card whose back makes one is refused until it is read right.
-fn unread_copy(out: Lowered, backs: &[&FaceRec]) -> Result<Lowered, Vec<Refusal>> {
-    let disturb =
-        |a: &Ability| matches!(a, Ability::Casting(c) if matches!(**c, Casting::Disturb(_)));
-    if out.card.abilities.iter().any(disturb) && backs.iter().any(|f| excepts(&f.card)) {
-        return Err(vec![shape(
-            "token copy with exceptions made by a back face",
-        )]);
+        return split::combine_card(out);
     }
     Ok(out)
 }
@@ -140,17 +124,6 @@ pub fn records(l: &Lowered) -> usize {
     } else {
         l.faces.len() + 1
     }
-}
-
-/// Whether a reading makes a copy with exceptions (CR 707.9).
-fn excepts(v: &Value) -> bool {
-    if let Some(kv) = v.obj() {
-        let some = |x: &Value| x.arr().is_some_and(|l| !l.is_empty());
-        return kv
-            .iter()
-            .any(|(k, x)| (k == "exceptions" && some(x)) || excepts(x));
-    }
-    v.arr().is_some_and(|l| l.iter().any(excepts))
 }
 
 /// Whether a face's reading is an instant or a sorcery (CR 723.1, 716.1).

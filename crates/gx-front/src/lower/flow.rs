@@ -902,7 +902,10 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     {
         return Err(shape("cast test of another object"));
     }
-    Ok(Cond::Is(obj_ref(o)?, filter(f)?))
+    Ok(match obj_ref(o)? {
+        ObjRef::EventSubject => Cond::EventSubjectIs(filter(f)?),
+        o => Cond::Is(o, filter(f)?),
+    })
 }
 
 /// CR 105.2, 608.2c: "if it had N colours" of the card an earlier move took,

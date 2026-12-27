@@ -10,6 +10,7 @@ use gx_view::repl_index::{self, Bits};
 
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_run};
 use super::{Frame, Off, RUN_LEN, RUN_SET, carry_on, load, stall, step_error};
+use crate::act::entering::chosen::asks_reveal;
 use crate::replace::{self as repl, MAX_ROWS, Rows};
 
 mod keyed;
@@ -130,7 +131,9 @@ fn shown_for_land<G: EmitStore>(
     if !is(at, EventKind::Reveal) {
         return false;
     }
-    let asked = at.checked_sub(1).is_some_and(|i| asks_reveal(rows, i));
+    let asked = at
+        .checked_sub(1)
+        .is_some_and(|i| rows.get(i).is_some_and(asks_reveal));
     let mv = (0..at - usize::from(asked))
         .rev()
         .find(|&i| !is(i, EventKind::CeAdd))
@@ -216,11 +219,6 @@ fn next_move(rows: &[Event], at: usize) -> Option<usize> {
         rows.get(i)
             .is_some_and(|r| r.event_kind() == Some(EventKind::ZoneMove))
     })
-}
-
-/// Whether row `at` is the open question for a reveal.
-fn asks_reveal(rows: &[Event], at: usize) -> bool {
-    rows.get(at).and_then(crate::act::entering::chosen::link_of) == Some(crate::chosen::REVEAL_LINK)
 }
 
 /// Returns the `Replace` frame governed by top frame `f`: `f` itself when `f`
@@ -595,7 +593,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
         // A land's question and its reveal go together, and both with the land.
         lost |= keys.shown(o) && land_gone.is_some();
-        lost |= asks_reveal(rows.rows(), i)
+        lost |= rows.rows().get(i).is_some_and(asks_reveal)
             && keys.shown(o + 1)
             && names_left(cx.g, rows.rows(), i + 1);
         lost |= paid_to_enter(land_gone, &ev);

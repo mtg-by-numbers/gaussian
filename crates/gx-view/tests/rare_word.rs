@@ -57,8 +57,8 @@ impl Program for Kept {
 }
 
 #[test]
-fn a_program_without_rare_parts_says_only_that_it_cannot_tell_state_triggers() {
-    assert_eq!(NoProgram.rare(), rare::STATE);
+fn a_program_without_rare_parts_says_only_what_it_cannot_tell() {
+    assert_eq!(NoProgram.rare(), rare::STATE | rare::EXCESS);
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn the_word_has_a_bit_for_each_part_the_methods_report() {
     let named = Dungeon::new(9, &[0b10, 0]).expect("a dungeon").only_by_name();
     let p = Some4(vec![named]);
     let named = rare::DUNGEON | rare::NAMED;
-    let want = rare::STATE | named | rare::SAGA | rare::MADNESS | rare::MANA_TRIGGER;
+    let want = rare::STATE | rare::EXCESS | named | rare::SAGA | rare::MADNESS | rare::MANA_TRIGGER;
     assert_eq!(p.rare(), want);
     let free = Some4(vec![Dungeon::new(9, &[0b10, 0]).expect("a dungeon")]);
     assert_eq!(free.rare() & rare::NAMED, 0);
@@ -78,7 +78,7 @@ fn a_kept_word_wins_and_a_forwarder_passes_it() {
     assert_eq!(Kept.rare(), rare::SIEGE);
     let r: &dyn Program = &&Kept;
     assert_eq!(r.rare(), rare::SIEGE);
-    assert_eq!(Kept.rare_scan(), rare::STATE);
+    assert_eq!(Kept.rare_scan(), rare::STATE | rare::EXCESS);
 }
 
 /// A program whose card 70, face 1, has one player rule; `masked` is whether it says which cards

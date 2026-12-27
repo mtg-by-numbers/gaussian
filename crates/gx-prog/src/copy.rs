@@ -3,7 +3,7 @@
 
 use crate::filter::SUBTYPE_CELLS;
 
-/// Maximum 1-based template id in `CREATE_TOKEN_COPY_EXCEPT`'s 12-bit field.
+/// Maximum 1-based template id in the 12-bit field of [`pack_op`].
 pub const MAX_TEMPLATES: u16 = 0x0FFF;
 /// The patch template that marks a single-faced token (CR 707.8a): a token
 /// copy of an object that is not double-faced, whose copiable values are a
@@ -11,6 +11,13 @@ pub const MAX_TEMPLATES: u16 = 0x0FFF;
 /// takes the mark with the patch chain. Past [`MAX_TEMPLATES`], so it names no
 /// exception.
 pub const SINGLE_FACED: u16 = 0xFFFF;
+/// The patch template that marks a token whose copiable values are a copied back face (CR 707.8a,
+/// 712.6d): a token copy of a double-faced permanent that itself copies a back face. The token has two
+/// faces, so it can turn over, but none that it is the back of: its mana value is that of the values, 0
+/// (CR 202.3b). A copy of it takes the mark with the patch chain, as for [`SINGLE_FACED`].
+pub const COPIED_BACK: u16 = 0xFFFE;
+/// No exception's template reaches the marks.
+const _: () = assert!(MAX_TEMPLATES < COPIED_BACK);
 
 /// Bit flags on [`CopyExcept::flags`].
 pub mod flag {
@@ -92,10 +99,13 @@ impl CopyExcept {
     };
 }
 
-/// Packs `(reg, tapped, template)` into `CREATE_TOKEN_COPY_EXCEPT`'s first operand.
+/// Packs `(reg, tapped, template)` into the first operand of `CREATE_TOKEN_COPY_EXCEPT`, and of
+/// `COPY_STACK_OBJECT_EXCEPT`, whose flag says that new targets may be chosen (CR 707.10c).
 pub const fn pack_op(reg: u8, tapped: bool, template: u16) -> u16 {
     (reg as u16 & 7) | ((tapped as u16) << 3) | ((template & MAX_TEMPLATES) << 4)
 }
+// Each part has its own bits: a later raise of the registers or of the templates breaks the build.
+const _: () = assert!(crate::op::REGS <= 8 && MAX_TEMPLATES == u16::MAX >> 4);
 pub const fn op_reg(a: u16) -> u8 {
     (a & 7) as u8
 }

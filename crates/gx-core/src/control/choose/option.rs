@@ -20,6 +20,9 @@
 //! A payment of one or more ([`SOME_FLAG`]) lists `CHOOSE | 1` to
 //! `CHOOSE | n - 1` and `DONE`, which pays nothing.
 //!
+//! A choice of a counter kind ([`KIND_FLAG`]) lists `CHOOSE | id` for each kind there and
+//! delivers the id ([`super::counter_kind`]).
+//!
 //! A seat that left before answering delivers nothing and the register stays 0
 //! (CR 800.4a).
 //!
@@ -48,6 +51,11 @@ const PAY_X_FLAG: u16 = 0x0200;
 /// (`exec::pay::any_amount` with `PAY_SOME`, CR 107.14, 118.12): option 0 is
 /// not listed and `DONE`, last, declines.
 const SOME_FLAG: u16 = 0x0400;
+
+/// `filter` bit 11: the options are the kinds of counter on the object or player in the
+/// register of the destination `Resolve` frame that the low byte names, not a number of
+/// options ([`super::counter_kind`], CR 122.1, 608.2d).
+const KIND_FLAG: u16 = 0x0800;
 
 /// An option index is an answer, not an object (never redacted as a slot).
 pub(super) const ANSWERS: bool = true;
@@ -78,6 +86,20 @@ pub fn is_pay_x(frames: &[u8], used: u16, at: u16) -> bool {
             .get(off + super::CKIND)
             .is_some_and(|&c| c & 0x0f == super::kind::OPTION)
         && filter_raw(frames, off).is_some_and(|raw| raw & PAY_X_FLAG != 0)
+}
+
+/// Whether the frame at `at` asks for a kind of counter ([`super::counter_kind`], CR 608.2d):
+/// its answers are counter ids, not places in a list.
+pub fn is_counter_kind(frames: &[u8], used: u16, at: u16) -> bool {
+    let Some(f) = crate::control::frame_at(frames, used, at) else {
+        return false;
+    };
+    let off = usize::from(f.at);
+    f.kind == FrameKind::Choose
+        && frames
+            .get(off + super::CKIND)
+            .is_some_and(|&c| c & 0x0f == super::kind::OPTION)
+        && filter_raw(frames, off).is_some_and(|raw| raw & KIND_FLAG != 0)
 }
 
 /// Whether slot `i` is a candidate for `seat`: never (an option names no
@@ -115,7 +137,17 @@ fn raw_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.read(at + FILTER, 2) as u16
 }
 
-/// The option count of the `OPTION` frame at `at`.
+/// The register that holds the object or player whose counter kinds the `OPTION` frame at `at`
+/// lists; `None` for a frame of numbered options.
+fn kinds_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<u8> {
+    let raw = raw_filter(cx, at);
+    (raw & KIND_FLAG != 0).then_some(raw as u8)
+}
+
+/// The option count of the `OPTION` frame at `at`, one of numbered options.
 fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
@@ -175,6 +207,17 @@ pub(crate) fn set_some<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.set(usize::from(at) + FILTER, 2, u64::from(raw))
 }
 
+/// Records that the `OPTION` frame at `at` lists the counter kinds on what register `on` of its
+/// destination frame holds ([`KIND_FLAG`]).
+pub(crate) fn set_counter_kinds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    on: u8,
+) -> Result<(), StepError> {
+    let raw = u16::from(on) | KIND_FLAG;
+    cx.set(usize::from(at) + FILTER, 2, u64::from(raw))
+}
+
 /// Records `n` options in the multi-pick `OPTION` frame at `at`.
 pub(crate) fn set_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -188,12 +231,16 @@ pub(crate) fn set_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     )
 }
 
-/// Whether any option remains unpicked in the `OPTION` frame at `at`.
+/// Whether any option remains unpicked in the `OPTION` frame at `at`; for a choice of a counter
+/// kind, whether a kind is there still.
 pub(super) fn any_left<G: EmitStore>(g: &mut G, at: usize) -> bool {
-    let frames = g.regions().frames;
-    let Some(raw) = filter_raw(frames, at) else {
+    let Some(raw) = filter_raw(g.regions().frames, at) else {
         return false;
     };
+    if raw & KIND_FLAG != 0 {
+        return super::counter_kind::any(g, at, raw as u8);
+    }
+    let frames = g.regions().frames;
     if raw & MULTI_FLAG == 0 {
         return true;
     }
@@ -213,6 +260,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
+    if let Some(on) = kinds_in(cx, at) {
+        super::counter_kind::list(cx, at, on, sink);
+        return Ok(());
+    }
     let n = count(cx, at);
     if raw_filter(cx, at) & SOME_FLAG != 0 {
         sink.push_range(code(class::CHOOSE, 1), n.saturating_sub(1));
@@ -275,6 +326,11 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
+    if let Some(on) = kinds_in(cx, at) {
+        let id = super::counter_kind::answer(cx, at, on, action)?;
+        cx.set(at + SET, 4, u64::from(id))?;
+        return cx.set(at + PICKED, 1, 1);
+    }
     let n = count(cx, at);
     if raw_filter(cx, at) & SOME_FLAG != 0 {
         // `DONE` is the pick of 0 that the list does not name.

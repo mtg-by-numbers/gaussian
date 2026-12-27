@@ -1,0 +1,45 @@
+# e8d0accc-b320-4c07-8a71-a09db860351e copies the creature that died. That creature was a clone, so the token shows what the clone
+# had copied (CR 608.2h, 707.2, 603.10a).
+scenario a-real-dies-trigger-copies-a-dead-clone-as-it-last-was-e8d0accc
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag copy token oracle multiplayer
+def "Stand-in Clone" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Original" oracle e8d0accc-b320-4c07-8a71-a09db860351e
+
+[setup]
+card p2 battlefield "Original" as @b
+card p1 hand "Stand-in Clone" as @x
+await-copy @t @b
+mana p1 {W}{W}{W}{W}{W}{W}
+mana p1 {U}{U}{U}{U}{U}{U}
+mana p1 {B}{B}{B}{B}{B}{B}
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 op DESTROY @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+tokens p1 1 creature
+subtype @t Dinosaur
+has-type @t artifact
+not-subtype @t Shapeshifter

@@ -1,0 +1,39 @@
+# Four seats. With one mana too few for the tax, whatever is tapped, that target is not offered. The other is.
+scenario a-real-harmonize-spell-cannot-target-what-no-creature-pays-the-tax-of
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Bounce Stand" oracle c0b7e989-8194-484c-93aa-a44df0764a77
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Tax Stand" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+
+[setup]
+card p1 graveyard "Bounce Stand" as @s
+card p1 battlefield "Five Stand" as @c
+card p2 battlefield "Tax Stand" as @t
+mana p1 {U}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s harmonize
+
+[actions]
+p1 cast @s as harmonize
+
+[expect]
+offered choose @c
+not-offered choose @t
+
+[actions]
+p1 choose target @c
+p1 choose @c
+
+[expect]
+pool p1 1

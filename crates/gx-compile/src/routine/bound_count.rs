@@ -74,6 +74,35 @@ pub(super) fn to(r: u8) -> Relation {
     }
 }
 
+/// Takes the clauses "player `k` owns it" out of the conjunction `f`: whether there was one.
+fn take_owner(f: &mut Filter, k: u8) -> bool {
+    match f {
+        Filter::Owner(Relation::Bound(b)) if *b == k => {
+            *f = Filter::Any;
+            true
+        }
+        Filter::AllOf(v) => {
+            let mut had = false;
+            for x in v {
+                had |= take_owner(x, k);
+            }
+            had
+        }
+        _ => false,
+    }
+}
+
+/// Whether `f` still asks if player `k` owns an object, in a "not" or an "or": no guard asks that,
+/// so the set keeps its `engine:bound player relation`.
+fn owner_left(f: &Filter, k: u8) -> bool {
+    match f {
+        Filter::Owner(Relation::Bound(b)) => *b == k,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| owner_left(x, k)),
+        Filter::Not(x) => owner_left(x, k),
+        _ => false,
+    }
+}
+
 /// `s` with the loop's player `k` read from seat register `r`.
 pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
     match s {
@@ -91,11 +120,20 @@ pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
             zone,
             players,
             filter: f,
-        } => ObjSet::Zone {
-            zone: *zone,
-            players: players.as_ref().map(|p| super::players::set(p, k, r)),
-            filter: filter(f, k, to(r)),
-        },
+        } => {
+            let mut f = f.clone();
+            // CR 108.3: "a commander they own": the owner guard, for no filter reads a register.
+            let own = players.is_none() && take_owner(&mut f, k);
+            if owner_left(&f, k) {
+                return s.clone();
+            }
+            let own = own.then_some(PlayerSet::One(PlayerRef::Bound(k)));
+            ObjSet::Zone {
+                zone: *zone,
+                players: (*players).or(own).map(|p| super::players::set(&p, k, r)),
+                filter: filter(&f, k, to(r)),
+            }
+        }
         ObjSet::MovedBefore(i, f) => ObjSet::MovedBefore(*i, Box::new(filter(f, k, to(r)))),
         // CR 108.3, 608.2c: "the cards they discarded this way" are those they own.
         ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(*i, Box::new(filter(f, k, to(r)))),
@@ -122,5 +160,18 @@ mod tests {
         };
         assert_eq!(set(&zone(0), 0, 9), want);
         assert_eq!(set(&zone(1), 0, 9), zone(1));
+        // "They own" is the owner guard; inside a "not" no guard asks it.
+        let own = Filter::Owner(Relation::Bound(0));
+        let command = |players, filter| ObjSet::Zone {
+            zone: Zone::Command,
+            players,
+            filter,
+        };
+        let theirs = command(None, Filter::AllOf(vec![Filter::Card, own.clone()]));
+        let seat = Some(PlayerSet::One(PlayerRef::Target(9)));
+        let read = command(seat, Filter::AllOf(vec![Filter::Card, Filter::Any]));
+        assert_eq!(set(&theirs, 0, 9), read);
+        let others = command(None, Filter::Not(Box::new(own)));
+        assert_eq!(set(&others, 0, 9), others);
     }
 }

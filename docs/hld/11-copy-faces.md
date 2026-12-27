@@ -262,6 +262,8 @@ event emits nothing.
   `stack_source` (707.10b), `stack_ability`, and duplicates the targets and
   choice runs (modes, shares), all saves before the first write. Its
   `base` is the original's copiable values and it has the `COPY` status.
+  Bits 16 to 23 of `c` name the patch of the copy's exceptions (707.9), which
+  takes the place of the original's in `base` and has it as its parent.
   No `CastCommitted` follows, so cast counts and cast triggers never see
   it (707.10).
 - **`COPY_STACK_OBJECT dst, src, who` offers new targets itself** (707.10c):
@@ -396,7 +398,7 @@ patch's `refs` equals the count of its holders (LKI records included) found by a
 | Copy effect from a static ability | 707.2c | snapshot taken each walk as the entry applies, not stored |
 | Face-down permanent becomes a copy | 708.10 | 1a replaces the value, 1b reapplies the profile |
 | Patch or pile pool full | none | capacity stall, named and counted |
-| Copy of a melded or transformed permanent | 707.8, 707.8a | snapshot names the face up; a token copy of a double-faced card keeps the card, so it can transform |
+| Copy of a melded or transformed permanent | 707.8, 707.8a | snapshot names the face up; a token copy of a double-faced card keeps the card, so it can transform; one of a double-faced permanent that copies a back face has the patch mark `COPIED_BACK`, for its mana value is 0 (202.3b) |
 | Merged permanent leaves | 731.3, 713.8 | `ZoneMove` of the object moves every component; the owner's order is a decision recorded in the blob (D15) |
 | Effect looks for the object a melded or merged permanent became | 713.8c, 731.3c | the move returns every new ObjRef, and the routine's follow register holds all of them |
 | Room copies | 709.5b | half existence is part of `CopyVal` (face rows), door designations are not |

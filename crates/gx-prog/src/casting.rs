@@ -340,6 +340,8 @@ impl Casting {
     /// keyword with the same way to cast: beam me up (CR 702.196a). A flashback
     /// record names no subtype, so its own is 0.
     pub const BEAM_ME_UP: u16 = 1;
+    /// The `subtype` of a [`flag::FLASHBACK`] record that is harmonize (CR 702.180a).
+    pub const HARMONIZE: u16 = 2;
     /// The `subtype` of a [`flag::YARD_COST`] record that is mayhem (CR 702.187b).
     pub const MAYHEM: u16 = 1;
     /// The `subtype` of a [`flag::YARD_COST`] record that is disturb (CR 702.146a).
@@ -348,7 +350,14 @@ impl Casting {
     /// Whether this record is of the keyword flashback itself (CR 702.34a), for a
     /// filter that asks for the keyword and not for the way to cast.
     pub const fn flashback_keyword(&self) -> bool {
-        self.flashback() && self.subtype != Self::BEAM_ME_UP
+        self.flashback() && self.subtype != Self::BEAM_ME_UP && !self.harmonize()
+    }
+
+    /// Whether this is a harmonize permission: flashback's way to cast, cheaper by the power of one
+    /// creature tapped for it (CR 702.180a).
+    #[inline]
+    pub const fn harmonize(&self) -> bool {
+        self.flashback() && self.subtype == Self::HARMONIZE
     }
 
     /// Whether this record is a jump-start permission (CR 702.133a).

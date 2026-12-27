@@ -140,6 +140,7 @@ pub(crate) mod exile_permit;
 mod faced;
 pub(crate) mod foretell;
 pub(in crate::control) mod given;
+pub(in crate::control::cast) mod harmonize;
 pub(in crate::control::cast) mod jumpstart;
 pub(super) mod madness;
 #[cfg(test)]
@@ -473,7 +474,12 @@ fn flashback_castable<
     memo.way = None;
     let paid = paid?;
     if !paid {
-        return Ok(false);
+        // CR 702.180a: with a creature tapped, harmonize costs less.
+        return if record.harmonize() {
+            harmonize::castable::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card), &spell)
+        } else {
+            Ok(false)
+        };
     }
     if record.alt.kind == 0 {
         return Ok(true);
@@ -783,6 +789,10 @@ pub(super) fn untargeted_reduction<
         *r = r.saturating_add(p);
     }
     super::affinity::add_conditional(cx, seat, slot, (card, face), &mut red)?;
+    let recs = cx.env.derive.prog.casting(card, face);
+    if recs.iter().any(gx_prog::casting::Casting::harmonize) {
+        harmonize::reduction(cx, slot, &mut red)?;
+    }
     Ok(red)
 }
 

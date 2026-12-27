@@ -1,0 +1,31 @@
+# CR 502.3: a real Aura (Oracle id 2772e3cc-10e0-420f-b183-71ebaf3580e1) gives the enchanted land "untap this
+# land during each other player's untap step". In p2's untap step p1's enchanted land untaps, and p1's
+# other land stays tapped.
+scenario a-real-aura-gives-its-land-an-untap-in-each-other-players-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag turn untap oracle multiplayer
+def "Stand-in Waker" oracle 2772e3cc-10e0-420f-b183-71ebaf3580e1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @blessed tapped
+card p1 battlefield "Stand-in Waker" attached @blessed as @aura
+card p1 battlefield "Stand-in Wood" as @other tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @blessed
+tapped @other

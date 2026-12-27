@@ -19,6 +19,7 @@
 //! | 7 | [`ONCE`]: it triggers only once (CR 603.7b) |
 //! | 8 | [`UNTIL_TURN`]: ends as the controller's next turn begins (without [`NAMED`] and [`PLAYER`]) |
 //! | 9 | [`KEEP`]: with [`HELD`], the event object of the creating trigger, when it is gone, is kept as it last existed (CR 608.2h) |
+//! | 10 | [`NUMBER`]: the record keeps the number in the register bits 11 to 13 name ([`with_number`], [`number_of`]; CR 603.7c, 608.2h); valid with neither [`NAMED`] nor [`PLAYER`] |
 //! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]), or with [`PLAYER`] the register of the seat |
 //!
 //! A reflexive trigger (CR 603.12) is one of those rows too: `REFLEX
@@ -62,6 +63,15 @@ pub const UNTIL_TURN: u16 = 0x100;
 /// the one object of the event that made it has the bit; valid with neither [`NAMED`] nor [`PLAYER`],
 /// which fill bits 8 to 15.
 pub const KEEP: u16 = 0x200;
+/// Key bit 10: the record keeps the number in the register bits 11 to 13 name, which the trigger's
+/// pending row has as its amount (CR 603.7c, 608.2h). Valid with neither [`NAMED`] nor [`PLAYER`],
+/// which fill bits 8 to 15.
+pub const NUMBER: u16 = 0x400;
+/// Where the register (0 to 7) of a [`NUMBER`] key sits.
+pub const NUMBER_SHIFT: u16 = 11;
+/// The step qualifier (a step's id plus 1) of a trigger that waits for the next main phase, whether
+/// it is a precombat or a postcombat one (CR 505.1); far above the steps' own.
+pub const EITHER_MAIN: u8 = 0x40;
 /// The card-ability link id (CR 607 range) the compiled routine writes the
 /// named object under, read back by the `DELAY` that follows it.
 pub const LINK: u8 = 0xD7;
@@ -85,6 +95,20 @@ pub const fn key(this_turn: bool, named: bool, once: bool) -> u16 {
 /// `key` with [`PLAYER`] set, keeping the seat in register `reg`.
 pub const fn with_player(key: u16, reg: u8) -> u16 {
     key | PLAYER | (reg as u16) << 8
+}
+
+/// `key` with [`NUMBER`] set, keeping the number in register `reg`.
+pub const fn with_number(key: u16, reg: u8) -> u16 {
+    key | NUMBER | (reg as u16 & 7) << NUMBER_SHIFT
+}
+
+/// The register [`NUMBER`] names in key `k`; `None` when the bit is clear or its bits are a link
+/// id's or a seat register's.
+pub const fn number_of(k: u16) -> Option<u8> {
+    if k & (NUMBER | NAMED | PLAYER) != NUMBER {
+        return None;
+    }
+    Some((k >> NUMBER_SHIFT & 7) as u8)
 }
 
 /// Whether key `k` keeps the last-known row of an object that is gone ([`KEEP`]).

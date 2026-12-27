@@ -172,6 +172,7 @@ pub(crate) fn ability_row(
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
         created_filters: c.created_filters,
+        created_bodies: c.created_bodies,
         permits: c.permits,
         copy_excepts: c.copy_excepts,
         copy_names: c.copy_names,

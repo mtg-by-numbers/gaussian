@@ -28,6 +28,30 @@ pub mod copy_cause {
     pub const HELD: u8 = 1;
 }
 
+/// `CopyStack.c`: bits 0 to 15 the LKI row of an original that left the stack ([`copy_cause::HELD`]), bits 16 to
+/// 23 the 1-based patch the copy holds in place of its original's (its exceptions, CR 707.9; 0: none).
+pub mod copy_c {
+    use crate::event::emit::patch::MAX_PATCHES;
+
+    const _: () = assert!(MAX_PATCHES <= u8::MAX as usize);
+    const _: () = assert!(crate::store::n8::LKI_ROWS <= u16::MAX as usize + 1);
+
+    /// `c` with patch `patch` beside its row.
+    pub const fn with_patch(c: u32, patch: u8) -> u32 {
+        c | (patch as u32) << 16
+    }
+
+    /// The LKI row.
+    pub const fn row(c: u32) -> usize {
+        (c & 0xFFFF) as usize
+    }
+
+    /// The patch.
+    pub const fn patch(c: u32) -> u8 {
+        (c >> 16) as u8
+    }
+}
+
 /// The fields a copy takes from its original.
 #[derive(Clone, Copy)]
 struct Original {
@@ -52,6 +76,24 @@ struct Original {
     facts: u64,
 }
 
+impl Original {
+    /// The same spell face down with profile `down`: its copy has the profile's characteristics
+    /// alone, is face up, and names no card (CR 707.2, 708.2, 708.5).
+    fn face_down(self, down: u8) -> Original {
+        let face = PROFILE | down;
+        Original {
+            card: 0,
+            face,
+            cast_as: 0,
+            base: u32::from(face) << 16,
+            ..self
+        }
+    }
+}
+
+/// The face byte's bit that names a face-down profile (`gx-view`'s `copy_val::PROFILE`).
+const PROFILE: u8 = 0x80;
+
 impl<B: MarkOps> Regions<'_, B> {
     /// `CopyStack` (CR 707.10): slot `a` (free) becomes a copy of stack
     /// object `b`, controlled and owned by `seat`, on top of the stack.
@@ -63,12 +105,16 @@ impl<B: MarkOps> Regions<'_, B> {
         let held = ev.cause & copy_cause::HELD != 0;
         // CR 608.2h: a spell that left the stack is copied as it last was.
         let (src, o) = if held {
-            (None, self.original_held(ev.c() as usize))
+            (None, self.original_held(copy_c::row(ev.c())))
         } else {
             let src = self.live(ev.b)?;
             (Some(src), self.original(src, stack))
         };
-        let o = o.ok_or(EmitError::BadOperand(k))?;
+        let mut o = o.ok_or(EmitError::BadOperand(k))?;
+        // CR 707.9: the exceptions are copiable values of the copy, over the original's in the patch chain.
+        if copy_c::patch(ev.c()) != 0 {
+            o.base = o.base & 0x00FF_FFFF | u32::from(copy_c::patch(ev.c())) << 24;
+        }
         if si >= self.slots.len() || Some(si) == src {
             return Err(EmitError::BadOperand(k));
         }
@@ -227,7 +273,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if ev.cause & copy_cause::HELD == 0 {
             return self.live(ev.b).is_ok();
         }
-        self.lki_used(ev.c() as usize)
+        self.lki_used(copy_c::row(ev.c()))
             .is_some_and(|l| triggers::lki_row_spell(l, self.lki_spill).is_some())
     }
 
@@ -251,7 +297,7 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             u32::from(s.card) | u32::from(s.face) << 16
         };
-        Some(Original {
+        let o = Original {
             card: s.card,
             face: s.face,
             cast_as: s.cast_as,
@@ -266,7 +312,11 @@ impl<B: MarkOps> Regions<'_, B> {
             choices: stack_word::run(s.choice_at),
             image: None,
             facts: 0,
-        })
+        };
+        // Engine point (CR 707.2, 708.2): wrong, a copy of a face-down spell is the card itself.
+        let down = s.status & status::FACE_DOWN != 0
+            && !crate::mutant::on("face-down-spell-copied-as-its-card");
+        Some(if down { o.face_down(s.down) } else { o })
     }
 
     /// What a copy of the spell LKI row `row` holds takes (CR 608.2h,
@@ -279,9 +329,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let at = core::mem::offset_of!(ChEntry, copy);
         let base = u32::from_le_bytes(l.chars_copy.get(at..at + 4)?.try_into().ok()?);
         let runs = |n: usize| (n != 0).then_some((0, n));
-        Some(Original {
+        let face = (base >> 16) as u8;
+        let o = Original {
             card: base as u16,
-            face: (base >> 16) as u8,
+            face,
             cast_as: img.cast_as,
             cast_x: img.cast_x,
             cast_flags: img.cast_flags,
@@ -294,6 +345,12 @@ impl<B: MarkOps> Regions<'_, B> {
             choices: runs(img.choices().len()),
             image: Some(img),
             facts: triggers::lki_row_facts(l, self.lki_spill).unwrap_or(0),
+        };
+        let down = face & PROFILE != 0;
+        Some(if down {
+            o.face_down(face & !PROFILE)
+        } else {
+            o
         })
     }
 

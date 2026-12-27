@@ -15,6 +15,7 @@
 //! | its body holds `One(TargetBecame(i))`, `One(Returned(k))` or `One(EventDestination)` | the same, over the register the move left (`FOLLOW` for the event's new object) |
 //! | its body holds `One(Paid(k))` | the same, over `ctx.event_a`, where the cost's `RECORD_PAID` leg wrote what the payment made (`layout::paid`; CR 400.7j) |
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
+//! | it keeps a number (`d.number`) | the number into a register `rN` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| number(rN))` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
 //! The key (`gx_prog::delayed`) sets `UNTIL_TURN` for `d.next` without `d.once` (CR 611.2a), `THIS_TURN` when `!d.next`, `NAMED` when
@@ -234,6 +235,29 @@ fn copies_event_object(list: &[Effect]) -> bool {
     })
 }
 
+/// The register of the number trigger `d` keeps, read as the routine runs (CR 608.2h). Only a
+/// trigger on a step keeps one: another event has an amount of its own.
+fn kept_number(
+    n: &gx_ir::value::Value,
+    d: &DelayedTrigger,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    let step = matches!(d.event, TriggerEvent::Step { .. });
+    if !step || d.subject.is_some() || d.player.is_some() || t.batched {
+        return Err("engine:held number".into());
+    }
+    let n = super::value::amount(n, c, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("ADD r{r}, {n}, #0"));
+    // The key has room for the first eight registers.
+    if r < 8 {
+        Ok(r)
+    } else {
+        Err("engine:held number".into())
+    }
+}
+
 /// Compiles the making of delayed trigger `d` (CR 603.7a).
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // `next` without `once` is "until your next turn": it repeats until the controller's
@@ -260,6 +284,10 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
             Some(r)
         }
     };
+    let number_reg = match &d.number {
+        None => None,
+        Some(n) => Some(kept_number(n, d, c, t)?),
+    };
     let copies = copies_event_object(&d.body.effects);
     let event_object = matches!(d.hold, Some(ObjSet::One(ObjRef::EventSubject)));
     // A copy of an object that is gone needs its last-known information, which the record keeps for
@@ -283,6 +311,9 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         if copies && player_reg.is_none() {
             key |= delayed::KEEP;
         }
+    }
+    if let Some(r) = number_reg {
+        key = delayed::with_number(key, r);
     }
     if let Some(r) = player_reg {
         key = delayed::with_player(key, r);

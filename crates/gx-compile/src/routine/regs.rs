@@ -152,6 +152,7 @@ impl Text<'_> {
             || self.this_way.kept.iter().any(|k| is(k.1))
             || self.kept_players.is_some_and(is)
             // "If any were moved this way, you gain that much life" (CR 608.2c).
+            || self.excess.held.iter().any(|h| is(h.1))
             || self.performed.holds(is)
             || self.this_way.captures(is)
     }
@@ -196,12 +197,6 @@ impl Text<'_> {
         let info = self.asof.before();
         if info & self.asof.after_return() != 0 {
             return Err("compile:target read after return".into());
-        }
-        // CR 608.2h, 707.2: a copy of a permanent that left copies it as it last existed, and the op
-        // reads the card that its register follows (#7797).
-        let gone = self.asof.copied_gone();
-        if (0..8u8).any(|i| gone & (1 << i) != 0 && super::look_back::permanent_target(i, self)) {
-            return Err("engine:copy of a permanent that left".into());
         }
         for i in (0..8u8).filter(|i| info & (1 << i) != 0) {
             let k = self.reg()?;
@@ -255,6 +250,7 @@ impl Text<'_> {
         floor = self.kept_players.map_or(floor, |r| floor.max(r + 1));
         floor = floor.max(self.this_way.live_floor());
         floor = floor.max(self.performed.live_floor());
+        floor = self.excess.held.iter().fold(floor, |f, h| f.max(h.1 + 1));
         if let Some(r) = self.done {
             floor = floor.max(r + 1);
         }

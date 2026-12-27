@@ -15,7 +15,7 @@ macro_rules! items {
             self.rare_scan()
         }
         /// Reads the rare-parts word off the program's own methods. A part the
-        /// methods cannot tell (state triggers) is set, so a program that does
+        /// methods cannot tell (state triggers, excess damage) is set, so a program that does
         /// not say asks the cold path.
         fn rare_scan(&self) -> u32 {
             use gx_prog::rare as r;
@@ -36,6 +36,7 @@ macro_rules! items {
                 })
             };
             r::STATE
+                | r::EXCESS
                 | flag(!ds.is_empty(), r::DUNGEON)
                 | flag(ds.iter().any(|d| d.named), r::NAMED)
                 | flag(self.has_entries(), r::BOUND)

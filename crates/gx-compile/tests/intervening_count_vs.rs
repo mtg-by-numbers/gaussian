@@ -80,14 +80,12 @@ fn the_sides_swap_with_their_comparison() {
 }
 
 #[test]
-fn two_kinds_of_permanent_still_refuse() {
-    assert_eq!(
-        row_of(
+fn two_kinds_of_permanent_are_asked_by_their_own_ops() {
+    let c = row_of(
             set(CardType::Land, Relation::EventSubject),
             Cmp::Gt,
             set(CardType::Creature, Relation::You),
         )
-        .err(),
-        Some("engine:intervening if Compare".to_owned())
-    );
+        .expect("compiles");
+    assert_eq!(c.kind, cond::TESTED);
 }

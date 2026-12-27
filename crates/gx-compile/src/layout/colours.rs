@@ -239,10 +239,13 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         }
         E::CreateTokenCopiesEach(t) => copied_colours(&t.except),
         E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
-            gx_ir::change::Change::PumpExpr { power, toughness }
-            | gx_ir::change::Change::SetBasePtExpr { power, toughness } => {
+            gx_ir::change::Change::PumpExpr { power, toughness } => {
                 b | value_mana_spent_colours(power) | value_mana_spent_colours(toughness)
             }
+            gx_ir::change::Change::SetBasePtExpr { power, toughness } => power
+                .iter()
+                .chain(toughness)
+                .fold(b, |b, v| b | value_mana_spent_colours(v)),
             gx_ir::change::Change::CopyOf(_, except) => b | copied_colours(except),
             _ => b,
         }),
@@ -345,6 +348,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::BeamMeUp(c)
         | Casting::Mayhem(c)
         | Casting::Disturb(c)
+        | Casting::Harmonize(c)
         | Casting::PerTarget { cost: c, .. } => parts_colours(&c.parts),
         // M1P-13b: a condition on a way to cast adds no symbol.
         Casting::If(_, inner) => casting_colours(inner),

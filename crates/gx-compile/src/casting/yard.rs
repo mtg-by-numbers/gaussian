@@ -63,6 +63,30 @@ pub(super) fn beam_me_up(
     })
 }
 
+/// CR 702.180a: harmonize's permission: flashback's way to cast for a cost of mana alone, with a
+/// name of its own, by which the engine asks for the creature to tap. Beside any other way to cast
+/// from the graveyard, or a part of the cost that taps or gives up a permanent, it refuses
+/// `engine:harmonize cost`.
+pub(super) fn harmonize(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    rows: &Rows,
+) -> Result<prog::Casting, Refusal> {
+    let r = alternative(c, st)?;
+    let beside = rows
+        .records
+        .iter()
+        .any(|r| r.alternative() || r.alt.kind != 0 || r.flashback() || r.legged() || r.tap_pay());
+    if beside || r.alt.kind != 0 {
+        return Err("engine:harmonize cost".into());
+    }
+    Ok(prog::Casting {
+        flags: flag::FLASHBACK,
+        subtype: prog::Casting::HARMONIZE,
+        ..r
+    })
+}
+
 /// CR 702.138a: escape's one graveyard permission. The cost is mana and one
 /// move of other graveyard cards to exile; its mana is the record's `pips`, the
 /// move its one `alt` leg. Beside any other way to cast with a leg, or a

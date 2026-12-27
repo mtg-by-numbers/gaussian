@@ -1,0 +1,36 @@
+# Four seats. The power of the creature is the number of instant and sorcery cards in p1's graveyard. The spell is on the stack
+# when the total is found, so it is 4, not 5, and one more mana is paid (CR 601.2a, 601.2f).
+scenario a-real-harmonize-creature-whose-power-counts-the-graveyard-is-read-with-the-spell-gone-from-it
+cites 702.180a 601.2f
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Cs Stand" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Drake Stand" oracle 62007675-8a0d-4211-83b2-0daf3641dedc
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 graveyard "Cs Stand" as @y0
+card p1 graveyard "Cs Stand" as @y1
+card p1 graveyard "Cs Stand" as @y2
+card p1 graveyard "Cs Stand" as @y3
+card p1 battlefield "Drake Stand" as @c
+mana p1 {U}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s harmonize
+
+[actions]
+p1 cast @s as harmonize
+p1 choose @c
+
+[expect]
+pool p1 0

@@ -48,6 +48,15 @@ group! {
     /// A token that only has a double-faced card's copiable values turns
     /// over as if it had the card's two faces (wrong, CR 707.8a, 712.9).
     SingleFacedTokenTurns,
+    /// A token copy with an exception has no front face, so a copy of a back face has mana
+    /// value 0 (wrong, CR 707.8a, 712.6d).
+    ExceptionLosesFrontFace,
+    /// A permanent that copies a back face has the mana value of that card's front face, not
+    /// 0 (wrong, CR 712.6d, 202.3b).
+    CopiedBackKeepsFrontCost,
+    /// A token copy of a double-faced card that copies a back face has the mana value of the copied
+    /// card's front face, not 0 (wrong, CR 202.3b, 707.8a).
+    CopiedBackTokenHasFrontCost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -68,6 +77,9 @@ pub const POINTS: &[(M, &str)] = &[
         "face-down-copy-keeps-printed-statics",
     ),
     (M::SingleFacedTokenTurns, "single-faced-token-copy-turns"),
+    (M::ExceptionLosesFrontFace, "copy-exception-loses-front-face"),
+    (M::CopiedBackKeepsFrontCost, "copied-back-face-keeps-front-cost"),
+    (M::CopiedBackTokenHasFrontCost, "copied-back-token-has-front-cost"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -91,6 +103,13 @@ const FD_BONUS: &str = "a-printed-bonus-is-gone-when-it-becomes-a-copy-of-a-face
 const FD_TOKEN: &str = "a-copy-of-a-face-down-token-has-no-counted-size";
 const FACE_TOKEN: &str =
     "a-token-copy-of-a-copy-of-a-double-faced-permanent-is-single-faced";
+const BACK_TOKEN: &str = "a-real-token-copy-with-an-exception-of-a-back-face-keeps-its-front-cost";
+const BACK_AGAIN: &str = "a-real-copy-of-a-token-copy-of-a-back-face-keeps-its-front-cost";
+const BACK_SPIRIT: &str = "a-real-disturb-aura-makes-a-spirit-copy-of-a-back-face-with-its-front-cost";
+const BACK_GUEST: &str =
+    "a-real-token-copy-of-a-double-faced-card-that-copies-a-back-face-has-mana-value-0";
+const BACK_GUEST_MIRROR: &str = "a-real-token-copy-with-an-exception-of-a-double-faced-card-that-copies-a-back-face-has-mana-value-0";
+const BACK_CLONE: &str = "a-real-permanent-that-copies-a-back-face-has-mana-value-0";
 const FACE_TOKEN_NIGHT: &str =
     "a-token-copy-of-a-copy-of-a-daybound-permanent-does-not-turn-at-night";
 
@@ -114,6 +133,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyLastsForGood, &["614.1c"], &[TEMPORARY]),
     (M::SpellCopyKeepsPrintedStatics, &["613.1f", "613.1a"], &[SPELL_COPY, SPELL_COPY_ENDS]),
     (M::SingleFacedTokenTurns, &["701.27c"], &[FACE_TOKEN]),
+    (M::ExceptionLosesFrontFace, &["707.9"], &[BACK_TOKEN, BACK_AGAIN, BACK_SPIRIT]),
+    (M::CopiedBackKeepsFrontCost, &["707.9"], &[BACK_CLONE]),
+    (M::CopiedBackTokenHasFrontCost, &["707.9"], &[BACK_GUEST, BACK_GUEST_MIRROR]),
     (
         M::SingleFacedTokenTurns,
         &["702.145c"],

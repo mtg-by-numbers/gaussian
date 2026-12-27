@@ -30,6 +30,25 @@ impl crate::act::observe::Observe for ChanceObs {
     fn after_write(&mut self, _: &Event) {}
 }
 
+/// `op` over `x` and `y`: wrapping for `ADD`, `SUB` and `MUL`, signed for `MIN`, `MAX`, `LT` and
+/// `LE` (CR 107.1); `None` for any other op, a division included.
+#[inline]
+pub(crate) fn simple(op: Opcode, x: u32, y: u32) -> Option<u32> {
+    let (sx, sy) = (x as i32, y as i32);
+    Some(match op {
+        Opcode::Add => x.wrapping_add(y),
+        Opcode::Sub => x.wrapping_sub(y),
+        Opcode::Mul => x.wrapping_mul(y),
+        Opcode::Min => sx.min(sy) as u32,
+        Opcode::Max => sx.max(sy) as u32,
+        Opcode::Eq => u32::from(x == y),
+        Opcode::Ne => u32::from(x != y),
+        Opcode::Lt => u32::from(sx < sy),
+        Opcode::Le => u32::from(sx <= sy),
+        _ => return None,
+    })
+}
+
 impl Exec<'_> {
     /// Executes `Add | Sub | Mul | Div | DivUp | Min | Max | Eq | Ne | Lt | Le`
     /// (CR 107.1). A dead input propagates deadness to destination `a` (CR 608.2b).
@@ -49,9 +68,6 @@ impl Exec<'_> {
         };
         let (sx, sy) = (x as i32, y as i32);
         let r = match op {
-            Opcode::Add => x.wrapping_add(y),
-            Opcode::Sub => x.wrapping_sub(y),
-            Opcode::Mul => x.wrapping_mul(y),
             Opcode::Div | Opcode::DivUp => {
                 if sy == 0 {
                     return Err(ExecError::DivideByZero(pc));
@@ -71,12 +87,7 @@ impl Exec<'_> {
                 };
                 r as u32
             }
-            Opcode::Min => sx.min(sy) as u32,
-            Opcode::Max => sx.max(sy) as u32,
-            Opcode::Eq => (x == y) as u32,
-            Opcode::Ne => (x != y) as u32,
-            Opcode::Lt => (sx < sy) as u32,
-            _ => (sx <= sy) as u32,
+            _ => simple(op, x, y).unwrap_or(0),
         };
         self.set(a, r);
         Ok(())

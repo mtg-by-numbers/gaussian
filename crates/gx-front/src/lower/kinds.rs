@@ -637,6 +637,8 @@ pub const LOWERED: &[&str] = &[
     "HistoryWindow::LastTurn",
     // A trigger too: `TriggerEvent::PlaysLand` (CR 305.1).
     "PlayerEvent::PlaysLand",
+    // CR 701.26a: `TriggerEvent::Taps`.
+    "PlayerEvent::TapsPermanent",
     "Condition::PlayerIsActive",
     // `lower::effect_on`.
     "Operation::EffectOn",
@@ -699,6 +701,7 @@ pub const LOWERED: &[&str] = &[
     "PlayerRule::Visibility",
     "PlayerRule::SpendManaAs",
     "VisibilityAudience::AffectedPlayer",
+    "VisibilityAudience::Everyone",
     "PlayerRef::Affected",
     "PlayCost::Normal",
     "ManaPayment::Spells",

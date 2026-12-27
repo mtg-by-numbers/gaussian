@@ -15,6 +15,10 @@ group! {
     KeptAttackerStaysPhasedIn,
     /// What a delayed return put onto the battlefield is read as the source (wrong, CR 400.7j).
     ReturnMadeTheSource,
+    /// The body of a trigger on the target's own event reads the source for "that creature" (wrong, CR 603.7c).
+    FollowedTargetIsTheSource,
+    /// The number a delayed trigger keeps is read of the countered spell as a card in the graveyard (wrong, CR 608.2h).
+    KeptNumberReadAfterTheMove,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -27,6 +31,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::KeptObjectIsTheSource, &["603.7c"], &["a-real-taken-creature-of-small-mana-value-is-sacrificed-later"]),
     (M::KeptAttackerStaysPhasedIn, &["603.7c"], &["a-real-attacker-phases-out-at-end-of-combat"]),
     (M::ReturnMadeTheSource, &["400.7j"], &["a-real-enchantment-returns-every-creature-with-haste-at-the-next-combat"]),
+    (
+        M::FollowedTargetIsTheSource,
+        &["603.7c"],
+        &["a-real-burn-spell-hits-the-controller-of-the-creature-it-killed", "a-real-spell-pumps-its-target-once-it-is-blocked"],
+    ),
+    (M::KeptNumberReadAfterTheMove, &["608.2h"], &["a-real-counter-of-a-wizards-master-adds-the-mana-that-was-spent"]),
 ];
 
 /// The module each mutation breaks.
@@ -36,6 +46,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KeptObjectIsTheSource, "gx-front::lower::lanes::held_ref"),
     (M::KeptAttackerStaysPhasedIn, "gx-front::lower::keyword_act"),
     (M::ReturnMadeTheSource, "gx-front::lower::lanes::held_ref"),
+    (M::FollowedTargetIsTheSource, "gx-front::lower::lanes::sb_delayed"),
+    (M::KeptNumberReadAfterTheMove, "gx-compile::routine::targets"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -46,5 +58,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::KeptObjectIsTheSource => "held-object-is-the-source",
         M::KeptAttackerStaysPhasedIn => "held-phase-out-is-the-source",
         M::ReturnMadeTheSource => "held-return-made-the-source",
+        M::FollowedTargetIsTheSource => "followed-target-is-the-source",
+        M::KeptNumberReadAfterTheMove => "kept-number-read-after-the-move",
     }
 }

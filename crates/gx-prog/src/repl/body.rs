@@ -73,7 +73,7 @@ pub struct Step {
     /// It counts the damage prevented ("for each 1 damage prevented this way"), not the damage
     /// there was ("that many"; CR 615.12).
     pub prevented: bool,
-    /// The counter kind, or the token's card id.
+    /// The counter kind, the token's card id, or a [`number`].
     pub what: u16,
 }
 
@@ -114,6 +114,19 @@ pub mod act {
     pub const DRAW: u8 = 6;
     /// The controller gains life (CR 119.3).
     pub const GAIN: u8 = 7;
+    /// The damage stays and [`number`](super::number) `what` is added to it (CR 614.1a).
+    pub const MORE: u8 = 8;
+    /// [`number`](super::number) `what` of the damage is prevented, the rest stays (CR 615.1).
+    pub const PREVENT: u8 = 9;
+}
+
+/// The number an [`act::MORE`] or [`act::PREVENT`] step reads as the damage would be dealt; a
+/// value below these is a counter kind, counted on the permanent the replacement belongs to.
+pub mod number {
+    /// The power of that permanent (CR 208.1).
+    pub const POWER: u16 = 0x100;
+    /// The creatures the controller of the effect controls (CR 109.2).
+    pub const CREATURES: u16 = 0x101;
 }
 
 /// Whom or what a [`Step`] is about.

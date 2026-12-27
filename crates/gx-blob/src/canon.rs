@@ -55,7 +55,7 @@ use key::{key0, mark_seat_facts, positions};
 use parts::{Parts, PartsMut};
 pub use parts::{n2, n4, n8};
 use rewrite::{TS_MASK, decode_link_tag, rewrite_pools, rewrite_rest, rewrite_slots};
-pub use rewrite::{is_tag_valued_link, is_ts_valued_link, link_tag};
+pub use rewrite::{is_seat_rule_link, is_tag_valued_link, is_ts_valued_link, link_tag};
 
 /// Why a store has no canonical form here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -524,6 +524,10 @@ fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
 fn link_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
     let sl = p.slots;
     for (_, r) in rows(p.links) {
+        if is_seat_rule_link(r.link) {
+            // The object that wrote it, and whatever has its slot now, are no part of it.
+            continue;
+        }
         if is_tag_valued_link(r.link)
             && let Some((slot, inc)) = decode_link_tag(r.value)
         {

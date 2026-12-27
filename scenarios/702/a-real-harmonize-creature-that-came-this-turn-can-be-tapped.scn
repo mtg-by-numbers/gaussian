@@ -1,0 +1,24 @@
+# Four seats. The creature came under its controller's control this turn. The tap is no ability of the creature with the tap
+# symbol, so it can be tapped (CR 302.6).
+scenario a-real-harmonize-creature-that-came-this-turn-can-be-tapped
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Five Stand" as @c sick
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s harmonize

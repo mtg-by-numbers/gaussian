@@ -485,6 +485,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         tally,
         created,
         created_filters: _, // only `created` names them
+        created_bodies: _,  // the same
         permits,
         copy_excepts,
         copy_names,
@@ -534,8 +535,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.mana_with_prev == *mana_with_prev
         && own.tally == *tally
         && own.created.is_empty()
-        && own.copy_excepts.is_empty()
-        && own.copy_names.is_empty()
+        && (own.copy_excepts.len(), own.copy_names.len()) == (0, 0)
         && own.watches.is_empty()
 }
 
@@ -605,6 +605,7 @@ fn grant_static(
     if s.cond.is_none()
         && s.scope == gx_ir::statics::Scope::This
         && !s.changes.is_empty()
+        && !crate::player_rule::untap_others(s)
         && s.changes.iter().all(|c| matches!(c, Change::Rule(_)))
     {
         return granted_rules(s);
@@ -619,14 +620,19 @@ fn compile_static(
     list: &mut Vec<Granted>,
 ) -> Result<Vec<Op>, Refusal> {
     use gx_prog::player_rule::kind as pr_kind;
-    let row = if matches!(s.scope, gx_ir::statics::Scope::Players(_)) {
+    let of_seat =
+        matches!(s.scope, gx_ir::statics::Scope::Players(_)) || crate::player_rule::untap_others(s);
+    let row = if of_seat {
         let mut pr = Vec::new();
         let ok = crate::player_rule::row(s, st, &mut pr)?
             && !pr.is_empty()
             && pr.iter().all(|r| {
                 matches!(
                     r.kind,
-                    pr_kind::NO_MAX_HAND | pr_kind::EXTRA_LANDS | pr_kind::PLAY_LANDS_FROM_GRAVE
+                    pr_kind::NO_MAX_HAND
+                        | pr_kind::EXTRA_LANDS
+                        | pr_kind::PLAY_LANDS_FROM_GRAVE
+                        | pr_kind::UNTAP_OTHERS
                 )
             });
         if !ok {

@@ -2,7 +2,8 @@
 //! blobs: the rows `IMPULSE_EXILE` stages (the move, `TurnFaceDown`, `Conceal` of
 //! the owner, `LookAt` for the player who may play it, the held mark) are folded
 //! for two games that differ in that one card alone. Every other seat, the card's
-//! owner first, gets the same blob byte for byte from both; the one seat does not.
+//! owner first, gets the same blob byte for byte from both; the one seat does not. The same for a
+//! card cast face down (CR 708.5).
 
 gx_alloc::install!();
 
@@ -85,4 +86,69 @@ fn without_the_conceal_the_owner_would_know() {
     let (a, b) = (game(41, false), game(42, false));
     assert_ne!(seat_blob(&a, OWNER), seat_blob(&b, OWNER));
     assert_eq!(seat_blob(&a, 0), seat_blob(&b, 0));
+}
+
+/// CR 708.5: two games in which seat 3 casts another card face down look alike to every other
+/// seat, on the stack and once it has resolved, and a saved game keeps who knows it.
+#[test]
+fn a_face_down_cast_looks_the_same_to_every_other_seat() {
+    use gx_state::event::emit::cast_as;
+    let cast = |card: u32, resolved: bool| {
+        let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+        let hand = pack_dest(zone::hand(usize::from(OWNER)), Pos::Bottom);
+        let ev = Event::zone_move(0, 0, hand, Cause::Create);
+        em(&mut g, &mut d, ev.with_b(card | u32::from(OWNER) << 24));
+        let push = Event::new(K::PushSpell, 0).with_seat(OWNER).with_b(card + 100).with_c(u32::from(cast_as::FACE_DOWN) << 8);
+        let card = g.obj(0).unwrap().to_u32();
+        let o = em(&mut g, &mut d, push.with_a(card));
+        if resolved {
+            let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+            em(&mut g, &mut d, Event::zone_move(0, o, bf, Cause::Resolve));
+        }
+        g
+    };
+    for resolved in [false, true] {
+        let (a, b) = (cast(41, resolved), cast(42, resolved));
+        for seat in 0..N as u8 {
+            let same = seat_blob(&a, seat) == seat_blob(&b, seat);
+            assert_eq!(same, seat != OWNER, "seat {seat}, resolved {resolved}");
+        }
+        let mut blob = vec![0u8; St::BYTES];
+        let end = a.encode(&mut blob).unwrap();
+        let mut back = Box::new(St::EMPTY);
+        back.decode(&blob[..end]).unwrap();
+        assert_eq!(back.slots[0].known, 1 << OWNER);
+    }
+}
+
+/// CR 707.2, 708.2, 708.5: a copy of a face-down spell has the listed characteristics alone, and
+/// nobody but the players who may look at the original learns which card it is: the third
+/// player's blob is the same whatever the card.
+#[test]
+fn a_copy_of_a_face_down_spell_does_not_name_the_card() {
+    use gx_state::event::emit::cast_as;
+    let copied = |card: u32, resolved: bool| {
+        let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+        let hand = pack_dest(zone::hand(usize::from(OWNER)), Pos::Bottom);
+        let ev = Event::zone_move(0, 0, hand, Cause::Create);
+        em(&mut g, &mut d, ev.with_b(card | u32::from(OWNER) << 24));
+        let held = g.obj(0).unwrap().to_u32();
+        let push = Event::new(K::PushSpell, 0).with_seat(OWNER).with_b(card + 100);
+        let push = push.with_c(u32::from(cast_as::FACE_DOWN) << 8);
+        let o = em(&mut g, &mut d, push.with_a(held));
+        let copy = Event::new(K::CopyStack, 0).with_seat(PLAYER);
+        let c = em(&mut g, &mut d, copy.with_a(1).with_b(o));
+        if resolved {
+            let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+            em(&mut g, &mut d, Event::zone_move(0, c, bf, Cause::Resolve));
+        }
+        g
+    };
+    for resolved in [false, true] {
+        let (a, b) = (copied(41, resolved), copied(42, resolved));
+        for seat in 0..N as u8 {
+            let same = seat_blob(&a, seat) == seat_blob(&b, seat);
+            assert_eq!(same, seat != OWNER, "seat {seat}, resolved {resolved}");
+        }
+    }
 }

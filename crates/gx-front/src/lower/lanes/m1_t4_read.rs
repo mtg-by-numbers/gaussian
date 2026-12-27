@@ -123,12 +123,25 @@ fn big_word_cap(a: &Value) -> Option<i32> {
     big_const(raw(ann, "targets")?.arr()?.last()?)
 }
 
+/// `f` as the body of the triggered ability `a` reads its event (CR 603.2, 603.3d), else as is.
+fn in_event<T>(a: &Value, f: impl FnOnce() -> T) -> T {
+    let mut x = a;
+    while raw(x, "kind").and_then(Value::str) == Some("WithPresentation") {
+        x = raw(x, "args").and_then(|y| raw(y, "ability")).unwrap_or(&Value::Null);
+    }
+    let ev = raw(x, "args").and_then(|y| raw(y, "event"));
+    match ev.map(crate::lower::ability::trigger_event) {
+        Some(Ok(e)) => crate::lower::dmgtrig::body(&e, f),
+        _ => f(),
+    }
+}
+
 fn ability(a: &Value) -> Answer<Ability> {
     if let Some(n) = big_word_cap(a) {
         return crate::lower::xrun::read(a, gx_ir::value::Value::Fixed(n)).map(Ok);
     }
     let (spread, start, places, max) = word(a)?;
-    let max = match crate::lower::filter::number(&max) {
+    let max = match in_event(a, || crate::lower::filter::number(&max)) {
         Ok(m) => m,
         Err(e) => return Some(Err(e)),
     };

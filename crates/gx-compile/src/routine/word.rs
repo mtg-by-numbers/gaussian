@@ -114,7 +114,9 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         // CR 707.2, 608.2f: "for each of those creatures, create a token that's a copy".
         Effect::CreateTokenCopiesEach(k) => Some(&mut k.of),
         // CR 608.2c, 608.2f: "for each of X target permanents, ...", the body once per pick.
-        Effect::ForEachObject(x) if x.set == ObjSet::RunWord => Some(&mut x.set),
+        Effect::ForEachObject(x) if matches!(x.set, ObjSet::RunWord | ObjSet::Union(_)) => {
+            Some(&mut x.set)
+        }
         // CR 400.6, 608.2f: "return two target creature cards to the battlefield".
         Effect::Library(l) => match &mut **l {
             gx_ir::library::Library::Put {
@@ -181,6 +183,8 @@ fn effects_mut(list: &mut [Effect]) -> Vec<&mut Effect> {
                 out.extend(effects_mut(then));
                 out.extend(effects_mut(otherwise));
             }
+            // CR 608.2d: "you may attach them": the steps the yes leads to.
+            Effect::May(v) => out.extend(effects_mut(v)),
             e => out.push(e),
         }
     }
@@ -427,6 +431,22 @@ pub(super) fn gather(t: &mut Text<'_>) {
             t.lines.push(format!("SET_ADD s@W{k}@, r{i}, #0"));
         }
     }
+}
+
+/// The register counting the picks of the run word `e` acts on that are still legal (CR 608.2b);
+/// `None` when `e` reads none.
+pub(crate) fn picks(e: &Effect, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    let mut arm = e.clone();
+    let run = t.word.as_ref().and_then(|p| p.run);
+    let word = set_of(&mut arm)
+        .filter(|s| **s == ObjSet::RunWord)
+        .and_then(|s| word_of(s, run));
+    let Some(k) = word.and_then(|w| t.words().iter().position(|x| *x == w)) else {
+        return Ok(None);
+    };
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s@W{k}@, #0"));
+    Ok(Some(format!("r{n}")))
 }
 
 /// `e`, when it reads a gathered word: the loop over the word's set.

@@ -85,6 +85,7 @@ fn object_designation_ids_are_distinct() {
         r::OBJ_SKIP_YOUR_UNTAP,
         gx_prog::enter::DESIGNATE_EXPLORED,
         gx_prog::enter::DESIGNATE_AMASSED,
+        gx_prog::enter::DESIGNATE_UNTAP_SKIP,
     ];
     let set: std::collections::BTreeSet<u8> = ids.into_iter().collect();
     assert_eq!(set.len(), ids.len(), "{ids:?}");

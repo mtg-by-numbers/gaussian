@@ -1,0 +1,45 @@
+# Four seats. The 1/3 of Oracle id b9079564 gets +2/+0 for each graveyard with seven or more cards, whoever owns it
+# (CR 404.1). p1 and p3 have seven, p2 six and p4 none: 5/3. One more card for p2 makes 7/3 at once. p3 leaves the
+# game with their graveyard (CR 800.4a): 5/3. p1's falls to six: 3/3.
+# A +1/+1 counter adds one to each of these sizes (CR 613.4c).
+scenario a-real-size-counts-the-graveyards-with-seven-cards
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Stand-in Scholar" oracle b9079564-5c86-4765-988a-f2334e016fa6
+
+[setup]
+card p1 battlefield "Stand-in Scholar" as @a counter +1/+1 1
+card p1 graveyard "Filler Card" as @g
+card p1 graveyard "Filler Card" x 6
+card p2 graveyard "Filler Card" x 6
+card p3 graveyard "Filler Card" x 7
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @a 6 4
+
+[actions]
+p1 op MILL p2 1
+
+[expect]
+stats @a 8 4
+
+[actions]
+p3 concede
+
+[expect]
+stats @a 6 4
+
+[actions]
+p1 op EXILE @g
+
+[expect]
+stats @a 4 4

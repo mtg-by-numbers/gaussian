@@ -1,0 +1,56 @@
+# A player who saw a card in a hand still knows it once it is cast face down; a player who
+# didn't see it learns nothing until it is turned face up (CR 402.3, 708.5, 708.8).
+scenario a-hand-seen-before-a-face-down-cast-stays-seen
+cites 708.5 402.3
+source cr-rule 708.5
+seats 3
+format duel
+tag face-down multiplayer oracle
+def "Hidden Brute" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "Peek Stand-in" oracle 873abbf4-c9b5-4b8f-8cd0-613cf3b9b1d5
+
+[setup]
+card p2 hand "Hidden Brute" as @down
+card p1 hand "Peek Stand-in" as @peek
+mana p2 {3}
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p1 cast @peek target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+known @down p1
+known @down p2
+not-known @down p3
+decision p2 priority main1
+
+[actions]
+p2 cast @down as face-down
+
+[expect]
+zone @down stack
+known @down p1
+known @down p2
+not-known @down p3
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @down battlefield
+face-down @down
+known @down p1
+known @down p2
+not-known @down p3

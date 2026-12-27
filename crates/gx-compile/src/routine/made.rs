@@ -16,8 +16,10 @@ use crate::replace::{ProgFilters, ReplDef, filter, flags, routine};
 use gx_ir::ability::DamageClass;
 use gx_ir::continuous::Duration;
 use gx_ir::effect::Recipient;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
-use gx_ir::shield::{MadeChange, MadeEvent, MadeReplacement, MadeTo, RedirectTo, RiderThen};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::shield::{
+    MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo, RedirectTo, RiderThen,
+};
 use gx_prog::enter::DESIGNATE_LEAVES_EXILED;
 use gx_prog::op::{SHIELD_BODY_COUNTED, SHIELD_BODY_ONCE, SHIELD_NO_RECIPIENT};
 use gx_prog::repl::permanent;
@@ -87,6 +89,47 @@ pub(super) fn line(x: &MadeReplacement, c: &mut Compiled, t: &mut Text<'_>) -> R
             Ok(())
         }
     }
+}
+
+/// Compiles `x`: the rows a permanent with its words has, each a shield row until it ends. The code
+/// `YOU` in them is the player the shield row keeps, the one the effect names; a filter row reads the row's own controller, and
+/// everything else is looked at by a row that keeps no one, so that no departure ends it.
+pub(super) fn printed(x: &MadePrinted, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mut rows = Vec::new();
+    crate::replace::row(&x.repl, &mut rows, &mut c.made_filters(t.st))?;
+    let mut form = ends(&x.until)?;
+    if x.once {
+        form |= SHIELD_BODY_ONCE;
+    }
+    if x.once && rows.len() != 1 {
+        return Err("engine:made replacement of several rows once".into());
+    }
+    for mut def in rows {
+        let seat = match (def.affected, &x.on) {
+            (filter::YOU, None) => true,
+            (filter::OPPONENT, Some(_)) => {
+                def.affected = filter::YOU;
+                true
+            }
+            (filter::ANY, None) => false,
+            (code, None) if code >= filter::PROGRAM => false,
+            _ => return Err("engine:made replacement recipients".into()),
+        };
+        if def.source != filter::ANY {
+            return Err("engine:made replacement source".into());
+        }
+        let form = form | u16::from(c.push_shield(def)?);
+        let op = |o: &str| format!("SHIELD {o}, #{SHIELD_ALL}, #{form}");
+        if seat {
+            // Wrong compile (scenario mutant `MadeForItsMaker`): the target is not looked at.
+            let on = x.on.filter(|_| !crate::toggle::on("made-for-its-maker"));
+            let you = PlayerSet::One(on.unwrap_or(PlayerRef::You));
+            to_each(&Recipient::Players(you), c, t, op)?;
+        } else {
+            t.lines.push(op(&format!("#{SHIELD_NO_RECIPIENT}")));
+        }
+    }
+    Ok(())
 }
 
 /// A permanent that is exiled instead of leaving in any other way: the mark an unearthed one

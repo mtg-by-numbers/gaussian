@@ -145,14 +145,12 @@ fn a_measure_with_no_owner_refuses() {
     );
 }
 
-/// CR 603.4: only the condition itself is the row's; a negation of it is not.
+/// CR 603.4: a negation has no kind of its own; the row runs the routine's ops for it.
 #[test]
-fn a_negated_comparison_refuses_as_an_intervening_if() {
+fn a_negated_comparison_is_asked_by_its_own_ops() {
     let c = Cond::Not(Box::new(Cond::OpponentHasMore(Measure::Life)));
-    assert_eq!(
-        trigger_row(c).err(),
-        Some("engine:intervening if Not".to_owned())
-    );
+    let r = trigger_row(c).expect("compiles");
+    assert_eq!(r.triggers[0].cond.kind, cond::TESTED);
 }
 
 #[test]
@@ -329,12 +327,11 @@ fn the_monarch_as_an_intervening_if_is_a_row_condition() {
     assert_eq!(get.args[2], Arg::Imm(u16::from(prop::MONARCH)), "{ops:?}");
 }
 
-/// Another player's monarchy is no row test the engine reads: it refuses by
-/// name.
+/// Another player's monarchy (CR 603.4, 726.2): the event's player, asked by the routine's own ops.
 #[test]
-fn another_players_monarchy_as_an_intervening_if_refuses() {
-    let why = trigger_row(Cond::Monarch(PlayerRef::EventSubject)).expect_err("refuses");
-    assert_eq!(why, "engine:intervening if Monarch other");
+fn another_players_monarchy_as_an_intervening_if_is_asked_by_its_own_ops() {
+    let r = trigger_row(Cond::Monarch(PlayerRef::EventSubject)).expect("compiles");
+    assert_eq!(r.triggers[0].cond.kind, cond::TESTED);
 }
 
 /// CR 603.4, 726.2: "if there is no monarch" and "if an opponent is the monarch" are the row of the

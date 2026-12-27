@@ -1,0 +1,44 @@
+# Four seats. A real 3/3 that attacked may make its base power one plus the greatest power among the other creatures
+# its controller has (Oracle id 3dce6c6c). Beside a 2/2 with a +1/+1 counter that is 4, and its own counter makes it
+# 5/4: its own 4 power does not count, nor does the 6/4 of an opponent.
+scenario a-real-boast-makes-base-power-one-more-than-the-greatest-of-the-others
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Berserker" oracle 3dce6c6c-599f-4e35-ae15-728c5e78dee1
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ivory Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Berserker" as @a counter +1/+1 1
+card p1 battlefield "Moss Bear" as @b counter +1/+1 1
+card p2 battlefield "Ivory Wurm" as @w
+card p1 battlefield "Stand-in Peak" as @l
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 activate @l
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @a 5 4

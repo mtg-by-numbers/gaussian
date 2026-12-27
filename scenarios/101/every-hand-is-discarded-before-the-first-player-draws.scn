@@ -1,0 +1,57 @@
+# p1's real sorcery (Oracle id ab94985c-5a3e-42c7-be10-29c5b638346b): each player may discard their
+# hand and draw five cards, then each opponent who did is dealt 5 damage. The first card p1 draws is a
+# real one with miracle (Oracle id 78260893-c443-44c8-ab45-ce86ef347d98), so p1 is asked in the middle
+# of the draws: every hand given up is in the graveyard by then, p2 has not drawn yet, and p3, who
+# said no, keeps the hand (CR 101.4, 121.2c, 608.2e).
+scenario every-hand-is-discarded-before-the-first-player-draws
+cites 101.4 121.2c
+source cr-rule 101.4
+seats 3
+format duel
+tag choice oracle multiplayer
+def "Asker" oracle ab94985c-5a3e-42c7-be10-29c5b638346b
+def "Drawn First" oracle 78260893-c443-44c8-ab45-ce86ef347d98
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Asker" as @x
+card p1 hand "Plain Bear" as @a1
+card p2 hand "Plain Bear" as @a2
+card p3 hand "Plain Bear" as @a3
+card p1 library "Drawn First" as @m
+life p2 20
+life p3 20
+mana p1 {3}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+p2 choose yes
+p3 choose no
+
+[expect]
+decision p1 choose
+known @m p1
+zone @a1 graveyard
+zone @a2 graveyard
+count p2 hand 0
+zone @a3 hand
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 priority main1
+count p1 hand 5
+count p2 hand 5
+count p3 hand 1
+life p2 15
+life p3 20

@@ -7,13 +7,13 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
 use gx_compile::replace::{filter, flags, qual, routine};
-use gx_ir::ability::{Ability, DamageClass};
+use gx_ir::ability::{Ability, DamageClass, DrawnInstead, Repl};
 use gx_ir::card::Card;
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{
-    DamageHow, MadeChange, MadeEvent, MadeReplacement, MadeTo, RedirectTo, RiderThen,
+    BodyAct, BodyStep, DamageHow, MadeChange, MadeEvent, MadePrinted, MadeReplacement, MadeTo, RedirectTo, RiderThen,
 };
 use gx_ir::value::Value;
 use gx_prog::op::disassemble;
@@ -38,6 +38,10 @@ fn target() -> MadeTo {
 }
 
 fn compile(x: MadeReplacement) -> Result<Row, String> {
+    compile_effect(Effect::MakeReplacement(Box::new(x)))
+}
+
+fn compile_effect(x: Effect) -> Result<Row, String> {
     let card = Card {
         types: vec![CardType::Instant],
         abilities: vec![Ability::Spell(Body {
@@ -46,7 +50,7 @@ fn compile(x: MadeReplacement) -> Result<Row, String> {
                 filter: Filter::Type(CardType::Creature),
                 players: Players::All,
             }],
-            effects: vec![Effect::MakeReplacement(Box::new(x))],
+            effects: vec![x],
             ..Default::default()
         })],
         ..Card::default()
@@ -186,4 +190,32 @@ fn an_edit_is_the_code_of_a_printed_one() {
     assert_eq!(edit(DamageHow::PreventHalfUp, true, None).err().as_deref(), why);
     assert_eq!(edit(DamageHow::Times(2), false, Some(Value::Fixed(2))).err().as_deref(), why);
     assert_eq!(edit(DamageHow::Plus(0), false, None).err().as_deref(), Some("engine:damage changed by 0"));
+}
+
+/// CR 611.2, 614.1a: an effect worded as a permanent's own replacement is that permanent's row, kept
+/// for its maker or for the player it names; what a row cannot say refuses.
+#[test]
+fn a_printed_replacement_is_made_for_a_turn() {
+    let made = |repl, on, once| {
+        let until = Duration::EndOfTurn;
+        compile_effect(Effect::MakePrinted(Box::new(MadePrinted { repl, on, until, once })))
+    };
+    let draw = |players, act| Repl::DrawInstead {
+        players,
+        later: false,
+        instead: DrawnInstead::Step(BodyStep { act, times: 0, fixed: 5, prevented: false }),
+    };
+    let (you, other) = (PlayerSet::One(PlayerRef::You), PlayerSet::Opponents(PlayerRef::You));
+    let r = made(draw(you, BodyAct::GainLife), None, true).expect("compiles");
+    assert!(text(&r).contains("#65535, #1024"), "{}", text(&r));
+    assert_eq!((r.created[0].affected, r.created_bodies.len()), (filter::YOU, 1));
+    let r = made(draw(other, BodyAct::Draw), Some(PlayerRef::Target(0)), false).expect("compiles");
+    assert_eq!(r.created[0].affected, filter::YOU);
+    let r = made(Repl::EntersTapped(Filter::Any), None, false).expect("compiles");
+    assert!(text(&r).contains("SHIELD #15, #65535, #0"), "{}", text(&r));
+    let mine = Filter::Controller(gx_ir::filter::Relation::You);
+    let r = made(Repl::EntersTapped(mine), None, false).expect("compiles");
+    assert_eq!((r.created[0].affected, r.created_filters.len()), (filter::PROGRAM, 1));
+    let why = Some("engine:made replacement recipients");
+    assert_eq!(made(draw(other, BodyAct::Draw), None, false).err().as_deref(), why);
 }

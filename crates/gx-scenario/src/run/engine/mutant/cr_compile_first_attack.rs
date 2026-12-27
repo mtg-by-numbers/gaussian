@@ -22,6 +22,9 @@ group! {
     /// each turn": a creation before the source arrived leaves the next one the
     /// first (wrong, CR 603.2, against 603.2h).
     TokenCreatedIsOnceEachTurn,
+    /// "One or more cards for the first time each turn" is "this triggers only once each turn": a
+    /// discard before the source arrived leaves the next one the first (wrong, CR 603.2, against 603.2h).
+    BatchIsOnceEachTurn,
     /// "Whenever you cast or copy" counts its resolutions apart for each of its events (wrong, CR 603.7h).
     EachEventCountsItsResolutions,
     /// "Another creature card" on a trigger of a permanent that leaves offers the card it became (wrong,
@@ -62,6 +65,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-first-token-creation-counts-turn-tally"],
     ),
     (
+        M::BatchIsOnceEachTurn,
+        &["701.9a"],
+        &["a-real-first-discard-of-the-turn-may-come-before-the-trigger-was-there"],
+    ),
+    (
         M::EachEventCountsItsResolutions,
         &["603.7h"],
         &["the-resolutions-of-a-cast-or-copy-trigger-are-counted-together"],
@@ -94,6 +102,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FirstAttackCountsEveryAttack, "gx-compile::layout::nth"),
     (M::LifeLossIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::TokenCreatedIsOnceEachTurn, "gx-compile::layout::nth"),
+    (M::BatchIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::EachEventCountsItsResolutions, "gx-compile::routine::resolved"),
     (M::OwnCardIsAnother, "gx-front::lower::ability"),
     (M::DelayedMayAskedNow, "gx-front::lower::flow"),
@@ -108,6 +117,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::FirstAttackCountsEveryAttack => "first-attack-counts-every-attack",
         M::LifeLossIsOnceEachTurn => "first-life-loss-is-once-each-turn",
         M::TokenCreatedIsOnceEachTurn => "first-token-created-is-once-each-turn",
+        M::BatchIsOnceEachTurn => "first-batch-is-once-each-turn",
         M::EachEventCountsItsResolutions => "each-event-counts-its-resolutions",
         M::OwnCardIsAnother => "own-card-is-another",
         M::DelayedMayAskedNow => "delayed-may-asked-now",

@@ -3,7 +3,8 @@
 //!
 //! The first instruction of the body cancels the damage or prevents all of it; each other
 //! one puts or removes counters, moves cards from the top of a library or creates one kind of
-//! token, as many as the damage, a constant times that, or a constant. An instruction that asks
+//! token, as many as the damage, a constant times that, or a constant. Or the change itself leaves
+//! damage: a number read as it would be dealt is added to it, or prevented. An instruction that asks
 //! a player anything, and any other one, keeps the refusal of the ability.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -13,8 +14,10 @@ use super::replace_then::{Much, field, much, times};
 use super::{args, counter, filter, kind, replace};
 use crate::json::Value;
 use gx_ir::ability::Repl;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
-use gx_ir::shield::{BodyAct, BodyOn, BodyStep, DamageBody};
+use gx_ir::arith::Expr;
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, DamageBody};
+use gx_ir::value::Value as Num;
 
 /// The most steps a body has (`gx_prog::repl::body::STEPS`).
 const STEPS: usize = 2;
@@ -26,6 +29,13 @@ pub(super) fn repl(damage: &Value, x: &Value) -> Option<Repl> {
     }
     let (first, rest) = x.get("body")?.get("instructions")?.arr()?.split_first()?;
     let change = replace::change(first)?;
+    if let (Some(act), []) = (amount(change), rest) {
+        return body(
+            damage,
+            matches!(act, BodyAct::PreventSome(_)),
+            vec![one(act)],
+        );
+    }
     let prevents = replace::prevents_all(change);
     if !prevents && change.str() != Some("Cancel") {
         return None;
@@ -35,7 +45,6 @@ pub(super) fn repl(damage: &Value, x: &Value) -> Option<Repl> {
     if rest.is_empty() || rest.len() > STEPS {
         return None;
     }
-    let (objects, players) = replace::damage_recipients(field(damage, "recipients"))?;
     let steps = rest.iter().map(|i| step(i, result));
     let steps = steps.collect::<Option<Vec<_>>>()?;
     // A fixed number is for one hit; one for all the damage of one time has no reading here.
@@ -45,6 +54,12 @@ pub(super) fn repl(damage: &Value, x: &Value) -> Option<Repl> {
     if steps.iter().any(|s| drawn(s) || (one && s.fixed != 0)) {
         return None;
     }
+    body(damage, prevents, steps)
+}
+
+/// The replacement of the `Damage` event `damage` by `steps`.
+fn body(damage: &Value, prevents: bool, steps: Vec<BodyStep>) -> Option<Repl> {
+    let (objects, players) = replace::damage_recipients(field(damage, "recipients"))?;
     Some(Repl::DamageBody(Box::new(DamageBody {
         sources: replace::damage_sources(damage)?,
         objects,
@@ -53,6 +68,66 @@ pub(super) fn repl(damage: &Value, x: &Value) -> Option<Repl> {
         prevents,
         steps,
     })))
+}
+
+/// The step `act` of a change that is the whole body.
+fn one(act: BodyAct) -> BodyStep {
+    BodyStep {
+        act,
+        times: 1,
+        fixed: 0,
+        prevented: false,
+    }
+}
+
+/// A change that leaves damage: a number read as it would be dealt is added to it, or prevented.
+fn amount(change: &Value) -> Option<BodyAct> {
+    if let Some(n) = replace::prevents_up_to(change) {
+        return number(n).map(BodyAct::PreventSome);
+    }
+    let sum = change.get("SetAmount").filter(|s| kind(s) == Some("Add"))?;
+    match args(sum).arr()? {
+        [e, n] | [n, e] if replace::is_event_amount(e) => number(n).map(BodyAct::More),
+        _ => None,
+    }
+}
+
+/// Whether `f` is "creatures you control", among permanents.
+fn your_creatures(f: &Filter) -> bool {
+    fn leaves<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
+        match f {
+            Filter::AllOf(fs) => fs.iter().for_each(|f| leaves(f, out)),
+            Filter::Permanent => {}
+            f => out.push(f),
+        }
+    }
+    let mut parts = Vec::new();
+    leaves(f, &mut parts);
+    let (creature, you) = (
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    );
+    parts.len() == 2 && parts.contains(&&creature) && parts.contains(&&you)
+}
+
+/// The counters on the replacement's permanent, its power, or the creatures you control.
+fn number(n: &Value) -> Option<BodyNumber> {
+    match filter::number(n).ok()? {
+        Num::Count(s) => match *s {
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ref filter,
+            } => your_creatures(filter).then_some(BodyNumber::Creatures),
+            _ => None,
+        },
+        Num::Expr(e) => match *e {
+            Expr::Of(Prop::Power, ObjRef::Source) => Some(BodyNumber::Power),
+            Expr::CountersOn(Some(k), ObjRef::Source) => Some(BodyNumber::Counters(k)),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// One instruction after the change; `result` is the number the change's result has.

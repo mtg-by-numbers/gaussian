@@ -1,0 +1,38 @@
+# b8ee0dfc-f588-43b6-ab96-f3a3c58a8a3d exiles the card of a creature that died and copies the creature.
+# The target has its back face up, a 4/2 (CR 707.8a), so the copy shows what it last was (CR 608.2h, 707.2).
+scenario a-real-copy-of-a-dead-back-face-copies-that-face-b8ee0dfc
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag copy token oracle multiplayer
+def "Moon Pelt" oracle 29b22d41-4c6e-46de-8553-983d05f12f0f
+def "Dusk Shepherd" oracle b8ee0dfc-f588-43b6-ab96-f3a3c58a8a3d
+
+[setup]
+card p1 battlefield "Moon Pelt" as @x back-face
+card p1 battlefield "Dusk Shepherd" as @s
+mana p1 {W}{W}{W}{W}{W}{W}
+mana p1 {U}{U}{U}{U}{U}{U}
+mana p1 {B}{B}{B}{B}{B}{B}
+await-copy @t @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+tokens p1 1 creature
+subtype @t Werewolf
+not-subtype @t Human
+zone @x exile

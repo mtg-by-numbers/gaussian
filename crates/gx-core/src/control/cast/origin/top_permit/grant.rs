@@ -76,7 +76,7 @@ fn live_grant_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     use gx_prog::player_rule::{kind, permit};
     use gx_view::derive::{Buffer, ViewId};
     cx.pull(ViewId::Chars)?;
-    let p = super::Permits::of(cx.env.derive.prog, cx.g, &cx.d.view(), Some(seat));
+    let p = super::Permits::of(cx.env.derive.prog, cx.g, &cx.d.view(), seat);
     Ok(p.of_kind(kind::PLAY_FROM_TOP)
         .any(|r| r.n & permit::GRANT_HASTE != 0))
 }

@@ -661,6 +661,20 @@ fn restricted_units(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
     }
 }
 
+/// "An amount of {C} equal to" a counted number: one unit for each (CR 106.4). `None` for a
+/// constant, and for what no counted production adds.
+fn counted_amount(am: &Value) -> Option<Effect> {
+    let count = number(field(am, "amount"))
+        .ok()
+        .filter(|n| !matches!(n, Num::Fixed(_)))?;
+    let mana = super::ability::mana(am.get("color").and_then(Value::str))?;
+    Some(Effect::AddManaCounted {
+        mana,
+        per: 1,
+        count,
+    })
+}
+
 /// Lower an `AddMana` operation's arguments (`super::ability::effect`).
 pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
     if let Some(r) = persist::lower(a) {
@@ -681,7 +695,10 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("add mana"));
     }
     let m = field(a, "mana");
-    let list = if m.get("Amount").is_some() {
+    let list = if let Some(am) = m.get("Amount") {
+        if let Some(e) = counted_amount(am) {
+            return Ok(e);
+        }
         vec![amount(m)?]
     } else if let Some(xs) = m.get("All").and_then(Value::arr) {
         xs.iter().map(amount).collect::<Result<_, _>>()?

@@ -318,6 +318,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::CastSpellX
             | Expr::RollDie(_)
             | Expr::Performed(_)
+            | Expr::Excess(..)
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::TimesResolved
@@ -543,11 +544,18 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Continuous(ce) => {
             recipient(&ce.on, seen);
             for ch in &ce.changes {
-                if let gx_ir::change::Change::PumpExpr { power, toughness }
-                | gx_ir::change::Change::SetBasePtExpr { power, toughness } = ch
-                {
-                    value(power, seen);
-                    value(toughness, seen);
+                match ch {
+                    gx_ir::change::Change::PumpExpr { power, toughness } => {
+                        value(power, seen);
+                        value(toughness, seen);
+                    }
+                    gx_ir::change::Change::SetBasePtExpr { power, toughness } => {
+                        power.iter().chain(toughness).for_each(|v| value(v, seen));
+                    }
+                    _ => {}
+                }
+                if let gx_ir::change::Change::CopyOf(of, _) = ch {
+                    obj_ref(*of, seen);
                 }
                 if let gx_ir::change::Change::Rule(r) = ch {
                     match &**r {
@@ -646,6 +654,16 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::CountersWhole(s, ..) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::PickedCounter(x) => {
+            use gx_ir::effect::{CounterAct, CounterHolder};
+            match x.on {
+                CounterHolder::Object(o) => obj_ref(o, seen),
+                CounterHolder::Player(p) => player_ref(p, seen),
+            }
+            if let CounterAct::Move(to) = x.act {
+                obj_ref(to, seen);
+            }
+        }
         Effect::SpellEntersWith(o, _, v) => {
             obj_ref(*o, seen);
             value(v, seen);
@@ -732,6 +750,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             if let Some(p) = d.player {
                 player_ref(p, seen);
             }
+            // So is the number it keeps (CR 608.2h).
+            if let Some(n) = &d.number {
+                value(n, seen);
+            }
         }
         Effect::CreateShield(x) => filter(&x.sources, seen),
         // CR 603.12: a reflexive trigger's body is a routine of its own (`inner`).
@@ -789,7 +811,16 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::SkipNextUntapLive(s)
         | Effect::SkipYourNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
+        Effect::SkipSeatsNextUntap(p, s) => {
+            player_ref(*p, seen);
+            obj_set(s, seen);
+        }
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
+        Effect::MakePrinted(x) => {
+            if let Some(p) = &x.on {
+                player_ref(*p, seen);
+            }
+        }
         Effect::MakeReplacement(x) => {
             use gx_ir::shield::{MadeChange, MadeEvent, MadeTo, RedirectTo};
             let MadeEvent::Damage { sources, to, .. } = &x.event;

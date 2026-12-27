@@ -1,0 +1,47 @@
+# CR 120.10: a real spell (Oracle id 201c8de7) deals 4 damage to a creature and makes a token for each
+# excess damage dealt that way: a 2/2 takes two more than lethal, two tokens; a 6/6 none.
+scenario a-real-hit-makes-a-token-for-each-excess-damage
+cites 120.10
+source cr-rule 120.10
+seats 4
+format commander
+tag damage token excess oracle multiplayer
+def "Ragged Cut" oracle 201c8de7-9675-475b-8f9e-7b1935234488
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Giant" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+
+[setup]
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Tall Giant" as @giant
+card p1 hand "Ragged Cut" as @one
+card p1 hand "Ragged Cut" as @two
+mana p1 {R}{R}{1}{1}{1}{1}{1}{1}{1}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant battlefield
+count p1 battlefield 0
+
+[actions]
+p1 cast @two target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+tokens p1 2 artifact
+count p1 battlefield 2

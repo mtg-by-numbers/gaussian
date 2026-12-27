@@ -304,8 +304,8 @@ fn sorcery_timed(r: &Row) -> bool {
 }
 
 /// Each row's layer-0 face, with its keyword mechanics' bytes
-/// ([`face`]). `names` holds the name ids of the cards and of the token faces
-/// after them; a back face's (a row past the tokens) is its own row id.
+/// ([`face`]). `names` holds the names of the rows ([`super::faces::name_ids`]); a row past them, a
+/// token's back face, has its own row id.
 pub(super) fn faces(rows: &[Row], names: &[u32]) -> Vec<Face> {
     rows.iter()
         .enumerate()

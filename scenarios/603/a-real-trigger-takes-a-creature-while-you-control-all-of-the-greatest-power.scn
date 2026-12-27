@@ -1,0 +1,67 @@
+# A real card (Oracle id ec73863f) takes over an opponent's creature for the turn as p1's combat begins,
+# while all creatures of the greatest power are p1's. p1's 5/4 alone has the greatest power, so it
+# triggers, and as it resolves it is still so: p1 takes a tapped 1/3 of p3 and untaps it (CR 603.4). On
+# p1's next turn that creature, back with p3, is a 6/8, and nothing triggers.
+scenario a-real-trigger-takes-a-creature-while-you-control-all-of-the-greatest-power
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow multiplayer oracle
+def "Loud Rider" oracle c07340bb-04b6-4a80-9999-727b8ab3534d
+def "Red Charge" oracle ec73863f-417b-45d7-a6b7-97a69ce0196a
+def "Stone Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+card p1 battlefield "Loud Rider" as @rider
+card p1 battlefield "Red Charge"
+card p3 battlefield "Stone Dwarf" tapped as @theirs
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @theirs p1
+untapped @theirs
+has-keyword @theirs haste
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 op ADD_COUNTERS @theirs +1/+1 5
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @theirs p3
+stack 0
+decision p1 priority

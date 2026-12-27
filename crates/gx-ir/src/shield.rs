@@ -193,6 +193,22 @@ pub struct MadeReplacement {
     pub amount: Option<crate::value::Value>,
 }
 
+/// A replacement worded as a permanent's own is ("if you would draw a card, ... instead"), made by
+/// a resolving spell or ability ([`Effect::MakePrinted`](crate::effect::Effect::MakePrinted);
+/// CR 611.2, 614.1).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MadePrinted {
+    /// What a permanent with these words has.
+    pub repl: crate::ability::Repl,
+    /// The one player the effect names, whom [`repl`](Self::repl) then calls an opponent; `None`
+    /// when it names nobody but its controller.
+    pub on: Option<crate::filter::PlayerRef>,
+    /// When it ends (CR 611.2a).
+    pub until: crate::continuous::Duration,
+    /// Its first use ends it: "the next time".
+    pub once: bool,
+}
+
 /// The event a [`MadeReplacement`] replaces.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MadeEvent {
@@ -271,7 +287,8 @@ pub struct DamageBody {
     pub players: Option<crate::filter::PlayerSet>,
     /// Combat damage, noncombat damage or both (CR 120.2).
     pub kind: DamageClass,
-    /// The damage is prevented (CR 615.1); otherwise something else happens instead (CR 614.6).
+    /// The damage is prevented (CR 615.1), all of it but for a [`BodyAct::PreventSome`]; otherwise
+    /// something else happens instead (CR 614.6).
     pub prevents: bool,
     /// What happens, in printed order.
     pub steps: Vec<BodyStep>,
@@ -307,6 +324,21 @@ pub enum BodyAct {
     Draw,
     /// The controller gains life (CR 119.3).
     GainLife,
+    /// That much damage plus the number is dealt (CR 614.1a).
+    More(BodyNumber),
+    /// The number of the damage is prevented, the rest is dealt (CR 615.1).
+    PreventSome(BodyNumber),
+}
+
+/// A number read as the damage would be dealt (CR 614.6, 615.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BodyNumber {
+    /// The counters of a kind on the permanent the replacement belongs to (CR 122.1).
+    Counters(crate::effect::Counter),
+    /// The power of that permanent (CR 208.1).
+    Power,
+    /// The creatures its controller controls (CR 109.2).
+    Creatures,
 }
 
 /// Whom or what a [`BodyAct`] is about.

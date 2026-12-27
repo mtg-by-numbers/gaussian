@@ -1,0 +1,68 @@
+# The creature that shows its controller's top card, and lets them play it, is taken by p2. From then on
+# p2's top card is seen by all and may be played by p2; a card that comes to the top of p1's library is
+# not seen (CR 401.5, 611.3a).
+scenario a-real-revealed-top-card-follows-the-new-controller-of-its-source
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static control multiplayer oracle
+def "Stand-in Seer" oracle 10758aa7-0f64-499f-8010-514e8fc31b7e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bribe" oracle 484b3586-c0ed-4793-a3c0-e99f265e092d
+
+[setup]
+card p2 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Seer" as @src
+card p2 hand "Stand-in Bribe" as @bribe
+card p1 library "Stand-in Wood" as @one
+card p1 library "Stand-in Bear" as @two
+card p2 library "Stand-in Wood" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {4}{R}
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @m1
+
+[expect]
+known @one p1
+known @one p2
+known @one p3
+known @one p4
+not-known @theirs p1
+not-known @theirs p2
+not-known @theirs p3
+not-known @theirs p4
+
+[actions]
+p2 cast @bribe target @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @src p2
+known @theirs p1
+known @theirs p2
+known @theirs p3
+known @theirs p4
+playable @theirs
+
+[actions]
+p1 op DRAW p1 1
+p2 play @theirs
+
+[expect]
+zone @theirs battlefield
+zone @one hand
+not-known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4

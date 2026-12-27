@@ -10,8 +10,8 @@ use super::{ProgFilters, ReplDef, flags, routine};
 use crate::filter::Refusal;
 use crate::routine::counter;
 use crate::routine::m1p::dmgrepl_any;
-use gx_ir::shield::{BodyAct, BodyOn, BodyStep, DamageBody, DamageClass};
-use gx_prog::repl::body::{BODY, BODY_TOKENS, Body, STEPS, Step, act, on};
+use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, DamageBody, DamageClass};
+use gx_prog::repl::body::{BODY, BODY_TOKENS, Body, STEPS, Step, act, number as code, on};
 
 /// Pushes the row of `b` onto `out`: one for the objects and the players together, or one each
 /// where no code names both (damage goes to one of them).
@@ -58,6 +58,10 @@ pub(super) fn number(
     if tokens > 1 {
         return Err("engine:replacement body tokens".into());
     }
+    // The faces of a routine's tokens have no place among a permanent's riders.
+    if tokens != 0 && pf.made {
+        return Err("engine:replacement body tokens of an effect".into());
+    }
     let first = if tokens == 0 { BODY } else { BODY_TOKENS };
     let bodies = pf.bodies.as_mut().ok_or("engine:replacement body site")?;
     let k = u16::try_from(bodies.len()).map_err(|_| "engine:replacement bodies")?;
@@ -81,6 +85,8 @@ fn step(s: &BodyStep, rider: usize) -> Result<Step, Refusal> {
         }
         BodyAct::Draw => (act::DRAW, BodyOn::You, 0),
         BodyAct::GainLife => (act::GAIN, BodyOn::You, 0),
+        BodyAct::More(n) => (act::MORE, whose(*n), read(*n)?),
+        BodyAct::PreventSome(n) => (act::PREVENT, whose(*n), read(*n)?),
     };
     Ok(Step {
         act,
@@ -94,4 +100,21 @@ fn step(s: &BodyStep, rider: usize) -> Result<Step, Refusal> {
         prevented: s.prevented,
         what,
     })
+}
+
+/// The code of the number `n` (`gx_prog::repl::body::number`).
+fn read(n: BodyNumber) -> Result<u16, Refusal> {
+    Ok(match n {
+        BodyNumber::Counters(k) => u16::from(counter::of(k)?),
+        BodyNumber::Power => code::POWER,
+        BodyNumber::Creatures => code::CREATURES,
+    })
+}
+
+/// Whose number `n` is: one of the permanent is another number for another permanent.
+fn whose(n: BodyNumber) -> BodyOn {
+    match n {
+        BodyNumber::Counters(_) | BodyNumber::Power => BodyOn::Source,
+        BodyNumber::Creatures => BodyOn::You,
+    }
 }

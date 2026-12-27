@@ -152,6 +152,7 @@ pub fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
                 next: false,
                 hold: None,
                 player: None,
+                number: None,
             }))
         }),
     )

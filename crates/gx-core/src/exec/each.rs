@@ -65,6 +65,60 @@ pub(crate) fn left<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
     s < 8 && mask & (1u8 << s) != 0
 }
 
+/// The first seat at or after turn-order position `k` from seat `from` in seat set `set`
+/// (`gx_prog::filter::seats`), `me` being "you" (CR 101.4, 800.4a).
+pub(crate) fn seat_from<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (from, me): (usize, usize),
+    set: u16,
+    k: usize,
+) -> Option<u32> {
+    let n = seats(g);
+    let left = u32::from(
+        g.regions()
+            .header
+            .seat_fields
+            .get(LEFT_AT)
+            .copied()
+            .unwrap_or(0),
+    );
+    let seat0 = gx_state::mutant::on("each-seat-from-seat-zero"); // CR 701.38a
+    let from = from * usize::from(!seat0);
+    (k..n)
+        .map(|i| (from + i) % n.max(1))
+        .find(|&s| {
+            (left & (1 << s) == 0 || set == seat_set::EVERY_OPPONENT)
+                && (matches!(set, seat_set::ALL | seat_set::FROM_YOU) || s != me)
+        })
+        .map(|s| s as u32)
+}
+
+/// The turn-order position after seat `cur`'s, from seat `from`: past the last for no seat.
+pub(crate) fn place_after<G: EmitStore + ?Sized>(
+    g: &mut G,
+    from: usize,
+    cur: Option<u32>,
+) -> usize {
+    let n = seats(g).max(1);
+    match cur {
+        Some(s) if (s as usize) < n => (s as usize + n - from % n) % n + 1,
+        _ => n,
+    }
+}
+
+/// Property `p` of an object with entry `e`, one the entry holds as a number (CR 109.3).
+#[inline]
+pub(crate) fn number(e: &gx_state::store::d06_layers::ChEntry, p: u8) -> Option<u32> {
+    Some(match p {
+        prop::CONTROLLER => u32::from(e.controller()),
+        prop::POWER => chars::size_of(e, false) as i32 as u32,
+        prop::TOUGHNESS => chars::size_of(e, true) as i32 as u32,
+        prop::MANA_VALUE => u32::from(e.mana_value),
+        prop::COLOR_COUNT => colour_count::of(e),
+        _ => return None,
+    })
+}
+
 impl Exec<'_> {
     /// Context slot `c`.
     pub(super) fn ctx_of(&self, c: Ctx) -> u32 {
@@ -120,25 +174,8 @@ impl Exec<'_> {
         set: u16,
         k: usize,
     ) -> Option<u32> {
-        let n = seats(g);
-        let left = u32::from(
-            g.regions()
-                .header
-                .seat_fields
-                .get(LEFT_AT)
-                .copied()
-                .unwrap_or(0),
-        );
-        let seat0 = gx_state::mutant::on("each-seat-from-seat-zero"); // CR 701.38a
-        let from = self.first_asked(set) * usize::from(!seat0);
         let me = self.ctx_of(Ctx::Controller) as usize;
-        (k..n)
-            .map(|i| (from + i) % n.max(1))
-            .find(|&s| {
-                (left & (1 << s) == 0 || set == seat_set::EVERY_OPPONENT)
-                    && (matches!(set, seat_set::ALL | seat_set::FROM_YOU) || s != me)
-            })
-            .map(|s| s as u32)
+        seat_from(g, (self.first_asked(set), me), set, k)
     }
 
     /// Targets-pool slice `(first, count)` of the resolving batch trigger's
@@ -458,7 +495,7 @@ impl Exec<'_> {
     }
 
     /// Seat-valued `GET` properties (`LIFE` to `MAX_SPEED`): `Some(val)`, else `None`.
-    fn seat_prop<G: EmitStore + ?Sized>(
+    pub(crate) fn seat_prop<G: EmitStore + ?Sized>(
         g: &mut G,
         v: u32,
         p: &mut u8,
@@ -471,6 +508,9 @@ impl Exec<'_> {
             }
             *p = prop::CONTROLLER;
             return None;
+        }
+        if *p == prop::EXCESS {
+            return Some(Some(crate::replace::excess::read(g, v)));
         }
         if !prop::SEAT_PROPS.contains(p) {
             return None;
@@ -631,12 +671,7 @@ impl Exec<'_> {
         Ok(match p {
             // Engine point: a departed object's controller is not read (CR 701.44c).
             prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
-            prop::CONTROLLER => Some(u32::from(e.controller())),
-            prop::POWER => Some(gx_view::chars::size_of(&e, false) as i32 as u32),
-            prop::TOUGHNESS => Some(gx_view::chars::size_of(&e, true) as i32 as u32),
-            prop::MANA_VALUE => Some(u32::from(e.mana_value)),
-            prop::COLOR_COUNT => Some(colour_count::of(&e)),
-            _ => None,
+            _ => number(&e, p),
         })
     }
 
@@ -729,14 +764,9 @@ impl Exec<'_> {
                 Some(e) => Some(u32::from(e.controller())),
                 None => g.regions().slots.get(si).map(|s| u32::from(s.controller())),
             },
-            prop::POWER => e.map(|e| gx_view::chars::size_of(&e, false) as i32 as u32),
-            prop::TOUGHNESS => e.map(|e| gx_view::chars::size_of(&e, true) as i32 as u32),
-            prop::MANA_VALUE => e.map(|e| u32::from(e.mana_value)),
-            // CR 105.2, 202.2: how many colours it is now.
-            prop::COLOR_COUNT => e.map(|e| colour_count::of(&e)),
             // CR 120.3, 506.3, 508.1b: whom the attacker attacks now.
             prop::ATTACKED => attacked_by::of(g, &d.view(), si),
-            _ => None,
+            _ => e.and_then(|e| number(&e, p)),
         })
     }
 
@@ -777,12 +807,7 @@ impl Exec<'_> {
                 self.first_match(g, d, &f, from, pc)?
             }
         } else {
-            let n = seats(g).max(1);
-            let from = self.first_asked(Self::imm(b));
-            let k = match cur {
-                Some(s) if (s as usize) < n => (s as usize + n - from % n) % n + 1,
-                _ => n,
-            };
+            let k = place_after(g, self.first_asked(Self::imm(b)), cur);
             self.first_seat(g, Self::imm(b), k)
         };
         let stop = mutants::first_card_only() && h.op == Opcode::ForEachObj;

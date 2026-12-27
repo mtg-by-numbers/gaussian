@@ -12,7 +12,10 @@ mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Effect, KeywordAct, Recipient, TargetBase, TargetKind};
+use gx_ir::effect::{
+    Counter, CounterAct, CounterHolder, Effect, KeywordAct, PickedCounter, Recipient, TargetBase,
+    TargetKind,
+};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
@@ -60,7 +63,7 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
         crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped");
     // "You may cast any number of" them is the same list, asked again after
     // each cast (CR 107.1c): only from a zone's cards.
-    if t.batched || wrong || (x.count != 1 && !matches!(x.set, ObjSet::Zone { .. })) {
+    if t.batched || wrong || (x.count == u8::MAX && !matches!(x.set, ObjSet::Zone { .. })) {
         return None;
     }
     if let Some(r) = crate::routine::results::read(&x.set) {
@@ -68,8 +71,12 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
             .then(|| crate::routine::reveal_top::cast(r, x, true, c, t));
     }
     match x.set {
-        ObjSet::Zone { .. } => Some(crate::effects::play_cards(x, true, c, t)),
-        ObjSet::One(ObjRef::Exiled(_) | ObjRef::Target(_)) => {
+        ObjSet::Zone { .. } | ObjSet::Top(_) => Some(crate::effects::play_cards(x, true, c, t)),
+        // At its cost the source is asked about once too, by the offer of its cast.
+        ObjSet::One(o)
+            if matches!(o, ObjRef::Exiled(_) | ObjRef::Target(_))
+                || o == ObjRef::Source && !x.free =>
+        {
             Some(crate::routine::reveal_top::may_cast(x, true, c, t))
         }
         _ => None,
@@ -122,6 +129,15 @@ pub(super) fn run_steps(
     }
 }
 
+/// "You may gain life. If you do, ..." makes the gain a cost (CR 118.12), which a player who cannot
+/// gain life cannot pay (CR 119.7). No line asks that yet, so the shape is refused.
+fn gain_as_cost(steps: &[Effect]) -> Result<(), Refusal> {
+    match steps {
+        [Effect::GainLife(..), _, ..] => Err("engine:life gain as an optional cost".into()),
+        _ => Ok(()),
+    }
+}
+
 /// [`line_once`] with `decider` asked in the controller's place.
 fn line_with(
     steps: &[Effect],
@@ -131,6 +147,7 @@ fn line_with(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    gain_as_cost(steps)?;
     if let Some(res) = shortcut(steps, once, otherwise, decider, c, t) {
         return res;
     }
@@ -406,6 +423,9 @@ pub(in crate::routine) fn can_be_impossible(e: &Effect) -> bool {
             matches!(s, ObjSet::One(_)) || crate::toggle::on("all-of-none-is-impossible")
         }
         Effect::RemoveCounters(ObjSet::One(_), ..) => true,
+        Effect::PickedCounter(x) => {
+            matches!(x.on, CounterHolder::Object(_)) && x.act == CounterAct::Remove
+        }
         Effect::AddCounters { on, .. } => *on == ObjSet::One(ObjRef::Source),
         Effect::KeywordAct(k) => matches!(**k, KeywordAct::TurnFaceUp(_)),
         Effect::Continuous(_) => source_copies(e).is_some(),
@@ -438,14 +458,12 @@ pub(in crate::routine) fn can(
     let cond = match e {
         Effect::Tap(s) => some_member(s, not(Filter::Tapped)),
         Effect::Untap(s) => some_member(s, Filter::Tapped),
-        Effect::RemoveCounters(ObjSet::One(o), k, n) => {
-            let have = Value::Expr(Box::new(Expr::CountersOn(Some(*k), *o)));
-            let enough = C::Compare(have, Cmp::Ge, n.clone());
-            Some(match o {
-                ObjRef::Source => C::All(vec![there(), enough]),
-                _ => enough,
-            })
-        }
+        Effect::RemoveCounters(ObjSet::One(o), k, n) => Some(holds(*o, Some(*k), n.clone())),
+        // One counter of whatever kind is picked.
+        Effect::PickedCounter(PickedCounter {
+            on: CounterHolder::Object(o),
+            ..
+        }) => Some(holds(*o, None, Value::Fixed(1))),
         Effect::AddCounters { .. } => Some(there()),
         Effect::Continuous(_) => source_copies(e).map(|of| match of {
             // An "up to one" target may be none.
@@ -463,6 +481,20 @@ pub(in crate::routine) fn can(
     };
     let cond = cond.ok_or("compile:option that can be impossible")?;
     super::test(&cond, c, t)
+}
+
+/// "`o` has `n` counters of kind `k`", of any kind for `None`; the source while it is on the
+/// battlefield (CR 122.1, 400.7).
+fn holds(o: ObjRef, k: Option<Counter>, n: Value) -> C {
+    let have = Value::Expr(Box::new(Expr::CountersOn(k, o)));
+    let enough = C::Compare(have, Cmp::Ge, n);
+    match o {
+        ObjRef::Source => C::All(vec![
+            C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield)),
+            enough,
+        ]),
+        _ => enough,
+    }
 }
 
 /// "A member of `s` that passes `f` is on the battlefield"; `None` for a set not counted here.
@@ -495,7 +527,8 @@ fn some_member(s: &ObjSet, f: Filter) -> Option<C> {
 /// register to free, for a step the state of the game can make impossible (CR 608.2d): the
 /// destruction of one permanent when something hangs on the answer (`read`, or a later step),
 /// which none with indestructible allows (CR 702.12b), and putting the card a search found, when
-/// it found none, or a pick from a kept set that is empty. `None` for any other step. A destruction replaced after a yes was still chosen
+/// it found none, a pick from a kept set that is empty, or an act on any number of targets
+/// ([`super::super::word::picks`]). `None` for any other step. A destruction replaced after a yes was still chosen
 /// (CR 118.12): the question alone is stopped, and what became of the permanent is not read.
 pub(super) fn possible(
     steps: &[Effect],
@@ -539,6 +572,13 @@ pub(super) fn possible(
         {
             let n = gx_ir::value::Value::Count(Box::new(x.from.clone()));
             crate::routine::amount(&n, c, t)?
+        }
+        // Any number of targets was none, or none is legal now.
+        [e, ..]
+            if !crate::toggle::on("may-without-target-asks")
+                && let Some(n) = crate::routine::word::picks(e, t)? =>
+        {
+            n
         }
         // "If you do", "when you do" and "if you don't" ask whether it was done: CR 118.12.
         [e, rest @ ..]

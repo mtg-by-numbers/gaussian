@@ -91,6 +91,7 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         f.reads_event_player()
             || f.asks_event_seat()
             || f.reads_group_sum()
+            || f.reads_event_amount()
             || f.reads_event_object()
             || f.reads_defending()
     }) {

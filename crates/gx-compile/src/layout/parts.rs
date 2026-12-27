@@ -58,6 +58,10 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         TargetKind::Any if t.filter == Filter::Any => {
             spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         }
+        // CR 115.1: "target permanent or player", whatever the permanent's type.
+        TargetKind::Any if t.filter == Filter::Permanent => {
+            spell::Target::plain(battlefield, opp, true)
+        }
         // "Target player or planeswalker" and the like: a player, or an
         // any-target object that also passes the filter (CR 115.4, 115.1).
         TargetKind::Any => spell::Target {
@@ -536,6 +540,8 @@ pub(crate) const fn step_id(s: Step) -> u8 {
         Step::DeclareAttackers => 5,
         Step::DeclareBlockers => 6,
         Step::EndCombat => 8,
+        // `StepBegin`'s qualifier is the id plus 1.
+        Step::NextMain => gx_prog::delayed::EITHER_MAIN - 1,
     }
 }
 
@@ -815,6 +821,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     modal_check(row.modes, &row.targets)?;
     row.created = r.created;
     row.created_filters = r.created_filters;
+    row.created_bodies = r.created_bodies;
     row.permits = r.permits;
     row.copy_excepts = r.copy_excepts;
     row.copy_names = r.copy_names;

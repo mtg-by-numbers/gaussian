@@ -79,6 +79,26 @@ impl<G: Layout> Game<G> {
             .map(|c| c & 0x0f))
     }
 
+    /// The `CHOOSE` code of `w`, the name of a counter kind, when the open question is which kind
+    /// of counter on an object or player (CR 122.1, 608.2d); `None` when it is another question.
+    pub(in crate::run::engine) fn counter_kind_code(
+        &mut self,
+        w: &str,
+    ) -> Result<Option<u32>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        let r = self.g.regions();
+        if !ctl::choose::option::is_counter_kind(r.frames, r.control.used, dec.frame) {
+            return Ok(None);
+        }
+        let id = self
+            .counters
+            .get(w)
+            .ok_or_else(|| refused(format!("choose {w:?}: no counter kind of that name")))?;
+        Ok(Some(code(class::CHOOSE, u32::from(*id))))
+    }
+
     /// The `CHOOSE` code of the word `w` in the pending entry choice: a
     /// subtype id (CR 205.3m) or a colour index (CR 105.1).
     pub(super) fn entry_choice_code(&mut self, w: &str) -> Result<u32, Refusal> {

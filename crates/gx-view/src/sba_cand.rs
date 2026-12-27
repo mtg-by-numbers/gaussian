@@ -389,8 +389,8 @@ mod legend;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use legend::group_probes;
-pub use legend::legend_key;
 use legend::*;
+pub use legend::{legend_key, same_legend};
 mod world;
 
 #[inline]

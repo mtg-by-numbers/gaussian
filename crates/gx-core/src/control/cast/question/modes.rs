@@ -103,6 +103,9 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     {
         return Err(Skip::Special);
     }
+    if rec.is_some_and(|c| c.harmonize()) {
+        a.spent = origin::harmonize::given_up(cx, slot);
+    }
     let mut own = required_cost::additional_leg(prog, cx.g, slot, face);
     if let Some(l) = beside(named(from.0, from.1).1) {
         // Two parts at once: the engine asks for one of them.

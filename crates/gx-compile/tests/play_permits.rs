@@ -227,3 +227,74 @@ fn a_filter_refusal_passes_through() {
     let got = compile(you(), Change::CastFromHandFree(Box::new(bad)));
     assert_eq!(got.err(), Some("engine:filter same object atom".to_owned()));
 }
+
+/// CR 401.5, 402.3: one rule for revealed cards, its argument the players and the cards; a player set
+/// it has no code for refuses.
+#[test]
+fn revealed_cards_compile_to_one_rule_for_each_subject() {
+    use gx_prog::player_rule::{ban, shown};
+    for (set, who) in [
+        (PlayerSet::One(PlayerRef::You), ban::YOU),
+        (PlayerSet::Opponents(PlayerRef::You), ban::OPPONENTS),
+        (PlayerSet::All, ban::EACH),
+    ] {
+        let forms = [(false, false, 0), (true, false, shown::HAND), (false, true, shown::ALONE)];
+        for (hand, alone, bit) in forms {
+            let row = compile(Scope::Players(set), Change::PlayRevealed { hand, alone }).unwrap();
+            let want = PlayerRule {
+                kind: kind::SHOWN,
+                n: who | bit,
+                ..PlayerRule::NONE
+            };
+            assert_eq!(row.player_rules, [want]);
+        }
+    }
+    let odd = Scope::Players(PlayerSet::One(PlayerRef::ActivePlayer));
+    assert_eq!(
+        compile(odd, Change::PlayRevealed { hand: true, alone: false }).err(),
+        Some("engine:revealed players".to_owned())
+    );
+}
+
+/// CR 611.3a, 601.3: a permission under a condition names its place in the card's conditions in its top
+/// bits; "during your turn" on a limited one is that rule's own bit; any other condition refuses.
+#[test]
+fn a_permission_under_a_condition_compiles_with_its_row() {
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::gate;
+    let from_top = || Change::PlayFromTop {
+        filter: Box::new(creature()),
+        look: false,
+        any_mana_type: false,
+        any_colour: false,
+    };
+    let limited = || Change::PlayLimited {
+        from: gx_front::ir::filter::Zone::Library,
+        filter: Box::new(creature()),
+        free: false,
+        your_turn: false,
+        any_number: false,
+    };
+    let compile = |cond, change| {
+        let card = Card {
+            types: vec![CardType::Enchantment],
+            abilities: vec![Ability::Static(StaticAbility {
+                scope: you(),
+                changes: vec![change],
+                cond: Some(cond),
+            })],
+            ..Card::default()
+        };
+        layout::compile(&card, &Subtypes::default())
+    };
+    let attacked = StaticCond::SourceMatches(Box::new(Filter::AttackedThisTurn));
+    let row = compile(attacked, from_top()).unwrap();
+    assert_eq!(gate::index(row.player_rules[0].n), Some(0));
+    assert_eq!(row.repl_conds.len(), 1);
+    assert_eq!(row.repl_conds[0].0.kind, gx_prog::spell::cond::SOURCE);
+    let row = compile(StaticCond::DuringYourTurn, limited()).unwrap();
+    assert_eq!(row.player_rules[0].n, limited::TOP | limited::YOUR_TURN);
+    assert!(row.repl_conds.is_empty());
+    let got = compile(StaticCond::Monarch, from_top());
+    assert_eq!(got.err(), Some("engine:player rule scope".to_owned()));
+}

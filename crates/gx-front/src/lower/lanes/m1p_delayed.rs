@@ -67,6 +67,11 @@ const OP_HELD: &str = "DelayedHeld";
 /// Internal `ObjectSet` marker written by [`held_created`] for `ObjSet::Held`.
 pub(super) const HELD_SET: &str = "DelayedHeldSet";
 
+/// Internal number marker [`keep_number`] writes for `DelayedTrigger.number`.
+pub const HELD_NUMBER: &str = "DelayedHeldNumber";
+/// Internal `TurnPoint` [`next_main`] writes for `Step::NextMain`.
+pub const NEXT_MAIN: &str = "NextMainPhaseBegins";
+
 fn held_set(v: &Value) -> Answer<ObjSet> {
     (kind(v) == Some(HELD_SET)).then_some(Ok(ObjSet::Held))
 }
@@ -138,7 +143,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         OP => Some(lower(a)),
         OP_HELD => Some(lower_held(a)),
         "CreateDelayedTrigger" if is_next_upkeep(a) => Some(lower_next_upkeep(a)),
-        "CreateDelayedTrigger" if immediate_next(a).is_some() => Some(lower_immediate(a, None)),
+        "CreateDelayedTrigger" if immediate_next(a).is_some() => Some(lower_immediate(a, Kept::default())),
         "CreateDelayedTrigger" => Some(Err(denied())),
         _ => None,
     }
@@ -196,7 +201,7 @@ fn has_outer_ref(v: &Value, own: &[i64]) -> bool {
 
 /// `f` of `c`, a rewrite of the delayed trigger `d`, lowered in its place; once
 /// it lowers, each member of `d` whose rewrite it read is read (#3536).
-fn credited<T>(d: &Value, c: Value, f: impl FnOnce(&Value) -> Result<T, Refusal>) -> Result<T, Refusal> {
+pub(super) fn credited<T>(d: &Value, c: Value, f: impl FnOnce(&Value) -> Result<T, Refusal>) -> Result<T, Refusal> {
     let since = crate::fields::mark();
     let out = f(&c);
     if out.is_ok() {
@@ -205,28 +210,81 @@ fn credited<T>(d: &Value, c: Value, f: impl FnOnce(&Value) -> Result<T, Refusal>
     out
 }
 
+/// What a delayed trigger keeps of the ability that makes it (CR 603.7c).
+#[derive(Default)]
+struct Kept {
+    /// Its objects.
+    hold: Option<ObjSet>,
+    /// A number, as it is when the trigger is made (CR 608.2h).
+    number: Option<gx_ir::value::Value>,
+}
+
+impl Kept {
+    fn set(hold: ObjSet) -> Self {
+        Self { hold: Some(hold), number: None }
+    }
+}
+
+/// `ev` with "the main phase" read as either one: a delayed trigger waits for the next, whichever
+/// it is (CR 505.1, 603.7b).
+fn next_main(ev: &Value) -> Value {
+    let turn = ev.get("Turn").unwrap_or(&Value::Null);
+    if turn.get("point").and_then(Value::str) != Some("MainPhaseBegins") {
+        return ev.clone();
+    }
+    with(ev, "Turn", with(turn, "point", Value::Str(NEXT_MAIN.into())))
+}
+
+/// `body` with the one number that names something of the creating ability ("that spell's mana
+/// value") read as the number the trigger keeps, and that number (CR 603.7c, 608.2h). `None` when
+/// the body names anything else of that ability.
+fn keep_number(body: &Value) -> Option<(Value, Value)> {
+    const NUMBERS: &[&str] = &["ObjectProperty", "ManaSpent", "CountObjects", "CountCounters"];
+    fn walk(v: &Value, own: &[i64], seen: &mut Option<Value>) -> Option<Value> {
+        if kind(v).is_some_and(|k| NUMBERS.contains(&k)) && has_outer_ref(v, own) {
+            let same = seen.get_or_insert_with(|| v.clone()) == v;
+            return same.then(|| Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_NUMBER.into()))]));
+        }
+        match v {
+            Value::Arr(xs) => xs.iter().map(|x| walk(x, own, seen)).collect::<Option<Vec<_>>>().map(Value::Arr),
+            Value::Obj(kv) => kv
+                .iter()
+                .map(|(k, x)| Some((k.clone(), walk(x, own, seen)?)))
+                .collect::<Option<Vec<_>>>()
+                .map(Value::Obj),
+            other => Some(other.clone()),
+        }
+    }
+    let (own, mut seen) = (held_ref::own_results(body), None);
+    let new = walk(body, &own, &mut seen)?;
+    (!has_outer_ref(&new, &own)).then_some((new, seen?))
+}
+
 /// Generic lowering for `DelayedStart::Immediately` (CR 603.7a, 603.7b, 603.7c).
-fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
+fn lower_immediate(d: &Value, kept: Kept) -> Result<Effect, Refusal> {
     let Some(next) = immediate_next(d) else {
         return Err(denied());
     };
     let raw_ev = d.get("event").unwrap_or(&Value::Null);
-    if raw_ev.get("Turn").and_then(|t| t.get("point")).and_then(Value::str)
-        == Some("MainPhaseBegins")
-    {
-        return Err(denied());
-    }
-    let (ev, subject) = super::sb_delayed::split_event(raw_ev).map_err(|_| denied())?;
+    let main = next_main(raw_ev);
+    let (ev, subject) = super::sb_delayed::split_event(&main).map_err(|_| denied())?;
     if has_outer_ref(&ev, &[]) || has_outer_ref(d.get("intervening_if").unwrap_or(&Value::Null), &[]) {
         return Err(denied());
     }
-    if hold.is_some() && (subject.is_some() || !null(d.get("intervening_if"))) {
+    if kept.hold.is_some() && (subject.is_some() || !null(d.get("intervening_if"))) {
         return Err(denied());
     }
     let body = d.get("body").unwrap_or(&Value::Null);
-    if hold.is_none() && has_outer_ref(body, &held_ref::own_results(body)) {
-        if subject.is_some() || !null(d.get("intervening_if")) {
+    if kept.hold.is_none() && has_outer_ref(body, &held_ref::own_results(body)) {
+        if subject.is_some() || !null(d.get("intervening_if")) || kept.number.is_some() {
             return Err(denied());
+        }
+        // Only a step's trigger keeps a number: another event has an amount of its own.
+        if raw_ev.get("Turn").is_some()
+            && let Some((b, n)) = keep_number(body)
+        {
+            let number = Some(crate::lower::filter::number(&n)?);
+            return credited(d, with(d, "body", b), |c| lower_immediate(c, Kept { hold: None, number }));
         }
         return lower_keeping(d, body);
     }
@@ -238,8 +296,9 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
             subject,
             once: true,
             next,
-            hold,
+            hold: kept.hold,
             player: None,
+            number: kept.number,
         }))),
         _ => Err(denied()),
     }
@@ -253,7 +312,7 @@ fn lower_keeping(d: &Value, body: &Value) -> Result<Effect, Refusal> {
     }
     let mut made = None;
     if let (Some(b), Some(r)) = (swap_outer(body, &mut made, &made_ref), made) {
-        return credited(d, with(d, "body", b), |c| lower_immediate(c, Some(ObjSet::One(r))));
+        return credited(d, with(d, "body", b), |c| lower_immediate(c, Kept::set(ObjSet::One(r))));
     }
     let kept = held_ref::keep(body);
     // CR 603.7d: on the source's own event "it" is the source the trigger has too.
@@ -261,14 +320,14 @@ fn lower_keeping(d: &Value, body: &Value) -> Result<Effect, Refusal> {
         && let Some(b) = held_ref::as_source(body)
         && !has_outer_ref(&b, &held_ref::own_results(&b))
     {
-        return credited(d, with(d, "body", b), |c| lower_immediate(c, None));
+        return credited(d, with(d, "body", b), |c| lower_immediate(c, Kept::default()));
     }
     let (b, hold, alone) = kept.ok_or_else(denied)?;
     // An event about an object of its own is what "that creature" would be.
     if alone && d.get("event").is_none_or(|e| e.get("Turn").is_none()) {
         return Err(denied());
     }
-    credited(d, with(d, "body", b), |c| evsubj::holding(alone, || lower_immediate(c, Some(hold))))
+    credited(d, with(d, "body", b), |c| evsubj::holding(alone, || lower_immediate(c, Kept::set(hold))))
 }
 
 /// Whether `d` is a `CreateDelayedTrigger` starting next turn on any player's
@@ -328,6 +387,7 @@ fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
             next: true,
             hold: None,
             player: kept.map(|i| PlayerRef::ControllerOf(ObjRef::Target(i))),
+            number: None,
         }))),
         _ => Err(shape("delayed trigger ability")),
     }
@@ -346,7 +406,7 @@ fn lower_held(a: &Value) -> Result<Effect, Refusal> {
     };
     // The trigger's own members, without the two [`wrap_held`] put beside them.
     let held = a.obj().unwrap_or(&[]).iter().filter(|(k, _)| k != "effect" && k != "hold");
-    credited(a, Value::Obj(held.cloned().collect()), |d| lower_immediate(d, Some(hold)))
+    credited(a, Value::Obj(held.cloned().collect()), |d| lower_immediate(d, Kept::set(hold)))
 }
 
 /// Replaces every node of the delayed body `v` matched by `take` (all yielding

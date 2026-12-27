@@ -25,6 +25,7 @@ fn lowered(card: Card) -> Lowered {
         card,
         layout: Layout::Normal,
         faces: Vec::new(),
+        face_names: Vec::new(),
         levels: Vec::new(),
         case: None,
         meld: None,

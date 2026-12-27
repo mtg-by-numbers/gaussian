@@ -9,11 +9,12 @@
 
 use super::{EffectPart, X_REGS};
 use crate::filter::Refusal;
-use crate::routine::{Compiled, Text, amount as routine_amount};
+use crate::routine::{self, Compiled, Text, amount as routine_amount};
 use crate::statics::Op;
 use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
+use gx_ir::filter::Prop;
 use gx_ir::value::Value;
 
 /// The registers an X pump reads, or the fixed number's immediate.
@@ -28,8 +29,8 @@ pub(super) fn operand(a: Amount) -> String {
 pub(super) enum DynPump<'a> {
     X(Amount, Amount),
     Expr(&'a Value, &'a Value),
-    /// A base size set to computed numbers: a negative one stays (CR 107.1b).
-    Set(&'a Value, &'a Value),
+    /// A base power, toughness or both set to computed numbers: a negative one stays (CR 107.1b).
+    Set(Option<&'a Value>, Option<&'a Value>),
 }
 
 /// The one dynamic pump of an effect, if any; two different ones refuse.
@@ -41,7 +42,9 @@ pub(super) fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
                 Some(DynPump::X(*power, *toughness))
             }
             Change::PumpExpr { power, toughness } => Some(DynPump::Expr(power, toughness)),
-            Change::SetBasePtExpr { power, toughness } => Some(DynPump::Set(power, toughness)),
+            Change::SetBasePtExpr { power, toughness } => {
+                Some(DynPump::Set(power.as_ref(), toughness.as_ref()))
+            }
             _ => None,
         };
         if let Some(cur) = cur {
@@ -126,36 +129,66 @@ pub(super) fn signed_amount(
     Ok(format!("r{r}"))
 }
 
-/// The power and toughness operands of a computed pump (`set` false: clamped
-/// at 0) or of a base size set to computed numbers (`set` true: kept).
+/// The power and toughness operands of a computed pump, clamped at 0.
 pub(super) fn operands(
     p: &Value,
     ta: &Value,
-    set: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(String, String), Refusal> {
-    let one = |v: &Value, c: &mut Compiled, t: &mut Text<'_>| {
-        if set {
-            set_amount(v, c, t)
-        } else {
-            signed_amount(v, c, t)
-        }
+    let po = signed_amount(p, c, t)?;
+    let to = if p == ta {
+        po.clone()
+    } else {
+        signed_amount(ta, c, t)?
     };
-    let po = one(p, c, t)?;
-    let to = if p == ta { po.clone() } else { one(ta, c, t)? };
+    Ok((po, to))
+}
+
+/// The operands of a base size set to computed numbers, a negative one kept (CR 107.1b); 0 for a
+/// side the effect leaves as it is, which no part reads.
+pub(super) fn set_operands(
+    p: Option<&Value>,
+    ta: Option<&Value>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(String, String), Refusal> {
+    let mut one = |v: Option<&Value>| v.map_or(Ok("#0".into()), |v| set_amount(v, c, t));
+    let po = one(p)?;
+    let to = if p == ta { po.clone() } else { one(ta)? };
     Ok((po, to))
 }
 
 /// A number a base size is set to: a negative result is kept (CR 107.1b: an
 /// effect that sets power or toughness to a value may set it below 0), so no
-/// clamp as in [`signed_amount`].
+/// clamp as in [`signed_amount`], and the greatest of only negative sizes is negative.
 fn set_amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     // Scoped wrong compile (CR 107.1b): the set number is clamped as a pump's.
     if crate::toggle::on("set-base-pt-clamps") {
         return signed_amount(v, c, t);
     }
-    delta(v, c, t)
+    let Value::Expr(e) = v else {
+        return delta(v, c, t);
+    };
+    match &**e {
+        Expr::Most(p @ (Prop::Power | Prop::Toughness), set)
+            if routine::results::any(set).is_none() =>
+        {
+            routine::arith::greatest(*p, set, c, t)
+        }
+        Expr::Add(a, b) if greatest_size(a) || greatest_size(b) => {
+            let (a, b) = (set_amount(a, c, t)?, set_amount(b, c, t)?);
+            let r = t.reg()?;
+            t.lines.push(format!("ADD r{r}, {a}, {b}"));
+            Ok(format!("r{r}"))
+        }
+        _ => delta(v, c, t),
+    }
+}
+
+/// Whether `v` is the greatest power or toughness among some objects, which may be negative.
+fn greatest_size(v: &Value) -> bool {
+    matches!(v, Value::Expr(e) if matches!(&**e, Expr::Most(Prop::Power | Prop::Toughness, _)))
 }
 
 /// [`signed_amount`] before the clamp: a negative multiplier negates its
@@ -193,15 +226,22 @@ fn delta(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusa
 }
 
 /// The layer-7b part of a base size set to computed numbers: the two registers
-/// `emit_pump` loads, read as the effect is made (CR 611.2c, 613.4b).
-pub(super) fn set_base_part(regs: Option<(u8, u8)>) -> Result<EffectPart, Refusal> {
+/// `emit_pump` loads, read as the effect is made (CR 611.2c, 613.4b); `sides`: power, toughness.
+pub(super) fn set_base_part(
+    regs: Option<(u8, u8)>,
+    sides: (bool, bool),
+) -> Result<EffectPart, Refusal> {
     let (p, t) = regs.ok_or("engine:effect two X pumps")?;
     let (p, t) = (i16::from(p), i16::from(t));
     // Scoped wrong compile (CR 613.4b): a base size set is added.
     let op = if crate::toggle::on("set-base-pt-is-a-pump") {
         Op::ModPt { p, t }
     } else {
-        Op::SetPt { p, t }
+        match sides {
+            (true, false) => Op::SetPower(p),
+            (false, true) => Op::SetToughness(t),
+            _ => Op::SetPt { p, t },
+        }
     };
     Ok(EffectPart::new(op, true))
 }

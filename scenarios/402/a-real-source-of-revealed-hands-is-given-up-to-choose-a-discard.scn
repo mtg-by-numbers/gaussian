@@ -1,0 +1,55 @@
+# p1's enchantment shows the hands of p1's opponents; p1 sacrifices it to choose a card from p2's hand,
+# which p2 discards. The card not chosen stays in the hand (CR 402.3).
+scenario a-real-source-of-revealed-hands-is-given-up-to-choose-a-discard
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag hand visibility static discard multiplayer oracle
+def "Stand-in Peek" oracle f5276e83-ca3f-4755-9239-e44d91a446fd
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Peek" as @src
+card p2 hand "Stand-in Bear" as @a
+card p2 hand "Stand-in Bolt" as @b
+card p1 hand "Stand-in Bear" as @own
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @own p1
+not-known @own p2
+not-known @own p3
+not-known @own p4
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+known @b p1
+known @b p2
+known @b p3
+known @b p4
+
+[actions]
+p1 activate @src target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+zone @src graveyard
+zone @b graveyard
+zone @a hand

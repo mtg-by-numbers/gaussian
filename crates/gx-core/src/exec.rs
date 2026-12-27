@@ -56,7 +56,7 @@ pub(crate) use library::zones_head;
 mod mana;
 mod mid_sba;
 mod obj_ops;
-mod party_size;
+pub(crate) mod party_size;
 pub(crate) mod pay;
 mod rand;
 mod route;
@@ -73,6 +73,7 @@ mod zone_ops;
 use codes::zone_of;
 pub use codes::{position, zone_code};
 use counters::counters_on;
+pub(crate) use counters::kinds_of;
 pub use error::ExecError;
 use error::derive_err;
 pub(crate) use library::mill_asked;
@@ -671,7 +672,8 @@ impl<'w> Exec<'w> {
             Opcode::OrderCopies => self.copy_order(routine, ins, pc)?,
             Opcode::CopyStackObjectSame
             | Opcode::CopyStackObjectTo
-            | Opcode::CopyStackObjectFor => {
+            | Opcode::CopyStackObjectFor
+            | Opcode::CopyStackObjectExcept => {
                 self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc)?
             }
             // CR 608.2c, 608.2d: a test or a choice inside a resolution

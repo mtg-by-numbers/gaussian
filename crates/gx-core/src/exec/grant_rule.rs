@@ -54,36 +54,18 @@ impl Exec<'_> {
         }
         let slot = |c: Ctx| self.ctx.slots.get(c as usize).copied().unwrap_or(0);
         let seat = slot(Ctx::Controller) as u8;
-        // CR 113.7a: the resolving object is the owner, not the source, which
-        // a cost may have sacrificed.
-        let owner = if self.stack_obj != 0 {
-            self.stack_obj
-        } else {
-            slot(Ctx::Source)
-        };
-        // Wrong on purpose under a mutant: the source owns the row.
+        // Wrong on purpose under a mutant: the source owns the row, or an owner that moved is none (the
+        // source's own row is not found again either).
         let by_source = gx_state::mutant::on("turn-rule-owned-by-source");
-        let owner = if by_source { slot(Ctx::Source) } else { owner };
-        // CR 400.7: an owner that is not live cannot have a row. The spell that
-        // moved itself earlier in its own resolution ("exile it") is the same
-        // slot as a new object: the row is owned by what the slot holds now,
-        // which no reader asks.
-        let owner = if live(g, owner).is_some() {
-            owner
-        } else if by_source || gx_state::mutant::on("grant-rule-owner-left") {
-            // Wrong on purpose under a mutant: an owner that moved is no owner
-            // (the source's own row is not found again either).
-            return Ok(());
+        let left = by_source || gx_state::mutant::on("grant-rule-owner-left");
+        let owner = if by_source {
+            Some(slot(Ctx::Source))
         } else {
-            let slot = ObjRef::from_u32(owner).slot;
-            match g.regions().slots.get(usize::from(slot)) {
-                Some(s) if s.zone != gx_state::zone::NONE => ObjRef {
-                    slot,
-                    incarnation: s.incarnation,
-                }
-                .to_u32(),
-                _ => return Ok(()),
-            }
+            self.rule_owner(g)
+        };
+        let Some(owner) = owner.filter(|_| !left || live(g, self.resolving(by_source)).is_some())
+        else {
+            return Ok(());
         };
         let value = pack(seat, kind as u8, n as u8) | if until { turn_rule::UNTIL_TURN } else { 0 };
         // Wrong on purpose under a mutant: a rule for the game ends with the turn.
@@ -97,5 +79,34 @@ impl Exec<'_> {
             .with_b(u32::from(id) | (u32::from(value) << 16))
             .with_cause(gx_state::event::emit::LINK_BY_VALUE);
         self.stage(ev, pc)
+    }
+
+    /// The object whose instruction runs: the one that resolves, else the source.
+    fn resolving(&self, by_source: bool) -> u32 {
+        if self.stack_obj != 0 && !by_source {
+            self.stack_obj
+        } else {
+            self.ctx_of(Ctx::Source)
+        }
+    }
+
+    /// The owner of a row that a resolving effect writes about a seat. CR 113.7a: the object that
+    /// resolves, not the source, which a cost may have sacrificed. CR 400.7: an owner that is not live
+    /// cannot have a row; the spell that moved itself earlier in its own resolution ("exile it") is the
+    /// same slot as a new object, so the row is owned by what the slot holds now, which no reader asks.
+    pub(super) fn rule_owner<G: EmitStore + ?Sized>(&self, g: &mut G) -> Option<u32> {
+        let owner = self.resolving(false);
+        if live(g, owner).is_some() {
+            return Some(owner);
+        }
+        let slot = ObjRef::from_u32(owner).slot;
+        let s = g.regions().slots.get(usize::from(slot))?;
+        (s.zone != gx_state::zone::NONE).then(|| {
+            ObjRef {
+                slot,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        })
     }
 }

@@ -27,6 +27,7 @@ impl<'a> ProgFilters<'a> {
             rows,
             conds: Some(conds),
             bodies: Some(bodies),
+            made: false,
         }
     }
 }
@@ -60,6 +61,8 @@ pub(crate) fn repl_cond(
     let c = if allow_actor {
         crate::routine::m1p::history::row(ir_cond)
             .or_else(|_| crate::routine::flow::row::cond_of_ir(ir_cond, st))?
+    } else if let Some(c) = crate::routine::flow::row::standing::row(ir_cond, st)? {
+        c
     } else {
         crate::routine::flow::row::cond_of_ir(ir_cond, st)?
     };

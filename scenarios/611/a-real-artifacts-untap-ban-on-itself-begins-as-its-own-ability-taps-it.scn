@@ -1,0 +1,61 @@
+# Four seats. p1's artifact (Oracle id 1c69fdcf-ba87-480a-88df-70aa4ec9fff0) targets itself with its ability,
+# which taps the target and keeps it tapped for as long as the artifact remains tapped. It is
+# untapped with the ability on the stack; the ability taps it first, so the duration that was over
+# begins again before the effect does (CR 611.2b), and it stays tapped in p1's untap step.
+# Untapped once more, the artifact ends the duration: tapped by something else, it untaps in p1's next
+# untap step.
+scenario a-real-artifacts-untap-ban-on-itself-begins-as-its-own-ability-taps-it
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect status untap multiplayer oracle
+def "Plain Box" oracle 1c69fdcf-ba87-480a-88df-70aa4ec9fff0
+
+[setup]
+card p1 battlefield "Plain Box" as @src
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main2
+priority p4
+
+[actions]
+p4 pass
+p1 activate @src target @src
+p1 op UNTAP @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tapped @src
+
+[actions]
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+tapped @src
+
+[actions]
+p1 op UNTAP @src
+p1 pass-to p1 main1
+p1 op TAP @src
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose done
+
+[expect]
+untapped @src

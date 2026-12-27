@@ -32,6 +32,8 @@ std::thread_local! {
     /// Whether the body belongs to a "whenever a player casts a spell" trigger, whose event is
     /// about that one spell ([`in_cast_body`]).
     static IN_CAST_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether it is that of "whenever a player discards a card" ([`in_discard_body`]).
+    static IN_DISCARD_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether that spell is the source ("when you cast this spell"; [`own_cast`]).
     static OWN_CAST: Cell<bool> = const { Cell::new(false) };
     /// Whether the triggering event's subject is necessarily `ObjRef::Source`.
@@ -162,6 +164,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         TriggerEvent::ZoneChange { .. }
         | TriggerEvent::Leaves(_)
         | TriggerEvent::BecomesTapped(_)
+        | TriggerEvent::Taps { .. }
         | TriggerEvent::BecomesUntapped(_)
         | TriggerEvent::Attacks(_)
         | TriggerEvent::AttacksAlone(_)
@@ -215,7 +218,10 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let cast = IN_CAST_BODY.with(|c| c.replace(matches!(ev, TriggerEvent::Cast { .. })));
     let own_cast = matches!(ev, TriggerEvent::Cast { spells, .. } if is_self_source(spells));
     let own_cast = OWN_CAST.with(|c| c.replace(own_cast));
+    let thrown = matches!(ev, TriggerEvent::Discarded { .. });
+    let thrown = IN_DISCARD_BODY.with(|c| c.replace(thrown));
     let out = object_scope(ev, held, f);
+    IN_DISCARD_BODY.with(|c| c.set(thrown));
     OWN_CAST.with(|c| c.set(own_cast));
     IN_CAST_BODY.with(|c| c.set(cast));
     HOLDS_ONE.with(|c| c.set(held));
@@ -232,6 +238,7 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
         ev,
         TriggerEvent::Leaves(_)
             | TriggerEvent::BecomesTapped(_)
+            | TriggerEvent::Taps { .. }
             | TriggerEvent::BecomesUntapped(_)
             | TriggerEvent::Attacks(_)
             | TriggerEvent::AttacksAlone(_)
@@ -363,6 +370,12 @@ pub fn in_body() -> bool {
 /// The spell is no permanent, so each form that names it says so (CR 603.2, 608.2h).
 pub fn in_cast_body() -> bool {
     IN_CAST_BODY.with(Cell::get)
+}
+
+/// Whether the body being lowered is that of a trigger on one card's discard, whose event subject
+/// is that card where the discard put it (CR 603.10, 701.9a): the trigger does not look back.
+pub fn in_discard_body() -> bool {
+    IN_DISCARD_BODY.with(Cell::get)
 }
 
 /// Whether the body being lowered is that of a trigger of the source's own cast (CR 601.2i).

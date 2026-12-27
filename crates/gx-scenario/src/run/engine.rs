@@ -46,6 +46,8 @@ mod oracle;
 mod payment;
 mod pending;
 mod program;
+#[cfg(debug_assertions)]
+mod reload;
 mod reserve;
 #[cfg(test)]
 mod seams;
@@ -652,6 +654,8 @@ macro_rules! each {
 }
 
 mod core_engine;
+#[cfg(test)]
+mod leaver_tests;
 #[cfg(test)]
 mod older_saves_tests;
 #[cfg(test)]

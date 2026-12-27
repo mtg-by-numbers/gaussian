@@ -1,0 +1,86 @@
+# CR 603.2, 603.2h. Oracle id 6f981e70 comes to the battlefield after p1 discarded a card this turn: the next card p1
+# discards is not the first, and it draws nothing. Oracle id 5bf01e86 asks for nonland cards: the land p1 discarded
+# first does not count, so the next card makes a token, and the one after it does not.
+scenario a-real-first-discard-of-the-turn-may-come-before-the-trigger-was-there
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag trigger discard token oracle multiplayer
+def "Card A" oracle 6f981e70-5828-49ac-8a72-cf1cc09be991
+def "Card B" oracle 5bf01e86-d5f2-4639-9a07-f442fd1c3bb4
+def "Card C" oracle 115dabbd-1a09-4641-a428-92fcbfd82ae9
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @draws
+card p1 battlefield "Card B" as @junk
+card p1 battlefield "Card C" as @dog
+card p1 hand "Stand-in Wood" as @land
+card p1 hand "Bear" as @x
+card p1 hand "Bear" as @y
+mana p1 {1}{U}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @dog
+p1 choose @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land graveyard
+events TriggerPend 0
+
+[actions]
+p1 cast @draws
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @draws battlefield
+
+[actions]
+p1 activate @dog
+p1 choose @x
+
+[expect]
+zone @x graveyard
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+events Draw 0
+
+[actions]
+p1 activate @dog
+p1 choose @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y graveyard
+events TriggerPend 1
+tokens p1 1 artifact

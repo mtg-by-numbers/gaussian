@@ -1,0 +1,36 @@
+# Four seats. A creature of power 0 may be tapped as well as another: it takes {0} off, so the whole cost is paid.
+scenario a-real-harmonize-creature-of-power-0-can-be-tapped-and-takes-nothing-off
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Zero Stand" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Bear Stand" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Zero Stand" as @c
+card p1 battlefield "Bear Stand" as @d
+mana p1 {U}{5}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as harmonize
+
+[expect]
+decision p1 choose
+offered choose @c
+
+[actions]
+p1 choose @c
+
+[expect]
+tapped @c
+pool p1 0

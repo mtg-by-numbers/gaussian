@@ -7,7 +7,7 @@
 //! tokens or faces never enters this module.
 
 use crate::trigger::repl_reflex::card_operand;
-use gx_prog::copy::SINGLE_FACED;
+use gx_prog::copy::{COPIED_BACK, SINGLE_FACED};
 use gx_prog::filter;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
@@ -18,6 +18,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, copy_val, layout};
+use gx_view::chars;
 use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod door;
@@ -31,6 +32,19 @@ use size::token_size;
 /// instant (02-signature bit 6) and sorcery (bit 13; the mask once named
 /// phenomenon's bit 9 by mistake).
 pub(crate) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
+
+/// The copy value `v` a token is made with; engine points: wrong, its face or its patch is dropped.
+#[inline(always)]
+fn copied_mutants(v: u32) -> u32 {
+    let (card, face, patch) = (copy_val::card(v), copy_val::face(v), copy_val::patch(v));
+    if gx_state::mutant::on("token-copy-face-dropped") {
+        copy_val::pack(card, 0, patch)
+    } else if gx_state::mutant::on("token-size-not-copied") {
+        copy_val::pack(card, face, 0)
+    } else {
+        v
+    }
+}
 
 /// The card a `CREATE_TOKEN` makes its token of (CR 111.3).
 #[inline(always)]
@@ -207,30 +221,26 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let v = if let Some(si) = live(g, src) {
+        let (v, value) = if let Some(si) = live(g, src) {
             self.work
                 .derive
                 .pull(&*g, d, gx_view::derive::ViewId::Chars)
                 .map_err(derive_err(pc))?;
             gx_view::chars::get(&d.view(), si)
-                .map(|e| door::copy(self.work.derive.prog, e.copy))
-                .map(|v| match gx_state::mutant::on("token-copy-face-dropped") {
-                    true => copy_val::pack(copy_val::card(v), 0, copy_val::patch(v)),
-                    false => v,
-                })
-                .map(|v| match gx_state::mutant::on("token-size-not-copied") {
-                    true => copy_val::pack(copy_val::card(v), copy_val::face(v), 0),
-                    false => v,
-                })
+                .map(|e| (door::copy(self.work.derive.prog, e.copy), e.mana_value))
+                .map(|(v, m)| (copied_mutants(v), m))
                 .ok_or(ExecError::Operand { pc, op })?
         } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
-            e.copy
+            (e.copy, e.mana_value)
         } else if gx_state::mutant::on("gone-token-copy-made") {
             // Engine point (CR 111.12): wrong, a copy of an object that no
             // longer exists is made from the card its slot last held.
             let r = g.regions();
             let slot = usize::from(ObjRef::from_u32(src).slot);
-            copy_val::pack(r.slots.get(slot).map_or(0, |s| s.card), 0, 0)
+            (
+                copy_val::pack(r.slots.get(slot).map_or(0, |s| s.card), 0, 0),
+                0,
+            )
         } else {
             self.kill(a);
             return Ok(());
@@ -258,7 +268,7 @@ impl Exec<'_> {
             return Ok(());
         }
         let mut v = v;
-        for template in [template, self.single_face_mark(g, src, v)] {
+        for template in [template, self.face_mark(g, src, (v, value))] {
             if template == 0 {
                 continue;
             }
@@ -276,20 +286,26 @@ impl Exec<'_> {
         self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
     }
 
-    /// [`SINGLE_FACED`] when object `src`, with copiable values `v` of a
-    /// double-faced card, is represented by a single-faced card (CR 707.8a),
-    /// else `0`; also `0` when `v` has the mark already, which the token takes
-    /// with its chain.
-    fn single_face_mark<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32, v: u32) -> u16 {
+    /// The mark of a token copy of object `src`, which has copiable values `v` of a double-faced card
+    /// and the mana value `value`: [`SINGLE_FACED`] when a single-faced card represents `src`
+    /// (CR 707.8a), [`COPIED_BACK`] when `src` is double-faced itself but copies a back face, so that
+    /// its mana value is not that of the copied card's front face (CR 202.3b, 712.6d), else `0`; also
+    /// `0` when `v` has a mark already, which the token takes with its chain.
+    fn face_mark<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32, (v, value): (u32, u8)) -> u16 {
         let prog = self.work.derive.prog;
         let double = |c| matches!(prog.layout(c), layout::TRANSFORMING | layout::MODAL);
-        if !double(copy_val::card(v))
-            || gx_view::chars::marked_single_faced(g.regions().patches, copy_val::patch(v))
-        {
+        let patches = g.regions().patches;
+        if !double(copy_val::card(v)) || chars::marked_frontless(patches, copy_val::patch(v)) {
             return 0;
         }
+        let front = (copy_val::face(v) != 0).then(|| chars::own_mana_value(prog, patches, v));
         match self.representing_card(g, src) {
             Some(c) if !double(c) => SINGLE_FACED,
+            _ if front.is_some_and(|m| m != value)
+                && !gx_state::mutant::on("copied-back-token-has-front-cost") =>
+            {
+                COPIED_BACK
+            }
             _ => 0,
         }
     }
@@ -392,6 +408,16 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
+        let (a, retarget, template) = if op == Opcode::CopyStackObjectExcept {
+            let imm = Self::imm(a);
+            (
+                Arg::Reg(gx_prog::copy::op_reg(imm)),
+                gx_prog::copy::op_tapped(imm),
+                gx_prog::copy::op_template(imm),
+            )
+        } else {
+            (a, op == Opcode::CopyStackObject, 0)
+        };
         let to = matches!(op, Opcode::CopyStackObjectTo | Opcode::CopyStackObjectFor);
         // CR 707.10d, 707.10e: the copy of `TO` waits for its target's legality.
         if to && !self.copy_legal(routine, ins, pc)? {
@@ -434,7 +460,12 @@ impl Exec<'_> {
             .with_a(o.to_u32())
             .with_b(orig.obj.to_u32())
             .with_seat(seat);
-        self.stage(orig.held(ev), pc)?;
+        let patch = self.exception_patch(g, &orig, template, pc)?;
+        if orig.misread(patch) {
+            self.kill(a);
+            return Ok(());
+        }
+        self.stage(orig.held(ev, patch), pc)?;
         // CR 707.10, 607.5a: a copy of an ability made with no choice has none.
         if crate::chosen::is_made_unlinked(&crate::chosen::choices(&g.regions()), orig.obj.to_u32())
         {
@@ -455,8 +486,7 @@ impl Exec<'_> {
         // Remember the slot and whether the original had targets across a
         // `Replace` suspension (CR 707.10, 707.10c, 616.1).
         // `COPY_STACK_OBJECT_SAME` keeps the original's targets and asks nothing.
-        let ask = orig.targets
-            && (op == Opcode::CopyStackObject || gx_state::mutant::on("copy-same-targets-asks"));
+        let ask = orig.targets && (retarget || gx_state::mutant::on("copy-same-targets-asks"));
         self.aux = (u32::from(o.slot) + 1) | if ask { COPY_HAS_TARGETS } else { 0 };
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
@@ -769,10 +799,10 @@ impl Exec<'_> {
 fn live_patch<G: EmitStore + ?Sized>(g: &mut G, body: &PatchBody) -> Option<u8> {
     let (parent, template) = (body.parent, body.template);
     // A mark has no size and is reused like a sized patch: one row serves every
-    // single-faced token of a chain.
+    // token of a chain that has it.
     let (flags, p, t) = match body.size {
         Some((p, t)) => (1, p, t),
-        None if template == SINGLE_FACED => (0, 0, 0),
+        None if matches!(template, SINGLE_FACED | COPIED_BACK) => (0, 0, 0),
         None => return None,
     };
     let r = g.regions();

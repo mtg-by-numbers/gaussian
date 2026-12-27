@@ -163,6 +163,8 @@ struct Reads<'a> {
     also: &'a [i64],
     /// Only one that can be put onto the battlefield may be picked.
     enters: bool,
+    /// The hand the instruction right before revealed, which every player sees.
+    shown: Option<PlayerSet>,
 }
 
 impl Reads<'_> {
@@ -341,14 +343,68 @@ pub(crate) fn run(
     let all = ins.len() - at;
     let r = field(a, "result").int();
     match kind(op)? {
-        "ChooseObjects" => Some((all, chosen(args(op), r, &ins[at + 1..], base))),
+        "ChooseObjects" => {
+            let x = args(op);
+            let Some((id, hand)) = at.checked_sub(1).and_then(|i| shown_hand(&ins[i])) else {
+                return Some((all, chosen(x, r, &ins[at + 1..], (base, None))));
+            };
+            // CR 701.20a, 608.2c: "from it": the cards shown are the hand itself.
+            let from = field(x, "objects");
+            let offered = in_hand(from, id, hand);
+            let y = with(x, "objects", offered.clone());
+            let since = crate::fields::mark();
+            let whose = lower_set(hand).ok().and_then(|s| match s {
+                ObjSet::Zone { players, .. } => players,
+                _ => None,
+            });
+            let out = chosen(&y, r, &ins[at + 1..], (base, whose));
+            if out.is_ok() {
+                crate::fields::read_rewritten(since, from, &offered);
+            }
+            Some((all, out))
+        }
         "WithSelections" => Some((1, prepared(args(op), a, base))),
         _ => None,
     }
 }
 
-/// A `ChooseObjects` with result `r`, then `rest`.
-fn chosen(x: &Value, r: Option<i64>, rest: &[Value], base: usize) -> Result<Vec<Effect>, Refusal> {
+/// The whole hand of one player the instruction `x` reveals, and its result (CR 701.20a).
+fn shown_hand(x: &Value) -> Option<(i64, &Value)> {
+    let a = (kind(x) == Some("Effect")).then(|| args(x))?;
+    let op = field(a, "operation");
+    let hand = (kind(op) == Some("Reveal")).then(|| field(args(op), "objects"))?;
+    let of = field(field(args(hand), "scope"), "Players");
+    (kind(hand) == Some("Zone")
+        && field(of, "zone").str() == Some("Hand")
+        && kind(field(of, "players")) == Some("One")
+        && kind(field(args(hand), "filter")) == Some("Any"))
+    .then_some((field(a, "result").int()?, hand))
+}
+
+/// `v` with "the cards reveal `r` showed that are in the hand" named as that `hand`.
+fn in_hand(v: &Value, r: i64, hand: &Value) -> Value {
+    let a = args(v);
+    let of = field(a, "objects");
+    match kind(v) {
+        Some("InZone")
+            if field(a, "zone").str() == Some("Hand")
+                && kind(of) == Some("Observed")
+                && args(of).int() == Some(r) =>
+        {
+            hand.clone()
+        }
+        Some("Matching") => with(v, "args", with(a, "objects", in_hand(of, r, hand))),
+        _ => v.clone(),
+    }
+}
+
+/// A `ChooseObjects` with result `r`, then `rest`; `shown`: whose hand was revealed right before.
+fn chosen(
+    x: &Value,
+    r: Option<i64>,
+    rest: &[Value],
+    (base, shown): (usize, Option<PlayerSet>),
+) -> Result<Vec<Effect>, Refusal> {
     let r = r.filter(|r| (0..STEPS).contains(r)).ok_or_else(|| shape("pick read"))?;
     let (mut at_random, mut enters, mut kinds) = (false, false, None);
     for c in field(x, "constraints").arr().unwrap_or(&[]) {
@@ -366,7 +422,7 @@ fn chosen(x: &Value, r: Option<i64>, rest: &[Value], base: usize) -> Result<Vec<
         }
     }
     let from = field(x, "objects");
-    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters };
+    let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown };
     if let Some(kinds) = kinds {
         let sets = of_each(x, kinds).filter(|_| !at_random).ok_or_else(|| shape("pick for each"))?;
         return picked(field(x, "player"), (&one_or_none(), false), (reads, sets), rest, base);
@@ -514,6 +570,7 @@ fn steps_from(
         many: many(field(step, "count")),
         also: &[],
         enters: false,
+        shown: None,
     };
     if later.is_empty() {
         return picked(by, (field(step, "count"), at_random), (reads, Vec::new()), rest, base);
@@ -555,11 +612,12 @@ fn picked(
     if by_name(reads.from) {
         return Err(shape("pick name"));
     }
-    if !sets.iter().all(|s| open(s, by, at_random)) {
+    if !sets.iter().all(|s| open(s, by, at_random, reads.shown)) {
         return Err(shape("pick set"));
     }
     let id = |n: i64| u8::try_from(n).map_err(|_| shape("pick read"));
     let (n, up_to) = counted(count)?;
+    let several = matches!(sets[..], [ObjSet::Union(_), ..]);
     let mut sets = sets.into_iter();
     let mut out = vec![Effect::Pick(Box::new(Pick {
         by,
@@ -574,6 +632,10 @@ fn picked(
     let since = crate::fields::mark();
     let list = marked.arr().unwrap_or(&[]);
     out.extend(instructions_at(list, base + 1)?);
+    // A card of several zones enters attached to the source alone, read before this lane.
+    if several && out.iter().any(|e| matches!(e, Effect::PutAttached { .. })) {
+        return Err(shape("pick attached"));
+    }
     for (o, n) in rest.iter().zip(list) {
         crate::fields::read_rewritten(since, o, n);
     }
@@ -630,14 +692,21 @@ fn by_name(v: &Value) -> bool {
 }
 
 /// Whether `by` can see every object of `s` to pick among them: no library, and
-/// no hand but their own, unless nobody chooses.
-fn open(s: &ObjSet, by: gx_ir::filter::PlayerRef, at_random: bool) -> bool {
+/// no hand but their own and the one `shown` right before, unless nobody chooses.
+fn open(
+    s: &ObjSet,
+    by: gx_ir::filter::PlayerRef,
+    at_random: bool,
+    shown: Option<PlayerSet>,
+) -> bool {
     match s {
         ObjSet::Zone { zone: Zone::Library, .. } => false,
         ObjSet::Zone { zone: Zone::Hand, players, .. } => {
-            at_random || *players == Some(PlayerSet::One(by))
+            at_random
+                || *players == Some(PlayerSet::One(by))
+                || shown.is_some() && *players == shown
         }
-        ObjSet::Union(v) => v.iter().all(|s| open(s, by, at_random)),
+        ObjSet::Union(v) => v.iter().all(|s| open(s, by, at_random, shown)),
         ObjSet::ChosenUpTo(_) | ObjSet::Found(_) | ObjSet::RunWord => false,
         _ => true,
     }

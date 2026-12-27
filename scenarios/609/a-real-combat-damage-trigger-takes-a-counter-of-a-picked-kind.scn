@@ -1,0 +1,51 @@
+# Four seats. The creature of Oracle id 9ade7c7b deals combat damage to p2: p1 may remove a counter
+# from a permanent, of a kind p1 picks (CR 608.2d), here from a creature of p3.
+scenario a-real-combat-damage-trigger-takes-a-counter-of-a-picked-kind
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag counters choice trigger combat oracle multiplayer
+def "Thief" oracle 9ade7c7b-7d28-4d79-94b8-20c9c5b8369a
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Thief" as @c
+card p3 battlefield "Bear" as @b counter shield 1 counter stun 1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+p1 choose shield
+
+[expect]
+counter @b shield 0
+counter @b stun 1

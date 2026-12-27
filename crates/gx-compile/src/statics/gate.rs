@@ -188,6 +188,43 @@ pub(super) fn filter(
     Ok(pf)
 }
 
+/// The compiled filter `f` of the permanents a static size counts (`gx_prog::count::of_it::FILTERED`,
+/// CR 107.1a, 613.4c). The count is taken in layer 7, so what a [`filter`] may read is final, and so
+/// is what is attached (CR 700.9). A filter that names no controller counts everybody's. One that asks
+/// for a tapped permanent, a size or a keyword refuses `engine:static count filter reads`: the
+/// questions a payment asks about sizes read those from the count word alone. "Transformed" refuses by
+/// name: a token that copies a permanent with its back face up does not carry that status yet (CR 707.8a).
+pub(in crate::statics) fn size(
+    f: &Filter,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    let what = "count filter";
+    no_common_colour(f, what)?;
+    let pf = crate::filter::compile_with(f, Site::Static, st, crate::filter::fills::SIZE)?;
+    let worn = if pf.reads_worn() || pf.reads_attached() {
+        f::ATTACH | f::CONTROLLER
+    } else {
+        0
+    };
+    if pf.chars_reads & !(CHARS | cf::CHARS_NAME) != 0
+        || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::COUNTERS | worn) != 0
+        || pf.ctx_reads & !(f::ZONE | f::CONTROLLER) != 0
+        || pf.reads_host()
+        || pf.reads_turn_history()
+        || pf.reads_combat_defender()
+        || pf.reads_defending()
+        || pf.reads_mark()
+    {
+        return Err(format!("engine:static {what} reads{}", read_kind(&pf)));
+    }
+    let turned = 1 << (gx_prog::filter::sig::STATUS + gx_prog::filter::status::TRANSFORMED);
+    let mut clauses = pf.clauses.iter().take(usize::from(pf.n));
+    if clauses.any(|c| c.mask & turned != 0) {
+        return Err("engine:static count of transformed permanents".into());
+    }
+    Ok(pf)
+}
+
 /// The compiled filter of a `SourceMatches` static, "as long as this has four
 /// or more counters" (CR 611.3a, 122.1): the source's own counters, tapped
 /// status, combat status and (when no part of the static writes a layer the

@@ -115,8 +115,9 @@ pub(super) fn use_shield<G: Source + ?Sized>(
     use_shield_as(g, rows, at, e, chosen_amount, false)
 }
 
-/// Stages the use of a made row "the next time" that changed damage row `at` without
-/// spending an amount: it ends with that damage, all of one source's at once (CR 614.1a).
+/// Stages the use of a made row "the next time" that changed damage or draw row `at` without
+/// spending an amount: it ends with that draw, or that damage, all of one source's at once (CR
+/// 614.1a).
 #[inline(always)]
 pub(super) fn end_once<G: Source + ?Sized>(
     g: &G,
@@ -142,9 +143,9 @@ fn ended<G: Source + ?Sized>(
     let Some(ev) = rows.ev.get(at).copied() else {
         return Ok(());
     };
-    let damage = ev.event_kind() == Some(K::DamageDealt);
+    let once = matches!(ev.event_kind(), Some(K::DamageDealt | K::Draw));
     let staged = |r: &Event| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield);
-    if !damage || !shield_once(g, e) || rows.rows().iter().any(staged) {
+    if !once || !shield_once(g, e) || rows.rows().iter().any(staged) {
         return Ok(());
     }
     let row = Event::new(K::ShieldUse, ev.batch)

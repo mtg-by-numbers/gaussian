@@ -4,7 +4,7 @@
 //! | `Operation::Attach` | Lowers to |
 //! |---|---|
 //! | `attachments: One(r)`, `host: h` | `Effect::Attach { what: r, to: h }` |
-//! | `attachments: Targets(i)` (one target spec) | `what: Target(i)` |
+//! | `attachments` of any other set (`Targets(i)`, `Created(i)`, a battlefield set) | the same for each of its objects (`each_object`) |
 //! | `ChooseObjects { player: you \| ControllerOf(..), objects: battlefield set, count: AsManyAsCan 1 }`, then `Attach { attachments: One(Source \| Target(i)), host: Result(choice) }` | `Effect::AttachToChosen { what, player, set }`: one pick list, no target (CR 608.2d, 115.10) |
 //! | `AttachChosen { attachments: battlefield set, count, hosts }` | `KeywordAct::AttachChosen`: the things are picked as it resolves (CR 608.2d) |
 //! | `PayCost(PlayerAction(ChooseObjects(you, one, battlefield set)))`, then `If(PaymentChosen)` of `AttachChosen` to the choice and nothing otherwise | the same with a host picked first: the parser spells "choose a creature" as a payment made by choosing |
@@ -13,8 +13,7 @@
 //!
 //! An Equipment that attaches itself to a creature of yours as it enters, one
 //! that attaches to each creature of yours that enters, and an Aura moved
-//! onto a target creature. Refused by name: a
-//! set of attachments (`shape:attach set`: "attach all Equipment"), the event's
+//! onto a target creature. Refused by name: the event's
 //! object outside a zone-change trigger (`shape:attach event object`), and a
 //! host the object references do not name (a returned object keeps its
 //! `ObjectRef` refusal).
@@ -253,18 +252,18 @@ fn to_chosen(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>
 }
 
 fn attach(a: &Value) -> Result<Effect, Refusal> {
-    let what = a.get("attachments").unwrap_or(&Value::Null);
-    let what = match kind(what) {
-        Some("One") => object(args(what))?,
-        Some("Targets") => args(what)
-            .int()
-            .and_then(|s| u8::try_from(s).ok())
-            .map(ObjRef::Target)
-            .ok_or_else(|| shape("attach set"))?,
-        _ => return Err(shape("attach set")),
-    };
-    let to = object(a.get("host").unwrap_or(&Value::Null))?;
-    Ok(Effect::Attach { what, to })
+    let what = field(a, "attachments");
+    let to = object(field(a, "host"))?;
+    match kind(what) {
+        Some("One") => object(args(what)).map(|what| Effect::Attach { what, to }),
+        // CR 701.3a: each of the set, one after the other; one that cannot be attached stays (CR 701.3b).
+        _ => super::each_object::for_each_set(
+            super::each_object::fresh_binding()?,
+            what,
+            true,
+            |what| Ok(vec![Effect::Attach { what, to }]),
+        ),
+    }
 }
 
 /// One object reference, or the trigger's event object inside the body of a

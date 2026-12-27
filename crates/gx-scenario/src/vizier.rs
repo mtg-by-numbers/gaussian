@@ -692,14 +692,19 @@ impl<'a> Driver<'a> {
             verb,
             args,
         };
-        self.eng.apply(&a).map(|_| ()).map_err(|e| match e {
-            RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
-            RunRefusal::Refused(m) => Refusal::illegal(m),
-        })?;
+        self.eng.apply(&a).map(|_| ()).map_err(refusal)?;
         // A case that means other mana pays the cost itself (CR 118.3a).
-        self.eng.spend_unasked();
+        self.eng.spend_or_refuse().map_err(refusal)?;
         self.sync_sticky_mana(before_step)?;
         self.made_resolving(resolving)
+    }
+}
+
+/// What the engine refuses, as the adapter reports it.
+fn refusal(e: RunRefusal) -> Refusal {
+    match e {
+        RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
+        RunRefusal::Refused(m) => Refusal::illegal(m),
     }
 }
 

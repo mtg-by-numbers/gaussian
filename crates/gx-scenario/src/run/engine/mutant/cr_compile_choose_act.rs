@@ -32,7 +32,7 @@ group! {
     /// The controller chooses among the first opponent's permanents only
     /// (wrong, CR 608.2d).
     ChooseEachFirstOpponent,
-    /// Each player searches, puts and shuffles before the next one chooses
+    /// Each player searches, puts and shuffles, or pays or loses, before the next one chooses
     /// (wrong, CR 101.4).
     EachSearchInTurn,
     /// Each player's chosen cards move before the next player chooses (wrong,
@@ -125,6 +125,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-each-player-search-chooses-in-turn-order-then-all-put-together",
             "an-instant-asks-every-player-before-the-first-hand-is-discarded",
+            "a-permanent-lost-for-not-paying-mana-waits-for-the-next-opponents-choice",
+            "every-hand-is-discarded-before-the-first-player-draws",
+            "a-real-number-reads-a-commander-on-the-battlefield-or-in-the-command-zone",
         ],
     ),
     (

@@ -150,6 +150,7 @@ fn created_tokens_with_haste_and_held_delayed_sacrifice_or_exile_compiles() {
             next: true,
             hold: Some(ObjSet::Created(0)),
             player: None,
+            number: None,
         }))
     };
     let sac = hold(Effect::Sacrifice {

@@ -122,13 +122,28 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     } else {
         "COPY_STACK_OBJECT_SAME"
     };
+    // CR 707.9, 707.10: the copy's exceptions, a template of the routine. An ability among them would need
+    // a part of the effect table that no spell copy has.
+    let except = match &x.except {
+        e if e.is_empty() => None,
+        e if n.is_none() || !e.add_abilities.is_empty() || e.this_ability => {
+            return Err("engine:copy spell exceptions".into());
+        }
+        e => Some(super::m1p::copytok::template(e, 0, c, t)?),
+    };
     let make = |c: &mut Compiled, t: &mut Text<'_>, spell: &str| {
         let Some(n) = n else {
             return counted(x, op, spell, &who, c, t);
         };
         for _ in 0..n {
             let d = t.reg()?;
-            t.lines.push(format!("{op} r{d}, {spell}, {who}"));
+            t.lines.push(match except {
+                Some(tmpl) => {
+                    let packed = gx_prog::copy::pack_op(d, x.retarget, tmpl);
+                    format!("COPY_STACK_OBJECT_EXCEPT #{packed}, {spell}, {who}")
+                }
+                None => format!("{op} r{d}, {spell}, {who}"),
+            });
         }
         Ok(())
     };

@@ -1,0 +1,64 @@
+# Four seats. A real sorcery costs {1} less for each creature in the party of p1, four of
+# them: {B}. A card is searched into the hand, and with a full party p1 may cast a spell with
+# mana value 4 or less from the hand free, the found one too; one of mana value 5 is not
+# offered.
+scenario a-real-search-lets-a-full-party-cast-a-card-of-the-hand
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast hand free search party oracle
+def "Stand-in Axe" oracle 387b6b07-a283-412d-94c3-f7f1dc76e858
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Cleric" oracle 6ddc1256-a166-464f-8136-bd111cba6327
+def "Stand-in Raid" oracle 56204530-7ab5-4610-9570-fba2673725ad
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Warrior" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Stand-in Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+
+[setup]
+card p1 hand "Stand-in Raid" as @c
+card p1 hand "Stand-in Axe" as @x
+card p1 battlefield "Stand-in Cleric" as @m1
+card p1 battlefield "Stand-in Rogue" as @m2
+card p1 battlefield "Stand-in Warrior" as @m3
+card p1 battlefield "Stand-in Wizard" as @m4
+card p1 library "Stand-in Bolt" as @s
+mana p1 {B}
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s
+
+[expect]
+zone @s hand
+offered choose @s
+not-offered choose @x
+offered choose done
+
+[actions]
+p1 choose @s
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37

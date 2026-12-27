@@ -14,7 +14,7 @@ use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
 use gx_state::zone::{self, status};
-use gx_view::ce::part::Program;
+use gx_view::ce::part::{Program, copy_val};
 use gx_view::derive::Buffer;
 
 /// The incarnation of an `await` handle until its token exists: 0 is never
@@ -88,16 +88,25 @@ pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
             let command = zone::command(g.n());
             let r = g.g.regions();
             let made = |s: &Slot| s.status & status::TOKEN != 0 || s.zone == command || s.pile != 0;
-            (0..r.slots.len()).find(|&i| {
-                !zone::bit(r.free, i)
-                    && !claimed.contains(&i)
-                    && r.slots.get(i).is_some_and(|s| s.card == card && made(s))
-            })
+            // A copy of a face-down object has a profile for its face and names no card (CR 708.2).
+            let nameless = |s: &Slot| s.card == 0 && s.face & copy_val::PROFILE != 0;
+            let of = |is: &dyn Fn(&Slot) -> bool| {
+                (0..r.slots.len()).find(|&i| {
+                    !zone::bit(r.free, i)
+                        && !claimed.contains(&i)
+                        && r.slots.get(i).is_some_and(|s| is(s) && made(s))
+                })
+            };
+            of(&|s| s.card == card).or_else(|| of(&nameless))
         };
         let Some(si) = found else { continue };
         claimed.push(si);
-        let inc = g.g.regions().slots[si].incarnation;
+        let (inc, card) = {
+            let s = &g.g.regions().slots[si];
+            (s.incarnation, s.card)
+        };
         if let Some(b) = g.handles.get_mut(&h) {
+            b.card = card;
             b.obj = ObjRef {
                 slot: si as u16,
                 incarnation: inc,

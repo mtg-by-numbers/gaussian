@@ -11,6 +11,10 @@
 //! no object, so its row is on its source and has the trigger's batch above the kinds; [`put`] moves it to the
 //! ability. The turn sweep frees what is left.
 //!
+//! A duration that is over begins again when the ability itself taps its source, gives it back to the ability's
+//! controller or phases it in as it resolves, before the effect: [`note`] takes the kind off the row then. The
+//! same done by anything else before the resolution changes nothing.
+//!
 //! A copy of the ability does not take the row (CR 707.10): that the duration ended is something that
 //! happened while the original was on the stack, no characteristic of it and no choice made for it. The
 //! copy was not there then, so its own duration has not ended; from its making on it is noted like any other.
@@ -47,10 +51,21 @@ fn ended_by(ev: &Event) -> u8 {
     }
 }
 
-/// Whether some row of a batch may end such a duration.
+/// The durations row `ev` may begin again (CR 611.2b): what is true of the source besides is asked as the
+/// effect begins.
+fn begun_by(ev: &Event) -> u8 {
+    match ev.event_kind() {
+        Some(K::Tap) => while_kind::TAPPED,
+        Some(K::ControlChange) => while_kind::CONTROLLED,
+        Some(K::PhaseIn) => while_kind::TAPPED | while_kind::CONTROLLED | while_kind::PHASED_IN,
+        _ => 0,
+    }
+}
+
+/// Whether some row of a batch may end such a duration, or begin it again.
 #[inline]
 pub(crate) fn ends_one(rows: &[Event]) -> bool {
-    rows.iter().any(|ev| ended_by(ev) != 0)
+    rows.iter().any(|ev| ended_by(ev) | begun_by(ev) != 0)
 }
 
 /// The durations in the text of `routine`.
@@ -69,7 +84,8 @@ const fn waiting(kinds: u8, batch: u16) -> u16 {
     kinds as u16 | batch << KIND_BITS
 }
 
-/// Marks, before `rows` are written, each ability and waiting trigger whose duration one of them ends.
+/// Marks, before `rows` are written, each ability and waiting trigger whose duration one of them ends, and
+/// takes the mark off the resolving ability whose duration one begins again.
 #[cold]
 #[inline(never)]
 pub(crate) fn note<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
@@ -83,6 +99,9 @@ pub(crate) fn note<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         return Ok(());
     }
     for ev in rows {
+        if let Some((obj, now)) = begins_again(g, ev) {
+            emit::<J, L, G>(g, d, log, &row(obj, now, batch), &[])?;
+        }
         let ended = ended_by(ev);
         if ended == 0 {
             continue;
@@ -113,6 +132,31 @@ fn row(owner: u32, value: u16, batch: u16) -> Event {
     Event::new(K::LinkSet, batch)
         .with_a(owner)
         .with_b(u32::from(WHILE_OVER) | u32::from(value) << 16)
+}
+
+/// The ability that resolves now and what is left of its mark, when `ev` begins a duration of it again
+/// that was over (CR 611.2b, 608.2c).
+fn begins_again<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<(u32, u16)> {
+    let kinds = u16::from(begun_by(ev));
+    // Engine point (CR 611.2b): wrong, a duration that is over never begins again.
+    if kinds == 0 || gx_state::mutant::on("while-source-never-begins-again") {
+        return None;
+    }
+    // Engine point (CR 611.2b): wrong, whatever taps the source begins it again.
+    let any = gx_state::mutant::on("while-source-begins-again-for-anything");
+    let slot = crate::act::lki::resolving_slot(g, any)?;
+    let s = g.regions().slots.get(slot)?;
+    let taken = ev.event_kind() == Some(K::ControlChange) && !keeps(ev, s.controller());
+    if s.stack_source != ev.a || taken {
+        return None;
+    }
+    let obj = ObjRef {
+        slot: slot as u16,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    let was = link_value(g, obj, WHILE_OVER);
+    (was & kinds != 0).then_some((obj, was & !kinds))
 }
 
 /// The first ability on the stack from slot `at` whose duration `ev` ends, and which of `ended` it has. A

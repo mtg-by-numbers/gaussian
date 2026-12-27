@@ -15,6 +15,9 @@
 //! | `PlayLandsFromGraveyard(filter)` | [`kind::PLAY_LANDS_FROM_GRAVE`], the filter in `filter` | 305.1, 305.2, 601.3 | built |
 //! | `PlayLimited { from, filter, free, your_turn, any_number }` | [`kind::PLAY_LIMITED`], the zone, free, your-turn and any-number bits in `n` ([`limited`]), the filter in `filter` | 118.9, 601.3, 514.2 | built |
 //!
+//! Under a condition ("as long as this attacked this turn", CR 611.3a) the rule also names the row of
+//! `repl_conds` it holds under (`gx_prog::player_rule::gate`; `crate::player_rule`).
+//!
 //! As a resolving effect's change none of them is built
 //! ([`not_built`]: `engine:m1p permit not built`), and under an object
 //! scope they refuse as `engine:player rule scope` ([`object_scope`]).

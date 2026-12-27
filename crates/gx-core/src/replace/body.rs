@@ -43,6 +43,9 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if ev.event_kind() != Some(K::DamageDealt) {
         return Ok(());
     }
+    if let Some(s) = (b.steps.first()).filter(|s| matches!(s.act, act::MORE | act::PREVENT)) {
+        return change(g, ch, rows, (at, &ev), (e, s));
+    }
     // CR 615.12: damage that can't be prevented stays, and what does not count the damage
     // prevented is still done.
     let stays = b.prevents && shield::unpreventable(Some(&ev));
@@ -84,6 +87,72 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         rows.remove(at);
     }
     Ok(())
+}
+
+/// The damage `ev` of row `at` with the number step `s` reads added to it, or prevented of it (CR
+/// 614.1a, 615.1): the number is as the damage would be dealt, and one below 0 is 0 (CR 107.1b).
+#[cold]
+#[inline(never)]
+fn change<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    (e, s): (&ReplEntry, &Step),
+) -> Result<(), ReplError> {
+    // Engine point (CR 614.1a, 615.1, wrong): the number is not asked for.
+    let n = if gx_state::mutant::on("replaced-damage-body-number-ignored") {
+        0
+    } else {
+        number(g, ch, e, s.what)
+    };
+    let left = if s.act == act::MORE {
+        amount(ev).saturating_add(n)
+    } else if shield::unpreventable(Some(ev)) {
+        // CR 615.12: it can't be prevented.
+        return Ok(());
+    } else {
+        amount(ev).saturating_sub(n)
+    };
+    if left == 0 {
+        rows.remove(at);
+    } else {
+        *rows.ev.get_mut(at).ok_or(ReplError::Staging)? = super::with_amount(ev, left);
+    }
+    Ok(())
+}
+
+/// The number `what` ([`body::number`]) names for the effect `e`.
+fn number<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    what: u16,
+) -> u32 {
+    use gx_view::chars;
+    if what == body::number::CREATURES {
+        let you = filters::you_of(g, ch, e);
+        let r = g.regions();
+        let mine = |si: &usize| {
+            let there = (r.slots.get(*si)).is_some_and(|s| {
+                s.zone == zone::battlefield(r.n) && s.status & zone::status::PHASED_OUT == 0
+            });
+            there
+                && chars::get(ch, *si).is_some_and(|c| {
+                    chars::types(&c) & crate::control::combat::ty::CREATURE != 0
+                        && Some(c.controller()) == you
+                })
+        };
+        return (0..r.slots.len()).filter(mine).count() as u32;
+    }
+    let Some(si) = super::slot_of(g, e.source) else {
+        return 0;
+    };
+    if what == body::number::POWER {
+        let c = chars::get(ch, si);
+        return c.map_or(0, |c| u32::try_from(chars::size_of(&c, false)).unwrap_or(0));
+    }
+    crate::exec::counters::counters_on(g, si, (what & 0xFF) as u8)
 }
 
 /// The steps of `b` in place of the draw `ev` of row `at` (CR 121.6, 614.6). They stand where the

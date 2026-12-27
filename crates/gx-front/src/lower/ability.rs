@@ -309,10 +309,7 @@ fn deal_damage(a: &Value) -> Result<Effect, Refusal> {
     if !empty(a.get("additional")) {
         return Err(shape("damage parts"));
     }
-    let source = match field(a, "source") {
-        s if kind(s) == Some("EventSubject") && super::evsubj::in_body() => ObjRef::EventSubject,
-        s => obj_ref(s)?,
-    };
+    let source = obj_ref(field(a, "source"))?;
     // CR 615.12: wraps the damage (parts: `parts::deal_damage_parts`); no excess form.
     let unpreventable = is_false(a.get("preventable"));
     let to = recipient(field(a, "recipients"))?;
@@ -332,6 +329,7 @@ fn deal_damage(a: &Value) -> Result<Effect, Refusal> {
         // CR 120.2, 120.3: the object itself deals the damage.
         source @ (ObjRef::Target(_)
         | ObjRef::EventSubject
+        | ObjRef::AttachedToSourceLki
         | ObjRef::Picked(_)
         | ObjRef::Bound(_)) => unprev(Effect::DamageFrom { source, to, amount }),
         // Neither is an object a damage instruction can name.
@@ -552,6 +550,9 @@ fn one_at(
     let still = nest::if_still_there(&ins[i]);
     let inst = still.as_ref().unwrap_or(&ins[i]);
     if kind(inst) != Some("Effect") {
+        if let Some(r) = super::players::found_first(inst) {
+            return r;
+        }
         // A conditional or a choice (CR 608.2c, 608.2d): the flow
         // family, else today's refusal by the instruction's kind.
         return match nest::nested(inst, at, enclosing) {
@@ -791,15 +792,13 @@ fn own_card_is_no_other(event: &TriggerEvent, b: &mut Body) {
 
 /// The body of the trigger `x` on `event`, which the `EventSpec` `ev` lowered to.
 fn triggered_body(x: &Value, ev: &Value, event: &TriggerEvent) -> Result<Body, Refusal> {
-    // The announcement's targets are not the body's: a target filter that reads
-    // the damage amount ("that much") is refused like any other number outside a
-    // damage trigger's body (CR 603.2), so it lowers before `dmgtrig::body`,
-    // while `evsubj::body` lets a becomes-target or zone-change target filter
-    // name the triggering event's player (`ControllerOf(EventStackObject)`).
+    // A target filter may read the event's amount ("that much") and name its player
+    // (`ControllerOf(EventStackObject)`), as the body does (CR 603.2, 603.3d); a mode's
+    // targets read no amount (`dmgtrig::outside`).
     super::evsubj::naming_attacker(ev, || {
         super::evsubj::body(event, || {
             let ann = x.get("announcement");
-            let ann = chosen(ann);
+            let ann = super::dmgtrig::body(event, || chosen(ann));
             // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
             // as the attacking player (the active player); single-creature attack
             // triggers go through `evsubj` to resolve controller at resolution time.

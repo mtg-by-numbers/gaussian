@@ -141,6 +141,9 @@ pub mod prop {
     /// resolves, else what its source chose. No value when none was chosen, or
     /// when it is a player who left the game (CR 800.4a).
     pub const CHOSEN: u8 = 42;
+    /// The excess damage dealt this turn to the object the operand names, also when it is gone,
+    /// or to every permanent together when it names a seat (CR 120.10).
+    pub const EXCESS: u8 = 43;
     /// 1 if the seat the operand names has an enduring story, else 0 (CR 702.195b).
     pub const ENDURING_STORY: u8 = 52;
     /// The object that gave the resolving ability to its source (CR 113.10, 201.5a), a reference

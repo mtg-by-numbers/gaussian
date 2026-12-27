@@ -404,7 +404,7 @@ pub(super) fn each_in(
 
 /// Collects every object of `s` into set register `reg` via `SET_ADD` for a
 /// `Move` whose moved set a later instruction reads (CR 608.2c, 608.2f).
-pub(super) fn collect_into(
+pub(crate) fn collect_into(
     s: &ObjSet,
     reg: u8,
     c: &mut Compiled,

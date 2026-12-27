@@ -66,6 +66,9 @@ group! {
     /// `COUNT_DISTINCT` of names counts the named objects, not their
     /// different names (wrong, CR 201.2).
     DistinctNamesCountsObjects,
+    /// A count of different names keeps the object it asks first, also one of two names that
+    /// shares each with another object (wrong, CR 201.2b).
+    TwoNamesCountInOrder,
     /// `COUNT_DISTINCT` of the permanents "other than" the source counts the
     /// source's own kinds too (wrong, CR 608.2h).
     DistinctCountsTheSource,
@@ -112,6 +115,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::DistinctNamesCountsObjects,
         "distinct-names-counts-objects",
     ),
+    (M::TwoNamesCountInOrder, "two-names-count-in-order"),
     (M::DistinctCountsTheSource, "distinct-counts-the-source"),
     (
         M::DistinctSetIsTheBattlefield,
@@ -264,6 +268,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["the-different-names-among-a-group-count-once-each"],
     ),
     (
+        M::TwoNamesCountInOrder,
+        &["201.2a"],
+        &["a-count-of-different-names-does-not-depend-on-the-order-of-two-names"],
+    ),
+    (
         M::DistinctCountsTheSource,
         &["608.2h"],
         &["an-impulse-exile-counts-the-kinds-among-other-permanents"],
@@ -324,6 +333,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DistinctCountsObjects, "gx-core::exec::query"),
     (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
     (M::DistinctNamesCountsObjects, "gx-core::exec::query"),
+    (M::TwoNamesCountInOrder, "gx-view::chars::values"),
     (M::DistinctCountsTheSource, "gx-core::exec::query"),
     (M::DistinctSetIsTheBattlefield, "gx-core::exec::query"),
     (M::LargestGroupSkipsChangelings, "gx-view::chars::values"),

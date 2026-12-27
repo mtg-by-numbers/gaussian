@@ -4,6 +4,7 @@
 
 use super::{Atom, Candidate, Filter, FilterCx, atom, cmp, defender, sig, turn_history, x};
 use super::{NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR, NO_TARGET_SEAT};
+use crate::table::name::shares;
 
 pub(super) fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
     let Some((v, k)) = lhs(f, a, c, cx) else {
@@ -36,7 +37,7 @@ fn bears_name(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
         atom::SOURCE_NAME => cx.source_name,
         _ => u32::from(a.value as u16),
     };
-    (i16::from(c.name != 0 && c.name == want), 1)
+    (i16::from(shares(c.name, want)), 1)
 }
 
 /// Whether the candidate has a colour or a card type in common with the earlier
@@ -48,11 +49,10 @@ fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
         return (i16::from(mine & u32::from(cx.common_colours) != 0), 1);
     }
     if a.kind == atom::SHARES_NAME {
-        let named = c.name != 0
-            && cx
-                .names
-                .get(a.value as u16 as usize)
-                .is_some_and(|&n| n == c.name);
+        let named = cx
+            .names
+            .get(a.value as u16 as usize)
+            .is_some_and(|&n| shares(c.name, n));
         return (i16::from(named), 1);
     }
     // CR 205.3m: a creature type in common with the word's first target.

@@ -98,7 +98,8 @@ pub mod operand {
     /// - `(Permanent, FrameKind::Activate)` at `activate::stage::COSTS`:
     ///   `Some(OBJECT_BASE)`.
     /// - `(Permanent, FrameKind::Cast)` at `cast::stage::COSTS` (an
-    ///   alternative cost's tap or a kick's sacrifice, CR 601.2h):
+    ///   alternative cost's tap or a kick's sacrifice, CR 601.2h), or at
+    ///   `cast::stage::TOTAL` (harmonize's creature, CR 702.180b):
     ///   `Some(OBJECT_BASE)`.
     /// - `(StateBased, FrameKind::Sba)` when `sba_choice == obj::LEGEND as u8`:
     ///   `Some(OBJECT_BASE)`.
@@ -115,7 +116,11 @@ pub mod operand {
             (Topic::Permanent, FrameKind::Activate) if pc == activate::stage::COSTS => {
                 Some(OBJECT_BASE)
             }
-            (Topic::Permanent, FrameKind::Cast) if pc == cast::stage::COSTS => Some(OBJECT_BASE),
+            (Topic::Permanent, FrameKind::Cast)
+                if matches!(pc, cast::stage::COSTS | cast::stage::TOTAL) =>
+            {
+                Some(OBJECT_BASE)
+            }
             (Topic::Permanent, FrameKind::DeclareAttackers) if pc == attack::pc::ENLIST => {
                 Some(OBJECT_BASE)
             }

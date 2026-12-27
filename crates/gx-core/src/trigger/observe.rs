@@ -443,7 +443,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     let mut amount =
                         dmgtrig::all_sources(rows, ev, carry::amount(g, &e, &at, back));
                     if ev.kind == K::DamageDealt as u8
-                        && let Some(n) = dmgtrig::of_batch(g, d, prog, (&e, ctl), &at, back)
+                        && let Some(n) = dmgtrig::of_batch(g, d, prog, (&e, ctl), &at)
                     {
                         if n == 0 {
                             continue;
@@ -600,6 +600,14 @@ fn attacker_subject(prog: &dyn Program, e: &TrigEntry) -> bool {
             .is_some_and(|t| t.seat & gx_prog::spell::seat::ATTACKER_SUBJECT != 0)
 }
 
+/// Whether step `s` is a main phase, for a trigger that waits for the next one (CR 505.1).
+fn main_phase(s: u32) -> bool {
+    use crate::control::step::id;
+    // Engine point (CR 505.1a): only the precombat one is a main phase.
+    s == u32::from(id::MAIN1)
+        || s == u32::from(id::MAIN2) && !gx_state::mutant::on("next-main-is-precombat")
+}
+
 /// The tests after the bucket: qualifier, subject filter, "one or more",
 /// a once-only delayed trigger, and the intervening "if" (CR 603.4).
 pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -615,6 +623,7 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if kind_of(ev.kind) == Some(K::StepBegin)
         && e.qualifier != 0
         && ev.c() + 1 != u32::from(e.qualifier)
+        && !(e.qualifier == gx_prog::delayed::EITHER_MAIN && main_phase(ev.c()))
     {
         return EntryMatch::None;
     }

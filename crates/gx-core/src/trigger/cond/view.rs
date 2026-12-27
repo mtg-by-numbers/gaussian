@@ -1,15 +1,15 @@
 //! Pure game-state [`Cond`] evaluation over `&View` (`gx-core::replace::program_filter`; CR 614.1, 615.1, 611.3a).
 
 use super::{
-    blessed_row, compare, life, max_speed_holds, monarch_row, obj_matches, opponents, renowned_row,
-    some_player, tally,
+    blessed_row, compare, distinct, life, max_speed_holds, monarch_row, obj_matches, opponents,
+    renowned_row, some_player, tally,
 };
 use gx_prog::filter::FilterCx;
 use gx_prog::spell::{Cond, cond};
 use gx_state::event::EmitStore;
-use gx_view::derive::{Program, View};
+use gx_view::derive::{Program, Source, View};
 
-pub(crate) fn holds_view<G: EmitStore + ?Sized>(
+pub(crate) fn holds_view<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     prog: &dyn Program,
@@ -20,7 +20,7 @@ pub(crate) fn holds_view<G: EmitStore + ?Sized>(
     holds_view_for(g, v, prog, c, ctl, source, None)
 }
 
-pub(crate) fn holds_view_for<G: EmitStore + ?Sized>(
+pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     prog: &dyn Program,
@@ -71,6 +71,8 @@ pub(crate) fn holds_view_for<G: EmitStore + ?Sized>(
         cond::RENOWNED => renowned_row(g, source, c),
         cond::DURING_COMBAT => super::during_combat(g),
         cond::STEP => super::step_row(g, c, ctl),
+        cond::PARTY_SIZE => super::own_total(g, v, prog, c, ctl),
+        cond::DISTINCT_COLOURS => distinct::holds(g, v, prog, c, &cx),
         cond::ACTIVE => {
             let seat = if c.value & 2 != 0 { actor } else { Some(ctl) };
             seat.is_some_and(|s| (g.regions().turn_plan.active == s) == (c.value & 1 != 0))

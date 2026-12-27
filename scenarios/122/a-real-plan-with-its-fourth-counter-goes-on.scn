@@ -1,0 +1,41 @@
+# Four seats. The same enchantment gets its fourth plan counter: nothing is sacrificed. A
+# Villain of p2 puts none on it.
+scenario a-real-plan-with-its-fourth-counter-goes-on
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counter oracle
+def "Stand-in Lizard" oracle 616312a9-83c8-4fb7-87ce-079ccd3231fa
+def "Stand-in Plan" oracle f398a742-22c1-4da9-9d49-fdce2eb93d01
+
+[setup]
+card p1 battlefield "Stand-in Plan" as @c counter plan 3
+card p1 hand "Stand-in Lizard" as @v
+mana p1 {1}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c plan 4
+zone @c battlefield
+count p1 stack 0
+life p2 39
+life p3 39
+life p4 39
+life p1 41

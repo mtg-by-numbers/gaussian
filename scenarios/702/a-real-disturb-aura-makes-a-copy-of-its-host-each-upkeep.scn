@@ -1,0 +1,43 @@
+# CR 707.2: the back face (Oracle id 5768fe50-a134-492c-a725-5ed02610c39f) makes a token copy of its host at the
+# beginning of its controller's upkeep and at no other one, with one more creature type.
+scenario a-real-disturb-aura-makes-a-copy-of-its-host-each-upkeep
+cites 702.146b
+source cr-rule 702.146b
+seats 4
+format commander
+tag keyword graveyard oracle multiplayer
+def "Mirror Kin" oracle 5768fe50-a134-492c-a725-5ed02610c39f
+def "Ready Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 graveyard "Mirror Kin" as @a
+card p1 battlefield "Ready Bear" as @bear
+mana p1 {3}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @a as disturb target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 upkeep
+
+[expect]
+attached @a @bear
+tokens p1 0 creature
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature

@@ -14,5 +14,6 @@ fields = [
   { name = "controller", short = "ctl", bytes = 1, type = "seat", kind = "seats", note = "the creating ability's controller (CR 603.7d)" },
   { name = "flags", bytes = 1, type = "u8", kind = "status", note = "once, this turn, next occurrence" },
   { name = "player", bytes = 1, type = "u8 seat+1", kind = "seats", note = "the player the trigger keeps, as `seat + 1`; 0 = none, never seat 0 (CR 603.7c); a pending row of it carries the seat as its event player" },
-  { name = "reserve", bytes = 3, kind = "reserve" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
+  { name = "number", short = "n", bytes = 2, type = "u16", kind = "counters", note = "the number the trigger keeps (CR 603.7c, 608.2h), the amount of its pending row; 0 = none" },
 ]

@@ -9,7 +9,7 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, ZoneClass, unpack_dest};
 use gx_view::chars;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{NIL, filter, program, routine};
 
 use super::source as source_mod;
@@ -180,7 +180,7 @@ pub(super) fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8
 /// walk's path, so the walk keeps its own inlined copy (a third call site
 /// would stop the compiler inlining it there).
 #[inline(never)]
-pub(super) fn affected_ok<G: EmitStore + ?Sized>(
+pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::ce::part::Program,
     ch: &View<'_>,
@@ -195,7 +195,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
 /// (CR 615.7). A "would win" entry ([`qual::WON`]) names seats too: the
 /// event's winner mask must intersect them (CR 104.2b, 101.2).
 #[inline(always)]
-pub(super) fn affected_ok_hot<G: EmitStore + ?Sized>(
+pub(super) fn affected_ok_hot<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::ce::part::Program,
     ch: &View<'_>,

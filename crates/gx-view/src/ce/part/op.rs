@@ -252,17 +252,26 @@ impl Part {
     /// outside the five WUBRG colour bits `0..5`.
     pub const CHOSEN_COLOUR: u64 = 1 << 7;
 
-    /// The `ce::head::dyn_code` bits of an amount kept with the controller's seat, 0 for any other: its
-    /// commander casts or a this-turn tally (CR 903.8, 500.4, [`COUNT_CMDR_CASTS`]), or its
-    /// counters of a kind (CR 122.1).
+    /// The `ce::head::dyn_code` bits of an amount that is no count of objects, 0 for any other: the
+    /// controller's commander casts or a this-turn tally (CR 903.8, 500.4, [`COUNT_CMDR_CASTS`]), its
+    /// counters of a kind (CR 122.1), or another amount ([`gx_prog::count::amount`]).
     pub const fn seat_codes(&self) -> u16 {
         const BOTH: u64 = COUNT_CMDR_MV | COUNT_CMDR_CASTS;
         if !matches!(self.op, Op::ModPtCount | Op::SetPtCount) || self.arg & BOTH != BOTH {
             return 0;
         }
-        match self.arg & COUNT_TURN_TALLY == 0 && self.arg as u8 != 0 {
-            true => crate::ce::head::dyn_code::OPPONENT_SEAT_COUNTERS,
-            false => crate::ce::head::dyn_code::TURN_HISTORY,
+        use crate::ce::head::dyn_code;
+        use gx_prog::count::{amount, amount_linked, amount_of};
+        match amount_of(self.arg) {
+            0 if self.arg & COUNT_TURN_TALLY == 0 && self.arg as u8 != 0 => {
+                dyn_code::OPPONENT_SEAT_COUNTERS
+            }
+            0 => dyn_code::TURN_HISTORY,
+            amount::LIFE | amount::LESS_MOST_LIFE => dyn_code::SEAT_LIFE,
+            w if amount_linked(w) => dyn_code::LINKED_CREATURE_CARD,
+            // A counted size follows cards, permanents and the players in the game by itself
+            // (`chars::seed::unread::counts_moved`).
+            _ => 0,
         }
     }
 }

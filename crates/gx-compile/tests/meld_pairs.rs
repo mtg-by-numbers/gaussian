@@ -16,7 +16,7 @@ const UNSUPPORTED: &[(&str, &[&str])] = &[
     // A half: its trigger has a condition of three parts.
     (
         "42bccda5-1754-4619-b94f-7a72f934a718",
-        &["engine:intervening if All of more than two"],
+        &["engine:intervening if reads Test"],
     ),
     // The card a pair makes.
     (

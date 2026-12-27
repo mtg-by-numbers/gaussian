@@ -1,0 +1,50 @@
+# The target alone is pumped as it becomes blocked, for each creature that blocks it; p1's other attacker,
+# blocked as well, is not (CR 603.7c).
+scenario a-real-spell-pumps-its-target-once-it-is-blocked
+cites 603.7c 509.3c
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed combat pump oracle
+def "Wide Flank" oracle f44eab45-8ff9-40eb-9919-28fe5203fc48
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Wide Flank" as @spell
+card p1 battlefield "Plain Bear" as @named
+card p1 battlefield "Plain Bear" as @other
+card p2 battlefield "Plain Bear" as @w1
+card p2 battlefield "Plain Bear" as @w2
+card p2 battlefield "Plain Bear" as @w3
+mana p1 {W}{W}{U}{B}{R}{R}{G}{G}{3}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @named
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @named p2
+p1 attack @other p2
+p1 pass
+p2 pass
+p2 block @w1 @named
+p2 block @w2 @named
+p2 block @w3 @other
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @named 4
+toughness @named 4
+power @other 2

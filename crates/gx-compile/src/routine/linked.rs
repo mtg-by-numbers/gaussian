@@ -6,6 +6,7 @@
 //! | `Move(Zone { Exile, filter: ExiledWith { link } }, d)`, `d` a zone | `LINKED_SET s0, #link`; `MOVE_SET s0, #zone, #0` | 607.2a |
 //! | `Move(One(Target(i)), Exile)` on a face that holds such a reader, or a static with `LinkedCreatureCard(link)` | `EXILE ri`; `LINK ri, #link` | 607.2a |
 //! | `ChooseCards { You, Zone { Exile, filter: ExiledWith { link } or AllOf[f.., ExiledWith { link }] }, n, to }` ([`picked`]) | `LINKED_SET sP, #link`; `CHOOSE_HAND rP, #f, rK` (set mode); the move or the put (`put_from_hand`) | 607.2a, 608.2d |
+//! | `PlayCards { set }` of such a set (`effects::play`) | `LINKED_SET sP, #link`; those that pass into `sN`; `CAST sN` | 607.2a, 608.2g |
 //! | a `MOVE_SET sN, #exile` of chosen objects, a pick list or a single-object optional payment, on such a face ([`moved`], [`moved_paid`]) | after it, `LINK r, #link` for each object of `sN` (`FOR_EACH_IN`) | 607.2a, 607.3 |
 //!
 //! The link id is the one the face's first reader names ([`face`]): every
@@ -29,9 +30,10 @@ use gx_ir::statics::StaticCond;
 pub(crate) mod partner;
 
 use super::{Compiled, Text};
+use crate::count::amount::link_of;
 use crate::filter::{Lit, Refusal, Subtypes};
 use gx_ir::value::Value;
-use gx_prog::count::{COUNT_YARD, REL_HOST, set_arg, set_link};
+use gx_prog::count::{COUNT_YARD, REL_HOST, amount_linked, amount_of, set_arg, set_link};
 
 /// The low byte of `MOVE_SET`'s zone operand for exile (`gx-core::exec::codes`).
 const EXILE: u16 = 5;
@@ -108,6 +110,15 @@ pub(crate) fn remap_static(r: &mut crate::statics::StaticRow) {
             Op::GrantActivatedOf(a) if *a & COUNT_YARD == 0 => {
                 *a = set_arg(*a as u16, mapped(set_link(*a)));
             }
+            Op::ModPtCount(a)
+            | Op::SetPtCount(a)
+            | Op::SetPowerCount(a)
+            | Op::SetToughnessCount(a)
+            | Op::SetBasePtCount(a, _)
+                if amount_linked(amount_of(*a)) =>
+            {
+                *a = *a & !0xFF | u64::from(mapped(*a as u8));
+            }
             _ => {}
         }
     }
@@ -163,7 +174,11 @@ fn refuse_hidden_pick(c: &Card) -> Result<(), Refusal> {
         bodies.any(|b| crate::walk::all(&b.effects).into_iter().any(f))
     };
     let hides = |e: &Effect| matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTopFaceDown { .. }));
-    let picks = |e: &Effect| matches!(e, Effect::ChooseCards(x) if picked(&x.set).is_some());
+    let picks = |e: &Effect| match e {
+        Effect::ChooseCards(x) => picked(&x.set).is_some(),
+        Effect::PlayCards(x) => picked(&x.set).is_some(),
+        _ => false,
+    };
     if any(hides) && any(picks) {
         return Err("engine:pick among cards exiled face down".into());
     }
@@ -200,7 +215,7 @@ pub(super) fn refuse_unlinked(what: &str) -> Result<(), Refusal> {
 }
 
 /// The link of the face currently being compiled, when it holds a reader.
-pub(super) fn face_link() -> Option<u8> {
+pub(crate) fn face_link() -> Option<u8> {
     FACE.get()
 }
 
@@ -217,7 +232,8 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
         if let Ability::Static(s) = a {
             return s.changes.iter().find_map(|c| match c {
                 Change::GainActivatedOf(of) => picked(of).map(|p| p.0),
-                _ => None,
+                // CR 607.2a, 613.4: and one whose size is worked out from those cards.
+                c => link_of(c),
             });
         }
         let body = body(a)?;
@@ -271,7 +287,7 @@ pub(super) fn reader(s: &ObjSet) -> Option<u8> {
 
 /// The link and the rest of the filter of a set that is the cards in exile
 /// linked to the source, narrowed or not (`AllOf` with one `ExiledWith`).
-pub(super) fn picked(s: &ObjSet) -> Option<(u8, Filter)> {
+pub(crate) fn picked(s: &ObjSet) -> Option<(u8, Filter)> {
     let ObjSet::Zone {
         zone: Zone::Exile,
         players: None,

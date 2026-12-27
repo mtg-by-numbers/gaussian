@@ -185,12 +185,12 @@ fn mod_filter(
 ) -> Result<gx_prog::filter::Filter, Refusal> {
     let filter =
         crate::filter::compile_with(spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
-    // A row is read from the battlefield, where "this spell" is no spell.
+    // A row is read from the battlefield, where "this spell" is no spell; a target may be "this".
     if filter
         .atoms
         .iter()
         .take(usize::from(filter.atoms_n))
-        .any(|a| matches!(a.kind, atom::SOURCE | atom::ATTACHED))
+        .any(|a| a.kind == atom::ATTACHED || a.kind == atom::SOURCE && !targeting)
     {
         return Err("engine:cost modifier of the spell itself".into());
     }

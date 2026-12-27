@@ -52,11 +52,12 @@ const SPELL_CARD: u64 = 1 << 11 | 1 << pf::status::CARD;
 /// card, its face and index (`meta`, face in the low nibble), the permanent's
 /// controller, its per-counter multiplier (`scale`, 1 when constant) and, for
 /// a filter that reads the permanent's choice, the marks it made as it entered
-/// (`chosen`, CR 607.2, 601.2f). A row's filter never reads its source object
-/// (compile refuses one that does), so the permanent itself is not kept.
+/// (`chosen`, CR 607.2, 601.2f). Only a [`flag::TARGETING`] row's filter reads its source object
+/// ("that target this creature"; compile refuses any other), found by its slot.
 #[derive(Clone, Copy, Default)]
 struct Row {
-    /// The slot of the source, for a modifier that spares its own source ([`flag::OTHER`]).
+    /// The slot of the source, for a modifier that spares its own source ([`flag::OTHER`]) or
+    /// reads it as a target ([`flag::TARGETING`]).
     slot: u16,
     card: u16,
     meta: u8,

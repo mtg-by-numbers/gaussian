@@ -1,0 +1,52 @@
+# Two cards cast face down are told apart by nobody but their controller; the one returned to its
+# owner's hand is shown to every player as it goes, the other stays unknown (CR 708.5, 708.9).
+scenario a-face-down-creature-that-leaves-is-shown-to-everyone
+cites 708.9 708.5
+source cr-rule 708.9
+seats 3
+format duel
+tag face-down multiplayer oracle
+def "Hidden Brute" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "Undertow Stand-in" oracle 27ffdf11-bb7f-40bf-94c4-6bfbc41668e5
+
+[setup]
+card p2 hand "Hidden Brute" as @one
+card p2 hand "Hidden Brute" as @two
+card p2 hand "Undertow Stand-in" as @back
+mana p2 {6}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @one as face-down
+p2 pass
+p3 pass
+p1 pass
+p2 cast @two as face-down
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+not-known @one p1
+not-known @two p1
+not-known @one p3
+not-known @two p3
+
+[actions]
+p2 cast @back target @one
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @one hand
+known @one p1
+known @one p3
+zone @two battlefield
+not-known @two p1
+not-known @two p3
+known @two p2

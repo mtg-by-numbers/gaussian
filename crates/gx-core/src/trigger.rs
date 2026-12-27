@@ -326,6 +326,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
             u32::from(x.amount)
         }
         Some(K::Act) if ev.cause == act_kind::DAMAGE_PREVENTED => ev.b,
+        // CR 701.22d, 701.25d: the cards looked at while scrying or surveilling.
+        Some(K::Act) if matches!(ev.cause, act_kind::SCRIED | act_kind::SURVEILED) => ev.b,
         // CR 603.10a: what the look-back match kept (`carry`).
         Some(K::ZoneMove) => u32::from(x.amount),
         _ => 0,
@@ -425,7 +427,7 @@ fn cast_amount<G: EmitStore + ?Sized>(
     p.amount = u16::try_from(all.saturating_sub(later.count())).unwrap_or(u16::MAX);
 }
 
-/// Sets `p`'s event player to the player delayed
+/// Sets `p`'s event player to the player and its amount to the number delayed
 /// record `row` keeps, if any (CR 603.7c).
 #[cold]
 #[inline(never)]
@@ -440,6 +442,9 @@ fn kept_player<G: EmitStore + ?Sized>(g: &mut G, row: u16, p: &mut Pending) {
     };
     if kept != 0 {
         p.set_event_seat(kept);
+    }
+    if r.number != 0 && !gx_state::mutant::on("delayed-number-forgotten") {
+        p.amount = r.number;
     }
 }
 

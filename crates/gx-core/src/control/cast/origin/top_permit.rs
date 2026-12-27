@@ -44,17 +44,17 @@
 
 use core::mem::offset_of;
 
-use gx_prog::player_rule::{PlayerRule, kind, limited, permit};
+use gx_prog::player_rule::{PlayerRule, gate, kind, limited, permit};
 use gx_prog::spell::{GENERIC, Pips};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::journal::{FullLog, Journal};
+use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, status};
 use gx_view::chars;
-use gx_view::derive::{Buffer, Program, View, ViewId};
+use gx_view::derive::{Buffer, Program, Source, View, ViewId};
 
 use super::super::{Listing, SlotWalk, header_byte, operand};
 use super::spend::Spend;
@@ -89,7 +89,6 @@ const TYPES_OF: [u16; 5] = [
 #[derive(Clone, Copy)]
 struct Src {
     obj: ObjRef,
-    seat: u8,
     kind: u8,
     n: u8,
     face: u8,
@@ -100,7 +99,6 @@ struct Src {
 impl Src {
     const NONE: Src = Src {
         obj: ObjRef::NONE,
-        seat: 0,
         kind: kind::NONE,
         n: 0,
         face: 0,
@@ -122,62 +120,125 @@ impl Src {
 pub(super) struct Permits {
     n: usize,
     src: [Src; MAX],
+    /// More than [`MAX`] different ones hold: the rest are not in the list.
+    over: bool,
 }
 
 impl Permits {
     const NONE: Permits = Permits {
         n: 0,
         src: [Src::NONE; MAX],
+        over: false,
     };
 
-    /// The permissions of `who` (every seat's for `None`): the player rules each has now
+    /// The permissions of `seat`: the player rules it has now
     /// ([`crate::control::player_rules::walk`]), its permanents', its emblems' and those an effect
     /// gives it.
-    fn of<G: EmitStore + ?Sized>(
+    fn of<G: EmitStore + Source + ?Sized>(
         prog: &dyn Program,
         g: &mut G,
         v: &View<'_>,
-        who: Option<u8>,
+        seat: u8,
     ) -> Permits {
         let mut out = Permits::NONE;
-        let seats = who.map_or(0..g.regions().n as u8, |s| s..s + 1);
-        for seat in seats {
+        // How many of the permissions, in the walk's order, have been taken into the list. The walk
+        // holds the store, so conditions are asked after it; if they make room, it goes on from there.
+        let mut done = 0;
+        loop {
+            let (mut nth, from) = (0, out.n);
             crate::control::player_rules::walk(prog, g, v, seat, |slot, at, list| {
                 let obj = ObjRef {
                     slot,
                     incarnation: 0,
                 };
-                out.add(obj, seat, at, list);
+                nth = out.add(obj, at, list, nth, &mut done);
             });
-        }
-        let slots = g.regions().slots;
-        for s in out.src.iter_mut().take(out.n) {
-            s.obj.incarnation = slots
-                .get(usize::from(s.obj.slot))
-                .map_or(0, |x| x.incarnation);
-        }
-        out
-    }
-
-    /// Keeps each permission among `list`, the player rules of `(card, face)`
-    /// on the permanent `obj`, by its place in the list; past [`MAX`]
-    /// sources the rest are dropped.
-    fn add(&mut self, obj: ObjRef, seat: u8, (card, face): (u16, u8), list: &[PlayerRule]) {
-        for (i, rule) in list.iter().enumerate() {
-            if kind::is_permit(rule.kind) {
-                self.push(obj, seat, (card, face), i, rule);
+            let slots = g.regions().slots;
+            for s in out.src.iter_mut().take(out.n).skip(from) {
+                s.obj.incarnation = slots
+                    .get(usize::from(s.obj.slot))
+                    .map_or(0, |x| x.incarnation);
+            }
+            out.keep_holding(prog, g, v, seat);
+            // Engine point (CR 601.3): wrong, what found no room at first is passed by.
+            if done >= nth || gx_state::mutant::on("permits-cut-unasked") {
+                return out;
+            }
+            out.keep_different(prog);
+            if out.n == MAX {
+                out.over = true;
+                return out;
             }
         }
     }
 
-    /// Keeps the permission `rule`, the `i`th player rule of `(card, face)`.
-    fn push(&mut self, obj: ObjRef, seat: u8, at: (u16, u8), i: usize, rule: &PlayerRule) {
+    /// Drops the permissions of `seat` whose condition does not hold now (CR 611.3a).
+    fn keep_holding<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        prog: &dyn Program,
+        g: &mut G,
+        v: &View<'_>,
+        seat: u8,
+    ) {
+        self.keep(|_, s| look::holds(prog, g, v, seat, s));
+    }
+
+    /// Keeps one of several permissions that allow the same plays, so that the list holds [`MAX`]
+    /// different ones.
+    #[cold]
+    fn keep_different(&mut self, prog: &dyn Program) {
+        self.keep(|before, s| !before.iter().any(|x| same(prog, x, s)));
+    }
+
+    /// Drops each permission that `f` says no to, given those kept before it.
+    fn keep(&mut self, mut f: impl FnMut(&[Src], &Src) -> bool) {
+        let mut kept = 0;
+        for i in 0..self.n {
+            let Some(&s) = self.src.get(i) else { break };
+            if f(self.src.get(..kept).unwrap_or(&[]), &s) {
+                if let Some(at) = self.src.get_mut(kept) {
+                    *at = s;
+                }
+                kept += 1;
+            }
+        }
+        self.n = kept;
+    }
+
+    /// The permissions, or a counted capacity stall (D6) if more than [`MAX`] different ones hold.
+    fn whole(self) -> Result<Permits, StepError> {
+        if self.over { Err(too_many()) } else { Ok(self) }
+    }
+
+    /// Takes the permissions among `list`, the player rules of `(card, face)` on the permanent `obj`,
+    /// by their place in the list, while there is room. `nth` is the number of permissions walked
+    /// before this list, the answer that after it; those below `done` have been taken before.
+    fn add(
+        &mut self,
+        obj: ObjRef,
+        at: (u16, u8),
+        list: &[PlayerRule],
+        mut nth: usize,
+        done: &mut usize,
+    ) -> usize {
+        for (i, rule) in list.iter().enumerate() {
+            if kind::is_permit(rule.kind) {
+                if nth == *done && self.push(obj, at, i, rule) {
+                    *done += 1;
+                }
+                nth += 1;
+            }
+        }
+        nth
+    }
+
+    /// Keeps the permission `rule`, the `i`th player rule of `(card, face)`; false if there is no room.
+    fn push(&mut self, obj: ObjRef, at: (u16, u8), i: usize, rule: &PlayerRule) -> bool {
         let (Ok(idx), Some(src)) = (u8::try_from(i), self.src.get_mut(self.n)) else {
-            return;
+            return false;
         };
         *src = Src {
             obj,
-            seat,
             kind: rule.kind,
             n: rule.n,
             face: at.1,
@@ -185,6 +246,7 @@ impl Permits {
             card: at.0,
         };
         self.n += 1;
+        true
     }
 
     /// The permissions of kind `k`.
@@ -195,6 +257,40 @@ impl Permits {
     fn any(&self, k: u8) -> bool {
         self.of_kind(k).next().is_some()
     }
+}
+
+/// Whether two permissions whose conditions hold allow the same plays: the same rule but for its
+/// condition, of a kind that keeps no use of its own to spend and with a filter that reads nothing of the
+/// permanent (CR 601.3).
+fn same(prog: &dyn Program, a: &Src, b: &Src) -> bool {
+    use gx_prog::filter::needs;
+    let (x, y) = (a.rule(prog), b.rule(prog));
+    let unspent = match a.kind {
+        kind::PLAY_FROM_TOP
+        | kind::CAST_FROM_HAND_FREE
+        | kind::SPEND_ANY_TYPE
+        | kind::PLAY_LANDS_FROM_GRAVE => true,
+        kind::PLAY_LIMITED => a.n & limited::ANY_NUMBER != 0,
+        _ => false,
+    };
+    a.kind == b.kind
+        && unspent
+        && gate::plain(a.n) == gate::plain(b.n)
+        && x.filter == y.filter
+        && !x.filter.reads_chosen()
+        && x.filter.needs & needs::OPERANDS == 0
+        && x.filter.self_reads == 0
+        && (x.filter.ctx_reads == 0 || (a.card, a.face) == (b.card, b.face))
+}
+
+/// The capacity stall of a seat with more than [`MAX`] different play permissions (D6).
+#[cold]
+fn too_many() -> StepError {
+    StepError::Stall(CapacityExceeded {
+        what: Capacity::Pool,
+        need: MAX as u32 + 1,
+        free: MAX as u32,
+    })
 }
 
 /// The permissions of `seat` a listing reads: from the player rules it holds
@@ -227,8 +323,12 @@ fn listed<
             slot: s.slot,
             incarnation: slots.get(usize::from(s.slot)).map_or(0, |x| x.incarnation),
         };
-        out.push(obj, seat, (s.card, s.face), i, rule);
+        if !out.push(obj, (s.card, s.face), i, rule) {
+            // No room before the conditions are asked: the walk that asks them as it goes.
+            return gather(cx, seat);
+        }
     }
+    out.keep_holding(prog, cx.g, &cx.d.view(), seat);
     Ok(out)
 }
 
@@ -243,7 +343,7 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Permits::NONE);
     }
     cx.pull(ViewId::Chars)?;
-    Ok(Permits::of(prog, cx.g, &cx.d.view(), Some(seat)))
+    Permits::of(prog, cx.g, &cx.d.view(), seat).whole()
 }
 
 /// Whether `card` (and its derived CDA entry `entry`, when known) passes
@@ -700,7 +800,7 @@ pub(in crate::control) use grant::entering;
 mod lands;
 pub(in crate::control) use lands::{land_ok, lands, spend_land};
 mod look;
-pub(in crate::control) use look::look;
+pub(in crate::control) use look::{look, look_between};
 mod any_type;
 mod each_turn;
 pub(in crate::control::cast) use any_type::{listed_any, spends};

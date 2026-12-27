@@ -180,7 +180,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReplCondGateIgnored,
         &["615.1"],
-        &["a-real-pilot-prevents-damage-only-while-an-artifact-creature-you-control-attacks"],
+        &[
+            "a-real-pilot-prevents-damage-only-while-an-artifact-creature-you-control-attacks",
+            "a-real-equipment-prevents-damage-only-while-its-controller-has-a-full-party",
+            "a-real-enchantment-prevents-damage-only-while-you-have-a-permanent-of-each-color",
+        ],
     ),
     (
         M::ReplCondGateIgnored,

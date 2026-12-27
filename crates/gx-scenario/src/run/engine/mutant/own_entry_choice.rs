@@ -14,6 +14,9 @@ group! {
     TokenEntryGoesFirst,
     /// What a copied card does itself as the copy enters is applied before the other effects, unasked (wrong, CR 616.1e).
     CopiedEntryGoesFirst,
+    /// The card that a land of another player asks for is put among the active player's rows, away from its question
+    /// (wrong, CR 614.1c).
+    ShownCardRankedAlone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +25,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnEntryChoiceForgetsApplied, "own-entry-choice-forgets-applied"),
     (M::TokenEntryGoesFirst, "token-entry-goes-first"),
     (M::CopiedEntryGoesFirst, "copied-entry-goes-first"),
+    (M::ShownCardRankedAlone, "shown-card-ranked-alone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -62,6 +66,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-copied-land-declined-to-reveal-for-before-the-other-effect-enters-untapped",
         ],
     ),
+    (
+        M::ShownCardRankedAlone,
+        &["614.1c"],
+        &[
+            "a-land-of-another-player-shows-no-card-when-they-decline",
+            "two-lands-of-two-other-players-show-one-card-and-none",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -70,4 +82,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnEntryChoiceForgetsApplied, "gx-core::control::replace"),
     (M::TokenEntryGoesFirst, "gx-core::act::entering"),
     (M::CopiedEntryGoesFirst, "gx-core::act::entering"),
+    (M::ShownCardRankedAlone, "gx-core::replace::apnap"),
 ];

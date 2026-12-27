@@ -47,10 +47,10 @@ fn a_permit_reads_its_rule_from_the_program() {
     };
     let list = Stub.player_rules(3, 1);
     let mut p = Permits::NONE;
-    p.add(obj, 2, (3, 1), list);
+    assert_eq!(p.add(obj, (3, 1), list, 0, &mut 0), 2);
     assert_eq!(p.n, 2, "the two play permissions, not the other rule");
     let top = p.of_kind(kind::PLAY_FROM_TOP).next().unwrap();
-    assert_eq!((top.obj, top.seat, top.n), (obj, 2, RULES[1].n));
+    assert_eq!((top.obj, top.n), (obj, RULES[1].n));
     assert!(core::ptr::eq(top.rule(&Stub), &list[1]));
     let free = p.of_kind(kind::CAST_FROM_HAND_FREE).next().unwrap();
     assert!(core::ptr::eq(free.rule(&Stub), &list[2]));
@@ -59,6 +59,82 @@ fn a_permit_reads_its_rule_from_the_program() {
     let gone = Src { card: 7, ..*top };
     assert_eq!(*gone.rule(&Stub), PlayerRule::NONE);
     assert!(core::mem::size_of::<Src>() <= 16);
+}
+
+/// CR 601.3: the same permission over and over takes one place in the list, a different one its own,
+/// and no permission is passed by when the list is full: the walk goes on from the first not taken.
+#[test]
+fn equal_permits_share_a_place_and_the_walk_goes_on() {
+    let list = Stub.player_rules(3, 1);
+    let (mut p, mut done) = (Permits::NONE, 0);
+    let mut nth = 0;
+    for slot in 0..6 {
+        let obj = ObjRef {
+            slot,
+            incarnation: 1,
+        };
+        nth = p.add(obj, (3, 1), list, nth, &mut done);
+    }
+    assert_eq!((nth, done, p.n), (12, MAX, MAX));
+    p.keep_different(&Stub);
+    assert_eq!(p.n, 2);
+    let before = done;
+    nth = 0;
+    for slot in 0..6 {
+        let obj = ObjRef {
+            slot,
+            incarnation: 1,
+        };
+        nth = p.add(obj, (3, 1), list, nth, &mut done);
+    }
+    assert_eq!((nth, done, p.n), (12, 12, 2 + 12 - before));
+    assert!(p.whole().is_ok());
+    let full = Permits {
+        over: true,
+        ..Permits::NONE
+    };
+    assert!(matches!(full.whole(), Err(StepError::Stall(_))));
+}
+
+/// CR 601.3: permissions that spend nothing are one; each use that a permission gives once a turn is its
+/// own, however equal the texts are.
+#[test]
+fn only_permissions_that_spend_nothing_are_equal() {
+    use gx_prog::player_rule::limited::ANY_NUMBER;
+    static LIST: [PlayerRule; 4] = [
+        rule(kind::PLAY_LANDS_FROM_GRAVE, 0, 0),
+        rule(kind::PLAY_LIMITED, ANY_NUMBER, 0),
+        rule(kind::PLAY_LIMITED, 0, 0),
+        rule(kind::PLAY_FROM_GRAVE_PER_TYPE, 0, 0),
+    ];
+    struct Four;
+    impl Program for Four {
+        fn face(&self, _: u16, _: u8) -> Face {
+            Face::default()
+        }
+        fn statics(&self, _: u16, _: u8) -> &[Static] {
+            &[]
+        }
+        fn part(&self, _: u16, _: u8) -> Option<Part> {
+            None
+        }
+        fn player_rules(&self, _: u16, _: u8) -> &[PlayerRule] {
+            &LIST
+        }
+    }
+    let src = |slot: u16, i: u8| Src {
+        obj: ObjRef {
+            slot,
+            incarnation: 1,
+        },
+        kind: LIST[usize::from(i)].kind,
+        n: LIST[usize::from(i)].n,
+        face: 0,
+        idx: i,
+        card: 5,
+    };
+    let equal = [0, 1, 2, 3].map(|i| same(&Four, &src(1, i), &src(2, i)));
+    assert_eq!(equal, [true, true, false, false]);
 }
 
 const SUB_DRAGON: u16 = 41;
@@ -183,7 +259,6 @@ fn passes_checks_printed_subtypes_changeling_and_chosen_type() {
     };
     let mk = |idx| Src {
         obj: src_obj,
-        seat: 0,
         kind: kind::PLAY_FROM_TOP,
         n: 0,
         face: 0,

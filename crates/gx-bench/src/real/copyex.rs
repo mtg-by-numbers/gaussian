@@ -203,7 +203,11 @@ fn patch(
         };
         // `COPY_VALUE` names its template in the third operand, 0 for none.
         let becomes = ins.op == Opcode::CopyValue;
-        if ins.op != Opcode::CreateTokenCopyExcept && !becomes {
+        let made = matches!(
+            ins.op,
+            Opcode::CreateTokenCopyExcept | Opcode::CopyStackObjectExcept
+        );
+        if !made && !becomes {
             continue;
         }
         let at = if becomes { 2 } else { 0 };

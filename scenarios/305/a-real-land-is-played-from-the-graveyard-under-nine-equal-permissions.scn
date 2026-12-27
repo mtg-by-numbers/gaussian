@@ -1,0 +1,32 @@
+# Nine permanents of p1 (Oracle id 33c722cf-b4bf-431f-aefd-ee96241a7fbf) say that p1 may play lands from
+# their graveyard. That is one permission nine times over: p1 plays the land from there, one a turn (CR
+# 305.1, 305.2).
+scenario a-real-land-is-played-from-the-graveyard-under-nine-equal-permissions
+cites 305.2
+source cr-rule 305.2
+seats 4
+format commander
+tag land graveyard static oracle multiplayer
+def "Stand-in Trove" oracle 33c722cf-b4bf-431f-aefd-ee96241a7fbf
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Trove" x 9
+card p1 graveyard "Stand-in Wood" as @wood
+card p1 graveyard "Stand-in Wood" as @more
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+playable @wood
+
+[actions]
+p1 play @wood
+
+[expect]
+zone @wood battlefield
+not-playable @more

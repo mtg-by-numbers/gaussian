@@ -1,0 +1,40 @@
+# Whenever it attacks this Dragon gets +X/+X, X the greatest power among other Dragons its controller
+# controls and Dragon cards in their graveyard (CR 608.2h). A 3/3 Dragon is on the battlefield and a
+# 4/4 Dragon card in the graveyard: X is 4. An opponent's and a nonDragon creature card of more power
+# count nothing.
+scenario a-real-attacker-grows-by-the-greatest-power-on-the-battlefield-or-in-the-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger attack power graveyard oracle
+def "Stand-in Dragon" oracle 250052a7-1ba5-45d2-aa32-b787fd637fa5
+def "Stand-in Drk3" oracle fff28b30-9903-4a0a-a723-31216abd457d
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @src
+card p1 battlefield "Stand-in Drk3" as @small
+card p1 graveyard "Stand-in Dragon" as @dead
+card p1 graveyard "Stand-in Wurm" as @no
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @src p2
+p1 attack done
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @src 8
+toughness @src 8

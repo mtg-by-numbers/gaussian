@@ -6,6 +6,7 @@ use crate::ce::part::{COUNT_HAND, COUNT_YARDS, Op, static_cond, zone_bit};
 use crate::ce::{self, flag, head};
 use crate::chars::{entry_at, field, sig, sig_of};
 use crate::derive::{self, Facts, Parts, Program, dynamic};
+use gx_prog::count::{amount, amount_of};
 use gx_state::event::chars_field as cf;
 use gx_state::event::emit::{ce_scope, commander};
 use gx_state::zone;
@@ -144,7 +145,11 @@ const fn count_zones(arg: u64) -> u8 {
     if arg & COUNT_YARDS != 0 {
         z |= zone_bit::GRAVEYARD;
     }
-    z
+    match amount_of(arg) {
+        amount::HAND_MOST | amount::HANDS => z | zone_bit::HAND,
+        amount::YARDS => z | zone_bit::GRAVEYARD,
+        _ => z,
+    }
 }
 
 /// Whether slot `si` is outside everything a counted size or a condition

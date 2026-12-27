@@ -1,0 +1,41 @@
+# p1's instant names p2: each draw of p2 this turn is p1's instead (CR 121.6, 614.6), with the card
+# in the graveyard. p3 draws as always, and so does p2 in the next turn.
+scenario a-real-instant-gives-its-controller-each-draw-of-its-target-this-turn
+cites 614.6 121.6
+source cr-rule 614.6
+seats 3
+format duel
+tag replacement draw target oracle
+def "False Reader" oracle ba4f9450-d468-4686-9f48-00fa08c6ac52
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "False Reader" as @read
+mana p1 {U}{U}{U}{U}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+card p3 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @read target p2
+p1 pass
+p2 pass
+p3 pass
+p1 op DRAW p2 2
+p1 op DRAW p3 1
+
+[expect]
+zone @read graveyard
+count p1 hand 2
+count p2 hand 0
+count p3 hand 1
+
+[actions]
+p1 pass-to p2 main1
+p2 op DRAW p2 1
+
+[expect]
+count p1 hand 2
+count p2 hand 2

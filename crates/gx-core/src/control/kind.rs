@@ -137,7 +137,8 @@ pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
             // CR 601.2h: an alternative cost's tap or a kick's sacrifice picks
             // permanents the caster controls (`cast::costs`), as an
             // activation's cost stage does.
-            stage::COSTS => Topic::Permanent,
+            // CR 702.180b: so does the creature tapped for harmonize.
+            stage::COSTS | stage::TOTAL => Topic::Permanent,
             _ => Topic::Plain,
         },
         FrameKind::Choose => match ckind & 0x0f {

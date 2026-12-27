@@ -134,6 +134,10 @@ pub fn number(v: &Value) -> Result<Num, Refusal> {
         Some("CountObjects") => count_objects(args(v)),
         // In a damage trigger's body only (the dmgtrig family).
         Some("EventAmount") => super::dmgtrig::amount().map_or_else(|| refuse("Expr", v), Ok),
+        // CR 603.7c: the number a delayed trigger keeps, marked by the `m1p_delayed` lane.
+        Some(super::lanes::m1p_delayed::HELD_NUMBER) => {
+            Ok(Num::Expr(Box::new(gx_ir::arith::Expr::EventAmount)))
+        }
         // The arith family, else today's refusal by the `Expr::` kind.
         _ => super::arith::number(v).unwrap_or_else(|| refuse("Expr", v)),
     }
@@ -184,6 +188,12 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
             Ok(ObjRef::AttachedToSourceLki)
         }
         Some("AttachedToCurrentOrLastKnown") => Err(shape("attached to another object")),
+        // CR 603.10, 701.9a: "that card", where the discard put it.
+        Some("Discarded") if super::evsubj::in_discard_body() => Ok(ObjRef::EventSubject),
+        // CR 603.2, 608.2h: "that creature", the one object the trigger's event is about.
+        Some("EventSubject") if super::evsubj::in_body() || super::evsubj::in_target_body() => {
+            Ok(ObjRef::EventSubject)
+        }
         // CR 400.7j: the object an activated ability's cost moved (as paid, or
         // what the payment made of it).
         Some("Query") => match paid_object(v, ("Before", "Inputs"))
@@ -244,6 +254,15 @@ fn source_card_zone(v: &Value) -> Option<Zone> {
         return None;
     }
     zone(sa.get("zone").and_then(Value::str)).ok()
+}
+
+/// The set of the one object `o`: that of the event, a block pair's other creature (CR 509.3d) or
+/// the card discarded, is the one-member group its trigger carries.
+pub(super) fn one(o: ObjRef) -> ObjSet {
+    match o {
+        ObjRef::EventSubject => ObjSet::EventGroup,
+        o => ObjSet::One(o),
+    }
 }
 
 /// The register of `Target { slot, index }`: the slot's target, index 0
@@ -808,21 +827,25 @@ fn count_objects(v: &Value) -> Result<Num, Refusal> {
     if parts.len() == 1 {
         return Ok(Num::Count(Box::new(parts.pop().unwrap())));
     }
-    let mut zones = Vec::with_capacity(parts.len());
-    for p in &parts {
-        let ObjSet::Zone { zone, .. } = p else {
-            return Err(shape("count union"));
-        };
-        if zones.contains(zone) {
-            return Err(shape("count union"));
-        }
-        zones.push(*zone);
+    if !disjoint(&parts) {
+        return Err(shape("count union"));
     }
     let mut iter = parts.into_iter().map(|s| Num::Count(Box::new(s)));
     let first = iter.next().ok_or_else(|| shape("count union"))?;
     Ok(iter.fold(first, |acc, x| {
         Num::Expr(Box::new(gx_ir::arith::Expr::Add(acc, x)))
     }))
+}
+
+/// Whether `parts` are objects of different zones: an object is in one of them alone, so what
+/// goes over the arms one by one meets it once (CR 400.1).
+fn disjoint(parts: &[ObjSet]) -> bool {
+    let zone = |p: &ObjSet| match p {
+        ObjSet::Zone { zone, .. } => Some(*zone),
+        _ => None,
+    };
+    let at = |(i, p)| zone(p).is_some_and(|z| !parts[..i].iter().any(|q| zone(q) == Some(z)));
+    parts.iter().enumerate().all(at)
 }
 
 /// Whether `v` is a `Zone` object set whose `scope.Players.players` is a `Union`.
@@ -888,22 +911,20 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
     match kind(v) {
         Some("Union") => match a.arr().unwrap_or(&[]) {
             [one] => set(one),
-            _ => Err(shape("object set union")),
+            // "From your hand or graveyard", "your commander, wherever it is".
+            _ => {
+                let mut arms = Vec::new();
+                set_list(v, &mut arms)?;
+                match disjoint(&arms) {
+                    true => Ok(ObjSet::Union(arms)),
+                    false => Err(shape("object set union")),
+                }
+            }
         },
         // CR 603.2, 608.2c: the object a trigger fired for, read as a set, is
         // the one-member event group a single-event trigger carries (M1-12a).
-        // Only the bare reference lowers: `obj_ref` still refuses
-        // `EventSubject`, so `ControllerOf(EventSubject)`, a property read on
-        // it and an `ObjectMatches` over it keep their kind refusals.
         Some("One") if kind(a) == Some("EventSubject") => Ok(ObjSet::EventGroup),
-        // CR 509.3d: "that creature" of a block pair, the same one-member group.
-        Some("One")
-            if kind(a) == Some("BlockPair")
-                && obj_ref(a).is_ok_and(|o| o == ObjRef::EventSubject) =>
-        {
-            Ok(ObjSet::EventGroup)
-        }
-        Some("One") => Ok(ObjSet::One(obj_ref(a)?)),
+        Some("One") => obj_ref(a).map(one),
         Some("Targets") => a
             .int()
             .and_then(|s| u8::try_from(s).ok())
@@ -1052,6 +1073,23 @@ fn still_exiled(a: &Value) -> Option<&Value> {
     (a.get("zone")?.str() == Some("Exile")).then_some(all)
 }
 
+/// The one object and the zone of "it, if it is still there": `InZone { One(o), z }`, or the
+/// `Query` of index 0 over it.
+pub(super) fn one_still_in(v: &Value) -> Option<(&Value, &str)> {
+    let q = args(v);
+    let set = match (kind(v)?, kind(q)) {
+        ("One", Some("Query")) if args(q).get("index").and_then(Value::int) == Some(0) => {
+            args(q).get("objects")?
+        }
+        _ => v,
+    };
+    let one = args(set)
+        .get("objects")
+        .filter(|_| kind(set) == Some("InZone"))?;
+    let at = args(set).get("zone").and_then(Value::str)?;
+    (kind(one) == Some("One")).then_some((one, at))
+}
+
 /// The set of `One(Query(set))` as [`still_exiled`] reads it: "the exiled card".
 pub(super) fn the_exiled(one: &Value) -> Option<&Value> {
     let one = Some(one).filter(|o| kind(o) == Some("One"))?;
@@ -1129,26 +1167,34 @@ fn present_state_only(f: &Value) -> bool {
 
 /// Lowers `ObjectSet::Matching { filter, objects }` when `filter` passes
 /// [`present_state_only`] and `objects` lowers to an [`ObjSet::Zone`]
-/// (CR 109.2, 506.4, 608.2c).
+/// (CR 109.2, 506.4, 608.2c), or to a union of them, each arm tested.
 fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
     let f_node = a.get("filter").unwrap_or(&Value::Null);
     if !present_state_only(f_node) {
         return refuse("ObjectSet", v);
     }
     let pred = filter(f_node)?;
-    let Ok(ObjSet::Zone {
-        zone,
-        players,
-        filter: zf,
-    }) = set(a.get("objects").unwrap_or(&Value::Null))
-    else {
-        return refuse("ObjectSet", v);
+    let passing = |s: ObjSet| match s {
+        ObjSet::Zone {
+            zone,
+            players,
+            filter,
+        } => Some(ObjSet::Zone {
+            zone,
+            players,
+            filter: and(filter, pred.clone()),
+        }),
+        _ => None,
     };
-    Ok(ObjSet::Zone {
-        zone,
-        players,
-        filter: and(zf, pred),
-    })
+    let set = match set(a.get("objects").unwrap_or(&Value::Null)) {
+        Ok(ObjSet::Union(arms)) => {
+            let arms: Option<Vec<_>> = arms.into_iter().map(passing).collect();
+            arms.map(ObjSet::Union)
+        }
+        Ok(one) => passing(one),
+        Err(_) => None,
+    };
+    set.map_or_else(|| refuse("ObjectSet", v), Ok)
 }
 
 /// The player set of an `AttackingDefender`. CR 508.1b: a creature attacks

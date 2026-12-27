@@ -513,7 +513,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if sl.pile != 0 {
             return Err(EmitError::BadOperand(k));
         }
-        let from = sl.zone;
+        let (from, knew) = (sl.zone, sl.known);
         let stack = zone::stack(self.n);
         let plan = self.plan_move(si as u16, from, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -548,12 +548,21 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 708.4, 702.168b: a spell cast face down is face down with the
         // profile in `c` bits 16..23 (0 the plain 2/2, 2 disguised with ward
         // {2}) as it is put on the stack; the carry resolves it so.
-        if sl.cast_as == super::cast_as::FACE_DOWN {
+        let down = sl.cast_as == super::cast_as::FACE_DOWN;
+        if down {
             sl.status |= status::FACE_DOWN;
             sl.down = (ev.c() >> 16) as u8;
+            // CR 708.2, 708.5: it has none of the card's text, and the routine's number, which
+            // every seat sees, would name the card.
+            sl.stack_ability = 0;
         }
         if let Some(c) = caster {
             sl.set_controller(c);
+        }
+        // CR 708.5: its controller may look at a face-down spell, and who knew the card before
+        // it was cast still does. Engine point: wrong, every seat knows it as any other spell.
+        if down && !crate::mutant::on("face-down-cast-known-to-all") {
+            sl.known = knew | zone::widen_seat(sl.controller(), self.seat_facts);
         }
         Ok((
             r,

@@ -458,7 +458,8 @@ fn counted(count: &Value) -> bool {
         Some("Constant") => args(count).int().is_some_and(|n| n >= 0),
         // "That many": the damage of the trigger's event (CR 603.2, 120.3).
         Some("CountObjects" | "ObjectProperty" | "AnnouncedX" | "EventAmount") => true,
-        Some("CountDistinct" | "Aggregate" | "CountCounters") => true,
+        // CR 120.10: the excess damage an earlier instruction dealt (`crate::lower::excess`).
+        Some("CountDistinct" | "Aggregate" | "CountCounters" | "ExcessDamage") => true,
         Some("CountPlayers") => kind(args(count)) == Some("OpponentsAttackedBy"),
         Some("Add" | "Subtract" | "Multiply") => args(count)
             .arr()

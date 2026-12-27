@@ -310,7 +310,8 @@ impl SeatView<'_> {
             | link::WARPED
             | link::PLAY_PERMIT
             | link::TURN_RULE
-            | link::GAME_RULE => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),
+            | link::GAME_RULE
+            | link::UNTAP_SKIP => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),
             link::CAST_THIS_TURN | link::CHOSEN_PLAYER => u16::from(self.rel(val as u8)),
             _ => val,
         }

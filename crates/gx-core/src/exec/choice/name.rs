@@ -51,6 +51,11 @@ impl Exec<'_> {
         if matches!(b, Arg::Imm(i) if i >= super::option::OPTION_BASE) {
             return self.choose_option_step(g, routine, ins, pc);
         }
+        if let Arg::Imm(i) = b
+            && let Some(on) = super::counter_kind::register(i)
+        {
+            return self.choose_counter_kind(g, routine, ins, on, pc);
+        }
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
         };

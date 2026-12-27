@@ -1,0 +1,77 @@
+# Four seats. The 3/3 of Oracle id ec9c35f2 may exile a nontoken creature as it enters and gets +X/+Y, the exiled
+# creature card's power and toughness (CR 607.2a). One copy exiles a 7/6: 10/9. Another exiles a crewed Vehicle, which
+# is no creature card in exile, and stays 3/3. When the 7/6 leaves exile the first is 3/3 again.
+scenario a-real-size-adds-the-size-of-the-creature-card-it-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile layers oracle multiplayer
+def "Stand-in Copier" oracle ec9c35f2-6a68-45e7-a86e-9f5af9fe28fc
+def "Obelisk" oracle 20932bca-52be-4288-9c7d-4154650c5ec9
+def "Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Obelisk" as @v
+card p1 battlefield "Wurm" as @w
+card p1 hand "Stand-in Copier" as @a
+card p1 hand "Stand-in Copier" as @b
+mana p1 {U}{U}{12}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v ability 0
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @v creature
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @w exile
+stats @a 10 9
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @v exile
+stats @b 3 3
+stats @a 10 9
+
+[actions]
+p1 op MOVE @w graveyard
+
+[expect]
+stats @a 3 3

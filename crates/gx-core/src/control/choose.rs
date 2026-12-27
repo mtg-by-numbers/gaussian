@@ -61,6 +61,7 @@ use gx_view::derive::{Buffer, ViewId};
 // The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`,
 // `DAMAGE`, `PLAYER`), and the kind table itself (`kind`).
 mod chosen;
+mod counter_kind;
 mod damage;
 pub mod departed;
 pub(super) mod discard;
@@ -431,8 +432,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pull_chars(cx)?;
     let convoke_dest = super::cast::convoke::Ops(cx).is_choose(at);
     let crew = power::of(cx, at);
-    let left = if ck & 0x0f == kind::NAME {
-        name::total(cx.env.derive.prog) > 0
+    let left = if let Some(some) = answers_left(cx, f, ck & 0x0f) {
+        some
     } else if let Some(cast_f) = convoke_dest {
         super::cast::convoke::Ops(cx).list_open((cast_f, at, seat), None)
     } else if let Some(p) = crew {
@@ -492,6 +493,26 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         super::cast::cost_link::delve(cx, dest, n, done)?;
     }
     Ok(Flow::Continue)
+}
+
+/// Whether the question `f` of kind `k` still has an answer; `None` for a kind whose picks are
+/// objects, which [`discard::left`] reads. What it asks about may leave the game with a player
+/// while it is open (CR 104.3a, 800.4a): with no answer left it is over, and delivers none. Each
+/// kind with a list of its own is named here, beside [`enumerate`], which lists the answers.
+#[inline]
+fn answers_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    k: u8,
+) -> Option<bool> {
+    match k {
+        kind::NAME => Some(name::total(cx.env.derive.prog) > 0),
+        kind::OPTION => Some(option::any_left(cx.g, usize::from(f.at))),
+        kind::DAMAGE => Some(damage::any_left(cx, f)),
+        // Yes and no, always both.
+        kind::YES_NO | kind::FLOW | kind::MODAL | kind::PAY => Some(true),
+        _ => None,
+    }
 }
 
 /// [`run`] of a choice that runs apart from the picks below; `None` for any other.

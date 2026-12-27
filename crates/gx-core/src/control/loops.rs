@@ -548,7 +548,8 @@ fn pools_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv) {
         h.w(pos(r, v.source));
         h.w(pos(r, v.named));
         h.w(u64::from(v.routine) << 32 | u64::from(v.subject_filter) << 16 | u64::from(v.expires));
-        h.bytes(&[v.kind, v.qualifier, v.controller, v.flags]);
+        h.bytes(&[v.kind, v.qualifier, v.controller, v.flags, v.player]);
+        h.w(u64::from(v.number));
     });
     for_each_used(r.trig_records, r.trig_free, |_, v| {
         h.w(pos(r, v.source));

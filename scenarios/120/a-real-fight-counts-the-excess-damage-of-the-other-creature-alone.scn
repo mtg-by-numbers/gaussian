@@ -1,0 +1,62 @@
+# CR 120.10: a real spell (Oracle id fd1998c0) makes p1's 5/5 fight p2's 2/2 and adds {R} for each
+# excess damage dealt to the creature p2 controls: three. A second one makes p1's 2/2 fight p2's
+# 6/6: p1's own creature is dealt four more than lethal, which adds nothing. Red mana stays as the
+# phase ends.
+scenario a-real-fight-counts-the-excess-damage-of-the-other-creature-alone
+cites 120.10
+source cr-rule 120.10
+seats 4
+format commander
+tag damage mana excess fight oracle multiplayer
+def "Ring Bout" oracle fd1998c0-c18e-4310-82de-b6320be5fe10
+def "Sky Wyrm" oracle 0eb41c36-5910-41fd-97fc-1cae2332e5c5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Giant" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+
+[setup]
+card p1 battlefield "Sky Wyrm" as @wyrm
+card p1 battlefield "Moss Bear" as @mine
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Tall Giant" as @giant
+card p1 hand "Ring Bout" as @one
+card p1 hand "Ring Bout" as @two
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @two target @mine target @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @mine graveyard
+pool p1 2
+
+[actions]
+p1 cast @one target @wyrm target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @bear graveyard
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 3

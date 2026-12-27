@@ -1,0 +1,58 @@
+# For the turn p1 plays a land and casts a spell from the graveyard, and a card that would go to it is
+# exiled instead: the sorcery itself, put there as it is done resolving (CR 608.2n), the spell cast, and a
+# creature that dies. A token is no card, p2's cards go where they go, and the next turn is as always.
+scenario a-real-sorcery-lets-the-graveyard-be-played-and-exiles-what-would-go-there-itself-too
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replacement graveyard exile oracle
+def "Black Testament" oracle 322f0459-f394-44f0-977b-55fd0cbe0712
+def "Wood Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Black Testament" as @will
+card p1 graveyard "Wood Field" as @land
+card p1 graveyard "Red Bolt" as @bolt
+card p1 battlefield "Plain Bear" as @mine
+card p1 battlefield "Plain Bear" as @late
+card p2 battlefield "Plain Bear" as @their
+mana p1 {2}{B}{R}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @will
+p1 pass
+p2 pass
+
+[expect]
+zone @will exile
+
+[actions]
+p1 play @land
+p1 cast @bolt as grave-limited target @their
+p1 pass
+p2 pass
+p1 op DESTROY @mine
+
+[expect]
+zone @land battlefield
+zone @bolt exile
+zone @their graveyard
+zone @mine exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 op DESTROY @late
+
+[expect]
+zone @late graveyard

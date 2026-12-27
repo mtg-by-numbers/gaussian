@@ -26,17 +26,22 @@ use crate::run::engine::mutant::cr_2_3::M as Cr23;
 use crate::run::engine::mutant::cr2_layouts::M;
 use gx_view::ce::part::layout;
 
-/// Base for synthetic non-nameable rows (combined split/Room parent rows,
-/// Prototype inset defs, token and emblem faces, and dropped back faces under
+/// Base for synthetic non-nameable rows (Prototype inset defs, token and emblem faces, and dropped back faces under
 /// `NameDropsBackFace`): distinct non-zero `Face::name` ids above the legal
-/// universe `1..=name_count`.
-const SYNTHETIC_NAME_BASE: u32 = 0x0001_0000;
+/// universe `1..=name_count`, in the 16 bits one name has.
+const SYNTHETIC_NAME_BASE: u32 = 0x8000;
 
 impl ScenarioProgram {
     /// Marks non-nameable synthetic rows above [`SYNTHETIC_NAME_BASE`], then
     /// numbers the nameable rows densely and sets `name_universe`
     /// (`Program::name_count`) to the last of them.
     pub(super) fn init_name_universe(&mut self) {
+        // One name has 16 bits: the rows' names below the base, the synthetic ones from it.
+        assert!(
+            self.rows.len() < SYNTHETIC_NAME_BASE as usize,
+            "names: {} defs reach the ids of synthetic rows",
+            self.rows.len()
+        );
         let drop_back = self.mutation == Mutation::Cr2Layouts(M::NameDropsBackFace)
             // `BackFacesUnnamed`: only a card's front face is a nameable name
             // (CR 201.4c, 201.4d, 201.4f).
@@ -101,6 +106,23 @@ impl ScenarioProgram {
             };
         }
         self.name_universe = next;
+        self.name_split_rows();
+    }
+
+    /// Gives each split card and Room the names of both its halves (CR 709.4a, 709.5).
+    fn name_split_rows(&mut self) {
+        for i in 0..self.rows.len() {
+            let row = &self.rows[i];
+            if !matches!(row.layout, layout::SPLIT | layout::ROOM) {
+                continue;
+            }
+            let half = |k: usize| {
+                let r = row.faces.get(k).and_then(|&f| self.rows.get(f));
+                r.map_or(0, |r| r.face.name as u16)
+            };
+            let names = gx_prog::table::name::both(half(0), half(1));
+            self.rows[i].face.name = names;
+        }
     }
 
     /// The `Face::name` id of a `def` by its scenario name, if defined.

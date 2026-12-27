@@ -9,6 +9,7 @@
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
 //! | `PlayerRule::GrantKeyword` `"Hexproof"` | `Rule::Hexproof` | 702.11c |
 //! | `PlayerRule::PlayPermission` over a zone, with `Visibility` and `SpendManaAs` | the play permissions ([`permit`]) | 601.3, 305.1, 401.5 |
+//! | `PlayerRule::Visibility` for `"Everyone"` of a hand or the top card of a library | `Change::PlayRevealed { hand, alone: false }` | 401.5, 402.3, 701.20 |
 //! | `PlayerRule::RetainMana { colors }` | one `Change::RetainMana(colour)` per colour | 500.5, 106.4 |
 //!
 //! The subject must be this static's controller ("you",
@@ -40,7 +41,7 @@ use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility};
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "player_rule/3";
+pub const VERSION: &str = "player_rule/5";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -261,7 +262,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     // other static keeps today's refusal.
     if !changes
         .iter()
-        .any(|c| owned(c).is_some() || permit::owned(c))
+        .any(|c| owned(c).is_some() || permit::owned(c) || permit::revealed(c).is_some())
     {
         return None;
     }
@@ -271,13 +272,30 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         if x.get("affected").is_none() {
             return Err(shape("player rule players"));
         }
-        let who = who(x.get("affected").unwrap_or(&Value::Null))?;
-        let (permits, others): (Vec<_>, Vec<_>) = changes.iter().partition(|c| permit::owned(c));
+        let affected = x.get("affected").unwrap_or(&Value::Null);
+        // CR 401.5, 402.3: alone, "play with ... revealed" may speak of other players too.
+        let shown: Vec<_> = changes.iter().filter_map(permit::revealed).collect();
+        if shown.len() == changes.len() {
+            let set = affected.get("Players").and_then(subject);
+            return Ok(Ability::Static(StaticAbility {
+                scope: Scope::Players(set.ok_or_else(|| shape("player rule players"))?),
+                changes: shown,
+                cond: None,
+            }));
+        }
+        let who = who(affected)?;
+        let changes: Vec<_> = changes
+            .iter()
+            .filter(|c| permit::revealed(c).is_none())
+            .collect();
+        let (permits, others): (Vec<_>, Vec<_>) =
+            changes.into_iter().partition(|c| permit::owned(c));
         let mut changes = others
             .into_iter()
             .map(change)
             .collect::<Result<Vec<_>, _>>()?
             .concat();
+        changes.extend(shown);
         changes.extend(permit::changes(permits.into_iter())?);
         Ok(Ability::Static(StaticAbility {
             scope: Scope::Players(who),

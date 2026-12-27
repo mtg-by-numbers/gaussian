@@ -547,6 +547,11 @@ are one event (CR 615.5). A step says whether it counts the damage there was or 
 change their own permanent are a choice (CR 616.1), and the one chosen takes all the damage of that
 time (`body::one_for_all`).
 
+A body whose one step is `MORE` or `PREVENT` leaves damage: `replace::body::change` reads a number as
+the damage would be dealt (`body::number`: the counters of a kind on the replacement's permanent, that
+permanent's power, or the creatures its controller controls) and adds it to the amount or takes it
+off (CR 614.1a, 615.1).
+
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
 created by `ShieldAdd` (kind 86): a prevention effect is a continuous
@@ -627,7 +632,9 @@ rows of its routine (side table `SHIELD_ROW`, `gx-prog::side`): "you" in one is 
 `controller` and the source its `source`. `Effect::MakeReplacement` is the one record
 of such an effect (`gx-front::lower::replace_made` reads it, `gx-compile::routine::made`
 compiles it): the row keeps the one object or player the effect names, and what the effect
-describes is a filter. A body row says what happens in
+describes is a filter. An effect worded as a permanent's own replacement is
+`Effect::MakePrinted`: the same reader reads the words, `replace::row` compiles them and each row
+becomes a shield row; the player the effect names is the one the row keeps. A body row says what happens in
 place of damage or of a draw (`gx_prog::repl::body`). "Except the first one they draw in each of
 their draw steps" is the qualifier `LATER_DRAW`: the `Step` frame of a draw step keeps how many cards
 the active player had drawn as it began (`control::step::draws`). Body rows share the shield

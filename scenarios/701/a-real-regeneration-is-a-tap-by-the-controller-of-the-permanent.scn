@@ -1,0 +1,55 @@
+# CR 701.19a, 701.26a. Oracle id 0828d891 hears p1 tap an opponent's creature. p1 regenerates a creature
+# of p2 and destroys it: it stays, tapped, but its controller p2 taps it, not p1. So it is with a
+# creature that p2 regenerated.
+scenario a-real-regeneration-is-a-tap-by-the-controller-of-the-permanent
+cites 701.19a
+source cr-rule 701.19a
+seats 4
+format commander
+tag trigger tap replace oracle multiplayer
+def "Card A" oracle 0828d891-f7c3-4e51-b42e-6ce88d48ac8b
+def "Card B" oracle 0544b707-ec67-43e3-a25d-fd7005ab673d
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @grows
+card p1 hand "Card B" as @regen
+card p1 hand "Card C" as @kill
+card p1 hand "Card C" as @kill2
+card p2 battlefield "Bear" as @a
+card p2 battlefield "Bear" as @b
+regen @b
+mana p1 {W}{B}{B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @regen target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @kill target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @kill2 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+tapped @a
+zone @b battlefield
+tapped @b
+events Tap 2
+events TriggerPend 0
+power @grows 2

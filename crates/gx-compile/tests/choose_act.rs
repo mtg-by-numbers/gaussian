@@ -293,13 +293,13 @@ fn each(seats: EachSeats, chooser: EachChooser) -> Body {
     )
 }
 
-/// The opponent picks at its own seat, the greatest power is read at that seat,
-/// and the picks are one batch.
+/// The opponent picks at its own seat, the greatest power is read at that seat, below 0 too (the fold
+/// starts under every size, CR 107.1b), and the picks are one batch.
 #[test]
 fn each_opponent_chooses_in_a_seat_loop_and_the_picks_are_one_batch() {
     same(
         &each(EachSeats::Opponents, EachChooser::Seat),
-        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #14\nLOAD r1, #0\nFOR_EACH_OBJ r2, #0, #11\nGET r4, r2, #4\nEQ r5, r4, r0\nJUMP_IF r5, #8\nJUMP #10\nGET r3, r2, #1\nMAX r1, r1, r3\nNEXT #3\nCHOOSE_OBJ r1, #10, r0\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #18\nDESTROY r0\nNEXT #15\nBATCH_CLOSE\nRET",
+        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #16\nLOAD r1, #0\nSUB r1, r1, #32767\nLOAD r2, r1\nFOR_EACH_OBJ r3, #0, #13\nGET r5, r3, #4\nEQ r6, r5, r0\nJUMP_IF r6, #10\nJUMP #12\nGET r4, r3, #1\nMAX r2, r2, r4\nNEXT #5\nCHOOSE_OBJ r1, #10, r0\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #20\nDESTROY r0\nNEXT #17\nBATCH_CLOSE\nRET",
     );
 }
 

@@ -2,28 +2,29 @@
 
 use super::{
     CAST_ANY, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_INTO_EXILE, CAST_MAY, CAST_ONE,
-    CAST_PERMANENT_FACE, CAST_SORCERY_FACE, emit_skips, filter_ref, patch_skips, set_filter,
+    CAST_PERMANENT_FACE, CAST_SORCERY_FACE, filter_ref,
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::filter::{CardType, Filter, ObjSet, Prop, SharedProp};
+use gx_ir::play::PlayCards;
 use gx_ir::value::{Cmp, Value};
 
 /// What a cast of "a spell" asks of the face being cast, and what is left to ask of
 /// the card (CR 601.3e, 715.3a, 709.3a).
-pub(crate) struct Asked<'a> {
+struct Asked<'a> {
     /// The kind of face, as `CAST`'s flags.
-    pub kind: u16,
+    kind: u16,
     /// The most mana value the spell may have ("a spell with mana value 3 or less").
-    pub cap: Option<&'a Value>,
+    cap: Option<&'a Value>,
     /// A test of the face that neither of these says.
-    pub face: Option<Filter>,
+    face: Option<Filter>,
     /// The test of the card.
-    pub card: Filter,
+    card: Filter,
 }
 
 /// The last two operands of `CAST` for what `x` asks of the face, computed before the op.
-pub(crate) fn face_operands(
+fn face_operands(
     x: &Asked<'_>,
     c: &mut Compiled,
     t: &mut Text<'_>,
@@ -39,7 +40,7 @@ pub(crate) fn face_operands(
 /// Adventure is one passes; "a creature spell" is not cast as that Adventure. Beside
 /// a test of another kind the card itself has to pass the type too, by the face it
 /// shows.
-pub(crate) fn spell_asked(f: &Filter) -> Asked<'_> {
+fn spell_asked(f: &Filter) -> Asked<'_> {
     let mut all = Vec::new();
     conjuncts(f, &mut all);
     all.retain(|x| **x != Filter::Card);
@@ -77,6 +78,32 @@ pub(crate) fn spell_asked(f: &Filter) -> Asked<'_> {
         face: None,
         card,
     }
+}
+
+/// Refuses the tests of a spell's type that [`spell_asked`] would leave to the card, whose types are
+/// its front face's: an instant or sorcery beside the zone of the card, one type of both kinds, and
+/// a type the spell may not have. The face being cast has to be asked (CR 601.3e, 709.3a, 712.8c).
+fn by_card(f: &Filter) -> Result<(), Refusal> {
+    let mut all = Vec::new();
+    conjuncts(f, &mut all);
+    let typed = all.iter().any(|x| spell_types(x) != 0);
+    if typed && all.iter().any(|x| matches!(x, Filter::Zone(_))) {
+        return Err("engine:spell type beside a zone".into());
+    }
+    for x in all {
+        match x {
+            Filter::AnyOf(v)
+                if v.iter().any(|x| spell_types(x) != 0) && v.iter().any(is_permanent) =>
+            {
+                return Err("engine:spell type of either kind".into());
+            }
+            Filter::Not(n) if matches!(&**n, Filter::Type(t) if *t != CardType::Land) => {
+                return Err("engine:spell not of a type".into());
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// A test of the spell that `CAST`'s flags and cap do not say.
@@ -145,72 +172,83 @@ fn face_cap(v: Option<&Value>, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
 }
 
 /// The flags of `CAST` that `x` itself says, and `CAST_MAY` when `may`.
-pub(crate) fn asked_flags(x: &gx_ir::play::PlayCards, may: bool) -> u16 {
+pub(crate) fn asked_flags(x: &PlayCards, may: bool) -> u16 {
     (u16::from(x.free) * CAST_FREE)
         | (u16::from(may) * CAST_MAY)
         | (u16::from(x.into_exile) * CAST_INTO_EXILE)
 }
 
-/// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
-/// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
-/// emits `CAST s0, #flags, cap` (the most mana value, `#65535` for any): `CAST_FREE` when `free`, `CAST_ONE` (one
-/// card, its caster's choice) or, for a count of any number (`u8::MAX`, CR
-/// 107.1c), `CAST_ANY` with its pick list in `s1`, and `CAST_MAY` when `may`
-/// (a `May`'s one step).
+/// Emits a [`gx_ir::play::PlayCards`] of the cards of a zone, of those exiled with the source or of
+/// the top of a library (CR 608.2g, 607.2a): [`cast_among`] of the cards that pass.
 pub(crate) fn play_cards(
-    x: &gx_ir::play::PlayCards,
+    x: &PlayCards,
     may: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let linked = crate::routine::linked::picked(&x.set);
+    let f = match (&linked, &x.set) {
+        (Some((_, rest)), _) => rest,
+        (None, ObjSet::Zone { filter, .. }) => filter,
+        (None, ObjSet::Top(_)) => &Filter::Any,
+        _ => return Err("engine:play cards set".into()),
+    };
+    cast_among(x, may, f, c, t, |card, reg, c, t| {
+        let mut set = x.set.clone();
+        if let ObjSet::Zone { filter, .. } = &mut set {
+            *filter = match linked {
+                Some((link, _)) => match card {
+                    Filter::Any | Filter::Card => Filter::ExiledWith { link },
+                    _ => Filter::AllOf(vec![Filter::ExiledWith { link }, card.clone()]),
+                },
+                None => card.clone(),
+            };
+        }
+        crate::routine::mill_this_way::collect_into(&set, reg, c, t)
+    })
+}
+
+/// The cast of one or more of the cards `gather` puts into a set register, given the test of the
+/// card in `f` and the register: `CAST sN, #flags, cap` (the most mana value, `#65535` for any) with
+/// `CAST_FREE` when `free`, `CAST_ONE` (one card, its caster's choice; "up to two" is asked twice)
+/// or, for any number (`u8::MAX`, CR 107.1c), `CAST_ANY` with its pick list in the register after,
+/// and `CAST_MAY` when `may`.
+pub(crate) fn cast_among(
+    x: &PlayCards,
+    may: bool,
+    f: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    gather: impl Fn(&Filter, u8, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    use crate::routine::sacrifice::{free_pair, free_set};
     let any = x.count == u8::MAX;
-    if x.count != 1 && !any {
+    if x.count == 0 || x.count > 4 && !any {
         return Err("engine:play cards count".into());
     }
-    // `CAST_ANY`'s pick list is `s1`: an earlier line's `s1` would be lost.
-    let names_s1 = |l: &String| {
-        l.split(|ch: char| !ch.is_ascii_alphanumeric())
-            .any(|w| w == "s1")
+    let pick = if any {
+        free_pair(t, "play cards")?
+    } else {
+        free_set(t, "play cards")?
     };
-    if any && t.lines.iter().any(names_s1) {
-        return Err("engine:play cards beside a set register".into());
-    }
-    let ObjSet::Zone {
-        zone,
-        players,
-        filter,
-    } = &x.set
-    else {
-        return Err("engine:play cards set".into());
-    };
-    let asked = spell_asked(filter);
+    by_card(f)?;
+    let asked = spell_asked(f);
     let (kind, cap) = face_operands(&asked, c, t)?;
-    let set = ObjSet::Zone {
-        zone: *zone,
-        players: *players,
-        filter: asked.card,
+    let (count, times) = if any {
+        (CAST_ANY, 1)
+    } else {
+        (CAST_ONE, x.count)
     };
-    let (fl, excluded) = set_filter(&set).map_err(|_| "engine:play cards set".to_owned())?;
-    let f = filter_ref(c, &fl, t)?;
-    let r = t.reg()?;
-    t.lines.push("SET_OP s0, s0, #0".into());
-    let head = t.lines.len();
-    t.lines.push(String::new());
-    let skips = emit_skips(t, r, &excluded)?;
-    t.lines.push(format!("SET_ADD s0, r{r}, #0"));
-    let nx = t.lines.len();
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.lines.len();
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
-    }
-    patch_skips(&mut t.lines, &skips, nx);
-    let count = if any { CAST_ANY } else { CAST_ONE };
     let flags = asked_flags(x, may) | count | kind;
-    if any {
-        // Names `s1` so the routine's `regs` byte counts it (`effects::sets`).
-        t.lines.push("SET_OP s1, s1, #0".into());
+    // `CAST_ONE` empties the register, so each is asked of what is still there.
+    for _ in 0..times {
+        t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
+        gather(&asked.card, pick, c, t)?;
+        if any {
+            // Names the pick list, so the routine's set count holds it.
+            t.lines.push(format!("SET_OP s{0}, s{0}, #0", pick + 1));
+        }
+        t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
     }
-    t.lines.push(format!("CAST s0, #{flags}, {cap}"));
     Ok(())
 }

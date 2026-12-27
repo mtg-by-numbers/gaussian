@@ -42,7 +42,7 @@ mod play;
 pub(crate) mod seat;
 mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
-pub(crate) use play::{asked_flags, face_operands, play_cards, spell_asked};
+pub(crate) use play::{asked_flags, cast_among, play_cards};
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -50,7 +50,7 @@ use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use crate::routine::{
     Compiled, Text, emit_guards, emit_skips, eval_guards, event_group_filter_ref, filter_ref,
-    patch_skips, set_filter, set_filter_seats,
+    patch_skips, set_filter_seats,
 };
 use crate::rule::Ring;
 use crate::statics::{Op, Scope};
@@ -291,7 +291,9 @@ fn parts(
                     )
                 }
                 // Layer 7b: the base size is the two registers (CR 611.2c, 613.4b).
-                Change::SetBasePtExpr { .. } => dynamic::set_base_part(regs)?,
+                Change::SetBasePtExpr { power, toughness } => {
+                    dynamic::set_base_part(regs, (power.is_some(), toughness.is_some()))?
+                }
                 Change::GrantKeyword(gx_ir::keyword::Keyword::Annihilator(n)) => {
                     let ab = Ability::Keyword(gx_ir::keyword::Keyword::Annihilator(n));
                     grant_part(&ab, st, granted, &mut more)?
@@ -342,6 +344,7 @@ fn parts(
                 Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),
                 // A boast reduction is a static's, never a resolved effect's.
                 Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
+                Change::PlayRevealed { .. } => return Err(not_built("revealed cards")),
                 Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
                 Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,
             })
@@ -637,9 +640,9 @@ fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
                 c.x |= p == Amount::X || ta == Amount::X;
                 (operand(p), operand(ta))
             }
-            DynPump::Expr(p, ta) => dynamic::operands(p, ta, false, c, t)?,
+            DynPump::Expr(p, ta) => dynamic::operands(p, ta, c, t)?,
             // A set base size keeps a negative number (CR 107.1b).
-            DynPump::Set(p, ta) => dynamic::operands(p, ta, true, c, t)?,
+            DynPump::Set(p, ta) => dynamic::set_operands(p, ta, c, t)?,
         };
         if t.next > rp {
             return Err("engine:effect X registers".into());
@@ -689,11 +692,16 @@ fn double_each(
 fn early_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
     let early = t.has_this_way_moves()
         && crate::layout::copy::one(x)?.is_none()
-        && matches!(
-            x_pump(x)?,
-            Some(DynPump::Expr(a, b) | DynPump::Set(a, b))
-                if [a, b].into_iter().any(crate::routine::targets::reads_moved)
-        );
+        && match x_pump(x)? {
+            Some(DynPump::Expr(a, b)) => {
+                [a, b].into_iter().any(crate::routine::targets::reads_moved)
+            }
+            Some(DynPump::Set(a, b)) => a
+                .into_iter()
+                .chain(b)
+                .any(crate::routine::targets::reads_moved),
+            _ => false,
+        };
     if early {
         emit_pump(x, c, t)?;
     }

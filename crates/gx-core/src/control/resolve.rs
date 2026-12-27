@@ -691,6 +691,18 @@ pub(in crate::control) fn exiles<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     cx.read(usize::from(at) + AUX, 4) as u32 & crate::exec::cast_flag::EXILES != 0
 }
 
+/// Register `reg` of the `Resolve` frame at `at`, as it was when the frame suspended; `None`
+/// past the frames.
+pub(super) fn reg_value<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    at: u16,
+    reg: u8,
+) -> Option<u32> {
+    let i = usize::from(at) + reg_at(usize::from(reg));
+    let b = g.regions().frames.get(i..i + 4)?;
+    <[u8; 4]>::try_from(b).ok().map(u32::from_le_bytes)
+}
+
 /// CR 121.6c: once a replacement applied to the draw that the `DRAW` of a `Resolve` frame waits
 /// on, the card kept for the text after it ([`AUX`]) is not one that draw drew, wherever it went.
 /// `acted` is the draw's batch, finished or at its next question.

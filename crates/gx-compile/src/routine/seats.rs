@@ -79,6 +79,10 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             Effect::MakeReplacement(x) => {
                 classify_recipient(x.event.names(), targets, multi, player_arms);
             }
+            Effect::MakePrinted(x) => {
+                let on = x.on.map(|p| Recipient::Players(PlayerSet::One(p)));
+                classify_recipient(on.as_ref(), targets, multi, player_arms);
+            }
             Effect::Damage { to, .. }
             | Effect::DamageFrom { to, .. }
             | Effect::PreventNext { to, .. }

@@ -94,7 +94,7 @@ pub(super) fn names_set(t: &Text<'_>, i: u8) -> bool {
 /// instruction acts on its own objects). Asked by every choice-based
 /// instruction, `what` naming it in the refusal (`sacrifice`,
 /// `put from hand`) when every set register is taken.
-pub(super) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
+pub(crate) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
     free_from(0, t, what)
 }
 
@@ -111,7 +111,7 @@ fn free_from(first: u8, t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
 }
 
 /// The first of two set registers side by side that no line names.
-pub(super) fn free_pair(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
+pub(crate) fn free_pair(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
     (0..MAX_SET - 1)
         .find(|&i| !names_set(t, i) && !names_set(t, i + 1))
         .ok_or_else(|| format!("engine:{what} beside a set register"))

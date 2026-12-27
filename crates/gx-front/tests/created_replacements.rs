@@ -575,3 +575,39 @@ fn counters_for_damage_of_one_kind_are_refused() {
     assert!(matches!(ability::effect(&op("Any")), Ok(Effect::MakeReplacement(_))));
     assert!(ability::effect(&op("Combat")).is_err());
 }
+
+/// CR 611.2, 614.1a: an effect worded as a permanent's own replacement is read as one; a player it
+/// names is kept beside it, and "the next time" is one draw only.
+#[test]
+fn a_printed_replacement_is_read_for_a_turn() {
+    use gx_front::ir::ability::{DrawnInstead, Repl};
+    use gx_front::ir::shield::BodyAct;
+    let op = |event: &str, who: &str, then: &str, limit: &str| {
+        ability::effect(&json(&format!(
+            r#"{{"kind":"CreateReplacement","args":{{"body":{{"instructions":[
+            {{"kind":"Effect","args":{{"operation":{{"kind":"ModifyEvent","args":{{"change":"Cancel"}}}},
+            "result":4294967295}}}}{then}]}},"duration":"EndOfTurn","event":{{"Player":{{"event":{event:?},
+            "players":{{"kind":"One","args":{who}}}}}}},"limit":{limit:?}}}}}"#
+        )))
+    };
+    let you = r#"{"kind":"AbilityController"}"#;
+    let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
+    let draw = format!(
+        r#",{{"kind":"Effect","args":{{"operation":{{"kind":"Draw","args":{{
+        "amount":{{"kind":"Constant","args":1}},"players":{{"kind":"One","args":{you}}}}}}},"result":4294967294}}}}"#
+    );
+    let Ok(Effect::MakePrinted(x)) = op("Draw", target, &draw, "UntilExpired") else {
+        panic!("a target's draws")
+    };
+    assert_eq!((x.on, x.once), (Some(PlayerRef::Target(0)), false));
+    let Repl::DrawInstead { instead: DrawnInstead::Step(step), .. } = &x.repl else {
+        panic!("{:?}", x.repl)
+    };
+    assert_eq!(step.act, BodyAct::Draw);
+    let Ok(Effect::MakePrinted(x)) = op("Draw", you, "", "NextOccurrence") else {
+        panic!("the next draw")
+    };
+    assert_eq!((x.on, x.once), (None, true));
+    assert!(op("GainLife", you, "", "UntilExpired").is_ok());
+    assert!(op("GainLife", you, "", "NextOccurrence").is_err());
+}

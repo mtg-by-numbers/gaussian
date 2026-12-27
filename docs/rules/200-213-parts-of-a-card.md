@@ -41,7 +41,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 201 | Group title | none | `definition` | none |
 | 201.1 | Where the name is printed | none: printed-card detail, no game effect | `definition` | n/a |
 | 201.2 | A name is its English Oracle name | `gx-prog::table` name table from the Oracle snapshot | `table` | follows: English Oracle names; gx follows (1 scn): `scenarios/201/two-copies-share-a-name.scn` |
-| 201.2a | Same name: at least one name in common | residual op `NAME_SHARES` over each object's name set (split halves, faces) | `filter` | follows; gx follows (1 scn): `scenarios/201/two-copies-share-a-name.scn` |
+| 201.2a | Same name: at least one name in common | `gx-prog::table::name::shares` over the one or two name ids of each object (a split card's halves, a Room's unlocked doors), asked by the name atoms of a filter, `NAME_SHARES`, the counts of names and the activation conditions | `filter` | follows; gx follows: `scenarios/201/two-copies-share-a-name.scn`, `scenarios/201/a-real-half-cast-has-a-name-of-its-whole-card-in-a-graveyard.scn` |
 | 201.2b | Different names: each has a name the others lack; no name counts as no name | residual op `NAMES_DISTINCT` | `filter` | follows: names compared by id; face-down by printed name; gx follows |
 | 201.2c | One object has a different name from a group | residual op `NAME_DIFFERS` | `filter` | follows; gx follows |
 | 201.3 | Interchangeable names | `gx-prog::table` name alias classes | `table` | not-impl; gx not-impl: no scenario cites it |
@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.2f | Effects change colour | `gx-view::chars` layer 5 `SetColors` and `AddColors`; scenario `a-new-colour-replaces-the-old`, mutant `ColourSetKeepsOld` | `view` | follows; gx follows: producer `gx-compile::cda` (`effect_op` and non-CDA static `part` lower colour changes to `SetColors`, `AddColors`) |
 | 202.3 | Mana value | `gx-view::chars` mana value | `view` | partial: subrule gaps |
 | 202.3a | No mana cost: 0, except DFC back faces and melded permanents | `gx-view::chars` | `view` | follows; gx follows |
-| 202.3b | A transforming back face uses its front face's cost | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the front face of the card definition | `view` | follows; gx follows |
+| 202.3b | A transforming back face uses its front face's cost | `gx-view::chars::copy` `front_value` reads the front face of the card definition for a spell or permanent whose own back is up, a double-faced token copy with or without exceptions among them (707.8a); a permanent that copies a back face, and a token copy of that one, has 0 (scenarios `a-real-permanent-that-copies-a-back-face-has-mana-value-0`, `a-real-token-copy-with-an-exception-of-a-back-face-keeps-its-front-cost`; mutants `CopiedBackKeepsFrontCost`, `ExceptionLosesFrontFace`) | `view` | follows; gx follows |
 | 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' card definitions | `view` | follows; gx unbuilt (#90): no meld card lowers |
 | 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the face per layout and zone | `view` | follows; gx follows |
 | 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars::base` `stack_mana_value` (`base.rs:79`) adds `cast_x` for spells on the stack | `view` | follows; gx follows |

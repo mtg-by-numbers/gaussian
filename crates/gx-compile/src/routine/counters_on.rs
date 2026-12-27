@@ -23,6 +23,8 @@
 
 use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
 
+#[path = "picked_counter.rs"]
+mod picked;
 #[path = "counters_whole.rs"]
 mod whole;
 use gx_ir::arith::Expr;
@@ -32,6 +34,20 @@ use gx_ir::value::Value;
 
 /// The refusal of a read last-known information would have to answer.
 const LKI: &str = "engine:counters as it last existed";
+
+/// The effects of [`line`]: counters put on, taken off or moved (CR 122.1, 122.5).
+pub(super) fn takes(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::AddCounters { .. }
+            | Effect::RemoveCounters(..)
+            | Effect::MoveCounters { .. }
+            | Effect::CountersWhole(..)
+            | Effect::SpellEntersWith(..)
+            | Effect::PickedCounter(..)
+            | Effect::PutPlayerCounters { .. }
+    )
+}
 
 /// `AddCounters`: a doubling of one kind on one object (CR 701.10e), else
 /// [`counter::add_counters`].
@@ -65,6 +81,7 @@ pub(super) fn line(
         Effect::CountersWhole(on, counter, remove) => {
             whole::line(on, *counter, *remove, alone, c, t)
         }
+        Effect::PickedCounter(x) => picked::line(x, c, t),
         Effect::PutPlayerCounters {
             players,
             counter,

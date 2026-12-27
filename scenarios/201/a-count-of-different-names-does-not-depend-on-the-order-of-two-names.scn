@@ -1,0 +1,88 @@
+# Three tokens that are copies of a real Room (Oracle id a341eb75-e6a0-468b-8c83-61102249c648),
+# made by a real spell (Oracle id 88fc179c-055b-47c2-b830-1fd2b1377147): the first has both doors
+# unlocked, the second the left one and the third the right one. The first has two names and has the
+# same name as each of the others (CR 201.2a), so at most two of the three are differently named, and
+# the first does not take their place. A real spell (Oracle id
+# cbbb5c0c-e953-410d-88c6-8fedb719e94c) counts them. Four seats.
+scenario a-count-of-different-names-does-not-depend-on-the-order-of-two-names
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag name faces count token oracle multiplayer
+def "Old Hall" oracle a341eb75-e6a0-468b-8c83-61102249c648
+def "Mirror Charm" oracle 88fc179c-055b-47c2-b830-1fd2b1377147
+def "Many Paths" oracle cbbb5c0c-e953-410d-88c6-8fedb719e94c
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Old Hall" as @l
+card p1 hand "Mirror Charm" as @g1
+card p1 hand "Mirror Charm" as @g2
+card p1 hand "Mirror Charm" as @g3
+card p1 hand "Many Paths" as @t
+await-copy @k1 @l
+await-copy @k2 @l
+await-copy @k3 @l
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @l p1 0
+p1 cast @g1 target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k1 battlefield
+
+[actions]
+p1 play @k1 unlock-right
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @k1 unlock-left
+p1 cast @g2 target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k2 battlefield
+
+[actions]
+p1 play @k2 unlock-left
+p1 cast @g3 target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k3 battlefield
+
+[actions]
+p1 play @k3 unlock-right
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 4
+count p1 hand 3
+decision p1 priority

@@ -69,6 +69,11 @@ fn effects(ins: &[String]) -> Vec<Effect> {
 
 /// The compiled routine, as text: a creature whose enters trigger runs `effects`.
 fn compiled(effects: Vec<Effect>) -> String {
+    tried(effects).expect("compiles")
+}
+
+/// [`compiled`], or why it is refused.
+fn tried(effects: Vec<Effect>) -> Result<String, String> {
     let card = Card {
         types: vec![CardType::Creature],
         abilities: vec![Ability::Triggered {
@@ -81,7 +86,7 @@ fn compiled(effects: Vec<Effect>) -> String {
         }],
         ..Card::default()
     };
-    format!("{:?}", layout::compile(&card, &Subtypes::default()).expect("compiles"))
+    layout::compile(&card, &Subtypes::default()).map(|c| format!("{c:?}"))
 }
 
 /// Backstop: the release's payment spelling and the plain "you may" spelling of
@@ -95,7 +100,8 @@ fn the_payment_spelling_compiles_like_the_plain_may() {
 }
 
 /// Each action kind of the first slice compiles, to the plain spelling's
-/// routine: draw (counted), gain life, lose life.
+/// routine: draw (counted), lose life. A life gain is refused in both spellings: it is a cost a
+/// player who cannot gain life cannot pay (CR 119.7), which no line asks.
 #[test]
 fn each_action_kind_compiles_like_the_plain_may() {
     let then = [amount("Draw", 1)];
@@ -103,6 +109,10 @@ fn each_action_kind_compiles_like_the_plain_may() {
         let act = amount(op, 2);
         let pay = effects(&paid(&action(std::slice::from_ref(&act)), &then));
         let may = effects(&plain(&act, &then));
-        assert_eq!(compiled(pay), compiled(may), "{op}");
+        let (pay, may) = (tried(pay), tried(may));
+        assert_eq!(pay, may, "{op}");
+        let refused = Err("engine:life gain as an optional cost".to_owned());
+        assert_eq!(pay == refused, op == "GainLife", "{op}: {pay:?}");
+        assert!(pay.is_ok() || pay == refused, "{op}: {pay:?}");
     }
 }

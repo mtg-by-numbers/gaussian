@@ -225,6 +225,11 @@ impl Exec<'_> {
         };
         let count = super::super::amount(count); // CR 107.1b: a negative count is 0
         let count = looked(count, surveil);
+        // Engine point (CR 701.22a): it says it looked at the number named, not at the cards there were.
+        let seen = |n: u8| match gx_state::mutant::on("scry-amount-is-the-number-named") {
+            true => count.min(0xff) as u8,
+            false => n,
+        };
         let tail = usize::from(self.sets.ok_or(bad)?);
         if g.regions()
             .frames
@@ -249,7 +254,7 @@ impl Exec<'_> {
                 if gx_state::mutant::on("look-empty-library-not-heard") {
                     return Ok(());
                 }
-                return self.looked(seat, surveil, pc);
+                return self.looked(seat, surveil, seen(0), pc);
             }
             for &si in top.as_slice() {
                 let inc = g
@@ -301,15 +306,16 @@ impl Exec<'_> {
         // Done: a later `SCRY` in the routine starts afresh.
         self.aux = 0;
         self.finish(g, seat, st, surveil, &top, pc)?;
-        self.looked(seat, surveil, pc)
+        self.looked(seat, surveil, seen(st.n), pc)
     }
 
     /// Stages the `Act` that says `seat` scried or surveiled, after the
-    /// rows that moved the cards (CR 701.22d, 701.25d).
-    fn looked(&mut self, seat: u8, surveil: bool, pc: u16) -> Result<(), ExecError> {
+    /// rows that moved the cards (CR 701.22d, 701.25d), and at how many cards `n` they looked.
+    fn looked(&mut self, seat: u8, surveil: bool, n: u8, pc: u16) -> Result<(), ExecError> {
         use gx_state::event::emit::act_kind::{SCRIED, SURVEILED};
         let ev = Event::new(K::Act, 0)
             .with_seat(seat)
+            .with_b(u32::from(n))
             .with_cause(if surveil { SURVEILED } else { SCRIED });
         self.stage(ev, pc)
     }

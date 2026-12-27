@@ -4,11 +4,12 @@ use super::Refusal;
 
 /// First name id reserved for names absent from the program's cards (an
 /// unplayed partner card or a token name linked after compilation; CR 201.4,
-/// 111.4): disjoint from card ids (below `0x8000`) and from `0` / `0xFFFF`.
-const EXTRA_NAME_BASE: u16 = 0xC000;
+/// 111.4): disjoint from the ids of cards' names, which stay below it (`gx-bench`'s `name_cards`
+/// refuses more cards), and from `0` / `0xFFFF`.
+pub const EXTRA_NAME_BASE: u16 = 0xC000;
 
 /// Maximum number of extra names (`0xC000..=0xFFFE`).
-const EXTRA_NAME_CAP: u16 = 0x3FFF;
+pub const EXTRA_NAME_CAP: u16 = 0x3FFF;
 
 /// The program's subtype ids (CR 205.3): the card data's own vocabulary,
 /// numbered from 1 in the order the program's cards first name them, so

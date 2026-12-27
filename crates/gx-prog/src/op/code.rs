@@ -75,6 +75,8 @@ pub enum Slot {
     Choice,
     /// A small code: target index, event field, face, flags, duration.
     Index,
+    /// An `Index`, or nothing (mode 0, value 0).
+    IndexOr,
     /// A trigger bucket key: kind (bits 0 to 6), once (bit 7), qualifier row (bits 8 to 15).
     Key,
     /// A set register index, 0 to 5, written `s0` to `s5` (02 "Set registers").
@@ -83,7 +85,7 @@ pub enum Slot {
 
 impl Slot {
     /// Every slot, in declaration order.
-    pub const ALL: [Slot; 21] = [
+    pub const ALL: [Slot; 22] = [
         Slot::None,
         Slot::Dst,
         Slot::Val,
@@ -103,6 +105,7 @@ impl Slot {
         Slot::Prop,
         Slot::Choice,
         Slot::Index,
+        Slot::IndexOr,
         Slot::Key,
         Slot::Set,
     ];
@@ -129,9 +132,15 @@ impl Slot {
             Slot::Prop => "prop",
             Slot::Choice => "choice",
             Slot::Index => "index",
+            Slot::IndexOr => "index?",
             Slot::Key => "key",
             Slot::Set => "set",
         }
+    }
+
+    /// Whether an op may leave this operand out (mode 0, value 0).
+    pub const fn optional(self) -> bool {
+        matches!(self, Slot::ZoneOr | Slot::IndexOr)
     }
 
     /// Whether an operand in this slot may use `mode` (an unused slot accepts none).
@@ -223,8 +232,9 @@ impl OpGroup {
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
-/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"; 0xBE and 0xBF stay unused).
-pub const FREE: (u8, u8) = (0xC1, 0xFF);
+/// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"; 0xBE and 0xBF stay unused). It starts
+/// past the last row; a hole below it (0xC1 to 0xDB) is assignable too.
+pub const FREE: (u8, u8) = (0xDD, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -455,7 +465,7 @@ ops! {
     CopyStackObjectTo = 0x5F "COPY_STACK_OBJECT_TO" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
         emits [CopyStack StackWord];
 
-    Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
+    Tap = 0x60 "TAP" Status [Obj IndexOr None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];
     PhaseOut = 0x62 "PHASE_OUT" Status [Obj None None] reads [PHASING ATTACH] chars [] emits [PhaseOut];
     PhaseAll = 0x63 "PHASE_ALL" Status [Obj None None] reads [PHASING ATTACH CONTROLLER] chars []
@@ -602,6 +612,10 @@ ops! {
     MustChangeTarget = 0xBD "MUST_CHANGE_TARGET" Overflow [Obj None None] reads [STACK] chars [] emits [];
     // CR 601.3, 611.2a: the seat `b` may play the card `a` as permission `idx` of the routine says (`Program::permit_made`).
     Permit = 0xC0 "PERMIT" Overflow [Obj Obj Index] reads [LINK ZONE TURN] chars [] emits [LinkSet];
+    // CR 707.9, 707.10: a copy with exceptions. The first operand is `copy::pack_op` of the register, whether
+    // its controller may choose new targets, and the template.
+    CopyStackObjectExcept = 0xDC "COPY_STACK_OBJECT_EXCEPT" Overflow [Index Obj Obj] reads [STACK] chars [CHARS_COPY]
+        emits [CopyStack StackWord];
 }
 
 const NO_ROW: u8 = 0xFF;

@@ -1,0 +1,33 @@
+# Four seats. The second ability of the creature of Oracle id 8de259a9 puts another counter of a
+# picked kind on an enchantment (CR 608.2d, 122.1). The enchantment has two kinds.
+scenario a-real-saga-gets-one-more-lore-counter-when-that-kind-is-picked
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Officer" oracle 8de259a9-99d0-4f07-8dbc-f065e3af352b
+def "Aura" oracle 0bbceb51-1fb8-44d7-8afc-b4746d292262
+
+[setup]
+card p1 battlefield "Officer" as @o
+card p1 battlefield "Aura" as @e counter plan 1 counter charge 1
+mana p1 {2}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o ability 0 target @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose charge
+
+[expect]
+counter @e charge 2
+counter @e plan 1

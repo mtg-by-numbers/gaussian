@@ -79,6 +79,10 @@ impl Builder<'_> {
                 self.l4_types = self.l4_types.saturating_add(1);
                 0
             }
+            Some(o) if o.is_pt_count() => {
+                self.dyn_codes |= part.map_or(0, amount_codes);
+                0
+            }
             _ => 0,
         };
         if let Some(p) = part
@@ -108,7 +112,6 @@ impl Builder<'_> {
         for j in 0..gs.parts {
             let Some(gp) = super::part_of(prog, routine, j) else { continue };
             if gp.op != part::Op::GrantStatic { self.mark(prog, Some(&gp), gp.layer); }
-            self.dyn_codes |= gp.seat_codes();
             if gp.op.is_pt_count() && gp.arg & part::COUNT_UNTAPPED != 0 { self.special |= sp::STATUS_SCOPE; }
             let Some(f) = prog.part_filter(routine, j) else { continue };
             if f.self_reads & (fc::TAPPED | fc::COMBAT) != 0 { self.special |= sp::STATUS_SCOPE; }
@@ -176,4 +179,18 @@ pub(super) fn sort(out: &mut [u8], n: usize) {
     for i in 0..n {
         set_u16(out, CeEntry::SIZE * i + 20, i as u16);
     }
+}
+
+/// The wake bits of counted size `p` ([`part::Part::seat_codes`]): it moves with what it reads
+/// that is no card or permanent (CR 611.3a, 604.3).
+fn amount_codes(p: &part::Part) -> u16 {
+    // Engine points (wrong): a static's size by commander casts, or a defining one by a tally,
+    // or one by another amount, stays what it was.
+    if gx_state::mutant::on("commander-casts-static-not-rewalked")
+        || p.cda && gx_state::mutant::on("size-tally-not-rewalked")
+        || gx_prog::count::amount_of(p.arg) != 0 && gx_state::mutant::on("size-amount-not-rewalked")
+    {
+        return 0;
+    }
+    p.seat_codes()
 }

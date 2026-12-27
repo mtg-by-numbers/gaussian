@@ -562,7 +562,7 @@ pub(super) fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 }
 
 /// [`passes`] of the creature `obj` with the context `fcx` its caller filled.
-pub(super) fn passes_in<B: ?Sized>(
+pub(in crate::control) fn passes_in<B: ?Sized>(
     r: &Regions<'_, B>,
     (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
     f: &Filter,

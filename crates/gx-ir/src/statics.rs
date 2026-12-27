@@ -304,6 +304,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::NoDraws => (28, 0, 0, None),
         // The set holds no bits in the key, as the filters above.
         Change::GainActivatedOf(_) => (29, 0, 0, None),
+        Change::PlayRevealed { hand, alone } => (30, i32::from(*hand), i32::from(*alone), None),
     }
 }
 

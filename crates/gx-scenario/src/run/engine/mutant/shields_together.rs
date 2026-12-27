@@ -49,8 +49,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::MadeNextTimeStays,
-        &["614.1a"],
-        &["a-made-next-time-double-damage-ends-with-the-first-combat-damage"],
+        &["614.1a", "614.6"],
+        &[
+            "a-made-next-time-double-damage-ends-with-the-first-combat-damage",
+            "a-real-enchantment-gains-life-in-place-of-the-next-draw-of-the-turn",
+        ],
     ),
 ];
 

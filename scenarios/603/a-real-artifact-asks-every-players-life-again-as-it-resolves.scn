@@ -1,0 +1,49 @@
+# The same artifact (Oracle id 60c8a1d4): p4, at 40 life, has left the game, so each player is at
+# 10 or less and it triggers; p2 gains a life in answer, and it does not transform. At p1's next
+# upkeep p2 is still at 11, and nothing triggers.
+scenario a-real-artifact-asks-every-players-life-again-as-it-resolves
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow multiplayer oracle
+def "Grim Prism" oracle 60c8a1d4-8d0a-4906-bcaf-d3a09d57c452
+
+[setup]
+life p1 10
+life p2 10
+life p3 9
+life p4 40
+card p1 battlefield "Grim Prism" as @prism
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p3 end
+priority p3
+
+[actions]
+p4 concede
+p3 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op GAIN_LIFE p2 1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+not-keyword @prism deathtouch
+
+[actions]
+p1 pass-to p1 main1
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+stack 0

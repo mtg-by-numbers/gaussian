@@ -41,6 +41,8 @@ pub const MANA_TRIGGER: u32 = 1 << 12;
 pub const PRINTED_BAN: u32 = 1 << 13;
 /// Some card has miracle (CR 702.94): the first card a player draws in a turn can ask.
 pub const MIRACLE: u32 = 1 << 14;
+/// Some card reads excess damage (CR 120.10), or the program cannot say.
+pub const EXCESS: u32 = 1 << 16;
 
 /// Some ability makes an effect for as long as its source remains tapped, controlled or phased in (CR
 /// 611.2b): such a duration can end before the effect begins.

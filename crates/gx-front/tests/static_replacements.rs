@@ -669,3 +669,34 @@ fn damage_is_replaced_by_counters_and_a_mill() {
     assert!(read(r#""Cancel""#, &[mill.clone(), mill.clone(), mill]).is_none());
     assert!(read(r#""Cancel""#, &[operation("Mill", two, THAT_PLAYER)]).is_none());
 }
+
+/// CR 614.1a, 615.1: a change that leaves damage adds or prevents a number read as it would be
+/// dealt; the power of another object keeps the refusal.
+#[test]
+fn damage_is_changed_by_a_number_the_board_gives() {
+    use gx_front::ir::shield::{BodyAct, BodyNumber};
+    let power = |of: &str| {
+        format!(
+            r#"{{"kind":"ObjectProperty","args":{{"information":"CurrentOrLastKnown","object":{of},"property":"Power"}}}}"#
+        )
+    };
+    let yours = format!(
+        r#"{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{{"kind":"ControlledBy","args":{YOU}}}]}}}}}}}}"#
+    );
+    let read = |change: &str| {
+        let event = damage_event("Any", SELF, ANY);
+        match ability::ability(&replacement("Battlefield", &event, &[effect(0, &modify(change))])) {
+            Ok(Ability::Replacement(Repl::DamageBody(b))) => Some((b.prevents, b.steps[0].act.clone())),
+            _ => None,
+        }
+    };
+    let more = |n: &str| {
+        read(&format!(r#"{{"SetAmount":{{"kind":"Add","args":[{{"kind":"EventAmount"}},{n}]}}}}"#))
+    };
+    let less = |n: &str| read(&format!(r#"{{"PreventDamage":{{"UpTo":{n}}}}}"#));
+    let own = power(r#"{"kind":"Source"}"#);
+    assert_eq!(more(&own), Some((false, BodyAct::More(BodyNumber::Power))));
+    assert_eq!(less(&own), Some((true, BodyAct::PreventSome(BodyNumber::Power))));
+    assert_eq!(less(&yours), Some((true, BodyAct::PreventSome(BodyNumber::Creatures))));
+    assert_eq!(more(&power(r#"{"kind":"EventSubject"}"#)), None);
+}

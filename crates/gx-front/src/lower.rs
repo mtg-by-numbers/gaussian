@@ -68,6 +68,7 @@ mod each_object;
 mod effect_on;
 pub mod enter;
 pub mod evsubj;
+mod excess;
 pub(crate) mod exile_read;
 pub mod flow;
 pub(crate) mod found_read;
@@ -404,6 +405,8 @@ pub struct Lowered {
     /// inset (CR 716.1), or a split card's two halves (CR 709.4, face 0 is
     /// their combination); empty otherwise.
     pub faces: Vec<Card>,
+    /// The printed name of each of `faces` (CR 201.4b, 201.4d, 201.4f).
+    pub face_names: Vec<String>,
     /// Class levels beyond level 1 (`levels[0]` is level 2, CR 717.2a).
     pub levels: Vec<ClassLevel>,
     /// Where a Case's to-solve trigger and solved abilities sit in
@@ -662,6 +665,7 @@ pub(crate) fn judge_as(
             card,
             layout,
             faces: Vec::new(),
+            face_names: Vec::new(),
             levels,
             case,
             meld: None,

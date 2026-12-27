@@ -1,0 +1,30 @@
+scenario a-target-gets-the-pump-of-its-sources-power-4b36f8e2
+cites 110.5
+source cr-rule 110.5
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 4b36f8e2-ba7d-4bc7-890f-dd6ab73eef17
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+power @b 4
+toughness @b 4
+tapped @a

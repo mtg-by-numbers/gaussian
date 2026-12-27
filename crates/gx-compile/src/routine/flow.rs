@@ -88,23 +88,25 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // The condition's result is read by the jump alone: any scratch
             // registers `test` allocated are free for both arms and after.
             t.release(mark, c);
-            let found_before = t.found_live;
+            let (found_before, look_before) = (t.found_live, t.look_used);
             let search_before = t.last_search;
             let p0 = super::pay::ordinal(t);
             let left_before = t.this_way.mark();
             super::created::branch_lines(k, otherwise, c, t)?;
             let left_otherwise = t.this_way.close_arm(left_before);
-            let found_otherwise = t.found_live;
+            let (found_otherwise, look_otherwise) = (t.found_live, t.look_used);
             let search_otherwise = t.last_search;
             let p1 = super::pay::ordinal(t);
             let skip = hole(t);
             let other = t.pc();
-            t.found_live = found_before;
+            // Only one arm runs, so each may look at a library (CR 608.2c).
+            (t.found_live, t.look_used) = (found_before, look_before);
             t.last_search = search_before;
             super::created::branch_lines(k, then, c, t)?;
             t.this_way.rejoin(left_before, left_otherwise);
             super::pay::close(c, [p0, p1, super::pay::ordinal(t)]);
             t.found_live |= found_otherwise;
+            t.look_used |= look_otherwise;
             t.last_search = t.last_search.or(search_otherwise);
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF {d}, #{other}"));

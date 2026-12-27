@@ -49,6 +49,7 @@ fn sacrifice_them() -> Effect {
         next: true,
         hold: Some(ObjSet::Created(0)),
         player: None,
+        number: None,
     }))
 }
 

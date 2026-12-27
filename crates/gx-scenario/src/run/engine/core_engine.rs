@@ -9,17 +9,36 @@ use gx_state::event::verify::PatchRefs;
 impl CoreEngine {
     /// Takes the engine's own pick where a payment asks which mana is spent (CR 118.3a) and the
     /// scenario says nothing about it: its next line neither names a number nor is about the decision.
-    pub(crate) fn spend_unasked(&mut self) {
-        // What it refuses the next line refuses too.
-        let _: Result<(), Refusal> = (|| {
-            each!(self, g => {
+    pub(crate) fn spend_or_refuse(&mut self) -> Result<(), Refusal> {
+        each!(self, g => {
             if !g.spend_asked()? {
                 return Ok(());
             }
             let by = g.pending()?.map_or(0, |d| d.answerer);
             g.spend_as_the_engine(by).map(|_| ())
         }, Ok(()))
-        })();
+    }
+
+    /// [`Self::spend_or_refuse`] where the next step refuses what this does.
+    pub(crate) fn spend_unasked(&mut self) {
+        let _: Result<(), Refusal> = self.spend_or_refuse();
+    }
+
+    /// [`Self::spend_or_refuse`] before a line of a scenario: a refusal is an error of that line. A wrong
+    /// engine goes on, so that an `[expect]` fact shows what it gets wrong.
+    fn spend_before_a_line(&mut self) -> Result<(), Refusal> {
+        let r = self.spend_or_refuse();
+        if self.mutation == Mutation::None {
+            r
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Saves and loads the game where a test asks for it ([`crate::run::reloads`]).
+    fn reload(&mut self) {
+        #[cfg(debug_assertions)]
+        each!(self, g => reload::check(g), ());
     }
 
     /// Whether a payment asks which mana of the pool is spent (CR 118.3a).
@@ -52,6 +71,7 @@ impl Engine for CoreEngine {
             } else {
                 Either::N8(Game::setup_with_rng(sc, self.mutation, seed)?)
             });
+            self.reload();
             Ok(())
         })
     }
@@ -66,7 +86,7 @@ impl Engine for CoreEngine {
             each!(self, g => g.rebind_commanders(), ());
             let number = matches!(action.args.first(), Some(Arg::Int(_)));
             if action.verb != Verb::Choose || !number {
-                self.spend_unasked();
+                self.spend_before_a_line()?;
             }
             let r = if action.verb != Verb::Op {
                 each!(self, g => g.decide(action), Err(refused("no game")))
@@ -91,6 +111,7 @@ impl Engine for CoreEngine {
             if self.mutation == Mutation::None {
                 self.check_counts();
             }
+            self.reload();
             Ok(n)
         })
     }
@@ -101,8 +122,8 @@ impl Engine for CoreEngine {
                 expect,
                 Expect::Decision(..) | Expect::NoDecision | Expect::Offered(_, Verb::Choose, _)
             );
-            if !asks {
-                self.spend_unasked();
+            if !asks && let Err(e) = self.spend_before_a_line() {
+                return Observed::Broken(format!("the payment before it: {e:?}"));
             }
             each!(self, g => g.expect(expect), Observed::Unknown)
         })
@@ -128,7 +149,9 @@ impl Engine for CoreEngine {
             if depth == 0 {
                 return None;
             }
-            self.spend_unasked();
+            if let Err(e) = self.spend_before_a_line() {
+                return Some(format!("payment ({e:?})"));
+            }
             let d = each!(self, g => g.pending().ok().flatten(), None)?;
             (d.kind != gx_core::control::DecisionKind::Priority)
                 .then(|| format!("p{} {}", d.answerer + 1, observe::kind_name(d.kind)))

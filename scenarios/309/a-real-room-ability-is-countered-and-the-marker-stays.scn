@@ -73,7 +73,7 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p2 choose no
+p2 choose done
 p1 activate @gate ability 0
 p1 pass
 p2 pass

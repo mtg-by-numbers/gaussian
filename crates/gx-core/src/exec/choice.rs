@@ -39,6 +39,7 @@ use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, derive_err, live};
 use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
+mod counter_kind;
 mod library;
 pub(in crate::exec) use library::posed_instr;
 pub(crate) use library::posed_source;

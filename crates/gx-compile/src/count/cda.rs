@@ -6,7 +6,7 @@
 mod filtered;
 
 use super::{
-    COUNT_DISTINCT_SHIFT, EXT_DISTINCT_TYPES, EXT_FLAGS, REL_YOU, SCALE_EXT, SCALE_MAX,
+    COUNT_DISTINCT_SHIFT, EXT_DISTINCT_TYPES, EXT_FLAGS, REL_YOU, SCALE_EXT, SCALE_MAX, by_filter,
     counters_on_source, distinct_on_field, ext_of, pack, pack_scale, packed, sum, turn_tally,
     zone_of,
 };
@@ -14,7 +14,9 @@ use crate::filter::Subtypes;
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::filter::{ObjSet, Prop, Zone};
 use gx_ir::value::Value;
-use gx_prog::count::{AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, DISTINCT_NAMES};
+use gx_prog::count::{
+    AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, DISTINCT_NAMES, amount, amount_word, of_it,
+};
 
 /// The `(arg, ext)` of a characteristic-defining counted size (CR 604.3a,
 /// 613.4a) applied to both sides (`*/*`).
@@ -50,11 +52,15 @@ pub fn size_arg_scaled(v: &Value, st: &Subtypes, sides: (bool, bool)) -> Option<
     Some((arg, ext | scale))
 }
 
-/// Unscaled CDA size count: plain/sum/distinct-yard counts, this-turn tallies, the source's counters,
+/// Unscaled CDA size count: an amount of players or linked cards ([`super::amount`]),
+/// plain/sum/distinct-yard counts, this-turn tallies, the source's counters,
 /// distinct land types/colours/names on battlefield, mana symbols (devotion or
-/// graveyard chroma), and greatest mana value (battlefield, graveyard, or both).
+/// graveyard chroma), and greatest mana value (battlefield, graveyard, or both); in the end any set of
+/// permanents, by the filter that then rides beside the static ([`super::size_filter`]).
 pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
-    packed(v, st)
+    super::amount::word(v, st)
+        .map(|a| (a, 0))
+        .or_else(|| packed(v, st))
         .or_else(|| turn_tally(v).map(|a| (a, 0)))
         .or_else(|| counters_on_source(v))
         .or_else(|| distinct_on_field(v, st))
@@ -62,6 +68,7 @@ pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
         .or_else(|| mana_symbols(v, st))
         .or_else(|| max_mv(v, st))
         .or_else(|| filtered::pack_cda(v, st))
+        .or_else(|| by_filter(v).map(|_| (amount_word(amount::OF_IT, of_it::FILTERED), 0)))
 }
 
 /// CR 201.2, 604.3: different names among battlefield permanents (e.g. lands
