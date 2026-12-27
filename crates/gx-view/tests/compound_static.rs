@@ -13,6 +13,7 @@ use gx_ir::arith::History;
 use gx_ir::change::{Amount, Change};
 use gx_ir::effect::Counter;
 use gx_ir::filter::{CardType, Filter as IrFilter, PlayerRef, PlayerSet};
+use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond as C};
 use gx_prog::spell::Spell;
 use gx_state::event::{Event, EventKind as K, designation, emit};
@@ -103,12 +104,15 @@ struct World {
 
 /// The tree a static "+2/+2 to this" under `c` compiles to.
 fn compiled(c: C) -> Result<CondTree, String> {
+    let two = || Amount::Fixed(2);
+    gated(Change::Pump { power: two(), toughness: two() }, c)
+}
+
+/// The tree of a static that makes `change` to its source while `c`.
+fn gated(change: Change, c: C) -> Result<CondTree, String> {
     let s = StaticAbility {
         scope: Scope::This,
-        changes: vec![Change::Pump {
-            power: Amount::Fixed(2),
-            toughness: Amount::Fixed(2),
-        }],
+        changes: vec![change],
         cond: Some(c),
     };
     let row = statics::row(&s, &Subtypes::default(), &mut Vec::new())?;
@@ -423,4 +427,12 @@ fn a_leaf_the_walk_does_not_decide_is_refused() {
     assert_eq!(no(not_host), "engine:static tree not a host");
     let many = vec![leaf(Life); gx_prog::cond_tree::MAX_NODES];
     assert_eq!(no(C::All(many)), "engine:static tree size");
+    // Five levels are the most: the leaf is the fifth, then the sixth.
+    let deep = |ands| (0..ands).fold(leaf(Life), |c, _| C::All(vec![c]));
+    assert!(compiled(deep(4)).is_ok());
+    assert_eq!(no(deep(5)), "engine:static tree size");
+    // Two readers count these keywords from the entries by code.
+    for change in [Change::GrantKeyword(Keyword::Exalted), Change::LoseKeyword(Keyword::Exalted)] {
+        assert_eq!(gated(change, one(leaf(Life))).expect_err("refused"), "engine:static tree part");
+    }
 }

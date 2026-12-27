@@ -27,7 +27,7 @@
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_compile::layout::Row;
-use gx_compile::statics::{Op as COp, PartRow, Rel as CRel};
+use gx_compile::statics::{CondTree, Op as COp, PartRow, Rel as CRel, StaticRow};
 use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, linked, static_cond, zone_bit};
 
@@ -87,7 +87,7 @@ pub struct Statics {
     /// (card, printed index) (`Program::static_cond_filter`, CR 611.3a).
     gates: Vec<(u16, u8, gx_prog::filter::Filter)>,
     /// The condition trees, by (card, printed index) (`Program::static_cond_tree`).
-    trees: Vec<(u16, u8, gx_compile::statics::CondTree)>,
+    trees: Vec<(u16, u8, CondTree)>,
     /// Every part of every static, in routine order.
     parts: Vec<Part>,
     /// Index into `parts` of each static's first part, one entry per static
@@ -204,6 +204,26 @@ fn part_of(r: &PartRow, card: u16) -> Part {
     }
 }
 
+/// What few statics have, kept beside the rows of [`Statics`] in tables sorted by their keys.
+#[derive(Default)]
+struct Beside {
+    gates: Vec<(u16, u8, gx_prog::filter::Filter)>,
+    trees: Vec<(u16, u8, CondTree)>,
+}
+
+impl Beside {
+    /// Adds static `s`, printed at `at` (card id, index). The statics come in book order, so
+    /// every table is sorted (D-M2).
+    fn push(&mut self, at: (u16, u8), s: &StaticRow) {
+        if let Some(f) = s.cond_filter {
+            self.gates.push((at.0, at.1, f));
+        }
+        if let Some(t) = &s.cond_tree {
+            self.trees.push((at.0, at.1, (**t).clone()));
+        }
+    }
+}
+
 impl Statics {
     /// The statics of `rows` (card id = index + 1). Routine ids are dense in
     /// book order; more statics than fit below [`END`] is an error.
@@ -213,8 +233,7 @@ impl Statics {
         let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
         let (mut any, mut hand_stack) = (false, false);
         let mut ascend_any = false;
-        let mut gates = Vec::new();
-        let mut trees = Vec::new();
+        let mut beside = Beside::default();
         let mut parts = Vec::new();
         let mut first = vec![0u32];
         for (k, r) in rows.iter().enumerate() {
@@ -230,6 +249,7 @@ impl Statics {
                         k + 1
                     ));
                 }
+                beside.push((k as u16 + 1, i as u8), s);
                 parts.extend(s.parts.iter().map(|p| part_of(p, k as u16 + 1)));
                 first.push(u32::try_from(parts.len()).map_err(|e| e.to_string())?);
                 v.push(Static {
@@ -259,13 +279,6 @@ impl Statics {
                 ascend_any |= s.cond == static_cond::TEN_PERMANENTS;
                 hand_stack |= reads(Op::AddTypes, 0, s.cond);
                 c.push((s.cond, s.arg));
-                // Card then printed order, so the table is sorted (D-M2).
-                if let Some(f) = s.cond_filter {
-                    gates.push((k as u16 + 1, i as u8, f));
-                }
-                if let Some(t) = &s.cond_tree {
-                    trees.push((k as u16 + 1, i as u8, (**t).clone()));
-                }
             }
             any |= !v.is_empty();
             by_card.push(v);
@@ -286,8 +299,8 @@ impl Statics {
             ascend_any,
             off_field: Vec::new(),
             count_status,
-            gates,
-            trees,
+            gates: beside.gates,
+            trees: beside.trees,
             parts,
             first,
         })

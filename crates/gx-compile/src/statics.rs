@@ -786,21 +786,14 @@ pub fn row_with(
     // abilities" scope before it has counters (`gx-core`
     // `act::entering::remove_all`), so that scope may not count them.
     counter_site(&sc, &parts)?;
-    let cond_tree = tree::tree(s.cond.as_ref(), &parts, st)?.map(Box::new);
-    let (cond, arg, cond_filter) = if cond_tree.is_some() {
-        (cond::COMPOUND, (0, 0), None)
-    } else {
-        let c = s.cond.as_ref();
-        let (cond, arg) = cond_arg(c, parts.is_empty(), tax_flags | req_flags, st)?;
-        (cond, arg, cond_gate(c, &parts, st)?)
-    };
+    let gate = tree::gate_of(s.cond.as_ref(), &parts, tax_flags | req_flags, st)?;
     Ok(StaticRow {
-        ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),
+        ascend: gate.cond == cond::TEN_PERMANENTS && parts.is_empty(),
         parts,
-        cond,
-        arg,
-        cond_filter,
-        cond_tree,
+        cond: gate.cond,
+        arg: gate.arg,
+        cond_filter: gate.filter,
+        cond_tree: gate.tree,
         yard: false,
     })
 }

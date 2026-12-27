@@ -503,7 +503,12 @@ impl Walk<'_, '_> {
                 .is_some_and(|(have, need)| need == 0 || have >= need);
         }
         let (mut arg, mut filter) = ((0, 0), None);
-        if static_cond::gate(code).arg {
+        // Two codes keep an argument for the flag of a negation alone (`turned` reads it).
+        let bare = matches!(
+            code,
+            static_cond::DURING_YOUR_TURN | static_cond::CITYS_BLESSING
+        );
+        if !bare && static_cond::gate(code).arg {
             // A source slot that is gone holds nothing.
             let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
                 return false;

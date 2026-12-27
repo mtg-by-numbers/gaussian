@@ -33,13 +33,50 @@ impl CondTree {
     }
 }
 
+/// What gates a static's row.
+pub(super) struct Gate {
+    /// The condition code.
+    pub cond: u8,
+    /// Its argument.
+    pub arg: (u16, u8),
+    /// The filter beside it.
+    pub filter: Option<gx_prog::filter::Filter>,
+    /// The tree of a `COMPOUND` row.
+    pub tree: Option<Box<CondTree>>,
+}
+
+/// The gate of a static with condition `c`, layer parts `parts` and combat check flags `flags`:
+/// a tree, or the one row of `c`.
+pub(super) fn gate_of(
+    c: Option<&StaticCond>,
+    parts: &[PartRow],
+    flags: u8,
+    st: &Subtypes,
+) -> Result<Gate, Refusal> {
+    if let Some(t) = tree(c, parts, st)? {
+        return Ok(Gate {
+            cond: cond::COMPOUND,
+            arg: (0, 0),
+            filter: None,
+            tree: Some(Box::new(t)),
+        });
+    }
+    let (cond, arg) = cond_arg(c, parts.is_empty(), flags, st)?;
+    Ok(Gate {
+        cond,
+        arg,
+        filter: cond_gate(c, parts, st)?,
+        tree: None,
+    })
+}
+
 /// The tree of condition `c`, or `None` when it is one row of its own.
-pub(super) fn tree(
+fn tree(
     c: Option<&StaticCond>,
     parts: &[PartRow],
     st: &Subtypes,
 ) -> Result<Option<CondTree>, Refusal> {
-    let Some(c) = c.filter(|c| is_tree(c)) else {
+    let Some(c) = c.filter(|c| is_tree(c, st)) else {
         return Ok(None);
     };
     if parts.is_empty() || !parts.iter().all(|p| gate::late(p.op)) {
@@ -49,7 +86,7 @@ pub(super) fn tree(
     // against "loses all abilities" go over the entries by code, and would take a tree for met.
     let counted = kw::WARD | kw::EXALTED | kw::FLANKING;
     let by_code = |op: Op| match op {
-        Op::AddKeywords(k) => k & counted != 0,
+        Op::AddKeywords(k) | Op::RemoveKeywords(k) => k & counted != 0,
         op => matches!(op, Op::RemoveAll),
     };
     if parts.iter().any(|p| by_code(p.op)) {
@@ -71,17 +108,11 @@ pub(super) fn tree(
 
 /// Whether `c` needs a tree: more than one condition, another player's, or the negation of one
 /// whose row has no place for the flag.
-fn is_tree(c: &StaticCond) -> bool {
+fn is_tree(c: &StaticCond, st: &Subtypes) -> bool {
     match c {
         StaticCond::All(_) | StaticCond::Any(_) | StaticCond::SomePlayer(..) => true,
         StaticCond::Not(x) => {
-            let flagless = matches!(
-                **x,
-                StaticCond::ControlsCommander
-                    | StaticCond::MaxSpeed
-                    | StaticCond::OpponentCountersAtLeast(..)
-            );
-            is_tree(x) || flagless
+            is_tree(x, st) || code(x, st).is_some_and(|code| !cond::negatable(code))
         }
         _ => false,
     }
@@ -115,7 +146,7 @@ impl Builder<'_> {
                 self.nodes.push(Node::SomePlayer(group));
                 self.push(x, true)
             }
-            StaticCond::Not(x) if !negates_in_row(x) => {
+            StaticCond::Not(x) if !negates_in_row(x, self.st) => {
                 // With no host there is nothing the negation could hold of.
                 let hosted = |c: &StaticCond| {
                     matches!(
@@ -172,24 +203,14 @@ impl Builder<'_> {
     }
 }
 
-/// Whether the row of `c` alone carries the flag of its negation.
-fn negates_in_row(c: &StaticCond) -> bool {
-    !is_tree(c)
-        && matches!(
-            c,
-            StaticCond::ControlsAtLeast(..)
-                | StaticCond::ControlsWhere { .. }
-                | StaticCond::LifeAtLeast(_)
-                | StaticCond::LifeOverStart(_)
-                | StaticCond::YardAtLeast { .. }
-                | StaticCond::YardTypesAtLeast(_)
-                | StaticCond::HandAtLeast(_)
-                | StaticCond::DevotionAtLeast(..)
-                | StaticCond::TurnHistory(..)
-                | StaticCond::SourceMatches(_)
-                | StaticCond::DuringYourTurn
-                | StaticCond::CitysBlessing
-        )
+/// Whether the row of `c` alone may carry the flag of its negation.
+fn negates_in_row(c: &StaticCond, st: &Subtypes) -> bool {
+    !is_tree(c, st) && code(c, st).is_none_or(cond::negatable)
+}
+
+/// The code of the row `c` has alone, `None` for one that refuses.
+fn code(c: &StaticCond, st: &Subtypes) -> Option<u8> {
+    cond_arg(Some(c), false, 0, st).ok().map(|(code, _)| code)
 }
 
 /// Whether `is` holds of a condition in `c` that is no combination.
