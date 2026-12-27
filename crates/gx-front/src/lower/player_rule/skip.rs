@@ -1,4 +1,4 @@
-//! `gx-front::lower::lanes::skip_step`: lasting step-skip static abilities on
+//! `gx-front::lower::player_rule::skip`: lasting step-skip static abilities on
 //! permanents (CR 614.10; #7324, PR 2).
 //!
 //! Lowers an `Ordinary` static whose subject is its controller, that player's
@@ -16,25 +16,14 @@
 //! [07-replacement.md](../../../../../docs/hld/07-replacement.md); module map row
 //! in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Answer, Hooks};
+use super::subject;
 use crate::json::Value;
 use crate::lower::{args, kind};
-use gx_ir::ability::{Ability, Repl, Step};
+use gx_ir::ability::{Repl, Step};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond as FlowCond;
 use gx_ir::value::Value as Num;
-
-/// No parser kind is globally claimed: `PlayerRule::Skip` and `TurnSection::*`
-/// are exempted only inside abilities lowered by [`form`].
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks.
-pub const HOOKS: Hooks = Hooks {
-    ability: Some(ability),
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
 
 /// Unwraps any outer `WithPresentation` wrappers.
 fn unwrap_presentation(mut a: &Value) -> &Value {
@@ -51,17 +40,6 @@ fn unwrap_presentation(mut a: &Value) -> &Value {
 fn only(v: &Value) -> Option<(&str, &Value)> {
     match v.obj()? {
         [(k, x)] => Some((k.as_str(), x)),
-        _ => None,
-    }
-}
-
-/// The players a step skip binds: "you", "your opponents", or "each player".
-fn who(p: &Value) -> Option<PlayerSet> {
-    let you = || kind(args(p)) == Some("AbilityController");
-    match kind(p)? {
-        "One" if you() => Some(PlayerSet::One(PlayerRef::You)),
-        "OpponentsOf" if you() => Some(PlayerSet::Opponents(PlayerRef::You)),
-        "All" => Some(PlayerSet::All),
         _ => None,
     }
 }
@@ -127,13 +105,13 @@ fn static_form(a: &Value) -> Option<Repl> {
         return None;
     };
     Some(Repl::SkipStep {
-        who: who(players)?,
+        who: subject(players)?,
         step: step_of(section.str()?)?,
     })
 }
 
 /// An unconditional or conditional lasting step skip.
-fn form(a: &Value) -> Option<Repl> {
+pub(super) fn form(a: &Value) -> Option<Repl> {
     let a = unwrap_presentation(a);
     if let Some(r) = static_form(a) {
         return Some(r);
@@ -161,15 +139,4 @@ fn form(a: &Value) -> Option<Repl> {
         cond: Box::new(cond),
         repl: Box::new(inner),
     })
-}
-
-fn ability(a: &Value) -> Answer<Ability> {
-    form(a).map(|r| Ok(Ability::Replacement(r)))
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(
-        k,
-        "PlayerRule::Skip" | "TurnSection::Untap" | "TurnSection::Upkeep" | "TurnSection::Draw"
-    ) && form(a).is_some()
 }

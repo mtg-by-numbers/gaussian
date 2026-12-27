@@ -11,7 +11,7 @@ use gx_front::ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::ir::flow::Cond;
 use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, lanes};
+use gx_front::lower::ability;
 use gx_ir::ability::{Ability, Repl, Step};
 
 const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
@@ -29,34 +29,19 @@ fn skip(who: &str, section: &str) -> String {
 }
 
 #[test]
-fn unconditional_beginning_phase_skips_lower_and_exempt() {
-    for (who, section, players, step, sect_kind) in [
-        (
-            YOU,
-            "Draw",
-            PlayerSet::One(PlayerRef::You),
-            Step::Draw,
-            "TurnSection::Draw",
-        ),
+fn unconditional_beginning_phase_skips_lower() {
+    for (who, section, players, step) in [
+        (YOU, "Draw", PlayerSet::One(PlayerRef::You), Step::Draw),
         (
             OPPONENTS,
             "Upkeep",
             PlayerSet::Opponents(PlayerRef::You),
             Step::Upkeep,
-            "TurnSection::Upkeep",
         ),
-        (ALL, "Untap", PlayerSet::All, Step::Untap, "TurnSection::Untap"),
-        (
-            ALL,
-            "Upkeep",
-            PlayerSet::All,
-            Step::Upkeep,
-            "TurnSection::Upkeep",
-        ),
+        (ALL, "Untap", PlayerSet::All, Step::Untap),
+        (ALL, "Upkeep", PlayerSet::All, Step::Upkeep),
     ] {
         let a = json(&skip(who, section));
-        assert!(lanes::exempt(&a, "PlayerRule::Skip"));
-        assert!(lanes::exempt(&a, sect_kind));
         assert_eq!(
             ability::ability(&a).expect("lowers"),
             Ability::Replacement(Repl::SkipStep { who: players, step })
@@ -71,8 +56,6 @@ fn hellbent_conditional_skip_under_presentation_lowers_to_when() {
         r#"{{"args":{{"ability":{{"args":{{"condition":{{"args":{{"left":{{"args":{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{YOU},"zone":"Hand"}}}}}},"kind":"Zone"}},"kind":"CountObjects"}},"test":{{"args":{{"comparison":"Equal","value":{{"args":0,"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"otherwise":[],"then":[{inner}]}},"kind":"Conditional"}},"label":"Hellbent","reminder":false}},"kind":"WithPresentation"}}"#
     );
     let a = json(&raw);
-    assert!(lanes::exempt(&a, "PlayerRule::Skip"));
-    assert!(lanes::exempt(&a, "TurnSection::Upkeep"));
     let want = Ability::Replacement(Repl::When {
         cond: Box::new(Cond::Compare(
             Num::Count(Box::new(ObjSet::Zone {
@@ -111,7 +94,6 @@ fn unsupported_skip_shapes_keep_their_refusal() {
         ),
     ] {
         let a = json(&s);
-        assert!(!lanes::exempt(&a, "PlayerRule::Skip"), "{s}");
         assert!(ability::ability(&a).is_err(), "{s}");
     }
 }

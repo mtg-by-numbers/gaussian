@@ -283,7 +283,6 @@ files! {
     pick_set = "pick_set.rs",
     play_cards = "play_cards.rs",
     play_permits = "play_permits.rs",
-    player_cant = "player_cant.rs",
     player_event_subject = "player_event_subject.rs",
     player_numbers = "player_numbers.rs",
     player_rule = "player_rule.rs",

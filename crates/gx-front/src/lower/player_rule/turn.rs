@@ -1,4 +1,4 @@
-//! `gx-front::lower::lanes::turn_player_rules`: a player rule that lasts for
+//! `gx-front::lower::player_rule::turn`: a player rule that lasts for
 //! the turn (CR 611.2a, 305.2, 514.2).
 //!
 //! A resolving ability that gives its controller a rule until end of turn —
@@ -12,7 +12,7 @@
 //! battlefield walk (`gx-core` `marks::link::TURN_RULE`).
 //!
 //! The shared lowering refuses this shape twice (`EffectEvaluation::LiveObjects`
-//! and `EffectSubjects::Players`), so this lane answers before either. It
+//! and `EffectSubjects::Players`), so this module answers before either. It
 //! answers only for a rule it lowers: additional land plays, hexproof for the
 //! controller (CR 702.11c), spells cast as though they had flash this turn
 //! (CR 601.3e, `Rule::FlashSpells`, the spell filter kept), and, lasting the
@@ -26,29 +26,17 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::super::{args, kind};
-use super::{Answer, Hooks};
+use super::subject;
 use crate::json::Value;
+use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::Effect;
+use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::Rule;
-
-/// The parser kinds this lane lowers: none, it adds a shape of `Operation`.
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks: `CreateContinuousEffect` over one turn rule.
-pub const HOOKS: Hooks = Hooks {
-    effect: Some(turn_rule),
-    ..Hooks::NONE
-};
 
 /// Whether `affected` is the ability's controller alone (CR 109.5).
 fn controller(affected: &Value) -> bool {
-    let Some([(k, players)]) = affected.obj() else {
-        return false;
-    };
-    k == "Players"
-        && kind(players) == Some("One")
-        && kind(args(players)) == Some("AbilityController")
+    matches!(affected.obj(), Some([(k, p)])
+        if k == "Players" && subject(p) == Some(PlayerSet::One(PlayerRef::You)))
 }
 
 /// The one rule the change names: `AdditionalLandPlays` (its count),
@@ -59,7 +47,10 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
         return None;
     }
     match args(c).obj()? {
-        [(k, v)] if k == "AdditionalLandPlays" || (k == "GrantKeyword" && v.str() == Some("Hexproof")) => {
+        [(k, v)]
+            if k == "AdditionalLandPlays"
+                || (k == "GrantKeyword" && v.str() == Some("Hexproof")) =>
+        {
             Some((k.as_str(), v))
         }
         [(k, v)] if k == "SpellTiming" && v.get("timing").and_then(Value::str) == Some("Flash") => {
@@ -71,10 +62,10 @@ fn named(c: &Value) -> Option<(&str, &Value)> {
 }
 
 /// One `Operation` by kind: `CreateContinuousEffect` over the controller with
-/// one land-play rule for the turn is this lane's, else today's lowering.
-fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
+/// one land-play rule for the turn is this module's, else today's lowering.
+pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     let d = a.get("duration").unwrap_or(&Value::Null);
-    let until = super::super::effects::your_next_turn(d);
+    let until = crate::lower::effects::your_next_turn(d);
     if k != "CreateContinuousEffect"
         || !(d.str() == Some("EndOfTurn") || d.str() == Some("Indefinite") || until)
         || kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source")
@@ -94,10 +85,18 @@ fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
     if (name == "HandSize") != (d.str() == Some("Indefinite")) {
         return None;
     }
-    // A key this lane does not read would lower a broader rule: refuse by shape.
-    if let Err(e) = super::super::statics::check_keys(a, &[
-        "kind", "affected", "changes", "duration", "evaluation", "source",
-    ]) {
+    // A key this module does not read would lower a broader rule: refuse by shape.
+    if let Err(e) = crate::lower::statics::check_keys(
+        a,
+        &[
+            "kind",
+            "affected",
+            "changes",
+            "duration",
+            "evaluation",
+            "source",
+        ],
+    ) {
         return Some(Err(e));
     }
     if name == "HandSize" {
@@ -106,7 +105,7 @@ fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
     if name == "SpellTiming" {
         // CR 601.3e: the rule is for the turn alone.
         return (!until).then(|| {
-            super::super::filter::filter(n).map(|f| Effect::TurnRule(Rule::FlashSpells(f)))
+            crate::lower::filter::filter(n).map(|f| Effect::TurnRule(Rule::FlashSpells(f)))
         });
     }
     if name == "GrantKeyword" {
@@ -121,5 +120,5 @@ fn turn_rule(k: &str, a: &Value) -> Answer<Effect> {
     if until {
         return None;
     }
-    Some(super::super::player_rule::land_plays(n).map(|n| Effect::TurnRule(Rule::ExtraLands(n))))
+    Some(crate::lower::player_rule::land_plays(n).map(|n| Effect::TurnRule(Rule::ExtraLands(n))))
 }

@@ -291,6 +291,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::attach::effect(k, a))
             .or_else(|| super::each_object::effect(k, a))
             .or_else(|| super::replace_made::effect(k, a))
+            .or_else(|| super::player_rule::turn::effect(k, a))
             .or_else(|| super::lanes::effect(k, a))
     }) {
         return r;
@@ -769,8 +770,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         return Err(why);
     }
     let _payments = super::pay::number::enter(a);
-    // A whole-ability rewrite, an M1 lane's ability (SEAM-M1), a named card in a zone, else today's arms.
+    // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), a named card in a zone, else today's arms.
     let whole = super::arrived::ability(a)
+        .or_else(|| super::player_rule::replacement(a))
         .or_else(|| super::lanes::ability(a))
         .or_else(|| super::result_set::ability(a));
     if let Some(r) = whole {
@@ -818,11 +820,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             activated(x).map(|a| tapcost::crewed(a, origin == Some("Crew")))
         }
         Some("Triggered") => triggered(x, field(x, "event")),
-        // A cost modifier (CR 601.2f) is the costred family's; any other
-        // static is `statics`'.
-        Some("Static") => super::costred::ability(x)
-            .or_else(|| super::player_rule::ability(x))
-            .unwrap_or_else(|| super::statics::ability(x)),
+        Some("Static") => super::statics::by_family(x),
         // "As long as" and "unless" on a static (CR 611.3a): one condition on
         // the one static its `then` carries (`lower::statics`).
         Some("Conditional") => super::statics::conditional(x),

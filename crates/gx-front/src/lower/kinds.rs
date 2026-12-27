@@ -534,6 +534,19 @@ pub const LOWERED: &[&str] = &[
     "PlayerRule::GrantKeyword",
     "PlayerKeyword::Hexproof",
     "PlayerRule::RetainMana",
+    // What a player can't do, and a step they skip (CR 101.2, 119.7, 121.3, 601.3, 614.10).
+    "PlayerRule::LimitPerTurn",
+    "PlayerRule::Skip",
+    "PlayerAction::CastSpell",
+    "PlayerAction::CastOutside",
+    "PlayerAction::GainLife",
+    "PlayerAction::Draw",
+    "ObjectAction::Cast",
+    "SpellTiming::OwnTurnOnly",
+    "TurnWindow::Combat",
+    "TurnSection::Untap",
+    "TurnSection::Upkeep",
+    "TurnSection::Draw",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

@@ -1,28 +1,18 @@
-//! `gx-front::lower::lanes::cast_ban`: "[a player] can't cast [some] spells" on
+//! `gx-front::lower::player_rule::ban`: "[a player] can't cast [some] spells" on
 //! a permanent (CR 101.2, 601.3; #6808), lowered to [`Repl::CantCast`] (plain
 //! filters, `CastOutside("Hand")`, passive `ObjectAction::Cast`), optionally
 //! under [`Repl::When`] (turn/combat windows and per-turn limits).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Answer, Hooks};
+use super::subject;
 use crate::json::Value;
 use crate::lower::{args, filter, kind};
-use gx_ir::ability::{Ability, Repl};
+use gx_ir::ability::Repl;
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as IrVal};
-
-/// The parser kinds this lane lowers everywhere: none; [`exempt`] scopes them.
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks.
-pub const HOOKS: Hooks = Hooks {
-    ability: Some(ability),
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
 
 fn tagged<'a>(v: &'a Value, n: usize, k: &str) -> Option<&'a Value> {
     (v.obj()?.len() == n && kind(v) == Some(k)).then(|| args(v))
@@ -39,23 +29,6 @@ fn when(cond: Cond, repl: Repl) -> Repl {
     Repl::When {
         cond: Box::new(cond),
         repl: Box::new(repl),
-    }
-}
-
-fn who(p: &Value) -> Option<PlayerSet> {
-    let you = |k| {
-        tagged(p, 2, k)
-            .and_then(|a| tagged(a, 1, "AbilityController"))
-            .is_some()
-    };
-    if you("One") {
-        Some(PlayerSet::One(PlayerRef::You))
-    } else if you("OpponentsOf") {
-        Some(PlayerSet::Opponents(PlayerRef::You))
-    } else if tagged(p, 1, "All").is_some() {
-        Some(PlayerSet::All)
-    } else {
-        None
     }
 }
 
@@ -98,8 +71,8 @@ fn passive_ban(s: &Value, objs: &Value) -> Option<Repl> {
 fn limit_rule(who: PlayerSet, lim: &Value) -> Option<Repl> {
     let ("CastSpell", cast) = (lim.obj()?.len() == 2
         && tagged(lim.get("amount")?, 2, "Constant")?.uint() == Some(1))
-        .then(|| only(lim.get("action")?))
-        .flatten()?
+    .then(|| only(lim.get("action")?))
+    .flatten()?
     else {
         return None;
     };
@@ -124,9 +97,7 @@ fn from_zone(v: &Value) -> Option<Option<Zone>> {
     }
     match only(v)? {
         ("Shared", z) if z.str() == Some("Exile") => Some(Some(Zone::Exile)),
-        ("Players", p)
-            if p.obj()?.len() == 2 && tagged(p.get("players")?, 1, "All").is_some() =>
-        {
+        ("Players", p) if p.obj()?.len() == 2 && tagged(p.get("players")?, 1, "All").is_some() => {
             match p.get("zone")?.str()? {
                 "Graveyard" => Some(Some(Zone::Graveyard)),
                 "Library" => Some(Some(Zone::Library)),
@@ -168,9 +139,10 @@ fn single_rule(who: PlayerSet, change: &Value, allow_any: bool) -> Option<Repl> 
                 who,
                 spells: Filter::Not(Box::new(Filter::CastFrom(Zone::Hand))),
             }),
-            ("CastSpell", cast) => {
-                Some(Repl::CantCast { who, spells: cast_spell_filter(cast, allow_any)? })
-            }
+            ("CastSpell", cast) => Some(Repl::CantCast {
+                who,
+                spells: cast_spell_filter(cast, allow_any)?,
+            }),
             _ => None,
         },
         ("SpellTiming", st)
@@ -200,7 +172,7 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
         ("Players", p) => p,
         _ => return None,
     };
-    let who = who(players)?;
+    let who = subject(players)?;
     let changes = s.get("changes")?.arr()?;
     if let [change] = changes {
         return single_rule(who, change, allow_any);
@@ -218,7 +190,8 @@ fn static_ban(a: &Value, allow_any: bool) -> Option<Repl> {
     })
 }
 
-fn form(a: &Value) -> Option<Repl> {
+/// The ban `a` is, alone or under a condition on the turn.
+pub(super) fn form(a: &Value) -> Option<Repl> {
     if let Some(c) = tagged(a, 2, "Conditional") {
         let [inner] = (c.obj()?.len() == 3 && c.get("otherwise")?.arr()?.is_empty())
             .then(|| c.get("then")?.arr())
@@ -240,20 +213,4 @@ fn form(a: &Value) -> Option<Repl> {
         return static_ban(inner, true).map(|r| when(ir, r));
     }
     static_ban(a, false)
-}
-
-fn ability(a: &Value) -> Answer<Ability> {
-    form(a).map(|r| Ok(Ability::Replacement(r)))
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(
-        k,
-        "PlayerAction::CastSpell"
-            | "PlayerAction::CastOutside"
-            | "TurnWindow::Combat"
-            | "SpellTiming::OwnTurnOnly"
-            | "ObjectAction::Cast"
-            | "PlayerRule::LimitPerTurn"
-    ) && form(a).is_some()
 }
