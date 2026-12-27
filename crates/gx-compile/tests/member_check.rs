@@ -51,7 +51,11 @@ enum Step {
 
 /// Members that say nothing to the program wherever they stand, by the end of their path, each
 /// with why.
-const HARMLESS: [(&str, &str); 5] = [
+const HARMLESS: [(&str, &str); 6] = [
+    (
+        ".contributes_to_color_identity",
+        "a fact of deck building, not of the game (CR 903.4)",
+    ),
     ("schema_version", "the number of the data's own format"),
     (
         ".reminder",
@@ -74,6 +78,7 @@ const HARMLESS: [(&str, &str); 5] = [
 /// Values that are what their member means when it is not written, by the end of the path and the
 /// start of the value, each with why.
 const DEFAULTS: [(&str, &str, &str); 6] = [
+    (".Mana[]", "{Generic:0,", "{0} is no mana (CR 107.4b)"),
     (
         "targets[].count",
         "{Exactly:{args:1,",
@@ -95,16 +100,11 @@ const DEFAULTS: [(&str, &str, &str); 6] = [
         "a destroyed permanent can be regenerated unless said (CR 701.19c)",
     ),
     (".order", "\"DestinationDefault\"", "no order is said"),
-    (
-        "abilities[]",
-        "{args:{ability:{args:{Partner:",
-        "a rule of deck building, not of the game (CR 702.124)",
-    ),
 ];
 
 /// Whether nothing is said by `v` at `path`: the card's own name (CR 201.1: a name test reads the
 /// table of names), a path of [`HARMLESS`], a value of [`DEFAULTS`], Fuse on one half of a split
-/// card (CR 702.102a: the other half's gives the card the same), or a value made of nothing.
+/// card (CR 702.102a: the other half's gives the card the same), a rule of deck building, or a value made of nothing.
 fn harmless(path: &str, v: &Value) -> bool {
     fn blank(v: &Value) -> bool {
         match v {
@@ -118,29 +118,94 @@ fn harmless(path: &str, v: &Value) -> bool {
         || DEFAULTS
             .iter()
             .any(|d| path.ends_with(d.0) && value.starts_with(d.1))
-        || (path == "abilities[]" && value.contains("mechanic:\"Fuse\""))
+        || (path == "abilities[]"
+            // Fuse is said on both halves; partner and its like are rules of deck building
+            // (CR 702.102a, 702.124).
+            && ["mechanic:\"Fuse\"", "kind:\"DeckRule\"", "Partner:"]
+                .iter()
+                .any(|w| value.contains(w)))
         || blank(v)
-}
-
-/// Whether `other` in the place of `v` says the same thing: players with no teams (CR 102.2,
-/// 102.3), "exactly n" of what may be fewer (CR 609.3), and "any" read as "all of" (the swap is
-/// one way: an "all of" that any value satisfies is a fault).
-fn same_meaning(v: &Value, other: &Value) -> bool {
-    matches!(
-        (kind(v).as_str(), kind(other).as_str()),
-        ("\"OpponentsOf\"", "\"OthersThan\"")
-            | ("\"OthersThan\"", "\"OpponentsOf\"")
-            | ("AsManyAsCan", "Exactly")
-            | ("Exactly", "AsManyAsCan")
-            | ("\"Any\"", "\"AllOf\"")
-    ) || reminder_wrapper(v)
-        || reminder_wrapper(other)
 }
 
 /// Whether `v` is, or names, the wrapper of a keyword with its reminder text (CR 207.2): a swap
 /// between it and the keyword itself says the same.
 fn reminder_wrapper(v: &Value) -> bool {
     v.str() == Some("WithReminder") || v.get("kind").and_then(Value::str) == Some("WithReminder")
+}
+
+/// The value at `way` of `v`.
+fn at<'a>(v: &'a Value, way: &[Step]) -> &'a Value {
+    way.iter().fold(v, |v, s| match (v, s) {
+        (Value::Obj(ms), Step::Member(i)) => &ms[*i].1,
+        (Value::Arr(a), Step::Item(i)) => &a[*i],
+        _ => unreachable!("the way was read from this tree"),
+    })
+}
+
+/// Whether some target slot numbered `slot` under `v` takes at most one target (CR 601.2c).
+fn one_target(v: &Value, slot: i64) -> bool {
+    let single = v.get("count").is_some_and(|c| {
+        ["Exactly", "UpTo"]
+            .iter()
+            .any(|k| c.get(k).and_then(|n| n.get("args")).and_then(Value::int) == Some(1))
+    });
+    (single && v.get("slot").and_then(Value::int) == Some(slot))
+        || match v {
+            Value::Obj(ms) => ms.iter().any(|m| one_target(&m.1, slot)),
+            Value::Arr(a) => a.iter().any(|x| one_target(x, slot)),
+            _ => false,
+        }
+}
+
+/// Whether `other` in the place of `v`, at `way` of `tree`, says the same thing. Each arm has
+/// its reason. A swap one way only is one-way here: "all of" that any value satisfies is a fault.
+fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
+    let tag = |v: &Value| v.str().map_or_else(|| kind(v), str::to_owned);
+    let (a, b) = (tag(v), tag(other));
+    let up = |n: usize| at(tree, &way[..way.len().saturating_sub(n)]);
+    match (a.as_str(), b.as_str()) {
+        // No teams: every other player is an opponent (CR 102.2, 102.3).
+        ("OpponentsOf", "OthersThan") | ("OthersThan", "OpponentsOf") => return true,
+        // "Exactly n" does as much as it can (CR 609.3).
+        ("AsManyAsCan", "Exactly") | ("Exactly", "AsManyAsCan") => return true,
+        // A filter of "all of nothing" passes what "any" passes.
+        ("Any", "AllOf") => return true,
+        // What a resolution's effect covers is decided by what it changes (CR 611.2c).
+        ("Snapshot", "LiveObjects") | ("LiveObjects", "Snapshot") => return true,
+        // A count is never below 0.
+        ("Equal", "LessOrEqual") => {
+            let zero = up(1).get("value").and_then(|n| n.get("args"));
+            if zero.and_then(Value::int) == Some(0) {
+                return true;
+            }
+        }
+        _ => {}
+    }
+    // The one target of a slot, named singly or as the slot's targets (CR 601.2c).
+    let (targets, text) = match (a.as_str(), b.as_str()) {
+        (_, "Targets") => (other, one_line(v)),
+        ("Targets", _) => (v, one_line(other)),
+        _ => (v, String::new()),
+    };
+    if let Some(slot) = targets.get("args").and_then(Value::int)
+        && text.contains("kind:\"Target\"")
+        && one_target(tree, slot)
+    {
+        return true;
+    }
+    // Said twice: an item of an "all of" replaced by an "all of" that holds it, and the same
+    // for "any of".
+    if let Some(Step::Item(_)) = way.last()
+        && up(2).get("kind").and_then(Value::str) == Some(b.as_str())
+        && matches!(b.as_str(), "AllOf" | "AnyOf")
+        && other
+            .get("args")
+            .and_then(Value::arr)
+            .is_some_and(|x| x.contains(v))
+    {
+        return true;
+    }
+    reminder_wrapper(v) || reminder_wrapper(other)
 }
 
 /// The values seen at each member path (indexes dropped), across the cards.
@@ -326,7 +391,7 @@ impl Card<'_> {
                         if gone {
                             break;
                         }
-                    } else if !gone && !same_meaning(child, &other) {
+                    } else if !gone && !same_meaning(tree, way, child, &other) {
                         found = Some((
                             "swap",
                             format!("{} -> {}", one_line(child), one_line(&other)),
