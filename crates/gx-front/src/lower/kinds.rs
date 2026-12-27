@@ -423,6 +423,9 @@ pub const LOWERED: &[&str] = &[
     "ObjectSet::Affected",
     "ObjectFilter::InSet",
     "ObjectRef::Discarded",
+    // fam-records: `lanes::m1p_history_who`.
+    "CastScope::Turn",
+    "ObjectFilter::NthCast",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

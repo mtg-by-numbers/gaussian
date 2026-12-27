@@ -151,7 +151,7 @@ fn opponent_occ_event(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
         if !bound_player(at(d, "players"), b) {
             return Err(shape("history recipient"));
         }
-        return some_opponent(WatchEdge::Discarded, super::fam_records::discarded(d)?, t);
+        return some_opponent(WatchEdge::Discarded, super::m1p_history_who::discarded(d)?, t);
     }
     // CR 120.1, 120.8: "an opponent was dealt damage this turn"; damage is
     // never dealt in 0, so one occurrence is a total of at least 1.
@@ -290,7 +290,7 @@ fn history(v: &Value) -> Answer<Num> {
         let e = super::m1p_history_who::damage_dealt(h, d);
         return Some(e.map(|e| Num::Expr(Box::new(e))));
     }
-    if let Some(r) = super::fam_records::counted(h) {
+    if let Some(r) = super::m1p_history_who::counted(h) {
         return Some(r.map(|e| Num::Expr(Box::new(e))));
     }
     if let Some(s) = at(h, "event").get("Spell") {
@@ -562,7 +562,7 @@ fn sacrifices(h: &Value, p: &Value, allow_toggle: bool) -> Result<Expr, Refusal>
     is(h, "window", "ThisTurn", "history window")?;
     is(p, "event", "Sacrifices", "history event")?;
     if !any_object(at(p, "objects")) {
-        return super::fam_records::sacrificed(h, p);
+        return super::m1p_history_who::sacrificed(h, p);
     }
     let who = history_players(at(p, "players"))?;
     // Wrong compile (CR 701.21a, 500.4): reads every seat's sacrifices instead
@@ -643,7 +643,7 @@ fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
         ),
         // CR 404.1: "creatures put into your graveyard from the battlefield", the owner's tally.
         (Some("Battlefield"), Some("Graveyard"))
-            if super::fam_records::owned(o).is_some_and(|(who, f)| {
+            if super::m1p_history_who::owned(o).is_some_and(|(who, f)| {
                 who == PlayerSet::One(PlayerRef::You)
                     && f == gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature)
             }) =>
@@ -652,7 +652,7 @@ fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
         }
         (Some("Battlefield"), Some("Graveyard")) => watched_by(WatchEdge::Died, o),
         (None, Some("Graveyard")) if at(z, "from").is_null() => {
-            super::fam_records::put_into_graveyard(o)
+            super::m1p_history_who::put_into_graveyard(o)
         }
         (None, Some("Battlefield")) if at(z, "from").is_null() => {
             watched_by(WatchEdge::Entered, o)
