@@ -176,7 +176,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 37] = [
+static CARDS: [Card; DRAWN + 39] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -344,6 +344,9 @@ static CARDS: [Card; DRAWN + 37] = [
     card("WELL", ty::ARTIFACT, &[spent(Cost::Untap(Some(0)), BB)]),
     card("WINCH", ty::ARTIFACT, &[spent(Cost::Untap(None), CC)]),
     card("CRANK", ty::ARTIFACT, &[act(false, Cost::Untap(None), C)]),
+    // Unmerged split mana abilities: reversed colour order (`R > B`), and different amounts (`1 != 2`).
+    card("SPLIT", ty::ARTIFACT, &[spent(Cost::Counters(1), R), spent(Cost::Counters(1), B)]),
+    card("SPLIT2", ty::ARTIFACT, &[spent(Cost::Counters(1), B), spent(Cost::Counters(1), RR)]),
 ];
 /// "{1}, `cost`: Add `made`."
 const fn spent(cost: Cost, made: Pool) -> Act {
@@ -1067,18 +1070,32 @@ fn an_ability_with_a_cost_of_its_own_can_be_finished_when_it_is_listed() {
     hold(&found, known::OWN);
 }
 /// CR 605.3c forbids only the same ability before it has resolved: one of a source can be begun and pay while
-/// another that costs the same is under way (CR 601.2g, 602.2b). Of two in the order of their types the engine
-/// does not know that they are two: each is listed, and one inside the other as the older tests say.
+/// another printed ability that costs the same is under way (CR 601.2g, 602.2b), even when the two stand in
+/// the order of their types (`SCRIBE`).
 #[test]
 fn two_abilities_of_one_source_are_under_way_together() {
     let mut found = vec![];
     for (source, cost) in [("SCRIBE", (1, 1, 0, 0)), ("MONK", (1, 1, 0, 0)), ("CLERK", (2, 0, 0, 0))] {
         for cards in [[source, "LENS", "LENS"], ["LENS", "LENS", source]] {
-            let mut now = walk(&cards.map(at), &STARTS[0], Mode::Plain, cost).found;
-            now.retain(|f| source != "SCRIBE" || f.kind != "HIDDEN" || f.path.is_empty());
-            found.extend(now);
+            found.extend(walk(&cards.map(at), &STARTS[0], Mode::Plain, cost).found);
         }
     }
+    hold(&found, &[]);
+}
+/// CR 605.3c: unmerged sibling rows of one printed split ability (reversed colour order, or different
+/// amounts) are both put in `beside`, so neither half may begin while the other is under way.
+#[test]
+fn an_unmerged_split_ability_blocks_its_sibling_while_under_way() {
+    let start = Start { name: "", hand: 0, yard: 0, free: NO, bound: NO, marks: 2 };
+    let mut found = vec![];
+    for (cards, cost) in [
+        (["SPLIT", "LENS", "WELL"], (1, 1, 0, 0)),
+        (["SPLIT2", "LENS", "WELL"], (1, 2, 0, 0)),
+    ] {
+        found.extend(walk(&cards.map(at), &start, Mode::Plain, cost).found);
+    }
+    // Inside WELL's open untap step the rules code makes no step (`limits.rs`); hold the first window.
+    found.retain(|f| f.path.is_empty());
     hold(&found, &[]);
 }
 /// CR 601.2g: a source that can be used again for another type is no reason to leave out a later source of

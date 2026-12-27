@@ -9,7 +9,7 @@
 
 use gx_state::event::mana;
 
-use super::table::{Goes, Row, Seat, Set, State, Yield, Zone, flag, how};
+use super::table::{Goes, Row, Seat, Set, State, Zone, flag};
 
 /// The bit of object `obj`.
 pub const fn bit(obj: u8) -> Set {
@@ -119,8 +119,7 @@ impl Seat {
         }
         let used = s.tapped & first & !s.field;
         let mut mine = self.rows().iter().filter(|o| o.obj == r.obj);
-        let one = |o: &Row| o.ability == r.ability && self.abilities(o) == 1;
-        if used & own != 0 && mine.all(|o| !self.begun(o) || one(o)) {
+        if used & own != 0 && mine.all(|o| !self.begun(o) || o.ability == r.ability) {
             return May::No;
         }
         if used == 0 && r.fee != 0 {
@@ -142,15 +141,6 @@ impl Seat {
     /// Whether `r` takes counters from its source.
     pub const fn counters(&self, r: &Row) -> bool {
         r.cell != 0 && !r.has(flag::ENERGY) && self.turns >> ((r.cell - 1) & 31) & 1 == 0
-    }
-
-    /// How many abilities `r` may stand for: one for each of its types; an open one does not say.
-    pub(super) fn abilities(&self, r: &Row) -> u32 {
-        let types = |y: &Yield| (y.mask & !how::BITS).count_ones().max(1);
-        match r.has(flag::OPEN) {
-            true => u32::MAX,
-            false => self.adds(r).map_or(1, types),
-        }
     }
 
     /// Whether the ability of `r` can be begun so by one of its rows.

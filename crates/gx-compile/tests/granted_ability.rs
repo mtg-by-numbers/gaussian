@@ -208,12 +208,12 @@ fn a_grant_unlike_the_printed_row_is_appended() {
         Ability::Static(creatures_have(any_colour(Limits::default()))),
     ]);
     let r = compile(&card, &Subtypes::default()).expect("compiles");
-    // The printed {G} row equals the granted green row: four are appended.
-    assert_eq!(r.abilities.len(), 5);
-    assert_eq!(r.granted_abilities, 4);
+    // The printed {T}: Add {G} has mana_with_prev == false while the granted
+    // 5-colour {G} row has mana_with_prev == true, so all five are appended.
+    assert_eq!(r.abilities.len(), 6);
+    assert_eq!(r.granted_abilities, 5);
     let ops: Vec<Op> = r.statics[0].parts.iter().map(|p| p.op).collect();
-    assert_eq!(ops.len(), 5);
-    assert_eq!(ops[4], Op::GrantActivated(0));
+    assert_eq!(ops, (1..6).map(Op::GrantActivated).collect::<Vec<_>>());
 }
 
 /// A row with a leg keeps a mark by routine id (CR 602.5b): a granted
@@ -274,4 +274,88 @@ fn encore_at_its_own_mana_cost_is_a_granted_graveyard_row() {
     assert!(cycling::graveyard_any(&r.abilities));
     let printed = compile(&creature(vec![encore()]), &st);
     assert_eq!(printed.err().as_deref(), Some("engine:encore cost"));
+}
+
+/// CR 106.1, 605.3c: a split choice-of-colour mana ability (printed or granted)
+/// marks every row past its first with `mana_with_prev`, while distinct printed
+/// mana abilities stay unmarked.
+#[test]
+fn split_mana_ability_marks_mana_with_prev_only_within_one_printed_ability() {
+    let st = Subtypes::default();
+    let card = creature(vec![
+        any_colour(Limits::default()),
+        tap_ability(true),
+        tap_ability(true),
+    ]);
+    let r = compile(&card, &st).expect("compiles");
+    let marks: Vec<bool> = r.abilities.iter().map(|a| a.mana_with_prev).collect();
+    assert_eq!(marks, vec![false, true, true, true, true, false, false]);
+
+    let granter = creature(vec![Ability::Static(creatures_have(any_colour(
+        Limits::default(),
+    )))]);
+    let r = compile(&granter, &st).expect("compiles");
+    let marks: Vec<bool> = r.abilities.iter().map(|a| a.mana_with_prev).collect();
+    assert_eq!(marks, vec![false, true, true, true, true]);
+}
+
+/// CR 113.10a, 605.3c: `same_row` refuses to share a printed row with a
+/// granted row whose `mana_with_prev` differs, in either direction.
+#[test]
+fn a_grant_with_differing_mana_with_prev_is_not_shared() {
+    let st = Subtypes::default();
+
+    // (a) Printed split any-colour ([false, true, true, true, true]) + granted
+    // standalone "{T}: Add {G}" (false): must append a 6th row with false.
+    let card = creature(vec![
+        any_colour(Limits::default()),
+        Ability::Static(creatures_have(tap_ability(true))),
+    ]);
+    let r = compile(&card, &st).expect("compiles");
+    assert_eq!(r.abilities.len(), 6);
+    assert_eq!(r.granted_abilities, 1);
+    assert!(!r.abilities[5].mana_with_prev);
+    let ops: Vec<Op> = r.statics[0].parts.iter().map(|p| p.op).collect();
+    assert_eq!(ops, vec![Op::GrantActivated(5)]);
+
+    // (b) Two distinct printed abilities ("{T}: Add {W}" and "{T}: Add {G}",
+    // both false) + granted "{T}: Add {W} or {G}" ([false, true]): shares only
+    // {W} (row 0) and appends {G} (row 2) with mana_with_prev == true.
+    let tap_white = Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Tap],
+        },
+        limits: Limits::default(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::AddMana(vec![(Mana::W, 1)])],
+            ..Default::default()
+        },
+    };
+    let wg_choice = Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Tap],
+        },
+        limits: Limits::default(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::AddManaChoice {
+                colours: vec![Mana::W, Mana::G],
+                amount: 1,
+                identity: false,
+            }],
+            ..Default::default()
+        },
+    };
+    let card = creature(vec![
+        tap_white,
+        tap_ability(true),
+        Ability::Static(creatures_have(wg_choice)),
+    ]);
+    let r = compile(&card, &st).expect("compiles");
+    assert_eq!(r.abilities.len(), 3);
+    assert_eq!(r.granted_abilities, 1);
+    assert!(r.abilities[2].mana_with_prev);
+    let ops: Vec<Op> = r.statics[0].parts.iter().map(|p| p.op).collect();
+    assert_eq!(ops, vec![Op::GrantActivated(0), Op::GrantActivated(2)]);
 }

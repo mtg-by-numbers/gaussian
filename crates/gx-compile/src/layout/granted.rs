@@ -204,8 +204,10 @@ pub(crate) fn grant_all(
                     let shared_once = 0x8100u16 | (base as u16 & 0x00FF);
                     split
                         .into_iter()
-                        .map(|(c, b, id)| {
+                        .enumerate()
+                        .map(|(idx, (c, b, id))| {
                             let mut r = ability_row(&c, limits, &b, st, id)?;
+                            r.mana_with_prev = idx > 0;
                             for l in &mut r.legs {
                                 if l.kind == gx_prog::spell::leg::ONCE_PER_TURN
                                     || l.kind == gx_prog::spell_legs::ONCE_EVER
@@ -336,6 +338,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         divide,
         any_player,
         zero_mana,
+        mana_with_prev,
         tally,
         created,
         copy_excepts,
@@ -381,6 +384,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.divide == 0
         && own.any_player == *any_player
         && own.zero_mana == *zero_mana
+        && own.mana_with_prev == *mana_with_prev
         && own.tally == *tally
         && own.created.is_empty()
         && own.copy_excepts.is_empty()

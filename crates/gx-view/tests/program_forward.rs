@@ -649,6 +649,8 @@ impl Program for NonDefault {
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { &SAMPLE_WATCH }
     #[rustfmt::skip]
     fn reads_arrivals(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn mana_with_prev(&self, _: u16) -> bool { true }
 }
 
 struct Wrap(NonDefault);
@@ -750,7 +752,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_door(1, 0, 0), 2);
     assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
     assert_eq!(p.ability_band(1), 0xFF_010B);
-    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals());
+    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals() && p.mana_with_prev(1));
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
     assert_eq!(p.history_watches(), &SAMPLE_WATCH[..]);
