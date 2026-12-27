@@ -265,6 +265,15 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     (k == "CreateReplacement").then(|| named(a)).flatten()
 }
 
+/// Where a body that is one redirect of all of the damage sends it (CR 614.9).
+fn redirect_dest(body: &Value) -> Option<gx_ir::shield::RedirectTo> {
+    let [one] = field(body, "instructions").arr()? else {
+        return None;
+    };
+    let change = crate::lower::replace::change(one)?;
+    crate::lower::replace_made::redirect(change.get("RedirectDamage")?)
+}
+
 fn matches_chosen_source(sources: &Value, res: u64) -> bool {
     let inner = args(sources);
     let ra = args(inner);
@@ -329,7 +338,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
     // destination is refused rather than silently lowered to `ONCE`).
     let limit = field(ra, "limit").str();
     let dest = (limit == Some("NextOccurrence"))
-        .then(|| super::prevent_next::redirect_dest(field(ra, "body")))
+        .then(|| redirect_dest(field(ra, "body")))
         .flatten()
         .filter(|d| {
             matches!(
@@ -381,7 +390,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Result<Effect, Refusal>> {
         return Some(to.map(|to| Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))));
     }
     Some(to.map(|to| {
-        super::prevent_next::redirected(Effect::PreventNextFromChosenSource { sources, to }, dest)
+        crate::lower::replace_made::redirected(Effect::PreventNextFromChosenSource { sources, to }, dest)
     }))
 }
 

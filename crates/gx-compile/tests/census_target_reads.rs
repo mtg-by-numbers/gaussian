@@ -759,7 +759,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
         Effect::MakeReplacement(x) => {
-            use gx_ir::shield::{MadeEvent, MadeTo};
+            use gx_ir::shield::{MadeChange, MadeEvent, MadeTo, RedirectTo};
             let MadeEvent::Damage { sources, to, .. } = &x.event;
             filter(sources, seen);
             match to {
@@ -775,6 +775,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             if let Some(n) = &x.amount {
                 value(n, seen);
+            }
+            match x.change {
+                MadeChange::Redirect(RedirectTo::Target(i)) => {
+                    recipient(&Recipient::Target(i), seen)
+                }
+                MadeChange::Redirect(RedirectTo::Object(o)) => obj_ref(o, seen),
+                _ => {}
             }
         }
         Effect::PreventToPlayers {

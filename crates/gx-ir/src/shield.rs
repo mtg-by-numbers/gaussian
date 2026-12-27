@@ -85,6 +85,9 @@ pub enum RedirectTo {
     SourceController,
     /// Target `i` of the resolving spell or ability (CR 614.9).
     Target(u8),
+    // fam-replace (appended)
+    /// The object this names as the effect is made (CR 611.2c, 614.9).
+    Object(crate::filter::ObjRef),
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
@@ -235,6 +238,10 @@ pub enum MadeTo {
 pub enum MadeChange {
     /// The damage is prevented, and what follows (CR 615.1, 615.5).
     Prevent(Option<RiderThen>),
+    /// Another amount of it is dealt, or so much of it is prevented (CR 614.1a, 615.1).
+    Edit(DamageHow),
+    /// It is dealt to this instead (CR 614.9).
+    Redirect(RedirectTo),
 }
 
 /// What follows damage a [`MadeReplacement`] prevented (CR 615.5).

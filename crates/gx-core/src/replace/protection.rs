@@ -107,9 +107,19 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
 /// damage in either order.
 pub(crate) fn matters<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
     if e.shield != repl_index::NIL {
-        return !endless(g, e);
+        // A made row that only changes the amount is no rival on its own, unless it ends with
+        // this damage (CR 616.1).
+        let amount =
+            repl_index::routine::damage_kind(e.routine) == repl_index::routine::DamageKind::Amount;
+        return !endless(g, e) && !(amount && !once(g, e));
     }
     static_matters(e)
+}
+
+/// Whether made row `e` ends with the first damage it is applied to (CR 615.8).
+fn once<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
+    (g.regions().shields.get(usize::from(e.shield)))
+        .is_some_and(|s| s.flags & shield_flag::ONCE != 0)
 }
 
 /// Whether non-shield entry `e` competes with protection on its own (CR 616.1, 702.16e): a static
@@ -155,7 +165,7 @@ fn reads_amount<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
 /// not: it leaves nothing, just as protection does.
 fn changes_amount(e: &ReplEntry) -> bool {
     use repl_index::routine::{self, DamageKind};
-    if e.shield != repl_index::NIL || routine::damage_kind(e.routine) != DamageKind::Amount {
+    if routine::damage_kind(e.routine) != DamageKind::Amount {
         return false;
     }
     match routine::form(e.routine) {

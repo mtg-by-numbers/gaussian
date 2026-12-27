@@ -1,5 +1,5 @@
 //! Lowering of one-shot `ReplacementLimit::TotalDamage` prevention shields
-//! (`gx_front::lower::lanes::prevent_next`; CR 615.1, 615.7): "prevent the
+//! (`gx_front::lower::replace_made`; CR 615.1, 615.7): "prevent the
 //! next N damage that would be dealt to [any target | target creature | this |
 //! you | target player] this turn" lowers to `Effect::PreventNext { to, amount }`
 //! across spells, activated abilities and triggered abilities, while out-of-scope

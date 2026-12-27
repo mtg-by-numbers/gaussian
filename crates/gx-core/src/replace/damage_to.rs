@@ -62,6 +62,13 @@ fn dest_of<G: EmitStore + Source + ?Sized>(
             (takes_damage(g, ch, this) || gx_state::mutant::on("redirect-to-departed-lost"))
                 .then_some(this)
         }
+        permanent::DAMAGE_TO_KEPT => {
+            // CR 614.9: the one the row keeps. Damage it is dealt anyway stays as it is, and one
+            // that left the game, or takes no damage any more, gets none.
+            let to = e.source;
+            let ok = to < crate::exec::SEAT_LIMIT || takes_damage(g, ch, to);
+            (ok && ev.b != to && seat_in_game(g, to)).then_some(to)
+        }
         permanent::DAMAGE_TO_DEALER => dealer(g, ch, ev).map(u32::from),
         permanent::DAMAGE_TO_DEST => {
             let to = shield_row(g, e)?.source;

@@ -1,0 +1,36 @@
+# A real spell (Oracle id c644f190-63e5-4496-8612-bbe7be91afc9) divides the next 5 damage to
+# prevent among the chosen targets: each has a shield of its own share, which its damage uses up
+# (CR 601.2d, 615.7).
+scenario a-divided-shield-gives-each-chosen-target-its-share
+cites 601.2d
+source cr-rule 601.2d
+seats 2
+format duel
+tag replace damage oracle spell divide
+def "Split Ward" oracle c644f190-63e5-4496-8612-bbe7be91afc9
+def "Big Ox" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 hand "Split Ward" as @spell
+card p1 battlefield "Big Ox" as @ox
+card p1 battlefield "Big Ox" as @side
+card p2 battlefield "Big Ox" as @foe
+mana p1 {W}{W}{W}{W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p1 cast @spell target @ox target p1 target done divide 3 2
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @foe @ox 2
+p2 op DEAL_DAMAGE @foe @ox 2
+p2 op DEAL_DAMAGE @foe p1 4
+p2 op DEAL_DAMAGE @foe @side 1
+
+[expect]
+damage @ox 1
+life p1 18
+damage @side 1

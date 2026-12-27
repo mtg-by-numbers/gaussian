@@ -46,7 +46,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::PreventNextNumberAsOne, "gx-compile::routine::shield"),
-    (M::PreventEachForgetsPlayers, "gx-front::lower::lanes::prevent_next"),
+    (M::PreventEachForgetsPlayers, "gx-front::lower::replace_made"),
     (M::ShieldFromEverySource, "gx-front::lower::lanes::m1_t8"),
 ];
 

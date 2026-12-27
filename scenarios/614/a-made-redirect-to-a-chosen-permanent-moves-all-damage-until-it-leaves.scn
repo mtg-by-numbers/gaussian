@@ -1,0 +1,46 @@
+# A real spell (Oracle id 1af63a5e-2bec-4f8d-a373-d9ce43a7d242): damage to its controller and to
+# any permanent of theirs, one that entered later too, goes to the chosen creature (CR 614.9,
+# 611.2c). Damage to the chosen creature stays as it is, damage to another player is not moved,
+# and once the creature has left, nothing is.
+scenario a-made-redirect-to-a-chosen-permanent-moves-all-damage-until-it-leaves
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage oracle spell
+def "Shield Call" oracle 1af63a5e-2bec-4f8d-a373-d9ce43a7d242
+def "Big Ox" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 hand "Shield Call" as @spell
+card p1 battlefield "Big Ox" as @ox
+card p1 battlefield "Big Ox" as @side
+card p2 battlefield "Big Ox" as @foe
+mana p1 {W}{W}{W}{W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p1 choose @ox
+p2 op DEAL_DAMAGE @foe p1 3
+p2 op DEAL_DAMAGE @foe @side 2
+p2 op DEAL_DAMAGE @foe @ox 1
+p1 op DEAL_DAMAGE @side p2 1
+
+[expect]
+life p1 20
+life p2 19
+damage @side 0
+damage @ox 6
+
+[actions]
+p1 op DESTROY @ox
+p2 op DEAL_DAMAGE @foe p1 3
+
+[expect]
+life p1 17

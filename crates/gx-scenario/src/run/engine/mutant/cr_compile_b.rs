@@ -617,7 +617,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::UmbraArmorDropped, "gx-compile::replace"),
     (
         M::PreventNextClampedToOne,
-        "gx-front::lower::lanes::prevent_next",
+        "gx-front::lower::replace_made",
     ),
     (
         M::PreventSourceDropsFilter,

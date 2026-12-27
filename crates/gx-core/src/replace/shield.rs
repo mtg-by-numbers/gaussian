@@ -115,6 +115,45 @@ pub(super) fn use_shield<G: Source + ?Sized>(
     use_shield_as(g, rows, at, e, chosen_amount, false)
 }
 
+/// Stages the use of a made row "the next time" that changed damage row `at` without
+/// spending an amount: it ends with that damage, all of one source's at once (CR 614.1a).
+#[inline(always)]
+pub(super) fn end_once<G: Source + ?Sized>(
+    g: &G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<(), ReplError> {
+    // Engine point (CR 614.1a, wrong): the row stays after its first use.
+    if e.shield == NIL || gx_state::mutant::on("made-next-time-stays") {
+        return Ok(());
+    }
+    ended(g, rows, at, e)
+}
+
+#[cold]
+#[inline(never)]
+fn ended<G: Source + ?Sized>(
+    g: &G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<(), ReplError> {
+    let Some(ev) = rows.ev.get(at).copied() else {
+        return Ok(());
+    };
+    let damage = ev.event_kind() == Some(K::DamageDealt);
+    let staged = |r: &Event| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield);
+    if !damage || !shield_once(g, e) || rows.rows().iter().any(staged) {
+        return Ok(());
+    }
+    let row = Event::new(K::ShieldUse, ev.batch)
+        .with_a(source(&ev).unwrap_or(0))
+        .with_c(u32::from(e.shield))
+        .with_b(1);
+    rows.insert_child(at, row)
+}
+
 /// The amount shield entry `e` takes from row `at` (CR 615.7). A redirect
 /// shield takes unpreventable damage too: it prevents nothing (CR 614.9, 615.12).
 pub(super) fn shield_used<G: Source + ?Sized>(
