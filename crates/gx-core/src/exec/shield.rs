@@ -8,6 +8,9 @@ use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
 use gx_view::repl_index::{filter, permanent, routine};
 
+/// The operand of a row that protects no one is the seat no event names.
+const _: () = assert!(pop::SHIELD_NO_RECIPIENT == gx_state::event::SEAT_NONE as u16);
+
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live};
 
 /// The `rider` of a once-source `form`: a redirect ([`redirect_rider`]), or a

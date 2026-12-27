@@ -35,7 +35,7 @@ const SHIELD_ALL: u16 = crate::routine::shield::SHIELD_ALL;
 /// that no seat's departure ends the row (CR 800.4a).
 fn keyed_to(affected: u16) -> String {
     match affected {
-        filter::ANY | filter::CREATURE => format!("#{}", crate::routine::shield::NO_RECIPIENT),
+        filter::ANY | filter::CREATURE => format!("#{}", gx_prog::op::SHIELD_NO_RECIPIENT),
         _ => "ctx.controller".into(),
     }
 }
