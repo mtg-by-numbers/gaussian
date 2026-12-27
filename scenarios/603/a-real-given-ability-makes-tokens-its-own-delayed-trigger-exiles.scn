@@ -1,0 +1,66 @@
+# A given ability can itself make a delayed triggered ability (CR 113.10, 603.7d). p1's Aura gives
+# p2's 2/2 an ability that makes tokens equal in number to its power and exiles them at the next end step. p2
+# activates it, so p2 makes and controls the two tokens; the creature is gone by the end step (CR 113.7a), and the
+# tokens are exiled all the same.
+scenario a-real-given-ability-makes-tokens-its-own-delayed-trigger-exiles
+cites 603.7d
+source cr-rule 603.7d
+seats 4
+format commander
+tag activate delayed grant oracle multiplayer
+def "Tinder Gift" oracle 4234f07e-583f-40db-8b47-7e16c7316e19
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p2 battlefield "Moss Cub" as @host
+card p1 battlefield "Tinder Gift" attached @host
+card p3 hand "Spark" as @spark
+mana p3 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main2
+priority p2
+
+[expect]
+offered activate @host
+
+[actions]
+p2 activate @host
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 2 creature
+tokens p1 0 creature
+
+[actions]
+p2 pass
+p3 cast @spark target @host
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @host graveyard
+tokens p2 2 creature
+
+[actions]
+p2 pass-to p2 end
+
+[expect]
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 0 creature

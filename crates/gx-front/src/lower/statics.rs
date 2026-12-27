@@ -322,9 +322,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
             grantable(k).map(Change::GrantKeyword)
         }
-        Some("GrantAbility") => {
-            super::lanes::m1_l22::granted_exalted(a).unwrap_or_else(|| super::grant::change(a))
-        }
+        Some("GrantAbility") => super::grant::change(a),
         // Layer 6 (CR 613.1f): loses a keyword.
         Some("LosesAbility") => lose::change(a),
         // Layer 2 (CR 613.1b): the static's controller controls the object.

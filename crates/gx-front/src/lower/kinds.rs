@@ -17,6 +17,9 @@ pub const LOWERED: &[&str] = &[
     // chop: suspect and its end (CR 701.60), read by `lower::keyword_act::suspect`.
     "ObjectKeywordAction::Suspect",
     "ObjectKeywordAction::Unsuspect",
+    // Combat rules over a group, read by `lower::rule` (CR 508.1c, 509.1b).
+    "RuleChange::CombatGroup",
+    "CombatRole::BlockedAttacker",
     // chop: kinds that eleven lanes each let through for their own shape only (an `exempt`
     // hook each: shown sets, piles, drawn cards, library tops, resolution choices, coin flips,
     // once each turn, two keyword-cost and colour options). Listed once, here; a use no

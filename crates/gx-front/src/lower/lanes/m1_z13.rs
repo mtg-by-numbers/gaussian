@@ -106,7 +106,7 @@ fn trigger_args(a: &Value) -> Option<&Value> {
     }
 }
 
-/// Whether `v` contains a `Counters` filter node (owned by `m1_l22`).
+/// Whether `v` contains a `Counters` filter node (`flow::had_counters`).
 fn has_counters(v: &Value) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(has_counters),

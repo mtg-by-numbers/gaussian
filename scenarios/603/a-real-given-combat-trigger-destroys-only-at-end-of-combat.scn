@@ -1,0 +1,75 @@
+# A trigger given until end of turn makes a delayed trigger of its own (CR 113.10, 603.7c): the
+# creature that was dealt combat damage is destroyed at end of combat, not as the damage is dealt.
+scenario a-real-given-combat-trigger-destroys-only-at-end-of-combat
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed grant oracle multiplayer
+def "Slow Gaze" oracle 5e0f0fd8-fdeb-44d9-b5e7-e3948f2dd10b
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wall" oracle 1945e165-7636-4727-89ba-3811251ef175
+
+[setup]
+card p1 battlefield "Slow Gaze" as @gaze counter +1/+1 3
+card p1 battlefield "Moss Cub" as @cub counter +1/+1 1
+card p2 battlefield "Wall" as @wall
+mana p1 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @gaze target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cub p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wall battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wall battlefield
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+zone @wall battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wall graveyard
+zone @cub battlefield

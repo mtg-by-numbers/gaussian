@@ -655,13 +655,33 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     ))
 }
 
+/// Whether `a`, the arguments of an `ObjectMatches` condition, is "the event
+/// subject has a counter on it": its filter is `Counters` of no named kind,
+/// greater than 0 (or at least 1). The count of one kind, or any other
+/// comparison, is another test and keeps its refusal.
+pub(super) fn had_counters(a: &Value) -> bool {
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    let c = args(f);
+    let is = |k: &str| c.get(k).unwrap_or(&Value::Null);
+    let at = |n| args(is("value")).int() == Some(n) && kind(is("value")) == Some("Constant");
+    kind(a.get("object").unwrap_or(&Value::Null)) == Some("EventSubject")
+        && kind(f) == Some("Counters")
+        && c.obj().is_some_and(|p| p.len() == 3)
+        && is("kind").is_null()
+        && match is("comparison").str() {
+            Some("Greater") => at(0),
+            Some("GreaterOrEqual") => at(1),
+            _ => false,
+        }
+}
+
 /// Lowers an `ObjectMatches` condition `a` (kicker and counter look-back
 /// special cases, else `Cond::Is`).
 fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     let o = field(a, "object");
     let f = field(a, "filter");
     // CR 603.10a: "if it had counters on it", the subject as it left.
-    if super::lanes::m1_l22::had_counters(a) {
+    if had_counters(a) {
         return Ok(Cond::SubjectHadCounters);
     }
     // CR 702.105a, 508.1: the creature attacks a player whose life is the greatest.
