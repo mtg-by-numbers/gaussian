@@ -507,6 +507,7 @@ impl Contest {
             return Offer {
                 apply: whole(ends),
                 decline: self.protected
+                    && super::protection::static_matters(e)
                     && self.used_up(idx, (0, 0, 0), &EMPTY, self.left, self.owed),
             };
         };

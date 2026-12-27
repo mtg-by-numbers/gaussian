@@ -873,8 +873,9 @@ fn enumerate_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(());
     }
     // A view-pool stall reaches `step` counted, never a 0-option list (D5).
-    let lookahead =
-        spell.modes == 0 && (!cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i));
+    // CR 601.2c, 700.2c: a modal spell chose its modes at 601.2b, so
+    // look-ahead checks only the active targets of its chosen modes.
+    let lookahead = !cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i);
     // Decided once per listing: only new targets (CR 115.7, 707.10c)
     // may keep a target; every other cast lists as it always did.
     if resolving::renews_targets(cx, f.at as usize) {

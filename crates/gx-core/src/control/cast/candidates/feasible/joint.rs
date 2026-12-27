@@ -222,13 +222,30 @@ fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (me, by_source): (u16, (u8, u32)),
     (fixed, chosen): (usize, &mut [u32; MAX_TARGET_REFS]),
 ) -> Result<bool, StepError> {
+    feasible_n(cx, specs, k, (me, by_source), (fixed, chosen), 1)
+}
+
+/// Whether spec `k` of `specs` has at least `need` distinct legal candidates for
+/// some choice of the earlier specs it reads (CR 601.2c, 115.3).
+fn feasible_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    k: usize,
+    (me, by_source): (u16, (u8, u32)),
+    (fixed, chosen): (usize, &mut [u32; MAX_TARGET_REFS]),
+    need: usize,
+) -> Result<bool, StepError> {
+    if need == 0 {
+        return Ok(true);
+    }
     let (order, n) = order(specs, k, fixed);
-    search(
+    search_n(
         cx,
         specs,
         order.get(..n).unwrap_or(&[]),
         (me, by_source),
         chosen,
+        need,
     )
 }
 
@@ -324,9 +341,9 @@ fn tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Offers each legal candidate of spec `i` of `specs` to `each`, ascending, as
-/// [`candidates`] does, except that a candidate which would leave a later spec
-/// reading it with none is left out (CR 601.2c): `lookahead` is false for a
-/// modal spell, whose later specs may belong to a mode not chosen.
+/// [`candidates`] does, except that a candidate which would leave a later
+/// active spec reading it (or continuing its required word) without enough
+/// legal targets is left out (CR 601.2b, 601.2c, 700.2c, 115.3).
 pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (specs, i): (&[Target], usize),
@@ -603,6 +620,215 @@ fn divided_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Some(cast::targets_of(cx.g, o, n))
 }
 
+/// Precomputed look-ahead state for target `i` of a stack object.
+struct Lookahead {
+    active: cast::modes::Picked,
+    dep: u8,
+    up_to: u16,
+    up_to_raw: u16,
+    counts: u16,
+    x: usize,
+    word_hi: usize,
+    word_skip: u16,
+    same_word_req: bool,
+    base_taken: [u32; 8],
+}
+
+/// The active target indices of stack object `me` (CR 700.2c): for a modal
+/// spell or ability, only its chosen modes' targets; else all `n`.
+fn active_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+    me: u16,
+    routine: Option<u16>,
+) -> cast::modes::Picked {
+    let all = cast::modes::Picked::all(n);
+    let (Some(r), Some(s)) = (routine, cx.g.regions().slots.get(usize::from(me)).copied()) else {
+        return all;
+    };
+    let (prog, o) = (
+        cx.env.derive.prog,
+        ObjRef {
+            slot: me,
+            incarnation: s.incarnation,
+        },
+    );
+    if s.stack_source == 0 {
+        return match prog.spell(s.card, s.face) {
+            Some(sp) if sp.modes > 0 => {
+                cast::modes::range_with(cx.g, prog, &sp, o, cx.env.has_casting)
+            }
+            _ => all,
+        };
+    }
+    let offsets = prog.mode_targets(r);
+    if offsets.is_empty() {
+        return all;
+    }
+    cast::modes::Picked::of(cast::modes::pick::Ranges::new(
+        offsets,
+        n,
+        cast::mode_of(cx.g, o),
+    ))
+}
+
+/// The first place of the continuation word holding `k` under `up_to`.
+fn word_start(up_to: u16, mut k: usize) -> usize {
+    while k > 0 && upto::continues(up_to, k) {
+        k -= 1;
+    }
+    k
+}
+
+/// Prepares look-ahead state for target `i` of `specs`, or `None` when no
+/// active later target depends on `i`.
+fn prepare_lookahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (specs, i): (&[Target], usize),
+    me: u16,
+) -> Option<Lookahead> {
+    let n = specs.len().min(8);
+    let routine = upto::routine_of(cx, me);
+    let up_to_raw = routine.map_or(0, |r| cx.env.derive.prog.up_to_targets(r));
+    // CR 601.2c: a later "up to" target may be left unchosen, so it strands nobody.
+    let up_to = if gx_state::mutant::on("optional-later-target-strands-first") {
+        0
+    } else {
+        up_to_raw
+    };
+    let active = active_targets(cx, n, me, routine);
+    let base = if i < MAX_TARGET_REFS { 1u8 << i } else { 0 };
+    let dep = specs
+        .iter()
+        .enumerate()
+        .take(n)
+        .skip(i + 1)
+        .fold(base, |d, (j, t)| {
+            if d != 0 && active.has(j) && reads(&t.filter) & d != 0 {
+                d | 1 << j
+            } else {
+                d
+            }
+        });
+    let word_hi = upto::word_end(up_to_raw, i, n);
+    let word_skip = (i + 1..word_hi)
+        .filter(|&k| !active.has(k) || upto::optional(up_to, k))
+        .fold(0u16, |m, k| m | 1 << k);
+    // Uniform continuation words without target refs are symmetric (and copies
+    // judge them in `resolving::place_must_keep`, CR 707.10c).
+    let same_word_req = (i + 1..word_hi).any(|k| {
+        word_skip >> k & 1 == 0
+            && (specs.get(k) != specs.get(i)
+                || specs
+                    .get(k)
+                    .is_some_and(|t| t.filter.needs & needs::TARGETS != 0))
+    });
+    if !same_word_req && dep == base {
+        return None;
+    }
+    let counts = routine.map_or(0, |r| cx.env.derive.prog.target_counts(r));
+    let seats = cx.layout_seats();
+    let x = if counts >> 8 != 0 && !cast::count::done_early() {
+        cx.g.regions()
+            .slots
+            .get(usize::from(me))
+            .filter(|s| {
+                zone::kind(s.zone, seats) == zone::ZoneKind::Stack
+                    && (s.stack_source == 0
+                        || s.cast_flags & gx_state::event::push_ability::ACTIVATED != 0)
+            })
+            .map_or(0, |s| usize::from(s.cast_x))
+    } else {
+        0
+    };
+    let mut base_taken = [u32::MAX; 8];
+    if same_word_req && let Some((ts, lo)) = upto::taken(cx, me, i) {
+        for (d, &v) in base_taken.iter_mut().zip(&ts).take(i).skip(lo) {
+            *d = v;
+        }
+    }
+    Some(Lookahead {
+        active,
+        dep,
+        up_to,
+        up_to_raw,
+        counts,
+        x,
+        word_hi,
+        word_skip,
+        same_word_req,
+        base_taken,
+    })
+}
+
+/// Checks one later dependent target `j` (or its whole word when `j == lo`).
+fn later_dep_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (specs, i, j): (&[Target], usize, usize),
+    me_by: (u16, (u8, u32)),
+    la: &Lookahead,
+    (ch, checked): (&mut [u32; MAX_TARGET_REFS], &mut u8),
+) -> Result<bool, StepError> {
+    let lo = word_start(la.up_to_raw, j);
+    if j > lo && (lo <= i || *checked >> lo & 1 != 0) {
+        return Ok(true);
+    }
+    // CR 601.2b, 601.2c, 107.3a: an exact "X target ..." word requires X
+    // distinct legal targets once X is announced.
+    if la.counts >> (8 + j) & 1 != 0 && !cast::count::done_early() {
+        *checked |= 1 << lo;
+        return feasible_n(cx, specs, j, me_by, (i + 1, ch), la.x);
+    }
+    if upto::optional(la.up_to, j) {
+        return Ok(true);
+    }
+    let end = upto::word_end(la.up_to_raw, j, specs.len().min(8));
+    let req = (j..end)
+        .filter(|&k| la.active.has(k) && !upto::optional(la.up_to, k))
+        .count();
+    let uniform = j == lo
+        && req >= 2
+        && (j + 1..end).all(|k| {
+            !la.active.has(k) || upto::optional(la.up_to, k) || specs.get(k) == specs.get(j)
+        });
+    if uniform {
+        *checked |= 1 << lo;
+        return feasible_n(cx, specs, j, me_by, (i + 1, ch), req);
+    }
+    feasible(cx, specs, j, me_by, (i + 1, ch))
+}
+
+/// Whether choosing `val` at target `i` leaves every later active dependent
+/// target (and any remaining required places of `i`'s word) completable.
+fn later_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (specs, i): (&[Target], usize),
+    me_by: (u16, (u8, u32)),
+    la: &Lookahead,
+    (chosen, val): (&[u32; MAX_TARGET_REFS], u32),
+) -> Result<bool, StepError> {
+    if la.same_word_req {
+        let (mut t, mut ch) = (la.base_taken, *chosen);
+        if let Some(e) = t.get_mut(i) {
+            *e = val;
+        }
+        if let Some(slice) = specs.get(..la.word_hi)
+            && !distinct_from(cx, (slice, la.word_skip), i + 1, me_by, (&mut t, &mut ch))?
+        {
+            return Ok(false);
+        }
+    }
+    let (mut ch, mut checked) = (*chosen, 0u8);
+    for j in i + 1..specs.len().min(8) {
+        if la.dep >> j & 1 != 0
+            && !later_dep_ok(cx, (specs, i, j), me_by, la, (&mut ch, &mut checked))?
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// [`listed`] once the spec is known.
 fn listed_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -614,40 +840,22 @@ fn listed_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(spec) = specs.get(i) else {
         return Ok(());
     };
-    // The later specs that read this one, directly or through another.
-    let mut dep = 1u8 << i.min(7);
-    for (j, t) in specs.iter().enumerate().take(8).skip(i + 1) {
-        if reads(&t.filter) & dep != 0 {
-            dep |= 1 << j;
-        }
-    }
-    if !lookahead || dep == 1 << i.min(7) || i >= MAX_TARGET_REFS {
+    let n = specs.len().min(8);
+    if !lookahead || i + 1 >= n {
         return candidates(cx, spec, me, by_source, each);
     }
-    // CR 601.2c: a later "up to" target may be left unchosen, so it strands
-    // nobody.
-    let up_to = if gx_state::mutant::on("optional-later-target-strands-first") {
-        0
-    } else {
-        upto::mask_of(cx, me)
+    let Some(la) = prepare_lookahead(cx, (specs, i), me) else {
+        return candidates(cx, spec, me, by_source, each);
     };
     let mut chosen = stack_chosen(cx, me);
     let mut skip = 0;
     while let Some(c) = nth(cx, spec, me, by_source, &chosen, skip)? {
         skip += 1;
+        let val = choice_of(cx, c);
         if let Some(e) = chosen.get_mut(i) {
-            *e = choice_of(cx, c);
+            *e = val;
         }
-        let mut ok = true;
-        for j in i + 1..specs.len().min(8) {
-            if dep >> j & 1 != 0
-                && !upto::optional(up_to, j)
-                && !feasible(cx, specs, j, (me, by_source), (i + 1, &mut chosen))?
-            {
-                ok = false;
-                break;
-            }
-        }
+        let ok = later_ok(cx, (specs, i), (me, by_source), &la, (&chosen, val))?;
         if let Some(e) = chosen.get_mut(i) {
             *e = 0;
         }
@@ -691,13 +899,14 @@ fn stack_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Chooses, for the spec at `order[0]`, each candidate in turn (under `chosen`),
 /// and asks whether the specs after it can then be satisfied; the last spec
-/// needs only one candidate.
-fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// needs at least `need` distinct legal candidates.
+fn search_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     specs: &[Target],
     order: &[u8],
     (me, by_source): (u16, (u8, u32)),
     chosen: &mut [u32; MAX_TARGET_REFS],
+    need: usize,
 ) -> Result<bool, StepError> {
     let Some((&j, rest)) = order.split_first() else {
         return Ok(true);
@@ -706,11 +915,19 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     };
     if rest.is_empty() {
-        return Ok(if t.filter.needs & needs::TARGETS == 0 {
-            first_candidate(cx, t, me, by_source)?.is_some()
-        } else {
-            nth(cx, t, me, by_source, chosen, 0)?.is_some()
-        });
+        if need <= 1 {
+            return Ok(if t.filter.needs & needs::TARGETS == 0 {
+                first_candidate(cx, t, me, by_source)?.is_some()
+            } else {
+                nth(cx, t, me, by_source, chosen, 0)?.is_some()
+            });
+        }
+        let mut have = 0usize;
+        candidates_with(cx, t, me, by_source, Some(chosen), |c| {
+            have += usize::from(c != OBJECT_BASE + u32::from(me));
+            have < need
+        })?;
+        return Ok(have >= need);
     }
     let mut skip = 0usize;
     // Every `skip` uses `nth`'s ascending-slot order so backtracking never skips
@@ -720,7 +937,7 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(e) = chosen.get_mut(usize::from(j)) {
             *e = choice_of(cx, c);
         }
-        if search(cx, specs, rest, (me, by_source), chosen)? {
+        if search_n(cx, specs, rest, (me, by_source), chosen, need)? {
             return Ok(true);
         }
         skip += 1;

@@ -106,10 +106,17 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
 /// and nothing else. A "damage is prevented" trigger (CR 615.13) hears one prevention of the same
 /// damage in either order.
 pub(crate) fn matters<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
-    use repl_index::routine::{self, DamageKind};
     if e.shield != repl_index::NIL {
         return !endless(g, e);
     }
+    static_matters(e)
+}
+
+/// Whether non-shield entry `e` competes with protection on its own (CR 616.1, 702.16e): a static
+/// redirect or a static prevention with a rider or counter removal. Amount-only effects are not
+/// rivals on their own and cannot be declined against protection.
+pub(crate) fn static_matters(e: &ReplEntry) -> bool {
+    use repl_index::routine::{self, DamageKind};
     // Engine point (CR 616.1, 702.16e): only a shield is ordered against protection.
     if gx_state::mutant::on("protection-orders-shields-only") {
         return false;
@@ -122,6 +129,39 @@ pub(crate) fn matters<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
                 && gx_state::mutant::on("protection-passes-over-shield-counter"))
         }
         DamageKind::Amount | DamageKind::Shield | DamageKind::ShieldRider => false,
+    }
+}
+
+/// Whether a rival entry `e` (already known to satisfy [`matters`]) has an outcome that depends on
+/// the damage amount or on which amount-modifying effects have already applied (CR 614.5, 615.5,
+/// 615.7, 616.1): any redirect (moved damage inherits the applied set), a shield with a rider, a
+/// finite prevention shield, or a static prevention whose rider scales with the amount prevented.
+fn reads_amount<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
+    use repl_index::routine::{self, DamageKind};
+    match routine::damage_kind(e.routine) {
+        DamageKind::Redirect | DamageKind::ShieldRider => true,
+        DamageKind::Shield => (g.regions().shields.get(usize::from(e.shield)))
+            .is_some_and(|s| s.remaining != super::SHIELD_ALL),
+        DamageKind::PreventRider => {
+            routine::form(e.routine) != routine::COUNTER_INSTEAD
+                && routine::arg(e.routine) != routine::ALL_REMOVE_COUNTER
+        }
+        DamageKind::Amount => false,
+    }
+}
+
+/// Whether `e` modifies the damage amount (so ordering it before or after a rival that
+/// [`reads_amount`] can change the result, CR 614.5, 616.1). A plain prevention of all damage does
+/// not: it leaves nothing, just as protection does.
+fn changes_amount(e: &ReplEntry) -> bool {
+    use repl_index::routine::{self, DamageKind};
+    if e.shield != repl_index::NIL || routine::damage_kind(e.routine) != DamageKind::Amount {
+        return false;
+    }
+    match routine::form(e.routine) {
+        routine::MULTIPLY | routine::ADD => true,
+        routine::PREVENT => routine::arg(e.routine) != routine::ALL,
+        _ => false,
     }
 }
 
@@ -176,14 +216,29 @@ pub(super) fn asked_before<G: EmitStore + ?Sized>(
 }
 
 /// The entries of `cand` (a probe of a row protection prevents) whose order
-/// against protection [`matters`]: the only candidates of the choice.
+/// against protection [`matters`]: the only candidates of the choice. When any
+/// rival [`reads_amount`], amount-modifying effects in `cand` join the choice
+/// too (CR 616.1, 614.5): applying one before the rival changes what the rival
+/// sees or marks it applied on any damage the rival moves.
 pub(super) fn rivals<G: EmitStore + ?Sized>(g: &mut G, idx: &ReplIndex<'_>, cand: &Bits) -> Bits {
     let mut out = repl_index::EMPTY;
+    let mut amount_matters = false;
     let mut m = *cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        if matters(g, &idx.entry(i)) {
+        let e = idx.entry(i);
+        if matters(g, &e) {
             repl_index::insert(&mut out, i);
+            amount_matters |= reads_amount(g, &e);
+        }
+    }
+    if amount_matters {
+        let mut m = *cand;
+        while let Some(i) = repl_index::first(&m) {
+            repl_index::remove(&mut m, i);
+            if changes_amount(&idx.entry(i)) {
+                repl_index::insert(&mut out, i);
+            }
         }
     }
     out
