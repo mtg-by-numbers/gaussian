@@ -1,0 +1,58 @@
+# A Case whose condition is that three or more creatures attacked this turn (CR
+# 720.3a, 603.4): two attackers leave it unsolved at its controller's end step,
+# three on a later turn solve it, and only then does its "Solved" ability give
+# the controller's creatures +1/+0 (CR 720.3c). Real Oracle card:
+# - a Case (42a9aeac-5b9c-4675-8c96-7c8ce7e9098c).
+scenario attackers-counted-for-a-solve-condition-must-reach-three
+cites 603.4 720.3a
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger history oracle
+def "Gate Case" oracle 42a9aeac-5b9c-4675-8c96-7c8ce7e9098c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Gate Case" as @case
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Moss Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack done
+p1 pass-to p1 end
+
+# Two creatures attacked: nothing is put on the stack and nothing is solved.
+[expect]
+count p1 stack 0
+power @a 2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p2
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @a 3
+power @c 3
