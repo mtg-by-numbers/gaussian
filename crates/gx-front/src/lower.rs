@@ -644,7 +644,6 @@ pub(crate) fn judge_as(
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
                 && !cast_filter::exempt(a, k)
-                && !costred::exempt(a, k)
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
                 && !filter::paid_performed_exempt(a, k)

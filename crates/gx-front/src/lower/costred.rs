@@ -392,25 +392,6 @@ fn granted_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
     })())
 }
 
-/// Whether every `TargetsAny` of ability `a` is the spell filter of a cost rule this
-/// family lowers (the census's exemption for `ObjectFilter::TargetsAny`).
-pub fn exempt(a: &Value, k: &str) -> bool {
-    fn walk(v: &Value, n: &mut [u32; 2]) {
-        if let Some(items) = v.arr() {
-            items.iter().for_each(|x| walk(x, n));
-        }
-        let Some(members) = v.obj() else { return };
-        n[0] += u32::from(kind(v) == Some("TargetsAny"));
-        if let Some(sp) = v.get("SpellCost").and_then(|r| r.get("spells")) {
-            n[1] += u32::from(targets_set(sp).is_some());
-        }
-        members.iter().for_each(|(_, x)| walk(x, n));
-    }
-    let mut n = [0; 2];
-    walk(a, &mut n);
-    k == "ObjectFilter::TargetsAny" && n[0] > 0 && n[0] == n[1]
-}
-
 /// The ability a `Static` ability's arguments `x` lower to when it changes
 /// spell costs, or `None` for today's path (`super::statics::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
