@@ -148,7 +148,13 @@ fn compare(left: Num, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
     if let Some((who, edge, filter)) = watched {
         let n = u8::try_from(v).map_err(|_| refuse())?;
         let (edge, filter) = (*edge, filter.clone());
-        return Ok(ActCond::Watched { who, edge, filter, cmp, n });
+        return Ok(ActCond::Watched {
+            who,
+            edge,
+            filter,
+            cmp,
+            n,
+        });
     }
     let n = || u8::try_from(v).ok().filter(|n| *n >= 1).ok_or_else(refuse);
     if let Expr::Distinct(set, prop @ (DistinctProp::Names | DistinctProp::Colours)) = e {
@@ -207,7 +213,7 @@ fn own_cards(set: ObjSet) -> Result<(Zone, Filter), Refusal> {
 }
 
 /// `f` of a set of cards without its "card" leaf, which the set says already.
-fn cards(f: Filter) -> Filter {
+pub(super) fn cards(f: Filter) -> Filter {
     let mut leaves = Vec::new();
     flatten(f, &mut leaves);
     leaves.retain(|x| !matches!(x, Filter::Card | Filter::Any));

@@ -313,27 +313,6 @@ fn controlled(f: &Filter) -> bool {
     }
 }
 
-/// If `c` is an `ExistsPlayer` over the controller's opponents comparing a
-/// bound player's `CountCounters`, lowers it to `Cond::OpponentCounters`
-/// (CR 122.1f, 102.2; corrupted).
-pub(crate) fn opponent_counters_exists(c: &Value) -> Option<Result<Cond, Refusal>> {
-    if kind(c) != Some("ExistsPlayer") {
-        return None;
-    }
-    let a = args(c);
-    if !opponents(field(a, "players")) {
-        return None;
-    }
-    let cond = field(a, "condition");
-    if bound_poisoned(field(a, "binding"), cond) {
-        return Some(Ok(Cond::OpponentCounters(Counter::Poison, Cmp::Ge, Num::Fixed(1))));
-    }
-    if kind(cond) != Some("Compare") || kind(field(args(cond), "left")) != Some("CountCounters") {
-        return None;
-    }
-    Some(opponent_counters(field(a, "binding"), cond))
-}
-
 /// Compares a bound opponent's seat counter count (`CountCounters` on
 /// `Players(One(Bound(b)))`) against a number that does not mention `b`.
 fn opponent_counters(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
@@ -499,27 +478,9 @@ fn opponents_with_more(v: &Value) -> Answer<Num> {
     })
 }
 
-/// `a` names the controller and the descended state (CR 700.11).
-pub(crate) fn is_descended_you(a: &Value) -> bool {
-    field(a, "state").str() == Some("Descended")
-        && kind(field(a, "player")) == Some("AbilityController")
-}
-
 /// `a` names the controller and max speed (`speed >= 4`, CR 702.178a, 702.179e).
 pub(crate) fn is_max_speed_you(a: &Value) -> bool {
     field(a, "state").str() == Some("MaxSpeed")
-        && kind(field(a, "player")) == Some("AbilityController")
-}
-
-/// `a` names the controller and the city's blessing (CR 702.131c).
-pub(crate) fn is_blessed_you(a: &Value) -> bool {
-    field(a, "state").str() == Some("CitysBlessing")
-        && kind(field(a, "player")) == Some("AbilityController")
-}
-
-/// `a` names the controller and "has committed a crime this turn" (CR 700.13).
-pub(crate) fn is_committed_crime_you(a: &Value) -> bool {
-    field(a, "state").str() == Some("CommittedCrime")
         && kind(field(a, "player")) == Some("AbilityController")
 }
 
