@@ -15,12 +15,15 @@ group! {
     /// Fewer than an exact number may be picked, and "up to" asks for all of
     /// them (wrong, CR 608.2d).
     PickUpToSwapped,
+    /// The first player left is chosen, whatever was drawn (wrong, CR 608.2h).
+    SeatAtRandomTakesFirst,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::PickAtRandomTakesFirst, "random-pick-takes-first"),
     (M::PickAtRandomRepeats, "random-pick-repeats"),
+    (M::SeatAtRandomTakesFirst, "random-seat-takes-first"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -38,9 +41,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PickAtRandomTakesFirst,
+        &["608.2h"],
+        &["a-real-spell-returns-two-cards-drawn-at-random"],
+    ),
+    (
+        M::SeatAtRandomTakesFirst,
         &["608.2h", "118.12"],
         &[
-            "a-real-spell-returns-two-cards-drawn-at-random",
             "a-real-creature-attacks-the-opponent-chance-named",
             "a-real-opponent-chance-named-may-sacrifice-to-take-no-damage",
         ],
@@ -61,5 +68,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::PickAtRandomTakesFirst, "gx-core::exec::choice"),
     (M::PickAtRandomRepeats, "gx-core::exec::choice"),
+    (M::SeatAtRandomTakesFirst, "gx-core::exec::choice"),
     (M::PickUpToSwapped, "gx-compile::routine::pick"),
 ];

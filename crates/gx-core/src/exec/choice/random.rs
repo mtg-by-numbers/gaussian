@@ -120,7 +120,7 @@ impl Exec<'_> {
             self.stage(row, pc)?;
             self.commit(0, next);
             // Engine point (CR 608.2d): wrong, the first is taken, whatever was drawn.
-            let x = if gx_state::mutant::on("random-pick-takes-first") {
+            let x = if gx_state::mutant::on("random-seat-takes-first") {
                 0
             } else {
                 x
