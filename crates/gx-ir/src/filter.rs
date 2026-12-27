@@ -531,7 +531,7 @@ pub enum Filter {
     /// "targets only" what the filter beside this one describes.
     OneSameTarget,
     // fam-state-condition
-    /// The object has the designation (CR 701.37b, 702.112b, 701.60c, 702.33d).
+    /// The object has the designation (CR 701.37b, 702.112b, 701.60c).
     Designated(Designation),
     /// An attacking creature that became blocked this combat (CR 509.1h): not the negation of
     /// [`Self::Unblocked`], for before blockers are declared a creature is neither.
