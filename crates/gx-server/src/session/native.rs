@@ -19,7 +19,10 @@ use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
-use super::{Answer, N, Session, State};
+use super::{Answer, N, Session, State, multi};
+
+/// The most ids one advised declaration holds.
+const ADVICE: usize = 256;
 
 impl<P: Program> Session<P> {
     /// Whether seat `seat` reads no wire line (a native seat the host muted,
@@ -79,5 +82,41 @@ impl<P: Program> Session<P> {
             tag: d.tag,
             ids: vec![id?],
         })
+    }
+
+    /// What `policy` would answer for seat `seat` at the posed decision, as
+    /// option ids in order: one id, or every id of a declaration up to and
+    /// with its `done`. The declaration is played on this session and taken
+    /// back, so the game, the record and the seats' lines do not change.
+    /// `None` when the decision is not that seat's.
+    pub fn advise(
+        &mut self,
+        seat: u8,
+        policy: &mut Baseline,
+        facts: Option<&CardFacts>,
+    ) -> Option<Vec<u32>> {
+        let kind = self.posed()?.decision.kind;
+        let mut out = self.native_choose_with(seat, policy, facts)?.ids;
+        if !multi(kind) {
+            return Some(out);
+        }
+        let snap = self.snap();
+        while let Some(&id) = out.last() {
+            if self.apply_one(seat, kind, id).is_err() {
+                out.pop();
+                break;
+            }
+            let same = matches!(&self.state, State::Posed(p)
+                if p.decision.answerer == seat && p.decision.kind == kind);
+            if !same || out.len() >= ADVICE {
+                break;
+            }
+            match self.native_choose_with(seat, policy, facts) {
+                Some(a) => out.extend(a.ids),
+                None => break,
+            }
+        }
+        self.restore(snap);
+        Some(out)
     }
 }
