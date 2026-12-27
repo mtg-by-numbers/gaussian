@@ -20,8 +20,17 @@ fn row_of(set: ObjSet) -> Result<gx_prog::casting::Casting, String> {
         &mut rows,
     )?;
     assert_eq!(rows.records.len(), 1);
+    if let Some((at, _)) = rows.amount {
+        // The record alone does not say the count: the routine's ops do.
+        assert_eq!((at, rows.records[0].flags), (0, flag::REDUCE | flag::VALUE));
+        return Err(OPS.to_owned());
+    }
     Ok(rows.records[0])
 }
+
+/// What [`row_of`] answers for a count no record holds, which the spell's
+/// routine counts (CR 601.2f; `Rows::amount`).
+const OPS: &str = "counted by ops";
 
 #[test]
 fn every_controllers_creatures_compile_to_an_any_controller_record() {
@@ -63,20 +72,20 @@ fn instants_and_sorceries_in_your_graveyard_compile_to_a_yard_record() {
 }
 
 #[test]
-fn another_zone_or_player_set_refuses() {
+fn another_player_set_is_counted_by_the_routine() {
     let yard_all = ObjSet::Zone {
         zone: Zone::Graveyard,
         players: Some(PlayerSet::All),
         filter: Filter::Type(CardType::Instant),
     };
-    assert_eq!(row_of(yard_all), Err("engine:count reduction".to_owned()));
-    // Another player's graveyard stays refused though its filter is compound.
+    assert_eq!(row_of(yard_all), Err(OPS.to_owned()));
+    // Every player's graveyard, with a compound filter.
     let yard = ObjSet::Zone {
         zone: Zone::Graveyard,
         players: Some(PlayerSet::All),
         filter: Filter::Tapped,
     };
-    assert_eq!(row_of(yard), Err("engine:count reduction".to_owned()));
+    assert_eq!(row_of(yard), Err(OPS.to_owned()));
 }
 
 /// CR 601.2f: a count the type mask cannot hold keeps its filter on the record
@@ -139,8 +148,9 @@ fn creatures(f: Filter) -> ObjSet {
     }
 }
 
-/// CR 601.2f: a filter that reads a fact the count does not fill refuses by the
-/// fact's name, plain or negated: it would read a default and charge wrongly.
+/// CR 601.2f: a filter that reads a fact the record's count does not fill is
+/// counted by the routine's ops when it is the object's own state, and refuses by
+/// the fact's name, plain or negated, when it would read a default.
 #[test]
 fn a_fact_the_count_does_not_fill_refuses_by_name() {
     use gx_ir::filter::ObjRef;
@@ -189,7 +199,11 @@ fn a_fact_the_count_does_not_fill_refuses_by_name() {
         ),
         (Filter::SameObject(ObjRef::SourceCard), "another fact"),
     ] {
-        let want = Err(format!("engine:count reduction of {fact}"));
+        let want = Err(match fact {
+            // The ops the routine counts with fill the object's own state.
+            "counters" | "attachment state" => OPS.to_owned(),
+            _ => format!("engine:count reduction of {fact}"),
+        });
         assert_eq!(row_of(creatures(f.clone())), want, "{f:?}");
         let not = Filter::Not(Box::new(f));
         assert_eq!(row_of(creatures(not.clone())), want, "{not:?}");

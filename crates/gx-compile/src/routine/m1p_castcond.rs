@@ -73,7 +73,12 @@ pub(crate) fn amount(v: &Value, rows: &mut Rows, why: Refusal) -> Result<(), Ref
     if misreads_exile(v) {
         return Err("engine:count of face-down cards in exile by type".into());
     }
-    let Some(v) = apart(v).filter(|_| rows.amount.is_none()) else {
+    // The ops fill a counted object's own counters and attachments. A test about the spell, its
+    // targets or a choice of its has nothing to read before the cost is known.
+    let fact = why.strip_prefix("engine:count reduction of ");
+    let own = fact.is_none_or(|f| matches!(f, "counters" | "attachment state"));
+    let counted = own && rows.amount.is_none() && !matches!(v, Value::Fixed(_));
+    let Some(v) = apart(v).filter(|_| counted) else {
         return Err(why);
     };
     let mut record = prog::Casting {
