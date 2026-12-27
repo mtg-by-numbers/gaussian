@@ -550,8 +550,6 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 objects: objects()?,
             }
         }
-        // CR 717.2a: "When this Class becomes level N"; the level is a
-        // constant 2 or 3 and the object is the Class itself.
         ("State", _) => state_event(a)?,
         ("BecomesTarget", _) => becomes_target(a)?,
         ("TappedForManaOf", _) => tapped_for_mana(a)?,
@@ -561,31 +559,12 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             objects: objects()?,
             produced: Mana::Any,
         },
+        // CR 717.2a: "When this Class becomes level N"; the level is a
+        // constant 2 or 3 and the object is the Class itself.
         ("ClassLevel", _) => class_level(a)?,
         // CR 715.2a: a chapter ability's chapter number.
         ("SagaChapter", _) => crate::lower::saga::event(a)?,
-        // CR 603.2c: "one or more" batch trigger (whole-batch, uncounted).
-        // "Whenever [a player] attacks with N or more" names who attacks.
-        ("Batch", _) if attack_by(a).is_some() => {
-            attacks_with(a, field(field(a, "event"), "Attack"))?
-        }
-        ("Batch", _) => {
-            let per = field(a, "per").str();
-            if per != Some("Whole") {
-                return Err(format!("BatchPer::{}", per.unwrap_or("?")));
-            }
-            if !null(a.get("count")) {
-                return Err(shape("batch count"));
-            }
-            if !null(a.get("including")) {
-                return Err(shape("batch including"));
-            }
-            let inner = trigger_event(field(a, "event"))?;
-            if matches!(inner, TriggerEvent::Batch(_)) {
-                return Err(shape("nested batch"));
-            }
-            TriggerEvent::Batch(Box::new(inner))
-        }
+        ("Batch", _) => batch(a)?,
         // CR 603.2: "the first time each turn" and "the Nth time each turn"
         // around a player event's own points or cards.
         ("FirstEachTurn", None) => nth(trigger_event(a)?, 1)?,
@@ -602,6 +581,29 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 });
         }
     })
+}
+
+/// CR 603.2c: a "one or more" batch trigger (whole-batch, uncounted), or "whenever [a player]
+/// attacks with N or more", which names who attacks.
+fn batch(a: &Value) -> Result<TriggerEvent, Refusal> {
+    if attack_by(a).is_some() {
+        return attacks_with(a, field(field(a, "event"), "Attack"));
+    }
+    let per = field(a, "per").str();
+    if per != Some("Whole") {
+        return Err(format!("BatchPer::{}", per.unwrap_or("?")));
+    }
+    if !null(a.get("count")) {
+        return Err(shape("batch count"));
+    }
+    if !null(a.get("including")) {
+        return Err(shape("batch including"));
+    }
+    let inner = trigger_event(field(a, "event"))?;
+    if matches!(inner, TriggerEvent::Batch(_)) {
+        return Err(shape("nested batch"));
+    }
+    Ok(TriggerEvent::Batch(Box::new(inner)))
 }
 
 /// "Whenever day becomes night or night becomes day" (CR 732.1): any

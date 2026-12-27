@@ -191,23 +191,7 @@ fn prevented(x: &MadeReplacement) -> Option<Effect> {
         return None;
     }
     if *to == anyone() {
-        return Some(Effect::CreateShield(Box::new(CreatedShield {
-            // Wrong lowering (scenario mutant `ShieldFromEverySource`): the damage of every
-            // source is prevented (CR 615.1).
-            sources: if crate::toggle::on("shield-from-every-source") {
-                Filter::Any
-            } else {
-                shield_sources(sources)?
-            },
-            // Wrong lowering (scenario mutant `CreatedShieldDropsCombatOnly`): noncombat
-            // damage is prevented too.
-            combat_only: combat_only && !crate::toggle::on("created-shield-drops-combat-only"),
-            gain_prevented: match then {
-                None => false,
-                Some(RiderThen::GainLife) => true,
-                Some(_) => return None,
-            },
-        })));
+        return shield(sources, combat_only, then);
     }
     if then.is_some() {
         return None;
@@ -218,29 +202,55 @@ fn prevented(x: &MadeReplacement) -> Option<Effect> {
         MadeTo::Described {
             objects: Some(f),
             players: None,
-        } if *sources == Filter::Any => Some(set(match f {
-            Filter::AnyOf(of) if of.iter().all(|f| matches!(f, Filter::SameObject(_))) => {
-                ObjSet::Union(
-                    of.iter()
-                        .filter_map(|f| match f {
-                            Filter::SameObject(o) => Some(ObjSet::One(*o)),
-                            _ => None,
-                        })
-                        .collect(),
-                )
-            }
-            f => ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter: f.clone(),
-            },
-        })),
+        } if *sources == Filter::Any => Some(set(described(f))),
         MadeTo::Named(Recipient::Players(p))
         | MadeTo::Described {
             objects: None,
             players: Some(p),
         } if !spells(sources) => Some(to_players(p, sources, combat_only)),
         _ => None,
+    }
+}
+
+/// A prevention of the damage of `sources` to anyone, with what follows it.
+fn shield(sources: &Filter, combat_only: bool, then: Option<RiderThen>) -> Option<Effect> {
+    Some(Effect::CreateShield(Box::new(CreatedShield {
+        // Wrong lowering (scenario mutant `ShieldFromEverySource`): the damage of every
+        // source is prevented (CR 615.1).
+        sources: if crate::toggle::on("shield-from-every-source") {
+            Filter::Any
+        } else {
+            shield_sources(sources)?
+        },
+        // Wrong lowering (scenario mutant `CreatedShieldDropsCombatOnly`): noncombat
+        // damage is prevented too.
+        combat_only: combat_only && !crate::toggle::on("created-shield-drops-combat-only"),
+        gain_prevented: match then {
+            None => false,
+            Some(RiderThen::GainLife) => true,
+            Some(_) => return None,
+        },
+    })))
+}
+
+/// The permanents that `f` describes: the objects it names one by one, or all that pass it.
+fn described(f: &Filter) -> ObjSet {
+    match f {
+        Filter::AnyOf(of) if of.iter().all(|f| matches!(f, Filter::SameObject(_))) => {
+            ObjSet::Union(
+                of.iter()
+                    .filter_map(|f| match f {
+                        Filter::SameObject(o) => Some(ObjSet::One(*o)),
+                        _ => None,
+                    })
+                    .collect(),
+            )
+        }
+        f => ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: f.clone(),
+        },
     }
 }
 
