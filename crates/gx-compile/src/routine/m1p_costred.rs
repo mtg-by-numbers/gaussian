@@ -267,7 +267,7 @@ pub(crate) fn conditional_row(
     rows: &mut crate::casting::Rows,
     watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
 ) -> Result<(), Refusal> {
-    packed_row(cond, rule, st, rows)
+    packed_row(cond, rule, st, rows, watches)
         .or_else(|e| crate::routine::m1p::castcond::row(cond, rule, st, rows, e))
 }
 
@@ -278,6 +278,7 @@ fn packed_row(
     rule: &Casting,
     st: &Subtypes,
     rows: &mut crate::casting::Rows,
+    watches: Option<&mut Vec<gx_prog::spell::tally::Watch>>,
 ) -> Result<(), Refusal> {
     let recs = match (cond, rule) {
         (Cond::All(cs), Casting::ReduceSelf(_)) if cs.len() >= 2 => {
