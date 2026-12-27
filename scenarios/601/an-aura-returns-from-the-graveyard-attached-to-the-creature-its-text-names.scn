@@ -4,7 +4,7 @@
 # (Oracle id f62f3f4e-d506-43a9-91d8-bbc86e0a9167) is activated and goes to its target.
 scenario an-aura-returns-from-the-graveyard-attached-to-the-creature-its-text-names
 cites 601.2c
-source cr-rule 303.4
+source cr-rule 601.2c
 seats 2
 format duel
 tag attach trigger oracle

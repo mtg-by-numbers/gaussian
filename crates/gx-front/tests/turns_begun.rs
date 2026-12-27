@@ -167,15 +167,18 @@ fn the_attacked_this_step_pair_lowers_in_either_order() {
 fn any_other_attacked_condition_refuses() {
     let other = ATTACKED.replace("AbilityController", "Affected");
     let blocks = STEP.replace("DeclareAttackers", "DeclareBlockers");
-    for x in [
-        all_of(&[ATTACKED]),
-        all_of(&[STEP, STEP]),
-        all_of(&[STEP, ATTACKED, STEP]),
-        all_of(&[STEP, &other]),
-        all_of(&[&blocks, ATTACKED]),
+    let require = "shape:cast require";
+    // No family lowers the declare blockers step, so a whole card names the step.
+    let step = "TurnWindow::DeclareBlockers";
+    for (x, card) in [
+        (all_of(&[ATTACKED]), require),
+        (all_of(&[STEP, STEP]), require),
+        (all_of(&[STEP, ATTACKED, STEP]), require),
+        (all_of(&[STEP, &other]), require),
+        (all_of(&[&blocks, ATTACKED]), step),
     ] {
-        assert_eq!(refusal(&x), "shape:cast require");
-        let refused = Err(vec!["shape:cast require".to_owned()]);
+        assert_eq!(refusal(&x), require);
+        let refused = Err(vec![card.to_owned()]);
         assert!(judged(&x).is_none_or(|v| v == refused), "the whole card");
     }
 }
