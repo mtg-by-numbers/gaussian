@@ -8,7 +8,7 @@ mod read;
 pub(super) use read::{resolve_dest, resolve_obj, source_slot};
 
 use super::*;
-use gx_state::event::tally;
+use gx_state::event::{mana, tally};
 use gx_state::zone::status;
 use gx_view::derive::Buffer;
 
