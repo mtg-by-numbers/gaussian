@@ -45,7 +45,7 @@ impl Driver<'_> {
     #[cold]
     #[inline(never)]
     fn state_after(&mut self, first: i64) -> Option<Vec<u8>> {
-        let mut probe = Driver::new(self.case, self.salt).ok()?;
+        let mut probe = self.fresh().ok()?;
         for (i, a) in self.case.actions.iter().enumerate() {
             probe.act(i, a).ok()?;
         }

@@ -198,7 +198,7 @@ impl Driver<'_> {
     #[cold]
     #[inline(never)]
     fn colour_asks(&mut self) -> ColourAsks {
-        let Ok(mut probe) = Driver::new(self.case, self.salt) else {
+        let Ok(mut probe) = self.fresh() else {
             return ColourAsks::default();
         };
         for (i, a) in self.case.actions[..=self.at].iter().enumerate() {

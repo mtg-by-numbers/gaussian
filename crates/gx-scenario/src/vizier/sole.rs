@@ -173,7 +173,7 @@ impl Driver<'_> {
     #[inline(never)]
     fn either_answer_is_the_same(&mut self) -> bool {
         let after = |word: &str| {
-            let mut probe = Driver::new(self.case, self.salt).ok()?;
+            let mut probe = self.fresh().ok()?;
             for (i, a) in self.case.actions[..self.at].iter().enumerate() {
                 probe.act(i, a).ok()?;
             }

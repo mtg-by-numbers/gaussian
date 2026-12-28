@@ -16,7 +16,7 @@ impl Driver<'_> {
     #[cold]
     #[inline(never)]
     pub(super) fn probe(&self) -> Option<Driver<'_>> {
-        let mut probe = Driver::new(self.case, self.salt).ok()?;
+        let mut probe = self.fresh().ok()?;
         for (i, a) in self.case.actions[..self.at].iter().enumerate() {
             probe.act(i, a).ok()?;
         }

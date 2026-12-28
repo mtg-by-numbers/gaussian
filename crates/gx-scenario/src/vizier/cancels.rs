@@ -115,7 +115,7 @@ impl Driver<'_> {
         else {
             return Err(e);
         };
-        let mut again = Driver::new(self.case, self.salt)?;
+        let mut again = self.fresh()?;
         for (i, a) in self.case.actions[..begun].iter().enumerate() {
             again.act(i, a)?;
         }
