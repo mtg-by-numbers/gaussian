@@ -79,9 +79,9 @@ pub use attach::{
 };
 pub use cast::{mana, stack_word};
 pub use ce::{
-    ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur,
-    flag as ce_flag, record_from_bytes, record_from_words, record_to_bytes, record_to_words,
-    scope as ce_scope,
+    ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LEAVES_OUT, LOCKED_FREE_TARGET, RECORD_WORDS,
+    dur, flag as ce_flag, leaving_out, left_out, record_from_bytes, record_from_words,
+    record_layer, record_to_bytes, record_to_words, scope as ce_scope,
 };
 pub use combat::{
     COMBAT_ENDS, HAD_TO_ATTACK as DECLARE_HAD_TO, at as combat_at,

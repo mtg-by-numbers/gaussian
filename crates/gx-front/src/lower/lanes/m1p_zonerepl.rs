@@ -91,7 +91,19 @@ fn lower(x: &Value) -> Option<Repl> {
     if let Some(e) = event.get("Discard") {
         return discard_instead(x, e, ins);
     }
-    zone_change(x, event.get("ZoneChange")?, ins)
+    let z = event.get("ZoneChange")?;
+    zone_change(x, z, ins).or_else(|| and_then(x, z, ins))
+}
+
+/// "Exile it instead" and what is done with it (CR 614.6): the move alone is one of the shapes above.
+fn and_then(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
+    let (one, rest) = ins.split_first().filter(|(_, rest)| !rest.is_empty())?;
+    let result = field(args(one), "result").int();
+    let then = (rest.iter())
+        .map(|i| crate::lower::replace_body::step_behind(i, result))
+        .collect::<Option<Vec<_>>>()?;
+    let moved = Box::new(zone_change(x, z, core::slice::from_ref(one))?);
+    Some(Repl::MovedThen { moved, then })
 }
 
 /// "If this would be destroyed, regenerate it" (CR 701.19b, 614.8): the
@@ -285,4 +297,3 @@ fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Opti
 fn ability(a: &Value) -> Answer<Ability> {
     lower(replacement(a)?).map(|r| Ok(Ability::Replacement(r)))
 }
-

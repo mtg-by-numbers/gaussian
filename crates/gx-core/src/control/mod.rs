@@ -58,6 +58,7 @@ pub mod sba;
 pub mod ascend;
 
 pub mod follow;
+mod last_attacks;
 mod links;
 mod pairs;
 

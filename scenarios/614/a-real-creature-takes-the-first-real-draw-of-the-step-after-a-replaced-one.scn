@@ -1,0 +1,54 @@
+# Four seats. p1 controls a real creature (4ae972ea-d5d8-4064-9d91-5b2040d7dcbf). In p2's draw step p2 mills three cards in place of the draw and takes a card back
+# (64446130-46d0-4129-a718-ed6a04218100): no card was drawn. The additional card of an enchantment (7080fb43-5d93-41f5-87d3-bc1801805ea0) is the first draw of the step.
+scenario a-real-creature-takes-the-first-real-draw-of-the-step-after-a-replaced-one
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Leela" oracle 4ae972ea-d5d8-4064-9d91-5b2040d7dcbf
+def "Card Extra" oracle 7080fb43-5d93-41f5-87d3-bc1801805ea0
+def "Card Dredge" oracle 64446130-46d0-4129-a718-ed6a04218100
+
+[setup]
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+card p1 battlefield "Card Leela" as @w
+card p1 battlefield "Card Extra" as @x
+card p2 graveyard "Card Dredge" as @d
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @d
+
+[expect]
+zone @d hand
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+count p2 hand 2
+counter @w +1/+1 0

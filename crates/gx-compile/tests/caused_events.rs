@@ -89,7 +89,7 @@ fn the_first_cycled_card_of_a_turn_is_counted() {
             Box::new(TriggerEvent::Discarded {
                 players,
                 cards: Filter::Any,
-                cycled: true,
+                cycled: true, by_player: false,
             }),
             1,
         )

@@ -1,0 +1,78 @@
+# The sleuth exiles a creature card of value 2: two life and two Clues. With a Clue left nothing happens at the end step; with
+# none the card it exiled comes back, and no other card in exile can be the target (CR 607.2a, 603.4; ruling 2025-10-02).
+scenario a-real-sleuth-returns-the-card-it-exiled-once-its-player-has-no-clue
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format duel
+tag trigger exile linked token oracle
+def "Quiet Sleuth" oracle 3492cee8-b854-449a-ada4-a4e8a4333d87
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Quiet Sleuth" as @s
+card p1 graveyard "Green Bear" as @b
+card p1 graveyard "Green Bear" as @c
+card p1 exile "Green Bear" as @x
+card p1 battlefield "Filler Card" as @f
+await @c1 "Clue"
+await @c2 "Clue"
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+offered choose @b
+offered choose @c
+not-offered choose @x
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+
+[expect]
+zone @b exile
+life p1 18
+subtype @c1 Clue
+subtype @c2 Clue
+
+[actions]
+p1 activate @c1
+p1 pass
+p2 pass
+p1 activate @c2
+p1 pass
+p2 pass
+
+[expect]
+stale @c1
+stale @c2
+count p1 hand 2
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+[expect]
+offered choose @b
+not-offered choose @x
+not-offered choose @c
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+
+[expect]
+zone @b hand
+zone @x exile
+life p1 18

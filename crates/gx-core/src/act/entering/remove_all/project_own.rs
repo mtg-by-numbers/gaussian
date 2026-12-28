@@ -94,7 +94,7 @@ fn holds<G: EmitStore + Source + ?Sized>(
         obj: ent.obj,
         entry: entry(prog, ent),
         commander: ent.commander,
-        alt_paid: ent.alt_paid,
+        facts: ent.facts,
         counters: &|kind| entering_counters(&f, si, ent, kind, staged),
     };
     let met = entered::holds(&f, prog, ch, &it, (ent.card, ent.face, idx));

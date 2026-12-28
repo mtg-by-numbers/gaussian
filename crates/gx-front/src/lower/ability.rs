@@ -22,7 +22,7 @@ use gx_ir::keyword::Keyword;
 
 mod again;
 mod costs;
-mod event;
+pub(super) mod event;
 pub(in crate::lower) mod nest;
 mod once;
 mod parts;
@@ -677,6 +677,7 @@ fn may_have_put(v: &Value, op: &Value, may: bool) -> bool {
 fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     super::lanes::hand_discard::triple(ins, i, base)
         .or_else(|| super::dice::run(ins, i))
+        .or_else(|| super::lanes::coin_flip::run(ins, i))
         .or_else(|| super::lanes::picked_discard::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i, base))

@@ -220,38 +220,53 @@ pub const fn numbers(c: u8) -> (u8, u8) {
 }
 
 /// The row of kind `k`; `None` for [`kind::NONE`] and a number past the last.
-pub const fn row(k: u8) -> Option<Row> {
-    let (mut rest, mut i): (&[Row], u8) = (&ROWS, 1);
-    while let [r, tail @ ..] = rest {
-        if i == k {
-            return Some(*r);
-        }
-        (rest, i) = (tail, i + 1);
-    }
-    None
+#[inline]
+pub fn row(k: u8) -> Option<Row> {
+    ROWS.get(usize::from(k).checked_sub(1)?).copied()
 }
 
 /// The link id of kind `k`, for a constant: fails to compile for no kind.
 pub const fn link(k: u8) -> u16 {
-    let r = row(k);
-    assert!(r.is_some(), "no kind of chosen value");
-    match r {
-        Some(r) => r.link,
-        None => 0,
+    let (mut rest, mut i, mut id): (&[Row], u8, u16) = (&ROWS, 1, 0);
+    while let [r, tail @ ..] = rest {
+        if i == k {
+            id = r.link;
+        }
+        (rest, i) = (tail, i + 1);
     }
+    assert!(id != 0, "no kind of chosen value");
+    id
 }
 
-/// The kind kept under link id `link`, if it is one of the table's.
-#[inline]
-pub const fn of_link(link: u16) -> Option<u8> {
-    let (mut rest, mut k): (&[Row], u8) = (&ROWS, 1);
-    while let [r, tail @ ..] = rest {
-        if r.link == link {
-            return Some(k);
+/// The high byte of every link id of the table.
+const PAGE: u16 = {
+    let [first, ..] = &ROWS;
+    first.link & 0xFF00
+};
+
+/// The kind of each link id of [`PAGE`], by its low byte; [`kind::NONE`] for an id of none.
+static KIND_OF: [u8; 256] = {
+    let mut out = [kind::NONE; 256];
+    let (mut cells, mut id): (&mut [u8], u16) = (&mut out, PAGE);
+    while let [cell, tail @ ..] = cells {
+        let (mut rows, mut k): (&[Row], u8) = (&ROWS, 1);
+        while let [r, more @ ..] = rows {
+            assert!(r.link & 0xFF00 == PAGE, "a link id off the page");
+            if r.link == id {
+                *cell = k;
+            }
+            (rows, k) = (more, k + 1);
         }
-        (rest, k) = (tail, k + 1);
+        (cells, id) = (tail, id + 1);
     }
-    None
+    out
+};
+
+/// The kind kept under link id `link`, if it is one of the table's: one read, however many kinds there are.
+#[inline]
+pub fn of_link(link: u16) -> Option<u8> {
+    let k = *KIND_OF.get(usize::from(link.checked_sub(PAGE)?))?;
+    (k != kind::NONE).then_some(k)
 }
 
 /// A set of kinds, bit `k` for kind `k` ([`one`]): what a reader wants of an

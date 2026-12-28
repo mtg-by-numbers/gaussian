@@ -173,7 +173,7 @@ fn native_game_quiet<P: gx_view::ce::part::Program>(
         let a = s
             .native_choose(seat, &mut pols[usize::from(seat)])
             .unwrap_or_else(|| panic!("{what}: no native answer for seat {seat}"));
-        if let Err(e) = s.answer(seat, &a) {
+        if let Err(e) = s.answer_codes(seat, &a) {
             panic!("{what}: seat {seat} refused: {}", e.reason());
         }
     }

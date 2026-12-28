@@ -51,8 +51,7 @@ pub const COMMAND_OR_BATTLEFIELD: u8 = 4;
 /// (CR 113.6b, 903.6): a permanent lists none of these.
 pub const COMMAND_ALONE: u8 = 5;
 
-/// `TriggerRow.zone` of a trigger its card works from exile (CR 113.6b): only
-/// a suspend card's ([`exile_ok`]), so `Program::has_suspend` gates the listing.
+/// `TriggerRow.zone` of a trigger its card works from exile (CR 113.6b).
 pub const EXILE: u8 = 6;
 
 /// The bit of `AbilityRow.zone` that adds the command zone to a hand ability
@@ -230,14 +229,8 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
     Some((plain, flags))
 }
 
-/// An exile-scoped trigger (CR 113.6b) compiles only on a card with suspend
-/// (CR 702.62a): the engine lists exiled sources while some card has suspend.
-pub fn exile_ok(c: &Card) -> Result<(), Refusal> {
-    let exile = |a: &Ability| matches!(a, Ability::Scoped(x) if x.zone == ScopeZone::Exile);
-    let suspend = |a: &Ability| matches!(a, Ability::Keyword(gx_ir::keyword::Keyword::Suspend(..)));
-    if c.abilities.iter().any(exile) && !c.abilities.iter().any(suspend) {
-        return Err("engine:exile trigger without suspend".into());
-    }
+/// A trigger on its card becoming plotted compiles only on a card with plot (CR 702.170a).
+pub fn plotted_ok(c: &Card) -> Result<(), Refusal> {
     let hears = |a: &Ability| matches!(a, Ability::Triggered { event, .. } if plotted(event));
     let plot = |a: &Ability| matches!(a, Ability::Keyword(gx_ir::keyword::Keyword::Plot(..)));
     if c.abilities.iter().any(hears) && !c.abilities.iter().any(plot) {

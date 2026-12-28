@@ -1,0 +1,81 @@
+# 013c42a4 is cast in p1's first main phase, and 516101be adds a beginning phase after the second one. Its
+# upkeep step is not that of the next turn: p1 draws in p2's upkeep.
+scenario a-real-cantrip-draws-in-the-next-turn-and-not-in-an-upkeep-step-added-to-this-one
+cites 500.10
+source cr-rule 500.10
+seats 4
+format commander
+tag next turn upkeep oracle multiplayer
+def "Card A" oracle 516101be-be39-4d84-8fee-d8a79930dd0a
+def "Card B" oracle 013c42a4-d555-46c9-9d57-b50d6b59ae9e
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @x
+card p1 hand "Card B" as @s
+card p1 battlefield "Card C" as @b
+mana p1 {W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+stack 0
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 0
+count p1 hand 1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+count p1 hand 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+count p1 hand 2
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+stack 0
+count p1 hand 2

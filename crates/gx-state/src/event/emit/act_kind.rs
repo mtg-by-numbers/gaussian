@@ -87,6 +87,22 @@ pub const DRAW_ROUTINE: u8 = 21;
 /// A player proliferated (CR 701.34a): one `Act` once the counters are put, also when they chose nothing.
 /// `seat` the player. Appended.
 pub const PROLIFERATED: u8 = 22;
+/// A player rolled one or more dice (CR 706.1): one `Act` for one instruction to roll, however many dice
+/// it has, after the last of them; none when every roll was ignored (CR 706.6). `seat` the player who
+/// rolled, `b` the highest result (CR 706.2). Appended.
+pub const ROLLED: u8 = 31;
+
+/// Whether `k` is an act that a program records with the one `DESIGNATE` id for the acts of a player:
+/// the kinds from 23 on that are listed. `seat` is the player, `b` the amount of the act, 0 for none.
+pub fn recorded(k: u8) -> bool {
+    k > PROLIFERATED && ALL.iter().any(|&(id, _)| id == k)
+}
+
+/// Whether the amount of act `k` is its event's `b`: a scry's or surveil's cards (CR 701.22d, 701.25d), or
+/// what [`recorded`] acts keep there.
+pub fn counts(k: u8) -> bool {
+    matches!(k, SCRIED | SURVEILED) || recorded(k)
+}
 
 /// Which prevention a [`DAMAGE_PREVENTED`] row is about, for its `c`. Two rows of one batch
 /// with the same number are one prevention of damage from two sources (CR 615.13); outside its
@@ -140,4 +156,5 @@ pub const ALL: &[(u8, &str)] = &[
     (ACTIVATED, "ACTIVATED"),
     (DRAW_ROUTINE, "DRAW_ROUTINE"),
     (PROLIFERATED, "PROLIFERATED"),
+    (ROLLED, "ROLLED"),
 ];

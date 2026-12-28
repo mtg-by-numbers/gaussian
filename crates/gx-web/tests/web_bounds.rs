@@ -346,12 +346,17 @@ fn the_seed_is_drawn_unless_the_host_names_one() {
         Seeds::draw(None, &mut fake),
         Ok(Seeds {
             game: 101,
-            bots: 102
+            bots: 102,
+            mask: 103
         })
     );
     assert_eq!(
         Seeds::draw(Some(7), &mut fake),
-        Ok(Seeds { game: 7, bots: 103 })
+        Ok(Seeds {
+            game: 7,
+            bots: 104,
+            mask: 0
+        })
     );
     let a = Seeds::draw(None, gx_server::real::fresh_seed).unwrap_or_else(|e| panic!("{e}"));
     let b = Seeds::draw(None, gx_server::real::fresh_seed).unwrap_or_else(|e| panic!("{e}"));

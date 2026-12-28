@@ -400,7 +400,7 @@ fn scan_yard<G: EmitStore>(
         descended::tally(g, prog, (si, from, to), pre);
     }
     if prog.reads_arrivals() {
-        arrived::scan(g, (si, from, to), row, pre);
+        arrived::scan(g, ev, (si, from, to, row), pre);
     }
     if reads & (1 << gx_prog::spell::tally::LEFT_GRAVEYARD) != 0 {
         left_yard::on_move(g, ev, (si, from, to), pre);
@@ -542,7 +542,7 @@ where
         }
     }
     if let Some(arr) = pre.arrived.as_ref() {
-        arrived::write::<J, L, G>((g, d, log), pcx.prog, rows, batch, arr, &mut k)?;
+        arrived::write::<J, L, G>((g, d, log), rows, batch, arr, &mut k)?;
     }
     if !pcx.prog.history_watches().is_empty() {
         write_watches::<J, L, G>((g, d, log, pcx), rows, batch, pre, k)?;
@@ -879,7 +879,7 @@ where
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         let k = kind_of(ev.kind);
         moves |= k == Some(K::ZoneMove);
-        if matches!(k, Some(K::AddCounters | K::Act)) {
+        if matches!(k, Some(K::AddCounters | K::Act | K::StepBegin)) {
             acts::watch(pcx.prog, (i, ev), pre);
             continue;
         }

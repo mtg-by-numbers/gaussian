@@ -185,37 +185,6 @@ fn a_removal_the_row_cannot_carry_refuses() {
     );
 }
 
-/// CR 113.6b, 702.62a: an exile-scoped trigger compiles only on a card with
-/// suspend, whose presence gates the engine's listing of exile.
-#[test]
-fn an_exile_trigger_needs_suspend() {
-    use gx_ir::ability::Ability;
-    use gx_ir::scoped::{ScopeZone, Scoped};
-    let scoped = Ability::Scoped(Box::new(Scoped {
-        zone: ScopeZone::Exile,
-        cycling: false,
-        ability: Ability::Triggered {
-            event: removed(Some(Counter::Time), None, true),
-            body: draw_one(),
-        },
-        reinforce: false,
-    }));
-    let mut card = gx_ir::card::Card {
-        abilities: vec![scoped],
-        ..Default::default()
-    };
-    assert_eq!(
-        gx_compile::cycling::exile_ok(&card).err(),
-        Some("engine:exile trigger without suspend".to_owned())
-    );
-    card.abilities
-        .push(Ability::Keyword(gx_ir::keyword::Keyword::Suspend(
-            2,
-            Default::default(),
-        )));
-    assert_eq!(gx_compile::cycling::exile_ok(&card), Ok(()));
-}
-
 /// CR 603.2c, 122.6: counters of any kind, one or more on a batch of objects, and each counter of a
 /// kind but +1/+1 and -1/-1 are `On::Counter` rows with no marks but the one that hears each.
 #[test]

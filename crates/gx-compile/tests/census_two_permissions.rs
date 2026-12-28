@@ -25,6 +25,8 @@ enum Place {
     /// In exile, put there by the source itself: a permission of another card for them has to come
     /// later, and name cards in exile.
     Own,
+    /// In exile with a counter of this kind, which only the source's own replacement gives ([`marked`]).
+    Marked(u8),
     /// Not known.
     Any,
 }
@@ -143,6 +145,70 @@ fn cards<'a>(set: &'a str, body: &'a str, before: &'a str) -> (Place, &'a str) {
     (Place::Any, "")
 }
 
+/// The kind of counter that the exiled cards `which` have, if the source `card` puts it on a card as that card goes
+/// to exile in place of a graveyard. A card has it from that move alone: the next one makes it a new object without
+/// it (CR 122.2, 400.7), and a permission of another card for what it exiled itself began at another move. That holds
+/// while no other card names the kind ([`shared`]).
+fn marked(card: &str, which: &str) -> Option<u8> {
+    let filter = opens(which, "Counters {").into_iter().next()?;
+    let filter = inside(which, filter);
+    let kind = number(filter.trim_start().strip_prefix("kind: ")?);
+    let id: u8 = kind.parse().ok()?;
+    let some = filter.contains("cmp: Gt, value: Fixed(0)");
+    let sure = !which.contains("AnyOf(") && !which.contains("Not(");
+    (some && sure && puts(card).contains(&id)).then_some(id)
+}
+
+/// The kinds without a meaning of their own that the replacements of `card` put on what they move.
+fn puts(card: &str) -> Vec<u8> {
+    let steps = opens(card, "MovedThen {").into_iter();
+    steps
+        .flat_map(|i| plain(inside(card, i), "act: Put(Plain(", "), Affected)"))
+        .collect()
+}
+
+/// The kinds that `text` names between `before` and `after`.
+fn plain(text: &str, before: &str, after: &str) -> Vec<u8> {
+    let found = text.match_indices(before).filter_map(|(i, m)| {
+        let rest = &text[i + m.len()..];
+        let n = number(rest);
+        rest[n.len()..].starts_with(after).then(|| n.parse().ok())?
+    });
+    found.filter_map(gx_ir::effect::plain_counter_id).collect()
+}
+
+/// The kinds `card` names other than for itself on the battlefield: those it enters with there and the number of
+/// its own are on no card in exile.
+fn elsewhere(card: &str) -> Vec<u8> {
+    let own = card
+        .replace("tapped_if: None, counters: [(Plain(", "")
+        .replace("CountersOn(Some(Plain(", "CountersOn(Some(Own Plain(");
+    let read: Vec<&str> = own.split("Own Plain(").collect();
+    let mut left = String::new();
+    for (i, part) in read.iter().enumerate() {
+        let n = number(part).len();
+        if i > 0 && !part[n..].starts_with(")), Source)") {
+            left += "Plain(";
+        }
+        left += part;
+    }
+    plain(&left, "Plain(", ")")
+}
+
+/// Reads each [`Place::Marked`] of a kind that `named`, the kinds each card names, has for another card too as any
+/// place in exile.
+fn shared(all: &mut [(&str, Permission)], named: &[(&str, Vec<u8>)]) {
+    for (id, p) in all {
+        if let Place::Marked(k) = p.place
+            && named
+                .iter()
+                .any(|(other, ks)| other != id && ks.contains(&k))
+        {
+            p.place = Place::Exile;
+        }
+    }
+}
+
 /// The permissions that `card`, the `Debug` text of its abilities, gives for cards it names.
 fn permissions(card: &str) -> Vec<Permission> {
     opens(card, "PlayGrant(PlayGrant {")
@@ -157,6 +223,8 @@ fn permissions(card: &str) -> Vec<Permission> {
             let (start, body) = around.next().unwrap_or((0, card));
             let set = terms.trim_start().strip_prefix("cards: ").unwrap_or("");
             let (place, which) = cards(set, body, &card[start..at]);
+            let mark = marked(card, which).filter(|_| place == Place::Exile);
+            let place = mark.map_or(place, Place::Marked);
             let after = |mark: &str| terms.split(mark).nth(1).unwrap_or("");
             let spells = [
                 "AnyOf([Type(Instant), Type(Sorcery)])",
@@ -179,11 +247,12 @@ fn permissions(card: &str) -> Vec<Permission> {
 
 /// Whether both permissions can be for one card at one time.
 fn meet(a: Place, b: Place) -> bool {
-    use Place::{Any, Exile, Own, Yard};
+    use Place::{Any, Exile, Marked, Own, Yard};
     match (a, b) {
         (Any, _) | (_, Any) | (Yard, Yard) => true,
         (Yard, _) | (_, Yard) | (Own, Own) => false,
-        (Exile | Own, Exile | Own) => true,
+        (Marked(_), Own) | (Own, Marked(_)) => false,
+        (Exile | Own | Marked(_), Exile | Own | Marked(_)) => true,
     }
 }
 
@@ -230,12 +299,17 @@ fn no_compiled_card_is_cast_by_the_exiling_permission_unasked() {
         spells_only: false,
     };
     let mut all = vec![("a rule of the turn", rule)];
+    let mut named = Vec::new();
     for l in cards.iter() {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let text = format!(
             "{:?}",
             faces.iter().map(|f| &f.abilities).collect::<Vec<_>>()
         );
+        let kinds = elsewhere(&text);
+        if !kinds.is_empty() {
+            named.push((l.oracle_id.as_str(), kinds));
+        }
         let mut here = permissions(&text);
         if here.is_empty()
             || gx_compile::layout::compile_lowered(&faces, l.layout, &[], None, &st).is_err()
@@ -244,6 +318,7 @@ fn no_compiled_card_is_cast_by_the_exiling_permission_unasked() {
         }
         all.extend(here.drain(..).map(|p| (l.oracle_id.as_str(), p)));
     }
+    shared(&mut all, &named);
     let exiling = all.iter().filter(|(_, p)| p.exiles).count();
     let unknown: Vec<_> = (all.iter().filter(|(_, p)| p.place == Place::Any)).collect();
     println!(
@@ -319,4 +394,61 @@ fn a_permission_that_would_be_used_unasked_is_seen() {
     let pick = one(pick);
     assert!(pick.place == Place::Yard && pick.spells_only && unasked(&pick, &plain));
     assert_eq!(one(grant("Moved(7)", "Own", false)).place, Place::Any);
+}
+
+/// Cards in exile with a counter that the source's own replacement gave them are none that another source exiled
+/// itself, and any other cards in exile are still seen.
+#[test]
+fn a_permission_for_its_own_marked_cards_meets_no_other_sources_cards() {
+    let (kind, other) = (
+        gx_ir::effect::plain_counter_id(3).expect("a kind"),
+        gx_ir::effect::plain_counter_id(4).expect("a kind"),
+    );
+    let grant = |cards: &str, exiles: bool| {
+        format!(
+            "PlayGrant(PlayGrant {{ cards: {cards}, player: You, until: EndOfTurn, cast_only: true, price: Free, \
+             spells: Any, cond: None, into_exile: {exiles} }})"
+        )
+    };
+    let has = |k: u8| format!("Counters {{ kind: {k}, cmp: Gt, value: Fixed(0) }}");
+    let source = |put: &str, filter: &str| {
+        let text = format!(
+            "MovedThen {{ moved: X, then: [BodyStep {{ {put} }}] }}, Body {{ targets: [], effects: [Pick(Pick {{ by: You, \
+             from: Zone {{ zone: Exile, players: None, filter: {filter} }}, also: [], keep: 128, rest: None }}), {}] }}",
+            grant("Moved(128)", false)
+        );
+        permissions(&text).remove(0)
+    };
+    let put = "act: Put(Plain(3), Affected), times: 0";
+    let marked = source(put, &has(kind));
+    assert_eq!(marked.place, Place::Marked(kind));
+    let exiling = permissions(&format!(
+        "Body {{ targets: [], effects: [Exile, {}] }}",
+        grant("MovedWhere(0, Zone(Exile))", true)
+    ))
+    .remove(0);
+    assert!(exiling.place == Place::Own && !unasked(&exiling, &marked));
+    // Another kind, one put on the source, "or" and "not" beside it, no such line at all, no counter asked.
+    let seen = [
+        source(put, &has(other)),
+        source("act: Put(Plain(3), Source), times: 0", &has(kind)),
+        source(put, &format!("AnyOf([{}, Any])", has(kind))),
+        source(put, &format!("Not({})", has(kind))),
+        source("", &has(kind)),
+        source(put, "Any"),
+    ];
+    for p in seen {
+        assert!(p.place == Place::Exile && unasked(&exiling, &p), "{p:?}");
+    }
+    // Another card that names the kind may put it on a card in exile, unless it means itself.
+    let own = "tapped_if: None, counters: [(Plain(3), X)], CountersOn(Some(Plain(3)), Source)";
+    assert_eq!(elsewhere(own), []);
+    let moved =
+        "AddCounters { on: Moved(0), counter: Plain(3) }, CountersOn(Some(Plain(4)), Target(0))";
+    assert_eq!(elsewhere(moved), [kind, other]);
+    let mut all = [("a", marked)];
+    shared(&mut all, &[("a", vec![kind]), ("b", vec![other])]);
+    assert_eq!(all[0].1.place, Place::Marked(kind));
+    shared(&mut all, &[("b", vec![kind])]);
+    assert_eq!(all[0].1.place, Place::Exile);
 }

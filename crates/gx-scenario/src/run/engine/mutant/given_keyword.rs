@@ -30,6 +30,12 @@ group! {
     PermanentsAlone,
     /// It gives back the "hexproof from" of the face that the object lost before (CR 702.11e, 613.1f).
     GivenHexproofRestoresLost,
+    /// An object that can't have a keyword has one that is given it later (CR 113.11).
+    BarredGivenLater,
+    /// What a spell would give an object that can't have it comes as the ban ends (CR 113.11).
+    BarredWaits,
+    /// "Can't have or gain" only takes the keyword away (CR 113.11).
+    BarredOnlyLoses,
 }
 
 const KEPT: &str = "a-real-permanent-with-protection-from-your-opponents-keeps-it-under-one-of-them";
@@ -52,6 +58,14 @@ const PALE: &str =
     "a-real-creature-gives-no-protection-for-a-permanent-that-became-colourless-first";
 const BLOCK: &str = "two-real-red-creatures-cannot-block-each-other-under-a-real-enchantment";
 
+const OUTLIVES: &str = "a-real-ban-on-flying-outlives-itself-for-a-spell-that-resolved-under-it";
+const NEWER: &str = "a-real-ban-on-flying-holds-back-a-newer-aura-and-a-newer-counter";
+const OF_TWO: &str = "a-real-ban-bars-one-of-two-keywords-a-spell-gives";
+const SPLIT: &str = "a-real-ban-on-trample-splits-one-effect-on-every-creature";
+const HIDE: &str = "a-real-ban-on-hexproof-takes-hexproof-from-a-colour-too";
+const VENOM: &str = "a-real-ban-on-deathtouch-leaves-indestructible";
+const READ: &str = "a-real-ban-on-first-strike-comes-before-what-reads-first-strike";
+
 /// The `gx_state::mutant::on` name each engine point turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::KeepsOtherAuras, "protection-keeps-other-auras"),
@@ -67,6 +81,11 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::GivenHexproofRestoresLost,
         "granted-hexproof-restores-the-printed",
+    ),
+    (M::BarredGivenLater, "barred-keyword-given-later"),
+    (
+        M::BarredWaits,
+        "barred-keyword-waits-for-the-end-of-the-ban",
     ),
 ];
 
@@ -139,6 +158,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.16b", "702.16f"],
         &[OWN, AMONG, AMONG_AURA, PALE, BLOCK],
     ),
+    (M::BarredGivenLater, &["113.11"], &[NEWER, READ]),
+    (
+        M::BarredWaits,
+        &["113.11"],
+        &[OUTLIVES, OF_TWO, SPLIT, HIDE, VENOM],
+    ),
+    (
+        M::BarredOnlyLoses,
+        &["113.11"],
+        &[OUTLIVES, NEWER, OF_TWO, SPLIT, HIDE, VENOM, READ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -155,6 +185,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PermanentsAlone, "gx-front::lower::mech"),
     (M::GivenHexproofRestoresLost, "gx-view::chars::granted"),
     (M::ColoursItLacks, "gx-front::lower::statics"),
+    (M::BarredGivenLater, "gx-view::ce"),
+    (M::BarredWaits, "gx-core::exec::effect::left_out"),
+    (M::BarredOnlyLoses, "gx-compile::statics"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
@@ -164,7 +197,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::OpponentsOfItsController
         | M::SpellOfItsOwner
         | M::AbilityOfItsSourceAlone
-        | M::GivenHexproofRestoresLost => None,
+        | M::GivenHexproofRestoresLost
+        | M::BarredGivenLater
+        | M::BarredWaits => None,
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),
         M::PermanentsAlone => Some("protection-from-permanents-alone"),
         M::ProwessIsAWord => Some("granted-prowess-is-a-word"),
@@ -172,5 +207,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::EquipAgain => Some("equip-again-this-turn"),
         M::OneOfItsColours => Some("protection-from-one-of-its-colours"),
         M::ColoursItLacks => Some("protection-from-colours-it-lacks"),
+        M::BarredOnlyLoses => Some("cant-have-only-loses"),
     }
 }

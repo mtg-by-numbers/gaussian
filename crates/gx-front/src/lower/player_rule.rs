@@ -8,6 +8,7 @@
 //! | `PlayerRule::UntapLimit`, a constant amount | `Rule::UntapLimit(n, f)` | 502.3 |
 //! | `PlayerRule::DamageLifeFloor` a constant | `Rule::DamageFloor(n)` | 614.1, 120.3a |
 //! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
+//! | `PlayerRule::Decides` how creatures block | `Rule::DecidesBlocks` | 509.1a |
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
 //! | `PlayerRule::ActivationGrant` of loyalty abilities ([`loyalty`]) | `Rule::LoyaltyMay` | 606.3 |
 //! | `PlayerRule::Prohibit` `Activate` ([`ban::activated`]) | `Rule::CantActivateSome` | 602.5, 605.1a, 606.1 |
@@ -57,8 +58,9 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 9] = [
+const OWNED: [&str; 10] = [
     "ActivationGrant",
+    "Decides",
     "UntapLimit",
     "DamageLifeFloor",
     "HandSize",
@@ -149,6 +151,24 @@ fn loyalty(v: &Value) -> Result<Rule, Refusal> {
         _ => return Err(bad()),
     };
     filter(args(of)).map(|f| Rule::LoyaltyMay(may, f))
+}
+
+/// "You choose which creatures block and how" (CR 509.1a): every creature, or those of the opponents, who
+/// are all the players that ever declare blockers against the player who chooses. Other choices refuse.
+fn decides(v: &Value) -> Result<Rule, Refusal> {
+    use gx_ir::filter::{CardType, Filter, Relation};
+    let theirs = |f: &Value| {
+        let two = [
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::Opponent),
+        ];
+        filter(f).is_ok_and(|f| matches!(f, Filter::AllOf(x) if x == two))
+    };
+    match (v.str(), only(v)) {
+        (Some("WhichCreaturesBlock"), _) => Ok(Rule::DecidesBlocks),
+        (_, Some(("HowCreaturesBlock", f))) if theirs(f) => Ok(Rule::DecidesBlocks),
+        _ => Err(shape("player decides")),
+    }
 }
 
 /// "Can't play lands" (CR 305.2, 101.2): any land, from anywhere. A ban on some lands or from one
@@ -285,6 +305,7 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
         Some(("DamageLifeFloor", n)) => Change::Rule(Box::new(Rule::DamageFloor(
             small(n).ok_or_else(|| shape("life floor"))?,
         ))),
+        Some(("Decides", v)) => Change::Rule(Box::new(decides(v)?)),
         Some(("UntapLimit", v)) => Change::Rule(Box::new(untap_limit(v)?)),
         Some(("AdditionalLandPlays", v)) => {
             Change::Rule(Box::new(Rule::ExtraLands(land_plays(v)?)))

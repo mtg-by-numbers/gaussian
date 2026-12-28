@@ -43,8 +43,7 @@ const COMMAND: u8 = 4;
 /// alone (CR 113.6b, 903.6): a permanent lists none of these.
 const COMMAND_ALONE: u8 = 5;
 
-/// `Program::trigger_zone` of a trigger that works from exile (CR 113.6b): a
-/// suspend card's only, so `Program::has_suspend` gates the walk.
+/// `Program::trigger_zone` of a trigger that works from exile (CR 113.6b).
 const EXILE: u8 = 6;
 
 /// Where a source sits for listing: the battlefield, an owner's graveyard,

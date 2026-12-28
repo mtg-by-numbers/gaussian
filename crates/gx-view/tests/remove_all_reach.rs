@@ -156,6 +156,10 @@ impl Program for Prog {
         true
     }
 
+    fn side_flags(&self) -> u32 {
+        gx_prog::side::flag(gx_prog::side::ZONE_SCOPE)
+    }
+
     fn part_filter(&self, routine: u16, _part: u8) -> Option<&pf::Filter> {
         (routine == 9).then_some(&self.in_a_graveyard)
     }

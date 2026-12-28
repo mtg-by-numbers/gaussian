@@ -533,7 +533,32 @@ where
     out
 }
 
-/// [`one_by_one`] on a batch resumed from a `Replace` frame. Observes nothing.
+/// The texts that follow damage, row `cut` and those behind it: the rows before them are written as
+/// `batch`, then the first text runs in a frame that holds the rest (CR 615.5).
+#[cold]
+#[inline(never)]
+fn after_damage<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (batch, cut): (u16, usize),
+    run: Run<'_, O>,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    replace::rider::unlink(rows);
+    if cut != 0 {
+        return one_by_one::<J, L, G, O>(g, d, log, pcx, rows, (batch, cut), run);
+    }
+    take_batch(g, batch)?;
+    control::replace::suspend_run::<J, L, G>(g, d, log, rows, (batch, 0), run.payload)
+}
+
+/// [`one_by_one`] or [`after_damage`] on a batch resumed from a `Replace` frame. Observes nothing.
 pub(crate) fn draw_on<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -552,7 +577,7 @@ where
         phase1: true,
         shuf,
     };
-    one_by_one::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, at, run)
+    after_damage::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, at, run)
 }
 
 /// What follows phase 1, which stopped at `next`: a question's frame, or phases 2 to 4.
@@ -614,6 +639,9 @@ where
                     control::replace::suspend_entry::<J, L, G>(g, d, log, rows, batch, run.payload)
                         .map_err(ActError::Frame)?;
                 return Ok(Acted::waits(rows, frame, batch));
+            }
+            if let Some(cut) = replace::drawn::behind(rows) {
+                return after_damage::<J, L, G, O>(g, d, log, pcx, rows, (batch, cut), run);
             }
             replace::rider::unlink(rows);
             let asked = commit_held::<J, L, G, O>(g, d, log, pcx, rows, batch, run)?;

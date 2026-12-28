@@ -173,7 +173,9 @@ fn patch(
 /// A trigger row's condition, or a member of a compound one, names its watch as its routine's
 /// ops do: the same rewrite.
 fn patch_cond(c: &mut Cond, map: &[u8]) -> Result<(), String> {
-    if let Some(id) = c.tally_id()
+    // A mana-spent row's word is a query of the payment, whose flags are not a watch's.
+    if c.kind != gx_prog::spell::cond::MANA_SPENT
+        && let Some(id) = c.tally_id()
         && let Some(g) = rewrite(id, map)?
     {
         c.filter.clauses[0].want = u128::from(g);

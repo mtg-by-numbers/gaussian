@@ -84,7 +84,7 @@ fn a_move_of_the_discarded_cards_refuses_its_unnamed_zone() {
 }
 
 fn discarded(players: PlayerSet, cards: Filter, cycled: bool) -> TriggerEvent {
-    TriggerEvent::Discarded { players, cards, cycled }
+    TriggerEvent::Discarded { players, cards, cycled, by_player: false }
 }
 
 /// CR 701.9a, 702.29d: each card you, an opponent or any player discards.
@@ -112,9 +112,9 @@ fn a_cycle_and_this_card_lower() {
     assert_eq!(plain(r#""Any""#, YOU, creature, true), Ok(discarded(you(), Filter::AllOf(vec![me(), ty]), false)));
 }
 
-/// CR 603.2c: `DiscardGrouping::Player` lowers to a `Batch` for `You`, while
-/// multi-player grouped discards keep their refusal. A discard that an opponent's spell or ability causes is
-/// the plain event; its cause is the condition of the trigger (`caused_events`).
+/// CR 603.2c: `DiscardGrouping::Player` lowers to a `Batch` for `You`, and to one for each player that
+/// discards for every player. A discard that an opponent's spell or ability causes is the plain event;
+/// its cause is the condition of the trigger (`caused_events`).
 #[test]
 fn a_grouped_discard_and_a_caused_one() {
     let you = PlayerSet::One(PlayerRef::You);
@@ -124,7 +124,9 @@ fn a_grouped_discard_and_a_caused_one() {
         Ok(TriggerEvent::Batch(Box::new(discarded(you, Filter::Any, false))))
     );
     let grouped_all = event(&triggered(&discard_event("Player", r#""Any""#, r#"{"kind":"All"}"#, ANY, false)));
-    assert_eq!(grouped_all, Err("DiscardGrouping::Player".into()));
+    let (players, cards) = (PlayerSet::All, Filter::Any);
+    let each = TriggerEvent::Discarded { players, cards, cycled: false, by_player: true };
+    assert_eq!(grouped_all, Ok(TriggerEvent::Batch(Box::new(each))));
     let cause = r#"{"CausedBy":{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}"#;
     assert_eq!(plain(cause, YOU, ANY, false), Ok(discarded(you, Filter::Any, false)));
 }

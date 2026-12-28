@@ -1,0 +1,50 @@
+# 1b80b910: a creature of p2 is tapped for mana, and p1 may draw a card; a creature of p1 tapped the same
+# way is not heard.
+scenario a-real-enchantment-hears-a-creature-tapped-for-mana
+cites 603.2e
+source cr-rule 603.2e
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card A" oracle 1b80b910-c0e6-42e3-929c-2b4c85c850fe
+def "Card B" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p2 battlefield "Card B" as @e
+card p1 battlefield "Card B" as @o
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o
+
+[expect]
+stack 0
+
+[actions]
+p1 pass
+p2 activate @e
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 hand 0
+stack 0

@@ -34,8 +34,7 @@ fn twins<'e>(
             && x.scope == y.scope
             && x.scope != ce_scope::NONE
             && (x.src, x.routine, x.part, x.layer) == (y.src, y.routine, y.part, y.layer)
-            && (x.flags, x.zones, x.text_map, x.reserve)
-                == (y.flags, y.zones, y.text_map, y.reserve)
+            && (x.flags, x.zones, x.cluster, x.reserve) == (y.flags, y.zones, y.cluster, y.reserve)
             && derive::has(w.started, x.effect as usize)
                 == derive::has(w.started, y.effect as usize)
             && match (w.f.ce.get(x.record as usize), w.f.ce.get(y.record as usize)) {

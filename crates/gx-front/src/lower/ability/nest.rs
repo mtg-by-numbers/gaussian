@@ -73,10 +73,6 @@ pub(in crate::lower) fn if_still_there(inst: &Value) -> Option<Value> {
         return None;
     }
     let (one, at) = filter::one_still_in(there)?;
-    // A move of the source itself out of exile, by its ability there, keeps its refusal.
-    if kind(args(one)) == Some("Source") && at == "Exile" {
-        return None;
-    }
     let target = kind(args(one)) == Some("Target") && at == "Graveyard";
     if !target && (filter::set(there).is_ok() || filter::obj_ref(args(one)).is_err()) {
         return None;

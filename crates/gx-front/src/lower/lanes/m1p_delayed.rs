@@ -363,18 +363,29 @@ fn made(c: &Value, ev: &Value, subject: Option<u8>, next: bool, kept: Kept) -> R
     let plain = crate::lower::ability::triggered(c, ev);
     let own = if plain.is_err() { own_moves(c, ev)? } else { None };
     match own.map_or(plain, |c| crate::lower::ability::triggered(&c, ev))? {
-        Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
-            event,
-            body,
-            subject,
-            once: true,
-            next,
-            hold: kept.hold,
-            player: kept.player,
-            number: kept.number,
-            first: false,
-            waits: waits(c),
-        }))),
+        Ability::Triggered { event, mut body } => {
+            // Wrong lowering (scenario mutant): the choice is made as the trigger is made.
+            let now = kept.hold.is_some() && crate::toggle::on("delayed-may-asked-now");
+            let asked = matches!(body.effects[..], [Effect::May(_)]) && now;
+            if let [Effect::May(steps)] = &mut body.effects[..]
+                && asked
+            {
+                body.effects = core::mem::take(steps);
+            }
+            let later = Effect::DelayedTrigger(Box::new(DelayedTrigger {
+                event,
+                body,
+                subject,
+                once: true,
+                next,
+                hold: kept.hold,
+                player: kept.player,
+                number: kept.number,
+                first: false,
+                waits: waits(c),
+            }));
+            Ok(if asked { Effect::May(vec![later]) } else { later })
+        }
         _ => Err(denied()),
     }
 }
@@ -512,7 +523,7 @@ fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
             player: kept,
             number: None,
             first: false,
-            waits: None,
+            waits: Some(Waits::NextTurn),
         }))),
         _ => Err(shape("delayed trigger ability")),
     }
@@ -527,6 +538,7 @@ fn lower_held(a: &Value) -> Result<Effect, Refusal> {
     let i = a.get("effect").and_then(Value::int).and_then(|i| u8::try_from(i).ok()).ok_or_else(denied)?;
     let hold = match a.get("hold").and_then(Value::str) {
         Some("moved") => ObjSet::Moved(i),
+        Some("affected") => ObjSet::Affected(i),
         _ => ObjSet::Created(i),
     };
     // The trigger's own members, without the two [`wrap_held`] put beside them.
@@ -679,6 +691,21 @@ fn held_created(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Optio
         results::index(before.get(..i)?, before.get(..=i)?).ok()??
     };
     Some(wrap_held(inst, d, body2, n + lead_of(lead), "created"))
+}
+
+/// Rewrites an immediate `CreateDelayedTrigger` whose body names only the group an earlier effect acted
+/// on ("those creatures") into [`OP_HELD`]: it holds the group fixed as that effect began (CR 603.7c, 611.2c).
+fn held_affected(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option<Value> {
+    if !can_hold(d) {
+        return None;
+    }
+    let mut r = None;
+    let body2 = swap_outer(d.get("body")?, &mut r, &|v| {
+        args(v).int().filter(|_| kind(v) == Some("Affected"))
+    })?;
+    let acts = &["CreateContinuousEffect", "SetTapped"];
+    let (n, _) = super::m1_thisway::mover(before, before.len(), r?, acts).ok()??;
+    Some(wrap_held(inst, d, body2, n + lead_of(lead), "affected"))
 }
 
 /// Rewrites an immediate `CreateDelayedTrigger` referencing an earlier
@@ -958,6 +985,7 @@ fn rewrite_inst(ins: &[Value], j: usize, inst: &Value, lead: usize) -> Option<Va
                 .ok()
                 .or_else(|| held_created(&ins[..j], inst, d, lead))
                 .or_else(|| held_exiled(&ins[..j], inst, d, lead))
+                .or_else(|| held_affected(&ins[..j], inst, d, lead))
         }
         _ => None,
     }

@@ -1,6 +1,7 @@
 //! `gx-core::trigger::its_turn`: a delayed trigger that waits for one turn which is not the turn it is
 //! made in (CR 603.7a, 603.7b): "take an extra turn after this one. At the beginning of that turn's end
-//! step, ...", "at the beginning of the end step on your next turn, ...".
+//! step, ...", "at the beginning of the end step on your next turn, ...",
+//! "at the beginning of the next turn's upkeep, ...".
 //!
 //! The condition of its row is `cond::ITS_TURN`, and `Delayed.number` says which turn (`delayed::TURN`):
 //!
@@ -8,6 +9,7 @@
 //! |---|---|---|---|
 //! | `EXTRA_TURN` | the tag, 1 to 15, that `ADD_TURN` gave the turn it queued | the turn that runs with the tag | at the first cleanup after its turn has left the queue |
 //! | `NEXT_TURN` | the low 16 bits of the number of the turn it is made in | the controller's first turn after that one | at the cleanup of that turn |
+//! | `NEXT_TURN_OF_ANY` | the same | the first turn after that one, whoever's | at the cleanup of that turn |
 //!
 //! The tag stands beside the seat in the plan's queue (`turn_plan.extra_turns`), and while the turn
 //! runs in the `Turn` frame (`control::turn::flag`). A turn that is skipped leaves the queue and never runs,
@@ -112,6 +114,6 @@ pub(crate) fn over<G: EmitStore + ?Sized>(g: &mut G, d: &Delayed, c: &Cond) -> b
     }
     // Engine point (CR 603.7b): wrong, a turn with no such step leaves it waiting.
     !gx_state::mutant::on("its-turn-is-a-later-turn")
-        && r.turn_plan.active == d.controller
+        && (r.turn_plan.active == d.controller || c.value == cond::NEXT_TURN_OF_ANY)
         && d.number != r.turn_plan.turn_no as u16
 }

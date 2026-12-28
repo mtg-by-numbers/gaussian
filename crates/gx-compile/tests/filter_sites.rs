@@ -8,7 +8,7 @@ use gx_compile::filter::sites::{Fact, SITES, UNGUARDED, bits};
 use gx_compile::filter::{Site, Subtypes, compile_regs, compile_with, fills};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{
-    CardType, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp,
+    Arrival, CardType, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp,
 };
 use gx_ir::value::{Cmp, Value};
 
@@ -266,8 +266,8 @@ fn samples() -> Vec<Filter> {
         F::SharesColourAmong(ColourAmong::MostCommonPermanents),
         F::SharesColourAmong(ColourAmong::YourCreatures),
         F::HasTargetMatching(Box::new(F::Type(CardType::Creature))),
-        F::ArrivedThisTurn(Some(Zone::Battlefield)),
-        F::ArrivedThisTurn(None),
+        F::ArrivedThisTurn(Arrival::From(Zone::Battlefield)),
+        F::ArrivedThisTurn(Arrival::Anywhere),
         F::Not(Box::new(F::WordPlace(0))),
         F::Alike {
             prop: SharedProp::CreatureTypes,
@@ -368,6 +368,7 @@ fn listed(f: &Filter) {
         | F::DealtDamageToPlayer { .. }
         | F::CountersPut { .. }
         | F::Paired { .. }
+        | F::AttackedLastTurn { .. }
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
         | F::SharesWithSet(..)

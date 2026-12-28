@@ -8,6 +8,7 @@
 //! | `PlayerIsActive(AbilityController)` | your turn |
 //! | `ExistsPlayer { OpponentsOf(AbilityController), PlayerIsActive(Bound(0)) }` | an opponent's turn |
 //! | an `AllOf` of these | both |
+//! | `FirstDrawInOwnDrawStep(EventSubject)` | the first card its player draws in their draw step ([`cond`] alone) |
 //!
 //! [`window`] is the limit "cast this spell only" and "activate only" hold
 //! (`casting::when`, `act_cond`); [`cond`] is the same time as a condition
@@ -123,6 +124,10 @@ pub(super) fn window(c: &Value) -> Option<CombatWindow> {
 /// the condition of one window, alone or with whose turn it is, or `None` for
 /// a condition without one. A step in any turn is [`Cond::DuringStep`].
 pub(super) fn cond(c: &Value) -> Option<Cond> {
+    // CR 504.1, 603.2: a time of the player who draws, not of a window.
+    if kind(c) == Some("FirstDrawInOwnDrawStep") {
+        return (kind(args(c)) == Some("EventSubject")).then_some(Cond::FirstStepDraw);
+    }
     let (names, whose) = read(c)?;
     let [n] = names.as_slice() else {
         return None;

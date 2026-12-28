@@ -31,6 +31,9 @@ group! {
     /// A permanent that becomes a creature has a 0/0 printed size, not the
     /// one it prints (CR 301.7b).
     VehicleSizeZero,
+    /// An artifact that is a creature keeps its printed size against an effect that sets another, so
+    /// a Vehicle made a 3/3 creature is not one (CR 301.7b: other effects may modify the size).
+    VehicleSizeStaysPrinted,
     /// Any card with a second face, double-faced or not, enters the
     /// battlefield transformed when put there transformed (CR 712.11a).
     PutTransformedIgnoresLayout,
@@ -96,6 +99,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NoncreatureSizeRead, "noncreature-size-read"),
     (M::ManaPotentialKeepsPower, "mana-potential-keeps-power"),
     (M::VehicleSizeZero, "vehicle-size-zero"),
+    (M::VehicleSizeStaysPrinted, "vehicle-size-stays-printed"),
     (M::PutTransformedIgnoresLayout, "put-transformed-any-layout"),
     (M::SpellBackFaceLeavesItsZone, "spell-back-face-leaves-its-zone"),
     (M::MdfcBackLandEntersFront, "modal-land-enters-front"),
@@ -178,6 +182,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-crewed-vehicle-with-a-counted-power-keeps-its-printed-toughness",
         ],
     ),
+    (
+        M::VehicleSizeStaysPrinted,
+        &["301.7b"],
+        &["a-real-vehicle-made-a-creature-keeps-its-new-size-when-crewed"],
+    ),
     // Scoped: the other citers start on the stack, where the graveyard is
     // right.
     (
@@ -254,6 +263,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NoncreatureSizeRead, "gx-view::chars"),
     (M::ManaPotentialKeepsPower, "gx-core::control::activate::potential"),
     (M::VehicleSizeZero, "gx-view::chars"),
+    (M::VehicleSizeStaysPrinted, "gx-view::chars"),
     (M::PutTransformedIgnoresLayout, "gx-core::exec"),
     (M::SpellBackFaceLeavesItsZone, "gx-core::exec"),
     (M::MdfcBackLandEntersFront, "gx-core::control::land"),

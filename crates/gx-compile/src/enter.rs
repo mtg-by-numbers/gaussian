@@ -77,6 +77,8 @@ pub struct Rows {
     /// Counter pair 1 is added only when this test holds as it enters
     /// ([`gx_prog::enter::Entry::pair1_if`]; CR 608.2c, 614.1c, 614.12).
     pub pair1_if: Option<Cond>,
+    /// Counter pair 0 stands under that test too ([`flags::PAIR0_IF`]): nothing is added to it.
+    pub pair0_if: bool,
     /// The keyword it enters with when that test holds ([`gx_prog::enter::Entry::gives`]).
     pub gives: u8,
     /// It enters with counters of kinds its controller chooses ([`gx_prog::enter::Entry::either`]).
@@ -163,6 +165,7 @@ impl Rows {
             (self.tapped, flags::TAPPED),
             (x0, flags::X0),
             (x1, flags::X1),
+            (self.pair0_if, flags::PAIR0_IF),
             (self.echo, flags::ECHO),
             (self.choose == Some(Choose::Under), flags::UNDER),
         ] {
@@ -980,6 +983,11 @@ fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(),
             *p = (id, n, false);
             rows.pair1_if = Some(k);
         }
+        // Another kind under the same test.
+        Some(x) if x == k && rows.counters[0].0 == 0 && rows.counted.is_none() => {
+            rows.counters[0] = (id, n, false);
+            rows.pair0_if = true;
+        }
         _ => return Err("engine:enter counters".into()),
     }
     Ok(())
@@ -991,6 +999,9 @@ fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(),
 fn add(rows: &mut Rows, id: u8, n: u8, x: bool) -> Result<(), Refusal> {
     // A counted pair 0 takes no fixed amount (`Rows::counted`).
     let skip = usize::from(rows.counted.is_some());
+    if rows.pair0_if {
+        return Err("engine:enter counters".into());
+    }
     let own = rows.pair1_if.is_some() || rows.counted_too.is_some();
     let take = if own { 1 } else { 2 };
     if let Some(p) = rows

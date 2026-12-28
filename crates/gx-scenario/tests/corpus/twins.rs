@@ -352,12 +352,12 @@ fn mid_resolution_redacted_copy_hides_registers_and_refuses_to_play_on() {
     }
 }
 
-/// The scenario with a card more in the hand that `card` starts in, before it in one text and behind
-/// it in the other: the two games differ in which of two slots holds the card that is put face down.
-fn beside(text: &str, card: &str) -> Option<(String, String)> {
+/// The scenario with a card more in the hand of the player whose `card` starts in `zone`, set up before it in one
+/// text and behind it in the other: the two games differ in which of two slots holds `card`.
+fn beside(text: &str, card: &str, zone: Zone) -> Option<(String, String)> {
     let sc = dsl::parse(text).ok()?;
     let line = sc.setup.iter().find_map(|l| match &l.item {
-        Setup::Card { zone: Zone::Hand, handle: Some(h), .. } if h == card => Some(l.line),
+        Setup::Card { zone: z, handle: Some(h), .. } if h == card && *z == zone => Some(l.line),
         _ => None,
     })?;
     let own = text.lines().nth(line as usize - 1)?;
@@ -396,7 +396,7 @@ fn no_seat_can_tell_which_card_of_a_hand_lies_face_down() {
             continue;
         }
         let path = p.strip_prefix(&root).unwrap_or(&p).display().to_string();
-        for (a, b) in down.iter().filter_map(|h| beside(&text, h)) {
+        for (a, b) in down.iter().filter_map(|h| beside(&text, h, Zone::Hand)) {
             jobs.push((path.clone(), a, b));
         }
     }
@@ -440,4 +440,33 @@ fn a_scried_card_put_face_down_gives_p1_the_same_copy_whichever_it_is() {
     let (a, b) = (play("p2 choose @a"), play("p2 choose @b"));
     assert!(a[0] == b[0], "p1 can tell which card lies face down");
     assert!(a[1] != b[1], "p2 knows which");
+}
+
+/// CR 402.3, 702.94a (#7825): in the middle of the draws that take the place of one, the batch keeps a row about the
+/// card just drawn, as it was in the library. No copy of a seat that may not look at the card tells by it which one it
+/// is.
+#[test]
+fn no_seat_can_tell_which_card_a_replaced_draw_drew() {
+    let root = ledger::root().expect("repo root");
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let boards = [
+        "a-real-miracle-card-from-a-replaced-draw-is-not-discarded",
+        "a-real-miracle-question-stands-between-the-two-draws-a-replacement-made",
+        "a-real-miracle-question-stands-before-dredge-for-the-second-of-two-draws",
+        "a-player-who-leaves-at-a-miracle-question-takes-the-draw-after-it-with-them",
+    ];
+    for board in boards {
+        let file = root.join(format!("scenarios/702/{board}.scn"));
+        let text = std::fs::read_to_string(file).expect("scenario");
+        // What is left of the cards of a player who left is another matter.
+        let text = text.split("[actions]\np1 concede").next().expect("the start");
+        let (a, b) = beside(text, "m", Zone::Library).expect("a card in the library");
+        let game = |t: &str| dsl::parse(t).unwrap_or_else(|e| panic!("{board}: {e:?}"));
+        let c = twin::compare(&game(&a), &game(&b));
+        println!("{board}: {} of {} seat blobs, {:?}", c.hidden, c.blobs, c.leak);
+        assert!(c.hidden > 9, "{board}: {} seat blobs", c.hidden);
+        assert!(c.leak.is_none(), "{board}: {:?}", c.leak);
+    }
 }

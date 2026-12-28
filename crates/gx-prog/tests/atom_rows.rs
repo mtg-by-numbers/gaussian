@@ -409,6 +409,14 @@ const PINNED: &[Pinned] = &[
         0,
         p::CHOSEN,
     ),
+    (
+        "ATTACKED_LAST_TURN",
+        n::MARK,
+        cf::CHARS_CONTROLLER,
+        f::LINK,
+        0,
+        p::DAMAGE,
+    ),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

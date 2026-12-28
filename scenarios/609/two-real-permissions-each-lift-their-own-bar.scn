@@ -1,0 +1,64 @@
+# The walker of p2 has shadow and swampwalk. The creature of p1 with the permission for shadow (Oracle id
+# 976968c5) can not block it, nor can the one with the permission for landwalk (Oracle id 5d13386e); the one
+# with both can. Each permission lifts its own bar alone (CR 609.4).
+scenario two-real-permissions-each-lift-their-own-bar
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Owner" oracle 976968c5-7ef4-4451-86ff-03a011bbcca7
+def "Stand-in Trail" oracle 5d13386e-faac-4440-96c3-11c60872ceec
+def "Stand-in Shade" oracle cb754749-a769-4c9c-b62b-4972dfc5069f
+def "Stand-in Marsh Aura" oracle ced4538a-4919-4ef8-8bf2-2de9e0388587
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Swamp" as @swamp
+card p1 battlefield "Stand-in Owner" as @shadow
+card p1 battlefield "Stand-in Bear" as @land
+card p1 battlefield "Stand-in Trail" attached @land as @trail
+card p1 battlefield "Stand-in Owner" as @both
+card p1 battlefield "Stand-in Trail" attached @both as @trail2
+card p2 battlefield "Stand-in Shade" as @walker
+card p2 battlefield "Stand-in Marsh Aura" attached @walker as @marsh
+card p2 battlefield "Stand-in Shade" as @shade
+card p2 battlefield "Stand-in Bear" as @wader
+card p2 battlefield "Stand-in Marsh Aura" attached @wader as @marsh2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @walker p1
+p2 attack @shade p1
+p2 attack @wader p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+not-offered block @shadow @walker
+not-offered block @land @walker
+offered block @both @walker
+offered block @shadow @shade
+not-offered block @shadow @wader
+not-offered block @land @shade
+offered block @land @wader
+
+[actions]
+p1 block @both @walker
+p1 block done
+
+[expect]
+blocking @both

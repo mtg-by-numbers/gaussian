@@ -236,6 +236,8 @@ group! {
     /// "On your choice of the top or bottom of its owner's library" poses the choice to the
     /// owner of the card instead (wrong, CR 401.4).
     YourTopOrBottomOwnerDecides,
+    /// "A player discards one or more cards" triggers once for all players that do so at once (wrong, CR 603.2c).
+    DiscardsOfEachPlayerAsOne,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -244,7 +246,8 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::DiscardsOfEachPlayerAsOne, &["700.1"], &["a-real-creature-deals-damage-once-for-each-player-that-discards-at-the-same-time"]),(
     M::InsteadBranchDropped,
     &["616.1a", "614.15"],
     &["a-self-replacement-applies-before-another-replacement"],
@@ -647,7 +650,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 ];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::flow"),
+pub const HOMES: &[(M, &str)] = &[
+    (M::DiscardsOfEachPlayerAsOne, "gx-compile::discard"),(M::InsteadBranchDropped, "gx-front::lower::flow"),
     (M::CdaSizeAsModifier, "gx-compile::cda"),
     (M::AnchorTestsOtherWord, "gx-compile::anchor"),
     (M::OthersCountTheObjectItself, "gx-front::lower::history"),
@@ -789,6 +793,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
+        M::DiscardsOfEachPlayerAsOne => "discards-of-each-player-as-one",
         M::InsteadBranchDropped => "instead-branch-dropped",
         M::CdaSizeAsModifier => "cda-size-as-modifier",
         M::AnchorTestsOtherWord => "anchor-tests-other-word",

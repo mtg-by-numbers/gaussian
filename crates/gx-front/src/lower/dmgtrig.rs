@@ -135,6 +135,13 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// Runs `f`, the lowering of a text that follows damage as a trigger's body does, with `EventAmount`
+/// lowered in all of it: also where its instructions are counted before the trigger is read.
+pub(super) fn after_damage<T>(f: impl FnOnce() -> T) -> T {
+    let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(DAMAGE)));
+    f()
+}
+
 /// Runs `f`, the lowering of the condition of the trigger event `ev`, with
 /// `EventAmount` lowered when `ev` is damage: "is dealt 3 or more damage" (CR 603.2, 120.3).
 pub(super) fn event_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {

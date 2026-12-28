@@ -154,3 +154,25 @@ fn real_loses_ability_cards_compile() {
         );
     }
 }
+
+/// CR 113.11: "can't have or gain" is the loss with a mark, for the keywords an effect can name as left out;
+/// it has no home in an effect, and any other keyword refuses.
+#[test]
+fn a_barred_keyword_is_a_marked_loss_of_a_static() {
+    use gx_prog::cant_have::{CANT_HAVE, bits, code};
+    for (k, bit) in [
+        (Keyword::Flying, kw::FLYING),
+        (Keyword::FirstStrike, kw::FIRST_STRIKE),
+        (Keyword::Deathtouch, kw::DEATHTOUCH),
+        (Keyword::Hexproof, kw::HEXPROOF),
+        (Keyword::Trample, kw::TRAMPLE),
+    ] {
+        let part = Op::RemoveKeywords(bit | CANT_HAVE);
+        assert_eq!(static_ops(Change::CantHaveKeyword(k.clone())), Ok(vec![part]));
+        assert!(effect_ops(Change::CantHaveKeyword(k)).is_err());
+        assert_eq!(code(bit).count_ones(), 1);
+        assert_ne!(bits(code(bit)) & bit, 0);
+    }
+    assert_eq!(bits(code(kw::HEXPROOF_FROM)), kw::HEXPROOF | kw::HEXPROOF_FROM);
+    assert!(static_ops(Change::CantHaveKeyword(Keyword::Haste)).is_err());
+}

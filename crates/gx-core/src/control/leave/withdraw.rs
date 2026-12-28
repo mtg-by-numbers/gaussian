@@ -16,7 +16,7 @@ use gx_state::event::{EmitError, EmitStore, Event, EventKind, emit, next_batch};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 
-use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+use super::super::{Ctx, DecisionKind, FrameKind, FrameRef, GameStore, StepError};
 use super::seat_in;
 
 /// CR 605.3b, 800.4a (#375): a mana ability with no cost part past mana and
@@ -374,8 +374,15 @@ fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !cx.g.regions().mb.is_open() {
         return Ok(Some(None));
     }
-    // A decision that is a leaver's own makes every open frame the leaver's.
-    let decides = cx.decision()?.is_some_and(|d| seat_in(mask, d.seat));
+    // A decision that is a leaver's own makes every open frame the leaver's; so does a declaration of blockers
+    // that a leaver makes for another player: it starts again (CR 509.1a). Any other decision that a leaver
+    // answers is still its seat's own, whose open cast or activation goes on (CR 800.4a).
+    // Engine point (CR 104.3a): wrong, who chooses another player's blocks can't leave.
+    let kept = || gx_state::mutant::on("block-chooser-cannot-leave");
+    let decides = cx.decision()?.is_some_and(|d| {
+        let blocks = d.kind == DecisionKind::DeclareBlockers;
+        seat_in(mask, d.seat) || blocks && seat_in(mask, d.answerer) && !kept()
+    });
     let mut at = cx.top();
     let mut mark = None;
     for _ in 0..=u8::MAX {

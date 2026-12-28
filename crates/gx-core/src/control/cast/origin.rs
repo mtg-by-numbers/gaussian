@@ -31,8 +31,8 @@
 //! face has a [`gx_prog::casting::Casting`] with
 //! [`gx_prog::casting::Casting::yard`] is offered from its owner's graveyard
 //! at its own mana cost, as a cast whose operand names the cast-as mode
-//! [`YARD`], while its controller controls a permanent with the record's
-//! subtype ([`yard::holds`]). It shares the printed cast's tests
+//! [`YARD`], while the condition beside the record holds
+//! (`affinity::extra_holds`). It shares the printed cast's tests
 //! ([`printed_testable`]) with the cost left alone; the spell is not exiled
 //! when it leaves the stack, since `leave_to` names no zone for it.
 //!
@@ -47,6 +47,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
+use gx_prog::side;
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::emit::cast_as::TRANSFORMED;
 use gx_state::journal::{FullLog, Journal};
@@ -69,8 +70,8 @@ use crate::legal::{Sink, class, code};
 pub const FLASHBACK: u8 = 8;
 
 /// The cast-as mode of a spell cast from its owner's graveyard by a
-/// permission at its own mana cost (CR 601.3), held while its controller
-/// controls a permanent with a subtype. Additive past [`FLASHBACK`]; a spell
+/// permission at its own mana cost (CR 601.3), held while the condition beside
+/// its record does. Additive past [`FLASHBACK`]; a spell
 /// cast this way stays in its owner's graveyard when it leaves the stack.
 pub const YARD: u8 = 9;
 
@@ -390,13 +391,17 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     top_permit::offers(cx, seat, &mut Listing::<false, false>::new(), walk);
 }
 
-/// Adds `seat`'s graveyard slots with a casting record or aftermath to `walk`.
+/// Adds `seat`'s graveyard slots with a casting record or aftermath to `walk`, and its cards in exile
+/// with a permission of their own.
 fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     casting: bool,
     walk: &mut SlotWalk,
 ) {
+    if cx.env.derive.prog.side_flags() & side::flag(side::EXILE_OWN) != 0 {
+        yard::exiled(cx, seat, walk);
+    }
     let given = given::any(cx);
     let r = cx.g.regions();
     let yard = zone::segment(
@@ -446,6 +451,15 @@ fn record_codes<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
+    let own =
+        |cx: &mut Ctx<'_, '_, J, L, G, C>, memo: &mut Listing<MODS, FLEX>, sink: &mut Sink| {
+            let owed = yard::yard_castable(cx, seat, (slot, card), memo).unwrap_or(false);
+            !owed || sink.push(code(class::CAST, operand(slot, 0, YARD)))
+        };
+    // Every other way to cast is of the graveyard (CR 702.34a, 702.81a, 702.138a).
+    if yard::in_exile(cx, slot) {
+        return own(cx, memo, sink);
+    }
     // CR 702.146a: transformed, for the disturb cost.
     let dist = disturb::castable(cx, seat, (slot, card), memo).unwrap_or(false);
     if dist && !sink.push(code(class::CAST, operand(slot, disturb::FACE, TRANSFORMED))) {
@@ -458,8 +472,7 @@ fn record_codes<
     if flash && !sink.push(code(class::CAST, operand(slot, 0, FLASHBACK))) {
         return false;
     }
-    let owed = yard::yard_castable(cx, seat, (slot, card), memo).unwrap_or(false);
-    if owed && !sink.push(code(class::CAST, operand(slot, 0, YARD))) {
+    if !own(cx, memo, sink) {
         return false;
     }
     // CR 702.81a: retrace from the owner's graveyard (face nibble 1 under YARD).

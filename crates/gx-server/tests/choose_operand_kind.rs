@@ -10,7 +10,7 @@ use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, choose};
 use gx_server::json::Out;
 use gx_server::posed::Posed;
 use gx_server::session::{Dv, N, St};
-use gx_server::view::{Defs, For, write_ask};
+use gx_server::view::{Defs, For, Numbers, write_ask};
 use gx_server::wire::{self, Value};
 use gx_state::event::emit::frame;
 use gx_state::event::{EmitStore, Event, emit};
@@ -81,10 +81,12 @@ fn ask_of(g: &mut St, p: &Posed, seat: u8, prog: &dyn gx_view::ce::part::Program
     let mut defs = Defs::default();
     out.obj();
     {
+        let nums = Numbers::of(g);
         let mut f = For {
             g,
             seat,
             defs: &mut defs,
+            nums: &nums,
         };
         write_ask(&mut out, &mut f, None, prog, p);
     }

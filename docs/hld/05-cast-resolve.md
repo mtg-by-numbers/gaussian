@@ -88,7 +88,7 @@ permanents the caster controls that pass its filter, emits each `Tap` at once
 in the cast's undo mark (CR 601.2h), and abandons the cast when fewer
 candidates remain than picks are owed (CR 118.6). A cast that did not take the
 alternative pays one `flags` test, and a face with no such record one more.
-Stage `COMMIT` writes `facts::id::ALT_COST` (the record's ordinal + 1) on the
+Stage `COMMIT` writes `facts::id::ALT_COST` (which cost it is: `gx_prog::casting::alt`) on the
 stack object; `facts::CARRY_MASK` keeps it on the resolved permanent. The
 listing still offers one way to cast the card: a caster able to pay only the
 alternative is not handled.

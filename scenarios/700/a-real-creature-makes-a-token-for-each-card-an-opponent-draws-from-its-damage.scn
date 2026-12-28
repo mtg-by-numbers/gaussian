@@ -1,0 +1,72 @@
+# Four seats. p1 attacks p2 with a real creature (8687948c-456b-495b-9b31-f818c65624b6): p1 and p2 each draw three cards, and p1 creates a token for each
+# of p2's.
+scenario a-real-creature-makes-a-token-for-each-card-an-opponent-draws-from-its-damage
+cites 700.1
+source cr-rule 700.1
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Xyris" oracle 8687948c-456b-495b-9b31-f818c65624b6
+
+[setup]
+card p1 battlefield "Card Xyris" as @w
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+life p2 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+
+[expect]
+stack 3
+count p1 hand 3
+count p2 hand 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 3

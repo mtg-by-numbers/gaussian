@@ -61,6 +61,17 @@ fn names_hidden(v: u32, slots: &[u8], seat: u8, n: usize) -> bool {
         })
 }
 
+/// Whether the object that the row of a move or a draw names by `v` is a hidden library or hand card, before the move or
+/// after it, or has left the game since: the slot tells which card it is (CR 400.2, 400.7, 800.4a).
+fn tells_hidden(v: u32, slots: &[u8], seat: u8, n: usize) -> bool {
+    let r = ObjRef::from_u32(v);
+    let at = usize::from(r.slot) * slot_at::SIZE;
+    let gone = |s: &[u8]| s.get(slot_at::ZONE) == Some(&zone::NONE);
+    r.incarnation != 0
+        && (slots.get(at..at + slot_at::SIZE))
+            .is_some_and(|s| gone(s) || hidden_lib_or_hand(s, seat, n))
+}
+
 /// Clears `Lki::new_ref` wherever it resolves to a hidden library or hand card.
 fn blank_lki_hidden(lki: &mut [u8], slots: &[u8], seat: u8, n: usize) {
     let nr = offset_of!(Lki, new_ref);
@@ -72,8 +83,8 @@ fn blank_lki_hidden(lki: &mut [u8], slots: &[u8], seat: u8, n: usize) {
     }
 }
 
-/// Blanks the staged rows of every `Replace` frame that tell of a hidden library or hand card, as the
-/// cards about to be milled ([`withhold_rows`]). Returns whether a frame lost its rows.
+/// Blanks the staged rows of every `Replace` frame that tell of a hidden library or hand card, as a
+/// card about to be milled or just drawn ([`withhold_rows`]). Returns whether a frame lost its rows.
 pub(super) fn blank_rows(
     frames: &mut [u8],
     ctl: &[u8],
@@ -94,8 +105,8 @@ pub(super) fn blank_rows(
             break;
         };
         told |= kind == REPLACE_KIND
-            && withhold_rows(f, slots.len() / slot_at::SIZE, |v| {
-                names_hidden(v, slots, seat, n)
+            && withhold_rows(f, slots.len() / slot_at::SIZE, |v, moves| {
+                names_hidden(v, slots, seat, n) || moves && tells_hidden(v, slots, seat, n)
             });
         if below == fr::NONE_BELOW {
             break;

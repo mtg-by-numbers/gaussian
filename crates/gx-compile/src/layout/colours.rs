@@ -318,7 +318,6 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::ReduceByPower(_)
         | Casting::ReduceByCount(_)
         | Casting::ReduceByValue(_)
-        | Casting::FromGraveyardWhileControl(_)
         | Casting::Convoke
         | Casting::Improvise
         | Casting::Delve
@@ -331,6 +330,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::BuybackRider
         | Casting::WarpRider
         | Casting::SneakRider
+        | Casting::AltKeyword(_)
         | Casting::Retrace
         | Casting::JumpStart => 0,
         // CR 903.4: the alternative cost's mana symbols count, as they do
@@ -341,6 +341,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::Entwine(c)
         | Casting::Escape(c)
         | Casting::YardCost(c)
+        | Casting::OwnFrom(_, c)
         | Casting::BeamMeUp(c)
         | Casting::Mayhem(c)
         | Casting::Disturb(c)

@@ -1,0 +1,55 @@
+# 2160c837: p1 rolls, has it deal 1 damage to itself, and for that damage makes a 5/4 token. The token
+# attacks and is sacrificed once it deals damage.
+scenario a-real-dragon-hurts-itself-for-a-roll-and-makes-a-token
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag dice tape oracle multiplayer
+def "Card A" oracle 2160c837-342b-409f-a1db-0ec5ac023ccf
+def "Card B" oracle 7f764d09-bfbf-4222-bd73-46d6cce8b470
+
+[setup]
+card p1 battlefield "Card A" as @v
+card p1 battlefield "Card B" as @f
+tape die 6 3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+
+[expect]
+damage @v 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+tokens p1 1 creature
+stack 0
+life p1 43

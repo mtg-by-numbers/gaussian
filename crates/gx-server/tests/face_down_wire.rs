@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_server::json::Out;
 use gx_server::session::{Dv, N, Scratch, St};
 use gx_server::record::Happened;
-use gx_server::view::{Defs, For, PUBLIC, write_event, write_view_with};
+use gx_server::view::{Defs, For, Numbers, PUBLIC, write_event, write_view_with};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -58,10 +58,12 @@ fn view_line(down: bool, seat: u8) -> String {
     let mut c = Box::new(Dv::ZERO);
     chars::pull(&*g, &mut *c, &Prog, &mut *x).expect("chars");
     let mut defs = Defs::default();
+    let nums = Numbers::of(&mut g);
     let mut f = For {
         g: &mut g,
         seat,
         defs: &mut defs,
+        nums: &nums,
     };
     let mut o = Out::new();
     o.obj();
@@ -70,9 +72,9 @@ fn view_line(down: bool, seat: u8) -> String {
     o.finish()
 }
 
-/// The object member list of slot 0 in a view line.
+/// The member list of the one object in a view line.
 fn slot0(line: &str) -> &str {
-    let at = line.find("{\"o\":0,").expect("slot 0 is listed");
+    let at = line.find("{\"o\":").expect("it is listed");
     let end = line[at..].find('}').expect("closed");
     &line[at..at + end]
 }
@@ -168,10 +170,12 @@ fn hidden_exile(card: u16, seat: u8) -> String {
     let mut c = Box::new(Dv::ZERO);
     chars::pull(&*g, &mut *c, &Prog, &mut *x).expect("chars");
     let mut defs = Defs::default();
+    let nums = Numbers::of(&mut g);
     let mut f = For {
         g: &mut g,
         seat,
         defs: &mut defs,
+        nums: &nums,
     };
     let mut out = Out::new();
     out.obj();
@@ -249,10 +253,12 @@ fn told(rows: &dyn Fn(&St) -> Vec<Event>, seat: u8) -> String {
         emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), ev, &[]).expect("emit");
     }
     let mut defs = Defs::default();
+    let nums = Numbers::of(&mut g);
     let mut f = For {
         g: &mut g,
         seat,
         defs: &mut defs,
+        nums: &nums,
     };
     let mut o = Out::new();
     o.obj();

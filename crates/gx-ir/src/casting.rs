@@ -34,6 +34,42 @@ pub enum FlashCost {
     Cost(Box<crate::cost::Cost>),
 }
 
+/// The alternative cost a question names: "if its evoke cost was paid" (CR 118.9, 601.2b).
+/// Another alternative cost paid for the same spell is no answer to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AltCost {
+    /// CR 702.74a.
+    Evoke,
+    /// CR 702.176a.
+    Impending,
+    /// CR 702.109a.
+    Dash,
+    /// CR 702.152a.
+    Blitz,
+    /// CR 702.185a.
+    Warp,
+    /// CR 702.190a.
+    Sneak,
+    /// CR 702.137a.
+    Spectacle,
+    /// CR 702.117a.
+    Surge,
+    /// CR 702.173a.
+    Freerunning,
+    /// CR 702.188a.
+    WebSlinging,
+    /// CR 702.96a.
+    Overload,
+    /// CR 702.148a, and awaken's branch (CR 702.113a).
+    Cleave,
+    /// CR 702.138a.
+    Escape,
+    /// CR 702.187a.
+    Mayhem,
+    /// CR 702.35a.
+    Madness,
+}
+
 /// One way to cast, for the card that has it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Casting {
@@ -56,10 +92,6 @@ pub enum Casting {
     /// CR 702.33c: optional additional mana cost paid any number of times
     /// (multikicker).
     Multikicker(Pips),
-    /// CR 601.3, 113.6: its owner may cast it from their graveyard for its own
-    /// mana cost while they control a permanent with this subtype, and it is
-    /// not exiled when it leaves the stack.
-    FromGraveyardWhileControl(String),
     /// CR 702.51a: each creature tapped while casting this spell pays for {1}
     /// or one mana of that creature's colour.
     Convoke,
@@ -206,6 +238,14 @@ pub enum Casting {
     /// Harmonize (CR 702.180a): its owner may cast it from their graveyard for this mana cost, less
     /// generic mana for the power of one untapped creature they tap for it; then it is exiled.
     Harmonize(Box<crate::cost::Cost>),
+    /// The keyword of the face's one alternative cost, compiled before it, that has no rider of its
+    /// own to name it (CR 118.9): what a question for that cost compares.
+    AltKeyword(AltCost),
+    // tables (D-LABEL append)
+    /// CR 601.3, 118.8: its owner may cast it from that zone, their graveyard or exile, for its own
+    /// mana cost and these parts besides, none for a bare permission; it is not exiled after. Under
+    /// a [`Casting::If`] it holds only while the condition does.
+    OwnFrom(crate::filter::Zone, Box<crate::cost::Cost>),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

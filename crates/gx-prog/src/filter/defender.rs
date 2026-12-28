@@ -263,15 +263,22 @@ impl super::Filter {
 
     /// Whether an atom tests a fact of the candidate that the link rows hold, its
     /// [`Candidate::seat_history`](super::Candidate::seat_history) (CR 120.3a, 122.6) or its pair
-    /// (CR 702.95b), or whether the source exiled it (CR 607.2a): shares
+    /// (CR 702.95b), whether the source exiled it (CR 607.2a) or whether it attacked in a last turn
+    /// (CR 508.1): shares
     /// [`needs::MARK`](super::needs::MARK).
     pub fn reads_seat_history(&self) -> bool {
-        use super::atom::{COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, EXILED_WITH, PAIRED};
+        use super::atom::{
+            ATTACKED_LAST_TURN, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER, EXILED_WITH, PAIRED,
+        };
         self.needs & super::needs::MARK != 0
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
                 matches!(
                     a.kind,
-                    DEALT_DAMAGE_TO_PLAYER | COUNTERS_PUT | PAIRED | EXILED_WITH
+                    DEALT_DAMAGE_TO_PLAYER
+                        | COUNTERS_PUT
+                        | PAIRED
+                        | EXILED_WITH
+                        | ATTACKED_LAST_TURN
                 )
             })
     }
@@ -285,6 +292,22 @@ impl super::Filter {
     /// Whether it asks for what an ability of its source is linked to (CR 607.2a, 607.2d).
     pub fn reads_linked(&self) -> bool {
         self.reads_chosen() || self.reads_seat_history() && self.exiled_with().is_some()
+    }
+
+    /// The [`atom::last_turn`](super::atom::last_turn) of an
+    /// [`atom::ATTACKED_LAST_TURN`](super::atom::ATTACKED_LAST_TURN) test (CR 508.1).
+    pub fn last_attack(&self) -> Option<i16> {
+        if self.needs & super::needs::MARK == 0 {
+            return None;
+        }
+        let mut atoms = self.atoms.iter().take(self.atoms_n.into());
+        atoms.find_map(|a| (a.kind == super::atom::ATTACKED_LAST_TURN).then_some(a.value))
+    }
+
+    /// Whether some such test is of the last turn `of`.
+    pub fn last_attack_of(&self, of: i16) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == super::atom::ATTACKED_LAST_TURN && a.value == of)
     }
 
     /// Whether an atom tests [`atom::PAIRED`](super::atom::PAIRED) (CR 702.95b).

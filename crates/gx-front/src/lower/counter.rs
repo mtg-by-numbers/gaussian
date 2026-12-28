@@ -562,6 +562,8 @@ fn settled(n: &Value) -> bool {
             node_kind(a) == Some("Matching")
                 && node_kind(field(args(a), "objects")) == Some("Transition")
         }
+        // The cards an earlier instruction revealed (`lanes::shown_set`).
+        Some("Aggregate") => node_kind(field(a, "objects")) == Some("Observed"),
         _ => false,
     }
 }

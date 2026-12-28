@@ -17,11 +17,12 @@
 
 use gx_prog::filter::{self, FilterCx, atom::stack_fact, sig, status};
 use gx_prog::spell::Target;
+use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
 use gx_view::chars;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, Program, View};
 
 use super::source_entry;
 use crate::control::{Ctx, GameStore, StepError};
@@ -80,19 +81,17 @@ pub(super) fn bits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// (CR 115.9a, 115.9c: those that left count).
 #[cold]
 #[inline(never)]
-pub(super) fn aims<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &Target,
+pub(crate) fn aims<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (v, prog): (&View<'_>, &dyn Program),
+    (f, fx): (&filter::Filter, &FilterCx),
     si: usize,
-    fx: &FilterCx,
 ) -> u8 {
     use gx_state::event::stack_word;
-    let prog = cx.env.derive.prog;
-    let r = cx.g.regions();
+    let r = g.regions();
     let Some((first, n)) = r.slots.get(si).and_then(|s| stack_word::run(s.targets_at)) else {
         return 0;
     };
-    let v = cx.d.view();
     let (mut bits, mut count, mut last, mut same) = (0, 0u32, None, true);
     let chosen = (first..first + n)
         .filter_map(|e| r.targets.get(e).map(|t| t.to_u32()))
@@ -128,10 +127,10 @@ pub(super) fn aims<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         {
             continue;
         }
-        if let Some(e) = chars::get(&v, i) {
-            let mut c = chars::candidate(prog, &e, t, &spec.filter, r.slots.get(i));
+        if let Some(e) = chars::get(v, i) {
+            let mut c = chars::candidate(prog, &e, t, f, r.slots.get(i));
             c.worn = stack_fact::TARGET;
-            if filter::test(&spec.filter, &c, fx) {
+            if filter::test(f, &c, fx) {
                 bits |= stack_fact::AIMS_AT_MATCH;
             }
         }

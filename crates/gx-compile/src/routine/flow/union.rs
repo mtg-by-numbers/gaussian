@@ -38,7 +38,9 @@ pub(super) fn act(x: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     let ones = core::mem::take(&mut t.batch_ones);
     let seats = core::mem::take(&mut t.batch_seats);
     let skip = core::mem::replace(&mut t.batch_zone_skip, batch_ones_of(then));
+    let lone = core::mem::replace(&mut t.lone, true);
     let res = super::super::line(x, c, t);
+    t.lone = lone;
     (t.batch_ones, t.batch_seats, t.batch_zone_skip) = (ones, seats, skip);
     res
 }

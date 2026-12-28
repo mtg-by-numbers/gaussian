@@ -8,7 +8,7 @@
 //! never exposes raw slots, `ObjRef`s, record ids, or 16-bit link tags.
 
 use gx_core::marks::{link, used_rows};
-use gx_prog::chosen::{self, kind};
+use gx_prog::chosen;
 use gx_state::event::emit::{SOURCELESS, ce_flag, ce_scope, dur};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
@@ -53,15 +53,19 @@ pub struct ActiveCe {
     pub until_num: u32,
     pub regs: [i16; 3],
 }
-/// As-enters CR 607 / 614.12 choices recorded on a permanent.
+/// The choices a permanent keeps from when it entered, or a spell or ability from when it resolved (CR 607.2d, 614.12a).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChosenMarks {
-    pub creature_type: u16,
-    pub colour: Option<u8>,
-    pub word: Option<u16>,
-    pub size: Option<u8>,
-    /// The chosen player, relative to the viewer.
-    pub player: Option<u8>,
+    /// The value of each kind of `gx_prog::chosen::ROWS`, in its order, so that no kind is left out; a player is
+    /// relative to the viewer. A subtype may be of a creature or a land: the program knows which.
+    pub by_kind: [Option<u16>; chosen::ROWS.len()],
+}
+impl ChosenMarks {
+    /// The value chosen of `kind` ([`gx_prog::chosen::kind`]).
+    pub fn of(&self, kind: u8) -> Option<u16> {
+        let row = usize::from(kind).checked_sub(1)?;
+        self.by_kind.get(row).copied().flatten()
+    }
 }
 /// CR 607 linked-object pair (`link <= 0x00FF`) using listed positions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -226,6 +230,10 @@ impl SeatView<'_> {
         {
             out.regs[0] = 0;
         }
+        if r.layer == layer::L1A {
+            // The number of a copy effect only tells it from others (CR 607.5).
+            out.regs[gx_view::chars::chosen::EFFECT_NUMBER] = 0;
+        }
         Some(out)
     }
 
@@ -257,9 +265,16 @@ impl SeatView<'_> {
             && seat_view::sees(s, self.seat, self.b.n)
         {
             for rec in self.live_links().filter(|r| r.owner == obj) {
-                apply_chosen(&mut out, rec.link, rec.value);
+                let Some(k) = chosen::of_link(rec.link) else {
+                    continue;
+                };
+                let kept = out.by_kind.get_mut(usize::from(k).wrapping_sub(1));
+                let Some((r, v)) = chosen::row(k).zip(kept) else {
+                    continue;
+                };
+                let value = |v| self.rel_mark_value(rec.link, v);
+                *v = v.or_else(|| r.ask.read(rec.value).map(value));
             }
-            out.player = out.player.map(|s| self.rel(s));
         }
         out
     }
@@ -315,7 +330,11 @@ impl SeatView<'_> {
 
     fn rel_mark_value(&self, kind: u16, val: u16) -> u16 {
         match kind {
-            link::EXERT | link::DAMAGE_SEAT | link::DAMAGE_SEAT_ANY | link::ATTACKED_SEATS => {
+            link::EXERT
+            | link::DAMAGE_SEAT
+            | link::DAMAGE_SEAT_ANY
+            | link::ATTACKED_SEATS
+            | link::LAST_ATTACKS => {
                 let mut out = val & !0x00FF;
                 for seat in 0..self.seats().min(MAX_SEATS) as u8 {
                     if val & (1u16 << seat) != 0 {
@@ -544,12 +563,9 @@ impl SeatView<'_> {
 
     fn hash_obj_links_marks(&self, h: &mut Hasher128, at: u16) {
         let cm = self.chosen_marks(at);
-        h.mix(
-            u64::from(cm.creature_type)
-                | (u64::from(cm.colour.unwrap_or(u8::MAX)) << 16)
-                | (u64::from(cm.size.unwrap_or(u8::MAX)) << 24)
-                | (u64::from(cm.word.unwrap_or(u16::MAX)) << 32),
-        );
+        for v in cm.by_kind {
+            h.mix(v.map_or(u64::MAX, u64::from));
+        }
         let (mut m0, mut m1, mut mn) = (0u64, 0u64, 0u64);
         self.object_marks(at, |m| {
             let mut sub = Hasher128::new();
@@ -851,22 +867,5 @@ fn hash_object_extra(h: &mut Hasher128, ex: &ObjectExtra) {
                     | (u64::from(ex.subtypes[7]) << 48),
             );
         }
-    }
-}
-
-fn apply_chosen(out: &mut ChosenMarks, link: u16, val: u16) {
-    let Some(k) = chosen::of_link(link) else {
-        return;
-    };
-    let Some(v) = chosen::row(k).and_then(|r| r.ask.read(val)) else {
-        return;
-    };
-    match k {
-        kind::TYPE if out.creature_type == 0 => out.creature_type = v,
-        kind::COLOUR if out.colour.is_none() => out.colour = Some(v as u8),
-        kind::WORD if out.word.is_none() => out.word = Some(v),
-        kind::SIZE if out.size.is_none() => out.size = Some(v as u8),
-        kind::PLAYER if out.player.is_none() => out.player = Some(v as u8),
-        _ => {}
     }
 }

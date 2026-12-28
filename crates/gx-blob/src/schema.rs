@@ -58,8 +58,11 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// step, a last-known row says how many faces its object had, and one mark waits for every price of entering;
 /// 9: a phase, a turn and a delayed trigger carry a tag, an effect may last while its source stays tapped or until
 /// a player's next combat phase ends, the history row keeps what was so in earlier turns, an ability's linked
-/// card, a card type and odd or even are links, and a seat's copy numbers its face-down cards anew).
-pub const HISTORY_REV: u16 = 9;
+/// card, a card type and odd or even are links, and a seat's copy numbers its face-down cards anew; 10: a card's
+/// word says which alternative cost was paid and whether it was milled or discarded this turn, an effect may leave
+/// keywords out, the seats in whose last turn a creature attacked are a link, and blockers may be declared by
+/// another player).
+pub const HISTORY_REV: u16 = 10;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

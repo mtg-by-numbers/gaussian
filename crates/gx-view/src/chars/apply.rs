@@ -82,7 +82,7 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
             }
         }
         Op::RemoveAll => remove_all(x, &mut s, kw),
-        Op::SetPt => (x.power, x.toughness) = (pp, tt),
+        Op::SetPt => set_size(x, pp, tt, types),
         Op::SetPower => x.power = pp,
         Op::SetToughness => x.toughness = tt,
         Op::ModPt => pump(x, pp, tt),
@@ -103,6 +103,20 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
         _ => {}
     }
     x.signature = s.to_le_bytes();
+}
+
+/// Layer 7b: power and toughness are these (CR 613.4b), for an object of the card types `types`.
+#[inline(always)]
+fn set_size(x: &mut ChEntry, power: i16, toughness: i16, types: u64) {
+    // Engine point (CR 301.7b): wrong, an artifact that is a creature keeps its printed size
+    // against an effect that sets another.
+    if gx_state::mutant::LIVE
+        && gx_state::mutant::on("vehicle-size-stays-printed")
+        && types & u64::from(gx_prog::subtype_kinds::ty::ARTIFACT) != 0
+    {
+        return;
+    }
+    (x.power, x.toughness) = (power, toughness);
 }
 
 /// Layer 7c: power and toughness change by these (CR 613.4c).
@@ -203,7 +217,7 @@ impl Walk<'_, '_> {
     /// goes on, since a later part reads what its first one fixed (CR 613.6),
     /// and so does a traced walk, which reports every entry.
     pub(super) fn part_reaching(&self, e: &CeEntry) -> Option<Part> {
-        let p = ce::part_of(self.prog, e.routine, e.part)?;
+        let p = ce::entry_part(self.prog, e)?;
         let goes_on = e.flags & flag::MULTI != 0 || self.visit.is_some();
         (goes_on || !self.reaches_none(e, &p)).then_some(p)
     }

@@ -655,9 +655,43 @@ fn counters_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
 }
 
-/// Whether `at` is a shuffle of a player that the row's `seat` names (CR 701.24a).
+/// Whether `at` is a shuffle, a coin flip or a die roll of a player that the row's `seat` names
+/// (CR 701.24a, 705.2, 706.1); what of a flip or roll the row hears is its qualifier's.
 fn shuffled(seat: u8, at: &Seen<'_>, ctl: u8) -> bool {
-    crate::act::shuffle::is_one(at.earlier(), at.ev) && seat_ok(seat, at.ev.seat(), ctl)
+    let one =
+        at.ev.event_kind() == Some(K::Chance) || crate::act::shuffle::is_one(at.earlier(), at.ev);
+    one && seat_ok(seat, at.ev.seat(), ctl)
+}
+
+/// Whether the event moves its subject off the object it was attached to (CR 603.10c).
+fn comes_off<G: EmitStore + Source + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
+    let prev = slot_of(g, at.subject)
+        .and_then(|si| g.regions().slots.get(si))
+        .map_or(0, |s| s.attached);
+    prev != 0 && !(at.ev.event_kind() == Some(K::Attach) && at.ev.b == prev)
+}
+
+/// The targets the row `t` asks of the spell in slot `si` as it becomes cast, by the player `ctl` and
+/// for the ability of `source` (CR 603.2, 115.9b, 601.2i); no bit for a row that asks for none.
+fn cast_aims<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    at: (&gx_view::derive::View<'_>, &dyn Program),
+    t: &gx_prog::spell::Trigger<'_>,
+    (source, ctl): (u32, u8),
+    si: Option<usize>,
+) -> u8 {
+    // Engine point (CR 115.1, wrong): the spell is tested as one without targets.
+    let read =
+        t.filter.reads_targets_of_stack() && !gx_state::mutant::on("cast-trigger-targets-unread");
+    let Some(si) = si.filter(|_| read) else {
+        return 0;
+    };
+    let cx = FilterCx {
+        controller: ctl,
+        source,
+        ..FilterCx::default()
+    };
+    crate::target::ability_source::aims(g, at, (&t.filter, &cx), si)
 }
 
 /// The event and subject tests of row `t` (everything before its
@@ -718,7 +752,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return keyword::dungeon_done(ev) && seat_ok(t.seat, ev.seat(), ctl);
         }
         // CR 701.24a, 701.24e: the player whose library is shuffled, once for each time it is.
-        Some(K::Shuffle) => return shuffled(t.seat, at, ctl),
+        Some(K::Shuffle | K::Chance) => return shuffled(t.seat, at, ctl),
         Some(K::Designate) if !keyword::monstrous_ok(t.on, ev) => return false,
         // CR 508.3f, 509.3e, 509.3g, 115.1, 701.50f: object-naming `Act` rows
         // fall through to the object path (subject, `this` relation, filter).
@@ -746,13 +780,8 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return false;
     }
     // CR 603.10c: "whenever this becomes unattached" requires prior attachment.
-    if t.on == gx_prog::spell::On::Unattached {
-        let prev = slot_of(g, at.subject)
-            .and_then(|si| g.regions().slots.get(si))
-            .map_or(0, |s| s.attached);
-        if prev == 0 || (ev.event_kind() == Some(K::Attach) && ev.b == prev) {
-            return false;
-        }
+    if t.on == gx_prog::spell::On::Unattached && !comes_off(g, at) {
+        return false;
     }
     if (t.seat == seat::ANY || matches!(t.on, On::ControlChange | On::Activated(_)))
         && t.filter.is_any()
@@ -773,10 +802,12 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return false;
     }
     t.filter.is_any() || created::ignores_filter(t.on) || {
+        let aims = cast_aims(g, (&v, prog), t, (e.source, ctl), si);
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch, ctl), e.source);
+        c.worn |= aims;
         came_from(&mut c, (t, e), at, r.n);
         control_change::prior_controller(&mut c, slot, t, at);
         let attached = attached_to(t, e, &r);

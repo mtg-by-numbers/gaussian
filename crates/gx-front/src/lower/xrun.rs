@@ -40,7 +40,7 @@ use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_t4::{self, MARK, body_mut, field_mut, inner, mark, node};
 use crate::lower::lanes::m1_t4_read::{in_event, names};
-use crate::lower::total_word::{Var, variable};
+use crate::lower::total_word::{Shared, Var, variable};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{
     Body, Destination, Effect, KeywordAct, Recipient, Target, TargetCount, TargetForm,
@@ -327,7 +327,77 @@ pub(in crate::lower) fn gathers(effects: &[Effect], t: Option<&Target>, p: u8) -
 /// The ability `a` lowered with its variable word as one place and a run word,
 /// or `None` when `a` is not that shape (it keeps the spread).
 pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
-    lone(a, None)
+    lone(a, None).or_else(|| one_or_more(a))
+}
+
+/// "One or more target creatures become red until end of turn" (CR 601.2c, 115.3): one target, and
+/// any number of others beside it, each effect on the word said of both. Only of continuous effects
+/// that name their objects as they begin (CR 611.2c): two of them that begin together are one.
+fn one_or_more(a: &Value) -> Option<Ability> {
+    let since = crate::fields::mark();
+    let mut out = a.clone();
+    let args = field_mut(inner(&mut out)?, "args")?;
+    let specs = field_mut(field_mut(args, "announcement")?, "targets")?;
+    let Value::Arr(list) = specs else {
+        return None;
+    };
+    let [first] = list.as_mut_slice() else {
+        return None;
+    };
+    let least = first.get("count")?.get("AtLeast")?.clone();
+    if crate::lower::constant(&least) != Some(1)
+        || !plain(first, &["constraints", "distribute", "chooser"])
+    {
+        return None;
+    }
+    // Wrong lowering (CR 601.2c): "one or more" is any number, none too.
+    if crate::toggle::on("one-or-more-may-be-none") {
+        *field_mut(first, "count")? = Value::Str("AnyNumber".into());
+        let lowered = lone(&out, None);
+        crate::fields::read_rewritten(since, a, &out);
+        return lowered;
+    }
+    let mut rest = first.clone();
+    *field_mut(first, "count")? = Value::Obj(vec![("Exactly".into(), least)]);
+    *field_mut(&mut rest, "slot")? = Value::Int(1);
+    *field_mut(&mut rest, "count")? = Value::Str("AnyNumber".into());
+    // Wrong lowering (CR 115.3): the first target may be chosen again.
+    if !crate::toggle::on("targets-apart-dropped") {
+        crate::lower::total_word::share(&mut rest, 0, Shared::Another);
+    }
+    list.push(rest);
+    let steps = field_mut(field_mut(args, "body")?, "instructions")?;
+    let mut both = Vec::new();
+    for x in steps.arr()? {
+        let op = x.get("args")?.get("operation")?;
+        let snapshot = op.get("args")?.get("evaluation")?.str() == Some("Snapshot");
+        if op.get("kind")?.str() != Some("CreateContinuousEffect") || !snapshot {
+            return None;
+        }
+        both.push(x.clone());
+        let mut others = x.clone();
+        renumber(&mut others);
+        both.push(others);
+    }
+    *steps = Value::Arr(both);
+    let lowered = lone(&out, None)?;
+    crate::fields::read_rewritten(since, a, &out);
+    Some(lowered)
+}
+
+/// Names the second target word where `v` names the first.
+fn renumber(v: &mut Value) {
+    if v.get("kind").and_then(Value::str) == Some("Targets") {
+        if let Some(slot) = field_mut(v, "args") {
+            *slot = Value::Int(1);
+        }
+        return;
+    }
+    match v {
+        Value::Arr(xs) => xs.iter_mut().for_each(renumber),
+        Value::Obj(m) => m.iter_mut().for_each(|(_, x)| renumber(x)),
+        _ => {}
+    }
 }
 
 /// The ability `a` lowered with its "up to N target" word, N read from the game and

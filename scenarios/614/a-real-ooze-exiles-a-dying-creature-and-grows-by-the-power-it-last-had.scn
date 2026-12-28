@@ -1,0 +1,44 @@
+# An opponent's 2/2 that is 5/5 this turn would die. It is exiled, and the Ooze gets as many +1/+1 counters as the
+# power the creature had as it left (CR 614.6, 608.2h; ruling 2018-07-13).
+scenario a-real-ooze-exiles-a-dying-creature-and-grows-by-the-power-it-last-had
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Eating Ooze" oracle 4696decb-7bff-4c6b-8a7b-9ec324faefde
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grow Up" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Eating Ooze" as @s
+card p2 battlefield "Green Bear" as @b
+card p1 hand "Grow Up" as @pump
+card p1 hand "Strike Down" as @kill
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{G}{G}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pump target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @kill target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+count p2 graveyard 0
+counter @s +1/+1 5
+stack 0
+decision p1 priority main1

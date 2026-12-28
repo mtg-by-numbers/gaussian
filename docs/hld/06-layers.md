@@ -112,21 +112,26 @@ unchanged slot.
 
 #### Can't have or gain (CR 113.11, "can't have or gain flying")
 
-Each object in R gets a 16-byte can't-have mask in `Scratch` for the layer-6
-part of the walk: a u64 over the signature's keyword bits and four u16 template
-ids for any other named ability (a fifth is a capacity stall).
+A static that says "lose [keyword] and can't have or gain [keyword]" is one
+layer-6 `RemoveKeywords` part with the bit `gx_prog::cant_have::CANT_HAVE` in
+its argument. Its entry sorts by the greatest timestamp (`ce::static_ts`), so it
+applies after every grant and every keyword counter of the layer, older or
+newer, and no other reader of the layer needs to know of it. In a dependency
+order (613.8) it also waits for each effect that gives a keyword it bars; an
+effect that reads the keyword waits for it, by the usual trial.
 
-Layer 6 fills the mask first, from every live layer-6 entry that prohibits an
-ability, whatever its timestamp; each grant or keyword counter applied in layer
-6 then tests the mask and fails for a listed ability, so a later grant respects
-an earlier prohibition and an earlier grant a later one; layer 6 ends by
-removing any listed ability the object still has.
+A resolving spell or ability does not create the part of its effect that would
+give the keyword to such an object, even if the ban ends before the effect does.
+`ADD_EFFECT` asks the entries that bar a keyword as it makes the record: the
+record of those objects has bit 7 of its `layer` byte, and its third register
+names what it leaves out (`gx_prog::cant_have::code`: one bit for each of the
+keywords a card bars, only ever appended to). Objects that can have different
+keywords get a record each. `event::emit::record_layer` is the one reader of the
+`layer` byte, `ce::entry_part` the one that takes the keywords out. An effect
+with nothing left out writes the bytes it always wrote.
 
-The mask is not committed: `ChSpill` has no can't-have kind. Every grant is
-applied inside layer 6, so once the walk ends the committed abilities already
-show the result; the next walk rebuilds the mask from the live entries, and an
-LKI copy needs only the result. A committed list would cost a spill entry per
-prohibited object that `verify` must match, for no reader.
+The ban itself is not saved or committed: the next walk reads it from the live
+entries, and an LKI copy needs only the result.
 
 Store records for last known information (D17): an LKI record copies the
 56-byte `chars` entry, and the departing object's spill chain is copied into
@@ -257,10 +262,14 @@ resolutions (CR 603.7h) keeps the tag in `RESOLVED_ORIGIN` for the turn. What th
 choice for it (CR 607.5a, `MADE_UNLINKED`). A linked mana ability of a set is a counted capacity stall.
 
 The abilities a copy effect gives are linked in the same way to themselves alone (CR 607.5), also as a copy of
-the same card: `chars::chosen::Choices::copied` tells the card copied, `MADE_UNLINKED` keeps it beside a linked
+the same card: `chars::chosen::Choices::copied` tells the effect by its number, `MADE_UNLINKED` keeps that beside a linked
 ability made meanwhile and each card that one exiled, and `card_of` compares it. The object's own pair finds its
-cards again once the copy effect has ended. What a permanent was a copy of as it left is kept for the triggers of
-its leaving (`gx-core::act::left_copy`, CR 603.10a). Two copy effects of the same card are not told apart.
+cards again once the copy effect has ended. The copy effect a permanent was under as it left is kept for the triggers of
+its leaving (`gx-core::act::left_copy`, CR 603.10a). What a pair exiled stays in exile once its effect
+has ended, unless its other ability is on the stack: a later copy of the same card is another effect.
+The number is kept in the third register of the effect's record: the smallest that no live copy effect and no row of
+`MADE_UNLINKED` has as the effect is made (`gx-core::exec::effect::copied`), so it cannot come back while a card is
+still named by it. Only a program with such linked abilities (`rare::LINKED`) looks for one.
 
 A granted static ability (CR 113.10, 604) is a row of the card's statics past
 its own (`Row::granted_statics`), read by its routine alone
@@ -297,12 +306,12 @@ with a granted cost-free mana ability has flexible sources
 | `ChEntry` | derived (`chars`) | exactly S | 48 B |
 | `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start, entry 0 the header | 16 B; the granted-trigger kind holds six routines |
 | LKI spill pool | store | S/8 entries after an 8-byte header ([01](01-store-identity-zones.md#byte-ledger) gives the bytes) | 16 B |
-| walk work copies, started bits per effect id, walk-made entries, walk member sets, grant records, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk; 6 (S/2 - 1) grant records, the pool's items (word 0 the count) | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect; 4 B per grant |
+| walk work copies, started bits per effect id, walk-made entries, walk member sets, grant records | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk; 6 (S/2 - 1) grant records, the pool's items (word 0 the count) | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect; 4 B per grant |
 
 </details>
 
 Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries,
-walk-made entries, walk member sets or can't-have template ids, is a declared
+walk-made entries, or walk member sets, is a declared
 capacity stall: the game stops with a named error and the gate counts it.
 `ChEntry` cannot run out: every slot has one.
 
@@ -1577,7 +1586,7 @@ predicates without a trial (phase.rs), and per-object dependency order
 | A creature that becomes a copy of a lord (layer 1) pumps others in layer 7c in the same walk | 613.6, 707.2, walk-made entry |
 | A creature lord and an effect that turns lands into creatures: the lands are in the cluster before the trial | 613.8a, potential scope |
 | A creature with five granted abilities dies; a trigger reads its LKI abilities after the slot is reused | 608.2h, D17, LKI spill pool |
-| "Can't have or gain flying" with an earlier timestamp than a flying grant: the creature has no flying either way | 113.11, can't-have list |
+| "Can't have or gain flying" with an earlier timestamp than a flying grant: the creature has no flying either way | 113.11, the last entry of the layer |
 | One slot changed 65,536 times in a loop: its reader still refreshes | D11, chars epoch |
 | Two type-changing effects, the later one turning lands into creatures and the earlier one affecting creatures: later applies first | 613.8a, 613.8b |
 | Three effects in a dependency loop in layer 4 apply in timestamp order; a fourth depending on one of them waits | 613.8b |

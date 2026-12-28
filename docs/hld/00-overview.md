@@ -89,6 +89,7 @@ doc comment names its page.
 | | `walk` | every effect of a body, the nested ones included | `compile` |
 | | `link` | doc comment only: a table's program is linked once in `gx-bench::real_cmdr::link` (pool, deck lists, legality word, `RealBook::of`) | `compile` |
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
+| | `cant_have` | the keywords an effect can stop an object from having or gaining (CR 113.11) and their one-byte code | `table` |
 | | `copy` | compiled copy-exception templates (`CopyExcept`, `CREATE_TOKEN_COPY_EXCEPT` operand packing; CR 707.9b) | `table` |
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |
 | | `chosen` | the one table of the values an object keeps because they were chosen (CR 607.2, 614.12): link id, question and candidates, which values are a choice; shared by `gx-view` and `gx-core` | `table` |
@@ -128,6 +129,7 @@ doc comment names its page.
 | | `control::ascend` | Ascend on a permanent: seat check and pre-trigger grant (CR 702.131b, 702.131d) | `check` |
 | | `control::links` | The link of an exiled card to what exiled it ends: its row is freed (CR 607.2a, 400.7) | `check` |
 | | `control::pairs` | A pair of creatures ends: its link row is freed (CR 702.95e, 702.26f) | `check` |
+| | `control::last_attacks` | As a turn ends, marks each creature with the players in whose last turn it attacked (CR 508.1, 500.1) | `keep` |
 | | `control::replace` | `Replace`: CR 616.1 order and choices, and the entry stage that asks "as this enters, choose ..." (CR 614.1c, 614.12) | `frame`, `decision` |
 | | `control::combat` | `DeclareAttackers`, `DeclareBlockers`, `CombatDamage` (CR 506 to 511) | `frame` |
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |

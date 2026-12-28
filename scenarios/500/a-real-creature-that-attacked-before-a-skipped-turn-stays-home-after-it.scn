@@ -1,0 +1,63 @@
+# CR 500.11, 508.1: @a attacks and a real land makes p1 skip the next turn of theirs. A skipped turn is
+# no turn, so when p1 has a turn again the last one is still that in which @a attacked.
+scenario a-real-creature-that-attacked-before-a-skipped-turn-stays-home-after-it
+cites 500.11 508.1
+source cr-rule 500.11
+seats 4
+format commander
+tag combat static turn multiplayer oracle
+def "Slow Shell" oracle 9297c0a6-1a8e-4e6e-99d6-f0877b2ec46c
+def "Slow Isle" oracle 4bdffa67-e6b3-4588-b76e-c11db6f043ca
+
+[setup]
+card p1 battlefield "Slow Shell" as @a
+card p1 battlefield "Slow Shell" as @b
+card p1 battlefield "Slow Isle" as @l
+mana p1 {U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @l ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+
+[expect]
+attacking @a
+
+[actions]
+p1 pass-to p4 upkeep
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+untapped @a
+not-offered attack @a p2
+offered attack @b p2

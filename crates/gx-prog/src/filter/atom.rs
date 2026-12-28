@@ -379,6 +379,19 @@ pub const EXILED_WITH: u8 = 77;
 /// The candidate has the quality the filter's source chose as it entered (CR 607.2d): `value` is a
 /// [`quality`]. With none chosen it matches nothing.
 pub const CHOSEN_QUALITY: u8 = 78;
+/// The candidate was declared as an attacker during the last finished turn of the player `value`
+/// names, a [`last_turn`] (CR 508.1): `EQ` it was, `NE` it was not. Read against
+/// [`Candidate::worn`](super::Candidate::worn) bit [`worn::ATTACKED_LAST_TURN`]; the compiler
+/// gives a filter one such player at most.
+pub const ATTACKED_LAST_TURN: u8 = 79;
+
+/// Values of an [`ATTACKED_LAST_TURN`] atom.
+pub mod last_turn {
+    /// The last turn of the candidate's controller.
+    pub const ITS_CONTROLLERS: i16 = 0;
+    /// "Your last turn", of the filter's "you".
+    pub const YOURS: i16 = 1;
+}
 
 /// Values of a [`CHOSEN_QUALITY`] atom.
 pub mod quality {
@@ -579,6 +592,8 @@ pub const ROWS: &[Row] = &[
     row!(EXILED_WITH, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
     // A source chose it: the card types, and the mana value through the copy value.
     row!(CHOSEN_QUALITY, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_TYPES | cf::CHARS_COPY),
+    // CR 508.1: the candidate's mark of the seats in whose last turn it attacked.
+    row!(ATTACKED_LAST_TURN, needs: n::MARK, parts: p::DAMAGE, chars: cf::CHARS_CONTROLLER, own: f::LINK),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -826,11 +841,14 @@ pub mod worn {
     pub const PAIRED_WITH_SOURCE: u8 = 64;
     /// The ability's source exiled it, under the link the filter names (CR 607.2a).
     pub const EXILED_WITH: u8 = 128;
+    /// It attacked in the last turn of the player the filter names (CR 508.1). The bit is
+    /// [`EXILED_WITH`]'s, which no permanent has.
+    pub const ATTACKED_LAST_TURN: u8 = 128;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads
 /// ([`blocked_by::ARRIVED_SHIFT`]), equal to `gx_state::facts::arrived` (facts
-/// word bits 61-62).
+/// word bits 61-63).
 pub mod arrived {
     /// As a `value`: from any other zone. As a code: not put there this turn.
     pub const ANY: u8 = 0;
@@ -840,6 +858,12 @@ pub mod arrived {
     pub const LIBRARY: u8 = 2;
     /// From any other zone.
     pub const OTHER: u8 = 3;
+    /// The bits of a code that say which zone.
+    pub const FROM: u8 = 3;
+    /// Milled (CR 701.17a), so from a library too.
+    pub const MILLED: u8 = 6;
+    /// Discarded (CR 701.9a), so from another zone too.
+    pub const DISCARDED: u8 = 7;
 }
 
 /// Bits of a [`FAMILY`] atom's mask and of [`Candidate::family`](super::Candidate::family).
@@ -871,11 +895,29 @@ pub mod blocked_by {
     pub const fn target(i: u8) -> u8 {
         if i < 4 { 1u8 << (1 + i) } else { 0 }
     }
-    /// Convoked the ability's source spell (CR 702.51c).
+    /// Convoked the ability's source spell (CR 702.51c). The bit is
+    /// [`ARRIVED_BY_KEYWORD`]'s, which no permanent has.
     pub const CONVOKED_SOURCE: u8 = 1 << 5;
     /// Bits 6-7 hold the candidate's [`arrived`](super::arrived) code (CR 400.7,
     /// 404.1), filled with `turn_history` ([`ARRIVED_THIS_TURN`](super::ARRIVED_THIS_TURN)).
     pub const ARRIVED_SHIFT: u8 = 6;
+    /// That card was milled or discarded: bit 2 of the code. Read only beside bits 6-7.
+    pub const ARRIVED_BY_KEYWORD: u8 = 1 << 5;
+
+    /// The bits of the code `code`.
+    pub const fn arrived(code: u8) -> u8 {
+        let kw = if code & 4 != 0 { ARRIVED_BY_KEYWORD } else { 0 };
+        code << ARRIVED_SHIFT | kw
+    }
+
+    /// Whether the code in `bits` is one that an atom's `value` names.
+    pub const fn arrived_is(bits: u8, value: i16) -> bool {
+        use super::arrived::{ANY, FROM};
+        let from = bits >> ARRIVED_SHIFT;
+        let kw = bits & ARRIVED_BY_KEYWORD != 0;
+        let v = value as u8;
+        from != 0 && (v == ANY || v & FROM == from && (v & !FROM == 0 || kw))
+    }
 }
 
 /// Bits of a [`HOST`] atom's mask and of [`Candidate::host`](super::Candidate::host)

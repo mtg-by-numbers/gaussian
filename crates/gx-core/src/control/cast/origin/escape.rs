@@ -54,8 +54,13 @@ pub(in crate::control::cast) fn cast_with<G: GameStore>(
     let Some(s) = g.regions().slots.get(usize::from(o.slot)) else {
         return false;
     };
-    // CR 601.3, 118.9: a graveyard cast for a cost of its own is no escape.
-    if s.cast_as == CAST_AS && record(prog, s.card, s.face).is_some_and(|c| c.yard_cost()) {
+    // CR 601.3, 118.9: a graveyard cast for a cost of its own is no escape. A mayhem cost is
+    // designated as an alternative one all the same (CR 702.187b): "if its mayhem cost was paid".
+    // Engine point (CR 702.187b): wrong, that cost leaves no mark.
+    let unmarked = |c: Casting| {
+        c.yard_cost() && (!c.mayhem() || gx_state::mutant::on("mayhem-cost-not-marked"))
+    };
+    if s.cast_as == CAST_AS && record(prog, s.card, s.face).is_some_and(unmarked) {
         return false;
     }
     // Wrong engines: `escape-not-marked` never designates the cast;

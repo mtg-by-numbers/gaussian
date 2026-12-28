@@ -1,0 +1,87 @@
+# 1d15a06f deals 2 combat damage to p2: after the combat phase come two beginning phases of an upkeep step
+# alone, so what triggers at the beginning of p1's upkeep does so twice, nothing untaps and no card is
+# drawn. The second main phase follows.
+scenario a-real-ogres-damage-adds-that-many-upkeep-steps-after-the-combat-phase
+cites 500.10 500.8
+source cr-rule 500.10
+seats 4
+format commander
+tag turn oracle multiplayer
+def "Card A" oracle 1d15a06f-5471-48f2-8c4a-9b0886bef5af
+def "Card B" oracle 5a20113c-7ea8-4edf-af9f-148ccd326a88
+
+[setup]
+card p1 battlefield "Card A" as @o
+card p1 battlefield "Card B" as @u
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @o p2
+p1 attack done
+p1 pass-to p1 damage
+
+[expect]
+stack 1
+life p2 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+stack 1
+life p1 40
+tapped @o
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+life p1 42
+count p1 hand 0
+tapped @o

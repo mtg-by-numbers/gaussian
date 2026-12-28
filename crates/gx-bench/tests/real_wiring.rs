@@ -28,14 +28,13 @@ const KNOWN_GAPS: &[&str] = &[];
 
 /// A casting record with its table-relative subtype id reduced to "names a
 /// subtype" (0 or 1). Two compilations number a program's subtypes from their
-/// own table (02 "Subtypes in faces and filters"), so a graveyard cast
-/// permission's id (CR 601.3, 113.6) differs between the pool-wide table and
+/// own table (02 "Subtypes in faces and filters"), so a cost
+/// record's subtype (CR 702.41a) differs between the pool-wide table and
 /// the book's while the record means the same; `Row.subtypes` and the filter
 /// words are table-relative the same way and are not compared here either.
 /// `gx-compile`'s own test pins the id a card gets.
 fn table_free(c: &Casting) -> Casting {
     let mut out = Casting {
-        yard_subtype: c.yard_subtype.min(1),
         subtype: c.subtype.min(1),
         ..*c
     };

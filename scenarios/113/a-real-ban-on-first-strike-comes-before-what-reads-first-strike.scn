@@ -1,0 +1,46 @@
+# Creatures with first strike that a player controls have double strike. The ban on first strike (Oracle id
+# 79b48704-480d-4905-b87a-40b127894670) is newer than an Aura that gives it, and that player's bear has neither (CR 613.8a). It has
+# both when the ban has left.
+scenario a-real-ban-on-first-strike-comes-before-what-reads-first-strike
+cites 113.11 613.8a
+source cr-rule 113.11
+seats 4
+format commander
+tag keyword multiplayer oracle layers dependency
+def "Pair Blades" oracle 3adebbbf-39fe-4b42-b719-2f8edb009693
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Edge Harness" oracle 5960dd01-6797-4c73-b48a-f637b9c288cc
+def "Blade Tyrant" oracle 79b48704-480d-4905-b87a-40b127894670
+
+[setup]
+card p2 battlefield "Pair Blades" as @pair
+card p2 battlefield "Moss Bear" as @bear
+card p2 hand "Edge Harness" as @edge
+card p1 battlefield "Blade Tyrant" as @ban
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @edge target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @edge @bear
+not-keyword @bear first-strike
+not-keyword @bear double-strike
+has-keyword @pair double-strike
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+has-keyword @bear first-strike
+has-keyword @bear double-strike

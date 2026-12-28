@@ -189,6 +189,15 @@ fn names(v: &Value, r: i64) -> bool {
     matches!(kind(v), Some("Observed" | "Recorded")) && args(v).int() == Some(r) && v.get(AT).is_none()
 }
 
+/// The property that `v` adds up over the cards result `r` revealed, `Earlier { Revealed, Total(p) }` with
+/// nothing that narrows them.
+fn total_revealed(v: &Value, r: i64) -> Option<&Value> {
+    let a = args(v);
+    let all = null(a.get("by")) && null(a.get("filter")) && field(a, "result").int() == Some(r);
+    let ours = kind(v) == Some("Earlier") && field(a, "what").str() == Some("Revealed") && all;
+    field(a, "measure").get("Total").filter(|_| ours)
+}
+
 /// Whether `v` names the result `r` anywhere.
 fn reads(v: &Value, r: i64) -> bool {
     match v {
@@ -813,6 +822,17 @@ fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
         Value::Obj(m) => {
             if let Some(new) = arranged(v, c).or_else(|| again(v, c)) {
                 return Ok(Some(new));
+            }
+            if let Some(p) = total_revealed(v, c.src.result) {
+                consume(field(args(v), "what"), "CR 608.2c: the cards of the one reveal before it");
+                return Ok(Some(node(
+                    "Aggregate",
+                    obj(&[
+                        ("aggregation", Value::Str("Sum".into())),
+                        ("property", p.clone()),
+                        ("objects", marked(c, Vec::new())),
+                    ]),
+                )));
             }
             if !but_picks(v)
                 && matches!(kind(v), Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference"))

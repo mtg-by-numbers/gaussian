@@ -83,7 +83,7 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone
 use gx_ir::flow::Measure;
 use gx_ir::keyword::Keyword;
 use gx_ir::players::Quality;
-use gx_ir::rule::{Attachment, Happening, Rule};
+use gx_ir::rule::{AsThough, Attachment, Happening, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
@@ -101,7 +101,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MinBlockers(_)
         | Rule::BlockExtra(_)
         | Rule::Company { .. }
-        | Rule::BlocksDespiteWalk(_)
+        | Rule::BlocksDespite(_)
         | Rule::AssignAsUnblocked { .. } => true,
         Rule::CantAttack
         | Rule::CantBlock
@@ -152,6 +152,7 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::HandSizeBy(_)
         | Rule::CantBeRegenerated
         | Rule::CantHappen(_)
+        | Rule::DecidesBlocks
         | Rule::MayEnlist => false,
     }
 }
@@ -720,17 +721,22 @@ fn company(v: &Value, blocks: bool) -> Option<Result<Rule, Refusal>> {
     }))
 }
 
-/// "Can block creatures with landwalk as though they didn't have it" (CR 509.1b, 609.4): the rule a
-/// `BlocksDespite` body `v` lowers to. Shadow and flying refuse: the card data has one record for "as
-/// though they didn't have shadow" and "as though it had shadow", and a blocker that has shadow itself
-/// may block a creature with shadow under the second alone (CR 702.28b).
-fn blocks_despite(v: &Value) -> Result<Rule, Refusal> {
+/// "Can block creatures with landwalk as though they didn't have it" (CR 509.1b, 609.4): the rule the
+/// body `v` of a `BlocksDespite` (the attackers have not the ability) or, with `own`, of a
+/// `BlocksAsThoughHas` (the blocker has it) lowers to. The two differ for a blocker that has shadow
+/// itself (CR 702.28b). Flying refuses: "as though it had reach" also meets "can't be blocked except by
+/// creatures with flying or reach", which this rule does not say.
+fn blocks_despite(v: &Value, own: bool) -> Result<Rule, Refusal> {
     super::statics::check_keys(v, &["attackers", "evasion"])?;
-    let walk = v.get("evasion").and_then(Value::str) == Some("Landwalk");
-    if walk && v.get("attackers").is_some_and(any) {
-        return Ok(Rule::BlocksDespiteWalk(None));
-    }
-    Err("RuleChange::BlocksDespite".into())
+    let evasion = v.get("evasion").and_then(Value::str);
+    let what = match evasion.filter(|_| v.get("attackers").is_some_and(any)) {
+        Some("Landwalk") if !own => AsThough::NoWalk(None),
+        Some("Shadow") if own => AsThough::HasShadow,
+        Some("Shadow") => AsThough::NoShadow,
+        _ if own => return Err("RuleChange::BlocksAsThoughHas".into()),
+        _ => return Err("RuleChange::BlocksDespite".into()),
+    };
+    Ok(Rule::BlocksDespite(what))
 }
 
 /// The filter of the permanents on the battlefield that `set` is; `None` for another set.
@@ -799,7 +805,9 @@ pub(super) fn blocked_as_though(x: &Value) -> Option<Result<StaticAbility, Refus
                 players: None,
                 filter: Filter::Type(CardType::Creature),
             }),
-            changes: vec![Change::Rule(Box::new(Rule::BlocksDespiteWalk(Some(walk))))],
+            changes: vec![Change::Rule(Box::new(Rule::BlocksDespite(
+                AsThough::NoWalk(Some(walk)),
+            )))],
             cond: None,
         }),
         None => Err("RuleChange::BlockedAsThoughLacking".into()),
@@ -873,7 +881,8 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         {
             Ok(Rule::Goad)
         }
-        Some(("BlocksDespite", v)) => blocks_despite(v),
+        Some(("BlocksDespite", v)) => blocks_despite(v, false),
+        Some(("BlocksAsThoughHas", v)) => blocks_despite(v, true),
         Some(("BlocksOnlyIf", c)) => blocks_only_if(c),
         Some(("GoadedBy", _)) => Err("RuleChange::GoadedBy".into()),
         Some(("CombatGroup", v)) => combat_group(v),

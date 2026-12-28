@@ -196,6 +196,9 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             return Ok(false);
         };
         let cost = added_cost(cx, active, u, &a);
+        if !checks::is_zero(&cost) && super::refused_out(cx, mine.seat) {
+            return Ok(false);
+        }
         let min = usize::from(active.min_blockers_of(cx, &a));
         let need_others = min.saturating_sub(blockers_of(cx, row) + 1);
         if !can_afford_block(cx, mine.seat, blocks, (&[0; 8], &cost))?
@@ -280,6 +283,10 @@ pub(in crate::control::combat) fn partners_affordable<
             continue;
         };
         let cost = added_cost(cx, active, &b2, a);
+        // A partner that is offered no more can't join it either (`pair_allowed`).
+        if !checks::is_zero(&cost) && super::refused_out(cx, mine.seat) {
+            continue;
+        }
         if need == 1 {
             if can_afford_block(cx, mine.seat, blocks, (first, &cost))? {
                 return Ok(true);
@@ -345,7 +352,25 @@ pub(crate) fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     mine: &Blockers,
     active: &Active,
 ) -> bool {
-    if !super::super::rule::blockable(cx, a, b, &mine.bearers, active) || !evasion_allows(a, b) {
+    if !super::super::rule::blockable(cx, a, b, &mine.bearers, active) {
+        return false;
+    }
+    // CR 609.4, 702.28b: a rule about shadow can also bar a blocker that has it, so it is asked first.
+    let shadow = match active.has_despite() && a.any(kw::SHADOW) {
+        true => active.shadow_block(cx, (a, b)),
+        false => None,
+    };
+    let evasion = match shadow {
+        None => evasion_allows(a, b),
+        Some(may) => {
+            let bare = |u: &Unit| Unit {
+                kw: u.kw & !kw::SHADOW,
+                ..*u
+            };
+            may && evasion_allows(&bare(a), &bare(b))
+        }
+    };
+    if !evasion {
         return false;
     }
     if a.protection & gx_view::chars::PROTECTION_FILTERED != 0 && filter_protected(cx, a, b) {

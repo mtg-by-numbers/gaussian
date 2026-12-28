@@ -305,6 +305,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the link id of a pair, which marks::link::PAIRED reads (gx-view has no gx-core edge)",
     ),
     (
+        "gx-prog/src/enter.rs",
+        "0x7FC0",
+        "the link id of the last turns' attackers, which marks::link::LAST_ATTACKS reads (gx-view has no gx-core edge)",
+    ),
+    (
         "gx-blob/src/canon/rewrite.rs",
         "0x7FA8",
         "mirror of marks::link::PAIRED: gx-blob is below gx-core \

@@ -240,7 +240,7 @@ fn phase1_pass<const STOPS: bool, G: EmitStore + Source + ?Sized>(
                 prog: pcx.prog,
             };
             answer_row(r, &idx, &ch, rows, (cursor, &cand, c), shuf)?;
-            if drawn::runs(rows.rows(), cursor) {
+            if drawn::in_place(rows.rows(), cursor) {
                 return Ok(Pass::Choose(drawn::stop(cursor)));
             }
             continue;
@@ -283,7 +283,7 @@ fn settle<G: EmitStore + Source + ?Sized>(
     let reads = &mut Reads { g: &mut *g, prog };
     if let Some((i, amount)) = lone(reads, ic, rows, cursor, (first, &e, &sub, n), cant) {
         apply_one(g, prog, ic, rows, (cursor, i, amount), shuf)?;
-        if drawn::runs(rows.rows(), cursor) {
+        if drawn::in_place(rows.rows(), cursor) {
             return Ok(Some(drawn::stop(cursor)));
         }
         return Ok(None);

@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    blocks_of_another_player = "blocks_of_another_player.rs",
     card_facts = "card_facts.rs",
     card_templates = "card_templates.rs",
     choose_name = "choose_name.rs",

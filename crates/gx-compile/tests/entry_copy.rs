@@ -8,7 +8,7 @@ use gx_compile::enter::{Rows, row};
 use gx_compile::filter::Subtypes;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{CopyCounters, CopyEntry, CopyTest, Entry};
-use gx_ir::filter::{CardType, Filter, Relation, Zone};
+use gx_ir::filter::{Arrival, CardType, Filter, Relation, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::value::Value;
 use gx_prog::spell::cond;
@@ -82,7 +82,7 @@ fn a_second_copy_entry_refuses() {
 #[test]
 fn a_copy_test_of_cards_put_there_from_the_battlefield_records_arrivals() {
     let mut e = entry(false);
-    let died = Filter::ArrivedThisTurn(Some(Zone::Battlefield));
+    let died = Filter::ArrivedThisTurn(Arrival::From(Zone::Battlefield));
     let mut rows = Rows::default();
     row(&e, &Subtypes::default(), &mut rows).expect("compiles");
     assert!(!rows.tests().any(|c| c.filter.reads_arrived()));

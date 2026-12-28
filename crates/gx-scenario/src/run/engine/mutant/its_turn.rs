@@ -26,8 +26,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TriggersInAnyTurn,
-        &["513.1", "603.7c"],
+        &["513.1", "603.7c", "500.10"],
         &[
+            "a-real-cantrip-draws-in-the-next-turn-and-not-in-an-upkeep-step-added-to-this-one",
+            "a-real-cantrip-cast-in-an-added-upkeep-step-draws-in-the-next-turn",
+            "a-real-cantrip-draws-in-the-extra-turn-that-comes-next",
+            "a-real-charm-has-its-target-player-draw-in-the-next-turns-upkeep",
+            "a-real-counterspell-gives-two-players-cards-in-the-next-turns-upkeep",
             "a-real-extra-turn-is-lost-at-its-own-end-step",
             "a-real-extra-turn-is-lost-in-that-turn-and-not-in-a-newer-extra-turn",
             "a-real-token-made-in-its-players-turn-goes-at-their-next-end-step",
@@ -43,8 +48,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::WaitsForALaterTurn,
-        &["725.1"],
-        &["a-real-token-stays-when-the-turn-it-waits-for-has-no-end-step"],
+        &["725.1", "500.11"],
+        &[
+            "a-real-token-stays-when-the-turn-it-waits-for-has-no-end-step",
+            "a-real-cantrip-draws-nothing-when-the-next-turn-has-no-upkeep-step",
+        ],
     ),
 ];
 

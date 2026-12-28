@@ -34,7 +34,7 @@ pub(super) fn line(
         return Err("engine:repeat in a batch".into());
     }
     let alone = |e: &Effect| match e {
-        Effect::CreateTokens(_) | Effect::Proliferate(_) => true,
+        Effect::CreateTokens(_) | Effect::Proliferate(_) | Effect::AddPart { .. } => true,
         Effect::KeywordAct(k) => matches!(**k, KeywordAct::TimeTravel),
         _ => false,
     };

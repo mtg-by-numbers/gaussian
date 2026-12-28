@@ -174,6 +174,15 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
             hold(reg, &[format!("r{src}")], t);
             Some(reg)
         }
+        // CR 603.7c, 611.2c: the group an earlier effect of the body acted on.
+        Some(ObjSet::Affected(k)) => {
+            let reg = super::affected::reg(*k, c, t)?;
+            // Wrong compile (scenario mutant, CR 603.7c): the trigger holds none of them.
+            if crate::toggle::on("held-group-empty") {
+                t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            }
+            Some(reg)
+        }
         // CR 603.7c, 400.7, 713.8c: the object(s) a move made.
         Some(ObjSet::One(
             o @ (ObjRef::TargetBecame(_) | ObjRef::EventDestination | ObjRef::Returned(_)),
@@ -318,14 +327,21 @@ fn lasts(d: &DelayedTrigger, batched: bool) -> Result<u16, Refusal> {
     Ok(delayed::FIRST)
 }
 
-/// The key bit of a trigger that waits for one turn (`d.waits`; CR 603.7a). The record keeps that turn
-/// where it would keep a number, and the key names it with the bits of a kept player or an object's link.
+/// The one turn that `d` waits for (CR 603.7a).
+pub(crate) fn waits(d: &DelayedTrigger) -> Option<Waits> {
+    // Wrong compile (scenario mutant, CR 603.7b): it waits for no turn, and fires in every one.
+    d.waits
+        .filter(|_| !crate::toggle::on("delayed-fires-every-time"))
+}
+
+/// The key bit of a trigger that waits for one turn ([`waits`]; CR 603.7a). The record keeps that turn
+/// where it would keep a number, and the key names it with a bit of an object's link.
 /// The extra turn is the one that the line before this one adds: it gets a tag there.
 fn its_turn(d: &DelayedTrigger, t: &mut Text<'_>) -> Result<u16, Refusal> {
-    let Some(w) = d.waits else {
+    let Some(w) = waits(d) else {
         return Ok(0);
     };
-    let kept = d.subject.is_some() || d.player.is_some() || d.number.is_some() || keeps_name(d);
+    let kept = d.subject.is_some() || d.number.is_some() || keeps_name(d);
     if kept || d.first || !d.next || !d.once {
         return Err("engine:delayed trigger turn and number".into());
     }

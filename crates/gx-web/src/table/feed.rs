@@ -117,7 +117,7 @@ impl<P: Program> Table<P> {
                 };
                 let (tag, seat) = (self.session.tag().unwrap_or(0), p.decision.answerer);
                 self.session
-                    .answer(seat, &Answer { tag, ids: vec![id] })
+                    .answer_codes(seat, &Answer { tag, ids: vec![id] })
                     .map_err(|r| r.reason())
             }
             Entry::Leave(seat) => self.session.concede(seat).map_err(|r| r.reason()),

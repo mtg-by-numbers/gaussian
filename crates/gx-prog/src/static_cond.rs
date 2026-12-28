@@ -66,13 +66,10 @@ pub const START_YOUR_ENGINES: u8 = 19;
 /// Some living opponent has at least `n` seat counters of kind `id`
 /// (CR 122.1f, 611.3a, 102.2, 800.4a).
 pub const OPPONENT_SEAT_COUNTERS: u8 = 20;
-/// The static's own source passes `Program::static_cond_filter` (CR 611.3a,
-/// 122.1).
+/// The static's own source passes `Program::static_cond_filter` (CR 611.3a, 122.1), and was cast
+/// for the alternative cost `Program::static_cond_arg`.0 (`casting::alt`, CR 118.9, 702.176a)
+/// unless that is 0.
 pub const SOURCE_MATCHES: u8 = 21;
-/// Mask bit in `Program::static_cond_arg`.0 for [`SOURCE_MATCHES`] requiring
-/// that the source's alternative cost was paid (`facts::ALT != 0`, CR 118.9,
-/// 702.176a).
-pub const SOURCE_ALT_PAID: u16 = 1;
 /// Cards in controller's graveyard span at least `n` distinct card types
 /// (CR 611.3a, 205.2a, 404.1, 709.4).
 pub const YARD_TYPES_AT_LEAST: u8 = 22;

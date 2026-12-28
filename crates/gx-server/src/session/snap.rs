@@ -11,6 +11,8 @@ use gx_core::control::{Decision, Env, StoreRng};
 use gx_core::legal;
 use gx_view::ce::part::Program;
 
+use crate::view::Numbers;
+
 use super::{Collect, Dealt, Dv, N, Session, St, State};
 
 /// What an answer restores on refusal.
@@ -20,6 +22,7 @@ pub(super) struct Snap {
     answers: usize,
     leaves: usize,
     log: Collect,
+    nums: Numbers,
     state: State,
     decisions: u64,
     asked: [u32; N],
@@ -42,6 +45,7 @@ impl<P: Program> Session<P> {
             answers: self.answers.len(),
             leaves: self.leaves.len(),
             log: self.log.clone(),
+            nums: self.nums.clone(),
             state: self.state.clone(),
             decisions: self.decisions,
             asked: self.asked,
@@ -60,6 +64,7 @@ impl<P: Program> Session<P> {
         self.answers.truncate(s.answers);
         self.leaves.truncate(s.leaves);
         self.log = s.log;
+        self.nums = s.nums;
         self.state = s.state;
         self.decisions = s.decisions;
         self.asked = s.asked;

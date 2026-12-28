@@ -58,12 +58,27 @@ pub(super) fn given(e: &Effect) -> Option<SeatAbility> {
     }
 }
 
+/// Whether the static says only that its controller chooses how creatures block (CR 509.1a).
+fn decides_blocks(s: &gx_ir::statics::StaticAbility) -> bool {
+    use gx_ir::change::Change;
+    let rule = |c: &Change| matches!(c, Change::Rule(r) if **r == gx_ir::rule::Rule::DecidesBlocks);
+    let you = gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You);
+    s.cond.is_none() && matches!(&s.changes[..], [c] if rule(c)) && s.scope == Scope::Players(you)
+}
+
 /// The row of the ability `a`, by the owner of the printed one.
 fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
     let mut face = crate::layout::Row::default();
     match a {
         Ability::Replacement(Repl::CantCast { who, spells }) => {
             crate::player_rule::ban((*who, spells), None, st, &mut face)?;
+        }
+        // CR 509.1a: read among the effects alone, so a printed one has no place.
+        Ability::Static(s) if decides_blocks(s) => {
+            face.player_rules.push(gx_prog::player_rule::PlayerRule {
+                kind: kind::DECIDES_BLOCKS,
+                ..gx_prog::player_rule::PlayerRule::NONE
+            });
         }
         Ability::Static(s) => {
             crate::player_rule::row(s, st, &mut face.player_rules)?;
@@ -78,7 +93,7 @@ fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
     // A use each turn is written on the permanent that has the rule (CR 514.2), which an effect is not.
     let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
         _ if r.what() == kind::CANT_CAST => true,
-        kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA => true,
+        kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA | kind::DECIDES_BLOCKS => true,
         // Hexproof is a row of the turn (`crate::routine::turn_rule`).
         kind::HEXPROOF => r.n == ward::SHROUD || r.n == ward::PROTECTION,
         kind::DAMAGE_FLOOR => gx_prog::player_rule::gate::index(r.n).is_none(),

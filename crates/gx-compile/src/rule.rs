@@ -71,6 +71,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::CantBeAttached(_)
         | Rule::DamageFloor(_)
         | Rule::UntapLimit(..)
+        | Rule::DecidesBlocks
         | Rule::HandSizeBy(_) => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
@@ -93,7 +94,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::MinBlockers(_)
         | Rule::BlockExtra(_)
         | Rule::Company { .. }
-        | Rule::BlocksDespiteWalk(_)
+        | Rule::BlocksDespite(_)
         | Rule::AssignAsUnblocked { .. } => Kind::Blocker,
         Rule::NoCombatDamage => Kind::NoCombatDamage,
         Rule::CantBeRegenerated => Kind::NoRegen,

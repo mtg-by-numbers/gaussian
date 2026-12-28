@@ -3,6 +3,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Effect::AddCombat { then_main }` | `ADD_COMBAT #130, ctx.active`; `#130 + 131 << 8` with a main phase after it | 500.8, 500.10a, 506.1 |
+//! | `Effect::AddPart { what, after_step, whose }` | the same op with `#128` (a beginning phase), `#1` (an upkeep) or `#130`; `+ 64` after the step the turn is in | 500.8 to 500.10a |
 //! | `Effect::PutAttacking { from }` | `CHOOSE_HAND r0, #f, ctx.controller`; `FOR_EACH_IN r0, s0, #end`; `PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1`; `GET r1, ctx.self, #ATTACKED`; `ENTER_ATTACKING r0, r1`; `RESELECT r0`; `NEXT` | 508.4, 506.3, 508.7 |
 //!
 //! | `Effect::BecomeBlocked(o)` | `BECOME_BLOCKED o` | 509.1h, 509.3c |
@@ -18,7 +19,7 @@ use crate::routine::sacrifice::free_set;
 use crate::routine::{
     Compiled, Text, emit_choose_hand_word, event_group_filter_ref, filter_ref, player,
 };
-use gx_ir::effect::Effect;
+use gx_ir::effect::{AddedPart, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_prog::filter::prop;
 use gx_prog::op::choose_hand;
@@ -28,6 +29,22 @@ const COMBAT_PHASE: u16 = 0x80 | 2;
 
 /// The postcombat main phase as the second entry of the pair (`(PHASE | phase::MAIN2) << 8`, CR 505.1a).
 const THEN_MAIN: u16 = (0x80 | 3) << 8;
+
+/// `ADD_COMBAT`'s operand bit for "after this step" (`gx-core::exec::m1p_combat`).
+const AFTER_STEP: u16 = 0x40;
+
+/// The turn-plan id of an added part (CR 500.1, 501.1, 503.1).
+fn part_id(what: AddedPart) -> u16 {
+    match what {
+        // Scoped wrong compile (CR 501.1): the added beginning phase is its upkeep alone.
+        AddedPart::Beginning if crate::toggle::on("added-beginning-is-an-upkeep") => 1,
+        AddedPart::Beginning => 0x80,
+        // Scoped wrong compile (CR 500.10): the added upkeep brings its untap and draw steps.
+        AddedPart::Upkeep if crate::toggle::on("added-upkeep-is-a-beginning-phase") => 0x80,
+        AddedPart::Upkeep => 1,
+        AddedPart::Combat => COMBAT_PHASE,
+    }
+}
 
 /// The M1P-10 lane's compile path for an IR shape it has not built.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
@@ -54,6 +71,20 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     }
     if let Effect::PutSelfAttacking { .. } = e {
         return put_self_attacking(c, t);
+    }
+    if let Effect::AddPart {
+        what,
+        after_step,
+        whose,
+    } = e
+    {
+        // Scoped wrong compile (CR 500.10a): added to whoever's turn it is.
+        let any = crate::toggle::on("added-part-in-any-turn");
+        let seat = player(if any { &PlayerRef::ActivePlayer } else { whose }, t)?;
+        let after = if *after_step { AFTER_STEP } else { 0 };
+        t.lines
+            .push(format!("ADD_COMBAT #{}, {seat}", part_id(*what) | after));
+        return Ok(());
     }
     let &Effect::AddCombat { then_main } = e else {
         return not_built();

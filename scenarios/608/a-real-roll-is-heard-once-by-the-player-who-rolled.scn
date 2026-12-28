@@ -1,0 +1,58 @@
+# p1 rolls a die with 7f764d09: 256ab1e2 of p1 deals 1 damage to each opponent and b385edc3 of p1 makes one
+# token, once each. The same two of p2 hear nothing.
+scenario a-real-roll-is-heard-once-by-the-player-who-rolled
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag dice trigger oracle multiplayer
+def "Card A" oracle 7f764d09-bfbf-4222-bd73-46d6cce8b470
+def "Card B" oracle 256ab1e2-0c6a-41c1-ba01-021f3c90cfa2
+def "Card C" oracle b385edc3-c897-48e3-b251-242c77159fa0
+
+[setup]
+card p1 battlefield "Card A" as @f
+card p1 battlefield "Card B" as @d
+card p1 battlefield "Card C" as @e
+card p2 battlefield "Card B" as @d2
+card p2 battlefield "Card C" as @e2
+tape die 6 4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Chance 1
+life p1 44
+life p2 40
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+life p2 39
+life p3 39
+life p4 39
+tokens p1 1
+tokens p2 0
+stack 0

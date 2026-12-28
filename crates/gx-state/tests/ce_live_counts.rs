@@ -113,3 +113,27 @@ fn the_recount_finds_a_stale_count() {
     g.header.ce_watch = 0;
     assert_eq!(g.ce_counts(), Err((0, 1)));
 }
+
+/// CR 113.11: a record that leaves nothing out has the bytes it always had, for each layer code; one that
+/// does says its layer and what it leaves out, and the words that carry it are read back whole.
+#[test]
+fn a_record_says_what_it_leaves_out_and_else_keeps_its_bytes() {
+    use gx_state::event::emit::{
+        LEAVES_OUT, leaving_out, left_out, record_from_bytes, record_layer, record_to_bytes,
+    };
+    for layer in 0..LEAVES_OUT {
+        let r = CeRecord {
+            layer,
+            regs: [3, -4, 5],
+            ..CeRecord::ZERO
+        };
+        let same = leaving_out(r, 0);
+        assert_eq!(record_to_bytes(&same), record_to_bytes(&r));
+        assert_eq!((record_layer(&same), left_out(&same)), (layer, 0));
+        for code in 1..=u8::MAX {
+            let less = record_from_bytes(&record_to_bytes(&leaving_out(r, code)));
+            assert_eq!((record_layer(&less), left_out(&less)), (layer, code));
+            assert_eq!(less.regs[..2], r.regs[..2]);
+        }
+    }
+}

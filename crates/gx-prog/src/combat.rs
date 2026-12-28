@@ -92,17 +92,25 @@ pub enum Kind {
     /// creatures, and at most as many, as [`company`] writes into the pips (CR 506.5, 508.1c, 509.1b).
     /// The least counts those that pass [`Check::by`], read with the check's source as "this".
     Company = 19,
-    /// Blockers in scope that pass [`Check::who`] can block an attacker as though it did not have the
-    /// landwalk [`despite`] writes into the pips (CR 509.1b, 609.4, 702.14c).
+    /// Blockers in scope that pass [`Check::who`] can block an attacker as though the evasion ability
+    /// [`despite`] writes into the pips were not in the way (CR 509.1b, 609.4, 702.14c, 702.28b).
     Despite = 20,
 }
 
-/// The pip bytes of a [`Kind::Despite`] check: which landwalk it passes over.
+/// The pip bytes of a [`Kind::Despite`] check: which ability it passes over.
 pub mod despite {
     /// A landwalk byte as `Face::landwalk` holds it (CR 702.14a); 0 with [`EVERY`].
     pub const WALK: usize = 0;
     /// 1 for landwalk of every kind.
     pub const EVERY: usize = 1;
+    /// What is read as other than it is: [`NO_WALK`], [`NO_SHADOW`] or [`HAS_SHADOW`].
+    pub const WHAT: usize = 2;
+    /// The attacker has not the landwalk of [`WALK`] and [`EVERY`].
+    pub const NO_WALK: u8 = 0;
+    /// The attacker has no shadow.
+    pub const NO_SHADOW: u8 = 1;
+    /// The blocker has shadow.
+    pub const HAS_SHADOW: u8 = 2;
 }
 
 /// The pip bytes of a [`Kind::Company`] check.

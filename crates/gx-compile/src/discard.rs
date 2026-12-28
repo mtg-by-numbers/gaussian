@@ -10,9 +10,9 @@
 //! from its owner's graveyard, where the discard puts it ([`own`]; CR 702.29c,
 //! 113.6b).
 //!
-//! Refused: a batch of discards (`engine:discard batch`, CR 603.2c) by any
-//! player but the row's controller; that player's batch is deduplicated by
-//! `flags::BATCH`, once per batch.
+//! A batch of discards triggers once (`flags::BATCH`), or once for each player that discards
+//! (`this::PER_PLAYER`, CR 603.2c). Refused (`engine:discard batch`): the latter of cycled cards or
+//! counted in a turn ([`unbatched`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -47,9 +47,14 @@ pub fn row(
     Ok((On::Discard, seat, cards))
 }
 
-/// The `this` bits of a discard event's row: the cycle mark (CR 702.29c).
+/// The `this` bits of a discard event's row: the cycle mark (CR 702.29c), and the mark of "a player
+/// discards one or more", once for each player (CR 603.2c).
 pub fn this_bits(ev: &TriggerEvent) -> u8 {
     match ev {
+        // Wrong compile (scenario mutant): once for them all.
+        TriggerEvent::Discarded {
+            by_player: true, ..
+        } if !crate::toggle::on("discards-of-each-player-as-one") => this::PER_PLAYER,
         // Wrong compile (scenario mutant): a cycle row with no mark hears every discard.
         TriggerEvent::Discarded { cycled: true, .. }
             if !crate::toggle::on("cycle-row-hears-any-discard") =>
@@ -60,24 +65,17 @@ pub fn this_bits(ev: &TriggerEvent) -> u8 {
     }
 }
 
-/// Refuses a batch of discards (CR 603.2c) unless it watches a single seat
-/// (`You`): `flags::BATCH` deduplicates once per batch, which matches "whenever
-/// you discard one or more cards" exactly and populates the event group with
-/// every card of that batch the row's filter passes.
-pub fn unbatched(ev: &TriggerEvent, batch: bool) -> Result<(), Refusal> {
-    if batch
-        && matches!(ev, TriggerEvent::Discarded { .. })
-        && !matches!(
-            ev,
-            TriggerEvent::Discarded {
-                players: PlayerSet::One(gx_ir::filter::PlayerRef::You),
-                ..
-            }
-        )
-    {
-        return Err("engine:discard batch".into());
+/// Refuses a batch of discards that is one trigger for each player (CR 603.2c) where the row has a
+/// mark or a count of its own: a cycled card, "for the first time each turn".
+pub fn unbatched(ev: &TriggerEvent, nth: bool) -> Result<(), Refusal> {
+    match ev {
+        TriggerEvent::Discarded {
+            by_player: true,
+            cycled,
+            ..
+        } if *cycled || nth => Err("engine:discard batch".into()),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// Whether `ev` hears its own card discarded: "when you cycle this card", "when

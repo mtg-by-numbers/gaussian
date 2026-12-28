@@ -47,7 +47,7 @@ pub(crate) fn instances(rd: &WardRead<'_>, si: usize, e: &ChEntry, bit: u64) -> 
             kw_from = kw_from.max(ce_e.ts);
         }
         let kw = kws.at(rd, si, &ce_e);
-        let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
+        let Some(p) = ce::entry_part(rd.prog, &ce_e) else {
             continue;
         };
         if store::resolve(rd.slots, ObjRef::from_u32(ce_e.src)).is_some_and(|s| dead.contains(&s)) {

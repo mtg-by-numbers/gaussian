@@ -55,7 +55,7 @@ use crate::derive::{
 use build::Builder;
 pub(crate) use build::key;
 use delta::{Diff, compare};
-use gx_state::event::emit::{ce_flag, ce_scope, dur};
+use gx_state::event::emit::{ce_flag, ce_scope, dur, left_out, record_layer};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
@@ -471,7 +471,7 @@ pub fn zone_bit_of(z: u8, n: usize) -> u8 {
 /// first that is not a layer part (06: `CeRecord` 1 to 1..* `CeEntry`).
 fn record_parts(rec: &CeRecord, prog: &dyn Program) -> u8 {
     // CR 613.10: an effect on a player reaches no object; its readers read the record.
-    if rec.layer == layer::PLAYER {
+    if record_layer(rec) == layer::PLAYER {
         return 0;
     }
     let mut n = 0;
@@ -520,7 +520,7 @@ fn record_entry(
         flags,
         zones: zone_bit::ALL,
         text_map: 0,
-        cluster: 0,
+        cluster: left_out(rec),
         effect: effect as u16,
         reserve: 0,
     })
@@ -572,6 +572,33 @@ fn add_records(
     Ok(effect)
 }
 
+/// Whether part `p` says that its objects can't have or gain its keywords (CR 113.11).
+pub fn bars(p: &part::Part) -> bool {
+    p.op == part::Op::RemoveKeywords && p.arg & gx_prog::cant_have::CANT_HAVE != 0
+}
+
+/// The timestamp the entry of a static's part `p` sorts by, `ts` being the static's: no effect,
+/// newer or not, gives a keyword past one that says its objects can't have it, so that one comes
+/// last in its layer (CR 113.11).
+pub(crate) fn static_ts(p: &part::Part, ts: u32) -> u32 {
+    // Engine point (CR 113.11, wrong): a keyword given later is there.
+    if bars(p) && !gx_state::mutant::on("barred-keyword-given-later") {
+        u32::MAX
+    } else {
+        ts
+    }
+}
+
+/// The part entry `e` applies: its routine's, less the keywords its record leaves out (CR 113.11).
+#[inline]
+pub fn entry_part(prog: &dyn Program, e: &CeEntry) -> Option<part::Part> {
+    let mut p = part_of(prog, e.routine, e.part)?;
+    if e.cluster != 0 && p.op == part::Op::AddKeywords {
+        p.arg &= !gx_prog::cant_have::bits(e.cluster);
+    }
+    Some(p)
+}
+
 /// Pushes each layer part of one functioning static ability `st` into `b`.
 fn push_static_parts(
     prog: &dyn Program,
@@ -603,7 +630,7 @@ fn push_static_parts(
         }
         b.push(CeEntry {
             src,
-            ts,
+            ts: static_ts(&p, ts),
             scope: ce_scope::NONE,
             routine: st.routine,
             part: i,

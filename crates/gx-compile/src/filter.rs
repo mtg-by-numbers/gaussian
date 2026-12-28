@@ -36,6 +36,7 @@ pub(crate) mod host;
 use dnf::dnf;
 pub use dnf::peel_types;
 pub use family::KICKED_SITE;
+pub use stack::TARGETS_SITE;
 mod operand;
 pub(crate) use operand::NUMBER;
 mod operand_read;
@@ -413,6 +414,15 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
                 value,
             )));
         }
+        // CR 508.1, 611.3a.
+        Filter::AttackedLastTurn { yours } => {
+            use atom::last_turn as t;
+            return Some(Ok(Lit::Atom(
+                atom::ATTACKED_LAST_TURN,
+                [cmp::EQ, cmp::NE][usize::from(neg)],
+                if *yours { t::YOURS } else { t::ITS_CONTROLLERS },
+            )));
+        }
         // CR 702.95b.
         Filter::Paired { with_source } => {
             let bit = if *with_source {
@@ -674,7 +684,8 @@ pub(super) fn literal(
         | Filter::ConvokedSource
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CountersPut { .. }
-        | Filter::Paired { .. } => return Err("compile:filter literal".into()),
+        | Filter::Paired { .. }
+        | Filter::AttackedLastTurn { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
         // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
@@ -845,7 +856,9 @@ fn unfilled(missing: u16) -> Option<&'static str> {
 }
 
 /// Refuses what only the filter of a `target` may ask, anywhere else.
-fn of_a_target(pf: &pf::Filter, target: bool) -> Result<(), Refusal> {
+/// What a spell targets is also read of the spell a trigger's row hears (`layout::trigger`).
+fn of_a_target(pf: &pf::Filter, fills: u16) -> Result<(), Refusal> {
+    let target = fills == fills::TARGET;
     // CR 601.2c: only the later target of a word compares with the word's first; the two
     // share the context's cell with the event's object.
     if pf.alike().is_some() && (!target || pf.reads_event_ref()) {
@@ -862,7 +875,7 @@ fn of_a_target(pf: &pf::Filter, target: bool) -> Result<(), Refusal> {
     if pf.reads_ability_source() {
         return Err(stack::SITE.into());
     }
-    if pf.reads_targets_of_stack() {
+    if pf.reads_targets_of_stack() && fills != fills::TRIGGER {
         return Err(stack::TARGETS_SITE.into());
     }
     Ok(())
@@ -887,6 +900,10 @@ pub(crate) fn compile_in(
     ];
     if shared.iter().filter(|x| **x).count() > 1 {
         return Err("engine:filter blocking two objects".into());
+    }
+    // CR 508.1: one bit says that it attacked in the last turn of the player the filter names.
+    if pf.last_attack().is_some_and(|of| pf.last_attack_of(of ^ 1)) {
+        return Err("engine:filter last turns of two players".into());
     }
     // CR 608.2c: one place holds the event's object or the one a register names, never both.
     if pf.held_register().is_some() && pf.reads_event_ref() {
@@ -927,7 +944,7 @@ pub(crate) fn compile_in(
     if missing & needs::TARGETS != 0 {
         return Err("engine:filter same object site".into());
     }
-    of_a_target(&pf, fills == fills::TARGET)?;
+    of_a_target(&pf, fills)?;
     // CR 702.33d: a trigger's row says itself which events are about a spell.
     if pf.reads_paid_option() && !sx.spell && fills != fills::TRIGGER {
         return Err(family::KICKED_SITE.into());

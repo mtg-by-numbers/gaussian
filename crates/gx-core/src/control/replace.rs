@@ -55,7 +55,7 @@ pub(super) use entry::{ahead_chapters, asked_link};
 pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
 use legal::{chance_cost, check_entry, own_open};
 pub use legal::{choices, enumerate, has_own_cand};
-pub(crate) use ran::{already, cause, resolves};
+pub(crate) use ran::{already, amount as damage_before, cause, resolves};
 pub(in crate::control) use ran::{ended, is_routine};
 pub(crate) use rebuild::Waiting;
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
@@ -725,20 +725,20 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<act::Acted, act::ActError> {
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
+        if let Some(cut) = repl::drawn::cut(rows, next) {
+            let env = &mut *cx.env;
+            let via = crate::act::shuffle::Via::new(&mut *env.chance);
+            return act::draw_on::<J, L, G>(
+                cx.g,
+                cx.d,
+                cx.log,
+                &mut env.derive,
+                rows,
+                (batch, cut),
+                (&*env.staging, Some(&via)),
+            );
+        }
         match next {
-            Phase1::Choose { cursor, .. } if repl::drawn::waits(rows, cursor) => {
-                let env = &mut *cx.env;
-                let via = crate::act::shuffle::Via::new(&mut *env.chance);
-                act::draw_on::<J, L, G>(
-                    cx.g,
-                    cx.d,
-                    cx.log,
-                    &mut env.derive,
-                    rows,
-                    (batch, cursor),
-                    (&*env.staging, Some(&via)),
-                )
-            }
             Phase1::Choose {
                 cursor,
                 cand,

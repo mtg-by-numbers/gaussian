@@ -1,0 +1,79 @@
+# This creature (Oracle id ade898df-14a5-460b-94f6-1f3f74d3ff95) and three others attack two players: the attacking player chooses which
+# creatures block this combat and how. For the second player's two creatures they choose one block and leave the other creature out
+# (ruling of 2012-07-01), though it could block; the third player's creature can block only what attacks that player, and does not.
+scenario a-real-attacker-of-four-has-its-player-choose-the-blocks-of-two-opponents
+cites 509.1a
+source cr-rule 509.1a
+seats 4
+format commander
+tag keyword multiplayer oracle combat choice
+def "Field Tactician" oracle ade898df-14a5-460b-94f6-1f3f74d3ff95
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Field Tactician" as @tac
+card p1 battlefield "Moss Bear" as @a1
+card p1 battlefield "Moss Bear" as @a2
+card p1 battlefield "Red Giant" as @a3
+card p2 battlefield "Red Giant" as @g1
+card p2 battlefield "Moss Bear" as @b1
+card p3 battlefield "Red Giant" as @g3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @tac p2
+p1 attack @a1 p2
+p1 attack @a2 p3
+p1 attack @a3 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 blockers
+done-offered
+offered block @g1 @tac
+offered block @g1 @a1
+offered block @b1 @a1
+not-offered block @g1 @a2
+not-offered block @g3 @a2
+
+[actions]
+p1 block @g1 @a1
+
+[expect]
+decision p1 blockers
+
+[actions]
+p1 block done
+
+[expect]
+decision p1 blockers
+offered block @g3 @a2
+offered block @g3 @a3
+not-offered block @b1 @tac
+
+[actions]
+p1 block done
+
+[expect]
+blocking @g1
+blocked @a1
+out-of-combat @b1
+out-of-combat @g3

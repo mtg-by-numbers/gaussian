@@ -304,6 +304,9 @@ pub(crate) struct Text<'s> {
     /// True only inside a CR 608.2f union batch (`flow::batch_if`), where each
     /// seat is acted on at most once via `batch_seats`.
     dedup_seats: bool,
+    /// Whether the arm of the open batch is the only one of its act, so that no sibling names its objects too
+    /// (CR 608.2f).
+    lone: bool,
     /// Single-object arms already emitted in the current simultaneous batch.
     batch_ones: Vec<ObjRef>,
     /// All single-object arms in the current simultaneous batch, excluded from
@@ -526,6 +529,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Reveal(s) => reveal_line(s, c, t)?,
         Effect::Counter(s, d) => dest::counter(s, *d, alone, c, t)?,
+        e if dice::takes(e) => dice::line(e, c, t)?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseCardsTogether(_) | Effect::Pick(_) => pick::line(e, c, t)?,
@@ -575,6 +579,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::PlayGrant(x) => cast_permit::grant(x, c, t)?,
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
         Effect::AddCombat { .. }
+        | Effect::AddPart { .. }
         | Effect::PutAttacking { .. }
         | Effect::PutSelfAttacking { .. }
         | Effect::BecomeBlocked(_)
@@ -852,6 +857,7 @@ fn new_text<'s>(
         both: kind.both,
         batched: false,
         dedup_seats: false,
+        lone: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
         batch_seats: Vec::new(),

@@ -110,7 +110,7 @@ pub(super) fn before_entry(
             break;
         }
         let kw = kws.at(rd, si, &ce_e);
-        let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
+        let Some(p) = ce::entry_part(rd.prog, &ce_e) else {
             continue;
         };
         if !matches!(p.op, Op::AddKeywords | Op::RemoveKeywords | Op::RemoveAll) {

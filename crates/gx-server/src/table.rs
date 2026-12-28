@@ -378,8 +378,8 @@ pub fn read_deck<P>(lobby: &Lobby<P>, format: u8, v: &Value) -> Result<Checked, 
     })
 }
 
-/// The setup of a table whose every seat holds a deck, with `seed`.
-pub fn setup(t: &Table, seed: u64) -> Option<Setup> {
+/// The setup of a table whose every seat holds a deck, with `seed` and `mask`.
+pub fn setup(t: &Table, seed: u64, mask: u64) -> Option<Setup> {
     let decks: Vec<&Checked> = t.decks.iter().flatten().collect();
     if decks.len() != N {
         return None;
@@ -391,6 +391,7 @@ pub fn setup(t: &Table, seed: u64) -> Option<Setup> {
         life: u32::from(row.life(N as u8)),
         format: t.format,
         seed,
+        mask,
         autopay: t.autopay,
         start_choice: t.start_choice,
         deal: t.deal.clone(),

@@ -31,7 +31,7 @@ use super::gift::{base, program};
 use super::{Refusal, args, kind, mech, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::casting::{Casting, Pips};
+use gx_ir::casting::{AltCost, Casting, Pips};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
 use gx_ir::filter::{ObjSet, Zone};
@@ -297,10 +297,10 @@ fn lower_alt(
         return Err(shape("cost branch with another alternative cost"));
     }
     let pips = alt_pips(x, name)?;
-    let casting = if name == "overload" {
-        Casting::Overload(pips)
+    let (casting, which) = if name == "overload" {
+        (Casting::Overload(pips), AltCost::Overload)
     } else {
-        Casting::Cleave(pips)
+        (Casting::Cleave(pips), AltCost::Cleave)
     };
     let (paid_targets, printed) = branch_parts(field(x, "paid"), "cost branch fields")?;
     let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "cost branch fields")?;
@@ -328,7 +328,7 @@ fn lower_alt(
         Ability::Spell(Body {
             targets,
             effects: vec![Effect::If {
-                cond: Cond::AltCostPaid,
+                cond: Cond::AltCostPaid(which),
                 then: paid,
                 otherwise: unpaid,
             }],
@@ -663,7 +663,7 @@ fn lower_madness(
         Ability::Spell(Body {
             targets: unpaid_targets,
             effects: vec![Effect::If {
-                cond: Cond::AltCostPaid,
+                cond: Cond::AltCostPaid(AltCost::Madness),
                 then: program(paid_body)?,
                 otherwise: program(unpaid_body)?,
             }],

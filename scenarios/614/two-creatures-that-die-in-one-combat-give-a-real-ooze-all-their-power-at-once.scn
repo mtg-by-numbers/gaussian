@@ -1,0 +1,43 @@
+# Two attackers die at the same time. The Ooze gets the power of both, as one lot of counters: an effect that adds one
+# to the counters put on a creature adds one, not two (CR 614.6, 616.1f).
+scenario two-creatures-that-die-in-one-combat-give-a-real-ooze-all-their-power-at-once
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replace exile oracle
+def "Eating Ooze" oracle 4696decb-7bff-4c6b-8a7b-9ec324faefde
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Angel" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "More Moss" oracle a1f3da21-af6d-450e-bf0b-985d158418e6
+
+[setup]
+card p2 battlefield "Eating Ooze" as @s
+card p2 battlefield "More Moss" as @more
+card p2 battlefield "White Angel" as @g
+card p2 battlefield "White Angel" as @h
+card p1 battlefield "Green Bear" as @a
+card p1 battlefield "Green Bear" as @b
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p2 block @g @a
+p2 block @h @b
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+zone @a exile
+zone @b exile
+counter @s +1/+1 5

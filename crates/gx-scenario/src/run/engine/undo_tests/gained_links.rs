@@ -26,6 +26,8 @@ fn an_exiler_that_becomes_a_copy_is_undone_saved_and_loaded() {
         "607/a-real-exiler-that-became-a-copy-of-its-own-card-does-not-give-back-what-it-exiled-before",
         "607/a-real-exiler-whose-copy-effect-has-ended-gives-back-what-it-exiled",
         "607/a-real-exiler-that-becomes-a-copy-of-itself-keeps-the-abilities-it-exiled-apart",
+        "607/a-real-artifact-that-is-a-copy-of-the-same-card-again-does-not-give-back-what-the-first-copy-exiled",
+        "607/a-real-artifact-made-a-copy-of-the-same-card-twice-in-a-turn-has-two-pairs",
     ] {
         each_action_undone_and_forked(board);
     }

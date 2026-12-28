@@ -273,13 +273,20 @@ impl<G: Layout> Game<G> {
     }
 
     /// The `CHOOSE` code of the bare number `n`, or of `yes` (1) and `no` (0). A question for a
-    /// player, an object or a target has names for answers: a number would pick one by its place,
-    /// `no` the first player. The refusal says which name the number stood for.
+    /// player, an object or a target has names for answers, and so has a library search: a number would
+    /// pick one by its place, `no` the first player. The refusal says which name the number stood for.
     pub(super) fn number_code(&mut self, n: u32) -> Result<u32, Refusal> {
-        if self.auto_flex || !self.pending_choice()?.is_some_and(|p| p.names_players()) {
+        let open = self.pending_choice()?;
+        // A library search lists its cards by their slots (CR 701.23a).
+        let search = open
+            .as_ref()
+            .is_some_and(|p| p.ckind == Some(kind::LIBRARY));
+        if self.auto_flex || !(search || open.is_some_and(|p| p.names_players())) {
             return Ok(code(class::CHOOSE, n));
         }
-        let (seat, slot) = if self.asks_defender()? {
+        let (seat, slot) = if search {
+            (None, Some(n as usize))
+        } else if self.asks_defender()? {
             let d = self.defender_list()?.get(n as usize).copied();
             (d, d.and_then(defender_slot))
         } else {

@@ -1,0 +1,56 @@
+# An effect ignores p1's roll with 7f764d09: it never happened, so p1 gains no life and 256ab1e2 of p1 hears
+# nothing. p2 rolls after that, and 256ab1e2 of p2 triggers.
+scenario a-real-card-hears-no-roll-that-is-ignored
+cites 706.6
+source cr-rule 706.6
+seats 4
+format commander
+tag dice trigger oracle multiplayer
+def "Card A" oracle 7f764d09-bfbf-4222-bd73-46d6cce8b470
+def "Card B" oracle 256ab1e2-0c6a-41c1-ba01-021f3c90cfa2
+
+[setup]
+card p1 battlefield "Stub Die Ignore"
+card p1 battlefield "Card A" as @f
+card p1 battlefield "Card B" as @d
+card p2 battlefield "Card A" as @g
+card p2 battlefield "Card B" as @e
+tape die 6 4
+tape die 6 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+stack 0
+
+[actions]
+p1 pass
+p2 activate @g
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 42
+life p1 39
+life p3 39
+life p4 39
+stack 0

@@ -39,7 +39,8 @@ fn player_forms_match_main_across_all_positions() {
         (j("Union", &format!("[{}]", j("One", t0))), [sr, sr, tgt, sa, st]),
         // CR 603.2, 508.1b: "attacking that player" is the event's player, as "that player controls" is.
         (j("One", ev), [Ok("EventSubject"), sr, Ok("[Zone(Graveyard), Controller(EventSubject)]"), Ok("EventSubject"), st]),
-        (j("One", &j("DefendingPlayerOf", src)), [Ok("DefendingPlayerOfSource"), def, def, def, def]),
+        // CR 108.3, 508.5: a card is owned by the player its source attacks, as a permanent is controlled by them.
+        (j("One", &j("DefendingPlayerOf", src)), [Ok("DefendingPlayerOfSource"), Ok("DefendingPlayerOfSource"), def, def, def]),
         (j("One", &j("EnchantedBy", src)), [Ok("EnchantedPlayer"), sr, sz, sa, st]),
         (j("One", &j("Bound", "1")), [Ok("Bound(1)"), Ok("Bound(1)"), sz, sa, st]),
         (j("One", &j("ControllerOf", src)), [Ok("ControllerOf(Source)"), sr, sz, sa, st]),

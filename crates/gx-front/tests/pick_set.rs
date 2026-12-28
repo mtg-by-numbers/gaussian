@@ -184,20 +184,22 @@ fn a_pick_by_each_player_is_one_kept_set() {
 }
 
 /// CR 608.2d: "a creature card and/or a land card" as the one step of a selection is one pick of up to
-/// one of each kind, kept as one set. One of each number has to be chosen, so it is refused.
+/// one of each kind, kept as one set. One of each number has to be chosen: that is read of a count of as
+/// many as there are, and refused of "up to".
 #[test]
 fn a_step_of_one_for_each_kind_is_one_pick_of_two_sets() {
-    let of = |kinds: &str, n: u8| {
+    let counted = |kinds: &str, n: u8, count: &str| {
         let from = cards("Hand");
         lower(&[format!(
             r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"WithSelections","args":{{
                 "steps":[{{"binding":0,"chooser":{{"Players":{{"kind":"One","args":{YOU}}}}},
                     "constraints":[{{"OneForEach":[{kinds}]}}],
-                    "count":{{"UpTo":{{"kind":"Constant","args":{n}}}}},"objects":{from}}}],
+                    "count":{{"{count}":{{"kind":"Constant","args":{n}}}}},"objects":{from}}}],
                 "action":{{"kind":"Move","args":{{"objects":{{"kind":"Prepared","args":0}},
                     "destination":{{"OwnersHand":{{}}}}}}}}}}}}}}}}"#
         )])
     };
+    let of = |kinds: &str, n: u8| counted(kinds, n, "UpTo");
     let two = r#"{"kind":"CardType","args":"Creature"},{"kind":"CardType","args":"Land"}"#;
     let e = of(two, 2).expect("lowers");
     let x = pick(&e[0]);
@@ -207,4 +209,7 @@ fn a_step_of_one_for_each_kind_is_one_pick_of_two_sets() {
     let one = r#"{"kind":"Property","args":{"property":"ManaValue","test":{"kind":"Compare","args":{
         "comparison":"Equal","value":{"kind":"Constant","args":1}}}}}"#;
     assert_eq!(of(one, 1).expect_err("refused"), "shape:pick for each number");
+    let e = counted(&format!("{one},{one}"), 2, "AsManyAsCan").expect("lowers");
+    let x = pick(&e[0]);
+    assert_eq!((&x.n, x.up_to, x.also.len()), (&Some(Value::Fixed(1)), false, 1));
 }

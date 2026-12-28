@@ -18,10 +18,10 @@ use super::{FLASHBACK, MADNESS, alt_cast, foretell, given};
 use crate::control::cast::{FLAGS, SEAT, flag};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
+use gx_prog::casting::alt;
 
 /// The face's alternative-cost record and its ordinal among the face's
-/// casting records (CR 601.2b, 118.9): the ordinal + 1 is the `facts`
-/// `ALT_COST` value stage `COMMIT` designates. One `prog.casting` scan, and
+/// casting records (CR 601.2b, 118.9). One `prog.casting` scan, and
 /// none when the program has no casting record.
 pub(in crate::control::cast) fn alt_record(
     prog: &dyn gx_view::derive::Program,
@@ -228,7 +228,7 @@ pub(in crate::control::cast) fn inactive_alt_mask_for(
         .map_or(0, |c| c.inactive_targets(alt_paid))
 }
 
-/// Whether stack object `o` carries `facts::ALT` (CR 118.9, 707.10).
+/// Whether stack object `o` was cast for any alternative cost: its `facts::ALT` (CR 118.9, 707.10).
 #[inline]
 pub(in crate::control::cast) fn alt_paid_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> bool {
     gx_state::facts::get(crate::facts::of(g, None, o.to_u32()), gx_state::facts::ALT) != 0
@@ -260,11 +260,26 @@ pub(crate) fn inactive_alt_mask<G: EmitStore + ?Sized>(
     prog.casting(card, face)
         .iter()
         .find(|c| c.alternative() && c.has_alt_targets())
-        .map_or(0, |c| c.inactive_targets(alt_paid_of(g, o)))
+        .map_or(0, |c| {
+            let facts = crate::facts::of(g, None, o.to_u32());
+            c.inactive_targets(gx_state::facts::cast_for(facts, u64::from(c.alt_cost())))
+        })
+}
+
+/// Which alternative cost ([`alt`]) face `face` of `card` is cast for, 0 for a face with none
+/// (CR 118.9): the one a rider stands on is named by the rider.
+/// It reads the card's own records: a card with one of its own that is cast for a cost another card gives
+/// it (an escape, 27e0948b and 29931e18, both off) would be marked with its own, which is wrong.
+fn cost_of(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> u8 {
+    let rec = prog.casting(card, face).iter().find(|c| c.alt_cost() != 0);
+    match (rec, alt::of_rider(prog.alt_rider(card, face))) {
+        (Some(c), r) if c.alternative() && r != 0 => r,
+        (c, _) => c.map_or(0, |c| c.alt_cost()),
+    }
 }
 
 /// CR 601.2b, 118.9: designate which alternative cost cast the spell
-/// (D-ARCH1 rule 2, "alternative cost used"): the face record's ordinal + 1 in
+/// (D-ARCH1 rule 2, "alternative cost used"): its [`alt`] in
 /// `facts::ALT`, on the stack object under the cast's undo mark. The stack
 /// object's facts carry to the permanent through `facts::CARRY_MASK`.
 pub(in crate::control::cast) fn designate_alt<
@@ -279,33 +294,20 @@ pub(in crate::control::cast) fn designate_alt<
     if alt_paid_of(cx.g, o) {
         return Ok(());
     }
-    let ord = {
-        let prog = cx.env.derive.prog;
-        let slot =
-            cx.g.regions()
-                .slots
-                .get(usize::from(o.slot))
-                .map(|s| (s.card, s.face, s.cast_as));
-        slot.and_then(|(card, face, cast_as)| {
-            if cast_as == MADNESS {
-                Some(super::madness::ALT_ORD)
-            } else {
-                prog.casting(card, face)
-                    .iter()
-                    .position(|c| c.alternative() || c.escape())
-                    .and_then(|i| u32::try_from(i).ok())
-            }
-        })
-    };
-    // 5 bits hold the alternative cost id (1 to 31).
-    let Some(ord) = ord.filter(|&i| i < 31) else {
+    let prog = cx.env.derive.prog;
+    let slot = cx.g.regions().slots.get(usize::from(o.slot));
+    let cost = slot.map_or(0, |s| match s.cast_as {
+        MADNESS => alt::MADNESS,
+        _ => cost_of(prog, s.card, s.face),
+    });
+    if cost == 0 {
         return Ok(());
-    };
+    }
     let bt = cx.batch()?;
     let ev = Event::new(K::Designate, bt)
         .with_a(o.to_u32())
         .with_seat(gx_state::event::SEAT_NONE)
-        .with_c(u32::from(gx_state::facts::id::ALT_COST) | ((ord + 1) << 8));
+        .with_c(u32::from(gx_state::facts::id::ALT_COST) | (u32::from(cost) << 8));
     cx.emit_with(&ev, &[])?;
     Ok(())
 }

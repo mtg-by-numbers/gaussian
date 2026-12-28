@@ -12,6 +12,10 @@
 //! hand") must not count again after an earlier row changed it (CR 706.3b):
 //! only the roll counts, the rows read the kept total.
 //!
+//! "Roll two d4 and choose one result" (`Keyword RollTwoInOrder { sides }`) is two rolls, each kept, and
+//! a choice (CR 608.2d) made by the player who rolled: what is left of the body, with `DieResultAt(0)` the
+//! one result and `DieResultAt(1)` the other, or the other way round ([`two`]).
+//!
 //! Refused: several dice in one instruction (`shape:roll several dice`), a roll
 //! by another player (`shape:roll player`), and two different modifiers of one
 //! roll or a modified roll read without its modifier (`shape:roll modifier`).
@@ -90,8 +94,95 @@ fn reads(v: &Value, r: i64) -> usize {
 
 /// Lowers the roll at `ins[at]`, with the modifier the later tests add to it.
 pub(crate) fn run(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    if let Some((sides, actor)) = pair(ins.get(at)?) {
+        return Some((ins.len() - at, two(sides, actor, &ins[at + 1..])));
+    }
     let (die, actor, r) = roll(ins.get(at)?)?;
     Some((1, one(die, actor, r, &ins[at + 1..]).map(|e| vec![e])))
+}
+
+/// The sides and the roller of `RollTwoInOrder`.
+fn pair(inst: &Value) -> Option<(&Value, &Value)> {
+    let op = (kind(inst) == Some("Effect")).then(|| field(args(inst), "operation"))?;
+    let x = (kind(op) == Some("Keyword")).then(|| args(op))?;
+    let die = field(x, "action").get("RollTwoInOrder")?;
+    Some((field(die, "sides"), field(x, "actor")))
+}
+
+/// The results of [`two`], the last ids a die's result can have.
+const PAIR: [i64; 2] = [62, 63];
+
+/// Two dice rolled, then `rest` done with the one result the roller chooses and the other (CR 706.4,
+/// 608.2d). The choice is made once both are known and before anything is done with them.
+fn two(sides: &Value, actor: &Value, rest: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
+        return Err(shape("roll player"));
+    }
+    let roll = Num::Expr(Box::new(Expr::RollDie(die_sides(sides)?)));
+    let mut out = Vec::new();
+    for r in PAIR {
+        out.push(Effect::BindValue(id(Some(r))?, roll.clone()));
+    }
+    let way = |[a, b]: [i64; 2]| {
+        let named: Option<Vec<_>> = rest.iter().map(|x| with_results(x, [a, b])).collect();
+        let named = named.ok_or_else(|| shape("roll result"))?;
+        let since = crate::fields::mark();
+        let out = super::ability::instructions(&named)?;
+        // What the lowering read of the copy it read of the text; a member nothing read stays unread.
+        for (x, y) in rest.iter().zip(&named) {
+            crate::fields::read_rewritten(since, x, y);
+        }
+        Ok::<_, Refusal>(out)
+    };
+    let [a, b] = PAIR;
+    // Test-only wrong compiles: the first die is the chosen one; both amounts are the one result.
+    let other = if toggle::on("chosen-die-is-read-twice") {
+        a
+    } else {
+        b
+    };
+    let first = way([a, other])?;
+    if toggle::on("two-dice-in-the-order-rolled") {
+        out.extend(first);
+        return Ok(out);
+    }
+    out.push(Effect::ChooseOne(Box::new([first, way([b, a])?])));
+    Ok(out)
+}
+
+/// `v` with each `DieResultAt` of the pair as the `DieResult` that `ids` has at its place; `None`
+/// for a place or a roll that is not the pair's.
+fn with_results(v: &Value, ids: [i64; 2]) -> Option<Value> {
+    if kind(v) == Some("DieResultAt") {
+        let at = args(v);
+        let i = usize::try_from(field(at, "index").int()?).ok()?;
+        let r = (field(at, "result").int() == Some(0)).then(|| ids.get(i))??;
+        return Some(Value::Obj(vec![
+            ("kind".into(), Value::Str("DieResult".into())),
+            ("args".into(), Value::Int(*r)),
+        ]));
+    }
+    Some(match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| Some((k.clone(), with_results(x, ids)?)))
+                .collect::<Option<_>>()?,
+        ),
+        Value::Arr(xs) => Value::Arr(
+            xs.iter()
+                .map(|x| with_results(x, ids))
+                .collect::<Option<_>>()?,
+        ),
+        v => v.clone(),
+    })
+}
+
+/// The number of sides of a die (CR 706.1a).
+fn die_sides(v: &Value) -> Result<u16, Refusal> {
+    v.int()
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|&n| n > 0)
+        .ok_or_else(|| shape("roll sides"))
 }
 
 fn one(die: &Value, actor: &Value, r: Option<i64>, rest: &[Value]) -> Result<Effect, Refusal> {
@@ -102,11 +193,7 @@ fn one(die: &Value, actor: &Value, r: Option<i64>, rest: &[Value]) -> Result<Eff
         return Err(shape("roll player"));
     }
     let id = id(r)?;
-    let sides = field(die, "sides")
-        .int()
-        .and_then(|n| u16::try_from(n).ok())
-        .filter(|&n| n > 0)
-        .ok_or_else(|| shape("roll sides"))?;
+    let sides = die_sides(field(die, "sides"))?;
     let roll = Num::Expr(Box::new(Expr::RollDie(sides)));
     let mut tests = Vec::new();
     for x in rest {

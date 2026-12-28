@@ -287,6 +287,7 @@ apart.
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
 | `TESTED` | the condition the trigger's own routine starts with: the row runs those ops (`gx-core::trigger::cond::tested`) on the state right after the event, writing nothing. The general one, for a condition no other kind asks |
 | `CAUSED` | a spell or ability causes the event ([below](#what-causes-an-event)): one of any player's, the controller's or an opponent's, or one its event's player controls (`CAUSED_BY`), and with `CAUSED_IS` a spell its filter passes ("a white instant or sorcery spell causes you to gain life") |
+| `LATER_DRAW` | the draw is not the first card its player draws in their own draw step (CR 504.1, 121.2): each card of an instruction is a draw of its own, a replaced draw is none, and a draw made before the source came counts. `NE` asks the opposite |
 
 </details>
 

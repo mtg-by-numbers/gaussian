@@ -51,6 +51,7 @@ mod designated;
 mod full_records;
 mod full_sets;
 mod guard;
+mod left_out;
 
 /// u32 words of the largest locked set (S/32 at eight seats).
 const LOCKED_WORDS_MAX: usize = gx_state::store::n8::SET_WORDS;
@@ -639,7 +640,7 @@ impl Exec<'_> {
         if set == 0 && !live_scope && !suspect && !ring && dur_kind == dur::INDEFINITE {
             self.end_superseded(g, &rec, pc)?;
         }
-        self.stage_record(g, rec, set, pc)?;
+        self.stage_less(g, d, (rec, set), pc)?;
         self.end_older_copies(g, &rec, pc)?;
         if suspect {
             self.flag_designation(g, scope, gx_state::facts::id::SUSPECTED, true, pc)?;
@@ -744,7 +745,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         mut rec: CeRecord,
-        set: usize,
+        (set, only): (usize, left_out::Only<'_>),
         pc: u16,
     ) -> Result<(), ExecError> {
         let (recs, sets) = self.claimed();
@@ -757,6 +758,7 @@ impl Exec<'_> {
             let mut probe = [0u16; 2 * LOCKED_WORDS_MAX];
             let t = probe.get_mut(..words).ok_or(stall)?;
             self.set_words(g, set - 1, t, pc)?;
+            left_out::keep(t, only);
             if t.iter().all(|&w| w == 0) {
                 return Ok(());
             }
@@ -807,6 +809,7 @@ impl Exec<'_> {
         let tail = locked_words.get_mut(..words).ok_or(stall)?;
         if set != 0 {
             self.set_words(g, set - 1, tail, pc)?;
+            left_out::keep(tail, only);
         }
         let dst = self.work.payload.get_mut(at..at + n).ok_or(stall)?;
         let (head, rest) = dst.split_at_mut(gx_state::event::emit::RECORD_WORDS);

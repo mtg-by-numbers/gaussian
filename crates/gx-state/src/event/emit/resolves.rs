@@ -208,20 +208,19 @@ impl<B: MarkOps> Regions<'_, B> {
     /// entering attached or an entering permanent's `AddCounters`:
     /// `operands_resolve` and the replacement pass's `Attach` check both ask it.
     pub fn makes(&self, prev: Option<&Event>, v: u32) -> bool {
-        let Some(mv) = prev.filter(|m| m.event_kind() == Some(K::ZoneMove)) else {
-            return false;
-        };
+        self.made_in(prev, v) == Some(zone::battlefield(self.n))
+    }
+
+    /// The zone in which `prev`, a `ZoneMove`, makes the object `v` ([`Self::makes`]; CR 400.7).
+    pub fn made_in(&self, prev: Option<&Event>, v: u32) -> Option<u8> {
+        let mv = prev.filter(|m| m.event_kind() == Some(K::ZoneMove))?;
         let (from, me) = (ObjRef::from_u32(mv.a), ObjRef::from_u32(v));
         let prev_inc = if mv.cause == Cause::Create as u8 {
-            let Some(s) = self.slots.get(usize::from(from.slot)) else {
-                return false;
-            };
-            s.incarnation
+            self.slots.get(usize::from(from.slot))?.incarnation
         } else {
             from.incarnation
         };
-        from.slot == me.slot
-            && zone::next_incarnation(prev_inc) == me.incarnation
-            && zone::unpack_dest(mv.c()).0 == zone::battlefield(self.n)
+        let makes = from.slot == me.slot && zone::next_incarnation(prev_inc) == me.incarnation;
+        makes.then(|| zone::unpack_dest(mv.c()).0)
     }
 }

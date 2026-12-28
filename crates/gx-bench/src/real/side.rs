@@ -81,7 +81,24 @@ impl Side {
                 (side::PERMIT, s.permits.is_empty()),
                 (side::GIVEN_RULES, !statics.any_granted_rules()),
                 (side::TARGET_WATCH, !trigger_other::asks_targeted(rows)),
+                (
+                    side::EXILE_OWN,
+                    !rows
+                        .iter()
+                        .any(|r| r.casting.records.iter().any(|c| c.exile_own)),
+                ),
                 (side::PLAYER_AURA, !rows.iter().any(Row::enchants_player)),
+                (
+                    side::LAST_ATTACKS,
+                    !rows.iter().any(Row::reads_last_attacks),
+                ),
+                (
+                    side::ZONE_SCOPE,
+                    !s.filters[usize::from(side::PART)]
+                        .rows
+                        .iter()
+                        .any(Filter::reads_zone),
+                ),
             ]);
         s.flags = empty.fold(0, |w, (t, none)| if none { w } else { w | side::flag(t) });
         Ok(s)

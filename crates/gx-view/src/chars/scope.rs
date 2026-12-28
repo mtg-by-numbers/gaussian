@@ -171,6 +171,11 @@ impl Cx<'_, '_> {
             let cells = (facts.slots, facts.links, facts.links_free, facts.n);
             c.worn |= super::pairs::bits(cells, obj, e.src);
         }
+        // CR 508.1, 611.3a.
+        if let Some(of) = f.last_attack() {
+            let links = (facts.links, facts.links_free);
+            c.worn |= super::last_attack::bit(links, obj, of, (w.controller(), you));
+        }
         let mut cx = FilterCx {
             controller: you,
             source: e.src,
@@ -279,7 +284,8 @@ pub(crate) fn off_field<'a>(f: &Facts<'a>) -> impl Iterator<Item = usize> + use<
 /// filter names one of those zones. Engine point (wrong): such a slot keeps the entry it had while the
 /// battlefield is walked again.
 pub(super) fn widens_off_field(prog: &dyn Program, ents: &[u8], i: usize) -> bool {
-    if !prog.has_part_filters() || ce::record_at(ents, i) != NO_RECORD {
+    use gx_prog::side::{ZONE_SCOPE, flag};
+    if prog.side_flags() & flag(ZONE_SCOPE) == 0 || ce::record_at(ents, i) != NO_RECORD {
         return false;
     }
     let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));

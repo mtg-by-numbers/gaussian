@@ -59,10 +59,19 @@ group! {
     TriggerRowsReachEveryZone,
     /// A card "put into a graveyard from anywhere" hears its own dying (CR 603.6c, 603.10a).
     OwnGraveyardTriggerIsDying,
+    /// "Except the first one they draw in each of their draw steps" hears that one too (wrong, CR 504.1).
+    LaterDrawIsEveryDraw,
+    /// "Less than its mana value" reads the mana value of the ability's source (wrong, CR 202.3).
+    ManaSpentAgainstTheSourcesValue,
+    /// "A spell that targets an opponent" is tested without the targets of the spell (wrong, CR 115.1).
+    CastTargetsUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
+    (M::LaterDrawIsEveryDraw, "later-draw-is-every-draw"),
+    (M::ManaSpentAgainstTheSourcesValue, "mana-spent-against-the-sources-value"),
+    (M::CastTargetsUnread, "cast-trigger-targets-unread"),
     (M::TriggersOnceOnly, "extra-triggers-once-only"),
     (M::ExtraTriggersMultiply, "extra-triggers-multiply"),
     (M::ExtraTriggerIgnoresCause, "extra-trigger-ignores-cause"),
@@ -88,6 +97,9 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::LaterDrawIsEveryDraw, &["700.1"], &["a-real-creature-hears-every-draw-of-a-player-in-another-players-draw-step", "a-real-creature-hears-three-of-the-four-cards-of-a-draw-doubled-twice"]),
+    (M::ManaSpentAgainstTheSourcesValue, &["608.2k"], &["a-real-creature-makes-an-opponent-lose-what-a-spell-cost-below-its-mana-value"]),
+    (M::CastTargetsUnread, &["700.1"], &["a-real-creature-grows-for-a-spell-at-an-opponent-or-their-creature-and-not-at-its-own-side", "a-real-enchantment-draws-for-an-opponents-spell-at-its-player-or-their-creature"]),
     (
         M::TriggersOnceOnly,
         &["603.2d"],
@@ -177,6 +189,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::LaterDrawIsEveryDraw, "gx-core::trigger::cond::nth"),
+    (M::ManaSpentAgainstTheSourcesValue, "gx-core::trigger::cond::arms"),
+    (M::CastTargetsUnread, "gx-core::trigger::program"),
     (M::TriggersOnceOnly, "gx-core::trigger::again"),
     (M::ExtraTriggersMultiply, "gx-core::trigger::again"),
     (M::ExtraTriggerIgnoresCause, "gx-core::trigger::again"),

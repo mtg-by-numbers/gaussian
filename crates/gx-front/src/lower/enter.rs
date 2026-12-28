@@ -99,6 +99,24 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     }
 }
 
+/// "If [condition], this enters with ...": the entry of `one`, the one ability under the condition `c`, with
+/// the test in it (CR 614.1c, 614.12), or `None` when `one` is no such ability.
+pub(super) fn under(c: &Value, one: &Value) -> Option<Result<Ability, Refusal>> {
+    let x = args(one);
+    let entering = kind(one) == Some("Replacement")
+        && x.get("active").and_then(Value::str) == Some("SourceEntering")
+        && own_entering(x.get("event"));
+    entering.then_some(())?;
+    let list = x.get("body")?;
+    let empty = Value::Obj(vec![("instructions".into(), Value::Arr(Vec::new()))]);
+    let test = Value::Obj(vec![
+        ("condition".into(), c.clone()),
+        ("otherwise".into(), empty),
+        ("then".into(), list.clone()),
+    ]);
+    Some(conditional(&test).map(|e| Ability::Enter(Box::new(e))))
+}
+
 /// The operands of the term `v`, of this family and form.
 fn term<'a>(v: &'a Value, family: &str, form: &str) -> Option<&'a [Value]> {
     let a = args(v);

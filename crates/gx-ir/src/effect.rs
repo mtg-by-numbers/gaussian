@@ -872,6 +872,61 @@ pub enum Effect {
     PickedCounters(Box<PickedCounters>),
     /// A number of counters shared out among any number of objects (CR 608.2d).
     SharedCounters(Box<SharedCounters>),
+    // fam-actions (appended)
+    /// Right after the phase the turn is in, or with `after_step` the step, a part is added to it
+    /// (CR 500.8 to 500.10). On a turn that isn't `whose` nothing is (CR 500.10a).
+    AddPart {
+        /// What is added.
+        what: AddedPart,
+        /// It follows the step the turn is in, not the phase.
+        after_step: bool,
+        /// The player who gets it; the active player where the text names nobody.
+        whose: PlayerRef,
+    },
+    /// One player flips coins, one after the other (CR 705.1); what is counted of them is read as
+    /// `Value::Bound` of [`Flips::WON`] and [`Flips::LOST`], of the latest such flips.
+    FlipCoins(Box<Flips>),
+}
+
+/// Coins that one player flips ([`Effect::FlipCoins`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Flips {
+    /// The player who flips, calls, and wins or loses (CR 705.2).
+    pub who: PlayerRef,
+    /// How many times.
+    pub times: FlipTimes,
+    /// The player calls each flip and wins or loses it; not where only heads and tails count, a flip
+    /// that nobody wins or loses (CR 705.2).
+    pub called: bool,
+}
+
+/// How many coins are flipped ([`Flips`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FlipTimes {
+    /// So many, read once before the first (CR 608.2h).
+    Number(Value),
+    /// Until the player loses one.
+    UntilLost,
+    /// The same, or until they choose to stop: asked after each flip they win (CR 608.2d).
+    UntilLostOrStopped,
+}
+
+impl Flips {
+    /// The bound value: the flips won; of flips that are not called, those that came up heads.
+    pub const WON: u8 = 192;
+    /// The bound value: the flips lost, or those that came up tails.
+    pub const LOST: u8 = 193;
+}
+
+/// A part added to a turn ([`Effect::AddPart`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AddedPart {
+    /// A beginning phase: untap, upkeep and draw steps (CR 501.1).
+    Beginning,
+    /// An upkeep step; after a phase, in a beginning phase without its other steps (CR 500.10).
+    Upkeep,
+    /// A combat phase (CR 506.1).
+    Combat,
 }
 
 /// What a life total is exchanged with ([`Effect::ExchangeLife`]).

@@ -51,6 +51,7 @@ fn seat_act_cause(on: On) -> Option<u8> {
         On::Surveils => Some(act_kind::SURVEILED),
         On::Amasses => Some(act_kind::AMASSED),
         On::Proliferates => Some(act_kind::PROLIFERATED),
+        On::Acts(kind) => Some(kind),
         On::DamagePrevented => Some(act_kind::DAMAGE_PREVENTED),
         On::PlayerBecomesTarget => Some(act_kind::PLAYER_TARGETED),
         _ => None,

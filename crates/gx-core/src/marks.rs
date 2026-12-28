@@ -101,8 +101,9 @@ pub mod link {
     /// Id on an ability on the stack made while a copy effect gave its source its abilities
     /// (`gx_prog::spell::MADE_UNLINKED`, CR 607.5, 607.5a): no choice was made for it, whatever its source
     /// is or where it is as it resolves (CR 113.7a), and the cards exiled with its source before are none
-    /// of its. On a card in exile: such an ability exiled it. `value` is the card id copied; it is not
-    /// read beside [`LINK_ORIGIN`]. An object-lifetime mark (CR 400.7).
+    /// of its. On a card in exile: such an ability exiled it. `value` is the number of the copy effect
+    /// (`gx_view::chars::chosen::EFFECT_NUMBER`); it is not read beside [`LINK_ORIGIN`]. An
+    /// object-lifetime mark (CR 400.7).
     pub const MADE_UNLINKED: u16 = gx_prog::spell::MADE_UNLINKED;
     /// Retired, never reused: the Ring's tempt count (CR 701.54c) is the seat
     /// fact `ring_level` (`gx_state::facts`, D-ARCH1).
@@ -113,10 +114,8 @@ pub mod link {
     /// id, `0x7E01`, stays free: `tests/link_turn_class.rs` holds it as the
     /// per-turn stand-in that equals no registered id.
     pub const DAMAGE_SEAT: u16 = 0x7E02;
-    /// Id on a card with mayhem in the graveyard its owner discarded it to this turn (CR
-    /// 702.187b, 400.7), written as it arrives (`act::tally::arrived`). Per-turn; no value:
-    /// a hand holds only its owner's cards (CR 400.3), so who discarded it is its owner, the
-    /// one player who may cast it from there.
+    /// Retired, never reused: that a card with mayhem was discarded this turn (CR 702.187b) is the
+    /// code of its arrival, `gx_state::facts::ARRIVED`.
     pub const DISCARDED: u16 = 0x7E90;
     /// Id on a permanent that a text asking for "another" counted as it entered this turn
     /// (`gx_prog::spell::tally::OWN_ENTRY`, which says what the value holds), written by
@@ -130,6 +129,10 @@ pub mod link {
     /// `exec::pair`, read by `gx_view::chars::pairs`, freed by `control::pairs` as the pair ends (CR
     /// 702.95e) and with its owner.
     pub const PAIRED: u16 = gx_prog::enter::PAIR_LINK;
+    /// Id on a creature that was declared as an attacker in some player's last finished turn (CR
+    /// 508.1): a bit for each such seat. Written by `control::last_attacks` as a turn ends, read by
+    /// `gx_view::chars::last_attack`; freed with its object. No row in a game that does not ask.
+    pub const LAST_ATTACKS: u16 = gx_prog::enter::LAST_ATTACKS_LINK;
     /// Id on a Saga with read ahead holding the chapter number its controller
     /// chose as it entered (1 to its final chapter number; CR 702.155b,
     /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
@@ -348,8 +351,8 @@ pub mod link {
     pub const UNLEASH: u16 = 0x7F67;
     /// Id on a card a discard exiled by its own madness (CR 702.35a): the
     /// batch's `LinkSet` of it pends the madness trigger
-    /// (`trigger::madness`). An object-lifetime mark, so CR 400.7 ends it
-    /// when the card leaves exile. Rules sub-orch run 27's.
+    /// (`trigger::madness`). CR 400.7 ends it when the card leaves exile, and the next turn's
+    /// beginning if it stays: what was discarded then was not discarded in that turn (701.9a).
     pub const MADNESS: u16 = 0x7F5E;
     /// Id on a card in exile that an effect gave suspend (CR 702.62a): value 1. Read only by
     /// `trigger::suspend`; an object-lifetime mark, so CR 400.7 ends it when the card leaves.
@@ -666,10 +669,11 @@ pub mod link {
         (TRIG_ONCE_GRANT, "TRIG_ONCE_GRANT"),
         (ACT_ONCE_TURN_GRANT, "ACT_ONCE_TURN_GRANT"),
         (MODES_GAME, "MODES_GAME"),
-        (DISCARDED, "DISCARDED"),
+        (DISCARDED, "DISCARDED (retired)"),
         (OWN_ENTRY, "OWN_ENTRY"),
         (COUNTERS_PUT, "COUNTERS_PUT"),
         (PAIRED, "PAIRED"),
+        (LAST_ATTACKS, "LAST_ATTACKS"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),

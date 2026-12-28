@@ -1,0 +1,62 @@
+# Four seats. A real creature card (Oracle id a990e744-bfc4-435d-aef6-6256ac10f5a6, {2}{U}{U}) may be cast from exile by "you",
+# its owner there (CR 109.5, 113.6b). p1 is offered its own card and not p2's. A permanent makes spells cost {1}
+# more, so five mana are spent. In answer nobody may cast a creature card, and the second one waits. The
+# spell resolves onto the battlefield. Exiled again, it is castable again.
+scenario a-real-creature-is-cast-from-exile-by-its-owner-and-nobody-else
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag cast exile oracle multiplayer
+def "Mist Glider" oracle a990e744-bfc4-435d-aef6-6256ac10f5a6
+def "Toll Stone" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 exile "Mist Glider" as @glider
+card p1 exile "Mist Glider" as @second
+card p2 exile "Mist Glider" as @foreign
+card p3 battlefield "Toll Stone" as @toll
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+castable-yard @glider
+castable-yard @second
+not-castable-yard @foreign
+
+[actions]
+p1 cast @glider as yard
+
+[expect]
+zone @glider stack
+not-castable-yard @second
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @glider battlefield
+zone @second exile
+castable-yard @second
+
+[actions]
+p1 op EXILE @glider
+
+[expect]
+zone @glider exile
+castable-yard @glider
+
+[actions]
+p1 cast @glider as yard
+
+[expect]
+zone @glider stack
+pool p1 0

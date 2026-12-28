@@ -7,6 +7,7 @@ use gx_core::control::{DecisionKind, Topic};
 use gx_core::marks::link;
 use gx_encode::facts::CardFacts;
 use gx_encode::kit::{permute, restore};
+use gx_prog::chosen::kind;
 use gx_encode::view::{ActiveCe, Board, CeScope, ChosenMarks, GrantedAbility, LinkedObject, Named, ObjectMark, Pending, SeatView};
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, ce_scope, combat_at, dur, face_change, record_to_words, with_protector};
 use gx_state::event::{Event, EventKind as K, emit};
@@ -207,6 +208,31 @@ fn an_effect_until_a_players_next_combat_ends_shows_whose_and_whether_this_one_c
     }
 }
 
+/// CR 607.2d, 614.12a, 708.2: every kind of choice that a permanent keeps is shown to each seat, a player as the
+/// viewer counts them, and of a face-down permanent to the seat alone that may look at it.
+#[test]
+fn every_kind_of_choice_a_permanent_keeps_is_shown() {
+    for (i, row) in gx_prog::chosen::ROWS.iter().enumerate() {
+        let k = i as u8 + 1;
+        assert_eq!(gx_prog::chosen::row(k).map(|r| r.link), Some(row.link));
+        let mut w = World::new();
+        let (open, down) = (w.mk(0, zone::battlefield(N), 1, BEAR), w.mk(1, zone::battlefield(N), 1, SECRET));
+        w.em(Event::new(K::TurnFaceDown, 0).with_a(down).with_cause(face_down::PLAIN), &[]);
+        for o in [open, down] {
+            w.link(o, row.link, 1);
+        }
+        w.pull();
+        for seat in 0..N as u8 {
+            let v = SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat);
+            // Seat 1 is so many seats after the viewer.
+            let player = (1 + N as u16 - u16::from(seat)) % N as u16;
+            let value = Some(if k == kind::PLAYER { player } else { 1 });
+            assert_eq!(v.chosen_marks(0).of(k), value, "kind {k}, seat {seat}");
+            assert_eq!(v.chosen_marks(1).of(k), value.filter(|_| seat == 1), "kind {k} face down, seat {seat}");
+        }
+    }
+}
+
 #[test]
 fn links_marks_extra_faces_and_zero_alloc() {
     let mut w = World::new();
@@ -242,12 +268,14 @@ fn links_marks_extra_faces_and_zero_alloc() {
         (v.chosen_marks(0), v.chosen_marks(4), lo, ms)
     };
     let (cm0, cm_h0, lo0, ms0) = snap(&mut w, 0);
-    assert_eq!(cm0, ChosenMarks { creature_type: 42, colour: Some(3), word: Some(1), size: Some(1), player: Some(2) });
+    let of = |player| [(kind::TYPE, 42), (kind::COLOUR, 3), (kind::WORD, 1), (kind::SIZE, 1), (kind::PLAYER, player)].map(|(k, v)| (k, Some(v)));
+    let chose = |cm: &ChosenMarks| of(0).map(|(k, _)| (k, cm.of(k)));
+    assert_eq!((chose(&cm0), cm0.of(kind::NAME)), (of(2), None));
     assert_eq!(cm_h0, ChosenMarks::default());
     assert_eq!(lo0, vec![LinkedObject { source: Named::Object(0), linked: Named::Object(3), link_id: 3 }, LinkedObject { source: Named::Object(0), linked: Named::Object(3), link_id: 4 }]);
     let (cm1, cm_h1, lo1, ms1) = snap(&mut w, 1);
-    assert_eq!(cm1, ChosenMarks { player: Some(1), ..cm0 });
-    assert_eq!((cm_h1.creature_type, lo1.len()), (99, 3));
+    assert_eq!(chose(&cm1), of(1));
+    assert_eq!((cm_h1.of(kind::TYPE), lo1.len()), (Some(99), 3));
     assert!(ms0.iter().all(|m| m.kind > link::CARD.1 && m.kind != link::HELD));
     let mv = |ms: &[ObjectMark], k| ms.iter().find(|m| m.kind == k).unwrap().value;
     for (k, v0, v1) in [

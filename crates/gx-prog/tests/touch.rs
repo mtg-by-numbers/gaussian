@@ -134,6 +134,19 @@ fn a_count_of_an_earlier_turn_feels_no_step_of_a_payment() {
     }
 }
 
+/// CR 508.1, 404.1: the marks of a turn's attackers are written as it ends, so no payment moves them. A card
+/// that a payment puts into a graveyard is one more that was discarded or milled this turn, and no other
+/// card's way there changes.
+#[test]
+fn the_marks_of_a_turn_feel_what_can_write_them() {
+    let (attacked, arrived) = (one(atom::ATTACKED_LAST_TURN, 0), one(atom::ARRIVED_THIS_TURN, 7));
+    for step in [TAPS, Touch::HURTS, Touch::COUNTS, Touch::leaves(zone_bit::HAND)] {
+        assert!(!attacked.moved_by(step) && !arrived.moved_by(step), "{step:?}");
+    }
+    let yard = arrived.touch(zone_bit::GRAVEYARD);
+    assert!(yard.meets(Touch::leaves(zone_bit::HAND)) && !yard.meets(TAPS));
+}
+
 /// "Only your opponents may activate this" asks who controls the source, which the end of an effect can
 /// change (CR 602.2, 611.3b); "only during your turn" asks nothing that a payment moves (CR 102.1).
 #[test]

@@ -35,6 +35,14 @@ group! {
     CycledXReadsZero,
     /// An effect on the object a delayed trigger holds is on nothing (wrong, CR 603.7c).
     HeldEffectOnNothing,
+    /// A delayed trigger holds none of the group an earlier instruction acted on (wrong, CR 603.7c).
+    HeldGroupEmpty,
+    /// Each of several attachments has to be attached (wrong, CR 608.2d).
+    AttachEachForced,
+    /// The total of the cards revealed is the greatest one alone (wrong, CR 608.2h).
+    RevealedTotalIsTheGreatest,
+    /// Each token created passes the test asked of it (wrong, CR 608.2h).
+    CreatedTestIgnored,
 }
 
 /// The `crate::toggle::on` name of a variant that breaks the front end or the compiler.
@@ -48,6 +56,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::InTurnLeavesYouOut => "in-turn-leaves-you-out",
         M::EachObjectAnywhere => "each-object-anywhere",
         M::HeldEffectOnNothing => "held-effect-on-nothing",
+        M::HeldGroupEmpty => "held-group-empty",
+        M::AttachEachForced => "attach-each-forced",
+        M::RevealedTotalIsTheGreatest => "revealed-total-is-the-greatest",
+        M::CreatedTestIgnored => "created-test-ignored",
         _ => return None,
     })
 }
@@ -169,6 +181,35 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-takes-its-blockers-at-the-end-of-combat-and-keeps-them",
         ],
     ),
+    (
+        M::HeldGroupEmpty,
+        &["603.7c"],
+        &[
+            "a-real-spell-sacrifices-the-attackers-it-pumped-at-the-next-end-step",
+            "a-real-creature-animates-two-artifacts-and-sacrifices-them-at-the-end-step",
+        ],
+    ),
+    (
+        M::AttachEachForced,
+        &["608.2d"],
+        &[
+            "a-real-spell-attaches-each-attachment-to-a-creature-of-its-own",
+            "a-real-spell-leaves-an-attachment-its-controller-declines",
+        ],
+    ),
+    (
+        M::RevealedTotalIsTheGreatest,
+        &["608.2h"],
+        &[
+            "a-real-creature-enters-with-the-total-mana-value-of-the-revealed-cards",
+            "a-real-creature-counts-only-the-cards-players-could-reveal",
+        ],
+    ),
+    (
+        M::CreatedTestIgnored,
+        &["608.2h"],
+        &["a-real-token-copy-that-is-a-creature-stays-as-it-is"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -187,4 +228,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EachObjectAnywhere, "gx-compile::routine::each_object"),
     (M::CycledXReadsZero, "gx-core::trigger::carry"),
     (M::HeldEffectOnNothing, "gx-compile::effects"),
+    (M::HeldGroupEmpty, "gx-compile::routine::delayed_trigger"),
+    (M::AttachEachForced, "gx-compile::routine::attach"),
+    (M::RevealedTotalIsTheGreatest, "gx-compile::routine::results"),
+    (M::CreatedTestIgnored, "gx-compile::routine::created"),
 ];

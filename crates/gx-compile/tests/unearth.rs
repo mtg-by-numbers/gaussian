@@ -156,7 +156,7 @@ fn madness_with_x_compiles_and_feeds_alt_branch() {
             Ability::Keyword(Keyword::Madness(m)),
             Ability::Spell(Body {
                 effects: vec![Effect::If {
-                    cond: Cond::AltCostPaid,
+                    cond: Cond::AltCostPaid(gx_ir::casting::AltCost::Madness),
                     then: vec![Effect::GainLife(
                         PlayerSet::One(PlayerRef::You),
                         Value::X,

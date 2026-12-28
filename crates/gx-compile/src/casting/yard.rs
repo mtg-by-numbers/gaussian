@@ -1,11 +1,16 @@
 //! `gx-compile::casting::yard`: the keywords that let a card be cast from its
 //! owner's graveyard for an extra cost: retrace (CR 702.81a), jump-start (CR
-//! 702.133a) and escape (CR 702.138a).
+//! 702.133a) and escape (CR 702.138a); and the card's own permission in no
+//! keyword ([`permission`], CR 601.3).
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md#algorithms).
 
 use super::{Refusal, Rows, alternative, flag, leg, prog, push_unique};
 use crate::filter::Subtypes;
+use gx_ir::casting::Casting;
+use gx_ir::cost::CostPart;
+use gx_ir::filter::Zone;
+use gx_ir::flow::Cond;
 
 /// CR 702.34a, 118.3, 601.2h: a flashback cost with one supported non-mana leg
 /// and optional mana (`FlashCost::Cost`), never beside another non-alternative
@@ -157,6 +162,72 @@ pub(super) fn yard_cost(
             ..r
         },
     )
+}
+
+/// CR 601.3, 113.6: the permission `x` to cast the card from its owner's graveyard, or from exile,
+/// for its own mana cost `own`, `None` when `x` is another way to cast. A bare one is a record of its own,
+/// which holds while the condition of a `Casting::If` around it does; one with more parts to pay
+/// (CR 118.8) is [`yard_cost`]'s record for the mana cost and those parts together, so the one
+/// cost reader prices it, and has no condition.
+pub(super) fn permission(
+    x: &Casting,
+    own: Option<&gx_ir::cost::ManaCost>,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Option<Result<(), Refusal>> {
+    let (when, from, added) = match x {
+        Casting::OwnFrom(z, c) => (None, *z, c),
+        Casting::If(k, x) => match &**x {
+            Casting::OwnFrom(z, c) => (Some(&**k), *z, c),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(if added.parts.is_empty() {
+        bare(when, from, st, rows)
+    } else if from == Zone::Graveyard {
+        priced(when, (own, added), st, rows)
+    } else {
+        Err("engine:exile cost".into())
+    })
+}
+
+/// [`permission`] with nothing more to pay than the mana cost.
+fn bare(when: Option<&Cond>, from: Zone, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    // CR 118.9a: which of its costs such a cast pays is not asked.
+    if rows.records.iter().any(|r| r.alternative() || r.legged()) {
+        return Err("engine:yard cost".into());
+    }
+    let record = prog::Casting {
+        yard_own: from == Zone::Graveyard,
+        exile_own: from == Zone::Exile,
+        ..Default::default()
+    };
+    // Wrong compile (CR 601.3): the permission holds always.
+    match when.filter(|_| !crate::toggle::on("yard-condition-dropped")) {
+        Some(k) => crate::routine::m1p::castcond::yard(record, k, st, rows),
+        None => push_unique(rows, record),
+    }
+}
+
+/// [`permission`] with `added` to pay beside the mana cost `own` (CR 601.2f, 118.8).
+fn priced(
+    when: Option<&Cond>,
+    (own, added): (Option<&gx_ir::cost::ManaCost>, &gx_ir::cost::Cost),
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    // CR 118.6: a card with no mana cost has none to pay.
+    let (Some(own), None) = (own, when) else {
+        return Err("engine:yard cost".into());
+    };
+    let mut parts = vec![CostPart::Mana(*own)];
+    // Wrong compile (CR 118.8): the parts are paid in place of the mana cost.
+    if crate::toggle::on("yard-own-cost-dropped") {
+        parts.clear();
+    }
+    parts.extend(added.parts.iter().cloned());
+    yard_cost(&gx_ir::cost::Cost { parts }, st, rows, 0)
 }
 
 /// CR 702.81a: retrace grants a graveyard cast permission with a required

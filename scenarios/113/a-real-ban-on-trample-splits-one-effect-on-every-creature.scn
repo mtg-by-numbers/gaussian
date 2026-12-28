@@ -1,0 +1,56 @@
+# One ability gives all creatures trample and haste. The ban (Oracle id 263408e6-b315-4af5-8cb8-3fd1aa88e48c) leaves trample out for the
+# creatures of its controller's opponents alone: they get haste. After it has left, the others still have trample from the
+# ability, and those none.
+scenario a-real-ban-on-trample-splits-one-effect-on-every-creature
+cites 113.11
+source cr-rule 113.11
+seats 4
+format commander
+tag keyword multiplayer oracle layers duration set
+def "Tusk Tyrant" oracle 263408e6-b315-4af5-8cb8-3fd1aa88e48c
+def "Rally Lady" oracle d209b948-9afb-4fd1-a961-72c87282878c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Tusk Tyrant" as @ban
+card p1 battlefield "Rally Lady" as @lady
+card p1 battlefield "Moss Bear" as @mine
+card p2 battlefield "Moss Bear" as @theirs
+card p3 battlefield "Red Giant" as @third
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @mine trample
+not-keyword @mine haste
+
+[actions]
+p1 activate @lady
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @mine haste
+has-keyword @theirs haste
+has-keyword @third haste
+has-keyword @mine trample
+not-keyword @theirs trample
+not-keyword @third trample
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+has-keyword @mine trample
+has-keyword @lady trample
+not-keyword @theirs trample
+not-keyword @third trample
+has-keyword @theirs haste

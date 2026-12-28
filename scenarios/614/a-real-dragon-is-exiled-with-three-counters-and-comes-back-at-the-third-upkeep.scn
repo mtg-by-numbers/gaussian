@@ -1,0 +1,56 @@
+# The Dragon would die: it is exiled with three egg counters. Each of its owner's upkeeps takes one off, and with the last
+# one it returns (CR 614.6, 122.6, 603.2).
+scenario a-real-dragon-is-exiled-with-three-counters-and-comes-back-at-the-third-upkeep
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replace exile oracle
+def "Egg Dragon" oracle c2f42c67-ff88-4248-bfa5-79a18c6473d5
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Egg Dragon" as @s
+card p1 hand "Strike Down" as @one
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{G}{G}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @s
+p1 pass
+p2 pass
+
+[expect]
+zone @s exile
+now-counter @s egg 3
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+zone @s exile
+now-counter @s egg 2
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+now-counter @s egg 1
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+zone @s battlefield

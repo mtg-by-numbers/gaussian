@@ -1,0 +1,62 @@
+# A creature of player 1 dies and may be returned at the beginning of the next end step (Oracle id
+# 7b5c3d28-6d8b-488b-b088-567b24faadc7). That ability is on the stack when player 2 exiles the card from the graveyard
+# (Oracle id 4ef583ab-e0a0-4e4b-bd65-af766038b1fd), so nothing is asked (CR 608.2d).
+scenario a-real-dead-creature-exiled-in-answer-to-the-end-step-ability-is-not-asked-about
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Caretaker" oracle 7b5c3d28-6d8b-488b-b088-567b24faadc7
+def "Small Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Yard Eater" oracle 4ef583ab-e0a0-4e4b-bd65-af766038b1fd
+
+[setup]
+card p1 battlefield "Caretaker" as @g
+card p1 battlefield "Small Elf" as @a
+card p2 battlefield "Yard Eater" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 op DESTROY @a
+
+[expect]
+new-object @a
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @e target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end
+stack 0
+zone @a exile

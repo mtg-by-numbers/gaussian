@@ -199,6 +199,41 @@ fn expand_divided(div: &[Value], max: i64) -> Option<Vec<Value>> {
     Some(out)
 }
 
+/// The branch `inst`, whose arms deal a divided or a whole amount (CR 608.2c), with each arm for `max`
+/// places: its divided instructions once per target, any other on the whole word.
+fn expand_arms(inst: &Value, max: i64, is_divided: &impl Fn(&Value) -> bool) -> Option<Value> {
+    if inst.get("kind")?.str()? != "If" || names_target_or_share(inst.get("args")?.get("condition")?) {
+        return None;
+    }
+    let map = super::m1_t4::Map::first_of(max, 0);
+    let mut out = inst.clone();
+    let args = super::m1_t4::field_mut(&mut out, "args")?;
+    let mut shares = false;
+    for key in ["then", "otherwise"] {
+        let steps = super::m1_t4::field_mut(super::m1_t4::field_mut(args, key)?, "instructions")?;
+        let mut new = Vec::new();
+        for x in steps.arr()? {
+            if is_divided(x) {
+                new.extend(expand_divided(core::slice::from_ref(x), max)?);
+                shares = true;
+            } else if has_share(x) {
+                return None;
+            } else {
+                let mut x = x.clone();
+                super::m1_t4::rewrite(&mut x, &map);
+                new.push(x);
+            }
+        }
+        *steps = Value::Arr(new);
+    }
+    // Wrong lowering (CR 608.2c): the amount stays divided where the text says "instead".
+    if crate::toggle::on("divided-instead-ignored") {
+        let divided = args.get("otherwise")?.clone();
+        *super::m1_t4::field_mut(args, "then")? = divided;
+    }
+    shares.then_some(out)
+}
+
 /// Expands a single `Optional` or `If { otherwise: [] }` whose body/then holds only
 /// divided instructions (constant totals only, CR 601.2d, 608.2d).
 fn expand_wrapped(inst: &Value, max: i64, is_divided: &impl Fn(&Value) -> bool) -> Option<Value> {
@@ -301,7 +336,9 @@ fn spread(a: &Value, w: &Word) -> Option<(Value, usize)> {
         &instrs[head..]
     } else if constant {
         let pre = instrs.iter().take_while(|x| !names_target_or_share(x)).count();
-        let wrapped = expand_wrapped(instrs.get(pre)?, w.max, &is_divided)?;
+        let one = instrs.get(pre)?;
+        let wrapped = expand_wrapped(one, w.max, &is_divided)
+            .or_else(|| others.is_empty().then(|| expand_arms(one, w.max, &is_divided))?)?;
         out.extend(instrs[..pre].iter().cloned());
         out.push(wrapped);
         &instrs[pre + 1..]
@@ -356,6 +393,11 @@ fn ability(a: &Value) -> Answer<Ability> {
     if let Some(ab) = crate::lower::xrun::divided(a) {
         return Some(Ok(ab));
     }
+    // CR 207.2c: an ability word around the ability says nothing about its targets.
+    let mut a = a;
+    while a.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        a = a.get("args")?.get("ability")?;
+    }
     let w = word(a)?;
     let (spread, rest_len) = spread(a, &w)?;
     let since = crate::fields::mark();
@@ -387,6 +429,26 @@ fn ability(a: &Value) -> Answer<Ability> {
         b.divided = Some(TargetForm::Divided { spec, up_to, total });
         Ok(ab)
     }))
+}
+
+/// The body of a mode or of a reflexive trigger (CR 700.2c, 603.12) whose `announcement` and `body`
+/// are those of `a` with a divided word, lowered as a spell's own; `None` for any other.
+pub(in crate::lower) fn part(ann: &Value, body: &Value) -> Answer<gx_ir::effect::Body> {
+    let a = Value::Obj(vec![
+        ("kind".into(), Value::Str("Spell".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![
+                ("announcement".into(), ann.clone()),
+                ("body".into(), body.clone()),
+            ]),
+        ),
+    ]);
+    match ability(&a)? {
+        Ok(Ability::Spell(b)) => Some(Ok(b)),
+        Ok(_) => Some(Err(shape("divided target"))),
+        Err(r) => Some(Err(r)),
+    }
 }
 
 /// `DistributedShare(i)`: target `i`'s share (CR 601.2d).

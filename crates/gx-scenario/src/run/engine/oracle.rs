@@ -21,6 +21,8 @@ use super::{Mutation, ScenarioProgram, not_impl, refused};
 use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
 use gx_bench::real::RealBook;
+use gx_front::ir::ability::Ability;
+use gx_front::ir::casting::Casting;
 use gx_front::ir::filter::CardType;
 use gx_front::lower::{Lowered, Verdicts, index::Index};
 use gx_front::ogram::{self, Release};
@@ -407,7 +409,6 @@ impl Opened {
     /// The keyword line grouping of face `fi` (`c`) of `l` (see [`lines`]);
     /// read from the rules text only for a face with two or more keywords.
     fn keyword_groups(&self, l: &Lowered, fi: usize, c: &gx_front::ir::card::Card) -> Vec<usize> {
-        use gx_front::ir::ability::Ability;
         let keywords: Vec<String> = c
             .abilities
             .iter()
@@ -579,14 +580,33 @@ fn drop_ability(id: &str, l: &mut Lowered) {
     DROPPED.with_borrow(|d| {
         if let Some((o, k)) = d
             && o == id
-            && *k < l.card.abilities.len()
+            && let Some(at) = (0..l.card.abilities.len())
+                .filter(|&i| !alt_keyword(&l.card.abilities[i]))
+                .nth(*k)
         {
-            l.card.abilities.remove(*k);
-            if *k < l.card.paragraphs.len() {
-                l.card.paragraphs.remove(*k);
+            let gone = remove_at(l, at);
+            // The keyword of the alternative cost goes with the cost it names.
+            if let Ability::Casting(c) = gone
+                && matches!(*c, Casting::AlternativeCost(_))
+                && let Some(at) = l.card.abilities.iter().position(alt_keyword)
+            {
+                remove_at(l, at);
             }
         }
     });
+}
+
+/// The lowered name of a printed alternative cost (CR 118.9): no ability of its own, so `k` does
+/// not count it.
+fn alt_keyword(a: &Ability) -> bool {
+    matches!(a, Ability::Casting(c) if matches!(**c, Casting::AltKeyword(_)))
+}
+
+fn remove_at(l: &mut Lowered, at: usize) -> Ability {
+    if at < l.card.paragraphs.len() {
+        l.card.paragraphs.remove(at);
+    }
+    l.card.abilities.remove(at)
 }
 
 /// The row of each def by its name, and of each dungeon by its Oracle id: it comes from
@@ -724,7 +744,7 @@ fn program_subtypes(book: &RealBook) -> BTreeMap<String, u16> {
 }
 
 fn card_loyalty(l: &Lowered) -> Vec<Option<u8>> {
-    use gx_front::ir::{ability::Ability, effect::Counter, value::Value};
+    use gx_front::ir::{effect::Counter, value::Value};
     std::iter::once(&l.card)
         .chain(&l.faces)
         .map(|c| {
@@ -743,7 +763,7 @@ fn card_loyalty(l: &Lowered) -> Vec<Option<u8>> {
 
 /// The wrong engines that take a card's preventions or its other damage and "instead" rows away.
 fn forget(cards: &mut [Lowered], mutation: Mutation) {
-    use gx_front::ir::ability::{Ability, Repl};
+    use gx_front::ir::ability::Repl;
     use gx_front::ir::shield::DamageHow;
     if mutation == Mutation::PreventionIgnored {
         // A card that also changes damage keeps those rows: only its prevention goes.
@@ -770,6 +790,7 @@ fn forget(cards: &mut [Lowered], mutation: Mutation) {
                                 | Repl::DiesExileInsteadReflexive { .. }
                                 | Repl::ToGraveyardInstead { .. }
                                 | Repl::DiesInstead { .. }
+                                | Repl::MovedThen { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
                                 | Repl::SelfDiscardedInstead { .. }
                                 | Repl::TokensTimes(_)

@@ -131,7 +131,7 @@ pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
             kind,
             rider,
         })),
-        _ => Err(shape("conditional then")),
+        _ => when_repl(x).unwrap_or_else(|| Err(shape("conditional then"))),
     }))
 }
 

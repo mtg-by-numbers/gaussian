@@ -176,7 +176,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
         }
         Rule::MustBlockObject(_) => return Err("engine:must block object".to_owned()),
         Rule::Company { .. } => return Err("engine:company by effect".to_owned()),
-        Rule::BlocksDespiteWalk(_) => return Err("engine:blocks as though by effect".to_owned()),
+        Rule::BlocksDespite(_) => return Err("engine:blocks as though by effect".to_owned()),
         Rule::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
         Rule::MinBlockers(_) => return Err("engine:min blockers not built".to_owned()),
         Rule::CantBlockMatching(gx_ir::filter::Filter::SameObject(ObjRef::Source)) if one => {

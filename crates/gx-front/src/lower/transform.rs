@@ -11,7 +11,7 @@
 use super::{args, kind};
 use crate::json::Value;
 use gx_ir::effect::Counter;
-use gx_ir::filter::{Designation, Filter, KeywordFamily, Prop, Zone};
+use gx_ir::filter::{Arrival, Designation, Filter, KeywordFamily, Prop, Zone};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The filter an `ObjectFilter::State` atom `v` lowers to, or `None` for any
@@ -78,6 +78,11 @@ pub fn history(v: &Value) -> Option<Filter> {
         return arrived(a);
     }
     let ev = a.get("event")?;
+    if ev.str() == Some("Attacked")
+        && let Some(whose) = a.get("window").and_then(|w| w.get("LastTurnOf"))
+    {
+        return last_attack(whose);
+    }
     let win = a.get("window").and_then(Value::str)?;
     if ev.str() == Some("AbilityActivated") && win == "ThisTurn" {
         return Some(Filter::ActivatedThisTurn);
@@ -86,9 +91,14 @@ pub fn history(v: &Value) -> Option<Filter> {
     if win == "ThisTurn" {
         match ev.str() {
             Some("DiedOrPutFromBattlefield") => {
-                return Some(Filter::ArrivedThisTurn(Some(Zone::Battlefield)));
+                return Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Battlefield)));
             }
-            Some("PutIntoGraveyard") => return Some(Filter::ArrivedThisTurn(None)),
+            Some("PutIntoGraveyard") => return Some(Filter::ArrivedThisTurn(Arrival::Anywhere)),
+            Some("Milled") => return Some(Filter::ArrivedThisTurn(Arrival::Milled)),
+            // CR 702.29a: a card is cycled by discarding it.
+            Some("Discarded" | "CycledOrDiscarded") => {
+                return Some(Filter::ArrivedThisTurn(Arrival::Discarded));
+            }
             _ => {}
         }
     }
@@ -107,15 +117,25 @@ pub fn history(v: &Value) -> Option<Filter> {
     None
 }
 
+/// "It attacked during its controller's last turn", or during yours (CR 508.1).
+fn last_attack(whose: &Value) -> Option<Filter> {
+    let yours = match kind(whose)? {
+        "AbilityController" => true,
+        "ControllerOf" if kind(args(whose)) == Some("Candidate") => false,
+        _ => return None,
+    };
+    Some(Filter::AttackedLastTurn { yours })
+}
+
 /// "Put into a graveyard from the battlefield / from a library / from anywhere
 /// this turn" (CR 400.7, 404.1, 500.4): any other `from` is `None`, the
 /// arrival code (`gx_state::facts::arrived`) folding the other zones together.
 fn arrived(a: &Value) -> Option<Filter> {
     let from = a.get("from")?;
     match from.str() {
-        _ if from.is_null() => Some(Filter::ArrivedThisTurn(None)),
-        Some("Battlefield") => Some(Filter::ArrivedThisTurn(Some(Zone::Battlefield))),
-        Some("Library") => Some(Filter::ArrivedThisTurn(Some(Zone::Library))),
+        _ if from.is_null() => Some(Filter::ArrivedThisTurn(Arrival::Anywhere)),
+        Some("Battlefield") => Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Battlefield))),
+        Some("Library") => Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Library))),
         _ => None,
     }
 }

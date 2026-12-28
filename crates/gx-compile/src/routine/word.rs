@@ -464,16 +464,22 @@ pub(super) fn gather(t: &mut Text<'_>) {
 /// `None` when `e` reads none.
 pub(crate) fn picks(e: &Effect, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
     let mut arm = e.clone();
-    let run = t.word.as_ref().and_then(|p| p.run);
     let word = set_of(&mut arm)
         .filter(|s| **s == ObjSet::RunWord)
-        .and_then(|s| word_of(s, run));
-    let Some(k) = word.and_then(|w| t.words().iter().position(|x| *x == w)) else {
+        .and_then(|s| gathered(s, t));
+    let Some(word) = word else {
         return Ok(None);
     };
     let n = t.reg()?;
-    t.lines.push(format!("COUNT_SET r{n}, s@W{k}@, #0"));
+    t.lines.push(format!("COUNT_SET r{n}, {word}, #0"));
     Ok(Some(format!("r{n}")))
+}
+
+/// The set register of the word `s` names, when the body's words are gathered.
+pub(super) fn gathered(s: &ObjSet, t: &Text<'_>) -> Option<String> {
+    let w = word_of(s, t.word.as_ref()?.run)?;
+    let k = t.words().iter().position(|x| *x == w)?;
+    Some(format!("s@W{k}@"))
 }
 
 /// Whether a scoped wrong compile has the instruction `arm` act on the first target of its word only.

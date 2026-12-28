@@ -78,6 +78,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::CountersPut { .. } => return Err(atom("counters put")),
         // CR 702.95b: the program scope reads the pair (`program_scope`).
         Filter::Paired { .. } => return Err(atom("paired")),
+        // CR 508.1: the program scope reads the mark of the last turns (`program_scope`).
+        Filter::AttackedLastTurn { .. } => return Err(atom("attacked last turn")),
         // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
         Filter::AttackedControllerThisCombat => {
             return Err("engine:attacked controller this combat not built".into());

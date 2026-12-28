@@ -1,0 +1,42 @@
+# A commander would die. It is exiled and the Ooze gets its counters; only then may its owner put it into the command zone
+# (CR 903.9a, 614.6; ruling 2018-07-13).
+scenario a-real-ooze-grows-for-a-commander-that-then-goes-to-the-command-zone
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Eating Ooze" oracle 4696decb-7bff-4c6b-8a7b-9ec324faefde
+def "Old Lord" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Eating Ooze" as @s
+commander p2 "Old Lord" battlefield as @c
+card p1 hand "Strike Down" as @kill
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{G}{G}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kill target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+zone @c exile
+counter @s +1/+1 2
+
+[actions]
+p2 choose 1
+
+[expect]
+zone @c command
+counter @s +1/+1 2

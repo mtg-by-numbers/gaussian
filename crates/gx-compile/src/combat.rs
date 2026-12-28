@@ -50,7 +50,7 @@ use crate::rule::Kind as RuleKind;
 use crate::statics::{Rel, Scope};
 use gx_ir::cost::ManaCost;
 use gx_ir::filter::{Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
-use gx_ir::rule::Rule;
+use gx_ir::rule::{AsThough, Rule};
 use gx_ir::statics::Scope as IrScope;
 use gx_prog::combat::{Check, Kind, Scope as CheckScope};
 use gx_prog::filter::{Filter, needs};
@@ -462,15 +462,21 @@ pub fn company(r: &Rule, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> 
     })
 }
 
-/// The check a `Rule::BlocksDespiteWalk` over the blockers of `sc` compiles to (CR 509.1b, 609.4).
-pub fn despite(walk: Option<u8>, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
-    use gx_prog::combat::despite::{EVERY, WALK};
+/// The check a `Rule::BlocksDespite` over the blockers of `sc` compiles to (CR 509.1b, 609.4).
+pub fn despite(what: AsThough, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    use gx_prog::combat::despite::{EVERY, HAS_SHADOW, NO_SHADOW, NO_WALK, WALK, WHAT};
     let (scope, who) = group(sc, st)?;
+    let (what, walk) = match what {
+        AsThough::NoWalk(walk) => (NO_WALK, walk),
+        AsThough::NoShadow => (NO_SHADOW, None),
+        AsThough::HasShadow => (HAS_SHADOW, None),
+    };
     // Wrong compile (CR 702.14c): one landwalk is read as all of them.
     let walk = walk.filter(|_| !crate::toggle::on("one-landwalk-is-every"));
     let mut pips = [0; 8];
     pips[WALK] = walk.unwrap_or(0);
-    pips[EVERY] = u8::from(walk.is_none());
+    pips[EVERY] = u8::from(what == NO_WALK && walk.is_none());
+    pips[WHAT] = what;
     Ok(Check {
         kind: Kind::Despite,
         scope,

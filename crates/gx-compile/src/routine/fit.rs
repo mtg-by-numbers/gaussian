@@ -28,6 +28,7 @@
 use crate::effects::LIVE_SCOPE;
 use crate::filter::Refusal;
 use gx_prog::delayed;
+use gx_prog::enter::DESIGNATE_ACT;
 use gx_prog::filter::{Filter, operand::kind};
 use gx_prog::op::{Opcode, REGS, Slot, counter_in};
 
@@ -85,7 +86,8 @@ fn shown(op: Opcode) -> Shown {
         O::Reveal | O::LookAt | O::Tap | O::Untap | O::Cast => Shown::MayWrite,
         O::CreateToken | O::CreateTokenCopy | O::AddCounters | O::RemoveCounters => Shown::MayWrite,
         O::GainLife | O::LoseLife | O::DealDamage | O::AddMana => Shown::MayWrite,
-        O::AddEffect | O::Delay => Shown::MayWrite,
+        // Of its codes only the record of an act ([`step`]).
+        O::AddEffect | O::Delay | O::Designate => Shown::MayWrite,
         _ => Shown::No,
     }
 }
@@ -220,6 +222,10 @@ fn step(line: &str, base: usize, words: &[u32]) -> Result<Step, Refusal> {
             (Slot::Filter, Part::Num(n)) => s.filter = filter_at(op, n, base)?,
             _ => {}
         }
+    }
+    // Another code's value may number a filter, whose registers no operand shows.
+    if op == Opcode::Designate && s.parts[1] != Part::Num(DESIGNATE_ACT.into()) {
+        return Err(FULL.into());
     }
     if let (Opcode::PayCost, Part::Num(ix)) = (op, s.parts[1]) {
         s.reads |= paid_from(ix);

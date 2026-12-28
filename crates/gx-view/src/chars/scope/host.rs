@@ -35,12 +35,9 @@ pub(super) fn host_matches<B: Board>(b: &B, q: &Ask<'_>, ctl: u8) -> bool {
         if gx_state::mutant::on("static-source-filter-ignored") {
             return true;
         }
-        if q.arg.0 & static_cond::SOURCE_ALT_PAID != 0
-            && b.facts()
-                .slot_facts
-                .get(src)
-                .is_none_or(|&w| gx_state::facts::get(w, gx_state::facts::ALT) == 0)
-        {
+        // CR 118.9, 702.176a: the alternative cost it was cast for, and no other.
+        let paid = |&w: &u64| gx_state::facts::cast_for(w, u64::from(q.arg.0));
+        if q.arg.0 != 0 && !b.facts().slot_facts.get(src).is_some_and(paid) {
             return false;
         }
         src

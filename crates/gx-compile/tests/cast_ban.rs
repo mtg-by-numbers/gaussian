@@ -115,7 +115,7 @@ fn a_condition_no_evaluator_answers_outside_a_trigger_is_refused_by_name() {
     let st = Subtypes::default();
     // "If its alternative cost was paid" is a trigger's row: a ban that asked it
     // would read every answer as "not met" (CR 101.2).
-    let paid = Cond::AltCostPaid;
+    let paid = Cond::AltCostPaid(gx_ir::casting::AltCost::Evoke);
     let mut row = Row::default();
     assert_eq!(
         player_rule::ban((PlayerSet::All, &CREATURE), Some(&paid), &st, &mut row),

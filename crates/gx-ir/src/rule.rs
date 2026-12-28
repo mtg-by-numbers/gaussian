@@ -17,6 +17,19 @@ use crate::effect::Counter;
 use crate::filter::{Filter, ObjRef, PlayerRef};
 use crate::keyword::Keyword;
 
+/// What a creature that blocks [`Rule::BlocksDespite`] an evasion ability reads as other than it is
+/// (CR 609.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AsThough {
+    /// The attacker has no landwalk (CR 702.14c): of one kind, as
+    /// [`Keyword::Landwalk`](crate::keyword::Keyword::Landwalk) writes it, or of any.
+    NoWalk(Option<u8>),
+    /// The attacker has no shadow (CR 702.28b): a blocker that has shadow can't block it.
+    NoShadow,
+    /// The blocker has shadow (CR 702.28b), as it may have.
+    HasShadow,
+}
+
 /// One rule-changing effect.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
@@ -191,16 +204,17 @@ pub enum Rule {
     /// 611.2a): all of them, or (`true`) only the next one cast (CR 601.2i). Given by
     /// `Effect::TurnRule`.
     SpellsCantBeCountered(Filter, bool),
-    /// The creatures can block an attacker as though it did not have landwalk (CR 509.1b, 609.4,
-    /// 702.14c): of one kind, as [`Keyword::Landwalk`](crate::keyword::Keyword::Landwalk) writes it,
-    /// or of any. Every other bar on the block stays.
-    BlocksDespiteWalk(Option<u8>),
+    /// The creatures can block an attacker "as though" one evasion ability were not in the way (CR
+    /// 509.1b, 609.4). Every other bar on the block stays.
+    BlocksDespite(AsThough),
     /// The creatures can't block unless the attacking player is what the filter asks
     /// ([`Filter::Player`]; CR 506.2, 509.1b).
     CantBlockUnless(Filter),
     /// The player may activate loyalty abilities of the permanents that pass the filter more freely
     /// (CR 606.3).
     LoyaltyMay(Loyalty, Filter),
+    /// The player chooses which creatures of the other players block, and how (CR 509.1a, 101.1).
+    DecidesBlocks,
 }
 
 /// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
@@ -336,10 +350,11 @@ impl Rule {
             Self::CantHappen(h) => (40, hash_of(h)),
             Self::Company { .. } => (41, hash_of(self)),
             Self::SpellsCantBeCountered(f, next) => (42, hash_of(&(f, next))),
-            Self::BlocksDespiteWalk(w) => (43, hash_of(w)),
+            Self::BlocksDespite(w) => (43, hash_of(w)),
             Self::CantBlockUnless(f) => (44, hash_of(f)),
             Self::LoyaltyMay(..) => (45, hash_of(self)),
             Self::MustAttackThatCombat => (46, 0),
+            Self::DecidesBlocks => (47, 0),
         };
         (4, a, b, None)
     }

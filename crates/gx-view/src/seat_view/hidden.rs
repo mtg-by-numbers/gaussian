@@ -47,6 +47,15 @@ fn names_hidden(v: u32, slots: &[Slot], seat: u8, n: usize) -> bool {
             .is_some_and(|s| s.incarnation == r.incarnation && hidden_lib_or_hand(s, seat, n))
 }
 
+/// Whether the object that the row of a move or a draw names by `v` is a hidden library or hand card, before the move or
+/// after it, or has left the game since: the slot tells which card it is (CR 400.2, 400.7, 800.4a).
+fn tells_hidden(v: u32, slots: &[Slot], seat: u8, n: usize) -> bool {
+    let r = ObjRef::from_u32(v);
+    r.incarnation != 0
+        && (slots.get(usize::from(r.slot)))
+            .is_some_and(|s| s.zone == zone::NONE || hidden_lib_or_hand(s, seat, n))
+}
+
 /// Clears `Lki::new_ref` wherever it resolves to a hidden library or hand card.
 fn blank_lki_hidden(lki: &mut [Lki], slots: &[Slot], seat: u8, n: usize) {
     for row in lki.iter_mut() {
@@ -56,8 +65,8 @@ fn blank_lki_hidden(lki: &mut [Lki], slots: &[Slot], seat: u8, n: usize) {
     }
 }
 
-/// Blanks the staged rows of every `Replace` frame that tell of a hidden library or hand card, as the
-/// cards about to be milled ([`withhold_rows`]), and marks the copy as one that is not played on from.
+/// Blanks the staged rows of every `Replace` frame that tell of a hidden library or hand card, as a
+/// card about to be milled or just drawn ([`withhold_rows`]), and marks the copy as one that is not played on from.
 /// Call it after [`super::redact_slots`] and before [`redact_hidden`], which numbers those cards anew.
 pub fn redact_rows(frames: &mut [u8], control: &mut Control, slots: &[Slot], seat: u8, n: usize) {
     let used = usize::from(control.used).min(frames.len());
@@ -71,7 +80,9 @@ pub fn redact_rows(frames: &mut [u8], control: &mut Control, slots: &[Slot], sea
             break;
         };
         if kind == REPLACE_KIND
-            && withhold_rows(f, slots.len(), |v| names_hidden(v, slots, seat, n))
+            && withhold_rows(f, slots.len(), |v, moves| {
+                names_hidden(v, slots, seat, n) || moves && tells_hidden(v, slots, seat, n)
+            })
         {
             control.flags |= REDACTED_RESOLVE;
         }

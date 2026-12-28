@@ -76,6 +76,7 @@ fn seat_ability(a: &Value) -> Option<Result<Effect, Refusal>> {
     let d = a.get("duration")?;
     let until = match d.str() {
         Some("EndOfTurn") => Duration::EndOfTurn,
+        Some("EndOfCombat") => Duration::EndOfCombat,
         Some("Indefinite") => Duration::Indefinite,
         None if your_next_turn(d) => Duration::UntilYourNextTurn,
         None if while_you_control_source(d) => Duration::WhileYouControlSource,

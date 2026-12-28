@@ -1,0 +1,38 @@
+# CR 601.3b, 611.3a: with powers 2, 3 and 4 the real creature lets its controller cast the creature on
+# top of their library; the card on top next is no creature and stays there.
+scenario a-real-permission-with-three-different-powers-casts-the-top-creature
+cites 601.3b
+source cr-rule 601.3b
+seats 4
+format commander
+tag cast static zones oracle multiplayer
+def "Leaf Seer" oracle 9e774188-caa1-4b62-b9cc-547f8e444b7f
+def "Red Beast" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Big Guard" oracle 017568ea-613f-4057-9a8d-61b087d6dc92
+def "Trinket" oracle 1436dd81-496e-42a5-b210-fb5b9cdf073f
+
+[setup]
+card p1 battlefield "Leaf Seer"
+card p1 battlefield "Red Beast"
+card p1 battlefield "Big Guard"
+card p1 library "Red Beast" as @top
+card p1 library "Trinket" as @next
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {R}{R}{8}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @top as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+zone @next library
+not-castable-as @next top

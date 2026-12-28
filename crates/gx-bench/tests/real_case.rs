@@ -57,16 +57,19 @@ fn a_lowered_case_reaches_the_real_program() {
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let all = lower::cached(&rel).expect("the release lowers");
-    let l = all
-        .iter()
-        .find(|l| l.layout == Layout::Case)
-        .expect("a Case face lowers");
-    let m: CaseMarks = l.case.expect("marks");
-    let bar = CaseBar {
-        to_solve: m.to_solve,
-        solved_first: m.solved_first,
+    // The first Case that compiles: one may lower whose abilities the compiler refuses.
+    let rows = |l: &Lowered| {
+        let m: CaseMarks = l.case.expect("marks");
+        let bar = CaseBar {
+            to_solve: m.to_solve,
+            solved_first: m.solved_first,
+        };
+        compile_case(&l.card, bar, &Subtypes::default()).ok()
     };
-    let (_, want) = compile_case(&l.card, bar, &Subtypes::default()).expect("compiles");
+    let mut cases = all.iter().filter(|l| l.layout == Layout::Case);
+    let (l, (_, want)) = cases
+        .find_map(|l| Some((l, rows(l)?)))
+        .expect("a Case face compiles");
     assert_serves(l, &want);
 }
 

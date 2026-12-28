@@ -1,0 +1,39 @@
+# 82922f3a flips a coin for heads or tails and it comes up heads: the spell is countered as before, and
+# 502849a6 draws nothing.
+scenario a-real-heads-or-tails-spell-wins-no-flip
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag coin trigger oracle multiplayer
+def "Card A" oracle 502849a6-8e65-40f3-b348-a41c4f939768
+def "Card B" oracle 82922f3a-a444-49cf-b136-f30a3c85f791
+def "Card C" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+
+[setup]
+card p1 battlefield "Card A" as @k
+card p1 hand "Card B" as @g
+card p1 hand "Card C" as @a
+mana p1 {W}{U}{R}
+tape coin heads
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 cast @g face 1 as half target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+stack 0
+life p1 40
+events Chance 1
+count p1 hand 0

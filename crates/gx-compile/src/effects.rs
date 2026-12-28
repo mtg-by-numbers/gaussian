@@ -374,11 +374,18 @@ fn parts(
                 Change::NoLifeGain | Change::NoLifeLoss | Change::LookFaceDown => {
                     return m1p::small::not_built();
                 }
+                Change::CantHaveKeyword(_) => return Err("engine:can't have for a duration".into()),
                 Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,
             })
         })
         .collect::<Result<_, Refusal>>()?;
     let mut out = with_more(merge::keywords(out), more)?;
+    // CR 113.11: what the record leaves out is in a register of its copied value.
+    let bars =
+        |p: &EffectPart| matches!(p.op, Op::AddKeywords(m) if gx_prog::cant_have::code(m) != 0);
+    if out.iter().any(|p| matches!(p.op, Op::Copy { .. })) && out.iter().any(bars) {
+        return Err("engine:copy that gains a keyword".to_owned());
+    }
     crate::cda::order_layer4(&mut out, |p| p.op);
     Ok(out)
 }
@@ -412,7 +419,7 @@ fn delayed(
     } else {
         crate::layout::granted::compile(&a, st, granted)?
     };
-    if let Some(w) = d.waits {
+    if let Some(w) = crate::routine::delayed_trigger::waits(d) {
         crate::layout::granted::in_its_turn(granted, k, w)?;
     }
     // The choice of this resolution is gone with its object (CR 608.2c, 603.7c): a card name is the
@@ -914,6 +921,10 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             if crate::routine::created::gate(doubles, t)? {
                 live::set_register(x, 0, (part, dur), c, t)?;
             }
+        }
+        Recipient::Objects(ObjSet::CreatedWhere(_, f)) if !doubles => {
+            let reg = crate::routine::created::passing(f, c, t)?;
+            live::set_register(x, reg, (part, dur), c, t)?;
         }
         Recipient::Objects(s) => objects_set(x, s, (part, dur, doubles), c, t)?,
         Recipient::Live(s) => live::line(s, part, dur, c, t)?,

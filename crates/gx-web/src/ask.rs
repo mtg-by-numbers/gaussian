@@ -118,8 +118,6 @@ pub struct Cx<'a> {
     pub names: Names<'a>,
     /// The seat names (`You`, `Seat 1`, ...).
     pub seats: &'a [String],
-    /// The attacking objects' slots by attacker row, this combat.
-    pub attackers: &'a [u16],
     /// The answering seat's mana pool (W, U, B, R, G, C), as the session
     /// last sent it.
     pub pool: &'a [i64],
@@ -407,7 +405,7 @@ fn option(
             }
         }
         "block" => {
-            if let Some(a) = attacker(cx, o) {
+            if let Some(a) = attacker(o) {
                 w.int("attacker", cx.names.id(a));
             }
         }
@@ -441,7 +439,7 @@ fn label_of(
         "activate" => ("ability", format!("Activate {name}")),
         "mana" => ("mana", format!("Tap {name} for mana")),
         "attack" => ("attacker", attack_label(cx, o, name)),
-        "block" => ("block", block_label(cx, o, name)),
+        "block" => ("block", block_label(o, name)),
         "order" => ("trigger", format!("{name}: triggered ability")),
         "done" if ask == "pay" => ("done", "Pay".to_owned()),
         "done" => ("done", "Done".to_owned()),
@@ -554,9 +552,9 @@ fn target(w: &mut W, cx: &Cx<'_>, t: &Value, write_obj: bool) -> Option<i64> {
     Some(i64::from(obj.ctl))
 }
 
-fn attacker(cx: &Cx<'_>, o: &Value) -> Option<u16> {
-    let row = usize::try_from(int(o, "attacker_row")).ok()?;
-    cx.attackers.get(row).copied()
+/// The number of the attacker a block option names.
+fn attacker(o: &Value) -> Option<u16> {
+    o.get("attacker").and_then(Obj::read).map(|a| a.slot)
 }
 
 fn attack_label(cx: &Cx<'_>, o: &Value, name: &str) -> String {
@@ -570,8 +568,8 @@ fn attack_label(cx: &Cx<'_>, o: &Value, name: &str) -> String {
     }
 }
 
-fn block_label(cx: &Cx<'_>, o: &Value, name: &str) -> String {
-    match attacker(cx, o) {
+fn block_label(o: &Value, name: &str) -> String {
+    match attacker(o) {
         Some(_) => format!("{name} blocks attacker {}", int(o, "attacker_row") + 1),
         None => format!("{name} blocks"),
     }

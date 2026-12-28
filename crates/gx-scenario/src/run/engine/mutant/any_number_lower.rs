@@ -25,6 +25,10 @@ group! {
     /// Targets of different players may be of one player, and "any other target" the first one
     /// again (CR 601.2c, 115.3).
     TargetsApartDropped,
+    /// "One or more target creatures become red": none of them may be chosen (CR 601.2c).
+    OneOrMoreMayBeNone,
+    /// "Instead 7 damage to each of them": the amount is divided as before (CR 608.2c).
+    DividedInsteadIgnored,
 }
 
 const KICKED: &str = "a-real-kicked-spell-gives-any-number-of-creatures-indestructible";
@@ -57,7 +61,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-targets-of-different-players-that-one-player-now-controls-are-both-illegal",
             "any-other-target-is-never-the-first-player-again",
             "one-target-card-of-each-graveyard-is-chosen-at-most",
+            "one-or-more-target-creatures-are-each-chosen-once",
         ],
+    ),
+    (
+        M::OneOrMoreMayBeNone,
+        &["601.2c"],
+        &["one-or-more-target-creatures-are-each-chosen-once"],
+    ),
+    (
+        M::DividedInsteadIgnored,
+        &["601.2d"],
+        &["a-real-divided-amount-is-dealt-whole-to-each-target-instead"],
     ),
 ];
 
@@ -70,6 +85,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TotalCapXZero, "gx-front::lower::lanes::m1_t4"),
     (M::OneGraveyardDropped, "gx-front::lower::lanes::m1_t4"),
     (M::TargetsApartDropped, "gx-front::lower::lanes::m1_t4"),
+    (M::OneOrMoreMayBeNone, "gx-front::lower::xrun"),
+    (M::DividedInsteadIgnored, "gx-front::lower::lanes::m1_t5"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -83,5 +100,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::TotalCapXZero => "total-cap-x-zero",
         M::OneGraveyardDropped => "one-graveyard-dropped",
         M::TargetsApartDropped => "targets-apart-dropped",
+        M::OneOrMoreMayBeNone => "one-or-more-may-be-none",
+        M::DividedInsteadIgnored => "divided-instead-ignored",
     }
 }

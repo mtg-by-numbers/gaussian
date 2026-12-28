@@ -431,8 +431,8 @@ impl Exec<'_> {
         };
         // CR 707.10, 607.5a: a copy of an ability made with no choice has none.
         let made = crate::chosen::made(&crate::chosen::choices(&g.regions()), orig.obj.to_u32());
-        if let Some(card) = made {
-            self.stage(crate::chosen::unlinked_row(new.to_u32(), card, 0), pc)?;
+        if let Some(effect) = made {
+            self.stage(crate::chosen::unlinked_row(new.to_u32(), effect, 0), pc)?;
         }
         // CR 707.10, 607.5: and it is of the same card.
         let origin = crate::marks::origin(&g.regions(), orig.obj.to_u32(), LINK_ORIGIN);

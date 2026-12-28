@@ -17,6 +17,8 @@ group! {
     OthersHoldTheCreated,
     /// "Any of those that are Walls" is a scan that finds a target no longer legal (wrong, CR 608.2b).
     IllegalTargetInTheSet,
+    /// "A loyalty counter on it if it's a planeswalker" goes on whatever it is (wrong, CR 122.1, 608.2c).
+    ArmOfATargetUntested,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -37,6 +39,9 @@ const ILLEGAL: [&str; 2] = [
     "a-real-untap-of-two-words-of-targets-leaves-the-one-no-longer-legal",
 ];
 
+const CREATURE: &str = "a-real-land-puts-one-counter-on-a-commander-that-is-a-creature";
+const WALKER: &str = "a-real-land-puts-one-counter-on-a-commander-that-is-a-planeswalker";
+
 const NIGHTMARES: &str = "a-real-copy-of-a-card-exiles-the-tokens-made-before-it-and-not-itself";
 
 const CADETS: &str = "a-real-sorcery-puts-counters-on-the-tokens-made-before-its-own-and-not-on-it";
@@ -54,6 +59,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::OthersHoldTheCreated, &["400.7"], &[NIGHTMARES]),
     (M::OthersHoldTheCreated, &["613.4c"], &[CADETS]),
     (M::IllegalTargetInTheSet, &["608.1"], &ILLEGAL),
+    (M::ArmOfATargetUntested, &["122.1a"], &[CREATURE]),
+    (M::ArmOfATargetUntested, &["122.1e"], &[WALKER]),
 ];
 
 /// The module each wrong compile breaks.
@@ -62,6 +69,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ColourAddDropped, "gx-compile::cda"),
     (M::OthersHoldTheCreated, "gx-compile::routine::each_obj"),
     (M::IllegalTargetInTheSet, "gx-compile::routine::each_obj"),
+    (M::ArmOfATargetUntested, "gx-compile::routine::each_obj"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -71,5 +79,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ColourAddDropped => "effect-colour-add-dropped",
         M::OthersHoldTheCreated => "others-hold-the-created",
         M::IllegalTargetInTheSet => "illegal-target-in-the-set",
+        M::ArmOfATargetUntested => "arm-of-a-target-untested",
     }
 }

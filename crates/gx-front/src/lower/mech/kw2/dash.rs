@@ -26,7 +26,7 @@ use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::casting::Casting;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
@@ -107,7 +107,7 @@ fn draw() -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![
-                Effect::Intervening(Cond::AltCostPaid),
+                Effect::Intervening(Cond::AltCostPaid(AltCost::Blitz)),
                 Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1)),
             ],
             ..Default::default()

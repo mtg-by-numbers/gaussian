@@ -4,7 +4,7 @@
 //! |---|---|
 //! | `Discard { amount, players, random }` | `Discard::Cards` (the amount is a number the lowering already reads: a constant, X, a count) |
 //! | `EventSpec::Discard { grouping: Card, kind: Any or Cycling, players, cards, source_only }` | `TriggerEvent::Discarded` ([`event`]) |
-//! | `EventSpec::Discard { grouping: Player, players: One(You), .. }` | `TriggerEvent::Batch(Box::new(TriggerEvent::Discarded { .. }))` (CR 603.2c) |
+//! | `EventSpec::Discard { grouping: Player, .. }` | `TriggerEvent::Batch(Box::new(TriggerEvent::Discarded { .. }))`, `by_player` unless it is you (CR 603.2c) |
 //!
 //! "Discard your hand" is the grammar's count of the cards in that hand, so it
 //! lowers as a count that reaches every card and the engine poses no choice.
@@ -56,12 +56,12 @@ pub fn event(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
 
 /// A discard event (CR 701.9a, 603.2): one trigger for each card a player of
 /// the set discards, or for `grouping: Player` when `players` is `One(You)`,
-/// one batched trigger (`TriggerEvent::Batch`, CR 603.2c). A cycled card is a
+/// one batched trigger (`TriggerEvent::Batch`, CR 603.2c). Of other players it is one trigger for
+/// each of them who discards, and inside "one or more players" one for them all. A cycled card is a
 /// discarded card (CR 702.29a), so "cycle or discard" is the plain event
 /// (CR 702.29d) and "cycle" the one that asks for the cycling cost (CR 702.29c).
-/// "This card" is the source as the card to be (CR 109.2). Refused by name:
-/// multi-player `DiscardGrouping::Player` (CR 603.2c). A discard that a spell or
-/// ability causes is read as the event of [`caused`], with a condition.
+/// "This card" is the source as the card to be (CR 109.2). A discard that a spell or ability causes is
+/// read as the event of [`caused`], with a condition.
 fn discarded(a: &Value) -> Result<TriggerEvent, Refusal> {
     let batch = match field(a, "grouping").str() {
         Some("Card") => false,
@@ -86,14 +86,10 @@ fn discarded(a: &Value) -> Result<TriggerEvent, Refusal> {
         players,
         cards,
         cycled,
+        // CR 603.2c: of one player alone the two are the same.
+        by_player: batch && players != PlayerSet::One(PlayerRef::You),
     };
     if batch {
-        // CR 603.2c: per-player batching equals whole-batch batching when the
-        // trigger watches a single seat (`You`); multi-player "a player discards
-        // one or more cards" needs per-player leaders not yet built in core.
-        if players != PlayerSet::One(PlayerRef::You) {
-            return Err("DiscardGrouping::Player".into());
-        }
         return Ok(TriggerEvent::Batch(Box::new(ev)));
     }
     Ok(ev)

@@ -179,6 +179,36 @@ const fn live_at(clock: bool) -> usize {
 /// u16 words of a staged record.
 pub const RECORD_WORDS: usize = CeRecord::SIZE / 2;
 
+/// Bit of [`CeRecord`]'s `layer`: `regs[2]` names the keywords the effect gives none of its objects,
+/// which could not have them as it was made (CR 113.11; `gx_prog::cant_have::code`).
+pub const LEAVES_OUT: u8 = 1 << 7;
+
+/// The layer code of `r`: the one reader of its `layer`.
+#[inline(always)]
+pub const fn record_layer(r: &CeRecord) -> u8 {
+    r.layer & !LEAVES_OUT
+}
+
+/// The code of the keywords `r` leaves out, 0 for a record that gives all it says (CR 113.11).
+#[inline(always)]
+pub const fn left_out(r: &CeRecord) -> u8 {
+    if r.layer & LEAVES_OUT != 0 {
+        r.regs[2] as u8
+    } else {
+        0
+    }
+}
+
+/// `r` without the keywords of `code`; with nothing left out it is `r` to the byte.
+#[must_use]
+pub const fn leaving_out(mut r: CeRecord, code: u8) -> CeRecord {
+    if code != 0 {
+        r.layer |= LEAVES_OUT;
+        r.regs[2] = code as i16;
+    }
+    r
+}
+
 /// The record as its 28 spec bytes (field order is byte order).
 pub fn record_to_bytes(r: &CeRecord) -> [u8; CeRecord::SIZE] {
     let mut b = [0u8; CeRecord::SIZE];

@@ -177,3 +177,27 @@ fn real_loses_ability_cards_lower() {
         );
     }
 }
+
+/// CR 113.11: "loses [keyword] and can't have or gain [keyword]" is one change; a ban on another keyword than
+/// the one lost, or with no loss, refuses.
+#[test]
+fn a_loss_with_a_ban_is_one_change() {
+    let term = |form: &str| {
+        format!(r#"{{"kind":"Term","args":{{"family":"CheckHasable","form":{form:?},"operands":[]}}}}"#)
+    };
+    let of = |changes: String| {
+        ability::ability(&json(&format!(
+            r#"{{"kind":"Static","args":{{"kind":"Ordinary",
+                "affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},"changes":[{changes}]}}}}"#
+        )))
+    };
+    let lost = |f| format!(r#"{{"kind":"LosesAbility","args":{}}}"#, term(f));
+    let ban = |f| format!(r#"{{"kind":"Rule","args":{{"CantGainAbility":{}}}}}"#, term(f));
+    let both = of(format!("{},{}", lost("AnyHexproof"), ban("AnyHexproof")));
+    let Ok(Ability::Static(s)) = both else {
+        panic!("a static: {both:?}");
+    };
+    assert_eq!(s.changes, [Change::CantHaveKeyword(Keyword::Hexproof)]);
+    assert!(of(format!("{},{}", lost("Flying"), ban("Trample"))).is_err());
+    assert!(of(ban("Flying")).is_err());
+}

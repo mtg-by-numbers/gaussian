@@ -9,7 +9,7 @@ use gx_core::control::{FrameKind, Topic, frame_size};
 use gx_core::legal::{class, code};
 use gx_server::json::Out;
 use gx_server::session::{Dv, N, St};
-use gx_server::view::{Defs, For, write_option};
+use gx_server::view::{Defs, For, Numbers, write_option};
 use gx_server::wire::{self, Value};
 use gx_state::event::emit::frame;
 use gx_state::event::{EmitStore, Event, emit};
@@ -49,10 +49,12 @@ fn convoke_choose_option_emits_wire_ref_and_pip_not_packed_n() {
     let mut out = Out::new();
     let mut defs = Defs::default();
     {
+        let nums = Numbers::of(&mut g);
         let mut f = For {
             g: &mut g,
             seat: 2,
             defs: &mut defs,
+            nums: &nums,
         };
         write_option(&mut out, &mut f, &NoProgram, c, Topic::Mana);
     }

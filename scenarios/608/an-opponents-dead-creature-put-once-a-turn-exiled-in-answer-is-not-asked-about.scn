@@ -1,0 +1,53 @@
+# A creature of player 2 with a -1/-1 counter dies, and player 1 may put it onto the battlefield under their own
+# control once each turn (Oracle id 39b67a4d-6a87-41f0-a86f-b66671ccc20d): player 2 exiles it from the graveyard
+# (Oracle id 4ef583ab-e0a0-4e4b-bd65-af766038b1fd) with that ability on the stack, so nothing is asked (CR
+# 608.2d).
+scenario an-opponents-dead-creature-put-once-a-turn-exiled-in-answer-is-not-asked-about
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Reaper" oracle 39b67a4d-6a87-41f0-a86f-b66671ccc20d
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Yard Eater" oracle 4ef583ab-e0a0-4e4b-bd65-af766038b1fd
+
+[setup]
+card p1 battlefield "Reaper" as @s
+card p2 battlefield "Bear" as @a counter -1/-1 1
+card p2 battlefield "Yard Eater" as @e
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a
+
+[expect]
+new-object @a
+
+[actions]
+p1 pass
+p2 activate @e target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @a exile

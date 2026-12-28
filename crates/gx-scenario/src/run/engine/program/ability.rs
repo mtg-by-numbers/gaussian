@@ -133,8 +133,10 @@ fn carries_group(on: On) -> bool {
         | On::Scries
         | On::Surveils
         | On::Proliferates
+        | On::Acts(_)
         | On::CompletesDungeon
         | On::Shuffles
+        | On::WinsFlip
         | On::Amasses
         | On::GetsEnergy
         | On::Room

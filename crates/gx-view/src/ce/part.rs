@@ -94,7 +94,7 @@ pub trait Program {
     }
     /// Whether some card has an aftermath half (CR 702.127a); false by default.
     #[rustfmt::skip]    fn has_aftermath(&self) -> bool { false }
-    /// Whether some card has a coin or die replacement or trigger (CR 705.3, 706.2); false by default.
+    /// Whether some card has a coin or die replacement, or is a stub that hears one (CR 705.3, 706.2); false by default.
     #[rustfmt::skip]    fn has_chance_rows(&self) -> bool { false }
     /// The loop fingerprint's tally caps (04 "Loop detection"); masked by default.
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
@@ -405,8 +405,8 @@ pub trait Program {
     fn has_graveyard_abilities(&self) -> bool {
         false
     }
-    /// Whether some trigger works from its owner's graveyard (CR 113.6b;
-    /// [`trigger_zone`](Self::trigger_zone) 2). False by default.
+    /// Whether some trigger works from its owner's graveyard or from exile (CR 113.6b;
+    /// [`trigger_zone`](Self::trigger_zone) 2 and 6). False by default.
     fn has_graveyard_triggers(&self) -> bool {
         false
     }

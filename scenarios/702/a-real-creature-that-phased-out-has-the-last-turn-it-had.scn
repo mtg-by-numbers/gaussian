@@ -1,0 +1,66 @@
+# CR 702.26d, 508.1: @a and @b attack, and @b phases out in the same turn: back in p1's next turn it did
+# attack in the last one, as @a did. @a phases out for the whole of that turn, in which it does not attack,
+# so in the turn after it can.
+scenario a-real-creature-that-phased-out-has-the-last-turn-it-had
+cites 702.26d 508.1
+source cr-rule 702.26d
+seats 4
+format commander
+tag combat static turn multiplayer oracle
+def "Slow Shell" oracle 9297c0a6-1a8e-4e6e-99d6-f0877b2ec46c
+
+[setup]
+card p1 battlefield "Slow Shell" as @a
+card p1 battlefield "Slow Shell" as @b
+card p1 battlefield "Slow Shell" as @c
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack done
+
+[expect]
+attacking @a
+
+[actions]
+p1 pass-to p1 main2
+p1 op PHASE_OUT @b
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+p1 op PHASE_OUT @a
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @a
+phased-in @b
+not-offered attack @b p2
+offered attack @c p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+phased-in @a
+offered attack @a p2
+offered attack @b p2

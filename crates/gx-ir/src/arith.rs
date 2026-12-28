@@ -408,6 +408,8 @@ pub enum WatchEdge {
     Scried,
     /// A player surveilled (CR 701.25d); a surveil of 0 is none (CR 701.25c).
     Surveilled,
+    /// An upkeep step of the player began (CR 503.1), an added one too (CR 500.9).
+    UpkeepBegan,
     /// An object moved into the zone `to`, from the zone `from` or from any other (CR 400.7):
     /// counted for its owner (CR 400.3), as it last was in the zone it left (CR 608.2h).
     Moved {

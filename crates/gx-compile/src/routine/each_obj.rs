@@ -63,6 +63,9 @@ pub(super) fn each_obj_ops(
         emit_cards(&[&a, &b], !alone, t, emit);
         return Ok(());
     }
+    if let Some((one, f)) = tested_one(s, t) {
+        return tested_arm(one, &f, opts, t, c, emit);
+    }
     if let Some((reg, f)) = gathered(s, c, t)? {
         return mill_this_way::each_in(reg, f.as_ref(), !alone, c, t, emit);
     }
@@ -86,6 +89,51 @@ pub(super) fn each_obj_ops(
         ObjSet::Held if t.held => each_obj_ops(&ObjSet::EventGroup, opts, t, c, emit),
         set => each_zone_ops(set, alone, t, c, emit),
     }
+}
+
+/// Whether `f` asks only for a card type and a zone.
+fn of_types(f: &Filter) -> bool {
+    match f {
+        Filter::Permanent | Filter::Type(_) | Filter::Zone(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(of_types),
+        Filter::Not(x) => of_types(x),
+        _ => false,
+    }
+}
+
+/// The target and the test of a set that is one target if it passes, as the only arm of an act of an open
+/// batch, which can't gather a set ("a loyalty counter on it if it's a planeswalker", CR 608.2c, 608.2f).
+/// Only a test of what no counter changes, since an earlier act of the batch may put one on first.
+fn tested_one(s: &ObjSet, t: &Text<'_>) -> Option<(ObjRef, Filter)> {
+    let (refs, f) = members::tested(s).filter(|_| t.batched && t.lone)?;
+    match refs[..] {
+        [one] if of_types(&f) => Some((one, f)),
+        _ => None,
+    }
+}
+
+/// Emits `emit` for the target `one` if it passes `f`; an illegal target passes nothing (CR 608.2b).
+fn tested_arm(
+    one: ObjRef,
+    f: &Filter,
+    opts: (bool, bool, bool),
+    t: &mut Text<'_>,
+    c: &mut Compiled,
+    emit: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
+    let (f, yes) = (filter_ref(c, f, t)?, t.reg()?);
+    // Scoped wrong compile (CR 122.1): the test of an arm is left out.
+    let untested = crate::toggle::on("arm-of-a-target-untested");
+    members::one_obj_ops(one, opts, t, |o, lines| {
+        lines.push(format!("TEST r{yes}, {f}, {o}"));
+        let skip = lines.len();
+        lines.push(String::new());
+        emit(o, lines);
+        let end = if untested { skip + 1 } else { lines.len() };
+        if let Some(l) = lines.get_mut(skip) {
+            *l = format!("JUMP_IF_NOT r{yes}, #{end}");
+        }
+    })
 }
 
 /// Emits `emit` for the one card of an earlier instruction in register `reg`, when there is one and

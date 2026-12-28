@@ -34,7 +34,8 @@ struct Prospective {
     changeling: bool,
     ctl: u8,
     commander: bool,
-    alt_paid: bool,
+    /// The facts word it keeps from its spell, or from its own other face.
+    facts: u64,
     on_bf: bool,
     sig: u128,
     power: i16,
@@ -270,18 +271,16 @@ fn prospective<G: EmitStore + ?Sized>(
     };
     // CR 400.7, 614.12: a resolving spell from the stack carries `facts::ALT` onto the
     // permanent it becomes, and a permanent transforming in place keeps its own facts word.
-    let alt_paid = ev.cause != Cause::Create as u8
-        && (turn || r.slots.get(si).is_some_and(|s| s.zone == zone::stack(r.n)))
-        && r.facts
-            .get(si)
-            .is_some_and(|&w| gx_state::facts::get(w, gx_state::facts::ALT) != 0);
+    let kept = ev.cause != Cause::Create as u8
+        && (turn || r.slots.get(si).is_some_and(|s| s.zone == zone::stack(r.n)));
+    let facts = r.facts.get(si).copied().filter(|_| kept).unwrap_or(0);
     Some(Prospective {
         types: printed.types,
         subtypes,
         changeling: chars::every_creature_type(&printed),
         ctl: info.ctl,
         commander: info.commander,
-        alt_paid,
+        facts,
         on_bf: turn,
         sig,
         power: printed.power,
@@ -761,7 +760,7 @@ fn carried<B: ?Sized>(
     if !spell || e.layer < layer::L2 || gx_state::mutant::on("entry-reads-spell-effects-dropped") {
         return false;
     }
-    let Some(part) = ce::part_of(prog, e.routine, e.part) else {
+    let Some(part) = ce::entry_part(prog, e) else {
         return false;
     };
     let Some(part) = chars::chosen::part_of_in(&crate::chosen::choices(r), e.src, &part) else {

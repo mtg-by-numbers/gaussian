@@ -1,5 +1,5 @@
 //! `gx-core::control::replace::ran`: a routine of the card that is run in place of a draw (CR 121.6, 614.6,
-//! 614.11): it may ask, look at cards and read what it did.
+//! 614.11), or right after damage that was replaced or prevented (CR 615.5): it may ask, look at cards and read what it did.
 //!
 //! Phase 1 stops at the draw, now an `Act` row ([`crate::replace::drawn::runs`]) that names the permanent and
 //! the routine. The batch waits in a `Replace` frame at stage [`RUN`]. Its handler, [`begin`], puts an ability
@@ -135,6 +135,15 @@ pub(crate) fn cause<G: EmitStore + ?Sized>(g: &mut G) -> Option<u32> {
     super::cursor_event(g, f).map(|ev| ev.a)
 }
 
+/// The amount of the damage after which the routine runs that resolves now (CR 615.5); 0 for anything else.
+#[cold]
+#[inline(never)]
+pub(crate) fn amount<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
+    waiting(g)
+        .and_then(|f| super::cursor_event(g, f))
+        .map_or(0, |ev| drawn::amount(&ev))
+}
+
 /// Whether the top frame is a `Resolve` or a `Replace` frame, of more than one: a routine's draw is made from there. The
 /// test of every draw that an effect could replace, before [`already`] looks for the routine.
 #[inline(always)]
@@ -256,7 +265,7 @@ fn put_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_seat(ev.seat())
         .with_a(obj.to_u32())
         .with_b(ev.a)
-        .with_c(ev.b)
+        .with_c(u32::from(drawn::routine(ev)))
         .with_flags(push_ability::PROGRAM_FLAG);
     let o = cx.emit_with(&push, &[])?;
     priority::push_resolve(cx, o, ev.seat())

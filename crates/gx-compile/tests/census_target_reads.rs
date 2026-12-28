@@ -194,6 +194,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
         ObjSet::NotCreated(all) => obj_set(all, seen),
+        ObjSet::CreatedWhere(_, f) => filter(f, seen),
         ObjSet::Top(x) => {
             player_ref(x.player, seen);
             value(&x.n, seen);
@@ -298,6 +299,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CountersPut { .. }
         | Filter::Paired { .. }
+        | Filter::AttackedLastTurn { .. }
         | Filter::CastFrom(_)
         | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
@@ -405,18 +407,19 @@ fn cond(c: &Cond, seen: &mut Seen) {
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) | Cond::LibrarySearched => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
         Cond::Caused(_, f) => f.iter().for_each(|f| filter(f, seen)),
-        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) | Cond::FirstTurns(_) => {}
+        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) | Cond::FirstTurns(_) | Cond::FirstStepDraw => {}
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
         Cond::EchoDue
-        | Cond::AltCostPaid
+        | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
         | Cond::SpellCastFrom(_)
         | Cond::SpellCastFromCaster(_)
         | Cond::Renowned
         | Cond::TributeNotPaid
+        | Cond::DeclaredAttacker
         | Cond::DefenderHasMostLife
         | Cond::OpponentCount(..)
         | Cond::DefenderCount(..) => {}
@@ -703,6 +706,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::CountersWhole(s, ..) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::FlipCoins(f) => {
+            player_ref(f.who, seen);
+            if let gx_ir::effect::FlipTimes::Number(n) = &f.times {
+                value(n, seen);
+            }
+        }
         Effect::PickedCounter(x) => {
             use gx_ir::effect::{CounterAct, CounterHolder};
             match x.on {
@@ -862,7 +871,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::WinGame(_)
         | Effect::ModesUnchosen { .. }
         | Effect::ChooseCreatureType(_) => {}
-        Effect::ChooseCardName(p, _) => player_ref(*p, seen),
+        Effect::ChooseCardName(p, _) | Effect::AddPart { whose: p, .. } => player_ref(*p, seen),
         Effect::EmblemFor(p, _) => player_set(p, seen),
         Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
             obj_ref(*a, seen);

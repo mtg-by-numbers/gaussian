@@ -1,0 +1,59 @@
+# Two seats. A real Aura card (Oracle id 17fae94e-558f-449a-b30c-e3c37a068b79, {W}) may be cast from its owner's graveyard at max speed
+# (CR 702.178a, 601.3). A permanent gives p1 speed 1, and its damage to p2 in three turns the rest. At speed 3
+# it isn't offered. At 4 it is, for its own cost, and it goes on the creature chosen as it was cast.
+scenario a-real-aura-is-cast-from-a-graveyard-at-max-speed-only
+cites 702.178a 113.6
+source cr-rule 702.178a
+seats 2
+format duel
+tag cast graveyard keyword oracle
+def "Quick Badge" oracle 17fae94e-558f-449a-b30c-e3c37a068b79
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Engine Runner" oracle 791b8ac8-8db8-44b4-8c85-fcc9017c17ef
+
+[setup]
+card p1 graveyard "Quick Badge" as @badge
+card p1 battlefield "Engine Runner" as @runner
+card p1 battlefield "Stand-in Plains" as @plains
+card p1 library "Filler Card" x 10
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 pass-to p1 main2
+
+[expect]
+not-castable-yard @badge
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 pass-to p1 main2
+
+[expect]
+castable-yard @badge
+
+[actions]
+p1 activate @plains
+p1 cast @badge as yard target @runner
+p1 pass
+p2 pass
+
+[expect]
+zone @badge battlefield
+attached @badge @runner

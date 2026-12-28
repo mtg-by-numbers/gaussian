@@ -882,6 +882,19 @@ was before it in the batch is done first). `control::replace::ran` does the rest
 - A draw that no routine makes pays one look at the kind of the top frame (`ran::resolves`), and only
   when some effect could replace it.
 
+The same row and frame run what follows damage that was prevented, when a step of the static rewrite can't say
+it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::drawn::behind`):
+
+- One effect follows all the damage of one time with one row, whose high half of b is the amount of all that
+  damage. The rows stand behind every other row, so the rest of the damage and its results are written first.
+- The routine reads that amount as a trigger on that damage would (`Ctx::EventN`). Its "you" is the controller of
+  the effect as the damage would be dealt. Damage that can't be prevented is still followed (CR 615.12), but a text
+  about what was "prevented this way" has nothing to follow.
+- A routine can't run in the middle of a payment, where a mana ability can deal damage to a player and an effect can
+  turn that damage to a creature: a text is read after combat damage only.
+- What is done *instead* of damage is part of that event (CR 614.6) and is never such a row: the front end refuses
+  what no step says.
+
 Known: while the routine runs, and so while it asks, its ability is an object on the stack, and a count
 of the objects there would include it. No routine of a compiled card makes such a count. Before a card
 whose routine reads the stack, or lets a player do so, comes on, that object has to be left out of what

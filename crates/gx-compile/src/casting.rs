@@ -7,15 +7,13 @@
 //! `origin::base`), a spell's own "costs {N} less" (`origin::self_reduction`,
 //! joined to the battlefield's reductions at the listing and at `TOTAL`) and
 //! a required additional cost of mana (the program's `Spell.additional`), a
-//! graveyard cast held on a permanent subtype (CR 601.3, 113.6: the record's
-//! `yard_subtype` is the program's id for it, one past the id so 0 names no
-//! permission, and `origin::yard` holds it while a permanent of that subtype
-//! is on the battlefield).
+//! graveyard cast at the card's own cost (CR 601.3, 113.6: the record's
+//! `yard_own`, which `origin::yard` offers while the condition beside it holds).
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#total-cost-6012f); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::{Refusal, Subtypes};
-use gx_ir::casting::{Casting, FlashCost};
+use gx_ir::casting::{AltCost, Casting, FlashCost};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Mana;
 use gx_ir::filter::ObjSet;
@@ -270,6 +268,20 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
     })
 }
 
+/// Compiles the way to cast `x` of a face with the mana cost `own` into `row`: that cost is a part
+/// of some ways ([`yard::permission`]), and nothing to the others.
+pub(crate) fn of_face(
+    x: &Casting,
+    own: Option<&gx_ir::cost::ManaCost>,
+    st: &Subtypes,
+    row: &mut crate::layout::Row,
+) -> Result<(), Refusal> {
+    match yard::permission(x, own, st, &mut row.casting) {
+        Some(r) => r,
+        None => row_with_watches(x, st, &mut row.casting, Some(&mut row.watches)),
+    }
+}
+
 /// Compiles a way to cast `x` into `rows`.
 pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     row_with_watches(x, st, rows, None)
@@ -322,15 +334,6 @@ pub(crate) fn row_with_watches(
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }
-        // CR 601.3, 113.6: the record names the subtype id + 1, so 0 keeps
-        // naming no permission; an unknown subtype takes its id as a filter's
-        // does (a `compile:` refusal only past the id limit).
-        Casting::FromGraveyardWhileControl(s) => prog::Casting {
-            flags: 0,
-            pips: [0; 8],
-            yard_subtype: st.id(s)? + 1,
-            ..Default::default()
-        },
         // These write `rows` themselves (`pushed`).
         Casting::Convoke
         | Casting::OnlyIf(_)
@@ -340,17 +343,19 @@ pub(crate) fn row_with_watches(
         | Casting::JumpStart
         | Casting::Escape(_)
         | Casting::YardCost(_)
+        | Casting::OwnFrom(..)
         | Casting::Mayhem(_)
         | Casting::Disturb(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider
-        | Casting::SneakRider => return pushed(x, st, rows),
+        | Casting::SneakRider
+        | Casting::AltKeyword(_) => return pushed(x, st, rows),
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
         // CR 702.96a, 702.148a, 118.9: overload and cleave alternative mana costs.
-        Casting::Overload(m) | Casting::Cleave(m) => only_alternative_mana(m, rows)?,
+        Casting::Overload(m) | Casting::Cleave(m) => only_alternative_mana(m, x, rows)?,
         // CR 702.42a, 118.8: entwine optional additional cost on a modal spell.
         Casting::Entwine(c) => entwine(c, st, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
@@ -412,6 +417,7 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::YardCost(c) => yard::yard_cost(c, st, rows, 0),
         Casting::Mayhem(c) => yard::yard_cost(c, st, rows, prog::Casting::MAYHEM),
         Casting::Disturb(c) => yard::yard_cost(c, st, rows, prog::Casting::DISTURB),
+        Casting::AltKeyword(k) => alt_keyword(*k, rows),
         _ => rider(x, rows),
     }
 }
@@ -462,7 +468,11 @@ fn only_alternative(
 /// One mana-only alternative cost (`Overload`, `Cleave`; CR 118.9, 702.96a,
 /// 702.148a): at most one alternative cost per face, never beside another
 /// alternative cost or non-mana casting leg.
-fn only_alternative_mana(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::Casting, Refusal> {
+fn only_alternative_mana(
+    m: &[(Option<Mana>, u8)],
+    x: &Casting,
+    rows: &Rows,
+) -> Result<prog::Casting, Refusal> {
     if rows
         .records
         .iter()
@@ -482,8 +492,42 @@ fn only_alternative_mana(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::
     Ok(prog::Casting {
         flags: flag::ALTERNATIVE,
         pips,
+        beyond: alt_code(match x {
+            Casting::Cleave(_) => AltCost::Cleave,
+            _ => AltCost::Overload,
+        }),
         ..Default::default()
     })
+}
+
+/// The code of the alternative cost `k`, as `facts::ALT` holds the one a spell was cast for and
+/// each question for one names it (CR 118.9, 601.2b).
+pub(crate) const fn alt_code(k: AltCost) -> u8 {
+    match k {
+        AltCost::Evoke => prog::alt::EVOKE,
+        AltCost::Impending => prog::alt::IMPENDING,
+        AltCost::Dash => prog::alt::DASH,
+        AltCost::Blitz => prog::alt::BLITZ,
+        AltCost::Warp => prog::alt::WARP,
+        AltCost::Sneak => prog::alt::SNEAK,
+        AltCost::Spectacle => prog::alt::SPECTACLE,
+        AltCost::Surge => prog::alt::SURGE,
+        AltCost::Freerunning => prog::alt::FREERUNNING,
+        AltCost::WebSlinging => prog::alt::WEB_SLINGING,
+        AltCost::Overload => prog::alt::OVERLOAD,
+        AltCost::Cleave => prog::alt::CLEAVE,
+        AltCost::Escape => prog::alt::ESCAPE,
+        AltCost::Mayhem => prog::alt::MAYHEM,
+        AltCost::Madness => prog::alt::MADNESS,
+    }
+}
+
+/// Names the face's one alternative cost, compiled before it, by its keyword (CR 118.9).
+fn alt_keyword(k: AltCost, rows: &mut Rows) -> Result<(), Refusal> {
+    let rec = rows.records.iter_mut().find(|r| r.alternative());
+    let rec = rec.filter(|r| r.beyond == 0);
+    rec.ok_or("engine:alternative cost keyword")?.beyond = alt_code(k);
+    Ok(())
 }
 
 /// The rider `x` (dash's, blitz's, warp's or sneak's) on the face's one alternative cost (CR

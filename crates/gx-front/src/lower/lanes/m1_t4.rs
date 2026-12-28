@@ -597,6 +597,10 @@ pub(in crate::lower) fn spread_specs(
     allow: Allow,
     room: usize,
 ) -> Option<SpreadSpecs> {
+    // CR 601.2d: a divided word is `m1_t5`'s, whatever stands beside it.
+    if specs.iter().any(|t| t.get("distribute").is_some_and(|d| !d.is_null())) {
+        return None;
+    }
     let another = |s| allow.fixed && other_one(specs, s).is_some();
     if !(0..specs.len()).any(|s| spreads(&specs[s], allow) || another(s)) {
         return None;

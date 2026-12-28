@@ -1,0 +1,52 @@
+# CR 608.2h, 611.2c: a real artifact (Oracle id a8f25e67) copies an artifact that enters under its controller's
+# control when they pay {2}. The token is no creature, so it becomes a 2/2 creature that is still an artifact and keeps its
+# abilities. The artifact it copies does not change, and the token, being a token, is not copied.
+scenario a-real-token-copy-that-is-no-creature-becomes-one
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag test created token copy oracle multiplayer
+def "Stand-in Maker" oracle a8f25e67-2112-4355-9298-363ed04a5cb8
+def "Stand-in Trinket" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+
+[setup]
+card p1 battlefield "Stand-in Maker" as @u
+card p1 hand "Stand-in Trinket" as @c
+await @t "Stand-in Trinket"
+mana p1 {4}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+stack 0
+count p1 battlefield 3
+stats @t 2 2
+has-type @t artifact
+has-type @t creature
+subtype @t Robot
+subtype @t Villain
+has-type @c artifact
+not-type @c creature

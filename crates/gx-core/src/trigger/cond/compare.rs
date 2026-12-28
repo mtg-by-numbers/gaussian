@@ -260,6 +260,51 @@ fn defender_count<G: EmitStore + ?Sized>(
     )
 }
 
+/// The defending player of the source (CR 506.2, 508.5), or `None` when there is none.
+fn defending<G: EmitStore + ?Sized>(g: &mut G, cx: &FilterCx) -> Option<u8> {
+    // Engine point (wrong): the source's controller is asked in place of the defending player.
+    if gx_state::mutant::on("defending-condition-reads-controller") {
+        return Some(cx.controller);
+    }
+    let s = crate::control::combat::defended::defending_of_source(g, cx.source);
+    (s != pf::NO_DEFENDING).then_some(s)
+}
+
+/// Whether nobody else controls more of the objects passing `c`'s filter than the defending player
+/// of the source (CR 506.2, 508.5): [`against_opponents`] with that player in the controller's
+/// place. A tie is enough.
+#[cold]
+#[inline(never)]
+fn defender_unbeaten<G: EmitStore + ?Sized>(
+    g: &mut G,
+    at: (&View<'_>, &dyn Program),
+    c: &Cond,
+    cx: &FilterCx,
+) -> bool {
+    // Engine point (wrong): a tie is not enough.
+    let value = if gx_state::mutant::on("defending-most-needs-no-tie") {
+        cond::NONE_LEVEL
+    } else {
+        cond::NONE_AHEAD
+    };
+    let c = &Cond { value, ..*c };
+    defending(g, cx)
+        .is_some_and(|s| against_opponents(g, at, Measure::Count(&c.filter), (c, cx, s)))
+}
+
+/// Whether the defending player of the source has as many counters of a kind as `c` says (CR
+/// 122.1, 506.2, 508.5).
+#[cold]
+#[inline(never)]
+fn defender_counters<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, cx: &FilterCx) -> bool {
+    let [n, kind] = c.value.to_le_bytes();
+    defending(g, cx).is_some_and(|s| {
+        let r = g.regions();
+        let have = gx_state::event::counter::of_seat(r.seats, r.seat_facts, s.into(), kind);
+        super::compare(have.into(), c.cmp, n.into())
+    })
+}
+
 /// The property `p` (a `filter::prop` code) of the entry in slot `si`.
 fn property(v: &View<'_>, si: usize, p: i16) -> Option<i32> {
     let p = u8::try_from(p).ok()?;
@@ -330,6 +375,10 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
             let that = super::event_seat(g, v, ev);
             that.is_some() && leads(g, (v, prog), (c, cx, that))
         }
+        cond::OPP_MORE_COUNT if c.value == cond::DEFENDER_UNBEATEN => {
+            defender_unbeaten(g, (v, prog), c, cx)
+        }
+        cond::DEFENDER_COUNTERS => defender_counters(g, c, cx),
         cond::OPP_MORE_LIFE => against_opponents(g, (v, prog), Measure::Life, (c, cx, ctl)),
         cond::OPP_MORE_COUNT => {
             against_opponents(g, (v, prog), Measure::Count(&c.filter), (c, cx, ctl))

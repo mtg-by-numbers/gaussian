@@ -131,7 +131,7 @@ pub fn replay<P: Program>(
                     .ok_or_else(|| format!("entry {k}: no decision posed"))?;
                 let a = crate::session::Answer { tag, ids: vec![id] };
                 let seat = p.decision.answerer;
-                s.answer(seat, &a)
+                s.answer_codes(seat, &a)
             }
             Entry::Leave(seat) => s.concede(seat),
         }

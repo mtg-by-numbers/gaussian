@@ -1,5 +1,5 @@
-//! `gx-core::act::left_copy`: the card that a permanent was a copy of as it left, by an effect newer than its
-//! entry (CR 603.10a, 607.5, 613.2a).
+//! `gx-core::act::left_copy`: the copy effect, newer than its entry, that a permanent was under as it left
+//! (CR 603.10a, 607.5, 613.2a).
 //!
 //! Its abilities trigger as it leaves and are put on the stack after that, when no effect is on it any more. One
 //! that a copy effect gave it is linked to nothing the permanent chose or exiled before. So [`note`] writes
@@ -18,7 +18,7 @@ use gx_state::zone;
 use super::{ActError, lki};
 use crate::chosen;
 
-/// Keeps, before `rows` are written, the card of the copy effect on each permanent they take away.
+/// Keeps, before `rows` are written, the copy effect on each permanent they take away.
 #[cold]
 #[inline(never)]
 pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
@@ -31,15 +31,19 @@ pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         return Ok(());
     }
     for ev in rows.iter().filter(|ev| lki::is_object_move(ev)) {
-        let card = {
+        let effect = {
             let r = g.regions();
+            // Where it is first: most moves are of cards that were no permanents.
             let there = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(ev.a))
                 .and_then(|si| r.slots.get(usize::from(si)))
                 .is_some_and(|s| s.zone == zone::battlefield(r.n));
-            chosen::choices(&r).copied(ev.a).filter(|_| there)
+            if !there {
+                continue;
+            }
+            chosen::choices(&r).copied(ev.a)
         };
-        if let Some(card) = card {
-            emit::<J, L, G>(g, d, log, &chosen::unlinked_row(ev.a, card, batch), &[])
+        if let Some(effect) = effect {
+            emit::<J, L, G>(g, d, log, &chosen::unlinked_row(ev.a, effect, batch), &[])
                 .map_err(|err| ActError::Emit { row: 0, err })?;
         }
     }

@@ -1,0 +1,71 @@
+# Four seats. A real artifact (Oracle id 6a84eda1-7e72-4b5a-849f-b6e177565aeb) is asked twice to become until end of
+# turn a copy of one that exiles a creature by its first ability and gives back all it exiled by its second (Oracle id
+# e23bf6bd-bc97-425d-902a-c6b606e82b65). It exiles a bear after the first effect and another after the second. The
+# second ability of the newer pair gives back what that pair exiled and no more (CR 607.5).
+scenario a-real-artifact-made-a-copy-of-the-same-card-twice-in-a-turn-has-two-pairs
+cites 607.5
+source cr-rule 607.5
+seats 4
+format commander
+tag multiplayer oracle
+def "Glass Double" oracle 6a84eda1-7e72-4b5a-849f-b6e177565aeb
+def "Cold Vault" oracle e23bf6bd-bc97-425d-902a-c6b606e82b65
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Glass Double" as @m
+card p1 battlefield "Cold Vault" as @j
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+mana p1 {12}
+mana p1 {12}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0 target @j
+p1 activate @m ability 0 target @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+
+[actions]
+p1 activate @m ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @a exile
+zone @b battlefield

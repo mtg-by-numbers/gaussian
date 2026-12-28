@@ -1,0 +1,81 @@
+# {3}{R/W}{R/W}: creatures its controller's opponents control block this turn if able, and that player chooses how (Oracle id
+# e70cac5e-674e-4df7-94c7-77f8801e3941). They can't finish while a creature could still block; a creature that can't block is not offered
+# (rulings of 2014-11-24), and an attacker with menace needs a second blocker.
+scenario a-real-ability-has-its-player-choose-how-an-opponents-creatures-must-block
+cites 509.1a 509.1c
+source cr-rule 509.1a
+seats 4
+format commander
+tag keyword multiplayer oracle combat choice requirement
+def "Orc Chief" oracle e70cac5e-674e-4df7-94c7-77f8801e3941
+def "Alley Rogue" oracle fb9af562-7384-4575-93bb-34f1ada23735
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dull Cyclops" oracle 04936918-7ef3-42fa-b0cd-87d18cb69d2c
+
+[setup]
+card p1 battlefield "Orc Chief" as @chief
+card p1 battlefield "Alley Rogue" as @rogue
+card p1 battlefield "Red Giant" as @giant
+card p2 battlefield "Moss Bear" as @b1
+card p2 battlefield "Moss Bear" as @b2
+card p2 battlefield "Dull Cyclops" as @dull
+mana p1 {R}{R}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @chief
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rogue p2
+p1 attack @giant p2
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 blockers
+done-not-offered
+offered block @b1 @rogue
+offered block @b1 @giant
+not-offered block @dull @giant
+
+[actions]
+p1 block @b1 @rogue
+
+[expect]
+done-not-offered
+offered block @b2 @rogue
+not-offered block @b2 @giant
+
+[actions]
+p1 block @b2 @rogue
+
+[expect]
+blocking @b1
+blocking @b2
+blocked @rogue

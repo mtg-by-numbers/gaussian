@@ -140,6 +140,8 @@ pub(super) fn choose_host(
     if *what == ObjRef::EventSubject {
         return Err("engine:choose host attachment".into());
     }
+    // Wrong compile (scenario mutant, CR 608.2d): "you may attach it" has to be done.
+    let upto = upto && !crate::toggle::on("attach-each-forced");
     let s = super::sacrifice::free_set(t, "choose host")?;
     let mark = t.next;
     let a = resolve_obj(*what, t)?;

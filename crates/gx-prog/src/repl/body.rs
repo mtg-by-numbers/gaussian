@@ -8,7 +8,7 @@
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::routine::{PREVENT, arg, code, form};
+use super::routine::{EXILE_RIDER, PREVENT, arg, code, form};
 
 /// The first argument of a [`PREVENT`] that names a body row; row `k` is `BODY | k`.
 pub const BODY: u16 = 0xE00;
@@ -18,10 +18,14 @@ pub const BODY_TOKENS: u16 = 0xE80;
 /// How many body rows a program has at most: what the argument names.
 pub const ROWS: usize = 0x100;
 
+/// In the argument of an [`EXILE_RIDER`], beside the row: the move to exile is followed by body row `k`,
+/// not by a token (`MOVED | k`).
+pub const MOVED: u16 = 0x400;
+
 /// The body row routine id `id` names, if it names one.
 #[must_use]
 pub const fn row(id: u16) -> Option<u8> {
-    if form(id) == PREVENT && arg(id) & !0xFF == BODY {
+    if form(id) == PREVENT && arg(id) & !0xFF == BODY || is_moved(id) {
         Some((arg(id) & 0xFF) as u8)
     } else {
         None
@@ -32,6 +36,24 @@ pub const fn row(id: u16) -> Option<u8> {
 #[must_use]
 pub const fn routine(k: u8) -> u16 {
     code(PREVENT, BODY | k as u16)
+}
+
+/// The routine id of a body row that follows a move to exile.
+#[must_use]
+pub const fn moved(k: u8) -> u16 {
+    code(EXILE_RIDER, MOVED | k as u16)
+}
+
+/// Whether `id` names a body row that follows a move to exile.
+#[must_use]
+pub const fn is_moved(id: u16) -> bool {
+    form(id) == EXILE_RIDER && arg(id) & !0xFF == MOVED
+}
+
+/// `id`, which names a body row, with row `k` in its place.
+#[must_use]
+pub const fn renumbered(id: u16, k: u8) -> u16 {
+    if is_moved(id) { moved(k) } else { routine(k) }
 }
 
 /// The most steps a [`Body`] has.
@@ -65,7 +87,8 @@ impl Body {
     }
 }
 
-/// One step of a [`Body`], done `times` times the damage plus `fixed`.
+/// One step of a [`Body`], done `times` times the damage plus `fixed`; behind a move ([`MOVED`]) the power of
+/// what moves stands for the damage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Step {
     /// What it does ([`act`]).
@@ -144,7 +167,8 @@ pub mod act {
     /// The damage stays, and what was marked on the object before is removed (CR 120.6).
     pub const HEAL: u8 = 12;
     /// Routine `what` of the program, that of a trigger of the card which no event triggers, is run
-    /// by the player who would draw in place of the draw (CR 121.6, 614.11). It is the one step of
+    /// by the player who would draw in place of the draw (CR 121.6, 614.11), or by the controller of the
+    /// effect right after the damage, whose amount is then its event's (CR 615.5). It is the one step of
     /// its body. In a compiled card `what` is the trigger's place on the face.
     pub const RUN: u8 = 13;
 }
@@ -162,7 +186,7 @@ pub mod number {
 pub mod on {
     /// The controller of the effect (CR 109.5).
     pub const YOU: u8 = 0;
-    /// The permanent or player the damage would be dealt to.
+    /// The permanent or player the damage would be dealt to; behind a move, the card in exile.
     pub const AFFECTED: u8 = 1;
     /// The permanent the replacement belongs to.
     pub const SOURCE: u8 = 2;
@@ -202,6 +226,10 @@ mod tests {
         }
         for k in 0..=0xFF {
             assert_eq!(row(routine(k)), Some(k));
+            assert_eq!(row(moved(k)), Some(k));
+            assert_eq!(row(code(EXILE_RIDER, u16::from(k))), None);
+            assert_eq!(renumbered(moved(k), 1), moved(1));
+            assert_eq!(renumbered(routine(k), 1), routine(1));
         }
         for f in (0..16).filter(|&f| f != PREVENT) {
             assert_eq!(row(code(f, BODY)), None);

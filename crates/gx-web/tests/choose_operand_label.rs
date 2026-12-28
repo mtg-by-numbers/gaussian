@@ -31,7 +31,6 @@ fn shown(src: &str) -> Value {
             moves: &[],
         },
         seats: &seats,
-        attackers: &[],
         pool: &[],
     };
     parse(&ask::pending(&parse(src), &cx, 1, 1).json)

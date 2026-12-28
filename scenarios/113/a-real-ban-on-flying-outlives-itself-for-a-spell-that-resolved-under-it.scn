@@ -1,0 +1,63 @@
+# Creatures the opponents of its controller control can't have or gain flying (Oracle id
+# a5458de0-0f61-49a3-a013-d90f92559809). A spell of an opponent gives their bear +1/+3 and flying: only the size comes, also when
+# the ban leaves later in the turn (ruling of 2014-02-01). The same spell cast after that gives flying.
+scenario a-real-ban-on-flying-outlives-itself-for-a-spell-that-resolved-under-it
+cites 113.11
+source cr-rule 113.11
+seats 4
+format commander
+tag keyword multiplayer oracle layers duration
+def "Wing Tyrant" oracle a5458de0-0f61-49a3-a013-d90f92559809
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Lift Up" oracle 1347224f-421e-4270-8e50-cf25c875909c
+
+[setup]
+card p1 battlefield "Wing Tyrant" as @ban
+card p1 battlefield "Red Giant" as @mine
+card p2 battlefield "Moss Bear" as @bear
+card p2 hand "Lift Up" as @first
+card p2 hand "Lift Up" as @later
+mana p2 {W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @mine flying
+has-keyword @ban flying
+
+[actions]
+p1 pass
+p2 cast @first target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stats @bear 3 5
+not-keyword @bear flying
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+stats @bear 3 5
+not-keyword @bear flying
+not-keyword @mine flying
+
+[actions]
+p1 pass
+p2 cast @later target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stats @bear 4 8
+has-keyword @bear flying

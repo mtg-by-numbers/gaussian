@@ -36,7 +36,7 @@ pub(crate) fn waits(rows: &Rows<'_>, cursor: usize) -> bool {
         && rows
             .rows()
             .get(cursor)
-            .is_some_and(|e| e.kind == K::Draw as u8 || is_routine(e))
+            .is_some_and(|e| e.kind == K::Draw as u8 || (is_routine(e) && amount(e) == 0))
         && apart(rows, cursor)
 }
 
@@ -47,10 +47,93 @@ pub(crate) fn runs(rows: &[Event], cursor: usize) -> bool {
     rows.get(cursor).is_some_and(is_routine)
 }
 
-/// Whether `ev` is a routine run in place of a draw.
+/// Whether row `cursor` is a routine in place of the draw that was there. One after damage may stand there
+/// too, when that damage is gone and the row is the next one: it waits behind the others ([`behind`]).
+#[inline(always)]
+pub(super) fn in_place(rows: &[Event], cursor: usize) -> bool {
+    rows.get(cursor)
+        .is_some_and(|e| is_routine(e) && amount(e) == 0)
+}
+
+/// Whether `ev` is a routine, run in place of a draw or after damage.
 #[inline(always)]
 fn is_routine(ev: &Event) -> bool {
     ev.kind == K::Act as u8 && ev.cause == act_kind::DRAW_ROUTINE
+}
+
+/// The low half of `b` of a row that stands for a routine is the routine; the high half of one that is
+/// followed after damage is the amount of that damage, from 1 on, which a draw does not have.
+const AMOUNT: u32 = 16;
+
+/// The row of routine `what` of `source` that `you` follow after `n` damage of `batch` (CR 615.5).
+pub(super) fn after_damage(batch: u16, (source, what): (u32, u16), n: u32, you: u8) -> Event {
+    let row = Event::new(K::Act, batch)
+        .with_cause(act_kind::DRAW_ROUTINE)
+        .with_a(source)
+        .with_b(u32::from(what))
+        .with_seat(you);
+    grown(&row, n)
+}
+
+/// `row`, a routine after damage, with `n` more damage.
+pub(super) fn grown(row: &Event, n: u32) -> Event {
+    let n = amount(row).saturating_add(n).min(u32::from(u16::MAX));
+    row.with_b(u32::from(routine(row)) | n << AMOUNT)
+}
+
+/// The routine that `row` stands for.
+#[allow(clippy::cast_possible_truncation, reason = "the low half")]
+pub(crate) const fn routine(row: &Event) -> u16 {
+    row.b as u16
+}
+
+/// The amount of the damage that the routine `row` follows; 0 for one in place of a draw.
+pub(crate) const fn amount(row: &Event) -> u32 {
+    row.b >> AMOUNT
+}
+
+/// Whether `r` stands for the routine of `row` after damage: one effect of one player.
+pub(super) fn one_text(r: &Event, row: &Event) -> bool {
+    is_routine(r)
+        && amount(r) != 0
+        && (r.a, routine(r), r.seat()) == (row.a, routine(row), row.seat())
+}
+
+/// Where the routines after damage begin in the batch `rows`, whose rows are final: they are put behind
+/// every other row, for that damage and all that goes with it is dealt first (CR 615.5).
+#[inline(always)]
+pub(crate) fn behind(rows: &mut Rows<'_>) -> Option<usize> {
+    if rows.result & result::MODIFIED == 0 {
+        return None;
+    }
+    last(rows)
+}
+
+/// Where the batch `rows` that phase 1 left at `next` is cut: the rows before are written, then those from
+/// there on are done one by one.
+pub(crate) fn cut(rows: &mut Rows<'_>, next: Phase1) -> Option<usize> {
+    match next {
+        Phase1::Choose { cursor, .. } if waits(rows, cursor) => Some(cursor),
+        Phase1::Done => behind(rows),
+        _ => None,
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn last(rows: &mut Rows<'_>) -> Option<usize> {
+    let text = |r: &Event| is_routine(r) && amount(r) != 0;
+    let first = rows.rows().iter().position(text)?;
+    let mut texts = 0;
+    for i in first..rows.n {
+        if rows.ev.get(i).is_some_and(text) {
+            texts += 1;
+        } else {
+            rows.ev.get_mut(i - texts..=i)?.rotate_right(1);
+            rows.applied.get_mut(i - texts..=i)?.rotate_right(1);
+        }
+    }
+    Some(rows.n - texts)
 }
 
 /// Engine point (CR 614.6, wrong): the rows that stand for a routine and for what was applied to its draw
