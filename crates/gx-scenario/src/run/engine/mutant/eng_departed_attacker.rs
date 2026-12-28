@@ -20,6 +20,9 @@ group! {
     DepartedAttackTakesAnEntry,
     /// So does what any attacker with an ability that waits was attacking, read or not.
     DepartedAttackKeptUnread,
+    /// A creature of a declaration that has left attacked nobody, for a trigger that counts them
+    /// by whom they attack.
+    DepartedMemberAttackedNobody,
 }
 
 /// The name each variant turns on.
@@ -31,6 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DiesAttackNotKept, "dies-attack-not-kept"),
     (M::DepartedAttackTakesAnEntry, "departed-attack-takes-an-entry"),
     (M::DepartedAttackKeptUnread, "departed-attack-kept-unread"),
+    (M::DepartedMemberAttackedNobody, "departed-member-attacked-nobody"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -44,6 +48,9 @@ const TOLL: &str = "an-attacker-given-up-for-its-own-attack-cost-damages-nobody"
 const DIED: &str = "an-attacker-that-died-damages-what-it-was-attacking";
 const MANY: &str = "twenty-attackers-that-left-each-damage-their-planeswalker";
 const DEAF: &str = "an-attacker-that-left-after-nineteen-others-damages-its-planeswalker";
+const BOTH: &str = "two-attackers-that-left-were-still-attacking-you";
+const SEER: &str = "an-attacker-that-left-was-attacking-your-planeswalker-that-left-after-it";
+const YOU: &str = "an-attacker-that-died-attacked-you-so-its-controller-draws-nothing";
 
 /// Claim-scoped engine points: CR ids and the scenarios each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -54,6 +61,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DiesAttackNotKept, &["608.2h"], &[DIED]),
     (M::DepartedAttackTakesAnEntry, &["608.2h"], &[MANY]),
     (M::DepartedAttackKeptUnread, &["608.2h"], &[DEAF]),
+    (M::DepartedMemberAttackedNobody, &["608.2h"], &[BOTH, SEER, YOU]),
 ];
 
 /// The module each engine point breaks.
@@ -65,4 +73,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiesAttackNotKept, "gx-core::trigger::image"),
     (M::DepartedAttackTakesAnEntry, "gx-state::event::emit::triggers::spill::attacking"),
     (M::DepartedAttackKeptUnread, "gx-state::event::emit::triggers::spill::attacking"),
+    (M::DepartedMemberAttackedNobody, "gx-core::control::combat::defended"),
 ];

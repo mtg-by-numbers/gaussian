@@ -4,7 +4,9 @@
 //!
 //! The store keeps what a departed object was attacking only for an ability of that object
 //! that reads it (`GET` of `prop::ATTACKED`; `gx_state`'s `spill::attacking`): [`awaited`]
-//! asks the abilities that wait as it leaves, [`heard`] those its leaving triggers.
+//! asks the abilities that wait as it leaves, [`heard`] those its leaving triggers. For an object
+//! of a waiting trigger's event it is kept when that trigger counts those objects by whom they
+//! attack ([`pending_counts`], [`stack_counts`]).
 //!
 //! The counters go with a trigger only when an ability that reads counters triggered on the
 //! object or is its own ([`any_counted`]): the trigger is written after the move, which clears
@@ -14,7 +16,7 @@
 //! only for an attacking creature that leaves with an ability of its own waiting or triggering,
 //! and for an object with counters whose leaving triggers something.
 
-use gx_prog::filter::prop;
+use gx_prog::filter::{self as pf, prop};
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Spell;
 use gx_state::event::emit::{
@@ -24,7 +26,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{Capacity, CapacityExceeded};
 use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
 use gx_state::zone::status;
-use gx_view::derive::{Buffer, Program};
+use gx_view::derive::{Buffer, Program, View};
 use gx_view::trig_index::{self, ABILITY_RECORD, filter};
 
 use super::pending::used_pending;
@@ -80,6 +82,56 @@ fn trigger_reads(prog: &dyn Program, ability: u16) -> bool {
         && prog
             .trigger_by_routine(ability)
             .is_some_and(|t| reads(&t.effect))
+}
+
+/// Whether effect `s` counts, or goes through, the objects of its event by whom they attack
+/// (CR 608.2h).
+fn counts(s: &Spell<'_>) -> bool {
+    s.ops.iter().any(|o| {
+        (o.is(Opcode::Count) || o.is(Opcode::ForEachObj))
+            && Instr::decode(*o).is_ok_and(|i| match i.args[1] {
+                Arg::Imm(k) => (s.consts.get(usize::from(k)..).and_then(pf::Filter::decode))
+                    .is_some_and(|f| f.is_event_group() && f.reads_attacked()),
+                _ => false,
+            })
+    })
+}
+
+/// Whether the ability of the used pending row `row` reads whom the objects of its event attack.
+pub(super) fn pending_counts<B: ?Sized>(
+    r: &Regions<'_, B>,
+    prog: &dyn Program,
+    row: usize,
+) -> bool {
+    r.pending.get(row).is_some_and(|p| {
+        p.flags & pflag::PROGRAM != 0
+            && p.ability & ABILITY_RECORD == 0
+            && prog
+                .trigger_by_routine(p.ability)
+                .is_some_and(|t| counts(&t.effect))
+    })
+}
+
+/// Whether the ability in stack slot `slot` reads whom the objects of its event attack.
+pub(super) fn stack_counts<B: ?Sized>(r: &Regions<'_, B>, prog: &dyn Program, slot: u16) -> bool {
+    r.slots
+        .get(usize::from(slot))
+        .and_then(|s| crate::control::resolve::effect_of(prog, s))
+        .is_some_and(|s| counts(&s))
+}
+
+/// Whether attacking creature `obj` attacks a player or a planeswalker now: a battle is neither
+/// (CR 310.8).
+pub(super) fn attacks_no_battle<B: ?Sized>(r: &Regions<'_, B>, v: &View<'_>, obj: u32) -> bool {
+    attacks(r, obj)
+        && combat_attacked(r, obj).checked_sub(1).is_some_and(|t| {
+            t < crate::exec::SEAT_LIMIT
+                || gx_state::store::resolve(r.slots, ObjRef::from_u32(t))
+                    .and_then(|i| gx_view::chars::get(v, usize::from(i)))
+                    .is_some_and(|e| {
+                        gx_view::chars::types(&e) & crate::control::combat::ty::PLANESWALKER != 0
+                    })
+        })
 }
 
 /// Whether `obj` is on the battlefield and was chosen as an attacker.

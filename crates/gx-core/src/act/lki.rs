@@ -703,7 +703,7 @@ where
                 more |= !group::record_group(
                     &r,
                     stack,
-                    (pending_any, pcx.prog.has_spell_copy()),
+                    (pending_any, pcx.prog, &v),
                     ev,
                     &packed,
                     &mut group_snaps,
@@ -784,7 +784,7 @@ where
     emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
     group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, batch)?;
     if snaps.more {
-        group::emit_rest::<J, L, G>(g, d, log, rows, (prog.has_spell_copy(), batch))?;
+        group::emit_rest::<J, L, G>(g, d, log, rows, (prog, batch))?;
     }
     target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)?;
     emit_set_snaps::<J, L, G>(g, d, log, snaps.set, batch)

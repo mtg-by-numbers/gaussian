@@ -50,7 +50,7 @@ pub(crate) use checks::fill_goaded;
 /// The seat the attacker in a slot attacks, as the filter atom reads it
 /// (CR 508.1b; `gx_prog::filter::defender`).
 pub use defended::defended_of;
-pub(crate) use defended::defender_code;
+pub(crate) use defended::{defender_code, departed_code};
 
 mod afford;
 pub(super) use afford::{counted, own_size, turns_off};

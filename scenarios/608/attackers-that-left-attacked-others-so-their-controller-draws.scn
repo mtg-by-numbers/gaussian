@@ -1,0 +1,44 @@
+# The same creature: both attackers attacked other players and are destroyed while the ability
+# waits. None of them attacked p1 (CR 508.6, 608.2h), so p2 draws a card.
+scenario attackers-that-left-attacked-others-so-their-controller-draws
+cites 608.2h 508.6
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Ember Lookout" oracle ac675899-25bb-4f06-9c8c-bf188024495f
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Ember Lookout"
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p4
+p1 op DESTROY @a
+p1 op DESTROY @b
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 1

@@ -37,6 +37,12 @@ group! {
     /// A condition on the player attacked ("a player who has more life than you") is asked again
     /// as the ability resolves (wrong, CR 508.3a, 603.4).
     AttackedPlayerTestedAgain,
+    /// How many of a declaration's attackers attack, or attacked, you is counted over the
+    /// battlefield as the ability resolves (wrong, CR 608.2h).
+    AttackersOfYouOnTheBattlefield,
+    /// "If they attacked you" is asked again, of the creatures that still attack, as the ability
+    /// resolves (wrong, CR 508.6).
+    AttackedYouAskedAgain,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -86,6 +92,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.3a"],
         &["a-real-attack-on-the-richest-player-counts-though-they-lose-life-after"],
     ),
+    (
+        M::AttackersOfYouOnTheBattlefield,
+        &["608.2h"],
+        &[
+            "two-attackers-that-left-were-still-attacking-you",
+            "an-attacker-that-left-was-attacking-your-planeswalker-that-left-after-it",
+            "an-attacker-that-died-attacked-you-so-its-controller-draws-nothing",
+            "a-creature-put-into-the-attack-is-none-of-those-that-attacked",
+        ],
+    ),
+    (
+        M::AttackedYouAskedAgain,
+        &["508.6"],
+        &["an-opponents-only-attacker-is-gone-and-they-attacked-you-still"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -98,6 +119,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnblockedBatchPlayerIsYou, "gx-front::lower::players"),
     (M::AttackedPlayerIsTheAttacker, "gx-front::lower::players"),
     (M::AttackedPlayerTestedAgain, "gx-compile::routine::flow"),
+    (M::AttackersOfYouOnTheBattlefield, "gx-compile::routine::attackers"),
+    (M::AttackedYouAskedAgain, "gx-front::lower::lanes::m1p_raid"),
 ];
 
 /// The wrong-compile toggle a mutant turns on in `gx_front::toggle` and
@@ -112,6 +135,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::UnblockedBatchPlayerIsYou => Some("unblocked-batch-player-is-you"),
         M::AttackedPlayerIsTheAttacker => Some("attacked-player-is-the-attacker"),
         M::AttackedPlayerTestedAgain => Some("attacked-player-tested-again"),
+        M::AttackersOfYouOnTheBattlefield => Some("attackers-of-you-counted-on-the-battlefield"),
+        M::AttackedYouAskedAgain => Some("attacked-you-asked-again"),
     }
 }
 

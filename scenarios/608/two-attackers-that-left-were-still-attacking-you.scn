@@ -1,0 +1,47 @@
+# A real creature (Oracle id 2ef0961a: when an opponent attacks, if two or more of the creatures
+# are attacking its controller or a planeswalker of theirs, that opponent loses 3 life and it
+# draws a card). One attacker dies and one is returned to the hand while the ability waits. Each
+# counts with what it was attacking as it left (CR 608.2h).
+scenario two-attackers-that-left-were-still-attacking-you
+cites 608.2h 508.1b
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Toll Judge" oracle 2ef0961a-0543-4371-8c2a-333881b735e5
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Toll Judge"
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b p1
+p1 op DESTROY @a
+p1 op MOVE @b hand
+
+[expect]
+zone @a graveyard
+zone @b hand
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 1
+life p2 37

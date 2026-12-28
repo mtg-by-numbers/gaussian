@@ -62,7 +62,7 @@ fn an_opponents_attack_at_you_or_your_walker_is_one_declaration() {
     ));
     assert!(matches!(
         body.effects.first(),
-        Some(Effect::Intervening(Cond::Compare(gx_ir::value::Value::Count(s), ..))) if matches!(**s, ObjSet::Zone { .. })
+        Some(Effect::Intervening(Cond::OnEvent(k))) if matches!(&**k, Cond::Compare(gx_ir::value::Value::Count(s), ..) if matches!(**s, ObjSet::Zone { .. }))
     ));
 }
 

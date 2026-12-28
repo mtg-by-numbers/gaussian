@@ -682,6 +682,17 @@ pub(crate) fn held_lki_attacked<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> O
     gx_state::event::emit::lki_row_attacked(&l, g.regions().lki_spill)
 }
 
+/// What the departed object `obj` of the event group at `group` was attacking as it left (CR
+/// 608.2h), as [`held_lki_attacked`] says it of a source.
+pub(crate) fn group_lki_attacked<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<u32> {
+    let l = group_lki_row(g, group?, obj)?;
+    gx_state::event::emit::lki_row_attacked(&l, g.regions().lki_spill)
+}
+
 /// The count of counters of kind `id` a departed ability source, delayed named
 /// subject, or event-group member had as it left (CR 122.2, 608.2h), in the
 /// order [`held_lki`] reads the rows: the cells of its spill-pool entries of

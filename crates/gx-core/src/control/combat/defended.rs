@@ -294,6 +294,40 @@ pub(crate) fn defender_code<B: ?Sized>(
     code
 }
 
+/// [`defender_code`] of the object `obj` of the event group at `group`, which has left the
+/// battlefield (CR 608.2h): whom it was attacking as it left, and the player it was declared
+/// against (508.7a), while the combat lasts. A planeswalker it was attacking was its defending
+/// player's then, wherever it is now: one that changes hands leaves combat (506.4).
+#[cold]
+#[inline(never)]
+pub(crate) fn departed_code<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (group, obj): (Option<u16>, u32),
+    you: u8,
+    f: &Filter,
+) -> u16 {
+    use gx_prog::filter::defender::{DECLARED_SHIFT, NONE, OTHER_WALKER, YOUR_WALKER, code};
+    // Engine point (CR 608.2h): wrong, a creature that has left attacked nobody.
+    if !super::declared::in_combat_phase(g.regions().turn_plan.cursor)
+        || gx_state::mutant::on("departed-member-attacked-nobody")
+    {
+        return 0;
+    }
+    let w = crate::act::lki::held_lki_facts(g, group, obj).unwrap_or(0);
+    let declared = gx_state::facts::get(w, gx_state::facts::ATTACKED_SEAT) as u16;
+    let now = match crate::act::lki::group_lki_attacked(g, group, obj) {
+        None => NONE,
+        Some(t) if t < crate::exec::SEAT_LIMIT => code(t as u8, you),
+        Some(_) if !f.reads_walker() => NONE,
+        Some(_) => match left_seat(&g.regions(), obj).checked_sub(1) {
+            None => NONE,
+            Some(s) if s == you => YOUR_WALKER,
+            Some(_) => OTHER_WALKER,
+        },
+    };
+    u16::from(now) | declared << DECLARED_SHIFT
+}
+
 /// [`YOUR_WALKER`](gx_prog::filter::defender::YOUR_WALKER) when the attacker in
 /// slot `si` attacks a planeswalker that `you` controls now (CR 508.1b, 506.4c),
 /// [`OTHER_WALKER`](gx_prog::filter::defender::OTHER_WALKER) for another seat's,

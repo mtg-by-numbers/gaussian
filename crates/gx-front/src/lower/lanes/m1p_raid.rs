@@ -111,7 +111,7 @@ fn attacked_you(c: &Value) -> bool {
 /// player of the set, with one or more of the attackers attacking the
 /// controller or a planeswalker they control ([`Filter::AttackingPlayerOrWalker`]).
 /// The history is of the declaration and nothing undoes it, so it is asked as
-/// the attackers are declared only. Any other shape keeps its refusal.
+/// the attackers are declared only ([`Cond::OnEvent`]). Any other shape keeps its refusal.
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     let p = player_attacks(ev)?;
     if !attacked_you(at(x, "intervening_if")) {
@@ -142,13 +142,15 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
                     Filter::Attacking,
                 ]),
             };
+            let asked =
+                Cond::Compare(Num::Count(Box::new(attacking)), Cmp::Ge, Num::Fixed(1));
             body.effects.insert(
                 0,
-                Effect::Intervening(Cond::Compare(
-                    Num::Count(Box::new(attacking)),
-                    Cmp::Ge,
-                    Num::Fixed(1),
-                )),
+                Effect::Intervening(if crate::toggle::on("attacked-you-asked-again") {
+                    asked
+                } else {
+                    Cond::OnEvent(Box::new(asked))
+                }),
             );
             Ok(Ability::Triggered { event, body })
         }
