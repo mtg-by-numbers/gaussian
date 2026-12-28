@@ -251,7 +251,7 @@ pub fn cost_only_mask(list: &[u16]) -> u128 {
 /// spell nor an ability (CR 106.6): a cost-only frame's test, a turn-face-up
 /// (CR 116.2b) or a combat tax ([`combat_tax`]). 0 with no restricted mana.
 #[inline(always)]
-pub(super) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn cost_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
 ) -> u128 {
     if !cx.env.restricted_mana {

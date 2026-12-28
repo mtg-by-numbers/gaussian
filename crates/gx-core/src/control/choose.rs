@@ -663,7 +663,7 @@ fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if answers(k) {
         let x = arg_of(action) as usize;
-        if x > 1 {
+        if pay::no_answer(cx, (f, k), x) {
             return Err(StepError::OutOfRange);
         }
         let bit = 1u16.checked_shl(u32::from(d.seat)).unwrap_or(0);
