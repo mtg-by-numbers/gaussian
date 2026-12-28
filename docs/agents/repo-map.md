@@ -11,6 +11,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `crates` | The Rust workspace, one crate per row of the module map | `Cargo.toml` (root); module map in `docs/hld/00-overview.md` | live | area/core |
 | `deploy` | Demo container image, reference-client overlay | `deploy/docker/Dockerfile` | live | area/pipeline |
 | `docs` | Design docs, rules maps, glossary, bench pages, blog, reports; the docs site's source | `docs/README.md` | live | area/docs |
+| `notes` | Parked engine comparison: helper programs and inputs of `NOTES.md` (this branch only) | `NOTES.md` | no caller | area/bench |
 | `ops` | The merge queue's ruleset bodies (`ops/queue`, read only by `tools/ci/queue.sh`) and the CI worker box script (`ops/runner`) | `ops/runner/worker.sh` | live | area/pipeline |
 | `runs` | Run files for the batched `play` example and the PGO training runs | `runs/README.md` | live | area/bench |
 | `scenarios` | The scenario corpus, one `.scn` per rule edge, grouped by CR section | `cargo test -p gx-scenario --test tests corpus::` | live | area/rules |

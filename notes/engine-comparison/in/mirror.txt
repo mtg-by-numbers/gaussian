@@ -1,0 +1,4 @@
+12 Mountain
+12 Forest
+20 Grizzly Bears
+16 Lightning Bolt

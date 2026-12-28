@@ -1,0 +1,30 @@
+main 1 1
+land 1
+burn_player 1
+main 2 2
+land 2
+main 3 1
+land 1
+burn_player 1
+main 4 2
+land 2
+creature 2
+main 5 1
+life 20 14
+land 1
+burn_creature 1
+burn_player 1
+main 6 2
+land 2
+creature 2
+main 7 1
+life 20 11
+burn_player 1
+burn_player 1
+burn_player 1
+main 8 2
+land 2
+attack 2
+main 9 1
+life 18 2
+burn_player 1

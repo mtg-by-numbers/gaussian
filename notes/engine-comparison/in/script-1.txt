@@ -1,0 +1,7 @@
+1 Mountain
+2 Lightning Bolt
+1 Mountain
+1 Lightning Bolt
+1 Mountain
+5 Lightning Bolt
+49 Mountain

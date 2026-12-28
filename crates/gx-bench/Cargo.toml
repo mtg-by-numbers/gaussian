@@ -50,6 +50,11 @@ path = "examples/policy_cost.rs"
 name = "revisit_rate"
 path = "examples/revisit_rate.rs"
 
+# The neutral search driver (UCT, uniform rollouts) for the comparison of engines under one algorithm.
+[[example]]
+name = "neutral_uct"
+path = "examples/neutral_uct.rs"
+
 [dependencies]
 gx-core = { path = "../gx-core" }
 gx-alloc = { path = "../gx-alloc" }

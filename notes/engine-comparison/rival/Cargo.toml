@@ -1,0 +1,27 @@
+[package]
+name = "rival"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+trace = []
+
+[dependencies]
+vizier-magic = { path = "../vizier/crates/vizier-magic", features = ["search-journal-experiment"] }
+vizier-core = { path = "../vizier/crates/vizier-core" }
+vizier-engine = { path = "../vizier/crates/vizier-engine" }
+cantrip-script = { path = "../cantrip-rs/crates/cantrip-script" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cantrip-ai = { path = "../cantrip-rs/crates/cantrip-ai" }
+cantrip-obs = { path = "../cantrip-rs/crates/cantrip-obs" }
+cantrip-engine = { path = "../cantrip-rs/crates/cantrip-engine" }
+
+# The profile vizier's own comparison harness and cantrip's workspace use.
+[profile.release]
+opt-level = 3
+debug = "line-tables-only"
+codegen-units = 16
