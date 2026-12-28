@@ -7,7 +7,7 @@ source cr-rule 508.3d
 seats 4
 format commander
 tag combat trigger oracle multiplayer
-def "Ember Lookout" oracle ac675899-25bb-4f06-9c8c-bf188024495f
+def "Ember Lookout" oracle 464bfcdb-a82b-4573-92a4-c5e463724fbe
 def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]

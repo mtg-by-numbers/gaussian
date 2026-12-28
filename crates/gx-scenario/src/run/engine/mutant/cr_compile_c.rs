@@ -288,11 +288,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttacksWithIgnoresPlayer,
         &["508.3d"],
-        &[
-            "attacking-with-three-creatures-triggers-two-or-more-once",
-            "another-player-attacking-with-two-creatures-draws-a-card",
-            "another-player-attacking-you-with-one-of-two-draws-nothing",
-        ],
+        &["another-player-attacking-with-two-creatures-is-not-your-attack"],
     ),
     (
         M::InvestigateCountedOnce,

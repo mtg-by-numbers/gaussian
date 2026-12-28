@@ -166,6 +166,7 @@ pub(super) fn trigger_row_with(
     let (on, seat, objects) = event_parts(ev, batch)?;
     let seat = parts::player_row(&on, blocked::once(ev, pair_other, seat))?;
     refuse_shapes(body)?;
+    atkwith::attacked_you(ev, body)?;
     let (modes, mode_targets, (mode_pick, mode_when)) =
         parts::trigger_modes(body, body.targets.len(), st)?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
