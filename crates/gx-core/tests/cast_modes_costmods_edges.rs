@@ -81,6 +81,7 @@ const UNCASTABLE_OFFSETS: [u8; 3] = [0, 2, 4];
 const TWO_MODES: ModePick = ModePick {
     min: 2,
     max: 2,
+    by: gx_prog::spell::PickBy::Choice,
     surcharge: [0; 8],
     budget: 0,
 };

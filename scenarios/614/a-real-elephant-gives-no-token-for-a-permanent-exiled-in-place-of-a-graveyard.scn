@@ -1,0 +1,46 @@
+# CR 614.6: a replacement (Oracle id 087f9ad7) exiles what would be put into a graveyard. The permanents a real trigger (Oracle id
+# 17975a20) destroyed were put into none, so there is no token, as the ruling of 2013-07-01 says.
+scenario a-real-elephant-gives-no-token-for-a-permanent-exiled-in-place-of-a-graveyard
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag token destroy exile oracle multiplayer
+def "Stand-in Elephant" oracle 17975a20-2c13-4325-be1e-0bcda5063a2d
+def "Stand-in Gem" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Warding" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 hand "Stand-in Elephant" as @el
+card p4 battlefield "Stand-in Warding"
+card p2 battlefield "Stand-in Gem" as @a
+card p3 battlefield "Stand-in Gem" as @b
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @el
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @a exile
+zone @b exile
+count p1 battlefield 1
+count p2 battlefield 0
+count p3 battlefield 0

@@ -80,7 +80,7 @@ use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
 pub(crate) mod annihilator;
-mod dethrone;
+pub(crate) mod dethrone;
 pub(crate) mod dredge;
 pub mod encore;
 mod foretell;
@@ -481,7 +481,7 @@ fn is_monocoloured(v: &[gx_ir::filter::Filter]) -> bool {
 /// The colour and card-type masks of a "hexproof from" quality (CR 702.11d):
 /// a colour, a colour-count quality (monocoloured, multicoloured, colourless;
 /// CR 105.2a-c), a card type, or a union of them; `None` for any other quality.
-fn hexproof_masks(f: &gx_ir::filter::Filter) -> Option<(u8, u16)> {
+pub(crate) fn hexproof_masks(f: &gx_ir::filter::Filter) -> Option<(u8, u16)> {
     use gx_ir::filter::Filter as F;
     match f {
         F::Colour(c) => Some((1 << *c as u8, 0)),
@@ -525,6 +525,8 @@ pub(crate) fn contextual(compiled: &gx_prog::filter::Filter) -> bool {
                     | atom::COMMANDER
                     | atom::CHOSEN_TYPE
                     | atom::CHOSEN_COLOUR
+                    | atom::CHOSEN_PLAYER
+                    | atom::CHOSEN_QUALITY
             )
         })
 }
@@ -634,6 +636,9 @@ fn enchant_player(r: Option<Relation>, c: &Card, row: &mut Row) -> Result<(), Re
     Ok(())
 }
 
+/// `Keyword::EnchantWhere(f)` of an Equipment that can be attached only to some creatures (CR 301.5): the same
+/// filter without a target. Its equip ability may target another creature, and does nothing then (CR 701.3b).
+///
 /// `Keyword::EnchantWhere(f)` (CR 702.5a, 303.4a): one compiled filter is the
 /// Aura spell's target and what the Aura may stay attached to (704.5m, 303.4f),
 /// served by `Program::enchant_filter`. A filter that reads more than the host
@@ -647,7 +652,8 @@ fn enchant_where(
     st: &Subtypes,
 ) -> Result<(), Refusal> {
     let refused = || Refusal::from("engine:enchant filter");
-    if !subtype(c, "Aura") || !row.targets.is_empty() {
+    let equipment = subtype(c, "Equipment");
+    if subtype(c, "Aura") == equipment || !row.targets.is_empty() || row.enchant_filter.is_some() {
         return Err(refused());
     }
     let compiled = compile(f, Site::SpellTarget, st)?;
@@ -665,11 +671,14 @@ fn enchant_where(
     {
         return Err(refused());
     }
+    row.enchant_filter = Some(compiled);
+    if equipment {
+        return Ok(());
+    }
     row.mech.attach = attach::AURA;
     let mut t = Target::plain(1u8 << zone_code(Zone::Battlefield), 0, false);
     t.filter = compiled;
     row.targets = vec![t];
-    row.enchant_filter = Some(compiled);
     Ok(())
 }
 
@@ -785,6 +794,10 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Nightbound => return day_night(gx_prog::enter::bound::NIGHT, row),
         Keyword::Foretell(m) => return foretell::keyword(m, row),
         Keyword::Plot(m) => return plot::keyword(m, row),
+        // Two faults of a merged permanent need a cure before this refusal goes (CR 731): the
+        // program filters (gx-core's `replace/program_filter.rs`, `cond_ok` and `row`) read its
+        // topmost component only, where it has every component's abilities (CR 702.140e); and one
+        // that is destroyed stops the engine with `Exec(3)`, its cards should all leave (CR 731.3).
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Encore(_) | Keyword::EncoreCost(_) => return Err("engine:encore".into()),

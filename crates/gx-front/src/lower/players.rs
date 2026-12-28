@@ -47,6 +47,7 @@ mod word;
 
 use super::filter::{and, filter, player_ref};
 use super::lanes::m1_t4::raw;
+use super::lanes::m1_thisway::with;
 use super::{Refusal, args, is_false, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
@@ -80,6 +81,60 @@ pub(super) fn found_first(i: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     Some(body.and_then(|body| kept_loops(body, (outer, n), (false, c), false)))
 }
 
+/// "Flip a coin for each opponent. For each flip you win ..., for each flip you lose ...": all the
+/// coins are flipped, then the winning flips have their effect and then the losing ones, each
+/// effect for all its players (CR 608.2c, 705.2). Any other effect `e` as it is.
+pub(super) fn flipped_first(e: Effect) -> Vec<Effect> {
+    flips(&e).unwrap_or_else(|| vec![e])
+}
+
+/// The loops of [`flipped_first`].
+fn flips(e: &Effect) -> Option<Vec<Effect>> {
+    let Effect::ForEachPlayer(x) = e else {
+        return None;
+    };
+    let me = PlayerRef::Bound(x.binding);
+    // Wrong lowering (scenario mutant): each flip has its effect before the next one.
+    if crate::toggle::on("each-flip-acts-before-the-next") {
+        return None;
+    }
+    let [
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        },
+    ] = &x.body[..]
+    else {
+        return None;
+    };
+    let flip = |c: &Cond| matches!(c, Cond::FlipWon | Cond::FlipWonBy(_));
+    if !(flip(cond) || matches!(cond, Cond::Not(c) if flip(c))) {
+        return None;
+    }
+    let each = |cond: Cond, then: &[Effect]| {
+        let when = Effect::If {
+            cond,
+            then: then.to_vec(),
+            otherwise: Vec::new(),
+        };
+        Effect::ForEachPlayer(Box::new(ForEach {
+            body: vec![when],
+            ..(**x).clone()
+        }))
+    };
+    let mut out = vec![each(cond.clone(), &[Effect::KeepPlayer(me)])];
+    for (kept, act) in [
+        (Cond::Kept(me), then),
+        (Cond::Not(Box::new(Cond::Kept(me))), otherwise),
+    ] {
+        if !act.is_empty() {
+            out.push(each(kept, act));
+        }
+    }
+    Some(out)
+}
+
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
     (kind(i) == Some("ForEachPlayer")).then(|| for_each(args(i)))
@@ -94,6 +149,12 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         Some("Affected") => Some(Err(shape("affected player"))),
         // CR 102.1: the active player, read when the instruction is followed.
         Some("Active") => Some(Ok(PlayerRef::ActivePlayer)),
+        // CR 506.2: in the combat phase the active player is the attacking one, whoever is attacked.
+        Some("AttackingPlayer") => Some(Ok(if crate::toggle::on("attacking-player-is-you") {
+            PlayerRef::You
+        } else {
+            PlayerRef::ActivePlayer
+        })),
         // CR 508.3e, 508.1: "that attacking player" of "whenever a player attacks
         // [a player]" is the active player, and the other one, the player attacked, is the
         // one the pending trigger carries.
@@ -453,15 +514,74 @@ pub fn by_each(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     }))
 }
 
+/// "The exiled card's owner" does `op` (of the player who acts): with several cards exiled, each player who
+/// owns one or more of them, once (CR 607.3, 101.4). A loop over the players that asks each whether they own
+/// one. `None` when `who` is anybody else.
+pub(super) fn each_owner(
+    who: &Value,
+    op: impl Fn(Value) -> Value,
+) -> Option<Result<Effect, Refusal>> {
+    let node = |k: &str, args: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let owner = Some(raw(who, "args")?)
+        .filter(|o| raw_kind(who) == Some("One") && raw_kind(o) == Some("OwnerOf"))?;
+    let set = super::filter::the_exiled(&node("One", raw(owner, "args")?.clone()))?.clone();
+    let zone = raw(&set, "args")?;
+    let me = node("One", node("Bound", Value::Int(0)));
+    let mine = node(
+        "AllOf",
+        Value::Arr(vec![
+            raw(zone, "filter")?.clone(),
+            node("OwnedBy", me.clone()),
+        ]),
+    );
+    let set = node("Zone", with(zone, "filter", mine));
+    let one = node("Constant", Value::Int(1));
+    let test = Value::Obj(vec![
+        ("comparison".into(), Value::Str("GreaterOrEqual".into())),
+        ("value".into(), one),
+    ]);
+    let condition = Value::Obj(vec![
+        ("left".into(), node("CountObjects", set)),
+        ("test".into(), node("Compare", test)),
+    ]);
+    let instructions = |i: Value| Value::Obj(vec![("instructions".into(), Value::Arr(vec![i]))]);
+    let act = node("Effect", Value::Obj(vec![("operation".into(), op(me))]));
+    let when = Value::Obj(vec![
+        ("condition".into(), node("Compare", condition)),
+        (
+            "otherwise".into(),
+            Value::Obj(vec![("instructions".into(), Value::Arr(Vec::new()))]),
+        ),
+        ("then".into(), instructions(act)),
+    ]);
+    let each = Value::Obj(vec![
+        ("binding".into(), Value::Int(0)),
+        ("body".into(), instructions(node("If", when))),
+        ("in_chosen_direction".into(), Value::Bool(false)),
+        (
+            "players".into(),
+            Value::Obj(vec![("kind".into(), Value::Str("All".into()))]),
+        ),
+        ("starting_with".into(), Value::Null),
+    ]);
+    Some(for_each(&each).inspect(|_| crate::fields::read(who)))
+}
+
 /// The operations [`kept`] takes: each acts for one player of the set and changes nothing the
 /// others' part of it reads.
-const BY_KEPT: [&str; 6] = [
+const BY_KEPT: [&str; 7] = [
     "CreateTokens",
     "DealDamage",
     "Draw",
     "GainLife",
     "LoseLife",
     "Mill",
+    "Sacrifice",
 ];
 
 /// An operation done by, or to, the players of a `Matching` that is found once, before any of
@@ -492,7 +612,7 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
     let one_pass = BY_EACH.contains(&name) && holds(c, "CountCounters");
     let one = swap(op, set, &node("One", node("Bound", Value::Int(n))));
     let still = |x: &Value| name != "CreateTokens" && still(x);
-    let amounts = ["amount", "tokens", "entry", "additional"];
+    let amounts = ["amount", "tokens", "entry", "additional", "choose"];
     if !BY_KEPT.contains(&name)
         || !(earlier || !one_pass && found_first_of(c, n))
         || amounts.iter().filter_map(|k| raw(a, k)).any(|x| {
@@ -521,7 +641,7 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
 
 /// Whether the amount `x` counts permanents only, which none of [`BY_KEPT`] but a token
 /// changes for the next player: it is the same number for each of them.
-fn still(x: &Value) -> bool {
+pub(super) fn still(x: &Value) -> bool {
     holds_word(x, "Permanent") && !["Card", "Spell"].iter().any(|k| holds_word(x, k))
 }
 
@@ -621,7 +741,7 @@ fn binding_of(set: &Value) -> Option<i64> {
 }
 
 /// Whether some node of `v` has the kind `k`, read without a mark.
-fn holds(v: &Value, k: &str) -> bool {
+pub(super) fn holds(v: &Value, k: &str) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
         Value::Obj(kv) => raw_kind(v) == Some(k) || kv.iter().any(|(_, x)| holds(x, k)),

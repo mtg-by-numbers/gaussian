@@ -1,0 +1,74 @@
+# e90f298f once a permanent card was put into p1's graveyard this turn: p2 discards a card, p3 sacrifices a
+# land and p4 does neither. p4 alone is dealt 3 damage.
+scenario a-real-warlock-damages-only-the-opponents-who-gave-nothing-up
+cites 608.2h 101.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle e90f298f-c54b-4fe8-82db-5b9153a57712
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card D" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B" as @x
+card p1 hand "Card C" as @k
+mana p1 {1}{B}{B}
+card p2 battlefield "Card B" as @a
+card p2 hand "Card B" as @h
+card p3 battlefield "Card D" as @l
+card p3 hand "Card B" as @c
+card p4 battlefield "Card B" as @d
+card p4 hand "Card B" as @e
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @k target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @h
+not-offered choose @a
+
+[actions]
+p2 choose @h
+p3 choose done
+p3 choose @l
+
+[expect]
+zone @h hand
+zone @l battlefield
+decision p4 choose
+
+[actions]
+p4 choose done
+p4 choose done
+
+[expect]
+zone @h graveyard
+zone @a battlefield
+zone @l graveyard
+zone @c hand
+zone @d battlefield
+zone @e hand
+life p2 40
+life p3 40
+life p4 37
+life p1 40
+has-keyword @s deathtouch

@@ -16,7 +16,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::filter::{
-    CardType, Colour, ColourAmong, Filter, ObjRef, Prop, Relation, Supertype, Zone,
+    CardType, ChosenQuality, Colour, ColourAmong, Filter, ObjRef, Prop, Relation, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
@@ -540,6 +540,18 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         // filter context (`FilterCx::chosen_type`, `chosen_colour`).
         Filter::ChosenType => Lit::Atom(atom::CHOSEN_TYPE, if neg { cmp::NE } else { cmp::EQ }, 1),
         Filter::ChosenColour => eq(atom::CHOSEN_COLOUR, 1),
+        Filter::ChosenQuality(q) => match q {
+            // CR 205.3i: the value says that a land type is asked for.
+            ChosenQuality::LandType => Lit::Atom(
+                atom::CHOSEN_TYPE,
+                if neg { cmp::NE } else { cmp::EQ },
+                atom::LAND_TYPE,
+            ),
+            ChosenQuality::CardType => {
+                eq(atom::CHOSEN_QUALITY, i16::from(atom::quality::CARD_TYPE))
+            }
+            ChosenQuality::Parity => eq(atom::CHOSEN_QUALITY, i16::from(atom::quality::PARITY)),
+        },
         Filter::ChosenName => {
             let op = if neg { cmp::NE } else { cmp::EQ };
             // Wrong compile (CR 201.4, 607.2d): the source's own name for the chosen one.
@@ -616,8 +628,7 @@ pub(super) fn literal(
         Filter::AttackingPlayerOrWalker(r) => attacking(atom::ATTACKING_SEAT_OR_WALKER, *r, neg)?,
         // CR 122.1: a count of counters, read where the engine fills it.
         Filter::Counters { kind, cmp, value } => counters::compile(*kind, *cmp, value, neg)?,
-        // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
-        Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
+        Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link, neg),
         // CR 508.7a, 506.4: the creature was declared against the controller.
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // Handled by `turn_history_lit` and `state_lit` above, or no one literal.
@@ -650,6 +661,7 @@ pub(super) fn literal(
         | Filter::ChosenType
         | Filter::ChosenColour
         | Filter::ChosenName
+        | Filter::ChosenQuality(_)
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn

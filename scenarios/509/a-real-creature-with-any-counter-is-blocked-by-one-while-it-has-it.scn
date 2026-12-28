@@ -1,0 +1,66 @@
+# A creature of p2 (Oracle id fe1eb8b3) speaks of the creatures its controller has with a counter of
+# any kind (CR 122.1). The bear with a -1/-1 counter can't be blocked by two. Nor can the bear that
+# gets its first counter after attacks (CR 611.3a); the one with none can.
+scenario a-real-creature-with-any-counter-is-blocked-by-one-while-it-has-it
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Turtle" oracle fe1eb8b3-c605-4711-a057-ed3565bfe75c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Turtle" as @lord
+card p2 battlefield "Stand-in Bear" as @marked counter -1/-1 1
+card p2 battlefield "Stand-in Bear" as @late
+card p2 battlefield "Stand-in Bear" as @plain
+card p1 battlefield "Stand-in Bear" as @first
+card p1 battlefield "Stand-in Bear" as @second
+card p1 battlefield "Stand-in Bear" as @third
+card p1 battlefield "Stand-in Bear" as @fourth
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @marked p1
+p2 attack @late p1
+p2 attack @plain p1
+p2 op ADD_COUNTERS @late +1/+1 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+
+[actions]
+p1 block @first @marked
+p1 block @second @late
+
+[expect]
+not-offered block @third @marked
+not-offered block @third @late
+offered block @third @plain
+
+[actions]
+p1 block @third @plain
+
+[expect]
+not-offered block @fourth @late
+offered block @fourth @plain
+
+[actions]
+p1 block done
+
+[expect]
+blocking @second

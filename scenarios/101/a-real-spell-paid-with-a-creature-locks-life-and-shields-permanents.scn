@@ -1,0 +1,71 @@
+# p1 sacrifices a white creature rather than pay the mana cost (Oracle id 4ff07b7c). Until end of
+# turn the life total of p1 can't change, up or down (CR 101.2), and the permanents of p1, not those
+# of p2, have hexproof and indestructible.
+scenario a-real-spell-paid-with-a-creature-locks-life-and-shields-permanents
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag static oracle multiplayer
+def "Stand-in A" oracle 4ff07b7c-e97a-4b57-bcf1-2f22c37a8bd6
+def "Stand-in B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in C" oracle ddb021df-ae4a-4ac1-8353-d0b375761714
+def "Stand-in D" oracle 28479aa8-d1cd-421a-8bbb-0594bb4dd410
+def "Stand-in E" oracle 6b232bb7-d372-4174-a049-5f8d620810e6
+
+[setup]
+card p1 hand "Stand-in A" as @q
+card p1 battlefield "Stand-in B" as @g
+card p1 battlefield "Stand-in C" as @w
+card p2 battlefield "Stand-in B" as @x
+card p1 hand "Stand-in D" as @k
+card p1 hand "Stand-in E" as @m
+mana p1 {1}{R}{2}{W}{W}{2}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q
+p1 choose 1
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @g hexproof
+has-keyword @g indestructible
+not-keyword @x hexproof
+
+[actions]
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 36
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @g hexproof

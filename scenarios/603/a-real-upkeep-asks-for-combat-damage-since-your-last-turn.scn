@@ -1,0 +1,79 @@
+# A real creature lets its controller draw a card and lose 1 life in their upkeep if they were dealt
+# no combat damage since their last turn. p3's creature hits p1 between p1's turns: no card. In the
+# next round nothing hits p1, and the draw comes. What p1 loses to an effect is no combat damage.
+scenario a-real-upkeep-asks-for-combat-damage-since-your-last-turn
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Crowned One" oracle 7209f2b6-8851-42ab-bac6-5cf06e211e46
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Crowned One" as @m back-face
+card p3 battlefield "Moss Bear" as @b
+turn p3 main1
+priority p3
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+
+[actions]
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @b p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 blockers
+
+[actions]
+p1 block done
+p3 pass-to p1 upkeep
+
+[expect]
+life p1 38
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op LOSE_LIFE p1 3
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @b p2
+p3 pass-to p1 upkeep
+
+[expect]
+life p1 35
+count p1 stack 1
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 34
+count p1 hand 2

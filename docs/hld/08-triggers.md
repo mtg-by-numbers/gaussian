@@ -231,9 +231,15 @@ delayed trigger's named object does, so its routine reads it as
 `ctx.event_a` (#3819). When that spell or ability is countered while the ward
 trigger waits, `GroupLki` keeps it as it last was (`act::lki::group`: a spell's
 `ZoneMove`, an ability's `PopStack` of cause `Counter`), so a second ward still asks its last
-known controller to pay (CR 118.12a, 608.2h). Of the objects of all waiting groups at most 64
-can leave in one batch, each counted once however many triggers wait for it (CR 603.2c); past that the
-batch is a counted stall. The designations' inherent triggers (the monarch's end-step draw and
+known controller to pay (CR 118.12a, 608.2h). A `PhaseOut` does the same for a permanent a waiting trigger
+is about: while it is phased out it is treated as though it did not exist (CR 702.26b), so `act::lki::here`
+sends every reader to that row. It is the same object still: phased in again, it is read as it is (CR 702.26d).
+The source of an ability, what its cost named and what the source is attached to are kept the same way
+(`SourceLki`, `PendingLki`). The image goes to no zone (`Lki.to` is `Lki.from`, `new_ref` 0;
+`emit::phased_image`), and a later departure's image takes its place (`emit::image_renewed`).
+When a batch takes away more than 24 such sources, or more than 64 objects of waiting groups, those past that are
+captured and told to their abilities one at a time before the batch's rows run (`act::lki::rest`,
+`act::lki::group::emit_rest`; CR 113.7a, 603.2c); only the `Lki` rows themselves bound them. The designations' inherent triggers (the monarch's end-step draw and
 its combat-damage steal, the initiative's steal) and the rad counters' mill
 (CR 122.1i, `RAD_MILL` `0x7F37`) are sourceless ones: `is_inherent` lists
 them, and the rad one resolves from the store (`gx-core::control::rad`)
@@ -275,7 +281,7 @@ apart.
 | `RING_BEARER` | the source is on the battlefield under the ability's controller and is the Ring-bearer (CR 701.54e) |
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
-| `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off), or the count of a watch over batches (`Watch::batches`, CR 603.2c, read in the controller's row: "whenever you discard one or more cards for the first time each turn"); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1); "the Nth time each turn", built by `spell::tally_nth` |
+| `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off), or the count of a watch over batches (`Watch::batches`, CR 603.2c, read in the controller's row: "whenever you discard one or more cards for the first time each turn"); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1), and `tally::EVERY_SEAT` reads the sum of every seat's row ("the first noncreature spell of a turn", whoever casts it, CR 601.2i); "the Nth time each turn", built by `spell::tally_nth` |
 | `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth`. `spell::first_time` asks that a bit of `DONE_THIS_TURN` (`0x7E93`) is not noted on it: the first time that permanent became tapped (bit 0), or that a counter of any kind, a +1/+1 counter or a charge counter was put on it (bits 2 to 4, CR 122.6), this turn. `trigger::tapped::mark` notes them once the batch is heard, only in a program with `rare::FIRST_TAP` or `rare::FIRST_COUNTER`. Bit 1 is "can't be regenerated" (CR 701.19c) |
 | `COUNTER_NTH` | the put takes the counters of the event's kind on the event's object from below its value to its value or more (CR 122.7): "when the fourth plan counter is put on this" |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
@@ -398,7 +404,11 @@ the target of). It is the last entry of the same run and no member of the group:
 pending row's reserve says that the run ends with one, bit 18 of the ability's group word
 (`GROUP_OTHER_BIT`) after the put, which always takes a word of its own. `Pending::members_at` and
 `ability_group` give the members alone, so a reader of the group never sees it;
-`trigger::other_object` gives the object. No trigger stages one yet.
+`trigger::other_object` gives the object. `trigger::group::event_other` says which events have one: a
+target or an activated ability (the spell or ability) and damage (its source, "that source's
+controller"). An object that left is what it last was (CR 608.2h): one that was gone at the event
+already, as a creature sacrificed to deal the damage, takes the image that the ability that resolves
+keeps of it (`trigger::image::gone_image`).
 
 No byte is added to `slot.toml` or `Matches` (continuation matches reuse bit 7
 of `Match.ctl`). `derived::narrow` drops `facet::STACK` from `TriggerPend`
@@ -491,7 +501,13 @@ whose targets exist; the chosen mode word rides the ability's `choices` run and
 that chooses several modes is asked for one at a time (`control::trigger::modes`),
 as many as `Program::mode_pick` of its routine says, or `Program::mode_when` by a condition: each answer adds its bit to the
 mode word, so the frame keeps nothing else. With no mode chosen, or when fewer can be
-chosen than it must choose, the ability leaves the stack (CR 603.3c). Returning to the `Sba` frame closes
+chosen than it must choose, the ability leaves the stack (CR 603.3c). `ModePick::by` says who decides:
+the controller, the controller who may name none ("you may choose two"), or a `Chance` row of
+`Purpose::Pick` over the modes that can be chosen ("choose one at random"), drawn in the mode stage; under a
+`mode_when` each branch has its own. "Choose up to X" is a count read with `CountRead::MODES`: X is read once the
+ability is on the stack, and with X 0 it chooses no mode and is removed (CR 603.3c). When each
+mode must target a different player, the modes' targets are one word (`Program::up_to_targets`), and a mode is
+offered only while the chosen ones and it have a player each (`modes::apart`). Returning to the `Sba` frame closes
 the CR 117.5 loop.
 
 **State triggers** (CR 603.8): each `state` entry has a condition routine and

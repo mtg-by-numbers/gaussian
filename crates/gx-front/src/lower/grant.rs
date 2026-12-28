@@ -22,9 +22,10 @@ use gx_ir::statics::{Scope, StaticAbility};
 /// (annihilator, battle cry, myriad, frenzy: its trigger reads only the attacker;
 /// firebending: the same; melee, rampage, provoke, afflict, training, mentor and dethrone: the
 /// same; poisonous reads the player its damage was dealt to; extort reads no object;
-/// exploit: the grantee enters under the static, CR 603.6a; cumulative upkeep: its "if" and its
-/// counters are the grantee's own). Living weapon and soulshift are refused until their own proofs land.
-const GRANTABLE: [&str; 20] = [
+/// exploit, fabricate and living weapon: the grantee enters under the static, CR 603.6a; cumulative
+/// upkeep and renown: the "if" and the counters are the grantee's own). Soulshift is refused until
+/// its own proof lands.
+const GRANTABLE: [&str; 23] = [
     "Annihilator",
     "Myriad",
     "Persist",
@@ -45,6 +46,9 @@ const GRANTABLE: [&str; 20] = [
     "Poisonous",
     "Extort",
     "CumulativeUpkeep",
+    "Renown",
+    "Fabricate",
+    "LivingWeapon",
 ];
 
 /// The ability under any `WithPresentation` wrapper (CR 207.2c: ability words
@@ -331,7 +335,7 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
         }
         Some(Ok(
             ab @ (Ability::Triggered { .. }
-            | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad)),
+            | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad | Keyword::Dethrone)),
         )) => match mechanic_name(inner) {
             Some(n) if GRANTABLE.contains(&n) => Ok(Change::GrantAbility(Box::new(
                 if crate::toggle::on("granted-mechanic-body-dropped") {
@@ -389,9 +393,8 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
 
 /// CR 113.10b, 613.1f: a granted outlast is its activated ability with the
 /// grantee as its source, as a granted activated ability is; granted phasing
-/// is a keyword bit. Any other such mechanic is refused by name: dethrone has
-/// no keyword bit, and split second is not yet read from a static whose scope
-/// is the stack. Granted dredge and encore are their keyword abilities.
+/// is a keyword bit. Any other such mechanic is refused by name: split second is not yet read from a static whose scope
+/// is the stack. Granted dredge, encore and unearth are their keyword abilities.
 fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal> {
     match (name, ab) {
         (
@@ -429,6 +432,11 @@ fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal>
         // CR 702.141a, 113.6b, 613.1f: a static granting encore lowers to the
         // granted keyword ability, its cost the grantee's own (#6278).
         (Some("Encore"), ab @ Ability::Keyword(Keyword::Encore(_) | Keyword::EncoreCost(_))) => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
+        // CR 702.84a, 113.6b, 613.1f: a static giving unearth to cards of a graveyard; the cost is
+        // the ability's own.
+        (Some("Unearth"), ab @ Ability::Keyword(Keyword::Unearth(_))) => {
             Ok(Change::GrantAbility(Box::new(ab)))
         }
         // CR 702.147a, 613.1f: granted decayed is a layer-6 keyword bit.

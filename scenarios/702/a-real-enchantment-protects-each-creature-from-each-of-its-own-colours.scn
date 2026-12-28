@@ -1,0 +1,101 @@
+# Each creature has protection from each of its colours (Oracle id 26f87a39-29ed-4649-b5d8-204f6a40a41d), whoever controls
+# it. A red spell finds neither the red creature nor the red and green one, a green spell not the latter; the colourless
+# creature has no protection at all, as the ruling of 2004-10-04 says. As the red one becomes colourless and the
+# colourless one blue, what they are protected from follows (CR 105.2, 611.3a).
+scenario a-real-enchantment-protects-each-creature-from-each-of-its-own-colours
+cites 702.16b 105.2
+source cr-rule 702.16b
+seats 3
+format commander
+tag keyword protection colour oracle static multiplayer
+def "Own Hues" oracle 26f87a39-29ed-4649-b5d8-204f6a40a41d
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Ember Moss Giant" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Grey Drake" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+def "Blanching" oracle 52d4dc8a-2799-4b4e-9c20-f14bb75c2279
+def "Tide Tint" oracle 6452b6a6-6235-46a3-a712-a26592450438
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Return" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Own Hues" as @e
+card p1 battlefield "Red Giant" as @red
+card p2 battlefield "Ember Moss Giant" as @two
+card p1 battlefield "Grey Drake" as @grey
+card p1 hand "Blanching" as @pale
+card p1 hand "Tide Tint" as @tint
+card p2 hand "Spark" as @spark
+card p2 hand "Spark" as @spark2
+card p2 hand "Growth" as @growth
+card p2 hand "Stand-in Return" as @return
+mana p1 {U}{U}
+mana p2 {R}{R}{G}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[actions]
+p2 cast @spark
+
+[expect]
+offered target @grey
+not-offered target @red
+not-offered target @two
+
+[actions]
+p2 choose target @grey
+
+[actions]
+p2 cast @growth
+
+[expect]
+offered target @grey
+offered target @red
+not-offered target @two
+
+[actions]
+p2 choose target @grey
+
+[actions]
+p2 pass
+p3 pass
+p1 cast @pale target @red
+p1 pass
+p2 pass
+p3 pass
+p1 cast @tint target @grey
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+
+[actions]
+p2 cast @spark2
+
+[expect]
+offered target @red
+offered target @grey
+not-offered target @two
+
+[actions]
+p2 choose target @grey
+
+[actions]
+p2 cast @return
+
+[expect]
+offered target @red
+offered target @two
+not-offered target @grey
+
+[actions]
+p2 choose target @red
+
+[expect]
+zone @return stack

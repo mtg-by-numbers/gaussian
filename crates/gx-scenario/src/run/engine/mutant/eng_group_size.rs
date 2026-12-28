@@ -20,6 +20,9 @@ group! {
     /// Of the objects that leave together only the first 64 are known to the abilities about them
     /// (wrong, CR 608.2h).
     WideDepartureForgetsTheRest,
+    /// Of the sources that leave or phase out together only the first 24 are known to the abilities that wait
+    /// (wrong, CR 113.7a, 608.2h).
+    WideDepartureForgetsASource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -35,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::WideDepartureForgetsTheRest,
         "wide-departure-forgets-the-rest",
     ),
+    (M::WideDepartureForgetsASource, "wide-departure-forgets-a-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -85,6 +89,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "sixty-five-creatures-that-leave-at-once-are-each-known-to-two-abilities",
         ],
     ),
+    (
+        M::WideDepartureForgetsASource,
+        &["608.2h"],
+        &[
+            "twenty-five-sources-that-die-as-their-triggers-wait-each-deal-with-lifelink",
+            "twenty-five-sources-that-die-at-once-are-each-known-to-their-ability",
+            "twenty-five-sources-that-phase-out-at-once-are-each-known-to-their-ability",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -97,4 +110,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-state::event::emit::triggers::group",
     ),
     (M::WideDepartureForgetsTheRest, "gx-core::act::lki::group"),
+    (M::WideDepartureForgetsASource, "gx-core::act::lki::rest"),
 ];

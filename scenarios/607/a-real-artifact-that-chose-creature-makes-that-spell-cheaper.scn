@@ -1,0 +1,58 @@
+# As this permanent enters, its controller chooses creature from the card types it lists. A spell of that type
+# costs them {1} less; another spell that would cost the same does not (CR 607.2d, 601.2f).
+scenario a-real-artifact-that-chose-creature-makes-that-spell-cheaper
+cites 607.2d 601.2f
+source cr-rule 607.2d
+seats 2
+format duel
+tag choice enter oracle
+def "Brass Key" oracle 2a838818-d590-4374-9a63-d9e6381a0f0d
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dull Stone" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Brass Key" as @key
+card p1 hand "Green Bear" as @hit
+card p1 hand "Dull Stone" as @miss
+card p1 battlefield "White Field" as @k0
+card p1 battlefield "White Field" as @k1
+card p1 battlefield "White Field" as @k2
+card p1 battlefield "Green Wood" as @l0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @key pay @k0 pay @k1 pay @k2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+not-offered choose 1
+offered choose 3
+offered choose 5
+offered choose 6
+not-offered choose 7
+not-offered choose 8
+not-offered choose 11
+offered choose 13
+
+[actions]
+p1 choose 3
+
+[expect]
+zone @key battlefield
+offered cast @hit
+not-offered cast @miss
+
+[actions]
+p1 cast @hit pay @l0
+
+[expect]
+zone @hit stack
+tapped @l0

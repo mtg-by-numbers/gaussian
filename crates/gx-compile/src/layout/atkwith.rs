@@ -21,10 +21,9 @@
 //!
 //! An intervening "if" stands in the row's count when the declaration needs
 //! one attacker of any kind ("whenever you attack, if ..."): the event
-//! itself is that count (CR 508.3a). Refused: an intervening "if" beside a
-//! count of two or more or an attackers filter, or beside a turn limit (the
-//! row has one condition), a batch around it, and "this" or "another" among
-//! the attackers.
+//! itself is that count (CR 508.3a). Beside any other count, or "attacks alone", it is the
+//! second member of the row's [`cond::ALL_OF`] (CR 603.4). Refused: an "if" of several parts
+//! there, a batch around it, and "this" or "another" among the attackers.
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
@@ -61,7 +60,7 @@ pub(super) fn cond(
             };
             (attackers, *min, kind)
         }
-        _ => return declared(ev, (got.0, marks), bits, st).map(|(c, m)| ((c, got.1), m)),
+        _ => return beside(ev, (got, marks), bits, st),
     };
     let (count, marks) = per_player(attackers, min, kind, (marks, bits), st)?;
     Ok((super::nth::both(count, got.0)?, marks))
@@ -84,7 +83,49 @@ pub(super) fn defenders(players: &PlayerSet) -> Result<u8, Refusal> {
     }
 }
 
-/// [`cond`] of an event of the whole declaration, or of any other event.
+/// [`cond`] of an event of the whole declaration, or of any other event. The test the row itself
+/// makes of the declaration and an intervening "if" of the body stand beside each other (CR 603.4).
+fn beside(
+    ev: &TriggerEvent,
+    (got, marks): (Row, u8),
+    bits: u8,
+    st: &Subtypes,
+) -> Result<(Row, u8), Refusal> {
+    let whole = matches!(
+        ev,
+        TriggerEvent::AttacksAlone(_)
+            | TriggerEvent::AttacksTogether { .. }
+            | TriggerEvent::AttacksWith { .. }
+    );
+    if whole
+        && got.0.kind != cond::NONE
+        && let Ok((c, m)) = declared(ev, (Cond::NONE, marks), bits, st)
+        && !any_attack(ev)
+    {
+        // Wrong compile (CR 603.4): the "if" of the body is left out.
+        if crate::toggle::on("if-beside-attack-unread") {
+            return Ok(((c, got.1), m));
+        }
+        return Ok((super::nth::both(c, got.0)?, m));
+    }
+    declared(ev, (got.0, marks), bits, st).map(|(c, m)| ((c, got.1), m))
+}
+
+/// Whether the event is a player's attack with one creature of any kind or more: its count holds
+/// whenever there is an attack, so an intervening "if" takes its place.
+fn any_attack(ev: &TriggerEvent) -> bool {
+    let TriggerEvent::AttacksWith { attackers, min, .. } = ev else {
+        return false;
+    };
+    // CR 508.1a: only creatures attack, so the creature filter is any attacker.
+    *min <= 1
+        && matches!(
+            attackers,
+            Filter::Any | Filter::Type(gx_ir::filter::CardType::Creature)
+        )
+}
+
+/// The row's one condition for the event alone, or with a body that has none beside it.
 fn declared(
     ev: &TriggerEvent,
     got: (Cond, u8),
@@ -94,7 +135,7 @@ fn declared(
     if matches!(ev, TriggerEvent::AttacksAlone(_)) {
         return alone(got);
     }
-    if let TriggerEvent::AttacksTogether { attackers, min } = ev {
+    if let TriggerEvent::AttacksTogether { attackers, min, .. } = ev {
         return together(attackers, *min, got, st);
     }
     let TriggerEvent::AttacksWith { attackers, min, .. } = ev else {
@@ -104,12 +145,7 @@ fn declared(
     // declaration, so the row's own count would always hold and the
     // intervening "if" may stand in its place.
     let own = got.0.kind != cond::NONE;
-    // CR 508.1a: only creatures attack, so the creature filter is any attacker.
-    let lone = *min <= 1
-        && matches!(
-            attackers,
-            Filter::Any | Filter::Type(gx_ir::filter::CardType::Creature)
-        );
+    let lone = any_attack(ev);
     // CR 603.2h: "only once each turn" is the row's own mark, not a second test:
     // it is spent when the row fires, after the count of attackers holds
     // (a declaration with too few matching attackers never triggers it).

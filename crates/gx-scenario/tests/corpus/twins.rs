@@ -351,3 +351,93 @@ fn mid_resolution_redacted_copy_hides_registers_and_refuses_to_play_on() {
         );
     }
 }
+
+/// The scenario with a card more in the hand that `card` starts in, before it in one text and behind
+/// it in the other: the two games differ in which of two slots holds the card that is put face down.
+fn beside(text: &str, card: &str) -> Option<(String, String)> {
+    let sc = dsl::parse(text).ok()?;
+    let line = sc.setup.iter().find_map(|l| match &l.item {
+        Setup::Card { zone: Zone::Hand, handle: Some(h), .. } if h == card => Some(l.line),
+        _ => None,
+    })?;
+    let own = text.lines().nth(line as usize - 1)?;
+    let player = own.split_whitespace().nth(1)?;
+    let more = format!("card {player} hand \"Twin Card\"");
+    let of = |first: &str, then: &str| {
+        text.lines()
+            .enumerate()
+            .map(|(i, l)| match l {
+                "[setup]" => format!("{}\n{l}\n", if sc.uses_oracle() { REAL } else { STUB }),
+                _ if i as u32 + 1 == line => format!("{first}\n{then}\n"),
+                _ => format!("{l}\n"),
+            })
+            .collect::<String>()
+    };
+    Some((of(&more, own), of(own, &more)))
+}
+
+/// CR 708.5, 400.2 (#7825): which of the cards of a hand lies face down is told by no number in the
+/// copy of a seat that may not look at it, whatever names the card. Every scenario that casts a card
+/// face down, foretells or plots one is played with it in one slot of the hand and in the next.
+#[test]
+fn no_seat_can_tell_which_card_of_a_hand_lies_face_down() {
+    let root = ledger::root().expect("repo root");
+    let cards = gx_front::ogram::default_dir().is_some();
+    let mut jobs: Vec<(String, String, String)> = Vec::new();
+    for p in run::files(&root) {
+        let text = std::fs::read_to_string(&p).expect("a scenario");
+        let mut down: Vec<&str> = (text.lines())
+            .filter(|l| l.contains(" as face-down") || l.ends_with(" foretell"))
+            .filter_map(|l| l.split_whitespace().nth(2)?.strip_prefix('@'))
+            .collect();
+        down.sort_unstable();
+        down.dedup();
+        if !cards && dsl::parse(&text).is_ok_and(|sc| sc.uses_oracle()) {
+            continue;
+        }
+        let path = p.strip_prefix(&root).unwrap_or(&p).display().to_string();
+        for (a, b) in down.iter().filter_map(|h| beside(&text, h)) {
+            jobs.push((path.clone(), a, b));
+        }
+    }
+    let done = run::par_map(&jobs, run::threads(), |(path, a, b)| {
+        let game = |t: &str| dsl::parse(t).unwrap_or_else(|e| panic!("{path}: {e:?}"));
+        twin::compare(&game(a), &game(b))
+    });
+    let (mut hidden, mut leaks) = (0, Vec::new());
+    for ((path, ..), c) in jobs.iter().zip(done) {
+        hidden += c.hidden;
+        if let Some((line, seat, what)) = c.leak {
+            leaks.push(format!("{path}: line {line}, p{}: {what}", seat + 1));
+        }
+    }
+    println!("face down: {} games, {hidden} seat blobs", jobs.len());
+    assert!(jobs.len() >= 40 && hidden > 200, "{} games, {hidden} seat blobs", jobs.len());
+    assert!(leaks.is_empty(), "{} leak(s):\n{}", leaks.len(), leaks.join("\n"));
+}
+
+/// CR 401.2, 708.5 (#7825): p2 scries two cards that p1 knew, and puts the top one face down onto
+/// the battlefield. p1 knew both slots, and their copy does not tell which of the two lies there.
+#[test]
+fn a_scried_card_put_face_down_gives_p1_the_same_copy_whichever_it_is() {
+    let root = ledger::root().expect("repo root");
+    let board = "scenarios/401/a-real-scry-that-sends-one-of-two-to-the-bottom-hides-which.scn";
+    let text = std::fs::read_to_string(root.join(board)).expect("scenario");
+    let setup = "def \"Swap Shard\" oracle 70dc830e-d05b-4fc7-88dd-879e140b3fbf\n\n[setup]\n\
+                 card p2 battlefield \"Moss Bear\" as @bear\ncard p1 hand \"Swap Shard\" as @shard\n\
+                 mana p1 {U}{U}{U}\n";
+    let more = "\n[actions]\np1 cast @shard target @bear\np1 pass\np2 pass\np3 pass\np4 pass\n";
+    let play = |went: &str| {
+        let text = text.replace("[setup]\n", setup).replace("p2 choose @a", went) + more;
+        // Which one p2 knows is theirs.
+        let text = text.split("[expect]").map(|part| match part.split_once("[actions]") {
+            Some((_, acts)) if !part.contains("[setup]") => format!("[actions]{acts}"),
+            Some(_) => part.to_owned(),
+            None => String::new(),
+        });
+        twin::seats(&dsl::parse(&text.collect::<String>()).expect("parses")).expect("plays")
+    };
+    let (a, b) = (play("p2 choose @a"), play("p2 choose @b"));
+    assert!(a[0] == b[0], "p1 can tell which card lies face down");
+    assert!(a[1] != b[1], "p2 knows which");
+}

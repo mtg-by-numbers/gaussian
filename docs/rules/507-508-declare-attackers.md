@@ -108,6 +108,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | A group of more than 32 attackers (a real card): 33 attackers at three players trigger it once, and it is about every one of them (mutant `GroupKeepsThirtyTwo`) | 508.3d |
 | "Whenever you're attacked" triggers once for each attacked player: two creatures on the second seat fire its watcher once, a third seat's attacker once, and an un-attacked seat's watcher never | 508.3b |
 | "Whenever you attack a player" triggers once for each player attacked: two creatures on one player and one on another fire the watcher twice | 508.3e |
+| "Whenever a player attacks one or more of your opponents" (a real card): two creatures at two of them trigger it once, one at its controller never (mutant `OpponentsAttackedHearsEveryAttack`) | 508.3e |
+| "Whenever you attack with creatures with total power 6 or greater" (a real card): the power is asked as they attack, so 5 is none and a creature killed in response changes nothing (mutant `AttackPowerNotAsked`) | 508.3d |
+| "Whenever you attack with your commander" (two real cards, one of them in a graveyard): the commander attacking, as "whenever your commander attacks" | 508.3c |
 | Ninjutsu creature enters attacking the planeswalker its returned creature attacked | 508.4 |
 | Creature enters attacking a player who left: enters, not attacking | 508.4a |
 | A second "enters attacking" effect naming another player leaves the first defender, so combat damage goes there | 508.4e |

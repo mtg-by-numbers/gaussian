@@ -110,6 +110,7 @@ impl Combat {
 pub struct Players {
     any: bool,
     permits: bool,
+    loyalty: bool,
     retains: bool,
     flash: bool,
 }
@@ -130,6 +131,10 @@ impl Players {
                 .iter()
                 .flat_map(all)
                 .any(|p| p.what() == gx_prog::player_rule::kind::RETAIN_MANA),
+            loyalty: rows
+                .iter()
+                .flat_map(all)
+                .any(|p| p.what() == gx_prog::player_rule::kind::LOYALTY_GRANT),
             permits: rows
                 .iter()
                 .flat_map(all)
@@ -141,6 +146,11 @@ impl Players {
     /// CR 601.3).
     pub fn permits(&self) -> bool {
         self.permits
+    }
+
+    /// Whether some card gives more freedom with loyalty abilities (`Program::has_loyalty_grants`, CR 606.3).
+    pub fn loyalty(&self) -> bool {
+        self.loyalty
     }
 
     /// Whether some card has a retained-mana rule (`Program::has_retain_mana`,

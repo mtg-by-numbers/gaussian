@@ -139,8 +139,7 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     let (Some(src), Some(seat)) = (slot_of(g, e.source), controller_of(g, ch, e.source)) else {
         return Ok(());
     };
-    let card = g.regions().slots.get(src).map_or(0, |s| s.card);
-    let token = prog.repl_token(card, arg & routine::TOKEN_INDEX);
+    let token = super::rider::token_of(g, prog, ch, (e, src), arg & routine::TOKEN_INDEX);
     if token == 0 || crate::exec::each::left(g, seat) {
         return Ok(());
     }

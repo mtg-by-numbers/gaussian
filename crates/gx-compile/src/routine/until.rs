@@ -95,9 +95,9 @@ pub(super) fn others(b: &Body) -> u8 {
 }
 
 /// Refuses, on a face that reads "each card exiled with it" (CR 607.2a), an exile that writes no link:
-/// the picks of a list are linked, and all that match a filter, until the source leaves.
+/// until the source leaves, all are linked but the event's group.
 fn linkable(s: &ObjSet, d: Destination, end: bool, t: &Text<'_>) -> Result<(), Refusal> {
-    if !end && (matches!(s, ObjSet::ChosenUpTo(_)) || is_zone(s, d, t)) {
+    if !end && !is_group(s, d, end, t) {
         return Ok(());
     }
     super::linked::refuse_unlinked("an until")
@@ -165,6 +165,9 @@ pub(super) fn exile(
         let missing = t.pc();
         t.lines.push(String::new());
         record_after_test(end, m, set, t)?;
+        if !end {
+            super::linked::moved(set, super::linked::EXILE, t)?;
+        }
         let next = t.pc();
         t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");
     }

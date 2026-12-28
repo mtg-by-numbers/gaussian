@@ -6,6 +6,7 @@
 //! Cost: these ops run only when a routine names them; a game without
 //! tokens or faces never enters this module.
 
+use crate::marks::link::LINK_ORIGIN;
 use crate::trigger::repl_reflex::card_operand;
 use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
@@ -225,7 +226,7 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let (v, mark) = if let Some(si) = live(g, src) {
+        let (v, mark) = if let Some(si) = self.here(g, src) {
             self.work
                 .derive
                 .pull(&*g, d, gx_view::derive::ViewId::Chars)
@@ -423,15 +424,20 @@ impl Exec<'_> {
             return Ok(());
         }
         self.stage(orig.held(ev, patch), pc)?;
+        // On the stack the copy is a new object of its slot (CR 400.7).
+        let new = ObjRef {
+            incarnation: zone::next_incarnation(o.incarnation),
+            ..o
+        };
         // CR 707.10, 607.5a: a copy of an ability made with no choice has none.
-        if crate::chosen::is_made_unlinked(&crate::chosen::choices(&g.regions()), orig.obj.to_u32())
-        {
-            // On the stack the copy is a new object of its slot (CR 400.7).
-            let new = ObjRef {
-                incarnation: zone::next_incarnation(o.incarnation),
-                ..o
-            };
-            self.stage(crate::chosen::unlinked_row(new.to_u32(), 0), pc)?;
+        let made = crate::chosen::made(&crate::chosen::choices(&g.regions()), orig.obj.to_u32());
+        if let Some(card) = made {
+            self.stage(crate::chosen::unlinked_row(new.to_u32(), card, 0), pc)?;
+        }
+        // CR 707.10, 607.5: and it is of the same card.
+        let origin = crate::marks::origin(&g.regions(), orig.obj.to_u32(), LINK_ORIGIN);
+        if !gx_state::mutant::on("copied-ability-forgets-its-origin") {
+            self.stage_origin(new.to_u32(), (LINK_ORIGIN, origin), pc)?;
         }
         self.stage_paid_objects(g, o, orig.obj, pc)?;
         if orig.spliced(g) {

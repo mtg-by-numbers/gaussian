@@ -11,6 +11,9 @@
 //! | `Rule::NoMaxHandSize` | [`kind::HAND_SIZE`] | 402.2 | built |
 //! | `Rule::HandSizeBy(n)` | [`kind::HAND_SIZE`], `n` | 402.2 | built |
 //! | `Rule::CantActivateSome(which, f)` | [`kind::CANT_ACTIVATE`], the sources in the filter | 602.5 | built |
+//! | `Rule::LoyaltyMay(l, f)` | [`kind::LOYALTY_GRANT`], `n` a [`loyalty`], the permanents in the filter | 606.3 | built (a condition too) |
+//! | `Rule::CantCrew` | [`kind::CANT_CREW`], the creatures in the filter | 702.122d | built |
+//! | `Rule::CantBeAttached(a)` | [`kind::CANT_BE_ATTACHED`] | 301.5, 303.4c | built (of the permanent itself, or of what it is attached to) |
 //! | `Rule::CantBeTargeted(f)` | [`kind::CANT_BE_TARGETED`], `f` in a condition row | 115.1, 101.2 | built |
 //! | `Rule::DamageFloor(n)` | [`kind::DAMAGE_FLOOR`], `n` | 614.1, 120.3a | built (1 to 31; a condition on the seat too) |
 //! | `Rule::UntapLimit(n, f)` | [`kind::UNTAP_LIMIT`], `n`, filter `f` | 502.3 | built (1 to 31; a condition on the source too) |
@@ -20,6 +23,7 @@
 //! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
 //! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | built |
+//! | `Rule::Shroud`, `Rule::PlayerProtection(f)` | [`kind::HEXPROOF`], `n` a [`ward`](gx_prog::player_rule::ward) and `f` the filter | 702.18a, 702.16a | built |
 //! | `Rule::MayStayTapped`, of the permanent itself | [`kind::KEEP_TAPPED`] | 502.3 | built (a condition refuses `engine:player rule scope`) |
 //! | `Change::RetainMana(c)` | [`kind::RETAIN_MANA`], `n` the colour's mana type | 500.5, 106.4 | built |
 //! | `Change::BoastCostLess { generic, each }` | [`kind::REDUCE_BOAST`] or [`kind::REDUCE_BOAST_EACH`] (the filter counts), `n` the generic mana | 702.142a, 601.2f, 118.7a | built |
@@ -38,11 +42,11 @@
 use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::filter::{PlayerRef, PlayerSet};
-use gx_ir::rule::Rule;
+use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::MAX_PER_FACE;
-use gx_prog::player_rule::{PlayerRule, from_exile, kind, whom};
+use gx_prog::player_rule::{PlayerRule, from_exile, kind, loyalty, ward, whom};
 
 /// The rule of kind `kind` with the number `n`, about every object or none.
 const fn of_kind(kind: u8, n: u8) -> PlayerRule {
@@ -76,6 +80,19 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             },
             Rule::CantPlayLands => of_kind(kind::CANT_PLAY_LANDS, 0),
             Rule::CantActivateSome(which, of) => unusable_rule(*which, of, st)?,
+            Rule::LoyaltyMay(may, of) => PlayerRule {
+                kind: kind::LOYALTY_GRANT,
+                n: match may {
+                    Loyalty::AnyTime => loyalty::ANY_TIME,
+                    Loyalty::Twice => loyalty::TWICE,
+                },
+                filter: crate::filter::compile_with(
+                    of,
+                    Site::Other,
+                    st,
+                    crate::filter::fills::UNUSABLE,
+                )?,
+            },
             // The bits over the count hold the condition (`gate`): a count that reaches them refuses.
             Rule::ExtraLands(n) if *n > 0 && gx_prog::player_rule::gate::plain(*n) == *n => {
                 of_kind(kind::EXTRA_LANDS, *n)
@@ -83,7 +100,12 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             // Zero more lands is no rule: the compile refuses rather than
             // serve a row the reader would count.
             Rule::ExtraLands(_) => return Err("engine:extra lands".to_owned()),
-            Rule::Hexproof => of_kind(kind::HEXPROOF, 0),
+            Rule::Hexproof => of_kind(kind::HEXPROOF, ward::HEXPROOF),
+            Rule::Shroud => of_kind(kind::HEXPROOF, ward::SHROUD),
+            Rule::PlayerProtection(f) => PlayerRule {
+                filter: crate::filter::compile(f, Site::Other, st)?,
+                ..of_kind(kind::HEXPROOF, ward::PROTECTION)
+            },
             Rule::UntapEachOtherStep => of_kind(kind::UNTAP_OTHERS, 0),
             Rule::MayStayTapped => of_kind(kind::KEEP_TAPPED, 0),
             _ => return Err("engine:player rule scope".to_owned()),
@@ -150,9 +172,13 @@ fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
 }
 
 /// Whether `c`, said of objects, is a rule the engine asks of an object: what can't target it (CR 115.1)
-/// or which of its abilities can't be activated (CR 602.5).
+/// which of its abilities can't be activated (CR 602.5), that it can't crew (CR 702.122d) or what can't
+/// be attached to it (CR 303.4c).
 pub(crate) const fn is_guard(c: &Change) -> bool {
-    matches!(c, Change::Rule(r) if matches!(**r, Rule::CantBeTargeted(_) | Rule::CantActivateSome(..)))
+    matches!(c, Change::Rule(r) if matches!(**r, Rule::CantBeTargeted(_)
+            | Rule::CantActivateSome(..)
+            | Rule::CantCrew
+            | Rule::CantBeAttached(_)))
 }
 
 /// Whether `s` says only such rules of its objects.
@@ -160,6 +186,27 @@ fn guards(s: &StaticAbility) -> bool {
     !matches!(s.scope, IrScope::Players(_))
         && !s.changes.is_empty()
         && s.changes.iter().all(is_guard)
+}
+
+/// The rule that no attachment `a` can be on what `scope` names (CR 101.2, 301.5, 303.4c): the check of an
+/// attachment asks its host and what is attached to it, so any other scope refuses.
+fn attached_rule(a: gx_ir::rule::Attachment, scope: &IrScope) -> Result<PlayerRule, Refusal> {
+    use gx_ir::rule::Attachment;
+    use gx_prog::player_rule::attached;
+    let what = match a {
+        Attachment::Aura => attached::AURA,
+        Attachment::Equipment => attached::EQUIPMENT,
+    };
+    let of = match scope {
+        IrScope::This => 0,
+        IrScope::Attached => attached::OF_HOST,
+        _ => return Err("engine:player rule scope".to_owned()),
+    };
+    Ok(PlayerRule {
+        kind: kind::CANT_BE_ATTACHED | whom::EACH,
+        n: what | of,
+        filter: gx_prog::filter::Filter::ANY,
+    })
 }
 
 /// The rule that `which` abilities of the sources `of` can't be activated (CR 101.2, 602.5).
@@ -237,6 +284,18 @@ fn guard_rules(
         }
         let by = match &**r {
             Rule::CantBeTargeted(by) => by,
+            Rule::CantCrew if zone == 0 => {
+                face.player_rules.push(PlayerRule {
+                    kind: kind::CANT_CREW | whom::EACH,
+                    n: 0,
+                    filter,
+                });
+                continue;
+            }
+            Rule::CantBeAttached(a) => {
+                face.player_rules.push(attached_rule(*a, &s.scope)?);
+                continue;
+            }
             // CR 109.2: said of permanents, so of no card in another zone.
             Rule::CantActivateSome(which, of) if zone == 0 => {
                 let of = Filter::AllOf(vec![Filter::Permanent, objects.clone(), of.clone()]);
@@ -347,7 +406,13 @@ fn takes_condition(c: &Change) -> bool {
     match c {
         Change::Rule(r) => matches!(
             **r,
-            Rule::Hexproof | Rule::ExtraLands(_) | Rule::DamageFloor(_) | Rule::UntapLimit(..)
+            Rule::Hexproof
+                | Rule::Shroud
+                | Rule::PlayerProtection(_)
+                | Rule::ExtraLands(_)
+                | Rule::DamageFloor(_)
+                | Rule::UntapLimit(..)
+                | Rule::LoyaltyMay(..)
         ),
         Change::FlashFor(_) => true,
         c => crate::routine::m1p::permit::is_permit(c),

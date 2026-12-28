@@ -1,0 +1,46 @@
+# As this Aura enters, the creature it is on is tapped and deals damage equal to its power to the Aura's controller. With
+# that trigger on the stack the creature, a 4/4 for an enchantment, phases out, and the Aura with it: player 1 loses 4,
+# as it last was (CR 608.2h, 702.26b, 702.26g).
+scenario an-aura-that-phased-out-deals-its-damage-by-the-power-its-host-last-had
+cites 608.2h 702.26b
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Real Aura" oracle 8d1a3935-8a8c-4754-b474-189611188bc5
+def "Real Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Real Anthem" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+autopay
+card p1 battlefield "Real Giant" as @h
+card p1 battlefield "Real Anthem" as @an
+card p1 hand "Real Aura" as @x
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 op PHASE_OUT @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 36

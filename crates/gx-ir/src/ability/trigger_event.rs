@@ -507,6 +507,8 @@ pub enum TriggerEvent {
     /// is declared and at least `min` declared attackers pass `attackers`, the
     /// source counted (CR 508.3a, 603.2c).
     AttacksTogether {
+        /// The source, or the creature it is attached to.
+        this: Filter,
         /// What each counted attacker must be; the source passes by it.
         attackers: Filter,
         /// The least number of such attackers, 2 or more.
@@ -605,6 +607,10 @@ pub enum TriggerEvent {
     },
     /// A player of the set does `deed` (CR 603.2), an occurrence of its own each time. No object.
     Does(PlayerDeed, PlayerSet),
+    /// The Nth time in a turn that the inner event occurs, whoever does it (CR 603.2): "whenever the
+    /// first noncreature spell of a turn is cast". One count for all players, where
+    /// [`NthEachTurn`](Self::NthEachTurn) keeps one for each.
+    NthOfTurn(Box<TriggerEvent>, u8),
 }
 
 /// What a player does or has happen to them that a trigger of [`TriggerEvent::Does`] hears.

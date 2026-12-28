@@ -51,6 +51,11 @@ group! {
     /// "Each player other than that one creates" leaves out the ability's controller (wrong,
     /// CR 608.2h).
     TokensForAllButYou,
+    /// A player's speed is read as 1, whatever it has risen to (wrong, CR 702.179d).
+    SpeedIsAlwaysOne,
+    /// "For each player, deals damage to that player and each creature they control" damages one
+    /// player's after another's (wrong, CR 608.2f).
+    SeatsDamagedInTurn,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -188,6 +193,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-permanent-exiles-only-the-graveyards-of-the-target-players",
             "a-real-spell-gives-the-target-players-the-same-number-of-its-controllers",
             "a-real-chaplain-counts-the-opponents-who-investigated",
+            "a-real-mutant-gives-an-opponent-rad-counters-and-nobody-a-treasure",
+            "a-real-hellion-has-the-players-with-the-most-lands-sacrifice-two",
+            "a-real-scarecrow-damages-only-the-opponents-who-gave-nothing-up",
+            "a-real-warlock-damages-only-the-opponents-who-gave-nothing-up",
+            "a-real-sorcery-has-the-target-players-discard-by-the-greatest-mana-value",
+            "a-real-enchantment-damages-an-opponent-with-four-cards-after-the-draw",
         ],
     ),
     (
@@ -200,6 +211,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-dragon-for-the-one-other-player-of-two",
         ],
     ),
+    (
+        M::SpeedIsAlwaysOne,
+        &["702.179f"],
+        &[
+            "a-real-enchantment-gives-life-equal-to-a-speed-of-one-then-two",
+            "a-real-demon-reads-the-speed-as-its-ability-resolves",
+        ],
+    ),
+    (
+        M::SeatsDamagedInTurn,
+        &["603.2c"],
+        &[
+            "a-real-sorcery-damages-every-player-and-their-creatures-at-once",
+            "a-real-sorcerys-damage-to-every-player-is-one-gain-of-life",
+        ],
+    ),
+    (M::KeptPlayersAreAll, &["601.2c"], &["a-real-priest-has-the-target-players-lose-life-and-sacrifice"]),
 ];
 
 /// The module each mutation breaks.
@@ -256,6 +284,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TheFirstNumberAlone, "gx-front::lower::filter"),
     (M::DamageDealtByUnread, "gx-front::lower::dmgtrig"),
     (M::DrawnThisWayByAnyone, "gx-compile::routine::arith"),
+    (M::SpeedIsAlwaysOne, "gx-compile::routine::arith"),
+    (M::SeatsDamagedInTurn, "gx-compile::routine::players"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -280,5 +310,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::TheFirstNumberAlone => "takes-the-first-number-alone",
         M::DamageDealtByUnread => "damage-dealt-by-unread",
         M::DrawnThisWayByAnyone => "drawn-this-way-by-anyone",
+        M::SpeedIsAlwaysOne => "speed-is-always-one",
+        M::SeatsDamagedInTurn => "seats-damaged-in-turn",
     }
 }

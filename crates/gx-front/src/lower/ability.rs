@@ -23,7 +23,7 @@ use gx_ir::keyword::Keyword;
 mod again;
 mod costs;
 mod event;
-mod nest;
+pub(in crate::lower) mod nest;
 mod once;
 mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
@@ -104,7 +104,8 @@ fn target(t: &Value, at: usize, chosen: bool) -> Result<Target, Refusal> {
         return Err(shape("target slot order"));
     }
     let one = count_one(field(t, "count")).map_err(|_| shape("target count"))?;
-    if one != 1 || !empty(t.get("constraints")) || !null(t.get("distribute")) {
+    let free = empty(t.get("constraints")) || chosen && at_random(t);
+    if one != 1 || !free || !null(t.get("distribute")) {
         return Err(shape("target count"));
     }
     if !chosen && !null(t.get("chooser")) {
@@ -161,6 +162,12 @@ fn target(t: &Value, at: usize, chosen: bool) -> Result<Target, Refusal> {
     })
 }
 
+/// "Chosen at random", of a target that is otherwise free (CR 601.2c, 603.3d).
+fn at_random(t: &Value) -> bool {
+    let only = t.get("constraints").and_then(Value::arr);
+    matches!(only, Some([c]) if c.str() == Some("AtRandom")) && null(t.get("chooser"))
+}
+
 /// Who chooses which targets of the spell or ability with announcement `a` in place of its
 /// controller (CR 601.2c, 603.3d); `None` for none. Two such players refuse.
 fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
@@ -171,13 +178,11 @@ fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
         .iter()
         .enumerate()
     {
-        let Some(c) = t.get("chooser").filter(|c| !c.is_null()) else {
-            continue;
-        };
-        let who = if super::filter::an_opponent(c) {
-            Chooser::AnOpponent
-        } else {
-            Chooser::Player(super::filter::player_ref(c)?)
+        let who = match t.get("chooser").filter(|c| !c.is_null()) {
+            Some(c) if super::filter::an_opponent(c) => Chooser::AnOpponent,
+            Some(c) => Chooser::Player(super::filter::player_ref(c)?),
+            None if at_random(t) => Chooser::AtRandom,
+            None => continue,
         };
         let places = out.map_or(0, |o| o.places) | 1u8.checked_shl(i as u32).unwrap_or(0);
         if i >= 8 || out.is_some_and(|o| o.who != who) {
@@ -192,6 +197,19 @@ fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
 fn chosen(a: Option<&Value>) -> Result<(Vec<Target>, Option<TargetChooser>), Refusal> {
     let who = chooser(a)?;
     Ok((announced(a, true)?, who))
+}
+
+/// A spell ability with no modes (CR 608.2c), "each other" of what it created read as such.
+fn spell(x: &Value) -> Result<Ability, Refusal> {
+    let Some(said) = super::other_made::spell(x) else {
+        return super::dmgby::with_spell(x, || Ok(Ability::Spell(chosen_body(x)?)));
+    };
+    // The copy has no such words left.
+    let copy = said?;
+    let since = crate::fields::mark();
+    let a = spell(&copy)?;
+    crate::fields::read_rewritten(since, x, &copy);
+    Ok(a)
 }
 
 /// The body of the spell or activated ability `x` with no mode (CR 601.2c).
@@ -246,6 +264,11 @@ fn recipient(r: &Value) -> Result<Recipient, Refusal> {
         Some("Target") => super::filter::target_index(args(r)).map(Recipient::Target),
         Some("Objects") => set(args(r)).map(Recipient::Objects),
         Some("Players") => player_set(args(r)).map(Recipient::Players),
+        // CR 120.3, 506.3, 508.1b: "the player or planeswalker it's attacking".
+        Some("AttackedBy") => match super::filter::obj_ref(args(r))? {
+            o @ (ObjRef::Source | ObjRef::EventSubject) => Ok(Recipient::AttackedBy(o)),
+            _ => Err(shape("attacked by")),
+        },
         _ => Err(format!("Recipients::{}", kind(r).unwrap_or("?"))),
     }
 }
@@ -261,6 +284,7 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
     let dest = match k.as_str() {
         "OwnersHand" => Destination::Hand,
         "OwnersGraveyard" => Destination::Graveyard,
+        "CommandZone" => Destination::CommandZone,
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
         // CR 406.3: a player looks at such a card only where something lets them.
         "Exile" if field(a, "visibility").str() == Some("FaceDown") => Destination::ExileFaceDown,
@@ -609,7 +633,7 @@ fn one_at(
         // A conditional or a choice (CR 608.2c, 608.2d): the flow
         // family, else today's refusal by the instruction's kind.
         return match nest::nested(inst, at, enclosing) {
-            Some(r) => Ok(vec![r?]),
+            Some(r) => r.map(super::players::flipped_first),
             None => Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
         };
     }
@@ -737,6 +761,8 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
         hit = !null(x.get("intervening_if"))
             || ev.get("Filtered").is_some()
             || ev.get("Caused").is_some()
+            || super::discard::caused(ev).is_some()
+            || ev.get("AttacksAsGroup").is_some()
             || super::flow::has_cast_lead(ev)
             || super::dmgtrig::matching(ev).is_some()
             || super::atkdef::defender_cond(ev).is_some()
@@ -956,7 +982,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Spell") if !null(field(x, "announcement").get("modes")) => {
             super::modal::spell(x).unwrap_or_else(|| Err("ModeSelection".into()))
         }
-        Some("Spell") => super::dmgby::with_spell(x, || Ok(Ability::Spell(chosen_body(x)?))),
+        Some("Spell") => spell(x),
         Some("Activated") => {
             // Crew is an activated ability like any other (CR 702.122a): its
             // cost prices it, and it may be activated any time its controller

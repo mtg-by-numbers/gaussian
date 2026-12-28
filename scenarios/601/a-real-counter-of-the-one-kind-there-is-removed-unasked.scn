@@ -1,7 +1,7 @@
 # Four seats. The creature of Oracle id 9c0a8412 enters and p1 may remove a counter from a target
 # permanent. A creature of p2 has three charge counters and nothing else: with one kind there is no
 # choice to make, and one of them goes (CR 608.2d, 122.1). A second one enters and targets a
-# permanent with no counters: nothing happens and nothing more is asked (CR 609.3).
+# permanent with no counters: there is nothing to remove, so p1 isn't even asked whether to (CR 101.3).
 scenario a-real-counter-of-the-one-kind-there-is-removed-unasked
 cites 601.2c
 source cr-rule 601.2c
@@ -60,7 +60,6 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose yes
 
 [expect]
 decision p1 priority main1

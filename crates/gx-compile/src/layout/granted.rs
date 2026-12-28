@@ -116,15 +116,14 @@ fn grant_keyword_trigger(tr: TriggerRow, list: &mut Vec<Granted>) -> Result<Vec<
     Ok(vec![Op::GrantTrigger(trig_idx)])
 }
 
-/// Grants encore at the grantee's own mana cost (CR 702.141a, 118.6, 613.1f):
-/// one activated row marked granted, with encore's effect table
-/// ([`crate::mech::encore::granted`]).
-fn grant_encore(
-    c: &gx_ir::cost::Cost,
-    st: &Subtypes,
+/// Grants an ability its card works from a graveyard (CR 113.6b, 613.1f): the activated `row`,
+/// marked granted, with its effect table. Encore at the grantee's own mana cost
+/// ([`crate::mech::encore::granted`], CR 702.141a, 118.6), or unearth
+/// ([`crate::cycling::unearth::granted`], CR 702.84a).
+fn grant_yard(
+    (row, effects): (AbilityRow, Table),
     list: &mut Vec<Granted>,
 ) -> Result<Vec<Op>, Refusal> {
-    let row = crate::mech::encore::granted(c)?;
     let k = list
         .iter()
         .filter(|g| matches!(g.row, Kind::Activated(_)))
@@ -132,7 +131,7 @@ fn grant_encore(
     let k = u8::try_from(k).map_err(|_| "engine:granted triggers")?;
     list.push(Granted {
         row: Kind::Activated(Box::new(row)),
-        effects: crate::mech::encore::table(st)?,
+        effects,
         tokens: Vec::new(),
     });
     Ok(vec![Op::GrantActivated(k)])
@@ -192,7 +191,7 @@ fn grant_flashback(
 }
 
 /// A granted keyword ability with a row of its own: annihilator, myriad,
-/// encore and flashback at the grantee's own mana cost, and equip; `None` for any other.
+/// encore, unearth and flashback at the grantee's own mana cost, and equip; `None` for any other.
 fn grant_keyword(
     a: &Ability,
     st: &Subtypes,
@@ -202,7 +201,17 @@ fn grant_keyword(
     match a {
         Ability::Keyword(Keyword::Annihilator(n)) => Some(grant_annihilator(*n, list)),
         Ability::Keyword(Keyword::Myriad) => Some(grant_myriad(list)),
-        Ability::Keyword(Keyword::EncoreCost(c)) => Some(grant_encore(c, st, list)),
+        Ability::Keyword(Keyword::Dethrone) => {
+            Some(crate::mech::dethrone::trigger(st).and_then(|tr| grant_keyword_trigger(tr, list)))
+        }
+        Ability::Keyword(Keyword::EncoreCost(c)) => Some(
+            crate::mech::encore::granted(c)
+                .and_then(|row| Ok((row, crate::mech::encore::table(st)?)))
+                .and_then(|x| grant_yard(x, list)),
+        ),
+        Ability::Keyword(Keyword::Unearth(m)) => {
+            Some(crate::cycling::unearth::granted(m, st).and_then(|x| grant_yard(x, list)))
+        }
         Ability::Keyword(Keyword::Equip(m)) => {
             let cost = gx_ir::cost::Cost {
                 parts: vec![gx_ir::cost::CostPart::Mana(*m)],
@@ -414,6 +423,33 @@ pub(crate) fn trigger_filter(list: &[Granted], k: u8) -> Option<gx_prog::filter:
     rows.nth(usize::from(k))
 }
 
+/// Gives the `k`th trigger row of `list` the condition that the turn is the one its record waits for
+/// (`cond::ITS_TURN`; CR 603.7a). A row has one condition.
+pub(crate) fn in_its_turn(
+    list: &mut [Granted],
+    k: u8,
+    waits: gx_ir::ability::Waits,
+) -> Result<(), Refusal> {
+    use gx_prog::spell::cond;
+    let mut rows = list.iter_mut().filter_map(|g| match &mut g.row {
+        Kind::Trigger(t) => Some(t),
+        _ => None,
+    });
+    let row = rows.nth(usize::from(k)).ok_or("engine:granted triggers")?;
+    if row.cond.kind != cond::NONE || row.members.iter().any(|c| c.kind != cond::NONE) {
+        return Err("engine:delayed trigger turn and condition".into());
+    }
+    row.cond = gx_prog::spell::Cond {
+        kind: cond::ITS_TURN,
+        value: match waits {
+            gx_ir::ability::Waits::ExtraTurn => cond::EXTRA_TURN,
+            gx_ir::ability::Waits::YourNextTurn => cond::NEXT_TURN,
+        },
+        ..gx_prog::spell::Cond::NONE
+    };
+    Ok(())
+}
+
 /// [`grant_all`] of an ability that is one row: its one op.
 pub(crate) fn grant(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Result<Op, Refusal> {
     let was = list.len();
@@ -485,6 +521,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         up_to,
         modes,
         mode_targets,
+        mode_history: _, // only an ability with modes has one
         counts,
         run_word,
         picks,
@@ -537,8 +574,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.legs.is_empty()
         && own.identity == *identity
         && own.zone == *zone
-        && own.up_to == *up_to
-        && own.modes == 0
+        && (own.up_to, own.modes) == (*up_to, 0)
         && own.mode_targets.is_empty()
         && own.counts == *counts
         && own.count_read.is_none()

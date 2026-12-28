@@ -140,9 +140,11 @@ impl Exec<'_> {
         let bad = ExecError::Operand { pc, op };
         // A number worked out from an object that is gone is none.
         let word = self.val(routine, a, pc, op)?.unwrap_or(0);
-        let (Arg::Reg(reg), Ok(word)) = (a, u16::try_from(word)) else {
+        let Arg::Reg(reg) = a else {
             return Err(bad);
         };
+        // The highest number is past what the routine keeps for one object.
+        let word = u16::try_from(word).map_err(|_| ExecError::Number(pc))?;
         let [lo, hi] = word.to_le_bytes();
         if word != 0 && gx_prog::op::number_range(lo, hi).is_none() {
             return Err(bad);

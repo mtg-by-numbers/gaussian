@@ -52,16 +52,25 @@ pub(crate) fn seat_against<G: EmitStore + ?Sized>(
 ) -> bool {
     let mut of = |seat: u8| match by {
         Measure::Life => life(g, seat),
-        Measure::Count(f) => {
-            let cx = FilterCx {
-                controller: seat,
-                ..*cx
-            };
-            super::tally(g, v, prog, f, &cx, None)
-        }
+        Measure::Count(f) => seat_count(g, (v, prog), f, cx, seat),
     };
     let (n, m) = (of(a), of(b));
     super::compare_counts(n, cmp, m.saturating_add(lead))
+}
+
+/// How many objects pass `f` with `seat` as its "you" (CR 109.5).
+pub(crate) fn seat_count<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (v, prog): (&View<'_>, &dyn Program),
+    f: &pf::Filter,
+    cx: &FilterCx,
+    seat: u8,
+) -> i32 {
+    let cx = FilterCx {
+        controller: seat,
+        ..*cx
+    };
+    super::tally(g, v, prog, f, &cx, None)
 }
 
 /// Whether the opponents of `ctl` still in the game stand to it by `by` as `c.value`

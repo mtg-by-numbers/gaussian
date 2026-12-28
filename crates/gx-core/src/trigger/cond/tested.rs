@@ -12,7 +12,9 @@
 //!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
-use gx_prog::filter::{Filter, FilterCx, NO_CHOSEN_COLOUR, NO_CHOSEN_PLAYER, prop};
+use gx_prog::filter::{
+    Filter, FilterCx, NO_CHOSEN_COLOUR, NO_CHOSEN_PLAYER, NO_CHOSEN_QUALITY, prop,
+};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
 use gx_prog::spell::{Cond, Spell, tested};
 use gx_state::event::{EmitStore, Event};
@@ -286,6 +288,8 @@ fn unchosen(f: &Filter, cx: &FilterCx) -> bool {
         && cx.chosen_type == 0
         && cx.chosen_colour == NO_CHOSEN_COLOUR
         && cx.chosen_player == NO_CHOSEN_PLAYER
+        && cx.chosen_card_type == NO_CHOSEN_QUALITY
+        && cx.chosen_parity == NO_CHOSEN_QUALITY
 }
 
 /// An immediate operand.

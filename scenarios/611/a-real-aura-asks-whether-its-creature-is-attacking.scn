@@ -1,0 +1,47 @@
+# Two real Auras each give their creature +3/+0 while it is attacking and -2/-1 otherwise. p1 attacks
+# with one of the two: that one grows and the other stays small. It is removed from combat and is
+# small again.
+scenario a-real-aura-asks-whether-its-creature-is-attacking
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer
+def "War Paint" oracle 5b0cb089-087d-4b91-9e63-8186dc737a00
+def "Tall Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Tall Beast" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "War Paint" attached @a
+card p1 battlefield "War Paint" attached @b
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+stats @a 2 3
+stats @b 0 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+
+[expect]
+stats @a 7 4
+stats @b 0 1
+
+[actions]
+p1 op REMOVE_FROM_COMBAT @a
+
+[expect]
+stats @a 2 3

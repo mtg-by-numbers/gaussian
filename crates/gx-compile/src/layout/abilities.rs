@@ -163,6 +163,7 @@ pub(crate) fn ability_row(
         up_to: upto::mask(&body.targets) | extra_up_to,
         modes,
         mode_targets,
+        mode_history: routine::m1p::fight::mode_history(body)?,
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
         created_filters: c.created_filters,
@@ -485,8 +486,11 @@ fn anchored(
     trig: &mut TrigTables,
 ) -> Result<(), Refusal> {
     crate::anchor::row(word, ability, st, row)?;
-    trig.take_next();
-    trig.pad(row.triggers.len());
+    // The word's row that makes other abilities trigger again (CR 603.2d) has no body.
+    if matches!(ability, Ability::Triggered { .. }) {
+        trig.take_next();
+        trig.pad(row.triggers.len());
+    }
     Ok(())
 }
 

@@ -162,9 +162,14 @@ const FIELD: Touch = Touch::at(z::BATTLEFIELD);
 /// attack declared before a cost is paid or after it (CR 601.2i, 602.2b, 603.3, 508.1).
 const BEFORE: Touch = Touch::of(f::TALLY);
 
-/// What moves the count `id`, its flags left aside. What a watch counts only its program knows.
+/// What moves the count `id`, its flags left aside. What a watch counts only its program knows; what is
+/// kept of an earlier turn is written as a turn begins (CR 500.1).
 pub fn touch(id: u16) -> Touch {
-    let row = ALL.iter().find(|r| r.0 == id & 0xFF);
+    let id = id & 0xFF;
+    if id >= KEPT_FROM {
+        return BEFORE;
+    }
+    let row = ALL.iter().find(|r| r.0 == id);
     row.map_or(Touch::ALL, |r| r.2)
 }
 
@@ -344,6 +349,14 @@ pub mod edge {
     pub const COMMAND: u8 = 6;
     /// Any zone.
     pub const ANY_ZONE: u8 = 7;
+    /// The flag of the edge that is a fixed tally ([`tally`]).
+    pub const TALLY: u8 = 0x80;
+
+    /// The fixed tally `id` in the place of an edge: what a watch of an earlier turn keeps
+    /// ([`super::Watch::span`]) when the seat's row counts it anyway.
+    pub const fn tally(id: u16) -> u8 {
+        TALLY | (id & 0x3F) as u8
+    }
 
     /// The edge of an object that moved from a zone of kind `from` into one of kind `to` (CR
     /// 400.7), each a zone code: counted for its owner
@@ -365,6 +378,48 @@ pub struct Watch {
     /// The objects that pass at one time count once together, not each: "whenever you discard one
     /// or more cards for the first time each turn" (CR 603.2c).
     pub batches: bool,
+    /// The turns it counts, a [`span`] code. A watch of earlier turns is no count of its own: the
+    /// link makes it a [`Kept`] row over the count of the same events in one turn.
+    pub span: u8,
+}
+
+/// The turns a [`Watch`] counts (CR 500.1).
+pub mod span {
+    /// This turn.
+    pub const THIS_TURN: u8 = 0;
+    /// The turn just before this one, whoever took it.
+    pub const LAST_TURN: u8 = 1;
+    /// The turns since the seat's own last turn ended, this turn left out: 1 when it happened in
+    /// one of them, else 0.
+    pub const SINCE_OWN_TURN: u8 = 2;
+}
+
+/// The first id of what the row keeps of earlier turns (`gx_state::event::tally::HISTORY_FROM`):
+/// row `k` of `Program::history_kept` is id `KEPT_FROM + k`, which no turn's start clears.
+pub const KEPT_FROM: u16 = 60;
+/// Most rows of earlier turns one program keeps; one more is a build error, never a wrap.
+pub const MAX_KEPT: usize = IDS - KEPT_FROM as usize;
+
+/// What the seat's row keeps of an earlier turn: written for every seat as the next turn begins,
+/// from what tally `of` holds of the turn that ends (CR 500.1, 603.4).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Kept {
+    /// A [`span`] code, not `THIS_TURN`.
+    pub span: u8,
+    /// The tally of one turn it reads.
+    pub of: u16,
+}
+
+impl Kept {
+    /// What the row holds once the turn ends in which its tally came to `now`: `was` it held, `own`
+    /// the turn was the seat's own.
+    pub fn next(self, was: u16, now: u16, own: bool) -> u16 {
+        match self.span {
+            span::LAST_TURN => now,
+            _ if own => 0,
+            _ => u16::from(was != 0 || now != 0),
+        }
+    }
 }
 
 /// Whether tally `id` is of a watch that counts [batches](Watch::batches).
@@ -452,8 +507,8 @@ pub const fn counters_put_bits(mark: u16, you: u8) -> u8 {
     bits(COUNTERS, any, you) | bits(PLUS_ONE, plus, you)
 }
 
-/// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
-/// the tally summed over every seat of the game, a seat that left included,
+/// A flag on an id `GET_TALLY`, a [`super::cond::TURN_HISTORY`] and a [`super::cond::TALLY_NTH`] row
+/// read: the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).
 pub const EVERY_SEAT: u16 = 0x100;
 /// A flag on an id `GET_TALLY` reads: the number of bits set in the stored
@@ -595,12 +650,11 @@ impl Clamp {
                 *c = (*c).max(cap);
             }
         }
-        let (from, n) = (usize::from(WATCH_FROM), MAX_WATCHES);
-        let ours = self.0.iter().skip(from).take(n);
-        let now = ours
-            .enumerate()
-            .fold(0, |m, (k, &c)| m | u64::from(c != 0) << (from + k));
-        self.1 = self.1 & !(((1u64 << n) - 1) << from) | now;
+        // The watches' ids and those of the kept rows after them.
+        let from = usize::from(WATCH_FROM);
+        let now = (self.0.iter().enumerate().skip(from))
+            .fold(0, |m, (id, &c)| m | u64::from(c != 0) << id);
+        self.1 = self.1 & ((1u64 << from) - 1) | now;
     }
 
     /// The caps of both.

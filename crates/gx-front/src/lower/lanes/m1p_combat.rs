@@ -351,17 +351,35 @@ fn one_or_more_attack(a: &Value, min: u8) -> Result<TriggerEvent, Refusal> {
 /// declared attackers from that set. Any other set, or another object included,
 /// is not this.
 fn this_and_others_attack(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, Refusal>> {
-    let source = |v: &Value| kind(v) == Some("Source");
+    // CR 301.5, 303.4: "this creature", or the creature this is attached to.
+    let this = match crate::lower::filter::obj_ref(at(b, "including")) {
+        Ok(o @ (ObjRef::Source | ObjRef::AttachedToSource)) => o,
+        _ => return None,
+    };
     let set = at(a, "attackers");
     let holds = kind(set) == Some("AnyOf")
         && args(set).arr().is_some_and(|xs| {
             xs.iter()
-                .any(|x| kind(x) == Some("SameObject") && source(args(x)))
+                .any(|x| kind(x) == Some("SameObject") && args(x) == at(b, "including"))
         });
-    if !source(at(b, "including")) || !holds || min < 2 || !plain_attack(a) {
+    if !holds || min < 2 || !plain_attack(a) {
         return None;
     }
-    Some(filter(set).map(|attackers| TriggerEvent::AttacksTogether { attackers, min }))
+    Some(filter(set).map(|attackers| TriggerEvent::AttacksTogether {
+        this: Filter::SameObject(this),
+        attackers: any_creature(attackers),
+        min,
+    }))
+}
+
+/// The set `f` of attackers, any creature when one of its kinds is that: only creatures attack
+/// (CR 508.1a), so the creature named beside it is one of them.
+fn any_creature(f: Filter) -> Filter {
+    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+    match f {
+        Filter::AnyOf(v) if v.contains(&creature) => creature,
+        f => f,
+    }
 }
 
 /// "After this phase, there is an additional combat phase" (CR 500.8): the

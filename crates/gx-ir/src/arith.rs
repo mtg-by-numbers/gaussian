@@ -332,6 +332,24 @@ pub enum Expr {
     Pow(Value, Value),
     /// The players who have lost the game (CR 104.3, 800.4a), by conceding too.
     PlayersLost,
+    // conditions, appended (D-LABEL append)
+    /// What a count of this turn ([`Expr::TurnHistory`], [`Expr::Watched`] or [`Expr::WatchedBy`])
+    /// came to in earlier turns (CR 500.1, 603.4): "if you lost life last turn". It is the whole
+    /// turn's, whether the source was there or not.
+    Earlier(Turns, Box<Expr>),
+    // small causes, appended (D-LABEL append)
+    /// A player's speed, 0 to 4; 0 for a player who has none (CR 702.179b, 702.179f).
+    Speed(PlayerRef),
+}
+
+/// The turns [`Expr::Earlier`] looks back on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Turns {
+    /// The turn just before this one, whoever took it.
+    Last,
+    /// The turns since the counted player's own last turn ended, this one left out: 1 when it
+    /// happened in any of them, else 0.
+    SinceTheirs,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

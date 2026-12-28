@@ -1,0 +1,40 @@
+# Four seats. p1 controls a real enchantment (d6158860-ada8-4e39-8156-23dee2f68f79) and attacks with creatures of power 3 and 2 (342199e0-15b6-4824-83da-25caef2592b3, 14c8f55d-d177-4c25-a931-ebeb9e6062a0)
+# while one of power 4 (03a9ac3f-f6e4-4ade-9770-cf723434b7e8) stays home: their total power is 5, and nothing triggers.
+scenario a-real-enchantment-turns-nothing-up-for-an-attack-of-power-five
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Mani" oracle d6158860-ada8-4e39-8156-23dee2f68f79
+def "Card Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Ogre" oracle 03a9ac3f-f6e4-4ade-9770-cf723434b7e8
+
+[setup]
+card p1 battlefield "Card Mani" as @m
+card p1 battlefield "Card Giant" as @g
+card p1 battlefield "Card Bear" as @b
+card p1 battlefield "Card Ogre" as @o
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 attack @b p3
+p1 attack done
+
+[expect]
+stack 0

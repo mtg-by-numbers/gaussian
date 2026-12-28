@@ -53,7 +53,9 @@ pub enum Kind {
     CantAttackYou = 9,
     /// Creatures in scope that pass [`Check::who`] can't attack a defender
     /// who controls no permanent that passes [`Check::by`], read with that
-    /// defending player as "you" (CR 508.1c, 506.3).
+    /// defending player as "you" (CR 508.1c, 506.3), or who is not what the [`Check::by`] of a
+    /// player asks ([`Check::asks_player`]). With [`company::ROLE`] 1: can't block unless the
+    /// attacking player is (CR 506.2, 509.1b).
     CantAttackUnless = 10,
     /// Creatures in scope that pass [`Check::who`] are goaded by the source's
     /// controller now: they attack another player than that controller if
@@ -90,6 +92,17 @@ pub enum Kind {
     /// creatures, and at most as many, as [`company`] writes into the pips (CR 506.5, 508.1c, 509.1b).
     /// The least counts those that pass [`Check::by`], read with the check's source as "this".
     Company = 19,
+    /// Blockers in scope that pass [`Check::who`] can block an attacker as though it did not have the
+    /// landwalk [`despite`] writes into the pips (CR 509.1b, 609.4, 702.14c).
+    Despite = 20,
+}
+
+/// The pip bytes of a [`Kind::Despite`] check: which landwalk it passes over.
+pub mod despite {
+    /// A landwalk byte as `Face::landwalk` holds it (CR 702.14a); 0 with [`EVERY`].
+    pub const WALK: usize = 0;
+    /// 1 for landwalk of every kind.
+    pub const EVERY: usize = 1;
 }
 
 /// The pip bytes of a [`Kind::Company`] check.
@@ -208,6 +221,11 @@ impl Check {
         who: Filter::ANY,
         by: Filter::ANY,
     };
+
+    /// Whether [`Check::by`] asks what a player is, not what they control.
+    pub fn asks_player(&self) -> bool {
+        self.by.holds(crate::filter::atom::SEAT_QUALITY)
+    }
 
     /// The place of the condition in [`Check::pips`] of a check that is no cost.
     const COND: usize = 7;

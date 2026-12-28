@@ -69,6 +69,7 @@ fn bits_with(q: &Filter, st: &Subtypes, allow_chosen: bool, kept: u8) -> Result<
     if contextual(&compiled)
         || compiled.reads_chosen_name()
         || (!allow_chosen && compiled.reads_chosen())
+        || (compiled.reads_chosen() && compiled.is_of_opponents())
     {
         return Err("engine:granted protection quality".to_owned());
     }
@@ -77,7 +78,8 @@ fn bits_with(q: &Filter, st: &Subtypes, allow_chosen: bool, kept: u8) -> Result<
     }
     let id = st.granted_protection(compiled, kept)?;
     let mut flags = PROTECTED_BY_FILTER;
-    if compiled.reads_chosen() {
+    // CR 702.16k: "each of your opponents" are the players named as it is given, as a choice is.
+    if compiled.reads_chosen() || compiled.is_of_opponents() {
         flags |= PROTECTED_BY_CHOSEN;
     }
     Ok(base | u64::from(flags) << at | u64::from(id) << ID_ARG)

@@ -1,0 +1,24 @@
+# 03e356ae costs {4}{U}, and {2} less with a creature as its promised target (e233cb5b). No opponent has a creature, so
+# there is nothing to promise the gift for, and {2}{U} is not enough (CR 601.2c, 601.2f, 702.174a).
+scenario a-real-gift-spell-stays-uncastable-with-no-creature-to-target
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag static cast targets oracle multiplayer
+def "Card A" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Card B" oracle 03e356ae-f1e8-4730-8d2b-b9e2f32db915
+
+[setup]
+card p1 battlefield "Card A" as @k
+card p1 hand "Card B" as @v
+mana p1 {2}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @v

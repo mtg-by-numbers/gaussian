@@ -140,6 +140,8 @@ pub enum Op {
     AddSubtypes(u64),
     /// Layer 4: adds the creature type its source chose as it entered (CR 607.2, 613.1d, 205.3m).
     AddChosenType,
+    /// Layer 4: the land types become the one its source chose as it entered (CR 305.7, 607.2d).
+    SetChosenLand,
     /// Layer 4: the creature types become these ids, 16 bits each; others stay (CR 205.3m, 613.1d).
     SetCreatureTypes(u64),
     /// Layer 4: replaces existing subtypes of the matching card-type kinds
@@ -435,6 +437,7 @@ fn blocker_check(
         Rule::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
         Rule::AssignAsUnblocked { may } => crate::combat::as_unblocked(*may, &s.scope, st),
         Rule::Company { .. } => crate::combat::company(r, &s.scope, st),
+        Rule::BlocksDespiteWalk(w) => crate::combat::despite(*w, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
     }?;
     Ok(gx_prog::combat::Check { flags, ..check })
@@ -932,7 +935,8 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::PlayRevealed { .. }
         | Change::PlayFromExile { .. }
         | Change::LookFaceDown
-        | Change::NoLifeGain => crate::routine::m1p::change(c)?,
+        | Change::NoLifeGain
+        | Change::NoLifeLoss => crate::routine::m1p::change(c)?,
         // Built above (`made`), but a rule for players has no part.
         Change::GrantAbility(_) | Change::PumpExpr { .. } | Change::Cda(_) | Change::Rule(_) => {
             return Err(no_part(c));

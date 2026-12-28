@@ -2,7 +2,7 @@
 //! (CR 509.1a) and [`Kind::MinBlockers`] (CR 509.1b, 702.111a) checks. Design:
 //! [10-combat.md](../../../../../../docs/hld/10-combat.md).
 
-use gx_prog::combat::Kind;
+use gx_prog::combat::{Kind, despite};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -55,6 +55,40 @@ impl Active {
             }
         }
         n
+    }
+
+    /// Whether any active check passes over landwalk (CR 609.4).
+    #[inline]
+    pub(in crate::control::combat) const fn has_despite(&self) -> bool {
+        self.despite
+    }
+
+    /// Calls `walk` with each landwalk byte, `None` for every kind, that `b` passes over when it would
+    /// block `a`: those of the [`Kind::Despite`] checks that cover `b` (CR 509.1b, 609.4).
+    pub(in crate::control::combat) fn passed_walks<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (a, b): (&Unit, &Unit),
+        mut walk: impl FnMut(Option<u8>),
+    ) {
+        // Engine point (CR 509.1b): wrong, the creatures of the rule are read as the attackers.
+        let attackers = gx_state::mutant::on("despite-read-on-the-attacker");
+        let on = if attackers { a } else { b };
+        for r in self.rows.iter().take(self.n) {
+            if r.check.kind == Kind::Despite
+                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, on)
+                && super::check_of(cx.env.derive.prog, r)
+                    .is_some_and(|c| passes(cx, &c.who, on, (r.ctl, r.slot)))
+            {
+                let every = r.check.pips[despite::EVERY] != 0;
+                walk((!every).then_some(r.check.pips[despite::WALK]));
+            }
+        }
     }
 
     /// Whether `u` assigns its combat damage as though it weren't blocked

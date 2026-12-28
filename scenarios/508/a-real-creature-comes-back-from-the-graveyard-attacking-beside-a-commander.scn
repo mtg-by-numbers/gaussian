@@ -1,0 +1,72 @@
+# Four seats. A real creature (787e6a7b-64f9-48ba-bccd-68dda3489b0f) is in p1's graveyard as p1 attacks p2 with their commander (03a9ac3f-f6e4-4ade-9770-cf723434b7e8): p1
+# returns it to the battlefield tapped and attacking p2. The commander deals combat damage to p2, and the
+# creature that came back gets a +1/+1 counter.
+scenario a-real-creature-comes-back-from-the-graveyard-attacking-beside-a-commander
+cites 508.1m 508.4
+source cr-rule 508.1m
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Robot" oracle 787e6a7b-64f9-48ba-bccd-68dda3489b0f
+def "Card Ogre" oracle 03a9ac3f-f6e4-4ade-9770-cf723434b7e8
+
+[setup]
+commander p1 "Card Ogre" battlefield as @o
+card p1 graveyard "Card Robot" as @j
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @o p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose p2
+
+[expect]
+zone @j battlefield
+tapped @j
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+life p2 34
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @j +1/+1 1
+stack 0

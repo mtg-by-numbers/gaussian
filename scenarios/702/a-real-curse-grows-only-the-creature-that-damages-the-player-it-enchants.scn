@@ -1,0 +1,64 @@
+# Four seats. p1 casts a real Aura (7971a2a6-f89f-46a5-9008-96cfa49de41a) that enchants p2, and attacks p2 with one creature (bca13a12-6723-4a5e-8f1b-21646a8b3e7e) and p3
+# with another (343ecf2f-0bbc-4840-8fb3-f5f61b26e76f). Only the creature that dealt combat damage to p2 gets a +1/+1 counter.
+scenario a-real-curse-grows-only-the-creature-that-damages-the-player-it-enchants
+cites 702.5d
+source cr-rule 702.5d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Blood" oracle 7971a2a6-f89f-46a5-9008-96cfa49de41a
+def "Card Rat" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Card Gob" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+
+[setup]
+card p1 hand "Card Blood" as @c
+card p1 battlefield "Card Rat" as @r
+card p1 battlefield "Card Gob" as @g
+mana p1 {1}{R}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+p1 attack @g p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 38
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @r +1/+1 1
+counter @g +1/+1 0

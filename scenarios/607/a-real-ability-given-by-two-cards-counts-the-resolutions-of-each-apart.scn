@@ -1,0 +1,56 @@
+# Four seats. A real creature has all activated abilities of the creature cards in all graveyards (Oracle
+# id 2fdeb920-2e48-4308-9517-743eec219c04), and two copies of a real creature lie there whose ability
+# does more at its third resolution in a turn (059788eb-2c55-4da2-bf54-aa2fa7954169). They are two
+# abilities (CR 607.5): two resolutions of the one and one of the other are no third. The next one is.
+scenario a-real-ability-given-by-two-cards-counts-the-resolutions-of-each-apart
+cites 607.5
+source cr-rule 607.5
+seats 4
+format commander
+tag multiplayer oracle
+def "Yard Ooze" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Flame Kin" oracle 059788eb-2c55-4da2-bf54-aa2fa7954169
+
+[setup]
+card p1 battlefield "Yard Ooze" as @o
+card p1 graveyard "Flame Kin" as @x
+card p2 graveyard "Flame Kin" as @y
+mana p1 {8}{R}{R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @o ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @o ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @o 7 3
+not-keyword @o first-strike
+
+[actions]
+p1 activate @o ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @o 8 3
+has-keyword @o first-strike

@@ -196,6 +196,7 @@ impl Program for ModeTaxBook {
             ModePick {
                 min: 1,
                 max: 2,
+                by: Default::default(),
                 surcharge: [0; 8],
                 budget: 0,
             }

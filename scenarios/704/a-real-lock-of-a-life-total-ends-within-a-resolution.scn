@@ -1,0 +1,49 @@
+# p1 has 2 life that can't change (Oracle id bcd2f70c): 3 damage leaves them in the game. A spell of
+# p2 destroys the creature and then takes 2 life from its controller: at that moment nothing keeps
+# the life total any more, so p1 has 0 and loses the game (CR 704.5a). p3, whose life total is 0 and
+# can't change, lost it at the first check: the rule about 0 life asks for no change.
+scenario a-real-lock-of-a-life-total-ends-within-a-resolution
+cites 704.5a 101.2
+source cr-rule 704.5a
+seats 4
+format commander
+tag player keyword prohibition oracle multiplayer
+def "Stand-in Golem" oracle bcd2f70c-36c2-44b2-9d4b-1000e9bb62b6
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Murder" oracle 861096be-dbb3-429e-820f-d82f6ed2aa24
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p3 battlefield "Stand-in Golem" as @other
+card p2 hand "Stand-in Dart" as @dart
+card p2 hand "Stand-in Murder" as @murder
+life p1 2
+life p3 0
+mana p2 {R}{4}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @dart target p1
+p2 pass
+p4 pass
+p1 pass
+
+[expect]
+lost p3
+alive p1
+life p1 2
+
+[actions]
+p2 cast @murder target @golem
+p2 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @murder graveyard
+lost p1

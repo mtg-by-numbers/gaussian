@@ -13,11 +13,13 @@
 //!
 //! Cost: one kind compare and one source compare per phase-2 match; a slot
 //! lookup and a walk of its counter cells only for a program trigger of its
-//! own source's move.
+//! own source's move. A card discarded for a cycling cost costs one flag test more.
 
+use gx_state::event::emit::CYCLED;
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::TrigEntry;
+use gx_state::zone::Cause;
 use gx_view::sba_cand::counter::PLUS_ONE;
 use gx_view::sba_cand::counters_in;
 use gx_view::trig_index::filter;
@@ -33,6 +35,13 @@ pub(super) fn amount<G: EmitStore + ?Sized>(
     at: &Seen<'_>,
     back: bool,
 ) -> u16 {
+    let cycled = !back
+        && at.ev.flags() & CYCLED != 0
+        && at.ev.cause == Cause::Discard as u8
+        && at.ev.kind == K::ZoneMove as u8;
+    if cycled {
+        return cycled_x(g);
+    }
     if !own_move(e, at) {
         return 0;
     }
@@ -58,6 +67,18 @@ fn counters<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> u16 {
         .and_then(|si| r.slots.get(usize::from(si)))
         .map_or(0, |s| counters_in(r.counter_spill, s, PLUS_ONE));
     u16::try_from(n).unwrap_or(u16::MAX)
+}
+
+/// The X announced for the cycling ability whose cost the card is discarded for (CR 107.3a, 702.29c),
+/// kept in the pending row's amount: the ability on the stack still reads it when the cycling ability is
+/// countered or has resolved. Engine point: it reads as 0.
+#[cold]
+#[inline(never)]
+fn cycled_x<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
+    match gx_state::mutant::on("cycled-x-reads-zero") {
+        true => 0,
+        false => crate::control::activate::x_of_cost_paid(g),
+    }
 }
 
 /// The X the source was cast with as its own enters trigger matches (CR 107.3m,

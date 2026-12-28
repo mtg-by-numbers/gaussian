@@ -824,6 +824,20 @@ pub struct DelayedTrigger {
     /// time a spell of this name resolves under this controller (CR 702.192a): with `next`, and
     /// with nothing else kept.
     pub first: bool,
+    /// The one turn it waits for, where that is not the turn it is made in (CR 603.7a, 603.7b): with
+    /// `once` and `next`, and with no number kept.
+    pub waits: Option<Waits>,
+}
+
+/// The one turn a delayed trigger waits for. When that turn has no such event, or never comes, it does
+/// not trigger at all (CR 500.11, 603.7b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Waits {
+    /// The extra turn that the instruction before it added: "at the beginning of that turn's end step"
+    /// (CR 500.7).
+    ExtraTurn,
+    /// The next turn of its controller: "at the beginning of the end step on your next turn".
+    YourNextTurn,
 }
 
 impl TriggerEvent {

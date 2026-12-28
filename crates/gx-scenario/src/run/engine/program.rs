@@ -381,11 +381,12 @@ impl Program for ScenarioProgram {
             .or_else(|| self.effects.get(&(routine, i)).copied())
     }
     fn side_flags(&self) -> u32 {
-        if self.part_filters.is_empty() {
-            0
-        } else {
-            side::flag(side::PART)
-        }
+        let part = match self.part_filters.is_empty() {
+            true => 0,
+            false => side::flag(side::PART),
+        };
+        // A def's Aura isn't looked at: the flag only saves the question.
+        part | side::flag(side::PLAYER_AURA)
     }
     fn permit_made(&self, _: u16, index: u8) -> Option<u16> {
         Some(index.into())
@@ -591,6 +592,9 @@ impl Program for ScenarioProgram {
     fn has_play_permits(&self) -> bool {
         self.has.play_permits && self.has_player_rules()
     }
+    fn has_loyalty_grants(&self) -> bool {
+        self.has.loyalty_grants && self.has_player_rules()
+    }
     fn has_retain_mana(&self) -> bool {
         self.has.retain_mana && self.has_player_rules()
     }
@@ -598,6 +602,8 @@ impl Program for ScenarioProgram {
     fn has_mana_spent(&self) -> bool { self.has.mana_spent }
     #[rustfmt::skip]
     fn has_spell_copy(&self) -> bool { self.has.spell_copy }
+    #[rustfmt::skip]
+    fn links_cards(&self) -> bool { self.has.links_cards }
     fn has_source_pick(&self) -> bool {
         self.has.source_pick
     }

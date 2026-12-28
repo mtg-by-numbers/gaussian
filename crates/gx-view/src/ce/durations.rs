@@ -16,10 +16,12 @@ pub enum Point {
     StepBegins(u32),
     /// Seat `seat`'s turn begins: "until your next turn" of that seat ends.
     TurnBegins(u8),
-    /// Any check: "for as long as" conditions that no longer hold end.
+    /// Any batch: "for as long as" conditions that no longer hold end, and nothing else.
+    Lapse,
+    /// Any check: what [`Point::Lapse`] ends, and what lost the one object it affects.
     Check,
-    /// The combat phase ends: "until end of combat" ends (511.3).
-    EndOfCombat,
+    /// The combat phase of this name (`dur::combat_phase`) ends: "until end of combat" ends (511.3).
+    EndOfCombat(u32),
 }
 
 /// What [`watch`] found.
@@ -59,8 +61,23 @@ fn ends_at(
                 || outlasts(rec)
         })
     };
+    // The controller is layer 2's, from `chars` (D12, 611.2b).
+    let controlled = |r: u32| {
+        (seen(r).and_then(|s| crate::chars::get(v, s)))
+            .is_some_and(|e| e.controller() == rec.controller())
+    };
+    // CR 611.2b: the source stays tapped on the battlefield. Engine point: wrong, it may untap or leave.
+    let tapped = |r: u32| {
+        gx_state::mutant::on("while-tapped-never-ends")
+            || (seen(r).and_then(|s| f.slots.get(s)))
+                .is_some_and(|x| x.status & gx_state::zone::status::TAPPED != 0)
+    };
+    if at == Point::Lapse && !dur::is_while(rec.dur_kind) {
+        return false;
+    }
     match (rec.dur_kind, at) {
-        (dur::END_OF_TURN, Point::Cleanup(_)) | (dur::END_OF_COMBAT, Point::EndOfCombat) => true,
+        (dur::END_OF_TURN, Point::Cleanup(_)) | (dur::END_OF_COMBAT, Point::EndOfCombat(_)) => true,
+        (dur::END_OF_COMBAT_OF, _) => combat_of_ends(f, rec, at),
         (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code && !never_ends(),
         // Engine points (`gx_scenario` wrong engines; constant false in a release build).
         (dur::UNTIL_YOUR_NEXT_TURN, Point::Cleanup(_))
@@ -96,17 +113,12 @@ fn ends_at(
             on_bf(rec.until).is_none()
                 || gx_state::mutant::on("phasing-ends-what-stays") && seen(rec.until).is_none()
         }
-        // The controller is layer 2's, from `chars` (D12, 611.2b).
-        (dur::WHILE_CONTROLLED, _) => !seen(rec.until)
-            .and_then(|s| crate::chars::get(v, s))
-            .is_some_and(|e| e.controller() == rec.controller()),
-        // CR 611.2b: for as long as the source stays tapped on the battlefield.
-        (dur::WHILE_TAPPED, _) if !gx_state::mutant::on("while-tapped-never-ends") => {
-            !seen(rec.until).is_some_and(|s| {
-                f.slots
-                    .get(s)
-                    .is_some_and(|x| x.status & gx_state::zone::status::TAPPED != 0)
-            })
+        (dur::WHILE_CONTROLLED, _) => !controlled(rec.until),
+        (dur::WHILE_TAPPED, _) => !tapped(rec.until),
+        // Engine point (CR 611.2b): wrong, it stays while the source is tapped, whoever controls that.
+        (dur::WHILE_CONTROLLED_AND_TAPPED, _) => {
+            !tapped(rec.until)
+                || !controlled(rec.until) && !gx_state::mutant::on("while-tapped-for-any-player")
         }
         // CR 611.2b, 122.1: for as long as the one scoped object, still on the
         // battlefield, has a counter of kind `until`.
@@ -170,15 +182,51 @@ fn next_turn_ends(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
     }
 }
 
+/// Whether the combat phase of this name is the one an [`dur::END_OF_COMBAT_OF`] record of `until` waits for:
+/// one of its seat, but for the one it was made in (CR 611.2a, 511.3).
+pub fn is_that_combat(until: u32, phase: u32) -> bool {
+    // Engine points: wrong, anyone's phase counts, or the one it was made in.
+    let its = dur::combat_seat(phase) == dur::combat_seat(until);
+    (its || gx_state::mutant::on("next-combat-is-anyones"))
+        && (until != phase || gx_state::mutant::on("next-combat-is-this-one"))
+}
+
+/// Whether [`dur::END_OF_COMBAT_OF`] of `rec` ends at `at`: with a combat phase of its seat, but for the one
+/// it was made in (CR 611.2a, 511.3), or as a turn of that player would have begun once they have left
+/// (CR 800.4m).
+fn combat_of_ends(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
+    let seat = dur::combat_seat(rec.until);
+    if never_ends() {
+        return false;
+    }
+    match at {
+        Point::EndOfCombat(phase) => is_that_combat(rec.until, phase),
+        Point::TurnBegins(s) => s == seat && f.left >> (s & 7) & 1 != 0,
+        // Engine point: wrong, the turn's end ends it.
+        Point::Cleanup(_) => gx_state::mutant::on("next-combat-is-this-turn"),
+        _ => false,
+    }
+}
+
 /// Whether some live record's duration reads the `chars` view: only
-/// [`dur::WHILE_CONTROLLED`] does (the layer-2 controller, CR 611.2b, D12).
+/// those of [`dur::needs_control`] do (the layer-2 controller, CR 611.2b, D12).
 /// Every other kind reads the record and the store alone, so a caller of
 /// [`watch`] pulls `chars` first only when this holds; otherwise the view it
 /// passes may be stale and [`watch`] never reads it (#392). One pass over
 /// the record table; nothing allocates.
 pub fn reads_chars<G: Source + ?Sized>(g: &G) -> bool {
     let f = g.facts();
-    used(f.ce, f.ce_free).any(|(_, rec)| rec.dur_kind == dur::WHILE_CONTROLLED)
+    used(f.ce, f.ce_free).any(|(_, rec)| dur::needs_control(rec.dur_kind))
+}
+
+/// Whether a "for as long as" duration is live ([`dur::is_while`]), and then whether one of them reads
+/// `chars` ([`reads_chars`]): one pass over the live records.
+pub fn lapse_reads<G: Source + ?Sized>(g: &G) -> Option<bool> {
+    let f = g.facts();
+    used(f.ce, f.ce_free)
+        .filter(|(_, rec)| dur::is_while(rec.dur_kind))
+        .map(|(_, rec)| dur::needs_control(rec.dur_kind))
+        .reduce(|a, b| a | b)
 }
 
 /// The used records of `ce` in record order, with their indices: those whose

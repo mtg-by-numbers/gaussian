@@ -39,6 +39,8 @@ pub enum CodecError {
     /// A savepoint is open, which never holds at a decision: the mark
     /// buffer cannot be sent (03 "Savepoints"; 12 "L1 contents").
     OpenMark,
+    /// The face-down cards of a seat's copy got no new numbers (`gx-blob::redact`).
+    Numbers(crate::canon::CanonError),
     /// The object order has no slot, or an out-of-range one, for this CIx.
     Order {
         /// The canonical index.

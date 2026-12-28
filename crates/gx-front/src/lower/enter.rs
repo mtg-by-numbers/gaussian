@@ -376,8 +376,12 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     {
         return conditional(args(i));
     }
-    if let Some(r) = price::read(ins) {
-        return r;
+    // What is chosen before the price is asked of the same player ("choose a basic land type. Then you may pay").
+    let (first, last) = ins.split_at(ins.len().saturating_sub(2));
+    if let Some(r) = price::read(last) {
+        let mut e = r?;
+        body(first, &mut e)?;
+        return Ok(e);
     }
     if let [i] = ins
         && kind(i) == Some("Optional")

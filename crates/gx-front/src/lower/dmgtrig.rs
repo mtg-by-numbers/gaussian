@@ -36,6 +36,8 @@ pub use recipient::lowered as recipient_lowered;
 const NONE: u8 = 0;
 /// [`IN_BODY`]: a damage trigger's body.
 const DAMAGE: u8 = 1;
+/// [`IN_BODY`]: the body of damage of one source, about its recipient ([`dealer`]).
+const BY_ONE: u8 = 11;
 /// [`IN_BODY`]: the body of damage grouped by recipient about the source, whose
 /// "those creatures" is the batch's sources that hit the recipient ([`members`]).
 const MEMBERS: u8 = 2;
@@ -85,6 +87,13 @@ fn about_source(d: &DamageEvent) -> u8 {
     }
 }
 
+/// The source of the damage, in the body of damage about its recipient: the event's other object
+/// (CR 603.2, 608.2h). `None` where the damage may have several sources.
+pub(super) fn dealer(side: &Value) -> Option<ObjRef> {
+    (IN_BODY.with(Cell::get) == BY_ONE && side.str() == Some("Source"))
+        .then_some(ObjRef::EventOther)
+}
+
 /// Whether `ev` is damage dealt to players.
 fn damaged_players(ev: &TriggerEvent) -> bool {
     matches!(ev, TriggerEvent::Damage(d) if matches!(d.recipients, Recipients::Players(_)))
@@ -95,7 +104,11 @@ fn damaged_players(ev: &TriggerEvent) -> bool {
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let on = match event {
         TriggerEvent::Damage(d) if d.subject == Subject::Source => about_source(d),
+        TriggerEvent::Damage(d) if d.per == Per::SourceRecipient => BY_ONE,
         TriggerEvent::Damage(_) => DAMAGE,
+        TriggerEvent::PairOther(x, _) if matches!(**x, TriggerEvent::Damage(_)) => {
+            return body(x, f);
+        }
         // CR 119.3: the engine keeps the points of a gain or loss on the trigger.
         TriggerEvent::GainsLife(_) | TriggerEvent::LosesLife(_) => AMOUNT,
         // CR 701.22d, 107.14: the cards looked at while scrying, and the energy one event gives.

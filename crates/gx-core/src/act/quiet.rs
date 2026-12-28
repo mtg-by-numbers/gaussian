@@ -127,8 +127,8 @@ fn into_library<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], i: usize, row:
     seen::of(&r, row, beside)
 }
 
-/// Before row `i` is written: who will know the card it moves ([`into_library`]), and the seat whose hand it
-/// leaves unseen with cards left there ([`hand_known`]). `exile`: the exile zone, where a card may lie face down.
+/// Before row `i` is written: who will know the card it moves ([`into_library`]), and what is to be done after
+/// it for a card that leaves a hand unseen ([`hand_known`]). `exile`: the exile zone, where a card may lie face down.
 #[inline(always)]
 fn whereabouts<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -136,7 +136,7 @@ fn whereabouts<G: EmitStore + ?Sized>(
     i: usize,
     row: &mut Event,
     exile: u8,
-) -> Option<u8> {
+) -> Option<hand_known::After> {
     // Library numbers are multiples of 3; the battlefield's is one too, so `into_library` looks again.
     let to = row.c() as u8;
     let moves = row.kind == K::ZoneMove as u8 && (to.is_multiple_of(3) || to == exile);
@@ -156,16 +156,21 @@ fn hides<G: EmitStore + ?Sized>(
     i: usize,
     row: &mut Event,
     library: bool,
-) -> Option<u8> {
+) -> Option<hand_known::After> {
     let leaves = hand_known::leaves(g, rows, i, row);
     if library {
         // CR 402.3: the only card of a hand is no question, whether it was shown or not.
-        if leaves.is_some_and(|(_, alone)| alone) {
+        if leaves.as_ref().is_some_and(|l| l.alone) {
             row.b |= seen::SHOWN;
         }
         row.b = into_library(g, rows, i, row);
     }
-    leaves.filter(|&(_, alone)| !alone).map(|(seat, _)| seat)
+    let l = leaves?;
+    match l.down {
+        _ if !l.alone => Some(hand_known::After::Forget(l.seat)),
+        Some(at) if l.knew != 0 => Some(hand_known::After::Remember(at, l.knew)),
+        _ => None,
+    }
 }
 
 pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -180,8 +185,9 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     take_batch(g, batch)?;
     let mut shuffled = 0u16;
     // Shuffles waiting for the last row that names a card of their library:
-    // (marker row, row to follow). A fifth is settled where its marker stands.
-    let mut due = [(0usize, 0usize); 4];
+    // (marker row, row to follow, 0). A fifth is settled where its marker stands.
+    // With seats in the third, what `hand_known::remember` tells them after the second.
+    let mut due = [(0usize, 0usize, 0u8); 4];
     let mut waiting = 0;
     let exile = zone::exile(g.regions().n);
     let mut has_piles = {
@@ -197,7 +203,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             if at > i
                 && let Some(slot) = due.get_mut(waiting)
             {
-                *slot = (i, at);
+                *slot = (i, at, 0);
                 waiting += 1;
                 continue;
             }
@@ -217,12 +223,23 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         let hides = whereabouts(g, rows, i, &mut row, exile);
         emit_one::<J, L, G>((g, d, log), (&row, i, batch), pay.words, &mut has_piles)?;
-        if let Some(seat) = hides {
-            hand_known::forget::<J, L, G>((g, d, log), seat, batch)?;
+        match hides {
+            None => {}
+            Some(hand_known::After::Forget(seat)) => {
+                hand_known::forget::<J, L, G>((g, d, log), seat, batch)?;
+            }
+            Some(hand_known::After::Remember(at, seats)) => {
+                if let Some(slot) = due.get_mut(waiting) {
+                    *slot = (i, at, seats);
+                    waiting += 1;
+                }
+            }
         }
         turn_marks::<J, L, G>((g, d, log), prog, (&row, i), pay)?;
-        for &(at, _) in due.iter().take(waiting).filter(|w| w.1 == i) {
-            if let Some(m) = rows.get(at).and_then(shuffle::read) {
+        for &(at, _, seats) in due.iter().take(waiting).filter(|w| w.1 == i) {
+            if seats != 0 {
+                hand_known::remember::<J, L, G>((g, d, log), &row, seats, batch)?;
+            } else if let Some(m) = rows.get(at).and_then(shuffle::read) {
                 shuffle::settle::<J, L, G>(
                     (g, d, log),
                     (rows, at, batch),

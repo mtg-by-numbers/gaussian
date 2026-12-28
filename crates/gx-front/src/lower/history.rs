@@ -23,7 +23,8 @@
 //! Any other event is `None`, and any other measure, window, player or object refuses by shape.
 //!
 //! [`object`] reads what one object did or had done to it this turn, as a filter of that object.
-//! [`last_turn`] is the count of spells cast in the turn before, [`player_did`] what a player did
+//! The turn before this one is the window of the same events ([`Expr::Earlier`]), asked only as "at
+//! least one" and "none". [`last_turn`] is the count of spells cast in the turn before, [`player_did`] what a player did
 //! this turn or this combat, and [`another`] "another spell" and "another creature" said of the
 //! object the ability is about.
 //!
@@ -32,11 +33,14 @@
 pub(super) mod another;
 pub(super) mod object;
 
+use std::borrow::Cow;
+
 use super::filter::{comparison, filter, number as amount, player_set};
 use super::lanes::Answer;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::arith::{Expr, History, WatchEdge};
+use gx_ir::arith::{Expr, History, Turns, WatchEdge};
+use gx_ir::effect::Effect;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
@@ -68,6 +72,9 @@ pub(super) fn number(v: &Value) -> Answer<Num> {
         return Some(commander_casts(h, at(h, "event").get("Filtered")?).map(expr));
     };
     Some(read.and_then(|(e, points)| {
+        if matches!(e, Expr::Earlier(..)) {
+            return Err(shape("history of earlier turns as a number"));
+        }
         measured(h, points)?;
         Ok(expr(misread(e)))
     }))
@@ -138,6 +145,8 @@ pub(super) fn compare(left: &Value, op: Cmp, n: i32) -> Answer<(Expr, Cmp, i32)>
 /// [`compare`] of the history's arguments, before any test-only wrong lowering.
 fn tested(h: &Value, op: Cmp, n: i32) -> Answer<(Expr, Cmp, i32)> {
     Some(tally(h)?.and_then(|(e, points)| {
+        // What earlier turns came to is asked as "at least one" and "none".
+        let points = points || matches!(e, Expr::Earlier(..));
         if !points || at(h, "measure").str() != Some("Occurrences") {
             measured(h, points)?;
             return Ok((e, op, n));
@@ -170,6 +179,19 @@ pub(super) fn opponent(b: i64, left: &Value, t: &Value, every: bool) -> Result<C
     let read = history(&own).and_then(|h| tested(h, op, n));
     let c = match read.unwrap_or_else(|| Err(shape("history event")))? {
         (Expr::TurnHistory(YOU, h), op, n) if !every => Cond::OpponentHistory(h, op, Num::Fixed(n)),
+        (Expr::Earlier(turns, of), Cmp::Ge, 1) => {
+            let who = if every { PlayerSet::All } else { OPPONENTS };
+            let of = match *of {
+                Expr::TurnHistory(YOU, h) => Expr::TurnHistory(who, h),
+                Expr::Watched { edge, filter } => Expr::WatchedBy { who, edge, filter },
+                _ => return Err(shape("history recipient")),
+            };
+            Cond::Compare(
+                expr(Expr::Earlier(turns, Box::new(of))),
+                Cmp::Ge,
+                Num::Fixed(1),
+            )
+        }
         (Expr::Watched { edge, filter }, Cmp::Ge, 1)
         | (Expr::Watched { edge, filter }, Cmp::Gt, 0)
             if matches!(
@@ -208,7 +230,29 @@ fn tally(h: &Value) -> Answer<(Expr, bool)> {
         Some("Attacks") => "attack count window",
         _ => "history window",
     };
-    Some(is(h, "window", "ThisTurn", window).and(read?))
+    let read = read?;
+    if at(h, "window").str() == Some("LastTurn") {
+        return Some(read.and_then(|(e, points)| Ok((earlier(Turns::Last, e)?, points))));
+    }
+    Some(is(h, "window", "ThisTurn", window).and(read))
+}
+
+/// What the count `of` of one turn came to in the turns `turns` (CR 500.1): of the seats' own rows,
+/// one player's or all of a set, not of a sum.
+fn earlier(turns: Turns, of: Expr) -> Result<Expr, Refusal> {
+    match &of {
+        // A declared attack belongs to its own player's turn, so a text that asks for "their last
+        // turn" is not the one that asks for the last turn (CR 508.1): neither is read here.
+        Expr::Watched { edge, .. } | Expr::WatchedBy { edge, .. }
+            if *edge == WatchEdge::Attacked =>
+        {
+            Err(shape("history of an attack in an earlier turn"))
+        }
+        Expr::TurnHistory(..) | Expr::Watched { .. } | Expr::WatchedBy { .. } => {
+            Ok(Expr::Earlier(turns, Box::new(of)))
+        }
+        _ => Err(shape("history of earlier turns")),
+    }
 }
 
 /// The events of any of `v` ("scried or surveilled", "from your hand or library"): their sum, for
@@ -591,8 +635,19 @@ pub(super) fn crossing(edge: WatchEdge, o: &Value) -> Result<Expr, Refusal> {
         _ => false,
     };
     let unions = of.iter().filter(|p| kind(p) == Some("AnyOf")).count();
-    if !known || unions > 1 || (of.is_empty() && !any_owner) || !of.iter().all(|p| what(p)) {
+    if !known
+        || unions > 1
+        || (of.is_empty() && !any_owner)
+        || !of.iter().all(|p| {
+            what(p)
+                || face_down(p) && matches!(edge, WatchEdge::Entered | WatchEdge::AnotherEntered)
+        })
+    {
         return Err(refuse());
+    }
+    // Wrong lowering (CR 708.3): a permanent that entered face up counts too.
+    if crate::toggle::on("face-down-entry-not-asked") {
+        of.retain(|p| !face_down(p));
     }
     // Wrong lowering (CR 508.1a): counts the creatures that entered.
     let edge = match edge {
@@ -612,9 +667,20 @@ fn not_source(v: &Value) -> bool {
         && args(same).get("kind").and_then(Value::str) == Some("Source")
 }
 
+/// `v` says "face down" (CR 708.2), the one status an entry is asked for.
+fn face_down(v: &Value) -> bool {
+    kind(v) == Some("State") && args(v).str() == Some("FaceDown")
+}
+
 /// `v` says what an object is: a card type, a subtype, a colour, a token, not one of these, or any of them.
 fn what(v: &Value) -> bool {
-    let leaf = |v: &Value| matches!(kind(v), Some("CardType" | "Subtype" | "Token" | "Color"));
+    // CR 700.9: what it was as it died; a watch of another edge that can't tell refuses (`gx-compile`).
+    let leaf = |v: &Value| {
+        matches!(
+            kind(v),
+            Some("CardType" | "Subtype" | "Token" | "Color" | "Modified")
+        )
+    };
     let one = |v: &Value| leaf(v) || kind(v) == Some("Not") && leaf(args(v));
     match kind(v) {
         Some("AnyOf") => args(v)
@@ -714,14 +780,12 @@ fn moved(z: &Value, who: PlayerSet, of: Filter) -> Result<Expr, Refusal> {
 /// The spells cast in the turn before this one (CR 603.4, 601.2i, 500.1), `left` tested by `t`:
 /// none by any player, or with `b` two or more by the player it binds, "some player". Both ask
 /// [`Expr::SpellsLastTurnMax`], the most any one player cast (a countered spell counts, a copy does
-/// not, CR 707.12; 0 on the first turn). `None` when `left` asks no turn before.
+/// not, CR 707.12; 0 on the first turn). `None` when `left` asks for no spells of the turn before.
 pub(super) fn last_turn(left: &Value, t: &Value, b: Option<i64>) -> Answer<Cond> {
     let h = history(left).filter(|h| at(h, "window").str() == Some("LastTurn"))?;
+    let s = at(h, "event").get("Spell")?;
     let read = || {
         is(h, "measure", "Occurrences", "history measure")?;
-        let s = at(h, "event")
-            .get("Spell")
-            .ok_or_else(|| shape("history event"))?;
         is(s, "event", "Cast", "history event")?;
         let who = at(s, "players");
         let bound = kind(who) == Some("One") && kind(args(who)) == Some("Bound");
@@ -763,6 +827,9 @@ pub(super) fn player_did(a: &Value) -> Answer<Cond> {
         ev.str() == Some("ActivatedGraveyardAbility"),
         ev.get("AttackedWithTotalPower"),
     );
+    if ev.str() == Some("WasDealtCombatDamage") {
+        return Some(dealt_since(a));
+    }
     if !yard && power.is_none() {
         return None;
     }
@@ -785,6 +852,70 @@ pub(super) fn player_did(a: &Value) -> Answer<Cond> {
         }
     };
     Some(read())
+}
+
+/// "You've been dealt combat damage since your last turn" (CR 120.3, 500.1, 510.2): in one of the
+/// turns since yours ended, or in this one so far.
+fn dealt_since(a: &Value) -> Result<Cond, Refusal> {
+    let whose = at(a, "window").get("SinceLastTurnOf");
+    if kind(at(a, "player")) != Some("AbilityController")
+        || whose.and_then(kind) != Some("AbilityController")
+    {
+        return Err(shape("player did window"));
+    }
+    let now = count(WatchEdge::CombatDamage, YOU, Filter::Any)?;
+    let some = |e| Cond::Compare(expr(e), Cmp::Ge, Num::Fixed(1));
+    // Wrong lowering (CR 500.1): the turns before this one alone.
+    let before = some(earlier(Turns::SinceTheirs, now.clone())?);
+    if crate::toggle::on("since-your-turn-leaves-out-this-one") {
+        return Ok(before);
+    }
+    Ok(Cond::Any(vec![before, some(now)]))
+}
+
+/// An attack of yours with creatures of "total power N or greater" (CR 508.3d, 603.2): the attack with one
+/// or more creatures, and their power tested as they attack, never again as the ability resolves. Any
+/// attackers but all creatures, and any other test of the group, refuse.
+pub(super) fn attacks_as_group(a: &Value) -> Result<(Cow<'static, Value>, Effect), Refusal> {
+    let of = at(a, "group");
+    let form = args(of);
+    let says = |k: &str, want: &str| at(form, k).str() == Some(want);
+    if kind(of) != Some("Term") || !says("family", "GroupFilter") || !says("form", "TotalPowerIs") {
+        return Err(shape("attacks as group"));
+    }
+    if filter(at(a, "attackers"))? != Filter::Type(CardType::Creature) {
+        return Err(shape("attacks as group attackers"));
+    }
+    let test = match at(form, "operands").arr() {
+        Some([c]) if kind(c) == Some("Comparison") => args(c).arr(),
+        _ => None,
+    };
+    let Some([op, n]) = test else {
+        return Err(shape("attacks as group"));
+    };
+    // Wrong lowering (scenario mutant): the power is not asked for.
+    let least = match crate::toggle::on("attack-power-not-asked") {
+        true => Num::Fixed(0),
+        false => amount(n)?,
+    };
+    let power = attacked_with_power(comparison(op)?, least);
+    let obj =
+        |v: Vec<(&str, Value)>| Value::Obj(v.into_iter().map(|(k, x)| (k.to_owned(), x)).collect());
+    let attack = obj(vec![
+        ("attackers", at(a, "attackers").clone()),
+        ("by", at(a, "by").clone()),
+        ("defenders", Value::Str("Any".into())),
+    ]);
+    let whole = obj(vec![
+        ("count", Value::Null),
+        ("event", obj(vec![("Attack", attack)])),
+        ("including", Value::Null),
+        ("per", Value::Str("Whole".into())),
+    ]);
+    Ok((
+        Cow::Owned(obj(vec![("Batch", whole)])),
+        Effect::Intervening(power),
+    ))
 }
 
 fn attacked_with_power(op: Cmp, n: Num) -> Cond {

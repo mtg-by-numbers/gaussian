@@ -12,6 +12,15 @@ use gx_ir::value::Value;
 use gx_prog::op::disassemble;
 
 fn compile(who: PlayerRef, kind: ManifestKind, n: i32) -> Result<String, String> {
+    compile_from(who, None, kind, n)
+}
+
+fn compile_from(
+    who: PlayerRef,
+    library: Option<PlayerRef>,
+    kind: ManifestKind,
+    n: i32,
+) -> Result<String, String> {
     let ev = TriggerEvent::ZoneChange {
         from: None,
         to: Zone::Battlefield,
@@ -19,6 +28,7 @@ fn compile(who: PlayerRef, kind: ManifestKind, n: i32) -> Result<String, String>
     };
     let a = KeywordAct::Manifest {
         who,
+        library,
         kind,
         count: Value::Fixed(n),
     };
@@ -42,6 +52,16 @@ fn a_manifest_is_one_op_for_the_player() {
     let text = compile(PlayerRef::You, ManifestKind::Manifest, 1).expect("compiles");
     assert_eq!(count(&text, "MANIFEST"), 1, "{text}");
     assert!(text.contains(", ctx.controller, #0"), "{text}");
+}
+
+/// CR 701.40a: the high byte of the player word is the library's player plus one.
+#[test]
+fn another_players_library_is_in_the_player_word() {
+    let from = Some(PlayerRef::OwnerOf(gx_ir::filter::ObjRef::Source));
+    let text = compile_from(PlayerRef::You, from, ManifestKind::Manifest, 1).expect("compiles");
+    assert_eq!(count(&text, "MANIFEST"), 1, "{text}");
+    assert!(text.contains(", #256"), "{text}");
+    assert!(!text.contains(", ctx.controller, #0"), "{text}");
 }
 
 #[test]

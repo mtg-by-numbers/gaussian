@@ -13,6 +13,7 @@
 //! | one `ChooseCards` of the bound seat | [`super::chosen`]'s, which leaves the set of what every seat moved | 101.4, 608.2c |
 //! | the same under one `If` of the loop's player ("each player who can't discards a card") | the same, the choice of a seat the condition does not hold for jumped over | 101.4, 608.2c |
 //! | `Sacrifice` or `ChooseAct` of one permanent of a set read for the bound seat ("the greatest power among creatures they control") | `ChooseEach`: every seat picks, then all go at once | 101.4, 608.2d |
+//! | the same under one `If`, or of `n` permanents | the seats the condition holds for pick in turn order into one set, then all go at once ([`counted_sacrifice`]) | 101.4, 701.21a |
 //! | the exile of the top cards of the bound seat's library | the loop itself, each pass adding its cards to one set | 406.1, 608.2c |
 //! | `Put` of the cards the bound seat owns of an earlier exile, every seat looped | one `Put` of the set, each card under its owner | 101.4, 110.2a |
 //!
@@ -28,7 +29,7 @@ use super::super::{Compiled, Text, each_obj, emit_choose_hand_word, flow, sacrif
 use super::super::{dest, filter_ref};
 use crate::filter::Refusal;
 use gx_ir::discard::Discard;
-use gx_ir::effect::{ChooseActKind, ChooseEach, EachChooser, EachSeats, Effect, Pick};
+use gx_ir::effect::{ChooseActKind, ChooseEach, EachChooser, EachSeats, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
@@ -169,11 +170,8 @@ struct Picks<'a> {
 /// Compiles `x` when it has one of the shapes above; `Ok(false)` leaves it to the
 /// loop of `players::line`.
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
-    if let [e] = &x.body[..]
-        && let Some(pick) = super::super::sacrifice::counted_pick(e)
-        && pick.by == PlayerRef::Bound(x.binding)
-    {
-        counted_sacrifice(x, pick, c, t)?;
+    if let Some(given) = gives(x) {
+        counted_sacrifice(x, &given, c, t)?;
         return Ok(true);
     }
     if let Some(e) = exiled(x).filter(|_| !t.batched) {
@@ -189,10 +187,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         all_but(x, keep, c, t)?;
         return Ok(true);
     }
-    if let [e] = &x.body[..]
+    if let Some((e, only)) = sole(&x.body)
         && let Some(n) = counted_discard(e, x.binding).filter(|_| !t.batched && c.adds.is_empty())
     {
-        discard_counted(x, n, c, t)?;
+        discard_counted(x, n, only, c, t)?;
         return Ok(true);
     }
     let read = t.this_way.read();
@@ -311,7 +309,7 @@ pub(super) fn names_player(f: &Filter) -> bool {
 }
 
 /// Whether `set` names a looped player anywhere.
-fn names_seat(set: &ObjSet) -> bool {
+pub(super) fn names_seat(set: &ObjSet) -> bool {
     format!("{set:?}").contains("Bound(")
 }
 
@@ -397,21 +395,7 @@ pub(in crate::routine) fn discard_by_seats(
     let mark = t.next;
     let s = t.reg()?;
     let head = super::open(t);
-    let skip = match only {
-        None => None,
-        Some((binding, k)) => {
-            let k = super::cond(k, binding, s);
-            t.bound.push((binding, s));
-            let d = flow::test(&k, c, t);
-            t.bound.pop();
-            let d = d?;
-            let to = flow::hole(t);
-            let over = flow::hole(t);
-            let body = t.pc();
-            flow::fill(t, to, format!("JUMP_IF {d}, #{body}"));
-            Some(over)
-        }
-    };
+    let skip = only.map(|k| passed_over(k, s, c, t)).transpose()?;
     let any = filter_ref(c, &Filter::Any, t)?;
     let k = t.reg()?;
     let min = if may { 0 } else { n };
@@ -436,6 +420,25 @@ pub(in crate::routine) fn discard_by_seats(
     t.release(mark, c);
     discarded_with(all, cause, t);
     Ok(())
+}
+
+/// The jump, still to be filled, over the turn of a seat `s` that the condition `k` does not hold for.
+fn passed_over(
+    (binding, k): (u8, &Cond),
+    s: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<usize, Refusal> {
+    let k = super::cond(k, binding, s);
+    t.bound.push((binding, s));
+    let d = flow::test(&k, c, t);
+    t.bound.pop();
+    let d = d?;
+    let to = flow::hole(t);
+    let over = flow::hole(t);
+    let body = t.pc();
+    flow::fill(t, to, format!("JUMP_IF {d}, #{body}"));
+    Ok(over)
 }
 
 /// "Each player discards all but `keep` cards": every seat chooses what it keeps in turn order,
@@ -480,10 +483,12 @@ fn counted_discard(e: &Effect, k: u8) -> Option<&Value> {
 }
 
 /// "Each player discards half the cards in their hand": every seat picks its own number of cards
-/// in turn order, then all are discarded (CR 101.4, 701.9b, 609.3).
+/// in turn order, then all are discarded (CR 101.4, 701.9b, 609.3). With `only`, the seats it holds
+/// for do.
 fn discard_counted(
     x: &ForEach,
     n: &Value,
+    only: Option<&Cond>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -493,7 +498,11 @@ fn discard_counted(
     let code = super::super::seats::code(x.seats);
     let mark = t.next;
     let s = t.reg()?;
+    let body_mark = t.next;
     let head = super::open(t);
+    let skip = only.map(|k| passed_over((x.binding, k), s, c, t));
+    let skip = skip.transpose()?;
+    t.release(body_mark, c);
     t.bound.push((x.binding, s));
     let n = super::super::amount(&super::number(n, x.binding, s), c, t);
     t.bound.pop();
@@ -516,22 +525,66 @@ fn discard_counted(
         |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
         t,
     );
+    if let Some(over) = skip {
+        flow::fill(t, over, format!("JUMP #{next}"));
+    }
     t.release(mark, c);
     discarded(all, t);
     Ok(())
 }
 
-/// Compiles a multi-player dynamically counted sacrifice (`ForEachPlayer` over
-/// `sacrifice::counted_pick`, CR 101.4, 701.21a, 609.3): every seat picks its
-/// own count via `CHOOSE_OBJ` in APNAP order into a union set register, then
+/// The permanents each looped seat sacrifices, of its own choice.
+struct Gives<'a> {
+    from: &'a ObjSet,
+    n: Value,
+    /// The seats that sacrifice.
+    only: Option<&'a Cond>,
+}
+
+/// The sacrifice the body of `x` is, when its number is read for each seat or only the seats a
+/// condition holds for are asked.
+fn gives(x: &ForEach) -> Option<Gives<'_>> {
+    let me = PlayerRef::Bound(x.binding);
+    if let [e] = &x.body[..]
+        && let Some(pick) = sacrifice::counted_pick(e).filter(|p| p.by == me)
+    {
+        return Some(Gives {
+            from: &pick.from,
+            n: pick.n.clone()?,
+            only: None,
+        });
+    }
+    let (e, only) = sole(&x.body).filter(|(_, only)| only.is_some())?;
+    let (who, from, n) = match e {
+        Effect::Sacrifice {
+            players,
+            set,
+            one: true,
+        } => (players, set, 1),
+        Effect::SacrificeN {
+            players,
+            set,
+            count,
+        } => (players, set, *count),
+        _ => return None,
+    };
+    (*who == PlayerSet::One(me)).then(|| Gives {
+        from,
+        n: Value::Fixed(n.into()),
+        only,
+    })
+}
+
+/// Compiles a sacrifice by several players of a number each ([`gives`], CR 101.4, 701.21a, 609.3):
+/// every seat picks its own count via `CHOOSE_OBJ` in APNAP order into a union set register, then
 /// all chosen permanents are sacrificed simultaneously in one `MOVE_SET`.
 fn counted_sacrifice(
     x: &ForEach,
-    pick: &Pick,
+    given: &Gives<'_>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let (filter, n_expr) = sacrifice::counted_check(pick, c, t)?;
+    let filter = sacrifice::counted_check(given.from, c, t)?;
     let all = sacrifice::free_set(t, "sacrifice")?;
     t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
     let own = sacrifice::free_set(t, "sacrifice")?;
@@ -540,21 +593,29 @@ fn counted_sacrifice(
     let s = t.reg()?;
     let body_mark = t.next;
     let head = super::open(t);
+    let only = given.only.map(|k| passed_over((x.binding, k), s, c, t));
+    let skip = only.transpose()?;
+    t.release(body_mark, c);
     t.bound.push((x.binding, s));
     let done = (|| -> Result<(), Refusal> {
-        let n_val = super::number(n_expr, x.binding, s);
+        let n_val = super::number(&given.n, x.binding, s);
         let n = super::super::amount(&n_val, c, t)?;
-        sacrifice::emit_counted_choose(&n, &format!("r{s}"), filter, own, Some(all), c, t)?;
+        let filter = super::super::bound_count::own_pick(filter, x.binding, s)?;
+        sacrifice::emit_counted_choose(&n, &format!("r{s}"), &filter, own, Some(all), c, t)?;
         t.release(body_mark, c);
         Ok(())
     })();
     t.bound.pop();
     done?;
+    let next = t.pc();
     super::close(
         head,
         |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
         t,
     );
+    if let Some(over) = skip {
+        flow::fill(t, over, format!("JUMP #{next}"));
+    }
     t.release(mark, c);
     sacrifice::finish_counted(all, t)
 }

@@ -143,14 +143,19 @@ fn you_control_set(f: &IrFilter) -> bool {
 /// ("Slivers", "Serpents you control"): the `who` of an [`CheckScope::AllCreatures`]
 /// check is tested with no source object and no chosen value, so a filter
 /// that names another object, a chosen type or colour, a link or a
-/// non-constant amount refuses.
+/// non-constant amount refuses. Its counters and what is attached to it are the object's own
+/// (CR 122.1, 303.4): the declaration reads them of each creature.
 fn self_read(f: &IrFilter) -> bool {
     use gx_ir::value::Value;
     match f {
         IrFilter::AllOf(v) | IrFilter::AnyOf(v) => v.iter().all(self_read),
         IrFilter::Not(x) => self_read(x),
         IrFilter::Zone(z) => *z == Zone::Battlefield,
-        IrFilter::Compare(_, _, Value::Fixed(_)) => true,
+        IrFilter::Compare(_, _, Value::Fixed(_))
+        | IrFilter::Counters {
+            value: Value::Fixed(_),
+            ..
+        } => true,
         IrFilter::Any
         | IrFilter::Type(_)
         | IrFilter::Subtype(_)
@@ -166,9 +171,24 @@ fn self_read(f: &IrFilter) -> bool {
         | IrFilter::Token
         | IrFilter::Permanent
         | IrFilter::Keyword(_)
-        | IrFilter::Commander => true,
+        | IrFilter::Commander
+        | IrFilter::Named(_)
+        | IrFilter::Modified
+        | IrFilter::Equipped
+        | IrFilter::Enchanted
+        | IrFilter::HasAttached(_) => true,
         _ => false,
     }
+}
+
+/// The `who` of an [`CheckScope::AllCreatures`] check over the creatures of `f`, which [`self_read`]
+/// passed: read as attackers or blockers are declared, their counters too (CR 122.1, 508.1, 509.1).
+fn any_creature(f: &IrFilter, st: &Subtypes) -> Result<Filter, Refusal> {
+    // Wrong compile (scenario mutant `CombatGroupIsEveryCreature`): the set is not read.
+    if crate::toggle::on("combat-group-is-every-creature") {
+        return Ok(Filter::ANY);
+    }
+    crate::filter::compile_with(f, Site::Combat, st, crate::filter::fills::COMBAT_BLOCKER)
 }
 
 /// The scope and `who` a blocker rule over the static scope `sc` serves
@@ -192,10 +212,7 @@ fn group(sc: &IrScope, st: &Subtypes) -> Result<(CheckScope, Filter), Refusal> {
             zone: Zone::Battlefield,
             players: None,
             filter,
-        }) if self_read(filter) => (
-            CheckScope::AllCreatures,
-            crate::filter::compile(filter, Site::Other, st)?,
-        ),
+        }) if self_read(filter) => (CheckScope::AllCreatures, any_creature(filter, st)?),
         _ => return Err("engine:blocked by scope".to_owned()),
     })
 }
@@ -327,10 +344,7 @@ pub fn cant_block(what: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check,
     let (scope, who) = match what {
         IrFilter::SameObject(ObjRef::Source) => (CheckScope::SelfOnly, Filter::ANY),
         IrFilter::SameObject(ObjRef::AttachedToSource) => (CheckScope::Attached, Filter::ANY),
-        f if self_read(f) => (
-            CheckScope::AllCreatures,
-            crate::filter::compile(f, Site::Other, st)?,
-        ),
+        f if self_read(f) => (CheckScope::AllCreatures, any_creature(f, st)?),
         _ => return Err("engine:cant block who".to_owned()),
     };
     Ok(Check {
@@ -445,6 +459,25 @@ pub fn company(r: &Rule, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> 
                 crate::filter::fills::COMBAT_BLOCKER,
             )?
         },
+    })
+}
+
+/// The check a `Rule::BlocksDespiteWalk` over the blockers of `sc` compiles to (CR 509.1b, 609.4).
+pub fn despite(walk: Option<u8>, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    use gx_prog::combat::despite::{EVERY, WALK};
+    let (scope, who) = group(sc, st)?;
+    // Wrong compile (CR 702.14c): one landwalk is read as all of them.
+    let walk = walk.filter(|_| !crate::toggle::on("one-landwalk-is-every"));
+    let mut pips = [0; 8];
+    pips[WALK] = walk.unwrap_or(0);
+    pips[EVERY] = u8::from(walk.is_none());
+    Ok(Check {
+        kind: Kind::Despite,
+        scope,
+        flags: 0,
+        pips,
+        who,
+        by: Filter::ANY,
     })
 }
 
@@ -673,7 +706,8 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
     })
 }
 
-/// The check a [`Rule::CantAttackYou`] or [`Rule::CantAttackUnless`] (`CantAttackIf`) over the
+/// The check a [`Rule::CantAttackYou`], [`Rule::CantBlockUnless`] or [`Rule::CantAttackUnless`]
+/// (`CantAttackIf`) over the
 /// static scope `sc` compiles to (CR 508.1c, 802.3a), gated by `flags`
 /// (CR 611.3a). The scope is the static's own subject, as a blocker rule's is
 /// ([`group`]); the "you" is the source's controller for the first and the
@@ -696,6 +730,11 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
                 },
             Filter::ANY,
         ),
+        Rule::CantAttackUnless(f @ IrFilter::Player(_)) | Rule::CantBlockUnless(f) => (
+            Kind::CantAttackUnless,
+            flags,
+            crate::layout::quality::combat(f, st)?,
+        ),
         Rule::CantAttackUnless(f) | Rule::CantAttackIf(f) => (
             Kind::CantAttackUnless,
             if matches!(x, Rule::CantAttackIf(_)) {
@@ -707,11 +746,13 @@ pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<
         ),
         _ => return Err("engine:attack where scope".to_owned()),
     };
+    let mut pips = [0; 8];
+    pips[gx_prog::combat::company::ROLE] = u8::from(matches!(x, Rule::CantBlockUnless(_)));
     Ok(Check {
         kind,
         scope,
         flags,
-        pips: [0; 8],
+        pips,
         who,
         by,
     })

@@ -120,7 +120,7 @@ pub(crate) fn fits<B: ?Sized>(
     } else {
         chars::chosen::Marks::EMPTY
     };
-    gx_view::sba_cand::attach::host_fits((prog, v.chars_spill), e, &he, chosen)
+    gx_view::sba_cand::attach::host_fits(prog, (r.slots, v), (si, h), e, &he, chosen)
 }
 
 /// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` puts an Aura card onto
@@ -282,6 +282,9 @@ where
     if let Some(v) = copy {
         e = copy_entry(pcx.prog, v, seat);
     }
+    // CR 303.4g, 702.16c: a player with protection from the Aura is no legal host.
+    let barred = crate::control::player_rules::protected_seats(pcx.prog, g, &v, &(e, ev.a));
+    let r = g.regions();
     let bf = zone::battlefield(r.n);
     let any_host = zone::segment(r.order, r.zones, r.index, bf)
         .iter()
@@ -296,7 +299,7 @@ where
                 ))
                 .copied()
                 .unwrap_or(0);
-            (0..r.n as u8).any(|s| seat_fits(pcx.prog, !left, &e, s))
+            (0..r.n as u8).any(|s| seat_fits(pcx.prog, !(left | barred), &e, s))
         };
     // The wrong engine lets the Aura enter with nothing to enchant.
     if any_host {

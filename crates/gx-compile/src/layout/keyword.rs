@@ -83,6 +83,9 @@ pub const TOXIC_ARG: u32 = 56;
 /// `gx_view::chars::LANDWALK_ARG`.
 pub const LANDWALK_ARG: u32 = 48;
 
+/// Where a granted "hexproof from" keeps its colour byte: `gx_view::chars::HEXPROOF_ARG`.
+pub const HEXPROOF_ARG: u32 = 48;
+
 /// The `AddKeywords` argument that grants keyword `k` (CR 613.1f): its
 /// signature bit, for protection from colours the colours at
 /// [`PROTECTION_ARG`] (CR 702.16a), and for landwalk its basic mask /
@@ -100,6 +103,12 @@ pub fn granted_bits(k: Keyword) -> u64 {
         Keyword::WardLife(_) | Keyword::WardCost(_) => 0,
         Keyword::Landwalk(0) => 0,
         Keyword::Landwalk(m) => keyword_bit(k) | u64::from(m) << LANDWALK_ARG,
+        // CR 702.11d, 613.1f: a granted "hexproof from" carries its colour byte; a quality with a
+        // card type has none, and grants nothing.
+        Keyword::HexproofFrom(ref f) => match crate::mech::hexproof_masks(f) {
+            Some((colours, 0)) => keyword_bit(k.clone()) | u64::from(colours) << HEXPROOF_ARG,
+            _ => 0,
+        },
         // CR 702.164a-b, 613.1f: a granted toxic carries its value `N` in
         // `TOXIC_ARG` so `layer6::toxic_total` sums every grant; `0` refuses.
         Keyword::Toxic(0) => 0,

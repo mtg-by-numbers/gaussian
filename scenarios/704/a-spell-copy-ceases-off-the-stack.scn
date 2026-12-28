@@ -30,7 +30,7 @@ p2 pass
 decision p1 choose
 
 [actions]
-p1 choose 0
+p1 choose p1
 p1 pass
 p2 pass
 

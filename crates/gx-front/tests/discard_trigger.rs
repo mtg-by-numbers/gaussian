@@ -113,9 +113,10 @@ fn a_cycle_and_this_card_lower() {
 }
 
 /// CR 603.2c: `DiscardGrouping::Player` lowers to a `Batch` for `You`, while
-/// multi-player grouped discards and named causes keep their refusals.
+/// multi-player grouped discards keep their refusal. A discard that an opponent's spell or ability causes is
+/// the plain event; its cause is the condition of the trigger (`caused_events`).
 #[test]
-fn a_grouped_discard_and_a_named_cause_refuse() {
+fn a_grouped_discard_and_a_caused_one() {
     let you = PlayerSet::One(PlayerRef::You);
     let grouped_you = event(&triggered(&discard_event("Player", r#""Any""#, YOU, ANY, false)));
     assert_eq!(
@@ -125,7 +126,7 @@ fn a_grouped_discard_and_a_named_cause_refuse() {
     let grouped_all = event(&triggered(&discard_event("Player", r#""Any""#, r#"{"kind":"All"}"#, ANY, false)));
     assert_eq!(grouped_all, Err("DiscardGrouping::Player".into()));
     let cause = r#"{"CausedBy":{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}"#;
-    assert_eq!(plain(cause, YOU, ANY, false), Err("DiscardKind::CausedBy".into()));
+    assert_eq!(plain(cause, YOU, ANY, false), Ok(discarded(you, Filter::Any, false)));
 }
 
 /// CR 702.29c: the release scopes "when you cycle this card" to every zone;
@@ -142,4 +143,19 @@ fn a_scope_of_every_zone_around_its_own_discard_is_the_trigger() {
     assert_eq!(event(&scoped(EVERY_ZONE, cond, &own)), Err("shape:scoped condition".into()));
     let two = r#"["Graveyard","Hand"]"#;
     assert_eq!(event(&scoped(two, "null", &own)), Err("shape:scoped zones".into()));
+}
+
+/// CR 701.9c, 603.7c: a card that returns itself in the next end step comes "from your graveyard",
+/// which the release leaves out: the move asks whether the card is there.
+#[test]
+fn a_discarded_card_that_returns_itself_later_is_taken_out_of_the_graveyard() {
+    let source = r#"{"kind":"One","args":{"kind":"Source"}}"#;
+    let later = format!(
+        r#"{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"CreateDelayedTrigger","args":{{"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Move","args":{{"destination":{{"OwnersHand":{{"counters":[]}}}},"objects":{source},"qualifiers":[]}}}}}}}}]}},"event":{{"Turn":{{"players":{{"kind":"All"}},"point":"EndStepBegins"}}}},"start":"Immediately"}}}}}}}}]}}"#
+    );
+    let own = discard_event("Card", r#""Any""#, YOU, r#"{"kind":"SameObject","args":{"kind":"Source"}}"#, false);
+    let ability = scoped(EVERY_ZONE, "null", &triggered(&own).replace(BODY, &later));
+    let c = lower::lower(&card(&ability)).expect("lowers");
+    let read = format!("{:?}", c.abilities);
+    assert!(read.contains("Graveyard") && read.contains("If"), "{read}");
 }

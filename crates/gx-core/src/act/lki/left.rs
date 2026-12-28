@@ -95,10 +95,17 @@ fn trigger_reads(prog: &dyn Program, ability: u16) -> bool {
             .is_some_and(|t| reads(&t.effect))
 }
 
-/// Whether effect `s` counts, or goes through, the objects of its event by whom they attack
-/// (CR 608.2h).
+/// Whether effect `s` counts, or goes through, the objects of its event by whom they attack, or reads
+/// what one of them attacks (CR 608.2h).
 fn counts(s: &Spell<'_>) -> bool {
     s.ops.iter().any(|o| {
+        // Engine point (CR 608.2h): wrong, whom the object of the event attacked is not kept.
+        let member = o.is(Opcode::Get) && !gx_state::mutant::on("subject-attack-not-kept");
+        if member {
+            return Instr::decode(*o).is_ok_and(|x| {
+                x.args[2] == Arg::Imm(u16::from(prop::ATTACKED)) && matches!(x.args[1], Arg::Reg(_))
+            });
+        }
         (o.is(Opcode::Count) || o.is(Opcode::ForEachObj))
             && Instr::decode(*o).is_ok_and(|i| match i.args[1] {
                 Arg::Imm(k) => (s.consts.get(usize::from(k)..).and_then(pf::Filter::decode))

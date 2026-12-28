@@ -24,6 +24,12 @@ group! {
     CounterEndsWithTurn,
     /// `WHILE_COUNTER` never ends when the last counter goes (wrong, CR 611.2b, 122.1).
     CounterNeverEnds,
+    /// "For as long as" ends only as the next player would get priority, after the whole resolution (wrong,
+    /// CR 611.2b, 608.2c).
+    EndsAtTheNextCheck,
+    /// "For as long as you control it and it remains tapped" goes on for a source another player has,
+    /// while that stays tapped (wrong, CR 611.2b).
+    BothForAnyPlayer,
     /// "Until the next end step" lasts through this turn's cleanup, and no longer (wrong, CR 611.2a,
     /// 513.1).
     NextEndStepIsThisTurn,
@@ -47,6 +53,20 @@ const COPIED_UNTAPPED: &str =
 
 const COUNTER: &str = "a-real-effect-for-as-long-as-it-has-a-counter-ends-with-the-last-counter";
 
+const MID_CONTROLLED: &str =
+    "a-real-control-effect-ends-between-the-two-sentences-of-the-spell-that-destroys-its-source";
+const MID_THERE: &str =
+    "a-real-control-effect-while-its-source-remains-ends-before-the-same-spells-next-sentence";
+const MID_TAPPED: &str = "a-real-control-effect-ends-as-a-spell-untaps-its-source-before-that-spell-goes-on";
+const MID_BOTH: &str =
+    "a-real-control-effect-while-you-control-its-tapped-source-ends-before-the-untapping-spell-goes-on";
+const BOTH_UNTAP: &str =
+    "a-real-control-effect-while-you-control-its-tapped-source-ends-at-once-when-it-untaps";
+const BOTH_TAKEN: &str =
+    "a-real-control-effect-while-you-control-its-tapped-source-ends-when-the-source-changes-hands";
+const BOTH_COPY: &str = "a-real-copy-holds-what-it-took-by-its-own-tapped-state";
+const BOTH_STEP: &str = "a-real-legend-goes-back-when-its-tapped-taker-is-untapped";
+
 const END_STEP: &str =
     "a-real-copy-effect-until-the-next-end-step-ends-as-any-players-end-step-begins";
 const NEXT_END_STEP: &str = "a-real-copy-effect-made-in-an-end-step-lasts-until-the-next-one";
@@ -58,6 +78,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TappedNeverEnds, "while-tapped-never-ends"),
     (M::TappedBeginsUntapped, "while-tapped-begins-untapped"),
     (M::CounterNeverEnds, "while-counter-never-ends"),
+    (M::EndsAtTheNextCheck, "while-ends-at-the-next-check"),
+    (M::BothForAnyPlayer, "while-tapped-for-any-player"),
     (M::StepTriggersFirst, "until-step-ends-after-its-triggers"),
 ];
 
@@ -67,10 +89,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ControlledEndsWithTurn, &["611.2b"], &[KEPT]),
     (M::ControlledIgnoresControl, &["611.2b"], &[TAKEN]),
     (M::TappedEndsWithTurn, &["611.2b"], &[TAPPED_UNTAP]),
-    (M::TappedNeverEnds, &["611.2b"], &[TAPPED_UNTAP, TAPPED_LEAVE]),
+    (M::TappedNeverEnds, &["611.2b"], &[TAPPED_UNTAP, TAPPED_LEAVE, BOTH_UNTAP, BOTH_COPY, BOTH_STEP]),
     (M::TappedBeginsUntapped, &["611.2b"], &[COPIED_UNTAPPED]),
     (M::CounterEndsWithTurn, &["611.2b"], &[COUNTER]),
     (M::CounterNeverEnds, &["611.2b"], &[COUNTER]),
+    (M::EndsAtTheNextCheck, &["611.2b"], &[MID_CONTROLLED, MID_THERE, MID_TAPPED, MID_BOTH]),
+    (M::BothForAnyPlayer, &["611.2b"], &[BOTH_TAKEN]),
     (M::NextEndStepIsThisTurn, &["611.2a"], &[END_STEP, NEXT_END_STEP]),
     (M::StepTriggersFirst, &["611.2a"], &[COPIED_TRIGGER]),
 ];
@@ -84,6 +108,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TappedBeginsUntapped, "gx-core::exec::effect"),
     (M::CounterEndsWithTurn, "gx-front::lower::effects"),
     (M::CounterNeverEnds, "gx-view::ce::durations"),
+    (M::EndsAtTheNextCheck, "gx-core::act::lapse"),
+    (M::BothForAnyPlayer, "gx-view::ce::durations"),
     (M::NextEndStepIsThisTurn, "gx-front::lower::effects"),
     (M::StepTriggersFirst, "gx-core::act::commit"),
 ];
@@ -100,6 +126,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::TappedNeverEnds
         | M::TappedBeginsUntapped
         | M::CounterNeverEnds
+        | M::EndsAtTheNextCheck
+        | M::BothForAnyPlayer
         | M::StepTriggersFirst => None,
     }
 }

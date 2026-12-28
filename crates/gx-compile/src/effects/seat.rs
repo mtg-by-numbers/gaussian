@@ -17,29 +17,43 @@ use crate::statics::{Op, StaticRow};
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::costred::Scale;
 use gx_ir::effect::{Effect, SeatAbility};
-use gx_ir::filter::PlayerSet;
 use gx_ir::statics::Scope;
-use gx_prog::player_rule::kind;
+use gx_prog::player_rule::{kind, ward};
 
-/// The players of the ability of `x`, when it says that an event can't happen to them ("can't gain life",
-/// CR 101.2, 119.7): the engine asks no static for it, so `crate::routine::made::event_ban` makes its rows
-/// and there is no part.
-pub(crate) fn event_ban(x: &SeatAbility) -> Option<&PlayerSet> {
+/// The ability of `x` in two: the events that it says can't happen to the players ("can't gain life", CR
+/// 101.2, 119.7), and what else it says. The engine asks no static for the first, so
+/// `crate::routine::made::event_ban` makes its rows; the second is a part of the effect record.
+pub(crate) fn split(x: &SeatAbility) -> (Option<SeatAbility>, Option<SeatAbility>) {
     use gx_ir::change::Change;
-    let Ability::Static(s) = &x.ability else {
-        return None;
+    let event = |c: &Change| {
+        matches!(
+            c,
+            Change::NoLifeGain | Change::NoLifeLoss | Change::NoDraws(0)
+        )
     };
-    let event = |c: &Change| matches!(c, Change::NoLifeGain | Change::NoDraws(0));
-    match &s.scope {
-        Scope::Players(who) if s.changes.iter().any(event) => Some(who),
-        _ => None,
+    let Ability::Static(s) = &x.ability else {
+        return (None, Some(x.clone()));
+    };
+    if !matches!(s.scope, Scope::Players(_)) {
+        return (None, Some(x.clone()));
     }
+    let (events, rest): (Vec<_>, Vec<_>) = s.changes.iter().cloned().partition(event);
+    let with = |changes: Vec<Change>| {
+        (!changes.is_empty()).then(|| SeatAbility {
+            ability: Ability::Static(gx_ir::statics::StaticAbility {
+                changes,
+                ..s.clone()
+            }),
+            ..x.clone()
+        })
+    };
+    (with(events), with(rest))
 }
 
-/// The ability that `e` gives a player as a part of its effect record: any but an [`event_ban`].
-pub(super) fn given(e: &Effect) -> Option<&SeatAbility> {
+/// The ability that `e` gives a player as a part of its effect record ([`split`]).
+pub(super) fn given(e: &Effect) -> Option<SeatAbility> {
     match e {
-        Effect::SeatAbility(x) if event_ban(x).is_none() => Some(x),
+        Effect::SeatAbility(x) => split(x).1,
         _ => None,
     }
 }
@@ -65,6 +79,8 @@ fn row(a: &Ability, st: &Subtypes) -> Result<StaticRow, Refusal> {
     let known = |r: &gx_prog::player_rule::PlayerRule| match r.kind {
         _ if r.what() == kind::CANT_CAST => true,
         kind::HAND_SIZE | kind::CANT_PLAY_LANDS | kind::RETAIN_MANA => true,
+        // Hexproof is a row of the turn (`crate::routine::turn_rule`).
+        kind::HEXPROOF => r.n == ward::SHROUD || r.n == ward::PROTECTION,
         kind::DAMAGE_FLOOR => gx_prog::player_rule::gate::index(r.n).is_none(),
         kind::EXTRA_LANDS | kind::PLAY_FROM_TOP | kind::PLAY_LANDS_FROM_GRAVE => true,
         kind::PLAY_LIMITED => r.n & gx_prog::player_rule::limited::ANY_NUMBER != 0,

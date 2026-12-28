@@ -14,7 +14,7 @@
 //! permanents whose rules are active, and each reader filters that.
 
 use gx_prog::filter::FilterCx;
-use gx_prog::player_rule::{self, PlayerRule, gate};
+use gx_prog::player_rule::{self, PlayerRule, gate, ward};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -377,10 +377,10 @@ pub(in crate::control) fn given(prog: &dyn Program, v: &View<'_>) -> bool {
 /// object (CR 611.2a, 113.10): no walk of the battlefield.
 pub(in crate::control) fn gives_now<G: EmitStore + ?Sized>(
     prog: &dyn Program,
-    g: &mut G,
+    g: &G,
     v: &View<'_>,
 ) -> bool {
-    let r = g.regions();
+    let r = g.regions_ref();
     given(prog, v)
         || can_give(prog)
             && !super::step::none_used(r.ce_free, r.ce.len())
@@ -388,6 +388,15 @@ pub(in crate::control) fn gives_now<G: EmitStore + ?Sized>(
                 let free = |w: &u32| w & 1 << (k % 32) != 0;
                 c.layer == layer::PLAYER && !r.ce_free.get(k / 32).is_none_or(free)
             })
+}
+
+/// Whether a rule that says something can't be done ([`gx_prog::player_rule::bans`]) may stand now, printed
+/// or given (CR 101.2, 611.2a, 113.10): the one question before any walk for such a rule. The flag of a
+/// program with a ban ([`may_ban`]) is also set by an effect that may give one, so it alone does not say that
+/// there is something to find. The caller has pulled `chars`.
+#[inline]
+pub(crate) fn ban_now<G: EmitStore + ?Sized>(prog: &dyn Program, g: &G, v: &View<'_>) -> bool {
+    prog.rare() & gx_prog::rare::PRINTED_BAN != 0 || may_ban(prog) && gives_now(prog, g, v)
 }
 
 /// Calls `each` for every granted static on slot `idx` that carries player rules.
@@ -606,8 +615,7 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
     ab: &gx_prog::spell::Ability<'_>,
 ) -> bool {
     use player_rule::{kind, unusable};
-    // No card says so itself, and no object is given a rule now: nothing for the walk to find.
-    if prog.rare() & gx_prog::rare::PRINTED_BAN == 0 && !given(prog, v) {
+    if !ban_now(prog, g, v) {
         return false;
     }
     names_walk(prog, g, v, kind::CANT_ACTIVATE, si, |r, _, cx| {
@@ -630,6 +638,115 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
 #[inline]
 pub(in crate::control) fn may_ban(prog: &dyn Program) -> bool {
     prog.rare() & gx_prog::rare::CAST_BAN != 0
+}
+
+/// Whether a [`player_rule::kind::CANT_CREW`] rule names the object in slot `si` (CR 101.2, 702.122d):
+/// [`ban_now`] asked first. The caller has pulled `chars`.
+#[inline]
+pub(in crate::control) fn cant_crew<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    si: usize,
+) -> bool {
+    // Engine point (CR 702.122d): wrong, every creature may crew.
+    ban_now(prog, g, v)
+        && names_walk(prog, g, v, player_rule::kind::CANT_CREW, si, |_, _, _| true)
+        && !gx_state::mutant::on("crew-ban-unread")
+}
+
+/// How the filter of rule `r` of the permanent `source` reads an object: `you` controls that permanent.
+fn names_cx<G: EmitStore + ?Sized>(
+    g: &G,
+    r: &PlayerRule,
+    you: u8,
+    source: ObjRef,
+) -> gx_prog::filter::FilterCx {
+    let regions = g.regions_ref();
+    let mut cx = gx_prog::filter::FilterCx {
+        controller: you,
+        source: source.to_u32(),
+        attached: crate::trigger::attached_of_slot(regions.slots, usize::from(source.slot)),
+        ..Default::default()
+    };
+    // CR 607.2d: what was chosen for the permanent with the rule.
+    if r.filter.reads_chosen() && !gx_state::mutant::on("object-rule-reads-no-choice") {
+        let from = crate::chosen::choices_ref(&regions);
+        crate::chosen::set_cx(&mut cx, crate::chosen::marks_of(&from, source.to_u32()));
+    }
+    cx
+}
+
+/// Whether a [`player_rule::kind::LOYALTY_GRANT`] rule gives `seat` the freedom `may`
+/// ([`gx_prog::player_rule::loyalty`]) with the loyalty abilities of the permanent in `slot` now (CR 606.3). Asked only
+/// once the ordinary limit has said no, so it costs nothing where that lets the ability be activated, and one
+/// flag in a program without such a rule. The caller has pulled `chars`.
+#[inline]
+pub(in crate::control) fn loyalty_may<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    at: (u8, u16),
+    may: u8,
+) -> bool {
+    prog.has_loyalty_grants() && loyalty_given(prog, g, v, at, may)
+}
+
+/// [`loyalty_may`] in a program with such a rule.
+#[cold]
+#[inline(never)]
+fn loyalty_given<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    (seat, slot): (u8, u16),
+    may: u8,
+) -> bool {
+    let si = usize::from(slot);
+    let (Some(e), Some(s)) = (chars::get(v, si), g.regions().slots.get(si).copied()) else {
+        return false;
+    };
+    let obj = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    };
+    // Engine points (CR 606.3): wrong, one freedom is every freedom, or it is of every permanent.
+    let (either, all) = (
+        gx_state::mutant::on("loyalty-freedoms-are-one"),
+        gx_state::mutant::on("loyalty-freedom-is-of-every-walker"),
+    );
+    // The walk holds the store, so it only finds the `k`th such rule; there are one or two.
+    for k in 0.. {
+        let (mut seen, mut found) = (0u32, None);
+        each_from(
+            prog,
+            g,
+            v,
+            seat,
+            |x| x == player_rule::kind::LOYALTY_GRANT,
+            |r, src| {
+                if gate::plain(r.n) == may || either {
+                    if seen == k {
+                        found = Some((*r, src));
+                    }
+                    seen += 1;
+                }
+            },
+        );
+        let Some((r, src)) = found else {
+            return false;
+        };
+        let source = ObjRef {
+            slot: src,
+            incarnation: (g.regions().slots.get(usize::from(src))).map_or(0, |s| s.incarnation),
+        };
+        let cx = names_cx(g, &r, seat, source);
+        let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&s));
+        if all || gx_prog::filter::test(&r.filter, &c, &cx) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Whether some rule of `kind` whose filter passes the object in slot `si` also passes `also`, which is
@@ -673,17 +790,7 @@ fn names_walk<G: EmitStore + ?Sized>(
                 slot: src,
                 incarnation: slots.get(usize::from(src)).map_or(0, |s| s.incarnation),
             };
-            let mut cx = gx_prog::filter::FilterCx {
-                controller: you,
-                source: source.to_u32(),
-                attached: crate::trigger::attached_of_slot(slots, usize::from(src)),
-                ..Default::default()
-            };
-            // CR 607.2d: what was chosen for the permanent with the rule.
-            if r.filter.reads_chosen() && !gx_state::mutant::on("object-rule-reads-no-choice") {
-                let from = crate::chosen::choices_ref(&g.regions_ref());
-                crate::chosen::set_cx(&mut cx, crate::chosen::marks_of(&from, source.to_u32()));
-            }
+            let cx = names_cx(g, r, you, source);
             let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
             hit |= gx_prog::filter::test(&r.filter, &c, &cx) && also(r, at, &cx);
         }
@@ -809,28 +916,98 @@ fn untaps_page<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (names, n)
 }
 
-/// Whether seat `to` has hexproof against a spell or ability of seat `by`: an
-/// opponent's spell or ability can't target it (CR 702.11c). Its own can.
-pub fn hexproof<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether a keyword of seat `to` keeps spells and abilities of seat `by` whose qualities are those of
+/// the object `q` names from targeting it: hexproof, an opponent's (CR 702.11c); shroud, any (CR 702.18a); protection, one
+/// with the quality (CR 702.16b).
+pub fn warded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     to: u8,
     by: u8,
+    q: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> u32,
 ) -> Result<bool, StepError> {
-    if to == by {
-        return Ok(false);
-    }
+    let prog = cx.env.derive.prog;
     // CR 702.11c, 611.2a: an effect that gave the seat hexproof until end of
     // turn left a row (`marks::link::TURN_RULE`). `has_player_rules` also
     // holds for a program with such an effect, so this one flag read ends the
     // test for a program with neither, as it did before the turn rule.
-    let prog = cx.env.derive.prog;
     if !prog.has_player_rules() {
         return Ok(false);
     }
-    if prog.has_turn_rules() && turn_hexproof(cx.g, to) {
+    // Its own: shroud and protection alone keep them off.
+    if to == by {
+        cx.pull(ViewId::Chars)?;
+        if !ban_now(prog, cx.g, &cx.d.view()) {
+            return Ok(false);
+        }
+    }
+    if to != by && prog.has_turn_rules() && turn_hexproof(cx.g, to) {
         return Ok(true);
     }
-    any(cx, to, player_rule::kind::HEXPROOF)
+    let (mut off, mut asks) = (false, false);
+    each(
+        cx,
+        to,
+        player_rule::kind::HEXPROOF,
+        |r| match player_rule::gate::plain(r.n) {
+            ward::HEXPROOF => off |= to != by,
+            ward::SHROUD => off |= !gx_state::mutant::on("player-shroud-unread"),
+            _ => asks = true,
+        },
+    )?;
+    if off || !asks {
+        return Ok(off);
+    }
+    let q = q(cx);
+    let from = crate::target::source_entry(cx, q)?;
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    Ok(protects(prog, cx.g, &v, to, from.as_ref()))
+}
+
+/// Whether seat `to` has protection from the object `from`, its entry and reference (CR 702.16a); with
+/// none, no more is known of it than that it is an object (CR 702.16j). The caller has pulled `chars`
+/// and asked [`ban_now`].
+pub(crate) fn protects<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    to: u8,
+    from: Option<&(gx_state::store::d06_layers::ChEntry, u32)>,
+) -> bool {
+    let cx = gx_prog::filter::FilterCx {
+        controller: to,
+        ..Default::default()
+    };
+    let mut hit = false;
+    each_of(prog, g, v, (to, player_rule::kind::HEXPROOF), |r| {
+        hit |= player_rule::gate::plain(r.n) == ward::PROTECTION
+            && match from {
+                Some((e, o)) => gx_prog::filter::test(
+                    &r.filter,
+                    &chars::candidate(prog, e, *o, &r.filter, None),
+                    &cx,
+                ),
+                None => r.filter.n == 0,
+            };
+    });
+    // Engine point (CR 702.16b, 702.16c, 702.16e): wrong, no player is protected.
+    hit && !gx_state::mutant::on("player-protection-unread")
+}
+
+/// The seats with protection from the object `from` (CR 702.16c), as a mask: none, unasked, in a program
+/// where no player can have it.
+pub(crate) fn protected_seats<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    from: &(gx_state::store::d06_layers::ChEntry, u32),
+) -> u8 {
+    if !ban_now(prog, g, v) {
+        return 0;
+    }
+    let n = g.regions().n.min(8) as u8;
+    (0..n)
+        .filter(|&s| protects(prog, g, v, s, Some(from)))
+        .fold(0, |m, s| m | 1 << s)
 }
 
 /// Whether an effect gave seat `to` hexproof for this turn (CR 702.11c, 611.2a).

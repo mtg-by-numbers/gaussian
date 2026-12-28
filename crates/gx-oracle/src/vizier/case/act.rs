@@ -316,7 +316,11 @@ impl Reader<'_> {
                     by,
                     picks: self.choose_list(l, s)?,
                 },
-                Tok::Int(n) => Act::ChooseNumber { by, n: *n },
+                Tok::Int(n) => Act::ChooseNumber {
+                    by,
+                    of: of.clone(),
+                    n: *n,
+                },
                 v => match (self.target(std::slice::from_ref(v)), v) {
                     (Ok(value), _) => Act::Choose { by, value },
                     (Err(_), Tok::Word(w)) => Act::ChooseWord {

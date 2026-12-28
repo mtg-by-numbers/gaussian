@@ -9,7 +9,7 @@ use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
 
 use super::parts::{
-    self, player_event_seat_of, seat_of, step_id, step_seat_of, this_of, zone_change,
+    self, lost_seat_of, player_event_seat_of, seat_of, step_id, step_seat_of, this_of, zone_change,
 };
 use super::{
     MAX_TARGETS, TriggerRow, atkwith, blocked, counters, library, manatrig, nth, pending,
@@ -128,20 +128,21 @@ fn own_attack(ev: &TriggerEvent) -> bool {
     )
 }
 
-/// What a compiled routine may do in a row of event `ev`; `grouped` when the row counts a
-/// batch or an Nth time.
+/// What the compiled routine `c` of `body` may do in a row of event `ev`; the row counts a `batch`, or
+/// an `nth` time.
 fn check_routine(
-    ev: &TriggerEvent,
-    c: &routine::Compiled,
+    (ev, body): (&TriggerEvent, &Body),
+    c: &mut routine::Compiled,
     targets: usize,
-    (grouped, for_mana): (bool, bool),
+    (batch, nth, for_mana): (bool, Option<u8>, bool),
 ) -> Result<(), Refusal> {
+    let grouped = batch || nth.is_some();
     if usize::from(c.targets) > targets {
         return Err("compile:target register".into());
     }
     manatrig::row_shape((c, ev), targets, for_mana)?;
     routine::counters_lki(ev, grouped, c)?;
-    routine::cast_x(ev, c)?;
+    routine::cast_x(ev, body, c)?;
     routine::group_pick(ev, c)
 }
 
@@ -156,7 +157,7 @@ pub(super) fn trigger_row_with(
     if limited && (held || once_ix.is_none_or(|i| i >= gx_prog::spell::cond::ONCE_TAKEN_N)) {
         return Err("engine:once each turn outside a face's trigger".into());
     }
-    let from_nth = matches!(ev, TriggerEvent::FromNthEachTurn(..));
+    let which = nth::Which::of(ev);
     let (ev, batch, nth, once) = peel_event(ev)?;
     let (ev, pair_other) = blocked::peel(ev);
     crate::discard::unbatched(ev, batch)?;
@@ -167,7 +168,7 @@ pub(super) fn trigger_row_with(
     let (on, seat, objects) = event_parts(ev, batch)?;
     let seat = parts::player_row(&on, blocked::once(ev, pair_other, seat))?;
     refuse_shapes(ev, body)?;
-    let (modes, mode_targets, (mode_pick, mode_when)) =
+    let (modes, mode_targets, (mode_pick, mut mode_when)) =
         parts::trigger_modes(body, body.targets.len(), st)?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     manatrig::target_x(ev, &targets)?;
@@ -178,26 +179,25 @@ pub(super) fn trigger_row_with(
     let other = other_object(ev, held, st)?;
     let once_ix = once_ix.filter(|_| limited);
     let mut c = routine_of(ev, body, st, (held, once_ix))?;
-    check_routine(ev, &c, targets.len(), (batch || nth.is_some(), for_mana))?;
+    parts::mode_watch(body, mode_when.as_mut(), &mut c.watches, st)?;
+    check_routine((ev, body), &mut c, targets.len(), (batch, nth, for_mana))?;
     let reads = reflex_marks((ev, body, &targets), (&on, batch, held, row))?;
     check_event_reads(ev, &c, (&on, seat), (batch, held || row))?;
-    // A held delayed trigger's group is its held members (`gx-core::trigger::held`),
-    // not a batch of the event's objects: its row carries no `GROUP` mark.
+    // The group of a held delayed trigger is its held members (`gx-core::trigger::held`), no batch.
     let group = (c.reads_group || reads) && !held && !row;
     let (on, counters) = counters::grouped(ev, on, (group, counters))?;
     this |= event_bits(ev, batch, counters::limit(ev, nth, once), group);
-    // CR 107.3e: the row's amount is the X of the spell cast ([`routine::cast_x`]).
+    // CR 107.3e: the row's amount is the X of the spell cast; a cycle row's always is ([`routine::cast_x`]).
     this |= (u8::from(c.reads_cast_x) * this::SPELL_X) | atkwith::named(ev, &c, &targets);
-    let count = ((nth, once, counters, own_attack(ev)), (from_nth, batch));
+    let count = ((nth, once, counters, own_attack(ev)), (which, batch));
     let row = nth::cond((on, ev), count, body, (st, &mut c))?;
     let ((got, members), marks) = atkwith::cond(ev, row, this, st)?;
     let got = blocked::pair_cond(ev, pair_other, blocked::cond(ev, (got, marks))?, st)?;
     let (cond, once) = targeting::cond((ev, body), got, st)?;
     let cond = once_cond(library::entered((ev, this), cond)?, once_ix)?;
-    let this = manatrig::finish(this | once, cond, (for_mana, ev))?;
+    let mut this = manatrig::finish(this | once, cond, (for_mana, ev))?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
-    let this =
-        this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
+    this |= manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
     let (mut tally, divide) = (Box::new(c.tally), trigger_divide(body, modes, this)?);
     tally_rows(on, std::iter::once(&cond).chain(&members), &mut tally);
     Ok(TriggerRow {
@@ -307,7 +307,7 @@ fn peel_event(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool, Option<u8>, boo
     // trigger-time count of the seat's this-turn tally; CR 603.2h: "only
     // once each turn" is the inner row with the once-each-turn mark.
     let (ev, nth, once) = match ev {
-        T::NthEachTurn(inner, n) | T::FromNthEachTurn(inner, n) => {
+        T::NthEachTurn(inner, n) | T::FromNthEachTurn(inner, n) | T::NthOfTurn(inner, n) => {
             (inner.as_ref(), Some(*n), false)
         }
         T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
@@ -385,20 +385,22 @@ fn check_event_reads(
     if c.reads_event_subject && batch && !one_declarer {
         return Err("engine:event subject on a batch trigger".into());
     }
-    // CR 603.2: the events that carry another object are `gx-core::trigger::group::event_other`'s.
-    if gx_prog::spell::names_other(&c.ops)
-        && (batch
-            || held
-            || !matches!(
-                ev,
-                TriggerEvent::BecomesTarget { .. }
-                    | TriggerEvent::PlayerBecomesTarget { .. }
-                    | TriggerEvent::Activated { .. }
-            ))
-    {
+    if gx_prog::spell::names_other(&c.ops) && (batch || held || !names_another(ev)) {
         return Err("engine:event's other object of this trigger".into());
     }
     Ok(())
+}
+
+/// Whether each event of `ev` has one object beside the one the row is about (CR 603.2): the same events as
+/// `gx-core::trigger::group::event_other`'s.
+fn names_another(ev: &TriggerEvent) -> bool {
+    match ev {
+        TriggerEvent::Damage(d) => d.per == gx_ir::dmgtrig::Per::SourceRecipient,
+        TriggerEvent::BecomesTarget { .. }
+        | TriggerEvent::PlayerBecomesTarget { .. }
+        | TriggerEvent::Activated { .. } => true,
+        _ => false,
+    }
 }
 
 /// The `this` bits of an event row: batch, group read, and the event kind's own (CR 603.2).
@@ -455,6 +457,16 @@ fn block_seat(ev: &TriggerEvent) -> u8 {
     }
 }
 
+/// The row of a permanent that phases (CR 603.10b, 702.26a) or becomes tapped or untapped (CR 701.26).
+fn turned(ev: &TriggerEvent) -> On {
+    match ev {
+        TriggerEvent::PhasesOut(_) => On::PhasesOut,
+        TriggerEvent::PhasesIn(_) => On::PhasesIn,
+        TriggerEvent::BecomesTapped(_) => On::Tapped,
+        _ => On::Untapped,
+    }
+}
+
 /// The row's event, seat relation and object filter for one trigger event
 /// (CR 603.2), batch and per-turn wrappers already taken off; `batch`: there was a batch.
 pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Filter), Refusal> {
@@ -478,9 +490,8 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::AttacksUnblocked(f) => (On::Unblocked, seat::ANY, f),
         T::CastTargeting { .. } | T::CastTargetingOnly { .. } => targeting::parts(ev)?,
         T::TurnedFaceUp(_) | T::TurnsFaceUp { .. } | T::BecomesPlotted(_) => targeting::parts(ev)?,
-        T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
+        T::BecomesTapped(f) | T::BecomesUntapped(f) => (turned(ev), seat::ANY, f),
         T::Taps { players, objects } => (On::Tapped, seat_of(players)?, objects),
-        T::BecomesUntapped(f) => (On::Untapped, seat::ANY, f),
         T::Cast { players, spells } | T::CastGiven { players, spells } => {
             (On::Cast, seat_of(players)?, spells)
         }
@@ -492,11 +503,9 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::GainsLife(p) => (On::GainLife, player_event_seat_of(p)?, &ANY),
         T::LosesLife(p) => (On::LoseLife, player_event_seat_of(p)?, &ANY),
         // CR 603.9, 603.10f: the loser's seat is the row's seat relation.
-        T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
-        // CR 603.10b: the phasing permanent is the event's subject.
-        T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
-        // CR 702.26a, 702.26c, 603.10: the phasing permanent is the event's subject.
-        T::PhasesIn(f) => (On::PhasesIn, seat::ANY, f),
+        T::PlayerLoses(p) => (On::PlayerLoses, lost_seat_of(p)?, &ANY),
+        // CR 603.10b, 702.26a, 702.26c: the phasing permanent is the event's subject.
+        T::PhasesOut(f) | T::PhasesIn(f) => (turned(ev), seat::ANY, f),
         T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
         T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
@@ -534,8 +543,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         | T::NthCounterPut { .. }
         | T::LastCounterRemoved { .. }
         | T::CountersRemoved { .. } => counters::parts(ev, batch)?,
-        // CR 717.2a: the level itself is the row's `trigger_min` (see
-        // `class::compile_class`, which checks it).
+        // CR 717.2a: the level is the row's `trigger_min` (`class::compile_class` checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
         // CR 732.1: any seat's game changes it; the row reads no object.
         T::DayNightChanges => (On::DayNightChanges, seat::ANY, &ANY),
@@ -548,7 +556,9 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::Batch(_) | T::PairOther(..) | T::OnceEachTurn(..) | T::Mutates(_) => {
             return Err(no_row(ev));
         }
-        T::NthEachTurn(..) | T::FromNthEachTurn(..) => return Err("engine:nested nth".into()),
+        T::NthEachTurn(..) | T::FromNthEachTurn(..) | T::NthOfTurn(..) => {
+            return Err("engine:nested nth".into());
+        }
         // CR 715.2b: a chapter ability is about its own Saga.
         T::Chapter(_) => (On::Chapter, seat::ANY, &ME),
         // CR 701.27f: "whenever this transforms" is about the transformed object.
@@ -673,7 +683,7 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             attackers,
         ),
         // The source's own attack; `atkwith::cond` counts the declaration.
-        T::AttacksTogether { .. } => (On::Attacks, seat::ANY, &ME),
+        T::AttacksTogether { this, .. } => (On::Attacks, seat::ANY, this),
         _ => unreachable!(),
     })
 }

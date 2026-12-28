@@ -285,13 +285,16 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         } else if link == crate::chosen::ENTRY_COPY_LINK {
             seat.is_some_and(|s| copy_options(cx, f, (row, s), |_| false).is_some_and(|n| n > 0))
         } else {
-            let rule = entry_except(cx, f, gx_prog::chosen::kind::NAME);
-            match gx_prog::chosen::of_link(link) {
-                Some(gx_prog::chosen::kind::NAME) => {
-                    choose::name::any(cx.env.derive.prog, rule.unwrap_or(0))
+            // One that is no kept value (riot, unleash, a price, read ahead) always has an answer.
+            gx_prog::chosen::of_link(link).is_none_or(|k| {
+                let rule = entry_except(cx, f, k);
+                match k {
+                    gx_prog::chosen::kind::NAME => {
+                        choose::name::any(cx.env.derive.prog, rule.unwrap_or(0))
+                    }
+                    _ => choose::any_candidate(cx.env.derive.prog, k, rule),
                 }
-                _ => choose::any_candidate(cx.env.derive.prog, link),
-            }
+            })
         };
     let Some(seat) = seat.filter(|_| askable) else {
         if link == crate::chosen::ENTRY_COPY_LINK {
@@ -898,7 +901,8 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 ) -> Option<usize> {
     let o = Off::at(G::SLOTS);
     let live = cx.live_mask();
-    let si = usize::from(gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot);
+    let own = frame_row(cx, f, &o, row).a;
+    let si = usize::from(gx_state::store::ObjRef::from_u32(own).slot);
     // An object that enters as a copy is the copied card's Aura (CR 707.5).
     let copied = copied_value(cx, f, row);
     let made = copy::created_entry(cx, f, row, si);
@@ -910,6 +914,9 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if let Some(c) = copied {
         e = crate::act::entering::aura::copy_entry(prog, c, seat);
     }
+    // CR 303.4f, 702.16c: a player with protection from the Aura is no legal host.
+    let barred = crate::control::player_rules::protected_seats(prog, cx.g, &v, &(e, own));
+    let live = live & !barred;
     let r = cx.g.regions();
     let bf = gx_state::zone::battlefield(r.n);
     let mut n = 0;

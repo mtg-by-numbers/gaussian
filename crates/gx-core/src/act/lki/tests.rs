@@ -1,14 +1,12 @@
 //! `act::lki` capacity (review #1313 item 8; CR 608.2h, 702.33d): past
 //! `MAX_SNAPS` holders in one batch, `record_pending` and `record_for`
-//! report the capacity stall instead of dropping the rest silently.
+//! report that the stage is full, and `rest` captures the others one at a time.
 
 use super::pending::{PendingImage, PendingStage, record_pending};
 use super::{MAX_SNAPS, StackStage, record_for};
 use crate::replace::ReplError;
-use gx_state::event::emit::NO_LKI;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::d08_triggers::Pending;
 
 /// Rows (or stack abilities) awaiting one source: one past `MAX_SNAPS`.
 const ROWS: usize = MAX_SNAPS + 1;
@@ -22,14 +20,8 @@ const SRC: ObjRef = ObjRef {
 /// share one image; a source count past `MAX_SNAPS` is the only stall.
 #[test]
 fn record_pending_many_triggers_one_source_share_an_image() {
-    let mut pending = [Pending::ZERO; 32];
-    for p in pending.iter_mut().take(ROWS) {
-        p.source = SRC.to_u32();
-        p.source_lki = NO_LKI;
-    }
-    let free = [!((1u32 << ROWS) - 1)];
     let mut st = PendingStage::NEW;
-    let res = record_pending(&pending, &free, SRC.to_u32(), PendingImage::ZERO, &mut st);
+    let res = record_pending(0..ROWS, PendingImage::ZERO, &mut st);
     assert_eq!(res, Ok(()), "25 triggers of one source stage one image");
     let v = st.view();
     assert_eq!((v.rows.len(), v.images.len()), (ROWS, 1));
@@ -38,16 +30,10 @@ fn record_pending_many_triggers_one_source_share_an_image() {
 /// CR 603.3, 608.2h: one source past `MAX_SNAPS` images is no silent drop.
 #[test]
 fn record_pending_past_source_capacity_stalls() {
-    let mut pending = [Pending::ZERO; 32];
-    for (i, p) in pending.iter_mut().take(ROWS).enumerate() {
-        p.source = 100 + i as u32;
-        p.source_lki = NO_LKI;
-    }
-    let free = [!((1u32 << ROWS) - 1)];
     let mut st = PendingStage::NEW;
     let mut res = Ok(());
     for i in 0..ROWS {
-        res = record_pending(&pending, &free, 100 + i as u32, PendingImage::ZERO, &mut st);
+        res = record_pending(core::iter::once(i), PendingImage::ZERO, &mut st);
     }
     assert_eq!(res, Err(ReplError::Staging));
     let v = st.view();

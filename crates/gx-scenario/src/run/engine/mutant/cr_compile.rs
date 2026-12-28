@@ -330,6 +330,8 @@ impl super::Mutation {
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
             Self::EngCaused(m) => super::eng_caused::toggle(m),
+            Self::EngEarlierTurns(m) => super::eng_earlier_turns::toggle(m),
+            Self::AttackedPlayers(m) => super::attacked_players::toggle(m),
             Self::Soulbond(m) => super::soulbond::toggle(m),
             Self::ExiledWithPermit(m) => super::exiled_with_permit::toggle(m),
             Self::Paradigm(m) => super::paradigm::toggle(m),

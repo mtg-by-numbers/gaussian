@@ -182,12 +182,14 @@ fn another_defender_set_refuses() {
     for defenders in [
         r#"{"Players":{"kind":"All"}}"#,
         r#"{"PlayersAndPlaneswalkers":{"kind":"All"}}"#,
-        r#""Any""#,
         r#"{"Objects":{"kind":"Any"}}"#,
     ] {
         let v = attacked(defenders, &lose_life(YOU));
         assert_eq!(refusal(&v), "shape:attack defenders", "{defenders}");
     }
+    // CR 508.3a: whomever it attacks, a creature attacking is heard.
+    let (event, _) = triggered(&attacked(r#""Any""#, &lose_life(YOU)));
+    assert_eq!(event, TriggerEvent::Attacks(Filter::Type(CardType::Creature)));
 }
 
 /// An unread key on the event refuses rather than being dropped.

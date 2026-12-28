@@ -35,6 +35,9 @@ pub const GIVEN_RULES: u8 = 6;
 /// No table: some row asks whether a permanent was a target this turn (`spell::first_targeted`), so each
 /// one that becomes a target is marked (CR 603.2).
 pub const TARGET_WATCH: u8 = 7;
+/// No table: some card, or token a card makes, has "enchant player" (CR 702.5d), and nothing else stays attached to
+/// a player (CR 704.5m). Without it no Aura is looked for on a player with protection (CR 702.16c).
+pub const PLAYER_AURA: u8 = 10;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;
@@ -86,6 +89,8 @@ pub mod chooser {
     /// An opponent, whom the controller names first when there are several ("target creature of an
     /// opponent's choice").
     pub const AN_OPPONENT: u8 = 2;
+    /// Nobody: each legal target is as likely ("target creature chosen at random").
+    pub const AT_RANDOM: u8 = 3;
 }
 
 /// One permission to play a card (CR 601.3, 611.2a), all but who has it and which card it is: the

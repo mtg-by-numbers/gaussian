@@ -46,6 +46,7 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         COp::SetSubtypes(a) => (layer::L4, Op::SetSubtypes, a, 0, 0),
         // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),
+        COp::SetChosenLand => (layer::L4, Op::AddChosenType, linked::SET_LAND, 0, 0),
         // CR 607.2a, 613.4b, 613.1d: the last linked card's size and creature types, read from
         // the link rows each walk (D-M2). An effect refuses both by name.
         COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, linked::arg(linked::SET_PT, n), 0, 0),

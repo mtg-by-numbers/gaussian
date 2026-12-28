@@ -18,8 +18,9 @@ use gx_core::control::Topic;
 use gx_core::legal::operand::{self as legal_operand, Action, Ref};
 use gx_core::legal::{class, class_of};
 use gx_state::event::emit::commander as cmdr;
+use gx_state::event::emit::revealed_at_end;
 use gx_state::event::stack_word;
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, Gone};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone::{self, ZoneKind};
@@ -566,12 +567,50 @@ pub fn write_event(o: &mut Out, f: &mut For<'_>, h: &Happened) -> bool {
     true
 }
 
+/// The card that lay face down and is revealed as it leaves the game with its owner (CR 708.9, 702.143f, 800.4a):
+/// its slot is empty after the move, so the move itself names it.
+fn revealed_as_it_left(ev: &Event) -> Option<u16> {
+    match ev.gone() {
+        Some(Gone::Revealed(card)) => Some(card),
+        _ => None,
+    }
+}
+
+/// CR 708.9, 702.143f: the face-down permanents and spells and the foretold cards, which the end of the game
+/// revealed, as `shown`.
+fn shown_at_the_end(o: &mut Out, f: &mut For<'_>) {
+    let mut down = segment(f.g, zone::battlefield(N));
+    down.extend(segment(f.g, zone::stack(N)));
+    down.extend(segment(f.g, zone::exile(N)));
+    let r = EmitStore::regions(f.g);
+    down.retain(|&i| revealed_at_end(r.slots, i.into(), (r.links, r.links_free), N));
+    if down.is_empty() {
+        return;
+    }
+    o.arr_at("shown");
+    for slot in down {
+        o.obj();
+        object(o, f, usize::from(slot));
+        o.end_obj();
+    }
+    o.end_arr();
+}
+
 fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
     let (ev, c) = (&h.ev, h.ev.c());
     let [a, b] = &h.objs;
     match k {
         K::ZoneMove => {
-            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
+            match revealed_as_it_left(ev) {
+                Some(card) => {
+                    o.obj_at("obj");
+                    o.int("o", i64::from(ev.a as u16));
+                    o.int("card", i64::from(card));
+                    f.defs.saw(card);
+                    o.end_obj();
+                }
+                None => named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left),
+            }
             let (to, _) = zone::unpack_dest(c);
             o.obj_at("to");
             zone_members(o, to);
@@ -615,8 +654,12 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
             o.int("value", i64::from(ev.b));
             o.int("cause", i64::from(ev.cause));
         }
-        K::SeatLeaves | K::GameOver => {
+        K::SeatLeaves => {
             o.int("seats", i64::from(ev.b));
+        }
+        K::GameOver => {
+            o.int("seats", i64::from(ev.b));
+            shown_at_the_end(o, f);
         }
         K::PopStack | K::SetFace => {
             named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);

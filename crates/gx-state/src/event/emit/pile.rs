@@ -35,6 +35,11 @@ pub const fn with_orig_dest(b: u32, c: u32) -> u32 {
 const COMP_BAD_MELD: u8 = 0b0011;
 const _: () = assert!(Pile::SIZE == 48);
 
+/// Whether `ev` asks for the two cards of a permanent in the other order, in a zone `to` that is not `bf`.
+fn reversed(ev: &Event, to: u8, bf: u8) -> bool {
+    ev.gone().is_none() && to != bf && ev.b & REVERSE_ORDER != 0
+}
+
 /// Packs a pile component (`card 16 | face 8 | own 4 | fl 4`).
 pub const fn pack_comp(card: u16, face: u8, owner: u8, flags: u8) -> u32 {
     let hi = (((owner & 0xF) as u32) << 24) | (((flags & 0xF) as u32) << 28);
@@ -326,8 +331,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let (row, pile) = self.live_pile(pool, si).ok_or(bad)?;
         self.save_pile(pool, (row, pile.refs <= 1, b))?;
         let rev = pile.len == 2
-            && to != zone::battlefield(self.n)
-            && ev.b & REVERSE_ORDER != 0
+            && reversed(ev, to, zone::battlefield(self.n))
             && comp_owner(pile.comp_1) == cur.owner();
         // CR 903.9c: into the command zone by 903.9b, only a component that
         // is a commander goes there; the others go where the move was going.

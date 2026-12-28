@@ -1,0 +1,44 @@
+# 2ad8ff62 (rulings of 2019-01-25): with no target it still uses the stack, and p1 adds {B}{B} and draws a
+# card.
+scenario a-real-priest-needs-no-target-for-its-mana-and-its-card
+cites 115.6
+source cr-rule 115.6
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 2ad8ff62-d090-4835-9274-3b755ba0f8e6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B" as @x
+card p1 battlefield "Card B" as @y
+card p1 battlefield "Card C" as @z
+card p2 battlefield "Card B" as @a
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target done sacrifice @x sacrifice @y
+
+[expect]
+stack 1
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @a battlefield
+life p2 40
+count p1 hand 1
+pool p1 2

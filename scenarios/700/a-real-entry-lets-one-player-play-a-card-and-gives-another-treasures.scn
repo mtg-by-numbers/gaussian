@@ -1,0 +1,59 @@
+# Both modes, each for a different player (CR 700.2b, 601.2c). The player of the first may cast the
+# exiled card for no mana on their own turn.
+scenario a-real-entry-lets-one-player-play-a-card-and-gives-another-treasures
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Pair" oracle f20a5297-31ba-4bbd-810e-be23175a116f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Pair" as @d
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p2 library "Stand-in Bear" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 choose 1
+p1 choose p2
+
+[expect]
+not-offered choose p2
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @x exile
+tokens p3 2
+tokens p2 0
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @x as plotted
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @x battlefield
+controller @x p2

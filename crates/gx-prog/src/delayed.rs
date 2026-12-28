@@ -21,6 +21,7 @@
 //! | 9 | [`KEEP`]: with [`HELD`], the event object of the creating trigger, when it is gone, is kept as it last existed (CR 608.2h) |
 //! | 10 | [`NUMBER`]: the record keeps the number in the register bits 11 to 13 name ([`with_number`], [`number_of`]; CR 603.7c, 608.2h); valid with neither [`NAMED`] nor [`PLAYER`] |
 //! | 14 | [`FIRST`]: made only when its controller has no such record of the same card yet; the record keeps the source's card number ([`is_first`]; CR 702.192a); valid with none of [`NAMED`], [`PLAYER`] and [`NUMBER`] |
+//! | 15 | [`TURN`]: the record keeps the turn it waits for, for the row's condition `cond::ITS_TURN` ([`is_turn`]; CR 603.7a); valid with none of [`NAMED`], [`PLAYER`], [`NUMBER`] and [`FIRST`] |
 //! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]), or with [`PLAYER`] the register of the seat |
 //!
 //! A reflexive trigger (CR 603.12) is one of those rows too: `REFLEX
@@ -81,6 +82,12 @@ pub const NUMBER_SHIFT: u16 = 11;
 /// bits 8 to 15, and [`NUMBER`], whose number has the same room. ([`AMOUNT`] is the same bit of the
 /// `REFLEX` operand, another word.)
 pub const FIRST: u16 = 0x4000;
+/// Key bit 15: the trigger waits for one turn that is not this one (CR 603.7a, 603.7b). The record's
+/// `number` says which, by the condition of its row (`cond::ITS_TURN`): the tag of the extra turn that
+/// the op before it added, or the low 16 bits of the number of the turn it is made in. Valid with none of
+/// [`NAMED`] and [`PLAYER`], which fill bits 8 to 15, and [`NUMBER`] and [`FIRST`], whose number has the
+/// same room.
+pub const TURN: u16 = 0x8000;
 /// The step qualifier (a step's id plus 1) of a trigger that waits for the next main phase, whether
 /// it is a precombat or a postcombat one (CR 505.1); far above the steps' own.
 pub const EITHER_MAIN: u8 = 0x40;
@@ -126,6 +133,11 @@ pub const fn number_of(k: u16) -> Option<u8> {
 /// Whether key `k` is of a trigger made the first time only ([`FIRST`]).
 pub const fn is_first(k: u16) -> bool {
     k & (FIRST | NUMBER | NAMED | PLAYER) == FIRST
+}
+
+/// Whether key `k` keeps the turn it waits for ([`TURN`]).
+pub const fn is_turn(k: u16) -> bool {
+    k & (TURN | FIRST | NUMBER | NAMED | PLAYER) == TURN
 }
 
 /// Whether key `k` keeps the last-known row of an object that is gone ([`KEEP`]).
@@ -222,6 +234,16 @@ mod tests {
             key(false, true, false),
         ] {
             assert!(!is_first(k), "{k:#x}");
+        }
+        assert!(is_turn(TURN | ONCE | held(2)));
+        for k in [
+            0,
+            TURN | FIRST,
+            TURN | NAMED,
+            with_player(TURN, 1),
+            with_number(TURN, 1),
+        ] {
+            assert!(!is_turn(k), "{k:#x}");
         }
         assert_eq!(number_of(FIRST), None);
         assert_eq!(player_of(FIRST), None);

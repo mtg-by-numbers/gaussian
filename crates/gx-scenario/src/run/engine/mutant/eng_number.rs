@@ -25,6 +25,16 @@ group! {
     PowerStartsAtTheBase,
     /// The counters that were there are counted among those put this way (wrong, CR 608.2c).
     PlacedCountsAll,
+    /// Each player's number is of every player's revealed cards (wrong, CR 108.3).
+    MovedSumOfEveryOwner,
+    /// What is done for each object in turn order leaves out the ability's controller (wrong, CR 101.4).
+    InTurnLeavesYouOut,
+    /// What is done for each object put into a zone is done for one put elsewhere (wrong, CR 614.6).
+    EachObjectAnywhere,
+    /// The X of a cycling ability reads as 0 in the trigger of the card cycled (wrong, CR 107.3a).
+    CycledXReadsZero,
+    /// An effect on the object a delayed trigger holds is on nothing (wrong, CR 603.7c).
+    HeldEffectOnNothing,
 }
 
 /// The `crate::toggle::on` name of a variant that breaks the front end or the compiler.
@@ -34,6 +44,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::DifferenceOneWay => "difference-one-way",
         M::PowerStartsAtTheBase => "power-starts-at-the-base",
         M::PlacedCountsAll => "placed-counts-what-was-there",
+        M::MovedSumOfEveryOwner => "moved-sum-of-every-owner",
+        M::InTurnLeavesYouOut => "in-turn-leaves-you-out",
+        M::EachObjectAnywhere => "each-object-anywhere",
+        M::HeldEffectOnNothing => "held-effect-on-nothing",
         _ => return None,
     })
 }
@@ -45,6 +59,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KeptIsTheGone, "surveil-kept-counts-the-gone"),
     (M::OneNameForARoom, "door-names-one-for-each-room"),
     (M::LostAreTheLiving, "lost-players-are-the-living"),
+    (M::CycledXReadsZero, "cycled-x-reads-zero"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -117,6 +132,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-ability-does-not-count-the-counters-that-were-there"],
     ),
+    (
+        M::MovedSumOfEveryOwner,
+        &["608.2h"],
+        &["a-real-creature-has-each-player-lose-life-equal-to-the-value-of-the-card-they-revealed"],
+    ),
+    (
+        M::InTurnLeavesYouOut,
+        &["608.2h"],
+        &["a-real-instant-has-the-controller-of-each-permanent-it-exiled-cloak-a-card"],
+    ),
+    (
+        M::EachObjectAnywhere,
+        &["614.6"],
+        &["a-real-elephant-gives-no-token-for-a-permanent-exiled-in-place-of-a-graveyard"],
+    ),
+    (
+        M::CycledXReadsZero,
+        &["702.29c"],
+        &[
+            "a-real-card-cycled-for-three-makes-a-token-of-that-size",
+            "a-real-cycle-trigger-keeps-its-x-when-the-cycling-ability-is-countered",
+            "a-real-copied-cycle-trigger-keeps-its-x",
+            "two-real-cards-cycled-in-turn-each-keep-their-own-x",
+            "a-real-cycled-card-that-is-exiled-instead-still-reads-its-x",
+            "a-real-cycled-card-keeps-its-x-while-a-replacement-is-chosen",
+            "a-real-creature-card-cycled-for-two-destroys-up-to-two-artifacts",
+            "a-real-creature-card-cycled-for-one-targets-only-that-mana-value",
+        ],
+    ),
+    (
+        M::HeldEffectOnNothing,
+        &["603.7c"],
+        &[
+            "a-real-saga-takes-the-creature-it-hurt-at-the-next-combat",
+            "a-real-creature-takes-its-blockers-at-the-end-of-combat-and-keeps-them",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -130,4 +182,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DifferenceOneWay, "gx-compile::routine::arith"),
     (M::PowerStartsAtTheBase, "gx-compile::routine::arith"),
     (M::PlacedCountsAll, "gx-compile::routine::arith"),
+    (M::MovedSumOfEveryOwner, "gx-compile::routine::mill_this_way"),
+    (M::InTurnLeavesYouOut, "gx-compile::routine::each_object"),
+    (M::EachObjectAnywhere, "gx-compile::routine::each_object"),
+    (M::CycledXReadsZero, "gx-core::trigger::carry"),
+    (M::HeldEffectOnNothing, "gx-compile::effects"),
 ];

@@ -1,0 +1,51 @@
+# Four seats. Each enchantment spell its controller casts gives that player an experience counter. The token's power and
+# toughness are the number of these its controller has, at every moment: 2/2, then 3/3 after one more. Another player's
+# counters are not read.
+scenario a-real-spirit-token-is-as-large-as-the-experience-of-its-controller
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag entry counters oracle
+def "Grave Patron" oracle 8a9e8f60-eb13-4ae8-82df-d4c46da74451
+def "War Banner" oracle 10721d62-dc68-43b4-bfa2-dcb8cf8ea980
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+experience p1 2
+experience p2 5
+card p1 battlefield "Grave Patron" as @d
+card p1 hand "War Banner" as @e
+card p1 hand "Plain Bear" as @no
+await @spirit "Spirit"
+mana p1 {1}{W}{B}{2}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @spirit 2
+toughness @spirit 2
+experience p1 2
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+experience p1 3
+power @spirit 3
+toughness @spirit 3

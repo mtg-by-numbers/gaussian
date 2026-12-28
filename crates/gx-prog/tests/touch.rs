@@ -123,6 +123,17 @@ fn a_count_of_this_turn_feels_what_it_counts() {
     assert!(tally::touch(tally::WATCH_FROM).meets(TAPS));
 }
 
+/// CR 500.1, 601.2h: what is kept of an earlier turn is written as a turn begins, so no payment moves it.
+#[test]
+fn a_count_of_an_earlier_turn_feels_no_step_of_a_payment() {
+    for id in tally::KEPT_FROM..tally::IDS as u16 {
+        for step in [TAPS, Touch::HURTS, Touch::COUNTS, Touch::leaves(zone_bit::ALL)] {
+            assert!(!tally::touch(id).meets(step), "id {id}, {step:?}");
+            assert!(!tally::touch(id | tally::EVERY_SEAT).meets(step), "id {id}, {step:?}");
+        }
+    }
+}
+
 /// "Only your opponents may activate this" asks who controls the source, which the end of an effect can
 /// change (CR 602.2, 611.3b); "only during your turn" asks nothing that a payment moves (CR 102.1).
 #[test]

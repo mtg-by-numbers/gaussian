@@ -46,9 +46,10 @@ pub(crate) fn any(prog: &dyn Program) -> bool {
     prog.side_flags() & side::flag(side::PICK_RULES) != 0
 }
 
-/// Target `i` of `effect`, the spell or ability `o`, where an opponent chooses it.
+/// Target `i` of `effect`, the spell or ability `o`, where an opponent chooses it. One chosen at
+/// random is nobody's ([`super::super::trigger::chooser::draw`]).
 pub(crate) fn place(prog: &dyn Program, effect: &Spell<'_>, o: ObjRef, i: usize) -> Option<Place> {
-    rule(prog, (effect.routine, i))?;
+    rule(prog, (effect.routine, i)).filter(|&k| k != gx_prog::side::chooser::AT_RANDOM)?;
     let theirs = effect.targets.get(i)?.filter.reads_named_opponent();
     Some(Place { o, theirs })
 }

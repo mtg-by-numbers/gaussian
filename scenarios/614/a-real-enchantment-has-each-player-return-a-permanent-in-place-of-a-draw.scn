@@ -1,0 +1,69 @@
+# Four seats. A real enchantment (523d3e3d-8fdf-44f8-868d-7b00995e4577) of p1 has each player return a permanent they control
+# to its owner's hand in place of p1's next draw. Each chooses in turn order: p1 the enchantment
+# itself, p2 one of two, p3 the only one there is, and p4 has none. p1 draws the second card of a real
+# sorcery (273b339c-964b-4a18-8eb5-ceb8abcdfd9e).
+scenario a-real-enchantment-has-each-player-return-a-permanent-in-place-of-a-draw
+cites 614.11 101.4
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Wind" oracle 523d3e3d-8fdf-44f8-868d-7b00995e4577
+def "Card Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Wind" as @w
+card p1 battlefield "Card Swamp" as @s
+card p1 hand "Card Two" as @t
+card p2 battlefield "Card Bear" as @b
+card p2 battlefield "Card Swamp" as @c
+card p3 battlefield "Card Bear" as @d
+mana p1 {4}{U}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @w
+offered choose @s
+not-offered choose @b
+count p1 hand 0
+
+[actions]
+p1 choose @w
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @c
+p3 choose @d
+
+[expect]
+zone @w hand
+zone @s battlefield
+zone @b battlefield
+zone @c hand
+zone @d hand
+count p1 hand 2
+count p4 battlefield 0
+events Draw 1
+stack 0

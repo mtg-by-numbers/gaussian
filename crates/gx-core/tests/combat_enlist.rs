@@ -78,6 +78,7 @@ impl Program for Book {
             cause: None,
             when: None,
             seat: None,
+            word: None,
             never: false,
         })
     }

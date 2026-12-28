@@ -46,7 +46,7 @@ pub(super) fn source_chars<G: EmitStore + ?Sized>(
     ch: &View<'_>,
     obj: u32,
 ) -> Option<gx_state::store::d06_layers::ChEntry> {
-    slot_of(g, obj)
+    crate::act::lki::here(g, None, obj)
         .and_then(|si| chars::get(ch, si))
         .or_else(|| source_lki(g, obj))
 }
@@ -61,7 +61,7 @@ pub(super) fn departed_chars<G: EmitStore + ?Sized>(
     g: &mut G,
     obj: u32,
 ) -> Option<gx_state::store::d06_layers::ChEntry> {
-    if let Some(si) = slot_of(g, obj) {
+    if let Some(si) = crate::act::lki::here(g, None, obj) {
         let r = g.regions();
         let z = r.slots.get(si)?.zone;
         if z == zone::battlefield(r.n) || z == zone::stack(r.n) {

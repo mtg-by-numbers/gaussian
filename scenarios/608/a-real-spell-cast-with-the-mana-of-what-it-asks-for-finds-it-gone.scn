@@ -1,0 +1,47 @@
+# Whether its caster had a Faerie at the cast is asked once the costs are paid (CR 608.2i, 601.2h,
+# 601.2i): the only Faerie sacrificed for the mana of the spell was not there any more. With another
+# there the next spell gives the whole.
+scenario a-real-spell-cast-with-the-mana-of-what-it-asks-for-finds-it-gone
+cites 608.2i
+source cr-rule 608.2i
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Fence" oracle 450a9b73-9024-4103-b9f9-216a2f395cff
+def "Stand-in Faerie" oracle 1e41136b-afa7-45ee-8d04-d0c7514b5387
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 hand "Stand-in Fence" as @s
+card p1 hand "Stand-in Fence" as @t
+card p1 hand "Stand-in Faerie" as @e
+card p1 battlefield "Stand-in Altar" as @a
+card p1 battlefield "Stand-in Faerie" as @f
+card p2 battlefield "Stand-in Wurm" as @g
+card p3 battlefield "Stand-in Wurm" as @h
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 2 target @g
+p1 activate @a sacrifice @f
+
+[expect]
+zone @f graveyard
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @g 5
+toughness @g 4

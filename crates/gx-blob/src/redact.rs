@@ -3,7 +3,9 @@
 //! Design: [12-state-blob.md](../../../docs/hld/12-state-blob.md) ("Redact",
 //! "Seat view agreement"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
-//! [`redact`] checks the whole blob (as `decode` does), copies it into the
+//! [`redact`] is two steps: [`cover`] takes out what the seat may not see, and [`SeatNumbers::number`]
+//! gives the face-down cards new numbers, by the rewrite of the canonical form
+//! (`gx-blob::canon::hidden`). [`cover`] checks the whole blob (as `decode` does), copies it into the
 //! caller's buffer, and there, for every live object whose `known` mask
 //! lacks the seat (CR 400.2; face-down objects too, 708.5: the fold keeps
 //! their mask at the controller), writes the unknown card, no face, no
@@ -34,18 +36,20 @@
 //! `StepError::RedactedResolve`).
 //!
 //! Cost: one pass over the slot, link, combatant, control/frame and hidden
-//! library/hand sections; no allocation.
+//! library/hand sections, and with a face-down card the order and the rewrite of the canonical form;
+//! no allocation.
 
 use core::mem::offset_of;
 
-use crate::codec::{CodecError, Reader, check_blob, seal, section_range};
+use crate::canon::{CanonError, Canonical};
+use crate::codec::{CodecError, Reader, StoreCodec, check_blob, seal, section_range};
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{Section, Wire};
 use gx_state::event::emit::{
-    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE, RESOLVE_KIND, TURN_KIND,
-    choose_pick, frame as fr, set_tail,
+    ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, REDACTED_RESOLVE,
+    RESOLVE_KIND, TURN_KIND, choose_pick, frame as fr, set_tail,
 };
-use gx_state::store::d01_store_identity_zones::slot_at;
+use gx_state::store::d01_store_identity_zones::{Header, slot_at};
 use gx_state::store::d04_control_stack::{
     Control, FrameChoose, FrameGame, FrameResolve, FrameTurn,
 };
@@ -137,6 +141,11 @@ fn hidden(r: &[u8], seat: u8, n: usize) -> bool {
     let (Some(&z), Some(&known)) = (r.get(slot_at::ZONE), r.get(slot_at::KNOWN)) else {
         return false;
     };
+    hidden_from(z, known, seat, n)
+}
+
+/// Whether an object in zone `z` that the seats `known` know is live and hidden from `seat`.
+pub(crate) fn hidden_from(z: u8, known: u8, seat: u8, n: usize) -> bool {
     let live = !matches!(zone::kind(z, n), ZoneKind::None);
     live && (seat >= 8 || known & (1u8 << (seat & 7)) == 0)
 }
@@ -191,9 +200,81 @@ fn blank_links_section(
     Ok(())
 }
 
-/// Writes blob `blob` redacted to seat `seat` into `out`; returns its length.
-/// A bad blob writes nothing the caller may read (the checks of `decode`).
-pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<usize, CodecError> {
+/// A store whose blobs [`redact`] gives to a seat: what gives the cards it hides new numbers
+/// (`gx-blob::canon`).
+pub trait SeatNumbers: StoreCodec + Sized {
+    /// Its blob.
+    const LAYOUT: Layout;
+    /// No game.
+    const EMPTY: Self;
+    /// The work buffers of its canonical form.
+    type Work;
+    /// Empty buffers.
+    const WORK: Self::Work;
+
+    /// Gives the face-down cards that this store, the copy of `seat` without what it hides, still shows
+    /// by their slots new numbers, and closes an open undo mark, whose records name what was written.
+    /// `None` when there is neither; else `out` with the order to encode it in. This store is overwritten.
+    fn number<'a>(
+        &mut self,
+        seat: u8,
+        work: &'a mut Self::Work,
+        out: &'a mut Self,
+    ) -> Result<Option<Canonical<'a, Self>>, CanonError>;
+}
+
+/// The caller's buffers for [`redact`].
+pub struct Room<St: SeatNumbers> {
+    copy: St,
+    numbered: St,
+    work: St::Work,
+}
+
+impl<St: SeatNumbers> Room<St> {
+    /// Empty buffers.
+    pub const ZERO: Self = Self {
+        copy: St::EMPTY,
+        numbered: St::EMPTY,
+        work: St::WORK,
+    };
+}
+
+/// Writes the copy of blob `blob` that `seat` gets into `out`; returns its length: [`cover`], then the
+/// new numbers of the face-down cards. A bad blob writes nothing the caller may read.
+pub fn redact<St: SeatNumbers>(
+    blob: &[u8],
+    seat: u8,
+    room: &mut Room<St>,
+    out: &mut [u8],
+) -> Result<usize, CodecError> {
+    let (n, slots_tell) = cover_all(&St::LAYOUT, blob, seat, out)?;
+    if !slots_tell {
+        return Ok(n);
+    }
+    room.copy.decode_view(out.get(..n).unwrap_or(&[]))?;
+    match room.copy.number(seat, &mut room.work, &mut room.numbered) {
+        Ok(Some(c)) => c.encode(out),
+        Ok(None) => Ok(n),
+        Err(e) => Err(CodecError::Numbers(e)),
+    }
+}
+
+/// The first step of [`redact`], the half that `gx-view::seat_view` agrees with: `blob` without what it
+/// hides from `seat`, in `out`; returns its length. The slot of a face-down card still tells which card
+/// it is, so this is no copy to give away. A bad blob writes nothing the caller may read (the
+/// checks of `decode`).
+pub fn cover(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<usize, CodecError> {
+    cover_all(layout, blob, seat, out).map(|(n, _)| n)
+}
+
+/// [`cover`], and whether the slots in it may still tell something that [`SeatNumbers::number`] takes out: a card
+/// lies face down, an object is being cast or activated, or an undo mark is open.
+fn cover_all(
+    layout: &Layout,
+    blob: &[u8],
+    seat: u8,
+    out: &mut [u8],
+) -> Result<(usize, bool), CodecError> {
     let c = check_blob(blob, layout.sections, layout.schema, layout.seats)?;
     let end = blob.len();
     let have = out.len();
@@ -209,11 +290,21 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
     let slots = dst
         .get_mut(s0..s1)
         .ok_or(CodecError::Truncated { at: s0, need: s1 })?;
+    let mut tell = c.mark.is_some();
     for r in slots.as_chunks_mut::<{ slot_at::SIZE }>().0 {
         if hidden(r, seat, n) {
             blank(r);
+            let kind = zone::kind(r[slot_at::ZONE], n);
+            tell |= !matches!(kind, ZoneKind::Library | ZoneKind::Hand);
         }
     }
+    // CR 401.2, 701.24a: nobody may know how a library will be shuffled, so the copy holds no generator.
+    let (h0, _) = payload(blob, layout.sections, "header").ok_or(CodecError::Hash)?;
+    put(
+        dst,
+        h0 + offset_of!(Header, rng),
+        &[0; size_of_val(&Header::ZERO.rng)],
+    );
     blank_links_section(layout, blob, dst, (s0, s1), seat)?;
     let (r0, r1) = payload(blob, layout.sections, "combatants").ok_or(CodecError::Hash)?;
     let (head, rows) = dst
@@ -240,7 +331,7 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
     let frames = tail
         .get_mut(..f1 - f0)
         .ok_or(CodecError::Truncated { at: f0, need: f1 })?;
-    blank_frames(frames, ctl, slots, seat, n);
+    tell |= blank_frames(frames, ctl, slots, seat, n);
     blank_told(dst, (c0, c1), (f0, f1), seat);
     // `blank_told` may have taken a frame off, so what is walked is read again.
     let (head, tail) = dst
@@ -262,7 +353,7 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
     let mut h = BlobHeader::ZERO;
     h.get(&mut Reader::new(out))?;
     seal(out, end, h)?;
-    Ok(end)
+    Ok((end, tell))
 }
 
 /// Clears the creature of every left row of the combat table (a row of no combatant, CR 508.5)
@@ -300,22 +391,24 @@ fn clear_hidden(set: &mut [u8], slots: &[u8], seat: u8, n: usize) {
 /// pick set (and, for a framed kind, the candidate set) of a `Choose` frame
 /// of an object kind, and the set registers of a `Resolve` frame (12
 /// "Redact"). Walks `below` from the top frame, at most `depth` frames, and
-/// stops at a header that runs past `used` or the section.
-fn blank_frames(frames: &mut [u8], ctl: &[u8], slots: &[u8], seat: u8, n: usize) {
+/// stops at a header that runs past `used` or the section. Returns whether an object is being cast or activated.
+fn blank_frames(frames: &mut [u8], ctl: &[u8], slots: &[u8], seat: u8, n: usize) -> bool {
     let used = usize::from(u16_at(ctl, offset_of!(Control, used))).min(frames.len());
     let depth = ctl.get(offset_of!(Control, depth)).copied().unwrap_or(0);
     let mut at = usize::from(u16_at(ctl, offset_of!(Control, top)));
     let per = slots.len() / slot_at::SIZE;
+    let mut cast = false;
     for _ in 0..depth {
         let Some(h) = frames.get(at..at + fr::HEADER) else {
-            return;
+            break;
         };
         let size = usize::from(u16_at(h, fr::SIZE));
         let below = u16_at(h, fr::BELOW);
         let end = at + size;
         if size < fr::HEADER || end > used {
-            return;
+            break;
         }
+        cast |= matches!(h[fr::KIND], CAST_KIND | ACTIVATE_KIND);
         if h[fr::KIND] == CHOOSE_KIND && size >= FrameChoose::SIZE {
             let k = frames[at + offset_of!(FrameChoose, ckind)] & 0x0f;
             let bytes = per.div_ceil(8).next_multiple_of(8);
@@ -338,10 +431,11 @@ fn blank_frames(frames: &mut [u8], ctl: &[u8], slots: &[u8], seat: u8, n: usize)
             }
         }
         if below == fr::NONE_BELOW {
-            return;
+            break;
         }
         at = usize::from(below);
     }
+    cast
 }
 
 /// Takes out of the control stack what would tell `seat` of cards it may not look at.

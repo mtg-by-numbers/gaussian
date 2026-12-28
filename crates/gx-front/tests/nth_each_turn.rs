@@ -160,7 +160,7 @@ fn noncreature_and_enchantment_spells_lower() {
         );
     }
     // CR 603.2: "a player's first noncreature spell each turn" is one a player; "the first
-    // noncreature spell of a turn" is one a turn, which no tally counts, and refuses.
+    // noncreature spell of a turn" is one a turn, whoever casts it.
     let all = nth(&cast(r#"{"kind":"All"}"#, noncreature), "Equal", "1");
     assert_eq!(
         ev(&all),
@@ -174,10 +174,18 @@ fn noncreature_and_enchantment_spells_lower() {
             1
         ))
     );
-    let of_a_turn = "shape:nth each turn: of all players together";
-    assert_eq!(ev(&all.replace("PerPlayer", "AllPlayers")), Err(of_a_turn.to_owned()));
+    let of_a_turn = |v: &str| ev(&v.replace("PerPlayer", "AllPlayers"));
+    match (ev(&all), of_a_turn(&all)) {
+        (Ok(TriggerEvent::NthEachTurn(x, 1)), Ok(TriggerEvent::NthOfTurn(y, 1))) => assert_eq!(x, y),
+        other => panic!("{other:?}"),
+    }
+    // One count over some of the players, or of another event, is no card's and is not built.
+    let yours = nth(&cast(you, noncreature), "Equal", "1");
+    assert_eq!(of_a_turn(&yours), Err("shape:nth of a turn".to_owned()));
+    assert_eq!(of_a_turn(&nth(DRAWS_YOU, "Equal", "1")), Err("shape:nth of a turn".to_owned()));
     // A record that does not say whose are counted is not read.
-    assert_eq!(ev(&all.replace(r#""count":"PerPlayer","#, "")), Err(of_a_turn.to_owned()));
+    let unsaid = all.replace(r#""count":"PerPlayer","#, "");
+    assert_eq!(ev(&unsaid), Err("shape:nth each turn: whose count".to_owned()));
     let ench = r#"{"args":"Enchantment","kind":"CardType"}"#;
     assert_eq!(
         ev(&nth(&cast(you, ench), "Equal", "1")),

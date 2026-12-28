@@ -1,0 +1,48 @@
+# The second chapter of a Saga lets its controller put a Hero creature card of mana value 3 or less from their
+# hand onto the battlefield. They do, and so draw no card (CR 118.12).
+scenario a-real-saga-puts-a-small-hero-and-draws-nothing
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag move choice oracle multiplayer
+def "Hero Tale" oracle d7f3178d-7b7c-4346-af50-a7b0206bee22
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hero" oracle f3882587-7aff-451f-a990-e25039e5ef85
+def "Big Hero" oracle fc8ee6e1-a2e1-4033-a164-7968fc79dd27
+
+[setup]
+card p1 battlefield "Hero Tale" as @saga counter lore 1
+card p1 hand "Hero" as @h
+card p1 hand "Big Hero" as @g
+card p1 hand "Bear" as @no
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @h
+offered choose @g
+not-offered choose @no
+
+[actions]
+p1 choose @h
+
+[expect]
+zone @h battlefield
+count p1 hand 3

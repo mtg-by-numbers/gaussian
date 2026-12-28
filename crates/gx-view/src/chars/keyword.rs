@@ -113,6 +113,18 @@ pub const PROTECTION_FILTERED: u8 = 1 << 6;
 /// `gx_compile::mech::PROTECTED_BY_CHOSEN`.
 pub const PROTECTION_CHOSEN: u8 = 1 << 7;
 
+/// Where an [`crate::ce::part::Op::AddKeywords`] part that grants "hexproof from [quality]" holds
+/// its colour byte, as `Program::hexproof_from` has it: `arg` bits 48 to 55 (CR 702.11d), the byte
+/// [`PROTECTION_ARG`] and [`LANDWALK_ARG`] share; a part grants one keyword with a quality.
+pub const HEXPROOF_ARG: u32 = 48;
+
+/// The colour byte a layer-6 `AddKeywords` part with `arg` grants hexproof from, if it does (CR
+/// 702.11d, 613.1f).
+pub fn granted_hexproof_byte(arg: u64) -> Option<u8> {
+    let byte = (arg >> HEXPROOF_ARG) as u8;
+    (arg & kw::HEXPROOF_FROM != 0 && byte != 0).then_some(byte)
+}
+
 /// Bit 5 of `Program::hexproof_from`'s colour byte: hexproof from colourless
 /// (CR 702.11d, 105.2c). Equal to `gx_compile::mech::HEXPROOF_COLOURLESS`.
 pub const HEXPROOF_COLOURLESS: u8 = 1 << 5;

@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | the word's places | `Effect::KeepPlayer(Target(j))` for each, first in the body: the players still legal are kept once | 608.2b, 608.2c |
 //! | a draw, a mill, a gain or loss of life with `players` the word | a loop that acts for the kept players (`super::by_each`) | 608.2h |
-//! | a discard with `players` the word, a move of the word's graveyards, `ForEachPlayer` over the word | `ForEachPlayer(All, If(Kept(me), ..))` | 101.4 |
+//! | a discard or a sacrifice with `players` the word, a move of the word's graveyards, `ForEachPlayer` over the word | `ForEachPlayer(All, If(Kept(me), ..))` | 101.4 |
 //!
 //! A body whose word is read by [`plain`] instructions only keeps the union of one arm a place.
 //!
@@ -126,10 +126,13 @@ fn by_kept(x: &Value, r: &Read<'_>, set: &Value) -> Option<Value> {
             let a = with(a, "body", when(who, raw(a, "body")?.clone()));
             Some(node("ForEachPlayer", with(&a, "players", all)))
         }
-        // Each picks their own cards, then all are discarded: a fixed number only.
+        // Each picks their own cards, then all are discarded: a number no discard changes.
         Read::Acts(op, a) if kind(op) == Some("Discard") => {
-            constant(a).then(|| each(super::swap(x, set, &one)))
+            let fixed = constant(a) || raw(a, "amount").is_some_and(super::still);
+            fixed.then(|| each(super::swap(x, set, &one)))
         }
+        // Each picks among their own permanents, then all go.
+        Read::Acts(op, _) if kind(op) == Some("Sacrifice") => Some(each(super::swap(x, set, &one))),
         Read::Acts(..) => {
             let kept = obj(vec![
                 ("binding", Value::Int(0)),

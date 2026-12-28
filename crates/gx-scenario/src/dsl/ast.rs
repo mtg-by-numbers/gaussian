@@ -248,6 +248,10 @@ pub enum Expect {
     /// `subtype @h NAME`, `not-subtype @h NAME`: whether the permanent has
     /// that subtype now, after layer 4 (CR 205.3a, 613.1d).
     Subtype(String, String, bool),
+    /// `token @h "NAME"`: names `@h` the newest token on the battlefield that no handle names and
+    /// that `NAME` describes, `"P/T"`, `"P/T Subtype"` or `"Subtype"` as it is now (CR 111.1).
+    /// There being none is a difference.
+    Token(String, String),
     /// `chosen-type @h NAME`: the creature type the permanent chose as it
     /// entered (CR 614.1c, 614.12, 205.3m).
     ChosenType(String, String),

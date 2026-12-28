@@ -17,11 +17,8 @@ impl<G: Layout> Game<G> {
         } else {
             obj::PLUS_ONE
         };
-        let finality = if mutation == Mutation::FinalityIgnored {
-            0x42
-        } else {
-            obj::FINALITY
-        };
+        let unread = mutation == Mutation::FinalityIgnored;
+        let finality = if unread { 0x42 } else { obj::FINALITY };
         let counters = [
             ("poison", counter::POISON),
             ("rad", counter::RAD),
@@ -82,6 +79,7 @@ impl<G: Layout> Game<G> {
             copy: G::fresh(),
             whole: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
             redacted: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
+            room: Box::new(gx_blob::redact::Room::ZERO),
             viewed: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
             deferred: 0,
             pending_scry_bottom: None,

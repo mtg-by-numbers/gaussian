@@ -9,6 +9,7 @@
 //!
 //! | `RemoveCounters` `Count(UpTo(n) or AnyNumber)` from one object, or `AmongThem(AnyNumber)` from a set | `Effect::PickedCounters`, of the kind named or of any | 122.1, 107.1 |
 //! | `MoveCounters` of `AnyNumber`, from one object or a set, to one or a set | `Effect::PickedCounters` with `to` | 122.5, 107.1 |
+//! | `DistributeCounters` among any number of objects | `Effect::SharedCounters` | 608.2d |
 //!
 //! Refused by name: an exact number above one of kinds yet to be picked (`shape:counter removal kind`), and copies put on another object than the
 //! one they are counted on (`shape:counter copies elsewhere`).
@@ -16,7 +17,9 @@
 use super::{args, null, set, shape};
 use crate::json::Value;
 use crate::lower::{Refusal, filter, kind};
-use gx_ir::effect::{Counter, CounterAct, CounterHolder, Effect, PickedCounter, PickedCounters};
+use gx_ir::effect::{
+    Counter, CounterAct, CounterHolder, Effect, PickedCounter, PickedCounters, SharedCounters,
+};
 use gx_ir::filter::{ObjSet, PlayerSet};
 use gx_ir::value::Value as Num;
 
@@ -62,6 +65,28 @@ pub(super) fn one_off(on: &ObjSet, amount: &Value) -> Result<Effect, Refusal> {
         ObjSet::One(o) if one => Ok(effect(CounterHolder::Object(*o), CounterAct::Remove)),
         _ => Err(shape("counter removal kind")),
     }
+}
+
+/// `DistributeCounters`: a number of counters shared out among any number of objects as it resolves, `required`
+/// one of them (CR 608.2d). Among a fixed number of objects stays refused (`shape:shared counters`).
+pub(super) fn shared(a: &Value) -> Result<Effect, Refusal> {
+    let field = |k| a.get(k).unwrap_or(&Value::Null);
+    if !matches!(field("any_number"), Value::Bool(true)) {
+        return Err(shape("shared counters"));
+    }
+    let always = match field("required") {
+        Value::Null => None,
+        r => match set(r)? {
+            ObjSet::One(o) => Some(o),
+            _ => return Err(shape("shared counters")),
+        },
+    };
+    Ok(Effect::SharedCounters(Box::new(SharedCounters {
+        on: set(field("objects"))?,
+        kind: super::object_kind(field("kind"))?,
+        total: filter::number(field("amount"))?,
+        always,
+    })))
 }
 
 /// `DuplicateCounters` of one counter, or of one of each kind, of those on one object or player,

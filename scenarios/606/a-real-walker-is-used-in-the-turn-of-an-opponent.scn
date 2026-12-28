@@ -1,0 +1,41 @@
+# Card A (Oracle id e802fb53) says of its own loyalty abilities alone that p1 may use them at any time p1
+# could cast an instant. In p2's turn, with a spell of p2 on the stack, p1 uses one, and none again that
+# turn; p1's other planeswalker still waits for p1's main phase (CR 606.3).
+scenario a-real-walker-is-used-in-the-turn-of-an-opponent
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+tag activate loyalty oracle multiplayer
+def "Stand-in Mage" oracle e802fb53-7cf5-46bc-8a0b-f99cf5c20f74
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Mage" as @mage counter loyalty 3
+card p1 battlefield "Stand-in Walker" as @one counter loyalty 3
+card p2 battlefield "Stand-in Walker" as @their counter loyalty 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @their ability 0
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @mage 0
+not-offered activate @one 0
+
+[actions]
+p1 activate @mage ability 0
+
+[expect]
+counter @mage loyalty 4
+count p1 stack 1
+not-offered activate @mage 0
+not-offered activate @mage 1

@@ -1,0 +1,55 @@
+# The life total of p1 can't change (Oracle id bcd2f70c). A spell whose one symbol may be paid with
+# life (CR 107.4f) and a spell with an alternative cost of life aren't offered to p1, who has no
+# other way to pay. A spell with X life as an additional cost is offered and can be cast with X 0
+# alone: paying 0 life is always possible (CR 119.4b). The creature leaves and the others are
+# offered.
+scenario a-real-player-whose-life-is-locked-pays-no-life-but-zero
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag player keyword prohibition oracle multiplayer
+def "Stand-in Golem" oracle bcd2f70c-36c2-44b2-9d4b-1000e9bb62b6
+def "Stand-in Peek" oracle 1d67f5ff-1fce-45e5-b6a1-416c569351e2
+def "Stand-in Snuff" oracle 475099d9-4743-420a-ada8-3932f5ef9e82
+def "Stand-in Pact" oracle 8e7bd5ae-005a-47d8-90bc-69f48cd8793d
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p1 hand "Stand-in Peek" as @peek
+card p1 hand "Stand-in Snuff" as @snuff
+card p1 hand "Stand-in Pact" as @pact
+card p1 battlefield "Stand-in Swamp" as @swamp
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @peek
+not-castable @snuff
+castable @pact
+
+[actions]
+p1 activate @swamp
+p1 cast @pact x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pact graveyard
+life p1 40
+life p2 40
+not-castable @peek
+not-castable @snuff
+
+[actions]
+p1 op MOVE @golem graveyard
+
+[expect]
+castable @peek

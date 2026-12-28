@@ -628,6 +628,9 @@ impl Program for RealBook {
     fn has_player_rules(&self) -> bool { self.players.any() || self.rare.turn_rules }
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { self.players.permits() }
+    fn has_loyalty_grants(&self) -> bool {
+        self.players.loyalty()
+    }
     #[rustfmt::skip]
     fn has_retain_mana(&self) -> bool { self.players.retains() }
     #[rustfmt::skip]
@@ -646,6 +649,8 @@ impl Program for RealBook {
     }
     #[rustfmt::skip]
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { self.watches.all() }
+    #[rustfmt::skip]
+    fn history_kept(&self) -> &[gx_prog::spell::tally::Kept] { self.watches.kept() }
     #[rustfmt::skip]
     fn name_count(&self) -> u32 { self.len() as u32 }
     fn numbered_name(&self, number: u32) -> u32 {

@@ -107,6 +107,8 @@ pub(crate) mod entering;
 pub(crate) mod gone_token;
 mod hand_known;
 pub(crate) mod joins;
+mod lapse;
+mod left_copy;
 pub(crate) mod left_types;
 mod listen;
 pub(crate) mod lki;
@@ -719,8 +721,7 @@ where
         return Ok(0);
     }
     pcx.pull(&*g, d, ViewId::Chars)?;
-    let src_slot =
-        gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src)).map(usize::from);
+    let src_slot = lki::here(g, None, src);
     let src_ch = {
         let live = src_slot.and_then(|x| chars::get(&d.view(), x));
         // A source that has left reads its last known information (CR

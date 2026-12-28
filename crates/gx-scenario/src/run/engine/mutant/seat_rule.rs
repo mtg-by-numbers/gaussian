@@ -43,6 +43,18 @@ group! {
     ActivationBanUnread,
     /// A rule about objects does not read what was chosen for its permanent (CR 607.2d).
     ObjectRuleReadsNoChoice,
+    /// "Can't crew" is not read (CR 702.122d).
+    CrewBanUnread,
+    /// "Can't be enchanted" and "can't be equipped" are not read (CR 303.4c, 704.5n).
+    AttachBanUnread,
+    /// An attachment that is phased out is there for all who read attachments (CR 702.26b).
+    PhasedAttachmentCounts,
+    /// The shroud of a player is not read (CR 702.18a).
+    PlayerShroudUnread,
+    /// The protection of a player is not read (CR 702.16b, 702.16c, 702.16e).
+    PlayerProtectionUnread,
+    /// The program says that no card enchants a player (CR 702.16c).
+    PlayerAuraFlagOff,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -69,6 +81,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UntapLimitOnAnything, "untap-limit-on-anything"),
     (M::ActivationBanUnread, "activation-ban-unread"),
     (M::ObjectRuleReadsNoChoice, "object-rule-reads-no-choice"),
+    (M::CrewBanUnread, "crew-ban-unread"),
+    (M::AttachBanUnread, "attach-ban-unread"),
+    (M::PhasedAttachmentCounts, "phased-attachment-counts"),
+    (M::PlayerShroudUnread, "player-shroud-unread"),
+    (M::PlayerProtectionUnread, "player-protection-unread"),
+    (M::PlayerAuraFlagOff, "player-aura-flag-off"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -219,6 +237,57 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-ban-on-a-chosen-name-waits-until-the-permanent-is-face-up",
         ],
     ),
+    (
+        M::CrewBanUnread,
+        &["702.122d"],
+        &[
+            "a-real-creature-that-cant-crew-is-not-tapped-for-a-crew-cost",
+            "a-real-creature-that-crewed-before-the-ban-has-crewed",
+            "a-real-aura-takes-crewing-and-every-ability-but-mana-from-its-creature",
+            "a-real-aura-takes-crewing-and-abilities-from-its-creature-in-two-sentences",
+        ],
+    ),
+    (
+        M::PhasedAttachmentCounts,
+        &["702.26b"],
+        &[
+            "a-real-guarding-aura-keeps-nothing-off-while-phased-out-and-does-again-after",
+            "a-real-curse-of-a-protected-player-comes-back-with-their-permanents",
+        ],
+    ),
+    (
+        M::AttachBanUnread,
+        &["704.5n", "704.5m", "303.4g"],
+        &[
+            "a-real-creature-that-cant-be-equipped-leaves-the-equipment-where-it-is",
+            "a-real-equipment-comes-off-a-creature-that-becomes-one-that-cant-be-equipped",
+            "a-real-creature-that-lost-its-abilities-may-be-equipped",
+            "a-real-aura-finds-no-creature-that-others-may-enchant",
+            "a-real-aura-keeps-spells-and-other-auras-off-its-creature",
+        ],
+    ),
+    (
+        M::PlayerShroudUnread,
+        &["702.18b"],
+        &[
+            "a-real-player-with-shroud-is-no-target-of-any-spell-their-own-too",
+            "a-real-player-who-gains-shroud-in-response-is-no-legal-target",
+        ],
+    ),
+    (
+        M::PlayerProtectionUnread,
+        &["702.16e", "702.16c"],
+        &[
+            "a-real-player-with-protection-from-a-type-is-dealt-no-damage-by-it",
+            "a-real-player-with-protection-from-everything-sheds-a-curse",
+            "a-real-player-whose-life-is-locked-has-protection-until-their-next-turn",
+        ],
+    ),
+    (
+        M::PlayerAuraFlagOff,
+        &["702.16c"],
+        &["a-real-player-with-protection-from-everything-sheds-a-curse"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -250,4 +319,14 @@ pub const HOMES: &[(M, &str)] = &[
         M::ObjectRuleReadsNoChoice,
         "gx-core::control::player_rules",
     ),
+    (M::CrewBanUnread, "gx-core::control::player_rules"),
+    (M::AttachBanUnread, "gx-view::sba_cand::attach"),
+    (M::AttachBanUnread, "gx-core::act::entering::aura"),
+    (M::PhasedAttachmentCounts, "gx-state::event::emit"),
+    (M::PlayerShroudUnread, "gx-core::control::player_rules"),
+    (
+        M::PlayerProtectionUnread,
+        "gx-core::control::player_rules",
+    ),
+    (M::PlayerAuraFlagOff, "gx-view::sba_cand"),
 ];

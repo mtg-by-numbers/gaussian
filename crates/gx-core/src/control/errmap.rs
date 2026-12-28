@@ -42,6 +42,16 @@ pub fn exec_error(e: crate::exec::ExecError, pc: u16) -> StepError {
             need: 1,
             free: 0,
         }),
+        ExecError::TurnTags(_) => StepError::Stall(CapacityExceeded {
+            what: Capacity::TurnTags,
+            need: 1,
+            free: 0,
+        }),
+        ExecError::Number(_) => StepError::Stall(CapacityExceeded {
+            what: Capacity::ChosenNumber,
+            need: 1,
+            free: 0,
+        }),
         ExecError::Emit { err, .. } => err.into(),
         ExecError::Act { err, .. } => act_error(err, StepError::Exec(pc)),
         _ => return StepError::Exec(pc),

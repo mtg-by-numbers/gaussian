@@ -34,15 +34,18 @@ fn face_rec(card_json: &str) -> FaceRec {
 
 /// An enchantment that has its controller gain 1 life whenever `cause` causes `event`.
 fn caused(cause: &str, event: &str) -> Result<(TriggerEvent, Cond), String> {
+    lead(&[r#"{"Caused":{"cause":"#, cause, r#","event":"#, event, "}}"].concat())
+}
+
+/// The event and its condition of an enchantment that has its controller gain 1 life at `event`.
+fn lead(event: &str) -> Result<(TriggerEvent, Cond), String> {
     let s = [
         r#"{"characteristics":{"card_types":["Enchantment"],"supertypes":[],"subtypes":[],
         "mana_cost":[{"Generic":1}],"power_toughness":null},"abilities":[{"kind":"Triggered","args":{
         "announcement":{"modes":null,"targets":[]},"intervening_if":null,
-        "limits":{"per_turn":null,"total":null},"event":{"Caused":{"cause":"#,
-        cause,
-        r#","event":"#,
+        "limits":{"per_turn":null,"total":null},"event":"#,
         event,
-        r#"}},"body":{"instructions":[{"kind":"Effect","args":{"result":4294967295,"operation":
+        r#","body":{"instructions":[{"kind":"Effect","args":{"result":4294967295,"operation":
         {"kind":"GainLife","args":{"amount":{"kind":"Constant","args":1},
         "players":{"kind":"One","args":{"kind":"AbilityController"}}}}}}]}}}]}"#,
     ]
@@ -133,4 +136,23 @@ fn a_cause_that_is_described_is_a_spell() {
     };
     assert!(matches!(*is, Filter::AllOf(ref of) if of.contains(&Filter::Spell)));
     assert!(caused(white, &player("GainsLife", you)).is_err());
+}
+
+/// CR 603.2, 701.9a: a discard that a spell or ability of an opponent causes is the discard whatever causes it, and
+/// the condition.
+#[test]
+fn a_discard_an_opponent_causes_lowers_as_the_discard_with_a_cause() {
+    let theirs = r#"{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}"#;
+    let discard = |kind: &str| {
+        [
+            r#"{"Discard":{"cards":{"kind":"Any"},"grouping":"Card","kind":"#,
+            kind,
+            r#","players":{"kind":"One","args":{"kind":"AbilityController"}},"source_only":false}}"#,
+        ]
+        .concat()
+    };
+    let inner = [r#"{"CausedBy":"#, theirs, "}"].concat();
+    let found = lead(&discard(&inner)).expect("lowers");
+    assert_eq!(found, caused(theirs, &discard(r#""Any""#)).expect("lowers"));
+    assert_eq!(found.1, Cond::Caused(CausedBy::Opponent, None));
 }

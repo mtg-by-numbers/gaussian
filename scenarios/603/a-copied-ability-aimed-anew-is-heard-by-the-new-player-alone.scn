@@ -1,0 +1,57 @@
+# Player 2's creature (Oracle id 9ae33bde-ccc9-40e2-9957-05cd9725f8cf) aims its ability at player 3, and player 2 copies
+# that ability (Oracle id 0bf299da-1854-4153-baea-3cee2eb01ee8). Each player has a permanent that triggers as an
+# opponent's spell or ability targets that player (Oracle id 98709d61-4da4-4d3a-a654-bb2a7a0edb6b). The copy is aimed at player 4,
+# and is heard by player 4's permanent alone (CR 603.2, 707.10c).
+scenario a-copied-ability-aimed-anew-is-heard-by-the-new-player-alone
+cites 603.2 707.10c
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger target copy oracle multiplayer
+def "Card A" oracle 98709d61-4da4-4d3a-a654-bb2a7a0edb6b
+def "Card C" oracle 9ae33bde-ccc9-40e2-9957-05cd9725f8cf
+def "Card R" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+
+[setup]
+card p1 battlefield "Card A" as @a1
+card p2 battlefield "Card A" as @a2
+card p3 battlefield "Card A" as @a3
+card p4 battlefield "Card A" as @a4
+card p2 battlefield "Card C" as @c
+card p2 battlefield "Card R" as @r
+await-ability @one @c
+mana p2 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @c target p3
+p2 activate @r ability 0 target @one
+
+[expect]
+count p1 stack 0
+count p2 stack 2
+count p3 stack 1
+count p4 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose p4
+
+[expect]
+count p1 stack 0
+count p2 stack 2
+count p3 stack 1
+count p4 stack 1

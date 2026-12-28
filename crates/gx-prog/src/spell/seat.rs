@@ -29,6 +29,9 @@ pub const CHOSEN_PLAYER: u8 = HOST_CONTROLLER | (1 << 3);
 /// is [`HOST_CONTROLLER`] in the relation bits, which no attack row reads, and
 /// sets none of the defender bits.
 pub const ENCHANTED_DEFENDER: u8 = HOST_CONTROLLER;
+/// A damage row hears only damage to the player its source Aura is attached to ("deals damage to
+/// enchanted player", CR 120.3, 303.4). No damage row is about a host's controller.
+pub const ENCHANTED_RECIPIENT: u8 = HOST_CONTROLLER;
 /// An attack row's defender is the ability's controller ("attacks you",
 /// CR 508.3a); the low bits stay [`ANY`], which the object path reads.
 pub const DEFENDER: u8 = 1 << 2;

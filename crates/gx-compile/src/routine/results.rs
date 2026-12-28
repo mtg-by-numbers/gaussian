@@ -520,6 +520,13 @@ pub(super) fn line_moved(at: usize, t: &mut Text<'_>) {
     }
 }
 
+/// A line was put in at `at`: the results recorded behind it are one line further down.
+pub(super) fn line_added(at: usize, t: &mut Text<'_>) {
+    for l in t.this_way.left.iter_mut().filter(|l| l.from > at) {
+        l.from += 1;
+    }
+}
+
 /// Collects what the put compiled next puts onto the battlefield, when a later instruction reads
 /// it and the body asks for it ([`ThisWay::apart`]); [`arrived`] records it.
 pub(super) fn arriving(t: &mut Text<'_>) -> Result<Option<(u8, usize)>, Refusal> {

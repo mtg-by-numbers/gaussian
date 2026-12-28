@@ -25,7 +25,7 @@ use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::{ABILITY_RECORD, flags};
 
 use super::group::RUN_WORDS;
-use super::{Before, Matches, TrigError, kept, stage};
+use super::{Before, Matches, TrigError, gone_image, kept, put_image, slot_of, stage};
 use crate::act::lki::LeftRows;
 
 /// `Delayed.flags` bit 1: the named permanent phased out "until" this delayed
@@ -225,7 +225,25 @@ where
     if let Some(n) = w.get_mut(at) {
         *n = ((end - at) / 2) as u16;
     }
-    let ev = s.event(batch).with_cause(s.cause | pbit::GROUP);
+    let mut cause = s.cause | pbit::GROUP;
+    // CR 608.2h: an object that was gone at the event is what it last was; each entry then has an
+    // image, an empty one for an object that is there.
+    if other != 0 && slot_of(g, other).is_none() {
+        let (img, facts) = gone_image(g, &*d, (other, gx_state::zone::NONE), before);
+        cause |= pbit::GROUP_LKI | if facts != 0 { pbit::GROUP_FACTS } else { 0 };
+        for o in run.into_iter().filter(|&o| o != 0) {
+            if o == other {
+                put_image(&mut w, end, img, facts, 0);
+            }
+            end += TRIG_LKI_WORDS
+                + if facts != 0 {
+                    gx_state::facts::WORDS
+                } else {
+                    0
+                };
+        }
+    }
+    let ev = s.event(batch).with_cause(cause);
     let used = w.get(..end).ok_or(TrigError::Full)?;
     kept::emit_pend::<J, L, G>(g, d, log, (ev, used), before.2, kept::own(&p))
 }
@@ -343,7 +361,7 @@ where
 /// target tests find the card the source became (CR 400.7, 603.3d): the row
 /// the resolving ability already holds, else the source's slot as it is now,
 /// when it left during this resolution ("sacrifice this. When you do").
-/// `None` while the source is live.
+/// `None` while the source is [`here`](crate::act::lki::here).
 #[cold]
 fn departed_source<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -354,7 +372,7 @@ where
     G::Derived: Buffer,
 {
     let old = ObjRef::from_u32(source);
-    if source == 0 || gx_state::store::resolve(g.regions().slots, old).is_some() {
+    if source == 0 || crate::act::lki::here(g, None, source).is_some() {
         return None;
     }
     if let Some(l) = crate::act::lki::top_source_lki_row(g, source) {

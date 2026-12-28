@@ -18,6 +18,9 @@ group! {
     /// loss of life in another player's turn is the first of the turn (wrong,
     /// CR 102.1, 119.3).
     FirstLifeLossAnyTurn,
+    /// "The first spell of a turn" counts each player's own (wrong, CR 603.1): the first spell of a
+    /// second player triggers too.
+    NthOfTurnCountsEachPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NthDrawReadsController, "nth-draw-reads-controller"),
     (M::NthCastCountsCreatures, "nth-cast-counts-creatures"),
     (M::FirstLifeLossAnyTurn, "first-life-loss-any-turn"),
+    (M::NthOfTurnCountsEachPlayer, "nth-of-turn-counts-each-player"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -48,6 +52,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2h"],
         &["an-opponents-first-life-loss-in-their-own-turn-triggers-once"],
     ),
+    (
+        M::NthOfTurnCountsEachPlayer,
+        &["603.1"],
+        &[
+            "a-real-first-noncreature-spell-of-a-turn-is-one-for-all-players",
+            "a-real-first-noncreature-spell-of-a-turn-is-counted-anew-each-turn",
+            "a-real-permanent-that-came-later-does-not-hear-the-second-spell-of-the-turn",
+            "a-real-fourth-spell-of-a-turn-is-counted-over-all-players-and-not-for-a-copy",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -55,4 +69,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NthDrawReadsController, "gx-core::trigger::cond::nth"),
     (M::NthCastCountsCreatures, "gx-core::trigger::cond::nth"),
     (M::FirstLifeLossAnyTurn, "gx-core::trigger::cond::nth"),
+    (M::NthOfTurnCountsEachPlayer, "gx-core::trigger::cond::nth"),
 ];

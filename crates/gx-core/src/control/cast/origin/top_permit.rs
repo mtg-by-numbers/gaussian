@@ -875,7 +875,7 @@ pub(in crate::control) use lands::{land_ok, lands, spend_land};
 mod look;
 pub(in crate::control) use look::{look, look_between};
 mod any_type;
-mod each_turn;
+pub(in crate::control::cast) mod each_turn;
 pub(in crate::control::cast) use any_type::{listed_any, spends};
 
 #[cfg(test)]

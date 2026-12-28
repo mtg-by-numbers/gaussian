@@ -113,19 +113,30 @@ fn as_many_as_picked_of_each_kind() {
     }
 }
 
-/// CR 608.2f: a move of several kinds, from several objects or onto several is one event, which the ops are not.
+/// CR 608.2f: a move from several objects, or onto several, is one batch after the last question; one of several
+/// kinds is refused.
 #[test]
-fn a_move_of_several_is_refused() {
+fn a_move_of_several_is_one_event() {
     use gx_ir::effect::PickedCounters;
     let on = |i| ObjSet::One(ObjRef::Target(i));
     let all = ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: Filter::Any };
     let plus = Some(Counter::PlusOne);
-    for (from, to, kind) in [(on(0), on(1), None), (all.clone(), on(1), plus), (on(0), all, plus)] {
+    for (from, to, kind) in [(on(0), all.clone(), None), (all.clone(), on(0), plus), (on(0), all, plus)] {
         let e = Effect::PickedCounters(Box::new(PickedCounters { from, to: Some(to), kind, most: None }));
-        let two = vec![target(TargetKind::Object(Zone::Battlefield)); 2];
-        let body = Body { targets: two, effects: vec![e], ..Default::default() };
+        let one = vec![target(TargetKind::Object(Zone::Battlefield))];
+        let body = Body { targets: one, effects: vec![e], ..Default::default() };
         let r = routine::compile(&body, &Subtypes::default());
-        assert_eq!(r.err().as_deref(), Some("engine:counters moved in one event"));
+        if kind.is_none() {
+            assert_eq!(r.err().as_deref(), Some("engine:counters moved in one event"));
+            continue;
+        }
+        let o: Vec<Opcode> = (r.expect("compiles").ops.iter())
+            .map(|&w| Instr::decode(w).expect("decodes").op)
+            .collect();
+        let at = |op| o.iter().rposition(|x| *x == op).expect("there");
+        let open = at(Opcode::BatchOpen);
+        assert!(at(Opcode::ChooseValue) < open && open < at(Opcode::MoveCounters));
+        assert!(at(Opcode::MoveCounters) < at(Opcode::BatchClose));
     }
 }
 

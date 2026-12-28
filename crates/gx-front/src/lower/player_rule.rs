@@ -9,10 +9,13 @@
 //! | `PlayerRule::DamageLifeFloor` a constant | `Rule::DamageFloor(n)` | 614.1, 120.3a |
 //! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
+//! | `PlayerRule::ActivationGrant` of loyalty abilities ([`loyalty`]) | `Rule::LoyaltyMay` | 606.3 |
 //! | `PlayerRule::Prohibit` `Activate` ([`ban::activated`]) | `Rule::CantActivateSome` | 602.5, 605.1a, 606.1 |
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
 //! | `PlayerRule::GrantKeyword` `"Hexproof"` | `Rule::Hexproof` | 702.11c |
+//! | `PlayerRule::GrantKeyword` `"Shroud"`, `Protection` from objects | `Rule::Shroud`, `Rule::PlayerProtection(filter)` | 702.18a, 702.16a |
+//! | `PlayerRule::LifeTotalLocked` | `Change::NoLifeGain` and `Change::NoLifeLoss` | 119.7, 119.8 |
 //! | `PlayerRule::PlayPermission` over a zone, with `Visibility` and `SpendManaAs` | the play permissions ([`permit`]) | 601.3, 305.1, 401.5 |
 //! | `PlayerRule::Visibility` for `"Everyone"` of a hand or the top card of a library | `Change::PlayRevealed { hand, alone: false }` | 401.5, 402.3, 701.20 |
 //! | `PlayerRule::RetainMana { colors }` | one `Change::RetainMana(colour)` per colour | 500.5, 106.4 |
@@ -42,7 +45,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::filter::{PlayerRef, PlayerSet};
-use gx_ir::rule::Rule;
+use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
 
 /// The key of a one-entry object, and its value.
@@ -54,7 +57,8 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 8] = [
+const OWNED: [&str; 9] = [
+    "ActivationGrant",
     "UntapLimit",
     "DamageLifeFloor",
     "HandSize",
@@ -71,6 +75,9 @@ fn owned(c: &Value) -> Option<&Value> {
         return None;
     }
     let a = args(c);
+    if a.str() == Some("LifeTotalLocked") {
+        return Some(a);
+    }
     let (k, v) = only(a)?;
     (OWNED.contains(&k) || k == "Prohibit" && matches!(only(v)?.0, "PlayLand" | "Activate"))
         .then_some(a)
@@ -117,6 +124,31 @@ fn untap_limit(v: &Value) -> Result<Rule, Refusal> {
     super::statics::check_keys(v, &["amount", "permanents"]).map_err(|_| bad())?;
     let n = v.get("amount").and_then(small).ok_or_else(bad)?;
     filter(v.get("permanents").unwrap_or(&Value::Null)).map(|f| Rule::UntapLimit(n, f))
+}
+
+/// More freedom with the loyalty abilities of some permanents (CR 606.3): in time, or a second one each turn
+/// with each permanent. Any other ability or freedom refuses.
+fn loyalty(v: &Value) -> Result<Rule, Refusal> {
+    let bad = || shape("activation grant");
+    super::statics::check_keys(v, &["abilities", "grant"]).map_err(|_| bad())?;
+    let all = v.get("abilities").filter(|a| kind(a) == Some("AllOf"));
+    let [sort, of] = all.and_then(|a| args(a).arr()).ok_or_else(bad)? else {
+        return Err(bad());
+    };
+    if kind(sort) != Some("OnStack")
+        || args(sort).str() != Some("Loyalty")
+        || kind(of) != Some("AbilityOf")
+    {
+        return Err(bad());
+    }
+    let grant = v.get("grant").ok_or_else(bad)?;
+    let may = match only(grant) {
+        _ if grant.str() == Some("InstantSpeed") => Loyalty::AnyTime,
+        Some(("InstantSpeedDuring", p)) if kind(p) == Some("All") => Loyalty::AnyTime,
+        Some(("AtLeastEachTurn", n)) if small(n) == Some(2) => Loyalty::Twice,
+        _ => return Err(bad()),
+    };
+    filter(args(of)).map(|f| Rule::LoyaltyMay(may, f))
 }
 
 /// "Can't play lands" (CR 305.2, 101.2): any land, from anywhere. A ban on some lands or from one
@@ -227,6 +259,10 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
     if let Some(("RetainMana", v)) = only(rule) {
         return retained(v);
     }
+    // CR 119.7, 119.8: "your life total can't change".
+    if rule.str() == Some("LifeTotalLocked") {
+        return Ok(vec![Change::NoLifeGain, Change::NoLifeLoss]);
+    }
     if let Some(("KeywordCost", v)) = only(rule) {
         return Ok(vec![boast_cost(v)?]);
     }
@@ -245,6 +281,7 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
             _ => land_ban(v)?,
         })),
         // CR 614.1: "damage that would reduce your life total to less than N reduces it to N instead".
+        Some(("ActivationGrant", v)) => Change::Rule(Box::new(loyalty(v)?)),
         Some(("DamageLifeFloor", n)) => Change::Rule(Box::new(Rule::DamageFloor(
             small(n).ok_or_else(|| shape("life floor"))?,
         ))),
@@ -261,9 +298,26 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
         Some(("GrantKeyword", k)) if k.str() == Some("Hexproof") => {
             Change::Rule(Box::new(Rule::Hexproof))
         }
-        Some(("GrantKeyword", _)) => return Err(shape("player keyword")),
+        Some(("GrantKeyword", k)) => Change::Rule(Box::new(keyword(k)?)),
         _ => return Err(shape("player rule change")),
     }])
+}
+
+/// The rule of a keyword `k` that a player has beside hexproof: shroud (CR 702.18a), or protection from
+/// the objects of a filter (CR 702.16a).
+fn keyword(k: &Value) -> Result<Rule, Refusal> {
+    if k.str() == Some("Shroud") {
+        return Ok(Rule::Shroud);
+    }
+    let from = match k.obj() {
+        Some([(p, v)]) if p == "Protection" => match v.obj() {
+            Some([(o, f)]) if o == "Objects" && kind(f) == Some("Any") => f,
+            _ => return Err(shape("player protection")),
+        },
+        _ => return Err(shape("player keyword")),
+    };
+    crate::lower::statics::check_keys(from, &["filter", "kind"])?;
+    filter(from.get("filter").unwrap_or(&Value::Null)).map(Rule::PlayerProtection)
 }
 
 /// The players a rule applies to, of those the engine tells apart: you, your opponents or

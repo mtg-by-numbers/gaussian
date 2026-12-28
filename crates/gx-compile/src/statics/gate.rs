@@ -50,6 +50,7 @@ pub(super) fn late(op: Op) -> bool {
             | Op::AddSubtypes(_)
             | Op::SetSubtypes(_)
             | Op::AddChosenType
+            | Op::SetChosenLand
             | Op::AddTypesLinked(_)
             | Op::SetCreatureTypes(_)
             | Op::Copy { .. }
@@ -167,7 +168,9 @@ pub(super) fn filter(
     let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
     let moves = match what {
         "controls where" => counted_reads(&pf),
-        "host matches" => history_reads(&pf),
+        // CR 110.5, 506.4: the host's own status, which the walk reads again as it moves (`gx-view`
+        // `ce::cond::reads_status`).
+        "host matches" => history_reads(&pf) | f::TAPPED | f::COMBAT,
         _ => 0,
     };
     // A rules-layer part reads power and toughness final (CR 613.11, 613.4).

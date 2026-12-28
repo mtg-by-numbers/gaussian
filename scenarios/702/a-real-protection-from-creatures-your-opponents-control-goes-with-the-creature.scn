@@ -1,0 +1,78 @@
+# A spell gives the creature protection from creatures "your opponents" control (Oracle id
+# 6077e650-32f9-4954-8286-9c8a3f3227ae). The creature has that ability, so when the second player gains control of it, it is
+# protected from the creatures of the first and the third player and not from the second player's (ruling of 2014-02-01).
+# The quality is about creatures: an instant of an opponent finds it.
+scenario a-real-protection-from-creatures-your-opponents-control-goes-with-the-creature
+cites 702.16b
+source cr-rule 702.16b
+seats 4
+format commander
+tag keyword protection player multiplayer oracle resolution control
+def "Mist Word" oracle 6077e650-32f9-4954-8286-9c8a3f3227ae
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pain Mage" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Mist Word" as @y
+card p1 battlefield "Red Giant" as @h
+card p2 battlefield "Red Giant" as @g
+card p1 battlefield "Pain Mage" as @q1
+card p2 battlefield "Pain Mage" as @q2
+card p3 battlefield "Pain Mage" as @q3
+card p1 hand "Spark" as @s1
+mana p1 {1}{U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @y target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op EXCHANGE_CONTROL @h @g
+p1 activate @q1
+
+[expect]
+not-offered target @h
+offered target @g
+
+[actions]
+p1 choose target @g
+
+[actions]
+p1 cast @s1
+
+[expect]
+offered target @h
+offered target @g
+
+[actions]
+p1 choose target @g
+p1 pass
+p2 activate @q2
+
+[expect]
+offered target @h
+offered target @g
+
+[actions]
+p2 choose target @g
+p2 pass
+p3 activate @q3
+
+[expect]
+not-offered target @h
+offered target @g
+
+[actions]
+p3 choose target @g
+
+[expect]
+controller @h p2
+decision p3 priority

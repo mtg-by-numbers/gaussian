@@ -158,3 +158,28 @@ fn two_bloodthirst_instances_add_under_one_test() {
     assert_eq!(e.counters[1].1, 5);
     assert_eq!(e.pair1_if.kind, cond::TURN_HISTORY);
 }
+
+/// CR 122.6, 702.33d: a second count is pair 1 with its own test, beside the first; "if it was kicked, a counter for
+/// each ..." is that count under `pair1_if`. A third count refuses.
+#[test]
+fn a_second_count_is_pair_one() {
+    use gx_ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
+    let set = |t| {
+        Value::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![Filter::Type(t), Filter::Controller(Relation::You)]),
+        }))
+    };
+    let (a, b) = (set(CardType::Creature), set(CardType::Land));
+    let two = vec![(Counter::PlusOne, a.clone()), (Counter::PlusOne, b.clone())];
+    let e = rows(two.clone()).unwrap().entry();
+    let (x, y) = (e.counted().expect("the first"), e.counted_too().expect("the second"));
+    assert_ne!(x.filter, y.filter);
+    assert_eq!(e.pair1_if, Cond::NONE);
+    let e = rows(vec![(Counter::PlusOne, when(C::Kicked, a.clone()))]).unwrap().entry();
+    assert!(e.counted().is_none() && e.counted_too().is_some());
+    assert_eq!(e.pair1_if.kind, cond::KICKED);
+    let three = [two, vec![(Counter::PlusOne, a)]].concat();
+    assert_eq!(rows(three).unwrap_err(), "engine:enter counted twice");
+}

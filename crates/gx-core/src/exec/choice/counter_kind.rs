@@ -25,7 +25,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 pub(super) const KIND_ERR: u8 = 0x20;
 
 /// The register `r` of a choice immediate `CHOICE_COUNTER + r`.
-pub(super) fn register(imm: u16) -> Option<u8> {
+pub(in crate::exec) fn register(imm: u16) -> Option<u8> {
     let r = imm.checked_sub(CHOICE_COUNTER)?;
     (r < REGS).then_some(r as u8)
 }

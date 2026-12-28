@@ -417,6 +417,7 @@ pub use group::{
     ability_tag_word, decode_group, encode_group, lone_choice_at, lone_group_word, members_of,
 };
 pub use group_lki::group_lki_cause;
+pub use lki::{image_renewed, phased_image};
 pub(super) use restore::restore;
 pub use source_lki::{HOST_ROW, ability_host_row, ability_source_host, source_lki_cause};
 pub use spill::{

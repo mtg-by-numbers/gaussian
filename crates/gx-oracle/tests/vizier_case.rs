@@ -294,7 +294,11 @@ fn number_and_word_answers_read() {
     assert_eq!(
         c.actions,
         [
-            Act::ChooseNumber { by: 0, n: 2 },
+            Act::ChooseNumber {
+                by: 0,
+                of: "x".into(),
+                n: 2,
+            },
             Act::ChooseWord {
                 by: 0,
                 of: "x".into(),

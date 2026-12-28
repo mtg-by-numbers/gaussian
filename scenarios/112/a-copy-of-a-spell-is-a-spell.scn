@@ -20,6 +20,7 @@ mana p1 {R}{U}
 mana p2 {U}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
+await-spell-copy @copy @jab
 turn p1 main1
 priority p1
 
@@ -48,7 +49,7 @@ not-offered target @jab
 not-offered target @snare
 
 [actions]
-p1 choose 29
+p1 choose @copy
 p1 pass
 p2 pass
 

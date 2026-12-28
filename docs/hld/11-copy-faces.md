@@ -332,7 +332,9 @@ event emits nothing.
   listing reads exile only when the count is not 0.
 - **Face state through resolution**: a face-down spell resolves face down
   with its profile (708.4), and a face-down object leaving the stack or
-  battlefield any other way is known to every seat (708.9).
+  battlefield any other way is known to every seat (708.9). So is every one
+  that is still there when the game ends (`GameOver`), and every foretold card
+  in exile (702.143f); another card face down in exile stays hidden (406.3).
 - **What happens as a permanent is turned face up** (CR 708.11): the counters
   of a card's face stand in its turn entry (`Program::turn_entry`, `Entry::up`),
   the record a transforming face uses too. `gx-core::act::entering::turn` adds

@@ -179,8 +179,8 @@ fn carry_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// Re-points the rows of spell `o`'s paid cards at its permanent (CR 607.2q, 400.7).
-/// A card that left exile is a new object, and a token exiled to pay is gone at the next
-/// check (CR 400.7, 111.7): its row names nothing, and is not carried.
+/// The row of a card that left exile, or of a token exiled to pay, ended at the check before the
+/// spell resolved ([`crate::control::links`], CR 400.7, 111.7).
 fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
@@ -217,17 +217,6 @@ fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(());
         };
         from = i + 1;
-        let gone = {
-            let r = cx.g.regions();
-            gx_state::store::resolve(r.slots, ObjRef::from_u32(card)).is_none()
-        };
-        if gone {
-            // Engine point (CR 607.2q, wrong): the cards after it are not carried either.
-            if gx_state::mutant::on("cost-link-ends-at-a-gone-card") {
-                return Ok(());
-            }
-            continue;
-        }
         let ev = Event::new(K::LinkSet, 0)
             .with_a(card)
             .with_b(FACE_LINK | value);

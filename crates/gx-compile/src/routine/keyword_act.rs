@@ -76,7 +76,12 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::ExtraTurn(p) => extra_turn(p, t),
         KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
         KeywordAct::PhaseOut(s) => phase_out(s, c, t),
-        KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
+        KeywordAct::Manifest {
+            who,
+            library,
+            kind,
+            count,
+        } => manifest((who, library.as_ref()), *kind, count, c, t),
         KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
         KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
         KeywordAct::Airbend(o) => airbend(*o, c, t),
@@ -349,11 +354,11 @@ fn ring_tempts(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
 }
 
 /// The player `who` manifests, cloaks or manifests dread from the top of their
-/// own library, `count` times, one card at a time: each is its own batch
+/// own library or of another player's, `count` times, one card at a time: each is its own batch
 /// (CR 701.40a, 701.40e, 701.58a, 701.58e, 701.62a). The count is read once
 /// (CR 608.2h) and a count under one does nothing.
 fn manifest(
-    who: &PlayerRef,
+    (who, library): (&PlayerRef, Option<&PlayerRef>),
     kind: ManifestKind,
     count: &Value,
     c: &mut Compiled,
@@ -373,6 +378,18 @@ fn manifest(
         ManifestKind::Manifest => 0,
         ManifestKind::Cloak => 1,
         ManifestKind::Dread => 2,
+    };
+    // Scoped wrong compile (CR 701.40a): the card comes from the manifesting player's own library.
+    let seat = match library.filter(|_| !crate::toggle::on("manifest-from-own-library")) {
+        None => seat,
+        Some(p) => {
+            let of = super::player(p, t)?;
+            let r = t.reg()?;
+            t.lines.push(format!("ADD r{r}, {of}, #1"));
+            t.lines.push(format!("MUL r{r}, r{r}, #256"));
+            t.lines.push(format!("ADD r{r}, r{r}, {seat}"));
+            format!("r{r}")
+        }
     };
     let dst = t.reg()?;
     // CR 608.2c: a later instruction of the body reads the object this made

@@ -83,7 +83,7 @@ pub(crate) mod rule;
 pub(crate) mod set;
 pub mod several;
 
-pub use role::{PickRole, role};
+pub use role::{NumberFor, PickRole, number_for, role};
 pub use round::apnap_done;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
@@ -405,10 +405,10 @@ fn player_choice_stays() -> bool {
 
 pub(crate) use chosen::frame_kind;
 
-/// Whether a program has anything to offer in the entry choice of `link`:
-/// a creature-type subtype (CR 205.3m) or any colour (CR 105.1).
-pub fn any_candidate(prog: &dyn gx_view::derive::Program, link: u16) -> bool {
-    chosen::any_candidate(prog, link)
+/// Whether a program has anything to offer in the entry choice of kind `k` of a face that says
+/// `except`: a creature type, say (CR 205.3m), or any colour (CR 105.1).
+pub fn any_candidate(prog: &dyn gx_view::derive::Program, k: u8, except: Option<u8>) -> bool {
+    chosen::any_candidate(prog, k, except)
 }
 
 /// The `Choose` frame's handler: the next pick's decision, or the seat is

@@ -1,0 +1,52 @@
+# As this enchantment enters, its controller chooses even. A creature with such a mana value has haste and enters
+# untapped; one without enters tapped and has no haste (CR 607.2d, 614.1d, 702.10b).
+scenario a-real-enchantment-that-chose-even-gives-haste-and-taps-the-others
+cites 607.2d
+source cr-rule 607.2d
+seats 2
+format duel
+tag choice enter oracle
+def "Split Fate" oracle b68bc097-482a-4fe5-9fca-df5941f3dc5c
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Split Fate" as @key
+card p1 battlefield "Red Peak" as @k0
+card p1 battlefield "Red Peak" as @k1
+card p1 hand "Green Bear" as @hit
+card p1 hand "Leaf Elf" as @miss
+card p1 battlefield "Green Wood" as @l0
+card p1 battlefield "Green Wood" as @l1
+card p1 battlefield "Green Wood" as @l2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @key pay @k0 pay @k1
+p1 pass
+p2 pass
+p1 choose 0
+p1 cast @hit pay @l0 pay @l1
+p1 pass
+p2 pass
+p1 cast @miss pay @l2
+p1 pass
+p2 pass
+
+[expect]
+untapped @hit
+tapped @miss
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @hit p2
+
+[expect]
+attacking @hit

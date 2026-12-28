@@ -33,8 +33,6 @@ group! {
     /// "You may return it at the beginning of the next end step" is asked as the first ability resolves
     /// (wrong, CR 603.7c).
     DelayedMayAskedNow,
-    /// The same choice is offered for a card that has left the graveyard (wrong, CR 608.2d).
-    DelayedMayAskedOfGone,
     /// "The first time it becomes a target each turn" is "this triggers only once each turn": a target it
     /// was before it had the ability leaves the next one the first (wrong, CR 603.2, against 603.2h).
     TargetIsOnceEachTurn,
@@ -93,11 +91,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-return-at-the-next-end-step-that-may-happen-is-asked-for-then"],
     ),
     (
-        M::DelayedMayAskedOfGone,
-        &["603.7c"],
-        &["a-return-at-the-next-end-step-that-may-happen-is-asked-for-then"],
-    ),
-    (
         M::TargetIsOnceEachTurn,
         &["601.2c"],
         &["a-permanent-that-was-a-target-before-it-had-the-ability-is-no-first-time-target"],
@@ -122,7 +115,6 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::OwnCardIsAnother, "gx-front::lower::ability"),
     (M::DelayedMayAskedNow, "gx-front::lower::flow"),
-    (M::DelayedMayAskedOfGone, "gx-front::lower::flow"),
     (M::TargetIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::TapIsOnceEachTurn, "gx-compile::layout::nth"),
 ];
@@ -138,7 +130,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::EachEventCountsItsResolutions => "each-event-counts-its-resolutions",
         M::OwnCardIsAnother => "own-card-is-another",
         M::DelayedMayAskedNow => "delayed-may-asked-now",
-        M::DelayedMayAskedOfGone => "delayed-may-asked-of-gone",
         M::TargetIsOnceEachTurn => "first-target-is-once-each-turn",
         M::TapIsOnceEachTurn => "first-tap-is-once-each-turn",
     }

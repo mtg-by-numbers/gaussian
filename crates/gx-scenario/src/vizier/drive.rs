@@ -380,7 +380,7 @@ impl Driver<'_> {
             Act::Choose { by, value } => self.library_choose(*by, value),
             Act::ChooseMany { by, picks } => self.library_choose_many(at, *by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered_library(*by, picks),
-            Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
+            Act::ChooseNumber { by, of, n } => self.choose_number_for(*by, of, *n),
             Act::ChooseWord { by, of, word } => self.choose_word(at, *by, (of, word)),
             Act::ChooseDivision { by, shares } => self.choose_division(*by, shares),
             Act::ChooseWords { by, words } => words
@@ -440,6 +440,11 @@ impl Driver<'_> {
         {
             self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
             self.named_under_yes_is_offered(by, value)
+        } else if let Arg::Handle(h) = &v
+            && self.yes_no_pending()?
+            && self.yes_pairs(by, h)
+        {
+            self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])
         } else if self.names_under_yes(by)? {
             // "You may choose a new target": the target is the yes (CR 608.2d, 115.7).
             self.choose_targets(by, one, false)

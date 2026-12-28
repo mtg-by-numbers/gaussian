@@ -20,6 +20,8 @@ group! {
     EnteredAttackerDropped,
     /// A creature put onto the attack after blockers is blocked (CR 506.3d, 508.4d).
     EnteredAttackerBlocked,
+    /// With no attacker declared, a creature put onto the attack has no combat damage step (CR 508.8).
+    EnteredAttackerSkipsDamage,
     /// A creature put onto the block for another seat blocks (CR 506.3e).
     ForeignBlockerBlocks,
     /// A creature put onto the block against a non-attacker blocks (CR 509.4a).
@@ -50,6 +52,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LeftSeatStillAttacked, "left-seat-still-attacked"),
     (M::EnteredAttackerDropped, "entered-attacker-dropped"),
     (M::EnteredAttackerBlocked, "entered-attacker-blocked"),
+    (M::EnteredAttackerSkipsDamage, "entered-attacker-skips-damage"),
     (M::ForeignBlockerBlocks, "foreign-blocker-blocks"),
     (M::NonAttackerBlocked, "non-attacker-blocked"),
     (M::EnteredBlockerDropped, "entered-blocker-dropped"),
@@ -105,6 +108,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EnteredAttackerBlocked,
         &["506.3d", "508.4d"],
         &["a-creature-put-onto-the-attack-after-blocks-is-unblocked"],
+    ),
+    (
+        M::EnteredAttackerSkipsDamage,
+        &["508.8"],
+        &[
+            "an-attacker-that-was-never-declared-deals-its-damage",
+            "a-real-attacker-comes-back-attacking-in-its-players-next-turn",
+        ],
     ),
     (
         M::ForeignBlockerBlocks,

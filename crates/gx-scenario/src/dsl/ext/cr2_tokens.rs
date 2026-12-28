@@ -124,6 +124,11 @@ pub(super) const SETUPS: &[ExtWord] = &[
         help: "await-copy @h @orig: bind @h to a token copy of @orig's card once it is created (CR 707.2)",
     },
     ExtWord {
+        name: "await-spell-copy",
+        parse: await_copy,
+        help: "await-spell-copy @h @orig: bind @h to a copy of the spell @orig on the stack once it is there (CR 707.10)",
+    },
+    ExtWord {
         name: "await-ability",
         parse: await_copy,
         help: "await-ability @h @src: bind @h to the first ability of @src on the stack, once there is one no other handle names (CR 113.7)",

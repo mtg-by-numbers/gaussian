@@ -95,7 +95,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AbilityImageForgetsALaterSource,
         &["707.10", "608.2h"],
-        &["a-real-countered-ability-is-copied-after-its-source-died-too"],
+        &[
+            "a-real-countered-ability-is-copied-after-its-source-died-too",
+            "a-real-countered-ability-is-copied-after-its-source-left-with-its-owner",
+        ],
     ),
 ];
 

@@ -128,6 +128,16 @@ pub fn link_value<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32
         .map_or(0, |rec| rec.value)
 }
 
+/// The value of the row `id` of `obj` ([`link::LINK_ORIGIN`] or [`link::RESOLVED_ORIGIN`]) with bit 16
+/// set, or 0 for none: a tag may be 0.
+pub(crate) fn origin<B: ?Sized>(
+    r: &gx_state::event::emit::Regions<'_, B>,
+    obj: u32,
+    id: u16,
+) -> u32 {
+    gx_view::ce::linked::origin_row((r.links, r.links_free), obj, id)
+}
+
 /// Whether any live link row carries `id` (one bitmap test when the pool holds
 /// no row at all, else one pass over the used rows).
 pub fn any_mark<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, id: u16) -> bool {

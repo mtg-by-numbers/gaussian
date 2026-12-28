@@ -537,7 +537,7 @@ ops! {
         emits [ZoneMove];
     LinkedSet = 0x8F "LINKED_SET" Effect [Set Index None] reads [LINK ZONE INCARNATION] chars [] emits [];
 
-    AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
+    AddTurn = 0x90 "ADD_TURN" Turn [Obj IndexOr None] reads [TURN_PLAN] chars [] emits [AddTurn];
     AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];
     SkipNext = 0x92 "SKIP_NEXT" Turn [Obj Step None] reads [TURN_PLAN] chars [] emits [SkipNext];
     EndTurn = 0x93 "END_TURN" Turn [None None None] reads [STACK PENDING TURN] chars []

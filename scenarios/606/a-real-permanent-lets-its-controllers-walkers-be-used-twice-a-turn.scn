@@ -1,0 +1,67 @@
+# Card A (Oracle id ee00a42d) lets p1 use the loyalty abilities of each of p1's planeswalkers twice a turn.
+# p1 has two of them, and Card B (Oracle id 7c9c3060) spares both from the state-based action of CR 704.5j.
+# p1's planeswalker is used twice and no more: two such freedoms are still two uses (CR 606.3). The same
+# ability may be the second one. In p2's turn p1 has no freedom of time, and p2's own planeswalker is used once.
+scenario a-real-permanent-lets-its-controllers-walkers-be-used-twice-a-turn
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+tag activate loyalty oracle multiplayer
+def "Stand-in Vow" oracle ee00a42d-6ee4-4e46-92d6-62e8e5910880
+def "Stand-in Hall" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Hall" as @hall
+card p1 battlefield "Stand-in Vow" as @vow
+card p1 battlefield "Stand-in Vow" as @again
+card p1 battlefield "Stand-in Walker" as @one counter loyalty 3
+card p2 battlefield "Stand-in Walker" as @their counter loyalty 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @one loyalty 5
+offered activate @one 0
+offered activate @one 1
+
+[actions]
+p1 activate @one ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @one loyalty 7
+not-offered activate @one 0
+not-offered activate @one 1
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @their ability 0
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @their loyalty 5
+not-offered activate @one 0
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @their 0

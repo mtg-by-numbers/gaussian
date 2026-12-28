@@ -36,6 +36,8 @@ pub struct L6Step {
     pub ts: u32,
     /// The object that made it (CR 113.10): the static's source, or the effect's.
     pub src: u32,
+    /// For one of "all activated abilities of" a set of cards, the card it is of (CR 607.5); else 0.
+    pub of: u32,
 }
 
 /// What a trace reads off the walk.
@@ -60,6 +62,7 @@ impl L6Step {
             reaches,
             ts,
             src,
+            of: 0,
         }
     }
 
@@ -71,6 +74,7 @@ impl L6Step {
             reaches,
             ts,
             src,
+            of: 0,
         }
     }
 }

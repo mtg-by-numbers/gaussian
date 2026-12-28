@@ -33,10 +33,10 @@ use gx_ir::filter::PlayerRef;
 const COLOURS: [&str; 5] = ["White", "Blue", "Black", "Red", "Green"];
 
 /// The basic land types (CR 305.6).
-const BASIC_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+pub const BASIC_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
 /// The permanent types (CR 110.4).
-const PERMANENTS: [&str; 6] = [
+pub const PERMANENTS: [&str; 6] = [
     "Artifact",
     "Battle",
     "Creature",
@@ -44,6 +44,9 @@ const PERMANENTS: [&str; 6] = [
     "Land",
     "Planeswalker",
 ];
+
+/// The two qualities a number has (CR 107.1), in the order the choice poses them.
+pub const PARITY: [&str; 2] = ["Odd", "Even"];
 
 /// The most lists a choice has (`gx_prog::op::OPTION_MAX`).
 const LISTS_MAX: usize = 8;

@@ -33,6 +33,9 @@ pub struct Again {
     /// The id of the seat designation the permanent's controller must have, read then too
     /// ("as long as you have an enduring story", CR 611.3a, 702.195b); `None`: none.
     pub seat: Option<u8>,
+    /// The word the permanent must have been given as it entered, read then too, for a row that word
+    /// precedes (CR 607.2m, 614.12b); `None`: none.
+    pub word: Option<u8>,
     /// The abilities do not trigger for that event (CR 603.2, 101.2) instead of once more.
     pub never: bool,
 }

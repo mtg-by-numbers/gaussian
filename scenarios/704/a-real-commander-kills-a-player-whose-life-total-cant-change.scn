@@ -1,0 +1,46 @@
+# The life total of p1 can't change (Oracle id bcd2f70c), but damage is still dealt to them: after
+# 22 combat damage by one commander p1 has 40 life and loses the game (CR 903.10a).
+scenario a-real-commander-kills-a-player-whose-life-total-cant-change
+cites 704.6c
+source cr-rule 704.6c
+seats 4
+format commander
+tag player keyword prohibition oracle multiplayer
+def "Stand-in Golem" oracle bcd2f70c-36c2-44b2-9d4b-1000e9bb62b6
+def "Stand-in Titan" oracle 980e1721-3717-4425-95a4-938dbf2ac661
+def "Stand-in Growth" oracle 22fa9020-783e-4292-857e-9d45a3458d71
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+commander p2 "Stand-in Titan" battlefield as @marshal
+card p2 hand "Stand-in Growth" as @growth
+mana p2 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @growth target @marshal
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @marshal p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass-to p2 end-combat
+
+[expect]
+lost p1
+cmd-damage p1 @marshal 22

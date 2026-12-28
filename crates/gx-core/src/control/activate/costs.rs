@@ -74,7 +74,7 @@ pub(in crate::control) mod power;
 mod progress;
 pub use progress::{Progress, progress};
 mod power_x;
-mod random;
+pub(in crate::control) mod random;
 pub(super) mod reduce;
 mod requires;
 mod sacrifice_all;
@@ -85,7 +85,7 @@ mod yard;
 pub(in crate::control) use event::{cant_give, gives_watched};
 pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
-pub(super) use loyalty::{cant as cant_loyalty, counters as loyalty_counters};
+pub(super) use loyalty::{any_time, cant as cant_loyalty, counters as loyalty_counters};
 pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
 pub(in crate::control) use pick::each_unordered;
 pub(super) use pick::{Who, x_window};
@@ -244,11 +244,50 @@ pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         )
         .1 == 0
         || !(ab.costs.iter().any(|l| is_use_limit(l.kind))
-            || gx_prog::spell::names_giver(ab.effect.ops))
+            || gx_prog::spell::names_giver(ab.effect.ops)
+            || ab.is_linked())
     {
         return 0;
     }
     grant::key(cx, slot, ab.effect.routine, at)
+}
+
+/// The card the ability `ab` at place `at` of the permanent in `slot` is of, when its targets are asked
+/// for something linked to it and an effect gave it (CR 607.5; [`grant::asker`]).
+#[inline]
+pub(super) fn asker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+    at: u8,
+) -> u32 {
+    let chars = gx_view::derive::Buffer::view(&*cx.d).chars;
+    if at == 0 || gx_view::chars::grants_at(chars, usize::from(slot)).1 == 0 || !ab.targets_linked()
+    {
+        return 0;
+    }
+    grant::asker(cx, slot, ab.effect.routine, at)
+}
+
+/// Refuses, as a counted stall, the linked ability `ab` at place `at` of the permanent in `slot` that an
+/// effect gave and [`grant_key`] cannot tell from its own (CR 607.5).
+pub(super) fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, at): (u16, u8),
+    ab: &Ability<'_>,
+    key: u16,
+) -> Result<(), StepError> {
+    let chars = gx_view::derive::Buffer::view(&*cx.d).chars;
+    if key != 0 || ab.mana || gx_view::chars::grants_at(chars, usize::from(slot)).1 == 0 {
+        return Ok(());
+    }
+    let prog = cx.env.derive.prog;
+    let face = super::plain::face_of(cx.g, &*cx.d, prog, slot);
+    let own = face.map_or(0, |(card, f)| gx_view::act_sets::own_count(prog, card, f));
+    if at > own && ab.is_linked() {
+        return Err(grant::untold());
+    }
+    Ok(())
 }
 
 /// [`grant_key`] when the caller already holds a use-limit leg of `ab`.

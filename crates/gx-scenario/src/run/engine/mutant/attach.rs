@@ -17,7 +17,8 @@ group! {
     /// The card table's equip ability has instant timing (CR 702.6a).
     EquipAnyTime,
     /// The card table's Auras are no Auras: an illegal one becomes
-    /// unattached instead of going to the graveyard (CR 704.5m).
+    /// unattached instead of going to the graveyard (CR 303.4c, 704.5m), and
+    /// no Role replaces an older one (CR 303.7, 303.7a).
     AuraNotAura,
     /// The card table's Equipment are Auras: an illegal one goes to the
     /// graveyard instead of becoming unattached (CR 704.5n).
@@ -54,7 +55,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EquipAnyTime, &["702.6"]),
     (M::AttachIgnored, &["701.3a", "301.5b"]),
     (M::EquipAnyTime, &["702.6a", "301.5b"]),
-    (M::AuraNotAura, &["704.5m"]),
+    (M::AuraNotAura, &["704.5m", "303.4c", "303.7", "303.7a"]),
     (M::EquipmentAsAura, &["704.5n"]),
     (M::UnattachUndone, &["704.5p"]),
     (M::AuraUntargeted, &["303.4a"]),
@@ -107,6 +108,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraEntersUnattached, "event"),
     // An Aura is no Aura to the state-based attachment check (`program`).
     (M::AuraNotAura, "gx-view::sba_cand"),
+    // An Aura card keeps no attach kind: the state-based action never sees it.
+    (M::AuraNotAura, "gx-core::control::sba"),
+    // A moved Aura card keeps no attach kind: the move op accepts the host.
+    (M::AuraNotAura, "gx-core::exec"),
+    // A Role reads as no Role: the Role table row is never consulted.
+    (M::AuraNotAura, "gx-prog::table"),
     // The Aura's enchant controller is dropped: its spell target keeps the
     // patch, but the host test the state-based check and the attach op read
     // (`sba_cand::attach`) and the compiled enchant row lose it.

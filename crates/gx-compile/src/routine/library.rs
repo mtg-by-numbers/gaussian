@@ -833,7 +833,7 @@ const LOOK_MAX: i32 = 6;
 fn most(n: &Value, t: &Text<'_>) -> Option<i32> {
     match n {
         Value::Fixed(k) => Some(*k),
-        Value::Expr(x) if matches!(**x, Expr::PartySize(_)) => Some(4),
+        Value::Expr(x) if matches!(**x, Expr::PartySize(_) | Expr::Speed(_)) => Some(4),
         Value::Bound(id) => {
             let r = t.bound_values.iter().rev().find(|b| b.0 == *id)?.1;
             // The last line that writes the register is the roll itself, with no modifier after it.

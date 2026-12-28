@@ -1,0 +1,123 @@
+# A mode that has not been chosen (CR 700.2a): the memory is the object's. The two modes its first
+# controller chose are gone for the next one too, also the one whose ability was countered, and
+# when it leaves and comes back it is a new object with all three (CR 400.7).
+scenario a-real-ability-offers-a-mode-once-for-each-object
+cites 700.2a
+source cr-rule 700.2a
+seats 2
+tag trigger modes oracle
+def "Stand-in Snack" oracle 5369e40a-5fd6-4a9d-bdc9-4af510449649
+def "Stand-in Key" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Thief" oracle 52d8e70b-7e94-4e17-811f-70afe39ff9bd
+def "Stand-in Judge" oracle 16f61f69-cdde-4b6c-b855-c74db9038ceb
+def "Stand-in Blink" oracle a959a91a-3e1d-4bd4-9e14-5ee977540146
+
+[setup]
+card p1 battlefield "Stand-in Snack" as @s
+card p1 battlefield "Stand-in Key" as @k
+card p1 battlefield "Stand-in Key" as @k2
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Thief" as @t
+card p2 battlefield "Stand-in Judge" as @j
+card p1 hand "Stand-in Blink" as @w
+await-ability @t1 @s
+await-ability @t2 @s
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+mana p2 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 choose 1
+p1 choose @b
+p1 pass
+p2 pass
+
+[expect]
+tapped @b
+tapped @s
+
+[actions]
+p1 activate @k target @s
+p1 pass
+p2 pass
+p1 activate @s
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 2
+p1 pass
+p2 activate @j ability 1 target @t2
+p2 pass
+p1 pass
+
+[expect]
+life p1 20
+zone @s battlefield
+
+[actions]
+p1 pass
+p2 activate @t ability 1 target @s
+p2 pass
+p1 pass
+
+[expect]
+controller @s p2
+
+[actions]
+p1 activate @k2 target @s
+p1 pass
+p2 pass
+p1 pass
+p2 activate @s
+
+[expect]
+decision p2 choose
+offered mode 0
+not-offered mode 1
+not-offered mode 2
+
+[actions]
+p2 choose 0
+p2 choose @t
+p2 pass
+p1 pass
+
+[expect]
+damage @t 2
+tapped @s
+
+[actions]
+p1 cast @w target @s
+p1 pass
+p2 pass
+
+[expect]
+controller @s p1
+offered activate @s
+
+[actions]
+p1 activate @s
+
+[expect]
+offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 2
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+zone @s graveyard

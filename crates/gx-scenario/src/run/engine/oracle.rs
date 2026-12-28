@@ -11,6 +11,7 @@
 
 mod facts;
 mod lines;
+pub(super) use lines::Asks;
 pub(super) mod printed;
 mod program;
 
@@ -69,6 +70,8 @@ pub struct OracleBook {
     /// Per def row, the subtypes of the cards that may be revealed for it as
     /// it enters (`lines::shown_to_enter`).
     shown: Vec<Vec<String>>,
+    /// Per def row, what its text says of the choices it asks for.
+    asks: Vec<Asks>,
     /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
     stub_cant_move: bool,
     /// A stub card in the game says that something can't enter (`Program::has_cant_enter`).
@@ -115,6 +118,23 @@ impl OracleBook {
         (usize::from(card).checked_sub(1))
             .and_then(|r| self.shown.get(r))
             .map_or(&[], Vec::as_slice)
+    }
+
+    /// What the text of the card with the routine of `of` says of the choices it asks for.
+    pub(super) fn asks(&self, of: gx_prog::spell::Spell<'_>) -> Asks {
+        use gx_view::derive::Program;
+        let has = |card: u16| {
+            let abilities = (0..=u8::MAX).map_while(|i| self.ability(card, 0, i));
+            let triggers = (0..=u8::MAX).map_while(|i| self.trigger(card, 0, i));
+            (self.spell(card, 0).into_iter())
+                .chain(abilities.map(|a| a.effect))
+                .chain(triggers.map(|t| t.effect))
+                .any(|e| e.ops == of.ops)
+        };
+        (1u16..)
+            .zip(&self.asks)
+            .find(|(card, asks)| **asks != Asks::default() && has(*card))
+            .map_or_else(Asks::default, |(_, asks)| *asks)
     }
 
     /// The printed ability line `n` (from 0) of `face` of card id `card`
@@ -527,6 +547,14 @@ fn gate() -> &'static Gate {
     })
 }
 
+/// The Oracle id of the card named `name` (CR 201.2) in the card data; `None` without either.
+pub fn id_of_name(name: &str) -> Option<&'static str> {
+    match gate() {
+        Gate::Open(o) => o.index.id_by_name(name),
+        _ => None,
+    }
+}
+
 const MISSING: &str = "oracle def: no card data (.cards/oracle-grammar)";
 
 /// Runs `f` with the wrong compile `name` on in the front end and the compiler.
@@ -632,6 +660,9 @@ pub(super) fn build(
             face_names,
             printed_loyalty,
             shown: opened.shown(&cards),
+            asks: (cards.iter())
+                .map(|l| (opened.face_text(l, 0)).map_or_else(Asks::default, lines::asks))
+                .collect(),
             stub_cant_move: false,
             stub_cant_enter: false,
             stub_chance: false,

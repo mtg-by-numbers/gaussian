@@ -59,7 +59,7 @@ pub(super) fn while_until(
     if gx_prog::op::while_kind::of(dur_kind) != 0 && st & zone::status::PHASED_OUT != 0 {
         return None;
     }
-    if dur_kind == dur::WHILE_TAPPED && st & zone::status::TAPPED == 0 {
+    if dur::needs_tapped(dur_kind) && st & zone::status::TAPPED == 0 {
         if !gx_state::mutant::on("while-tapped-begins-untapped") {
             return None;
         }
@@ -77,6 +77,7 @@ pub(super) const fn ends_by_state(dur_kind: u8) -> bool {
         dur::WHILE_ON_BATTLEFIELD
             | dur::WHILE_CONTROLLED
             | dur::WHILE_TAPPED
+            | dur::WHILE_CONTROLLED_AND_TAPPED
             | dur::WHILE_COUNTER
             | dur::WHILE_PHASED_IN
     )
@@ -140,12 +141,14 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::WHILE_ON_BATTLEFIELD
                 | dur::WHILE_CONTROLLED
                 | dur::WHILE_TAPPED
+                | dur::WHILE_CONTROLLED_AND_TAPPED
                 | dur::UNTIL_STEP
                 | dur::WHILE_COUNTER
                 | dur::WHILE_PHASED_IN
                 | dur::UNTIL_CAST
                 | dur::WHILE_IN_EXILE
                 | dur::END_OF_YOUR_NEXT_TURN
+                | dur::END_OF_COMBAT_OF
         )
     })
 }

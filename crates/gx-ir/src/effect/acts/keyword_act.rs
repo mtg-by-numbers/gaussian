@@ -31,12 +31,14 @@ pub enum KeywordAct {
     /// a member that is gone is skipped.
     PhaseOut(ObjSet),
     /// The player manifests, cloaks or manifests dread (`kind`) the top of
-    /// their own library, `count` times, one card at a time (CR 701.40a,
+    /// their own library or of `library`'s, `count` times, one card at a time (CR 701.40a,
     /// 701.40e, 701.58a, 701.58e, 701.62a). The player is also the controller
     /// of each new permanent; `count` is read once (CR 608.2h).
     Manifest {
         /// The acting player, whose library is used.
         who: PlayerRef,
+        /// The other player whose library is used instead (CR 701.40a); never for manifest dread.
+        library: Option<PlayerRef>,
         /// Which of the three actions.
         kind: ManifestKind,
         /// How many times; a number below one does nothing.

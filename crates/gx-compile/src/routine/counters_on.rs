@@ -28,6 +28,8 @@ use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
 mod numbers;
 #[path = "picked_counter.rs"]
 mod picked;
+#[path = "shared_counters.rs"]
+mod shared;
 #[path = "counters_whole.rs"]
 mod whole;
 use gx_ir::arith::Expr;
@@ -49,6 +51,7 @@ pub(super) fn takes(e: &Effect) -> bool {
             | Effect::SpellEntersWith(..)
             | Effect::PickedCounter(..)
             | Effect::PickedCounters(..)
+            | Effect::SharedCounters(..)
             | Effect::PutPlayerCounters { .. }
     )
 }
@@ -87,6 +90,7 @@ pub(super) fn line(
         }
         Effect::PickedCounter(x) => picked::line(x, c, t),
         Effect::PickedCounters(x) => numbers::line(x, c, t),
+        Effect::SharedCounters(x) => shared::line(x, c, t),
         Effect::PutPlayerCounters {
             players,
             counter,

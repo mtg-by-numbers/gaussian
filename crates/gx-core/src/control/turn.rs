@@ -37,7 +37,8 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, plan_entry};
+use gx_prog::spell::tally::span;
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, plan_entry, tally};
 use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -62,6 +63,9 @@ pub mod flag {
     /// `Replace` frame: the next run re-checks whether the turn happened (the
     /// plan's turn number) and finishes, or drops the turn.
     pub const PROPOSED: u8 = 4;
+    /// Where the tag of an extra turn sits that a delayed trigger waits for (four bits, 0 for none):
+    /// `trigger::its_turn`.
+    pub const TAG_SHIFT: u8 = 4;
 }
 
 /// The turn plan's skip bits (`SkipNext` operand, CR 500.11).
@@ -687,6 +691,9 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if super::follow::sync(cx)? {
         return Ok(Flow::Continue);
     }
+    if !cx.env.derive.prog.history_kept().is_empty() {
+        keep_history(cx)?;
+    }
     cx.set(at + FLAGS, 1, (fl | flag::BEGUN) as u64)?;
     cx.set_pc(f.at, (LAST_NONE as u16) << 8)?;
     let ev = Event::new(K::TurnBegin, 0)
@@ -707,6 +714,55 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Ok(Flow::Continue)
         }
     }
+}
+
+/// Writes what the program keeps of the turn that is over (CR 500.1, 603.4; `Program::history_kept`),
+/// before `TurnBegin` clears its counts and after everything that happened in it, a second cleanup
+/// step (514.3a) included. A turn that then does not begin (500.11, 614.10) changes nothing: the
+/// counts still stand, and the next turn's start writes the same rows from them. Every seat has its
+/// rows, one that left the game too (800.4i), and before the first turn there was none.
+/// Cost: a program that keeps nothing pays one length test a turn.
+#[cold]
+#[inline(never)]
+fn keep_history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    let plan = &cx.g.regions().turn_plan;
+    let (began, active) = (plan.turn_no != 0, usize::from(plan.active));
+    if !began {
+        return Ok(());
+    }
+    let n = crate::exec::seats(&mut *cx.g);
+    for (k, row) in prog.history_kept().iter().enumerate() {
+        let id = tally::HISTORY_FROM + k;
+        for s in 0..n {
+            let mut held = |id: usize| cx.g.regions().history.get(s)?.get(id).copied();
+            let (was, now) = (held(id), held(usize::from(row.of)));
+            let (was, now) = (was.unwrap_or(0), now.unwrap_or(0));
+            // Engine point (wrong, CR 500.1): the seat's own turn does not start the count again.
+            let own = s == active && !gx_state::mutant::on("own-turn-keeps-the-count");
+            let mut next = row.next(was, now, own);
+            if row.span == span::LAST_TURN {
+                // Engine points (wrong, CR 500.1): what happened in any turn before, or in the seat's
+                // own last turn, for the last turn's.
+                if gx_state::mutant::on("last-turn-is-any-turn-before") {
+                    next = was.max(now);
+                } else if s != active && gx_state::mutant::on("last-turn-is-your-last-turn") {
+                    next = was;
+                }
+            }
+            if next == was {
+                continue;
+            }
+            let b = cx.batch()?;
+            let ev = Event::new(K::Tally, b)
+                .with_seat(s as u8)
+                .with_c(id as u32 | u32::from(next) << 8);
+            cx.emit_with(&ev, &[])?;
+        }
+    }
+    Ok(())
 }
 
 /// A turn that does not happen (CR 500.11, 614.10): an extra turn leaves
@@ -852,22 +908,37 @@ fn tidy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(pos)
 }
 
+/// Where the `Turn` frame of the running turn is: it lies on the `Game` frame.
+fn turn_frame<G: EmitStore + ?Sized>(g: &mut G) -> Option<usize> {
+    let r = g.regions();
+    let at = size_of::<FrameGame>();
+    let kind = |at: usize| r.frames.get(at + emit::frame::KIND).copied();
+    (usize::from(r.control.used) >= at + size_of::<FrameTurn>()
+        && kind(0) == Some(super::FrameKind::Game as u8)
+        && kind(at) == Some(super::FrameKind::Turn as u8))
+    .then_some(at)
+}
+
+/// The tag of the running turn ([`flag::TAG_SHIFT`]), 0 for none.
+pub(crate) fn running_tag<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
+    let at = turn_frame(g);
+    let fl = at.and_then(|at| g.regions().frames.get(at + FLAGS).copied());
+    fl.unwrap_or(0) >> flag::TAG_SHIFT
+}
+
 /// The operand `b` of an `AddStep` that adds an entry now
 /// (`plan_entry::joined`): the newest entry that waits, so that an equal one is
 /// that entry once more. The `Turn` frame, which knows what has begun, lies on
 /// the `Game` frame; without one it is 0.
 #[must_use]
 pub fn join_newest<G: EmitStore>(g: &mut G) -> u32 {
+    let there = turn_frame(g);
     let r = g.regions();
-    let at = size_of::<FrameGame>();
-    let kind = |at: usize| r.frames.get(at + emit::frame::KIND).copied();
-    let there = usize::from(r.control.used) >= at + size_of::<FrameTurn>()
-        && kind(0) == Some(super::FrameKind::Game as u8)
-        && kind(at) == Some(super::FrameKind::Turn as u8);
-    let done = r.frames.get(at + RESERVE).copied().unwrap_or(0);
+    let done = there.and_then(|at| r.frames.get(at + RESERVE).copied());
+    let done = done.unwrap_or(0);
     let n = r.turn_plan.n_ins().min(8);
     let newest = (0..n).rev().find(|&e| done & (1 << e) == 0);
-    match newest.filter(|_| there) {
+    match newest.filter(|_| there.is_some()) {
         Some(e) => u32::from(plan_entry::joined(e, n)),
         None => 0,
     }

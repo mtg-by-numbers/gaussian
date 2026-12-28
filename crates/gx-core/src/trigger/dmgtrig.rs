@@ -21,7 +21,7 @@
 //! phase's matches.
 
 use super::group::BATCH_CONT;
-use super::{Match, Matches, Seen, slot_of};
+use super::{Match, Matches, Seen};
 use crate::exec::SEAT_LIMIT;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
@@ -263,6 +263,16 @@ fn is_prevented(ev: &Event) -> bool {
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT: u8 = 1;
 
+/// Whether the player `s` that is dealt the damage is one the seat byte `fl` of a row of `source`, controlled by `ctl`, names.
+fn damaged<G: EmitStore + ?Sized>(g: &mut G, fl: u8, source: u32, (s, ctl): (u8, u8)) -> bool {
+    match fl & 3 {
+        seat::YOU => s == ctl,
+        seat::OPPONENT => s != ctl,
+        seat::ENCHANTED_RECIPIENT => super::host::enchanted(g, source, (s, ctl)),
+        _ => true,
+    }
+}
+
 /// Whether program row `t` of entry `e` matches the damage event at `at`,
 /// for a trigger controlled by `ctl`.
 pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -287,13 +297,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let player = to < SEAT_LIMIT;
     let class = fl & bits::CLASS;
     if player {
-        let s = to as u8;
-        let rel_ok = match fl & 3 {
-            seat::YOU => s == ctl,
-            seat::OPPONENT => s != ctl,
-            _ => true,
-        };
-        if class == bits::OBJECT || !rel_ok {
+        if class == bits::OBJECT || !damaged(g, fl, e.source, (to as u8, ctl)) {
             return false;
         }
     } else if class == bits::PLAYER {
@@ -329,7 +333,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     let v = d.view();
     // CR 113.7a, 608.2h: a source that left its zone is tested by its last known information.
-    let si = slot_of(g, obj);
+    let si = crate::act::lki::here(g, None, obj);
     let Some(ch) = si.and_then(|si| chars::get(&v, si)).or_else(|| {
         (obj != 0)
             .then(|| crate::act::held_lki(g, None, obj))
@@ -405,7 +409,7 @@ pub(super) fn other_ok<G: EmitStore + ?Sized>(
         cond::PAIR_DAMAGE_RECIPIENT => ev.b,
         _ => return false,
     };
-    let si = slot_of(g, obj);
+    let si = crate::act::lki::here(g, None, obj);
     let Some(ch) = si
         .and_then(|si| chars::get(v, si))
         .or_else(|| crate::act::held_lki(g, None, obj))

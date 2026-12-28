@@ -1,0 +1,59 @@
+# Each creature has protection from each of its colours (Oracle id 26f87a39-29ed-4649-b5d8-204f6a40a41d): the red creature
+# cannot be blocked by the red one nor by the red and green one, but by the green bear and the colourless creature.
+# A red spell that deals 2 damage to each creature kills the bear and hurts neither red one.
+scenario two-real-red-creatures-cannot-block-each-other-under-a-real-enchantment
+cites 702.16f 702.16e
+source cr-rule 702.16f
+seats 3
+format commander
+tag keyword protection colour oracle static combat
+def "Own Hues" oracle 26f87a39-29ed-4649-b5d8-204f6a40a41d
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Ash Fall" oracle e4bcd4ea-e7cd-4471-8f3b-18bb51d3d70c
+def "Ember Moss Giant" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Drake" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+
+[setup]
+card p1 battlefield "Own Hues" as @e
+card p1 battlefield "Red Giant" as @foe
+card p1 hand "Ash Fall" as @sweep
+card p2 battlefield "Red Giant" as @red
+card p2 battlefield "Ember Moss Giant" as @two
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Grey Drake" as @grey
+mana p1 {1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @bear graveyard
+damage @foe 0
+damage @red 0
+damage @two 0
+damage @grey 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @foe p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+not-offered block @red @foe
+not-offered block @two @foe
+offered block @grey @foe
+decision p2 blockers blockers

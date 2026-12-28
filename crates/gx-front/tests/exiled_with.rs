@@ -96,3 +96,17 @@ fn the_exiled_with_set_may_be_narrowed() {
     };
     assert_eq!(body.effects, vec![Effect::Move(set, Destination::Hand)]);
 }
+
+/// CR 607.2a: "if there are cards exiled with this" asks the linked set. "If three or more cards have
+/// been exiled with this" counts over the whole game, cards that left exile included, and is refused.
+#[test]
+fn a_count_of_all_ever_exiled_with_this_is_refused() {
+    let test = |n: u8| {
+        let text = format!(
+            r#"{{"kind":"ObjectMatches","args":{{"object":{{"kind":"Source"}},"filter":{{"kind":"Property","args":{{"property":"ExiledCount","test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":{n}}}}}}}}}}}}}}}"#
+        );
+        lower::flow::condition(&parse(text.as_bytes()).expect("a condition"))
+    };
+    assert!(test(1).is_ok());
+    assert!(test(3).is_err());
+}

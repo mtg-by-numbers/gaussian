@@ -199,6 +199,7 @@ mod tests {
             ManaRun,
             ReplStaging,
             ExecStaging,
+            TurnTags,
         ];
         let mut names: Vec<&str> = all.iter().map(|c| c.name()).collect();
         names.sort_unstable();

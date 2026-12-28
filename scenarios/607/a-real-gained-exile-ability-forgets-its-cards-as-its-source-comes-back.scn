@@ -1,0 +1,46 @@
+# Four seats. 1ef3b48a has both abilities of e23bf6bd in the graveyard (CR 607.5). It exiles a creature with the first,
+# leaves and comes back: it is a new object (CR 400.7), and its second ability returns nothing (CR 607.2a).
+scenario a-real-gained-exile-ability-forgets-its-cards-as-its-source-comes-back
+cites 607.5 607.2a
+source cr-rule 607.5
+seats 4
+format commander
+tag exile oracle multiplayer
+def "Card S" oracle 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c
+def "Card T" oracle e23bf6bd-bc97-425d-902a-c6b606e82b65
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card S" as @s
+card p1 graveyard "Card T" as @t
+card p1 battlefield "Card A" as @a
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+
+[actions]
+p1 op MOVE @s exile
+p1 op MOVE @s battlefield
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+stack 0

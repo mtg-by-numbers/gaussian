@@ -441,7 +441,6 @@ fn counted_op(base: &Value, (p, t): (i8, i8), st: &Subtypes) -> Option<(Op, u16)
         .or_else(|| cda::size_base(base, st))
         .or_else(|| counters_on_source(base))
         .or_else(|| commander_casts(base).map(|a| (a, 0)))
-        .or_else(|| seat_counters(base).map(|a| (a, 0)))
         .or_else(|| {
             (p == 1 && t == 1)
                 .then(|| commander_mv(base).map(|a| (a, 0)))

@@ -68,6 +68,8 @@ pub enum Chooser {
     Player(PlayerRef),
     /// An opponent the controller names: "target creature of an opponent's choice".
     AnOpponent,
+    /// Nobody: "target creature chosen at random".
+    AtRandom,
 }
 
 /// A characteristic a [`TargetTotal`] sums (CR 202.3, 208.1).
@@ -104,7 +106,8 @@ pub struct TargetTotal {
 
 /// A target word spread over `places` optional targets from `start` of which
 /// at most `max` are chosen, `max` read from the game when the ability's
-/// targets are chosen (times kicked, an event's amount, a count of objects).
+/// targets are chosen (times kicked, an event's amount, a count of objects). With no places in a
+/// trigger that chooses modes, `max` is the most modes ("choose up to X", CR 700.2, 603.3c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TargetRead {
     /// The word's first target.

@@ -72,11 +72,14 @@ fn played_elsewhere(idx: &TrigIndex<'_>, c: ZoneClass) -> Bits {
 
 /// The class of the `ZoneMove` `ev` from zone `from`, as a trigger hears it. A phased-in permanent
 /// that leaves the game with its owner leaves the battlefield (CR 603.6c, 800.4a), though it goes
-/// to no zone; a row of cause `Cease` with an object in `b` is a half of a melded permanent.
+/// to no zone; one that becomes part of a melded permanent does not.
 pub(super) fn move_class<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, from: u8) -> ZoneClass {
     let n = g.regions().n;
     let c = zone::zone_class(ev.cause, from, unpack_dest(ev.c()).0, n);
-    if c == ZoneClass::Cease && from == zone::battlefield(n) && ev.b == 0 && phased_in(g, ev) {
+    // Engine point (CR 603.6c, 708.9): wrong, one that lay face down, whose card the row names, is unheard.
+    let part = crate::act::entering::meld::is_meld_cease(ev)
+        || ev.b != 0 && gx_state::mutant::on("face-down-leaving-with-its-owner-is-unheard");
+    if c == ZoneClass::Cease && from == zone::battlefield(n) && !part && phased_in(g, ev) {
         return ZoneClass::LeaveOther;
     }
     c

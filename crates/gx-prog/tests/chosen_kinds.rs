@@ -30,7 +30,8 @@ fn a_stored_value_is_read_by_its_question() {
 /// What a reader asks for, so its walk over the link rows can stop.
 #[test]
 fn a_reader_asks_for_the_kinds_it_compares() {
-    assert_eq!(FILTER, one(kind::TYPE) | one(kind::COLOUR) | one(kind::PLAYER) | one(kind::NAME));
+    let named = one(kind::TYPE) | one(kind::COLOUR) | one(kind::PLAYER) | one(kind::NAME);
+    assert_eq!(FILTER, named | one(kind::CARD_TYPE) | one(kind::PARITY));
     for k in 1..=ROWS.len() as u8 {
         assert_eq!(row(k).unwrap().on_stack, ON_STACK & one(k) != 0);
     }

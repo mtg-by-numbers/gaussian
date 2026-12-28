@@ -190,14 +190,6 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
             }
             pump(p, t)
         }
-        // CR 702.16a: protection from colours; another quality refuses in the compile.
-        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Protection") => {
-            super::mech::protection(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
-        }
-        // CR 702.14a, 613.1f: granted landwalk (basic and non-basic variants).
-        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Landwalk") => {
-            super::mech::landwalk(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
-        }
         // CR 702.21a, 613.1f: granted ward, a mana or life cost.
         Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Ward") => {
             super::ability::ward::ward(a)
@@ -205,7 +197,11 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
                 .map(Change::GrantKeyword)
         }
         Some("GrantKeyword") => {
-            let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
+            let k = super::ability::keyword_node(a);
+            if let Some(k) = super::mech::with_quality(k) {
+                return k.map(Change::GrantKeyword);
+            }
+            let n = kind(k).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
             grantable(k).map(Change::GrantKeyword)
         }
@@ -355,6 +351,12 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         return Err(format!("StaticKind::{}", variant(x)));
     }
     check_keys(x, &["kind", "affected", "changes"])?;
+    if let Some(s) = super::rule::blocked_as_though(x) {
+        return s.map(Ability::Static);
+    }
+    if let Some(k) = super::rule::attached_only_to(x) {
+        return k.map(Ability::Keyword);
+    }
     let all_players = super::player_rule::all_events_cant_happen(
         x.get("changes").and_then(Value::arr).unwrap_or(&[]),
     );
@@ -542,6 +544,51 @@ pub fn conditional_list(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         return None;
     }
     Some(split_list(x, then, otherwise))
+}
+
+/// A static that gives protection from each of the colours of what it affects, or among the objects of a
+/// set (CR 702.16a, 611.3a): one static for each colour, over what has that colour or while the set has
+/// one of that colour. `None` for any other ability.
+pub(super) fn protection_from_colours(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    use super::mech::{ColoursOf, each_colour};
+    if kind(a) != Some("Static") {
+        return None;
+    }
+    let x = args(a);
+    let [c] = x.get("changes")?.arr()? else {
+        return None;
+    };
+    let (of, each) = each_colour(c)?;
+    let one = |(test, change): &(Value, Value)| {
+        let since = crate::fields::mark();
+        let whole = super::anyof::with(x, "changes", &Value::Arr(vec![change.clone()]));
+        let Ability::Static(mut s) = ability(&whole)? else {
+            return Err(shape("protection from colours"));
+        };
+        crate::fields::read_rewritten(since, x, &whole);
+        let test = super::filter::filter(test)?;
+        match &of {
+            // Wrong lowering (scenario mutant): from every colour, whatever it has.
+            _ if crate::toggle::on("protection-from-colours-it-lacks") => {}
+            ColoursOf::Affected => match &mut s.scope {
+                Scope::Objects(gx_ir::filter::ObjSet::Zone { filter, .. }) => {
+                    *filter = super::filter::and(filter.clone(), test);
+                }
+                _ => return Err("engine:protection quality".into()),
+            },
+            ColoursOf::Among(set) => {
+                let mut set = super::filter::set(set)?;
+                let gx_ir::filter::ObjSet::Zone { filter, .. } = &mut set else {
+                    return Err("engine:protection quality".into());
+                };
+                *filter = super::filter::and(filter.clone(), test);
+                s.cond = Some(gate::counted(&set, 1)?);
+            }
+            ColoursOf::One(_) => return Err("engine:protection quality".into()),
+        }
+        Ok(Ability::Static(s))
+    };
+    Some(each.iter().map(one).collect())
 }
 
 /// Negates a static condition, collapsing a double negation so

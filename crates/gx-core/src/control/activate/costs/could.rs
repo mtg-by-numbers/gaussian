@@ -30,6 +30,8 @@
 //! answer itself is never kept: the filter may read anything. Debug builds run
 //! the old walk (`twin`) beside the board and require the same answer.
 
+#[cfg(test)]
+mod tests;
 #[cfg(debug_assertions)]
 mod twin;
 
@@ -37,7 +39,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs;
 use gx_state::event::chars_field::FieldMask;
-use gx_state::event::mana as unit;
+use gx_state::event::{facet, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
@@ -162,14 +164,15 @@ impl Ask {
 /// written, so the store, and the views built from it, are as they were when
 /// it is the same.
 fn facets<D: Buffer + ?Sized>(d: &D) -> u32 {
-    let v = d.view();
-    v.generations
-        .get(..4 * 64)
-        .unwrap_or(&[])
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .fold(1u32, |s, &b| s.wrapping_add(u32::from_le_bytes(b)))
+    sum(d.view().generations)
+}
+
+/// [`facets`] of the words `generations`: the facets' only. The words after them hold what is built
+/// from the store, and the stamp of the check for ended links (`gx-view::derive::links_seen`), which
+/// may go down and so hide a write.
+fn sum(generations: &[u8]) -> u32 {
+    let words = generations.as_chunks::<4>().0.iter().take(facet::COUNT);
+    words.fold(1u32, |s, &b| s.wrapping_add(u32::from_le_bytes(b)))
 }
 
 /// Fast-path check borrowing `cx.could` in place when `!b.has_follows`.

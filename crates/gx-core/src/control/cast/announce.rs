@@ -573,7 +573,8 @@ pub fn share_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, i: usize) -> u16 {
 /// chosen mode m, 0 when it has no choice run (the run's word 0, 05). A
 /// triggered ability's chosen mode is its [`MODE_TAG`] word, beside its
 /// event-group word and any source-LKI snapshot (CR 603.3c, 700.2a,
-/// D-ARCH1), so a mode chosen for an ability reads the same here.
+/// D-ARCH1), so a mode chosen for an ability reads the same here. A fact of the cast
+/// ([`stack_word::AS_CAST`]) reads as one of two modes, without its mark.
 pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
     let r = g.regions();
     let si = usize::from(o.slot);
@@ -585,7 +586,7 @@ pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
         .get(si)
         .and_then(|s| stack_word::run(s.choice_at))
         .and_then(|(first, _)| r.choices.get(first).copied())
-        .unwrap_or(0)
+        .map_or(0, |w| w & !stack_word::AS_CAST)
 }
 
 /// The choice-pool words of `spell`'s run: the mode word, then two shares

@@ -44,7 +44,7 @@ decision p2 choose
 lost p1
 
 [actions]
-p2 choose 1
+p2 choose p2
 
 [expect]
 stack 0

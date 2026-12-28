@@ -81,6 +81,7 @@ impl Side {
                 (side::PERMIT, s.permits.is_empty()),
                 (side::GIVEN_RULES, !statics.any_granted_rules()),
                 (side::TARGET_WATCH, !trigger_other::asks_targeted(rows)),
+                (side::PLAYER_AURA, !rows.iter().any(Row::enchants_player)),
             ]);
         s.flags = empty.fold(0, |w, (t, none)| if none { w } else { w | side::flag(t) });
         Ok(s)

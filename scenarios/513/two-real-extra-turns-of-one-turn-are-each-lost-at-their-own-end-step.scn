@@ -1,0 +1,63 @@
+# A player casts two instants in one turn, each for an extra turn that is lost at its own end step. The newer turn is
+# taken first, and only its own trigger triggers there. That one is countered, so the player goes on to the older extra turn,
+# where the other one triggers.
+scenario two-real-extra-turns-of-one-turn-are-each-lost-at-their-own-end-step
+cites 513.1
+source cr-rule 513.1
+seats 2
+format duel
+tag turn extra trigger delayed oracle
+def "Rushed Day" oracle 8d0adc5c-3fdd-4e22-b783-5651f8e57b65
+
+[setup]
+card p1 hand "Rushed Day" as @s
+card p1 hand "Rushed Day" as @t
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 cast @t
+p1 pass
+p2 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end
+stack 1
+
+[actions]
+p1 op COUNTER stack-top
+
+[expect]
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+lost p1

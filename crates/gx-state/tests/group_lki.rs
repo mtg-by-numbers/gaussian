@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_state::event::emit::{
     GROUP_LKI_BIT, NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, ability_group,
-    ability_group_word_offset, bytes_to_words, group_lki_cause, lki_to_bytes, pend,
+    ability_group_word_offset, bytes_to_words, group_lki_cause, lki_row_counter, lki_to_bytes, pend,
     pending_to_bytes, pflag, stack_word, trig_put,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, next_batch, open_mark, rollback};
@@ -428,6 +428,52 @@ fn undo_rollback_restores_pending_and_stack_group_lki_byte_equal() {
         *g == snap_stack,
         "stack GroupLki rollback must be byte-equal"
     );
+}
+
+/// A member that departs again gives its image up for the new one (CR 608.2h, 702.26d), also when nothing but
+/// its counters has changed; the old row is free then, an undo brings it back, and a drop frees the rest.
+#[test]
+fn a_member_that_departs_again_is_held_as_it_is_now() {
+    const KIND: u8 = 12;
+    // An image from when it phased out goes to the zone it is in (CR 702.26d).
+    let here = zone::battlefield(4);
+    let (mut g, mut d, [a, b, _]) = setup();
+    let armed = gx_alloc::check::arm();
+    let (pw, pn) = pend_group_payload::<32>(a, &[a, b]);
+    let batch = next_batch(&mut *g).unwrap();
+    let pend = Event::new(K::TriggerPend, batch).with_cause(pend::GROUP);
+    emit::<Undo, (), St>(&mut g, &mut d, &mut (), &pend, &pw[..pn]).unwrap();
+    let (first, _) = stack_word::run(g.pending[0].group_at).unwrap();
+
+    let mut leaves = |g: &mut St, to: u8| {
+        let batch = next_batch(g).unwrap();
+        let ev = Event::new(K::GroupLki, batch).with_cause(group_lki_cause::PENDING);
+        emit::<Undo, (), St>(g, &mut d, &mut (), &ev, &lki_words(a, to)).unwrap();
+        let used = (0..g.lki.len()).filter(|&i| !zone::bit(&g.lki_free, i)).count();
+        let row = g.targets[first];
+        assert_eq!((used, row.incarnation), (1, 0));
+        let l = g.lki[usize::from(row.slot)];
+        assert_eq!((l.old, l.refs), (a.to_u32(), 1));
+        (l.to, lki_row_counter(&l, &g.lki_spill, KIND))
+    };
+    assert_eq!(leaves(&mut g, here), (here, 0));
+    for n in [2, 3, 0] {
+        g.slots[usize::from(a.slot)].counters_0 = if n == 0 { 0 } else { u32::from(KIND) | n << 8 };
+        assert_eq!(leaves(&mut g, here), (here, n));
+        assert_eq!(leaves(&mut g, here), (here, n), "told twice");
+    }
+
+    let before = *g;
+    let mark = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    assert_eq!(leaves(&mut g, zone::graveyard(0)), (zone::graveyard(0), 0));
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), mark, &mut [], &[]).unwrap();
+    assert!(*g == before, "the first image is back, byte for byte");
+
+    let batch = next_batch(&mut *g).unwrap();
+    let drop = Event::new(K::TriggerPut, batch).with_cause(trig_put::DROP);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &drop, &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(pools_empty(&g), (true, true, true));
 }
 
 /// Operand validation: `img.old == 0`, `incarnation == 0`, short payload,

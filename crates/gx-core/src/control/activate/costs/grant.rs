@@ -24,15 +24,19 @@
 //! each ends the grant, moves it to another permanent or changes the face's abilities.
 //!
 //! An ability whose text names the object that gave it (CR 113.10, 201.5a, 400.7) has the key
-//! too: as it goes on the stack [`keep_giver`] finds the grant again by it, before a cost can
-//! move the giver, and keeps the giver as the ability's named object (choice word 0, as an object
+//! too: as it goes on the stack [`by_key`] finds the grant again by it, before a cost can
+//! move the giver, and [`keep_giver`] keeps the giver as the ability's named object (choice word 0, as an object
 //! its cost named: last known once it leaves, CR 608.2h, and a copy takes it over, CR 707.10).
+//!
+//! An ability linked to another one of its card (CR 607.5) has the key for the same reason: the card it is of
+//! is kept beside it, and beside each card it exiles ([`keep_origin`]).
 //!
 //! Cost: a granted "only once" ability pays one layer-6 walk per readiness test. Design:
 //! [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use core::mem::offset_of;
 
+use crate::marks::link::{LINK_ORIGIN, tag};
 use gx_state::event::emit::stack_word;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
@@ -54,8 +58,9 @@ pub(in crate::control::activate) const KEY: usize = offset_of!(CastFrame, from);
 const LISTED: usize = 16;
 
 /// One granted ability as the layer-6 walk gives it: its routine, the timestamp of the grant,
-/// the object that made it and its place among all the abilities given.
-type Given = (u16, u32, u32, usize);
+/// the object that made it, its place among all the abilities given and, for one of "all activated
+/// abilities of" a set, the card it is of (0 for any other).
+type Given = (u16, u32, u32, usize, u32);
 
 /// The abilities other than mana abilities that effects gave the permanent in `slot`, in the walk's
 /// order, and how many; `None` when the walk failed or there are more than [`LISTED`]. A mana
@@ -65,7 +70,7 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
 ) -> Option<([Given; LISTED], usize)> {
     let prog = cx.env.derive.prog;
-    let mut list = [(0u16, 0u32, 0u32, 0usize); LISTED];
+    let mut list = [(0u16, 0u32, 0u32, 0usize, 0u32); LISTED];
     let (mut n, mut all, mut over) = (0usize, 0usize, false);
     let env = &mut *cx.env;
     let walked = chars::layer6_trace(
@@ -92,7 +97,7 @@ fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     }
                     match list.get_mut(n) {
                         Some(d) => {
-                            *d = (r, s.ts, s.src, all - 1);
+                            *d = (r, s.ts, s.src, all - 1, s.of);
                             n += 1;
                         }
                         None => over = true,
@@ -131,28 +136,47 @@ pub(super) fn key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if gx_state::mutant::on("once-ever-grant-key-ignored") {
         return 0;
     }
-    let Some(i) = at.checked_sub(1) else {
-        return 0;
-    };
-    let prog = cx.env.derive.prog;
-    if cx.pull(ViewId::Chars).is_err() {
-        return 0;
-    }
-    let face = plain::face_of(cx.g, &*cx.d, prog, slot);
-    let own = face.map_or(0, |(card, f)| act_sets::own_count(prog, card, f));
-    let Some(j) = i.checked_sub(own).map(usize::from) else {
-        return 0;
-    };
-    match given(cx, slot) {
-        Some((list, n)) => (list.iter().take(n))
-            .position(|g| (g.0, g.3) == (routine, j))
-            .map_or(0, |at| mark(&list, at)),
-        None => 0,
-    }
+    find(cx, slot, routine, at).map_or(0, |(list, j)| mark(&list, j))
 }
 
-/// [`keep_giver`] for the ability `ab`, just put on the stack as `o` by the frame at `at`, when an effect
-/// gave its source `src` an ability and the text of `ab` names its giver.
+/// The abilities [`given`] to the permanent in `slot` and which of them is the one at place `at` with
+/// routine `routine`; `None` for a printed one.
+fn find<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    routine: u16,
+    at: u8,
+) -> Option<([Given; LISTED], usize)> {
+    let i = at.checked_sub(1)?;
+    let prog = cx.env.derive.prog;
+    cx.pull(ViewId::Chars).ok()?;
+    let face = plain::face_of(cx.g, &*cx.d, prog, slot);
+    let own = face.map_or(0, |(card, f)| act_sets::own_count(prog, card, f));
+    let j = usize::from(i.checked_sub(own)?);
+    let (list, n) = given(cx, slot)?;
+    (list.iter().take(n))
+        .position(|g| (g.0, g.3) == (routine, j))
+        .map(|k| (list, k))
+}
+
+/// The card that the ability at place `at` of the permanent in `slot` is of, as
+/// `gx_prog::filter::FilterCx::origin` has it: for its targets before it is on the stack.
+#[cold]
+#[inline(never)]
+pub(super) fn asker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    routine: u16,
+    at: u8,
+) -> u32 {
+    let of = find(cx, slot, routine, at).and_then(|(list, j)| list.get(j).map(|g| g.4));
+    of.filter(|&o| o != 0)
+        .map_or(0, |o| 1 << 16 | u32::from(tag(o)))
+}
+
+/// For the ability `ab`, just put on the stack as `o` by the frame at `at`, when an effect gave its
+/// source `src` an ability: keeps the giver when the text of `ab` names it ([`keep_giver`]), and the card
+/// it is of when it is linked to another ability of that card ([`keep_origin`]).
 #[inline]
 pub(in crate::control::activate) fn named_giver<
     J: Journal,
@@ -165,42 +189,86 @@ pub(in crate::control::activate) fn named_giver<
     at: usize,
     ab: &gx_prog::spell::Ability<'_>,
 ) -> Result<(), StepError> {
-    let given = chars::grants_at(cx.d.view().chars, usize::from(src.slot)).1 != 0;
-    if !given || !gx_prog::spell::names_giver(ab.effect.ops) {
+    if chars::grants_at(cx.d.view().chars, usize::from(src.slot)).1 == 0 {
+        return Ok(());
+    }
+    let (names, linked) = (gx_prog::spell::names_giver(ab.effect.ops), ab.is_linked());
+    if !names && !linked {
         return Ok(());
     }
     let key = cx.read(at + KEY, 2) as u16;
-    keep_giver(cx, (src, o), (ab.effect.routine, key))
+    // A printed ability has no key; one that names its giver is never printed.
+    if key == 0 && !names {
+        return Ok(());
+    }
+    let giver = by_key(cx, src, (ab.effect.routine, key))?;
+    if names {
+        keep_giver(cx, (src, o), giver.2)?;
+    }
+    if linked && giver.4 != 0 {
+        keep_origin(cx, (src, o), giver.4)?;
+    }
+    Ok(())
 }
 
-/// Keeps the object that gave the ability `o`, just put on the stack from `src` with the mark
-/// value `key`, as the ability's named object (CR 113.10, 201.5a, 400.7). A giver that cannot be
-/// told is the counted stall: the ability never resolves without it or with another.
+/// The ability of `src` with this routine and mark value. One that cannot be told is the counted
+/// stall: the ability never resolves without what it was given with, or with another.
 #[cold]
 #[inline(never)]
-fn keep_giver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn by_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (src, o): (ObjRef, ObjRef),
+    src: ObjRef,
     (routine, key): (u16, u16),
-) -> Result<(), StepError> {
+) -> Result<Given, StepError> {
     let found = given(cx, src.slot).and_then(|(list, n)| {
         let of = |j: &usize| list.get(*j).is_some_and(|g| g.0 == routine) && mark(&list, *j) == key;
         let mut all = (0..n).filter(of);
         let j = all.next().filter(|_| key != 0 && all.next().is_none())?;
-        list.get(j).map(|g| g.2)
+        list.get(j).copied()
     });
-    let Some(giver) = found else {
-        return Err(StepError::Stall(CapacityExceeded {
-            what: Capacity::Listing,
-            need: 1,
-            free: 0,
-        }));
-    };
+    found.ok_or(untold())
+}
+
+/// The counted stall of an ability whose giver cannot be told.
+pub(super) const fn untold() -> StepError {
+    StepError::Stall(CapacityExceeded {
+        what: Capacity::Listing,
+        need: 1,
+        free: 0,
+    })
+}
+
+/// Keeps `giver`, the object that gave the ability `o`, just put on the stack from `src`, as the
+/// ability's named object (CR 113.10, 201.5a, 400.7).
+fn keep_giver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (src, o): (ObjRef, ObjRef),
+    giver: u32,
+) -> Result<(), StepError> {
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)
         .with_a(o.to_u32())
         .with_b(crate::trigger::named_giver(giver, src.to_u32()))
         .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
     cx.emit_with(&ev, &[])?;
+    Ok(())
+}
+
+/// Keeps the card `of` that the ability `o` of `src` is of ([`LINK_ORIGIN`]; CR 607.5). What `src` chose
+/// for an ability of its own is no choice for this one (CR 607.5a).
+fn keep_origin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (src, o): (ObjRef, ObjRef),
+    of: u32,
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    let ev = Event::new(K::LinkSet, b)
+        .with_a(o.to_u32())
+        .with_b(u32::from(LINK_ORIGIN) | u32::from(tag(of)) << 16);
+    cx.emit_with(&ev, &[])?;
+    if crate::chosen::has_choice(cx.g, src.to_u32()) {
+        let b = cx.batch()?;
+        cx.emit_with(&crate::chosen::unlinked_row(o.to_u32(), 0, b), &[])?;
+    }
     Ok(())
 }

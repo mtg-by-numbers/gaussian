@@ -7,11 +7,11 @@
 //! [04 "Data"](../../../../docs/hld/04-control-stack.md).
 
 use gx_state::event::emit::{
-    NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, SpellImage, ability_host_row, frame,
+    NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, SpellImage, ability_host_row, frame, phased_image,
 };
 use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
@@ -36,37 +36,43 @@ pub(crate) fn ability_source_lki<G: EmitStore + ?Sized>(
     si: usize,
     src: u32,
 ) -> Option<ChEntry> {
-    use push_ability::LKI_MASK;
-    if src == 0 {
-        return None;
-    }
-    let r = g.regions();
-    let obj = r.slots.get(si)?;
-    if obj.stack_source != src {
-        return None;
-    }
-    let row = usize::from((obj.cast_flags & LKI_MASK).checked_sub(1)?);
-    if lki_is_free(r.lki_free, row) {
-        return None;
-    }
-    let l = r.lki.get(row).filter(|l| l.old == src)?;
+    let l = stack_source_lki_row(g, si, src)?;
     Some(chars::from_bytes(&l.chars_copy))
 }
 
 /// Last-known characteristics of departed event-group member `src` held by
-/// stack ability slot `si` (CR 603.10a, 608.2h, 702.15c, 702.2e).
+/// stack ability slot `si` (CR 603.10a, 608.2h, 702.15c, 702.2e), or of the event's other object or the
+/// giver, which stand behind the members.
 #[cold]
 #[inline(never)]
 fn top_group_lki<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -> Option<ChEntry> {
-    let (group_at, has_lki) = {
-        let r = g.regions();
-        gx_state::event::emit::ability_group(r.slots, r.choices, si)?
-    };
-    if !has_lki {
-        return None;
-    }
-    let l = group_lki_row(g, group_at, src)?;
+    let l = whole_group_row(g, si, src)?;
     Some(chars::from_bytes(&l.chars_copy))
+}
+
+/// The row that the run of stack ability `si`'s event keeps of `obj`, a member of its group or not.
+fn whole_group_row<G: EmitStore + ?Sized>(g: &mut G, si: usize, obj: u32) -> Option<Lki> {
+    let r = g.regions();
+    // Engine point (CR 608.2h): wrong, nothing is known of what stands behind the members.
+    let (at, has_lki) = match gx_state::mutant::on("gone-event-other-unknown") {
+        true => gx_state::event::emit::ability_group(r.slots, r.choices, si)?,
+        false => gx_state::event::emit::ability_group_whole(r.slots, r.choices, si)?,
+    };
+    group_lki_row(g, at, obj).filter(|_| has_lki)
+}
+
+/// What the object or ability that resolves keeps of `obj`, which left before: its row and its facts word
+/// (CR 113.7a, 608.2h). `None` when nothing kept it.
+#[cold]
+#[inline(never)]
+pub(crate) fn held_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<(Lki, u64)> {
+    let top = resolving_stack_slot(g)?;
+    let l = top_source_lki_row(g, obj)
+        .or_else(|| top_subject_lki_row(g, obj))
+        .or_else(|| whole_group_row(g, top, obj))
+        .or_else(|| target::held_target_lki(g, obj))?;
+    let facts = gx_state::event::emit::lki_row_facts(&l, g.regions().lki_spill);
+    Some((l, facts.unwrap_or(0)))
 }
 
 /// The event group (`stack_word` position) the resolving triggered ability holds, if any
@@ -167,6 +173,71 @@ pub(crate) fn group_lki_row<G: EmitStore + ?Sized>(
         }
     }
     None
+}
+
+/// Whether the object in slot `si` is read as it was when it phased out, where that is known (CR 702.26b).
+#[inline]
+fn is_out(slots: &[Slot], si: usize) -> bool {
+    // Engine point (CR 702.26d; wrong): once it phased out, it stays what it was.
+    (slots.get(si)).is_some_and(|s| s.status & zone::status::PHASED_OUT != 0)
+        || gx_state::mutant::on("phased-in-member-is-the-old-one")
+}
+
+/// Row `row` that an ability holds, when it is in use and tells how its object last was. The image of an object
+/// that phased out does not once that has phased in: it is the same object still (CR 702.26d).
+fn row_at<G: EmitStore + ?Sized>(g: &mut G, row: usize) -> Option<Lki> {
+    let r = g.regions();
+    let l = r.lki.get(row).filter(|_| !lki_is_free(r.lki_free, row))?;
+    let back = phased_image(l)
+        && gx_state::store::resolve(r.slots, ObjRef::from_u32(l.old))
+            .is_some_and(|si| !is_out(r.slots, usize::from(si)));
+    (!back).then_some(*l)
+}
+
+/// The slot in which the resolving ability reads object `obj` as it is now. `None` for one that is gone, and
+/// for a permanent that is phased out while the ability holds how it was, as its own source, what its cost
+/// named, its source's host or a member of the event group at `group`: the readers then take what was last
+/// known ([`held_lki`]; CR 608.2h, 702.26b).
+#[inline]
+pub(crate) fn here<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<usize> {
+    source_here(g, (group, 0), obj)
+}
+
+/// [`here`] for the source `obj` of the ability `q`, which may wait on the stack or be about to be put there; 0
+/// for the resolving ability's readers.
+#[inline]
+pub(crate) fn source_here<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (group, q): (Option<u16>, u32),
+    obj: u32,
+) -> Option<usize> {
+    let r = g.regions();
+    let si = usize::from(gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))?);
+    (!is_out(r.slots, si) || !held_from_phasing(g, (group, q), obj)).then_some(si)
+}
+
+/// Whether an ability that [`source_here`] is asked for holds `obj` as it phased out.
+#[cold]
+#[inline(never)]
+fn held_from_phasing<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (group, q): (Option<u16>, u32),
+    obj: u32,
+) -> bool {
+    if group.is_some_and(|at| group_lki_row(g, at, obj).is_some()) {
+        return true;
+    }
+    let own = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(q))
+        .and_then(|si| stack_source_lki_row(g, usize::from(si), obj));
+    own.or_else(|| top_source_lki_row(g, obj))
+        .or_else(|| top_subject_lki_row(g, obj))
+        .or_else(|| top_host_lki_row(g, obj))
+        .or_else(|| (q != 0).then(|| pending_source_lki_row(g, obj)).flatten())
+        .is_some_and(|l| phased_image(&l))
 }
 
 /// The LKI row, and whether its spell had targets, that event group
@@ -292,10 +363,7 @@ fn stack_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -
         return None;
     }
     let row = usize::from((obj.cast_flags & LKI_MASK).checked_sub(1)?);
-    if lki_is_free(r.lki_free, row) {
-        return None;
-    }
-    r.lki.get(row).copied().filter(|l| l.old == src)
+    row_at(g, row).filter(|l| l.old == src)
 }
 
 /// Resolving triggered ability's held `Lki` row for departed source `src`
@@ -308,15 +376,15 @@ pub(crate) fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> 
 /// Pending trigger's held `Lki` row for departed source `src` before
 /// `TriggerPut` moves it onto a stack object (CR 603.3d, 400.7e).
 fn pending_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki> {
-    let r = g.regions();
-    for (i, p) in r.pending.iter().enumerate() {
-        if lki_is_free(r.pending_free, i) || p.source != src || p.source_lki == NO_LKI {
+    for i in 0..g.regions().pending.len() {
+        let r = g.regions();
+        let Some(p) = r.pending.get(i).filter(|p| {
+            !lki_is_free(r.pending_free, i) && p.source == src && p.source_lki != NO_LKI
+        }) else {
             continue;
-        }
+        };
         let row = usize::from(p.source_lki);
-        if !lki_is_free(r.lki_free, row)
-            && let Some(&l) = r.lki.get(row).filter(|l| l.old == src)
-        {
+        if let Some(l) = row_at(g, row).filter(|l| l.old == src) {
             return Some(l);
         }
     }
@@ -589,10 +657,7 @@ fn subject_row<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<Lki> {
         s.cast_x
     };
     let row = usize::from(held.checked_sub(1)?);
-    if lki_is_free(r.lki_free, row) {
-        return None;
-    }
-    r.lki.get(row).copied()
+    row_at(g, row)
 }
 
 /// The held host `Lki` row of the resolving ability (`SourceLki`, cause `HOST`;
@@ -601,10 +666,7 @@ fn resolving_host_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
     let top = resolving_stack_slot(g)?;
     let r = g.regions();
     let row = ability_host_row(r.slots.get(top)?)?;
-    r.lki
-        .get(row)
-        .filter(|_| !lki_is_free(r.lki_free, row))
-        .copied()
+    row_at(g, row)
 }
 
 /// Resolving ability's held host `Lki` row matching `obj` (CR 301.5, 303.4, 608.2h).

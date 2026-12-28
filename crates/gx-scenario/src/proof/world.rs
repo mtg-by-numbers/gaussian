@@ -363,6 +363,16 @@ impl World {
         (!matches!(s, This | Target(_)) || v.iter().all(|i| !self.things[*i].moved)).then_some(v)
     }
 
+    /// "Each other" in an instant or sorcery is other than what it created: a spell is no
+    /// permanent, so "not the source" would leave nothing out (CR 109.2, 608.2c).
+    fn beside_made(&self, i: usize, f: &Filt) -> bool {
+        let spell = || {
+            let types = &self.things[self.this].card.types;
+            types.iter().any(|t| t == "Instant" || t == "Sorcery")
+        };
+        matches!(f, Filt::Same(s) if **s == Sel::This) && self.more.born.contains(&i) && spell()
+    }
+
     pub fn is(&self, i: usize, f: &Filt) -> Option<bool> {
         let t = &self.things[i];
         Some(match f {
@@ -371,7 +381,7 @@ impl World {
             Filt::Some(fs) => fs
                 .iter()
                 .try_fold(false, |a, f| Some(a || self.is(i, f)?))?,
-            Filt::Not(f) => !self.is(i, f)?,
+            Filt::Not(f) => !self.is(i, f)? && !self.beside_made(i, f),
             Filt::Type(x) => t.card.types.contains(x),
             Filt::Subtype(x) => t.card.subtypes.contains(x),
             Filt::Supertype(x) => t.card.supertypes.contains(x),

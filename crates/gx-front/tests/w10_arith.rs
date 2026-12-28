@@ -183,7 +183,7 @@ fn a_life_total_lowers() {
         lower(&n("Life", r#"{"kind":"Bound","args":0}"#)),
         Ok(ex(Expr::Life(PlayerRef::Bound(0))))
     );
-    assert_eq!(refusal(lower(&n("Speed", YOU))), "Expr::PlayerNumber");
+    assert_eq!(lower(&n("Speed", YOU)), Ok(ex(Expr::Speed(PlayerRef::You))));
 }
 
 /// Four levels lower; a fifth refuses `shape:expression depth`.

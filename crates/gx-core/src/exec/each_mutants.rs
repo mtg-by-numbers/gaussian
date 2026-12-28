@@ -55,15 +55,18 @@ pub(super) fn group_recheck() -> bool {
     gx_state::mutant::on("group-member-rechecks-type")
 }
 
+/// Engine point `effect-reaches-phased-out` (CR 702.26e): wrong, the `each` loop sees a phased-out object and a
+/// set takes it.
+pub(in crate::exec) fn reaches_phased_out() -> bool {
+    gx_state::mutant::on("effect-reaches-phased-out")
+}
+
 /// Whether the `each` loop skips slot `s`: an empty slot or a phased-out
 /// object, and, as a wrong engine (`library-count-own-only`, CR 401.3), a
-/// card in a library other than the counting controller's. Engine point
-/// `effect-reaches-phased-out` (CR 702.26e): wrong, a phased-out object is
-/// seen.
+/// card in a library other than the counting controller's.
 pub(super) fn unseen(s: &gx_state::store::d01_store_identity_zones::Slot, controller: u8) -> bool {
     s.zone == gx_state::zone::NONE
-        || (s.status & gx_state::zone::status::PHASED_OUT != 0
-            && !gx_state::mutant::on("effect-reaches-phased-out"))
+        || (s.status & gx_state::zone::status::PHASED_OUT != 0 && !reaches_phased_out())
         || (s.zone == gx_state::zone::library(usize::from(s.owner()))
             && s.owner() != controller
             && gx_state::mutant::on("library-count-own-only"))

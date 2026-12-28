@@ -275,6 +275,7 @@ fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, 
                 player: None,
                 number: None,
                 first: false,
+                waits: None,
             })))
         }
         _ => Err(shape("delayed trigger ability")),

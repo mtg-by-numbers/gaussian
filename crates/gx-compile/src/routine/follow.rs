@@ -28,7 +28,7 @@ use super::Text;
 use crate::filter::Refusal;
 use gx_ir::{
     ability::TriggerEvent,
-    effect::{Destination, Effect},
+    effect::{Body, Destination, Effect},
     filter::{Filter, ObjRef, ObjSet, Zone},
 };
 
@@ -204,16 +204,23 @@ fn own_leave(ev: &TriggerEvent) -> bool {
     }
 }
 
-/// Whether a trigger whose routine `c` is may read the X of the spell its event is about
-/// (`Expr::CastSpellX`, CR 107.3e): only a player's cast has one spell with one X, and the
-/// waiting trigger keeps one number, so a body that reads the turn's count of casts beside it
-/// (CR 702.40a) refuses. A copy put on the stack is not cast (CR 707.10) and no such row hears it.
-pub fn cast_x(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Refusal> {
+/// Whether a trigger of body `b` may read the X of the spell or cycling ability its event is about
+/// (`Expr::CastSpellX`, CR 107.3a, 107.3e), marked in its routine `c`: only a player's cast has one
+/// spell with one X, and only the card discarded for a cycling cost one such ability (CR 702.29c; its row
+/// always keeps that X, `gx-core::trigger::carry`). The waiting trigger keeps one number, so a body that
+/// reads the turn's count of casts beside it (CR 702.40a) refuses. A copy put on the stack is not cast (CR 707.10) and no such row hears it.
+pub fn cast_x(ev: &TriggerEvent, b: &Body, c: &mut super::Compiled) -> Result<(), Refusal> {
+    let (x, amount) = super::targets::reads_event_x(b);
+    c.reads_cast_x |= x;
+    let one = matches!(
+        ev,
+        TriggerEvent::Cast { .. } | TriggerEvent::Discarded { cycled: true, .. }
+    );
     match c.reads_cast_x {
-        true if !matches!(ev, TriggerEvent::Cast { .. }) => {
-            Err("engine:x of a spell outside a trigger of its cast".into())
+        true if !one => Err("engine:x of a spell outside a trigger of its cast".into()),
+        true if c.reads_event_amount || amount => {
+            Err("engine:x of a spell beside the event's amount".into())
         }
-        true if c.reads_event_amount => Err("engine:x of a spell beside the event's amount".into()),
         _ => Ok(()),
     }
 }
@@ -236,6 +243,7 @@ fn left_battlefield(ev: &TriggerEvent) -> bool {
         TriggerEvent::Leaves(_) | TriggerEvent::LeavesAlive(_) => true,
         TriggerEvent::NthEachTurn(inner, _)
         | TriggerEvent::FromNthEachTurn(inner, _)
+        | TriggerEvent::NthOfTurn(inner, _)
         | TriggerEvent::OnceEachTurn(inner) => left_battlefield(inner),
         _ => false,
     }

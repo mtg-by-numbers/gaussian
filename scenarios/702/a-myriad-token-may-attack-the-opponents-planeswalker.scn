@@ -47,7 +47,7 @@ p1 choose yes
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose @w
 p1 pass-to p1 main2
 
 [expect]

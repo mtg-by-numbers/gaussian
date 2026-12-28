@@ -192,8 +192,32 @@ pub(super) fn forget<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Ok(())
 }
 
+/// The slots of the spells and abilities that [`departing`] leaves: more than one while a routine
+/// runs in place of a draw that a resolving spell or another routine makes (CR 614.11).
+#[derive(Clone, Copy)]
+pub(in crate::control) struct Held([u64; gx_state::store::n8::S.div_ceil(64)]);
+
+impl Held {
+    pub(in crate::control) const NONE: Held = Held([0; gx_state::store::n8::S.div_ceil(64)]);
+
+    /// Whether slot `i` is one of them.
+    pub(in crate::control) fn has(&self, i: usize) -> bool {
+        self.0.get(i / 64).is_some_and(|w| w >> (i % 64) & 1 != 0)
+    }
+
+    fn add(&mut self, i: usize) {
+        // Engine point (CR 608.2m): wrong, only the spell whose draw was replaced stays.
+        if gx_state::mutant::on("departed-routine-goes-with-its-player") {
+            *self = Held::NONE;
+        }
+        if let Some(w) = self.0.get_mut(i / 64) {
+            *w |= 1 << (i % 64);
+        }
+    }
+}
+
 /// Seats `mask` left the game and their objects are about to (CR 800.4a): the
-/// slot of the resolving spell or ability that one of them owns or controls.
+/// slot of each resolving spell or ability that one of them owns or controls.
 /// It resolves fully (CR 608.2m): the rest of its text reads its X, kicks,
 /// choices and targets, or its source, amount and event objects, from the stack
 /// object, so the departure leaves it and the frame removes it when the text
@@ -210,9 +234,9 @@ pub(in crate::control) fn departing<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
-) -> Result<Option<usize>, StepError> {
+) -> Result<Held, StepError> {
     let mut at = cx.top();
-    let mut held = None;
+    let mut held = Held::NONE;
     for _ in 0..=u8::MAX {
         let Some(f) = at else {
             break;
@@ -234,7 +258,7 @@ pub(in crate::control) fn departing<
                 let lost = gx_state::mutant::on("departed-ability-text-lost")
                     || !ability && gx_state::mutant::on("departed-spell-values-lost");
                 if mask & (seat_bit(s.controller()) | owner) != 0 && !lost {
-                    held = Some(si);
+                    held.add(si);
                 }
             }
         }

@@ -9,6 +9,7 @@
 //! | `Expr::TurnHistory(All, h)` | `GET_TALLY` of `h` with `tally::EVERY_SEAT`: the sum over every seat, a seat that left included (CR 700.4, 800.4a) |
 //! | `Compare(TurnHistory(..), op, n)` as a trigger's intervening if | the row `cond::TURN_HISTORY` of the same tally, tested when the event occurs (CR 603.4); the routine tests the read again on resolution |
 //! | `Expr::Watched { edge, filter }` | `GET_TALLY` of the controller's watch tally: the routine lists the watch (`Compiled::watches`) and the op names it by its routine-local id (`tally::watch_local`); the program's link gives it the program's id |
+//! | `Expr::Earlier(turns, of)` | the read of `of` with a watch of those turns (`Watch::span`), which the link makes a row kept as a turn begins (CR 500.1) |
 //! | `ActivePlayerIs(p)` | `EQ` of the active seat with the seat `p` names; as an event condition (or its `Not`) the row `cond::ACTIVE` (CR 102.1, 603.2) |
 //!
 //! The seat loop walks the opponents still in the game (CR 800.4a), and for a tally of the player
@@ -19,7 +20,7 @@
 use crate::filter::{Refusal, Site, fills};
 use crate::routine::{Compiled, Text, amount, players};
 use gx_ir::arith::WatchEdge;
-use gx_ir::arith::{Expr, History};
+use gx_ir::arith::{Expr, History, Turns};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
@@ -104,6 +105,10 @@ fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(
         | F::Permanent
         | F::Named(_)
         | F::Compare(Prop::ManaValue | Prop::Power | Prop::Toughness, _, Value::Fixed(_)) => Ok(()),
+        // CR 708.3: the status it has as it enters, which the slot of the permanent keeps.
+        F::FaceDown if matches!(edge, WatchEdge::Entered | WatchEdge::AnotherEntered) => Ok(()),
+        // CR 700.9, 608.2h: what is on it and attached to it as it dies.
+        F::Modified if edge == WatchEdge::Died => Ok(()),
         // CR 702.185a: the cost a spell was cast for, as it becomes cast.
         F::Warped if edge == WatchEdge::Cast => Ok(()),
         // CR 109.4: "on a creature you control", asked for the player who puts the counters.
@@ -245,16 +250,34 @@ fn list(
     watches: &mut Vec<Watch>,
     st: &crate::filter::Subtypes,
 ) -> Result<u16, Refusal> {
+    let w = watch_row(edge, f, batches, st)?;
+    enlist(w, watches)
+}
+
+/// The watch of `edge` over `f` in this turn.
+fn watch_row(
+    edge: WatchEdge,
+    f: &gx_ir::filter::Filter,
+    batches: bool,
+    st: &crate::filter::Subtypes,
+) -> Result<Watch, Refusal> {
     reads_characteristics(f, edge)?;
     let (site, fills) = match edge {
         WatchEdge::Cast => (Site::CastWatch, fills::CAST_WATCH),
+        // CR 700.9: `gx-core::act::tally::worn` reads the counters of what dies.
+        WatchEdge::Died => (Site::Other, fills::DIED_WATCH),
         _ => (Site::Other, 0),
     };
-    let w = Watch {
+    Ok(Watch {
         edge: edge_code(edge),
         filter: crate::filter::compile_with(f, site, st, fills)?,
         batches,
-    };
+        span: watch_tally::span::THIS_TURN,
+    })
+}
+
+/// The id of `w` in `watches`, which lists it once.
+fn enlist(w: Watch, watches: &mut Vec<Watch>) -> Result<u16, Refusal> {
     let k = match watches.iter().position(|x| *x == w) {
         Some(k) => k,
         None if watches.len() < watch_tally::MAX_WATCHES => {
@@ -264,6 +287,75 @@ fn list(
         None => return Err("engine:watched filters in one routine".into()),
     };
     Ok(watch_tally::watch_local(k))
+}
+
+/// The players and the routine-local id of what [`Expr::Earlier`] reads of `turns` (CR 500.1): a
+/// watch of those turns over the fixed tally or the watch that `of` counts in one turn.
+fn kept(
+    turns: Turns,
+    of: &Expr,
+    watches: &mut Vec<Watch>,
+    st: &crate::filter::Subtypes,
+) -> Result<(PlayerSet, u16), Refusal> {
+    let you = PlayerSet::One(PlayerRef::You);
+    let (who, w) = match of {
+        // Not in the row, or a mask of seats: neither is a count that is kept.
+        Expr::TurnHistory(_, History::LandsPlayed | History::Attacked) => {
+            return Err("engine:earlier turn of that count".into());
+        }
+        Expr::TurnHistory(who, h) => (
+            *who,
+            Watch {
+                edge: watch_tally::edge::tally(id(*h)?),
+                filter: gx_prog::filter::Filter::ANY,
+                batches: false,
+                span: watch_tally::span::THIS_TURN,
+            },
+        ),
+        // CR 400.7: the source's own entry is told from another's in the turn it entered alone.
+        Expr::Watched { edge, .. } | Expr::WatchedBy { edge, .. }
+            if *edge == WatchEdge::AnotherEntered =>
+        {
+            return Err("engine:earlier turn of another entry".into());
+        }
+        Expr::Watched { edge, filter } => (you, watch_row(*edge, filter, false, st)?),
+        Expr::WatchedBy { who, edge, filter } => (*who, watch_row(*edge, filter, false, st)?),
+        _ => return Err("engine:earlier turn of that count".into()),
+    };
+    let span = match turns {
+        Turns::Last => watch_tally::span::LAST_TURN,
+        Turns::SinceTheirs => watch_tally::span::SINCE_OWN_TURN,
+    };
+    Ok((who, enlist(Watch { span, ..w }, watches)?))
+}
+
+/// The id of the watch that `e` reads, listed in `watches`; `None` when it reads none.
+pub(crate) fn own_watch(
+    e: &Expr,
+    watches: &mut Vec<Watch>,
+    st: &crate::filter::Subtypes,
+) -> Option<Result<u16, Refusal>> {
+    match e {
+        Expr::Watched { edge, filter } | Expr::WatchedBy { edge, filter, .. } => {
+            Some(watch_of_source(*edge, filter, watches, st))
+        }
+        Expr::Earlier(turns, of) => Some(kept(*turns, of, watches, st).map(|(_, id)| id)),
+        _ => None,
+    }
+}
+
+/// The register holding what `of` came to in the earlier turns `turns` (CR 500.1).
+fn earlier(turns: Turns, of: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let (who, id) = kept(turns, of, &mut c.watches, t.st)?;
+    match who {
+        PlayerSet::One(r) => {
+            let seat = super::super::player(&r, t)?;
+            let d = t.reg()?;
+            t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
+            Ok(format!("r{d}"))
+        }
+        who => summed(&who, "ctx.controller".to_owned(), id, c, t),
+    }
 }
 
 /// The tally id of a cast of `spells` (CR 601.2i): the seat's fixed tally of any spell, "not a
@@ -359,8 +451,22 @@ fn other_casts(kind: Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<Strin
     Ok(d)
 }
 
+/// The register holding the count `x` of a watch: of this turn, or what was kept of an earlier one.
+pub(in crate::routine) fn of_watch(
+    x: &Expr,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    match x {
+        Expr::Watched { edge, filter } => watched(*edge, filter, c, t),
+        Expr::WatchedBy { who, edge, filter } => watched_by(who, *edge, filter, c, t),
+        Expr::Earlier(turns, of) => earlier(*turns, of, c, t),
+        _ => Err("engine:watched filter".into()),
+    }
+}
+
 /// The register holding the controller's tally of the watch (CR 603.4, 608.2h).
-pub(in crate::routine) fn watched(
+fn watched(
     edge: WatchEdge,
     f: &gx_ir::filter::Filter,
     c: &mut Compiled,
@@ -397,7 +503,7 @@ fn asker(edge: WatchEdge, seat: String, t: &mut Text<'_>) -> Result<String, Refu
 /// included), and for the controller's opponents that sum less the
 /// controller's own (CR 102.3), the tally kept whole. Any other set refuses
 /// by name.
-pub(in crate::routine) fn watched_by(
+fn watched_by(
     who: &PlayerSet,
     edge: WatchEdge,
     f: &gx_ir::filter::Filter,
@@ -412,11 +518,23 @@ pub(in crate::routine) fn watched_by(
         t.lines.push(format!("GET_TALLY r{d}, {seat}, #{id}"));
         return Ok(format!("r{d}"));
     }
+    let id = watch(edge, f, c, t)?;
+    let seat = asker(edge, "ctx.controller".to_owned(), t)?;
+    summed(who, seat, id, c, t)
+}
+
+/// The register holding tally `id` summed over every seat, or over the opponents of `seat`: that sum
+/// less its own.
+fn summed(
+    who: &PlayerSet,
+    seat: String,
+    id: u16,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
     if !matches!(who, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)) {
         return Err("engine:watched filter over those players".into());
     }
-    let id = watch(edge, f, c, t)?;
-    let seat = asker(edge, "ctx.controller".to_owned(), t)?;
     let d = t.reg()?;
     t.lines.push(format!(
         "GET_TALLY r{d}, {seat}, #{}",
@@ -484,6 +602,21 @@ pub(in crate::routine) fn opponents_attacked(
     Ok(format!("r{d}"))
 }
 
+/// The players whose rows the watch that `e` reads is asked of, when they are not "you" alone. What
+/// was kept of an earlier turn is a watch, as a count of this turn is.
+fn watched_players(e: &Expr) -> Option<&PlayerSet> {
+    match e {
+        Expr::WatchedBy { who, .. } => Some(who),
+        Expr::Earlier(_, of) => match &**of {
+            Expr::WatchedBy { who, .. } | Expr::TurnHistory(who, _) => {
+                (*who != PlayerSet::One(PlayerRef::You)).then_some(who)
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// The trigger row of an intervening "if" that compares a this-turn tally
 /// of the controller, the event's player (`tally::EVENT_SEAT`), or every seat
 /// with a fixed number (CR 603.4): "if a creature died this turn", "if an
@@ -533,7 +666,7 @@ pub(crate) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     };
     // #4400: every seat's sum, or "some opponent has one" (the same as the sum
     // for at least one), of the condition's first watch.
-    if let Expr::WatchedBy { who, .. } = &**e {
+    if let Some(who) = watched_players(e) {
         let (flag, once) = match who {
             PlayerSet::All => (tally::EVERY_SEAT, true),
             PlayerSet::One(PlayerRef::EventSubject) => (tally::EVENT_SEAT, true),
@@ -556,7 +689,7 @@ pub(crate) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     // #4400: the condition's watch is its routine's first (the intervening
     // "if" compiles first); a compound condition refuses
     // (`flow::row::compound`).
-    if matches!(&**e, Expr::Watched { .. }) {
+    if matches!(&**e, Expr::Watched { .. } | Expr::Earlier(..)) {
         let n = i16::try_from(*n).map_err(|_| "compile:intervening if count")?;
         return Ok(spell::turn_history(
             watch_tally::watch_local(0),
@@ -586,10 +719,7 @@ pub(in crate::routine) fn compares(l: &Value, r: &Value, c: &mut Compiled, t: &T
     let direct = |v: &Value, c: &mut Compiled| match v {
         Value::Expr(e) => match &**e {
             Expr::TurnHistory(p, h) => Some(read(p, *h).map(|(id, _)| id).ok()),
-            Expr::Watched { edge, filter } | Expr::WatchedBy { edge, filter, .. } => {
-                Some(watch(*edge, filter, c, t).ok())
-            }
-            _ => None,
+            e => own_watch(e, &mut c.watches, t.st).map(Result::ok),
         },
         _ => None,
     };

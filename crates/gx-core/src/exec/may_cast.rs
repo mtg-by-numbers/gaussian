@@ -27,6 +27,7 @@ use super::super::{Exec, ExecError, live};
 use super::At;
 use crate::control::cast::origin::{foretell, permit};
 use crate::marks::link::{GIVEN_SUSPEND, PLAY_PERMIT, PLOTTED};
+use gx_view::ce::linked::{Asker, COPIED, cards};
 
 impl Exec<'_> {
     /// Permission `i` of this routine and its row in the program.
@@ -106,9 +107,43 @@ impl Exec<'_> {
         if live(g, obj).is_none() && !self.permit_row(g, Self::imm(i)).is_some_and(named) {
             return Ok(());
         }
+        if self.permit_row(g, Self::imm(i)).is_some_and(named) && self.names_nothing(g, obj, at)? {
+            return Ok(());
+        }
         let seat = Self::seat(g, who, pc, op)?;
         let ev = self.permission(g, (obj, seat), Self::imm(i), (pc, op))?;
         self.stage(ev, pc)
+    }
+
+    /// Whether the resolving ability has the permission to play the cards exiled with its `source` from a
+    /// card whose exiling ability `source` was not given: it then refers to nothing (CR 607.5a). If that
+    /// one was given too, it is refused: a permission holds for the source's own exiles.
+    fn names_nothing<G: EmitStore + Source>(
+        &self,
+        g: &mut G,
+        source: u32,
+        at: &At<'_, '_>,
+    ) -> Result<bool, ExecError> {
+        let origin = self.origin(g);
+        // Engine point (CR 607.5a): wrong, it takes the cards the source's own ability exiled.
+        if origin == 0
+            || origin & COPIED != 0
+            || gx_state::mutant::on("gained-permit-for-own-exiles")
+        {
+            return Ok(false);
+        }
+        let by = Asker {
+            source,
+            link: 0,
+            origin,
+        };
+        if cards(crate::facts::pair_cells(&g.regions()), by)
+            .next()
+            .is_some()
+        {
+            return Err(ExecError::Unsupported(at.ins.op));
+        }
+        Ok(true)
     }
 
     /// `MAY_PLAY obj, #flags`: the card in exile that `obj` names has something it keeps while it is

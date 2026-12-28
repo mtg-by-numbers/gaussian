@@ -19,6 +19,8 @@ group! {
     MadeBanForItsMaker,
     /// "Can't gain life for the rest of the game" ends with the turn (wrong, CR 611.2a).
     MadeBanEndsWithTheTurn,
+    /// "Your life total can't change" stops the gain alone (wrong, CR 119.8).
+    LockedLifeIsLost,
 }
 
 const AURA: &str = "a-real-aura-says-its-creature-cant-become-untapped-or-get-counters";
@@ -34,6 +36,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::EventBanDropped => "event-ban-dropped",
         M::MadeBanForItsMaker => "made-ban-for-its-maker",
         M::MadeBanEndsWithTheTurn => "made-ban-ends-with-the-turn",
+        M::LockedLifeIsLost => "locked-life-is-lost",
     }
 }
 
@@ -59,6 +62,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PlayerCantDrawDropped,
         &["121.2b"],
         &["a-real-draw-beyond-the-turns-first-meets-no-replacement"],
+    ),
+    (
+        M::LockedLifeIsLost,
+        &["101.2", "119.8"],
+        &[
+            "a-real-player-whose-life-is-locked-pays-no-life-but-zero",
+            "a-real-life-total-that-cant-change-is-set-to-no-other-number",
+            "a-real-lock-of-a-life-total-ends-within-a-resolution",
+            "a-real-life-total-that-cant-change-is-neither-gained-lost-nor-paid",
+            "a-real-player-whose-life-is-locked-has-protection-until-their-next-turn",
+        ],
     ),
     (M::CounterBanAnyKind, &["614.17"], &[KIND]),
     (M::UntapBanDropped, &["614.17"], &[AURA]),
@@ -96,4 +110,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EventBanDropped, "gx-compile::replace::cant"),
     (M::MadeBanForItsMaker, "gx-compile::routine::made"),
     (M::MadeBanEndsWithTheTurn, "gx-compile::routine::made"),
+    (M::LockedLifeIsLost, "gx-compile::replace::cant"),
 ];

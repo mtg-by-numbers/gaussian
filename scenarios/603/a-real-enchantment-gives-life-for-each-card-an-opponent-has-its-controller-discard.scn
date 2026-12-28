@@ -1,0 +1,72 @@
+# Four seats. p2's real sorcery (ad44cf74-b717-48fb-9fa2-77512024d76a) has p1 discard two cards: a real enchantment (da350f46-6d6e-4257-8f4f-77769c442d0c) of
+# p1 triggers for each. p1 gains 2 life and may draw a card, then gains 2 and doesn't. The same enchantment
+# of p3 hears nothing.
+scenario a-real-enchantment-gives-life-for-each-card-an-opponent-has-its-controller-discard
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger discard oracle multiplayer
+def "Card Focus" oracle da350f46-6d6e-4257-8f4f-77769c442d0c
+def "Card Rot" oracle ad44cf74-b717-48fb-9fa2-77512024d76a
+
+[setup]
+card p1 battlefield "Card Focus" as @e
+card p3 battlefield "Card Focus" as @o
+card p1 hand "Filler Card" as @f
+card p1 hand "Filler Card" as @g
+card p2 hand "Card Rot" as @t
+mana p2 {2}{B}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @t target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2
+life p1 40
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 42
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 hand 1
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose no
+
+[expect]
+life p1 44
+count p1 hand 1
+life p3 40
+stack 0

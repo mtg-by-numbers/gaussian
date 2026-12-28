@@ -363,6 +363,9 @@ pub(crate) enum DynCompare {
     /// target slot (`TargetPlayer`) or the triggering event's player
     /// (`EventSubject`, CR 603.2).
     Controller(Relation),
+    /// The object, a creature that attacks a player, attacks the player the relation names (CR
+    /// 508.1b).
+    Attacks(Relation),
 }
 
 /// A [`DynCompare`] whose right-hand side has already been evaluated into an
@@ -456,7 +459,25 @@ fn split_clauses(
             | Relation::DefendingPlayerOf(_)
             | Relation::DefendingPlayerOfSource),
         ) => guards.extend(seat_guard(*r)),
+        Filter::AttackingPlayer(r @ Relation::TargetPlayer(_)) => attacked(*r, keep, guards),
         _ => keep.push(f.clone()),
+    }
+}
+
+/// "Attacking that player", whose seat a register holds (CR 508.1b). The defending player is also the
+/// controller of an attacked planeswalker (CR 508.5), so the filter asks that the creature attacks a
+/// player at all, and the guard asks which.
+fn attacked(r: Relation, keep: &mut Vec<Filter>, guards: &mut Vec<DynCompare>) {
+    let player = [Relation::You, Relation::Opponent].map(Filter::AttackingPlayer);
+    keep.push(
+        if crate::toggle::on("attacked-player-counts-their-permanents") {
+            Filter::Attacking
+        } else {
+            Filter::AnyOf(player.into())
+        },
+    );
+    if !crate::toggle::on("attacked-player-is-every-player") {
+        guards.push(DynCompare::Attacks(r));
     }
 }
 
@@ -558,6 +579,7 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     let mut keep = vec![f];
     keep.extend(seats.into_iter().filter_map(|g| match g {
         DynCompare::Controller(r) => Some(Filter::Controller(r)),
+        DynCompare::Attacks(r) => Some(Filter::AttackingPlayer(r)),
         DynCompare::Compare { .. } => None,
     }));
     Ok((Filter::AllOf(keep), ex))
@@ -585,7 +607,7 @@ pub(crate) fn set_filter_seats(
     for g in zs.guards {
         match g {
             DynCompare::Compare { prop, cmp, rhs } => keep.push(Filter::Compare(prop, cmp, rhs)),
-            seat @ DynCompare::Controller(_) => seats.push(seat),
+            seat => seats.push(seat),
         }
     }
     Ok((Filter::AllOf(keep), zs.excluded, seats))
@@ -620,8 +642,11 @@ pub(crate) fn eval_guards(
                     rhs: format!("r{r}"),
                 }
             }
-            DynCompare::Controller(r) => EvalCompare {
-                code: prop::CONTROLLER,
+            DynCompare::Controller(r) | DynCompare::Attacks(r) => EvalCompare {
+                code: match g {
+                    DynCompare::Attacks(_) => prop::DEFENDING,
+                    _ => prop::CONTROLLER,
+                },
                 cmp: Cmp::Eq,
                 rhs: super::player(
                     &match r {

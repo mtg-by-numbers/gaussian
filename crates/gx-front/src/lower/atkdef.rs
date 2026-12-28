@@ -225,9 +225,13 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
             attackers: filter(field(a, "attackers"))?,
         });
     }
-    // A test on the attacking player is another event ("a [player] attacks").
+    // CR 508.3c: "you attack with [a creature]" is that creature of yours attacking.
     if !super::null(a.get("by")) {
-        return Err(shape("attack by"));
+        return attacks_with_a(a);
+    }
+    // CR 508.3a, 603.2d: "a creature attacking", whomever it attacks.
+    if field(a, "defenders").str() == Some("Any") {
+        return Ok(TriggerEvent::Attacks(filter(field(a, "attackers"))?));
     }
     let walkers = match field(a, "defenders").obj() {
         Some([(k, set)]) if k == "Players" || k == "PlayersAndPlaneswalkers" => {
@@ -243,6 +247,25 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
         attackers: filter(field(a, "attackers"))?,
         walkers,
     })
+}
+
+/// "Whenever [a player] attacks with [a creature]" (CR 508.3c): a creature of that player attacks, once
+/// for each (CR 603.2c). One that is of either of two kinds ("this creature and/or your commander") would
+/// be one event for both, and refuses, as do a named defender and any player but you and your opponents.
+fn attacks_with_a(a: &Value) -> Result<TriggerEvent, Refusal> {
+    let whose = match player_set(field(a, "by")) {
+        Ok(PlayerSet::One(PlayerRef::You)) => Relation::You,
+        Ok(PlayerSet::Opponents(PlayerRef::You)) => Relation::Opponent,
+        _ => return Err(shape("attack by")),
+    };
+    let attackers = field(a, "attackers");
+    if field(a, "defenders").str() != Some("Any") || kind(attackers) == Some("AnyOf") {
+        return Err(shape("attack by"));
+    }
+    Ok(TriggerEvent::Attacks(super::filter::and(
+        filter(attackers)?,
+        Filter::Controller(whose),
+    )))
 }
 
 /// "Attacks one of your opponents", or a planeswalker one controls when `walkers` (CR 508.3a,

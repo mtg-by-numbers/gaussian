@@ -1,0 +1,59 @@
+# Player 1 aims a spell at players 2 and 3 (Oracle id 6dfb50d7-359b-4644-90e3-7ecdacee7c12), and player 2 copies it (Oracle
+# id 50c53ae0-51ba-4046-ac74-87c65e688032), keeps player 2 and names player 4 in place of player 3. Of the creatures that
+# trigger as their controller becomes the target of a spell (Oracle id bc5a7015-c13b-4d92-8afe-50b7956c14dd) player 2's
+# does twice, player 3's and player 4's once each, and player 1's not at all (CR 603.2, 707.10c).
+scenario a-copy-with-two-player-targets-is-heard-by-both-and-by-no-other
+cites 603.2 707.10c
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger target copy oracle multiplayer
+def "Card A" oracle bc5a7015-c13b-4d92-8afe-50b7956c14dd
+def "Card C" oracle 6dfb50d7-359b-4644-90e3-7ecdacee7c12
+def "Card R" oracle 50c53ae0-51ba-4046-ac74-87c65e688032
+
+[setup]
+card p1 battlefield "Card A" as @a1 tapped
+card p2 battlefield "Card A" as @a2 tapped
+card p3 battlefield "Card A" as @a3 tapped
+card p4 battlefield "Card A" as @a4 tapped
+card p1 hand "Card C" as @c
+card p2 hand "Card R" as @r
+mana p1 {B}
+mana p2 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target p2 target p3
+
+[expect]
+count p1 stack 1
+count p2 stack 1
+count p3 stack 1
+count p4 stack 0
+
+[actions]
+p1 pass
+p2 cast @r target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose p2
+p2 choose p4
+
+[expect]
+count p1 stack 1
+count p2 stack 3
+count p3 stack 1
+count p4 stack 1

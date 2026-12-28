@@ -1,0 +1,62 @@
+# A creature of p2 (Oracle id 6a003988) says that the creatures its controller has with a +1/+1
+# counter on them can't be blocked by more than one creature (CR 509.1b). The bear with a counter
+# has one blocker and no second; two block the bear without one.
+scenario a-real-creature-with-a-counter-is-blocked-by-one-and-its-neighbour-by-two
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Beast" oracle 6a003988-f126-4309-9166-50f3fbf0f30c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Beast" as @lord
+card p2 battlefield "Stand-in Bear" as @marked counter +1/+1 1
+card p2 battlefield "Stand-in Bear" as @plain
+card p1 battlefield "Stand-in Bear" as @first
+card p1 battlefield "Stand-in Bear" as @second
+card p1 battlefield "Stand-in Bear" as @third
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @marked p1
+p2 attack @plain p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @first @marked
+offered block @second @marked
+
+[actions]
+p1 block @first @marked
+
+[expect]
+not-offered block @second @marked
+offered block @second @plain
+
+[actions]
+p1 block @second @plain
+
+[expect]
+not-offered block @third @marked
+offered block @third @plain
+
+[actions]
+p1 block @third @plain
+
+[expect]
+blocking @third

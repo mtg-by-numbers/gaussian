@@ -136,6 +136,7 @@ pub(in crate::control) use walk::any_mana_ability;
 pub(in crate::control) use walk::cost_mana;
 pub(crate) use walk::{controlled, each, every_mana_mask, mana_mask, try_controlled};
 use walk::{walk, walk_lazy};
+pub(crate) use xcost::of_cost_paid as x_of_cost_paid;
 
 const H: usize = FrameHeader::SIZE;
 pub(in crate::control) const OBJ: usize = offset_of!(CastFrame, obj);
@@ -364,7 +365,12 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
-        && !targets::ready(cx, seat, slot, ab)
+        && !{
+            cx.env.asker = costs::asker(cx, slot, ab, at);
+            let ready = targets::ready(cx, seat, slot, ab);
+            cx.env.asker = 0;
+            ready
+        }
     {
         return Ok(false);
     }
@@ -645,6 +651,7 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let grant = costs::grant_key(cx, slot, &ab, at);
+    costs::told(cx, (slot, at), &ab, grant)?;
     let inc =
         cx.g.regions()
             .slots
@@ -833,9 +840,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::TARGETS if targets::pending(cx, f)? && targets::pass_empty(cx, f, &ab)? => {
             Ok(Flow::Continue)
         }
-        stage::TARGETS if targets::pending(cx, f)? => {
-            targets::asked(cx, f, seat).map(super::cast::ask)
-        }
+        stage::TARGETS if targets::pending(cx, f)? => targets::asked(cx, f, (seat, &ab)),
         stage::TARGETS => divide::after_targets(cx, f, &ab).map(|()| Flow::Continue),
         stage::DIVIDE => divide::step(cx, f, seat, &ab),
         stage::TOTAL => stages::total(cx, f, seat, src.slot, &ab),

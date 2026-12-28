@@ -12,7 +12,7 @@ use gx_prog::filter::seats;
 
 /// Whether `Effect::If { cond, then, otherwise }` is a simultaneous union batch
 /// sentinel (`Cond::OnEvent(Cond::All([]))` with empty `otherwise`, CR 608.2f).
-pub(super) fn is_batch(k: &C, otherwise: &[Effect]) -> bool {
+pub(crate) fn is_batch(k: &C, otherwise: &[Effect]) -> bool {
     otherwise.is_empty()
         && matches!(k, C::OnEvent(inner) if matches!(&**inner, C::All(v) if v.is_empty()))
 }

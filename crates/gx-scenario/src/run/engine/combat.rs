@@ -93,9 +93,9 @@ impl CoreEngine {
         on_game!(self, g => Some(g.rule_choice_pending()), None)
     }
 
-    /// Whether the open replacement choice offers one whose source is `handle` (CR 616.1).
-    pub fn offers_replacement_of(&mut self, handle: &str) -> Option<Result<bool, Refusal>> {
-        on_game!(self, g => Some(g.offers_replacement_of(handle)), None)
+    /// The number of the effect on offer whose source is `handle`, at an open replacement choice (CR 616.1).
+    pub fn replacement_of(&mut self, handle: &str) -> Option<Result<Option<u32>, Refusal>> {
+        on_game!(self, g => Some(g.replacement_of(handle)), None)
     }
 
     /// Whether `handle` is offered as a bandmate at the pending band choice (CR 508.1e).
@@ -135,13 +135,14 @@ impl<G: Layout> Game<G> {
         }))
     }
 
-    fn offers_replacement_of(&mut self, handle: &str) -> Result<bool, Refusal> {
+    fn replacement_of(&mut self, handle: &str) -> Result<Option<u32>, Refusal> {
         let topic = gx_core::control::Topic::Replacement;
         let Some(dec) = self.pending()?.filter(|d| d.topic == topic) else {
-            return Ok(false);
+            return Ok(None);
         };
         let slot = self.chosen_slot(handle);
-        Ok(slot.is_some_and(|slot| self.replacement_code(&dec, slot).is_ok()))
+        let code = slot.and_then(|slot| self.replacement_code(&dec, slot).ok());
+        Ok(code.map(gx_core::legal::arg_of))
     }
 
     /// The action code an `attack` or `block` names.

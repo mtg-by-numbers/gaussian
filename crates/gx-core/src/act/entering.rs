@@ -838,7 +838,7 @@ pub(crate) fn names_moved(ev: &Event) -> bool {
         k if k == K::AddCounters as u8 || k == K::Designate as u8 => ev.a != 0,
         k if k == K::LinkSet as u8 => chosen::names_made_object(ev),
         k if k == K::SetFace as u8 => ev.cause == gx_state::event::emit::face_change::MELD,
-        k if k == K::ZoneMove as u8 => ev.cause == Cause::Cease as u8 && ev.b != 0,
+        k if k == K::ZoneMove as u8 => meld::is_meld_cease(ev),
         _ => false,
     }
 }

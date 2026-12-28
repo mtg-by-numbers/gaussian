@@ -13,7 +13,7 @@
 //! 610.3). The `ability` hook rewrites the delayed instruction into the lane's
 //! own operation kind `ReturnNextEnd` carrying `i` (found as `m1_thisway` finds
 //! a mover); the `effect` hook lowers that. A delayed trigger of any other
-//! start, expiry, intervening if, event (an upkeep, "your next end step"),
+//! start than now, the ability's own extra turn or your next turn ([`waits`]), expiry, intervening if, event (an upkeep, "your next end step"),
 //! body, arrival (tapped, counters, states, another controller) or controller,
 //! one that names no earlier exile of its own body, and one nested in a
 //! conditional, a choice or a modal body refuses `shape:delayed return`.
@@ -47,7 +47,7 @@ use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::results;
 use crate::lower::{Refusal, args, evsubj, kind, null, shape};
-use gx_ir::ability::{Ability, DelayedTrigger};
+use gx_ir::ability::{Ability, DelayedTrigger, Waits};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 
@@ -148,12 +148,16 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     }
 }
 
-/// Whether `d` is an immediate `CreateDelayedTrigger` with a supported expiry:
+/// Whether `d` is a `CreateDelayedTrigger` that waits from now on, or for one turn ([`waits`]), with a supported expiry:
 /// `Some(true)` for `null` (next occurrence), `Some(false)` for `"EndOfTurn"`.
 fn immediate_next(d: &Value) -> Option<bool> {
-    if !only(d, &["body", "event", "expires", "intervening_if", "start"])
-        || d.get("start").and_then(Value::str) != Some("Immediately")
-    {
+    if !only(d, &["body", "event", "expires", "intervening_if", "start"]) {
+        return None;
+    }
+    if waits(d).is_some() {
+        return Some(true);
+    }
+    if d.get("start").and_then(Value::str) != Some("Immediately") {
         return None;
     }
     match d.get("expires") {
@@ -163,6 +167,24 @@ fn immediate_next(d: &Value) -> Option<bool> {
         Some(Value::Str(s)) if s == "EndOfCombat" && at_combat_end(d) => Some(true),
         _ => None,
     }
+}
+
+/// The one later turn that the delayed trigger `d` waits for (CR 603.7a, 603.7b): the extra turn that the
+/// ability itself adds, or its controller's next one, whose steps its event then names. Another
+/// player's next turn has no reader.
+fn waits(d: &Value) -> Option<Waits> {
+    let start = d.get("start")?;
+    let turn = d.get("event").and_then(|e| e.get("Turn"))?;
+    if !null(d.get("expires")) || !null(d.get("intervening_if")) {
+        return None;
+    }
+    let you = |v: &Value| kind(v) == Some("AbilityController");
+    if start.get("ExtraTurn").is_some() {
+        return Some(Waits::ExtraTurn);
+    }
+    let players = turn.get("players")?;
+    let yours = kind(players) == Some("One") && you(args(players));
+    (start.get("PlayersNextTurn").is_some_and(you) && yours).then_some(Waits::YourNextTurn)
 }
 
 /// Whether the delayed trigger `d` fires as an end of combat step begins (CR 511.1).
@@ -351,6 +373,7 @@ fn made(c: &Value, ev: &Value, subject: Option<u8>, next: bool, kept: Kept) -> R
             player: kept.player,
             number: kept.number,
             first: false,
+            waits: waits(c),
         }))),
         _ => Err(denied()),
     }
@@ -489,6 +512,7 @@ fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
             player: kept,
             number: None,
             first: false,
+            waits: None,
         }))),
         _ => Err(shape("delayed trigger ability")),
     }

@@ -31,7 +31,7 @@ p4 pass
 [expect]
 decision p1 choose
 [actions]
-p1 choose 1
+p1 choose p3
 p1 pass-to p1 main2
 [expect]
 life p2 38

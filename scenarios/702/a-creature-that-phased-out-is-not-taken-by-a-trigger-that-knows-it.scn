@@ -1,0 +1,70 @@
+# An Aura gives you control of each creature that the enchanted creature deals damage to. The creature it damaged
+# phases out in response: the trigger still knows it (CR 608.2h), but no effect reaches it (CR 702.26e), so it
+# phases in under the control of its own player.
+scenario a-creature-that-phased-out-is-not-taken-by-a-trigger-that-knows-it
+cites 702.26e
+source cr-rule 702.26e
+seats 4
+format commander
+tag oracle
+def "Real Attacker" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Real Taking Aura" oracle d2abfcd1-c00c-43fa-a9ca-a9577b3c8a60
+def "Real Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Island Card" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Real Phasing Spell" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+autopay
+card p1 battlefield "Real Attacker" as @a
+card p1 battlefield "Real Taking Aura" as @ch attached @a
+card p2 battlefield "Real Wall" as @x
+card p2 battlefield "Island Card" as @i1
+card p2 battlefield "Island Card" as @i2
+card p2 hand "Real Phasing Spell" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @x @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @r target @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+controller @x p2

@@ -274,6 +274,11 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
                 add
             }
         }
+        K::GameOver => {
+            let down = Event::new(K::TurnFaceDown, 1).with_a(objs[0]);
+            pre(g, d, down, &[]);
+            Event::new(K::GameOver, 1).with_b(1)
+        }
         K::Tally => Event::new(K::Tally, 1)
             .with_seat(0)
             .with_c(gx_state::event::tally::FIRST as u32 | 1 << 8),

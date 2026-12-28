@@ -8,6 +8,7 @@ gx_alloc::install!();
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::cost::ManaCost;
 use gx_front::ir::effect::Effect;
+use gx_front::ir::modal::PickBy;
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, anyof};
 
@@ -229,4 +230,61 @@ fn refusals_match_shape_and_activated_lowers() {
         "origin":"Ordinary"}}}}"#
     ));
     assert!(ability::ability(&act).is_ok());
+}
+
+/// A triggered ability with the modes `m`.
+fn trigger_with(m: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":{m},"targets":[]}},
+        "body":{{"instructions":[]}},
+        "event":{{"Object":{{"event":"Attacks","objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},
+        "limits":{{}}}}}}"#
+    ))
+}
+
+/// CR 700.2b, 603.3c: one mode at random and modes that may be declined are a pick decided that
+/// way; two at random, and either of a spell, refuse `shape:modes rules`.
+#[test]
+fn a_trigger_draws_its_mode_or_may_decline() {
+    let opts = vec![mode(&[], GAIN), mode(&[], DRAW), mode(&[], GAIN)];
+    let of = |n: u8, from: &str, to: &str| {
+        let m = modes_obj(&opts, n, n, "null");
+        assert!(m.contains(from), "{m}");
+        m.replace(from, to)
+    };
+    let random = |n| of(n, "\"PlayerChoice\"", "\"Random\"");
+    let may = of(2, "\"Required\"", "\"MayDecline\"");
+    for (m, by, n) in [(random(1), PickBy::Random, 1), (may.clone(), PickBy::MayDecline, 2)] {
+        let Ok(Ability::Triggered { body, .. }) = ability::ability(&trigger_with(&m)) else {
+            panic!("lowers");
+        };
+        let [Effect::ModalPick(p)] = &body.effects[..] else {
+            panic!("{:?}", body.effects);
+        };
+        assert_eq!((p.by, p.min, p.max), (by, n, n));
+    }
+    assert_eq!(refusal(ability::ability(&trigger_with(&random(2)))), "shape:modes rules");
+    for m in [random(1), may] {
+        let spell = json(&format!(
+            r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{m},"targets":[]}},"body":{{"instructions":[]}}}}}}"#
+        ));
+        assert_eq!(refusal(ability::ability(&spell)), "shape:modes rules");
+    }
+}
+
+/// CR 700.2c, 115.3: "each mode must target a different player" is read for modes of one target
+/// player each; object targets, or a mode with no target, refuse `shape:modes rules`.
+#[test]
+fn modes_for_different_players_need_a_player_each() {
+    let player = ARTIFACT
+        .replace(r#"{"Object":{"kind":"Permanent","zones":["Battlefield"]}}"#, r#""Player""#)
+        .replace(r#"{"args":"Artifact","kind":"CardType"}"#, r#"{"kind":"Any"}"#)
+        .replace(r#""players":null"#, r#""players":{"kind":"All"}"#);
+    let of = |a: &[&str], b: &[&str]| {
+        let m = modes_obj(&[mode(a, GAIN), mode(b, DRAW)], 1, 2, "null");
+        ability::ability(&trigger_with(&m.replace("MayShare", "Distinct")))
+    };
+    assert_eq!(refusal(of(&[ARTIFACT], &[ARTIFACT])), "shape:modes rules");
+    assert_eq!(refusal(of(&[&player], &[])), "shape:modes rules");
+    assert!(of(&[&player], &[&player]).is_ok());
 }

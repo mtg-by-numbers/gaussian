@@ -353,9 +353,28 @@ pub(crate) fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     }
     // 702.14c: `mine.lands` is 0 when no landwalk applies (no landwalk face, no attacker
     // of `seat` has it, or the defending seat controls no basic land type; 10 "Landwalk").
-    !(a.any(kw::LANDWALK)
+    let walks = a.any(kw::LANDWALK)
         && ((mine.lands != 0 && landwalk::landwalked(cx, a, mine.lands) && !walkers_cancel(b))
-            || walk_always_point()))
+            || walk_always_point());
+    // CR 609.4: asked only once landwalk bars the block.
+    !walks || (active.has_despite() && walks_past(cx, (a, b), mine.lands, active))
+}
+
+/// Whether `b` may block `a` as though `a` had none of the landwalk the checks let `b` pass over
+/// (CR 509.1b, 609.4, 702.14c): what is left of it finds no land.
+#[cold]
+#[inline(never)]
+fn walks_past<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (a, b): (&Unit, &Unit),
+    lands: u16,
+    active: &Active,
+) -> bool {
+    let mut left = lands;
+    active.passed_walks(cx, (a, b), |w| {
+        left &= w.map_or(0, |w| !landwalk::lands_of(w));
+    });
+    !landwalk::landwalked(cx, a, left)
 }
 
 /// Engine point (CR 702.14c): wrong, a landwalker can't be blocked even when

@@ -80,6 +80,9 @@ pub enum Change {
     RetainMana(crate::filter::Colour),
     /// The affected players can't gain life (CR 119.7).
     NoLifeGain,
+    /// The affected players can't lose life (CR 119.8): with [`Change::NoLifeGain`], their life total
+    /// can't change.
+    NoLifeLoss,
     /// [`Change::PlayFromTop`] whose cast spell also gains `grant` until end
     /// of turn as it becomes a permanent ("if you cast a creature spell this
     /// way, it gains haste until end of turn", CR 611.2c, 400.7). Appended

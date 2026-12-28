@@ -167,7 +167,7 @@ fn unlowered_s240_shapes_refuse_by_kind_name() {
         ),
         (
             r#"{"args":{"operation":{"args":{"amount":{"args":2,"kind":"Constant"},"any_number":false,"kind":{"PowerToughness":[1,1]},"objects":{"args":{"kind":"Source"},"kind":"One"},"required":{"args":{"kind":"Source"},"kind":"One"}},"kind":"DistributeCounters"},"result":0},"kind":"Effect"}"#,
-            "Operation::DistributeCounters",
+            "shape:shared counters",
         ),
         (
             r#"{"args":{"operation":{"args":{"amount":{"args":{"args":{"from":"Exile","phase":"After","result":0,"to":"Graveyard"},"kind":"TransitionWhere"},"kind":"CountObjects"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":1},"kind":"Effect"}"#,

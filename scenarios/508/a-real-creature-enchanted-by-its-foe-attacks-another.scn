@@ -1,0 +1,51 @@
+# A creature of p1 (Oracle id f43f5855) says that a creature enchanted by an Aura its controller has
+# can't attack them (CR 508.1c). The bear with an Aura of p1 may attack p3 and p4 but not p1. The
+# bear with an Aura of p3 may attack p1, and so may the one with none. A creature with defender
+# attacks nobody (CR 702.3b).
+scenario a-real-creature-enchanted-by-its-foe-attacks-another
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Warlock" oracle f43f5855-f297-4433-984b-18263b734cfc
+def "Stand-in Trail" oracle 5d13386e-faac-4440-96c3-11c60872ceec
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 1945e165-7636-4727-89ba-3811251ef175
+
+[setup]
+card p1 battlefield "Stand-in Warlock" as @warlock
+card p2 battlefield "Stand-in Bear" as @hexed
+card p1 battlefield "Stand-in Trail" attached @hexed as @mine
+card p2 battlefield "Stand-in Bear" as @other
+card p3 battlefield "Stand-in Trail" attached @other as @theirs
+card p2 battlefield "Stand-in Wall" as @wall
+card p2 battlefield "Stand-in Bear" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+not-offered attack @hexed p1
+offered attack @hexed p3
+offered attack @hexed p4
+offered attack @other p1
+offered attack @plain p1
+not-offered attack @wall p1
+
+[actions]
+p2 attack @other p1
+p2 attack done
+
+[expect]
+attacking @other

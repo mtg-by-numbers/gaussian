@@ -5,15 +5,16 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Damage { to: AttackedBy(Source), amount }` | `GET rD, ctx.self, #ATTACKED`; `DEAL_DAMAGE ctx.self, rD, n` | 120.3, 506.3 |
+//! | `Damage { to: AttackedBy(EventSubject), amount }` | the same of the event group's member, in `evmember`'s loop | 603.2, 608.2h |
 //!
 //! `GET` of `prop::ATTACKED` reads the attacker's attack target when the
 //! routine runs (after any reselect, CR 508.7a): a seat or a planeswalker.
 //! It leaves `rD` dead for an object that is not attacking, for a battle
 //! (CR 608.2b: the player or planeswalker the words describe does not
 //! exist) and for a planeswalker that has left, and `DEAL_DAMAGE` skips a
-//! dead operand, so no damage is dealt. Damage is dealt by the object, so
-//! lifelink and deathtouch apply as for any damage (CR 120.3). Only the
-//! ability's own source attacks here: any other object refuses
+//! dead operand, so no damage is dealt. Damage is dealt by the source, so
+//! lifelink and deathtouch apply as for any damage (CR 120.3). The attacker is
+//! the ability's own source or the object its event names: any other refuses
 //! `compile:attacked by object`, and `AttackedBy` as an effect's subjects
 //! (not damage) refuses `engine:attacked by recipient not built`.
 
@@ -31,17 +32,22 @@ pub(crate) fn attacked_by() -> Result<(), Refusal> {
 /// operand), CR 120.3, 506.3.
 pub(super) fn damage_to(
     o: ObjRef,
-    _alone: bool,
-    _c: &mut Compiled,
+    c: &mut Compiled,
     t: &mut Text<'_>,
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
-    if o != ObjRef::Source {
-        return Err("compile:attacked by object".into());
+    let hit = |t: &mut Text<'_>, attacker: &str| {
+        let d = t.reg()?;
+        t.lines
+            .push(format!("GET r{d}, {attacker}, #{}", prop::ATTACKED));
+        t.lines.push(op(&format!("r{d}")));
+        Ok(())
+    };
+    match o {
+        // A spell attacks nothing.
+        ObjRef::Source if !t.trigger => Err("compile:attacked by outside a trigger".into()),
+        ObjRef::Source => hit(t, "ctx.self"),
+        ObjRef::EventSubject => super::evmember::each(c, t, |_, t, member| hit(t, member)),
+        _ => Err("compile:attacked by object".into()),
     }
-    let d = t.reg()?;
-    t.lines
-        .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
-    t.lines.push(op(&format!("r{d}")));
-    Ok(())
 }

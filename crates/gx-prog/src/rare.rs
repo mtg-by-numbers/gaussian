@@ -60,8 +60,9 @@ pub const FIRST_COUNTER: u32 = 1 << 22;
 /// Some trigger hears an ability that is activated ([`crate::spell::On::Activated`]; CR 602.2).
 pub const ACTIVATED: u32 = 1 << 24;
 
-/// Some card asks whether a creature is paired (CR 702.95): the pairs that have ended are looked for.
-pub const PAIR: u32 = 1 << 27;
+/// Some card asks whether a creature is paired (CR 702.95), or for the cards exiled with an object (CR
+/// 607.2a): the pairs and the links that have ended are looked for.
+pub const LINKED: u32 = 1 << 27;
 
 /// Some permanent has a rule about players that also binds players who do not control it (CR 402.2,
 /// 305.2): a seat's rules are then looked for on every permanent. Or some card or effect says that a player

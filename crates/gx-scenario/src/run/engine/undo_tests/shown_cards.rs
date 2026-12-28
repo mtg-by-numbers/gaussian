@@ -76,6 +76,7 @@ fn what_is_known_of_a_hand_is_undone_saved_and_loaded() {
         "402/a-real-shown-hand-put-under-the-library-is-known-to-its-owner-alone",
         "402/a-real-card-exiled-face-down-from-a-shown-hand-hides-which-is-left",
         "402/the-only-real-card-of-a-hand-is-known-on-top-of-the-library",
+        "402/the-only-real-card-of-a-shown-hand-is-known-face-down-in-exile",
         "708/a-real-card-cast-face-down-from-a-shown-hand-hides-which-it-is",
     ] {
         each_action_undone_and_forked(name);
@@ -104,8 +105,7 @@ fn the_copy_a_seat_gets_names_no_card_a_scry_put_out_of_its_sight() {
         }
         let whole = save(&mut e);
         let of = |seat: u8| {
-            let mut out = vec![0; whole.len()];
-            gx_blob::redact::redact(&n4::Store::BLOB, &whole, seat, &mut out).expect("the copy");
+            let out = seat_copy::copy_of(&whole, seat);
             let mut g = Box::new(n4::Store::EMPTY);
             g.decode(&out).expect("the copy loads");
             g

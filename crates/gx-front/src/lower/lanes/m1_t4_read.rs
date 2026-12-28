@@ -127,7 +127,7 @@ pub(in crate::lower) fn in_event<T>(a: &Value, f: impl FnOnce() -> T) -> T {
     }
     let ev = raw(x, "args").and_then(|y| raw(y, "event"));
     match ev.map(crate::lower::ability::trigger_event) {
-        Some(Ok(e)) => crate::lower::dmgtrig::body(&e, f),
+        Some(Ok(e)) => crate::lower::evsubj::body(&e, || crate::lower::dmgtrig::body(&e, f)),
         _ => f(),
     }
 }

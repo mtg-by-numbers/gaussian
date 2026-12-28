@@ -12,6 +12,8 @@ group! {
     MorphManaWayUnoffered,
     /// A manifested card with disguise turns up by its disguise cost only (CR 701.40d).
     DisguiseManaWayUnoffered,
+    /// A card manifested from another player's library enters under its owner (CR 701.40a, 110.2a).
+    ManifestUnderItsOwner,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::DisguiseManaWayUnoffered,
         "manifest-disguise-mana-way-unoffered",
     ),
+    (M::ManifestUnderItsOwner, "manifest-enters-under-its-owner"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -48,10 +51,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.40d"],
         &["a-real-manifested-disguise-card-turns-up-for-its-mana-cost"],
     ),
+    (M::ManifestUnderItsOwner, &["701.40a"], &["a-real-creature-manifests-the-top-card-of-the-damaged-players-library", "a-real-creature-manifests-in-each-opponents-upkeep-from-that-players-library"]),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::ManifestUnderItsOwner, "gx-core::exec::token_ops"),
     (M::TurnUpFree, "gx-core::control::special"),
     (M::MorphManaWayUnoffered, "gx-core::control::special"),
     (

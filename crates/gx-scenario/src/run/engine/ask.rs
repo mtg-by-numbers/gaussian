@@ -9,7 +9,7 @@ use super::{CoreEngine, Either, Game, Layout, refused};
 use crate::run::Refusal;
 use gx_core::control as ctl;
 use gx_core::control::choose::kind;
-use gx_core::legal::{class, code};
+use gx_core::legal::{class, code, operand::OBJECT_BASE};
 
 /// Bit of the second operand of `RESELECT`: the player the creature attacks now is the one offered
 /// (`gx-core::exec::reselect`, CR 508.4).
@@ -178,6 +178,36 @@ impl<G: Layout> Game<G> {
         asked.map_or(Options::Amount, |ops| asked_options(&ops))
     }
 
+    /// What the text of the card a `Resolve` frame's routine is of says of the `n` `options` it asks for: its words
+    /// only where there is one for each. The card is found by its routine: an ability's source may have left
+    /// (CR 113.7a).
+    pub(super) fn asks(
+        &mut self,
+        dec: &ctl::Decision,
+        options: Option<Options>,
+        n: usize,
+    ) -> super::oracle::Asks {
+        if !matches!(options, Some(Options::OneOf | Options::Amount)) {
+            return super::oracle::Asks::default();
+        }
+        let r = self.g.regions();
+        let routine = resolve_dest(r.frames, r.control.used, dec.frame)
+            .and_then(|res| gx_state::store::resolve(r.slots, resolve_obj(r.frames, res)?))
+            .and_then(|si| ctl::resolve::effect_of(&self.prog, r.slots.get(usize::from(si))?));
+        let asks = match (&self.prog, routine) {
+            (super::Prog::Real(book), Some(sp)) => book.asks(sp),
+            _ => super::oracle::Asks::default(),
+        };
+        super::oracle::Asks {
+            words: if asks.words.len() == n {
+                asks.words
+            } else {
+                &[]
+            },
+            ..asks
+        }
+    }
+
     /// The `CHOOSE` code that answers the open question with the player in `seat`:
     /// that player, however the question numbers its answers. A target, seat or
     /// Aura host choice numbers players by seat. A choice of a defender
@@ -190,16 +220,8 @@ impl<G: Layout> Game<G> {
             return by_seat;
         };
         if p.options == Some(Options::Defender) {
-            let only = self.defender_seat();
-            let r = self.g.regions();
-            let attacking = r.turn_plan.active;
-            let left = r.header.seat_fields[4];
-            let listed =
-                |s: u8| s != attacking && left & (1 << (s & 7)) == 0 && only.is_none_or(|o| o == s);
-            return Ok(listed(seat).then(|| {
-                let before = (0..seat).filter(|&s| listed(s)).count();
-                code(class::CHOOSE, before as u32)
-            }));
+            let at = (self.defender_list()?.iter()).position(|&d| d == u32::from(seat));
+            return Ok(at.map(|i| code(class::CHOOSE, i as u32)));
         }
         let players = match p.ckind {
             None | Some(kind::OBJECT | kind::PLAYER) => true,
@@ -213,6 +235,66 @@ impl<G: Layout> Game<G> {
         Err(refused(format!(
             "choose p{}: the answers of the open question are not players or defenders",
             seat + 1
+        )))
+    }
+
+    /// The answers of the open choice of a defender, in its order: a seat, or a reference to a
+    /// planeswalker or battle (CR 508.4).
+    fn defender_list(&mut self) -> Result<Vec<u32>, Refusal> {
+        use super::{Counts, Full, ScenarioTape};
+        let only = self.defender_seat();
+        let attacking = self.g.regions().turn_plan.active;
+        let mut list = Vec::new();
+        // One by one: the engine allocates nothing while it runs.
+        while let Some(d) = self.control(|g, d, log, env| {
+            let cx = &mut ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            cx.pull(gx_view::derive::ViewId::Chars)?;
+            Ok(ctl::combat::defenders(&mut *cx.g, &*cx.d, attacking, list.len(), only).1)
+        })? {
+            list.push(d.target);
+        }
+        Ok(list)
+    }
+
+    /// The `CHOOSE` code of the planeswalker or battle in `slot` at an open choice of a defender
+    /// (CR 508.4); `None` at any other question.
+    pub(super) fn defender_code(&mut self, slot: usize) -> Result<Option<u32>, Refusal> {
+        if !self.asks_defender()? {
+            return Ok(None);
+        }
+        let at = (self.defender_list()?.iter()).position(|&d| defender_slot(d) == Some(slot));
+        let at = at.ok_or_else(|| refused("choose: no defender on the list"))?;
+        Ok(Some(code(class::CHOOSE, at as u32)))
+    }
+
+    fn asks_defender(&mut self) -> Result<bool, Refusal> {
+        let p = self.pending_choice()?;
+        Ok(p.is_some_and(|p| p.options == Some(Options::Defender)))
+    }
+
+    /// The `CHOOSE` code of the bare number `n`, or of `yes` (1) and `no` (0). A question for a
+    /// player, an object or a target has names for answers: a number would pick one by its place,
+    /// `no` the first player. The refusal says which name the number stood for.
+    pub(super) fn number_code(&mut self, n: u32) -> Result<u32, Refusal> {
+        if self.auto_flex || !self.pending_choice()?.is_some_and(|p| p.names_players()) {
+            return Ok(code(class::CHOOSE, n));
+        }
+        let (seat, slot) = if self.asks_defender()? {
+            let d = self.defender_list()?.get(n as usize).copied();
+            (d, d.and_then(defender_slot))
+        } else {
+            (Some(n), n.checked_sub(OBJECT_BASE).map(|s| s as usize))
+        };
+        let seats = self.g.regions().n as u32;
+        let mut names: Vec<String> = self.handles.keys().cloned().collect();
+        names.retain(|h| slot.is_some() && self.chosen_slot(h) == slot);
+        let name = match (names.first(), seat.filter(|&s| s < seats)) {
+            (_, Some(s)) => format!("p{}", s + 1),
+            (Some(h), None) => format!("@{h}"),
+            (None, None) => "a handle".into(),
+        };
+        Err(refused(format!(
+            "choose {n}: the open question is which player, object or target; name it, here {name}"
         )))
     }
 
@@ -307,4 +389,10 @@ fn asked_options(ops: &[Option<gx_prog::op::Opcode>]) -> Options {
         _ if near(O::PayCost) => Options::Payment,
         _ => Options::Amount,
     }
+}
+
+/// The slot of the planeswalker or battle a defender choice names; `None` for a player.
+fn defender_slot(d: u32) -> Option<usize> {
+    let object = d >= gx_core::exec::SEAT_LIMIT;
+    object.then(|| usize::from(gx_state::store::ObjRef::from_u32(d).slot))
 }

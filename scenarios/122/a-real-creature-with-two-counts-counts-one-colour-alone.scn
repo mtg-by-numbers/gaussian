@@ -1,0 +1,31 @@
+# The same creature beside green creatures only: the count of the red ones is nothing, the other is two. A creature that
+# enters for its opponent counts that player's creatures.
+scenario a-real-creature-with-two-counts-counts-one-colour-alone
+cites 122.6 614.1c
+source cr-rule 122.6
+seats 2
+format duel
+tag entry counters oracle
+def "Coil Beast" oracle 796f1e1f-7fec-429d-82ae-125f541d6cc7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Coil Beast" as @u
+card p1 battlefield "Plain Bear" as @g1
+card p1 battlefield "Plain Bear" as @g2
+card p2 battlefield "Hill Brute" as @foe
+mana p1 {R}{G}{2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u
+p1 pass
+p2 pass
+
+[expect]
+counter @u +1/+1 2
+zone @u battlefield

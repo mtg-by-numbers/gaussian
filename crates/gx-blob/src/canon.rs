@@ -46,15 +46,19 @@ use gx_state::event::emit::{
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::store::d06_layers::CeRecord;
-use gx_state::zone::{self, END};
+use gx_state::store::d10_combat::CombatHeader;
+use gx_state::zone::{self, END, HIDDEN_INCARNATION};
 
+mod hidden;
 mod key;
 mod parts;
 mod rewrite;
 use key::{key0, mark_seat_facts, positions};
 use parts::{Parts, PartsMut};
 pub use parts::{n2, n4, n8};
-use rewrite::{TS_MASK, decode_link_tag, rewrite_pools, rewrite_rest, rewrite_slots};
+use rewrite::{
+    TS_MASK, To, decode_link_tag, rank_rest, rewrite_pools, rewrite_rest, rewrite_slots,
+};
 pub use rewrite::{is_seat_rule_link, is_tag_valued_link, is_ts_valued_link, link_tag};
 
 /// Why a store has no canonical form here.
@@ -93,6 +97,7 @@ mod kind {
     pub const LKI: u64 = 11;
     pub const LINK: u64 = 12;
     pub const CE_EXCL: u64 = 13;
+    pub const BLOCKS: u64 = 14;
     /// Set on the incoming end of an edge.
     pub const IN: u64 = 0x80;
 }
@@ -146,6 +151,7 @@ pub struct Work<const S: usize, const E: usize, const R: usize> {
     rank: [u32; S],
     perm: [u16; S],
     inv: [u16; S],
+    was: [u16; S],
     sk: [u128; S],
     edges: [u64; E],
     items: [Item; R],
@@ -163,6 +169,7 @@ impl<const S: usize, const E: usize, const R: usize> Work<S, E, R> {
         rank: [0; S],
         perm: [0; S],
         inv: [0; S],
+        was: [0; S],
         sk: [0; S],
         edges: [0; E],
         items: [Item::ZERO; R],
@@ -294,6 +301,8 @@ struct W<'a> {
     rank: &'a mut [u32],
     perm: &'a mut [u16],
     inv: &'a mut [u16],
+    /// For a seat's copy alone ([`To::was`]); empty for the canonical form.
+    was: &'a mut [u16],
     sk: &'a mut [u128],
     edges: &'a mut [u64],
     items: &'a mut [Item],
@@ -302,9 +311,33 @@ struct W<'a> {
 }
 
 impl W<'_> {
+    /// Where each slot's object goes.
+    fn to(&self) -> To<'_> {
+        To {
+            inv: self.inv,
+            was: self.was,
+        }
+    }
+
+    /// [`obj`]; for a seat's copy only an object that is still there, or the spell it was, since another
+    /// that is gone and has the slot of a hidden card would tell that they are one card.
+    fn named(&self, v: u32, slots: &[Slot]) -> Option<(usize, bool)> {
+        let spell = ObjRef::from_u32(v).incarnation == rewrite::HIDDEN_SPELL;
+        obj(v, slots).filter(|x| x.1 || spell || self.was.is_empty())
+    }
+
+    /// The digest `d` of row `i` of a pool whose rows keep their places in a seat's copy: there the place is
+    /// something it shows, so it tells two equal rows apart.
+    fn row(&self, i: usize, d: u64) -> u64 {
+        match self.was.is_empty() {
+            true => d,
+            false => mix(d, i as u64 + 1),
+        }
+    }
+
     /// Adds `m` to the key of the slot `v` names (a mark).
     fn mark(&mut self, slots: &[Slot], v: u32, m: u64) {
-        if let Some((s, live)) = obj(v, slots)
+        if let Some((s, live)) = self.named(v, slots)
             && let Some(k) = self.key.get_mut(s)
         {
             *k = k.wrapping_add(mix(m, u64::from(!live)));
@@ -318,7 +351,8 @@ impl W<'_> {
             .edges
             .get_mut(self.n_edges)
             .ok_or(CanonError::Edges { cap })?;
-        *e = k | (x as u64) << 16 | (y as u64) << 32;
+        // The slots have the bits above: a kind with its place is a hash of 64.
+        *e = (k & 0xffff) | (x as u64) << 16 | (y as u64) << 32;
         self.n_edges += 1;
         Ok(())
     }
@@ -326,7 +360,7 @@ impl W<'_> {
     /// An edge `a -> b` of kind `k`; a seat or set end becomes a mark on
     /// the other end.
     fn edge(&mut self, slots: &[Slot], a: u32, b: u32, k: u64) -> Result<(), CanonError> {
-        match (obj(a, slots), obj(b, slots)) {
+        match (self.named(a, slots), self.named(b, slots)) {
             (Some((x, _)), Some((y, _))) => self.push_edge(x, y, k)?,
             (Some(_), None) => self.mark(slots, a, mix(k, u64::from(b))),
             (None, Some(_)) => self.mark(slots, b, mix(k | kind::IN, u64::from(a))),
@@ -393,22 +427,23 @@ fn pool_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
         w.mark(sl, r.subject, mix(d, 2));
         w.edge(sl, r.source, r.subject, kind::PENDING)?;
     }
-    for (_, r) in rows(p.delayed) {
-        let d = digest(r, |x| (x.source, x.named) = (0, 0));
+    for (i, r) in rows(p.delayed) {
+        let d = w.row(i, digest(r, |x| (x.source, x.named) = (0, 0)));
         w.mark(sl, r.source, mix(d, 3));
         w.mark(sl, r.named, mix(d, 4));
         w.edge(sl, r.source, r.named, kind::DELAYED)?;
     }
-    for (_, r) in rows(p.trig) {
-        w.mark(sl, r.source, digest(r, |x| x.source = 0));
+    for (i, r) in rows(p.trig) {
+        let d = w.row(i, digest(r, |x| x.source = 0));
+        w.mark(sl, r.source, d);
     }
-    for (_, r) in rows(p.shields) {
-        let d = digest(r, |x| (x.source, x.recipient) = (0, 0));
+    for (i, r) in rows(p.shields) {
+        let d = w.row(i, digest(r, |x| (x.source, x.recipient) = (0, 0)));
         w.mark(sl, r.source, mix(d, 5));
         w.edge(sl, r.source, r.recipient, kind::SHIELD)?;
     }
-    for (_, r) in rows(p.lki) {
-        let d = digest(r, |x| (x.old, x.new_ref, x.attached) = (0, 0, 0));
+    for (i, r) in rows(p.lki) {
+        let d = w.row(i, digest(r, |x| (x.old, x.new_ref, x.attached) = (0, 0, 0)));
         w.mark(sl, r.old, mix(d, 6));
         w.mark(sl, r.attached, mix(d, 7));
         w.edge(sl, r.old, r.new_ref, kind::LKI)?;
@@ -451,13 +486,14 @@ fn held_marks(p: &Parts<'_>, w: &mut W<'_>, (r, d): (&Lki, u64)) {
 
 /// A `ce` record with what names objects or time zeroed: its `until` stays
 /// when it is a counter id (`dur::WHILE_COUNTER`), a turn's number
-/// (`dur::END_OF_YOUR_NEXT_TURN`) or a step's code (`dur::UNTIL_STEP`), which name no object, and
+/// (`dur::END_OF_YOUR_NEXT_TURN`), a combat phase (`dur::END_OF_COMBAT_OF`) or a step's code
+/// (`dur::UNTIL_STEP`), which name no object, and
 /// a live rules record zeroes its excluded `ObjRef` in `regs[0..2]` while
 /// keeping any target seat in `regs[2]`.
 fn blank_ce(x: &mut CeRecord) {
     let until = if matches!(
         x.dur_kind,
-        dur::WHILE_COUNTER | dur::END_OF_YOUR_NEXT_TURN | dur::UNTIL_STEP
+        dur::WHILE_COUNTER | dur::END_OF_YOUR_NEXT_TURN | dur::UNTIL_STEP | dur::END_OF_COMBAT_OF
     ) {
         x.until
     } else {
@@ -484,18 +520,26 @@ fn until_is_obj(r: &CeRecord) -> bool {
         dur::WHILE_ON_BATTLEFIELD
             | dur::WHILE_CONTROLLED
             | dur::WHILE_TAPPED
+            | dur::WHILE_CONTROLLED_AND_TAPPED
             | dur::WHILE_PHASED_IN
             | dur::UNTIL_CAST
             | dur::WHILE_IN_EXILE
     )
 }
 
+/// How many block pairs the combat header `combat` says there are.
+fn pairs(combat: &[u8]) -> usize {
+    let at = core::mem::offset_of!(CombatHeader, n_pairs);
+    let n = combat.get(at..at + 2).and_then(|b| b.first_chunk());
+    n.map_or(0, |b| usize::from(u16::from_le_bytes(*b)))
+}
+
 /// Marks and edges from effects, locked sets, combat, links, piles, stickers.
 fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
     let sl = p.slots;
     let words = p.locked.len() / ce_scope::SETS as usize;
-    for (_, r) in rows(p.ce) {
-        let d = digest(r, blank_ce);
+    for (i, r) in rows(p.ce) {
+        let d = w.row(i, digest(r, blank_ce));
         w.mark(sl, r.src, mix(d, 8));
         w.edge(sl, r.src, r.scope, kind::CE_SCOPE)?;
         if until_is_obj(r) {
@@ -525,12 +569,21 @@ fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
         let d = digest(r, |x| x.declared_target = 0);
         w.mark(sl, r.declared_target, mix(d, 15));
     }
-    link_edges(p, w)?;
-    for (_, r) in rows(p.piles) {
-        w.mark(sl, r.obj, digest(r, |x| x.obj = 0));
+    // The canonical form keeps the rows' places, so there the pairs say no more than the bytes.
+    if !w.was.is_empty() {
+        for b in p.block_pairs.iter().take(pairs(p.combat)) {
+            let of = |row: u16| p.combatants.get(usize::from(row)).map_or(0, |c| c.obj);
+            w.edge(sl, of(b.blocker), of(b.attacker), kind::BLOCKS)?;
+        }
     }
-    for (_, r) in rows(p.stickers) {
-        w.mark(sl, r.obj, digest(r, |x| (x.obj, x.ts) = (0, 0)));
+    link_edges(p, w)?;
+    for (i, r) in rows(p.piles) {
+        let d = w.row(i, digest(r, |x| x.obj = 0));
+        w.mark(sl, r.obj, d);
+    }
+    for (i, r) in rows(p.stickers) {
+        let d = w.row(i, digest(r, |x| (x.obj, x.ts) = (0, 0)));
+        w.mark(sl, r.obj, d);
     }
     Ok(())
 }
@@ -553,10 +606,13 @@ fn link_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
             let y = usize::from(slot);
             if let Some(s) = sl.get(y) {
                 let live = s.zone != zone::NONE && (s.incarnation & 0x000F) == inc;
+                if !live && !w.was.is_empty() {
+                    continue;
+                }
                 if let Some(k) = w.key.get_mut(y) {
                     *k = k.wrapping_add(mix(mix(d, 10), u64::from(!live)));
                 }
-                if let Some((x, _)) = obj(r.owner, sl) {
+                if let Some((x, _)) = w.named(r.owner, sl) {
                     w.push_edge(x, y, kind::LINK)?;
                 }
             }
@@ -710,6 +766,9 @@ fn order(p: &Parts<'_>, w: &mut W<'_>) -> Result<usize, CanonError> {
     for (i, s) in p.slots.iter().enumerate().take(hi) {
         let facts = p.facts.get(i).copied().unwrap_or(0);
         let k = key0(p, s, facts, w.pos.get(i).copied().unwrap_or(END));
+        // A seat's copy shows an object that is not hidden under its own number, which tells apart what it names.
+        let own = w.was.get(i) == Some(&0) && s.incarnation != HIDDEN_INCARNATION;
+        let k = if own { mix(k, i as u64 + 1) } else { k };
         if let Some(x) = w.key.get_mut(i) {
             *x = k;
         }
@@ -732,5 +791,6 @@ fn run(p: &Parts<'_>, w: &mut W<'_>, o: &mut PartsMut<'_>) -> Result<usize, Cano
     rewrite_slots(p, w, o);
     rewrite_pools(p, w, o);
     rewrite_rest(p, w, o);
+    rank_rest(p, w, o);
     Ok(rounds)
 }

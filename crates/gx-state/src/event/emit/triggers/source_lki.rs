@@ -1,5 +1,5 @@
-//! `SourceLki` fold (ordinal 93; CR 113.7a, 608.2h; D17): a stack ability
-//! whose source has left its zone takes a reference on the source's `Lki` row,
+//! `SourceLki` fold (ordinal 93; CR 113.7a, 608.2h, 702.26b; D17): a stack ability
+//! whose source has left its zone, or phased out, takes a reference on the source's `Lki` row,
 //! shared by equal image, and holds row + 1 in `cast_flags` bits 0 to 12.
 //! Activated and triggered abilities alike; `PopStack` releases the reference
 //! and `CopyStack` takes one more (CR 707.10).
@@ -18,7 +18,7 @@
 //!
 //! All validation and journal saves happen before the first store write.
 
-use super::lki::lki_ref;
+use super::lki::{lki_ref, lki_row, staged_image};
 use super::*;
 use crate::event::push_ability::{ACTIVATED, LKI_MASK};
 
@@ -77,7 +77,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// `SourceLki` (CR 113.7a, 608.2h): the 36-word image at `ev.a` is the
     /// departure of stack ability `ev.b`'s source (`old`), which must match
     /// the ability's `stack_source` (CR 400.7: a new object has no relation
-    /// to the old one). A holder that already has a row writes nothing.
+    /// to the old one). A holder that already has a row writes nothing, but for an image from when
+    /// the object phased out, which this one takes the place of ([`image_renewed`]).
     pub(in crate::event::emit) fn fold_source_lki(
         &mut self,
         ev: &Event,
@@ -94,14 +95,8 @@ impl<B: MarkOps> Regions<'_, B> {
             .filter(|s| !paid || (!host && s.cast_flags & ACTIVATED != 0))
             .copied()
             .ok_or(bad)?;
-        let words = payload.get(ev.a as usize..).ok_or(bad)?;
-        let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
-        let facts = if ev.cause & source_lki_cause::FACTS != 0 {
-            let w = words.get(LKI_WORDS..).ok_or(bad)?;
-            Some(crate::facts::from_words(w).ok_or(bad)?)
-        } else {
-            None
-        };
+        let (img, facts) =
+            staged_image(payload, ev.a, ev.cause & source_lki_cause::FACTS != 0).ok_or(bad)?;
         // A triggered ability's second row goes in `cast_x`, its subject's place.
         let sub = host && slot.cast_flags & ACTIVATED == 0;
         let held = match (sub, paid || host) {
@@ -122,10 +117,10 @@ impl<B: MarkOps> Regions<'_, B> {
         if lki_from_bytes(&img).old != named {
             return Err(bad);
         }
-        if held & LKI_MASK != 0 {
+        let Some(was) = self.row_replaced(lki_row(held & LKI_MASK), named) else {
             return Ok((ObjRef::NONE, Touched::default()));
-        }
-        let (row, fresh) = self.lki_find(&img, None).ok_or(lki_full(1))?;
+        };
+        let (row, fresh) = self.departure_row(&img, named, facts)?;
         // `Lki` rows are far below the mask's 8191, but a row that did not fit
         // is refused rather than truncated (D17).
         if lki_ref(row as u16) > LKI_MASK {
@@ -146,6 +141,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.batch,
         )?;
         self.lki_save(row, fresh, ev.batch)?;
+        self.image_drop_save(was, K::SourceLki, ev.batch)?;
         if host || paid {
             self.save_slot(si, slot_at::PILE, 2, ev.batch)?;
         } else {
@@ -157,6 +153,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // Then write.
         self.lki_hold(row, fresh, &img, 1, facts, &mut spills);
         self.attacked_put(row, hit);
+        self.lki_release_put(was, 1);
         if let Some(x) = self.slots.get_mut(si) {
             let f = match (sub, paid || host) {
                 (true, _) => &mut x.cast_x,

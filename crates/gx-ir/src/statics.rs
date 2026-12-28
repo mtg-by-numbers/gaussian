@@ -263,6 +263,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayFromGraveyardPerType => (17, 0, 0, None),
         Change::RetainMana(c) => (18, *c as i32, 0, None),
         Change::NoLifeGain => (19, 0, 0, None),
+        Change::NoLifeLoss => (19, 1, 0, None),
         Change::PlayFromTopGrant {
             look,
             any_mana_type,

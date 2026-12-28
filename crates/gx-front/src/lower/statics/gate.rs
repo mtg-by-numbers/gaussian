@@ -107,7 +107,7 @@ fn own_cards(set: &ObjSet) -> Option<(Zone, Filter)> {
 }
 
 /// At least `n` objects in `set`: cards of the controller's own graveyard or hand, or permanents.
-fn counted(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
+pub(super) fn counted(set: &ObjSet, n: u8) -> Result<StaticCond, Refusal> {
     match own_cards(set) {
         Some((Zone::Graveyard, filter)) => {
             let filter = Box::new(filter);

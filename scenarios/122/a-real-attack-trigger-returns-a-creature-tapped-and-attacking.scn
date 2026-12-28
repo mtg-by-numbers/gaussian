@@ -66,7 +66,7 @@ offered amount 2
 not-offered amount 3
 
 [actions]
-p1 choose 1
+p1 choose p3
 
 [expect]
 zone @bear battlefield

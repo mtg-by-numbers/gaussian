@@ -174,6 +174,9 @@ impl<B: MarkOps> Regions<'_, B> {
         self.copy_lki_save(&lki, o.base, ev.batch)?;
         let r = self.apply_plan(&plan)?;
         self.copy_runs(si, targets, choices, o.image.as_ref());
+        if o.stack_source == 0 {
+            self.uncast_fact(choices);
+        }
         if let Some(run) = group_run {
             self.copy_group_run(si, run, choices.map(|(_, at, _)| at), group_off, lone);
         }
@@ -441,6 +444,18 @@ impl<B: MarkOps> Regions<'_, B> {
                 None,
                 &mut spills,
             );
+        }
+    }
+
+    /// CR 707.10: the copy of a spell was not cast, so nothing was so as it was cast
+    /// ([`stack_word::AS_CAST`]); `choices` is its run. An ability's words are its own. Engine
+    /// point `copy-keeps-what-was-so-as-cast` (wrong): it has the original's answer.
+    fn uncast_fact(&mut self, choices: Option<(usize, usize, usize)>) {
+        let w = choices.and_then(|(_, at, _)| self.choices.get_mut(at));
+        if let Some(w) = w.filter(|w| **w & stack_word::AS_CAST != 0)
+            && !crate::mutant::on("copy-keeps-what-was-so-as-cast")
+        {
+            *w = stack_word::AS_CAST | stack_word::NOT_HELD;
         }
     }
 

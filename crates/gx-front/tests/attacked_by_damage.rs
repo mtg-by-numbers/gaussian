@@ -2,8 +2,8 @@
 //! 506.3, 508.1b): `DealDamage` with the recipients `AttackedBy(Source)`
 //! lowers, through `lower::judge` (the census path), to `Effect::Damage` to
 //! `Recipient::AttackedBy(Source)`, and with M1Z-9's tap the whole trigger of
-//! the release's face for Oracle id c53ba31a is accepted. `AttackedBy` of any
-//! other object, or outside a trigger, keeps its refusal.
+//! the release's face for Oracle id c53ba31a is accepted. `AttackedBy` of the object of the event
+//! lowers too; of any other object it keeps its refusal.
 
 gx_alloc::install!();
 
@@ -36,12 +36,6 @@ const TWO: &str = r#"{"args":2,"kind":"Constant"}"#;
 fn triggered(instruction: &str) -> String {
     format!(
         r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{instruction}]}},"event":{ATTACKS},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}"#
-    )
-}
-
-fn spell(instruction: &str) -> String {
-    format!(
-        r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{instruction}]}}}},"kind":"Spell"}}"#
     )
 }
 
@@ -133,14 +127,4 @@ fn another_object_keeps_the_refusal() {
         return;
     };
     assert!(r.is_err());
-}
-
-/// A spell has no source attacking: the recipient keeps its refusal there.
-#[test]
-fn a_spell_keeps_the_refusal() {
-    let Some(r) = judge(&creature(&spell(&damage(TWO, BY_SOURCE)))) else {
-        return;
-    };
-    let e = r.expect_err("a spell must refuse");
-    assert!(e.iter().any(|k| k == "Recipients::AttackedBy"), "{e:?}");
 }

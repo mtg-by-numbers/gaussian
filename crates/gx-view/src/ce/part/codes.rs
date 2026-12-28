@@ -106,6 +106,9 @@ pub mod linked {
     /// The last linked card's creature types are added (CR 613.1d, 205.3m).
     pub const ADD_TYPES: u64 = 2;
 
+    /// No link: the chosen land type is set, not added (CR 205.1a, 305.7; `chars::chosen`).
+    pub const SET_LAND: u64 = 3;
+
     /// The `arg` of a linked part of kind `kind` under link `link`.
     pub const fn arg(kind: u64, link: u8) -> u64 {
         kind | ((link as u64) << 8)

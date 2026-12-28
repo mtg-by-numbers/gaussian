@@ -1,0 +1,53 @@
+# X +1/+1 counters go among the creature that entered, which gets at least one, and any number of
+# commanders (CR 608.2d, 903.3). With X 3 two others at most are chosen.
+scenario a-real-entry-shares-x-among-itself-and-the-commanders
+cites 107.1c
+source cr-rule 107.1c
+seats 4
+format commander
+tag counter oracle
+def "Stand-in Crowned Hydra" oracle 9b157b9a-92da-4054-8441-04fb4e415d77
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Crowned Hydra" as @h
+card p1 battlefield "Stand-in Bear" as @a commander
+card p2 battlefield "Stand-in Bear" as @c commander
+card p3 battlefield "Stand-in Bear" as @d commander
+card p1 battlefield "Stand-in Bear" as @n
+mana p1 {W}{W}{W}{W}{W}{W}{G}{G}{G}{G}{G}{G}{G}{B}{B}{B}{B}{B}{R}{R}{R}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @c
+not-offered choose @h
+not-offered choose @n
+offered choose done
+
+[actions]
+p1 choose @a
+p1 choose @c
+
+[expect]
+stack 0
+counter @h +1/+1 1
+counter @a +1/+1 1
+counter @c +1/+1 1

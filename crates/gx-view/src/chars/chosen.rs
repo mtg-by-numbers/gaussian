@@ -13,15 +13,17 @@
 //! filter that reads the choice.
 
 use crate::ce::BUILTIN_ENTRY_COPY_ROUTINE;
-use crate::ce::part::{Op, Part, layer};
+use crate::ce::part::{Op, Part, layer, linked};
 use crate::derive::Facts;
 use crate::repl_index::unearth::{has_live_links, live_links};
 use gx_prog::chosen::{self as table, Kinds, kind};
+use gx_prog::spell::MADE_UNLINKED;
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::CeRecord;
+use gx_state::zone;
 
 pub use gx_prog::chosen::Marks;
 
@@ -123,20 +125,28 @@ impl Choices<'_> {
     }
 
     /// Whether a copy effect newer than the one `obj` entered with, if any, gives
-    /// it its abilities: they are linked to nothing it had before, a copy of the
-    /// same card too, so no choice was made for them (CR 607.5, 607.5a, 613.2a).
-    /// A merged permanent keeps its choice (CR 731.2a).
+    /// it its abilities ([`Choices::copied`]): no choice was made for them (CR 607.5a).
     pub fn unlinked(&self, obj: u32) -> bool {
         // Wrong engine: the choice is read whatever ability it was made for.
-        if gx_state::mutant::on("chosen-read-through-a-copy") {
-            return false;
-        }
+        !gx_state::mutant::on("chosen-read-through-a-copy") && self.copied(obj).is_some()
+    }
+
+    /// The card whose abilities a copy effect newer than the one `obj` entered with gives it: they are
+    /// linked to nothing it had before, a copy of the same card too (CR 607.5, 613.2a). For one that has left,
+    /// the card it was a copy of then (`gx_core::act::left_copy`; CR 603.10a), until the turn ends. A merged
+    /// permanent is linked as before (CR 731.2a). One pass over the live `ce` records.
+    pub fn copied(&self, obj: u32) -> Option<u16> {
         let o = ObjRef::from_u32(obj);
         let si = usize::from(o.slot);
-        // One that left is no copy now: its slot may hold another (CR 400.7).
-        let kept = |s: &Slot| s.pile != 0 || s.incarnation != o.incarnation;
-        if self.slots.get(si).is_none_or(kept) {
-            return false;
+        let s = self.slots.get(si).filter(|_| obj != 0)?;
+        // Its slot may hold another object now (CR 400.7).
+        if s.incarnation != o.incarnation || s.zone == zone::NONE {
+            let left =
+                crate::ce::linked::origin_row((self.links, self.links_free), obj, MADE_UNLINKED);
+            return (left != 0).then_some(left as u16);
+        }
+        if s.pile != 0 {
+            return None;
         }
         let stride = self.locked.len() / ce_scope::SETS as usize;
         let mut newest: Option<&CeRecord> = None;
@@ -150,7 +160,9 @@ impl Choices<'_> {
                 newest = Some(r);
             }
         }
-        newest.is_some_and(|r| r.routine != BUILTIN_ENTRY_COPY_ROUTINE)
+        newest
+            .filter(|r| r.routine != BUILTIN_ENTRY_COPY_ROUTINE)
+            .map(|r| r.regs[0] as u16)
     }
 }
 
@@ -166,13 +178,27 @@ pub fn wrong_seat() -> bool {
 }
 
 /// Fills `cx`'s chosen marks from `m`, so a filter with a
-/// [`CHOSEN_TYPE`](gx_prog::filter::atom::CHOSEN_TYPE) or
+/// [`CHOSEN_TYPE`](gx_prog::filter::atom::CHOSEN_TYPE),
+/// [`CHOSEN_QUALITY`](gx_prog::filter::atom::CHOSEN_QUALITY) or
 /// [`CHOSEN_COLOUR`](gx_prog::filter::atom::CHOSEN_COLOUR) atom answers from
 /// the choice the ability is linked to (CR 607.2).
 pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
     cx.chosen_type = m.ty();
     cx.chosen_name = m.name();
     cx.chosen_colour = m.col().unwrap_or(gx_prog::filter::NO_CHOSEN_COLOUR);
+    let quality = |k| {
+        m.get(k)
+            .map_or(gx_prog::filter::NO_CHOSEN_QUALITY, |v| v as u8)
+    };
+    cx.chosen_card_type = quality(kind::CARD_TYPE);
+    cx.chosen_parity = quality(kind::PARITY);
+    // Engine points (CR 607.2d): wrong, the chosen card type is unread, or odd is even.
+    if gx_state::mutant::on("chosen-card-type-unread") {
+        cx.chosen_card_type = gx_prog::filter::NO_CHOSEN_QUALITY;
+    }
+    if gx_state::mutant::on("chosen-parity-flipped") {
+        cx.chosen_parity ^= 1;
+    }
     cx.chosen_player = if wrong_seat() {
         cx.controller
     } else {
@@ -212,8 +238,14 @@ pub fn colour_of(facts: &Facts<'_>, src: u32) -> Option<u8> {
 pub fn part_of_in(from: &Choices<'_>, src: u32, p: &Part) -> Option<Part> {
     if p.op == Op::AddChosenType {
         let id = from.linked(src, table::one(kind::TYPE)).get(kind::TYPE)?;
+        // CR 205.1a, 305.7: "is the chosen type" sets a land's types.
+        let set = p.arg == linked::SET_LAND && !gx_state::mutant::on("chosen-land-type-adds");
         return Some(Part {
-            op: Op::AddSubtypes,
+            op: if set {
+                Op::SetSubtypes
+            } else {
+                Op::AddSubtypes
+            },
             arg: u64::from(id),
             ..*p
         });

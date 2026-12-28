@@ -122,6 +122,7 @@ pub fn ability(x: &Value, one: bool) -> Result<Ability, Refusal> {
             modal: Modal { modes: list },
             min: 1,
             max: if one { 1 } else { n },
+            by: Default::default(),
             surcharge: Default::default(),
             when: None,
         },

@@ -26,9 +26,9 @@
 
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg};
 use gx_prog::spell_legs;
-use gx_state::event::Event;
 use gx_state::event::EventKind as K;
 use gx_state::event::emit::stack_word;
+use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -220,6 +220,26 @@ pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     f: FrameRef,
 ) -> u8 {
     cx.read(f.at as usize + X_AT, 2) as u8
+}
+
+/// The X announced for the ability whose cost is being paid (CR 107.3a, 602.2b), 0 for one with no X:
+/// the innermost activation, for a choice about the cost may stand above it.
+pub(crate) fn of_cost_paid<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
+    use crate::control::{FrameKind, frame_at};
+    let r = g.regions();
+    let mut at = r.control.top;
+    for _ in 0..r.control.depth {
+        let Some(f) = frame_at(r.frames, r.control.used, at) else {
+            break;
+        };
+        if f.kind == FrameKind::Activate {
+            let x = usize::from(f.at) + X_AT;
+            let x = r.frames.get(x..x + 2).and_then(|b| b.try_into().ok());
+            return x.map_or(0, u16::from_le_bytes);
+        }
+        at = f.below;
+    }
+    0
 }
 
 /// `ab`'s cost with X as `x` (CR 107.3a).

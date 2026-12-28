@@ -43,7 +43,7 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose p3
 
 [expect]
 decision p1 priority attackers

@@ -1,0 +1,55 @@
+# Four seats. A real creature (b19d1459-eb08-4e75-95f4-402d86371a78) attacks p2 beside another (4b4dcdb1-0017-494f-8d83-6706b188e575) that attacks p3: its melee triggers twice,
+# and each gives +1/+1 for each of the two players attacked.
+scenario a-real-creature-with-melee-grows-twice-for-its-own-attack
+cites 603.2d 702.121a
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Wulf" oracle b19d1459-eb08-4e75-95f4-402d86371a78
+def "Card Merf" oracle 4b4dcdb1-0017-494f-8d83-6706b188e575
+
+[setup]
+card p1 battlefield "Card Wulf" as @i
+card p1 battlefield "Card Merf" as @m
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @i p2
+p1 attack @m p3
+p1 order 1
+p1 order 0
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @i 8

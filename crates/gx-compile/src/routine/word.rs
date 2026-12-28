@@ -272,8 +272,16 @@ pub(super) fn wants(e: &str) -> bool {
 /// (CR 608.2f, 601.2c). `None` when no batch has that shape.
 pub(super) fn fold(b: &Body) -> Option<Body> {
     let mut out = b.clone();
+    fold_list(&mut out.effects).then_some(out)
+}
+
+/// [`fold`] of the instructions `list` and of what a player may do in it; whether one was read so.
+fn fold_list(list: &mut [Effect]) -> bool {
     let mut any = false;
-    for e in &mut out.effects {
+    for e in list {
+        if let Effect::May(v) = e {
+            any |= fold_list(v);
+        }
         if let Effect::If {
             cond,
             then,
@@ -291,7 +299,7 @@ pub(super) fn fold(b: &Body) -> Option<Body> {
             }
         }
     }
-    any.then_some(out)
+    any
 }
 
 /// `e` with a creature effect on `Target(i)` read as the same on the set `One(Target(i))`
@@ -363,14 +371,21 @@ pub(super) fn retry(
     }
     let folded = fold(b);
     let body = folded.as_ref().unwrap_or(b);
-    match plan(body) {
+    // A gathered word leaves no set of what an act on it moved; the act on the union does (CR 608.2c).
+    let whole = |out: Result<Compiled, Refusal>| match (&out, &folded) {
+        (Err(e), Some(b)) if e == super::results::THIS_WAY => {
+            super::compile_at(b, st, at, None).or(out)
+        }
+        _ => out,
+    };
+    whole(match plan(body) {
         Some(p) => match super::compile_at(body, st, at, Some(&p)) {
             // The word was read; what a put of it leaves asks for the second compile.
             Err(e) if e == super::results::THIS_WAY => Err(e),
             out => out.or(first),
         },
         None => first,
-    }
+    })
 }
 
 /// The words of `b` to gather, or `None` when it has no word this form reads

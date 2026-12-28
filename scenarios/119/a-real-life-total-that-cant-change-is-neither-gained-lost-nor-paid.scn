@@ -1,0 +1,73 @@
+# p1 controls a creature (Oracle id bcd2f70c) that keeps their life total from changing. A spell of
+# p1 takes life from p2 and gives p1 none (CR 119.7), a spell of p2 takes none from p1, an exchange
+# of life totals does nothing at all, and an ability that costs life can't be activated (CR 119.8).
+# The creature leaves and the ability can be paid.
+scenario a-real-life-total-that-cant-change-is-neither-gained-lost-nor-paid
+cites 119.8 119.7
+source cr-rule 119.8
+seats 4
+format commander
+tag player keyword prohibition oracle multiplayer
+def "Stand-in Golem" oracle bcd2f70c-36c2-44b2-9d4b-1000e9bb62b6
+def "Stand-in Drain" oracle 13718d93-fe46-4a18-a511-88649ef1c9de
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bat" oracle 161ebbc8-b8f9-4ac4-80f3-e290070a1e30
+def "Stand-in Exchange" oracle b48befc5-a9f2-4a64-a16d-c883b034ea9c
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p1 hand "Stand-in Drain" as @drain
+card p1 battlefield "Stand-in Bat" as @bat
+card p1 battlefield "Stand-in Exchange" as @swap
+card p2 hand "Stand-in Dart" as @dart
+mana p1 {1}{B}{B}{B}{6}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @bat 0
+
+[actions]
+p1 cast @drain target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @dart target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+life p2 37
+
+[actions]
+p1 activate @swap ability 0 target p1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 37
+
+[actions]
+p1 op MOVE @golem graveyard
+p1 activate @bat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+power @bat 2

@@ -742,3 +742,27 @@ fn regeneration_scenarios_and_mutants_fail_at_expect() {
         );
     }
 }
+
+/// `token @h "NAME"` names one unnamed token that `NAME` describes, so each token is named once
+/// and a line past the last one differs (CR 111.1).
+#[test]
+fn each_token_is_named_once_by_what_it_is() {
+    let text = |lines: &str| {
+        format!(
+            "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n\
+             def \"B\" creature 1/1 subtype Bird\n[setup]\n\
+             card p1 battlefield \"B\" token\ncard p1 battlefield \"B\" token\n\
+             turn p1 main1\npriority p1\n[expect]\n{lines}"
+        )
+    };
+    let run = |lines: &str| {
+        let sc = dsl::parse(&text(lines)).unwrap_or_else(|p| panic!("parse: {p:?}"));
+        run::run(&sc, &pin(), &mut CoreEngine::new())
+    };
+    let both = "token @t \"1/1 Bird\"\ntoken @u \"Bird\"\nzone @u battlefield\n";
+    assert_eq!(run(both), Outcome::Pass);
+    let third = run(&format!("{both}token @v \"Bird\"\n"));
+    assert!(matches!(third, Outcome::Fail(_)), "{third:?}");
+    let size = run("token @t \"2/2\"\n");
+    assert!(matches!(size, Outcome::Fail(_)), "{size:?}");
+}

@@ -34,6 +34,8 @@ group! {
     /// "That player" of "whenever a player attacks one of your opponents" lowers to the
     /// attacking player, not the one attacked (wrong, CR 508.3e).
     AttackedPlayerIsTheAttacker,
+    /// "The attacking player" lowers to the ability's controller (wrong, CR 506.2).
+    AttackingPlayerIsYou,
     /// A condition on the player attacked ("a player who has more life than you") is asked again
     /// as the ability resolves (wrong, CR 508.3a, 603.4).
     AttackedPlayerTestedAgain,
@@ -88,6 +90,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-draw-for-an-attack-on-a-richer-opponent-names-attacker-and-attacked"],
     ),
     (
+        M::AttackingPlayerIsYou,
+        &["506.2"],
+        &["a-real-attacking-player-loses-life-and-takes-the-artifact-of-the-player-they-hit"],
+    ),
+    (
         M::AttackedPlayerTestedAgain,
         &["508.3a"],
         &["a-real-attack-on-the-richest-player-counts-though-they-lose-life-after"],
@@ -118,6 +125,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnblockedBatchAnyDefender, "gx-front::lower::atkdef"),
     (M::UnblockedBatchPlayerIsYou, "gx-front::lower::players"),
     (M::AttackedPlayerIsTheAttacker, "gx-front::lower::players"),
+    (M::AttackingPlayerIsYou, "gx-front::lower::players"),
     (M::AttackedPlayerTestedAgain, "gx-compile::routine::flow"),
     (M::AttackersOfYouOnTheBattlefield, "gx-compile::routine::attackers"),
     (M::AttackedYouAskedAgain, "gx-front::lower::lanes::m1p_raid"),
@@ -134,6 +142,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::UnblockedBatchAnyDefender => Some("unblocked-batch-any-defender"),
         M::UnblockedBatchPlayerIsYou => Some("unblocked-batch-player-is-you"),
         M::AttackedPlayerIsTheAttacker => Some("attacked-player-is-the-attacker"),
+        M::AttackingPlayerIsYou => Some("attacking-player-is-you"),
         M::AttackedPlayerTestedAgain => Some("attacked-player-tested-again"),
         M::AttackersOfYouOnTheBattlefield => Some("attackers-of-you-counted-on-the-battlefield"),
         M::AttackedYouAskedAgain => Some("attacked-you-asked-again"),

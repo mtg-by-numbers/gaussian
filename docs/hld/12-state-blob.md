@@ -284,8 +284,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0x98c4` (39108,
-  replacing `0xfa89`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0xbbd9` (48089,
+  replacing `0x98c4`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -333,9 +333,9 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   the first turn were next; then
   re-canonicalise.
 
-  Built: `gx-blob::redact::redact(layout, blob, seat, out)` over the blob's
-  bytes, and `gx-view::seat_view` over the store (`sees`, `hidden`,
-  `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
+  Built: `gx-blob::redact::redact(blob, seat, room, out)`: `redact::cover` over the blob's
+  bytes, then the new numbers of face-down cards (below). `gx-view::seat_view` is `cover`'s
+  other half, over the store (`sees`, `hidden`, `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
   read only `ZONE` and `KNOWN`: no separate face-down test, since the
   `TurnFaceDown` fold narrows `known` to the controller (CR 708.5), a face-down cast
   adds the controller to who knew the card and still does (below), and a new controller of a face-down
@@ -351,7 +351,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   keeps them too (`zone::known_in_hand`, CR 400.2). When a card leaves a hand
   for a library, or face down, and nobody is shown which, the other seats lose that
   card and every card left there (one `Conceal` each, `gx-core::act::hand_known`,
-  CR 402.3); the only card of a hand they still know in a library or on the stack. A card
+  CR 402.3); the only card of a hand they still know wherever it went. A card
   exiled face down for another player to look at and play (CR 406.3) is known to
   that one seat and not to its owner: the same batch's `Conceal` and `LookAt`
   rows move the one bit of the mask. A hidden
@@ -390,9 +390,36 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   `Lki::new_ref` cleared where it names one (`gx-blob::redact` and
   `gx-view::seat_view::redact_hidden`, CR 401.2, 402.3; #7825), so a seat's
   exported copy reveals nothing about original slot numbers across hidden
-  reorders or draws; full cross-zone re-canonicalisation of public/face-down
-  slots stays not built. The seat view is computed on demand, not kept as a
+  reorders or draws. The seat view is computed on demand, not kept as a
   derived view (`seat_view::pull` stays not built).
+
+  **Face-down cards** (CR 708.5, 406.3; #7825). A slot keeps its card for the whole game, so the slot of a
+  card that lies face down told every seat that had seen the card which one it is. `gx-blob::canon::hidden`
+  gives such cards new numbers in a copy.
+
+  - **Numbers.** The cards hidden from the seat share, by owner, the slot numbers they have among them: the
+    library from the top, the hand, then what lies face down elsewhere.
+  - **Order.** The last are ordered by zone, by place in an ordered zone, and by what the copy shows of them
+    (the canonical key, taken once every name of a card is gone; what is not hidden counts under its own number, a
+    row of a pool with its place). When they came is no part of it, as cards
+    that come together are stamped by their slots.
+  - **Timestamps.** Those of one zone are dealt out in the same order. This changes no play: a face-down card
+    has no ability that a timestamp orders, and turned up it gets a new one (CR 613.7f).
+  - **Names.** What names the card, or the spell it was, follows it. A name of another object that is gone
+    stays as it is. The row that says what the card was in a hand or a library loses its names.
+  - **One list.** The rewrite is the canonical form's (`canon::rewrite`). A record or a store region that gets
+    a new field is not built until that list says whether it names a slot.
+  - **Rows.** The engine writes the rows of several cards in slot order. So the link rows, the combatants with their
+    block pairs and the spilled counters of the hidden ones follow the new numbers, and the counters' timestamps are
+    dealt out so. The rows of the other pools keep their places: one that came for several cards at once can still
+    tell the order of two that the copy shows apart by something else.
+  - **Frames.** While a card lies face down hidden from the seat, only the frames of the game, the turn, the
+    step and priority are kept. The body of any other is zeroed and `REDACTED_RESOLVE` is set. The same holds
+    for the frame of a cast or an activation whose card is in a hidden hand, as while a card is foretold. An
+    open mark is closed.
+
+  A copy with none of these is byte for byte what `cover` wrote, and costs no more. No copy holds the state of the
+  game's random generator: it would tell every later shuffle (CR 701.24a).
 
 - **Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a
   game's own play, `Tape` in replication and import, `Search` when determinising.
@@ -440,8 +467,9 @@ differential runs, so it never touches the play budget.
   scenario or a differential run produces.
 - **Fork-blind**: `export(fork(s)) == export(s)`; slot reuse and incarnations
   never reach the blob.
-- **Seat view agreement**: `redact(export(s), seat) == export_seat_view(s, seat)`,
-  where the right side is built from `gx-view::seat_view`. Under `verify` this
+- **Seat view agreement**: `cover(export(s), seat) == export_seat_view(s, seat)`,
+  where the right side is built from `gx-view::seat_view`. The generator
+  is no part of a view: `cover` alone blanks it. Under `verify` this
   runs after every transition in scenario runs.
 - **Replay determinism**: a replay (blob plus actions plus random results)
   run twice gives equal blobs at every sync point.

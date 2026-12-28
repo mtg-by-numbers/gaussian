@@ -44,6 +44,18 @@ fn bears_name(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
     (i16::from(shares(c.name, want)), 1)
 }
 
+/// Whether the candidate has the quality the source chose (CR 607.2d): a card type, or an odd or
+/// even mana value, 0 being even (CR 202.3). With none chosen it has none.
+fn has_chosen(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+    if a.value == i16::from(atom::quality::PARITY) {
+        cx.chosen_parity == c.mana_value & 1
+    } else {
+        ((c.sig >> sig::TYPES) as u16)
+            .checked_shr(u32::from(cx.chosen_card_type))
+            .is_some_and(|t| t & 1 != 0)
+    }
+}
+
 /// Whether the candidate has a colour or a card type in common with the earlier
 /// target `a.value`, whose low signature word is in `cx.sigs` (CR 105.2, 205.2a).
 fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
@@ -209,6 +221,9 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         atom::WORN | atom::STACK_FACT | atom::PAIRED => {
             Some((i16::from(c.worn & a.value as u8 != 0), 1))
         }
+        // CR 607.2a: the source exiled it.
+        atom::EXILED_WITH => Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1)),
+        atom::CHOSEN_QUALITY => Some((i16::from(has_chosen(a, c, cx)), 1)),
         // CR 601.2a, 707.10: the cast-from fact of the facts word.
         atom::WAS_CAST => Some((i16::from(c.was_cast), 1)),
         // CR 508.1b, 506.4c: the player, or a planeswalker that player controls.
@@ -352,7 +367,9 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             i16::from(
                 cx.chosen_type != 0
                     && (c.subtypes.contains(&cx.chosen_type)
-                        || c.subtypes.contains(&super::ALL_CREATURE_SUBTYPE)),
+                        // CR 205.3i, 702.73a: every creature type is no land type.
+                        || a.value != atom::LAND_TYPE
+                            && c.subtypes.contains(&super::ALL_CREATURE_SUBTYPE)),
             ),
             1,
         ),

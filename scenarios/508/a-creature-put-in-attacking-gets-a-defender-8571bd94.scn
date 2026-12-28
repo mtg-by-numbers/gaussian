@@ -36,7 +36,7 @@ p1 choose yes
 p1 activate @c2
 p1 activate @c3
 p1 activate @c4
-p1 choose 0
+p1 choose p2
 p1 pass
 p2 pass
 p3 pass

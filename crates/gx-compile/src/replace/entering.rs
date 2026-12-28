@@ -56,7 +56,7 @@ pub(super) fn def(x: &Changed, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refu
 
 /// Refuses a filter that reads what an object about to enter does not have yet
 /// (a token's status, counters, tapped or combat state, history); the engine
-/// builds only its types, colours, subtypes, controller and owner (CR 614.12).
+/// builds only its types, colours, subtypes, mana value, controller and owner (CR 614.12).
 pub(crate) fn reads(f: &Filter) -> Result<(), Refusal> {
     match f {
         Filter::Any
@@ -68,6 +68,7 @@ pub(crate) fn reads(f: &Filter) -> Result<(), Refusal> {
         | Filter::Multicoloured
         | Filter::Controller(_)
         | Filter::Owner(_)
+        | Filter::ChosenQuality(_)
         | Filter::SameObject(_) => Ok(()),
         Filter::AllOf(ps) | Filter::AnyOf(ps) => ps.iter().try_for_each(reads),
         Filter::Not(p) => reads(p),

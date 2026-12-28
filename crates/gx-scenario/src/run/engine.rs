@@ -71,7 +71,7 @@ pub use counts::Counts;
 pub use flex::rank_flex_options;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
-pub use oracle::{Printed, Prog, Special, without};
+pub use oracle::{Printed, Prog, Special, id_of_name, without};
 pub use payment::PaymentPending;
 pub use pending::{ActionProbe, EntryAsk, Options, PendingChoice, ckind, forced};
 pub use program::ScenarioProgram;
@@ -100,7 +100,10 @@ use tape::Rec;
 /// A store layout the engine can build: the empty store of its module. Its
 /// views are pulled by `act` (`gx_view::derive`, 07).
 pub trait Layout:
-    Copy + EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive::Source + gx_blob::StoreCodec
+    Copy
+    + EmitStore<Derived: gx_view::derive::Buffer>
+    + gx_view::derive::Source
+    + gx_blob::redact::SeatNumbers
 {
     /// The blob layout for seat redaction (`gx-blob::redact`).
     const BLOB: gx_blob::redact::Layout;
@@ -227,6 +230,8 @@ pub struct Game<G: Layout> {
     copy: Box<G>,
     whole: Box<[u8]>,
     redacted: Box<[u8]>,
+    /// The working buffers of a seat's copy (`twin`).
+    room: Box<gx_blob::redact::Room<G>>,
     viewed: Box<[u8]>,
     /// Seats whose concession waits for another seat's open cast or
     /// activation (CR 104.3a, #433): asked again after every action.
@@ -239,7 +244,8 @@ pub struct Game<G: Layout> {
     /// already counted (`turn-choices N`).
     initial: (u8, u16),
     /// An `activate` answers its hybrid and Phyrexian symbols itself (the
-    /// compliance adapter); scenarios answer them as lines.
+    /// compliance adapter); scenarios answer them as lines, and a question for a player, an
+    /// object or a target by a name, never by a number.
     auto_flex: bool,
     /// The mana the case still needs after the action ([`flex`]).
     flex_later: [u32; 6],
@@ -560,7 +566,10 @@ impl<G: Layout> Game<G> {
                 self.push_hand_choose(seat, min, max, reg)?;
                 Ok(1)
             }
-            Err(e) => Err(refused(format!("{name}: {e:?}"))),
+            Err(e) => {
+                let why = self.tape.unmet().unwrap_or_else(|| format!("{e:?}"));
+                Err(refused(format!("{name}: {why}")))
+            }
         }
     }
 
@@ -583,6 +592,7 @@ impl<G: Layout> Game<G> {
         ops: &[Op],
         pc: u16,
     ) -> Result<(Result<(), ExecError>, [u32; 8]), Refusal> {
+        self.tape.unmet();
         let active = self.g.regions().turn_plan.active;
         let mut ctx = Context::seats(seat, active);
         ctx.slots[gop::Ctx::Source as usize] = 0;

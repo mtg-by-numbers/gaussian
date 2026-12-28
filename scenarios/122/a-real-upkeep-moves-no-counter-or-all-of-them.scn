@@ -1,0 +1,53 @@
+# The controller may name no creature, and then nothing moves; the next turn both counters go to one,
+# as its number is asked from none to two (CR 608.2d, 107.1). Without a counter nobody is asked.
+scenario a-real-upkeep-moves-no-counter-or-all-of-them
+cites 122.5
+source cr-rule 122.5
+seats 2
+tag counter oracle
+def "Stand-in Keeper" oracle 2ef75cf3-30dc-4852-a6d1-1d6391fad022
+def "Stand-in Relic" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Stand-in Keeper" as @f counter +1/+1 2
+card p1 battlefield "Stand-in Relic" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+counter @f +1/+1 2
+stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p1 choose @b
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 2
+
+[expect]
+counter @f +1/+1 0
+counter @b +1/+1 2
+stack 0

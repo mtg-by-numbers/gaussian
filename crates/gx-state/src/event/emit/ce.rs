@@ -99,11 +99,53 @@ pub mod dur {
     /// the turn it was made in, which is never that turn. It ends in the cleanup step; when that
     /// player has left the game, as the turn would have begun (CR 800.4m).
     pub const END_OF_YOUR_NEXT_TURN: u8 = 13;
+    /// For as long as the record's controller controls an object and it remains tapped: `until` is its
+    /// ObjRef. It ends with the first of [`WHILE_CONTROLLED`] and [`WHILE_TAPPED`] that would (CR 611.2b).
+    pub const WHILE_CONTROLLED_AND_TAPPED: u8 = 14;
+
+    /// Whether `kind` ends as another seat than the record's controls the object in `until`.
+    pub const fn needs_control(kind: u8) -> bool {
+        matches!(kind, WHILE_CONTROLLED | WHILE_CONTROLLED_AND_TAPPED)
+    }
+
+    /// Whether `kind` ends as the object in `until` is untapped.
+    pub const fn needs_tapped(kind: u8) -> bool {
+        matches!(kind, WHILE_TAPPED | WHILE_CONTROLLED_AND_TAPPED)
+    }
+
+    /// Until the next combat phase of the seat that [`combat_seat`] reads from `until` ends (CR 611.2a, 511.3).
+    /// Made in one of that seat's combat phases, `until` is that phase ([`combat_phase`]), which is not the
+    /// next. When that player has left the game it ends as their turn would have begun (CR 800.4m).
+    pub const END_OF_COMBAT_OF: u8 = 15;
+
+    /// The name of the combat phase numbered `phase` (from 1) of turn `turn`, in which `seat` is active.
+    pub const fn combat_phase(seat: u8, phase: u8, turn: u32) -> u32 {
+        seat as u32 | (phase as u32) << 8 | turn << 16
+    }
+
+    /// The seat whose combat phase `until` of an [`END_OF_COMBAT_OF`] record waits for.
+    pub const fn combat_seat(until: u32) -> u8 {
+        until as u8
+    }
 
     /// Whether the turn of seat `active` is the "your next turn" of `seat` (CR 611.2a), for what was made
     /// in this same turn (`made_now`) or an earlier one. An extra turn is one (CR 500.7).
     pub const fn is_your_next_turn(seat: u8, active: u8, made_now: bool) -> bool {
         seat == active && !made_now
+    }
+
+    /// Whether `kind` is a "for as long as" duration, which ends as soon as its condition is false (CR 611.2b).
+    pub const fn is_while(kind: u8) -> bool {
+        matches!(
+            kind,
+            WHILE_ON_BATTLEFIELD
+                | WHILE_CONTROLLED
+                | WHILE_COUNTER
+                | WHILE_TAPPED
+                | WHILE_CONTROLLED_AND_TAPPED
+                | WHILE_PHASED_IN
+                | WHILE_IN_EXILE
+        )
     }
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
@@ -120,6 +162,7 @@ pub mod dur {
                 | END_OF_COMBAT
                 | NEXT_TURN_OF
                 | END_OF_YOUR_NEXT_TURN
+                | END_OF_COMBAT_OF
         )
     }
 }

@@ -27,6 +27,7 @@ pub(super) fn filter(f: &Filter, k: u8, to: Relation) -> Filter {
         Filter::Not(x) => Filter::Not(Box::new(filter(x, k, to))),
         Filter::Controller(x) => Filter::Controller(rel(x)),
         Filter::Owner(x) => Filter::Owner(rel(x)),
+        Filter::AttackingPlayer(x) => Filter::AttackingPlayer(rel(x)),
         // CR 608.2d: "the greatest power among creatures that player controls".
         Filter::Compare(p, c, Value::Expr(e)) => match &**e {
             Expr::Most(q, s) => Filter::Compare(

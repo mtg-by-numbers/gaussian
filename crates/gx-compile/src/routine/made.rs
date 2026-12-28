@@ -254,18 +254,31 @@ fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
     Ok(dmgrepl_any::template(dk, flags::PREVENTION, routine))
 }
 
-/// Compiles a [`SeatAbility`] that says an event can't happen to some players (CR 101.2, 119.7): the rows a
-/// permanent with its words has ([`crate::replace::cant::seat_event`]), for each of the players as the
-/// effect is made. The opponents of a player are the same all game, and a row for each of them does not
-/// end as its maker leaves (CR 800.4a).
-pub(super) fn event_ban(
+/// Compiles an ability that an effect gives a player: the events it bans as rows of their own, and the
+/// rest as the part of the effect record (`crate::effects::seat::split`).
+pub(super) fn seat_ability(
     x: &SeatAbility,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let players = match (crate::effects::seat::event_ban(x), x.seat) {
-        (Some(PlayerSet::One(PlayerRef::You)), seat) => PlayerSet::One(seat),
-        (Some(who), PlayerRef::You) => *who,
+    let (events, rest) = crate::effects::seat::split(x);
+    if let Some(x) = events {
+        event_ban(&x, c, t)?;
+    }
+    rest.map_or(Ok(()), |x| crate::effects::seat::line(&x, t))
+}
+
+/// Compiles a [`SeatAbility`] that says an event can't happen to some players (CR 101.2, 119.7): the rows a
+/// permanent with its words has ([`crate::replace::cant::seat_event`]), for each of the players as the
+/// effect is made. The opponents of a player are the same all game, and a row for each of them does not
+/// end as its maker leaves (CR 800.4a).
+fn event_ban(x: &SeatAbility, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Ability::Static(s) = &x.ability else {
+        return Err("engine:seat ability".into());
+    };
+    let players = match (&s.scope, x.seat) {
+        (Scope::Players(PlayerSet::One(PlayerRef::You)), seat) => PlayerSet::One(seat),
+        (Scope::Players(who), PlayerRef::You) => *who,
         _ => return Err("engine:seat ability".into()),
     };
     // Wrong compile (scenario mutant `MadeBanForItsMaker`): the players are not read.
@@ -273,9 +286,6 @@ pub(super) fn event_ban(
         PlayerSet::One(PlayerRef::You)
     } else {
         players
-    };
-    let Ability::Static(s) = &x.ability else {
-        return Err("engine:seat ability".into());
     };
     let mut rows = Vec::new();
     let own = StaticAbility {

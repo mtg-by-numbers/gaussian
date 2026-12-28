@@ -1,0 +1,40 @@
+# Four seats. For no counters a creature is chosen: combat damage it would deal to an opponent of that player is tripled
+# until that player's next turn. A creature of 2 power that isn't blocked deals 6.
+scenario a-real-planeswalker-has-a-creature-deal-triple-combat-damage-to-an-opponent
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag entry counters oracle
+def "Ember Sage" oracle b1fbfcf3-6921-4417-a58e-0f5e5d34a105
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ember Sage" as @w counter loyalty 1
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Plain Bear" as @other
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 attack @other p3
+p1 pass-to p1 main2
+
+[expect]
+life p2 34
+life p3 38

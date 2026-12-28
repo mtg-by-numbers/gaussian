@@ -1,0 +1,53 @@
+# An enchantment of p3 (Oracle id 0fb54ed7) passes over swampwalk alone. p1, who has a Swamp and an
+# Island, may block the attacker with swampwalk (CR 702.14c). They may not block the one with
+# islandwalk, nor the one that has swampwalk and flying: flying still asks for a blocker with flying
+# or reach (CR 609.4).
+scenario a-real-gate-lets-swampwalkers-be-blocked-and-no-other-walker
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Gate" oracle 0fb54ed7-4c64-4029-b52d-2bf5343e7426
+def "Stand-in Marsher" oracle 411484ac-a87d-49e8-a7ef-0cd055a872b6
+def "Stand-in Wave" oracle 75457fe5-4ab6-42c4-98e5-8ed6e8bf122c
+def "Stand-in Wings" oracle 3cc02a23-93b7-445a-9c3e-0e4942ef927b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p3 battlefield "Stand-in Gate" as @gate
+card p1 battlefield "Stand-in Swamp" as @swamp
+card p1 battlefield "Stand-in Island" as @island
+card p1 battlefield "Stand-in Bear" as @blocker
+card p2 battlefield "Stand-in Marsher" as @walker
+card p2 battlefield "Stand-in Marsher" as @flier
+card p2 battlefield "Stand-in Wings" attached @flier as @wings
+card p2 battlefield "Stand-in Bear" as @wader
+card p2 battlefield "Stand-in Wave" attached @wader as @wave
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @walker p1
+p2 attack @flier p1
+p2 attack @wader p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @blocker @walker
+not-offered block @blocker @flier
+not-offered block @blocker @wader

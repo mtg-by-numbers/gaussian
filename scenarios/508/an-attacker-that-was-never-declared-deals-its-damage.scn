@@ -1,0 +1,47 @@
+# No creature can be declared as an attacker, and an artifact puts a creature with defender onto the attack in the
+# beginning of combat step. The declare blockers and combat damage steps are not left out (CR 508.8): the player
+# attacked is asked for blockers, blocks with nothing and takes 2.
+scenario an-attacker-that-was-never-declared-deals-its-damage
+cites 508.8
+source cr-rule 508.8
+seats 2
+format duel
+tag combat attack damage
+def "Stone Wall" creature 2/4 keywords defender
+def "Field Hound" creature 2/2
+def "Muster Horn" artifact activated {T} "LOAD r1, #1; ENTER_ATTACKING r0, r1; RET" target creature
+
+[setup]
+card p1 battlefield "Stone Wall" as @wall
+card p1 battlefield "Muster Horn" as @horn
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 activate @horn target @wall
+p1 pass
+p2 pass
+
+[expect]
+attacking @wall
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+decision p1 priority damage

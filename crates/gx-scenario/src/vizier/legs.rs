@@ -45,6 +45,18 @@ impl Driver<'_> {
         Ok(yes_no && self.yes_asks_more(by))
     }
 
+    /// Whether a yes to the open question pairs `handle` with no more asked: soulbond with one creature to pair
+    /// with (CR 702.95a, 702.95b).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn yes_pairs(&self, by: usize, handle: &str) -> bool {
+        self.probe().is_some_and(|mut probe| {
+            !probe.eng.is_paired(handle)
+                && (probe.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])).is_ok()
+                && probe.eng.is_paired(handle)
+        })
+    }
+
     /// Whether a yes to the open question goes on to a choice of the same
     /// instruction or of the copy it makes (CR 707.10c), not to an ability it
     /// sets off (CR 603.12).
@@ -130,11 +142,19 @@ impl Driver<'_> {
     /// The `N`th way (from 0) of a payment offered in several, asked one after
     /// the other: no to those before it; past the last, no to all (CR 118.12a).
     pub(super) fn choose_leg(&mut self, by: usize, n: usize) -> Result<(), Refusal> {
+        let lives = |d: &mut Self| -> Result<Vec<i32>, Refusal> {
+            Ok(d.read()?.seats.iter().map(|s| s.life).collect())
+        };
+        let before = lives(self)?;
         for _ in 0..n {
             if !self.pay_ask_for(by)? {
                 return Err(Refusal::illegal("no such way to pay"));
             }
             self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
+        }
+        // Once the refusal has cost its life, the next question is a new offer ("repeat this process").
+        if lives(self)? != before {
+            return Ok(());
         }
         if self.pay_ask_for(by)? {
             self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;

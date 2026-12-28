@@ -1,0 +1,44 @@
+# The creature that entered phases out and in again before the trigger resolves: it is the same creature and gets the
+# counter (CR 702.26d).
+scenario a-creature-that-phased-out-and-in-again-is-the-same-to-a-trigger-that-waits
+cites 702.26d
+source cr-rule 702.26d
+seats 2
+format vintage
+tag oracle trigger counters
+def "Card 1e0cdff3" oracle 1e0cdff3-3ec5-41fc-8053-f072bae156b3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {G}{G}{4}
+card p1 battlefield "Card 1e0cdff3" as @w
+card p1 hand "Stand-in Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+
+[expect]
+new-object @c
+stack 1
+
+[actions]
+p1 op PHASE_OUT @c
+
+[expect]
+phased-out @c
+
+[actions]
+p1 op PHASE_IN @c
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+counter @c +1/+1 1

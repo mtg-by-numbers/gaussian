@@ -17,7 +17,7 @@
 //! control" record, a `chars` pull only when one is live, and one watch
 //! walk. The fix adds one compare per round.
 
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d06_layers::CeRecord;
@@ -71,7 +71,7 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// permanent it tracks is phased out: the Ring-bearer designation, which ends only as the
 /// permanent leaves or changes controller (CR 701.54a, 702.26d), and the haste of a creature cast by
 /// suspend, "until you lose control of" it (CR 702.62a): the only haste given with that duration.
-pub(in crate::control) fn outlasts_phasing(prog: &dyn Program, rec: &CeRecord) -> bool {
+pub(crate) fn outlasts_phasing(prog: &dyn Program, rec: &CeRecord) -> bool {
     if rec.routine == ce::BUILTIN_RIOT_HASTE_ROUTINE {
         // Engine point (CR 702.26d): wrong, phasing out is a loss of control.
         return !gx_state::mutant::on("phasing-ends-suspend-haste");
@@ -86,7 +86,7 @@ pub(in crate::control) fn outlasts_phasing(prog: &dyn Program, rec: &CeRecord) -
 /// Engine point (CR 702.26f): wrong, an effect on a phased-out permanent,
 /// or that tracks one, waits for it to phase in rather than end. Debug builds only.
 #[cold]
-fn waits_point<G: GameStore>(g: &mut G, k: u16) -> bool {
+pub(crate) fn waits_point<G: EmitStore + ?Sized>(g: &mut G, k: u16) -> bool {
     if !gx_state::mutant::on("phased-out-effects-wait") {
         return false;
     }
@@ -98,7 +98,10 @@ fn waits_point<G: GameStore>(g: &mut G, k: u16) -> bool {
     };
     let source = matches!(
         rec.dur_kind,
-        dur::WHILE_PHASED_IN | dur::WHILE_CONTROLLED | dur::WHILE_TAPPED
+        dur::WHILE_PHASED_IN
+            | dur::WHILE_CONTROLLED
+            | dur::WHILE_TAPPED
+            | dur::WHILE_CONTROLLED_AND_TAPPED
     );
     [Some(rec.scope), source.then_some(rec.until)]
         .into_iter()
@@ -124,7 +127,8 @@ fn can_end<G: GameStore>(g: &mut G, at: Point) -> bool {
 
 /// [`can_end`] for a turn that begins: a clock record can end there only as
 /// this seat's "until your next turn" or "until the end of your next turn" (the
-/// clock kinds `ends_at` matches at `TurnBegins`, CR 611.2b, 800.4m), known from the `ce` header's seat mask unless a
+/// clock kinds `ends_at` matches at `TurnBegins`, CR 611.2b, 800.4m), or as a wait for the combat phase
+/// of a seat that has left; known from the `ce` header's seat mask unless a
 /// record was written since `ce` last built; a watched kind always can.
 #[inline]
 fn turn_can_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -306,30 +310,6 @@ fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Err(full(MAX_END_ROUNDS * ENDS))
 }
 
-/// [`end_durations`] at a check, again until nothing more ends: with the control of a permanent
-/// also ends what lasts for as long as that is controlled (CR 611.2b, 502.3). The state-based
-/// checks do this by being repeated; the untap step has none.
-///
-/// Every round but the last ends a live record, so there are no more rounds than records and
-/// one; past that is a counted stall.
-pub(super) fn end_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: u16,
-) -> Result<(), StepError> {
-    let rounds = cx.g.regions().ce.len() + 1;
-    for _ in 0..rounds {
-        if !can_end(cx.g, Point::Check) {
-            return Ok(());
-        }
-        let (waits, ended) = end_rows(cx, f, 0, Point::Check)?;
-        // Engine point (CR 611.2b): wrong, the first round is the only one.
-        if waits || !ended || gx_state::mutant::on("phasing-ends-one-link") {
-            return Ok(());
-        }
-    }
-    Err(full(rounds))
-}
-
 /// Bound on [`end_after`]'s rounds: every live record, [`ENDS`] at a time,
 /// plus the round the first rows may fill.
 const MAX_END_ROUNDS: usize = 65;
@@ -432,5 +412,6 @@ pub(super) fn end_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 ) -> Result<bool, StepError> {
     let n = combat::end_rows(cx, 0)?;
     let n = stage_shield_ends(cx, n, Ends::EndOfCombat)?;
-    end_after(cx, f, n, Point::EndOfCombat)
+    let at = super::combat_ends(cx.g);
+    end_after(cx, f, n, at)
 }

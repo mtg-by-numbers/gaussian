@@ -1,0 +1,59 @@
+# A copy of an ability has the mode drawn for it, and no new draw is made (CR 700.2g, 707.10): both
+# deal their 5 damage, the copy to another player.
+scenario a-real-copy-of-a-random-mode-keeps-the-mode
+cites 700.2g
+source cr-rule 700.2g
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Yeti" oracle 0f4350ad-dc44-4942-b097-e4033e29d659
+def "Stand-in Copier" oracle cf751552-156f-4f81-ac94-9814dce099f9
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Yeti" as @d
+card p1 battlefield "Stand-in Copier" as @k
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+tape pick 3 2
+await-ability @t @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 activate @k target @t pay @l1 pay @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p3
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 35
+life p3 35
+life p4 40
+tape-empty

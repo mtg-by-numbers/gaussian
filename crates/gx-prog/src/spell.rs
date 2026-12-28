@@ -221,30 +221,60 @@ fn gets(ops: &[Op], prop: u8) -> bool {
     })
 }
 
+/// The link id of the tag of the card an ability comes from, when its source has it as one of "all
+/// activated abilities of" a set of cards (CR 607.5): on the ability on the stack, and on each card it
+/// exiles. No row for an ability of the source's own.
+pub const LINK_ORIGIN: u16 = 0x7FBD;
+
+/// The link id that says an ability was made, or a card exiled by one, while a copy effect gave its source
+/// its abilities (CR 607.5, 607.5a): the value is the card that was copied. A card link and a choice of the
+/// source's own are none of its.
+pub const MADE_UNLINKED: u16 = 0x7F4E;
+
 /// Whether the text `ops` of an ability reads or writes what another ability of its card is linked
 /// to: the cards exiled with it, what was chosen for it, or how often it was used (CR 607.1, 607.2).
-/// Such rows belong to an object, not to one of its abilities, so an object that is given the
-/// ability would share its own with it (CR 607.5).
+/// An object that is given the ability keeps what is linked to it apart from its own (CR 607.5,
+/// [`LINK_ORIGIN`]).
 #[must_use]
 pub fn linked(ops: &[Op]) -> bool {
-    use crate::op::{Arg, Instr, Opcode as O};
-    ops.iter().any(|w| {
-        [
-            O::Link,
-            O::LinkedSet,
-            O::OnceTaken,
-            O::OnceMark,
-            O::Resolved,
-        ]
-        .iter()
-        .any(|&o| w.is(o))
-            || w.is(O::Get)
-                && Instr::decode(*w)
-                    .is_ok_and(|i| i.args[2] == Arg::Imm(u16::from(crate::filter::prop::CHOSEN)))
-    })
+    use crate::op::{Arg, Ctx, Instr, Opcode as O};
+    // A permission to play the cards exiled with the source marks the source.
+    let permit = |w: &Op| {
+        let to = Instr::decode(*w).map(|i| i.args[0]);
+        w.is(O::Permit) && to == Ok(Arg::Ctx(Ctx::Source))
+    };
+    crate::op::links_cards(ops)
+        || gets(ops, crate::filter::prop::CHOSEN)
+        || counts_uses(ops)
+        || (ops.iter()).any(|w| w.is(O::Hidden) || w.is(O::Resolved) || permit(w))
+}
+
+/// Whether `ops` take or test the once of a triggered ability's action (CR 603.2h).
+#[must_use]
+pub fn counts_uses(ops: &[Op]) -> bool {
+    use crate::op::Opcode as O;
+    (ops.iter()).any(|w| w.is(O::OnceTaken) || w.is(O::OnceMark))
 }
 
 impl Spell<'_> {
+    /// Whether anything of this ability is linked to another ability of its card (CR 607.1): its ops
+    /// ([`linked`]), or a filter of a target or in the constants of its routine.
+    #[must_use]
+    pub fn is_linked(&self) -> bool {
+        linked(self.ops)
+            || self.targets_linked()
+            || (0..self.consts.len()).any(|k| {
+                let f = self.consts.get(k..).and_then(Filter::decode);
+                f.is_some_and(|f| f.reads_linked())
+            })
+    }
+
+    /// Whether a target is asked for a card exiled with its source or for what was chosen for it.
+    #[must_use]
+    pub fn targets_linked(&self) -> bool {
+        (self.targets.iter()).any(|t| t.filter.reads_linked())
+    }
+
     /// A spell with no cost and no effect: what an ability with no routine
     /// resolves as.
     pub const EMPTY: Spell<'static> = Spell {
@@ -281,6 +311,20 @@ pub struct ModePick {
     /// The most the chosen modes' weights (`Program::mode_weights`) may sum
     /// to (CR 107.18, 700.2i); 0 when the spell has no budget.
     pub budget: u8,
+    /// How a triggered ability's modes are decided; a spell's are named by its chooser.
+    pub by: PickBy,
+}
+
+/// How the modes of a triggered ability are decided (CR 603.3c, 700.2b).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PickBy {
+    /// Its controller names them.
+    #[default]
+    Choice,
+    /// Its controller names `min` to `max` of them, or none: "you may choose two".
+    MayDecline,
+    /// Chance names one of those that can be chosen: "choose one at random".
+    Random,
 }
 
 impl ModePick {
@@ -296,6 +340,7 @@ impl ModePick {
         max: 1,
         surcharge: [0; 8],
         budget: 0,
+        by: PickBy::Choice,
     };
 }
 
@@ -303,6 +348,8 @@ impl ModePick {
 /// `Program::mode_when`); `Program::mode_pick` is then the least and the most of both.
 /// The cast listing tests a spell's legal modes against that least: a spell that must choose
 /// more modes while its condition holds needs the condition asked there too (no card does).
+/// A spell without modes keeps the answer instead: asked as it becomes cast (CR 601.2i), it is
+/// bit 0 of the spell's mode word if it holds, else bit 1.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ModeWhen {
     /// Asked with the controller as "you" and the spell, or the ability's source, as the source.
@@ -684,7 +731,7 @@ pub struct Trigger<'a> {
 /// count into register `reg`. The word's places at or past it are not asked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CountRead {
-    /// The first target of the word.
+    /// The first target of the word, [`CountRead::MODES`] for the number of modes.
     pub start: u8,
     /// The first op that computes the count.
     pub from: u16,
@@ -694,6 +741,11 @@ pub struct CountRead {
     pub reg: u8,
     /// Whether the word takes no fewer: a triggered ability with too few to choose is removed (CR 603.3d).
     pub exact: bool,
+}
+
+impl CountRead {
+    /// The `start` of a count that is the most modes a trigger chooses (CR 603.3c, 700.2).
+    pub const MODES: u8 = u8::MAX;
 }
 
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks
@@ -736,6 +788,20 @@ pub struct Ability<'a> {
     /// Any player may activate it, not only its controller; the activator
     /// pays and controls it (CR 602.2, 602.2a, 113.8).
     pub any_player: bool,
+}
+
+impl Ability<'_> {
+    /// Whether anything of it is linked to another ability of its card ([`Spell::is_linked`]).
+    #[must_use]
+    pub fn is_linked(&self) -> bool {
+        self.effect.is_linked()
+    }
+
+    /// Whether a target is asked for a card exiled with its source or for what was chosen for it.
+    #[must_use]
+    pub fn targets_linked(&self) -> bool {
+        self.effect.targets_linked()
+    }
 }
 
 /// One cost part of an activated ability past mana and `{T}` (CR 118.3,

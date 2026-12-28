@@ -51,6 +51,7 @@ mod matching;
 /// The wrong-engine switches of the loop and query ops (CR 608.2j, 608.2k).
 #[path = "each_mutants.rs"]
 mod mutants;
+pub(super) use mutants::reaches_phased_out;
 use mutants::{group_recheck, lost_creature};
 
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
@@ -207,8 +208,18 @@ impl Exec<'_> {
             .map_or(0, ObjRef::to_u32);
     }
 
-    /// Whether event-group member `o` passes `f`: a live phased-out member is
-    /// skipped (CR 702.26b); pure `EVENT_GROUP` passes any other live or
+    /// The slot in which object `v` is read as it is now ([`here`](crate::act::lki::here) with the resolving
+    /// ability's event group); no object below [`SEAT_LIMIT`].
+    #[inline]
+    pub(super) fn here<G: EmitStore + ?Sized>(&self, g: &mut G, v: u32) -> Option<usize> {
+        if v < SEAT_LIMIT {
+            return None;
+        }
+        crate::act::lki::here(g, self.group, v)
+    }
+
+    /// Whether event-group member `o` passes `f`: one that phased out is read as it last was (CR 702.26b,
+    /// 608.2h), and skipped when that is not known; pure `EVENT_GROUP` passes any other live or
     /// departed member directly, while extra clauses/atoms test live `chars`
     /// or held LKI. Caller pulled `ViewId::Chars` when `f` has extra clauses/atoms.
     fn group_member_passes<G: EmitStore + Source + ?Sized>(
@@ -222,7 +233,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let raw = o.to_u32();
-        let si = live(g, raw);
+        let si = self.here(g, raw);
         if si.is_some_and(|si| {
             g.regions()
                 .slots
@@ -377,8 +388,8 @@ impl Exec<'_> {
         by_slot
     }
 
-    /// Count of event-group members passing `f` (live phased-out members are
-    /// skipped, CR 702.26b; departed members still count).
+    /// Count of event-group members passing `f` (departed members and those that phased out still count, by
+    /// what was last known of them; CR 608.2h, 702.26b).
     fn count_group<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -673,7 +684,7 @@ impl Exec<'_> {
                 .derive
                 .pull(&*g, d, ViewId::Chars)
                 .map_err(derive_err(pc))?;
-            return Ok(attacked_by::departed(g, &d.view(), v));
+            return Ok(attacked_by::departed(g, &d.view(), self.group, v));
         }
         let Some(e) = crate::act::held_lki(g, self.group, v) else {
             return Ok(None);
@@ -755,7 +766,7 @@ impl Exec<'_> {
         if let Some(w) = crate::facts::get_prop(g, self.group, v, p) {
             return Ok(Some(w));
         }
-        let Some(si) = live(g, v) else {
+        let Some(si) = self.here(g, v) else {
             return self.get_departed(g, d, v, p, pc);
         };
         if p == prop::OWNER {

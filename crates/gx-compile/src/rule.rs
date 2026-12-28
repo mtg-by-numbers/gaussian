@@ -56,6 +56,8 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::NoMaxHandSize
         | Rule::ExtraLands(_)
         | Rule::Hexproof
+        | Rule::Shroud
+        | Rule::PlayerProtection(_)
         | Rule::UntapEachOtherStep
         | Rule::MayStayTapped
         | Rule::CantBeCountered
@@ -64,6 +66,9 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         | Rule::CantPlayLands
         | Rule::CantBeTargeted(_)
         | Rule::CantActivateSome(..)
+        | Rule::LoyaltyMay(..)
+        | Rule::CantCrew
+        | Rule::CantBeAttached(_)
         | Rule::DamageFloor(_)
         | Rule::UntapLimit(..)
         | Rule::HandSizeBy(_) => Kind::Seat,
@@ -71,21 +76,24 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
         Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,
         Rule::MustBeBlocked
+        | Rule::MustAttackThatCombat
         | Rule::MustAttackHostController
         | Rule::MayExert
         | Rule::MayEnlist
         | Rule::MustBlock
         | Rule::MustBlockObject(_)
         | Rule::MustAttackPlayer(_) => Kind::CombatReq,
-        Rule::CantAttackYou { .. } | Rule::CantAttackUnless(_) | Rule::CantAttackIf(_) => {
-            Kind::AttackWhere
-        }
+        Rule::CantAttackYou { .. }
+        | Rule::CantAttackUnless(_)
+        | Rule::CantBlockUnless(_)
+        | Rule::CantAttackIf(_) => Kind::AttackWhere,
         Rule::BlockedBy(_)
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
         | Rule::BlockExtra(_)
         | Rule::Company { .. }
+        | Rule::BlocksDespiteWalk(_)
         | Rule::AssignAsUnblocked { .. } => Kind::Blocker,
         Rule::NoCombatDamage => Kind::NoCombatDamage,
         Rule::CantBeRegenerated => Kind::NoRegen,
@@ -139,6 +147,9 @@ pub const FLAG_BITS: u16 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATT
 /// a layer-6 one, so a later "loses all abilities" removes it (CR 613.7). It
 /// rides beside [`FLAG_BITS`] and sets no bit of the view.
 pub const GRANTED: u16 = 1 << 14;
+/// The object attacks in the combat phase that ends the effect, if able (CR 508.1d, 611.2a): no bit at all.
+/// The declaration of attackers reads the record's duration (`ce::dur::END_OF_COMBAT_OF`).
+pub const THAT_COMBAT: u16 = 0;
 /// A live rules-only effect's scope names a resolving seat in
 /// `CeRecord.regs[2]` (`gx_view::chars::ch_flag::RULE_LIVE_SEAT`; CR 611.2c, 115.1).
 pub const LIVE_SEAT: u16 = 1 << 12;
@@ -208,6 +219,7 @@ pub const fn effect_op(x: &Rule) -> Option<Op> {
         Rule::MustBeBlockedByAll => Some(Op::Rule(BLOCKED_BY_ALL)),
         Rule::MustBeBlocked => Some(Op::Rule(BE_BLOCKED)),
         Rule::Goad => Some(Op::Rule(GOAD)),
+        Rule::MustAttackThatCombat => Some(Op::Rule(THAT_COMBAT)),
         _ => op(x),
     }
 }

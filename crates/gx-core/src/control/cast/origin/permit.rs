@@ -160,7 +160,12 @@ fn names<G: GameStore>(g: &mut G, p: &Permit, owner: u32, slot: u16) -> Option<u
     let s = r.slots.get(usize::from(slot));
     let card = s.filter(|s| s.zone == zone::exile(r.n))?.card;
     let any = gx_state::mutant::on("exiled-with-permit-takes-any-card");
-    (any || crate::exec::exiled_by(&r, LINK, owner, slot)).then_some(card)
+    let by = gx_view::ce::linked::Asker {
+        source: owner,
+        link: LINK,
+        origin: crate::exec::origin(crate::chosen::choices_ref(&r), (0, owner)),
+    };
+    (any || crate::exec::exiled_by((r.slots, r.links, r.links_free, r.n), by, slot)).then_some(card)
 }
 
 /// Whether row `i` is a permission for the card in `slot`, whoever has it, open or not.

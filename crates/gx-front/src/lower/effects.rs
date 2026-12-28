@@ -146,16 +146,12 @@ fn change(c: &Value) -> Result<Change, Refusal> {
                 })
             }
         }
-        // CR 702.16a: protection from colours; another quality refuses in the compile.
-        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Protection") => {
-            super::mech::protection(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
-        }
-        // CR 702.14a, 613.1f: granted landwalk (basic and non-basic variants).
-        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Landwalk") => {
-            super::mech::landwalk(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
-        }
         Some("GrantKeyword") => {
-            let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
+            let k = super::ability::keyword_node(a);
+            if let Some(k) = super::mech::with_quality(k) {
+                return k.map(Change::GrantKeyword);
+            }
+            let n = kind(k).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
             super::statics::grantable(k).map(Change::GrantKeyword)
         }
@@ -349,6 +345,21 @@ fn next_end_step(d: &Value) -> bool {
         })
 }
 
+/// Whether `d` is "until the next combat phase of its controller ends", of the one target of the effect (CR
+/// 611.2a, 511.3).
+fn its_next_combat(d: &Value) -> bool {
+    let of = |n: &Value| {
+        let one = n.get("players").unwrap_or(&Value::Null);
+        let object = args(args(one));
+        let target = n.obj().is_some_and(|o| o.len() == 2)
+            && kind(one) == Some("One")
+            && kind(args(one)) == Some("ControllerOf")
+            && kind(object) == Some("Target");
+        target && n.get("point").and_then(Value::str) == Some("CombatEnds")
+    };
+    d.obj().is_some_and(|o| o.len() == 1) && d.get("UntilNext").is_some_and(of)
+}
+
 /// Whether `d` is `WhileOnBattlefield(Source)`: "for as long as this stays on
 /// the battlefield" (CR 611.2b, 610.3). It ends as the source phases out (CR
 /// 702.26f), which [`until_source_leaves`] does not.
@@ -474,14 +485,32 @@ fn while_duration(d: &Value) -> Option<Duration> {
             _ => Duration::WhileYouControlSource,
         });
     }
-    if while_source_tapped(d) {
-        return Some(match () {
-            _ if on("while-source-never-ends") => Duration::Indefinite,
-            _ if on("while-tapped-ends-with-turn") => Duration::EndOfTurn,
-            _ => Duration::WhileSourceTapped,
-        });
+    while_tapped(d)
+}
+
+/// The durations that end as the source untaps (CR 611.2b): alone, or with its control.
+fn while_tapped(d: &Value) -> Option<Duration> {
+    let on = crate::toggle::on;
+    let alone = while_source_tapped(d);
+    if !alone && !while_controlled_and_tapped(d) {
+        return None;
     }
-    None
+    Some(match () {
+        _ if on("while-source-never-ends") => Duration::Indefinite,
+        _ if on("while-tapped-ends-with-turn") => Duration::EndOfTurn,
+        _ if alone => Duration::WhileSourceTapped,
+        _ => Duration::WhileYouControlTappedSource,
+    })
+}
+
+/// Whether `d` is "for as long as you control this and it remains tapped", which ends with either
+/// (CR 611.2b).
+fn while_controlled_and_tapped(d: &Value) -> bool {
+    let Some([a, b]) = d.get("Either").and_then(Value::arr) else {
+        return false;
+    };
+    while_you_control_source(a) && while_source_tapped(b)
+        || while_source_tapped(a) && while_you_control_source(b)
 }
 
 /// A `ChangeSpell` of one spell, written as the continuous effect it makes: with no stated end
@@ -565,6 +594,7 @@ pub(super) fn clock(d: &Value) -> Option<Duration> {
             Some(Duration::EndOfTurn)
         }
         _ if next_end_step(d) => Some(Duration::UntilNextEndStep),
+        _ if its_next_combat(d) => Some(Duration::EndOfItsNextCombat),
         _ => your_next_turn(d).then_some(Duration::UntilYourNextTurn),
     }
 }
@@ -609,6 +639,51 @@ fn made(duration: Duration, changes: Vec<Change>, on: Recipient) -> Effect {
         changes,
         on,
     })
+}
+
+/// An effect that gives protection from each of the colours of one object (CR 702.16a): what else it
+/// does, then for each colour the object has as the effect begins protection from that colour (CR
+/// 611.2c, 608.2h). `None` for any other effect.
+pub(super) fn protection_from_colours(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    use super::mech::{ColoursOf, each_colour, node};
+    let changes = a.get("changes")?.arr()?;
+    let at = changes.iter().position(|c| each_colour(c).is_some())?;
+    let (ColoursOf::One(object), each) = each_colour(changes.get(at)?)? else {
+        return None;
+    };
+    let giving = |changes: Vec<Value>| -> Result<Vec<Effect>, Refusal> {
+        let since = crate::fields::mark();
+        let whole = super::anyof::with(a, "changes", &Value::Arr(changes));
+        let made = effects_of(&whole)?;
+        crate::fields::read_rewritten(since, a, &whole);
+        Ok(made)
+    };
+    Some((|| {
+        let mut rest = changes.to_vec();
+        rest.remove(at);
+        let mut out = if rest.is_empty() {
+            Vec::new()
+        } else {
+            giving(rest)?
+        };
+        for (test, change) in each {
+            // Wrong lowering (scenario mutant): from every colour, whatever the object has.
+            if crate::toggle::on("protection-from-colours-it-lacks") {
+                out.extend(giving(vec![change])?);
+                continue;
+            }
+            let test = Value::Obj(vec![
+                ("filter".into(), test),
+                ("object".into(), object.clone()),
+            ]);
+            out.push(Effect::If {
+                cond: super::flow::condition(&node("ObjectMatches", test))?,
+                then: giving(vec![change])?,
+                otherwise: Vec::new(),
+            });
+        }
+        Ok(out)
+    })())
 }
 
 /// The arguments of one `CreateContinuousEffect`, expanding an
@@ -668,6 +743,8 @@ fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
             Some("EventSubject") => super::atkdef::reads_attacking_player(),
             // CR 608.2h: who controls the object, or last controlled it.
             Some("ControllerOf") => true,
+            // CR 506.2: the active player of the combat phase.
+            Some("AttackingPlayer") => true,
             _ => false,
         }
         && a.get("duration").and_then(Value::str) == Some("Indefinite")

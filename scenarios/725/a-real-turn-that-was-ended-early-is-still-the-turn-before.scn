@@ -1,0 +1,45 @@
+# A real enchantment makes a creature at the beginning of each upkeep if its controller lost life in
+# the turn before. p1 loses life and then a real sorcery ends the turn. It was a turn all the same, so
+# p2's upkeep makes one, and p3's none.
+scenario a-real-turn-that-was-ended-early-is-still-the-turn-before
+cites 725.1 603.4
+source cr-rule 725.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Quick Answer" oracle 0fe66bc0-8eda-4625-a068-6a5de826466f
+def "Last Page" oracle c9a45c28-826e-4e6e-8adc-1368ea1af11a
+
+[setup]
+card p1 battlefield "Quick Answer" as @e
+card p1 hand "Last Page" as @s
+mana p1 {3}{W}{W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 op LOSE_LIFE p1 1
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p2 priority upkeep
+zone @s exile
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 upkeep
+
+[expect]
+tokens p1 1 creature
+count p1 stack 0

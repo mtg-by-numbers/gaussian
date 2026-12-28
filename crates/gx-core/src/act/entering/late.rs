@@ -152,7 +152,8 @@ pub(crate) fn spare(prog: &dyn Program, rows: &Rows<'_>, at: usize) -> Option<us
         let later = rows.rows().iter().skip(at + 1).filter(|ev| is_create(ev));
         for e in later.filter_map(|ev| own::create_entry(prog, ev)) {
             let first = e.counted().is_some() || e.counter(0, 0).is_some();
-            let plain = usize::from(first) + usize::from(e.counter(1, 0).is_some());
+            let plain = usize::from(first)
+                + usize::from(e.counter(1, 0).is_some() || e.counted_too().is_some());
             asks |= own::asks_any(&e);
             keep += if own::asks_any(&e) { 0 } else { plain };
         }

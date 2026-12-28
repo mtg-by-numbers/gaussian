@@ -208,6 +208,8 @@ not collected at all, so it neither forbids, requires nor charges.
 | `BeBlockedRequire(attacker, min)` | attacker | "must be blocked if able" | reward on the first unit (or the first `min` units) into the attacker |
 | `BlockerBound(attacker, min, max)` | attacker | menace (702.111), "can't be blocked by more than one" | arc capacity `max`; `min` handled by the branch |
 | `BlockCapacity(blocker, n)` | blocker | "can block an additional creature" | source arc capacity `n` |
+| `Despite(who, walk)` | pair | "creatures with swampwalk can be blocked as though they didn't have swampwalk" (609.4) | asked only when the attacker's landwalk bars the block: that landwalk is passed over, every other bar stays |
+| `CantAttackUnless(who, player)` | pair | "can't attack unless defending player is poisoned", "... unless you control more creatures than defending player", "can't block unless ... than attacking player" (508.1c, 509.1b) | what the player is is asked as of a target player (`target::quality`), of the defending player for an attack and of the active player for a block; edge removed when they are not |
 | `Company(role, who, least, most, by)` | declaration | "can't attack alone", "can only attack alone" (506.5), "no more than two creatures can block" | the whole declaration judged as one set: see "Company" |
 | `AttackCost`, `BlockCost` | pair | propaganda-style taxes (508.1g-j, 509.1d-f) | legal edge; no reward until the seat chooses to pay it, then a free edge with its reward |
 | `CantBeBlockedBy(who, by)` | pair | "can't be blocked by ..." (509.1b) | edge removed when the scope covers the attacker, its `who` it passes and its `by` the blocker |

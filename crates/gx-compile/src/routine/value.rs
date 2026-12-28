@@ -314,8 +314,8 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
 
 /// Reads seat property `k` of the trigger's event-group subject (CR 603.2,
 /// 608.2h). Marks the destination register dead first (`LOAD r, #0`;
-/// `GET r, r, #CONTROLLER`) so an empty event group (such as a phased-out
-/// object, CR 702.26b) leaves it dead rather than at seat 0.
+/// `GET r, r, #CONTROLLER`) so an empty event group
+/// leaves it dead rather than at seat 0.
 fn event_subject_seat(k: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     let dst = t.reg()?;
     let mark = t.next;
@@ -363,8 +363,13 @@ fn count_prefix(
     t.lines.push(format!("LOAD r{k}, {v}"));
     let to = u16::try_from(t.lines.len()).map_err(|_| "compile:target read size")?;
     let from = u16::try_from(from).map_err(|_| "compile:target read size")?;
+    let modes = r.places == 0 && t.trigger;
     c.count_read = Some(gx_prog::spell::CountRead {
-        start: r.start,
+        start: if modes {
+            gx_prog::spell::CountRead::MODES
+        } else {
+            r.start
+        },
         from,
         to,
         reg: k,

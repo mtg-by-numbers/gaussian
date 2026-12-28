@@ -99,6 +99,7 @@ pub mod cycling;
 pub mod discard;
 pub mod dmgtrig;
 pub mod mana;
+mod other_made;
 pub mod owners;
 pub mod pay;
 mod period;

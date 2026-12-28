@@ -14,20 +14,11 @@
 //! other actor refuses `shape:lose game actor`. "You win the game" by the
 //! controller lowers to [`Effect::WinGame`] (CR 104.2b); any other actor
 //! refuses `shape:win game actor`.
-//!
-//! A "choose one" triggered ability whose modes' availability is
-//! `Unchosen(ThisTurn | ThisGame)` (a mode not yet chosen this turn or
-//! game, CR 700.2b, 603.3c) is lowered as the same ability with any
-//! mode available, its body then led by [`Effect::ModesUnchosen`]: the body
-//! is `[ModesUnchosen, Modal]`. Beside an intervening "if" it refuses
-//! `shape:unchosen modes body`; any other history keeps its kind refusal.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::triggered as shared_triggered;
 use crate::lower::filter::{obj_ref, player_ref};
 use crate::lower::{args, kind, shape};
-use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 
@@ -35,7 +26,6 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    triggered: Some(triggered),
     ..Hooks::NONE
 };
 
@@ -81,54 +71,4 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             b: side("second")?,
         })
     })())
-}
-
-/// The path to a triggered ability's modes' availability.
-const AVAILABILITY: [&str; 4] = ["announcement", "modes", "rules", "availability"];
-
-/// `v` with the member at `path` replaced by `new`.
-fn with_at(v: &Value, path: &[&str], new: &Value) -> Value {
-    let Some((first, rest)) = path.split_first() else {
-        return new.clone();
-    };
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| {
-                    let x = if k == first {
-                        with_at(x, rest, new)
-                    } else {
-                        x.clone()
-                    };
-                    (k.clone(), x)
-                })
-                .collect(),
-        ),
-        other => other.clone(),
-    }
-}
-
-/// A modal trigger whose modes are offered only while unchosen (CR 700.2b):
-/// the shared lowering of the ability with every mode available, its body
-/// led by [`Effect::ModesUnchosen`]. `None` for every other ability.
-fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
-    let at = AVAILABILITY
-        .iter()
-        .try_fold(x, |v, k| v.get(k))?
-        .get("Unchosen")?;
-    let this_turn = match at.str() {
-        Some("ThisTurn") => true,
-        Some("ThisGame") => false,
-        _ => return None,
-    };
-    let any = with_at(x, &AVAILABILITY, &Value::Str("Any".into()));
-    Some(shared_triggered(&any, ev).and_then(|a| match a {
-        Ability::Triggered { event, mut body }
-            if matches!(body.effects[..], [Effect::Modal(_)]) =>
-        {
-            body.effects.insert(0, Effect::ModesUnchosen { this_turn });
-            Ok(Ability::Triggered { event, body })
-        }
-        _ => Err(shape("unchosen modes body")),
-    }))
 }

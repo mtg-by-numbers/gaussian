@@ -101,7 +101,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// control-side results are read (`game::seating`): from a copy of the
 /// store's generator for a live game, the `Chance` row's fold then advancing
 /// it (03 "Randomness").
-fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     n: u32,
 ) -> Result<u32, StepError> {

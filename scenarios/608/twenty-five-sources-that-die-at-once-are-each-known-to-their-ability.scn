@@ -1,0 +1,206 @@
+# A creature enters, and each of 25 permanents (Oracle id 90fdfba8-f29e-44f9-91d2-7bf3c458a9c1) triggers for it. With all 25
+# abilities on the stack every creature is destroyed (Oracle id 34515b16-c9a4-4f98-8c77-416a7a523407, cast at that time
+# because of Oracle id 60d640a4-032b-4279-ac75-8f200ca776fb). Each ability's source still deals its 1 damage to each
+# opponent, with the lifelink it last had (Oracle id 53987a39-c18c-4c13-b1ea-fd1b2a369f9e): player 1 gains 3 for each of the
+# 25 (CR 113.7a, 608.2h, 702.15c).
+scenario twenty-five-sources-that-die-at-once-are-each-known-to-their-ability
+cites 608.2h 113.7a 702.15c
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger stack zone oracle
+def "Card A" oracle 90fdfba8-f29e-44f9-91d2-7bf3c458a9c1
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card E" oracle 53987a39-c18c-4c13-b1ea-fd1b2a369f9e
+def "Card C" oracle 34515b16-c9a4-4f98-8c77-416a7a523407
+def "Card D" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+
+[setup]
+card p1 battlefield "Card A" as @w0
+card p1 battlefield "Card A" as @w1
+card p1 battlefield "Card A" as @w2
+card p1 battlefield "Card A" as @w3
+card p1 battlefield "Card A" as @w4
+card p1 battlefield "Card A" as @w5
+card p1 battlefield "Card A" as @w6
+card p1 battlefield "Card A" as @w7
+card p1 battlefield "Card A" as @w8
+card p1 battlefield "Card A" as @w9
+card p1 battlefield "Card A" as @w10
+card p1 battlefield "Card A" as @w11
+card p1 battlefield "Card A" as @w12
+card p1 battlefield "Card A" as @w13
+card p1 battlefield "Card A" as @w14
+card p1 battlefield "Card A" as @w15
+card p1 battlefield "Card A" as @w16
+card p1 battlefield "Card A" as @w17
+card p1 battlefield "Card A" as @w18
+card p1 battlefield "Card A" as @w19
+card p1 battlefield "Card A" as @w20
+card p1 battlefield "Card A" as @w21
+card p1 battlefield "Card A" as @w22
+card p1 battlefield "Card A" as @w23
+card p1 battlefield "Card A" as @w24
+card p1 hand "Card B" as @x
+card p1 battlefield "Card E" as @l
+card p1 hand "Card C" as @r
+card p1 battlefield "Card D" as @o
+mana p1 {3}{R}{2}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 order 12
+p1 order 13
+p1 order 14
+p1 order 15
+p1 order 16
+p1 order 17
+p1 order 18
+p1 order 19
+p1 order 20
+p1 order 21
+p1 order 22
+p1 order 23
+
+[expect]
+stack 25
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w0 graveyard
+zone @w24 graveyard
+stack 25
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 115
+life p2 15
+life p3 15
+life p4 15

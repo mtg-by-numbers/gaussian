@@ -1,0 +1,95 @@
+# Each other nontoken creature its controller controls has fabricate 1 from this creature (Oracle id
+# d18a014e-16a0-4641-9546-ff3729437eed). A bear that enters gets the counter. A creature with its own fabricate 1 triggers twice
+# (CR 702.123b), one counter and one Servo here; the Servo is a token and has no fabricate. Another player's creature has none.
+scenario a-real-creature-gives-fabricate-to-each-nontoken-creature-that-enters
+cites 702.123a 702.123b
+source cr-rule 702.123a
+seats 4
+format commander
+tag keyword multiplayer oracle trigger token counter
+def "Machinist" oracle d18a014e-16a0-4641-9546-ff3729437eed
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Servo Maker" oracle 726d9d2c-736a-4852-9938-a0f50d8fd89f
+def "Night Scout" oracle 508fdfb1-87d6-4342-a05a-01158f253896
+
+[setup]
+card p1 battlefield "Machinist" as @giver
+card p1 hand "Moss Bear" as @bear
+card p1 hand "Servo Maker" as @maker
+card p2 hand "Night Scout" as @theirs
+mana p1 {G}{G}{B}{B}
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+power @bear 3
+tokens p1 0
+
+[actions]
+p1 cast @maker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 3
+
+[actions]
+p1 order 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+stats @maker 2 3
+tokens p1 1 creature
+events TriggerPend 3
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 cast @theirs
+p2 choose 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @theirs battlefield
+events TriggerPend 3
+count p2 stack 0
+tokens p2 0

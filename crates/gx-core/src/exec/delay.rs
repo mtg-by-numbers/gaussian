@@ -25,7 +25,8 @@
 //!   (`gx_prog::delayed::NUMBER`) keeps the number in the register the key names, in `Delayed.number`,
 //!   which is the amount of the trigger's pending row. "first" (`gx_prog::delayed::FIRST`) keeps the
 //!   source's card number there, and makes no record when the controller has one of that routine and
-//!   card (CR 702.192a): the record never ends, so it is the memory of the first time.
+//!   card (CR 702.192a): the record never ends, so it is the memory of the first time. "turn"
+//!   (`gx_prog::delayed::TURN`) keeps there the one turn it waits for (`trigger::its_turn`).
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!   With `gx_prog::delayed::PART` set, the rest names the running routine's
@@ -395,7 +396,8 @@ impl Exec<'_> {
         (usize::from(seat) < g.regions().n).then_some(seat + 1)
     }
 
-    /// The seat and the card number the record keeps ([`Self::kept_player`], [`Self::kept_card`]).
+    /// The seat and the number the record keeps ([`Self::kept_player`], [`Self::kept_card`],
+    /// [`Self::kept_turn`]).
     #[inline]
     fn kept_with<G: EmitStore + ?Sized>(
         &self,
@@ -404,7 +406,9 @@ impl Exec<'_> {
         by: (u32, u8),
     ) -> Option<(u8, u16)> {
         let player = self.kept_player(g, (program, key, named_key))?;
-        Self::kept_card(g, (program, key, routine), by).map(|card| (player, card))
+        // CR 603.7a: no such turn was added, and there is nothing to wait for.
+        let turn = self.kept_turn(g, (program, key), routine)?;
+        Self::kept_card(g, (program, key, routine), by).map(|card| (player, card.max(turn)))
     }
 
     /// The card number a [`delayed::FIRST`] key keeps, `Some(0)` for another key; `None` when
@@ -443,6 +447,22 @@ impl Exec<'_> {
         });
         // Engine point (CR 702.192a): wrong, every spell of the name makes one more trigger.
         (!again || gx_state::mutant::on("paradigm-every-time")).then_some(card)
+    }
+
+    /// The turn a [`delayed::TURN`] key keeps (`trigger::its_turn`), `Some(0)` for another key; `None`
+    /// when the turn it would wait for was not added.
+    #[inline]
+    fn kept_turn<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (program, key): (bool, u32),
+        routine: u16,
+    ) -> Option<u16> {
+        if !program || !delayed::is_turn(key as u16) {
+            return Some(0);
+        }
+        let prog = self.work.derive.prog;
+        trigger::its_turn::kept(g, prog, &prog.trigger_cond(routine))
     }
 
     /// The number a [`delayed::NUMBER`] key keeps (CR 603.7c, 608.2h); one below 0 is 0
@@ -569,9 +589,9 @@ impl Exec<'_> {
             return Ok(());
         }
         // CR 603.7c: the seat kept; none in the register (CR 608.2b) makes no record. CR 702.192a: nor
-        // does a time that is not the first.
+        // does a time that is not the first; CR 603.7a: nor one that waits for a turn that was not added.
         let keys = (program, key, named_key, routine);
-        let Some((player, card)) = self.kept_with(g, keys, (source, controller)) else {
+        let Some((player, kept_no)) = self.kept_with(g, keys, (source, controller)) else {
             return Ok(());
         };
         let (named_lki, kept) = self.lki_row(g, (program, key), routine, source);
@@ -606,7 +626,7 @@ impl Exec<'_> {
             flags,
             player,
             reserve: 0,
-            number: self.kept_number(program, key, pc)?.max(card),
+            number: self.kept_number(program, key, pc)?.max(kept_no),
         };
         Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)?;
         // Engine points: the one-shot effect also does what the delayed trigger says,

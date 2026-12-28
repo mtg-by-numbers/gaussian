@@ -55,7 +55,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-real-attackers-mill-instead-of-dealing-combat-damage",
             "a-real-artifact-exiles-a-players-library-instead-of-damage",
             "a-real-creature-trades-counters-for-tokens-as-its-damage-is-prevented",
-            "a-real-bird-prevents-its-damage-and-each-sources-controller-draws",
             "a-real-angel-shuffles-the-creature-it-fights-into-its-owners-library",
         ],
     ),

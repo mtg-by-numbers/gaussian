@@ -10,6 +10,7 @@
 //! Cost: none; it runs only for these ops. Each reads one or two `chars`
 //! entries (or the targets run of one stack object) and writes one register.
 
+use crate::marks::link::LINK_ORIGIN;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_prog::table::name::shares;
@@ -21,6 +22,7 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::{layer, zone_bit};
 use gx_view::derive::{Buffer, Source, ViewId};
 
+use super::super::obj_ops::live_existing;
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
 use super::At;
 
@@ -417,6 +419,11 @@ impl Exec<'_> {
             Event::new(kind, 0).with_a(o).with_b(mask)
         };
         self.stage(ev, pc)?;
+        // The link that the `DELAY` after it takes back is read by nothing else.
+        if op == Opcode::Link && Self::imm(b) != u16::from(gx_prog::delayed::LINK) {
+            let origin = self.origin(g);
+            self.stage_origin(o, (LINK_ORIGIN, origin), pc)?;
+        }
         // Engine point (CR 701.20b): wrong, a revealed card leaves its zone
         // for exile.
         if op == Opcode::Reveal && gx_state::mutant::on("reveal-moves-card") {
@@ -593,8 +600,9 @@ impl Exec<'_> {
                 let n = self.count_distinct(g, d, &f, c, (pc, op))?;
                 self.set(a, n);
             }
-            // CR 208.4b: the base power (index 0) or toughness (1) of the object.
-            Opcode::BasePt => match x.and_then(|o| live(g, o)) {
+            // CR 208.4b: the base power (index 0) or toughness (1) of the object, of none that is gone or phased
+            // out (CR 702.26b): the compiler asks with it whether the source is still there.
+            Opcode::BasePt => match x.and_then(|o| live_existing(g, o)) {
                 Some(si) => {
                     let (p, t) = self.base_size(g, d, si, pc)?;
                     self.set(a, if Self::imm(c) == 0 { p } else { t } as i32 as u32);

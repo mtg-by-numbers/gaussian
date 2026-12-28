@@ -33,7 +33,7 @@ use crate::routine;
 /// condition of the body is asked beside the count ([`both`]; CR 603.4).
 fn tally(
     on: On,
-    (n, from_nth): (u8, bool),
+    (n, which): (u8, Which),
     ev: &TriggerEvent,
     body: &Body,
     (st, c): (&Subtypes, &mut routine::Compiled),
@@ -43,7 +43,7 @@ fn tally(
     }
     let id = match (on, ev) {
         (On::Draw, _) => spell::tally::DRAWS,
-        (On::Cast, TriggerEvent::Cast { spells, .. }) => {
+        (On::Cast, TriggerEvent::Cast { spells, .. } | TriggerEvent::CastGiven { spells, .. }) => {
             routine::m1p::history::cast_tally(spells, &mut c.watches, st)?
         }
         (On::GainLife, _) if n == 1 => spell::tally::LIFE_GAINED,
@@ -86,11 +86,16 @@ fn tally(
     };
     // CR 603.2: "other than your first" hears each count from the second on.
     let mut nth = spell::tally_nth(spell::tally::CASTS, i16::from(n));
-    if from_nth {
+    if which == Which::FromNth {
         nth.cmp = gx_prog::filter::cmp::GE;
     }
+    // CR 603.2: "of a turn" adds up what every player did.
+    let every = match which {
+        Which::OfTurn => spell::tally::EVERY_SEAT,
+        _ => 0,
+    };
     let own = |id| spell::Cond {
-        filter: spell::tally_nth(id, i16::from(n)).filter,
+        filter: spell::tally_nth(id | every, i16::from(n)).filter,
         ..nth
     };
     // CR 102.1: "during each of your turns" rides on the tally row as a flag,
@@ -191,6 +196,28 @@ fn counter(nth: u8) -> spell::Cond {
 /// or the source's own attack.
 type Count = (Option<u8>, bool, bool, bool);
 
+/// Which occurrences of a counted event a row hears (CR 603.2).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Which {
+    /// The Nth of the event's player.
+    Nth,
+    /// The Nth of that player and each later one.
+    FromNth,
+    /// The Nth of all players together.
+    OfTurn,
+}
+
+impl Which {
+    /// The occurrences the wrapper around `ev` names.
+    pub(super) fn of(ev: &TriggerEvent) -> Self {
+        match ev {
+            TriggerEvent::FromNthEachTurn(..) => Self::FromNth,
+            TriggerEvent::NthOfTurn(..) => Self::OfTurn,
+            _ => Self::Nth,
+        }
+    }
+}
+
 /// A trigger row's condition and the members of a compound one.
 pub(super) type Row = (spell::Cond, [spell::Cond; 2]);
 
@@ -218,18 +245,20 @@ pub(super) fn both(nth: spell::Cond, c: spell::Cond) -> Result<Row, Refusal> {
 
 /// A trigger row's condition, its members when it is compound, and its extra
 /// `this` bits for the count `nth` of its event (`None` for a plain trigger),
-/// or of each occurrence from it on (`from_nth`), of the event's batches (`batch`); `once` marks the "only once
+/// or which of its occurrences are heard (`which`), of the event's batches (`batch`); `once` marks the "only once
 /// each turn" limit (CR 603.2h), whose `nth` is `Some(1)`. A counters row
 /// carries its own once-each-turn mark (`counters::ONCE`), so it adds no
 /// condition here.
 pub(super) fn cond(
     (on, ev): (On, &TriggerEvent),
-    ((nth, once, counters, own_attack), (from_nth, batch)): (Count, (bool, bool)),
+    ((nth, once, counters, own_attack), (which, batch)): (Count, (Which, bool)),
     body: &Body,
     (st, c): (&Subtypes, &mut routine::Compiled),
 ) -> Result<(Row, u8), Refusal> {
-    if from_nth && on != On::Cast {
-        return Err("engine:nth each turn and later".into());
+    match which {
+        Which::FromNth if on != On::Cast => return Err("engine:nth each turn and later".into()),
+        Which::OfTurn if on != On::Cast => return Err("engine:nth of a turn".into()),
+        _ => {}
     }
     // The condition of the body alone, with its own members.
     let plain = || -> Result<Row, Refusal> {
@@ -280,7 +309,7 @@ pub(super) fn cond(
                 On::Draw | On::GainLife | On::LoseLife | On::Cast | On::CreatesToken
             ) =>
         {
-            (tally(on, (n, from_nth), ev, body, (st, c))?, 0)
+            (tally(on, (n, which), ev, body, (st, c))?, 0)
         }
         // CR 603.2, 603.2c, 701.25d: "one or more", or a surveil, for the first time each turn. Wrong
         // compile (scenario mutants): the once-each-turn mark, which misses what happened before the
@@ -289,7 +318,7 @@ pub(super) fn cond(
             if marked_first(on) {
                 return Ok((plain()?, this::ONCE_EACH_TURN));
             }
-            (tally(on, (1, false), ev, body, (st, c))?, 0)
+            (tally(on, (1, Which::Nth), ev, body, (st, c))?, 0)
         }
         // CR 603.2h, 603.4: once each turn, and any intervening "if" too.
         Some(1) => (plain()?, this::ONCE_EACH_TURN),

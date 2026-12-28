@@ -1,0 +1,56 @@
+# Four seats. p1's sorcery has a number chosen from 0 to 13, and each player sacrifices that many creatures. p1 leaves
+# at that question. p2, next in turn order, chooses (CR 800.4g, 800.4h): 1, not 0, the first number offered, so each
+# of the others sacrifices one creature (CR 608.2m).
+scenario a-number-is-chosen-by-the-next-player-once-the-spells-controller-left
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer leave choice
+def "Card A" oracle d64e96bf-6815-462c-93b4-c9c22dc43eda
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @x
+mana p1 {3}{W}{W}
+card p2 battlefield "Card B" as @a2
+card p2 battlefield "Card B" as @b2
+card p3 battlefield "Card B" as @a3
+card p3 battlefield "Card B" as @b3
+card p4 battlefield "Card B" as @a4
+card p4 battlefield "Card B" as @b4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 concede
+
+[expect]
+lost p1
+decision p2 choose
+offered mode 0
+offered mode 13
+
+[actions]
+p2 choose 1
+p2 choose @a2
+p3 choose @a3
+p4 choose @a4
+
+[expect]
+zone @a2 graveyard
+zone @a3 graveyard
+zone @a4 graveyard
+zone @b2 battlefield
+zone @b3 battlefield
+zone @b4 battlefield
+stack 0

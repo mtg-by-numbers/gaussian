@@ -3,7 +3,8 @@
 //! or had, put on another, to an `AddCounters` of that many (CR 122.8). A move
 //! of one counter that names no kind, and one more of a kind that is there, let the player pick
 //! it (`Effect::PickedCounter`, CR 608.2d), and a move of any number lets the player pick how many
-//! (`Effect::PickedCounters`); a fixed number of a set of objects refuses.
+//! (`Effect::PickedCounters`). A number shared out among any number of objects is
+//! `Effect::SharedCounters`; a fixed number of a set of objects refuses.
 
 gx_alloc::install!();
 
@@ -77,6 +78,29 @@ fn a_move_of_any_number_is_picked() {
         assert_eq!(x.kind, (kind == PLUS).then_some(Counter::PlusOne));
         assert_eq!(x.from == ObjSet::One(ObjRef::Source), from == SOURCE);
         assert_eq!((&x.to, &x.most), (&Some(ObjSet::One(ObjRef::Source)), &None));
+    }
+}
+
+/// CR 608.2d: a number of counters shared out among any number of objects, one of them named or not; among a
+/// fixed number of objects it refuses.
+#[test]
+fn a_number_shared_among_any_number_lowers() {
+    let shared = |any: bool, required: &str| {
+        lowered(&format!(
+            r#"{{"kind":"DistributeCounters","args":{{"amount":{{"args":4,"kind":"Constant"}},"any_number":{any},
+            "kind":{PLUS},"objects":{CREATURES},"required":{required}}}}}"#
+        ))
+    };
+    for (required, always) in [("null", None), (SOURCE, Some(ObjRef::Source))] {
+        let got = shared(true, required);
+        let Ok([Effect::SharedCounters(x)]) = got.as_deref() else {
+            panic!("{got:?}");
+        };
+        assert_eq!((x.kind, &x.total, x.always), (Counter::PlusOne, &Num::Fixed(4), always));
+        assert!(matches!(x.on, ObjSet::Zone { .. }), "{:?}", x.on);
+    }
+    for got in [shared(false, "null"), shared(true, CREATURES)] {
+        assert_eq!(got, Err("shape:shared counters".to_owned()));
     }
 }
 

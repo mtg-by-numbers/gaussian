@@ -58,22 +58,7 @@ pub(super) fn line(
         _ => {}
     }
     if d == Destination::LibraryShuffled {
-        // CR 608.2c, 701.24a: a count of the cards shuffled in reads the set
-        // one `MOVE_SET` put on top, then each owner's library is shuffled.
-        if t.this_way.read()
-            && !alone
-            && let ObjSet::Zone {
-                players: Some(owners),
-                ..
-            } = s
-        {
-            super::sacrifice::move_this_way(s, Destination::LibraryTop, c, t)?;
-            if crate::toggle::on("shuffle-in-set-not-shuffled") {
-                return Ok(());
-            }
-            return super::each_seat(owners, true, t, |p| format!("SHUFFLE {p}"));
-        }
-        return shuffled(s, alone, t, c);
+        return shuffled_in(s, alone, t, c);
     }
     if t.this_way.returns() {
         return super::until::exile(s, d, c, t);
@@ -111,8 +96,48 @@ pub(super) fn line(
         let set = super::until::collect(t)?;
         t.this_way.note_became(i, set);
     }
+    if d == Destination::LibraryBottomRandom && !t.batched {
+        return at_random(s, c, t);
+    }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
+}
+
+/// The objects of `s` on the bottom in a random order, which is one of the whole set (CR 401.4).
+fn at_random(s: &ObjSet, c: &mut Compiled, t: &mut super::Text<'_>) -> Result<(), Refusal> {
+    c.library = true;
+    // Scoped wrong compile (CR 401.4): on top.
+    let d = if crate::toggle::on("random-bottom-is-top") {
+        Destination::LibraryTop
+    } else {
+        Destination::LibraryBottomRandom
+    };
+    super::sacrifice::move_this_way(s, d, c, t)
+}
+
+/// The objects of `s` shuffled into their owners' libraries (CR 701.24a).
+fn shuffled_in(
+    s: &ObjSet,
+    alone: bool,
+    t: &mut super::Text<'_>,
+    c: &mut Compiled,
+) -> Result<(), Refusal> {
+    // CR 608.2c, 701.24a: a count of the cards shuffled in reads the set
+    // one `MOVE_SET` put on top, then each owner's library is shuffled.
+    if t.this_way.read()
+        && !alone
+        && let ObjSet::Zone {
+            players: Some(owners),
+            ..
+        } = s
+    {
+        super::sacrifice::move_this_way(s, Destination::LibraryTop, c, t)?;
+        if crate::toggle::on("shuffle-in-set-not-shuffled") {
+            return Ok(());
+        }
+        return super::each_seat(owners, true, t, |p| format!("SHUFFLE {p}"));
+    }
+    shuffled(s, alone, t, c)
 }
 
 /// "Put it into its owner's library just beneath the top X cards" (CR 401.7): the bound number `id` counted
@@ -196,6 +221,11 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         Destination::Exile => "EXILE {o}".into(),
         Destination::Hand => "MOVE {o}, #1, #0".into(),
         Destination::Graveyard => "MOVE {o}, #3, #0".into(),
+        // Scoped wrong compile (CR 408.1): to its owner's hand.
+        Destination::CommandZone if crate::toggle::on("command-zone-is-hand") => {
+            "MOVE {o}, #1, #0".into()
+        }
+        Destination::CommandZone => "MOVE {o}, #6, #0".into(),
         // One object alone has no order to pick.
         Destination::LibraryTop | Destination::LibraryTopYourOrder => {
             c.library = true;
@@ -238,6 +268,7 @@ pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
         Destination::ExileFaceDown => (5 | super::library::EXILE_FACE_DOWN, 3),
         Destination::Hand => (1, 0),
         Destination::Graveyard => (3, 0),
+        Destination::CommandZone => (6, 0),
         Destination::LibraryTop | Destination::LibraryTopYourOrder => (0, 0),
         Destination::LibraryBottom => (256, 0),
         Destination::LibraryBottomRandom => (1024, 0),
@@ -544,6 +575,7 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::LibraryTopOrBottomYours
         | Destination::LibraryBeneath(_)
         | Destination::LibraryTopYourOrder
+        | Destination::CommandZone
         | Destination::ExileFaceDown => false,
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => true,
     }

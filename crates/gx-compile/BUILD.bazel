@@ -54,6 +54,7 @@ gx_tests(
         "granted_trigger",
         "nth_each_turn",
         "seats_choose_first",
+        "player_auras",
         "pool_digital_default",
         "prepare_rows",
         "start_engines",

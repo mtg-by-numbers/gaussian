@@ -468,6 +468,9 @@ macro_rules! forward_program {
         fn has_play_permits(&$s) -> bool {
             $inner.has_play_permits()
         }
+        fn has_loyalty_grants(&$s) -> bool {
+            $inner.has_loyalty_grants()
+        }
         fn has_retain_mana(&$s) -> bool {
             $inner.has_retain_mana()
         }
@@ -479,6 +482,9 @@ macro_rules! forward_program {
         }
         fn has_spell_copy(&$s) -> bool {
             $inner.has_spell_copy()
+        }
+        fn links_cards(&$s) -> bool {
+            $inner.links_cards()
         }
         fn has_source_pick(&$s) -> bool {
             $inner.has_source_pick()
@@ -734,6 +740,9 @@ macro_rules! forward_program {
         }
         fn history_watches(&$s) -> &[gx_prog::spell::tally::Watch] {
             $inner.history_watches()
+        }
+        fn history_kept(&$s) -> &[gx_prog::spell::tally::Kept] {
+            $inner.history_kept()
         }
         fn reads_counters_put(&$s) -> bool {
             $inner.reads_counters_put()

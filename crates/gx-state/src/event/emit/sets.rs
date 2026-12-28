@@ -23,6 +23,16 @@ use crate::store::d04_control_stack::{FrameResolve, FrameResolveSets};
 pub const GAME_KIND: u8 = 0;
 pub const TURN_KIND: u8 = 1;
 
+/// The kind bytes of the `Step` and the `Priority` frame (pinned equal by the same test): with the two
+/// above, the frames that never name an object. A seat blob that hides a face-down card keeps no other.
+pub const STEP_KIND: u8 = 2;
+pub const PRIORITY_KIND: u8 = 3;
+
+/// The kind bytes of the frames of a cast and of an activation (pinned the same way), whose first word
+/// is the card or the source: a seat blob withholds one whose card is in a hidden hand.
+pub const CAST_KIND: u8 = 4;
+pub const ACTIVATE_KIND: u8 = 5;
+
 /// The `Resolve` frame's kind byte: its index in 04's frame table
 /// (gx-core `control::FrameKind::Resolve`, which a gx-core test pins equal).
 pub const RESOLVE_KIND: u8 = 6;

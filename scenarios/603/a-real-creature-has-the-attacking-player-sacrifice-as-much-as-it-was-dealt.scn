@@ -1,0 +1,77 @@
+# Four seats. p2 attacks p1 with two real creatures (342199e0-15b6-4824-83da-25caef2592b3, 14c8f55d-d177-4c25-a931-ebeb9e6062a0) and a real creature (41820f91-27cf-41c0-bb5e-9adf6845a6a4) blocks the
+# larger. It deals 3 damage and dies: p2 sacrifices three permanents of their choice, the other attacker among them. No other player sacrifices one.
+scenario a-real-creature-has-the-attacking-player-sacrifice-as-much-as-it-was-dealt
+cites 603.1 608.2h
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger damage oracle multiplayer
+def "Card Oblit" oracle 41820f91-27cf-41c0-bb5e-9adf6845a6a4
+def "Card Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card Oblit" as @o
+card p1 battlefield "Card Swamp" as @x
+card p2 battlefield "Card Giant" as @g
+card p2 battlefield "Card Bear" as @b
+card p2 battlefield "Card Swamp" as @l1
+card p2 battlefield "Card Swamp" as @l2
+card p2 battlefield "Card Swamp" as @l3
+card p3 battlefield "Card Swamp" as @y
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @g p1
+p2 attack @b p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @o @g
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @g graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b
+p2 choose @l1
+p2 choose @l3
+
+[expect]
+zone @b graveyard
+zone @l1 graveyard
+zone @l3 graveyard
+zone @l2 battlefield
+zone @x battlefield
+zone @y battlefield
+zone @o battlefield
+stack 0

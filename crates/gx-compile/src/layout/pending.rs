@@ -6,6 +6,7 @@ use gx_ir::ability::{Ability, TriggerEvent};
 
 use crate::filter::Refusal;
 /// The refusal of a trigger event no row builds yet: a mutate trigger (LAY-X15).
+/// What a merged permanent still lacks is said at `Keyword::Mutate` in `mech.rs`.
 /// Every other event is built by `trigger_row`.
 pub(crate) fn trigger(ev: &TriggerEvent) -> Refusal {
     match ev {

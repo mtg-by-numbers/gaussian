@@ -17,7 +17,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_view::ce::part::Program;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{self, Bits};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, replace_run, replace_size};
@@ -386,7 +386,7 @@ pub fn cursor_event<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef) -> Option<Eve
 /// Whether protection prevents the damage at the cursor of the suspended
 /// `Replace` frame `f`: declining a candidate is then protection first (CR
 /// 616.1, 702.16e), which a client names as an effect of its own.
-pub fn protection_ordered<G: EmitStore + ?Sized>(
+pub fn protection_ordered<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,

@@ -263,6 +263,30 @@ pub(super) fn reaches_zones(pf: Option<&pf::Filter>) -> bool {
         && !gx_state::mutant::on("static-zone-scope-battlefield-only")
 }
 
+/// The slots of the graveyards and the stack: what a scope that names one of those zones
+/// ([`reaches_zones`]) can reach beside the battlefield (CR 611.3a; the compiler refuses a static
+/// scope in any other zone).
+pub(crate) fn off_field<'a>(f: &Facts<'a>) -> impl Iterator<Item = usize> + use<'a> {
+    let (order, zones, index, n) = (f.order, f.zones, f.index, f.n);
+    (0..n)
+        .map(zone::graveyard)
+        .chain([zone::stack(n)])
+        .flat_map(move |z| zone::segment(order, zones, index, z))
+        .map(|&si| usize::from(si))
+}
+
+/// Whether a walk that widens takes the [`off_field`] slots for the scope of entry `i` too: a static's
+/// filter names one of those zones. Engine point (wrong): such a slot keeps the entry it had while the
+/// battlefield is walked again.
+pub(super) fn widens_off_field(prog: &dyn Program, ents: &[u8], i: usize) -> bool {
+    if !prog.has_part_filters() || ce::record_at(ents, i) != NO_RECORD {
+        return false;
+    }
+    let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+    reaches_zones(prog.part_filter(e.routine, e.part))
+        && !gx_state::mutant::on("zone-scope-not-walked-again")
+}
+
 impl Walk<'_, '_> {
     /// Whether slot `o`, with working characteristics `entry`, passes `e`'s
     /// scope (611.2c locked, 611.3a filter); `you` is the effect's controller,

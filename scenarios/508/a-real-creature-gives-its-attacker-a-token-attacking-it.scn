@@ -42,7 +42,7 @@ p1 choose yes
 decision p2 choose
 
 [actions]
-p2 choose 0
+p2 choose p1
 
 [expect]
 count p2 battlefield 2

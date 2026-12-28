@@ -678,8 +678,8 @@ fn setup_halo(
 
 /// CR 113.7a, 608.2h, 400.7, 702.26b: an activated ability whose source is
 /// sacrificed in response (or as a cost) holds an `Lki` row with its pre-batch
-/// host in `attached` and reads that host at resolution only while the host
-/// still resolves and is phased in; `choices` keeps no source image.
+/// host in `attached`. At resolution the host is destroyed only while it still resolves and is
+/// phased in; what is asked about it is what was last known. `choices` keeps no source image.
 #[test]
 fn activated_ability_source_sacrificed_reads_its_row_host() {
     let book = Book::new();
@@ -726,7 +726,8 @@ fn activated_ability_source_sacrificed_reads_its_row_host() {
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.g.seats[usize::from(s1)].life, 23);
 
-    // 4. Host phases out before resolution: snapshot host reads None (CR 702.26b).
+    // 4. Host phases out before resolution: it is as if it were not there (CR 702.26b), so its controller
+    // is the one it last had (CR 608.2h), as in 3, and it is not destroyed.
     let (mut w, s1, host, halo) = setup_halo(&book, 10, CARD_HALO, true);
     let armed = gx_alloc::check::arm();
     let dec = w.activate_in_main1(halo);
@@ -735,7 +736,7 @@ fn activated_ability_source_sacrificed_reads_its_row_host() {
         .expect("phase out host");
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(w.g.seats[usize::from(s1)].life, 20);
+    assert_eq!(w.g.seats[usize::from(s1)].life, 23);
     assert!(store::resolve(w.g.regions().slots, host).is_some());
 
     // 5. Unattached source sacrificed in response: the row's host is NONE (0).

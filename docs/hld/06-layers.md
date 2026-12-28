@@ -73,7 +73,7 @@ events in one frame step share one walk because nothing refreshes until a read.
 | Dependency loops | strongly connected components; edges inside a component are dropped, its members keep timestamp order and still wait on outside providers | remove every simple cycle's edges (Forge) | 613.8b; Tarjan is linear in edges and needs no allocation with fixed arrays |
 | Layer 1 inputs | face state in the store (face index, face-down profile, merge pile) plus copy effects; see [11-copy-faces](11-copy-faces.md) | card-state objects swapped in place (Forge, gorge) | one walk owns every characteristic, so copy and face changes are ordinary inputs with timestamps |
 | Text changes | compile tags every replaceable word in routines and filters as a **text slot**; layer 3 yields a small text map per object | rewrite the text and recompile | 612.2 changes words used in a rules role; a text slot is exactly such a word, and swapping operands needs no compiler at run time |
-| Durations | `CeRecord.dur_kind`; turn and step frames emit `CeEnd`; the observe step of `act` ends "for as long as" effects | prune inside the layer pass (phase.rs); a watch inside `emit` | the view stays a pure function of the store; ending an effect is a mutation (611.2b); `emit` never probes (D4), so the watch belongs to `act` |
+| Durations | `CeRecord.dur_kind`; turn and step frames emit `CeEnd`; each batch of `act` ends "for as long as" effects | prune inside the layer pass (phase.rs); a watch inside `emit` | the view stays a pure function of the store; ending an effect is a mutation (611.2b); `emit` never probes (D4), so the watch belongs to `act` |
 | `chars` coverage | one 56-byte entry per slot and a signature for every slot, with a spill pool for long lists | entries only for objects an effect reaches (a "trivial object" cap) | D9: the signature carries zone, controller and status bits no face table holds, and a cap turns a large token board into a stall |
 | Scratch | the walk's working copies in the per-thread `Scratch` | in `derived` | D2: dead between refreshes, so forking it is waste |
 | Simultaneous timestamps | APNAP, then each player's chosen order as a decision recorded in the blob | a fixed default | D15: 613.7m leaves the order to players |
@@ -198,7 +198,11 @@ is 3, one entry for each run of up to six of one kind, in walk order); a static
 grant whose quality reads its granter's entry choice (CR 607.2d) either resolves
 "from the chosen colour" inline to a WUBRG bit in layer 6 (`PROTECTION_CHOSEN`
 without `PROTECTION_FILTERED`) or records `(id, marks)` pairs under
-`chars_spill_kind::GRANTED_PROTECTION_CHOSEN` (kind 8). A granted once-each-turn
+`chars_spill_kind::GRANTED_PROTECTION_CHOSEN` (kind 8). The colour and the player of those
+marks share six bits (`choice_code`): the player is the one its granter chose or, for the
+quality "each of your opponents", the player whose static or effect it is, whoever controls the permanent
+later (CR 702.16k). In "[objects] your opponents control" the "your" is the permanent's controller (CR
+109.5) and nothing is recorded. A granted once-each-turn
 triggered ability records `(routine, ts13)` pairs under
 `chars_spill_kind::GRANTED_ONCE_TRIGGER` (kind 9), so `trig_index` keys each
 granted instance by its granting effect's timestamp (CR 113.2c, 602.5c, 613.7). A `RemoveKeywords` part
@@ -228,6 +232,9 @@ only the printed ones, `ability_by_routine` all of them.
 A filter that asks which kinds of ability an object has now ("creatures with no
 abilities") joins all of these in `chars::abilities`; the walk reads the grants it
 has recorded for the slot, any other site the entry's chain.
+"Hexproof from [quality]" given in layer 6 (CR 702.11d) keeps its colour byte there too
+(`chars_spill_kind::GRANTED_HEXPROOF`). A grant to an object that had no "hexproof from" at that
+point is marked: what the face prints was lost before, and the grant does not give it back.
 The same chain keeps an object's base power and toughness (`chars_spill_kind::BASE_SIZE`)
 as layer 7b leaves them, only where they differ from the copied face's and only in a
 program with `rare::BASE_SIZE` (CR 208.4b).
@@ -239,8 +246,21 @@ graveyards. It saves nothing. The walk reads the set as it applies the part
 changes the list at once, and each routine goes into the same chain, the oldest
 card's first. Its use mark has the timestamp of the card, so "only once each
 turn" stays with the card while others come and go (CR 602.5b). A face-down card
-gives nothing, nor does an ability that works from another zone. An ability
-linked to another of its card (CR 607.5) is a counted capacity stall.
+gives nothing, nor does an ability that works from another zone.
+
+An ability of the set that is linked to another of its card stays linked to that one alone (CR 607.5),
+apart from the same text of another card and from the receiver's own. The walk tells the card it is of.
+As such an ability goes on the stack, a `LINK_ORIGIN` row keeps the tag of that card beside it, and one
+beside each card it exiles; `ce::linked::card_of` is the one test "did this ability, or one linked to it,
+exile this card" of every reader, and an ability of the source's own has no such row. A count of its
+resolutions (CR 603.7h) keeps the tag in `RESOLVED_ORIGIN` for the turn. What the receiver chose is no
+choice for it (CR 607.5a, `MADE_UNLINKED`). A linked mana ability of a set is a counted capacity stall.
+
+The abilities a copy effect gives are linked in the same way to themselves alone (CR 607.5), also as a copy of
+the same card: `chars::chosen::Choices::copied` tells the card copied, `MADE_UNLINKED` keeps it beside a linked
+ability made meanwhile and each card that one exiled, and `card_of` compares it. The object's own pair finds its
+cards again once the copy effect has ended. What a permanent was a copy of as it left is kept for the triggers of
+its leaving (`gx-core::act::left_copy`, CR 603.10a). Two copy effects of the same card are not told apart.
 
 A granted static ability (CR 113.10, 604) is a row of the card's statics past
 its own (`Row::granted_statics`), read by its routine alone
@@ -499,10 +519,12 @@ separate records ends each run at a non-layer part.
 **Phasing** (CR 702.26b, 702.26d): only a filter scope leaves phased-out
 objects out of its members. An ObjRef or locked scope still applies to a
 phased-out object, which is the same object when it phases in. A "for as long as"
-duration (`WHILE_PHASED_IN`, `WHILE_CONTROLLED`, `WHILE_TAPPED`, `WHILE_COUNTER`) ends as the
+duration (`WHILE_PHASED_IN`, `WHILE_CONTROLLED`, `WHILE_TAPPED`, `WHILE_CONTROLLED_AND_TAPPED`, `WHILE_COUNTER`) ends as the
 permanent it tracks phases out (CR 702.26f): that is the source, or for `WHILE_COUNTER` the
-affected permanent, and never just what the effect took. In the untap step the watch runs
-again after a phasing batch, until nothing more ends, before the permanents untap (CR 502.3).
+affected permanent, and never just what the effect took. A "for as long as"
+duration ends at once: `gx-core::act::lapse` runs the watch after every batch `act` writes, until
+nothing more ends, so the next instruction of the same resolution, or the untapping after a phasing
+batch (CR 502.3), no longer sees the effect.
 `WHILE_ON_BATTLEFIELD` goes on (CR 702.26d): "until it leaves the battlefield", what a permanent
 entered as (a copy, its haste) and a suspected record. So does a Ring-bearer record, though
 stored as `WHILE_CONTROLLED` (`gx-core::control::step::ends::outlasts_phasing`). A save from
@@ -1248,15 +1270,17 @@ removes all abilities (`REMOVE_ALL`, CR 613.1f), whether a static exists at a
 layer depends on its source's walked abilities (613.6), and a source that loses
 or regains them changes every object its statics reach. So R holds every slot
 an entry can reach (`chars::seed::reached`), not every slot: the battlefield
-segment, since a filtered scope passes only battlefield objects (611.3a; the
-compiler refuses a static scope in any other zone, `engine:static filter zone`);
+segment; the graveyards and the stack once a static's filter names one of them
+(611.3a; the compiler refuses a static scope in any other zone, `engine:static filter zone`);
 every entry's source, which its self-only and characteristic-defining parts
 reach in any zone (604.3, 113.6) and whose own walk decides 613.6; the object
 that source is attached to (301.5f, 303.4m); and each locked set's members and
 named object (611.2c). A slot outside them is off the battlefield, is not
 dirty, and no entry reaches it, so its committed entry is the one a walk of
 every slot gives it. A static scope that reaches another zone must widen this
-set first. `remove_all_reach` checks it against a rebuild from zero.
+set first. A static with a condition on the turn or the board (`counted_reach`)
+takes the same zones: "during your turn, cards in your graveyard have
+flashback". `remove_all_reach` checks it against a rebuild from zero.
 
 A dependency pair in layer 4, 5, 6 or 7 (613.8a) takes the same R: its trial must
 see every object a provider reaches, and those are the slots above, never a

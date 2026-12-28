@@ -1,0 +1,61 @@
+# Four seats. A real enchantment (5966c464-5f63-4c71-9317-e2ca79da5aba) of p1 with six counters lets p1 search for a card in place
+# of a draw. Of the two cards of a real sorcery (273b339c-964b-4a18-8eb5-ceb8abcdfd9e), p1 searches for the first and draws the second.
+scenario a-real-enchantment-with-six-counters-searches-in-place-of-a-draw-by-choice
+cites 614.11 614.5
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Quest" oracle 5966c464-5f63-4c71-9317-e2ca79da5aba
+def "Card Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Card Quest" as @a counter quest 6
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 hand "Card Two" as @o
+tape shuffle p1 2 1
+mana p1 {2}{U}
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events Draw 0
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+offered choose @l3
+
+[actions]
+p1 choose @l3
+
+[expect]
+zone @l3 hand
+events Shuffle 1
+events Draw 0
+decision p1 choose
+tape-empty
+
+[actions]
+p1 choose 32768
+
+[expect]
+count p1 hand 2
+events Draw 1
+stack 0
+counter @a quest 6

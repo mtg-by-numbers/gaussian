@@ -72,6 +72,26 @@ pub(super) fn ascending(set: [u32; SLOT_WORDS]) -> impl Iterator<Item = u16> {
     })
 }
 
+/// The object whose qualities a target's keywords ask for: the ability in stack slot `me`, or `source`
+/// ([`resolve_source_pulled`]'s `q`).
+fn ability_or<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    source: u32,
+) -> u32 {
+    let r = cx.g.regions();
+    r.slots
+        .get(usize::from(me))
+        .filter(|s| me != u16::MAX && s.stack_source != 0)
+        .map_or(source, |s| {
+            ObjRef {
+                slot: me,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        })
+}
+
 /// Resolves `(source, colours, q)` once for target legality checks after
 /// `ViewId::Chars` has been pulled: `source` is the spell's or ability's
 /// source ObjRef (fed to `FilterCx.source` for "another" and attachment
@@ -192,7 +212,7 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             // CR 702.11c: an opponent's spell or ability can't target a seat
             // with hexproof.
             if live & (1 << s) == 0
-                || player_rules::hexproof(cx, s as u8, by)?
+                || player_rules::warded(cx, s as u8, by, |cx| ability_or(cx, me, source))?
                 || !seat_has(cx, spec, me, (by, source), chosen, s as u8)?
             {
                 continue;
@@ -329,7 +349,7 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             let s = live.trailing_zeros();
             // CR 702.11c: an opponent's spell or ability can't target a seat
             // with hexproof.
-            if !player_rules::hexproof(cx, s as u8, by)?
+            if !player_rules::warded(cx, s as u8, by, |cx| ability_or(cx, me, source))?
                 && seat_has(cx, spec, me, (by, source), None, s as u8)?
             {
                 return Ok(Some(s));

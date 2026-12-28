@@ -162,14 +162,24 @@ fn an_attacking_player_filter_compiles() {
     compile(&body, &Subtypes::default()).expect("the filter compiles");
 }
 
-/// A target player's seat is no [`gx_prog::filter::defender`] code, so that
-/// relation keeps a refusal, by name.
+/// A target player's seat is no [`gx_prog::filter::defender`] code, so the loop over the attackers
+/// compares each one's defending player with it (CR 508.1b, 508.5); another player's relation keeps
+/// a refusal, by name.
 #[test]
-fn an_attacking_target_player_refuses() {
+fn an_attacking_target_player_is_asked_of_each_attacker() {
+    let of = |r| Effect::Destroy(battlefield(Filter::AttackingPlayer(r)));
+    let body = Body {
+        effects: vec![of(Relation::TargetPlayer(0))],
+        ..Default::default()
+    };
+    let ops = compile(&body, &Subtypes::default())
+        .expect("the loop compiles")
+        .ops;
+    let defending = u16::from(gx_prog::filter::prop::DEFENDING);
+    let get = |w| Instr::decode(w).is_ok_and(|i| i.op == Opcode::Get && w.c == defending);
+    assert!(ops.iter().any(|&w| get(w)), "{ops:?}");
     assert_eq!(
-        refusal(Effect::Destroy(battlefield(Filter::AttackingPlayer(
-            Relation::TargetPlayer(0)
-        )))),
+        refusal(of(Relation::ControllerOf(ObjRef::Source))),
         "engine:attacking player relation"
     );
 }

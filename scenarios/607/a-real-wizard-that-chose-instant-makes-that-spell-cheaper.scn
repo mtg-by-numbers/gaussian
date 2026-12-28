@@ -1,0 +1,57 @@
+# As this permanent enters, its controller chooses instant from the card types it lists. A spell of that type
+# costs them {1} less; another spell that would cost the same does not (CR 607.2d, 601.2f).
+scenario a-real-wizard-that-chose-instant-makes-that-spell-cheaper
+cites 607.2d 601.2f
+source cr-rule 607.2d
+seats 2
+format duel
+tag choice enter oracle
+def "Wary Scholar" oracle 03d2d7dd-54b6-469e-8b1c-c48db8cc0925
+def "Two Swords" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Quiet Grave" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Wary Scholar" as @key
+card p1 hand "Two Swords" as @hit
+card p1 hand "Quiet Grave" as @miss
+card p1 battlefield "White Field" as @k0
+card p1 battlefield "Blue Shore" as @k1
+card p1 battlefield "White Field" as @l0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @key pay @k0 pay @k1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+not-offered choose 3
+offered choose 5
+offered choose 6
+offered choose 7
+not-offered choose 8
+offered choose 11
+offered choose 13
+
+[actions]
+p1 choose 6
+
+[expect]
+zone @key battlefield
+offered cast @hit
+not-offered cast @miss
+
+[actions]
+p1 cast @hit pay @l0
+
+[expect]
+zone @hit stack
+tapped @l0

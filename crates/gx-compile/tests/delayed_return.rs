@@ -124,6 +124,7 @@ fn generic_immediate_delayed_triggers_compile() {
             player: None,
             number: None,
             first: false,
+            waits: None,
         }))
     };
     let check = |targets: Vec<Target>, effects: Vec<Effect>| -> (Vec<Opcode>, u16, u8) {

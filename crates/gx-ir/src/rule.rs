@@ -40,6 +40,9 @@ pub enum Rule {
     BlockTax(ManaCost),
     /// The objects attack each combat if able (CR 508.1d).
     MustAttack,
+    /// The objects attack in one combat phase if able, the one that ends the effect
+    /// (`Duration::EndOfItsNextCombat`; CR 508.1d, 611.2a).
+    MustAttackThatCombat,
     /// The objects do not untap during their controller's untap step (CR 502.3).
     CantUntap,
     /// The seat has no maximum hand size (CR 402.2).
@@ -49,6 +52,11 @@ pub enum Rule {
     /// The seat has hexproof: an opponent's spell or ability can't target it
     /// (CR 702.11c).
     Hexproof,
+    /// The player has shroud (CR 702.18a).
+    Shroud,
+    /// The player has protection from the objects the filter passes, every one with
+    /// [`Filter::Any`] (CR 702.16a, 702.16j).
+    PlayerProtection(Filter),
     /// All creatures able to block the objects do so (CR 509.1c).
     MustBeBlockedByAll,
     /// The objects must be blocked by at least one creature if able (CR 509.1c).
@@ -69,7 +77,7 @@ pub enum Rule {
     },
     /// Creatures can't attack a defending player who controls no permanent
     /// that passes the filter, read with that player as "you" (CR 508.1c,
-    /// 802.3a).
+    /// 802.3a), or who is not what a [`Filter::Player`] asks.
     CantAttackUnless(Filter),
     /// The objects are goaded by the controller of the effect that made this, or
     /// of the source of the static that does: each attacks each combat if able and
@@ -174,10 +182,43 @@ pub enum Rule {
     /// Some activated abilities of the objects, or of the sources the filter passes that the players
     /// would activate, can't be activated (CR 101.2, 602.5).
     CantActivateSome(Activated, Filter),
+    /// It can't crew Vehicles (CR 702.122d).
+    CantCrew,
+    /// It can't be enchanted by other Auras, or can't be equipped; what is on it already is illegal
+    /// too (CR 101.2, 704.5m, 704.5n).
+    CantBeAttached(Attachment),
     /// The spells its controller casts that pass the filter can't be countered this turn (CR 101.2,
     /// 611.2a): all of them, or (`true`) only the next one cast (CR 601.2i). Given by
     /// `Effect::TurnRule`.
     SpellsCantBeCountered(Filter, bool),
+    /// The creatures can block an attacker as though it did not have landwalk (CR 509.1b, 609.4,
+    /// 702.14c): of one kind, as [`Keyword::Landwalk`](crate::keyword::Keyword::Landwalk) writes it,
+    /// or of any. Every other bar on the block stays.
+    BlocksDespiteWalk(Option<u8>),
+    /// The creatures can't block unless the attacking player is what the filter asks
+    /// ([`Filter::Player`]; CR 506.2, 509.1b).
+    CantBlockUnless(Filter),
+    /// The player may activate loyalty abilities of the permanents that pass the filter more freely
+    /// (CR 606.3).
+    LoyaltyMay(Loyalty, Filter),
+}
+
+/// What [`Rule::LoyaltyMay`] lifts; every other limit stays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Loyalty {
+    /// The timing: any time the player could cast an instant.
+    AnyTime,
+    /// The limit of one a turn for each permanent: two, however many such rules there are.
+    Twice,
+}
+
+/// Which attachments [`Rule::CantBeAttached`] keeps off (CR 301.5, 303.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Attachment {
+    /// Auras other than the source of the rule.
+    Aura,
+    /// Equipment.
+    Equipment,
 }
 
 /// The activated abilities a [`Rule::CantActivateSome`] is about.
@@ -257,6 +298,7 @@ impl Rule {
             Self::NoMaxHandSize => (7, 0),
             Self::ExtraLands(n) => (8, i32::from(*n)),
             Self::Hexproof => (9, 0),
+            Self::Shroud | Self::PlayerProtection(_) => (9, hash_of(self)),
             Self::MustBeBlockedByAll => (10, 0),
             Self::MustBeBlocked => (11, 0),
             Self::MustBeBlockedByAllMatching(f) => (12, hash_of(f)),
@@ -269,9 +311,10 @@ impl Rule {
             Self::IgnoreDefender => (17, 0),
             Self::ToughnessDamage => (18, 0),
             Self::CantActivate => (19, 0),
-            Self::CantActivateSome(..) => (19, hash_of(self)),
+            Self::CantActivateSome(..) | Self::CantBeAttached(_) => (19, hash_of(self)),
             Self::MayExert => (20, 0),
             Self::CrewBonus(n) => (21, i32::from(*n)),
+            Self::CantCrew => (21, hash_of(self)),
             Self::UntapEachOtherStep => (22, 0),
             Self::FlashSpells(f) => (23, hash_of(f)),
             Self::CastFromGraveyard(f) => (24, hash_of(f)),
@@ -293,6 +336,10 @@ impl Rule {
             Self::CantHappen(h) => (40, hash_of(h)),
             Self::Company { .. } => (41, hash_of(self)),
             Self::SpellsCantBeCountered(f, next) => (42, hash_of(&(f, next))),
+            Self::BlocksDespiteWalk(w) => (43, hash_of(w)),
+            Self::CantBlockUnless(f) => (44, hash_of(f)),
+            Self::LoyaltyMay(..) => (45, hash_of(self)),
+            Self::MustAttackThatCombat => (46, 0),
         };
         (4, a, b, None)
     }

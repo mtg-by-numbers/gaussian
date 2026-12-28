@@ -7,7 +7,7 @@
 //! | the same, `set` what effect `k` moved, or of it what is in a zone | the loop over the set register that move left, a member outside the zone passed over (`TEST`) | 608.2c, 400.7j, 614.6 |
 //! | the same, `set` the word's one target the enclosing word loop is at (`routine::word`) | the body on that register | 601.2c, 107.3a |
 //! | the same, the body neither makes nor deals anything (a draw, life) | as above without the batch | 121.2, 608.2f |
-//! | the same over what effect `k` moved, the body a turning over of its controller's library until a card is found | `SET_OP sM, sN, #1`; `FOR_EACH_SEAT p`; `FOR_EACH_IN o, sM`; the body where `p` controlled `o`; `NEXT`; `NEXT` | 608.2f, 101.4 |
+//! | the same over what effect `k` moved, the body a turning over of its controller's library until a card is found, or a manifest or cloak | `SET_OP sM, sN, #1`; `FOR_EACH_SEAT p`; `FOR_EACH_IN o, sM`; the body where `p` controlled `o`; `NEXT`; `NEXT` | 608.2f, 101.4, 701.58e |
 //!
 //! Inside the body `ObjRef::Bound` of the loop's binding is the loop's register. Its controller
 //! is read as it is; of an object an earlier step moved, as it last existed (`GET` with
@@ -19,7 +19,7 @@
 use super::{Compiled, Text, filter_ref, flow, mill_this_way, results, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::each::ForEachObj;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::library::Library;
 use gx_prog::filter::prop;
@@ -125,8 +125,9 @@ fn worn_by_one(f: &Filter) -> bool {
     }
 }
 
-/// Whether each pass turns over a library until it finds a card, and may shuffle the library after:
-/// no two passes are one step, each finds what the one before left (CR 608.2f, 701.20a).
+/// Whether each pass turns over a library until it finds a card, and may shuffle the library after,
+/// or puts its top card onto the battlefield face down: no two passes are one step, each finds what
+/// the one before left (CR 608.2f, 701.20a, 701.58e).
 fn turns_over(x: &ForEachObj) -> bool {
     let finds = |l: &Library| {
         matches!(
@@ -138,6 +139,7 @@ fn turns_over(x: &ForEachObj) -> bool {
         )
     };
     match &x.body[..] {
+        [Effect::KeywordAct(a)] => matches!(**a, KeywordAct::Manifest { .. }),
         [Effect::Library(l)] => finds(l),
         [Effect::Library(l), Effect::Library(then)] => {
             finds(l) && matches!(**then, Library::Shuffle(_))
@@ -180,7 +182,12 @@ fn in_turn(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Ref
     let end = t.pc();
     flow::fill(t, other, format!("JUMP_IF_NOT {theirs}, #{next}"));
     flow::fill(t, objects, format!("FOR_EACH_IN r{r}, s{set}, #{done}"));
-    let all = super::seats::code(gx_ir::players::Seats::All);
+    // Wrong compile (scenario mutant, CR 101.4): the ability's controller is passed over.
+    let who = match crate::toggle::on("in-turn-leaves-you-out") {
+        true => gx_ir::players::Seats::Opponents,
+        false => gx_ir::players::Seats::All,
+    };
+    let all = super::seats::code(who);
     flow::fill(t, players, format!("FOR_EACH_SEAT r{seat}, #{all}, #{end}"));
     t.release(mark, c);
     Ok(())
@@ -226,6 +233,8 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     }
     let mark = t.next;
     let (set, test, moved) = members(&x.set, c, t)?;
+    // Wrong compile (scenario mutant, CR 614.6): a member the zone test leaves out counts too.
+    let test = test.filter(|_| !crate::toggle::on("each-object-anywhere"));
     let batch = once && !crate::toggle::on("each-object-one-at-a-time");
     if batch {
         t.lines.push("BATCH_OPEN".into());

@@ -2,13 +2,17 @@
 //! stack triggered abilities that leave their zone before resolution
 //! (CR 608.2h, 400.7, 400.7e; #1398 item 18).
 //!
-//! Cost: [`group_watching`] is called only when a batch has a `ZoneMove` and
+//! A member that phases out is captured the same way (CR 702.26b), and again each time it departs after that:
+//! the new image takes the place of the old one.
+//!
+//! Cost: [`group_watching`] is called only when a batch has a `ZoneMove` or a `PhaseOut` and
 //! either the stack is non-empty or a pending trigger exists, and returns
 //! `false` immediately unless some pending row has `group_at != 0` or some
 //! stack triggered ability holds a group handle in `choices`.
 
 use gx_state::event::emit::{
-    Regions, TRIG_LKI_WORDS, ability_group_whole, bytes_to_words, group_lki_cause, lki_to_bytes,
+    Regions, TRIG_LKI_WORDS, ability_group_whole, bytes_to_words, group_lki_cause, kind_of,
+    lki_to_bytes,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
@@ -53,21 +57,30 @@ impl GroupSnap {
     };
 }
 
-/// Whether `group_at`'s `targets` run contains live `ObjRef` `obj`, or an image that awaits its row.
+/// Whether the group `(group_at, has_lki)` waits for `obj`: it holds the live object, or an image of it from
+/// when it phased out, or the image of an ability of `obj` that has no row of its source yet. In the second case
+/// what is last known of it is how it is now, if it has phased in since (CR 113.7a, 608.2h, 702.26d).
 #[inline]
-fn group_has_live<B: ?Sized>(r: &Regions<'_, B>, group_at: u16, obj: ObjRef) -> bool {
+fn group_has<B: ?Sized>(r: &Regions<'_, B>, (group_at, has_lki): (u16, bool), obj: ObjRef) -> bool {
     if obj.incarnation == 0 {
         return false;
     }
     let Some((first, count)) = stack_word::run(group_at) else {
         return false;
     };
-    r.targets.get(first..first + count).is_some_and(|run| {
-        run.iter().any(|&t| {
-            t == obj
-                || t.incarnation == 0 && emit::lki_awaits(r.lki, r.lki_free, r.lki_spill, t, obj)
-        })
-    })
+    let image = |t: ObjRef| {
+        t.incarnation == 0
+            && (has_lki && renewed(r, usize::from(t.slot), obj)
+                || emit::lki_awaits(r.slots, r.lki, r.lki_free, r.lki_spill, t, obj))
+    };
+    r.targets
+        .get(first..first + count)
+        .is_some_and(|run| run.iter().any(|&t| t == obj || image(t)))
+}
+
+/// Whether a new image of the departing `obj` takes the place of the one in `row` ([`emit::image_renewed`]).
+fn renewed<B: ?Sized>(r: &Regions<'_, B>, row: usize, obj: ObjRef) -> bool {
+    (r.lki.get(row)).is_some_and(|l| emit::image_renewed(r.slots, l, obj))
 }
 
 /// Reports `(pending_has_group, stack_has_group)` for the current store state.
@@ -101,14 +114,30 @@ pub(super) fn has_any_group<B: ?Sized>(
 /// ceases to exist left with its controller or with the whole stack (CR 800.4a, 725.1b).
 #[inline]
 pub(super) fn counters_ability(ev: &Event) -> bool {
-    ev.event_kind() == Some(K::PopStack)
+    kind_of(ev.kind) == Some(K::PopStack)
         && ev.a != 0
         && ev.cause == zone::Cause::Counter as u8
         // Engine point (CR 608.2h, 118.12a; wrong): nothing is known of it afterwards.
         && !gx_state::mutant::on("gone-ability-unknown")
 }
 
-/// Whether any `ZoneMove` or [countered ability](counters_ability) in `rows` is a live member
+/// Whether `ev` phases a permanent out: from then on it is treated as though it did not exist, so a
+/// trigger about it reads it as it last was (CR 702.26b, 608.2h). It is still the same object: its
+/// row's `old` names it, and once it has phased in again it is found by that
+/// ([`here`](super::read::here); CR 702.26d).
+#[inline]
+pub(super) fn phases_out(ev: &Event) -> bool {
+    // Engine point (CR 608.2h, 702.26b; wrong): nothing is known of it.
+    kind_of(ev.kind) == Some(K::PhaseOut) && !gx_state::mutant::on("phased-out-member-unknown")
+}
+
+/// Whether `ev` takes its object out of what a waiting trigger can look at.
+#[inline]
+pub(super) fn departs(ev: &Event) -> bool {
+    is_object_move(ev) || counters_ability(ev) || phases_out(ev)
+}
+
+/// Whether any `ZoneMove`, phasing out or [countered ability](counters_ability) in `rows` is a live member
 /// (`incarnation != 0`) of a pending trigger's or stack triggered ability's event group.
 #[cold]
 #[inline(never)]
@@ -123,7 +152,7 @@ pub(super) fn group_watching<B: ?Sized>(
         return false;
     }
     rows.iter().any(|ev| {
-        if !is_object_move(ev) && !counters_ability(ev) {
+        if !departs(ev) {
             return false;
         }
         let obj = ObjRef::from_u32(ev.a);
@@ -155,6 +184,8 @@ pub(super) fn pack_group_lki(
     rec.from = src_slot.zone;
     rec.to = if is_object_move(ev) {
         zone::unpack_dest(ev.c()).0
+    } else if kind_of(ev.kind) == Some(K::PhaseOut) {
+        src_slot.zone // It goes to no other zone (CR 702.26d).
     } else {
         zone::NONE
     };
@@ -172,10 +203,9 @@ pub(super) fn pack_group_lki(
     (words, facts != 0)
 }
 
-/// Whether the group at `group_at` of a trigger, or none, holds the live object `obj`, or the image of an
-/// ability of `obj` that does not know yet what its source last was (CR 113.7a, 608.2h).
-fn waits_for<B: ?Sized>(r: &Regions<'_, B>, group_at: Option<u16>, obj: ObjRef) -> bool {
-    group_at.is_some_and(|at| group_has_live(r, at, obj))
+/// Whether the group of a trigger, or none, waits for what is last known of `obj` ([`group_has`]).
+fn waits_for<B: ?Sized>(r: &Regions<'_, B>, group: Option<(u16, bool)>, obj: ObjRef) -> bool {
+    group.is_some_and(|group| group_has(r, group, obj))
 }
 
 /// Whether seat `s` is out of the game. A trigger of theirs that waits, or that is on the stack below
@@ -187,23 +217,24 @@ fn out<B: ?Sized>(r: &Regions<'_, B>, s: u8) -> bool {
     left & 1u8.checked_shl(u32::from(s)).unwrap_or(0) != 0
 }
 
-/// The group of the used pending row `row`, if it has one that is still read. An "until" return is no
+/// The group of the used pending row `row`, and whether it holds images, if it has one that is still read. An "until" return is no
 /// trigger: it is done after its controller left (CR 610.3).
-fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<u16> {
+fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<(u16, bool)> {
     let p = r.pending.get(row)?;
     let once = p.flags & emit::pflag::ONE_SHOT != 0;
-    (p.group_at != 0 && (once || !out(r, p.controller & 15))).then_some(p.group_at)
+    (p.group_at != 0 && (once || !out(r, p.controller & 15)))
+        .then_some((p.group_at, p.flags & emit::pflag::GROUP_LKI != 0))
 }
 
-/// The group of the ability in stack slot `slot`, if it has one that is still read. The one on top may be
+/// The group of the ability in stack slot `slot`, and whether it holds images, if it has one that is still read. The one on top may be
 /// resolving, and then it goes on (CR 608.2m).
-fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16) -> Option<u16> {
+fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16) -> Option<(u16, bool)> {
     let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
     let s = r.slots.get(usize::from(slot))?;
     if stack.last() != Some(&slot) && out(r, s.controller()) {
         return None;
     }
-    ability_group_whole(r.slots, r.choices, usize::from(slot)).map(|(at, _)| at)
+    ability_group_whole(r.slots, r.choices, usize::from(slot))
 }
 
 /// Appends one `GroupSnap` for live moving object `ev.a` when the event group of a pending trigger or
@@ -254,8 +285,8 @@ pub(super) fn record_group<B: ?Sized>(
 }
 
 /// The members past [`MAX_GROUP_SNAPS`], one at a time: each is captured and told to its triggers before the next is
-/// read. No row of the batch has run yet, and one that was told is waited for no more, so nothing is done
-/// twice.
+/// read. No row of the batch has run yet, so one that was told is told the same image again, which changes
+/// nothing.
 ///
 /// Limit: a game of four players has room for 80 members that entered this turn, one entry each of the pool of
 /// extra facts (`gx-state`'s `triggers/spill.rs`), and for 96 looks at all (`LKI_ROWS`). Past either the batch
@@ -277,7 +308,7 @@ where
         return Ok(());
     }
     for ev in rows {
-        if !is_object_move(ev) && !counters_ability(ev) {
+        if !departs(ev) {
             continue;
         }
         let (mut one, mut n) = ([GroupSnap::ZERO], 0);

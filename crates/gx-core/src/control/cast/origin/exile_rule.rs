@@ -104,7 +104,20 @@ fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     if r.filter.is_any() {
         // CR 607.2a: the cards this permanent exiled, and no others.
-        return crate::exec::exiler(&w, LINK, slot) == Some(src)
+        let source = (w.slots.get(usize::from(src))).map_or(0, |s| {
+            let incarnation = s.incarnation;
+            ObjRef {
+                slot: src,
+                incarnation,
+            }
+            .to_u32()
+        });
+        let by = gx_view::ce::linked::Asker {
+            source,
+            link: LINK,
+            origin: crate::exec::origin(crate::chosen::choices_ref(&w), (0, source)),
+        };
+        return crate::exec::exiled_by((w.slots, w.links, w.links_free, w.n), by, slot)
             || gx_state::mutant::on("exile-rule-ignores-link");
     }
     let Some(e) = chars::get(&v, usize::from(slot)) else {

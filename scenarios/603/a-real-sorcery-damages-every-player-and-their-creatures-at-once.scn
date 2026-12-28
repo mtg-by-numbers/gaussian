@@ -1,0 +1,52 @@
+# 26bbc473 (ruling of 2014-11-07): all of the damage is dealt at once. 557bd3c9 of p1 gets one
+# counter for the damage to four players and four creatures.
+scenario a-real-sorcery-damages-every-player-and-their-creatures-at-once
+cites 603.2c
+source cr-rule 603.2c
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 26bbc473-cf99-4a82-b432-604757a832c4
+def "Card B" oracle 5a20113c-7ea8-4edf-af9f-148ccd326a88
+def "Card C" oracle 557bd3c9-1c60-480d-9650-30c317506097
+
+[setup]
+card p1 hand "Card A" as @s
+mana p1 {R}{R}{4}
+card p1 battlefield "Card C" as @r
+card p2 battlefield "Card B" as @b
+card p3 battlefield "Card B" as @c
+card p4 battlefield "Card B" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 1
+life p1 39
+life p4 39
+damage @r 1
+damage @b 1
+damage @c 1
+damage @d 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @r +1/+1 1
+power @r 5

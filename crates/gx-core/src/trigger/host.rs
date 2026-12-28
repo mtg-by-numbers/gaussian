@@ -53,11 +53,16 @@ pub(super) fn ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if seat == seat::CHOSEN_PLAYER {
         return crate::chosen::seat_of(g, 0, e.source) == Some(at);
     }
-    // Engine point (CR 303.4): wrong, the Aura's controller's step.
+    enchanted(g, e.source, (at, ctl))
+}
+
+/// Whether the Aura `source`, controlled by `ctl`, is attached to player `s` (CR 303.4, 701.3a).
+pub(super) fn enchanted<G: EmitStore + ?Sized>(g: &mut G, source: u32, (s, ctl): (u8, u8)) -> bool {
+    // Engine point (CR 303.4): wrong, the Aura's controller.
     if gx_state::mutant::on("enchanted-player-is-controller") {
-        return at == ctl;
+        return s == ctl;
     }
-    enchanted_seat(g, e.source) == Some(at)
+    enchanted_seat(g, source) == Some(s)
 }
 
 /// The seat the Aura `source` is attached to now (CR 303.4, 701.3a); `None`

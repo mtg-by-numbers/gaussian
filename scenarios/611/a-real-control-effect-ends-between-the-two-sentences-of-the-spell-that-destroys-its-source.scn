@@ -1,0 +1,63 @@
+# p1's creature (Oracle id 8dd473c7-afd9-40f1-bb8e-0a00f4687318) took p2's flyer
+# for as long as p1 controls it. p1's instant (Oracle id 8b50de69-121a-48c4-bd7c-c8858f35f6ed) destroys
+# it, then puts a counter on a creature p1 controls: the flyer is p2's again by then, so only p1's bear can
+# get the counter (CR 611.2b, 608.2c).
+scenario a-real-control-effect-ends-between-the-two-sentences-of-the-spell-that-destroys-its-source
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag control creature multiplayer oracle
+def "Stand-in Horror" oracle 8dd473c7-afd9-40f1-bb8e-0a00f4687318
+def "Stand-in Dragon" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Murder" oracle 8b50de69-121a-48c4-bd7c-c8858f35f6ed
+
+[setup]
+autopay
+mana p1 {U}{U}{U}{U}{U}{B}{B}{B}{B}
+card p1 hand "Stand-in Horror" as @s
+card p2 battlefield "Stand-in Dragon" as @g
+card p1 battlefield "Plain Bear" as @m
+card p1 hand "Stand-in Murder" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @g p1
+
+[actions]
+p1 cast @x target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+not-offered choose @g
+offered choose @m
+
+[actions]
+p1 choose @m
+
+[expect]
+controller @g p2
+counter @g menace 0
+counter @m menace 1

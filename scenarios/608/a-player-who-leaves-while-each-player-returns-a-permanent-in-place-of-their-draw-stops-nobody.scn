@@ -1,0 +1,75 @@
+# Four seats. A real enchantment (523d3e3d-8fdf-44f8-868d-7b00995e4577) of p1 is used once. p1 draws two for a real sorcery
+# (273b339c-964b-4a18-8eb5-ceb8abcdfd9e): in place of the first, each player returns a permanent they control to its owner's
+# hand. p1 has chosen and p2 is asked as p1 leaves the game. The ability that was resolving is finished (CR 608.2m): p2, p3
+# and p4 return theirs at once. The sorcery goes with p1, and nobody draws.
+scenario a-player-who-leaves-while-each-player-returns-a-permanent-in-place-of-their-draw-stops-nobody
+cites 608.2m
+source cr-rule 608.2m
+seats 4
+format commander
+tag replacement draw concede oracle multiplayer
+def "Card Wind" oracle 523d3e3d-8fdf-44f8-868d-7b00995e4577
+def "Card Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Card Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card Wind" as @w
+card p1 hand "Card Two" as @t
+card p1 battlefield "Card Island" as @i
+card p2 battlefield "Card Island" as @j
+card p2 battlefield "Card Island" as @j2
+card p3 battlefield "Card Island" as @k
+card p3 battlefield "Card Island" as @k2
+card p4 battlefield "Card Island" as @m
+mana p1 {3}{U}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @i
+
+[expect]
+decision p2 choose
+events Draw 0
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+decision p2 choose
+
+[actions]
+p2 choose @j
+
+[expect]
+zone @j battlefield
+decision p3 choose
+
+[actions]
+p3 choose @k
+p4 choose @m
+
+[expect]
+stack 0
+events Draw 0
+zone @j hand
+zone @j2 battlefield
+zone @k hand
+zone @k2 battlefield
+zone @m hand
+decision p2 priority

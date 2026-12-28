@@ -1,0 +1,64 @@
+# Four seats. p2's real sorcery (ad44cf74-b717-48fb-9fa2-77512024d76a) has p1 discard two cards, one of them a real artifact card
+# (57fe5c94-ee93-45c6-bf7e-89d177d0fe70): it triggers from the graveyard, once, and makes four 1/1 artifact creature tokens. A second
+# one on the battlefield doesn't trigger, and makes one token for its own ability.
+scenario a-real-artifact-card-an-opponents-spell-has-its-owner-discard-makes-four-tokens
+cites 603.2 701.9a
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger discard oracle multiplayer
+def "Card Gnome" oracle 57fe5c94-ee93-45c6-bf7e-89d177d0fe70
+def "Card Rot" oracle ad44cf74-b717-48fb-9fa2-77512024d76a
+
+[setup]
+card p1 battlefield "Card Gnome" as @m
+card p1 hand "Card Gnome" as @g
+card p1 hand "Filler Card" as @h
+card p1 hand "Filler Card" as @i
+card p2 hand "Card Rot" as @t
+mana p1 {4}
+mana p2 {2}{B}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @t target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @g
+p1 choose @h
+
+[expect]
+zone @g graveyard
+stack 1
+tokens p1 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 4 creature
+stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 5 creature
+stack 0

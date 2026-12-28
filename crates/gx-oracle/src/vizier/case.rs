@@ -180,6 +180,8 @@ pub enum Act {
     /// A number answer: an announced value, a count, a number to name.
     ChooseNumber {
         by: usize,
+        /// As for [`Act::ChooseWord`].
+        of: String,
         n: i64,
     },
     /// A word answer: a colour, a type, an option's name, or `true` / `false`.

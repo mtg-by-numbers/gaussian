@@ -291,7 +291,8 @@ pub(super) fn row(
             | CheckKind::MayEnlist
             | CheckKind::NoCombatDamage
             | CheckKind::AssignAsUnblocked
-            | CheckKind::Company => false,
+            | CheckKind::Company
+            | CheckKind::Despite => false,
             CheckKind::None => true,
         };
         if drop {

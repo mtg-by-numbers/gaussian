@@ -1,0 +1,64 @@
+# A card outside the battlefield has no controller, and its owner counts as one (ruling of 2021-03-19): the ability of a
+# creature card that the chosen player (Oracle id 112322ad-8f66-4cd4-98a1-f425d61a69ce) discards does not find the creature;
+# another player's does.
+scenario a-real-protection-from-a-player-reaches-cards-that-player-owns
+cites 702.16k
+source cr-rule 702.16k
+seats 4
+format commander
+tag keyword protection player multiplayer oracle choice graveyard activate
+def "Tide Rogue" oracle 112322ad-8f66-4cd4-98a1-f425d61a69ce
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Hearth Runner" oracle 04120095-74a5-4284-bfba-aeb0b509dc84
+
+[setup]
+card p1 hand "Tide Rogue" as @n
+card p2 battlefield "Red Giant" as @g
+card p3 hand "Hearth Runner" as @c3
+card p2 hand "Hearth Runner" as @c2
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 pass
+
+[actions]
+p2 op ADD_MANA p2 74496
+p2 op ADD_MANA p2 74496
+p2 activate @c2
+
+[expect]
+offered target @n
+offered target @g
+
+[actions]
+p2 choose target @g
+p2 choose @c2
+p2 pass
+
+[actions]
+p3 op ADD_MANA p3 74496
+p3 op ADD_MANA p3 74496
+p3 activate @c3
+
+[expect]
+offered target @g
+not-offered target @n
+
+[actions]
+p3 choose target @g
+p3 choose @c3
+
+[expect]
+decision p3 priority

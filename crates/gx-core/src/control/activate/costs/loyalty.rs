@@ -17,13 +17,15 @@
 //! - `value` is `turn_plan.turn_no as u16`, so even a direct `TurnBegin`
 //!   immediately stops matching prior-turn rows.
 
-use gx_prog::spell::leg;
+use gx_prog::player_rule::loyalty;
+use gx_prog::spell::{self, leg};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d08_triggers::Delayed;
+use gx_view::derive::Buffer;
 use gx_view::sba_cand::{counter, counters_in};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -59,7 +61,8 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
 /// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters.
-pub const OBJECT_MARKS: [u16; 35] = [
+pub const OBJECT_MARKS: [u16; 36] = [
+    crate::marks::link::LINK_ORIGIN,
     crate::marks::link::SPELL_UNCOUNTERABLE,
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
@@ -172,16 +175,63 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     ab: &Ability<'_>,
     remove: u32,
 ) -> bool {
-    let g = &mut *cx.g;
-    super::super::targets::sorcery_now(g, seat)
+    let timely = super::super::targets::sorcery_now(cx.g, seat) || any_time(cx, (seat, slot), ab);
+    timely
         // Engine points `loyalty-limit-plus-only` and, for CR 306.5d,
         // `loyalty-listing-ignores-used` (wrong: the listing offers a second
         // loyalty ability of a turn; payment still refuses).
-        && (!used(g, slot, LOYALTY_LINK)
+        && (!spent_now(cx, (seat, slot))
             || (remove > 0 && gx_state::mutant::on("loyalty-limit-plus-only"))
             || gx_state::mutant::on("loyalty-listing-ignores-used"))
-        && (remove == 0 || counters(g, slot) >= remove)
+        && (remove == 0 || counters(cx.g, slot) >= remove)
         && !ab.costs.iter().any(|l| cant(cx, (slot, seat), l.kind, l.n))
+}
+
+/// Whether `ab` of `slot` is a loyalty ability that a rule lets `seat` activate any time they could cast an
+/// instant (CR 606.3). Asked once sorcery timing has said no; one flag in a program without such a rule.
+#[inline]
+pub(in crate::control::activate) fn any_time<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+) -> bool {
+    let of_loyalty = |l: &spell::Leg| l.part().does == gx_prog::part::Does::Loyalty;
+    cx.env.derive.prog.has_loyalty_grants()
+        && ab.costs.iter().any(of_loyalty)
+        && may(cx, at, loyalty::ANY_TIME)
+        // Engine point (CR 606.3): wrong, no rule lifts the timing.
+        && !gx_state::mutant::on("loyalty-any-time-unread")
+}
+
+/// Whether a rule gives `seat` the freedom `what` with the loyalty abilities of `slot`
+/// ([`player_rules::loyalty_may`](super::super::super::player_rules::loyalty_may)).
+fn may<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    what: u8,
+) -> bool {
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    super::super::super::player_rules::loyalty_may(prog, cx.g, &v, at, what)
+}
+
+/// Whether `slot` has had all the loyalty activations of this turn `seat` may give it (CR 606.3): one,
+/// or two by a rule. The first is [`LOYALTY_LINK`], a second one counts in the [`tally`].
+fn spent_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+) -> bool {
+    used(cx.g, at.1, LOYALTY_LINK)
+        // Engine point (CR 606.3): wrong, twice is no limit.
+        && (tally::uses(cx.g, at.1, LOYALTY_LINK, 0) > 0
+            && !gx_state::mutant::on("loyalty-twice-is-no-limit")
+            || !may(cx, at, loyalty::TWICE)
+                // Engine point (CR 606.3): wrong, a second use needs no rule.
+                && !gx_state::mutant::on("second-loyalty-use-needs-no-rule"))
 }
 
 /// Whether leg kind `k` is a loyalty cost of `seat` whose `n` counters can't be put on, or
@@ -246,14 +296,21 @@ pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     next: u8,
 ) -> Result<Paid, StepError> {
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    if !live || used(cx.g, src.slot, LOYALTY_LINK) {
+    let seat = cx.read(usize::from(f.at) + super::SEAT, 1) as u8;
+    if !live || spent_now(cx, (seat, src.slot)) {
         return Ok(Paid::Fail);
     }
     if !add && n > 0 && counters(cx.g, src.slot) < u32::from(n) {
         return Ok(Paid::Fail);
     }
-    cx.set(f.at as usize + PART, 1, u64::from(next))?;
-    mark(cx, src, LOYALTY_LINK, None)?;
+    if used(cx.g, src.slot, LOYALTY_LINK) {
+        if matches!(tally::pay(cx, f, src, (LOYALTY_LINK, 0), next)?, Paid::Fail) {
+            return Ok(Paid::Fail);
+        }
+    } else {
+        cx.set(f.at as usize + PART, 1, u64::from(next))?;
+        mark(cx, src, LOYALTY_LINK, None)?;
+    }
     if n > 0 {
         let kind = if add {
             K::AddCounters

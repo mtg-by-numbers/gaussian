@@ -50,6 +50,8 @@ pub struct Board<'a> {
     /// [`super::SeatView::stack_targets`] read.
     block_pairs: &'a [BlockPair],
     pairs: usize,
+    /// The number of the turn's combat phase, from 1 (10 "Combat header").
+    pub(super) phase: u8,
     pub(super) targets: &'a [ObjRef],
     /// Continuous effect records (06), their free mask, and locked target sets.
     ce: &'a [CeRecord],
@@ -95,6 +97,7 @@ impl<'a> Board<'a> {
                 r.combat.get(combat_at::N_PAIRS).copied().unwrap_or(0),
                 r.combat.get(combat_at::N_PAIRS + 1).copied().unwrap_or(0),
             ])),
+            phase: r.combat.get(combat_at::PHASE_IX).copied().unwrap_or(0),
             block_pairs: r.block_pairs,
             targets: r.targets,
             ce: r.ce,

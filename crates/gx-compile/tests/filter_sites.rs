@@ -225,6 +225,7 @@ fn samples() -> Vec<Filter> {
         F::ChosenType,
         F::ChosenColour,
         F::ChosenName,
+        F::ChosenQuality(gx_ir::filter::ChosenQuality::Parity),
         F::Parity(Prop::ManaValue, true),
         F::AttackingPlayer(r),
         F::Counters {
@@ -268,7 +269,11 @@ fn samples() -> Vec<Filter> {
         F::ArrivedThisTurn(Some(Zone::Battlefield)),
         F::ArrivedThisTurn(None),
         F::Not(Box::new(F::WordPlace(0))),
-        F::Alike { prop: SharedProp::CreatureTypes, first: 0, none: true },
+        F::Alike {
+            prop: SharedProp::CreatureTypes,
+            first: 0,
+            none: true,
+        },
         F::Player(Box::new(gx_ir::players::Quality::Active)),
         F::FaceDown,
         F::StackAbility(gx_ir::filter::StackAbility::Any),
@@ -320,8 +325,9 @@ fn listed(f: &Filter) {
         | F::Commander
         | F::ChosenType
         | F::ChosenColour
-            | F::ChosenName
-            | F::Parity(..)
+        | F::ChosenName
+        | F::ChosenQuality(_)
+        | F::Parity(..)
         | F::AttackingPlayer(_)
         | F::Counters { .. }
         | F::DealtDamageToControllerBySource

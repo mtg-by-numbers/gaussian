@@ -51,6 +51,9 @@ group! {
     /// Players who make tokens, put counters or are dealt damage at the same time do so in an
     /// event each (wrong, CR 101.4). Compile toggle `each-player-acts-in-turn` in `gx-compile::routine::players`.
     EachPlayerActsInTurn,
+    /// Each of several coin flips has its effect before the next coin is flipped (wrong, CR 705.2, 608.2c).
+    /// Lowering toggle `each-flip-acts-before-the-next` in `gx-front::lower::players`.
+    EachFlipActsBeforeTheNext,
 }
 
 /// The `gx-compile::toggle` name each wrong-compile variant turns on.
@@ -60,6 +63,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::DividedTrailingDropped => Some("divided-trailing-dropped"),
         M::DividedSharesApart => Some("divided-shares-apart"),
         M::EachPlayerActsInTurn => Some("each-player-acts-in-turn"),
+        M::EachFlipActsBeforeTheNext => Some("each-flip-acts-before-the-next"),
         _ => None,
     }
 }
@@ -82,6 +86,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EachFlipActsBeforeTheNext,
+        &["705.2"],
+        &["a-real-entry-flips-a-coin-for-each-opponent-before-any-flip-has-its-effect"],
+    ),
     (
         M::DividedSharesSwapped,
         &["601.2d", "602.2b", "603.3d"],
@@ -165,6 +174,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["101.4"],
         &[
             "a-real-token-made-by-each-player-enters-in-one-event",
+            "a-real-creature-that-exiled-a-card-of-two-players-gives-both-their-token-in-one-event",
             "a-real-destroyed-creature-leaves-its-controller-a-token-in-one-event",
             "a-real-exile-of-any-number-of-creatures-makes-the-tokens-in-one-event",
             "a-real-exile-of-x-creatures-makes-the-tokens-in-one-event",
@@ -195,6 +205,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DividedTrailingDropped, "gx-compile::routine::divided"),
     (M::DividedSharesApart, "gx-compile::routine::divided"),
     (M::EachPlayerActsInTurn, "gx-compile::routine::players"),
+    (M::EachFlipActsBeforeTheNext, "gx-front::lower::players"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

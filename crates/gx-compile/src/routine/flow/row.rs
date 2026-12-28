@@ -15,7 +15,7 @@ use gx_prog::spell::{Cond, On, cond, seat};
 
 pub(in crate::routine) mod alt;
 pub(in crate::routine) mod cast;
-mod compound;
+pub(crate) mod compound;
 pub(in crate::routine) mod echo;
 pub(in crate::routine) mod renowned;
 pub(crate) mod standing;
@@ -134,9 +134,10 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Of(p, ObjRef::Source) => Fold::Source(Filter::Compare(*p, op, Value::Fixed(n))),
         Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
         // CR 603.4, 500.4: a this-turn tally, the history lane's row.
-        Expr::TurnHistory(..) | Expr::Watched { .. } | Expr::WatchedBy { .. } => {
-            Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n)))
-        }
+        Expr::TurnHistory(..)
+        | Expr::Watched { .. }
+        | Expr::WatchedBy { .. }
+        | Expr::Earlier(..) => Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n))),
         // CR 601.2h, 207.2c, 603.4: mana spent to cast the source or the event's subject.
         Expr::ManaSpent(o @ (ObjRef::Source | ObjRef::EventSubject), mask) => {
             Fold::ManaSpent(*o == ObjRef::EventSubject, *mask, op, n)

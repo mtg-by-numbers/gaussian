@@ -64,6 +64,7 @@ pub(super) fn row(
         row.mode_pick = ModePick {
             min,
             max,
+            by: Default::default(),
             surcharge: pips(w.surcharge.as_deref().unwrap_or(""), false)?,
             budget: w.mode_budget,
         };

@@ -123,7 +123,8 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         } => Op::AddColors(colour_mask(colours)),
         CdaChange::SetBasePt(p, t) => Op::SetPt { p: *p, t: *t },
         CdaChange::LoseAllAbilities => Op::RemoveAll,
-        CdaChange::AddChosenType => Op::AddChosenType,
+        CdaChange::AddChosenType | CdaChange::ChosenLandType(Mode::Add) => Op::AddChosenType,
+        CdaChange::ChosenLandType(Mode::Set) => Op::SetChosenLand,
         CdaChange::ChosenColor(Mode::Set) => Op::SetColors(CHOSEN_COLOUR),
         CdaChange::ChosenColor(Mode::Add) => Op::AddColors(CHOSEN_COLOUR),
         // CR 205.3m, 608.2d: the type is read from the effect's registers, which
@@ -161,6 +162,10 @@ fn other_types(mode: Mode, types: &[String], st: &Subtypes) -> Result<Op, Refusa
 pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
     if x.cda {
         return Ok(None);
+    }
+    // CR 607.2d: only a static reads what its source chose as it entered.
+    if matches!(x.change, CdaChange::ChosenLandType(_)) {
+        return Err("engine:effect chosen land type".into());
     }
     // Wrong compile (CR 613.1e): an added colour of a resolved effect adds none.
     if crate::toggle::on("effect-colour-add-dropped")
@@ -231,10 +236,10 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
         | CdaChange::SetToughnessCount(_) => "engine:cda count",
         // The release marks it characteristic-defining, but it acts in layer
         // 4 or 5 like any other static (CR 105.3, 607.2d, 613.1d, 613.1e).
-        CdaChange::AddChosenType => {
+        CdaChange::AddChosenType | CdaChange::ChosenLandType(_) => {
             return Ok(PartRow {
                 ext: 0,
-                op: Op::AddChosenType,
+                op: op_of(x, st)?,
                 scope: *sc,
             });
         }
@@ -323,6 +328,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::SetSubtypes(_)
         | Op::SetCreatureTypes(_)
         | Op::AddChosenType
+        | Op::SetChosenLand
         | Op::AddTypesLinked(_) => Layer4Kind::Subtype,
         Op::ModPt { .. }
         | Op::AddKeywords(_)

@@ -1,0 +1,76 @@
+# Four seats. The real legendary creature (Oracle id 9efe8aff) has double strike this turn (Oracle id ef0c0f28) and its ability
+# resolves twice: a spell cast from hand has two instances of cascade, and each triggers (CR 702.85c).
+scenario a-real-double-strike-gives-cascade-twice-to-the-spells-of-this-turn
+cites 702.85c
+source cr-rule 702.85c
+seats 4
+format commander
+tag keyword trigger cast oracle multiplayer
+def "Maze Lord" oracle 9efe8aff-9a7d-4397-b5fd-c1a0fad7c15f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sharp Turn" oracle ef0c0f28-e1ee-42a1-9878-95a0ceb0a9fa
+def "Wood Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Maze Lord" as @lord
+card p1 hand "Moss Bear" as @a
+card p1 hand "Sharp Turn" as @s
+autopay
+mana p1 {W}{1}
+card p1 battlefield "Wood Field" as @g1
+card p1 battlefield "Wood Field" as @g2
+turn p1 begin-combat number 5
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @s
+p1 choose 1
+p1 choose done
+p1 choose target @lord
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lord p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 30
+
+[actions]
+p1 pass-to p1 main2
+p1 activate @g1
+p1 activate @g2
+p1 cast @a
+
+[expect]
+decision p1 trigger-order
+events TriggerPend 4

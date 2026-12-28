@@ -1,0 +1,53 @@
+# Four seats. A real enchantment (91e6fb47-59e4-4616-b8dd-3a7e30070074) of p2 has p1 discard a card at random at the beginning of
+# p1's upkeep: a triggered ability of an opponent causes it, so the one card there, a real creature card
+# (9250eb9e-690f-4563-8132-d737f6d22883), comes back to hand. For p2's own upkeep p2's comes to the graveyard and stays.
+scenario a-real-creature-card-hears-an-opponents-triggered-ability
+cites 603.2 701.9a
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger discard oracle multiplayer
+def "Card Pit" oracle 91e6fb47-59e4-4616-b8dd-3a7e30070074
+def "Card Quag" oracle 9250eb9e-690f-4563-8132-d737f6d22883
+
+[setup]
+card p2 battlefield "Card Pit" as @p
+card p1 hand "Card Quag" as @g
+card p2 hand "Card Quag" as @h
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g hand
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @h graveyard
+stack 0

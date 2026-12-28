@@ -69,6 +69,15 @@ pub(super) fn trigger_of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         .flatten()
 }
 
+/// Whether the trigger with routine `ability` is linked to another ability of its card (CR 607.1).
+pub(super) fn linked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ability: u16,
+) -> bool {
+    cx.env.derive.prog.rare() & gx_prog::rare::LINKED != 0
+        && trigger_of(cx, ability).is_some_and(|t| t.effect.is_linked())
+}
+
 /// Whether every target of the trigger with routine `ability` has a legal
 /// candidate for `by` (CR 603.3d); true for a trigger with none. A modal
 /// trigger needs some mode whose every target has one (CR 603.3c, 700.2a):
@@ -98,7 +107,7 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(true);
     }
     if t.effect.modes > 0 {
-        return super::modes::enough(cx, &t.effect, u16::MAX, by);
+        return super::modes::enough(cx, &t.effect, super::modes::UNSTACKED, by);
     }
     // CR 603.3d: a spec that reads an earlier target is judged over its choices.
     joint::all(cx, (t.effect.targets, t.effect.routine), u16::MAX, by)
@@ -332,6 +341,11 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         first_candidate(cx, spec, o.slot, by)?.is_some()
     };
+    if has && chooser::at_random(cx.env.derive.prog, (t.effect.routine, i)) {
+        let list = |cx: &mut Ctx<'_, '_, J, L, G, C>, sink: &mut Sink| enumerate(cx, f, sink);
+        chooser::draw(cx, by.0, list, |cx, code| resume(cx, f, code))?;
+        return Ok(Stage::Moved);
+    }
     if has {
         return chooser::asked(cx, f, (t.effect.routine, i), (o, by.0)).map(Stage::Ask);
     }

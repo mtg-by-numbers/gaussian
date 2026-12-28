@@ -96,6 +96,14 @@ pub mod stack_word {
     /// resolves and is never a seat; seat 0 is the all-zero word.
     pub const UNCHOSEN: u32 = u32::MAX;
     pub use super::super::choice::{CHOICES, FLAGS, KICK_MASK, X, run_words, share_at};
+    /// In word 0 of a spell's choice run: the word is no choice but what was so as the spell was
+    /// cast (CR 601.2i), bit 0 if it held and bit 1 if it did not. A copy was not cast, so for it
+    /// it did not hold (CR 707.10). A spell with modes has fewer than 30, so its word never has it.
+    pub const AS_CAST: u32 = 1 << 30;
+    /// The answers beside [`AS_CAST`]: it held, it did not.
+    pub const HELD: u32 = 1;
+    /// See [`HELD`].
+    pub const NOT_HELD: u32 = 2;
     /// Bit 16: free the object's run (the object is leaving the stack).
     pub const RELEASE: u32 = 1 << 16;
     /// The `c` of a write of entry `index` of a run of `count` in `pool`.

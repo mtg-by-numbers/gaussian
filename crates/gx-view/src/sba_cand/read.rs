@@ -1,6 +1,6 @@
 //! Read handle and pull helper for a current `sba_cand` region (09 "Flow").
 
-use super::{Layout, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, SeatSets};
+use super::{BANS, Layout, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, SeatSets};
 use crate::derive::{self, Buffer, DeriveError, Program, Source, ViewId, Work};
 
 pub(super) fn read_summary(b: &[u8]) -> u32 {
@@ -21,7 +21,16 @@ pub struct SbaCand<'a> {
 impl SbaCand<'_> {
     /// The summary word: a bit per non-empty SBA check; zero means no action (09).
     pub fn summary(&self) -> u32 {
-        read_summary(self.bytes)
+        read_summary(self.bytes) & !BANS
+    }
+    /// Whether a check may have a candidate: the summary is not zero, or [`Self::has_bans`].
+    pub fn marked(&self) -> bool {
+        read_summary(self.bytes) != 0
+    }
+    /// Whether the program has a ban and an Aura for a player, so who has protection must be asked too
+    /// (CR 702.16c).
+    pub fn has_bans(&self) -> bool {
+        read_summary(self.bytes) & BANS != 0
     }
     /// The seats that meet `check`, a bit per seat.
     pub fn seats(&self, check: SeatCheck) -> u8 {

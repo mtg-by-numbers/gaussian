@@ -95,11 +95,10 @@ impl Builder<'_> {
 
     #[cold] #[inline(never)] #[rustfmt::skip]
     fn mark_granted_cond(&mut self, gs: &part::GrantedStatic<'_>) {
-        use {gx_state::event::facet as fc, head::{dyn_code as dc, special as sp}, part::static_cond as sc};
+        use {head::{dyn_code as dc, special as sp}, part::static_cond as sc};
         if super::cond::walk_reserve(gs.cond, 0) != 0 { self.dyn_codes |= dc::bit(gs.cond); }
         let status_cond = super::cond::own_status_reads(dc::bit(gs.cond)) != 0;
-        let tap_filter = gs.cond == sc::CONTROLS_AT_LEAST && gs.cond_filter.is_some_and(|g| g.self_reads & fc::TAPPED != 0);
-        if status_cond || tap_filter { self.special |= sp::STATUS_SCOPE; }
+        if status_cond || super::cond::filter_status(gs.cond, gs.cond_filter) { self.special |= sp::STATUS_SCOPE; }
         if matches!(gs.cond, sc::HOST_MATCHES | sc::SOURCE_MATCHES) && gs.cond_filter.is_some_and(super::history::reads_history) {
             self.dyn_codes |= dc::TURN_HISTORY;
         }

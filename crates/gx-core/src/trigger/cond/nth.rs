@@ -6,7 +6,8 @@
 //! loss of life ("whenever an opponent draws their second card", "whenever a
 //! player casts their first noncreature spell"), and the controller's for a life gain,
 //! which only the controller's own can trigger; so is the count of a watch over batches, "one or
-//! more cards you discard" (CR 603.2c). The events of one batch are
+//! more cards you discard" (CR 603.2c). "The first noncreature spell of a turn" reads the sum of
+//! every seat's row ([`tally::EVERY_SEAT`]). The events of one batch are
 //! folded before any is observed, so a count that rises within the batch is
 //! read back to what it was at this event (a draw's later draws, a gain's
 //! later gains and losses).
@@ -67,7 +68,7 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
     {
         return false;
     }
-    let mut id = usize::from(raw & !(tally::YOUR_TURN | tally::EVENT_TURN));
+    let mut id = usize::from(raw & !(tally::YOUR_TURN | tally::EVENT_TURN | tally::EVERY_SEAT));
     // Engine point: "noncreature spells" read the all-spells tally.
     if id as u16 == tally::NONCREATURE_SPELLS_CAST
         && gx_state::mutant::on("nth-cast-counts-creatures")
@@ -83,13 +84,16 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
         s
     };
     tally::assert_read(prog.tally_reads(), id as u16);
-    let counted = g
-        .regions()
-        .history
-        .get(usize::from(seat))
-        .and_then(|row| row.get(id))
-        .copied();
-    let Some(counted) = counted else { return false };
+    // CR 603.2: "the first of a turn" adds up every seat's row, one that left the game included.
+    // Engine point: the event's player's row alone.
+    let every = match gx_state::mutant::on("nth-of-turn-counts-each-player") {
+        true => 0,
+        false => raw & tally::EVERY_SEAT,
+    };
+    let Some(counted) = crate::exec::tally::read(g, usize::from(seat), id as u16 | every) else {
+        return false;
+    };
+    let counted = u16::try_from(counted).unwrap_or(u16::MAX);
     match id as u16 {
         // CR 121.2: cards are drawn one at a time, but a batch of draws is
         // folded before any is observed: the draws after this one are not

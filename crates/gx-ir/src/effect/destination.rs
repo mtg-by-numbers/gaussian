@@ -62,4 +62,7 @@ pub enum Destination {
     /// Its owner's library, beneath as many cards from the top as the number an earlier
     /// `Effect::BindValue` of this id counted, or on the bottom when the library holds no more (CR 401.7, 608.2h).
     LibraryBeneath(u8),
+    /// The command zone (CR 408.1): "returns each commander they control from the battlefield to the command
+    /// zone".
+    CommandZone,
 }

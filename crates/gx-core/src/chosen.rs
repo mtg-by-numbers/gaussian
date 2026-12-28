@@ -329,9 +329,9 @@ pub fn marks_of(from: &Choices<'_>, obj: u32) -> Marks {
 /// other reads the choice its source made, of the kinds `want`. With no such stack object (a static,
 /// a cost, a mana ability), or for another object's choice, [`marks`].
 ///
-/// Known limits: a mana ability whose cost sacrificed its source, and a trigger
-/// whose source left before it was put on the stack, read the choice as if the
-/// source had been no copy, as no mark was written and the copy effect is gone.
+/// A mana ability whose cost sacrificed its source, and a trigger whose source left before it was put on the
+/// stack, are told by `crate::act::left_copy`. Known limit: without a card in the game whose ability is linked
+/// to cards in exile there is no such row, and they read the choice as if the source had been no copy.
 pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     g: &mut G,
     stack_obj: u32,
@@ -348,7 +348,7 @@ pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     if !own || gx_state::mutant::on("ability-reads-source-as-it-is-now") {
         return borrowed(&from, from.linked(source, want));
     }
-    let m = if is_made_unlinked(&from, stack_obj) {
+    let m = if made(&from, stack_obj).is_some() {
         Marks::EMPTY
     } else {
         from.kept(source, want)
@@ -396,32 +396,47 @@ pub(crate) fn seat_of<G: EmitStore + ?Sized>(g: &mut G, stack_obj: u32, obj: u32
     value(g, stack_obj, obj, kind::PLAYER).map(|s| s as u8)
 }
 
-/// Whether the ability on the stack as `stack_obj` carries [`MADE_UNLINKED`].
-pub(crate) fn is_made_unlinked(from: &Choices<'_>, stack_obj: u32) -> bool {
-    mark(from.links, from.links_free, stack_obj, MADE_UNLINKED).is_some()
+/// The value of the [`MADE_UNLINKED`] the ability on the stack as `stack_obj` carries.
+pub(crate) fn made(from: &Choices<'_>, stack_obj: u32) -> Option<u16> {
+    mark(from.links, from.links_free, stack_obj, MADE_UNLINKED)
 }
 
-/// Whether an ability of `source` made now is made with no choice, though its
-/// source made one (CR 607.5a): the stack object then takes [`unlinked_row`].
-/// One bitmap test while no link row is live.
-pub(crate) fn makes_unlinked<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+/// The value of [`MADE_UNLINKED`] for an ability of `source` made now, when a copy effect gives the source
+/// its abilities ([`Choices::copied`]) and the ability is linked to what it isn't linked to there: a
+/// choice the source keeps (CR 607.5a), or, with `linked`, the cards exiled with it (CR 607.5). The stack
+/// object then takes [`unlinked_row`]. One bitmap test for an ability with no link while no link row is live.
+pub(crate) fn made_unlinked<G: EmitStore + ?Sized>(
+    g: &mut G,
+    source: u32,
+    linked: bool,
+) -> Option<u16> {
     let r = g.regions();
-    if crate::control::step::none_used(r.links_free, r.links.len()) {
-        return false;
+    if !linked && crate::control::step::none_used(r.links_free, r.links.len()) {
+        return None;
     }
     let from = choices(&r);
-    from.kept(source, table::ON_STACK).on_stack()
-        && from.unlinked(source)
+    let chose = from.kept(source, table::ON_STACK).on_stack()
         // Wrong engine: the ability is put on the stack with no mark.
-        && !gx_state::mutant::on("ability-made-unlinked-unmarked")
+        && !gx_state::mutant::on("ability-made-unlinked-unmarked");
+    if !linked && !chose {
+        return None;
+    }
+    from.copied(source)
+}
+
+/// Whether `source` keeps a choice that an ability of it on the stack may read (CR 607.2d): none of it
+/// is for an ability it was given (CR 607.5a).
+pub(crate) fn has_choice<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+    let r = g.regions();
+    choices(&r).kept(source, table::ON_STACK).on_stack()
 }
 
 /// The row that marks the stack object `obj` [`MADE_UNLINKED`] in batch `b`. A
 /// full links pool refuses it as a counted stall, so the mark is never lost.
-pub(crate) fn unlinked_row(obj: u32, b: u16) -> Event {
+pub(crate) fn unlinked_row(obj: u32, card: u16, b: u16) -> Event {
     Event::new(EventKind::LinkSet, b)
         .with_a(obj)
-        .with_b(u32::from(MADE_UNLINKED) | 1 << 16)
+        .with_b(u32::from(MADE_UNLINKED) | u32::from(card) << 16)
 }
 
 /// `m`, what an object reads of a choice. Engine point

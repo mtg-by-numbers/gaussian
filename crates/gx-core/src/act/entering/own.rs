@@ -400,6 +400,25 @@ where
     Ok(())
 }
 
+/// Whether the second of `e`'s counters is put, which may have a test of its own (CR 614.1c, 614.12).
+#[inline]
+fn second_holds<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (e, si, ev): (&Entry, usize, &Event),
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    if e.pair1_if.kind == gx_prog::spell::cond::NONE
+        || gx_state::mutant::on("enter-pair1-if-ignored")
+    {
+        return Ok(true);
+    }
+    holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))
+}
+
 /// Adds an entering permanent's own fixed, X, conditional, and counted counters
 /// into `acc` (CR 107.3m, 122.6, 614.1c, 614.12).
 fn collect_own_counters<G: EmitStore + Source + ?Sized>(
@@ -418,11 +437,7 @@ where
     };
     for k in 0..2 {
         if let Some((id, n)) = e.counter(k, x) {
-            if k == 1
-                && e.pair1_if.kind != gx_prog::spell::cond::NONE
-                && !gx_state::mutant::on("enter-pair1-if-ignored")
-                && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))?
-            {
+            if k == 1 && !second_holds(g, d, pcx, (e, si, ev))? {
                 continue;
             }
             grant::add_counter(acc, id, u16::from(n))?;
@@ -431,6 +446,14 @@ where
     if let Some(c) = e.counted() {
         let n = super::counted_amount(g, d, pcx, c, (si, ev))?;
         grant::add_counter(acc, e.counters[0].0, n)?;
+    }
+    // CR 122.6, 608.2c: the second count, under its test if it has one.
+    if let Some(c) = e.counted_too()
+        && !gx_state::mutant::on("enter-second-count-dropped")
+        && second_holds(g, d, pcx, (e, si, ev))?
+    {
+        let n = super::counted_amount(g, d, pcx, c, (si, ev))?;
+        grant::add_counter(acc, e.counters[1].0, n)?;
     }
     Ok(())
 }

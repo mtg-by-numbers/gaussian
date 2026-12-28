@@ -63,8 +63,14 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::EndOfCombat => {
                 return Err("Duration::EndOfCombat".into());
             }
+            gx_ir::continuous::Duration::EndOfItsNextCombat => {
+                return Err("Duration::UntilNext".into());
+            }
             gx_ir::continuous::Duration::EndOfYourNextTurn => {
                 return Err("Duration::UntilEndOfNextTurn".into());
+            }
+            gx_ir::continuous::Duration::WhileYouControlTappedSource => {
+                return Err("Duration::Either".into());
             }
             gx_ir::continuous::Duration::UntilSourceCast
             | gx_ir::continuous::Duration::WhileSourceInExile => {

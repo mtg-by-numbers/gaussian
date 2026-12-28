@@ -138,8 +138,9 @@ const MODES: usize = offset_of!(CastFrame, modes);
 const FROM: usize = offset_of!(CastFrame, from);
 /// The frame's `face` and `cast_as` bytes, read as one u16 (PushSpell's `c`).
 const FACE: usize = offset_of!(CastFrame, face);
-/// Modes a mode word can name (`1 << v`).
-const MAX_MODES: u32 = 32;
+/// Modes a mode word can name (`1 << v`), below the mark of a word that is a fact of the cast.
+const MAX_MODES: u32 = 30;
+const _: () = assert!(1 << MAX_MODES == gx_state::event::stack_word::AS_CAST);
 /// The cost plan's `x` (05-cost-plan.toml): 601.2b and a power cost write it.
 pub(super) const X_AT: usize = PLAN + 14;
 /// The cost plan's `addl` (05-cost-plan.toml: optional additional costs, 601.2b).
@@ -568,6 +569,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return abandon(cx, f);
     };
     match f.pc {
+        // CR 601.2a: which permission is used is announced first.
+        stage::PROPOSE if cx.read(at + PART, 1) != 0 => Ok(ask(seat)),
         stage::PROPOSE => propose(cx, f, o, &spell, seat),
         stage::ANNOUNCE => {
             if let Some(flow) = origin::announce(cx, f, o, &spell)? {
@@ -632,7 +635,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             paid_mana(cx, f, (o, seat), paid)
         }
-        stage::COMMIT => commit(cx, f, o, seat),
+        stage::COMMIT => commit(cx, f, (o, &spell), seat),
         _ => Err(StepError::BadFrame(f.at)),
     }
 }
@@ -751,7 +754,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    o: ObjRef,
+    (o, spell): (ObjRef, &Spell<'_>),
     seat: u8,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
@@ -779,6 +782,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             origin::designate_alt(cx, o)?;
         }
+        modes::several::as_cast(cx, spell, (o, seat))?;
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
         let from = origin::rebound::note(cx, at, o)?;
         origin::rebound::note_leaving(cx, f.below, (seat, o))?;
@@ -833,6 +837,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         stage::PAY => return super::spend::list(cx, f, sink),
         stage::COSTS => return cx.costing(f, |cx| costs::list(cx, f, sink)),
         stage::ANNOUNCE | stage::DIVIDE => return announce_list(cx, f, sink),
+        stage::PROPOSE => return origin::top_permit::each_turn::list(cx, f, sink),
         stage::TOTAL => return origin::harmonize::list(cx, f, sink),
         stage::TARGETS => {}
         _ => return Ok(()),
@@ -993,6 +998,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if f.pc == stage::TOTAL {
         return origin::harmonize::answer(cx, f, action);
+    }
+    if f.pc == stage::PROPOSE {
+        return origin::top_permit::each_turn::answer(cx, f, action);
     }
     if matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_answer(cx, f, action);

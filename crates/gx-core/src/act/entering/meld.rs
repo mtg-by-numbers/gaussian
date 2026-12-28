@@ -2,7 +2,7 @@
 //! (CR 701.42a, 712.13, 713.5c, 713.6, 713.7, 731.2j, 614.12).
 
 use gx_state::event::emit::face_change;
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, Gone};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
 use gx_view::ce::part::layout;
@@ -15,9 +15,10 @@ pub(crate) fn is_meld_face(ev: &Event) -> bool {
     ev.kind == K::SetFace as u8 && ev.cause == face_change::MELD
 }
 
+/// The move of a card that becomes part of a melded permanent, which its `b` names.
 #[inline]
 pub(crate) fn is_meld_cease(ev: &Event) -> bool {
-    ev.kind == K::ZoneMove as u8 && ev.cause == Cause::Cease as u8 && ev.b != 0
+    matches!(ev.gone(), Some(Gone::Part(_)))
 }
 
 #[inline]

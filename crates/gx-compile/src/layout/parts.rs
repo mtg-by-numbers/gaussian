@@ -3,6 +3,7 @@
 use gx_ir::ability::{ActCond, Step};
 use gx_ir::effect::{Body, Players, Target as IrTarget, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::modal::PickBy;
 use gx_prog::spell::{self, On, seat, this};
 
 use super::{MAX_TARGETS, Row, types};
@@ -408,9 +409,25 @@ pub(super) fn spell_modes(
             row.mode_targets = m.modes.iter().map(|(first, _)| *first).collect();
             row.mode_targets.push(row.targets.len() as u8);
         }
+        [Effect::ModalPick(p)] if p.by == PickBy::AsCast => {
+            // The answer is the one word of the spell's choices.
+            if row.divide > 0 {
+                return Err("engine:modes pick".into());
+            }
+            row.mode_when = Some(as_cast(p, st)?);
+        }
         [Effect::ModalPick(p)] => {
             pick_modes(row, p, 0)?;
             row.mode_when = pick_when(p, st)?;
+            // Only a triggered ability's modes are drawn or declined.
+            let named = |k: &spell::ModePick| k.by == spell::PickBy::Choice;
+            if !row
+                .mode_when
+                .iter()
+                .all(|w| named(&w.then) && named(&w.otherwise))
+            {
+                return Err("engine:modes pick".into());
+            }
         }
         [Effect::ModalWeighted(w)] => {
             pick_modes(row, &w.pick, w.budget)?;
@@ -439,6 +456,10 @@ fn pick_modes(
     if p.modal.modes.iter().any(|(_, v)| has_modal_pick(v)) {
         return Err("engine:modes pick".into());
     }
+    // Only a triggered ability's modes are drawn or declined (`gx-core::control::trigger::modes`).
+    if p.by != PickBy::Choice {
+        return Err("engine:modes pick".into());
+    }
     if p.surcharge.x > 0 || !p.surcharge.flex.is_empty() {
         return Err("engine:modes surcharge".into());
     }
@@ -461,8 +482,27 @@ fn pick_modes(
         max: p.max,
         surcharge,
         budget,
+        by: spell::PickBy::Choice,
     };
     Ok(())
+}
+
+/// The condition that names what a spell does as it is cast (CR 601.2i; [`PickBy::AsCast`]),
+/// refusing `engine:modes pick` unless `p` is the two ways that take the spell's own targets.
+fn as_cast(p: &gx_ir::modal::ModalPick, st: &Subtypes) -> Result<spell::ModeWhen, Refusal> {
+    let two = matches!(p.modal.modes.as_slice(), [(0, _), (0, _)]);
+    let Some(w) = p
+        .when
+        .as_deref()
+        .filter(|_| two && (p.min, p.max) == (1, 1))
+    else {
+        return Err("engine:modes pick".into());
+    };
+    Ok(spell::ModeWhen {
+        cond: crate::routine::flow::row::cond_of_ir(&w.cond, st)?,
+        then: spell::ModePick::ONE,
+        otherwise: spell::ModePick::ONE,
+    })
 }
 
 /// The counts `p` takes by a condition (CR 700.2), refusing one beside a surcharge or
@@ -478,16 +518,50 @@ fn pick_when(
     if !fits(w.then) || !fits(w.otherwise) || p.surcharge != Default::default() {
         return Err("engine:modes pick".into());
     }
-    let of = |(min, max)| spell::ModePick {
-        min,
-        max,
-        ..spell::ModePick::ONE
+    let of = |(min, max), by| -> Result<spell::ModePick, Refusal> {
+        Ok(spell::ModePick {
+            min,
+            max,
+            by: decider(by, (min, max))?,
+            ..spell::ModePick::ONE
+        })
     };
     Ok(Some(spell::ModeWhen {
         cond: crate::routine::flow::row::cond_of_ir(&w.cond, st)?,
-        then: of(w.then),
-        otherwise: of(w.otherwise),
+        then: of(w.then, w.by.0)?,
+        otherwise: of(w.otherwise, w.by.1)?,
     }))
+}
+
+/// Lists in `watches` the count of the turn's events that the condition of the modes of `b` reads
+/// ("if you discarded a card this turn"), and names it in the row's `when`.
+pub(super) fn mode_watch(
+    b: &Body,
+    when: Option<&mut spell::ModeWhen>,
+    watches: &mut Vec<spell::tally::Watch>,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    if let ([gx_ir::effect::Effect::ModalPick(p)], Some(row)) = (b.effects.as_slice(), when)
+        && let Some(w) = &p.when
+    {
+        crate::routine::flow::row::compound::name_watch(&w.cond, &mut row.cond, watches, st)?;
+    }
+    Ok(())
+}
+
+/// Who decides `count` modes of a trigger (CR 700.2b): chance draws one alone.
+fn decider(by: PickBy, count: (u8, u8)) -> Result<spell::PickBy, Refusal> {
+    Ok(match by {
+        // Scoped wrong compiles (CR 700.2b): the controller names the mode chance should, and may
+        // not decline.
+        PickBy::Random if count != (1, 1) => return Err("engine:modes pick".into()),
+        PickBy::Random if !crate::toggle::on("random-mode-is-named") => spell::PickBy::Random,
+        PickBy::MayDecline if !crate::toggle::on("modes-may-not-be-declined") => {
+            spell::PickBy::MayDecline
+        }
+        PickBy::AsCast => return Err("engine:modes pick".into()),
+        PickBy::Choice | PickBy::Random | PickBy::MayDecline => spell::PickBy::Choice,
+    })
 }
 
 /// The modes, their target offsets and how many are chosen of a triggered ability's
@@ -507,12 +581,14 @@ pub(super) fn trigger_modes(
         [Effect::ModalPick(p)] | [Effect::Intervening(_), Effect::ModalPick(p)]
             if p.min <= p.max
                 && usize::from(p.max) <= p.modal.modes.len()
-                && p.surcharge == Default::default() =>
+                && p.surcharge == Default::default()
+                && (p.by == PickBy::Choice || p.when.is_none()) =>
         {
             let (min, max) = (p.min, p.max);
             let pick = spell::ModePick {
                 min,
                 max,
+                by: decider(p.by, (min, max))?,
                 ..spell::ModePick::ONE
             };
             (&p.modal, (pick, pick_when(p, st)?))
@@ -579,6 +655,15 @@ pub(super) fn player_event_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
     match p {
         PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
         PlayerSet::One(PlayerRef::Chosen) => Ok(seat::CHOSEN_PLAYER),
+        _ => seat_of(p),
+    }
+}
+
+/// The player relation of a row about a player who loses the game: [`seat_of`]'s, or "enchanted
+/// player" (CR 303.4, 603.10f).
+pub(super) fn lost_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
+    match p {
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
         _ => seat_of(p),
     }
 }
@@ -787,17 +872,22 @@ pub(super) fn check_gift_targets(b: &Body) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Whether the targets of spell body `b` are its modes'.
+fn in_modes(b: &Body) -> bool {
+    use gx_ir::effect::Effect as E;
+    match b.effects.as_slice() {
+        [E::Modal(_) | E::ModalWeighted(_)] => true,
+        [E::ModalPick(p)] => p.by != PickBy::AsCast,
+        _ => false,
+    }
+}
+
 /// Fills `row`'s targets and spell routine from the spell ability `b`.
 pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> {
     if b.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
-    let in_modal = matches!(
-        b.effects.as_slice(),
-        [gx_ir::effect::Effect::Modal(_)]
-            | [gx_ir::effect::Effect::ModalPick(_)]
-            | [gx_ir::effect::Effect::ModalWeighted(_)]
-    );
+    let in_modal = in_modes(b);
     let promoted = super::kicked::promote(b).or_else(|| promote_gift(b));
     let tgts = promoted.as_deref().unwrap_or(&b.targets);
     // The wrong lowering (`cr_keywords_4`) leaves the slot plain, so an unbargained cast asks for it.
@@ -809,6 +899,9 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     let (ts, extra) = xtarget::spell_targets(built, in_modal, st)?;
     // CR 700.2c: the targets of a mode are the controller's to choose.
     row.picks = super::upto::picks(b, &ts, (u8::from(in_modal), false))?;
+    if (row.picks).is_some_and(|p| p.chooser == gx_prog::side::chooser::AT_RANDOM) {
+        return Err("engine:target chooser".into());
+    }
     row.targets = ts;
     // Read `up_to` from `&b.targets` before `kicked::promote` turned kicked-only
     // `UpTo` slots into `KickedOnly`, so kicked optional words keep their mask.
@@ -825,7 +918,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
     let paid = super::paid::mark_spell(row, b, st)?;
-    let r = routine::compile_spell(b, st)?;
+    let mut r = routine::compile_spell(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
@@ -843,6 +936,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.words = r.words;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
     spell_modes(row, b, st)?;
+    mode_watch(b, row.mode_when.as_mut(), &mut r.watches, st)?;
     modal_check(row.modes, &row.targets)?;
     row.created = r.created;
     row.created_filters = r.created_filters;

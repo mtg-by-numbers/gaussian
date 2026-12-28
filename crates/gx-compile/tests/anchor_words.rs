@@ -231,3 +231,28 @@ fn an_anchored_trigger_holds_its_own_effects() {
     assert_eq!((first.len(), second.len()), (1, 1));
     assert_ne!(first, second);
 }
+
+/// CR 607.2m, 603.2d: an anchored ability that makes others trigger again is that row with the word.
+#[test]
+fn an_anchored_extra_trigger_row_carries_the_word() {
+    let again = Ability::TriggersAgain(Box::new(gx_ir::again::TriggersAgain {
+        sources: Filter::Type(CardType::Creature),
+        cause: Some(TriggerEvent::Attacks(Filter::Type(CardType::Creature))),
+        condition: None,
+        never: false,
+    }));
+    let st = Subtypes::default();
+    let plain = compile(&card(again.clone()), &st).expect("compiles");
+    let a = Ability::Anchored {
+        word: 1,
+        ability: Box::new(again),
+    };
+    let r = compile(&card(a), &st).expect("compiles");
+    assert_eq!(plain.again[0].word, None);
+    let want = gx_prog::again::Again {
+        word: Some(1),
+        ..plain.again[0]
+    };
+    assert_eq!(r.again, [want]);
+    assert!(r.triggers.is_empty());
+}

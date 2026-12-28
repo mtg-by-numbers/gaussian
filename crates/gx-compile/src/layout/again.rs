@@ -32,7 +32,7 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 const MAX_ROWS: usize = 8;
 
 /// Compiles `x` into `rows`.
-pub(super) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Result<(), Refusal> {
+pub(crate) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Result<(), Refusal> {
     if rows.len() >= MAX_ROWS {
         return Err("engine:extra trigger count".into());
     }
@@ -56,6 +56,7 @@ pub(super) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Re
         cause,
         when,
         seat,
+        word: None,
         never: x.never,
     });
     Ok(())

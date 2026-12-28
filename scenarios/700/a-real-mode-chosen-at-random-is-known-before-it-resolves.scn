@@ -1,0 +1,79 @@
+# One mode at random as the ability is put on the stack (CR 700.2b, 603.3c): nobody is asked for a
+# mode, and the target of the mode drawn is asked for at once. In later turns the other two.
+scenario a-real-mode-chosen-at-random-is-known-before-it-resolves
+cites 700.2b
+source cr-rule 700.2b
+seats 2
+tag trigger modes oracle
+def "Stand-in Yeti" oracle 0f4350ad-dc44-4942-b097-e4033e29d659
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Yeti" as @d
+card p1 battlefield "Stand-in Bear" as @b
+card p1 hand "Filler Card" as @h
+tape pick 3 2
+tape pick 3 1
+tape pick 3 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose @b
+stack 1
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 15
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 4
+
+[actions]
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+power @b 5
+toughness @b 2
+power @d 6
+toughness @d 6
+has-keyword @b trample
+tape-empty

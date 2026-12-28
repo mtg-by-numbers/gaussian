@@ -111,7 +111,10 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             Expr::Sum(p, ObjSet::EventGroup) => Ok(read(kind::SUM_GROUP, prop_atom(*p)?, 0, 0)),
             // CR 603.2, 608.2h: the triggering event's own amount; of a reflexive trigger, what the
             // instruction before it did (CR 603.12).
-            Expr::EventAmount | Expr::Performed(crate::routine::reflexive::CARRIED) => {
+            // The X of the event's spell or cycling ability is that amount too (`routine::cast_x`).
+            Expr::EventAmount
+            | Expr::CastSpellX
+            | Expr::Performed(crate::routine::reflexive::CARRIED) => {
                 Ok(read(kind::EVENT_AMOUNT, 0, 0, 0))
             }
             // CR 607.2d: the number the source chose as it entered.
