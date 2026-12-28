@@ -1,0 +1,38 @@
+# @any lets its controller spend mana of any type to cast creature spells (CR 609.4b), and @permit lets
+# them cast a permanent spell of each type from their graveyard each turn: {1}{G} is paid with blue mana.
+scenario mana-of-any-type-casts-a-creature-card-under-a-graveyard-rule
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Any" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Permit" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Grave Creature" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {U}{U}
+card p1 battlefield "Stand-in Any" as @any
+card p1 battlefield "Stand-in Permit" as @permit
+card p1 graveyard "Grave Creature" as @card
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @card grave-creature
+
+[actions]
+p1 cast @card as grave-creature
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+pool p1 0

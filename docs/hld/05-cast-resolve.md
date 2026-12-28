@@ -1149,8 +1149,15 @@ A cost paid from two zones (craft, CR 702.167a; a forage, CR 701.61a) is two par
 one for permanents and one for graveyard cards (`question::mixed`). The judge is asked once for each way
 to divide it: a yes to one is a yes, and only a no to all is a no.
 
+**Mana spent as though it were of another type** (CR 609.4b) changes no cost. Every total of a cast, in a
+listing and on the stack, for its X, its kicker and its modes, asks one function how the seat may spend
+mana on this card (`cast::origin::top_permit::any_type::how`; a listing asks `listed`, which keeps the
+rules it walked): a rule over the spell, asked of the face that is cast, or the permission it is cast by.
+The symbols that other mana may pay are then counted as generic in the total, after what raises and
+lowers it (CR 601.2f), so {G}{G} with {1} less is still two mana.
+
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
-what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
+what its condition reads (CR 601.2a): it doesn't know that. Where a target could make the
 cast cost less (CR 601.2f) it is asked at each such price (`costmods::eased::prices`), and not at all
 where the X or the number of targets is still to choose, nor for a spell with `{X}` while a modifier
 reads its mana value: a higher X can cost less than the least (CR 202.3e). Every other

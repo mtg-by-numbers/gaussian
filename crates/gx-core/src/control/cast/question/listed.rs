@@ -173,6 +173,9 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let id = (slot, card, face);
     let (inc, red, only, grants) = costmods::apply_active(cx, Some(&mods), seat, id, None, off);
     let t = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
+    // CR 609.4b: other mana may pay for some of it.
+    let any = origin::top_permit::how(cx, seat, (slot, face))?;
+    let t = origin::top_permit::generic(t, any);
     a.set_total(t, admit::listing_spell(cx, (card, face), None));
     if let Some(l) = own {
         let mut read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {

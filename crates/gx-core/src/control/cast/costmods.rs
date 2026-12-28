@@ -902,7 +902,10 @@ pub(super) fn pays_as<
         || opt.judge
         || (has_casting && super::delve::delves_from_yard(cx, seat, (slot, card, face)))
         || (!opt.printed_cost && !gx_state::mutant::on("other-ways-answer-kept"))
+        || memo.held.any()
         || memo.active.as_ref().is_some_and(Active::per_zone);
+    // CR 708.2a: a face-down spell has no colour, no name and costs {3}.
+    let any = super::origin::top_permit::listed(cx, memo, seat, (card, face))?;
     if FLEX
         && !opt.judge
         && opt.face_down.is_none()
@@ -913,18 +916,20 @@ pub(super) fn pays_as<
             (slot, card, face),
             spell,
             memo.supply(),
-            (&inc, &red, &only),
+            (&inc, &red, &only, any),
             (opt.command, grants),
         )
     {
-        let ok = ok || super::flex::asked(cx, memo, (seat, slot, face), (spell, &red), first);
+        let ok = ok || super::flex::asked(cx, memo, (seat, slot, face), (spell, &red, any), first);
         memo.helped |= ok;
         if !skip_memo {
             memo.note_paid(card, face, ok);
         }
         return Ok(ok);
     }
+    let base = super::origin::top_permit::unreduced(base, any);
     let total = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
+    let total = super::origin::top_permit::generic(total, any);
     let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
     let at = (slot, card, face, grants);
     let ok = pays_total(

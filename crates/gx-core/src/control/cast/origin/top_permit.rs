@@ -20,9 +20,10 @@
 //! allowance this turn is unspent, the type in the operand's face nibble
 //! (CR 205.2a: a card with several types is cast as one of them, the
 //! caster's choice). Each shares the printed cast's tests with the cost the
-//! permission names ([`super::printed_testable`]): the priced total is the
-//! card's own cost, with every coloured pip made generic for mana of any type
-//! (CR 609.4b), or nothing (CR 118.9; an additional cost still applies).
+//! permission names ([`super::printed_testable`]): the card's own, or nothing
+//! (CR 118.9; an additional cost still applies). How mana may be spent on a
+//! cast is one question for every price of every cast (module `any_type`; CR
+//! 609.4b), and changes no cost, only what pays the total.
 //!
 //! A card of another layout is cast as any face its hand cast offers, when the
 //! permission's filter passes that face (module `faces`; CR 601.3e, 709.3).
@@ -132,7 +133,6 @@ impl Kinds {
     pub(super) const FREE_HAND: u8 = 1 << 1;
     pub(super) const GRAVE_TYPE: u8 = 1 << 2;
     pub(super) const LIMITED: u8 = 1 << 3;
-    pub(super) const SPEND: u8 = 1 << 4;
 
     pub(super) fn is_empty(self) -> bool {
         self.0 == 0
@@ -147,13 +147,9 @@ impl Kinds {
         match s.kind {
             kind::PLAY_FROM_TOP => {
                 self.0 |= Self::TOP;
-                if s.n & (permit::ANY_MANA | permit::ANY_COLOUR) != 0 {
-                    self.0 |= Self::SPEND;
-                }
             }
             kind::CAST_FROM_HAND_FREE => self.0 |= Self::FREE_HAND,
             kind::PLAY_FROM_GRAVE_PER_TYPE => self.0 |= Self::GRAVE_TYPE,
-            kind::SPEND_ANY_TYPE => self.0 |= Self::SPEND,
             kind::PLAY_LIMITED => {
                 self.0 |= Self::LIMITED;
                 *lim_zones |= match s.n & limited::ZONE {
@@ -440,6 +436,15 @@ pub(super) fn unpaid(cost: Pips) -> Pips {
     }
 }
 
+/// `cost` before its reductions, as it is: the mana that may be spent on it changes no cost (CR 601.2f, 609.4b).
+pub(in crate::control::cast) fn unreduced(cost: Pips, spend: Spend) -> Pips {
+    // Engine point (CR 601.2f, 609.4b): wrong, what pays the cost changes it before it is reduced.
+    if gx_state::mutant::on("any-mana-changes-the-cost") {
+        return generic(cost, spend);
+    }
+    cost
+}
+
 /// [`generic`] over a 16-bit generic pip count (CR 609.4b, 107.3a).
 pub(in crate::control::cast) fn generic_wide(mut cost: WidePips, spend: Spend) -> WidePips {
     if !any_mana_off() {
@@ -601,7 +606,7 @@ pub(super) fn offer<
         && each_turn::push(cx, seat, at, sink, memo, kinds)
 }
 
-/// Whether `seat`'s `PLAY_FROM_TOP` rules cover `(slot, card)`, and the widest mana-spend rule.
+/// Whether a `PLAY_FROM_TOP` rule of `seat`'s covers `(slot, card)`, and whether one that grants a keyword does.
 fn top_match<
     J: Journal,
     L: FullLog + ?Sized,
@@ -614,38 +619,28 @@ fn top_match<
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card): (u16, u16),
-    check_spend: bool,
-) -> (bool, bool, Spend) {
+) -> (bool, bool) {
     let prog = cx.env.derive.prog;
     let entry = chars::get(&cx.d.view(), usize::from(slot));
-    let (mut hit, mut grants, mut any) = (false, false, Spend::No);
+    let (mut hit, mut grants) = (false, false);
     let _ = each_listed(
         cx,
         memo,
         seat,
-        |r| r.kind == kind::PLAY_FROM_TOP || (check_spend && r.kind == kind::SPEND_ANY_TYPE),
+        |r| r.kind == kind::PLAY_FROM_TOP,
         |g, s| {
-            if s.kind == kind::PLAY_FROM_TOP && passes(prog, g, seat, card, entry, s) {
+            if passes(prog, g, seat, card, entry, s) {
                 hit |= s.n & permit::GRANT_HASTE == 0;
                 grants |= s.n & permit::GRANT_HASTE != 0;
-                any = any.max(Spend::of(
-                    s.n & permit::ANY_MANA != 0,
-                    s.n & permit::ANY_COLOUR != 0,
-                ));
-            } else if s.kind == kind::SPEND_ANY_TYPE
-                && any < Spend::Type
-                && passes(prog, g, seat, card, None, s)
-            {
-                any = Spend::Type;
             }
-            if hit && grants && any == Spend::Type {
+            if hit && grants {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
             }
         },
     );
-    (hit, grants, any)
+    (hit, grants)
 }
 
 /// The casts of the rules that are not once each turn ([`each_turn`]).
@@ -671,19 +666,17 @@ fn push<
         if !down::push(cx, seat, (slot, card), sink, memo) {
             return false;
         }
-        let Some(mut spell) = prog.spell(card, 0) else {
+        let Some(spell) = prog.spell(card, 0) else {
             return true;
         };
-        let (hit, grants, any) = top_match(cx, memo, seat, (slot, card), kinds.has(Kinds::SPEND));
+        let (hit, grants) = top_match(cx, memo, seat, (slot, card));
         // The wrong engine offers the card whatever the filter says.
         let hit = hit || gx_state::mutant::on("permit-top-ignores-filter");
         if !(hit || grants) || prog.face(card, 0).no_cost {
             return true;
         }
-        spell.cost = generic(spell.cost, any);
-        // The printed hybrid and Phyrexian symbols are paid as the cost's own,
-        // with mana of any type when the rule says so (CR 609.4b, 107.4e).
-        let printed_cost = !(any.any() && gx_state::mutant::on("permit-top-skips-flex"));
+        // The printed hybrid and Phyrexian symbols are paid as the cost's own (CR 107.4e).
+        let printed_cost = !gx_state::mutant::on("permit-top-skips-flex");
         let ok = castable(cx, seat, (slot, card, 0), &spell, memo, printed_cost);
         // CR 611.2c: a rule that grants a keyword is cast in its own mode.
         return !ok
@@ -840,10 +833,8 @@ pub(in crate::control::cast) fn burn<
     Ok(())
 }
 
-/// The total a cast locks when a rule lets mana of any type or colour pay (CR
-/// 609.4b): a `SPEND_ANY_TYPE` rule over the spell, or the any-type or
-/// any-colour bit of the top permission of a `TOP` cast. `t` with the pips the
-/// rule reaches made generic; `t` itself for any other cast.
+/// The total `t` of spell `o` as its caster may pay it (CR 609.4b, [`any_type::how`]): the pips that other
+/// mana may pay made generic.
 pub(in crate::control::cast) fn any_mana<
     J: Journal,
     L: FullLog + ?Sized,
@@ -854,16 +845,7 @@ pub(in crate::control::cast) fn any_mana<
     o: ObjRef,
     t: crate::cost::WidePips,
 ) -> Result<crate::cost::WidePips, StepError> {
-    let Some((card, caster)) =
-        cx.g.regions()
-            .slots
-            .get(usize::from(o.slot))
-            .map(|s| (s.card, s.controller()))
-    else {
-        return Ok(t);
-    };
-    let any = spends(cx, caster, card)?.max(super::exile_permit::paid_any(cx.g, o.slot));
-    Ok(generic_wide(t, any))
+    Ok(generic_wide(t, on_stack(cx, o)?))
 }
 
 mod down;
@@ -876,7 +858,7 @@ mod look;
 pub(in crate::control) use look::{look, look_between};
 mod any_type;
 pub(in crate::control::cast) mod each_turn;
-pub(in crate::control::cast) use any_type::{listed_any, spends};
+pub(in crate::control::cast) use any_type::{how, listed, on_stack};
 
 #[cfg(test)]
 mod tests;

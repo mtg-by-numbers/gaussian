@@ -1,0 +1,43 @@
+# @any lets its controller spend mana of any type to cast creature spells (CR 609.4b), and an escape cost is
+# the cost of a creature spell like any other: its coloured symbols are paid with blue mana.
+scenario mana-of-any-type-pays-an-escape-cost
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Any" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Escape" oracle a1418e8d-dea5-43e1-b041-3f6a88f9a6d7
+def "Plain Bear" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+autopay
+mana p1 {U}{U}{U}{U}
+card p1 battlefield "Stand-in Any" as @any
+card p1 graveyard "Stand-in Escape" as @card
+card p1 graveyard "Plain Bear" as @g1
+card p1 graveyard "Plain Bear" as @g2
+card p1 graveyard "Plain Bear" as @g3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @card escape
+
+[actions]
+p1 cast @card as escape
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+pool p1 0

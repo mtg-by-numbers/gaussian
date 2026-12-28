@@ -42,7 +42,7 @@ use super::super::{Listing, UNCASTABLE, faces, operand, price};
 use super::printed_testable;
 use super::spend::Spend;
 use super::top_permit::faces::{at_own_cost, option};
-use super::top_permit::{generic, unpaid};
+use super::top_permit::unpaid;
 use super::{
     AFTERMATH, EXILE_PERMIT, aftermath, alt_cast, exile_permit, given, permit, plot, prepared,
     turn_permit,
@@ -211,14 +211,14 @@ fn others<
             continue;
         };
         // CR 609.4b: how mana may be spent is what the permission says of this face.
-        cx.face_for = face;
+        memo.held = exile_permit::spend_of(price);
         let castable = printed_testable(cx, seat, (slot, card), &spell, memo, true, face)
             .unwrap_or(false)
             || (prog.has_casting()
                 && price != price::TWO
                 && alt_cast::alt_castable(cx, seat, slot, (card, true), face, memo, false)
                     .unwrap_or(false));
-        cx.face_for = 0;
+        memo.held = Spend::No;
         if castable && !sink.push(code(class::CAST, as_)) {
             return false;
         }
@@ -279,25 +279,16 @@ fn priced(
     {
         return None;
     }
-    reprice(spell, price);
+    if price == price::TWO {
+        // CR 107.3b, 118.9: {2} leaves X no choice but 0.
+        spell.x = 0;
+        spell.cost = exile_permit::pay_two(spell.cost);
+    }
     Some(operand(
         slot,
         FREE + OPTIONS * price as u8 + i,
         EXILE_PERMIT,
     ))
-}
-
-/// Makes `spell` cost what `price` says: as listed, every coloured pip that another mana may pay is
-/// generic (CR 609.4b), and {2} leaves X no choice but 0 (107.3b).
-fn reprice(spell: &mut Spell<'_>, price: u16) {
-    spell.cost = match price {
-        price::TWO => {
-            spell.x = 0;
-            exile_permit::pay_two(spell.cost)
-        }
-        price::ANY_COLOUR => generic(spell.cost, Spend::Colour),
-        _ => generic(spell.cost, Spend::Type),
-    };
 }
 
 /// Pushes `code`, the cast of `(slot, card)` as its other face `face`, `spell`, without paying its

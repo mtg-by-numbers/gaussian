@@ -13,7 +13,7 @@
 //! (cast-as mode [`super::EXILE_PERMIT`]; the same printed tests as a graveyard permission, CR
 //! 601.2f, 601.3) and a permitted land as the turn's land play (`control::land`, CR 305.1, 305.2: it
 //! uses a land drop, so none is offered when none is left). A card with several permissions is
-//! listed once. A cast that spends mana of any type is listed with every coloured pip made generic,
+//! listed once. A cast that spends mana of any type is listed as one (`Listing::held`),
 //! with face nibble [`HELD_FACE`] that [`begin`] turns into cast-as mode [`HELD_CAST_AS`], so the
 //! payment prices this cast alone (CR 609.4b; "spend this mana only on" stays, CR 106.6).
 //!
@@ -32,7 +32,6 @@ use gx_state::zone;
 use super::super::{Listing, SlotWalk, operand, price};
 use super::permit::Turned;
 use super::spend::Spend;
-use super::top_permit::generic;
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
 use crate::marks::link::{FORETOLD, PLAY_PERMIT, PLOTTED, PREPARED_COPY, WARPED};
@@ -325,23 +324,22 @@ pub(super) fn push<
     let Some(mut spell) = prog.spell(card, 0) else {
         return true;
     };
-    // CR 609.4b: a held permission that lets mana of any type pay prices every
-    // coloured pip as generic, and its cast says so.
+    // CR 609.4b: under a held permission that lets mana of any type pay, the cast says so.
     let own = rows(cx, seat, (slot, 0));
     let any = own.and_then(|t| t.own).unwrap_or(Spend::No);
     let fixed = own.is_some_and(|t| t.two);
-    spell.cost = if fixed {
+    if fixed {
         // CR 107.3b, 118.9: {2} instead of the mana cost leaves X no choice but 0.
         spell.x = 0;
-        pay_two(spell.cost)
-    } else {
-        generic(spell.cost, any)
-    };
+        spell.cost = pay_two(spell.cost);
+    }
+    memo.held = any;
     let castable = super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
         .unwrap_or(false)
         || (prog.has_casting()
             && super::alt_cast::alt_castable(cx, seat, slot, (card, true), 0, memo, false)
                 .unwrap_or(false));
+    memo.held = Spend::No;
     if !castable {
         return true;
     }
@@ -402,8 +400,8 @@ pub(super) fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     rows(cx, seat, (slot, 0)).is_some_and(|t| t.two)
 }
 
-/// How the permissions on the card in `slot` let `seat` spend mana to cast it as the face the listing
-/// asks about ([`Ctx`]'s `face_for`; CR 609.4b).
+/// How the permissions on the card in `slot` let `seat` spend mana to cast it as its face `face` (CR
+/// 601.3e, 609.4b).
 pub(in crate::control::cast) fn held_any<
     J: Journal,
     L: FullLog + ?Sized,
@@ -412,11 +410,9 @@ pub(in crate::control::cast) fn held_any<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
+    at: (u16, u8),
 ) -> Spend {
-    rows(cx, seat, (slot, cx.face_for))
-        .and_then(|t| t.own)
-        .unwrap_or(Spend::No)
+    rows(cx, seat, at).and_then(|t| t.own).unwrap_or(Spend::No)
 }
 
 /// How the spell in `slot` was cast under a held permission that lets mana of
@@ -425,9 +421,18 @@ pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> 
     let Some(mode) = g.regions().slots.get(usize::from(slot)).map(|s| s.cast_as) else {
         return Spend::No;
     };
-    match (mode, priced(g, (slot, mode))) {
-        (HELD_CAST_AS, _) | (_, price::ANY_TYPE) => Spend::Type,
-        (HELD_CAST_AS_COLOUR, _) | (_, price::ANY_COLOUR) => Spend::Colour,
+    match mode {
+        HELD_CAST_AS => Spend::Type,
+        HELD_CAST_AS_COLOUR => Spend::Colour,
+        _ => spend_of(priced(g, (slot, mode))),
+    }
+}
+
+/// How a cast at `price` lets mana be spent on it (CR 609.4b).
+pub(super) const fn spend_of(price: u16) -> Spend {
+    match price {
+        price::ANY_TYPE => Spend::Type,
+        price::ANY_COLOUR => Spend::Colour,
         _ => Spend::No,
     }
 }

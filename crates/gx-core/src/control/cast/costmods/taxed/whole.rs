@@ -284,7 +284,7 @@ fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 609.4b: with mana spent as though it were of another type, the symbols to announce are
     // not read as that permission leaves them.
-    if as_any_type(cx, seat, slot, card)? {
+    if origin::top_permit::how(cx, seat, (slot, face))?.any() {
         return Ok(false);
     }
     let x = least_x(cx, spell, (slot, seat), way, by_x)?;
@@ -399,20 +399,6 @@ fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let whole = gx_state::mutant::on("target-tax-alternative-x-unread");
     alt && (by_x
         || (whole || active.by_value(prog)) && feasible_x::alt_leg(cx.g, prog, slot).is_some())
-}
-
-/// Whether `seat` may spend mana as though it were of another type for the card in `slot`.
-fn as_any_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    card: u16,
-) -> Result<bool, StepError> {
-    Ok(
-        (cx.env.derive.prog.has_play_permits()
-            && origin::top_permit::spends(cx, seat, card)?.any())
-            || origin::exile_permit::held_any(cx, seat, slot).any(),
-    )
 }
 
 /// Whether every choice of targets for `cast` is refused, of the board as it is.

@@ -831,7 +831,8 @@ pub(super) fn pays_plain<
     red: &Pips,
 ) -> Result<bool, StepError> {
     let admit = super::super::admit::listing_spell(cx, (card, face), None);
-    let t = super::locked_total(spell, red);
+    let any = origin::top_permit::listed(cx, memo, seat, (card, face))?;
+    let t = origin::top_permit::generic(super::locked_total(spell, red), any);
     let ok = memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
             && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?)

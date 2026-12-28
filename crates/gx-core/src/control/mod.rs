@@ -373,9 +373,6 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     /// The cast a listing or a test asks about, whose X a "can't cast" rule bounds
     /// (CR 601.3a; `cast::ban`); `None` elsewhere, where a spell on the stack says it.
     ban_for: Option<cast::ban::Asked>,
-    /// The face a listing under a permission on the card asks about, whose own terms say how mana
-    /// may be spent on it (CR 601.3e, 609.4b; `cast::origin::exile_permit::held_any`); 0 elsewhere.
-    face_for: u8,
     j: PhantomData<J>,
 }
 
@@ -401,7 +398,6 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             cost_x: gx_prog::filter::X_UNANNOUNCED,
             x_value: 0,
             ban_for: None,
-            face_for: 0,
             j: PhantomData,
         }
     }

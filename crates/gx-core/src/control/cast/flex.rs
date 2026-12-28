@@ -380,7 +380,7 @@ impl<'p> XPay<'p> {
     pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, 'p, J, L, G, C>,
         seat: u8,
-        o: ObjRef,
+        (o, any): (ObjRef, Spend),
     ) -> Result<Option<Self>, StepError> {
         if !cx.env.flex_pips {
             return Ok(None);
@@ -394,17 +394,6 @@ impl<'p> XPay<'p> {
         let flex = flex.get(..cap).unwrap_or(flex);
         let have = seat_life(cx.g, seat);
         let life = spare_life(cx, seat, have);
-        let any = match cx
-            .g
-            .regions()
-            .slots
-            .get(usize::from(o.slot))
-            .map(|s| s.card)
-        {
-            Some(card) => super::origin::top_permit::spends(cx, seat, card)?
-                .max(super::origin::exile_permit::paid_any(cx.g, o.slot)),
-            None => Spend::No,
-        };
         Ok(Some(Self { flex, life, any }))
     }
 
@@ -505,17 +494,7 @@ impl<'p> Judge<'p> {
         let more = super::modes::surcharge(cx.g, prog, spell, o).unwrap_or([0; 8]);
         let have = seat_life(cx.g, seat);
         let life = spare_life(cx, seat, have) - i32::from(paid);
-        let any = match cx
-            .g
-            .regions()
-            .slots
-            .get(usize::from(o.slot))
-            .map(|s| s.card)
-        {
-            Some(card) => super::origin::top_permit::spends(cx, seat, card)?
-                .max(super::origin::exile_permit::paid_any(cx.g, o.slot)),
-            None => Spend::No,
-        };
+        let any = super::origin::top_permit::on_stack(cx, o)?;
         Ok(Self {
             cells,
             gen_only,
@@ -618,13 +597,13 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     id: (u16, u16, u8),
     spell: &Spell<'_>,
     cells: &mana::Supply,
-    mods: (&Pips, &Pips, &Pips),
+    mods: (&Pips, &Pips, &Pips, Spend),
     command: bool,
 ) -> Option<bool> {
     listing_pays_granted(cx, seat, id, spell, cells, mods, (command, 0)).map(|(ok, _)| ok)
 }
 
-/// [`listing_pays`] with the ways to help that an effect gives the card, and beside it whether, where
+/// [`listing_pays`], `mods` what changes the total and how mana may be spent on it, with the ways to help that an effect gives the card, and beside it whether, where
 /// it is not paid, more life alone would pay it.
 pub(super) fn listing_pays_granted<
     J: Journal,
@@ -637,7 +616,7 @@ pub(super) fn listing_pays_granted<
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
     cells: &mana::Supply,
-    (inc, red, only): (&Pips, &Pips, &Pips),
+    (inc, red, only, any): (&Pips, &Pips, &Pips, Spend),
     (command, grants): (bool, u8),
 ) -> Option<(bool, bool)> {
     let prog = cx.env.derive.prog;
@@ -673,9 +652,6 @@ pub(super) fn listing_pays_granted<
     } else {
         (cells, 0)
     };
-    let any = super::origin::top_permit::spends(cx, seat, card)
-        .unwrap_or(Spend::No)
-        .max(super::origin::exile_permit::held_any(cx, seat, slot));
     let pay = PayCx {
         cells: supply,
         gen_only,
@@ -711,13 +687,14 @@ pub(super) fn asked<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut super::Listing<MODS, FLEX>,
     (seat, slot, face): (u8, u16, u8),
-    (spell, red): (&Spell<'_>, &Pips),
+    (spell, red, any): (&Spell<'_>, &Pips, Spend),
     first: bool,
 ) -> bool {
     let mut least = spell.cost;
     for (n, r) in least.iter_mut().zip(red) {
         *n = n.saturating_sub(*r);
     }
+    let least = super::origin::top_permit::generic(least, any);
     (first || memo.worth(cx, &least)) && memo.asks(cx, (seat, slot, face), None)
 }
 
@@ -784,16 +761,17 @@ pub(super) fn listing_plain<
     red: &Pips,
     command: bool,
 ) -> Option<bool> {
+    let any = super::origin::top_permit::listed(cx, memo, seat, (id.1, id.2)).ok()?;
     let (ok, first) = listing_pays_granted(
         cx,
         seat,
         id,
         spell,
         memo.supply(),
-        (&[0; 8], red, &[0; 8]),
+        (&[0; 8], red, &[0; 8], any),
         (command, 0),
     )?;
-    let ok = ok || asked(cx, memo, (seat, id.0, id.2), (spell, red), first);
+    let ok = ok || asked(cx, memo, (seat, id.0, id.2), (spell, red, any), first);
     memo.helped |= ok;
     if !command {
         memo.note_paid(id.1, id.2, ok);

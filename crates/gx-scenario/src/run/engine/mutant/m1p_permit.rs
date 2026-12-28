@@ -34,6 +34,12 @@ group! {
     /// Mana of any type pays only the types of the cost (CR 609.4b). Engine
     /// point `permit-any-mana-ignored`.
     AnyManaIgnored,
+    /// Mana of any type changes the cost itself, so that a reduction of generic mana takes a coloured
+    /// symbol away (CR 609.4b, 118.7a, 601.2f). Engine point `any-mana-changes-the-cost`.
+    AnyManaChangesTheCost,
+    /// A rule for one kind of spell is asked of the front of the card, whatever face is cast (CR 609.4b,
+    /// 716.3a). Engine point `any-mana-asks-the-front`.
+    AnyManaAsksTheFront,
     /// A permission to cast spells from the top also offers the land on top as
     /// a land play (CR 305.1, 305.9). Engine point
     /// `permit-top-land-ignores-cast-only` in
@@ -124,6 +130,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::YardLandIgnoresFilter, "permit-yard-land-ignores-filter"),
     (M::TopLandIgnoresCastOnly, "permit-top-land-ignores-cast-only"),
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
+    (M::AnyManaChangesTheCost, "any-mana-changes-the-cost"),
+    (M::AnyManaAsksTheFront, "any-mana-asks-the-front"),
     (M::TopGrantIgnoresMode, "top-grant-ignores-mode"),
     (M::TopHasteIgnored, "top-haste-ignored"),
     (M::GrantingPermitSkipsThePrototype, "granting-permit-skips-the-prototype"),
@@ -207,7 +215,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AnyManaIgnored,
         &["609.4b"],
-        &["spend-mana-of-any-type-on-spells-cast-from-the-top"],
+        &[
+            "spend-mana-of-any-type-on-spells-cast-from-the-top",
+            "mana-a-tapped-creature-gives-pays-as-any-type-for-a-convoke-spell",
+            "mana-of-any-type-pays-for-a-mode-with-a-cost-of-its-own",
+            "mana-of-any-type-casts-a-creature-card-once-a-turn-from-the-graveyard",
+            "mana-of-any-type-casts-a-creature-card-under-a-graveyard-rule",
+            "mana-of-any-type-pays-a-disturb-cost",
+            "mana-of-any-type-pays-a-kicker",
+            "mana-of-any-type-pays-an-escape-cost",
+            "mana-of-any-type-pays-for-a-higher-x",
+            "mana-of-any-type-pays-for-a-higher-x-of-an-exiled-card",
+            "two-mana-of-any-type-pay-two-coloured-symbols-that-a-reduction-leaves",
+        ],
+    ),
+    (
+        M::AnyManaChangesTheCost,
+        &["601.2f"],
+        &["one-mana-is-too-little-for-two-coloured-symbols-though-any-type-pays-and-spells-cost-less"],
+    ),
+    (
+        M::AnyManaAsksTheFront,
+        &["716.3a"],
+        &["mana-of-any-type-for-creature-spells-does-not-pay-for-an-adventure"],
     ),
     (
         M::TopGrantIgnoresMode,

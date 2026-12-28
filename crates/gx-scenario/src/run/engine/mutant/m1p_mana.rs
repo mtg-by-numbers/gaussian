@@ -390,7 +390,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MustPaymentKeepsThePool,
         &["118.12"],
-        &["what-must-be-paid-is-not-declined-while-the-pool-pays-it"],
+        &[
+            "what-must-be-paid-is-not-declined-while-the-pool-pays-it",
+            "a-rule-that-lets-any-mana-pay-for-creature-spells-pays-no-other-debt",
+        ],
     ),
     (
         M::PayAnyZeroTriggers,

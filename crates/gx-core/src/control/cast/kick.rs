@@ -339,6 +339,8 @@ pub(super) struct Pay {
     gen_only: u8,
     admit: u128,
     f: FrameRef,
+    /// How mana may be spent on the spell (CR 609.4b).
+    any: origin::spend::Spend,
     /// The modifiers of a spell with `{X}` where they differ with X (CR 601.2c), and its `{X}`.
     by_x: Option<(costmods::by_x::ByX, u8)>,
 }
@@ -393,18 +395,20 @@ impl Pay {
             gen_only,
             admit,
             f,
+            any: origin::top_permit::on_stack(cx, o)?,
             by_x,
         }))
     }
 
-    /// The total with `kicks`, the coloured-only reductions taken first.
+    /// The total with `kicks`, the coloured-only reductions taken first, as other mana may pay it.
     fn total(&self, kicks: Pips) -> Pips {
         let add = [self.additional, kicks];
-        if self.only == [0; 8] {
+        let t = if self.only == [0; 8] {
             cost::total(&self.base, &add, &self.inc, &self.red)
         } else {
             cost::total_with_only(&self.base, &add, &self.inc, (&self.only, &self.red))
-        }
+        };
+        origin::top_permit::generic(t, self.any)
     }
 
     pub(super) fn pays_extra(&self, extra: Pips) -> bool {

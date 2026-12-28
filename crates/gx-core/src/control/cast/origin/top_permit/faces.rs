@@ -29,8 +29,8 @@ use gx_view::ce::part::layout;
 use gx_view::derive::Program;
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Kinds, Spend, TOP, TYPES_OF, any_type, castable, each_listed, each_turn,
-    generic, grant, header_byte, open_types_listed, passes_face, unpaid,
+    FREE_HAND, GRAVE_TYPE, Kinds, TOP, TYPES_OF, castable, each_listed, each_turn, grant,
+    header_byte, open_types_listed, passes_face, unpaid,
 };
 use crate::control::cast::faces::options;
 use crate::control::cast::{Listing, operand};
@@ -299,11 +299,7 @@ pub(super) fn push<
         if ways == [None; 2] {
             continue;
         }
-        if !free {
-            // As the payment reads it (`any_type::spends`).
-            let how: Spend = any_type::spend_listed_if(cx, memo, seat, card, kinds);
-            spell.cost = generic(spell.cost, how);
-        } else {
+        if free {
             spell.cost = unpaid(spell.cost);
         }
         if !castable(cx, seat, (slot, card, face), &spell, memo, !free) {

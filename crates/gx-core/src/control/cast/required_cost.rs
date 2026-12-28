@@ -793,6 +793,7 @@ fn priced<
         return super::costmods::pays(cx, m, seat, id, spell, opt);
     }
     let red = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
+    let any = super::origin::top_permit::listed(cx, m, seat, (card, face))?;
     if FLEX
         && printed_cost
         && let Some(ok) = super::flex::listing_pays(
@@ -801,7 +802,7 @@ fn priced<
             id,
             spell,
             m.supply(),
-            (&[0; 8], &red, &[0; 8]),
+            (&[0; 8], &red, &[0; 8], any),
             command,
         )
     {
@@ -814,6 +815,7 @@ fn priced<
         0
     };
     let t = super::total::with_generic(super::locked_total(spell, &red), tax);
+    let t = super::origin::top_permit::generic(t, any);
     Ok(m.pays(&t, admit)
         || super::convoke::pays_slow_skip(
             cx,

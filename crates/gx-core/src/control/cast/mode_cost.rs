@@ -120,6 +120,7 @@ fn plain<
     (with, red): (&Spell<'_>, &Pips),
     command: bool,
 ) -> Result<bool, StepError> {
+    let any = origin::top_permit::listed(cx, memo, seat, (card, face))?;
     if FLEX
         && let Some(ok) = super::flex::listing_pays(
             cx,
@@ -127,7 +128,7 @@ fn plain<
             (slot, card, face),
             with,
             memo.supply(),
-            (&[0; 8], red, &[0; 8]),
+            (&[0; 8], red, &[0; 8], any),
             command,
         )
     {
@@ -142,6 +143,7 @@ fn plain<
             super::super::commander::tax(cx.g, slot)
         };
         let t = super::total::with_generic(super::locked_total(with, red), tax);
+        let t = origin::top_permit::generic(t, any);
         return super::convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
     list_help::pays_plain(cx, memo, seat, (slot, card, face), with, red)

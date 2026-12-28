@@ -14,8 +14,6 @@ group! {
     SymbolLifeIsThereForMana,
     /// The judge is asked where the card's own move changes what a mana ability may take (wrong, CR 601.2a).
     AskedBeforeTheCardMoves,
-    /// The judge is asked where any mana pays for the spell (wrong, CR 609.4b).
-    AskedBesideManaOfAnyType,
     /// The judge is asked at the price without what a target takes off (wrong, CR 601.2f).
     AskedAtTheFullPrice,
     /// The judge's no at the least X answers for a higher one that costs less (wrong, CR 202.3e, 601.2f).
@@ -33,10 +31,6 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::AskedBeforeTheCardMoves,
         "listing-asks-before-the-card-moves",
-    ),
-    (
-        M::AskedBesideManaOfAnyType,
-        "listing-asks-beside-mana-of-any-type",
     ),
     (M::AskedAtTheFullPrice, "listing-asks-at-the-full-price-only"),
     (M::AskedAtTheLeastX, "listing-asks-at-the-least-x"),
@@ -77,11 +71,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-convoke-spell-is-listed-for-a-creature-its-own-move-makes-small-enough-to-tap"],
     ),
     (
-        M::AskedBesideManaOfAnyType,
-        &["609.4b"],
-        &["mana-a-tapped-creature-gives-pays-as-any-type-for-a-convoke-spell"],
-    ),
-    (
         M::AskedAtTheFullPrice,
         &["118.3"],
         &["a-real-spell-at-the-price-of-its-target-is-paid-with-the-sum-of-its-life-and-its-mana-s"],
@@ -102,7 +91,6 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::question::twice",
     ),
     (M::AskedBeforeTheCardMoves, "gx-core::control::cast::twice"),
-    (M::AskedBesideManaOfAnyType, "gx-core::control::cast::twice"),
     (M::AskedAtTheFullPrice, "gx-core::control::cast::twice"),
     (M::AskedAtTheLeastX, "gx-core::control::cast::costmods::eased"),
 ];

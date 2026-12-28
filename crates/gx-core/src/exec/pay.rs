@@ -420,7 +420,9 @@ fn priced<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether the pool of `seat` alone pays what the resolution in `f` tells it to pay, its ask's `min`
-/// being `ask`: only the mana abilities are left to the player (CR 118.3c, 118.12).
+/// being `ask`: only the mana abilities are left to the player (CR 118.3c, 118.12). A rule that lets mana
+/// be spent as another colour is about casting spells in every card that compiles, so none is asked here;
+/// one over every payment (95c3976c, ae1f2ab5) has to be (CR 609.4b).
 pub(crate) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, seat): (FrameRef, u8),

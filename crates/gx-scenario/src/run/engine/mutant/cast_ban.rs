@@ -98,7 +98,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EscapePricedAsPlainCast,
         &["601.3a"],
-        &["a-real-ban-on-cheap-spells-prices-x-with-the-mana-of-the-permission"],
+        &["a-real-ban-on-cheap-spells-reads-the-x-of-an-alternative-cost"],
     ),
     (
         M::AlternativeCostXBannedAsZero,

@@ -364,12 +364,17 @@ where
 
 /// Who controls effect `e` (the record's controller, or the source's chars controller).
 fn effect_controller(f: &Facts<'_>, walk: &[ChEntry], e: &CeEntry) -> u8 {
+    controller_of(f, e, |s| walk.get(s).map_or(0, |w| w.controller()))
+}
+
+/// [`effect_controller`] where `of` says who controls the object in a slot.
+#[inline]
+fn controller_of(f: &Facts<'_>, e: &CeEntry, of: impl FnOnce(usize) -> u8) -> u8 {
     // Engine point (CR 109.5): wrong, "you" of a resolved effect is its source's controller now.
     if e.record != ce::NO_RECORD && !gx_state::mutant::on("live-effect-follows-its-source") {
         return f.ce.get(e.record as usize).map_or(0, |r| r.controller());
     }
-    let src = e.src as u16 as usize;
-    walk.get(src).map_or(0, |w| w.controller())
+    of(e.src as u16 as usize)
 }
 
 struct Walk<'w, 'f> {
