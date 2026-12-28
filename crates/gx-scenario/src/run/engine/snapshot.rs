@@ -305,8 +305,7 @@ impl<G: Layout> Game<G> {
         let Some(spell) = self.prog.spell(card, face) else {
             return Ok(());
         };
-        // A two-colour hybrid symbol is paid with its first colour (CR 107.4e); the other symbols
-        // have no one normal cost.
+        // The other symbols than two-colour hybrids have no one normal cost.
         let flex: Vec<_> = self.prog.flex_pips(card, face).to_vec();
         if flex.iter().any(|p| p.kind != FlexKind::Hybrid) {
             return Ok(());
@@ -317,29 +316,46 @@ impl<G: Layout> Game<G> {
         } else {
             None
         };
-        let Some((mut units, mut pips)) = unique_normal_pips(&spell, extra_modes, surcharge, x)
-        else {
+        let Some((units, pips)) = unique_normal_pips(&spell, extra_modes, surcharge, x) else {
             return Ok(());
         };
-        for p in &flex {
-            units[usize::from(p.a)] += 1;
-            pips[usize::from(p.a)] += 1;
-        }
-        if units.iter().all(|&n| n == 0) || self.potential_pays(seat, &pips)? {
+        if flex.is_empty() && units.iter().all(|&n| n == 0) {
             return Ok(());
+        }
+        // Either colour pays a two-colour hybrid symbol (CR 107.4e): nothing is given where one
+        // choice of halves can be paid. Else the choice that lacks least is completed, of equals
+        // the one with the most first colours at the front.
+        let mut least: Option<[u8; mana::TYPES]> = None;
+        for halves in 0..1u32 << flex.len().min(8) {
+            let (mut units, mut pips) = (units, pips);
+            for (i, p) in flex.iter().enumerate() {
+                let half = usize::from(if halves >> i & 1 == 0 { p.a } else { p.b });
+                units[half] += 1;
+                pips[half] += 1;
+            }
+            if self.potential_pays(seat, &pips)? {
+                return Ok(());
+            }
+            let missing = if floating {
+                let Some(missing) = self.missing_units(seat, units) else {
+                    return Ok(());
+                };
+                missing
+            } else {
+                units
+            };
+            let sum = |u: &[u8; mana::TYPES]| u.iter().map(|&n| u32::from(n)).sum::<u32>();
+            if least.is_none_or(|l| sum(&missing) < sum(&l)) {
+                least = Some(missing);
+            }
         }
         if !flex.is_empty() && self.prog.has_mana_spent() {
             return Err(not_impl(
                 "which colour pays a hybrid symbol, where a card asks what was spent",
             ));
         }
-        let units = if floating {
-            let Some(missing) = self.missing_units(seat, units) else {
-                return Ok(());
-            };
-            missing
-        } else {
-            units
+        let Some(units) = least else {
+            return Ok(());
         };
         self.add_mana_units(seat, units)?;
         self.control(|g, d, log, env| {

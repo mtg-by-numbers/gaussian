@@ -305,7 +305,12 @@ impl Driver<'_> {
             .cloned();
         let before = self.counters_of(kind.as_deref())?;
         self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)])?;
-        if kind.is_some() && self.counters_of(kind.as_deref())? + taken == before {
+        // Another kind the engine still asks about has no answer among those names.
+        let open = |p: PendingChoice| p.options == Some(Options::Counters);
+        if kind.is_some()
+            && !self.pending_choice()?.is_some_and(open)
+            && self.counters_of(kind.as_deref())? + taken == before
+        {
             let from = self.at + 1;
             let words = (self.case.actions.iter().enumerate().skip(from))
                 .filter(|(_, a)| matches!(a, Act::ChooseWord { .. }));

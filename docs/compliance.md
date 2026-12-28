@@ -300,8 +300,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   `mana` in `state`, holds an empty pool and cannot already pay from battlefield mana sources, the
   adapter supplies the profile's completion mana (`exact_unique_normal_cost`, CR 601.2f, 601.2h):
   the spell's exact normal mana cost when it has one unique mana breakdown (coloured pips,
-  colourless for `{C}`, generic pips, announced `{X}` and the first colour of a two-colour hybrid pip
-  (CR 107.4e), excluding Phyrexian, two-or-colour, snow and no-cost faces;
+  colourless for `{C}`, generic pips, announced `{X}` and one colour of a two-colour hybrid pip, the one
+  the pool lacks less for and of equals the first; either colour the player can pay with is taken before
+  anything is supplied (CR 107.4e), excluding Phyrexian, two-or-colour, snow and no-cost faces;
   a hybrid pip where a card asks what mana was spent is `unsupported`); a player who declared `mana` in `state` pays from that pool and its battlefield
   mana sources alone; the permanents of `state` are set up in the order of their aliases, and of
   equal sources the payment taps the first (the rules leave the choice to the player, CR 601.2g, 605.3a),

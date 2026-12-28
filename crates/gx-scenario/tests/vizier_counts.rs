@@ -31,6 +31,8 @@ const TAPS: &str = "3a024389-91a1-460c-b4e8-3f212d2b8400";
 const NAMES: &str = "ef7fce1b-0d95-4f92-a8ad-09d9756fa0e4";
 /// An instant with a hybrid cost that sets base power and toughness.
 const HYBRID: &str = "013a465b-7034-45fe-bf62-c3d273131ec5";
+/// The basic land for its second half.
+const ISLAND: &str = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
 /// A sorcery with X and a hybrid symbol that asks which colour was spent.
 const ASKS: &str = "4db813f4-3bd1-4177-9cf7-6c9799a343c5";
 
@@ -201,6 +203,10 @@ fn the_kind_of_each_counter_may_be_named() {
     legal(&state, &two, &left);
     illegal(&state, &format!("{ask}{}", named("time")));
     illegal(&state, &format!("{two}{}", named("charge")));
+    // The names say nothing of a second kind, which the engine asks about by itself.
+    let state = state.replace("{\"charge\": 5}", "{\"charge\": 3, \"time\": 2}");
+    let (code, out) = run(&state, &two);
+    assert_eq!(code, Code::Unsupported, "{out}");
 }
 
 /// CR 608.2d: after a yes to "a creature card and/or a land card", a list of one card answers every
@@ -297,6 +303,20 @@ fn a_hybrid_cost_is_completed_where_no_mana_is_stated() {
     .concat();
     let line = "A cast $s targeting $x;";
     legal(&state, line, &["$x.power = 4", "$s.zone = A.graveyard"]);
+    // Either colour pays it, so lands that can are tapped, and floating mana is spent, first.
+    let plus = |more: &str| format!("{more}{state}");
+    let lands = |id: &str| -> String {
+        (0..2).map(|i| card(&format!("l{i}"), id, "A", "battlefield", "")).collect()
+    };
+    let tapped = ["$x.power = 4", "$l0.tapped = true", "$l1.tapped = true"];
+    for id in [ISLAND, LAND] {
+        legal(&plus(&lands(id)), line, &tapped);
+    }
+    // One Island tapped beforehand pays the symbol: only the generic mana is given.
+    let one = plus(&card("l0", ISLAND, "A", "battlefield", ""));
+    let (code, out) = run(&one, &format!("A activate $l0 ability printed 1;\n{line}"));
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$x.power = 4;\n") && !out.contains("A.mana[0]"), "{out}");
     // A spell that asks which colour was spent is not given one.
     let (code, out) = run(
         &card("s", ASKS, "A", "hand", ""),
