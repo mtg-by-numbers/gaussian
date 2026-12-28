@@ -7,8 +7,8 @@ mod filtered;
 
 use super::{
     COUNT_DISTINCT_SHIFT, EXT_DISTINCT_TYPES, EXT_FLAGS, REL_YOU, SCALE_EXT, SCALE_MAX, by_filter,
-    counters_on_source, distinct_on_field, ext_of, pack, pack_scale, packed, sum, turn_tally,
-    zone_of,
+    counters_on_source, distinct_on_field, ext_of, pack, pack_scale, packed, seat_counters, sum,
+    turn_tally, zone_of,
 };
 use crate::filter::Subtypes;
 use gx_ir::arith::{DistinctProp, Expr};
@@ -51,7 +51,7 @@ pub fn size_arg_scaled(v: &Value, st: &Subtypes, sides: (bool, bool)) -> Option<
 }
 
 /// Unscaled CDA size count: an amount of players or linked cards ([`super::amount`]),
-/// plain/sum/distinct-yard counts, this-turn tallies, the source's counters,
+/// plain/sum/distinct-yard counts, this-turn tallies, the source's counters, the controller's,
 /// distinct land types/colours/names on battlefield, mana symbols (devotion or
 /// graveyard chroma), and greatest mana value (battlefield, graveyard, or both); in the end any set of
 /// permanents, by the filter that then rides beside the static ([`super::size_filter`]).
@@ -60,6 +60,7 @@ pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
         .map(|a| (a, 0))
         .or_else(|| packed(v, st))
         .or_else(|| turn_tally(v).map(|a| (a, 0)))
+        .or_else(|| seat_counters(v).map(|a| (a, 0)))
         .or_else(|| counters_on_source(v))
         .or_else(|| distinct_on_field(v, st))
         .or_else(|| distinct_names(v, st))

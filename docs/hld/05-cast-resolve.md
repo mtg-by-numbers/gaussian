@@ -146,6 +146,11 @@ types the first last had when it left: `gx-core::act::left_types` (608.2h).
 
 ![Mana pool, 64 bytes](img/05-mana-pool.svg)
 
+A row that links an exiled card to what exiled it ends once nothing can read it (CR 607.2a, 400.7):
+the card has left exile, or the exiler has left and no ability on the stack, waiting trigger, delayed
+trigger or play permission has it as its source. `control::links` frees it where the state-based actions
+are checked, before the exiler's four-bit tag can fit a later object.
+
 ![Linked-ability record, 8 bytes](img/05-linked-ability-record.svg)
 
 `derived` holds the two views. Only abilities with the compile-time
@@ -2043,6 +2048,11 @@ target, and only an opponent who has a target to choose can be named. "They cont
 opponent, up to the resolution and for a copy too. The target is still the controller's, so
 "you control" and hexproof are read for the controller. CR 601.2c, 602.2b.
 
+A target "chosen at random" (`PickRules` with `chooser::AT_RANDOM`; `trigger::chooser::draw`) is
+nobody's choice: as the ability is put on the stack or activated, one `Chance` row picks among the
+targets the decision would list, each as likely, and it is written as a chosen one is. One legal target
+is no draw; with none a triggered ability is removed (CR 603.3d). A spell with such a target is refused.
+
 Where the filter of a target reads X and every X that is found payable is refused, the lowest of the
 next eight X above them that is not refused is offered in their place: the search for a payment tries
 one discard at a time, so it can miss that one (CR 107.3a, 601.2b, 601.2h).
@@ -2286,6 +2296,11 @@ are always offered.
   `Program::mode_when(routine)` is a count a condition decides as the modes are chosen
   (601.2b; a trigger's too, 603.3c): the condition with the pick while it holds and the
   pick while it does not; `mode_pick` is then the least and the most of both.
+- **A fact of the cast.** "If you controlled a [permanent] as you cast this spell" is a `mode_when` of a
+  spell without modes: it is asked once, as the spell becomes cast and its costs are paid
+  (`cast::modes::several::as_cast`, CR 601.2i), and the answer is the spell's mode word (bit 0 it held, bit 1
+  it did not, beside `stack_word::AS_CAST`), so what happens in response changes nothing. A copy was
+  not cast: the fold of `CopyStack` writes "it did not" for it (CR 707.10), whoever controlled what.
 - **Cursor.** Choosing the last mode writes the frame's cursor to the first
   target of the chosen modes; the target stage skips the targets of the modes
   not chosen and ends past the last chosen one. Target `i` keeps its index
@@ -2296,7 +2311,9 @@ are always offered.
   on the stack and before the cost announcement and the targets: the same listing
   test, the pick written as a mode word of the ability's choice run, and the cursor
   set on the mode's first target. The compiled row carries `modes` and `mode_targets`
-  like a trigger's. A pick of several modes in an activation is not built.
+  like a trigger's, and `mode_history` for "choose one that hasn't been chosen": the
+  modes chosen are marked on the source as they are chosen (`trigger::targets::mark_mode`).
+  A pick of several modes in an activation is not built.
 - **Resolution.** The recheck loads and tests the range only. "Has targets, none
   legal" counts the range, so a mode with none is never countered for another
   mode's targets.
@@ -3046,8 +3063,8 @@ kind.
 - **A spell or ability whose player leaves while it resolves (CR 608.2m, 800.4a).** The rest
   of its text reads from its stack object: a spell's X, kicks, mana value, facts, divided
   amounts and later targets, an ability's source, X, amount, choices and event objects. So
-  the departure leaves the slot of that one object (`later::departing` finds it by its
-  `Resolve` frame, whose targets were rechecked and whose leave does not wait), and its
+  the departure leaves the slot of that object, and of the routine that runs in place of its
+  draw (CR 614.11; `later::departing` finds each by its `Resolve` frame, whose targets were rechecked and whose leave does not wait), and its
   frame removes it when the text has ended, before state-based actions and before anyone
   gets priority: an ability by `PopStack`, a spell by the move its departure would have
   made (`leave::held_move`: its owner's card, a token or a copy ceases to exist, another

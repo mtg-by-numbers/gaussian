@@ -76,6 +76,7 @@ mod pay;
 pub(in crate::control) use pay::owed;
 pub mod require;
 pub(crate) mod reselect;
+pub use reselect::{Defender, defenders};
 mod rule;
 pub mod solver;
 
@@ -350,8 +351,8 @@ pub fn is<G: EmitStore + ?Sized>(g: &mut G, c: &Combatant, role: u8) -> bool {
                 .is_some_and(|x| x.status & status::BLOCKING != 0))
 }
 
-/// Whether any creature was declared as an attacker this combat (CR
-/// 508.8): the header's `ATTACKERS` flag, which stays when the attackers
+/// Whether any creature was declared as an attacker this combat or put onto the battlefield
+/// attacking (CR 508.8): the header's `ATTACKERS` flag, which stays when the attackers
 /// later leave combat (510.4). O(1).
 pub fn any_attacker<G: EmitStore>(g: &mut G) -> bool {
     g.regions()

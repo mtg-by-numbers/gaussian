@@ -17,6 +17,8 @@ group! {
     CausedByAnySpell,
     /// Two effects that shuffle one library at the same time are heard as one shuffle (wrong, CR 701.24f).
     ShufflesAtOnceAreOne,
+    /// "Return this card from your graveyard" returns a card that was discarded into exile (wrong, CR 701.9c).
+    OwnDiscardReturnsFromAnywhere,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -38,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::CausedByAnySpell => Some("caused-by-any-spell"),
+        M::OwnDiscardReturnsFromAnywhere => Some("own-discard-returns-from-anywhere"),
         _ => None,
     }
 }
@@ -50,8 +53,12 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CausedHearsEveryEvent,
-        &["702.15b"],
-        &["a-real-creature-hears-no-combat-damage-with-lifelink"],
+        &["702.15b", "701.9a", "514.1"],
+        &[
+            "a-real-creature-hears-no-combat-damage-with-lifelink",
+            "a-real-artifact-card-its-owners-own-ability-discards-makes-no-token",
+            "a-real-enchantment-hears-no-discard-of-its-controllers-own-or-of-the-turn",
+        ],
     ),
     (
         M::CostIsCausedByWhatResolves,
@@ -88,6 +95,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-hears-each-of-two-discarded-cards-shuffle-its-owners-library",
         ],
     ),
+    (
+        M::OwnDiscardReturnsFromAnywhere,
+        &["701.9c"],
+        &[
+            "a-real-creature-card-an-opponent-has-discarded-into-exile-stays-there",
+            "a-real-instant-card-an-opponent-has-discarded-into-exile-gives-life-and-stays-there",
+        ],
+    ),
 ];
 
 /// Where each wrong engine's branch lives.
@@ -101,4 +116,5 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::CausedByAnySpell, "gx-compile::routine::flow::row"),
     (M::ShufflesAtOnceAreOne, "gx-core::act::shuffle"),
+    (M::OwnDiscardReturnsFromAnywhere, "gx-front::lower::discard"),
 ];

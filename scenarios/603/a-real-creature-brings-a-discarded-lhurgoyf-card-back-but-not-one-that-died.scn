@@ -1,0 +1,66 @@
+# Four seats. The real legendary creature (Oracle id 283bfc53) puts a Lhurgoyf permanent card of p1 that went to the graveyard from
+# the hand onto the battlefield (CR 603.6c, 400.7e). The one that p3 discards is not of its player, and one that dies comes
+# from the battlefield: both stay where they are.
+scenario a-real-creature-brings-a-discarded-lhurgoyf-card-back-but-not-one-that-died
+cites 603.6c 400.7e
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger zone discard oracle multiplayer
+def "Grave Caller" oracle 283bfc53-afd3-4d21-b7d5-5baba4232422
+def "Reed Lurker" oracle 45900b2f-f6a9-4c42-9642-008f3c1cf6dd
+def "Quick Loss" oracle 36ee4179-83a1-472a-a48c-394c4c0457bc
+
+[setup]
+card p1 battlefield "Grave Caller" as @caller
+card p1 hand "Reed Lurker" as @mine
+card p3 hand "Reed Lurker" as @other
+card p2 hand "Quick Loss" as @x
+card p2 hand "Quick Loss" as @y
+mana p2 {B}{B}
+turn p2 main1 number 6
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 cast @x target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @other graveyard
+count p1 stack 0
+
+[actions]
+p2 cast @y target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @mine graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @mine battlefield
+controller @mine p1
+
+[actions]
+p2 op DESTROY @mine
+p2 pass
+
+[expect]
+zone @mine graveyard
+count p1 stack 0

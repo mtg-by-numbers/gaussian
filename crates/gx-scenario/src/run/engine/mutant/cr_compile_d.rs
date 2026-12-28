@@ -320,7 +320,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DethroneNotCompiled,
         &["702.105a"],
-        &["dethrone-grows-an-attacker-of-the-player-with-the-most-life"],
+        &[
+            "dethrone-grows-an-attacker-of-the-player-with-the-most-life",
+            "a-real-creature-gives-dethrone-beside-the-dethrone-a-creature-has",
+        ],
     ),
     (
         M::FoldResultRegisterReused,

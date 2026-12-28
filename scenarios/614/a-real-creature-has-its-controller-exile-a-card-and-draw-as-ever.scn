@@ -1,0 +1,54 @@
+# Four seats. A real creature (3fe61a65-b1c0-4d15-b379-e4ce22c96941) of p1 exiles the top card of p1's library at the beginning of
+# p1's upkeep, a real land (56719f6a-1a6c-4c0a-8d21-18f7d7350b68) p1 may play that turn. No draw of p1 is replaced: the card of the
+# draw step is drawn.
+scenario a-real-creature-has-its-controller-exile-a-card-and-draw-as-ever
+cites 614.11
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Rock" oracle 3fe61a65-b1c0-4d15-b379-e4ce22c96941
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card Rock" as @r
+card p1 library "Card Swamp" as @l
+card p1 library "Filler Card" as @m
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l exile
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m hand
+
+[actions]
+p1 pass-to p1 main1
+p1 play @l
+
+[expect]
+zone @l battlefield

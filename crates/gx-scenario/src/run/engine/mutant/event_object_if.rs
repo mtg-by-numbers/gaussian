@@ -42,6 +42,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["a-real-exile-of-an-arriving-creature-asks-for-two-others"],
     ),
+    (M::SubjectIfNotTestedAtEvent, &["508.5"], &["a-real-ogre-hears-only-the-creatures-that-attack-its-controller"]),
+    (M::SubjectIfNotRetested, &["508.5"], &["a-real-ogre-makes-nothing-once-the-creature-attacks-another-player"]),
 ];
 
 /// The module each mutation breaks.

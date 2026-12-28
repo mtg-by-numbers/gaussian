@@ -13,6 +13,10 @@ group! {
     CastGrantAnyCaster,
     /// A granted cascade or storm ignores the static's spell filter (wrong, CR 613.1f).
     CastGrantAnySpell,
+    /// The first cast since the permanent came is the first of the turn (wrong, CR 603.2: casts before it count).
+    CastGrantFirstSinceItCame,
+    /// "Spells you cast from your hand this turn gain cascade" gives it to a spell from any zone (wrong, CR 702.85a, 611.2c).
+    TurnCascadeFromAnywhere,
     /// Ripple casts any of the revealed cards (wrong, CR 702.60a: the same name as this spell).
     RippleCastsAnyName,
     /// Ripple casts one of the revealed cards at most (wrong, CR 702.60a: any of them).
@@ -55,6 +59,36 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-non-sliver-spell-gets-no-cascade-from-a-sliver-spell-grant"],
     ),
     (
+        M::CastGrantAnyCaster,
+        &["702.85a"],
+        &["a-real-enchantment-gives-cascade-to-its-controllers-first-spell-of-the-turn"],
+    ),
+    (
+        M::CastGrantFirstSinceItCame,
+        &["702.85a"],
+        &["a-real-enchantment-gives-no-cascade-in-the-turn-it-was-itself-cast"],
+    ),
+    (
+        M::CastGrantAnyCaster,
+        &["702.144a"],
+        &["a-real-creature-gives-demonstrate-to-the-first-nonlegendary-creature-spell", "a-real-creature-gives-demonstrate-to-each-creature-spell-its-controller-casts"],
+    ),
+    (
+        M::CastGrantAnySpell,
+        &["702.144a"],
+        &["a-real-creature-gives-demonstrate-to-the-first-nonlegendary-creature-spell", "a-real-creature-gives-demonstrate-to-each-creature-spell-its-controller-casts"],
+    ),
+    (
+        M::CastGrantFirstSinceItCame,
+        &["702.144a"],
+        &["a-real-creature-gives-no-demonstrate-after-a-first-spell-cast-before-it-came"],
+    ),
+    (
+        M::TurnCascadeFromAnywhere,
+        &["702.85a"],
+        &["a-real-combat-hit-gives-cascade-to-the-spells-cast-from-hand-this-turn"],
+    ),
+    (
         M::RippleCastsAnyName,
         &["702.60a"],
         &["a-real-ripple-casts-both-copies-and-puts-the-others-on-the-bottom-in-order"],
@@ -76,6 +110,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CascadeGivenOnce, "gx-front::lower::mech::kw3::cascade_given"),
     (M::CastGrantAnyCaster, "gx-front::lower::mech::kw3::cast_grant"),
     (M::CastGrantAnySpell, "gx-front::lower::mech::kw3::cast_grant"),
+    (M::CastGrantFirstSinceItCame, "gx-front::lower::mech::kw3::cast_grant"),
+    (M::TurnCascadeFromAnywhere, "gx-front::lower::mech::kw3::cast_grant"),
     (M::RippleCastsAnyName, "gx-front::lower::mech::kw3::cascade"),
     (M::RippleCastsOne, "gx-compile::effects::play"),
     (M::RippleLeavesTheRestOnTop, "gx-front::lower::mech::kw3::cascade"),
@@ -88,6 +124,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::CascadeGivenOnce => "cascade-given-once",
         M::CastGrantAnyCaster => "cast-grant-any-caster",
         M::CastGrantAnySpell => "cast-grant-any-spell",
+        M::CastGrantFirstSinceItCame => "cast-grant-first-since-it-came",
+        M::TurnCascadeFromAnywhere => "turn-cascade-from-anywhere",
         M::RippleCastsAnyName => "ripple-casts-any-name",
         M::RippleCastsOne => "ripple-casts-one",
         M::RippleLeavesTheRestOnTop => "ripple-leaves-the-rest-on-top",

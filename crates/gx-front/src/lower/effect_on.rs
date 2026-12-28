@@ -6,6 +6,9 @@
 //! | `EffectOn { subject, effects: [ExiledCardEffect / AddAbility or AddAbilityIfItDoesntHaveIt of the mechanic BasicSuspend] }` | `Effect::ExiledGains(cards, Suspend)` | 702.62a, 702.62b |
 //! | `If { not HasKeywordFamily(Suspend) of the card, then: that EffectOn }` | the same: a card that has suspend gains nothing | 702.62a |
 //! | `EffectOn { subject: EachSpell(type, Cast by you), effects: [SpellEffect / CantBeCountered], until: EndOfTurn }` | `Effect::TurnRule(Rule::SpellsCantBeCountered(type, false))` | 101.2, 611.2c |
+//! | `EffectOn { subject: EachSpell(cast by you, or from your hand), effects: [SpellEffect / Cascade], until: EndOfTurn }` | a delayed trigger on each such cast of the turn | 702.85a, 603.7b |
+//! | `EffectOn { subject: Objects, effects: [SpellOrPermanentEffect / SetColor], until }` | the continuous effect that sets the colours | 105.3, 611.2c |
+//! | `EffectOn { subject: Objects, effects: [PermanentRule / AttacksEachCombatIfAble], until }` | the continuous effect of `Rule::MustAttack`; until the end of its controller's next combat phase: `Rule::MustAttackThatCombat` | 508.1d, 611.2a |
 //! | `EffectOn { subject, effects: [ExiledCardEffect / IsPlotted] }` | `Effect::ExiledGains(cards, Plotted)` | 702.170d |
 //!
 //! `cards` is what the exile of the same body put into exile: `InZone(Exile, Transition(After, r))`,
@@ -22,6 +25,8 @@ use super::{Refusal, args, kind, null, shape};
 use crate::fields;
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::change::Change;
+use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, ExiledGain};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::rule::Rule;
@@ -62,8 +67,8 @@ fn gain(a: &Value) -> Option<ExiledGain> {
 
 /// `EffectOn` (CR 702.62a, 702.170d).
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
-    if let Some(rule) = shield(a) {
-        return rule;
+    if let Some(e) = shield(a).or_else(|| cascades(a)).or_else(|| lasting(a)) {
+        return e;
     }
     let gain = gain(a).ok_or_else(|| shape("effect on an object"))?;
     if !null(a.get("until")) {
@@ -79,6 +84,117 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
             Ok(Effect::ExiledGains(cards, gain))
         }
         _ => Err(shape("effect on an object subject")),
+    }
+}
+
+/// "Spells you cast this turn have cascade" (CR 611.2c, 702.85a), or `None`: the keyword triggers as each
+/// is cast, so it is a trigger on every such cast of the turn, one for each time this is done.
+fn cascades(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let [term] = field(a, "effects").arr()? else {
+        return None;
+    };
+    let t = args(term);
+    if field(t, "form").str() != Some("Cascade") || field(t, "family").str() != Some("SpellEffect")
+    {
+        return None;
+    }
+    let each = field(a, "subject").get("EachSpell")?;
+    if field(a, "until").str() != Some("EndOfTurn") {
+        return Some(Err(shape("effect on an object duration")));
+    }
+    Some(super::mech::kw3::cast_grant::cascade_this_turn(each))
+}
+
+/// What an object is or must do for a stated time, written as the continuous effect it is (CR 611.2,
+/// 611.2c): "becomes white until end of turn", "attacks each combat if able until ...". `None` for an
+/// `EffectOn` of anything else.
+fn lasting(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let objects = field(a, "subject").get("Objects")?;
+    let changes: Option<Vec<Value>> = field(a, "effects").arr()?.iter().map(state).collect();
+    let made = Value::Obj(vec![
+        (
+            "affected".into(),
+            Value::Obj(vec![("Objects".into(), objects.clone())]),
+        ),
+        ("changes".into(), Value::Arr(changes?)),
+        ("duration".into(), field(a, "until").clone()),
+        ("evaluation".into(), Value::Str("Snapshot".into())),
+        ("source".into(), node("Source", Value::Null)),
+    ]);
+    let since = fields::mark();
+    let e = super::effects::effect(&made).and_then(during);
+    if e.is_ok() {
+        let of = field(&made, "affected").get("Objects");
+        for (x, y) in [(Some(objects), of), (a.get("until"), made.get("duration"))] {
+            if let (Some(x), Some(y)) = (x, y) {
+                fields::read_rewritten(since, x, y);
+            }
+        }
+    }
+    Some(e)
+}
+
+/// An effect that lasts until its target's controller's next combat phase ends is one for that phase alone:
+/// the creature attacks "during its controller's next combat phase", not in one that comes before (CR
+/// 611.2a). Only a requirement to attack is read so.
+fn during(e: Effect) -> Result<Effect, Refusal> {
+    let Effect::Continuous(mut c) = e else {
+        return Ok(e);
+    };
+    if c.duration == Duration::EndOfItsNextCombat {
+        let one = Change::Rule(Box::new(Rule::MustAttack));
+        if c.changes != [one] {
+            return Err("Duration::UntilNext".into());
+        }
+        c.changes = vec![Change::Rule(Box::new(Rule::MustAttackThatCombat))];
+    }
+    Ok(Effect::Continuous(c))
+}
+
+/// The change of a continuous effect that the effect `v` of an `EffectOn` is, or `None`.
+fn state(v: &Value) -> Option<Value> {
+    let a = args(v);
+    let word = |s: &str| Value::Str(s.into());
+    match (field(a, "family").str()?, field(a, "form").str()?) {
+        // CR 105.3, 613.1e: it is of those colours and no other.
+        ("SpellOrPermanentEffect", "SetColor") if kind(v) == Some("Term") => {
+            let [list] = field(a, "operands").arr()? else {
+                return None;
+            };
+            let l = args(list);
+            let list = kind(list) == Some("Term")
+                && field(l, "family").str() == Some("SettableColor")
+                && field(l, "form").str() == Some("SimpleColorList");
+            if !list {
+                return None;
+            }
+            let colour = |c: &Value| {
+                (field(args(c), "family").str() == Some("SimpleColor"))
+                    .then(|| field(args(c), "form").clone())
+            };
+            let colours: Option<Vec<_>> = field(l, "operands").arr()?.iter().map(colour).collect();
+            Some(node(
+                "Colors",
+                Value::Obj(vec![
+                    ("colors".into(), Value::Arr(colours?)),
+                    ("mode".into(), word("Set")),
+                ]),
+            ))
+        }
+        // CR 508.1d.
+        ("PermanentRule", "AttacksEachCombatIfAble") if kind(v) == Some("Vocabulary") => {
+            let one = node("Constant", Value::Int(1));
+            let combat = Value::Obj(vec![
+                (
+                    "action".into(),
+                    Value::Obj(vec![("Attack".into(), word("Any"))]),
+                ),
+                ("amount".into(), Value::Obj(vec![("AtLeast".into(), one)])),
+            ]);
+            let rule = Value::Obj(vec![("RequireCombat".into(), combat)]);
+            Some(node("Rule", rule))
+        }
+        _ => None,
     }
 }
 

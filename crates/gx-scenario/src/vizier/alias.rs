@@ -157,7 +157,7 @@ impl Driver<'_> {
             .unwrap_or(&[])
             .iter()
             .find_map(|a| match a {
-                Act::ChooseNumber { by: b, n } if *b == by => Some(*n),
+                Act::ChooseNumber { by: b, n, .. } if *b == by => Some(*n),
                 _ => None,
             });
         let n = COLOURS.iter().position(|k| *k == c).map(|i| i as i64 + 1);

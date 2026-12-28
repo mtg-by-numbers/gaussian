@@ -38,7 +38,7 @@ cr_61::Cr61
 cr_613::Cr613
 cr_701::Cr701 + SCOPED
 cr_702a::Cr702a + SCOPED
-cr_702b::Cr702b + HOMES + SCOPED
+cr_702b::Cr702b + HOMES + SCOPED + POINTS
 cr_703_7::Cr7037
 cr_8_903::Cr8903 + SCOPED
 cr_608_copy_token::Cr608CopyToken + SCOPED

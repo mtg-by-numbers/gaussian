@@ -35,6 +35,29 @@ pub fn protected_from(
     removes(prog, spill, protected, (source, source_obj), cx, None)
 }
 
+/// Whether `protected` has protection from the player `by` (CR 702.16k), who controls a spell or
+/// ability that would target it, whoever controls the source: only a quality that names players
+/// alone speaks of them.
+#[cold]
+pub fn protected_from_player(
+    prog: &dyn Program,
+    spill: &[u8],
+    protected: &ChEntry,
+    by: u8,
+    cx: &FilterCx,
+) -> bool {
+    // Engine point (wrong): only who controls the source of the ability counts.
+    if protection(protected) & PROTECTION_FILTERED == 0
+        || gx_state::mutant::on("protection-from-a-player-asks-the-source-alone")
+    {
+        return false;
+    }
+    let mut theirs = ChEntry::ZERO;
+    super::controlled_by(&mut theirs, by);
+    let of_player = |f: &filter::Filter| f.is_of_player();
+    filtered(prog, spill, protected, (&theirs, 0), cx, None, of_player)
+}
+
 /// Whether a protection of `protected` removes the attachment `source` in slot `aura`, an Aura there
 /// (CR 702.16c, 702.16n): [`protected_from`] but for the grants that do not remove it. Another
 /// protection from the same quality does.
@@ -51,7 +74,7 @@ pub(crate) fn removes(
     if p & (PROTECTION_EVERYTHING | colours(source.0) & 0x1f) != 0 {
         return true;
     }
-    p & PROTECTION_FILTERED != 0 && filtered(prog, spill, protected, source, cx, aura)
+    p & PROTECTION_FILTERED != 0 && filtered(prog, spill, protected, source, cx, aura, |_| true)
 }
 
 /// Whether a grant that keeps `kept` lets the Aura in slot `aura` stay (CR 702.16n).
@@ -64,7 +87,7 @@ fn stays(kept: Kept, aura: Option<u16>) -> bool {
     })
 }
 
-/// The filter half of [`protected_from`].
+/// The filter half of [`protected_from`], over the qualities that `asked` takes.
 #[cold]
 #[inline(never)]
 fn filtered(
@@ -74,9 +97,11 @@ fn filtered(
     (source, source_obj): (&ChEntry, u32),
     cx: &FilterCx,
     aura: Option<u16>,
+    asked: fn(&filter::Filter) -> bool,
 ) -> bool {
-    let test =
-        |f: &filter::Filter| filter::test(f, &candidate(prog, source, source_obj, f, None), cx);
+    let test = |f: &filter::Filter| {
+        asked(f) && filter::test(f, &candidate(prog, source, source_obj, f, None), cx)
+    };
     let face = copy_val::face(protected.copy);
     if face & copy_val::PROFILE == 0
         && prog
@@ -111,7 +136,15 @@ fn filtered(
             };
             let mut gcx = *cx;
             super::chosen::set_cx(&mut gcx, m);
-            filter::test(f, &candidate(prog, source, source_obj, f, None), &gcx)
+            // CR 702.16k: "each of your opponents" are those of the player whose static or effect grants it.
+            // Engine point (wrong): of the player who controls the protected permanent now.
+            if let Some(you) = m.seat()
+                && f.is_of_opponents()
+                && !gx_state::mutant::on("granted-protection-from-its-controllers-opponents")
+            {
+                gcx.controller = you;
+            }
+            asked(f) && filter::test(f, &candidate(prog, source, source_obj, f, None), &gcx)
         },
     )
 }
@@ -124,9 +157,15 @@ pub fn protected_by_value(prog: &dyn Program, spill: &[u8], protected: &ChEntry)
     }
     let value = |f: &filter::Filter| {
         let atoms = f.atoms.iter().take(usize::from(f.atoms_n));
-        atoms
-            .into_iter()
-            .any(|a| a.kind == filter::atom::MANA_VALUE)
+        atoms.into_iter().any(|a| match a.kind {
+            filter::atom::MANA_VALUE => true,
+            // Engine point (CR 202.3e): wrong, X is taken not to change an odd or even value.
+            filter::atom::CHOSEN_QUALITY => {
+                a.value == i16::from(filter::atom::quality::PARITY)
+                    && !gx_state::mutant::on("parity-ignores-x")
+            }
+            _ => false,
+        })
     };
     let face = copy_val::face(protected.copy);
     let (at, n) = (protected.spill, protected.granted);

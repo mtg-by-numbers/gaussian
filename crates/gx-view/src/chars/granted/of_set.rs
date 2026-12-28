@@ -9,8 +9,11 @@
 //! "activated only once each turn" (`gx_core::control::activate::costs::grant`) then stays with the
 //! card while others come and go (CR 602.5b, 613.7e).
 //!
-//! An ability linked to another ability of its card is not built ([`gx_prog::spell::linked`]):
-//! a counted stall, never a wrong pool (CR 607.5). So is a set of more than [`MOST`] abilities.
+//! An ability linked to another ability of its card stays apart from the same one of another card,
+//! and from the receiver's own (CR 607.5): the walk tells the card it is of
+//! ([`trace::L6Step::of`]), and `gx-core` keeps that beside what is linked. A linked mana ability, one
+//! that keeps a once ([`gx_prog::spell::counts_uses`]) and a set of more than [`MOST`] abilities are a
+//! counted stall, never a wrong pool.
 //!
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Granted abilities").
 
@@ -24,22 +27,26 @@ use crate::ce::part::{COUNT_YARD, Op, Part};
 use crate::chars::{field, has_subtype, printed_face, sig, trace};
 use crate::derive::{self, DeriveError};
 use gx_prog::count::set_link;
+use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::status;
 
 /// The most abilities one part gives: as many as an object can have.
 const MOST: usize = MAX_SLOT_ABILITIES as usize;
 
-/// The abilities a part gives: of each the timestamp of its card, its place there and its routine.
+/// One ability: the timestamp of its card, its place there, its routine and the card.
+type One = (u32, u8, u16, u32);
+
+/// The abilities a part gives.
 struct Given {
-    list: [(u32, u8, u16); MOST],
+    list: [One; MOST],
     n: usize,
 }
 
 impl Given {
     /// Adds one. An ability with no cost part but mana and `{T}` has no limit of its own, so a
     /// second one like it changes nothing and only the oldest is kept.
-    fn add(&mut self, new: (u32, u8, u16), like: bool) -> Result<(), DeriveError> {
+    fn add(&mut self, new: One, like: bool) -> Result<(), DeriveError> {
         let held = self.list.get_mut(..self.n).unwrap_or(&mut []);
         if like && let Some(old) = held.iter_mut().find(|x| x.2 == new.2) {
             *old = (*old).min(new);
@@ -65,7 +72,7 @@ impl Walk<'_, '_> {
         let set = self.abilities_of(p, ctl, e.src)?;
         // Engine point (CR 602.5b): wrong, every ability has the timestamp of the effect.
         let one_time = gx_state::mutant::on("set-ability-marked-by-the-effect");
-        for &(ts, _, routine) in set.list.iter().take(set.n) {
+        for &(ts, _, routine, of) in set.list.iter().take(set.n) {
             if let Some(trace::Visit::Layer6(target, visit)) = self.visit.as_mut() {
                 let one = Part {
                     op: Op::GrantActivated,
@@ -73,11 +80,8 @@ impl Walk<'_, '_> {
                     ..*p
                 };
                 let ts = if one_time { e.ts } else { ts };
-                visit(trace::L6Step::new(
-                    &one,
-                    derive::has(mem, *target),
-                    (e.src, ts),
-                ));
+                let step = trace::L6Step::new(&one, derive::has(mem, *target), (e.src, ts));
+                visit(trace::L6Step { of, ..step });
             }
             for o in derive::members(mem) {
                 super::grant(self.grants, o, routine)?;
@@ -89,7 +93,7 @@ impl Walk<'_, '_> {
     /// The abilities that part `p` of the object `src` gives now, the oldest card's first.
     fn abilities_of(&self, p: &Part, ctl: u8, src: u32) -> Result<Given, DeriveError> {
         let mut out = Given {
-            list: [(0, 0, 0); MOST],
+            list: [(0, 0, 0, 0); MOST],
             n: 0,
         };
         let types = p.arg as u16;
@@ -126,6 +130,10 @@ impl Walk<'_, '_> {
             return Ok(());
         }
         let face = printed_face(self.prog, s.card, s.face);
+        let card = ObjRef {
+            slot: si as u16,
+            incarnation: s.incarnation,
+        };
         for i in 0..crate::act_sets::MAX_ABILITIES {
             let Some(ab) = self.prog.ability(s.card, face, i) else {
                 break;
@@ -133,10 +141,12 @@ impl Walk<'_, '_> {
             if ab.zone != 0 {
                 continue;
             }
-            if gx_prog::spell::linked(ab.effect.ops) {
+            let linked = ab.is_linked();
+            if linked && (ab.mana || gx_prog::spell::counts_uses(ab.effect.ops)) {
                 return Err(DeriveError::Capacity(ID));
             }
-            out.add((s.timestamp, i, ab.effect.routine), ab.costs.is_empty())?;
+            let one = (s.timestamp, i, ab.effect.routine, card.to_u32());
+            out.add(one, ab.costs.is_empty() && !linked)?;
         }
         Ok(())
     }

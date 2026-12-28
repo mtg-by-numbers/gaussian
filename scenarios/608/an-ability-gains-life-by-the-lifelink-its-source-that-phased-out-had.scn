@@ -1,0 +1,44 @@
+# A 1/1 creature has +2/+2 from an Equipment and lifelink from an Aura on that Equipment, and it deals damage equal to its
+# power to a player. In response it phases out, and both with it. It was last a 3/3 with lifelink: player 2 loses 3
+# and player 1 gains 3 (CR 608.2h, 702.26b, 702.15c).
+scenario an-ability-gains-life-by-the-lifelink-its-source-that-phased-out-had
+cites 608.2h 702.26b 702.15c
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer
+def "Real Dealer" oracle 9ae33bde-ccc9-40e2-9957-05cd9725f8cf
+def "Real Equipment" oracle 12a8adc4-927f-4314-b2ef-9c647ace68d5
+def "Real Phasing Spell" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+def "Real Glyph" oracle 03ea5632-7d90-4390-8df7-686f63f6b1a3
+
+[setup]
+autopay
+card p1 battlefield "Real Dealer" as @x
+card p1 battlefield "Real Equipment" as @e attached @x
+card p1 battlefield "Real Glyph" as @g attached @e
+card p1 hand "Real Phasing Spell" as @r
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{10}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x target p2
+p1 cast @r target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 37
+life p1 43

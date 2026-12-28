@@ -1,0 +1,29 @@
+# Two players. p1 has foretold a card and concedes: the game ends and p2 is shown the card (CR 702.143f).
+scenario a-real-foretold-card-is-shown-as-its-owner-leaves-and-so-ends-the-game
+cites 702.143f
+source cr-rule 702.143f
+seats 2
+format duel
+tag face-down game multiplayer oracle
+def "Kite" oracle ee05fc58-1356-4b2f-b9ce-bda8cc716aee
+
+[setup]
+card p1 hand "Kite" as @k
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @k foretell
+
+[expect]
+not-known @k p2
+
+[actions]
+p1 concede
+
+[expect]
+winner p2
+known @k p2

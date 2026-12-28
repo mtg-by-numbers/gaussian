@@ -9,7 +9,7 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::part::{Does, Part, To, flag};
-use gx_prog::spell::Leg;
+use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, Regions};
 use gx_state::journal::{FullLog, Journal};
@@ -20,7 +20,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, View, ViewId};
 
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::{Ctx, FrameKind, GameStore};
+use super::super::super::{Ctx, FrameKind, GameStore, player_rules};
 use super::super::SLOT_WORDS;
 use super::outer::{self, Further};
 use super::{Outer, POOL_LEGS, event, tap, yard};
@@ -106,7 +106,9 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let p = l.part();
     let taps = p.taps();
     let watched = if taps {
+        // CR 702.122d: whether a creature may crew is asked of each, too.
         tap::cant_watched(cx, EventKind::Tap)
+            || l.kind == leg::TAP_POWER && player_rules::may_ban(cx.env.derive.prog)
     } else {
         event::gives_watched(cx, l.kind)
     };
@@ -220,6 +222,10 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     }
     let prog = cx.env.derive.prog;
+    // CR 101.2, 702.122d: a creature that can't crew is not tapped for a crew cost; saddle is no crew.
+    if l.kind == leg::TAP_POWER && player_rules::cant_crew(prog, cx.g, &cx.d.view(), si) {
+        return false;
+    }
     passes(prog, (&cx.g.regions(), &cx.d.view()), l, who, fcx, si)
 }
 

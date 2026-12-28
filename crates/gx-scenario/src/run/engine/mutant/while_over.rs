@@ -9,7 +9,7 @@ group! {
     /// Only the state of the source as the ability resolves counts (wrong, CR 611.2b).
     ReadsOnlyTheEnd,
     /// Nobody asks who controls the source as "for as long as you control" it would begin (wrong, CR
-    /// 611.2b): another player's permanent changes hands for a moment.
+    /// 611.2b): another player's permanent changes hands for a moment, and leaves combat.
     BeginsForAnyone,
     /// A duration that ends while its trigger still waits to be put on the stack is not noted (wrong, CR
     /// 611.2b, 603.3).
@@ -47,8 +47,13 @@ const PHASED: &str =
 const ENTERED: &str =
     "a-real-enters-control-effect-does-nothing-when-its-source-is-taken-and-comes-back";
 const NOT_MINE: &str =
-    "a-real-copy-of-a-control-ability-does-nothing-when-another-player-has-its-source";
+    "a-real-copy-of-a-control-ability-whose-source-another-player-has-leaves-its-target-attacking";
 const COPIED: &str = "a-real-copy-of-an-ability-whose-duration-is-over-has-a-duration-of-its-own";
+
+const BOTH_UNTAPPED: &str =
+    "a-real-control-effect-while-you-control-its-tapped-source-is-lost-when-that-untaps-first";
+const BOTH_TAKEN: &str =
+    "a-real-control-effect-while-you-control-its-tapped-source-is-lost-when-that-is-taken-first";
 
 const WAITING: &str = "a-real-control-effect-is-lost-when-its-source-phases-out-and-in-before-its-trigger-is-on-the-stack";
 
@@ -65,7 +70,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReadsOnlyTheEnd,
         &["611.2b"],
-        &[RETAPPED, RETURNED, PHASED, COPIED, ENTERED],
+        &[RETAPPED, RETURNED, PHASED, COPIED, ENTERED, BOTH_UNTAPPED, BOTH_TAKEN],
     ),
     (M::BeginsForAnyone, &["611.2b"], &[NOT_MINE]),
     (M::ForgetsAWaitingTrigger, &["611.2b"], &[WAITING]),

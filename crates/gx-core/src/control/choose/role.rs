@@ -33,7 +33,9 @@
 
 use core::mem::offset_of;
 
-use gx_prog::op::Opcode;
+use gx_prog::op::{Arg, CHOICE_NUMBER, Opcode};
+use gx_state::event::emit::set_tail;
+use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d09_sba::SbaFrame;
@@ -161,6 +163,62 @@ fn library_role(
         Some(Opcode::Manifest) if aux != 0 => Some(PickRole::Keep),
         _ => (op_at(d.pc.checked_sub(1)?)?.op == Opcode::Search).then_some(PickRole::Take),
     }
+}
+
+/// What a number is chosen for, where a routine asks for one of each of several objects (CR 608.2d).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NumberFor {
+    /// The object the open question is about.
+    pub object: ObjRef,
+    /// How many of the objects picked before come after it; `None` where the loop is over a filter.
+    pub later: Option<u16>,
+}
+
+/// The object the number question of the frame at byte `at` is about: the one that the loop around the
+/// suspended `CHOOSE_VALUE` of a `Resolve` frame is at. `None` for any other decision, and for a number asked
+/// once. Cost: a decode for each op from the loop's head to the question.
+pub fn number_for(
+    prog: &dyn Program,
+    frames: &[u8],
+    used: u16,
+    slots: &[Slot],
+    at: u16,
+) -> Option<NumberFor> {
+    let f = frame_at(frames, used, at).filter(|f| f.kind == FrameKind::Choose)?;
+    let base = usize::from(f.at);
+    (frames.get(base + CKIND)? & 0x0f == kind::OPTION).then_some(())?;
+    let d = frame_at(frames, used, le(frames, base + DEST, 2)? as u16)
+        .filter(|d| d.kind == FrameKind::Resolve)?;
+    let at = usize::from(d.at);
+    let op_at = |pc: u16| crate::control::resolve::fused::instr_in(prog, slots, frames, at, pc);
+    let posed = op_at(d.pc.checked_sub(1)?)?;
+    (posed.op == Opcode::ChooseValue && posed.args[1] == Arg::Imm(CHOICE_NUMBER)).then_some(())?;
+    // The nearest loop whose end lies past the question.
+    let head = (0..d.pc).rev().find_map(|pc| {
+        let i = op_at(pc)?;
+        let Arg::Imm(end) = i.args[2] else {
+            return None;
+        };
+        (matches!(i.op, Opcode::ForEachIn | Opcode::ForEachObj) && end >= d.pc).then_some(i)
+    })?;
+    let Arg::Reg(reg) = head.args[0] else {
+        return None;
+    };
+    let regs = at + offset_of!(FrameResolve, regs);
+    let object = ObjRef::from_u32(le(frames, regs + 4 * usize::from(reg), 4)?);
+    let slot = usize::from(gx_state::store::resolve(slots, object)?);
+    let later = match head.args[1] {
+        Arg::Imm(set) if head.op == Opcode::ForEachIn => {
+            let len = slots.len() / 8;
+            let from = at + FrameResolve::SIZE + set_tail::SETS + usize::from(set) * len;
+            let set = frames.get(from..from + len)?;
+            let after = (slot + 1..slots.len())
+                .filter(|i| set.get(i / 8).is_some_and(|b| b >> (i % 8) & 1 != 0));
+            Some(after.count() as u16)
+        }
+        _ => None,
+    };
+    Some(NumberFor { object, later })
 }
 
 /// The little-endian word of `w` bytes at `at` of `frames`.

@@ -141,8 +141,9 @@ impl Exec<'_> {
         } else {
             gx_view::chars::chosen::Marks::EMPTY
         };
+        let slots = g.regions().slots;
         Ok(
-            gx_view::sba_cand::attach::host_fits((prog, v.chars_spill), &e, &he, chosen)
+            gx_view::sba_cand::attach::host_fits(prog, (slots, &v), (x, h), &e, &he, chosen)
                 || gx_state::mutant::on("effect-attach-ignores-enchant"),
         )
     }

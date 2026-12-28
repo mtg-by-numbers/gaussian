@@ -372,6 +372,27 @@ pub const BASE_POWER: u8 = 74;
 pub const BASE_TOUGHNESS: u8 = 75;
 /// The candidate's power less its base power, compared with `value` (CR 208.4b).
 pub const POWER_OVER_BASE: u8 = 76;
+/// The candidate is a card in exile that the ability's source exiled under link `value` (CR
+/// 607.2a), read against [`Candidate::worn`](super::Candidate::worn) bit [`worn::EXILED_WITH`];
+/// `EQ` it is, `NE` it is not. One filter names one link.
+pub const EXILED_WITH: u8 = 77;
+/// The candidate has the quality the filter's source chose as it entered (CR 607.2d): `value` is a
+/// [`quality`]. With none chosen it matches nothing.
+pub const CHOSEN_QUALITY: u8 = 78;
+
+/// Values of a [`CHOSEN_QUALITY`] atom.
+pub mod quality {
+    /// It has the chosen card type (CR 205.2a):
+    /// [`FilterCx::chosen_card_type`](super::super::FilterCx::chosen_card_type).
+    pub const CARD_TYPE: u8 = 0;
+    /// Its mana value is odd or even as chosen (CR 202.3, zero is even):
+    /// [`FilterCx::chosen_parity`](super::super::FilterCx::chosen_parity).
+    pub const PARITY: u8 = 1;
+}
+
+/// The value of a [`CHOSEN_TYPE`] atom that asks for a land type (CR 205.3i): having every creature
+/// type gives none. Any other value asks for a creature type.
+pub const LAND_TYPE: i16 = 2;
 /// The colour bits (white to green; CR 105.1) of the signature's colour field that
 /// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
 pub const SHARED_COLOURS: u32 = 0x1f;
@@ -554,6 +575,10 @@ pub const ROWS: &[Row] = &[
     row!(BASE_POWER, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
     row!(BASE_TOUGHNESS, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
     row!(POWER_OVER_BASE, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
+    // CR 607.2a: the link rows of the ability's source.
+    row!(EXILED_WITH, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
+    // A source chose it: the card types, and the mana value through the copy value.
+    row!(CHOSEN_QUALITY, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_TYPES | cf::CHARS_COPY),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -664,6 +689,12 @@ pub mod seat_quality {
     pub const COMBAT_DAMAGED: i16 = 7;
     /// The source's owner (CR 108.3), for [`NOT`].
     pub const NOT_OWNER: i16 = 8;
+    /// It has a poison counter (CR 122.1f).
+    pub const POISONED: i16 = 9;
+    /// It is the monarch (CR 726.1).
+    pub const MONARCH: i16 = 10;
+    /// At least [`lead`] objects pass the filter for it.
+    pub const HAS: i16 = 11;
     /// Mask of the quality.
     pub const WHAT: i16 = 15;
     /// The other player is the one the triggering event names (CR 603.2), else the controller.
@@ -793,6 +824,8 @@ pub mod worn {
     pub const PAIRED: u8 = 32;
     /// It is paired with the ability's source.
     pub const PAIRED_WITH_SOURCE: u8 = 64;
+    /// The ability's source exiled it, under the link the filter names (CR 607.2a).
+    pub const EXILED_WITH: u8 = 128;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads

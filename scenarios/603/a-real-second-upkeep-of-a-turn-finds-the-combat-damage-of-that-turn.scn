@@ -1,0 +1,59 @@
+# p2's creature blocks p1's, and a real Aura moves the damage to the blocked creature's controller, so
+# p1 is dealt combat damage in their own turn. A beginning phase is added after that combat. In its
+# upkeep p1's real creature finds the damage: it was dealt since their last turn, in this one. In p1's
+# next turn it is over, for the turn it was dealt in is then their last.
+scenario a-real-second-upkeep-of-a-turn-finds-the-combat-damage-of-that-turn
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Crowned One" oracle 7209f2b6-8851-42ab-bac6-5cf06e211e46
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sore Bond" oracle b7902113-9ddf-4d81-a76a-b54b8a36c154
+
+[setup]
+card p1 battlefield "Crowned One" as @m back-face
+card p1 battlefield "Moss Bear" as @b
+card p1 hand "Sore Bond" as @a
+card p2 battlefield "Moss Bear" as @w
+mana p1 {1}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+
+[actions]
+p1 cast @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+# 33408 = the beginning phase (0x80) added after the combat phase (0x82).
+p1 op ADD_STEP 33408 p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @b
+p1 pass-to p1 upkeep
+
+[expect]
+life p1 38
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+life p1 38
+count p1 stack 1

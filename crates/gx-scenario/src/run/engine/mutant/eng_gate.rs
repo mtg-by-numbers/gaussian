@@ -31,9 +31,9 @@ group! {
     /// again when the flag moves, so it keeps the answer of the last walk
     /// (CR 611.3a, 120.3).
     HistoryNotRewalked,
-    /// A count gate that reads the tapped status of the permanents it counts
-    /// is not decided again when a status alone moves, so it keeps the answer
-    /// of the last walk (CR 611.3a, 110.5).
+    /// A gate that reads the status of the permanents it counts, or of its host
+    /// (tapped, attacking, blocking), is not decided again when a status alone
+    /// moves, so it keeps the answer of the last walk (CR 611.3a, 110.5, 506.4).
     StatusNotRewalked,
     /// A count gate that reads the power or toughness of the permanents it
     /// counts (a rules-layer part's, final after layer 7) is not decided again
@@ -77,7 +77,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::HostFilterIgnored,
         &["611.3a"],
-        &["a-static-gated-on-its-hosts-colour"],
+        &[
+            "a-static-gated-on-its-hosts-colour",
+            "a-real-aura-protects-its-creature-only-while-it-is-untapped",
+        ],
     ),
     (
         M::SourceNotTested,
@@ -109,7 +112,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::StatusNotRewalked,
         &["611.3a"],
-        &["a-static-gated-on-controlling-no-untapped-land"],
+        &[
+            "a-static-gated-on-controlling-no-untapped-land",
+            "a-real-aura-asks-whether-its-creature-is-attacking",
+            "a-real-aura-protects-its-creature-only-while-it-is-untapped",
+        ],
     ),
     (
         M::PowerNotRewalked,

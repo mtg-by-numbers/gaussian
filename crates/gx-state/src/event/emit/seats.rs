@@ -242,13 +242,18 @@ impl<B: MarkOps> Regions<'_, B> {
         let id = (ev.c() & 0xff) as usize;
         // gx-core writes the move tallies, which need types (D-M1P-TALLY2).
         let moved = id == tally::CREATURES_DIED || id == tally::NONLAND_ENTERED;
-        if !moved && !(tally::FIRST..tally::HISTORY_FROM).contains(&id) {
+        if !moved && !(tally::FIRST..tally::COUNT).contains(&id) {
             return Err(EmitError::BadOperand(k));
         }
         let n = (ev.c() >> 8) as u16;
         self.save_tally(s, id, ev.batch)?;
         if let Some(t) = self.history.get_mut(s).and_then(|h| h.get_mut(id)) {
-            *t = t.saturating_add(n);
+            // CR 500.1: what is kept of earlier turns is set, not added to.
+            *t = if id >= tally::HISTORY_FROM {
+                n
+            } else {
+                t.saturating_add(n)
+            };
         }
         Ok((
             ObjRef::NONE,

@@ -316,12 +316,9 @@ pub(super) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if early {
         untap(cx, f, a)?;
     }
-    // CR 702.26f, 502.3: a "for as long as" effect whose source phased out has ended before the
-    // permanents untap, so what it had taken untaps with its own controller's. Engine point:
-    // wrong, it lasts until the next check, in the upkeep.
-    if crate::control::phasing::untap(cx)? && !gx_state::mutant::on("phasing-ends-effects-late") {
-        super::ends::end_all(cx, f)?;
-    }
+    // CR 702.26f, 502.3: a "for as long as" effect whose source phases out ends with it (`act::lapse`),
+    // before the permanents untap, so what it had taken untaps with its own controller's.
+    crate::control::phasing::untap(cx)?;
     // CR 703.4b, 732.2: day and night, after phasing and before untapping.
     crate::control::daynight::untap(cx, f)?;
     if here && !early && !ask(cx, f, a)? {

@@ -1,0 +1,40 @@
+# The creature a permanent of p2 (Oracle id db444262) is attached to attacks a planeswalker and is
+# exiled in response to the trigger. It deals damage equal to the power it had to the planeswalker
+# it was attacking (CR 608.2h).
+scenario a-real-equipped-attacker-that-left-damages-the-planeswalker-it-was-attacking
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Stand-in Lance" oracle db444262-c40f-4c80-9d14-265c32f77cf1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @one
+card p2 battlefield "Stand-in Lance" as @lance attached @one
+card p3 battlefield "Stand-in Sage" as @sage counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @one @sage
+p2 op EXILE @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @one exile
+counter @sage loyalty 1
+life p3 40

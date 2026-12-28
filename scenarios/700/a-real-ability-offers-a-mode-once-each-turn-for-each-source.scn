@@ -1,0 +1,107 @@
+# A mode that has not been chosen this turn (CR 700.2a): after the three of them the ability cannot
+# be activated, that of another object still can with each, and in the next turn all are back.
+scenario a-real-ability-offers-a-mode-once-each-turn-for-each-source
+cites 700.2a
+source cr-rule 700.2a
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Coward" oracle 045bf1fd-f375-47a0-9983-7e2ebfed7854
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Forest" as @l
+card p1 battlefield "Stand-in Coward" as @s
+card p1 battlefield "Stand-in Coward" as @r
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @s 4
+toughness @s 2
+
+[actions]
+p1 activate @s
+
+[expect]
+not-offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 1
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @b Coward
+
+[actions]
+p1 activate @s
+
+[expect]
+not-offered mode 0
+not-offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 2
+p1 choose @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @r trample
+not-keyword @s trample
+not-offered activate @s
+offered activate @r
+
+[actions]
+p1 activate @r
+
+[expect]
+offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @s

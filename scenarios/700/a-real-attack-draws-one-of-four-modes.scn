@@ -1,0 +1,105 @@
+# One of four modes at random at each attack (CR 700.2b): the draws name the second, the fourth, the
+# third and the first.
+scenario a-real-attack-draws-one-of-four-modes
+cites 700.2b
+source cr-rule 700.2b
+seats 2
+tag trigger modes oracle
+def "Stand-in Cult" oracle 1cf40a30-5b42-4dce-ae4f-699bc879e180
+def "Stand-in Box" oracle 1820af5c-9cc2-4b77-b4ca-86084442f087
+
+[setup]
+card p1 battlefield "Stand-in Cult" as @d
+card p1 battlefield "Stand-in Box" as @k
+tape pick 4 1
+tape pick 4 3
+tape pick 4 2
+tape pick 4 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @d p2
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @d p2
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 12
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @d p2
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1
+life p2 8
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @d p2
+p1 attack done
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @d +1/+1 1
+counter @k +1/+1 0
+tape-empty

@@ -32,6 +32,12 @@ fn row(target: u32, stack_obj: u32, caster: u8) -> Event {
 /// The `Act` row of player `target` becoming the target of stack object `stack_obj` controlled by `caster`.
 #[cold]
 fn player_row(target: u32, stack_obj: u32, caster: u8) -> Event {
+    // Engine point (CR 603.2): wrong, whoever is targeted, the first player is named.
+    let target = if gx_state::mutant::on("player-target-is-the-first-player") {
+        0
+    } else {
+        target
+    };
     Event::new(K::Act, 0)
         .with_b(stack_obj)
         .with_c(target)

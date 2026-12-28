@@ -6,6 +6,7 @@
 //! | `Maximum`, `Minimum`, `Exponentiate` | `Expr::Max`, `Expr::Min`, `Expr::Pow` of two numbers | 107.1 |
 //! | `Game` of `PlayersWhoLost` | `Expr::PlayersLost` | 104.3, 800.4a |
 //! | `CastX`, or `ObjectProperty` of `SpellX`, of the spell a cast trigger is about | `Expr::CastSpellX` | 107.3e, 601.2b |
+//! | `EventActivationX` in a trigger of a card being cycled | `Expr::CastSpellX`, the X of the cycling ability | 107.3a, 702.29c |
 //! | `Conditional` of two constants | `Expr::Add` of the smaller and `Value::When` the condition holds, the rest | 608.2h |
 //! | `AmongPlayers` of life, cards in hand or permanents over all players or your opponents | `Expr::AmongPlayers`, `Expr::LowestLife` | 102.1, 119.1, 402, 110.2 |
 //! | `Divide` | `Expr::Div`, `Rounding::Up` or `Down` (none given: down) | 107.1a |
@@ -16,6 +17,7 @@
 //! | `CountPlayers` of `OpponentsAttackedBy` the ability's controller, `ThisTurn` | `Expr::OpponentsAttacked` | 508.6, 500.4 |
 //! | `PlayerNumber` `CardsInHand` or `Permanents` of a player | `Value::Count` (`super::players::object_count`) | 402, 110.2 |
 //! | `PartySize` of a player | `Expr::PartySize` | 700.8a, 700.8b |
+//! | `PlayerNumber` of a player's speed | `Expr::Speed` | 702.179f |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group (also of a block pair's "that creature") | 603.2, 608.2h, 208.1, 202.3 |
@@ -136,29 +138,13 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             }
             _ => return super::players::who::count(v),
         },
-        "PlayerNumber" => {
-            let a = args(v);
-            let p = a.get("player").unwrap_or(&Value::Null);
-            match a.get("number").and_then(Value::str) {
-                // CR 903.4, 903.4f: the cost pays one life per colour in the
-                // activator's commanders' colour identity, so only the
-                // activator itself is this family's.
-                Some("CommanderColorIdentity") => {
-                    if player_ref(p).ok()? != PlayerRef::You {
-                        return None;
-                    }
-                    Ok(Expr::IdentityColours(PlayerRef::You))
-                }
-                Some("Life") => Ok(Expr::Life(player_ref(p).ok()?)),
-                _ => return None,
-            }
-        }
+        "PlayerNumber" => player_number(args(v))?,
         // CR 603.7h: the times this ability has resolved this turn, now included.
         "TimesResolvedThisTurn" | "Game" => Ok(of_the_game(v)?),
         "ChosenNumber" => Ok(Expr::ChosenNumber), // CR 607.2d, 608.2d
         "StartingLife" => Ok(Expr::StartingLife(player_ref(args(v)).ok()?)),
         "ObjectProperty" => Ok(object_property(args(v))?),
-        "CastX" => Ok(cast_x(args(v))?),
+        "CastX" | "EventActivationX" => Ok(event_x(v)?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "CountCounters" => counters(args(v)),
         "EventHistory" => return super::history::number(v),
@@ -177,6 +163,21 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
     }))
 }
 
+/// A number a player has that no object count gives: their life, their speed, or how many colours
+/// their commanders' identity has.
+fn player_number(a: &Value) -> Option<Result<Expr, Refusal>> {
+    let of = || player_ref(a.get("player").unwrap_or(&Value::Null)).ok();
+    let e = match a.get("number").and_then(Value::str)? {
+        // CR 903.4, 903.4f: the cost pays one life per colour in the activator's commanders' colour
+        // identity, so only the activator itself is this family's.
+        "CommanderColorIdentity" => Expr::IdentityColours(of().filter(|p| *p == PlayerRef::You)?),
+        "Life" => Expr::Life(of()?),
+        "Speed" => Expr::Speed(of()?), // CR 702.179f
+        _ => return None,
+    };
+    Some(Ok(e))
+}
+
 /// CR 508.6, 500.4: `OpponentsAttackedBy` of the ability's controller this
 /// turn is the number of different opponents it attacked. Another attacker or
 /// another window refuses by the set's name, as does the set used as players
@@ -189,12 +190,27 @@ fn opponents_attacked(a: &Value) -> Result<Expr, Refusal> {
     }
 }
 
+/// Whether a number is "two to the power of N, less one".
+fn is_doublings(v: &Value) -> bool {
+    kind(v) == Some("Subtract")
+        && args(v)
+            .arr()
+            .and_then(|a| a.first())
+            .is_some_and(|p| kind(p) == Some("Exponentiate"))
+}
+
 /// `Multiply`, `Add`, `Subtract`, `Maximum`, `Minimum` or `Exponentiate` of two numbers.
 fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
     let [l, r] = a.arr().unwrap_or(&[]) else {
         return Err(shape("operands"));
     };
+    let doubled = is_doublings(l) || is_doublings(r);
     let (l, r) = (operand(l)?, operand(r)?);
+    // CR 701.10c, 107.1b: a size below zero that is doubled goes down, and a number that is worked out
+    // is 0 there, so "doubled X times" (`size * (2^X - 1)`) is not that number.
+    if k == "Multiply" && doubled {
+        return Err(shape("a size doubled a number of times"));
+    }
     Ok(match k {
         "Multiply" => Expr::Mul(l, r),
         "Add" => Expr::Add(l, r),
@@ -339,6 +355,14 @@ pub(super) fn own_property(v: &Value) -> Option<Prop> {
     (a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown")
         && kind(a.get("object")?) == Some("Affected"))
     .then(|| property(a))?
+}
+
+/// The X of the event: of the ability the event's card was cycled with (CR 107.3a, 702.29c), or [`cast_x`].
+fn event_x(v: &Value) -> Option<Expr> {
+    match kind(v) {
+        Some("EventActivationX") => super::evsubj::in_discard_body().then_some(Expr::CastSpellX),
+        _ => cast_x(args(v)),
+    }
 }
 
 /// The X announced for the spell a cast trigger is about (CR 107.3e, 601.2b): of the

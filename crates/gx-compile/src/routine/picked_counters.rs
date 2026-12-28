@@ -9,9 +9,8 @@
 //! | `MUL n, n, #256`, `CHOOSE_VALUE n, #CHOICE_NUMBER, ctx.controller`: a number from 0 to that many | 107.1, 608.2d |
 //! | `REMOVE_COUNTERS f, #k, n` or `MOVE_COUNTERS f, to, #((COUNT_IN + n) << 8 \| k)`, then `SUB left, left, n` | 122.1, 122.5 |
 //!
-//! A move is of one kind from one object onto one. Counters of several kinds, from several objects or onto several
-//! are put on at once (CR 608.2f), so every number has to be known before the first counter moves, and no place keeps
-//! them: such a move is refused.
+//! A move of one kind from several objects, or onto several, is [`super::shared`]'s: they are put on at once (CR
+//! 608.2f), so every number has to be known before the first counter moves. One of several kinds at once is refused.
 //!
 //! What a later instruction reads as "removed this way" (CR 608.2c) is the sum of the numbers. `left` is there only for "up to" a number. The kinds are gone over in the order of their ids with
 //! `CHOOSE_VALUE k, #(CHOICE_NEXT_COUNTER + f)`, and `#k` is then `COUNTER_IN + k`. Nothing is asked where no
@@ -97,9 +96,13 @@ pub(super) fn line(x: &PickedCounters, c: &mut Compiled, t: &mut Text<'_>) -> Re
         (None, None) => each(&x.from, t, c, &|f, lines| body(f, None, &regs, lines))?,
         (Some(to), Some(f)) => match one(to, t)? {
             Some(to) if x.kind.is_some() => body(&f, Some(&to), &regs, &mut t.lines),
+            None if let Some(k) = x.kind => super::shared::from_one(&f, to, k, c, t)?,
             _ => return Err(MOVE.into()),
         },
-        (Some(_), None) => return Err(MOVE.into()),
+        (Some(to), None) => match (one(to, t)?, x.kind) {
+            (Some(to), Some(k)) => super::shared::onto_one(&x.from, &to, k, c, t)?,
+            _ => return Err(MOVE.into()),
+        },
     }
     c.regs = c.regs.max(t.next);
     t.next = mark;

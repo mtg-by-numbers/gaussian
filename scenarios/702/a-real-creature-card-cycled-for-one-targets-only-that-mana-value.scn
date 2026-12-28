@@ -1,0 +1,45 @@
+# CR 107.3a, 702.29c: the trigger of a real card (Oracle id 48a1d55e) may destroy an artifact
+# or enchantment whose mana value is X. X is 1: the ones of 0 and 2 are no targets, and no creature is.
+scenario a-real-creature-card-cycled-for-one-targets-only-that-mana-value
+cites 702.29c
+source cr-rule 702.29c
+seats 4
+format commander
+tag cycling destroy target oracle multiplayer
+def "Stand-in Archer" oracle 48a1d55e-0b71-4724-ab2a-6d2c87e86b5b
+def "Stand-in Gem" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Trinket" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Stand-in Idol" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+
+[setup]
+card p1 hand "Stand-in Archer" as @c
+card p2 battlefield "Stand-in Gem" as @a0
+card p2 battlefield "Stand-in Trinket" as @a1
+card p3 battlefield "Stand-in Idol" as @a2
+mana p1 {1}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c x 1 discard @c
+
+[expect]
+offered choose @a1
+not-offered choose @a0
+not-offered choose @a2
+
+[actions]
+p1 choose target @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a0 battlefield
+zone @a1 graveyard
+zone @a2 battlefield

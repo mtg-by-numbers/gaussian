@@ -1,7 +1,7 @@
 //! `gx-core::control::combat::checks::attack_where`: where a creature may be
 //! sent (CR 508.1b, 508.1c, 802.3a). Reads the [`Kind::CantAttackYou`] and
 //! [`Kind::CantAttackUnless`] rows of [`Active`], one defender at a time, at
-//! the declaration; `ENTER_ATTACKING` never asks (CR 508.4).
+//! the declaration, and those rows that say when a creature can't block; `ENTER_ATTACKING` never asks (CR 508.4).
 //!
 //! Design: [10-combat.md](../../../../../../docs/hld/10-combat.md) ("Checks").
 
@@ -13,6 +13,7 @@ use gx_state::store::ObjRef;
 use super::{Active, Row, matches_creature, passes};
 use crate::control::combat::{Unit, field, members, target_seat, ty, unit};
 use crate::control::{Ctx, GameStore};
+use crate::target::quality;
 
 /// What an attacker is attacking (CR 508.1b): a seat, or a planeswalker or
 /// battle and the seat that defends it.
@@ -99,6 +100,7 @@ impl Active {
             };
             let kind = row.check.kind;
             if !matches!(kind, Kind::CantAttackYou | Kind::CantAttackUnless)
+                || kind == Kind::CantAttackUnless && row.of_blockers()
                 || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, u)
             {
                 continue;
@@ -173,7 +175,27 @@ fn names_you(row: &Row, you: u8, d: Defending) -> bool {
     }
 }
 
-/// Whether `seat` controls a permanent that passes the check's `by` filter,
+/// Whether creature `b` can't block at all by the "unless" check of `row`: the attacking player,
+/// whose turn it is (CR 506.2), is not what it asks (CR 509.1b).
+#[cold]
+#[inline(never)]
+pub(super) fn bars_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: &Row,
+    b: &Unit,
+) -> bool {
+    if !row.of_blockers() || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, b)
+    {
+        return false;
+    }
+    let Some(c) = super::check_of(cx.env.derive.prog, row) else {
+        return false;
+    };
+    let attacker = cx.g.regions().turn_plan.active;
+    passes(cx, &c.who, b, (row.ctl, row.slot)) && !controls(cx, &c, row, attacker)
+}
+
+/// Whether `seat` is what the check's `by` asks of a player, or controls a permanent that passes it,
 /// read from live characteristics with `seat` as "you" (CR 109.5, 508.1c).
 fn controls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -181,6 +203,21 @@ fn controls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: &Row,
     seat: u8,
 ) -> bool {
+    if c.asks_player() {
+        let src =
+            cx.g.regions()
+                .slots
+                .get(usize::from(row.slot))
+                .map_or(0, |s| {
+                    ObjRef {
+                        slot: row.slot,
+                        incarnation: s.incarnation,
+                    }
+                    .to_u32()
+                });
+        // The declaration pulled `chars` already, so this read cannot fail.
+        return quality::holds(cx, &c.by, seat, (row.ctl, src, src), None, false).unwrap_or(false);
+    }
     let bf = field(cx);
     members(&bf, 0).any(|p| {
         unit(cx, p).is_some_and(|w| w.controller == seat && passes(cx, &c.by, &w, (seat, row.slot)))

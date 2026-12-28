@@ -19,7 +19,7 @@
 use super::roots::{self, Dv, Fixture, N, St};
 use super::world::{self, Snapshot};
 use gx_blob::StoreCodec;
-use gx_blob::redact::{N4, redact};
+use gx_blob::redact::{N4, cover};
 use gx_search::determinise::{Redeal, world_seed};
 use gx_search::seat::root::{Fenced, Lists, SeatRoot};
 use gx_state::event::emit::{CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, frame, set_tail};
@@ -209,7 +209,7 @@ fn against_redact(fx: &mut Fixture) -> u32 {
             {
                 continue;
             }
-            redact(&N4, &blob[..end], d, &mut seat_blob).expect("redact");
+            cover(&N4, &blob[..end], d, &mut seat_blob).expect("redact");
             back.decode_view(&seat_blob[..end]).expect("decode");
             let mut slots = s.store().slots;
             let mut facts = s.store().facts;

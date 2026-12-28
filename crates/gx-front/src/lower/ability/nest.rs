@@ -66,7 +66,7 @@ pub(super) fn nested(
 /// ([`filter::one_still_in`]), as the conditional it says: if the target of a graveyard move, or
 /// an object no set of moved ones names, is there, move it (CR 400.7, 608.2c, 614.6). `None` for
 /// every other instruction.
-pub(super) fn if_still_there(inst: &Value) -> Option<Value> {
+pub(in crate::lower) fn if_still_there(inst: &Value) -> Option<Value> {
     let op = field(args(inst), "operation");
     let there = field(args(op), "objects");
     if kind(inst) != Some("Effect") || kind(op) != Some("Move") {

@@ -131,6 +131,10 @@ pub mod chars_spill_kind {
     /// that gave them (CR 113.10, 201.5a): pairs of u16 words in `items`, oldest grant first
     /// (`routine` then that object's slot).
     pub const GRANTED_NAMED_TRIGGER: u8 = 10;
+    /// A chain entry holding the colour bytes of "hexproof from [quality]" the object has been
+    /// granted in layer 6 (CR 702.11d, 613.1f), as `Program::hexproof_from` has them, oldest grant
+    /// first; bit 8 where the object did not have its printed ones as the grant came.
+    pub const GRANTED_HEXPROOF: u8 = 14;
     /// Not a grant: the object's base power and toughness (CR 208.4b), two words, where they are
     /// not what its copied face prints. Only for a program with a filter that asks. Kinds 11 and
     /// 12 belong to [`lki_spill_kind`].

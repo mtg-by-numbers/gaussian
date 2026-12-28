@@ -88,6 +88,7 @@ files! {
     layer_walk = "layer_walk.rs",
     layout_codes = "layout_codes.rs",
     linked_static = "linked_static.rs",
+    links_seen = "links_seen.rs",
     live_links = "live_links.rs",
     locked_quiet = "locked_quiet.rs",
     max_speed = "max_speed.rs",

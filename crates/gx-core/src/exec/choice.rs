@@ -341,7 +341,7 @@ impl Exec<'_> {
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.
         crate::filter_cx::targets::fill_resolving(g, d, f, &mut cx, self.stack_obj);
-        if let Some(si) = live(g, o) {
+        if let Some(si) = self.here(g, o) {
             let slot = g.regions().slots.get(si);
             if slot.is_none_or(|s| s.status & status::PHASED_OUT != 0) {
                 return Ok(false);

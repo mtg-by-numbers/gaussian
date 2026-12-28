@@ -302,13 +302,7 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
 /// Marks in `sets` every slot of the stack and of the graveyards: what an entry
 /// whose filter names one of those zones reaches (CR 611.3a).
 fn reach_off_field(r: &Refresh<'_, '_, '_>, sets: &mut Sets) {
-    let (order, zones, index, n) = (r.facts.order, r.facts.zones, r.facts.index, r.facts.n);
-    let yards = (0..n).map(gx_state::zone::graveyard);
-    for z in yards.chain([gx_state::zone::stack(n)]) {
-        for &si in gx_state::zone::segment(order, zones, index, z) {
-            sets.reach(usize::from(si));
-        }
-    }
+    ch::scope::off_field(r.facts).for_each(|si| sets.reach(si));
 }
 
 /// Whether control entry `y` can reach slot `x`, as `chars`' scope test

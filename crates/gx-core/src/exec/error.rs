@@ -42,6 +42,12 @@ pub enum ExecError {
     /// A created object has no free slot: the store's object table is full,
     /// a capacity stall of its own (01).
     Slots(u16),
+    /// Every tag of an extra turn that a delayed trigger waits for is taken (`trigger::its_turn`): a
+    /// capacity stall of its own.
+    TurnTags(u16),
+    /// A `CHOICE_NUMBER` question for more than the routine can keep (a word of more than 16 bits): a
+    /// capacity stall of its own, never a smaller number.
+    Number(u16),
     /// `BATCH_OPEN` inside an open batch: batches do not nest (03).
     BatchNested(u16),
     /// `BATCH_CLOSE` with no open batch.

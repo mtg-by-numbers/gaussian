@@ -1,0 +1,51 @@
+# Four seats. p1 controls a real creature (3771c0d7-cea3-4c03-933d-f236f32ef2db). A Human of p2's (17969b71-9612-45ff-b789-1c033f832154) and a Goblin of p1's (343ecf2f-0bbc-4840-8fb3-f5f61b26e76f) die: no other
+# Human died under p1's control, and nothing triggers at p1's end step.
+scenario a-real-creature-makes-no-token-for-a-human-that-died-under-another-players-control
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Noble" oracle 3771c0d7-cea3-4c03-933d-f236f32ef2db
+def "Card Man" oracle 17969b71-9612-45ff-b789-1c033f832154
+def "Card Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Gob" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+
+[setup]
+card p1 battlefield "Card Noble" as @n
+card p2 battlefield "Card Man" as @m
+card p1 battlefield "Card Gob" as @g
+card p1 hand "Card Bolt" as @b1
+card p1 hand "Card Bolt" as @b2
+mana p1 {R}{R}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b2 target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+zone @m graveyard
+zone @g graveyard
+stack 0
+count p1 battlefield 1

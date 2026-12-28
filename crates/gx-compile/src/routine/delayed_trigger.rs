@@ -17,6 +17,7 @@
 //! | its body holds `One(Paid(k))` | the same, over `ctx.event_a`, where the cost's `RECORD_PAID` leg wrote what the payment made (`layout::paid`; CR 400.7j) |
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
 //! | it keeps a number (`d.number`) | the number into a register `rN` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| number(rN))` |
+//! | it waits for one turn (`d.waits`) | `DELAY #part, #PROGRAM, #(key \| TURN)`, its row on the condition `ITS_TURN`; the `ADD_TURN` before it gets `#1` for the extra turn (CR 603.7a) |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
 //! The key (`gx_prog::delayed`) sets `UNTIL_TURN` for `d.next` without `d.once` (CR 611.2a), `THIS_TURN` when `!d.next`, `NAMED` when
@@ -28,7 +29,7 @@
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
-use gx_ir::ability::{DelayedTrigger, TriggerEvent};
+use gx_ir::ability::{DelayedTrigger, TriggerEvent, Waits};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_prog::delayed;
@@ -46,6 +47,7 @@ fn supported_event(ev: &TriggerEvent) -> bool {
         | TriggerEvent::OnceEachTurn(_)
         | TriggerEvent::NthEachTurn(..)
         | TriggerEvent::FromNthEachTurn(..)
+        | TriggerEvent::NthOfTurn(..)
         // CR 506.5: the declaration's alone test is a printed row's; no
         // delayed record carries it, so a delayed one stays refused.
         | TriggerEvent::AttacksAlone(_)
@@ -316,8 +318,29 @@ fn lasts(d: &DelayedTrigger, batched: bool) -> Result<u16, Refusal> {
     Ok(delayed::FIRST)
 }
 
+/// The key bit of a trigger that waits for one turn (`d.waits`; CR 603.7a). The record keeps that turn
+/// where it would keep a number, and the key names it with the bits of a kept player or an object's link.
+/// The extra turn is the one that the line before this one adds: it gets a tag there.
+fn its_turn(d: &DelayedTrigger, t: &mut Text<'_>) -> Result<u16, Refusal> {
+    let Some(w) = d.waits else {
+        return Ok(0);
+    };
+    let kept = d.subject.is_some() || d.player.is_some() || d.number.is_some() || keeps_name(d);
+    if kept || d.first || !d.next || !d.once {
+        return Err("engine:delayed trigger turn and number".into());
+    }
+    if w == Waits::ExtraTurn {
+        let turn = t.lines.last_mut().filter(|l| l.starts_with("ADD_TURN "));
+        turn.ok_or("engine:delayed trigger extra turn")?
+            .push_str(", #1");
+    }
+    Ok(delayed::TURN)
+}
+
 /// Compiles the making of delayed trigger `d` (CR 603.7a).
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Asked first: the instruction before this one is the line before it.
+    let its_turn = its_turn(d, t)?;
     let lasts = lasts(d, t.batched)?;
     let until_turn = lasts == delayed::UNTIL_TURN;
     if !supported_event(&d.event) || (until_turn && (d.subject.is_some() || d.player.is_some())) {
@@ -362,7 +385,7 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         t.lines.push(format!("LINK r{src}, #{}", delayed::LINK));
     }
     let once = d.once && !crate::toggle::on("delayed-fires-every-time");
-    let mut key = delayed::key(!d.next, d.subject.is_some(), once) | lasts;
+    let mut key = delayed::key(!d.next, d.subject.is_some(), once) | lasts | its_turn;
     if let Some(reg) = held_reg {
         key |= delayed::held(reg);
         if copies && player_reg.is_none() {

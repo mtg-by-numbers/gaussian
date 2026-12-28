@@ -30,6 +30,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-real-creature-becomes-each-creature-that-enters-and-keeps-its-ability",
         "a-real-creature-becomes-the-creature-that-died-as-it-last-existed",
         "a-real-creature-may-copy-each-of-its-dragons-that-enters",
+        "a-real-creature-damages-the-player-another-creature-attacks",
     ],
 )];
 

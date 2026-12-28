@@ -1,0 +1,47 @@
+# p1 loses life in p2's turn while a real creature that asks for it is still in their hand. It enters
+# in that turn's end step, and p3's upkeep finds the loss: it is the whole turn that counts, not the
+# time the creature was there. A second one that enters in p3's upkeep missed the beginning of that
+# step.
+scenario a-real-creature-that-enters-later-knows-the-turn-before
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Late Atoner" oracle f44dc71d-d08a-45ed-ac7c-f6d1ef811d96
+
+[setup]
+card p1 hand "Late Atoner" as @c
+card p1 hand "Late Atoner" as @d
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 op LOSE_LIFE p1 3
+p2 pass-to p2 end
+p2 op MOVE @c battlefield
+p2 pass-to p3 upkeep
+p3 op MOVE @d battlefield
+
+[expect]
+count p1 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @c +1/+1 1
+counter @d +1/+1 0
+
+[actions]
+p3 pass-to p4 upkeep
+
+[expect]
+count p1 stack 0

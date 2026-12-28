@@ -1,0 +1,31 @@
+# Card A (Oracle id e802fb53) may be used at any time p1 could cast an instant; Card B (Oracle id 52232aad) of
+# p3 says that loyalty abilities can't be activated. What can't be done wins over what may be done (CR 101.2).
+# Card B leaves, and in the same turn of p2 the freedom counts again.
+scenario a-real-ban-on-loyalty-abilities-beats-the-freedom-to-use-them-at-any-time
+cites 101.2 606.3
+source cr-rule 101.2
+seats 4
+format commander
+tag activate loyalty oracle multiplayer
+engine-only "what the player is offered is the fact: the op only takes the permanent with the ban away"
+def "Stand-in Mage" oracle e802fb53-7cf5-46bc-8a0b-f99cf5c20f74
+def "Stand-in Tower" oracle 52232aad-e4ca-4551-8c8d-c69a3b6b49c7
+
+[setup]
+card p1 battlefield "Stand-in Mage" as @mage counter loyalty 3
+card p3 battlefield "Stand-in Tower" as @tower
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p1
+
+[expect]
+not-offered activate @mage 0
+
+[actions]
+p3 op MOVE @tower graveyard
+
+[expect]
+offered activate @mage 0

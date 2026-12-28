@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_blob::StoreCodec;
-use gx_blob::redact::{N4, redact};
+use gx_blob::redact::{Room, redact};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::store::n4;
@@ -58,7 +58,7 @@ fn seat_blob(g: &St, seat: u8) -> Vec<u8> {
     let mut blob = vec![0u8; St::BYTES];
     let mut out = vec![0u8; St::BYTES];
     let end = g.encode(&mut blob).unwrap();
-    let k = redact(&N4, &blob[..end], seat, &mut out).unwrap();
+    let k = redact(&blob[..end], seat, &mut Box::new(Room::<St>::ZERO), &mut out).unwrap();
     out.truncate(k);
     out
 }
@@ -74,8 +74,10 @@ fn only_the_seat_that_may_look_gets_another_blob() {
         let mut back = Box::new(St::EMPTY);
         back.decode(&x).unwrap();
         let want = if seat == PLAYER { 41 } else { 0 };
-        assert_eq!(back.slots[0].card, want, "seat {seat}");
-        assert_ne!(back.slots[0].status & zone::status::FACE_DOWN, 0, "public");
+        // A seat it is hidden from finds it under the last number of its owner's hidden cards.
+        let at = if seat == PLAYER { 0 } else { 3 };
+        assert_eq!(back.slots[at].card, want, "seat {seat}");
+        assert_ne!(back.slots[at].status & zone::status::FACE_DOWN, 0, "public");
     }
 }
 

@@ -1,0 +1,76 @@
+# Its controller may choose two of three modes, and each must target a different player (CR 700.2b,
+# 601.2c). One mode alone is no answer, and the player of the first is not offered to the second.
+scenario a-real-pair-of-modes-each-with-a-player-of-its-own
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Dragon" oracle 2143f413-7baa-4fd6-a7ca-32f52bfa553f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @d
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+offered choose done
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+offered mode 2
+not-offered choose done
+
+[actions]
+p1 choose 2
+
+[expect]
+offered choose p1
+offered choose p2
+
+[actions]
+p1 choose p2
+
+[expect]
+offered choose p1
+not-offered choose p2
+offered choose p3
+offered choose p4
+
+[actions]
+p1 choose p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p2 hand 1
+life p2 39
+life p1 40
+counter @d +1/+1 1
+counter @b +1/+1 1
+counter @c +1/+1 0

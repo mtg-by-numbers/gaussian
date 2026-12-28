@@ -204,9 +204,18 @@ fn seat(p: usize) -> Seat {
     Seat(p as u8)
 }
 
-/// The Oracle ids of a case's cards, in the order of its `def` rows.
+/// The Oracle id of the card a quoted word names (CR 201.4); `None` for any other word and an unknown card.
+fn named_id(quoted: Option<&str>) -> Option<&'static str> {
+    crate::run::engine::id_of_name(quoted?)
+}
+
+/// The Oracle ids of a case's cards and of those its answers name, in the order of its `def` rows.
 fn def_ids(case: &Case) -> Vec<&str> {
     let mut defs: Vec<&str> = case.cards.iter().map(|c| c.oracle.as_str()).collect();
+    defs.extend(case.actions.iter().filter_map(|a| match a {
+        Act::ChooseWord { word, .. } => named_id(word.strip_prefix('"')),
+        _ => None,
+    }));
     defs.sort_unstable();
     defs.dedup();
     defs

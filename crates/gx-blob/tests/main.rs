@@ -24,6 +24,7 @@ files! {
     diff = "diff.rs",
     diff_fields = "diff_fields.rs",
     diff_sections = "diff_sections.rs",
+    face_down_numbers = "face_down_numbers.rs",
     fnv_zero_runs = "fnv_zero_runs.rs",
     fx_blob = "fx_blob.rs",
     r#gen = "gen.rs",

@@ -39,7 +39,7 @@ const LEFT_AT: usize = 4;
 
 /// One defender an attacking creature may be reselected onto.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Defender {
+pub struct Defender {
     /// The event's `b`: a seat index, or a planeswalker's or battle's `ObjRef`.
     pub target: u32,
     /// The seat attacked: the seat itself, a planeswalker's controller or a
@@ -64,7 +64,7 @@ pub(crate) fn target_of<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> Option<u32>
 /// narrows the list to that seat and the planeswalkers it controls, with no
 /// battle (CR 508.4, 702.116a: "that player or a planeswalker they control").
 /// Caller pulled `ViewId::Chars` into `d`.
-pub(crate) fn defenders<G: EmitStore, D: Buffer>(
+pub fn defenders<G: EmitStore, D: Buffer>(
     g: &mut G,
     d: &D,
     attacking: u8,

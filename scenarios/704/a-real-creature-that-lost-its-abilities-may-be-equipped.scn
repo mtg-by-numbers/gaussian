@@ -1,0 +1,42 @@
+# A creature of p1 (Oracle id 4abb4fb0) says that it can't be equipped, and an Aura takes all its
+# abilities (CR 613.1f). An Equipment can be attached to it now. The Aura goes, the creature has its
+# ability again, and the Equipment comes off (CR 704.5n).
+scenario a-real-creature-that-lost-its-abilities-may-be-equipped
+cites 704.5n 101.2 613.1f
+source cr-rule 704.5n
+seats 4
+format commander
+tag attach prohibition oracle multiplayer
+def "Stand-in Goblin" oracle 4abb4fb0-f674-44b5-962c-c66219fb0deb
+def "Stand-in Blade" oracle 91415d12-b13d-4b5c-bb60-6ec6f4fdde6e
+def "Stand-in Frog" oracle 32249228-e300-4865-b977-5e1f285d02f2
+
+[setup]
+card p1 battlefield "Stand-in Goblin" as @goblin
+card p1 battlefield "Stand-in Blade" as @blade
+card p1 battlefield "Stand-in Frog" as @frog attached @goblin
+mana p1 {U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @blade target @goblin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @goblin
+
+[actions]
+p1 op MOVE @frog graveyard
+p1 pass
+
+[expect]
+zone @blade battlefield
+unattached @blade

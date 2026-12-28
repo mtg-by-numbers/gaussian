@@ -11,8 +11,9 @@
 //!   creature that stops being one and is one again between two checks, inside one resolution, is
 //!   still paired, against CR 702.95e; no card is known that does it.
 //!
-//! Cost: one flag test for a program that never asks for a pair; else one pass over the live link rows
-//! at each check, and the characteristics of the two creatures of each pair.
+//! Cost: one flag test for a program that never asks for a pair; else one compare at each check
+//! ([`gx_view::derive::links_seen`]), a pass over the live link rows when it does not match, and the
+//! characteristics of the two creatures of each pair.
 //!
 //! Design: [09-sba.md](../../../../docs/hld/09-sba.md).
 
@@ -26,14 +27,14 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_view::chars::{self, pairs};
-use gx_view::derive::ViewId;
+use gx_view::derive::{ViewId, links_seen};
 
-/// Whether the program asks for pairs: without it no row is ever written.
+/// Whether the program asks for pairs or links exiled cards: without it no such row is ever written.
 #[inline]
 fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
-    cx.env.derive.prog.rare() & gx_prog::rare::PAIR != 0
+    cx.env.derive.prog.rare() & gx_prog::rare::LINKED != 0
 }
 
 /// The first pair row from row `from` on that passes `ends`.
@@ -78,16 +79,40 @@ pub(super) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// What is settled before the state-based actions are checked: who controls each permanent
-/// ([`super::follow::sync`], whose answer it gives), then which pairs have [`ended`].
+/// ([`super::follow::sync`], whose answer it gives), then which pairs have [`ended`] and which links to
+/// exiled cards ([`super::links::end`]).
 #[inline]
 pub(super) fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
     let stop = super::follow::sync(cx)?;
-    if !stop {
-        ended(cx)?;
+    if !stop && asked(cx) {
+        if links_seen::fresh(&*cx.d) {
+            debug_assert!(super::links::settled(cx.g) && next(cx.g, 0, |_| true).is_none());
+        } else {
+            settle_links(cx)?;
+        }
     }
     Ok(stop)
+}
+
+/// Frees the rows that have ended, and stamps what is left ([`links_seen`]).
+#[inline(never)]
+fn settle_links<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    ended(cx)?;
+    super::links::end(cx)?;
+    let (mut pair, mut card) = (false, false);
+    let r = cx.g.regions();
+    for l in used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i)) {
+        pair |= l.link == link::PAIRED;
+        card |= super::links::is_ours(l.link);
+    }
+    if !pair {
+        links_seen::set(cx.d, !card);
+    }
+    Ok(())
 }
 
 /// Frees the row of every pair whose creatures are not both on the battlefield, phased in and
@@ -97,7 +122,7 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
     // Engine point (CR 702.95e): the row of an ended pair stays.
-    if !asked(cx) || next(cx.g, 0, |_| true).is_none() || gx_state::mutant::on("pair-comes-back") {
+    if next(cx.g, 0, |_| true).is_none() || gx_state::mutant::on("pair-comes-back") {
         return Ok(());
     }
     look(cx)

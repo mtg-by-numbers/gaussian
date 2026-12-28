@@ -59,3 +59,9 @@ fn leaving_while_the_ability_asks_is_undone_and_forked() {
 fn the_answers_after_the_departure_are_undone_and_forked() {
     undone_and_forked(&format!("{GAME}p1 concede\n{REST}"), 3);
 }
+
+/// CR 603.7d: a delayed ability waits for a death and remembers the spell that made it.
+#[test]
+fn a_delayed_ability_that_waits_is_undone_and_forked() {
+    each_action_undone_and_forked("608/a-red-spells-delayed-damage-is-dealt-by-a-red-source");
+}

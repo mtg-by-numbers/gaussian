@@ -100,7 +100,8 @@ pub mod tally {
     /// The first of the open ids the `Tally` kind may write; below it, it
     /// writes only `CREATURES_DIED` and `NONLAND_ENTERED`.
     pub const FIRST: usize = 8;
-    /// The first `HISTORY` id (combat and `Act` history).
+    /// The first id no turn's start clears: what the row keeps of earlier turns (CR 500.1,
+    /// `gx_prog::spell::tally::Kept`). A `Tally` row of one of these sets it, and adds nothing.
     pub const HISTORY_FROM: usize = 60;
     /// Ids per seat.
     pub const COUNT: usize = 64;
@@ -111,8 +112,7 @@ pub mod tally {
             LIFE_GAINED | LIFE_LOST => facet::LIFE_TALLY,
             DRAWS => facet::DRAW_TALLY,
             CASTS | COMMANDER_CASTS => facet::CAST_TALLY,
-            CREATURES_DIED..=NONLAND_ENTERED | FIRST..HISTORY_FROM => facet::TALLY,
-            HISTORY_FROM..COUNT => facet::HISTORY,
+            CREATURES_DIED..=NONLAND_ENTERED | FIRST..COUNT => facet::TALLY,
             _ => facet::ALL,
         }
     }
@@ -449,6 +449,18 @@ impl Purpose {
     }
 }
 
+/// What a move out of the game says of its object ([`Event::gone`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gone {
+    /// Nothing more.
+    Plain,
+    /// The melded permanent its card becomes part of (CR 701.42): an object just made, so its incarnation
+    /// is not 0.
+    Part(crate::store::ObjRef),
+    /// It lay face down and is revealed: its card number (CR 708.9, 702.143f).
+    Revealed(u16),
+}
+
 impl Event {
     /// An event of `kind` in batch `batch`, every operand zero and no seat.
     pub const fn new(kind: EventKind, batch: u16) -> Self {
@@ -501,6 +513,21 @@ impl Event {
         } else {
             w
         }
+    }
+
+    /// What operand `b` of a `ZoneMove` out of the game (cause `Cease`) names; `None` for any other row, whose
+    /// `b` means something else. Every reader of that operand asks here.
+    pub const fn gone(&self) -> Option<Gone> {
+        if self.kind != EventKind::ZoneMove as u8 || self.cause != crate::zone::Cause::Cease as u8 {
+            return None;
+        }
+        Some(if self.b == 0 {
+            Gone::Plain
+        } else if self.b <= 0xFFFF {
+            Gone::Revealed(self.b as u16)
+        } else {
+            Gone::Part(crate::store::ObjRef::from_u32(self.b))
+        })
     }
 
     /// With operand `a` (subject: an ObjRef or record id).

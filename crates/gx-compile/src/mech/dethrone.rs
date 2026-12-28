@@ -11,7 +11,7 @@
 //! [10 combat](../../../../docs/hld/10-combat.md).
 
 use crate::filter::{Refusal, Subtypes};
-use crate::layout::{Row, trigger_row};
+use crate::layout::{Row, TriggerRow, trigger_row};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
@@ -28,6 +28,12 @@ pub(crate) fn keyword(row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
     if row.triggers.len() == usize::from(MAX_TRIGGERS) {
         return Err("engine:triggers per face".into());
     }
+    row.triggers.push(trigger(st)?);
+    Ok(())
+}
+
+/// The trigger itself, whose source is the creature that has it, printed or granted (CR 113.10b).
+pub(crate) fn trigger(st: &Subtypes) -> Result<TriggerRow, Refusal> {
     let event = TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source));
     let body = Body {
         targets: Vec::new(),
@@ -42,6 +48,5 @@ pub(crate) fn keyword(row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
         ],
         ..Body::default()
     };
-    row.triggers.push(trigger_row(&event, &body, st)?);
-    Ok(())
+    trigger_row(&event, &body, st)
 }

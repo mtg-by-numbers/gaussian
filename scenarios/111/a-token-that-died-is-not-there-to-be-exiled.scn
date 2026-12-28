@@ -1,0 +1,46 @@
+# Four seats. A token of a creature (e7438616) that may be exiled as it dies is destroyed. The token has ceased to exist
+# before the ability resolves (CR 111.7), so there is nothing to exile, nobody is asked and the creature card in p1's
+# graveyard stays there (CR 608.2d).
+scenario a-token-that-died-is-not-there-to-be-exiled
+cites 111.7
+source cr-rule 111.7
+seats 4
+format commander
+tag oracle trigger optional token
+def "Card A" oracle e7438616-cc42-4a6d-a7e3-5856cb0782fa
+def "Card K" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @x token
+card p1 hand "Card K" as @m
+mana p1 {1}{B}{B}
+card p1 graveyard "Card B" as @q
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @x
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @q graveyard

@@ -39,7 +39,7 @@ not-offered choose p2
 not-offered choose p4
 
 [actions]
-p1 choose 1
+p1 choose @w
 
 [expect]
 decision p1 choose

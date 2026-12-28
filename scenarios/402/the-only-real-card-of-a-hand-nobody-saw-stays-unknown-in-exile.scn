@@ -1,0 +1,39 @@
+# CR 402.3, 702.143a: p2 draws the only card of its hand and exiles it unseen, face down for its foretell
+# (ee05fc58): p2 alone knows it.
+scenario the-only-real-card-of-a-hand-nobody-saw-stays-unknown-in-exile
+cites 402.3 702.143a
+source cr-rule 402.3
+seats 4
+format commander
+tag hand visibility oracle multiplayer
+def "Later Bird" oracle ee05fc58-1356-4b2f-b9ce-bda8cc716aee
+
+[setup]
+mana p2 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Later Bird" as @b
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 op DRAW p2 1
+
+[expect]
+zone @b hand
+not-known @b p1
+known @b p2
+not-known @b p3
+not-known @b p4
+
+[actions]
+p2 play @b foretell
+
+[expect]
+zone @b exile
+not-known @b p1
+known @b p2
+not-known @b p3
+not-known @b p4

@@ -181,7 +181,12 @@ pub(super) fn choose_host(
 }
 
 /// Puts the battlefield permanents `filter` names into set register `s`.
-fn members(filter: &Filter, s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+pub(super) fn members(
+    filter: &Filter,
+    s: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
     let f = filter_ref(c, filter, t)?;
     let m = t.reg()?;
@@ -201,7 +206,8 @@ const FIT_ON: u8 = HOSTS_OF + 16;
 /// The register that `SET_OP`'s `code` names.
 pub(super) fn code_reg(code: u16) -> Option<u8> {
     let r = code.checked_sub(u16::from(HOSTS_OF))?;
-    u8::try_from(r % 16).ok()
+    // From 0x100 on the code names a kind of counter (`shared_counters::takes`).
+    (code < 0x100).then_some((r % 16) as u8)
 }
 
 /// `SET_OP`'s code that keeps the permanents `what` can be attached to

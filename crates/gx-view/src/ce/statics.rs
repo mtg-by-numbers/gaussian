@@ -20,8 +20,8 @@ use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::status;
 
 /// [`cond_reserve`] of the static `at = (card, face, idx)` of `slot`, and
-/// `STATUS_SCOPE` when it is a count gate that reads the tapped status of what
-/// it counts (CR 110.5, 611.3a): decided in the walk, which walks again when a
+/// `STATUS_SCOPE` when it is a gate that reads a status of what it counts or of
+/// its host (CR 110.5, 506.4, 611.3a): decided in the walk, which walks again when a
 /// status moves.
 fn kept_reserve(
     f: &Facts<'_>,
@@ -32,7 +32,7 @@ fn kept_reserve(
     monarch: bool,
 ) -> Option<u16> {
     let r = cond_reserve(f, prog, slot, at, monarch, &mut b.dyn_codes)?;
-    if super::cond::counts_status(prog, r as u8, at)
+    if super::cond::reads_status(prog, r as u8, at)
         && !gx_state::mutant::on("static-gate-status-not-rewalked")
     {
         b.special |= head::special::STATUS_SCOPE;

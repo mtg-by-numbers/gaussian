@@ -15,7 +15,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::ability::nest::if_still_there;
 use super::filter::{filter, number, player_set};
+use super::lanes::m1_t4::field_mut;
+use super::players::took::{node, obj};
 use super::{Refusal, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
@@ -57,8 +60,8 @@ pub fn event(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
 /// discarded card (CR 702.29a), so "cycle or discard" is the plain event
 /// (CR 702.29d) and "cycle" the one that asks for the cycling cost (CR 702.29c).
 /// "This card" is the source as the card to be (CR 109.2). Refused by name:
-/// multi-player `DiscardGrouping::Player` (CR 603.2c) and a discard a named
-/// spell or ability causes (`DiscardKind::CausedBy`).
+/// multi-player `DiscardGrouping::Player` (CR 603.2c). A discard that a spell or
+/// ability causes is read as the event of [`caused`], with a condition.
 fn discarded(a: &Value) -> Result<TriggerEvent, Refusal> {
     let batch = match field(a, "grouping").str() {
         Some("Card") => false,
@@ -96,6 +99,24 @@ fn discarded(a: &Value) -> Result<TriggerEvent, Refusal> {
     Ok(ev)
 }
 
+/// A discard event `ev` that a spell or ability causes ("... causes you to discard this card"): what causes it, and
+/// the discard whatever causes it. `None` for any other event.
+pub fn caused(ev: &Value) -> Option<(&Value, Value)> {
+    let of = ev.get("Discard")?;
+    let cause = field(of, "kind").get("CausedBy")?;
+    crate::fields::read(field(of, "kind"));
+    let any = super::anyof::with(of, "kind", &Value::Str("Any".into()));
+    Some((cause, Value::Obj(vec![("Discard".into(), any)])))
+}
+
+/// Whether the discard event `d` is of its source's own card.
+fn of_its_own(d: &Value) -> bool {
+    let cards = field(d, "cards");
+    matches!(d.get("source_only"), Some(Value::Bool(true)))
+        || (super::kind(cards) == Some("SameObject")
+            && super::kind(super::args(cards)) == Some("Source"))
+}
+
 /// The zones of a scope that names every zone, in the release's order.
 const EVERY_ZONE: [&str; 8] = [
     "Battlefield",
@@ -116,8 +137,7 @@ const EVERY_ZONE: [&str; 8] = [
 pub fn own_scope(x: &Value) -> Option<Result<Ability, Refusal>> {
     let inner = field(x, "ability");
     let event = field(super::args(inner), "event");
-    let discarded = (event.get("Discard"))
-        .is_some_and(|d| matches!(d.get("source_only"), Some(Value::Bool(true))));
+    let discarded = event.get("Discard").is_some_and(of_its_own);
     let plotted = (event.get("Object")).is_some_and(|o| {
         let of = field(o, "objects");
         field(o, "event").str() == Some("Plotted")
@@ -136,5 +156,66 @@ pub fn own_scope(x: &Value) -> Option<Result<Ability, Refusal>> {
     if !super::null(x.get("condition")) {
         return Some(Err(shape("scoped condition")));
     }
-    Some(super::ability::ability(inner))
+    let Some(copy) = discarded.then(|| from_the_graveyard(inner)).flatten() else {
+        return Some(super::ability::ability(inner));
+    };
+    let since = crate::fields::mark();
+    let read = super::ability::ability(&copy);
+    crate::fields::read_rewritten(since, inner, &copy);
+    Some(read)
+}
+
+/// An own-discard trigger `t` that returns its card later, with the zone the move is out of. The
+/// release drops "from your graveyard" of a return at the next end step: the move of the source
+/// names no zone. The card may have been discarded into another zone (CR 701.9c), where it is the
+/// object the trigger is about and that move does not find it. A text that says "it" names the
+/// discarded card, not the source.
+/// `None` when nothing in `t` is such a move.
+fn from_the_graveyard(t: &Value) -> Option<Value> {
+    // Wrong lowering (scenario mutant): the card comes back from any zone.
+    if crate::toggle::on("own-discard-returns-from-anywhere") {
+        return None;
+    }
+    let mut copy = t.clone();
+    name_zone(&mut copy, false).then_some(copy)
+}
+
+/// Turns each move of the source in `v` that is inside a delayed trigger (`later`: `v` is) into
+/// the conditional its text says, "if it is in the graveyard, move it"; whether there was one.
+fn name_zone(v: &mut Value, later: bool) -> bool {
+    let later = later || super::kind(v) == Some("CreateDelayedTrigger");
+    if later && let Some(there) = out_of_the_graveyard(v) {
+        *v = there;
+        return true;
+    }
+    match v {
+        Value::Obj(m) => m
+            .iter_mut()
+            .fold(false, |hit, (_, x)| name_zone(x, later) | hit),
+        Value::Arr(a) => a.iter_mut().fold(false, |hit, x| name_zone(x, later) | hit),
+        _ => false,
+    }
+}
+
+/// The instruction `inst`, a move of the source, as the conditional a move that names its zone is
+/// ([`if_still_there`]). `None` for any other value.
+fn out_of_the_graveyard(inst: &Value) -> Option<Value> {
+    let op = field(super::args(inst), "operation");
+    let all = field(super::args(op), "objects");
+    let source = super::kind(all) == Some("One") && super::kind(super::args(all)) == Some("Source");
+    if !(super::kind(op) == Some("Move") && source) {
+        return None;
+    }
+    let there = [
+        ("objects", all.clone()),
+        ("zone", Value::Str("Graveyard".into())),
+    ];
+    let query = [
+        ("index", Value::Int(0)),
+        ("objects", node("InZone", obj(&there))),
+    ];
+    let mut named = inst.clone();
+    let of = field_mut(field_mut(&mut named, "args")?, "operation")?;
+    *field_mut(field_mut(of, "args")?, "objects")? = node("One", node("Query", obj(&query)));
+    if_still_there(&named)
 }

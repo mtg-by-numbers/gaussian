@@ -102,20 +102,25 @@ fn pick() -> Effect {
 
 /// A "may" that is one pick list has no yes or no to ask (CR 608.2d): the list
 /// is the question, a done or nothing to pick is the no, and the second list
-/// runs when no card moved (CR 608.2c): `COUNT_SET` of the pick, a jump past
+/// runs when no card was picked (CR 608.2c): `COUNT_SET` of the pick, a jump past
 /// the list on a card.
 #[test]
-fn a_pick_list_runs_the_second_list_when_no_card_moved() {
+fn a_pick_list_runs_the_second_list_when_no_card_was_picked() {
     let c = compile(vec![], vec![Effect::MayElse(Box::new([vec![pick()], vec![gain(1)]]))]).unwrap();
     let s = asm(&c);
     assert!(!s.iter().any(|l| l.contains("CHOOSE_MAY")), "{s:#?}");
     let (moved, count, over, other) = (at(&s, "MOVE_SET"), at(&s, "COUNT_SET"), at(&s, "JUMP_IF"), at(&s, "GAIN_LIFE"));
-    assert!(moved < count && count < over && over < other, "{s:#?}");
+    // The count is taken before the card moves: whoever picked one did it (CR 118.11).
+    assert!(count < moved && moved < over && over < other, "{s:#?}");
     assert!(to(&s[over]) > other, "{s:#?}");
-    // a pick that is not one card of a set stays refused: it has no moved set to count
-    let put = Effect::PutFromHand { filter: Filter::Card, upto: 1, tapped: false };
-    let err = compile(vec![], vec![Effect::MayElse(Box::new([vec![put], vec![gain(1)]]))]);
-    assert_eq!(err.err().as_deref(), Some("compile:may else pick"));
+    // A card put onto the battlefield is one list too: the count of the picks, before they move (CR 118.11).
+    let put = |upto| Effect::PutFromHand { filter: Filter::Card, upto, tapped: false };
+    let both = |upto| compile(vec![], vec![Effect::MayElse(Box::new([vec![put(upto)], vec![gain(1)]]))]);
+    let s = asm(&both(1).unwrap());
+    assert!(!s.iter().any(|l| l.contains("CHOOSE_MAY")), "{s:#?}");
+    let (count, moved, other) = (at(&s, "COUNT_SET"), at(&s, "PUT_ONTO_BATTLEFIELD"), at(&s, "GAIN_LIFE"));
+    assert!(count < moved && moved < other, "{s:#?}");
+    assert!(both(2).is_err(), "more than one card");
 }
 
 fn land_target() -> Target {

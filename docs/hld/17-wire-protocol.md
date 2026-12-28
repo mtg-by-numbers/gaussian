@@ -150,7 +150,7 @@ An option is its stable `id` plus a structured description: what it does
 (`act`), its source object, and a cost, target or operand where it has one.
 
 <details>
-<summary>Full numbers: every option member, 9 rows</summary>
+<summary>Full numbers: every option member, 12 rows</summary>
 
 | Member | Holds |
 |---|---|
@@ -164,6 +164,7 @@ An option is its stable `id` plus a structured description: what it does
 | `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
 | `src` on `choose` | the object a hand, permanent, legend or library choice picks (additive, #2424): `o`, `card` only where the seat may know it (CR 101.4a, 400.2), `own`, `ctl`; a client shows the card, never `n`. With `gone` 1 (additive, #7116) it is a source of damage that has ceased to exist (CR 609.7a): `card`, `own` and `ctl` are its last known information, and `o` is the slot of the ability on the stack that refers to it |
 | `operand` on a `choose` decision | what a non-object option's `n` means (additive, #2437): `colour` (0 to 4, W U B R G), `player` (a seat), `damage` (an amount), `as-unblocked` (1: the attacker assigns its combat damage as though it weren't blocked, 0: not; CR 609.4), `type` (a subtype id), `name` (a name index), `word` (a word index); a client labels each option by it. A decision in an APNAP round over objects also lists `picked` (CR 101.4b), which the client shows |
+| `about`, `later` on a `choose` decision | where a number is chosen for each of several objects (CR 608.2d), the object this question is about, and how many are asked about after it; of a total shared out, the largest `n` offered leaves one for each of those |
 | `src` on `order` | the pending trigger's source object (CR 603.3b) |
 
 </details>
@@ -245,7 +246,11 @@ An object in an event is written as in the view, with `card` only when the
 object was visible to the receiving seat as the event, with all that happened
 at the same time, left it (CR 400.2, 701.20a): the collector keeps the object
 with the event. A card that is revealed and then put into a library is named
-in its `reveal` and not in its `move`.
+in its `reveal` and not in its `move`. What lies face down
+as its owner leaves is revealed (CR 708.9), as is a foretold card (CR 702.143f):
+its `move` carries `o` and `card` although it is in no zone; a token or a copy has
+no card to name. `game_over` lists the face-down permanents and spells and the
+foretold cards as `shown`, absent when there are none.
 
 ### Visibility
 

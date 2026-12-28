@@ -1,0 +1,71 @@
+# 48b43d53: p1 says yes, p2 with no card in hand or graveyard says yes, p3 says no and p4 says yes. Nothing
+# moves until all have answered. p1, p2 and p4 draw seven cards and p3 none; the spell is exiled.
+scenario a-real-sorcery-shuffles-and-redraws-for-each-player-who-chooses-to
+cites 608.2h 101.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 48b43d53-9a8a-47a2-8610-a54d276d7be7
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 hand "Card A" as @s
+mana p1 {U}{U}{3}
+card p1 hand "Card B" as @a
+card p1 graveyard "Card B" as @b
+card p3 hand "Card B" as @c
+card p3 graveyard "Card B" as @d
+card p4 hand "Card B" as @e
+card p4 graveyard "Card C" as @f
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @a hand
+zone @b graveyard
+decision p2 choose
+
+[actions]
+p2 choose yes
+p3 choose no
+
+[expect]
+zone @a hand
+decision p4 choose
+
+[actions]
+p4 choose yes
+
+[expect]
+count p1 hand 7
+count p2 hand 7
+count p3 hand 1
+count p4 hand 7
+count p1 graveyard 0
+count p4 graveyard 0
+zone @c hand
+zone @d graveyard
+zone @s exile
+events Shuffle 3

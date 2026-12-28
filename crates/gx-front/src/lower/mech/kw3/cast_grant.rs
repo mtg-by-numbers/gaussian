@@ -1,22 +1,23 @@
-//! Cascade or storm granted to the spells a permanent's controller casts, by a static over the
-//! stack's spells (CR 702.85a, 702.40a, 113.10, 613.1f): "Sliver spells you cast have cascade".
+//! Cascade, storm or demonstrate granted to the spells a permanent's controller casts, by a static over the
+//! stack's spells (CR 702.85a, 702.40a, 702.144a, 113.10, 613.1f): "Sliver spells you cast have cascade".
 //!
 //! The grant is one triggered ability of the spell itself, as the printed keyword is (CR 113.7):
 //! when its controller casts a spell that passes the static's filter, the keyword's body with the
 //! event's spell in place of the source ([`TriggerEvent::CastGiven`], the row the given-cascade
 //! static uses). The test "you cast it" of the filter holds of every spell this fires for, so it
-//! is dropped (a copy is not cast, CR 707.10); a zone it names, a count of casts, another
-//! mechanic or another change keep their refusals (`None`). The grant works from the moment the
+//! is dropped (a copy is not cast, CR 707.10); "the first spell you cast each turn" is the
+//! row's count. A zone it names, another mechanic or another change keep their refusals (`None`). The grant works from the moment the
 //! spell is cast (CR 601.2i, 603.2). Wrong lowerings (scenario mutants): every player's
 //! casts, or every spell. [`next_spell`] is the same keyword promised to the next spell.
 
-use super::{cascade, trig};
+use super::{cascade, own_cast, trig};
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter::filter, kind, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, DelayedTrigger, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::rule::Rule;
 
 /// Whether `f` is the zoneless "you cast it" (`Cast { by: you, from: null }`).
@@ -32,6 +33,10 @@ fn is_cast_by_you(f: &Value) -> bool {
 fn spells(f: &Value) -> Option<Result<Filter, Refusal>> {
     if is_cast_by_you(f) {
         return Some(Ok(Filter::Any));
+    }
+    // CR 601.2i: "the first spell you cast each turn" is one you cast.
+    if kind(f) == Some("NthCast") {
+        return Some(filter(f));
     }
     let parts = (kind(f) == Some("AllOf"))
         .then(|| args(f).arr())
@@ -98,10 +103,17 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         } else {
             spells
         };
-        vec![Ability::Triggered {
-            event: TriggerEvent::CastGiven { players, spells },
-            body,
-        }]
+        let given = |spells| TriggerEvent::CastGiven { players, spells };
+        let event = match spells {
+            // Wrong lowering (scenario mutant): only the casts heard since the permanent came count.
+            Filter::NthCast(spells, 1) if toggle::on("cast-grant-first-since-it-came") => {
+                TriggerEvent::OnceEachTurn(Box::new(given(*spells)))
+            }
+            // CR 603.2: the row counts the casts of the turn, those before the permanent came too.
+            Filter::NthCast(spells, n) => TriggerEvent::NthEachTurn(Box::new(given(*spells)), n),
+            spells => given(spells),
+        };
+        vec![Ability::Triggered { event, body }]
     }))
 }
 
@@ -119,8 +131,52 @@ fn keyword_body(c: &Value) -> Option<Body> {
     match m.get("mechanic").and_then(Value::str)? {
         "Cascade" => Some(cascade::body(of)),
         "Storm" => Some(trig::storm_body(of)),
+        // CR 702.144a: each copy is of the spell that has it.
+        "Demonstrate" => Some(own_cast::demonstrate(of)),
         _ => None,
     }
+}
+
+/// Cascade of every spell `each` names that you cast this turn (CR 702.85a, 611.2c): a delayed trigger
+/// that hears each such cast. The zone it is cast from is a condition of the trigger (CR 603.4).
+pub fn cascade_this_turn(each: &Value) -> Result<Effect, Refusal> {
+    let mut parts = match filter(each)? {
+        Filter::AllOf(parts) => parts,
+        one => vec![one],
+    };
+    let mut body = cascade::body(ObjRef::EventSubject);
+    // Wrong lowering (scenario mutant): a spell cast from anywhere has it.
+    let anywhere = toggle::on("turn-cascade-from-anywhere");
+    parts.retain(|p| {
+        let Filter::CastFrom(z) = p else {
+            return true;
+        };
+        if !anywhere {
+            let at = Effect::Intervening(Cond::OnEvent(Box::new(Cond::SpellCastFrom(*z))));
+            body.effects.insert(0, at);
+        }
+        false
+    });
+    Ok(you_cast(Filter::AllOf(parts), body, false))
+}
+
+/// `body` as you cast a spell of `spells` this turn: the first, or (`once` false) each.
+fn you_cast(spells: Filter, body: Body, once: bool) -> Effect {
+    Effect::DelayedTrigger(Box::new(DelayedTrigger {
+        event: TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells,
+        },
+        body,
+        subject: None,
+        once,
+        next: false,
+        hold: None,
+        player: None,
+        number: None,
+        first: false,
+        waits: None,
+    }))
 }
 
 /// Cascade or storm promised to one later cast of the turn: the keyword does one thing, as
@@ -147,20 +203,7 @@ pub fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
             let Some(body) = body else {
                 return Effect::TurnRule(Rule::SpellsCantBeCountered(spells, true));
             };
-            Effect::DelayedTrigger(Box::new(DelayedTrigger {
-                event: TriggerEvent::Cast {
-                    players: PlayerSet::One(PlayerRef::You),
-                    spells,
-                },
-                body,
-                subject: None,
-                once: true,
-                next: false,
-                hold: None,
-                player: None,
-                number: None,
-                first: false,
-            }))
+            you_cast(spells, body, true)
         }),
     )
 }

@@ -63,7 +63,7 @@ mod route;
 pub(crate) use route::entered_attacker;
 pub(crate) use route::prepare::copy_rows as prepared_copy_rows;
 pub(crate) use route::prepare::remake as remake_prepared_copy;
-pub(crate) use route::{exiled_by, exiler};
+pub(crate) use route::{exiled_by, is_over, origin, origin_is_over};
 mod seat_ops;
 mod sets;
 mod shield;
@@ -704,7 +704,7 @@ impl<'w> Exec<'w> {
             // CR 107.2: an object that no longer exists has no counters;
             // CR 608.2h: its ability reads the count it last had, from
             // the last-known row it holds (zero when it holds none).
-            match live(g, o) {
+            match self.here(g, o) {
                 Some(si) if gx_state::mutant::on("mana-amount-counters-fixed-at-one") => {
                     counters_on(g, si, id as u8).min(1)
                 }

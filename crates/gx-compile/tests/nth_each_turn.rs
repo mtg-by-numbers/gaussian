@@ -413,7 +413,7 @@ fn the_real_nth_event_cards_compile_and_the_refused_one_stays_refused() {
         println!("nth_each_turn: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const OK: [&str; 12] = [
+    const OK: [&str; 14] = [
         "12712419-a2a9-483d-a65a-2b727ae404ae",
         "a984db23-40ea-428d-829f-e944267280f8",
         "df7abfb0-21df-4359-be81-0f3c09e1425e",
@@ -426,20 +426,17 @@ fn the_real_nth_event_cards_compile_and_the_refused_one_stays_refused() {
         "9b0abb58-4e2c-45dc-99b1-61a4cb79354b",
         "5401439c-4068-4490-8d53-8ffd0026dd7d",
         "be3dd4f6-794d-4bce-b71e-4b3477d5d388",
+        // One count for all players (CR 603.2).
+        "7b175a33-a05c-49fa-802a-36f7013c892a",
+        "d83bb32d-f409-421a-9d93-bd7ea3240b47",
     ];
-    // "The first noncreature spell of a turn" is not told from "each player's first" (CR 603.2).
-    const NO: [&str; 1] = ["7b175a33-a05c-49fa-802a-36f7013c892a"];
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let st = Subtypes::default();
-    let (mut ok, mut no, mut compiled) = (0, 0, 0);
+    let (mut ok, mut compiled) = (0, 0);
     rel.faces(|f, _| {
         let id = f.oracle_id.as_str();
-        if NO.contains(&id) {
-            no += 1;
-            let r = lower::judge(&schema, f);
-            assert!(r.is_err(), "{id}: refused");
-        } else if OK.contains(&id) {
+        if OK.contains(&id) {
             ok += 1;
             // A prepare or a modal layout refuses by its own layout, never by
             // the count.
@@ -453,8 +450,8 @@ fn the_real_nth_event_cards_compile_and_the_refused_one_stays_refused() {
         }
     })
     .expect("faces decode");
-    assert!(ok >= OK.len() && no == 1, "every card is in the release");
-    assert!(compiled >= 9, "{compiled} of {} compile", OK.len());
+    assert!(ok >= OK.len(), "every card is in the release");
+    assert!(compiled >= 11, "{compiled} of {} compile", OK.len());
 }
 
 /// CR 119.3, 603.2: a first loss of life counts the life-lost tally of the
@@ -588,6 +585,13 @@ fn a_count_beside_whose_turn_it_is_and_a_count_from_the_second_on() {
     assert_eq!(row.members[0].tally_id(), Some(tally::watch_local(0)));
     assert_eq!(row.watches.len(), 1);
 
+    // CR 603.2: "of a turn" is the sum of every seat's row.
+    let of_turn = row_of(TriggerEvent::NthOfTurn(cast(), 2)).expect("compiles");
+    let each = row_of(TriggerEvent::NthEachTurn(cast(), 2)).expect("compiles");
+    let id = each.cond.tally_id().expect("a tally row");
+    assert_eq!(of_turn.cond.tally_id(), Some(id | gx_prog::spell::tally::EVERY_SEAT));
+    let drawn = TriggerEvent::NthOfTurn(Box::new(TriggerEvent::Draws(you)), 2);
+    assert_eq!(row_of(drawn).err().as_deref(), Some("engine:nth of a turn"));
     let later = row_of(TriggerEvent::FromNthEachTurn(cast(), 2)).expect("compiles");
     assert_eq!(later.cond.kind, cond::TALLY_NTH);
     assert_eq!((later.cond.cmp, later.cond.value), (cmp::GE, 2));

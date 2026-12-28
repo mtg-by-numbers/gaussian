@@ -38,6 +38,11 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
                 obj_ref(to, seen);
             }
         }
+        Effect::SharedCounters(x) => {
+            obj_set(&x.on, seen);
+            value(&x.total, seen);
+            x.always.iter().for_each(|o| obj_ref(*o, seen));
+        }
         Effect::PickedCounters(x) => {
             obj_set(&x.from, seen);
             x.to.iter().for_each(|to| obj_set(to, seen));

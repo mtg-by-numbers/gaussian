@@ -75,6 +75,7 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
         "RemoveCounters" => Some(removal(a)),
         "PutCountersEach" => Some(each(a)),
         "MoveCounters" => Some(moved(a)),
+        "DistributeCounters" => Some(picked::shared(a)),
         "DuplicateCounters" => Some(copied(a)),
         _ => None,
     }

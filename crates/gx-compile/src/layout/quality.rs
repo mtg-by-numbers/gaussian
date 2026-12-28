@@ -1,5 +1,6 @@
 //! The filter of a target that is a player of some quality (CR 115.1, 601.2c): "another target
-//! player", "target player who controls more creatures than they do".
+//! player", "target player who controls more creatures than they do"; and the same asked of the
+//! player a creature would attack, or whose creatures it would block ([`combat`]).
 //!
 //! | IR | Filter |
 //! |---|---|
@@ -11,6 +12,7 @@
 use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_ir::flow::Measure;
 use gx_ir::players::{Quality, Than};
+use gx_ir::value::Cmp;
 use gx_prog::filter::{self as pf, Atom, atom, atom::seat_quality as q, cmp};
 
 use crate::filter::{Site, Subtypes, cmp_code, compile_with, fills};
@@ -41,24 +43,16 @@ pub(super) fn filter(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter
                 }
                 _ => return Err(refuse()),
             },
-            Filter::Player(x) => match &**x {
-                Quality::Not(PlayerRef::OwnerOf(ObjRef::Source)) => {
-                    add(atom::SEAT_QUALITY, cmp::EQ, q::NOT_OWNER)
+            Filter::Player(x) => {
+                if let Some(f) = x.counts() {
+                    if !out.is_any() {
+                        return Err(refuse());
+                    }
+                    out = compile_with(f, site, st, fills::TARGET)?;
                 }
-                Quality::Not(p) => add(atom::SEAT_QUALITY, cmp::EQ, q::NOT | other(*p)?),
-                Quality::Than(x) => {
-                    let value;
-                    (value, out) = than(x, out, site, st)?;
-                    add(atom::SEAT_QUALITY, cmp_code(x.cmp), value)
-                }
-                Quality::Active => add(atom::SEAT_QUALITY, cmp::EQ, q::ACTIVE),
-                Quality::Attacked => add(atom::SEAT_QUALITY, cmp::EQ, q::ATTACKED),
-                Quality::LostLife => add(atom::SEAT_QUALITY, cmp::EQ, q::LOST_LIFE),
-                Quality::DamagedBySource(false) => add(atom::SEAT_QUALITY, cmp::EQ, q::DAMAGED),
-                Quality::DamagedBySource(true) => {
-                    add(atom::SEAT_QUALITY, cmp::EQ, q::COMBAT_DAMAGED)
-                }
-            },
+                let (cmp, value) = asked(x)?;
+                add(atom::SEAT_QUALITY, cmp, value)
+            }
             _ => return Err(refuse()),
         }
     }
@@ -69,22 +63,56 @@ pub(super) fn filter(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter
     Ok(out.with_reads())
 }
 
-/// A comparison with another player: its `value`, and `out` with what it counts by, unless that is
-/// life. One target counts by one filter.
-fn than(
-    x: &Than,
-    out: pf::Filter,
-    site: Site,
-    st: &Subtypes,
-) -> Result<(i16, pf::Filter), Refusal> {
-    let (what, counted) = match &x.by {
-        Measure::Life => (q::LIFE, out),
-        Measure::Count(_) if !out.is_any() => return Err("compile:player target filter".into()),
-        Measure::Count(f) => (q::COUNT, compile_with(f, site, st, fills::TARGET)?),
-    };
-    let once = if x.announced { q::ANNOUNCED } else { 0 };
-    let value = what | other(x.other)? | once | q::with_lead(x.lead);
-    Ok((value, counted))
+/// The comparison and the value of the atom of `x`.
+fn asked(x: &Quality) -> Result<(u8, i16), Refusal> {
+    Ok(match x {
+        Quality::Not(PlayerRef::OwnerOf(ObjRef::Source)) => (cmp::EQ, q::NOT_OWNER),
+        Quality::Not(p) => (cmp::EQ, q::NOT | other(*p)?),
+        Quality::Than(Than {
+            by,
+            cmp,
+            other: p,
+            lead,
+            announced,
+        }) => {
+            let what = match by {
+                Measure::Life => q::LIFE,
+                Measure::Count(_) => q::COUNT,
+            };
+            // Mutant (CR 508.1c): as many are more.
+            let c = match cmp {
+                Cmp::Gt if crate::toggle::on("quality-tie-is-more") => Cmp::Ge,
+                Cmp::Lt if crate::toggle::on("quality-tie-is-more") => Cmp::Le,
+                c => *c,
+            };
+            let once = if *announced { q::ANNOUNCED } else { 0 };
+            (cmp_code(c), what | other(*p)? | once | q::with_lead(*lead))
+        }
+        Quality::AtLeast(Measure::Count(_), n) => {
+            let n = i8::try_from(*n).map_err(|_| Refusal::from("compile:player target number"))?;
+            (cmp::GE, q::HAS | q::with_lead(n))
+        }
+        Quality::AtLeast(Measure::Life, _) => return Err("compile:player target life".into()),
+        Quality::Active => (cmp::EQ, q::ACTIVE),
+        Quality::Attacked => (cmp::EQ, q::ATTACKED),
+        Quality::LostLife => (cmp::EQ, q::LOST_LIFE),
+        Quality::DamagedBySource(false) => (cmp::EQ, q::DAMAGED),
+        Quality::DamagedBySource(true) => (cmp::EQ, q::COMBAT_DAMAGED),
+        Quality::Poisoned => (cmp::EQ, q::POISONED),
+        Quality::Monarch => (cmp::EQ, q::MONARCH),
+    })
+}
+
+/// What a combat check asks of the defending or attacking player (CR 508.1c, 509.1b): only what the
+/// game holds for every program.
+pub(crate) fn combat(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    use Quality::{AtLeast, Monarch, Poisoned, Than};
+    match f {
+        Filter::Player(x) if matches!(**x, Than(..) | AtLeast(..) | Monarch | Poisoned) => {
+            filter(f, Site::Combat, st)
+        }
+        _ => Err("engine:attack where player".into()),
+    }
 }
 
 /// The other player of a quality: the controller, or the one the event names (CR 603.2).

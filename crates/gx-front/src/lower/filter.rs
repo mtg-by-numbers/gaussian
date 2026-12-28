@@ -12,8 +12,8 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
-    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, StackAbility,
-    Supertype, Top, Zone,
+    CardType, ChosenQuality, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation,
+    StackAbility, Supertype, Top, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -176,6 +176,9 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         // CR 603.2, 608.2h: the spell or ability that a permanent or a player became the target of,
         // or the ability that was activated.
         Some("EventStackObject") if super::evsubj::in_target_body() => Ok(ObjRef::EventOther),
+        Some("Damage") => {
+            super::dmgtrig::dealer(args(v)).map_or_else(|| refuse("ObjectRef", v), Ok)
+        }
         // CR 608.2c: the object the enclosing "for each object" is at.
         Some("Bound") => super::each_object::bound(v).map_or_else(|| refuse("ObjectRef", v), Ok),
         Some("AttachedTo" | "AttachedToCurrentOrLastKnown") => host_ref(v),
@@ -609,9 +612,20 @@ fn tested(p: &Value, t: &Value) -> Result<Filter, Refusal> {
     if let Some(f) = power_vs_base(p, ta) {
         return f;
     }
+    let word = ta.get("comparison").and_then(Value::str);
+    let same = word == Some("SameParity");
+    // CR 607.2d: odd or even as the source's controller chose, or the other of the two.
+    if p.str() == Some("ManaValue") && ta.get("value").and_then(kind) == Some("ChosenParity") {
+        let chosen = Filter::ChosenQuality(ChosenQuality::Parity);
+        return match word {
+            Some("SameParity") => Ok(chosen),
+            Some("DifferentParity") => Ok(Filter::Not(Box::new(chosen))),
+            _ => refuse("Comparison", t),
+        };
+    }
     let n = number(ta.get("value").unwrap_or(&Value::Null))?;
     // CR 107.1: as odd or as even as that number.
-    if ta.get("comparison").and_then(Value::str) == Some("SameParity") {
+    if same {
         return match (p.str(), n) {
             (Some("Power" | "Toughness" | "ManaValue"), Num::Fixed(n)) => {
                 Ok(Filter::Parity(prop(p)?, n & 1 == 1))
@@ -799,6 +813,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
         Some("HasActivatedAbility") => super::family_filter::ability(a)?,
+        // CR 607.2a: the ability's source exiled it.
+        Some("ExiledWith") if link(v) => Filter::ExiledWith { link: 0 },
         Some("ControlledBy") => controlled_by(a)?,
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
@@ -836,6 +852,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             Some("CreatureType") => Filter::ChosenType,
             Some("Color") => Filter::ChosenColour,
             Some("CardName") => Filter::ChosenName,
+            Some("CardType") => Filter::ChosenQuality(ChosenQuality::CardType),
+            Some("LandType") => Filter::ChosenQuality(ChosenQuality::LandType),
             _ => return refuse("ObjectFilter", v),
         },
         // CR 702.185a: a spell cast for its warp cost.
@@ -1007,7 +1025,7 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         // not count a token copy; the data says only `Permanent` there.
         Some("Zone") if owned_name_permanent(a) => Err(shape("owned name on the battlefield")),
         // CR 607.2a: "the cards exiled with this".
-        Some("Zone") if let Some(linked) = linked_set(v) => linked,
+        Some("Zone") if let Some(linked) = linked_set(v).or_else(|| linked_elsewhere(v)) => linked,
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
@@ -1123,8 +1141,7 @@ fn owned_name_permanent(a: &Value) -> bool {
 }
 
 /// Whether filter `f` is the link to the source: `ExiledWith(Source)`, or `InSet` of the cards
-/// in exile that pass it (CR 607.2a). As a test of one object `ExiledWith` is refused: the object
-/// has no source to read a pool for.
+/// in exile that pass it (CR 607.2a).
 fn link(f: &Value) -> bool {
     match kind(f) {
         Some("ExiledWith") => kind(args(f)) == Some("Source"),
@@ -1146,6 +1163,13 @@ fn exile_cards(v: &Value) -> Option<&Value> {
             == Some("Exile"))
     .then(|| a.get("filter"))
     .flatten()
+}
+
+/// Refuses objects exiled with this in a zone other than exile: what this exiled is a card in exile
+/// (CR 607.2a), so the test would find nothing there.
+fn linked_elsewhere(v: &Value) -> Option<Result<ObjSet, Refusal>> {
+    let asks = exile_cards(v).is_none() && super::players::holds(v, "ExiledWith");
+    asks.then(|| Err(shape("exiled with outside exile")))
 }
 
 /// "The cards exiled with this" (CR 607.1, 607.2a, 607.3), narrowed by the other members of an
@@ -1175,6 +1199,15 @@ pub(super) fn linked_set(objects: &Value) -> Option<Result<ObjSet, Refusal>> {
         players: None,
         filter,
     }))
+}
+
+/// Every card exiled with this, with no other test (CR 607.2a).
+pub(super) fn linked_all() -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::ExiledWith { link: 0 },
+    }
 }
 
 /// Whether `v` is every card exiled with this, with no other test ([`linked_set`]).

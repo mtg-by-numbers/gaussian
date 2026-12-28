@@ -6,6 +6,7 @@
 //! bad operand.
 
 use super::*;
+use crate::store::d05_cast_resolve::LinkedAbilityRecord;
 
 /// `SetFace` `cause`: the face-change code (11 "Decisions", D5).
 pub mod face_change {
@@ -465,7 +466,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if c == FaceCarry::default() {
             return;
         }
-        let all = ((1u32 << self.n) - 1) as u8;
+        let n = self.n;
         let Some(s) = self.slots.get_mut(si) else {
             return;
         };
@@ -478,7 +479,7 @@ impl<B: MarkOps> Regions<'_, B> {
             s.known = known;
         }
         if c.reveal {
-            s.known = all;
+            reveal(s, n);
         }
         if c.prototype {
             s.cast_as = cast_as::PROTOTYPE;
@@ -500,6 +501,32 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// CR 708.9, 702.143f: at the end of the game what [`revealed_at_end`] names is revealed, whoever owns
+    /// it. The cards of a player who leaves a game that goes on are revealed by their moves, as any that
+    /// leaves the battlefield or the stack ([`FaceCarry::reveal`]). Every slot is saved before one is
+    /// written, so a stall leaves the store as it was.
+    #[cold]
+    pub(super) fn reveal_down(&mut self, batch: u16) -> Result<(), EmitError> {
+        // Engine point (CR 708.9): wrong, the game ends and nobody learns what lay face down.
+        if crate::mutant::on("game-end-hides-face-down") {
+            return Ok(());
+        }
+        let n = self.n;
+        for si in 0..self.slots.len() {
+            if revealed_at_end(self.slots, si, (self.links, self.links_free), n) {
+                self.save_slot(si, slot_at::KNOWN, 1, batch)?;
+            }
+        }
+        for si in 0..self.slots.len() {
+            if revealed_at_end(self.slots, si, (self.links, self.links_free), n)
+                && let Some(s) = self.slots.get_mut(si)
+            {
+                reveal(s, n);
+            }
+        }
+        Ok(())
+    }
+
     fn slot_status(&self, si: usize, ev: &Event) -> Result<u16, EmitError> {
         self.slots
             .get(si)
@@ -510,6 +537,39 @@ impl<B: MarkOps> Regions<'_, B> {
     fn slot_mut(&mut self, si: usize, ev: &Event) -> Result<&mut Slot, EmitError> {
         self.slots.get_mut(si).ok_or(EmitError::Stale(ev.a))
     }
+}
+
+/// Whether the object in slot `si` lies face down where it is revealed as the game ends or its owner leaves:
+/// a permanent or a spell (CR 708.9), or a foretold card in exile (CR 702.143f). Another card that is face
+/// down in exile stays unknown (CR 406.3). `links` is the link pool and its free words.
+pub fn revealed_at_end(
+    slots: &[Slot],
+    si: usize,
+    (links, free): (&[LinkedAbilityRecord], &[u32]),
+    n: usize,
+) -> bool {
+    let Some(s) = slots.get(si).filter(|s| s.status & status::FACE_DOWN != 0) else {
+        return false;
+    };
+    if s.zone != zone::exile(n) {
+        return s.zone == zone::battlefield(n) || s.zone == zone::stack(n);
+    }
+    let card = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    };
+    // Engine point (CR 702.143f): wrong, nobody learns what was foretold.
+    !crate::mutant::on("foretold-cards-stay-hidden")
+        && (links.iter().enumerate()).any(|(i, l)| {
+            l.link == link::FORETOLD_LINK
+                && l.owner == card.to_u32()
+                && free.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0)
+        })
+}
+
+/// CR 708.9: every player learns what the object in `s` is.
+fn reveal(s: &mut Slot, n: usize) {
+    s.known = ((1u32 << n) - 1) as u8;
 }
 
 fn touched(si: usize) -> (ObjRef, Touched) {

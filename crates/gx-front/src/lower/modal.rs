@@ -39,6 +39,10 @@
 //! than 1 needs a budget.
 //! A spell whose one mode is chosen by "an opponent" (the grammar's `OneOf` of the controller's opponents) lowers to the same body with
 //! `Body::modes_by_other` set (CR 700.2e); a triggered or activated ability with another chooser, or a pick of several modes, refuses as before.
+//! A triggered ability's modes may be drawn ("choose one at random") or declined together ("you may
+//! choose two") ([`PickBy`]), and "each mode must target a different player" makes the modes' targets
+//! one word ([`apart`]). "Choose one that hasn't been chosen [this turn]" of a triggered or activated
+//! ability leads the body with [`Effect::ModesUnchosen`] (CR 700.2a, 700.2b, 603.3c).
 //! An activated ability whose cost is paid first and whose modes are chosen as it is activated lowers like a triggered one (CR 602.2b, 700.2).
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -51,9 +55,9 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::cost::ManaCost;
-use gx_ir::effect::{Body, Effect, TargetCount, TargetTotal};
+use gx_ir::effect::{Body, Effect, TargetCount, TargetRead, TargetTotal};
 use gx_ir::flow::Cond;
-use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted, PickWhen};
+use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted, PickBy, PickWhen};
 use gx_ir::value::Value as Num;
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
@@ -81,14 +85,24 @@ pub fn trigger(x: &Value) -> Option<Result<Body, Refusal>> {
 
 /// The fewest and most modes `count` names (CR 700.2), with the counts a condition decides
 /// ("choose one; if ..., choose both instead"): then the two are the least and most of both.
-fn counts(count: Option<&Value>) -> Result<(u8, u8, Option<PickWhen>), Refusal> {
+/// "Up to X" of `all` modes is up to all of them, and X.
+fn counts(count: Option<&Value>, all: usize) -> Result<Counts, Refusal> {
     let at = |k: &str| {
         by_condition(number(
             count.and_then(|c| c.get(k)).unwrap_or(&Value::Null),
         )?)
         .ok_or_else(|| shape("modes count"))
     };
-    let (min, max) = (at("minimum")?, at("maximum")?);
+    let min = at("minimum")?;
+    let most = number(count.and_then(|c| c.get("maximum")).unwrap_or(&Value::Null))?;
+    let max = match by_condition(most.clone()) {
+        Some(max) => max,
+        None if min == (None, 0, 0) => {
+            let all = u8::try_from(all).map_err(|_| shape("modes count"))?;
+            return Ok((0, all, None, Some(most)));
+        }
+        None => return Err(shape("modes count")),
+    };
     let cond = match (min.0, max.0) {
         (Some(a), Some(b)) if a != b => return Err(shape("modes count")),
         (a, b) => a.or(b),
@@ -101,9 +115,14 @@ fn counts(count: Option<&Value>) -> Result<(u8, u8, Option<PickWhen>), Refusal> 
             cond,
             then,
             otherwise,
+            by: Default::default(),
         }),
+        None,
     ))
 }
+
+/// What [`counts`] reads: the fewest and most modes, the counts a condition decides, and X.
+type Counts = (u8, u8, Option<PickWhen>, Option<Num>);
 
 /// `n` as a number while a condition holds and another while it does not; the same twice
 /// for a constant.
@@ -169,31 +188,72 @@ fn has_outer(x: &Value) -> bool {
     some("body", "instructions") || some("announcement", "targets")
 }
 
+/// What a modal announcement says beside its counts and its modes.
+struct Ruled {
+    by: PickBy,
+    /// An opponent chooses the mode (CR 700.2e).
+    other: bool,
+    /// What the modes named before are kept against ("choose one that hasn't been chosen").
+    memory: Option<Effect>,
+    /// Each mode must target a different player.
+    distinct: bool,
+}
+
+/// Reads who decides the modes and by what rules (CR 700.2), `count` of them; `allow_pick` for a
+/// spell.
+fn ruled(modes: &Value, allow_pick: bool, (min, max): (u8, u8)) -> Result<Ruled, Refusal> {
+    let announced = modes.get("mechanism").and_then(|m| m.get("Announced"));
+    let other = announced.is_some_and(|a| allow_pick && opponent_chooser(a.get("chooser")));
+    let rules = modes.get("rules");
+    let rule = |k: &str, want: &str| rules.is_some_and(|r| is(r, k, want));
+    let by = announced
+        .filter(|a| other || is(a, "chooser", "Controller"))
+        .and_then(|a| decided_by(a, rules, (min, max)))
+        .filter(|by| !allow_pick || *by == PickBy::Choice);
+    let memory = match rules.and_then(|r| r.get("availability")) {
+        Some(a) if a.str() == Some("Any") => None,
+        Some(a) if !allow_pick && (min, max, by) == (1, 1, Some(PickBy::Choice)) => {
+            Some(unchosen(a)?)
+        }
+        _ => return Err(shape("modes rules")),
+    };
+    let distinct = !allow_pick && rule("targets", "Distinct");
+    let Some(by) = by.filter(|_| {
+        (rule("repetition", "OnceEach")
+            || (allow_pick && max > 1 && rule("repetition", "MayRepeat")))
+            && (distinct || rule("targets", "MayShare"))
+    }) else {
+        return Err(shape("modes rules"));
+    };
+    Ok(Ruled {
+        by,
+        other,
+        memory,
+        distinct,
+    })
+}
+
 /// One modal spell (`allow_pick: true`) or modal triggered or activated ability
 /// (`allow_pick: false`: no budget, no surcharge, no mode twice): its `modes` checked and each mode lowered.
 fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
-    let (min, max, when) = counts(modes.get("count"))?;
+    let options = modes.get("options").and_then(Value::arr).unwrap_or(&[]);
+    let (min, max, when, most) = counts(modes.get("count"), options.len())?;
+    // A spell's X is announced after its modes (CR 601.2b).
+    if most.is_some() && allow_pick {
+        return Err(shape("modes count"));
+    }
     let budget = budget(modes.get("budget"))?;
     if min > max || max < 1 {
         return Err(shape("modes count"));
     }
-    let announced = modes.get("mechanism").and_then(|m| m.get("Announced"));
-    let other = announced.is_some_and(|a| allow_pick && opponent_chooser(a.get("chooser")));
-    let announced = announced.is_some_and(|a| {
-        (other || is(a, "chooser", "Controller")) && is(a, "method", "PlayerChoice")
-    });
+    let Ruled {
+        by,
+        other,
+        memory,
+        distinct,
+    } = ruled(modes, allow_pick, (min, max))?;
     let rules = modes.get("rules");
-    let rule = |k: &str, want: &str| rules.is_some_and(|r| is(r, k, want));
-    if !announced
-        || !rule("acceptance", "Required")
-        || !rule("availability", "Any")
-        || !(rule("repetition", "OnceEach")
-            || (allow_pick && max > 1 && rule("repetition", "MayRepeat")))
-        || !rule("targets", "MayShare")
-    {
-        return Err(shape("modes rules"));
-    }
-    let repeat = rule("repetition", "MayRepeat");
+    let repeat = rules.is_some_and(|r| is(r, "repetition", "MayRepeat"));
     if budget > 0 && !allow_pick {
         return Err(shape("modes rules"));
     }
@@ -207,7 +267,6 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     if has_outer(x) {
         return Err(shape("modes outer"));
     }
-    let options = modes.get("options").and_then(Value::arr).unwrap_or(&[]);
     if options.len() > MAX_MODES {
         return Err("engine:modes".into());
     }
@@ -220,7 +279,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         run: false,
     };
     let Filled {
-        targets,
+        mut targets,
         list,
         counts,
         totals,
@@ -233,26 +292,177 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     if other && (budget > 0 || repeat || min != 1 || max != 1) {
         return Err(shape("modes rules"));
     }
+    if distinct {
+        apart(&mut targets, &list)?;
+    }
     let modal = Modal { modes: list };
     let effect = modal_effect(
         modal,
-        (min, max, budget, repeat),
+        (min, max, by),
+        (budget, repeat),
         (surcharge, when),
         (weights, same),
     );
     Ok(Body {
         targets,
-        effects: vec![effect],
+        effects: memory.into_iter().chain([effect]).collect(),
         counts,
         totals,
         modes_by_other: other && !crate::toggle::on("modes-by-other-forgotten"),
+        read: most.map(|max| TargetRead {
+            start: 0,
+            places: 0,
+            max,
+        }),
         ..Default::default()
     })
 }
 
+/// The one ability of two that differ by `cond` as the ability is put on the stack or cast:
+/// `then` while it holds, `otherwise` while it does not. Two triggers with the same modes, one of
+/// which chance decides (CR 603.3c, 700.2b); or two spells with the same targets, each of one
+/// effect, one of which happens (CR 601.2i). `None` for any other two.
+pub(super) fn either(cond: Cond, then: Ability, otherwise: Ability) -> Option<Ability> {
+    let pick = |modal, (min, max), by, when| {
+        Effect::ModalPick(Box::new(ModalPick {
+            modal,
+            min,
+            max,
+            by,
+            surcharge: Default::default(),
+            when: Some(Box::new(when)),
+        }))
+    };
+    let when = |cond, by| PickWhen {
+        cond,
+        then: (1, 1),
+        otherwise: (1, 1),
+        by,
+    };
+    match (then, otherwise) {
+        (
+            Ability::Triggered { event, mut body },
+            Ability::Triggered {
+                event: other,
+                body: mut second,
+            },
+        ) => {
+            let (m, x) = one_of(core::mem::take(&mut body.effects))?;
+            let (n, y) = one_of(core::mem::take(&mut second.effects))?;
+            if event != other || body != second || m != n {
+                return None;
+            }
+            // Scoped wrong lowering (CR 700.2b): the condition does not say who decides.
+            let by = if crate::toggle::on("mode-decider-ignores-condition") {
+                (y, y)
+            } else {
+                (x, y)
+            };
+            body.effects = vec![pick(m, (1, 1), PickBy::Choice, when(cond, by))];
+            Some(Ability::Triggered { event, body })
+        }
+        (Ability::Spell(mut a), Ability::Spell(mut b)) => {
+            let ways = (
+                core::mem::take(&mut a.effects),
+                core::mem::take(&mut b.effects),
+            );
+            // One effect each: neither names what another did.
+            if a != b || ways.0.len() != 1 || ways.1.len() != 1 {
+                return None;
+            }
+            // Scoped wrong lowering (CR 601.2i): asked as the spell resolves.
+            if crate::toggle::on("as-cast-asked-as-it-resolves") {
+                a.effects = vec![Effect::If {
+                    cond,
+                    then: ways.0,
+                    otherwise: ways.1,
+                }];
+                return Some(Ability::Spell(a));
+            }
+            let modes = vec![(0, ways.0), (0, ways.1)];
+            let by = (PickBy::AsCast, PickBy::AsCast);
+            a.effects = vec![pick(
+                Modal { modes },
+                (1, 1),
+                PickBy::AsCast,
+                when(cond, by),
+            )];
+            Some(Ability::Spell(a))
+        }
+        _ => None,
+    }
+}
+
+/// The modes of effects that are "choose one" of them and no more, and who decides.
+fn one_of(mut effects: Vec<Effect>) -> Option<(Modal, PickBy)> {
+    match (effects.pop()?, effects.is_empty()) {
+        (Effect::Modal(m), true) => Some((*m, PickBy::Choice)),
+        (Effect::ModalPick(p), true) if (p.min, p.max) == (1, 1) && p.when.is_none() => {
+            Some((p.modal, p.by))
+        }
+        _ => None,
+    }
+}
+
+/// How the modes that `announced` asks for are decided under `rules` (CR 700.2a, 700.2b): named
+/// by a player, who may decline them all, or one of them drawn.
+fn decided_by(announced: &Value, rules: Option<&Value>, count: (u8, u8)) -> Option<PickBy> {
+    let required = match rules?.get("acceptance")?.str()? {
+        "Required" => true,
+        "MayDecline" => false,
+        _ => return None,
+    };
+    match announced.get("method")?.str()? {
+        "PlayerChoice" if required => Some(PickBy::Choice),
+        "PlayerChoice" => Some(PickBy::MayDecline),
+        "Random" if required && count == (1, 1) => Some(PickBy::Random),
+        _ => None,
+    }
+}
+
+/// "That hasn't been chosen [this turn]" (CR 700.2a, 700.2b): the memory that leads the modes.
+fn unchosen(availability: &Value) -> Result<Effect, Refusal> {
+    let this_turn = match availability.get("Unchosen").and_then(Value::str) {
+        Some("ThisTurn") => true,
+        Some("ThisGame") => false,
+        _ => return Err(shape("modes rules")),
+    };
+    Ok(Effect::ModesUnchosen { this_turn })
+}
+
+/// "Each mode must target a different player" (CR 700.2c, 115.3): the modes' targets, one each
+/// and all of one kind, are the places of one word, each another than the ones before. Modes
+/// with another number of targets, or with targets that differ, refuse `shape:modes rules`.
+fn apart(targets: &mut [gx_ir::effect::Target], list: &[(u8, Vec<Effect>)]) -> Result<(), Refusal> {
+    use gx_ir::filter::{Filter, ObjRef};
+    let one_each = targets.len() == list.len()
+        && (0u8..).zip(list).all(|(i, (first, _))| *first == i)
+        && targets.windows(2).all(|w| w[0] == w[1])
+        && targets
+            .iter()
+            .all(|t| t.kind == gx_ir::effect::TargetKind::Player);
+    if !one_each {
+        return Err(shape("modes rules"));
+    }
+    // Scoped wrong lowering (CR 700.2c): two modes may target one player.
+    if crate::toggle::on("modes-may-share-a-player") {
+        return Ok(());
+    }
+    for (i, t) in (0u8..).zip(targets) {
+        let own = core::mem::replace(&mut t.filter, Filter::Any);
+        let others = (0..i).map(|k| Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(k)))));
+        t.filter = match i {
+            0 => own,
+            _ => Filter::AllOf(core::iter::once(own).chain(others).collect()),
+        };
+    }
+    Ok(())
+}
+
 fn modal_effect(
     modal: Modal,
-    (min, max, budget, repeat): (u8, u8, u8, bool),
+    (min, max, by): (u8, u8, PickBy),
+    (budget, repeat): (u8, bool),
     (surcharge, when): (Option<ManaCost>, Option<PickWhen>),
     (weights, same): (Vec<u8>, Vec<bool>),
 ) -> Effect {
@@ -262,6 +472,7 @@ fn modal_effect(
                 modal,
                 min,
                 max,
+                by,
                 surcharge: Default::default(),
                 when: None,
             },
@@ -270,13 +481,14 @@ fn modal_effect(
             same,
             costs: Vec::new(),
         }))
-    } else if min == 1 && max == 1 {
+    } else if min == 1 && max == 1 && by == PickBy::Choice {
         Effect::Modal(Box::new(modal))
     } else {
         Effect::ModalPick(Box::new(ModalPick {
             modal,
             min,
             max,
+            by,
             surcharge: surcharge.unwrap_or_default(),
             when: when.map(Box::new),
         }))

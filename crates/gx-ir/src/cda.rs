@@ -116,6 +116,9 @@ pub enum CdaChange {
     /// Its name becomes this one, the name of a card or not, in place of every name it had (CR 612.8,
     /// 613.1c).
     SetName(String),
+    /// Layer 4: the land type its source's controller chose as it entered is set ("is the chosen
+    /// type") or added (CR 205.1a, 305.7, 607.2d); nothing changes when none was chosen.
+    ChosenLandType(Mode),
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.

@@ -162,6 +162,8 @@ pub use x::{X_DEAD, X_UNANNOUNCED, sat_i16, x_i16, x_mask, x_mask_from};
 /// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
 /// index of its own, since 0 is white (CR 105.1).
 pub const NO_CHOSEN_COLOUR: u8 = u8::MAX;
+/// [`FilterCx::chosen_card_type`] and [`FilterCx::chosen_parity`] of a source that chose none.
+pub const NO_CHOSEN_QUALITY: u8 = u8::MAX;
 
 /// [`FilterCx::chosen_player`] of a source that chose no player: no seat.
 pub const NO_CHOSEN_PLAYER: u8 = u8::MAX;
@@ -387,6 +389,35 @@ impl Filter {
     /// [`FilterCx::chosen_colour`] and [`FilterCx::chosen_player`] must be filled: one bit test.
     pub const fn reads_chosen(&self) -> bool {
         self.needs & needs::CHOSEN != 0
+    }
+
+    /// Whether a clause tests who controls or owns the candidate against [`FilterCx::controller`]
+    /// ("your opponents", CR 102.2): one pass over the clauses.
+    pub fn reads_controller(&self) -> bool {
+        let clauses = self.clauses.iter().take(usize::from(self.n));
+        clauses.into_iter().any(|c| c.patch != patch::NONE)
+    }
+
+    /// Whether the filter asks who controls the candidate and nothing else of it: "protection from
+    /// [a player]" (CR 702.16k), or from each of several.
+    #[cold]
+    pub fn is_of_player(&self) -> bool {
+        let mut clauses = self.clauses.iter().take(usize::from(self.n)).enumerate();
+        let atoms = || self.atoms.iter().take(usize::from(self.atoms_n));
+        let asks = |k: usize| atoms().any(|a| a.clauses & 1 << (k & 7) != 0);
+        (self.n | self.atoms_n) != 0
+            && atoms().all(|a| a.kind == atom::CHOSEN_PLAYER)
+            && clauses.all(|(k, c)| {
+                c.mask == 0 && !patch::has_owner(c.patch) && (patch::has_ctrl(c.patch) || asks(k))
+            })
+    }
+
+    /// Whether the filter is "each of your opponents" and nothing else. An ability given with this
+    /// quality names those players as it is given; in "[objects] your opponents control" the "your"
+    /// is whoever controls the object that has the ability (CR 109.5).
+    #[cold]
+    pub fn is_of_opponents(&self) -> bool {
+        self.is_of_player() && self.reads_controller()
     }
 
     /// Whether an atom tests the player who protects the source (CR 310.9e),
@@ -655,6 +686,9 @@ pub struct FilterCx {
     pub controller: u8,
     /// The ability's source as an object reference (CR 113.7), 0 for none, read by [`atom::SOURCE`].
     pub source: u32,
+    /// The card the asking ability comes from ([`crate::spell::LINK_ORIGIN`]; CR 607.5), its tag with
+    /// bit 16 set; 0 for an ability of the source's own. Read by [`atom::EXILED_WITH`] alone.
+    pub origin: u32,
     /// The object the ability's source is attached to now (CR 301.5, 303.4),
     /// 0 for none: a filter with no [`atom::ATTACHED`] atom never reads it.
     pub attached: u32,
@@ -670,6 +704,11 @@ pub struct FilterCx {
     /// 105.1), [`NO_CHOSEN_COLOUR`] for none: a filter with no
     /// [`atom::CHOSEN_COLOUR`] atom never reads it.
     pub chosen_colour: u8,
+    /// The bit number of the card type the ability's source chose as it entered (CR 607.2d), or
+    /// [`NO_CHOSEN_QUALITY`]: read by [`atom::CHOSEN_QUALITY`] alone, as is the next.
+    pub chosen_card_type: u8,
+    /// Whether it chose odd (1) or even (0), or [`NO_CHOSEN_QUALITY`].
+    pub chosen_parity: u8,
     /// The card name chosen for the filter's source (its id, 0 for none; CR 201.4, 607.2d).
     pub chosen_name: u32,
     /// The player who protects the ability's source (CR 310.9e), a seat, or

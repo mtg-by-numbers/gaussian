@@ -47,7 +47,7 @@ p1 activate @c4
 p1 activate @c5
 p1 choose done
 p1 choose @c2
-p1 choose 0
+p1 choose p2
 
 [expect]
 zone @c2 battlefield

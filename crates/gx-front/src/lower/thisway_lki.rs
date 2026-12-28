@@ -83,6 +83,11 @@ pub(crate) fn one_permanent(objects: &Value) -> bool {
 /// Whether `op` moves the targets of one slot, each a card in a zone that holds no permanent and no
 /// spell (CR 108.2b, 400.7j): what they are does not change as they move.
 pub(crate) fn moves_target_cards(op: &Value) -> bool {
+    moves_target_cards_from(op, &["Graveyard", "Exile"])
+}
+
+/// Whether `op` moves the targets of one slot, each a card in one of the zones `from`.
+pub(crate) fn moves_target_cards_from(op: &Value, from: &[&str]) -> bool {
     let objects = args(op).get("objects").filter(|_| kind(op) == Some("Move"));
     let slot = objects.and_then(|o| match kind(o) {
         Some("Targets") => args(o).int(),
@@ -102,7 +107,7 @@ pub(crate) fn moves_target_cards(op: &Value) -> bool {
                 && !zones.is_empty()
                 && zones
                     .iter()
-                    .all(|z| matches!(z.str(), Some("Graveyard" | "Exile")))
+                    .all(|z| z.str().is_some_and(|z| from.contains(&z)))
         })
     })
 }

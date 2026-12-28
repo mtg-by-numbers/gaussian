@@ -188,3 +188,8 @@ pub(super) fn landwalked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 ) -> bool {
     lands != 0 && attacker_walks(cx, a) & lands != 0
 }
+
+/// The land predicates a landwalk byte is about, for one a blocker passes over (CR 609.4, 702.14c).
+pub(super) fn lands_of(byte: u8) -> u16 {
+    byte_to_mask(byte)
+}

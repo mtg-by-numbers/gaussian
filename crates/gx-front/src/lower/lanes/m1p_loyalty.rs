@@ -51,7 +51,8 @@ pub fn intrinsic(card: &mut Card, face: &Value) -> Result<(), Refusal> {
     } else {
         n
     };
-    if !crate::toggle::on("printed-loyalty-dropped") {
+    // A printed 0 puts none on it: its own text says how many (CR 122.6, 614.1c).
+    if n != 0 && !crate::toggle::on("printed-loyalty-dropped") {
         card.abilities.push(Ability::Enter(Box::new(Entry {
             counters: vec![(Counter::Loyalty, Num::Fixed(n as i32))],
             ..Entry::default()

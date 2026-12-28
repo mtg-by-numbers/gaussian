@@ -40,7 +40,7 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     let Some(obj) = crate::exec::Exec::group_member_at(g, first) else {
         return HostRef::EMPTY;
     };
-    let live = resolve(g.regions().slots, obj).and_then(|si| chars::get(v, usize::from(si)));
+    let live = crate::act::lki::here(g, Some(at), obj.to_u32()).and_then(|si| chars::get(v, si));
     let e = match live {
         Some(e) => e,
         None if gx_state::mutant::on("event-ref-held-unread") => return HostRef::EMPTY,
@@ -90,8 +90,7 @@ pub(crate) fn fill_held<G: gx_state::event::EmitStore + ?Sized>(
     if gx_state::mutant::on("held-object-unread") {
         return;
     }
-    let live = resolve(g.regions().slots, ObjRef::from_u32(obj))
-        .and_then(|si| chars::get(v, usize::from(si)));
+    let live = crate::act::lki::here(g, held, obj).and_then(|si| chars::get(v, si));
     if let Some(e) = live.or_else(|| crate::act::lki::held_lki(g, held, obj)) {
         fx.event_ref = of(prog, obj, &e);
     }

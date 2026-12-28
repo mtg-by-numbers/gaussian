@@ -1,0 +1,98 @@
+# Whenever a creature its controller controls with a +1/+1 counter on it dies, that card comes back under their control at the
+# beginning of the next end step (Oracle id 17a59d3d-9e01-48cd-bb4a-3eaaa077751c). The bear got its counter from the dethrone it
+# was given, and the creature itself from its own: each comes back without it (ruling of 2014-05-29). The bear with no counter
+# stays in the graveyard.
+scenario a-real-creature-returns-a-creature-with-a-counter-that-died-at-the-next-end-step
+cites 702.105a
+source cr-rule 702.105a
+seats 4
+format commander
+tag keyword multiplayer oracle trigger counter delayed
+def "Black Rose" oracle 17a59d3d-9e01-48cd-bb4a-3eaaa077751c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Black Rose" as @rose
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rose p2
+p1 attack @a p2
+p1 attack done
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+power @rose 4
+
+[actions]
+p1 op DESTROY @plain
+
+[expect]
+zone @plain graveyard
+count p1 stack 0
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @rose
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @rose graveyard
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+power @a 2
+zone @rose battlefield
+power @rose 3
+zone @plain graveyard

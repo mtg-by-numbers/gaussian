@@ -22,11 +22,13 @@ group! {
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
-const STEM: &str = "a-real-artifact-puts-every-graveyard-creature-onto-the-battlefield-as-black-zombies";
+const STEM: &str =
+    "a-real-artifact-puts-every-graveyard-creature-onto-the-battlefield-as-black-zombies";
 
 const ARRIVES: &str = "a-real-sorcery-destroys-all-creatures-and-returns-one-as-a-black-zombie";
 
-const TARGETS: &str = "a-real-sorcery-returns-x-cards-and-with-six-or-more-they-are-four-four-creatures";
+const TARGETS: &str =
+    "a-real-sorcery-returns-x-cards-and-with-six-or-more-they-are-four-four-creatures";
 
 const OTHERS: &str = "a-real-spell-makes-five-tokens-and-destroys-all-other-creatures";
 
@@ -37,13 +39,20 @@ const ILLEGAL: [&str; 2] = [
 
 const NIGHTMARES: &str = "a-real-copy-of-a-card-exiles-the-tokens-made-before-it-and-not-itself";
 
+const CADETS: &str = "a-real-sorcery-puts-counters-on-the-tokens-made-before-its-own-and-not-on-it";
+
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::EffectSkipped, &["613.1e", "701.8a", "611.2c"], &[STEM, ARRIVES, TARGETS]),
+    (
+        M::EffectSkipped,
+        &["613.1e", "701.8a", "611.2c"],
+        &[STEM, ARRIVES, TARGETS],
+    ),
     (M::ColourAddDropped, &["613.1e"], &[STEM]),
     (M::OthersHoldTheCreated, &["701.8a"], &[OTHERS]),
     (M::OthersHoldTheCreated, &["400.7"], &[NIGHTMARES]),
+    (M::OthersHoldTheCreated, &["613.4c"], &[CADETS]),
     (M::IllegalTargetInTheSet, &["608.1"], &ILLEGAL),
 ];
 

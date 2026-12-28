@@ -31,6 +31,8 @@ pub enum Reason {
     OpReveal,
     /// `tape seating`.
     TapeSeating,
+    /// `tape pick`: the value is a position in a list, and seats are listed by number.
+    TapePick,
     /// `count SEAT exile`: the padded card is counted.
     CountExile,
     /// A `deck` fact: the padded card changes the deck.
@@ -212,17 +214,21 @@ fn choose_refusal(a: &crate::dsl::Action, rel: Relation) -> Option<Reason> {
 /// The refusals the parsed scenario shows: the seating tape, `choose` with an integer, and for
 /// `pad` the facts the padded card changes.
 fn parsed_refusal(sc: &Scenario, rel: Relation) -> Option<Reason> {
-    let seating = |t: &TapeEntry| matches!(t, TapeEntry::Seating(_));
+    let tape = |t: &TapeEntry| match t {
+        TapeEntry::Seating(_) => Some(Reason::TapeSeating),
+        TapeEntry::Pick { .. } => Some(Reason::TapePick),
+        _ => None,
+    };
     for s in &sc.setup {
         if let Setup::Tape(t) = &s.item
-            && seating(t)
+            && let Some(r) = tape(t)
         {
-            return Some(Reason::TapeSeating);
+            return Some(r);
         }
     }
     for s in &sc.steps {
         match &s.item {
-            Step::Tape(t) if seating(t) => return Some(Reason::TapeSeating),
+            Step::Tape(t) if tape(t).is_some() => return tape(t),
             Step::Act(a) if a.verb == Verb::Choose => {
                 if let Some(r) = choose_refusal(a, rel) {
                     return Some(r);

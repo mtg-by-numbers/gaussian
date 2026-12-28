@@ -870,6 +870,8 @@ pub enum Effect {
     // counters (appended)
     /// Counters are removed or moved, as many of each kind as the controller picks (CR 122.1, 122.5, 608.2d).
     PickedCounters(Box<PickedCounters>),
+    /// A number of counters shared out among any number of objects (CR 608.2d).
+    SharedCounters(Box<SharedCounters>),
 }
 
 /// What a life total is exchanged with ([`Effect::ExchangeLife`]).

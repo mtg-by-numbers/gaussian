@@ -211,7 +211,7 @@ pub(in crate::control) fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         }
         let live = cx.live_mask();
         let mask = ((1u16 << cx.seats()) - 1) as u8 & !live;
-        match batch(cx, Leavers { mask, held: None }, live)? {
+        match batch(cx, Leavers::of(mask), live)? {
             Batch::Done(_) => {}
             Batch::Empty => return Ok(false),
             Batch::Waits => return Ok(true),
@@ -249,7 +249,7 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     }
     let live = cx.live_mask();
-    let waits = match batch(cx, Leavers { mask, held: None }, live)? {
+    let waits = match batch(cx, Leavers::of(mask), live)? {
         Batch::Empty => return Ok(false),
         Batch::Done(_) => {
             cx.set(stamp.0, 1, u64::from(stamp.1))?;

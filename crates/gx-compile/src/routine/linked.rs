@@ -13,8 +13,9 @@
 //! exile of a target, chosen objects or an optional single-object payment on that face writes it. The IR does not say
 //! which ability is the linking one; the front kind that does is left (CR
 //! 607.2a), so the writer is the whole face's. `Filter::ExiledWith` as a test of
-//! one object (a filter atom, a static scope, a target filter) stays refused
-//! by [`exiled_with`]: a per-object test has no source to read the pool for.
+//! one object (a count, a total, a target filter) is the atom `EXILED_WITH`
+//! ([`exiled_with`]), which asks the same rows of the ability's source; a static's
+//! scope refuses it.
 
 use std::cell::Cell;
 
@@ -34,9 +35,10 @@ use crate::count::amount::link_of;
 use crate::filter::{Lit, Refusal, Subtypes};
 use gx_ir::value::Value;
 use gx_prog::count::{COUNT_YARD, REL_HOST, amount_linked, amount_of, set_arg, set_link};
+use gx_prog::filter::{atom, cmp};
 
 /// The low byte of `MOVE_SET`'s zone operand for exile (`gx-core::exec::codes`).
-const EXILE: u16 = 5;
+pub(super) const EXILE: u16 = 5;
 
 thread_local! {
     /// The link the face being compiled reads, set by [`face`].
@@ -247,7 +249,7 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
             _ => None,
         };
         let all = crate::walk::all(&body.effects);
-        super::targets::linked(&body.effects).or_else(|| all.into_iter().find_map(play))
+        super::targets::linked(body).or_else(|| all.into_iter().find_map(play))
     })
 }
 
@@ -339,6 +341,11 @@ pub(super) fn line(
     }
     let link = FACE.get().filter(|_| d == Destination::Exile)?;
     Some(write(s, link, alone, c, t))
+}
+
+/// Whether a move to `d` writes a link: an exile on a face that reads one (CR 607.2a).
+pub(super) fn writes(d: Destination) -> bool {
+    d == Destination::Exile && FACE.get().is_some()
 }
 
 /// "Return the cards exiled with this": the linked set, then one move of it.
@@ -434,8 +441,9 @@ pub(super) fn moved_kept(set: u8, zone: u16, t: &mut Text<'_>) -> Result<(), Ref
     Ok(())
 }
 
-/// The test of `Filter::ExiledWith { link }` as one object's filter: not built
-/// (the set read is [`line`]'s).
-pub(crate) fn exiled_with(_link: u8) -> Result<Lit, Refusal> {
-    Err("engine:exiled with not built".into())
+/// The test of `Filter::ExiledWith { link }` as one object's filter (CR 607.2a), of the link as
+/// the ability being compiled reads it (CR 603.11).
+pub(crate) fn exiled_with(link: u8, neg: bool) -> Lit {
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    Lit::Atom(atom::EXILED_WITH, op, i16::from(mapped(link)))
 }

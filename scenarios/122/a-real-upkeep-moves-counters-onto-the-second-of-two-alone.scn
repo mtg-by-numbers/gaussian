@@ -1,0 +1,32 @@
+# One of the two creatures chosen gets none, and all five go to the other (CR 107.1, 608.2d, 122.5).
+scenario a-real-upkeep-moves-counters-onto-the-second-of-two-alone
+cites 122.5
+source cr-rule 122.5
+seats 2
+tag counter oracle
+def "Stand-in Keeper" oracle 2ef75cf3-30dc-4852-a6d1-1d6391fad022
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Keeper" as @f counter +1/+1 5
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p1 choose @a
+p1 choose @b
+p1 choose 0
+p1 choose 5
+
+[expect]
+decision p1 priority
+counter @f +1/+1 0
+counter @a +1/+1 0
+counter @b +1/+1 5

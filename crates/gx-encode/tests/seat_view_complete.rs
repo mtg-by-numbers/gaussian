@@ -8,7 +8,7 @@ use gx_core::marks::link;
 use gx_encode::facts::CardFacts;
 use gx_encode::kit::{permute, restore};
 use gx_encode::view::{ActiveCe, Board, CeScope, ChosenMarks, GrantedAbility, LinkedObject, Named, ObjectMark, Pending, SeatView};
-use gx_state::event::emit::{RECORD_WORDS, ce_flag, ce_scope, dur, face_change, record_to_words, with_protector};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, ce_scope, combat_at, dur, face_change, record_to_words, with_protector};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -181,6 +181,29 @@ fn an_effect_until_the_end_of_your_next_turn_shows_whether_it_was_made_this_turn
             .continuous_effects(|c| seen.push((c.dur_kind, c.until_num, c.until_object)));
         let row = |n| (dur::END_OF_YOUR_NEXT_TURN, n, Named::None);
         assert_eq!(seen, [row(1), row(0)]);
+    }
+}
+
+/// CR 611.2a, 511.3: of an effect "until the next combat phase of that player ends" a seat sees whose combat
+/// phase it is, counted from itself, and whether the one it was made in goes on, which does not end it.
+#[test]
+fn an_effect_until_a_players_next_combat_ends_shows_whose_and_whether_this_one_counts() {
+    let mut w = World::new();
+    let o = w.mk(0, zone::battlefield(N), 0, BEAR);
+    w.em(Event::new(K::TurnBegin, 1).with_seat(1), &[]);
+    let (turn, phase) = (w.0.turn_plan.turn_no, w.0.combat[combat_at::PHASE_IX]);
+    for until in [dur::combat_phase(1, phase, turn), 1] {
+        let mut r = World::rec(o, o, 105, layer::L6, 0, dur::END_OF_COMBAT_OF);
+        r.until = until;
+        w.ce(r, &[]);
+    }
+    w.pull();
+    for (seat, whose) in [(0, 1), (1, 0)] {
+        let mut seen = Vec::new();
+        SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
+            .continuous_effects(|c| seen.push((c.dur_kind, c.until_num, c.until_object)));
+        let row = |n| (dur::END_OF_COMBAT_OF, n, Named::None);
+        assert_eq!(seen, [row(whose | 1 << 8), row(whose)]);
     }
 }
 

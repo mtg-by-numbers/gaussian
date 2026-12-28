@@ -10,7 +10,7 @@
 //! | `AddManaChoice` outside a mana ability ([`mana_pick`]) | `CHOOSE_VALUE rD, #(OPTION_BASE + n)`, then per type `EQ`, `JUMP_IF_NOT`, `ADD_MANA`, `JUMP #end` | 608.2d, 106.4 |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
 //! | `May([PutFromHand \| PutAttacking \| ChooseCards { n: 1 }])` | the step alone, its `CHOOSE_HAND` "up to one": one pick list and a done, no yes or no | 608.2d |
-//! | `May([ChooseCards { n: 1 }, rest..])` | the same pick list, and `rest` only after a card moved (`COUNT_SET` of the pick) | 608.2c, 608.2d |
+//! | `May([ChooseCards { n: 1 }, rest..])` | the same pick list, and `rest` only after a card was picked (`COUNT_SET` before the move) | 608.2c, 608.2d |
 //! | `May([Sacrifice { one: true } \| ChooseMove \| Discard(1), rest..])` | one up-to-one `CHOOSE_OBJ`/`CHOOSE_HAND` pick list + `MOVE_SET`, guarding `rest` (or its reflexive trigger) on a non-empty set, no yes or no | 608.2d |
 //! | `May([PayMust(p) \| Pay(p)])` or `May([PayMust(p) \| Pay(p), Reflexive { after: 0, .. }])` | `Pay(p)` directly (and the guarded `REFLEX`), so `PAY_COST` tests affordability before posing a choice | 118.3, 118.12, 608.2d |
 //! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
@@ -49,7 +49,8 @@ use gx_prog::filter::prop;
 pub(super) use may::{can, can_be_impossible, up_to};
 pub(super) use row::cast::prologue as cast_prologue;
 pub(super) use row::{cond, members};
-use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
+pub(super) use union::is_batch;
+use union::{act, batch_ones_of, draw_or_mill_union, union_draw_or_mill};
 
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -236,8 +237,11 @@ fn picked_before(e: &Effect) -> bool {
 /// Compiles the `then` arm of a batched `If` (see [`is_batch`]) into `t`.
 fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if !t.batched
-        && (t.this_way.read() || then.iter().any(picked_before))
         && let Some(Effect::Move(_, dest)) = then.first()
+        && (t.this_way.read()
+            || then.iter().any(picked_before)
+            // CR 607.2a: each card exiled together gets its link, so they are moved as one set.
+            || super::linked::writes(*dest))
         && then
             .iter()
             .all(|e| matches!(e, Effect::Move(_, d) if d == dest))
@@ -529,8 +533,46 @@ fn may_choose_permanent(
     Ok(())
 }
 
-/// The steps after an optional pick run only when the pick moved an object (CR 608.2d): a
-/// lone reflexive trigger runs as itself, anything else behind a count of the moved set.
+/// The register with the number of objects the pick just written chose, counted before they move:
+/// whoever chose one did it, wherever another effect puts it (CR 118.11, 118.12).
+fn count_picked(t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let moves = |l: &String| l.starts_with("MOVE_SET s");
+    let at = t.lines.iter().rposition(moves).ok_or("engine:flow")?;
+    let line = t.lines.get(at).ok_or("engine:flow")?.clone();
+    let set = line
+        .strip_prefix("MOVE_SET s")
+        .and_then(|l| l.split(',').next())
+        .ok_or("engine:flow")?;
+    // No line jumps over the move, and the move reads no register given out here.
+    let jumps = |l: &String| l.starts_with("JUMP") || l.starts_with("FOR_EACH");
+    if (t.lines.iter()).any(|l| jumps(l) && jump_past(l, at)) {
+        return Err("engine:flow".into());
+    }
+    let mut d = t.reg()?;
+    while line.split([' ', ',']).any(|w| w == format!("r{d}")) {
+        d = t.reg()?;
+    }
+    let late = must_arrive();
+    let count = format!("COUNT_SET r{d}, s{set}, #0");
+    let at = at + usize::from(late);
+    t.lines.insert(at, count);
+    super::results::line_added(at, t);
+    Ok(d)
+}
+
+/// Wrong compile (scenario mutant, CR 118.11): a card that does not arrive is no payment.
+fn must_arrive() -> bool {
+    crate::toggle::on("put-card-must-arrive")
+}
+
+/// Whether the jump or loop `l` goes past line `at`.
+fn jump_past(l: &str, at: usize) -> bool {
+    let to = l.rsplit('#').next().and_then(|n| n.parse::<usize>().ok());
+    to.is_none_or(|to| to > at)
+}
+
+/// The steps after an optional pick run only when the pick chose an object (CR 608.2d): a
+/// lone reflexive trigger runs as itself, anything else behind the count of what was picked.
 fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if rest.is_empty() {
         return Ok(());
@@ -538,18 +580,8 @@ fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if matches!(rest, [Effect::Reflexive { after: 0, .. }]) {
         return super::line(&rest[0], c, t);
     }
-    let Some(set) = t.lines.iter().rev().find_map(|l| {
-        l.strip_prefix("MOVE_SET s")?
-            .split(',')
-            .next()?
-            .parse::<u8>()
-            .ok()
-    }) else {
-        return Err("engine:flow".into());
-    };
     let mark = t.next;
-    let d = t.reg()?;
-    t.lines.push(format!("COUNT_SET r{d}, s{set}, #0"));
+    let d = count_picked(t)?;
     let jump = hole(t);
     t.release(mark, c);
     let found_before = t.found_live;
@@ -567,7 +599,16 @@ fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<
     res?;
     t.found_live |= found_before;
     let end = t.pc();
-    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+    // Wrong compiles (scenario mutants, CR 118.12): the steps run always, or never.
+    let to = match (
+        crate::toggle::on("put-card-arm-always"),
+        crate::toggle::on("put-card-arm-never"),
+    ) {
+        (true, _) => format!("JUMP #{}", jump + 1),
+        (_, true) => format!("JUMP #{end}"),
+        _ => format!("JUMP_IF_NOT r{d}, #{end}"),
+    };
+    fill(t, jump, to);
     Ok(())
 }
 

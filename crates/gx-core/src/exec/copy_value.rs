@@ -10,7 +10,7 @@ use gx_prog::op::Arg;
 use gx_view::ce::part::copy_val;
 use gx_view::derive::Buffer;
 
-use super::super::{Exec, ExecError, derive_err, live};
+use super::super::{Exec, ExecError, derive_err};
 use super::At;
 
 impl Exec<'_> {
@@ -37,7 +37,7 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let v = if let Some(si) = live(g, src) {
+        let v = if let Some(si) = self.here(g, src) {
             self.work
                 .derive
                 .pull(&*g, d, gx_view::derive::ViewId::Chars)

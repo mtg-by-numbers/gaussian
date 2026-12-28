@@ -8,9 +8,15 @@ use gx_state::event::emit::{
 };
 use gx_state::facts;
 use gx_state::store::ObjRef;
-use gx_state::store::d06_layers::LkiSpill;
-use gx_state::store::d08_triggers::Pending;
-use gx_state::zone::{self, END};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Lki, SeatFacts, Slot};
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_state::store::d06_layers::{CeRecord, LkiSpill};
+use gx_state::store::d07_replacement::Shield;
+use gx_state::store::d08_triggers::{Delayed, Pending, TrigMark};
+use gx_state::store::d10_combat::Combatant;
+use gx_state::store::d11_copy_faces::Pile;
+use gx_state::store::d15_everything_in::Sticker;
+use gx_state::zone::{self, END, HIDDEN_INCARNATION};
 
 /// Highest CR 607 card-ability link id (`gx_core::marks::link::CARD`,
 /// `0x0000..=0x00FF`): `LINK` (CR 607.1) and `HIDEAWAY` (CR 702.75a) both
@@ -77,6 +83,10 @@ const CREWED_LINKS: (u16, u16) = (0x7E98, 0x7E99);
 /// the resolution marks hold their source's tag (CR 603.7h).
 const RESOLVED_LINKS: (u16, u16) = (0x7E30, 0x7E37);
 
+/// `gx_core::marks::link::LINK_ORIGIN` and `RESOLVED_ORIGIN`: the tag of the card a gained ability is of
+/// (CR 607.5).
+const ORIGIN_LINKS: [u16; 2] = [0x7FBD, 0x7E9A];
+
 /// Whether a link row with id `link` carries a 16-bit object tag in `value`
 /// (mirror of `gx_core::marks::link::is_tag_valued`, pinned equal by
 /// `crates/gx-scenario/tests/blob_link_tag.rs`).
@@ -92,6 +102,8 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
         || link == PAID_OBJECT_LINK
         || link == PAIRED_LINK
         || link == PILE_FIRST_LINK
+        || link == ORIGIN_LINKS[0]
+        || link == ORIGIN_LINKS[1]
         || (link >= LATER_OBJECT_LINKS.0 && link <= LATER_OBJECT_LINKS.1)
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
         || (link >= RESOLVED_LINKS.0 && link <= RESOLVED_LINKS.1)
@@ -172,52 +184,148 @@ pub(super) const fn decode_link_tag(tag: u16) -> Option<(u16, u16)> {
     }
 }
 
-/// A 16-bit link tag with its 12-bit slot replaced by that slot's CIx,
-/// keeping its 4-bit incarnation; `0` and out-of-range slots are unchanged.
-#[inline]
-fn re_tag(v: u16, inv: &[u16]) -> u16 {
-    let Some((slot, inc)) = decode_link_tag(v) else {
-        return 0;
-    };
-    match inv.get(usize::from(slot)) {
-        Some(&c) => (c & 0x0FFF) | (inc << 12),
-        None => v,
-    }
+/// Where each slot's object goes: how every place that names one is rewritten.
+#[derive(Clone, Copy)]
+pub(super) struct To<'a> {
+    /// The new number of each slot.
+    pub(super) inv: &'a [u16],
+    /// Empty for the canonical form, where a reference follows its slot's number whether or not the
+    /// object is still there. For a seat's copy, the incarnation of each hidden card that gets a new
+    /// number (0: it keeps its own): a reference to that object follows it as [`HIDDEN_NAMED`], and one to
+    /// an object that is gone stays as it is, or it would tell that the two are one card (CR 400.7).
+    /// With [`WAS_SPELL`] the spell that became the permanent follows it too, as [`HIDDEN_SPELL`]: all saw
+    /// that the two are one card. [`HIDDEN_INCARNATION`] marks a card of a library or hand, which only its
+    /// zone names.
+    pub(super) was: &'a [u16],
 }
 
-/// An ObjRef-form value with its slot replaced by that slot's CIx;
-/// incarnation-0 values (none, a seat, a set id) unchanged.
-fn re(v: u32, inv: &[u16]) -> u32 {
-    let r = ObjRef::from_u32(v);
-    match (r.incarnation, inv.get(usize::from(r.slot))) {
-        (0, _) | (_, None) => v,
-        (inc, Some(&c)) => ObjRef {
-            slot: c,
-            incarnation: inc,
+/// The incarnation, in a seat's copy, of the face-down spell that a card with a new number was before.
+/// No object of a game reaches it, and unlike [`HIDDEN_INCARNATION`] its link tag is never 0.
+pub(super) const HIDDEN_SPELL: u16 = HIDDEN_INCARNATION + 1;
+
+/// The incarnation of a face-down card with a new number in a seat's copy: the one after the spell's.
+pub(super) const HIDDEN_NAMED: u16 = HIDDEN_SPELL + 1;
+
+/// Beside an incarnation in [`To::was`]: the permanent was a spell, and its spell is named too.
+pub(super) const WAS_SPELL: u16 = 0x8000;
+
+impl To<'_> {
+    /// The new number of `slot`.
+    fn slot(self, slot: u16) -> u16 {
+        self.inv.get(usize::from(slot)).copied().unwrap_or(slot)
+    }
+
+    /// The incarnation that a reference to `slot` at `inc` gets, of which `bits` are stored; `None` if it
+    /// stays as it is.
+    fn follows(self, slot: u16, inc: u16, bits: u16) -> Option<u16> {
+        if self.was.is_empty() {
+            return Some(inc);
         }
-        .to_u32(),
+        let was = self.was.get(usize::from(slot)).copied().unwrap_or(0);
+        let own = was & !WAS_SPELL;
+        if own == 0 || own == HIDDEN_INCARNATION {
+            None
+        } else if own & bits == inc {
+            Some(HIDDEN_NAMED & bits)
+        } else if was & WAS_SPELL != 0 && (own - 1) & bits == inc {
+            Some(HIDDEN_SPELL & bits)
+        } else {
+            None
+        }
+    }
+
+    /// An ObjRef-form value; one of incarnation 0 (none, a seat, a set id) stays.
+    fn obj(self, v: u32) -> u32 {
+        let r = ObjRef::from_u32(v);
+        if r.incarnation == 0 || usize::from(r.slot) >= self.inv.len() {
+            return v;
+        }
+        match self.follows(r.slot, r.incarnation, u16::MAX) {
+            Some(incarnation) => ObjRef {
+                slot: self.slot(r.slot),
+                incarnation,
+            }
+            .to_u32(),
+            None => v,
+        }
+    }
+
+    /// A 16-bit link tag; `0` and out-of-range slots stay.
+    fn tag(self, v: u16) -> u16 {
+        let Some((slot, inc)) = decode_link_tag(v) else {
+            return 0;
+        };
+        if usize::from(slot) >= self.inv.len() {
+            return v;
+        }
+        match self.follows(slot, inc, 0x000F) {
+            Some(inc) => (self.slot(slot) & 0x0FFF) | (inc << 12),
+            None => v,
+        }
+    }
+
+    /// A `slot + 1` link (0 none).
+    fn next(self, v: u16) -> u16 {
+        match v.checked_sub(1) {
+            Some(s) if usize::from(s) < self.inv.len() => self.slot(s).saturating_add(1),
+            _ => v,
+        }
+    }
+
+    /// Whether a set of slots may name `slot`: not a card of a hidden library or hand.
+    fn in_sets(self, slot: usize) -> bool {
+        self.was.get(slot) != Some(&HIDDEN_INCARNATION)
     }
 }
 
-/// A `slot + 1` link (0 none) through `inv`.
-fn re1(v: u16, inv: &[u16]) -> u16 {
-    match v.checked_sub(1).and_then(|s| inv.get(usize::from(s))) {
-        Some(&c) => c.saturating_add(1),
-        None => v,
-    }
+/// Rewrites the named ObjRef fields of every row of a pool. The other fields of the record are listed
+/// too, so a record that gets a new one is not built until it is said here whether it names an object.
+macro_rules! rw {
+    ($pool:expr, $to:ident, $t:ident: $($f:ident),+; $($plain:ident),+ $(,)?) => {
+        for r in $pool.iter_mut() {
+            let $t { $($f,)+ $($plain: _),+ } = r;
+            $( *$f = $to.obj(*$f); )+
+        }
+    };
 }
+
+/// Fails to build when a record has a field that is not listed: those before the semicolon name slots
+/// and are rewritten by hand in this module, the others name none.
+macro_rules! fields {
+    ($t:ident: $($f:ident),+; $($plain:ident),+ $(,)?) => {
+        const _: fn($t) = |r| {
+            let $t { $($f: _,)+ $($plain: _),+ } = r;
+        };
+    };
+}
+
+fields!(Slot: attached, stack_source, attach_head, attach_next;
+    incarnation, card, face, zone, bits_owner, known, status, damage, timestamp, counters_0, counters_1,
+    counters_2, spill, cast_x, cast_flags, stack_ability, targets_at, choice_at, pile, cast_as, down, base,
+    origin, cmdr, ctl_base);
+fields!(LinkedAbilityRecord: owner, value; link);
+fields!(CeRecord: src, scope, until, regs; ts, routine, part, layer, bits_controller, dur_kind);
+fields!(Pending: source, subject;
+    ability, amount, batch, source_lki, subject_lki, controller, flags, group_at, reserve);
+fields!(SeatFacts: ring_bearer;
+    turns_taken, ring_level, room, dungeon, dungeons_done, start_life, experience, tickets, ctl_by, reserve);
+fields!(CounterCell: slot; cell, stamp, next);
+// By their kind (`gx_state::facts::lki_spill_kind`), in `gx-state`'s `lki_row_*_retarget`.
+fields!(LkiSpill: items; next, kind, count);
 
 /// A bitmap indexed by slot, re-indexed by CIx: bit `inv[s]` of `out` is
 /// bit `s` of `src`. Walks the set bits only.
-fn permute_bits(src: &[u32], inv: &[u16], out: &mut [u32]) {
+fn permute_bits(src: &[u32], to: To<'_>, out: &mut [u32]) {
     out.fill(0);
     for (i, word) in src.iter().enumerate() {
         let mut b = *word;
         while b != 0 {
             let s = i * 32 + b.trailing_zeros() as usize;
             b &= b - 1;
-            let c = usize::from(inv.get(s).copied().unwrap_or(s as u16));
-            if let Some(w) = out.get_mut(c / 32) {
+            let c = usize::from(to.slot(s as u16));
+            if to.in_sets(s)
+                && let Some(w) = out.get_mut(c / 32)
+            {
                 *w |= 1 << (c % 32);
             }
         }
@@ -228,24 +336,24 @@ fn permute_bits(src: &[u32], inv: &[u16], out: &mut [u32]) {
 /// and the zone order (unordered segments sorted by CIx: their order is
 /// engine noise, 12 "Decisions": zone order).
 pub(super) fn rewrite_slots(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
-    let inv = &*w.inv;
+    let to = w.to();
     // The trigger-record sweep's hint is engine bookkeeping, not game state:
     // game-equal stores give one blob (08 "Lifetimes").
     for x in o.facts.iter_mut() {
         *x &= !facts::MARK_SRC.mask();
     }
     for (s, r) in o.slots.iter_mut().zip(w.rank.iter()) {
-        s.attached = re(s.attached, inv);
-        s.stack_source = re(s.stack_source, inv);
-        s.attach_head = re1(s.attach_head, inv);
-        s.attach_next = re1(s.attach_next, inv);
+        s.attached = to.obj(s.attached);
+        s.stack_source = to.obj(s.stack_source);
+        s.attach_head = to.next(s.attach_head);
+        s.attach_next = to.next(s.attach_next);
         if s.timestamp != 0 && s.zone != zone::NONE {
             s.timestamp = *r;
         }
     }
-    permute_bits(p.free, inv, o.free);
+    permute_bits(p.free, to, o.free);
     for x in o.order.iter_mut().filter(|x| **x != END) {
-        *x = inv.get(usize::from(*x)).copied().unwrap_or(*x);
+        *x = to.slot(*x);
     }
     for z in 0..=u8::MAX {
         if zone::repositions(z, p.n) {
@@ -261,55 +369,48 @@ pub(super) fn rewrite_slots(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     }
 }
 
-/// Rewrites the named ObjRef fields of every row of a pool.
-macro_rules! rw {
-    ($pool:expr, $inv:ident: $($f:ident),+) => {
-        for r in $pool.iter_mut() {
-            $( r.$f = re(r.$f, $inv); )+
-        }
-    };
-}
-
 /// Rewrites every pool's references to CIx.
 pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
-    let inv = &*w.inv;
-    rw!(o.lki, inv: old, new_ref, attached);
-    rewrite_held_images(p, inv, o.lki_spill);
-    canonicalize_pending(p, inv, o.pending, o.pending_free);
-    rw!(o.delayed, inv: source, named);
-    rw!(o.trig, inv: source);
-    rw!(o.shields, inv: source, recipient);
-    rw!(o.combatants, inv: obj, target, declared_target);
+    let to = w.to();
+    rw!(o.lki, to, Lki: old, new_ref, attached; from, to, bits_owner, refs, chars_copy);
+    rewrite_held_images(p, to, o.lki_spill);
+    canonicalize_pending(p, to, o.pending, o.pending_free);
+    rw!(o.delayed, to, Delayed: source, named;
+        routine, subject_filter, named_lki, expires, kind, qualifier, controller, flags, player, reserve, number);
+    rw!(o.trig, to, TrigMark: source; ability, bits_last_turn);
+    rw!(o.shields, to, Shield: source, recipient; remaining, source_filter, rider, bits_controller, flags);
+    rw!(o.combatants, to, Combatant: obj, target, declared_target; flags, bits_band, defending, reserve);
     for (i, r) in o.links.iter_mut().enumerate() {
         // The slot of a gone writer names nothing: two games that differ only in it are one game.
         r.owner = if is_seat_rule_link(r.link) && used(p.links.1, i) {
             ObjRef::NONE.to_u32()
         } else {
-            re(r.owner, inv)
+            to.obj(r.owner)
         };
         if used(p.links.1, i) && is_tag_valued_link(r.link) {
-            r.value = re_tag(r.value, inv);
+            r.value = to.tag(r.value);
         }
     }
-    rw!(o.piles, inv: obj);
-    rw!(o.stickers, inv: obj);
+    rw!(o.piles, to, Pile: obj;
+        len, flags, refs, comp_0_top, comp_1, comp_2, comp_3, comp_4, comp_5, comp_6, comp_7, comp_8, comp_9);
+    rw!(o.stickers, to, Sticker: obj; sticker, owner, sticker_kind, value, ts);
     for r in o.ce.iter_mut() {
-        (r.src, r.scope) = (re(r.src, inv), re(r.scope, inv));
+        (r.src, r.scope) = (to.obj(r.src), to.obj(r.scope));
         if until_is_obj(r) {
-            r.until = re(r.until, inv);
+            r.until = to.obj(r.until);
         }
         let excl = live_excl(r);
         if excl != 0 {
-            let mapped = re(excl, inv);
+            let mapped = to.obj(excl);
             // Fits: repack a rewritten 32-bit ObjRef into two 16-bit cells.
             r.regs[0] = mapped as u16 as i16;
             r.regs[1] = (mapped >> 16) as u16 as i16;
         }
     }
     for t in o.targets.iter_mut() {
-        *t = ObjRef::from_u32(re(t.to_u32(), inv));
+        *t = ObjRef::from_u32(to.obj(t.to_u32()));
     }
-    rewrite_activated_choices(p.slots, inv, o.choices);
+    rewrite_activated_choices(p.slots, to, o.choices);
 }
 
 /// Canonical sort key for a pending trigger row after CIx rewrite.
@@ -332,15 +433,15 @@ fn pending_key(p: &Pending) -> (u32, u32, u16, u16, u16, u16, u16, u8, u8, u16, 
 /// Rewrites pending triggers' object references to CIx, packs all live rows into
 /// `0..n` in canonical sorted order, zeroes the remaining rows, and sets
 /// `pending_free` to one fixed free-list pattern (rows `0..n` used, `n..len` free).
-fn canonicalize_pending(p: &Parts<'_>, inv: &[u16], out: &mut [Pending], free_out: &mut [u32]) {
+fn canonicalize_pending(p: &Parts<'_>, to: To<'_>, out: &mut [Pending], free_out: &mut [u32]) {
     let mut n = 0usize;
     for (i, row) in p.pending.0.iter().enumerate() {
         if !used(p.pending.1, i) {
             continue;
         }
         let mut r = *row;
-        r.source = re(r.source, inv);
-        r.subject = re(r.subject, inv);
+        r.source = to.obj(r.source);
+        r.subject = to.obj(r.subject);
         if let Some(dst) = out.get_mut(n) {
             *dst = r;
             n += 1;
@@ -361,12 +462,12 @@ fn canonicalize_pending(p: &Parts<'_>, inv: &[u16], out: &mut [Pending], free_ou
 /// Rewrites the targets of every spell an LKI row holds, as it last was on
 /// the stack (CR 608.2h), and every object that was attached to, blocked or attacked by an
 /// object that has left; a player is a small number and stays.
-fn rewrite_held_images(p: &Parts<'_>, inv: &[u16], spill: &mut [LkiSpill]) {
+fn rewrite_held_images(p: &Parts<'_>, to: To<'_>, spill: &mut [LkiSpill]) {
     for (i, l) in p.lki.0.iter().enumerate() {
         if used(p.lki.1, i) {
-            lki_row_spell_retarget(l, spill, |v| re(v, inv));
-            lki_row_objects_retarget(l, spill, |v| re(v, inv));
-            lki_row_attacked_retarget(l, spill, |v| re(v, inv));
+            lki_row_spell_retarget(l, spill, |v| to.obj(v));
+            lki_row_objects_retarget(l, spill, |v| to.obj(v));
+            lki_row_attacked_retarget(l, spill, |v| to.obj(v));
         }
     }
 }
@@ -374,11 +475,7 @@ fn rewrite_held_images(p: &Parts<'_>, inv: &[u16], spill: &mut [LkiSpill]) {
 /// Rewrites any bound `ObjRef` held in an activated ability's `choices` run
 /// (CR 702.49c: the returned attacker's defender); seats (`incarnation == 0`)
 /// are unchanged by [`re`].
-fn rewrite_activated_choices(
-    slots: &[gx_state::store::d01_store_identity_zones::Slot],
-    inv: &[u16],
-    choices: &mut [u32],
-) {
+fn rewrite_activated_choices(slots: &[Slot], to: To<'_>, choices: &mut [u32]) {
     for s in slots {
         if s.stack_source != 0
             && s.cast_flags & gx_state::event::push_ability::ACTIVATED != 0
@@ -386,30 +483,33 @@ fn rewrite_activated_choices(
             && let Some(run) = choices.get_mut(first..first + n)
         {
             for v in run.iter_mut() {
-                *v = re(*v, inv);
+                *v = to.obj(*v);
             }
         }
     }
 }
 
-/// Rewrites seat ring-bearer links, counter cells' owners, locked sets, and
-/// every ranked timestamp; `next_ts` follows the last rank.
+/// Rewrites seat ring-bearer links, counter cells' owners and locked sets.
 pub(super) fn rewrite_rest(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
-    let inv = &*w.inv;
+    let to = w.to();
     for sf in o.seat_facts.iter_mut() {
-        sf.ring_bearer = re1(sf.ring_bearer, inv);
+        sf.ring_bearer = to.next(sf.ring_bearer);
     }
     for (i, c) in o.counters.iter_mut().enumerate() {
         if used(p.counters.1, i) {
-            c.slot = inv.get(usize::from(c.slot)).copied().unwrap_or(c.slot);
+            c.slot = to.slot(c.slot);
         }
     }
     let words = p.locked.len() / ce_scope::SETS as usize;
     if words > 0 {
         for (src, out) in p.locked.chunks(words).zip(o.locked.chunks_mut(words)) {
-            permute_bits(src, inv, out);
+            permute_bits(src, to, out);
         }
     }
+}
+
+/// Rewrites every timestamp but the slots' to its rank; `next_ts` follows the last one.
+pub(super) fn rank_rest(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     let items = w.items.get(..w.n_items).unwrap_or(&[]);
     for (r, it) in items.iter().enumerate() {
         let rank = r as u32 + 1;

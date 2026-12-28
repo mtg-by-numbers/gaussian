@@ -43,6 +43,7 @@ const KEPT: &[(&str, &str)] = &[
     ("has_counter_limits", "no real card states a limit on its own counters yet: the front does not lower the release's one (not lowered for other reasons too), so the default is right until it does (CR 704.5r)"),
     ("counter_limit", "the same: no real face has one, so None is the answer for every face (CR 704.5r)"),
     ("has_source_pick", "read off RealBook's own routines once, by `rare_scan`, for the word that `rare` answers (CR 609.7a)"),
+    ("links_cards", "as `has_source_pick` (CR 607.2a)"),
     ("has_source_while", "as `has_source_pick` (CR 611.2b)"),
     ("has_delayed_source", "as `has_source_pick` (CR 603.7d)"),
     ("rare_scan", "reads RealBook's own methods once, when `RealBook::of` makes the word that `rare` answers"),

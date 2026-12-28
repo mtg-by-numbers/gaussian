@@ -1,0 +1,42 @@
+# A creature of p1 (Oracle id 4abb4fb0) can't be equipped. The equip ability may target it, but the
+# Equipment doesn't move (CR 301.5b, 701.3b): it stays on the creature it equips. An Aura may
+# enchant the creature all the same.
+scenario a-real-creature-that-cant-be-equipped-leaves-the-equipment-where-it-is
+cites 704.5n 101.2
+source cr-rule 704.5n
+seats 4
+format commander
+tag attach prohibition oracle multiplayer
+def "Stand-in Goblin" oracle 4abb4fb0-f674-44b5-962c-c66219fb0deb
+def "Stand-in Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Stand-in Blade" oracle 91415d12-b13d-4b5c-bb60-6ec6f4fdde6e
+def "Stand-in Wings" oracle f4e4060d-bfff-4991-9ae5-8f848304cd1e
+
+[setup]
+card p1 battlefield "Stand-in Goblin" as @goblin
+card p1 battlefield "Stand-in Bird" as @bird
+card p1 battlefield "Stand-in Blade" as @blade attached @bird
+card p1 hand "Stand-in Wings" as @wings
+mana p1 {U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @blade target @goblin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @wings target @goblin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @bird
+attached @wings @goblin

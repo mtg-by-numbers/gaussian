@@ -40,7 +40,9 @@ mod faces;
 mod facts;
 mod fold_hot;
 mod history;
-pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
+pub use faces::{
+    cast_as, class_level, face_change, is_solved, revealed_at_end, with_class_level, with_solved,
+};
 pub mod copies;
 mod derived;
 mod game;
@@ -48,7 +50,7 @@ mod known;
 pub mod library_order;
 mod link;
 pub use link::{
-    CHOSEN_TYPE_LINK, GONE_LINKS, LINK_BY_VALUE, PAID_OBJECT_LINK, PLAY_PERMIT_LINK,
+    CHOSEN_TYPE_LINK, FORETOLD_LINK, GONE_LINKS, LINK_BY_VALUE, PAID_OBJECT_LINK, PLAY_PERMIT_LINK,
     tag as link_tag,
 };
 mod marks;
@@ -71,7 +73,10 @@ pub use staged::{STAGED_KINDS, staged_len};
 mod target_lki;
 mod triggers;
 pub mod unpaid;
-pub use attach::{PLAYER_HOST, attached_to, chain_of, control_flag, host_seat, player_host};
+pub use attach::{
+    PLAYER_HOST, attached_to, attachments, chain_of, control_flag, host_seat, player_attachments,
+    player_host,
+};
 pub use cast::{mana, stack_word};
 pub use ce::{
     ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur,
@@ -102,8 +107,9 @@ pub use moves::{
 pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
 pub use patch::{LAYER_L1A, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
 pub use sets::{
-    CHOOSE_KIND, COLLECT_NO_EXTRA, COLLECT_NONE, COLLECT_SPLIT_EXTRA, GAME_KIND, LkiTail, MAX_SETS,
-    REPLACE_KIND, RESOLVE_KIND, RESOLVE_OBJ, TURN_KIND, choose_pick, tail as set_tail,
+    ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, COLLECT_NO_EXTRA, COLLECT_NONE, COLLECT_SPLIT_EXTRA,
+    GAME_KIND, LkiTail, MAX_SETS, PRIORITY_KIND, REPLACE_KIND, RESOLVE_KIND, RESOLVE_OBJ,
+    STEP_KIND, TURN_KIND, choose_pick, tail as set_tail,
 };
 pub use shields::{
     SHIELD_WORDS, controller, dur, shield_dur, shield_flag, shield_from_words, shield_to_words,
@@ -117,12 +123,12 @@ pub use triggers::{
     ability_group_is_named, ability_group_whole, ability_group_word_offset, ability_host_row,
     ability_other, ability_source_host, ability_tag_run, ability_tag_word, attacked_kept_unread,
     bytes_to_words, chain_head, combat_attacked, combat_blocked_by, decode_group, delayed_add,
-    delayed_from_bytes, delayed_to_bytes, encode_group, group_lki_cause, lki_awaits,
+    delayed_from_bytes, delayed_to_bytes, encode_group, group_lki_cause, image_renewed, lki_awaits,
     lki_from_bytes, lki_row_ability, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
     lki_row_blocked_by, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
     lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_to_bytes, lone_choice_at,
     lone_group_word, lowest_free, members_of, pend, pending_from_bytes, pending_lki,
-    pending_to_bytes, pflag, put as trig_put, source_lki_cause,
+    pending_to_bytes, pflag, phased_image, put as trig_put, source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).

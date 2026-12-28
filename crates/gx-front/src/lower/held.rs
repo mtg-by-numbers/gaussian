@@ -9,6 +9,8 @@
 //! (CR 614.1a).
 //! `3c0fe71c` gives an ability whose "if" stands after its event, and the data tests it only as the ability
 //! resolves, so it would trigger with the condition false (CR 603.4).
+//! `de96ef93` draws at the beginning of the upkeep of the next turn, and the data says of the next upkeep,
+//! which can be one that an effect adds to this turn (CR 500.10, 603.7b).
 //!
 //! `8ca4ca66` must choose both of its modes when it was kicked; with a legal target for only one of them the
 //! rules do not say whether that one is chosen or the ability is removed (CR 603.3c, 603.3d).
@@ -21,10 +23,13 @@
 //! counters in one event (CR 608.2f), and the card data has two conditions, as it has for two sentences,
 //! so two events would come of it (issue #7900). Off until the data has one instruction for both counters.
 //!
-//! [`IN_PLACE_OF_A_DRAW`]: seven cards whose text puts a routine in the place of a draw. A player
-//! who leaves the game while the routine asks takes the ability along that holds the rest of it, when a spell
-//! is resolving below, so the others are not asked any more (CR 608.2m, 800.4a). Off until
-//! `resolve::later` keeps each resolving object of a player who leaves.
+//! `4627691c` lets no other Aura enchant its land. An Aura spell that targets the land still enters and is
+//! put away at the next check, so its "enters" ability triggers; it has to go from the stack to the
+//! graveyard (CR 303.4g). Off until the entry of an Aura spell asks what an entry by an effect asks.
+//!
+//! `b187aeeb` has the controller of a source draw cards in place of its damage. A mana ability can deal that
+//! damage while a cost is paid (CR 605.3b, 615.5), and what stands in place of such a draw may need a routine
+//! or an answer, which nothing can give there: the game stops. Off until a draw in a payment can be replaced.
 
 /// The refusal of a card whose data says something else than the card.
 const DATA: &str = "card data:the release says something else than the card (#7716)";
@@ -35,8 +40,13 @@ const MODE_WORD: &str = "shape:any number of targets in a triggered mode";
 /// The refusal of a card whose one sentence the data gives as two instructions.
 const ONE_SENTENCE: &str = "card data:two counters of one sentence as two instructions (#7900)";
 
-/// The refusal of a card with a routine in place of a draw that a leaving player cuts short.
-const IN_PLACE_OF_A_DRAW: &str = "engine:a player leaves during a routine in place of a draw";
+/// The refusal of a card that keeps other Auras off, which an Aura spell does not ask yet.
+const AURA_SPELL: &str =
+    "engine:an Aura spell enters attached to what can't be enchanted (CR 303.4g)";
+
+/// The refusal of a card whose damage becomes draws, also while a cost is paid.
+const DRAWS_IN_A_PAYMENT: &str =
+    "engine:damage replaced by draws while a cost is paid (CR 605.3b, 615.5)";
 
 /// Each card held off and its refusal.
 const HELD: &[(&str, &str)] = &[
@@ -46,15 +56,11 @@ const HELD: &[(&str, &str)] = &[
     ),
     ("3c0fe71c-bee1-41d3-aeb5-1723028eedde", DATA),
     ("5f1e9098-f554-4505-974b-cef4b4b7b23d", DATA),
+    ("4627691c-4ed4-4add-9cc3-2e019be2f9fd", AURA_SPELL),
+    ("de96ef93-a2e0-409d-9d25-fcb2405039b5", DATA),
     ("faffc9fb-32b3-4015-8c3f-e6b45002c050", MODE_WORD),
     ("77807103-bcd5-479f-bedd-f5d97aa6d3d2", ONE_SENTENCE),
-    ("3fe5cfcd-b25f-49d8-9f60-8b4c388a9c68", IN_PLACE_OF_A_DRAW),
-    ("3fe61a65-b1c0-4d15-b379-e4ce22c96941", IN_PLACE_OF_A_DRAW),
-    ("473a7998-669d-4181-83fe-f178a2e781f0", IN_PLACE_OF_A_DRAW),
-    ("523d3e3d-8fdf-44f8-868d-7b00995e4577", IN_PLACE_OF_A_DRAW),
-    ("5966c464-5f63-4c71-9317-e2ca79da5aba", IN_PLACE_OF_A_DRAW),
-    ("888582df-4fe2-4d05-9b62-10c90aaa76f2", IN_PLACE_OF_A_DRAW),
-    ("eccc9a54-2b56-4a02-9926-258d5b2e25fb", IN_PLACE_OF_A_DRAW),
+    ("b187aeeb-5cf5-4b73-a3ef-f39188d2ba33", DRAWS_IN_A_PAYMENT),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

@@ -298,13 +298,13 @@ fn come_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// CR 502.1: the active seat's permanents phase out and in, as one batch; whether any did.
+/// CR 502.1: the active seat's permanents phase out and in, as one batch.
 pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<bool, StepError> {
+) -> Result<(), StepError> {
     let a = super::step::active(cx.g);
     if !choose::has(cx.live_mask(), a) {
-        return Ok(false);
+        return Ok(());
     }
     let bf = zone::battlefield(cx.layout_seats());
     cx.pull(ViewId::Chars)?;
@@ -333,7 +333,7 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
     }
     propose(cx, 0, n)?;
-    Ok(n != 0)
+    Ok(())
 }
 
 /// The row an effect that phases `si` in clears the `phase_in_after_leaver` fact with, if

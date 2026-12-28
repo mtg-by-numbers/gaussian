@@ -61,6 +61,7 @@ const COPIES: u16 = 12;
 const PAWS: ModePick = ModePick {
     min: 0,
     max: 3,
+    by: gx_prog::spell::PickBy::Choice,
     surcharge: [0; 8],
     budget: 5,
 };
@@ -91,6 +92,7 @@ const PAIR_DIV_OFFSETS: [u8; 4] = [0, 2, 3, 4];
 const TWO: ModePick = ModePick {
     min: 2,
     max: 2,
+    by: gx_prog::spell::PickBy::Choice,
     surcharge: [0; 8],
     budget: 0,
 };
@@ -98,6 +100,7 @@ const TWO: ModePick = ModePick {
 const ESCALATE: ModePick = ModePick {
     min: 1,
     max: 3,
+    by: gx_prog::spell::PickBy::Choice,
     surcharge: {
         let mut p = [0; 8];
         p[GENERIC] = 1;
@@ -109,6 +112,7 @@ const ESCALATE: ModePick = ModePick {
 const ONE_OR_MORE: ModePick = ModePick {
     min: 1,
     max: 3,
+    by: gx_prog::spell::PickBy::Choice,
     surcharge: [0; 8],
     budget: 0,
 };

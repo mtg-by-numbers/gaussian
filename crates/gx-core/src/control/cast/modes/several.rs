@@ -18,6 +18,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md) "Modes and their targets".
 
 use gx_prog::spell::{ModePick, ModeWhen, Spell};
+use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -82,6 +83,51 @@ fn by_condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let holds = gx_state::mutant::on("commander-modes-ignore-commander")
         || crate::trigger::cond::holds(cx.g, &*cx.d, prog, &w.cond, seat, source, None);
     Ok(if holds { w.then } else { w.otherwise })
+}
+
+/// "If you controlled a Mount as you cast this spell" (`Program::mode_when` of a spell without
+/// modes): asked as the spell becomes cast (CR 601.2i), its costs paid, and kept in the spell's
+/// mode word ([`stack_word::AS_CAST`]). A copy was not cast, so for it the answer is no (CR 707.10).
+#[inline]
+pub(in crate::control::cast) fn as_cast<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    (o, seat): (ObjRef, u8),
+) -> Result<(), StepError> {
+    match cx.env.derive.prog.mode_when(spell.routine) {
+        Some(w) if spell.modes == 0 => keep(cx, w, (o, seat)),
+        _ => Ok(()),
+    }
+}
+
+/// [`as_cast`] of a spell that asks.
+#[cold]
+#[inline(never)]
+fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    w: &ModeWhen,
+    (o, seat): (ObjRef, u8),
+) -> Result<(), StepError> {
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let prog = cx.env.derive.prog;
+    let holds = crate::trigger::cond::holds(cx.g, &*cx.d, prog, &w.cond, seat, o.to_u32(), None);
+    let answer = if holds {
+        stack_word::HELD
+    } else {
+        stack_word::NOT_HELD
+    };
+    let b = cx.batch()?;
+    let row = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(answer | stack_word::AS_CAST)
+        .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    cx.emit_with(&row, &[])?;
+    Ok(())
 }
 
 /// The modes `spell` may name: its count, at most a mode word's.

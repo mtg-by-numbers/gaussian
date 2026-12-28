@@ -28,6 +28,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-card-that-left-its-graveyard-is-not-asked-about",
             "a-real-attacker-that-left-the-battlefield-is-not-asked-about",
             "a-creature-that-left-its-owners-graveyard-is-not-asked-about",
+            "a-real-discarded-card-that-was-exiled-instead-is-not-asked-about",
+            "a-real-discarded-card-exiled-in-answer-is-not-asked-about",
+            "a-real-card-exiled-from-its-graveyard-in-answer-is-not-asked-about",
+            "a-real-blocked-creature-that-died-is-not-asked-about",
+            "a-return-at-the-next-end-step-that-may-happen-is-asked-for-then",
         ],
     ),
     (

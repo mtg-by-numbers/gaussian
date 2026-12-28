@@ -4,6 +4,7 @@
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up, an attacks or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
+//! | an intervening "if you're the defending player" on an attacks trigger ([`defended`]) | a test of the source's controller on the event, and the body in an `If` that asks the player again | 508.5, 603.4 |
 //! | an intervening "if there are at least N other ..." than the event's object, on an enters trigger whose event asks no less of the object ([`others`], [`beside`]) | a test on the event for N + 1 of the set, and the body in an `If` that counts the set without the object | 603.4, 608.2h |
 //!
 //! "If you cast it" on such a trigger is [`Filter::WasCast`] where the event already names your
@@ -21,7 +22,7 @@ use crate::lower::filter::filter as lower_filter;
 use crate::lower::{args, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Relation};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::arith::Expr;
 use gx_ir::value::{Cmp, Value as Num};
@@ -99,6 +100,9 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     };
     if let Some(f) = subject_filter(test) {
         return Some(tested(f, at, rest()?));
+    }
+    if is_defended(test) {
+        return Some(rest()?.and_then(defended));
     }
     let (set, n) = others(test).filter(|_| at == Moment::Here)?;
     Some(beside(&set, n, rest()?))
@@ -223,6 +227,48 @@ fn tested(
     if !crate::toggle::on("subject-if-not-tested-at-event") {
         *objects = Filter::AllOf(vec![std::mem::replace(objects, Filter::Any), f]);
     }
+    Ok(Ability::Triggered { event, body })
+}
+
+/// Whether the intervening "if" `test` asks that you be the defending player for the attacker the
+/// event is about (CR 508.5).
+fn is_defended(test: &Value) -> bool {
+    crate::lower::players::took::is_you(test).is_some_and(|who| {
+        kind(who) == Some("DefendingPlayerOf") && kind(args(who)) == Some("EventSubject")
+    })
+}
+
+/// The triggered ability `a` under "if you're the defending player" (CR 603.4, 508.5): you control
+/// its source as the creature attacks, so that is asked of the source's controller; as it resolves
+/// you may not any more, so the player is asked (`players::took`).
+fn defended(a: Ability) -> Result<Ability, crate::lower::Refusal> {
+    let Ability::Triggered { event, mut body } = a else {
+        return Err(shape("event subject condition"));
+    };
+    if matches!(body.effects.first(), Some(Effect::Intervening(_))) {
+        return Err(shape("event subject beside another intervening if"));
+    }
+    let theirs = Filter::Controller(Relation::DefendingPlayerOf(ObjRef::EventSubject));
+    let asked = Cond::Is(ObjRef::Source, theirs);
+    let then = std::mem::take(&mut body.effects);
+    // Scoped wrong lowering (CR 603.4): the test when the event occurs is dropped.
+    if !crate::toggle::on("subject-if-not-tested-at-event") {
+        body.effects.push(Effect::Intervening(Cond::OnEvent(Box::new(asked))));
+    }
+    // Scoped wrong lowering (CR 603.4): the test on resolution is dropped.
+    if crate::toggle::on("subject-if-not-retested") {
+        body.effects.extend(then);
+        return Ok(Ability::Triggered { event, body });
+    }
+    let defends = Cond::Kept(PlayerRef::DefendingPlayerOf(ObjRef::EventSubject));
+    body.effects.extend([
+        Effect::KeepPlayer(PlayerRef::You),
+        Effect::If {
+            cond: defends,
+            then,
+            otherwise: Vec::new(),
+        },
+    ]);
     Ok(Ability::Triggered { event, body })
 }
 

@@ -1,0 +1,120 @@
+# Four seats. Each creature of p1 that enters lets the real creature (Oracle id f8975d81) keep one creature of an opponent from
+# blocking this turn, and the second time the ability resolves in a turn that creature also has to attack until
+# the next combat phase of its controller ends (CR 608.2c, 611.2a). Three enter: only the second target has to attack,
+# and in p4's turn after that it is free.
+scenario a-real-second-resolution-orders-a-creature-to-attack-and-the-first-and-third-do-not
+cites 611.2a
+source cr-rule 611.2a
+seats 4
+format commander
+tag combat requirement duration trigger oracle multiplayer
+def "Troupe Lead" oracle f8975d81-d373-49b1-be00-9513b92877d9
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Kin" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+
+[setup]
+autopay
+card p1 battlefield "Troupe Lead" as @lead
+card p1 hand "Quick Kin" as @k1
+card p1 hand "Quick Kin" as @k2
+card p1 hand "Quick Kin" as @k3
+mana p1 {C}{C}{C}
+card p4 battlefield "Moss Bear" as @first
+card p4 battlefield "Moss Bear" as @bear
+card p4 battlefield "Moss Bear" as @third
+card p4 battlefield "Moss Bear" as @guard
+turn p1 main1 number 5
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @k1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lead p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p4 blockers blockers
+offered block @guard @lead
+not-offered block @first @lead
+not-offered block @bear @lead
+not-offered block @third @lead
+
+[actions]
+p4 block done
+p1 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p4 attackers attackers
+done-not-offered
+offered attack @bear p2
+
+[actions]
+p4 attack @bear p2
+
+[expect]
+decision p4 attackers attackers
+done-offered
+offered attack @third p2
+
+[actions]
+p4 attack done
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p4 attackers attackers
+done-offered
+offered attack @bear p2

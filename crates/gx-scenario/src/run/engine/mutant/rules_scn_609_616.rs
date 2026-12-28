@@ -38,6 +38,12 @@ group! {
     /// The player who would draw causes a discard that is made in place of the draw, and not the controller of
     /// the effect that replaces it (CR 614.6 broken).
     DrawRoutineDiscardByTheDrawer,
+    /// "The next time you would draw a card" is used up only after the routine in place of the draw, when the
+    /// player may be gone with the effect (CR 614.5, 800.4a broken).
+    DrawRoutineBeforeItsShieldIsUsed,
+    /// Of what resolves only the spell whose draw was replaced stays when its player leaves, and not the
+    /// routine that runs in place of the draw (CR 608.2m broken).
+    DepartedRoutineGoesWithItsPlayer,
 }
 
 /// The `gx_state::mutant::on` name each point variant turns on.
@@ -59,6 +65,14 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::DrawRoutineDiscardByTheDrawer,
         "draw-routine-discard-by-the-drawer",
+    ),
+    (
+        M::DrawRoutineBeforeItsShieldIsUsed,
+        "draw-routine-before-its-shield-is-used",
+    ),
+    (
+        M::DepartedRoutineGoesWithItsPlayer,
+        "departed-routine-goes-with-its-player",
     ),
 ];
 
@@ -120,6 +134,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-draw-replaced-by-a-look-at-three-takes-one-and-buries-two"],
     ),
     (
+        M::DrawRoutineBeforeItsShieldIsUsed,
+        &["614.5"],
+        &["a-player-who-leaves-while-others-discard-in-place-of-their-draw-draws-no-more"],
+    ),
+    (
+        M::DepartedRoutineGoesWithItsPlayer,
+        &["608.2m"],
+        &["a-player-who-leaves-while-each-player-returns-a-permanent-in-place-of-their-draw-stops-nobody"],
+    ),
+    (
         M::DrawRoutineEndsAsAnAbility,
         &["603.3"],
         &["a-real-look-in-place-of-a-draw-ends-without-putting-triggers-on-the-stack"],
@@ -156,6 +180,8 @@ pub const HOMES: &[(M, &str)] = &[
         M::DrawRoutineDiscardByTheDrawer,
         "gx-core::replace::filters",
     ),
+    (M::DrawRoutineBeforeItsShieldIsUsed, "gx-core::control::replace::ran"),
+    (M::DepartedRoutineGoesWithItsPlayer, "gx-core::control::resolve::later"),
     (M::DrawRoutineEndsAsAnAbility, "gx-core::control::resolve"),
 ];
 

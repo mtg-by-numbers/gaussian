@@ -22,10 +22,10 @@
 //! "You lose the game" stages the controller's departure (`gx-core::exec::
 //! game_end`); any other player set refuses `engine:lose game players`.
 //! "Choose one that hasn't been chosen [this turn]" emits no op: the
-//! trigger row's `mode_history` ([`mode_history`]) tells the engine to offer
+//! row's `mode_history` ([`mode_history`]) tells the engine to offer
 //! only the modes not yet marked on the source, and to mark the one chosen
-//! (`gx-core::control::trigger::targets`). It is legal only as the first
-//! effect of a triggered ability whose second and last is the modal effect
+//! (`gx-core::control::trigger::targets`, `control::activate::modes`). It is legal only
+//! as the first effect of a triggered or activated ability whose second and last is the modal effect
 //! (`engine:modes unchosen` elsewhere).
 
 use crate::filter::Refusal;
@@ -40,8 +40,8 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
     Err("engine:m1p fight not built".into())
 }
 
-/// The trigger row's mode memory (`gx_prog::spell::mode_history`) of a
-/// triggered ability's body: `[ModesUnchosen, Modal]` names one, a body with
+/// The mode memory (`gx_prog::spell::mode_history`) of the row of a triggered or
+/// activated ability with body `b`: `[ModesUnchosen, Modal]` names one, a body with
 /// no `ModesUnchosen` none, and any other place of it refuses.
 pub(crate) fn mode_history(b: &Body) -> Result<u8, Refusal> {
     let n = crate::walk::all(&b.effects)
@@ -103,8 +103,8 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             return Ok(());
         }
         Effect::WinGame(_) => return Err("engine:win game players".into()),
-        // Only a trigger body's first effect ([`mode_history`] reads it).
-        Effect::ModesUnchosen { .. } if t.trigger && t.lines.len() == t.prologue => {
+        // Only a body's first effect ([`mode_history`] reads it).
+        Effect::ModesUnchosen { .. } if t.lines.len() == t.prologue => {
             return Ok(());
         }
         Effect::ModesUnchosen { .. } => return Err("engine:modes unchosen".into()),

@@ -59,6 +59,10 @@ group! {
     /// `limited-permit-never-burned` in
     /// `gx-core::control::cast::origin::top_permit::each_turn`.
     LimitedNeverBurned,
+    /// Where permissions that differ cover one card the first is used and the
+    /// player is not asked (CR 601.2a). Engine point `permission-not-asked` in
+    /// `gx-core::control::cast::origin::top_permit::each_turn`.
+    PermissionNotAsked,
     /// A once-each-turn permission limited to its controller's turns is
     /// offered on every turn (CR 601.3). Engine point
     /// `limited-permit-any-turn` in
@@ -124,6 +128,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TopSkipsFlex, "permit-top-skips-flex"),
     (M::LimitedNeverBurned, "limited-permit-never-burned"),
     (M::LimitedAnyTurn, "limited-permit-any-turn"),
+    (M::PermissionNotAsked, "permission-not-asked"),
     (M::UnlimitedBurned, "unlimited-permit-burned"),
     (M::AnyColourPaysColourless, "any-colour-pays-colourless"),
     (M::PermitListsPrintedFace, "play-permit-lists-the-printed-face"),
@@ -242,6 +247,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::PermissionNotAsked,
+        &["601.3"],
+        &[
+            "a-real-permission-is-named-before-a-graveyard-cast-and-the-other-stays",
+            "a-real-permission-is-named-before-a-cast-from-the-top",
+            "a-real-permission-is-named-before-a-free-cast-from-the-hand",
+        ],
+    ),
+    (
         M::AnyColourPaysColourless,
         &["609.4b"],
         &[
@@ -323,6 +337,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TopSkipsFlex, "gx-core::control::cast::origin"),
     (M::LimitedNeverBurned, "gx-core::control::cast::origin"),
     (M::LimitedAnyTurn, "gx-core::control::cast::origin"),
+    (M::PermissionNotAsked, "gx-core::control::cast::origin"),
     (M::AnyColourPaysColourless, "gx-core::control::cast::origin"),
     (M::PermitListsPrintedFace, "gx-core::control::cast::origin"),
     (M::PermitAsksPrintedFace, "gx-core::control::cast::origin"),

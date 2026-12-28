@@ -310,6 +310,30 @@ pub(super) fn must_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     let v = cx.d.view();
     chars::get(&v, usize::from(u.obj.slot)).is_some_and(|e| e.flags & ch_flag::MUST_ATTACK != 0)
+        || gx_view::ce::next_turn_seats(&v) != 0 && this_combat(cx, u)
+}
+
+/// Whether an effect says `u` attacks in the combat phase that goes on if able (CR 508.1d, 611.2a): a record
+/// that waits for this phase (`dur::END_OF_COMBAT_OF`), which holds nothing else.
+#[cold]
+#[inline(never)]
+fn this_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    use gx_state::event::emit::dur;
+    let seat = crate::control::step::active(cx.g);
+    let phase = crate::control::step::combat_of(cx.g, seat);
+    let r = cx.g.regions();
+    let scope = u.obj.to_u32();
+    r.ce.iter().enumerate().any(|(k, rec)| {
+        rec.scope == scope
+            && rec.dur_kind == dur::END_OF_COMBAT_OF
+            && !gx_state::zone::bit(r.ce_free, k)
+            // Engine point (CR 611.2c): wrong, the order goes with whoever controls it now.
+            && (gx_view::ce::is_that_combat(rec.until, phase)
+                || gx_state::mutant::on("next-combat-follows-control"))
+    })
 }
 
 /// Whether an effect says `u` attacks a named player if able (CR 508.1d).

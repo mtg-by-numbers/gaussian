@@ -22,6 +22,10 @@ pub const FOR_GAME: u16 = 0x20;
 /// within its page and bit 6 the page (kinds 16 to 31), since bits 4 and 5 are [`UNTIL_NEXT_TURN`]
 /// and [`FOR_GAME`].
 pub const fn operand(kind: u8) -> u16 {
+    // The two pages end at 31: no effect gives a later kind.
+    if kind > 31 {
+        return u16::MAX;
+    }
     (kind as u16 & 15) | ((kind as u16 >> 4 & 1) << 6)
 }
 
@@ -62,7 +66,7 @@ pub mod kind {
     /// they had flash (CR 601.3e, 702.8a).
     pub const FLASH_FOR: u8 = 3;
     /// The seat has hexproof: an opponent's spell or ability can't target it
-    /// (CR 702.11c).
+    /// (CR 702.11c). `n` below its condition says which such keyword it is ([`ward`](super::ward)).
     pub const HEXPROOF: u8 = 4;
     /// The seat may cast, from the top of its library, the spells
     /// [`PlayerRule::filter`] passes (CR 601.3, 401.5); [`permit`] bits in
@@ -161,6 +165,16 @@ pub mod kind {
     /// 602.5): [`unusable`](super::unusable) in `n` says which, beside the condition of [`ban`](super::ban).
     /// No effect gives it for a turn.
     pub const CANT_ACTIVATE: u8 = 28;
+    /// The objects [`PlayerRule::filter`] passes can't be tapped for a crew cost (CR 101.2, 702.122d).
+    pub const CANT_CREW: u8 = 29;
+    /// The permanent with the rule, or the one it is attached to, can't have some attachments on it
+    /// ([`attached`](super::attached) in `n`; CR 101.2, 301.5, 303.4c).
+    pub const CANT_BE_ATTACHED: u8 = 30;
+
+    /// The seat may activate loyalty abilities of the permanents [`PlayerRule::filter`] passes as
+    /// [`loyalty`](super::loyalty) in `n` says (CR 606.3), always or on a condition ([`gate`](super::gate)).
+    /// Above 31: no effect gives it for a turn ([`operand`](super::operand)).
+    pub const LOYALTY_GRANT: u8 = 32;
 
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
@@ -239,6 +253,25 @@ pub mod unusable {
     pub const fn which(n: u8) -> u8 {
         n >> 3 & 0x0F
     }
+}
+
+/// What a [`kind::LOYALTY_GRANT`] rule's `n` says beside its condition (CR 606.3). Each lifts one limit; every
+/// other limit stays.
+pub mod loyalty {
+    /// Any time the player could cast an instant, not only in their main phase with an empty stack.
+    pub const ANY_TIME: u8 = 1;
+    /// Two activations a turn for each permanent, not one. Two such rules are still two.
+    pub const TWICE: u8 = 2;
+}
+
+/// The bits of a [`kind::CANT_BE_ATTACHED`] rule's `n`.
+pub mod attached {
+    /// No Aura but the permanent with the rule.
+    pub const AURA: u8 = 1;
+    /// No Equipment.
+    pub const EQUIPMENT: u8 = 1 << 1;
+    /// Said of what the permanent with the rule is attached to; without it, of that permanent itself.
+    pub const OF_HOST: u8 = 1 << 2;
 }
 
 /// The bits of a [`kind::SHOWN`] rule's `n`: the cards.
@@ -324,6 +357,17 @@ pub mod limited {
     }
 }
 
+/// What a [`kind::HEXPROOF`] rule keeps off its seat, in `n` below the condition ([`gate::plain`]).
+pub mod ward {
+    /// Being the target of an opponent's spells and abilities: hexproof (CR 702.11c).
+    pub const HEXPROOF: u8 = 0;
+    /// Being the target of any spell or ability: shroud (CR 702.18a).
+    pub const SHROUD: u8 = 1;
+    /// What an object that [`PlayerRule::filter`](super::PlayerRule::filter) passes does to it, as
+    /// protection says: targeting, Auras and damage (CR 702.16b, 702.16c, 702.16e).
+    pub const PROTECTION: u8 = 2;
+}
+
 /// The condition a rule of the kinds [`gate::takes`] names holds under, in the top three bits of its
 /// `n`: 0 for none, else 1 plus the index into `Program::repl_cond` (CR 611.3a).
 pub mod gate {
@@ -356,7 +400,7 @@ pub mod gate {
 
     /// Whether a rule of kind `k` may hold under a condition: a play permission
     /// ([`kind::is_permit`], [`kind::PLAY_FROM_EXILE`]), hexproof, additional land plays, "as though they had flash", a limit on
-    /// untapping and a floor of life.
+    /// untapping, a floor of life and more freedom with loyalty abilities.
     pub const fn takes(k: u8) -> bool {
         kind::is_permit(k)
             || matches!(
@@ -367,6 +411,7 @@ pub mod gate {
                     | kind::UNTAP_LIMIT
                     | kind::DAMAGE_FLOOR
                     | kind::PLAY_FROM_EXILE
+                    | kind::LOYALTY_GRANT
             )
     }
 
@@ -467,6 +512,8 @@ impl PlayerRule {
                         | kind::SHOWN
                         | kind::CANT_BE_TARGETED
                         | kind::CANT_ACTIVATE
+                        | kind::CANT_CREW
+                        | kind::CANT_BE_ATTACHED
                 )
     }
 }
@@ -477,11 +524,16 @@ impl Default for PlayerRule {
     }
 }
 
-/// Whether `rules` hold a [`kind::CANT_CAST`] or a [`kind::CANT_ACTIVATE`] (CR 101.2, 601.3, 602.5).
+/// Whether `rules` hold a [`kind::CANT_CAST`], [`kind::CANT_ACTIVATE`], [`kind::CANT_CREW`] or
+/// [`kind::CANT_BE_ATTACHED`], or give a player shroud or protection ([`ward`]; CR 101.2, 601.3, 602.5,
+/// 702.122d, 303.4c, 702.16b, 702.18a).
 pub fn bans(rules: &[PlayerRule]) -> bool {
-    rules
-        .iter()
-        .any(|r| matches!(r.what(), kind::CANT_CAST | kind::CANT_ACTIVATE))
+    rules.iter().any(|r| {
+        matches!(
+            r.what(),
+            kind::CANT_CAST | kind::CANT_ACTIVATE | kind::CANT_CREW | kind::CANT_BE_ATTACHED
+        ) || r.what() == kind::HEXPROOF && gate::plain(r.n) != ward::HEXPROOF
+    })
 }
 
 /// Whether `rules` hold a [`kind::CANT_BE_TARGETED`] (CR 115.1).

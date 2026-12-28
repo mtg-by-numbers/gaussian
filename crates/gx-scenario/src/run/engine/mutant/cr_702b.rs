@@ -72,6 +72,12 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::OutlastAnyTime, &["702.107", "702.107a"]),
 ];
 
+/// The `gx_state::mutant::on` name each engine point turns on.
+pub const POINTS: &[(M, &str)] = &[
+    // A granted one is in no card table: the check does not read it either.
+    (M::HexproofFromIgnored, "granted-hexproof-from-ignored"),
+];
+
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[

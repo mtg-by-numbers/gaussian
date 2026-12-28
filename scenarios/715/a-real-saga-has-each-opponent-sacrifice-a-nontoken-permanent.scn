@@ -1,0 +1,42 @@
+# CR 715.2b, 701.21a: in the third chapter of a real Saga (Oracle id 22249955) each opponent sacrifices a permanent of
+# their choice that is no token. p2 picks one of two, p3 has only a token and p4 has one permanent. The Saga goes.
+scenario a-real-saga-has-each-opponent-sacrifice-a-nontoken-permanent
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag saga sacrifice token oracle multiplayer
+def "Stand-in Saga" oracle 22249955-0741-470e-bc2b-f32d4510849b
+def "Stand-in Trinket" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Stand-in Idol" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+
+[setup]
+card p1 battlefield "Stand-in Saga" as @s counter lore 2
+card p1 battlefield "Stand-in Trinket" as @m
+card p2 battlefield "Stand-in Trinket" as @a
+card p2 battlefield "Stand-in Idol" as @b
+card p3 battlefield "Stand-in Trinket" as @k token
+card p4 battlefield "Stand-in Idol" as @d
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @b
+p4 choose @d
+
+[expect]
+zone @a battlefield
+zone @b graveyard
+zone @k battlefield
+zone @d graveyard
+zone @m battlefield
+zone @s graveyard

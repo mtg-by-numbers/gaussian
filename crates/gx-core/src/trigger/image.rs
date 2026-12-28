@@ -119,6 +119,27 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     gx_state::event::emit::lki_to_bytes(&rec)
 }
 
+/// The image and the facts word of `obj`, which is gone: as this batch found it in zone `from`, or as the
+/// ability that resolves keeps it when it left before, as a source of damage sacrificed for a cost did
+/// (CR 113.7a, 608.2h).
+pub(super) fn gone_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    (obj, from): (u32, u8),
+    before: Before<'_>,
+) -> ([u8; Lki::SIZE], u64) {
+    let now = (before.1.iter()).any(|ev| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj);
+    // Engine point (CR 608.2h): wrong, it is what is in its place by now.
+    let now = now || gx_state::mutant::on("gone-damage-source-is-the-card");
+    match crate::act::lki::held_row(g, obj).filter(|_| !now) {
+        Some((l, facts)) => (gx_state::event::emit::lki_to_bytes(&l), facts),
+        None => (
+            lki_image(g, d, obj, from, before),
+            facts_before(g, obj, before),
+        ),
+    }
+}
+
 /// The image and the facts word of `p`'s source, when it has left: as the batch found it, or for a
 /// delayed trigger as its record keeps it (CR 603.7d, 608.2h). `None` for a source that is there, or
 /// one nothing remembers.

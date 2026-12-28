@@ -17,7 +17,7 @@ const POINTS: [Point; 5] = [
     Point::Check,
     Point::StepBegins(3),
     Point::TurnBegins(0),
-    Point::EndOfCombat,
+    Point::EndOfCombat(0),
     Point::Cleanup(1),
 ];
 

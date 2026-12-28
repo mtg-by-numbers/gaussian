@@ -223,7 +223,7 @@ fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::Chars)?;
     let v = cx.d.view();
     // No card says so itself, and nothing gives a player or an object a rule now.
-    if prog.rare() & gx_prog::rare::PRINTED_BAN == 0 && !player_rules::gives_now(prog, cx.g, &v) {
+    if !player_rules::ban_now(prog, cx.g, &v) {
         return Ok(None);
     }
     let mut out = Bans {

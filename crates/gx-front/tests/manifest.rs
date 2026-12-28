@@ -1,6 +1,6 @@
 //! `Operation::Manifest` and `KeywordAction::ManifestDread` lower to
 //! `KeywordAct::Manifest` (CR 701.40a, 701.58a, 701.62a): the acting player
-//! takes the top of their own library, a number of times. The samples are
+//! takes the top of their own library or of another player's, a number of times. The samples are
 //! written by hand in the parser's shape: no card text.
 
 gx_alloc::install!();
@@ -34,6 +34,7 @@ fn top(count: &str, player: &str) -> String {
 fn act(who: PlayerRef, kind: ManifestKind, n: i32) -> Effect {
     Effect::KeywordAct(Box::new(KeywordAct::Manifest {
         who,
+        library: None,
         kind,
         count: Num::Fixed(n),
     }))
@@ -81,9 +82,15 @@ fn a_counted_number_is_read_by_last_known_information() {
 }
 
 #[test]
-fn another_players_library_refuses() {
+fn another_players_library_is_named() {
     let v = manifest(&one(YOU), false, INERT, &top(ONE, THEIRS));
-    assert!(effects_of(&v).is_err());
+    let want = Effect::KeywordAct(Box::new(KeywordAct::Manifest {
+        who: PlayerRef::You,
+        library: Some(PlayerRef::ControllerOf(ObjRef::Target(0))),
+        kind: ManifestKind::Manifest,
+        count: Num::Fixed(1),
+    }));
+    assert_eq!(effects_of(&v), Ok(vec![want]));
 }
 
 #[test]

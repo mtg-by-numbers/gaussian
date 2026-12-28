@@ -1,7 +1,9 @@
 //! Pre-batch source-LKI snapshots for live pending triggers whose source
-//! leaves its zone before `TriggerPut` runs (CR 603.3, 608.2h, 702.33d).
+//! leaves its zone or phases out before `TriggerPut` runs (CR 603.3, 608.2h, 702.26b, 702.33d).
 
-use gx_state::event::emit::{NO_LKI, TRIG_LKI_WORDS, bytes_to_words, lki_to_bytes, pending_lki};
+use gx_state::event::emit::{
+    NO_LKI, Regions, TRIG_LKI_WORDS, bytes_to_words, image_renewed, lki_to_bytes, pending_lki,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -107,13 +109,22 @@ pub(super) fn used_pending(pending_free: &[u32], len: usize) -> impl Iterator<It
         .take_while(move |&row| row < len)
 }
 
-/// Whether any live pending trigger names `src` and still holds `NO_LKI`.
-pub(super) fn pending_awaits_lki(pending: &[Pending], pending_free: &[u32], src: u32) -> bool {
-    used_pending(pending_free, pending.len()).any(|row| {
-        pending
-            .get(row)
-            .is_some_and(|p| p.source == src && p.source_lki == NO_LKI)
-    })
+/// Whether the pending trigger `p` is of `src` and holds no row of it, or one that a new image takes the place
+/// of ([`image_renewed`]).
+fn awaits<B: ?Sized>(r: &Regions<'_, B>, p: &Pending, src: u32) -> bool {
+    p.source == src
+        && (p.source_lki == NO_LKI
+            || (r.lki.get(usize::from(p.source_lki)))
+                .is_some_and(|l| image_renewed(r.slots, l, ObjRef::from_u32(src))))
+}
+
+/// The live pending triggers that [await](awaits) a row of `src`.
+pub(super) fn pending_awaiting<B: ?Sized>(
+    r: &Regions<'_, B>,
+    src: u32,
+) -> impl Iterator<Item = usize> {
+    used_pending(r.pending_free, r.pending.len())
+        .filter(move |&row| r.pending.get(row).is_some_and(|p| awaits(r, p, src)))
 }
 
 /// Builds the staged 36-word `Lki` image of departing slot `src_si` before
@@ -133,6 +144,9 @@ pub(super) fn pack_image(
     rec.from = src_slot.zone;
     if ev.event_kind() == Some(K::PopStack) {
         rec.to = zone::NONE;
+        rec.new_ref = ObjRef::NONE.to_u32();
+    } else if super::group::phases_out(ev) {
+        rec.to = rec.from; // It goes to no other zone and is the same object (CR 702.26d).
         rec.new_ref = ObjRef::NONE.to_u32();
     } else {
         rec.to = zone::unpack_dest(ev.c()).0;
@@ -196,15 +210,12 @@ impl PendingStage {
     }
 }
 
-/// Appends one image for moving object `src` and one row entry for every live
-/// pending row awaiting its LKI. The image is kept once per source, not once
-/// per trigger; only a count of distinct sources past `MAX_SNAPS`, or of rows
-/// past the pending table, is a capacity stall ([`ReplError::Staging`]), never
-/// a silent drop.
+/// Appends one image for a departing object and one row entry for each of `rows`, the
+/// pending rows awaiting it ([`pending_awaiting`]). The image is kept once per source, not once
+/// per trigger. [`ReplError::Staging`]: `st` has no room for them all, and the caller captures the source again
+/// on its own ([`rest`](super::rest)).
 pub(super) fn record_pending(
-    pending: &[Pending],
-    pending_free: &[u32],
-    src: u32,
+    rows: impl Iterator<Item = usize>,
     image: PendingImage,
     st: &mut PendingStage,
 ) -> Result<(), ReplError> {
@@ -215,13 +226,7 @@ pub(super) fn record_pending(
         n,
     } = st;
     let mut at = None;
-    for row in used_pending(pending_free, pending.len()) {
-        if !pending
-            .get(row)
-            .is_some_and(|p| p.source == src && p.source_lki == NO_LKI)
-        {
-            continue;
-        }
+    for row in rows {
         let row_u16 = row as u16;
         if out
             .get(..*n)

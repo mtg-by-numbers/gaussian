@@ -21,8 +21,7 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     if !f.reads_source_ref() || source == 0 || gx_state::mutant::on("source-ref-types-unread") {
         return HostRef::EMPTY;
     }
-    let live = resolve(g.regions().slots, ObjRef::from_u32(source))
-        .and_then(|si| chars::get(v, usize::from(si)));
+    let live = crate::act::lki::source_here(g, (None, q), source).and_then(|si| chars::get(v, si));
     let e = match live {
         Some(e) => e,
         None if gx_state::mutant::on("source-ref-held-unread") => return HostRef::EMPTY,

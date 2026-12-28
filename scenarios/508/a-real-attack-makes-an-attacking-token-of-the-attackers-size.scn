@@ -33,7 +33,7 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose 0
+p1 choose p2
 
 [expect]
 tokens p1 1 creature

@@ -2,12 +2,12 @@
 # triggers when its enchanted creature deals combat damage to a player to
 # double that creature's controller's life total at resolution (or its last
 # controller if it left), doubling negative life further down (CR 107.1b),
-# whatever happens to the Aura in between, and does nothing if the creature
-# phased out (CR 119.5, 701.10d, 702.26b). Helpers: 2/2 (14c8f55d), cant-lose
+# whatever happens to the Aura in between, also if the creature phased out:
+# its last controller counts (CR 119.5, 608.2h, 701.10d). Helpers: 2/2 (14c8f55d), cant-lose
 # (b148578c), control (adf41d29), disenchant (a7e97fa9), reattach (445c46d1),
 # destroy (938b4e2c), phase out (82506e51), basic lands (bc71ebf6, b2c6aa39, 56719f6a).
 scenario a-real-aura-double-life-control-and-leave
-cites 701.10d 702.26b
+cites 701.10d
 source cr-rule 119.5
 seats 2
 format duel
@@ -90,8 +90,8 @@ life p1 -8
 life p2 10
 
 [actions]
-# Before @a3 resolves: phase out @b3 -> phased-out creature names no seat (CR 702.26b),
-# so p1 stays at -8 (does NOT double to -16).
+# Before @a3 resolves: phase out @b3 -> p1 controlled it last (CR 608.2h),
+# so p1 doubles again (-8 -> -16, loses 8).
 p1 cast @slip target @b3 pay @u2
 p1 pass
 p2 pass
@@ -99,7 +99,7 @@ p1 pass
 p2 pass
 
 [expect]
-life p1 -8
+life p1 -16
 life p2 10
 
 [actions]
@@ -122,7 +122,7 @@ p2 pass
 
 [expect]
 zone @b2 graveyard
-life p1 -8
+life p1 -16
 life p2 20
 
 [actions]
@@ -139,5 +139,5 @@ p2 pass
 
 [expect]
 zone @a1 graveyard
-life p1 -8
+life p1 -16
 life p2 40

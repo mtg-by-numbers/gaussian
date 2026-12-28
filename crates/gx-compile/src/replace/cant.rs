@@ -53,6 +53,8 @@ const fn put(id: u8) -> (u8, u8, u16) {
 pub(crate) fn seat_event(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refusal> {
     let event = |c: &Change| match c {
         Change::NoLifeGain => Some(Ok((kind::GAIN_LIFE, qual::ANY, 0))),
+        // CR 119.8: life lost to damage and life that is paid too.
+        Change::NoLifeLoss => Some(Ok((kind::LOSE_LIFE, qual::ANY, 0))),
         Change::NoDraws(0) => Some(Ok((kind::DRAW, qual::ANY, 0))),
         // CR 121.2b: each draw is asked for itself, so of several the first is made.
         Change::NoDraws(1) => Some(Ok((kind::DRAW, qual::DRAWN_BEFORE, 0))),
@@ -88,6 +90,10 @@ pub(crate) fn seat_event(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bo
         let on = event(c).ok_or("engine:player can't change")??;
         // Wrong compile (scenario mutant `PlayerCantDrawDropped`): the draw happens.
         if on.0 == kind::DRAW && crate::toggle::on("player-cant-draw-dropped") {
+            continue;
+        }
+        // Wrong compile (scenario mutant `LockedLifeIsLost`): only the gain can't happen.
+        if on.0 == kind::LOSE_LIFE && crate::toggle::on("locked-life-is-lost") {
             continue;
         }
         let counters = on.0 == kind::ADD_COUNTERS;

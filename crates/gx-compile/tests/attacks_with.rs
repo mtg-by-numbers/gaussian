@@ -2,7 +2,7 @@
 //! 508.3a, 508.3d): `TriggerEvent::AttacksWith` is the plain attack row with
 //! the attacking player's relation and a trigger-time count of the attacking
 //! creatures equal to its `min`, so the row fires once per declaration. An
-//! intervening "if", a batch, a turn limit and "this" among the attackers refuse
+//! intervening "if" of several parts, a batch, a turn limit and "this" among the attackers refuse
 //! by name; a routine reading the event group compiles with `this::GROUP`.
 
 gx_alloc::install!();
@@ -103,18 +103,10 @@ fn every_other_shape_refuses_by_name() {
         )),
         draw(PlayerRef::You),
     ]);
-    assert_eq!(
-        refused(with(you(), creature.clone(), 2), intervening.clone()).as_deref(),
-        Some("engine:attacks with an intervening if")
-    );
-    assert_eq!(
-        refused(
-            TriggerEvent::OnceEachTurn(Box::new(with(you(), creature.clone(), 2))),
-            intervening.clone()
-        )
-        .as_deref(),
-        Some("engine:attacks with an intervening if")
-    );
+    // CR 603.4: a body's own "if" of several parts has no place beside the count.
+    let mut two = intervening.clone();
+    two.effects.insert(0, two.effects[0].clone());
+    assert!(refused(with(you(), creature.clone(), 2), two).is_some());
     assert_eq!(
         refused(
             TriggerEvent::Batch(Box::new(with(you(), creature.clone(), 2))),
@@ -209,4 +201,25 @@ fn a_once_each_turn_limit_rides_beside_the_count() {
     assert_eq!(row.cond.kind, cond::COUNT);
     assert_eq!(row.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
     assert_eq!(row.this & this::BATCH, this::BATCH);
+}
+
+/// CR 603.4, 508.3d: a count of attackers and an "if" of the body's own are asked together.
+#[test]
+fn a_count_and_an_intervening_if_are_both_members() {
+    let count = Value::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(you()),
+        filter: Filter::Any,
+    }));
+    let own = Effect::Intervening(Cond::Compare(count, Cmp::Ge, Value::Fixed(7)));
+    let row = layout::trigger_row(
+        &with(you(), Filter::Type(CardType::Artifact), 1),
+        &body(vec![own, draw(PlayerRef::You)]),
+        &Subtypes::default(),
+    )
+    .expect("the row compiles");
+    assert_eq!(row.cond.kind, cond::ALL_OF);
+    assert_eq!(row.members[0].kind, cond::COUNT);
+    assert_eq!(row.members[0].value, 1);
+    assert_eq!(row.members[1].value, 7);
 }

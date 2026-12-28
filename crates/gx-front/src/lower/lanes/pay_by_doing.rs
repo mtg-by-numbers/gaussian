@@ -167,8 +167,8 @@ fn holds_other(v: &Value, ks: &[&str], pick: Option<&Value>) -> bool {
     }
 }
 
-/// The two instructions of a pick of cards from `who`'s hand and the move of
-/// what was picked to a library (CR 608.2d, 400.3).
+/// The two instructions of a pick of cards from `who`'s hand or graveyard and the move of
+/// what was picked (CR 608.2d, 400.3).
 fn hand_pick_by(body: &[Value], who: &Value) -> bool {
     let [pick, put] = body else { return false };
     if kind(pick) != Some("Effect") || kind(put) != Some("Effect") {
@@ -177,15 +177,15 @@ fn hand_pick_by(body: &[Value], who: &Value) -> bool {
     let (p, m) = (field(args(pick), "operation"), field(args(put), "operation"));
     let a = args(p);
     let result = field(args(pick), "result");
-    let hand = field(a, "objects");
-    let own_hand = kind(hand) == Some("Zone")
-        && field(field(field(args(hand), "scope"), "Players"), "zone").str() == Some("Hand")
-        && kind(field(field(field(args(hand), "scope"), "Players"), "players")) == Some("One")
-        && args(field(field(field(args(hand), "scope"), "Players"), "players")) == who;
+    let from = field(a, "objects");
+    let own = kind(from) == Some("Zone")
+        && matches!(field(field(field(args(from), "scope"), "Players"), "zone").str(), Some("Hand" | "Graveyard"))
+        && kind(field(field(field(args(from), "scope"), "Players"), "players")) == Some("One")
+        && args(field(field(field(args(from), "scope"), "Players"), "players")) == who;
     kind(p) == Some("ChooseObjects")
         && field(a, "player") == who
         && super::pick_read::unconstrained(a)
-        && own_hand
+        && own
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(m) == Some("Move")
         && args(field(args(m), "objects")) == result
@@ -197,6 +197,16 @@ fn hand_pick_by(body: &[Value], who: &Value) -> bool {
 /// move of what was picked: "put a card from your hand on the library".
 fn hand_pick(body: &[Value]) -> bool {
     hand_pick_by(body, &node("AbilityController", Value::Null))
+}
+
+/// [`hand_pick`] of one card that `lower` says as one pick list with an else arm: a card put onto
+/// the battlefield, or one put elsewhere with nothing that follows a yes (`alone`).
+fn one_hand_pick(body: &[Value], alone: bool) -> bool {
+    let [pick, put] = body else { return false };
+    let count = field(field(args(field(args(pick), "operation")), "count"), "AsManyAsCan");
+    let to = field(args(field(args(put), "operation")), "destination");
+    let one = kind(count) == Some("Constant") && args(count).int() == Some(1);
+    one && hand_pick(body) && (alone || to.get("Battlefield").is_some())
 }
 
 /// The two instructions of choosing any number of cards from the controller's
@@ -509,11 +519,14 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
     let other_hand = payer
         .as_ref()
         .is_some_and(|p| hand_pick_by(&action, p) && then.is_empty());
+    // One card of your own is one pick list, whose empty answer is the no.
+    let one_card = payer.is_none() && one_hand_pick(&action, then.is_empty());
     if !declined.is_empty()
         && ((payer.is_none()
             && (action.iter().any(|i| holds(i, "Discard") || holds(i, "DiscardObjects"))))
             || (!milled_pick(&action)
                 && !other_hand
+                && !one_card
                 && action.iter().any(|i| holds(i, "ChooseObjects"))))
     {
         return None;

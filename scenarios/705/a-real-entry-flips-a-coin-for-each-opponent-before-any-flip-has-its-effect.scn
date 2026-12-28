@@ -1,0 +1,55 @@
+# A creature flips a coin for each opponent as it enters: a card for each flip won, damage to that
+# player for each lost. All the coins are flipped first (CR 608.2c, 705.2): when the draw for the
+# first one asks about a dredge, no coin is left and no player was dealt damage yet.
+scenario a-real-entry-flips-a-coin-for-each-opponent-before-any-flip-has-its-effect
+cites 705.2
+source cr-rule 705.2
+seats 4
+format commander
+tag coin draw oracle
+def "Stand-in Warp" oracle 7e6ca948-a66d-46a9-9174-ac7b75d7b348
+def "Stand-in Dredge Land" oracle cdc4048a-73ec-4ec1-a179-2b36c397bf1a
+
+[setup]
+card p1 hand "Stand-in Warp" as @w
+card p1 graveyard "Stand-in Dredge Land" as @g
+tape coin heads
+tape coin tails
+tape coin tails
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+tape-empty
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 choose @g
+
+[expect]
+zone @g hand
+events Draw 0
+life p1 40
+life p2 40
+life p3 37
+life p4 37
+stack 0

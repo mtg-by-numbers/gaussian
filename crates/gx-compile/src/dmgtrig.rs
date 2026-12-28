@@ -155,6 +155,8 @@ fn relation(p: &PlayerSet) -> Result<u8, Refusal> {
         PlayerSet::One(PlayerRef::You) => seat::YOU,
         PlayerSet::All => seat::ANY,
         PlayerSet::Opponents(PlayerRef::You) => seat::OPPONENT,
+        // CR 303.4, 701.3a: "to enchanted player".
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => seat::ENCHANTED_RECIPIENT,
         _ => return Err("engine:trigger player".into()),
     })
 }

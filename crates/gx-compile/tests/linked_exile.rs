@@ -2,8 +2,8 @@
 //! IR: a move out of exile of `Filter::ExiledWith { link }` reads the linked
 //! set (`LINKED_SET`, then `MOVE_SET`), and an exile of a target on a face that
 //! holds such a reader writes the link (`LINK` after `EXILE`), as do the exile of
-//! chosen objects (a `LINK` of each member of the set `MOVE_SET` left). The op text is the sequence `gx-core`'s `tests/exiled_with.rs` runs. The per-object filter
-//! use keeps its refusal (`tests/ir_seam_core.rs`).
+//! chosen objects (a `LINK` of each member of the set `MOVE_SET` left). The op text is the sequence `gx-core`'s `tests/exiled_with.rs` runs. A test of one object
+//! by the link (`atom::EXILED_WITH`) is a reader too; where no list is matched it refuses (`tests/ir_seam_core.rs`).
 //!
 //! The bodies are invented IR: no card text.
 
@@ -13,6 +13,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
 use gx_compile::routine::assemble_text;
 use gx_ir::ability::{Ability, Limits};
+use gx_ir::flow::Cond;
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{
@@ -125,6 +126,56 @@ fn the_unbuilt_uses_refuse() {
     // A move of the linked cards into exile again.
     let got = face(vec![return_linked(0, Destination::Exile)]).err();
     assert_eq!(got.as_deref(), Some("engine:linked set moved to exile"));
+}
+
+/// CR 607.2a, 608.2f: cards exiled at the same time are moved as one set, and each gets its link.
+#[test]
+fn an_exile_of_two_targets_at_once_links_both() {
+    let target = || Target {
+        kind: TargetKind::Object(Zone::Graveyard),
+        filter: Filter::Any,
+        players: Players::All,
+    };
+    let go = |i| Effect::Move(ObjSet::One(ObjRef::Target(i)), Destination::Exile);
+    let at_once = Cond::OnEvent(Box::new(Cond::All(Vec::new())));
+    let body = Body {
+        targets: vec![target(), target()],
+        effects: vec![Effect::If {
+            cond: at_once,
+            then: vec![go(0), go(1)],
+            otherwise: Vec::new(),
+        }],
+        ..Default::default()
+    };
+    let row = face(vec![activated(body), return_linked(0, Destination::Hand)]).unwrap();
+    let want = "SET_OP s0, s0, #0\nSET_ADD s0, r0, #0\nSET_ADD s0, r1, #0\nMOVE_SET s0, #5, #3\n\
+        FOR_EACH_IN r2, s0, #7\nLINK r2, #0\nNEXT #4\nRET";
+    assert_eq!(ops(&row, 0), text(want));
+}
+
+/// CR 607.2a: a target "exiled with this" is a reader, so the exile beside it writes the link; with
+/// nothing on the face that writes one, the filter would find no card and refuses.
+#[test]
+fn a_target_exiled_with_this_is_a_reader() {
+    let bury = || {
+        activated(Body {
+            targets: vec![Target {
+                kind: TargetKind::Object(Zone::Exile),
+                filter: Filter::ExiledWith { link: 0 },
+                players: Players::All,
+            }],
+            effects: vec![Effect::Move(
+                ObjSet::One(ObjRef::Target(0)),
+                Destination::Graveyard,
+            )],
+            ..Default::default()
+        })
+    };
+    let row = face(vec![exile_target(), bury()]).unwrap();
+    assert_eq!(ops(&row, 0), text("EXILE r0\nLINK r0, #0\nRET"));
+    let alone = face(vec![bury()]).err();
+    let want = "engine:exiled with the source by no instruction of its face";
+    assert_eq!(alone.as_deref(), Some(want));
 }
 
 /// CR 607.2a: an exile of what no target names is one set, and each card that arrives is linked.

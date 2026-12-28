@@ -237,7 +237,12 @@ fn only_damage(body: &[Effect]) -> bool {
 /// their tokens, put their counters or are dealt damage in an event each (CR 101.4, 608.2f).
 pub(super) fn check(lines: &[String]) -> Result<(), Refusal> {
     // The scoped wrong compiles write the loops this refuses.
-    let wrong = ["each-player-acts-in-turn", "each-opponent-token-in-turn"];
+    let wrong = [
+        "each-player-acts-in-turn",
+        "each-opponent-token-in-turn",
+        "each-flip-acts-before-the-next",
+        "seats-damaged-in-turn",
+    ];
     if wrong.into_iter().any(crate::toggle::on) {
         return Ok(());
     }
@@ -446,12 +451,29 @@ fn makes_or_moves(e: &Effect) -> bool {
                 )
         });
     }
+    // "Deals damage to that player and each creature they control", one act or the acts of one
+    // simultaneous step: all players' at once (CR 608.2f). Wrong compile (scenario mutant): one
+    // player's after another's.
+    if let Effect::If {
+        cond,
+        then,
+        otherwise,
+    } = e
+        && super::flow::is_batch(cond, otherwise)
+        && !crate::toggle::on("seats-damaged-in-turn")
+    {
+        return then.iter().any(damages_seats_objects);
+    }
+    if matches!(e, Effect::Damage { .. }) {
+        return damages_seats_objects(e);
+    }
     // "Each opponent attacking that player does the same": a test, then nothing but tokens made.
     if let Effect::If {
         then, otherwise, ..
     } = e
     {
-        let makes = |e: &Effect| matches!(e, Effect::CreateTokens(_));
+        let makes =
+            |e: &Effect| matches!(e, Effect::CreateTokens(_) | Effect::CreateTokensSized(..));
         return !then.is_empty() && then.iter().chain(otherwise).all(makes);
     }
     if let Effect::TokensEnter(x) = e {
@@ -460,12 +482,18 @@ fn makes_or_moves(e: &Effect) -> bool {
     matches!(
         e,
         Effect::CreateTokens(_)
+            | Effect::CreateTokensSized(..)
             | Effect::CreateTokenAndAttach(_)
             | Effect::PutAttached { .. }
             | Effect::Move(..)
             | Effect::PutOntoBattlefieldWithCounters { .. }
             | Effect::SetLife(..)
     )
+}
+
+/// Whether `e` is damage to a set of objects that names the looped player.
+fn damages_seats_objects(e: &Effect) -> bool {
+    matches!(e, Effect::Damage { to: Recipient::Objects(s), .. } if gather::names_seat(s))
 }
 
 /// Refuses a batch (its lines) with an op that reads what the batch has not
@@ -581,6 +609,7 @@ pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
         Expr::Life(p) => Expr::Life(player(p, k, r)),
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
         Expr::DungeonsCompleted(p) => Expr::DungeonsCompleted(player(p, k, r)),
+        Expr::Speed(p) => Expr::Speed(player(p, k, r)),
         Expr::OpponentsAttacked(p) => Expr::OpponentsAttacked(player(p, k, r)),
         Expr::OpponentsAttackedThisCombat(p) => Expr::OpponentsAttackedThisCombat(player(p, k, r)),
         Expr::CommanderCasts(p) => Expr::CommanderCasts(player(p, k, r)),
@@ -609,6 +638,7 @@ pub(super) fn cond(c: &Cond, k: u8, r: u8) -> Cond {
 fn bind_recipient(to: &Recipient, k: u8, r: u8) -> Recipient {
     match to {
         Recipient::Players(p) => Recipient::Players(set(p, k, r)),
+        Recipient::Objects(s) => Recipient::Objects(super::bound_count::set(s, k, r)),
         other => other.clone(),
     }
 }

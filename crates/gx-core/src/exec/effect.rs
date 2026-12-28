@@ -476,6 +476,18 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        if dur_kind == dur::END_OF_COMBAT_OF {
+            // CR 608.2h: whoever controls the one object now.
+            let Some(si) = live_existing(g, on.1).filter(|_| on.0) else {
+                return Ok(None);
+            };
+            let derive = &mut self.work.derive;
+            derive
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(crate::exec::error::derive_err(pc))?;
+            let seat = gx_view::chars::controller_at(&d.view(), si);
+            return Ok(seat.map(|s| (dur_kind, crate::control::step::combat_of(g, s))));
+        }
         if !guard::ends_by_state(dur_kind) {
             return Ok(guard::in_exile(g, dur_kind, (src, on.2)));
         }
@@ -502,7 +514,7 @@ impl Exec<'_> {
             return Ok(false);
         }
         // Engine point (CR 611.2b): wrong, nobody asks who controls the source, so the effect begins and ends.
-        if dur_kind != dur::WHILE_CONTROLLED
+        if !dur::needs_control(dur_kind)
             || gx_state::mutant::on("while-controlled-begins-for-anyone")
         {
             return Ok(true);

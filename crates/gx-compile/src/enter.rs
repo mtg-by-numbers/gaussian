@@ -64,6 +64,9 @@ pub struct Rows {
     /// Counter pair 0's amount is the number of cards passing this test as it
     /// enters (CR 122.6, 614.1c, 614.12; `gx_prog::enter::Entry::counted`).
     pub counted: Option<Cond>,
+    /// Counter pair 1's amount, counted in the same way (`gx_prog::enter::Entry::counted_too`), under
+    /// [`Self::pair1_if`] if there is one.
+    pub counted_too: Option<Cond>,
     /// Entering-counter grants for other permanents its controller puts onto
     /// the battlefield (CR 614.1c, 614.12; at most two per face).
     pub grants: Vec<Grant>,
@@ -119,7 +122,7 @@ pub fn is_echo(b: &gx_ir::effect::Body) -> bool {
 impl Rows {
     /// What it tests as it enters: each condition, count and choice of something to copy (CR 614.12).
     pub fn tests(&self) -> impl Iterator<Item = &Cond> {
-        let one = [&self.counted, &self.pair1_if, &self.copy];
+        let one = [&self.counted, &self.counted_too, &self.pair1_if, &self.copy];
         let up = self.turned_up.iter().flat_map(|r| &r.counted);
         one.into_iter()
             .flatten()
@@ -175,6 +178,9 @@ impl Rows {
         if let Some(c) = self.counted {
             conds[1] = c;
         }
+        if let Some(c) = self.counted_too {
+            conds[0] = c;
+        }
         if let Some(c) = with(0) {
             conds[0] = c;
         }
@@ -214,10 +220,20 @@ impl Rows {
                 }
                 // CR 107.1: the code of its numbers plus 1 ([`row`] refuses a range with none).
                 Some(Choose::Number(lo, hi)) => number_code(lo, hi).map_or(0, |c| c + 1),
+                // CR 205.3i, 305.6: the basic land types it may name, or any land type.
+                Some(Choose::LandType(of)) => of + 1,
+                // CR 205.2a: its list's number plus 1 ([`choice`] refuses one with none).
+                Some(Choose::CardType(of)) => type_list(of).map_or(0, |at| at + 1),
                 _ => 0,
             },
         }
     }
+}
+
+/// The number of the list of card types `of` (CR 205.2a), if the engine has it.
+fn type_list(of: u16) -> Option<u8> {
+    let lists = &gx_prog::chosen::CARD_TYPE_LISTS;
+    u8::try_from(lists.iter().position(|&l| l == of)?).ok()
 }
 
 /// The code of an entry's numbers from `lo` to `hi` (CR 107.1), if the engine has one.
@@ -230,7 +246,9 @@ fn number_code(lo: u8, hi: u8) -> Option<u8> {
 /// 614.12), [`kind::NONE`] for a choice that keeps none.
 const fn kept_kind(c: Choose) -> u8 {
     match c {
-        Choose::CreatureType => kind::TYPE,
+        Choose::CreatureType | Choose::LandType(_) => kind::TYPE,
+        Choose::CardType(_) => kind::CARD_TYPE,
+        Choose::Parity => kind::PARITY,
         Choose::Colour | Choose::ColourExcept(_) => kind::COLOUR,
         Choose::Word(_) => kind::WORD,
         Choose::Player | Choose::Opponent => kind::PLAYER,
@@ -344,26 +362,13 @@ pub fn row_with_filters(
         None => {}
     }
     if let Some(c) = e.choose {
-        choice(c, e, rows)?;
+        choice(c, e, st, rows)?;
     }
     if let Some(c) = &e.copy {
         copy_row(c, st, rows)?;
     }
     conditions(e, st, rows)?;
-    if let Some(f) = &e.devours {
-        // Only what the object is, by its card types or a subtype, is asked of what is sacrificed.
-        if !matches!(f, Filter::Type(_) | Filter::Subtype(_)) || rows.devours.is_some() {
-            return Err("engine:devour quality".into());
-        }
-        rows.devours = Some(Cond {
-            kind: cond::COUNT,
-            filter: crate::filter::compile(f, Site::Other, st)?,
-            ..Cond::NONE
-        });
-    }
-    if rows.devours.is_some() && rows.tapped_if.is_some() {
-        return Err("engine:devour quality".into());
-    }
+    devours(e, st, rows)?;
     for (k, n) in &e.counters {
         counters(rows, *k, n, st)?;
     }
@@ -392,10 +397,31 @@ pub fn row_with_filters(
     }
     // The counters of the copy have the cells of the entry's own, and their tests those of its conditions.
     let taken = rows.counters != Rows::default().counters
-        || [&rows.counted, &rows.pair1_if].iter().any(|c| c.is_some())
+        || [&rows.counted, &rows.counted_too, &rows.pair1_if]
+            .iter()
+            .any(|c| c.is_some())
         || rows.tapped_if.is_some();
     if taken && !rows.copy_with.is_empty() {
         return Err("engine:enter copy counters".into());
+    }
+    Ok(())
+}
+
+/// What the object may be made to devour (CR 702.82c): its row holds one condition, so another refuses.
+fn devours(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    if let Some(f) = &e.devours {
+        // Only what the object is, by its card types or a subtype, is asked of what is sacrificed.
+        if !matches!(f, Filter::Type(_) | Filter::Subtype(_)) || rows.devours.is_some() {
+            return Err("engine:devour quality".into());
+        }
+        rows.devours = Some(Cond {
+            kind: cond::COUNT,
+            filter: crate::filter::compile(f, Site::Other, st)?,
+            ..Cond::NONE
+        });
+    }
+    if rows.devours.is_some() && (rows.tapped_if.is_some() || rows.counted_too.is_some()) {
+        return Err("engine:devour quality".into());
     }
     Ok(())
 }
@@ -412,11 +438,16 @@ fn turned_up(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<()
         Value::Count(s) if others(s) => {}
         _ => return Err("engine:turned up counter amount".into()),
     }
-    counters(rows, k, n, st)
+    counters(rows, k, n, st)?;
+    // The turn of a permanent reads one count.
+    match rows.counted_too {
+        Some(_) => Err("engine:enter counted twice".into()),
+        None => Ok(()),
+    }
 }
 
 /// The choice `c` entry `e` has its controller make (CR 614.1c), one for a card.
-fn choice(c: Choose, e: &Entry, rows: &mut Rows) -> Result<(), Refusal> {
+fn choice(c: Choose, e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     // CR 702.136b: one mark holds one choice, so a second riot refuses.
     if c == Choose::Riot && rows.choose == Some(Choose::Riot) {
         return Err("engine:enter riot twice".into());
@@ -435,6 +466,25 @@ fn choice(c: Choose, e: &Entry, rows: &mut Rows) -> Result<(), Refusal> {
         && crate::routine::choose_type::name_rule(of).is_none()
     {
         return Err("engine:card name rule".into());
+    }
+    if let Choose::CardType(of) = c
+        && type_list(of).is_none()
+    {
+        return Err("engine:list of card types to choose from".into());
+    }
+    // CR 205.3i: the program numbers every type that is offered, on a card in it or not.
+    if let Choose::LandType(of) = c {
+        let basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+        for (i, t) in basic.iter().enumerate() {
+            if of & (Choose::ANY_LAND_TYPE | 1 << i) != 0 {
+                st.id(t)?;
+            }
+        }
+        if of == Choose::ANY_LAND_TYPE {
+            for t in gx_prog::subtype_kinds::names("land") {
+                st.id(t)?;
+            }
+        }
     }
     if let Choose::Number(lo, hi) = c
         && number_code(lo, hi).is_none()
@@ -492,7 +542,7 @@ fn conditions(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> 
     }
     if let Some(c) = &e.tapped_if {
         let k = tests(c, st)?;
-        if rows.counted.is_some() {
+        if rows.counted.is_some() || rows.counted_too.is_some() {
             return Err("engine:enter counted twice".into());
         }
         if rows.tapped_if.is_some_and(|x| x != k) {
@@ -637,12 +687,34 @@ fn counted_sets(
     st: &Subtypes,
     mode: u8,
 ) -> Result<(), Refusal> {
+    let c = count_row(sets, st, mode)?;
+    if rows.tapped_if.is_some() {
+        return Err("engine:enter counted twice".into());
+    }
+    if rows.counted.is_some() || rows.counters[0].0 != 0 {
+        return second_count(rows, id, c);
+    }
+    rows.counters[0] = (id, 0, false);
+    rows.counted = Some(c);
+    Ok(())
+}
+
+/// Counter pair 1 of `rows` is as many counters of `id` as `c` counts (CR 122.6): an object that both counts of an
+/// entry find is counted by each.
+fn second_count(rows: &mut Rows, id: u8, c: Cond) -> Result<(), Refusal> {
+    if rows.counters[1].0 != 0 || rows.devours.is_some() || rows.tapped_if.is_some() {
+        return Err("engine:enter counted twice".into());
+    }
+    rows.counters[1] = (id, 0, false);
+    rows.counted_too = Some(c);
+    Ok(())
+}
+
+/// The row that counts the objects of `sets` ([`counted_sets`]).
+fn count_row(sets: &[&ObjSet], st: &Subtypes, mode: u8) -> Result<Cond, Refusal> {
     let mut arms = Vec::new();
     for set in sets {
         arms.push(counted_part(set, mode)?);
-    }
-    if rows.counted.is_some() || rows.counters[0].0 != 0 || rows.tapped_if.is_some() {
-        return Err("engine:enter counted twice".into());
     }
     // Wrong on purpose under a toggle (CR 122.6): one arm of the sum is dropped.
     if crate::toggle::on("enter-sum-first-arm") {
@@ -659,14 +731,12 @@ fn counted_sets(
     if filter.reads_attached() || filter.reads_chosen() {
         return Err("engine:enter counted filter".into());
     }
-    rows.counters[0] = (id, 0, false);
-    rows.counted = Some(Cond {
+    Ok(Cond {
         kind: cond::COUNT,
         filter,
         cmp: mode,
         ..Cond::NONE
-    });
-    Ok(())
+    })
 }
 
 /// Counter pair 0 of `rows` reads a fact of the entering permanent's spell:
@@ -883,18 +953,27 @@ pub fn choice_grant(
 /// refuses `engine:enter counters`, an amount other than a constant
 /// `engine:enter counter amount`.
 fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(), Refusal> {
+    let [k, rest] = tests(c, st)?;
+    if rest != Cond::NONE {
+        return refuse("Any");
+    }
+    // CR 702.33d, 608.2c: "if it was kicked, a counter for each ...".
+    if let Value::Count(set) = n {
+        if rows.pair1_if.is_some() {
+            return Err("engine:enter counters".into());
+        }
+        second_count(rows, id, count_row(&[&**set], st, counts::COUNT)?)?;
+        rows.pair1_if = Some(k);
+        return Ok(());
+    }
     let n = match n {
         Value::Fixed(n) => u8::try_from(*n).ok().filter(|&n| n > 0),
         _ => None,
     }
     .ok_or("engine:enter counter amount")?;
-    let [k, rest] = tests(c, st)?;
-    if rest != Cond::NONE {
-        return refuse("Any");
-    }
     let p = &mut rows.counters[1];
     match rows.pair1_if {
-        Some(x) if x == k && p.0 == id && !p.2 => {
+        Some(x) if x == k && p.0 == id && !p.2 && rows.counted_too.is_none() => {
             p.1 = p.1.checked_add(n).ok_or("engine:enter counter amount")?;
         }
         None if p.0 == 0 => {
@@ -912,7 +991,8 @@ fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(),
 fn add(rows: &mut Rows, id: u8, n: u8, x: bool) -> Result<(), Refusal> {
     // A counted pair 0 takes no fixed amount (`Rows::counted`).
     let skip = usize::from(rows.counted.is_some());
-    let take = if rows.pair1_if.is_some() { 1 } else { 2 };
+    let own = rows.pair1_if.is_some() || rows.counted_too.is_some();
+    let take = if own { 1 } else { 2 };
     if let Some(p) = rows
         .counters
         .iter_mut()

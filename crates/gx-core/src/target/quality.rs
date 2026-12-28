@@ -4,7 +4,8 @@
 //!
 //! The quality is the target filter's own [`atom::SEAT_QUALITY`] atoms, and "another target" its
 //! [`atom::TARGET_REF`]; two players are set against each other by the trigger conditions' own
-//! [`seat_against`].
+//! [`seat_against`]. A combat check asks the same of the player a creature would attack, or whose
+//! creatures it would block (CR 508.1c, 509.1b).
 //!
 //! Cost: a spec that asks nothing of a player ([`Target::asks_seat`](gx_prog::spell::Target::asks_seat)) never calls this.
 //!
@@ -20,7 +21,8 @@ use gx_view::derive::{Buffer as _, ViewId};
 
 use crate::control::{Ctx, GameStore, StepError};
 use crate::trigger::cond::attacked_this_turn;
-use crate::trigger::cond::compare::{Measure, seat_against};
+use crate::trigger::cond::compare::{Measure, seat_against, seat_count};
+use crate::trigger::cond::designated_row;
 
 /// Whether `seat` is what filter `f` asks of a target player of a spell or ability controlled by
 /// `by`, whose source is `source` and which stands on the stack as `o` (its source before that).
@@ -74,6 +76,12 @@ fn is<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     o: u32,
 ) -> bool {
+    // Engine point (CR 508.1c, 509.1b): wrong, the controller is asked, not the player.
+    let seat = if gx_state::mutant::on("quality-of-the-asker") {
+        fx.controller
+    } else {
+        seat
+    };
     let other = if a.value & q::EVENT != 0 {
         crate::trigger::player::event_seat(cx.g, o)
     } else {
@@ -95,6 +103,12 @@ fn is<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let at = (&cx.d.view(), cx.env.derive.prog);
             seat_against(cx.g, at, by, fx, (seat, other), (a.cmp, q::lead(a.value)))
         }
+        q::HAS => {
+            let at = (&cx.d.view(), cx.env.derive.prog);
+            seat_count(cx.g, at, &f.counted_by(), fx, seat) >= q::lead(a.value)
+        }
+        q::POISONED => (cx.g.regions().seats.get(usize::from(seat))).is_some_and(|s| s.poison > 0),
+        q::MONARCH => designated_row(cx.g, seat, gx_state::event::designation::MONARCH),
         q::ACTIVE => cx.g.regions().turn_plan.active == seat,
         q::ATTACKED => attacked_this_turn(cx.g, seat),
         q::LOST_LIFE => crate::exec::tally::read(cx.g, usize::from(seat), tally::LIFE_LOST)

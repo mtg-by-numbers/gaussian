@@ -11,8 +11,10 @@ use super::{Facts, Field, Layout, View, obj, obj_bits, on_battlefield, put_slot,
 use crate::ce::part::{Face, Program, attach, copy_val};
 use crate::chars::{self, ch_flag};
 use crate::derive::seat_bit;
+use gx_prog::player_rule::{attached, kind};
 use gx_state::event::emit::host_seat;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 
 const _: () = assert!(ty::PERMANENT & attach::ENCHANT_PLAYER == 0);
 
@@ -120,14 +122,16 @@ pub(super) fn bits(
     let Some(he) = host.and_then(|h| chars::get(v, h)) else {
         return illegal(kind);
     };
-    if host_fits_face(
-        (prog, v.chars_spill),
-        &face,
-        e,
-        &he,
-        host_marks(f, host, chars::protection(&he)),
-        Some(si),
-    ) {
+    if host.is_some_and(|h| !kept_off(prog, (f.slots, v), (si, h), kind))
+        && host_fits_face(
+            (prog, v.chars_spill),
+            &face,
+            e,
+            &he,
+            host_marks(f, host, chars::protection(&he)),
+            Some(si),
+        )
+    {
         0
     } else {
         illegal(kind)
@@ -260,6 +264,9 @@ fn host_fits_face(
                 && (chars::types(e) & ty::CREATURE == 0
                     || f.enchant & ty::CREATURE != 0
                     || gx_state::mutant::on("equipment-creature-equips"))
+                // Engine point (CR 301.5): wrong, what it can be attached to is not asked.
+                && (host_filter_fits(prog, e, he)
+                    || gx_state::mutant::on("equipment-takes-any-creature"))
         }
         // Engine point `fortification-stays-on-nonland` (CR 301.6): wrong, it
         // stays on any permanent.
@@ -319,7 +326,8 @@ fn player_host_fits_face(
         && seat_relation_fits(prog, e, seat)
 }
 
-/// Whether the Aura with entry `e` may enchant the permanent with entry `he`
+/// Whether the Aura with entry `e` may enchant the permanent with entry `he`, or an Equipment that says
+/// what it can be attached to may equip it (CR 301.5),
 /// by the compiled filter its enchant ability names (CR 702.5a, 303.4a: "enchant
 /// tapped creature"), the one the Aura spell's target reads: tested again now,
 /// since the host may stop matching (704.5m). True for an Aura with none.
@@ -377,17 +385,92 @@ fn effective_attach(
 /// 702.16d). Shared by the state-based checks and the attach op
 /// (`gx-core::exec`, CR 701.3b); `chosen` is the host's entry choice, which a
 /// caller with the store reads and a caller without passes as
-/// [`Marks::EMPTY`](chars::chosen::Marks::EMPTY). `spill` is the `chars_spill` region, where the
-/// host's granted protections are.
+/// [`Marks::EMPTY`](chars::chosen::Marks::EMPTY).
 pub fn host_fits(
-    (prog, spill): (&dyn Program, &[u8]),
+    prog: &dyn Program,
+    (slots, v): (&[Slot], &View<'_>),
+    (si, h): (usize, usize),
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
     chosen: chars::chosen::Marks,
 ) -> bool {
     let mut face = chars::face_of(prog, e.copy);
     face.attach = effective_attach(prog, e, &face);
-    host_fits_face((prog, spill), &face, e, he, chosen, None)
+    host_fits_face((prog, v.chars_spill), &face, e, he, chosen, None)
+        && !kept_off(prog, (slots, v), (si, h), face.attach)
+}
+
+/// Whether a [`kind::CANT_BE_ATTACHED`] rule of the permanent in slot `h`, or of something attached to
+/// it, keeps the attachment of kind `what` in slot `si` off it (CR 101.2, 303.4c, 301.5c): one flag test
+/// in a program where no card prints a ban, for no effect gives such a rule. A source that lost its abilities says nothing (CR 613.1f), nor
+/// does one that is phased out (CR 702.26b).
+#[inline]
+fn kept_off(
+    prog: &dyn Program,
+    (slots, v): (&[Slot], &View<'_>),
+    (si, h): (usize, usize),
+    what: u8,
+) -> bool {
+    prog.rare() & gx_prog::rare::PRINTED_BAN != 0 && kept_off_by(prog, (slots, v), (si, h), what)
+}
+
+/// [`kept_off`] for a program with a ban.
+#[cold]
+#[inline(never)]
+fn kept_off_by(
+    prog: &dyn Program,
+    (slots, v): (&[Slot], &View<'_>),
+    (si, h): (usize, usize),
+    what: u8,
+) -> bool {
+    let bit = match what {
+        attach::AURA => attached::AURA,
+        attach::EQUIPMENT => attached::EQUIPMENT,
+        _ => return false,
+    };
+    let copies = chars::copies(v.ce_orders);
+    let says = |x: usize, of: u8| {
+        slots.get(x).is_some_and(|s| {
+            chars::flags_at(v.chars, x) & ch_flag::LOST_ALL == 0
+                && chars::ability_face(prog, copies, s, v.chars, x).is_some_and(|(card, face)| {
+                    prog.player_rules(card, face).iter().any(|r| {
+                        r.what() == kind::CANT_BE_ATTACHED
+                            && r.n & bit != 0
+                            && r.n & attached::OF_HOST == of
+                    })
+                })
+        })
+    };
+    // Engine point (CR 303.4c, 704.5m, 704.5n): wrong, no permanent keeps an attachment off.
+    !gx_state::mutant::on("attach-ban-unread")
+        && (says(h, 0)
+            || gx_state::event::emit::attachments(slots, h)
+                .any(|x| x != si && says(x, attached::OF_HOST)))
+}
+
+/// Re-tests what is attached to the host of the changed attachment in slot `si`: the change may be of
+/// one that keeps the others off ([`kept_off`]). Only for a program with a ban.
+#[cold]
+#[inline(never)]
+pub(super) fn retest_siblings(
+    f: &Facts<'_>,
+    sc: &mut [u8],
+    v: &View<'_>,
+    (lay, prog): (Layout, &dyn Program),
+    si: usize,
+    live: &mut u32,
+) -> u32 {
+    let Some(host) = f.slots.get(si).and_then(|s| f.resolve(s.attached)) else {
+        return 0;
+    };
+    let mut tested = 0u32;
+    for x in gx_state::event::emit::attachments(f.slots, host).filter(|&x| x != si) {
+        let b = obj_bits(f, v, prog, x);
+        put_slot(sc, lay, x, b, *live);
+        *live |= b;
+        tested += 1;
+    }
+    tested
 }
 
 /// Whether the attachment with `chars` entry `e` may be attached to live seat

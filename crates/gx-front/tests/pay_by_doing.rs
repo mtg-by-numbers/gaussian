@@ -383,14 +383,20 @@ fn if_you_dont_is_the_second_list_of_a_may_else() {
     assert_eq!(got, else_of(&[of_you("Draw", 1)], &[of_you("GainLife", 1)]));
 }
 
-/// A discard or a pick of cards is read by the steps after it: no else arm.
+/// A discard or a pick of several cards is read by the steps after it: no else arm. One card is one
+/// question, so it has one (CR 118.12a).
 #[test]
-fn a_discard_or_a_pick_with_an_else_arm_stays_refused() {
+fn a_discard_or_a_pick_of_several_with_an_else_arm_stays_refused() {
     let part = action_part(&[discard_hand(0)], YOU);
     let no = [of_you("Draw", 1)];
     assert!(refused(&[pay(&part, true, YOU), if_not_paid(&no, &[])]).contains("CostPart::PlayerAction"));
-    let part = action_part(&[pick_from_hand(0), put_picked_on_bottom(0)], YOU);
+    let two = pick_from_hand(0).replace(r#"{"kind":"Constant","args":1}"#, r#"{"kind":"Constant","args":2}"#);
+    let part = action_part(&[two, put_picked_on_bottom(0)], YOU);
     assert!(refused(&[pay(&part, true, YOU), if_not_paid(&no, &[])]).contains("CostPart::PlayerAction"));
+    let one = [pick_from_hand(0), put_picked_on_bottom(0)];
+    let part = action_part(&one, YOU);
+    let got = lowered(&[pay(&part, true, YOU), if_not_paid(&no, &[])]).expect("lowers");
+    assert_eq!(got, else_of(&one, &no));
     // a payment in the else arm, or a second payment after the pair
     let act = pay(&action_part(&[of_you("GainLife", 1)], YOU), true, YOU);
     let again = [act.clone(), if_not_paid(&no, &[]), act.clone()];

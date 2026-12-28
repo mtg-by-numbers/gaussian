@@ -237,7 +237,11 @@ pub(super) fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Mea
     if comparison(field(ta, "comparison"))? != want {
         return Err(shape("exists player comparison"));
     }
-    let (left, right) = (field(a, "left"), field(ta, "value"));
+    measure_of_both(b, field(a, "left"), field(ta, "value"))
+}
+
+/// What both the player bound by `b` has in `left` and the controller in `right`.
+pub(super) fn measure_of_both(b: i64, left: &Value, right: &Value) -> Result<Measure, Refusal> {
     let theirs = unbound(left, b);
     if theirs == *left {
         return Err(shape("exists player binding unused"));
@@ -475,9 +479,11 @@ fn compared(c: &Value) -> Option<(&Value, &Value)> {
 }
 
 /// Whether `v` reads what a player did earlier, but for a read of what each of them moved that
-/// `lanes::m1_earlier` has marked with its instruction.
+/// `lanes::m1_earlier` has marked with its instruction, and for what an instruction moved as it
+/// last existed: whose it was then never changes (CR 608.2h).
 fn unread(v: &Value) -> bool {
-    if crate::lower::lanes::m1_earlier::marked(v) {
+    let was = kind(v) == Some("Transition") && field(args(v), "phase").str() == Some("Before");
+    if was || crate::lower::lanes::m1_earlier::marked(v) {
         return false;
     }
     match v {

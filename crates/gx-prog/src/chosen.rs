@@ -21,7 +21,8 @@ use crate::subtype_kinds::ty;
 pub mod kind {
     /// No choice.
     pub const NONE: u8 = 0;
-    /// A creature type (CR 205.3m): its subtype id.
+    /// A creature type (CR 205.3m), or a land type of an entry that says so ([`super::land`]): its
+    /// subtype id.
     pub const TYPE: u8 = 1;
     /// A colour (CR 105.1): its index W U B R G.
     pub const COLOUR: u8 = 2;
@@ -37,6 +38,20 @@ pub mod kind {
     pub const NAME: u8 = 6;
     /// A number between two printed ones (CR 107.1, 607.2d, 614.12): the number.
     pub const NUMBER: u8 = 7;
+    /// A card type (CR 205.2a): its bit number in a face's types ([`ty`](super::ty)).
+    pub const CARD_TYPE: u8 = 8;
+    /// Odd or even (CR 107.1): 0 is even, 1 is odd.
+    pub const PARITY: u8 = 9;
+}
+
+/// What a [`kind::TYPE`] entry choice of a land type offers, for
+/// [`Entry::except`](crate::enter::Entry::except): the basic land types of a mask (Plains, Island,
+/// Swamp, Mountain, Forest are bits 0 to 4; CR 305.6), or every land type.
+pub mod land {
+    /// All five basic land types.
+    pub const BASIC: u8 = 0x1F;
+    /// Every land type (CR 205.3i).
+    pub const ANY: u8 = 0x20;
 }
 
 /// The question a kind asks, which has its candidates and says what a value is.
@@ -52,8 +67,38 @@ pub enum Question {
     Seat,
     /// The name of a card (CR 201.4) that a [`NameRule`] allows: its name id.
     Name,
+    /// One of the basic land types of a mask ([`land`]): its subtype id.
+    BasicLand(u8),
+    /// One of these card types, bits of a face's types (CR 205.2a): its bit number.
+    CardType(u16),
     /// A number (CR 107.1) from the lowest to the highest the card prints ([`numbers`]): itself.
     Number,
+}
+
+/// How many card types there are (CR 205.2a), one bit each.
+pub const CARD_TYPES: u16 = 15;
+
+/// The lists of card types that cards offer; an entry holds the place in it as its
+/// [`Entry::except`](crate::enter::Entry::except), 0 for any. A new one is a new row at the end.
+pub const CARD_TYPE_LISTS: [u16; 4] = [
+    (1 << CARD_TYPES) - 1,
+    ty::ARTIFACT | ty::CREATURE | ty::ENCHANTMENT | ty::INSTANT | ty::SORCERY,
+    ty::ARTIFACT | ty::ENCHANTMENT | ty::INSTANT | ty::SORCERY | ty::PLANESWALKER,
+    ((1 << CARD_TYPES) - 1) & !(ty::CREATURE | ty::LAND),
+];
+
+/// What an entry choice of kind `k` asks, by the entering face's
+/// [`Entry::except`](crate::enter::Entry::except) less 1, `None` for a face that says nothing.
+pub fn asked(k: u8, except: Option<u8>) -> Option<Question> {
+    let ask = row(k)?.ask;
+    match (k, except) {
+        (kind::TYPE, Some(land::ANY)) => Some(Question::Subtype(ty::LAND)),
+        (kind::TYPE, Some(of)) => Some(Question::BasicLand(of)),
+        (kind::CARD_TYPE, Some(at)) => {
+            (CARD_TYPE_LISTS.get(usize::from(at))).map(|&of| Question::CardType(of))
+        }
+        _ => Some(ask),
+    }
 }
 
 /// How many colours a colour choice lists (CR 105.1).
@@ -74,7 +119,8 @@ impl Question {
     /// ids, which the program numbers.
     pub const fn options(self) -> Option<u16> {
         match self {
-            Question::Subtype(_) | Question::Name => None,
+            Question::Subtype(_) | Question::BasicLand(_) | Question::Name => None,
+            Question::CardType(_) => Some(CARD_TYPES),
             Question::Colour => Some(COLOURS as u16),
             Question::Option(n) => Some(n as u16),
             Question::Seat => Some(SEATS as u16),
@@ -106,7 +152,7 @@ pub struct Row {
 }
 
 /// Every kind, in the order of [`kind`].
-pub const ROWS: [Row; 7] = [
+pub const ROWS: [Row; 9] = [
     Row {
         link: 0x7F46,
         ask: Question::Subtype(ty::CREATURE | ty::KINDRED),
@@ -140,6 +186,16 @@ pub const ROWS: [Row; 7] = [
     Row {
         link: 0x7F93,
         ask: Question::Number,
+        on_stack: true,
+    },
+    Row {
+        link: 0x7FBE,
+        ask: Question::CardType(CARD_TYPE_LISTS[0]),
+        on_stack: true,
+    },
+    Row {
+        link: 0x7FBF,
+        ask: Question::Option(PAIR),
         on_stack: true,
     },
 ];
@@ -200,7 +256,7 @@ pub const fn of_link(link: u16) -> Option<u8> {
 
 /// A set of kinds, bit `k` for kind `k` ([`one`]): what a reader wants of an
 /// object, so a walk over the link rows stops once it has them.
-pub type Kinds = u8;
+pub type Kinds = u16;
 
 /// The set of kind `k` alone.
 pub const fn one(k: u8) -> Kinds {
@@ -208,7 +264,12 @@ pub const fn one(k: u8) -> Kinds {
 }
 
 /// The kinds a filter's atoms compare an object with.
-pub const FILTER: Kinds = one(kind::TYPE) | one(kind::COLOUR) | one(kind::PLAYER) | one(kind::NAME);
+pub const FILTER: Kinds = one(kind::TYPE)
+    | one(kind::COLOUR)
+    | one(kind::PLAYER)
+    | one(kind::NAME)
+    | one(kind::CARD_TYPE)
+    | one(kind::PARITY);
 
 /// The kinds an ability on the stack reads from its source ([`Row::on_stack`]).
 pub const ON_STACK: Kinds = {
@@ -256,7 +317,7 @@ impl Marks {
         (v != MARK_NONE).then_some(v)
     }
 
-    /// The chosen creature type's id, 0 for none.
+    /// The chosen creature or land type's id, 0 for none.
     pub fn ty(&self) -> u16 {
         self.get(kind::TYPE).unwrap_or(0)
     }

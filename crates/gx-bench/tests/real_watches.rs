@@ -19,7 +19,7 @@ use gx_prog::spell::{self};
 fn watch(edge: u8, subtype: u32) -> Watch {
     let mut filter = Filter::ANY;
     filter.clauses[0].want = u128::from(subtype);
-    Watch { edge, filter, batches: false }
+    Watch { edge, filter, batches: false, span: 0 }
 }
 
 fn ops(local: u16) -> Vec<Op> {
@@ -101,6 +101,72 @@ fn more_than_the_most_watches_fail_the_build_with_a_clear_text() {
     let err = link(&mut over, &mut []).err().expect("one more does not");
     let want = format!("more than {} distinct watched filters", tally::MAX_WATCHES);
     assert!(err.contains(&want), "{err}");
+}
+
+/// CR 500.1: a watch of earlier turns links to a kept row over the count of one turn, a fixed tally
+/// or a watch, which two cards share; the count is then compared, and a fifth row is refused.
+#[test]
+fn a_watch_of_earlier_turns_links_to_a_kept_row() {
+    use gx_prog::spell::tally::{KEPT_FROM, Kept, MAX_KEPT, span};
+    let over = |edge: u8, subtype: u32, span: u8| Watch {
+        span,
+        ..watch(edge, subtype)
+    };
+    let life = over(edge::tally(1), 0, span::LAST_TURN);
+    let died = over(edge::DIED, 7, span::SINCE_OWN_TURN);
+    let mut rows = vec![
+        row(0, life),
+        row(0, died),
+        row(0, life),
+        row(0, watch(edge::DIED, 7)),
+    ];
+    let t = link(&mut rows, &mut []).expect("links");
+    let kept = |span, of| Kept { span, of };
+    let want = [
+        kept(span::LAST_TURN, 1),
+        kept(span::SINCE_OWN_TURN, tally::WATCH_FROM),
+    ];
+    assert_eq!(t.kept(), &want);
+    assert_eq!(t.all(), &[watch(edge::DIED, 7)], "one count of the turn");
+    let got: Vec<u16> = rows.iter().map(|r| read(&r.ops)).collect();
+    assert_eq!(
+        got,
+        [KEPT_FROM, KEPT_FROM + 1, KEPT_FROM, tally::WATCH_FROM]
+    );
+    let each = |n: usize| -> Vec<Row> {
+        (0..n as u16)
+            .map(|id| row(0, over(edge::tally(id), 0, span::LAST_TURN)))
+            .collect()
+    };
+    link(&mut each(MAX_KEPT), &mut []).expect("the most fit");
+    let err = link(&mut each(MAX_KEPT + 1), &mut []).err();
+    let err = err.expect("one more does not");
+    assert!(err.contains("more than 4 different things kept"), "{err}");
+}
+
+/// What a row holds after the turns of a round (CR 500.1): the last turn's count, whoever took it,
+/// and whether it happened since the seat's own turn.
+#[test]
+fn a_kept_row_follows_the_turns() {
+    use gx_prog::spell::tally::{Kept, span};
+    let run = |span, turns: &[(u16, bool)]| -> Vec<u16> {
+        let mut held = 0;
+        let next = |&(now, own): &(u16, bool)| {
+            held = Kept { span, of: 0 }.next(held, now, own);
+            held
+        };
+        turns.iter().map(next).collect()
+    };
+    let turns = [
+        (3, true),
+        (2, false),
+        (0, false),
+        (0, false),
+        (0, true),
+        (0, false),
+    ];
+    assert_eq!(run(span::LAST_TURN, &turns), [3, 2, 0, 0, 0, 0]);
+    assert_eq!(run(span::SINCE_OWN_TURN, &turns), [0, 1, 1, 1, 0, 0]);
 }
 
 /// An attacker's mark has twelve flags for the watches whose answer may change between two attacks

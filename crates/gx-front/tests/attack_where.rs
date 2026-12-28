@@ -76,13 +76,14 @@ fn another_defender_set_or_condition_refuses() {
     let owner =
         r#"{"Players":{"args":{"args":{"args":0,"kind":"Bound"},"kind":"OwnerOf"},"kind":"One"}}"#;
     assert_eq!(change(owner), Err("shape:rule attack who".into()));
-    // Controlling none of a thing is not "controls at least one": a count of
-    // seven cards is another test.
+    // At most so many is no quality of a player.
     let seven = unless(r#"{"args":"Island","kind":"Subtype"}"#).replace(
         r#""args":1,"kind":"Constant""#,
         r#""args":7,"kind":"Constant""#,
     );
-    assert_eq!(change(&seven), Err("shape:rule attack unless".into()));
+    let few = seven.replace("GreaterOrEqual", "LessOrEqual");
+    assert_ne!(few, seven);
+    assert_eq!(change(&few), Err("shape:rule attack unless".into()));
     // Not bound to the defending player.
     let other = unless(r#"{"args":"Island","kind":"Subtype"}"#)
         .replace(r#""args":0,"kind":"Bound""#, r#""args":1,"kind":"Bound""#);

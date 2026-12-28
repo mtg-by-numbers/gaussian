@@ -100,6 +100,7 @@ mod damage;
 mod descended;
 mod left_yard;
 mod moved;
+mod worn;
 
 pub(super) use acts::may_watch;
 pub(super) use arrived::Arrived;
@@ -109,7 +110,7 @@ use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, attack_flag, edge};
 use gx_prog::subtype_kinds::ty::{CREATURE, LAND};
 use gx_state::event::emit::kind_of;
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
+use gx_state::event::{EmitStore, Event, EventKind as K, RegionsRef, emit, tally};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, ZoneClass, unpack_dest};
@@ -157,6 +158,7 @@ pub(crate) const LEFT_GRAVEYARD: usize = gx_prog::spell::tally::LEFT_GRAVEYARD a
 // Watch `k` counts in id `WATCH_FROM + k`: in the row's this-turn range (cleared each turn).
 const _: () = assert!(WATCH_FROM as usize + MAX_WATCHES <= tally::HISTORY_FROM);
 const _: () = assert!(WATCH_FROM as usize > LEFT_GRAVEYARD);
+const _: () = assert!(gx_prog::spell::tally::KEPT_FROM as usize == tally::HISTORY_FROM);
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
@@ -360,8 +362,8 @@ where
                 }
                 let e = chars::get(&d.view(), usize::from(si));
                 if !watches.is_empty() {
-                    let slot = g.regions().slots.get(usize::from(si));
-                    tally_watch_die(pcx.prog, (e.as_ref(), ev.a, slot), (i, owner), pre);
+                    let at = (&d.view(), g.regions_ref(), usize::from(si));
+                    tally_watch_die(pcx.prog, (e.as_ref(), ev.a), at, (i, owner), pre);
                 }
                 if e.as_ref().is_some_and(|e| chars::types(e) & CREATURE != 0) {
                     if let Some(c) = pre.died.get_mut(usize::from(owner)) {
@@ -559,11 +561,8 @@ fn reads_the_death_late() -> bool {
 /// (CR 608.2h, 700.4).
 fn tally_watch_die(
     prog: &dyn gx_view::derive::Program,
-    (e, obj, slot): (
-        Option<&gx_state::store::d06_layers::ChEntry>,
-        u32,
-        Option<&gx_state::store::d01_store_identity_zones::Slot>,
-    ),
+    (e, obj): (Option<&gx_state::store::d06_layers::ChEntry>, u32),
+    (view, r, si): (&gx_view::derive::View<'_>, RegionsRef<'_>, usize),
     (i, owner): (usize, u8),
     pre: &mut Pre<'_>,
 ) {
@@ -578,11 +577,12 @@ fn tally_watch_die(
     } else {
         e.controller()
     };
-    watch_hits(
+    let worn = worn::as_it_died(prog, view, (r.slots, r.counter_spill), si);
+    watch_hits_of(
         prog,
         prog.history_watches(),
         edge::DIED,
-        (e, obj, slot),
+        (e, obj, r.slots.get(si), worn, None),
         by,
         |k| pre.watched(by, k),
     );
@@ -660,7 +660,8 @@ fn watch_hits(
     watch_hits_of(prog, watches, edge, (e, obj, slot, 0, None), ctl, hit);
 }
 
-/// [`watch_hits`] of an object with the `gx_prog::filter::atom::stack_fact` bits `facts`,
+/// [`watch_hits`] of an object with the `gx_prog::filter::atom::stack_fact` bits `facts` (of a
+/// permanent that dies its `worn` bits, [`worn::as_it_died`]),
 /// cast from the zone of the code `from` when it is a spell being cast (CR 601.2a).
 fn watch_hits_of(
     prog: &dyn gx_view::derive::Program,

@@ -6,7 +6,7 @@
 
 gx_alloc::install!();
 
-use gx_blob::redact::{N2, N4, N8, redact};
+use gx_blob::redact::{Room, redact};
 use gx_blob::{CodecError, Invalid, StoreCodec};
 use gx_state::event::emit::{
     NO_BODY, RESOLVE_KIND, frame_bytes, library_order::order_head,
@@ -32,7 +32,7 @@ fn seat_blob(g: &St, seat: u8) -> Vec<u8> {
     let mut raw = vec![0u8; St::MAX_BYTES];
     let mut out = vec![0u8; St::MAX_BYTES];
     let n = g.encode(&mut raw).unwrap();
-    let k = redact(&N4, &raw[..n], seat, &mut out).unwrap();
+    let k = redact(&raw[..n], seat, &mut Box::new(Room::<St>::ZERO), &mut out).unwrap();
     out.truncate(k);
     out
 }
@@ -173,7 +173,9 @@ fn bounced_card_metadata_and_lki_do_not_leak_after_scry() {
 #[test]
 fn redact_is_idempotent_across_layouts() {
     macro_rules! check_layout {
-        ($m:ident, $lay:ident) => {{
+        ($m:ident) => {{
+            // A frame of its own: a debug build makes each box on the stack first.
+            fn check() {
             let mut g = Box::new($m::Store::EMPTY);
             let mut d = Box::new($m::Derived::ZERO);
             for slot in 0..6u32 {
@@ -196,16 +198,19 @@ fn redact_is_idempotent_across_layouts() {
             let n = g.encode(&mut raw).unwrap();
             let mut once = vec![0u8; n];
             let mut twice = vec![0u8; n];
-            let k1 = redact(&$lay, &raw[..n], 0, &mut once).unwrap();
-            let k2 = redact(&$lay, &once[..k1], 0, &mut twice).unwrap();
+            let mut room = Box::new(Room::<$m::Store>::ZERO);
+            let k1 = redact(&raw[..n], 0, &mut room, &mut once).unwrap();
+            let k2 = redact(&once[..k1], 0, &mut room, &mut twice).unwrap();
             assert_eq!(&once[..k1], &twice[..k2], stringify!($m));
             let mut back = Box::new($m::Store::EMPTY);
             back.decode(&once[..k1]).unwrap();
+            }
+            check();
         }};
     }
-    check_layout!(n2, N2);
-    check_layout!(n4, N4);
-    check_layout!(n8, N8);
+    check_layout!(n2);
+    check_layout!(n4);
+    check_layout!(n8);
 }
 
 /// A seat's redacted copy taken in the middle of a resolution has its `Resolve`
@@ -232,4 +237,17 @@ fn mid_resolution_redacted_copy_is_refused_by_decode_with_named_error() {
 
     // Inspection via decode_view still succeeds.
     into.decode_view(&seat_copy).unwrap();
+}
+
+/// CR 401.2, 701.24a: nobody may know how a library will be shuffled. A copy with the generator of the game
+/// would let its holder compute that, so it carries none, for a player and for a spectator alike.
+#[test]
+fn a_seat_copy_holds_no_generator() {
+    let (g, _d, _) = known_library_board();
+    assert!(g.rng().is_some(), "the game itself draws from one");
+    for seat in 0..=N as u8 {
+        let mut copy = Box::new(St::EMPTY);
+        copy.decode_view(&seat_blob(&g, seat)).unwrap();
+        assert!(copy.rng().is_none(), "the copy of seat {seat} tells the next shuffles");
+    }
 }

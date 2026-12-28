@@ -628,6 +628,10 @@ pub trait Program {
     fn has_play_permits(&self) -> bool {
         false
     }
+    /// Whether any face has a rule of [`gx_prog::player_rule::kind::LOYALTY_GRANT`] (CR 606.3): asked only when a
+    /// loyalty ability is out of time or used. False by default.
+    #[rustfmt::skip]
+    fn has_loyalty_grants(&self) -> bool { false }
     /// Whether any face has a retained-mana rule (CR 500.5). False by default.
     #[rustfmt::skip]
     fn has_retain_mana(&self) -> bool { false }
@@ -648,6 +652,11 @@ pub trait Program {
     /// without [`Self::card_masks`].
     fn has_source_pick(&self) -> bool {
         any_text(self, gx_prog::op::picks_source)
+    }
+    /// Whether some text exiles cards that it or another of its object's refers to (CR 607.2a); asked
+    /// once, for [`Self::rare`].
+    fn links_cards(&self) -> bool {
+        any_text(self, gx_prog::op::links_cards)
     }
     /// Whether some ability makes an effect for as long as its source remains tapped, controlled or phased
     /// in (CR 611.2b), a given ability included; asked once, for [`Self::rare`].
@@ -812,6 +821,12 @@ pub trait Program {
     /// tally id `gx_prog::spell::tally::WATCH_FROM + k`, written by gx-core's
     /// `act` beside a batch's moves. Empty by default.
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] {
+        &[]
+    }
+    /// What the seats' rows keep of earlier turns (CR 500.1): row `k` is tally id
+    /// `gx_prog::spell::tally::KEPT_FROM + k`, written by gx-core's `control::turn` as a turn
+    /// begins. Empty by default.
+    fn history_kept(&self) -> &[gx_prog::spell::tally::Kept] {
         &[]
     }
     program::dungeon::items!();

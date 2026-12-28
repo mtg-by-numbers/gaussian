@@ -58,6 +58,7 @@ mod resumed;
 mod rows;
 mod saga;
 mod siege;
+mod warded;
 
 use self::board::stage_rows;
 pub use self::resumed::resumed;
@@ -173,61 +174,67 @@ fn zero_life_point<G: EmitStore>(g: &mut G, loss: &mut [u8; SEAT_CHECKS], summar
     }
 }
 
+/// The live seats that meet each check that loses the game (CR 704.5a to 704.5c).
+#[inline(always)]
+fn losses(cand: &sba_cand::SbaCand<'_>, live: u8) -> [u8; SEAT_CHECKS] {
+    let mut loss = [0u8; SEAT_CHECKS];
+    for chk in LOSSES {
+        if let Some(b) = loss.get_mut(chk as usize) {
+            *b = cand.seats(chk) & live;
+        }
+    }
+    loss
+}
+
 /// Gathers (09 "Pass", gather): pulls `sba_cand` and, when any SBA check has
 /// a candidate among the live seats and slots, pushes an `Sba` frame holding
 /// every candidate. Returns whether it pushed.
 pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
-    // CR 613.1b: the store controller follows layer 2 before the check. An
-    // 800.4c exile that waits on a replacement choice runs first.
+    // CR 613.1b: control follows layer 2 first. An 800.4c exile that waits on a choice runs before.
     if super::pairs::settle(cx)? {
         return Ok(true);
     }
-    let live = cx.live_mask();
-    let s = cx.g.regions().slots.len();
-    let sb = s / 8;
-    let len = frame_size(FrameKind::Sba, s, 0) - H;
+    let (live, s) = (cx.live_mask(), cx.g.regions().slots.len());
+    let (sb, len) = (s / 8, frame_size(FrameKind::Sba, s, 0) - H);
     let mut any = false;
-    // The body is zeroed only once a candidate exists: most passes have
-    // none, and the buffer is sized for the largest layout.
+    // Zeroed only once a candidate exists: it is sized for the largest layout.
     let (mut body, mut summary, mut loss, held_back) = {
-        let env = &mut *cx.env;
-        let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
-            .map_err(super::derive_error)?;
-        let summary = cand.summary();
+        let (prog, mut off) = (cx.env.derive.prog, None);
+        let mut cand = warded::cands(cx)?;
+        // Most passes end here.
+        if !cand.marked() {
+            return Ok(false);
+        }
+        if cand.has_bans() {
+            (off, cand) = warded::asked(cx)?;
+        }
+        let summary = cand.summary() | off.as_ref().map_or(0, |_| warded::MASK);
         if summary == 0 {
             return Ok(false);
         }
         // CR 704.5j: with a permanent that says the legend rule doesn't apply, the groups are asked again.
-        let again = summary & exempt::MASK != 0 && exempt::possible(env.derive.prog);
+        let again = summary & exempt::MASK != 0 && exempt::possible(prog);
         let held_back = if again { exempt::MASK } else { 0 };
         let mut body = [0u8; MAX_BODY];
         for c in 0..OBJ_CHECKS {
             let at = SETS - H + c * sb;
-            // A set is empty while its summary bit is clear (the sparse fork
-            // relies on it too), so the zeroed body already holds it: no
-            // copy and no scan (704.5k's world set is one such).
+            // A set is empty while its summary bit is clear: the zeroed body already holds it.
             let skip = summary & (1 << c) == 0;
             if let (Some(dst), true) = (
                 body.get_mut(at..at + sb),
                 OBJ_BUILT & (1 << c) != 0 && !skip,
             ) {
                 let src = cand.slots(c);
-                dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
+                any |= warded::fill(off.as_ref(), c, dst, src.get(..sb))?;
                 let asked = protector::MASK | siege::MASK | saga::MASK | DUNGEON_MASK | held_back;
                 if asked & (1 << c) == 0 {
                     any |= src.iter().any(|&b| b != 0);
                 }
             }
         }
-        let mut loss = [0u8; SEAT_CHECKS];
-        for chk in LOSSES {
-            if let Some(b) = loss.get_mut(chk as usize) {
-                *b = cand.seats(chk) & live;
-            }
-        }
-        (body, summary, loss, held_back)
+        (body, summary, losses(&cand, live), held_back)
     };
     zero_life_point(cx.g, &mut loss, &mut summary);
     // CR 104.3a: a "can't lose" entry removes its seats from the loss

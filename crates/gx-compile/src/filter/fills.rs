@@ -48,12 +48,14 @@ pub const TRIGGER: u16 = operand_read::AT_TRIGGER
     | needs::CHOSEN;
 /// A watch of the spells cast (CR 601.2i): the spell's face is read as it becomes cast.
 pub const CAST_WATCH: u16 = family::AT_TRIGGER;
+/// A watch of the creatures that died (CR 700.4): what was on each as it died is read.
+pub const DIED_WATCH: u16 = counters::AT_TRIGGER;
 /// The spells a player can't cast (CR 601.3), asked as each would be on the stack: its face, and what
 /// was chosen for the permanent with the ban (CR 607.2).
 pub const CAST_BAN: u16 = family::AT_TRIGGER | needs::CHOSEN;
 /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
-/// each object's counters are read ("modified", CR 700.9).
-pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
+/// each object's counters are read ("modified", CR 700.9), and whom it attacks (CR 508.1b).
+pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER | needs::DEFENDER;
 /// A static's program scope, as the layer walk tests a member (CR 611.3a).
 pub const SCOPE: u16 =
     counters::AT_SCOPE | family::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
@@ -103,8 +105,9 @@ pub const ACTIVATION: u16 = counters::AT_ACTIVATION | needs::ATTACHED;
 /// source's damage seats and the candidate's own (`trigger::cond::holds`).
 pub const STATE: u16 = counters::AT_STATE | needs::MARK;
 /// A trigger row's intervening condition on its own source (CR 603.4): [`STATE`]
-/// and the player and object the event names (`trigger::cond::holds`).
-pub const INTERVENING: u16 = STATE | needs::EVENT_PLAYER;
+/// and the player and object the event names, with whom that object or the source attacks (CR 508.5,
+/// `trigger::cond::holds`).
+pub const INTERVENING: u16 = STATE | needs::EVENT_PLAYER | needs::DEFENDING;
 /// The sources whose abilities can't be activated (CR 602.5): [`GUARD`], and what was chosen for the
 /// permanent that says so (CR 607.2).
 pub const UNUSABLE: u16 = GUARD | needs::CHOSEN;

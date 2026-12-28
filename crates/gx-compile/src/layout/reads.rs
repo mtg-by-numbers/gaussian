@@ -4,9 +4,11 @@
 //! (`Program::reads_arrivals`, CR 400.7, 404.1).
 
 use gx_prog::filter::Filter;
-use gx_prog::spell;
+use gx_prog::op::Opcode;
+use gx_prog::{part, spell};
 
 use super::Row;
+use crate::filter::Refusal;
 
 impl Row {
     /// Whether any filter of this face asks who put counters on an object this turn
@@ -36,6 +38,32 @@ impl Row {
     /// CR 702.95b).
     pub fn reads_pairs(&self) -> bool {
         self.any_filter_at_all(Filter::reads_pair)
+    }
+
+    /// Refuses a filter for the cards exiled with the source (CR 607.2a) where the face holds no
+    /// `LINK` of its own, so that another face or a cost exiles them (craft, CR 702.167c), or where
+    /// one of its costs exiles cards beside it (CR 607.2q): the engine writes no link for either, and
+    /// the filter would find too few.
+    pub(super) fn links_what_it_reads(self) -> Result<Self, Refusal> {
+        if !self.any_filter_at_all(|f| f.exiled_with().is_some()) {
+            return Ok(self);
+        }
+        let routines = core::iter::once(&self.ops)
+            .chain(self.abilities.iter().map(|a| &a.ops))
+            .chain(self.triggers.iter().map(|t| &t.ops));
+        if !routines.flatten().any(|o| o.is(Opcode::Link)) {
+            return Err("engine:exiled with the source by no instruction of its face".into());
+        }
+        let exiles = |l: &spell::Leg| {
+            let p = part::of(l.kind);
+            p.to == part::To::Exile && !p.gives_source()
+        };
+        let mut legs = self.abilities.iter().flat_map(|a| &a.legs);
+        let mut casts = self.casting.records.iter();
+        if legs.any(exiles) || casts.any(|c| c.delve() || exiles(&c.alt)) {
+            return Err("engine:exiled with the source by a cost of its face".into());
+        }
+        Ok(self)
     }
 
     /// [`Self::any_filter`], or one of its statics' scopes and conditions, its player rules or the
@@ -79,6 +107,12 @@ impl Row {
     /// ([`spell::first_time`]; CR 603.2).
     pub fn asks_first(&self, bits: u16) -> bool {
         self.asks_cond(|c| c.link_id() == Some(spell::DONE_THIS_TURN) && c.value as u16 & bits != 0)
+    }
+
+    /// Whether this face is an Aura that enchants a player (CR 702.5d). A copy of it is served its face,
+    /// and no effect gives the ability to another one.
+    pub fn enchants_player(&self) -> bool {
+        self.mech.enchant & crate::mech::attach::ENCHANT_PLAYER != 0
     }
 
     fn asks_cond(&self, asks: impl Fn(&spell::Cond) -> bool + Copy) -> bool {

@@ -49,6 +49,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-curse-cast-on-an-opponent-acts-only-in-that-players-upkeep",
             "a-curse-reacts-only-to-the-enchanted-player-drawing",
+            "a-real-curse-counts-the-spells-of-the-player-it-enchants-and-pays-as-that-player-loses",
+            "a-real-curse-grows-only-the-creature-that-damages-the-player-it-enchants",
         ],
     ),
     (
@@ -86,7 +88,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TriggerHostUnread,
         &["702.5d"],
-        &["a-curse-answers-only-a-land-the-enchanted-player-plays"],
+        &[
+            "a-curse-answers-only-a-land-the-enchanted-player-plays",
+            "a-real-curse-counts-the-spells-of-the-player-it-enchants-and-pays-as-that-player-loses",
+        ],
     ),
 ];
 

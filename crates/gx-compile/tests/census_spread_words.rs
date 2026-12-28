@@ -402,6 +402,20 @@ fn every_compiled_word_spread_to_eight_places_is_listed() {
     );
 }
 
+/// `v` as text without the number the data gives each instruction's result: a list of modes given
+/// twice, for a player who names one and for chance, differs in nothing else.
+fn as_printed(v: &Value) -> String {
+    match v {
+        Value::Obj(m) => {
+            let kept = m.iter().filter(|(k, _)| &**k != "result");
+            let kept: Vec<_> = kept.map(|(k, x)| format!("{k}:{}", as_printed(x))).collect();
+            format!("{{{}}}", kept.join(","))
+        }
+        Value::Arr(a) => format!("[{}]", a.iter().map(as_printed).collect::<String>()),
+        _ => format!("{v:?},"),
+    }
+}
+
 /// The option lists of the modal announcements in `v` whose modes are announced (CR 700.2a,
 /// 601.2b), each once: a cost branch prints one list in both of its arms. Modes the text only
 /// implies ("target spell or permanent") lower to one body with no mode choice.
@@ -412,7 +426,7 @@ fn printed_modes(v: &Value, out: &mut BTreeMap<String, usize>) {
                 member(x, "mechanism").and_then(Value::str) != Some("Implied")
             });
             if let Some(o) = modes.and_then(|x| member(x, "options")).and_then(Value::arr) {
-                out.insert(format!("{o:?}"), o.len());
+                out.insert(o.iter().map(as_printed).collect(), o.len());
             }
             m.iter().for_each(|(_, x)| printed_modes(x, out));
         }

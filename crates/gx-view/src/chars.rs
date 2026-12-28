@@ -134,9 +134,9 @@ mod level;
 pub use level::{casting_active, cda_active, level_of, record_active, rules_active};
 mod granted;
 pub use granted::{
-    Kept, high_water as granted_high_water, landwalks as granted_landwalks,
-    protections as granted_protections, protections_chosen as granted_protections_chosen,
-    routines as granted_routines,
+    Kept, hexproofs as granted_hexproofs, high_water as granted_high_water,
+    landwalks as granted_landwalks, protections as granted_protections,
+    protections_chosen as granted_protections_chosen, routines as granted_routines,
 };
 mod members;
 use members::{counter_pt_pass, seed_walk};
@@ -147,13 +147,15 @@ mod patch;
 mod pile_faces;
 mod protect;
 pub(crate) use protect::removes;
-pub use protect::{face_entry, protected_by_value, protected_from, value_entry};
+pub use protect::{
+    face_entry, protected_by_value, protected_from, protected_from_player, value_entry,
+};
 mod rules;
 pub use rules::{
     attack_player, block_reqs, cant_activate, cant_activate_of, cant_untap, combat_damage,
     crew_bonus, ignore_defender, toughness_damage,
 };
-mod scope;
+pub(crate) mod scope;
 pub mod shared;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
@@ -177,10 +179,11 @@ pub use colour::colour_byte;
 use commit::commit;
 use keyword::keyword_counters_pass;
 pub use keyword::{
-    HEXPROOF_COLOUR_COUNTS, HEXPROOF_COLOURLESS, HEXPROOF_MONOCOLOURED, HEXPROOF_MULTICOLOURED,
-    LANDWALK_ARG, LANDWALK_BASIC_MASK, LANDWALK_VARIANT_SHIFT, PROTECTION_ARG, PROTECTION_CHOSEN,
-    PROTECTION_EVERYTHING, PROTECTION_FILTERED, PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG,
-    granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
+    HEXPROOF_ARG, HEXPROOF_COLOUR_COUNTS, HEXPROOF_COLOURLESS, HEXPROOF_MONOCOLOURED,
+    HEXPROOF_MULTICOLOURED, LANDWALK_ARG, LANDWALK_BASIC_MASK, LANDWALK_VARIANT_SHIFT,
+    PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING, PROTECTION_FILTERED,
+    PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG, granted_filter_id, granted_hexproof_byte,
+    granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
 use seed::seed;
@@ -241,6 +244,14 @@ pub(crate) fn zone_of(chars: &[u8], slot: usize) -> u8 {
 /// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).
 pub fn from_bytes(b: &[u8]) -> ChEntry {
     entry_at(b, 0)
+}
+
+/// `e` as an object the player `seat` controls (CR 108.4).
+pub fn controlled_by(e: &mut ChEntry, seat: u8) {
+    e.set_controller(seat);
+    let mut s = sig_of(e);
+    set_field(&mut s, sig::CTL, 8, 1 << (seat & 7));
+    e.signature = s.to_le_bytes();
 }
 
 /// The entry of an object of which no more is known than these (CR 608.2h): its `copy` word, the
@@ -591,18 +602,21 @@ impl Walk<'_, '_> {
         let grants = granted::grant_for(self.prog, p.op, p.arg as u16, (e.src, e.ts));
         let prot =
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
-        let walk =
-            matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::LANDWALK != 0;
         let pr = prot.then(|| {
             let id = (p.op == Op::AddKeywords).then(|| keyword::granted_filter_id(p.arg));
             let kept = granted::Kept::of(self.prog, id.flatten(), e.src);
-            (p.op, p.arg, prot_marks, kept)
+            let named = |m| {
+                let seat = granted::seat_named(self.prog, id.flatten(), Some(m), ctl);
+                (m, seat)
+            };
+            (p.op, p.arg, prot_marks.map(named), kept)
         });
-        let wk = walk.then_some((p.op, p.arg));
+        let named = granted::quality(p.op, p.arg);
         for o in derive::members(mem) {
             let Some(x) = self.walk.get_mut(o) else {
                 continue;
             };
+            let named = named.map(|q| (q, has(x, kw::HEXPROOF_FROM)));
             match (p.op, regs) {
                 (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, (Some(o), x), r),
                 (Op::Copy, None) => {}
@@ -615,7 +629,7 @@ impl Walk<'_, '_> {
                 }
                 _ => apply(&p, x, (ctl, self.f.left), regs),
             }
-            granted::record(self.grants, o, grants, pr, wk)?;
+            granted::record(self.grants, o, grants, pr, named)?;
         }
         if grants.is_some() {
             self.on_grant_op(p.op, p.arg as u16, mem, e.ts)?;

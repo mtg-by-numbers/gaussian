@@ -152,6 +152,8 @@ fn chosen_type(a: &Value) -> Result<CdaChange, Refusal> {
     ) {
         (Some("CreatureType"), Some("Add")) => Ok(CdaChange::AddChosenType),
         (Some("CreatureType"), Some("Set")) => Ok(CdaChange::SetChosenType),
+        (Some("LandType"), Some("Add")) => Ok(CdaChange::ChosenLandType(Mode::Add)),
+        (Some("LandType"), Some("Set")) => Ok(CdaChange::ChosenLandType(Mode::Set)),
         _ => Err(shape("chosen type")),
     }
 }
@@ -561,7 +563,7 @@ fn counts(v: &Value) -> bool {
 
 /// Whether `v` is an amount of one player or of the source that a defining size reads (CR 604.3a):
 /// the controller's own this-turn tally (CR 500.4) or life total (CR 119.1), the counters of one
-/// kind on the source itself (CR 122.1), the most cards an opponent has in hand (CR 402.1), or a
+/// kind on the source itself or on the controller (CR 122.1), the most cards an opponent has in hand (CR 402.1), or a
 /// number less the greatest life total. Another player's, or counters of every kind, are not.
 fn own_amount(v: &Value) -> bool {
     let most = |e: &Expr, life: bool| match e {
@@ -575,6 +577,7 @@ fn own_amount(v: &Value) -> bool {
     match &*e {
         Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
         | Expr::Life(PlayerRef::You)
+        | Expr::PlayerCounters(_, PlayerSet::One(PlayerRef::You))
         | Expr::CountersOn(Some(_), ObjRef::Source) => true,
         Expr::Sub(Num::Fixed(_), Num::Expr(x)) => most(x, true),
         e => most(e, false),

@@ -183,6 +183,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "deck" SEAT VERDICT
            | ("subtype" | "not-subtype") @h NAME
            | "chosen-type" @h NAME | "chosen-colour" @h COLOUR
+           | "token" @h STR                     names @h, see below
 VERDICT   := legal | size | copies | identity | chosen | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
            | "target" @h | "choose" (SEAT | @h | "done" | NAME)
@@ -192,6 +193,12 @@ ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
            | blockers | damage | end-combat | main2 | end | cleanup
 ```
+
+`token @h "NAME"` names a token an earlier action made: it binds `@h` to the newest token on the
+battlefield that no handle names and that `NAME` describes now, `"P/T"`, `"P/T Subtype"` or
+`"Subtype"` (CR 111.1), and differs where there is none. `await` in `[setup]` needs the token's face
+when the board is set up and refuses without it; this line asks after the fact, so a board whose
+token-making ability is switched off differs on it.
 
 `KIND` is a counter's name as the rules write it (`+1/+1`, `-1/-1`, `stun`), or a name
 the scenario's setup gives to a kind of its own. An `expect` line with any other name
@@ -260,8 +267,13 @@ may target (115.1, 115.5: `not-offered target @h` of the spell itself).
 A `SEAT` after `choose`,
 `choose target` or `offered choose` means that player, however the question numbers its
 answers: a choice of a defender (508.4) lists the attacking player's opponents, so its
-numbers are not the seats. A question whose answers are neither players nor defenders
-refuses the line; the harness never guesses.
+numbers are not the seats. `choose @h` names a planeswalker or battle there. A question
+whose answers are neither players nor defenders refuses the line; the harness never guesses.
+The other way round, a question for a player, an object, a target or a defender refuses `yes`,
+`no` and a bare number, which would pick an answer by its place (`no` is 0, the first player);
+the refusal says which name the number stood for.
+A copy of a spell gets its name from the setup word `await-spell-copy @h @orig` (707.10), as a
+token copy does from `await-copy`.
 `offered amount LO..HI` holds when the amounts the pending choice lists (its
 `CHOOSE | n` entries) are exactly `LO` to `HI`, as a combat damage division's
 ask (510.1c, 702.19b); `offered amount N` and `not-offered amount N` check one
@@ -969,7 +981,11 @@ Both work on text, token by token: a comment, a quoted string and a `@handle` ar
 the result gets a new scenario name. A scenario is eligible only when it passes unchanged and none of
 these holds: `start game` (the seating and the shuffles depend on the seats); an action `choose` with
 an integer; a `def` with effect code (a quoted string with `ctx.` or `RET`) or a seat word; `op REVEAL`;
-`tape seating`; and, for `pad`, a `count SEAT exile` or a `deck` fact (the card is counted).
+`tape seating` or `tape pick` (the value is a position in a list, and seats are listed by number);
+and, for `pad`, a `count SEAT exile` or a `deck` fact (the card is counted). The test plays a sample,
+the eligible files whose name hashes into one of 128 buckets, so a new scenario moves no other in or out.
+`cargo test -p gx-scenario --test tests -- --ignored every_eligible_scenario_turned` turns all of them,
+once per batch.
 
 A generated case ends in one of three outcomes, never mixed: **pass**; **finding**, an `[expect]` fact
 differs (the engine is wrong, or the relation or template says too much); **misfit**, the case was
@@ -1735,7 +1751,7 @@ count as made. The check is on in builds with debug assertions only.
 | A cited id is not at the pin (a CR update renumbered it) | none | `invalid` at the `cites` line; the pin bump fixes the citation in the same change |
 | A scenario runs past its budget | none | `fail` at the action that crossed it |
 | A scenario runs past 2 s | none | the gate's supervisor kills the process; the scenario counts as `fail` |
-| The tape runs out, or a result's kind does not match | 705.1, 706.1 | the engine refuses the action; `fail` at that line ([03](03-events-journal.md)) |
+| The tape runs out, or a result's kind does not match | 705.1, 706.1 | the engine refuses the action; `fail` at that line, which names the `tape` line that is missing and the number of results ([03](03-events-journal.md)) |
 | Two rule maps home one id | none | a ledger problem and a `check.py` failure |
 | An expectation the engine cannot observe yet | none | `Observed::Unknown`; the run is `dry`, never `pass` |
 | The run ends with a choice open that no `decision` expectation asserts | none | `fail` at line 0 |

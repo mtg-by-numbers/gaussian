@@ -1,0 +1,58 @@
+# p1 loses life in the first upkeep of the game, with their real enchantment that asks for life lost
+# in the turn before on the battlefield. No turn was kept before the first one, and the loss counts in
+# p2's upkeep alone, not in p3's.
+scenario a-real-first-upkeep-has-no-turn-before-it
+cites 603.4
+source cr-rule 603.4
+seats 4
+format duel
+start game
+tag oracle multiplayer
+def "Quick Answer" oracle 0fe66bc0-8eda-4625-a068-6a5de826466f
+
+[setup]
+card p1 library "Quick Answer" as @e
+card p1 library "Filler Card" x 11
+card p2 library "Filler Card" as @x
+card p2 library "Filler Card" x 11
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 op MOVE @e battlefield
+p1 op LOSE_LIFE p1 1
+p1 pass-to p2 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @x
+p2 pass-to p3 upkeep
+
+[expect]
+tokens p1 1 creature
+count p1 stack 0

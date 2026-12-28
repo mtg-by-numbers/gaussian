@@ -289,6 +289,16 @@ pub fn copies_spell(ops: &[d02_ir_program_filters::Op]) -> bool {
     ops.iter().any(of)
 }
 
+/// Whether `ops` link exiled cards to their source or read them (`Program::links_cards`, CR 607.2a). The
+/// link that the `DELAY` after it takes back ([`crate::delayed::LINK`]) is none.
+pub fn links_cards(ops: &[d02_ir_program_filters::Op]) -> bool {
+    let kept = |op: &d02_ir_program_filters::Op| {
+        let to = Instr::decode(*op).map(|i| i.args[1]);
+        op.is(Opcode::Link) && to != Ok(Arg::Imm(u16::from(crate::delayed::LINK)))
+    };
+    (ops.iter()).any(|op| op.is(Opcode::LinkedSet) || op.is(Opcode::Hideaway) || kept(op))
+}
+
 /// Whether `ops` make a shield of a source of damage a player chooses (CR 609.7a).
 pub fn picks_source(ops: &[d02_ir_program_filters::Op]) -> bool {
     ops.iter().any(|op| {
@@ -312,6 +322,7 @@ pub mod while_kind {
         match dur {
             4 => CONTROLLED,
             8 => TAPPED,
+            14 => CONTROLLED | TAPPED,
             10 => PHASED_IN,
             _ => 0,
         }

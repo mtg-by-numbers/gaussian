@@ -30,6 +30,8 @@ group! {
     BecomesTargetOfAnything,
     /// "Whenever you become the target" asks who targets, not who is targeted (CR 603.2 broken).
     PlayerTargetAsksTheCaster,
+    /// "Whenever you become the target" is heard by the first player, whoever is targeted (CR 603.2 broken).
+    PlayerTargetIsTheFirstPlayer,
     /// What a permanent was a target of this turn is not remembered, so each time is the first (CR 603.2).
     TargetedTurnNotWritten,
     /// That a permanent became tapped this turn is not remembered, so each time is the first (CR 603.2).
@@ -53,30 +55,61 @@ group! {
     ActivatedAimsAtObjectsAlone,
     /// An Equipment hears an ability whose cost took the creature it was attached to (CR 602.2b, 603.2 broken).
     ActivatedFindsAHostThatLeft,
+    /// Nothing is known of an event's other object once it left (CR 608.2h broken).
+    GoneEventOtherUnknown,
+    /// A source of damage that was gone as it dealt it is the card it became (CR 608.2h broken).
+    GoneDamageSourceIsTheCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::BecomesTargetSeatIgnored, "becomes-target-seat-ignored"),
     (M::BecomesTargetFirstOnly, "becomes-target-first-only"),
-    (M::BecomesTargetHearsThirtyTwo, "becomes-target-hears-thirty-two"),
+    (
+        M::BecomesTargetHearsThirtyTwo,
+        "becomes-target-hears-thirty-two",
+    ),
     (M::TargetHeardInAnyZone, "becomes-target-any-zone"),
     (M::TargetsAskedAfterCosts, "becomes-target-after-the-costs"),
     (M::CastGroupIsTheSpell, "cast-group-is-the-spell"),
     (M::CastGroupFirstTargetOnly, "cast-group-first-target-only"),
     (M::BecomesTargetOfAnything, "becomes-target-of-anything"),
     (M::PlayerTargetAsksTheCaster, "player-target-asks-the-caster"),
+    (
+        M::PlayerTargetIsTheFirstPlayer,
+        "player-target-is-the-first-player",
+    ),
     (M::TargetedTurnNotWritten, "targeted-turn-not-written"),
     (M::TappedTurnNotWritten, "tapped-turn-not-written"),
     (M::TappedTurnReadsAnyMark, "tapped-turn-reads-any-mark"),
     (M::FirstCounterNotWritten, "first-counter-not-written"),
     (M::FirstCounterOfAnyKind, "first-counter-of-any-kind"),
     (M::LeaveAliveHearsADeath, "leave-alive-hears-a-death"),
-    (M::EventOtherIsNextOnTheStack, "event-other-is-next-on-the-stack"),
-    (M::LoyaltyHearsAnyAbility, "activated-loyalty-is-any-ability"),
-    (M::ActivatedForgetsItsSource, "activated-forgets-a-source-that-left"),
-    (M::ActivatedAimsAtObjectsAlone, "activated-aims-at-objects-alone"),
-    (M::ActivatedFindsAHostThatLeft, "activated-finds-a-host-that-left"),
+    (
+        M::EventOtherIsNextOnTheStack,
+        "event-other-is-next-on-the-stack",
+    ),
+    (
+        M::LoyaltyHearsAnyAbility,
+        "activated-loyalty-is-any-ability",
+    ),
+    (
+        M::ActivatedForgetsItsSource,
+        "activated-forgets-a-source-that-left",
+    ),
+    (
+        M::ActivatedAimsAtObjectsAlone,
+        "activated-aims-at-objects-alone",
+    ),
+    (
+        M::ActivatedFindsAHostThatLeft,
+        "activated-finds-a-host-that-left",
+    ),
+    (M::GoneEventOtherUnknown, "gone-event-other-unknown"),
+    (
+        M::GoneDamageSourceIsTheCard,
+        "gone-damage-source-is-the-card",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -167,6 +200,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-artifact-counters-a-spell-that-targets-its-controller"],
     ),
     (
+        M::PlayerTargetIsTheFirstPlayer,
+        &["603.2"],
+        &[
+            "a-copied-ability-aimed-anew-is-heard-by-the-new-player-alone",
+            "a-copied-ability-that-keeps-its-target-is-aimed-at-that-player-again",
+            "a-copy-aimed-anew-at-the-first-player-is-heard-by-that-player-alone",
+            "a-copy-aimed-anew-at-the-fourth-player-is-heard-by-that-player-alone",
+            "a-copy-aimed-anew-at-the-second-player-is-heard-by-that-player-alone",
+            "a-copy-aimed-anew-at-the-third-player-is-heard-by-that-player-alone",
+            "a-copy-that-keeps-its-target-is-aimed-at-the-fourth-player-again",
+            "a-copy-that-keeps-its-target-is-aimed-at-the-second-player-again",
+            "a-copy-that-keeps-its-target-is-aimed-at-the-third-player-again",
+            "a-copy-with-two-player-targets-is-heard-by-both-and-by-no-other",
+        ],
+    ),
+    (
         M::BecomesTargetOfAnything,
         &["603.1"],
         &["a-trigger-on-becoming-the-target-of-a-spell-does-not-hear-an-ability"],
@@ -229,19 +278,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.2b"],
         &["a-real-equipment-copies-no-ability-whose-cost-was-its-creature"],
     ),
+    (
+        M::GoneEventOtherUnknown,
+        &["608.2h"],
+        &[
+            "a-real-creature-poisons-the-controller-of-a-spell-and-of-a-creature-that-dealt-it-damage",
+            "a-real-creature-mills-the-controller-of-each-source-for-its-own-damage",
+            "a-real-creature-has-the-attacking-player-sacrifice-as-much-as-it-was-dealt",
+        ],
+    ),
+    (
+        M::GoneDamageSourceIsTheCard,
+        &["608.2h"],
+        &["a-real-creature-poisons-who-controlled-a-creature-sacrificed-to-deal-it-damage"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::BecomesTargetSeatIgnored, "gx-core::trigger::program"),
-    (M::BecomesTargetFirstOnly, "gx-core::trigger::becomes_target"),
-    (M::BecomesTargetHearsThirtyTwo, "gx-core::trigger::becomes_target"),
+    (
+        M::BecomesTargetFirstOnly,
+        "gx-core::trigger::becomes_target",
+    ),
+    (
+        M::BecomesTargetHearsThirtyTwo,
+        "gx-core::trigger::becomes_target",
+    ),
     (M::TargetHeardInAnyZone, "gx-core::trigger::program"),
-    (M::TargetsAskedAfterCosts, "gx-core::trigger::becomes_target"),
+    (
+        M::TargetsAskedAfterCosts,
+        "gx-core::trigger::becomes_target",
+    ),
     (M::CastGroupIsTheSpell, "gx-core::trigger::group"),
     (M::CastGroupFirstTargetOnly, "gx-core::trigger::group"),
     (M::BecomesTargetOfAnything, "gx-core::trigger::program"),
     (M::PlayerTargetAsksTheCaster, "gx-core::trigger::program::keyword"),
+    (M::PlayerTargetIsTheFirstPlayer, "gx-core::trigger::becomes_target"),
     (M::TargetedTurnNotWritten, "gx-core::trigger::becomes_target"),
     (M::TappedTurnNotWritten, "gx-core::trigger::tapped"),
     (M::TappedTurnReadsAnyMark, "gx-core::trigger::cond"),
@@ -252,5 +325,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LoyaltyHearsAnyAbility, "gx-core::trigger::program"),
     (M::ActivatedForgetsItsSource, "gx-core::trigger::activated"),
     (M::ActivatedAimsAtObjectsAlone, "gx-core::trigger::cond"),
-    (M::ActivatedFindsAHostThatLeft, "gx-core::trigger::activated"),
+    (
+        M::ActivatedFindsAHostThatLeft,
+        "gx-core::trigger::activated",
+    ),
+    (M::GoneEventOtherUnknown, "gx-core::act::lki::read"),
+    (M::GoneDamageSourceIsTheCard, "gx-core::trigger::image"),
 ];

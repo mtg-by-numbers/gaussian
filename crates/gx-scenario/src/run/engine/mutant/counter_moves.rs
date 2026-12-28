@@ -13,6 +13,13 @@ group! {
     UpToOfEachKind,
     /// Of several kinds only the first is asked about (wrong, CR 107.1).
     FirstKindAlone,
+    /// Of a number shared among several the last may be given less than what is left (wrong, CR 601.2d).
+    SharedLeftOver,
+    /// One chosen to be given counters may be given none (wrong, CR 601.2d).
+    SharedMayBeNone,
+    /// Counters shared among objects are asked for though none can be put there, or taken from what has gone
+    /// (wrong, CR 122.5, 608.2d).
+    SharedAskedInVain,
 }
 
 /// No wrong lowering here is rule-wide: each is scoped to its scenario.
@@ -40,6 +47,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.1"],
         &["a-real-activated-ability-removes-any-number-of-counters-of-each-kind"],
     ),
+    (
+        M::SharedLeftOver,
+        &["107.1c"],
+        &["a-real-spell-shares-four-counters-among-what-a-player-controls", "a-real-death-shares-its-counters-among-the-creatures-left"],
+    ),
+    (
+        M::SharedMayBeNone,
+        &["107.4h"],
+        &["a-real-spell-shares-the-snow-mana-spent-and-then-draws"],
+    ),
+    (
+        M::SharedAskedInVain,
+        &["101.3", "101.2"],
+        &[
+            "a-real-upkeep-asks-nothing-for-a-creature-that-has-gone",
+            "a-real-entry-asks-nothing-for-a-creature-that-has-gone",
+            "a-real-entry-asks-nothing-while-a-rule-keeps-counters-off-it",
+            "a-real-upkeep-asks-nothing-while-no-creature-can-have-counters",
+            "a-real-upkeep-offers-no-creature-that-cannot-have-counters",
+        ],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -48,6 +76,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopiedAreOne, "gx-front::lower::counter"),
     (M::UpToOfEachKind, "gx-compile::routine::counters_on::numbers"),
     (M::FirstKindAlone, "gx-compile::routine::counters_on::numbers"),
+    (M::SharedLeftOver, "gx-compile::routine::counters_on::shared"),
+    (M::SharedMayBeNone, "gx-compile::routine::counters_on::shared"),
+    (M::SharedAskedInVain, "gx-compile::routine::counters_on::shared"),
 ];
 
 /// The toggle name a wrong lowering turns on.
@@ -57,5 +88,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::CopiedAreOne => "copied-counters-are-one",
         M::UpToOfEachKind => "up-to-counters-of-each-kind",
         M::FirstKindAlone => "first-counter-kind-alone",
+        M::SharedLeftOver => "shared-counters-may-be-left-over",
+        M::SharedMayBeNone => "shared-counters-may-be-none",
+        M::SharedAskedInVain => "shared-counters-asked-in-vain",
     }
 }

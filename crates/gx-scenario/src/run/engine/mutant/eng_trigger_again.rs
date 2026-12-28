@@ -139,7 +139,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ExtraTriggerIgnoresCondition,
         &["603.2d"],
-        &["a-real-unequipped-creature-does-not-make-its-own-trigger-happen-again"],
+        &[
+            "a-real-unequipped-creature-does-not-make-its-own-trigger-happen-again",
+            "a-real-enchantment-with-its-second-word-makes-a-token-and-doubles-no-attack-trigger",
+        ],
     ),
     (
         M::ExtraTriggersSkipKeywords,

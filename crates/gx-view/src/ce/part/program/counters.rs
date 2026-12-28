@@ -71,10 +71,9 @@ macro_rules! items {
                 | flag(self.has_activated_trigger(), r::ACTIVATED)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
-                | match self.has_player_rules() {
-                    true if ban() => r::CAST_BAN | r::PRINTED_BAN,
-                    true => flag(self.gives_cast_ban(), r::CAST_BAN),
-                    false => 0,
+                | match self.has_player_rules() && ban() {
+                    true => r::CAST_BAN | r::PRINTED_BAN,
+                    false => flag(self.gives_cast_ban(), r::CAST_BAN),
                 }
                 | flag(self.has_source_pick(), r::SOURCE_PICK)
                 | flag(self.has_source_while(), r::SOURCE_WHILE)
@@ -93,7 +92,7 @@ macro_rules! items {
                 | flag(self.reads_base_size(), r::BASE_SIZE)
                 | flag(self.reads_was_cast(), r::WAS_CAST)
                 | flag(self.shares_target_types(), r::LEFT_TYPES)
-                | flag(self.reads_pairs(), r::PAIR)
+                | flag(self.reads_pairs() || self.links_cards(), r::LINKED)
         }
         /// Whether some filter asks who put counters on an object this turn (CR 122.6;
         /// `gx_prog::filter::atom::COUNTERS_PUT`): each put is marked only then. False by default.

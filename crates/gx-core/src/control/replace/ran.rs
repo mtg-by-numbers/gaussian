@@ -10,6 +10,10 @@
 //! [`go_on`] then drops the row and phase 1 looks at the rows behind it, the draws still to be made (CR
 //! 121.2, 614.11a).
 //!
+//! An effect that lasts for a number of draws ("the next time you would draw a card") was used on this draw
+//! before its routine runs: [`put_up`] writes the uses that wait behind the row, and [`go_on`] drops them. Who
+//! leaves the game while the routine asks takes their effects along (CR 800.4a), and no use is left to write.
+//!
 //! Applied sets hold numbers of index entries, and the routine moves cards, which numbers them anew. So the
 //! rows right behind the `Act` row say what each applied effect is ([`name`]), in the order of the numbers;
 //! the row's `c` counts them. [`crate::replace::drawn`] reads them for a draw the routine makes itself, which
@@ -206,6 +210,31 @@ pub(super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(Flow::Continue)
 }
 
+/// Engine point (CR 614.5, 800.4a): wrong, what was applied to a draw is used up after its routine.
+fn used_after() -> bool {
+    gx_state::mutant::on("draw-routine-before-its-shield-is-used")
+}
+
+/// Writes the uses of shields that wait in the batch of `f`: all are of effects applied to the draw the
+/// routine replaces, for no row behind it was looked at yet (CR 121.2, 614.5).
+fn use_shields<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let mut held = [Event::ZERO; repl::MAX_ROWS];
+    let (cursor, n) = super::batch_rows(cx.g, f, &mut held).ok_or(StepError::BadFrame(f.at))?;
+    for r in held.iter().take(n).skip(cursor).filter(|r| is_use(r)) {
+        let batch = cx.batch()?;
+        cx.emit_with(&Event { batch, ..*r }, &[])?;
+    }
+    Ok(())
+}
+
+/// Whether the row `r` is the use of a shield.
+fn is_use(r: &Event) -> bool {
+    r.event_kind() == Some(K::ShieldUse)
+}
+
 /// The writes of [`begin`].
 fn put_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -219,6 +248,9 @@ fn put_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         1,
         u64::from(RAN),
     )?;
+    if !used_after() {
+        use_shields(cx, f)?;
+    }
     let b = cx.batch()?;
     let push = Event::new(K::PushAbility, b)
         .with_seat(ev.seat())
@@ -308,11 +340,12 @@ fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let set = remap_set(rows.applied_of(i), &to);
         rows.set_applied(i, set)?;
     }
-    // CR 800.4a: a player who left meanwhile draws no more.
+    // CR 800.4a: a player who left meanwhile draws no more. The uses of shields are written ([`put_up`]).
     let live = cx.live_mask();
     let left = |e: &Event| {
-        matches!(e.event_kind(), Some(K::Draw | K::LoseLife | K::GainLife))
-            && live & (1 << (e.seat() & 7)) == 0
+        is_use(e) && !used_after()
+            || matches!(e.event_kind(), Some(K::Draw | K::LoseLife | K::GainLife))
+                && live & (1 << (e.seat() & 7)) == 0
     };
     while let Some(i) = (cursor..rows.n).find(|&i| rows.ev.get(i).is_some_and(left)) {
         rows.remove(i);

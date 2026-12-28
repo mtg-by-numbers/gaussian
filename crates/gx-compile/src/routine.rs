@@ -598,10 +598,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
-        Effect::SeatAbility(x) if crate::effects::seat::event_ban(x).is_some() => {
-            made::event_ban(x, c, t)?;
-        }
-        Effect::SeatAbility(x) => crate::effects::seat::line(x, t)?,
+        Effect::SeatAbility(x) => made::seat_ability(x, c, t)?,
         Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
         Effect::MakeReplacement(x) => made::line(x, c, t)?,
         Effect::MakePrinted(x) => made::printed(x, c, t)?,

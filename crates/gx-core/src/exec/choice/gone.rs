@@ -88,8 +88,7 @@ impl Exec<'_> {
             return 0;
         };
         (kinds.iter().take(8).enumerate()).fold(0, |out, (i, &k)| {
-            let ev = self.put_event(to, u32::from(k) | 1 << 8);
-            out | u8::from(self.barred(g, d, &ev)) << i
+            out | u8::from(!self.may_be_put(g, d, to, k)) << i
         })
     }
 
@@ -240,8 +239,7 @@ impl Exec<'_> {
         let Ok(Some(to)) = self.val(routine, ins.args[0], pc, ins.op) else {
             return false;
         };
-        let ev = self.put_event(to, u32::from(id) | 1 << 8);
-        self.barred(g, d, &ev)
+        !self.may_be_put(g, d, to, id as u8)
     }
 
     /// Whether `ev` can't happen now (CR 614.17c); an index that can't be read says no.

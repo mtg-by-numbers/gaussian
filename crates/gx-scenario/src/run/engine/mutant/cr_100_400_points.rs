@@ -228,7 +228,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OnlyCardOfHandLost,
         &["402.3"],
-        &["the-only-real-card-of-a-hand-is-known-on-top-of-the-library"],
+        &[
+            "the-only-real-card-of-a-hand-is-known-on-top-of-the-library",
+            "the-only-real-card-of-a-shown-hand-is-known-face-down-in-exile",
+        ],
     ),
     (
         M::ProtectorMayAttack,

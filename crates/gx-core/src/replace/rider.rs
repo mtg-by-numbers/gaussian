@@ -9,7 +9,8 @@
 //! with `reflex::REFLEX` ("exile it instead. When you do, create ...", CR
 //! 603.12) it stages a `LinkSet` mark instead, which `trigger::repl_reflex`
 //! pends as a triggered ability of the source.
-//! The token's card id is `Program::repl_token(source card, rider index)`, it
+//! The token's card id is `Program::repl_token(card, rider index)` of the card
+//! whose ability the source has ([`token_of`]), it
 //! is made under the source's controller (CR 111.2), and a controller who has
 //! left the game makes none (CR 800.4b).
 //!
@@ -26,6 +27,7 @@ use gx_state::free_scan;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
+use gx_view::chars;
 use gx_view::derive::{Source, View};
 use gx_view::repl_index::{EMPTY, ReplIndex, permanent, reflex, routine};
 
@@ -178,6 +180,37 @@ pub(super) fn nontoken_opponent_creature<G: EmitStore + ?Sized>(
     seat != you && creature && !token
 }
 
+/// The card id of the token that rider `rider` of entry `e` creates, `0` for none (CR 111.1): the
+/// rider is one of the card whose ability the source in slot `si` has, the copied card of a copy
+/// (CR 707.2) and, of a merged permanent, the component that says it (CR 702.140e).
+pub(super) fn token_of<G: Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (e, si): (&ReplEntry, usize),
+    rider: u16,
+) -> u16 {
+    let f = g.facts();
+    let Some(slot) = f.slots.get(si) else {
+        return 0;
+    };
+    // The entry of one face of "one of each" has a routine of its own (`each_token`).
+    let says = |id: u16| {
+        id == e.routine
+            || routine::each_faces(id).is_some_and(|(at, more)| (at..=at + more).contains(&rider))
+    };
+    let copies = (chars::copies(ch.ce_orders), f.piles);
+    let mut faces = chars::ability_faces(prog, copies, slot, ch.chars, si);
+    let of = faces.find(|&(card, face)| {
+        let mut defs = prog.repl_defs(card, face).iter();
+        defs.any(|d| says(d.routine))
+    });
+    // Engine point (CR 707.2, wrong): a copy looks for the token at its own card.
+    let own = gx_state::mutant::on("rider-token-of-own-card");
+    let card = of.filter(|_| !own).map_or(slot.card, |(card, _)| card);
+    prog.repl_token(card, rider)
+}
+
 /// After entry `e` applied to row `at`: for an `EXILE_RIDER` entry whose move
 /// now ends in exile, stages the creation of its token right after it.
 #[cold]
@@ -216,9 +249,8 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     let (Some(src), Some(seat)) = (slot_of(g, e.source), controller_of(g, ch, e.source)) else {
         return Ok(());
     };
-    let card = g.regions().slots.get(src).map_or(0, |s| s.card);
     let arg = routine::arg(e.routine);
-    let token = prog.repl_token(card, arg & reflex::INDEX);
+    let token = token_of(g, prog, ch, (e, src), arg & reflex::INDEX);
     if token == 0 || crate::exec::each::left(g, seat) {
         return Ok(());
     }

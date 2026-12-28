@@ -144,9 +144,13 @@ pub(crate) fn any_basic_land(prog: &dyn Program, ids: [u16; 4]) -> bool {
 
 /// Whether layer-4 part `p` sets a land's subtype to one or more basic land
 /// types (CR 305.7): removes the land's printed abilities and replaces them
-/// with the new basic land types' intrinsic mana abilities.
+/// with the new basic land types' intrinsic mana abilities. A part that sets the type its source
+/// chose may be one.
 pub fn is_basic_land_set(prog: &dyn Program, p: &Part) -> bool {
-    p.op == Op::SetSubtypes && p.arg != ALL_CREATURE_TYPES && any_basic_land(prog, ids(p.arg))
+    p.op == Op::AddChosenType && p.arg == crate::ce::part::linked::SET_LAND
+        || p.op == Op::SetSubtypes
+            && p.arg != ALL_CREATURE_TYPES
+            && any_basic_land(prog, ids(p.arg))
 }
 
 /// The scenario mutant that leaves a basic-land set's printed abilities in

@@ -389,12 +389,25 @@ fn that_creature_is_the_damaged_object() {
     assert!(matches!(&*inner, TriggerEvent::Damage(d) if d.sources == Filter::Any));
 
     let refused = |r: Result<Ability, String>| r.expect_err("refused");
+    // CR 603.2, 608.2h: a source that may be any object is the event's other object, beside the
+    // recipient or alone; damage of several sources names no one of them.
+    let any = r#"{"kind":"Any"}"#;
+    for (sources, sets) in [(beast, &[HIT, DEALER][..]), (any, &[DEALER][..])] {
+        let Ability::Triggered { event, body } =
+            lower(sources, "SourceRecipient", sets).expect("lowers")
+        else {
+            panic!("a trigger");
+        };
+        assert_eq!(
+            sources == beast,
+            matches!(event, TriggerEvent::PairOther(..))
+        );
+        let said = format!("{:?}", body.effects);
+        assert!(said.contains("One(EventOther)"), "{said}");
+        assert_eq!(sources == beast, said.contains("EventGroup"), "{said}");
+    }
     assert_eq!(
-        refused(lower(beast, "SourceRecipient", &[HIT, DEALER])),
-        "shape:damage trigger names both objects"
-    );
-    assert_eq!(
-        refused(lower(r#"{"kind":"Any"}"#, "SourceRecipient", &[DEALER])),
+        refused(lower(any, "Recipient", &[DEALER])),
         "shape:damage trigger names its source"
     );
     // A tested source keeps its event, which has no row in the compiler.

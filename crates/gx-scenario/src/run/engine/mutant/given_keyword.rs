@@ -1,6 +1,7 @@
 // group: GivenKeyword + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::given_keyword`: keywords and land types that an ability gives
-//! (CR 613.1d, 613.1f): protection that keeps some Auras (CR 702.16n), prowess (CR 702.108a), every
+//! (CR 613.1d, 613.1f): protection that keeps some Auras (CR 702.16n), or is from
+//! each of the colours of an object (CR 702.16a, 105.2), prowess (CR 702.108a), every
 //! basic land type (CR 305.7), and equip once each turn (CR 602.5b). Compiled in a debug build only.
 
 group! {
@@ -15,10 +16,59 @@ group! {
     BasicTypesButOne,
     /// "Only once each turn" of an equip ability is dropped (CR 602.5b).
     EquipAgain,
+    /// "Each of its colours" is one of them alone (CR 702.16a, 105.2).
+    OneOfItsColours,
+    /// "Each of its colours" is every colour (CR 702.16a, 105.2).
+    ColoursItLacks,
+    /// "Your opponents" are those of the player who controls the protected permanent now (CR 702.16k).
+    OpponentsOfItsController,
+    /// A card to be cast is no spell of its caster yet, but one of its owner (CR 601.2a, 702.16k).
+    SpellOfItsOwner,
+    /// An ability is only its source's controller's, not its own controller's (CR 113.8, 702.16k).
+    AbilityOfItsSourceAlone,
+    /// Protection from a card type is from permanents alone (CR 702.16a).
+    PermanentsAlone,
+    /// It gives back the "hexproof from" of the face that the object lost before (CR 702.11e, 613.1f).
+    GivenHexproofRestoresLost,
 }
 
+const KEPT: &str = "a-real-permanent-with-protection-from-your-opponents-keeps-it-under-one-of-them";
+const TWO: &str = "two-real-effects-of-two-players-protect-one-permanent-from-each-other-player";
+const LEFT: &str = "a-real-protection-from-a-players-opponents-outlasts-that-player";
+const OUTSIDE: &str =
+    "a-real-protection-from-creatures-your-opponents-control-reaches-spells-exile-and-tokens";
+const CARDS: &str =
+    "a-real-protection-from-creatures-your-opponents-control-reaches-creature-cards";
+const ABILITY: &str = "a-real-protection-from-a-player-stops-their-ability-of-another-players-permanent";
+const CASTER: &str = "a-real-protection-from-a-player-asks-who-casts-a-spell-and-not-who-owns-it";
+
+const OWN: &str = "a-real-enchantment-protects-each-creature-from-each-of-its-own-colours";
+const AMONG: &str =
+    "a-real-creature-has-protection-from-each-colour-among-its-controllers-permanents";
+const AMONG_AURA: &str = "a-real-auras-protection-from-the-colours-among-its-controllers-permanents-keeps-that-aura";
+const RESOLVED: &str =
+    "a-real-creature-gives-protection-from-the-colours-a-permanent-has-as-it-resolves";
+const PALE: &str =
+    "a-real-creature-gives-no-protection-for-a-permanent-that-became-colourless-first";
+const BLOCK: &str = "two-real-red-creatures-cannot-block-each-other-under-a-real-enchantment";
+
 /// The `gx_state::mutant::on` name each engine point turns on.
-pub const POINTS: &[(M, &str)] = &[(M::KeepsOtherAuras, "protection-keeps-other-auras")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::KeepsOtherAuras, "protection-keeps-other-auras"),
+    (
+        M::OpponentsOfItsController,
+        "granted-protection-from-its-controllers-opponents",
+    ),
+    (M::SpellOfItsOwner, "proposed-spell-is-its-owners"),
+    (
+        M::AbilityOfItsSourceAlone,
+        "protection-from-a-player-asks-the-source-alone",
+    ),
+    (
+        M::GivenHexproofRestoresLost,
+        "granted-hexproof-restores-the-printed",
+    ),
+];
 
 /// None is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -74,6 +124,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-real-equip-abilities-with-a-cost-are-activated-once-each-turn",
         ],
     ),
+    (M::OneOfItsColours, &["702.16b"], &[OWN, RESOLVED]),
+    (M::OpponentsOfItsController, &["702.16k"], &[KEPT, TWO, LEFT]),
+    (M::SpellOfItsOwner, &["702.16k"], &[CASTER]),
+    (M::AbilityOfItsSourceAlone, &["702.16k"], &[ABILITY]),
+    (M::PermanentsAlone, &["702.16b"], &[CARDS, OUTSIDE]),
+    (
+        M::GivenHexproofRestoresLost,
+        &["702.11e"],
+        &["a-real-hexproof-from-a-colour-does-not-bring-a-lost-one-back"],
+    ),
+    (
+        M::ColoursItLacks,
+        &["702.16b", "702.16f"],
+        &[OWN, AMONG, AMONG_AURA, PALE, BLOCK],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -83,15 +148,29 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ProwessIsAWord, "gx-front::lower::grant"),
     (M::BasicTypesButOne, "gx-front::lower::cda"),
     (M::EquipAgain, "gx-compile::mech"),
+    (M::OneOfItsColours, "gx-front::lower::mech"),
+    (M::OpponentsOfItsController, "gx-view::chars::protect"),
+    (M::SpellOfItsOwner, "gx-core::target"),
+    (M::AbilityOfItsSourceAlone, "gx-view::chars::protect"),
+    (M::PermanentsAlone, "gx-front::lower::mech"),
+    (M::GivenHexproofRestoresLost, "gx-view::chars::granted"),
+    (M::ColoursItLacks, "gx-front::lower::statics"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is built.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
-        M::KeepsOtherAuras => None,
+        M::KeepsOtherAuras
+        | M::OpponentsOfItsController
+        | M::SpellOfItsOwner
+        | M::AbilityOfItsSourceAlone
+        | M::GivenHexproofRestoresLost => None,
         M::RemovesItsOwnAura => Some("protection-removes-its-own-aura"),
+        M::PermanentsAlone => Some("protection-from-permanents-alone"),
         M::ProwessIsAWord => Some("granted-prowess-is-a-word"),
         M::BasicTypesButOne => Some("every-basic-land-type-but-one"),
         M::EquipAgain => Some("equip-again-this-turn"),
+        M::OneOfItsColours => Some("protection-from-one-of-its-colours"),
+        M::ColoursItLacks => Some("protection-from-colours-it-lacks"),
     }
 }

@@ -349,14 +349,20 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let r = cx.g.regions();
         super::step::none_used(r.links_free, r.links.len())
     };
-    let marks = if none {
-        0
+    let linked = program && targets::linked(cx, p.ability);
+    let marks = if none && !linked {
+        None
     } else {
-        let unlinked = crate::chosen::makes_unlinked(cx.g, p.source);
-        u32::from(unlinked) << 16 | u32::from(while_over::waited(cx.g, p.source, p.batch))
+        let made = crate::chosen::made_unlinked(cx.g, p.source, linked);
+        let over = if none {
+            0
+        } else {
+            while_over::waited(cx.g, p.source, p.batch)
+        };
+        (made.is_some() || over != 0).then_some((made, over))
     };
     let r = cx.g.regions();
-    if !r.mb.is_open() && p.group_at == 0 && marks == 0 {
+    if !r.mb.is_open() && p.group_at == 0 && marks.is_none() {
         let used = r
             .pending_free
             .get(row / 32)
@@ -386,7 +392,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     obj: ObjRef,
     p: &gx_state::store::d08_triggers::Pending,
-    (program, marks): (bool, u32),
+    (program, marks): (bool, Option<Marked>),
 ) -> Result<(), StepError> {
     let b = cx.batch()?;
     // CR 603.3b: what triggers from here until the round's last trigger is
@@ -414,7 +420,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_c(row as u32)
         .with_cause(trig_put::PUT);
     cx.emit_with(&tp, &[])?;
-    if marks != 0 {
+    if let Some(marks) = marks {
         mark(cx, r.to_u32(), p, marks, b)?;
     }
     if p.defending() != 0 {
@@ -435,21 +441,24 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Writes `marks` on the ability `obj` that was the trigger `p`: above the low half, that no choice was made
-/// for it (CR 607.5a, an ability a copy effect gave); in it, its durations that are over (CR 611.2b).
+/// What is kept beside a trigger put on the stack: the card copied ([`crate::chosen::made_unlinked`]) and its
+/// durations that are over.
+type Marked = (Option<u16>, u16);
+
+/// Writes `marks` on the ability `obj` that was the trigger `p`: the card whose copy its source was, when it
+/// is linked to nothing the source had before (CR 607.5), and its durations that are over (CR 611.2b).
 #[cold]
 #[inline(never)]
 fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     obj: u32,
     p: &gx_state::store::d08_triggers::Pending,
-    marks: u32,
+    (made, over): Marked,
     b: u16,
 ) -> Result<(), StepError> {
-    if marks >> 16 != 0 {
-        cx.emit_with(&crate::chosen::unlinked_row(obj, b), &[])?;
+    if let Some(card) = made {
+        cx.emit_with(&crate::chosen::unlinked_row(obj, card, b), &[])?;
     }
-    let over = marks as u16;
     if over != 0 {
         let from = (p.source, p.batch, over);
         while_over::put::<J, L, G>((&mut *cx.g, &mut *cx.d, &mut *cx.log), obj, from, b)?;
@@ -674,9 +683,9 @@ pub(super) fn expire_until_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     end_delayed(cx, n, Some(seat))
 }
 
-/// Whether delayed record `row` triggers only while it holds something (`cond::HOLDS`) and holds
-/// nothing now: an object that left is never the same again (CR 400.7, 603.4), so it would wait for
-/// the rest of the game.
+/// Whether delayed record `row` can't trigger any more. One that triggers only while it holds something
+/// (`cond::HOLDS`) and holds nothing now would wait for the rest of the game: an object that left is
+/// never the same again (CR 400.7, 603.4). One that waits for a turn (`cond::ITS_TURN`) ends with it.
 fn spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     row: usize,
@@ -684,10 +693,18 @@ fn spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(d) = cx.g.regions().delayed.get(row).copied() else {
         return false;
     };
-    d.flags & crate::trigger::link::HELD != 0
-        && d.subject_filter & gx_prog::delayed::PROGRAM != 0
-        && cx.env.derive.prog.trigger_cond(d.routine).kind == gx_prog::spell::cond::HOLDS
-        && !crate::trigger::held::any_left(cx.g, row as u16)
+    if d.subject_filter & gx_prog::delayed::PROGRAM == 0 {
+        return false;
+    }
+    let c = cx.env.derive.prog.trigger_cond(d.routine);
+    match c.kind {
+        gx_prog::spell::cond::HOLDS => {
+            d.flags & crate::trigger::link::HELD != 0
+                && !crate::trigger::held::any_left(cx.g, row as u16)
+        }
+        gx_prog::spell::cond::ITS_TURN => crate::trigger::its_turn::over(cx.g, &d, &c),
+        _ => false,
+    }
 }
 
 /// The one scan: `None` ends the records whose `expires` turn has come, `Some(seat)`

@@ -39,7 +39,7 @@ pub(crate) use head::{set_walked_active, set_walked_left, walked_active, walked_
 mod history;
 pub(crate) use history::history_scoped;
 mod hone;
-pub(crate) mod linked;
+pub mod linked;
 pub mod part;
 mod quiet;
 pub mod relocate;
@@ -542,12 +542,13 @@ fn add_records(
             let Some(rec) = f.ce.get(k) else {
                 break;
             };
-            if matches!(
-                rec.dur_kind,
-                dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_YOUR_NEXT_TURN
-            ) && rec.controller() < 8
-            {
-                b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
+            let turn_of = match rec.dur_kind {
+                dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_YOUR_NEXT_TURN => Some(rec.controller()),
+                dur::END_OF_COMBAT_OF => Some(dur::combat_seat(rec.until)),
+                _ => None,
+            };
+            if let Some(seat) = turn_of.filter(|&s| s < 8) {
+                b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(seat));
             }
             let parts = record_parts(rec, prog);
             // CR 613.6: each part of the effect applies in its own layer. Engine
@@ -840,7 +841,8 @@ fn finish_orders(
 
 mod durations;
 pub use durations::{
-    Point, Watch, never_ends, next_turn_seats, reads_chars, records_unseen, until_step, watch,
+    Point, Watch, is_that_combat, lapse_reads, never_ends, next_turn_seats, reads_chars,
+    records_unseen, until_step, watch,
 };
 
 /// Whether any entry needs a layer the walk does not build (1b,

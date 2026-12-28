@@ -345,7 +345,9 @@ fn moved_to(ev: &Value) -> Leaves {
         let key = if own { OF_SOURCE } else { OF_EVENT };
         return sacrificed.then_some(Moved { zone: "Graveyard", key });
     }
-    let z = ev.get("ZoneChange")?;
+    // "From anywhere other than the battlefield" is a card's move (CR 603.6c).
+    let elsewhere = ev.get("ZoneChangeFromElsewhere");
+    let z = elsewhere.or_else(|| ev.get("ZoneChange"))?;
     let who = z.get("objects").unwrap_or(&Value::Null);
     // From anywhere is a null; an origin of another form is not read.
     let from = z.get("from").filter(|f| !f.is_null());

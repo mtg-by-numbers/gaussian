@@ -14,7 +14,8 @@
 //! The options share a body when they are alike but for the numbers of unread
 //! results, "in exile" said of a target chosen in exile, and a change of a spell
 //! beside the same change of a permanent with no duration ([`spell_change`]). Refused by name:
-//! `shape:mode requires` (an option under a condition, asked as the spell is cast),
+//! `shape:mode requires` (options under conditions that are not one and its opposite: such a
+//! pair is settled as the ability is cast or put on the stack, [`by_condition`]),
 //! `shape:implied retarget` ("change the target of target spell or ability": the
 //! parser drops what the new target must be) and `shape:implied modes` for the rest.
 //!
@@ -26,13 +27,14 @@
 
 use super::super::ability::{ability, object_target};
 use super::super::effects::spell_change;
-use super::super::{Refusal, args, empty, filter, kind, null, shape};
+use super::super::{Refusal, args, empty, filter, flow, kind, modal, null, shape};
 use super::Hooks;
 use crate::fields;
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Players, Target, TargetKind};
 use gx_ir::filter::{Filter, Zone};
+use gx_ir::flow::Cond;
 
 /// No hook: the readers of a holder ask [`flat`].
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -59,6 +61,9 @@ fn presented(mut a: &Value) -> &Value {
 pub fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
     let a = presented(a);
     let k = kind(a).filter(|k| matches!(*k, "Spell" | "Triggered" | "Activated"))?;
+    if let Some(r) = by_condition(k, args(a)) {
+        return Some(r);
+    }
     let copy = match flat(args(a))? {
         Ok(copy) => copy,
         Err(why) => return Some(Err(why)),
@@ -71,6 +76,68 @@ pub fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
     let r = ability(&copy);
     credit(since, args(a), args(&copy));
     Some(r)
+}
+
+/// The ability of kind `k` and arguments `x` whose two implied modes are under a condition and
+/// its opposite: what it does, or who chooses its modes, is settled as it is cast or put on the
+/// stack ([`modal::either`]). `None` when no mode has a condition; `shape:mode requires` for
+/// other modes that have one.
+fn by_condition(k: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
+    let modes = implied(x)?;
+    let options = modes.get("options").and_then(Value::arr)?;
+    if options.iter().all(|o| null(o.get("requires"))) {
+        return None;
+    }
+    Some(two_ways(k, x, options).and_then(|(cond, [then, otherwise])| {
+        if !plain(modes) {
+            return Err(shape("mode requires"));
+        }
+        modal::either(cond, then, otherwise).ok_or_else(|| shape("mode requires"))
+    }))
+}
+
+/// The condition of the first option it is plain in, that option's ability, and the other's.
+fn two_ways(k: &str, x: &Value, options: &[Value]) -> Result<(Cond, [Ability; 2]), Refusal> {
+    let no = || shape("mode requires");
+    let [a, b] = options else {
+        return Err(no());
+    };
+    let opposite =
+        |p: &Value, q: &Value| kind(p) == Some("Not") && args(p) == q && kind(q) != Some("Not");
+    let (p, q) = (field(a, "requires"), field(b, "requires"));
+    let (then, otherwise) = match (opposite(q, p), opposite(p, q)) {
+        (true, _) => (a, b),
+        (_, true) => (b, a),
+        _ => return Err(no()),
+    };
+    let way = |o: &Value| {
+        if o.get("weight").and_then(Value::int) != Some(1) {
+            return Err(no());
+        }
+        let mut copy = x.clone();
+        if let Value::Obj(m) = &mut copy {
+            for (key, v) in m.iter_mut() {
+                if let "announcement" | "body" = key.as_str() {
+                    *v = field(o, key).clone();
+                }
+            }
+        }
+        let copy = Value::Obj(vec![
+            ("kind".to_owned(), Value::Str(k.to_owned())),
+            ("args".to_owned(), copy),
+        ]);
+        let since = fields::mark();
+        let r = ability(&copy)?;
+        fields::read_rewritten(since, x, args(&copy));
+        fields::read_rewritten(since, o, args(&copy));
+        Ok(r)
+    };
+    let cond = flow::condition(field(then, "requires"))?;
+    fields::consume(
+        field(otherwise, "requires"),
+        "CR 601.2b: the opposite of the other option's condition",
+    );
+    Ok((cond, [way(then)?, way(otherwise)?]))
 }
 
 /// The implied modes of `x`, the holder of an `announcement` and a `body`.
@@ -136,24 +203,28 @@ pub fn credit(since: fields::Mark, orig: &Value, copy: &Value) {
     }
 }
 
-/// The one target spec and the one body of implied `modes`.
-fn union(modes: &Value) -> Result<(Value, Value), Refusal> {
-    let no = || shape("implied modes");
+/// Whether `modes` are one of them, with no other rule.
+fn plain(modes: &Value) -> bool {
     let rules = field(modes, "rules");
     let one = |k| {
         let n = field(field(modes, "count"), k);
         kind(n) == Some("Constant") && args(n).int() == Some(1)
     };
-    let plain = one("minimum")
+    one("minimum")
         && one("maximum")
         && null(modes.get("budget"))
         && is(rules, "acceptance", "Required")
         && is(rules, "availability", "Any")
         && is(rules, "repetition", "OnceEach")
         && is(rules, "targets", "MayShare")
-        && null(rules.get("surcharge"));
+        && null(rules.get("surcharge"))
+}
+
+/// The one target spec and the one body of implied `modes`.
+fn union(modes: &Value) -> Result<(Value, Value), Refusal> {
+    let no = || shape("implied modes");
     let options = modes.get("options").and_then(Value::arr).unwrap_or(&[]);
-    if !plain || !(2..=3).contains(&options.len()) {
+    if !plain(modes) || !(2..=3).contains(&options.len()) {
         return Err(no());
     }
     let mut specs = Vec::new();

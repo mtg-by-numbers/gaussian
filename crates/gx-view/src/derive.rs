@@ -461,6 +461,7 @@ impl<'a> PullCx<'a> {
 
 pub(crate) mod dynamic;
 mod layouts;
+pub mod links_seen;
 mod quiet;
 pub use dynamic::{DYN, fresh_by_mask, fresh_or_answered};
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};

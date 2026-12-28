@@ -1,0 +1,59 @@
+# While p1's equipped creature is untapped, p1's untapped creatures get +0/+2; while it is tapped,
+# p1's tapped ones get +2/+0. As it attacks and becomes tapped (CR 508.1f) the others lose their
+# toughness at once, and one with 3 damage dies. p2's creatures get nothing.
+scenario a-real-equipment-helps-the-tapped-or-the-untapped-as-its-creature-is
+cites 611.3a 110.5
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer
+def "Paired Blade" oracle cc33444e-da8c-4af5-b3ed-552e91b0e656
+def "Tall Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Tall Beast" as @a
+card p1 battlefield "Paired Blade" attached @a
+card p1 battlefield "Moss Bear" as @b tapped
+card p1 battlefield "Moss Bear" as @c
+card p1 battlefield "Moss Bear" as @d damage 3
+card p2 battlefield "Moss Bear" as @o tapped
+card p2 battlefield "Moss Bear" as @u
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+stats @a 4 6
+stats @b 2 2
+stats @c 2 4
+stats @d 2 4
+stats @o 2 2
+stats @u 2 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+
+[expect]
+stats @a 6 4
+stats @b 4 2
+stats @c 2 2
+zone @d graveyard
+stats @o 2 2
+stats @u 2 2
+
+[actions]
+p1 op UNTAP @a
+
+[expect]
+stats @a 4 6
+stats @b 2 2
+stats @c 2 4

@@ -313,6 +313,17 @@ pub enum Prop {
     ColorCount,
 }
 
+/// A quality chosen as a permanent enters that an object may have ([`Filter::ChosenQuality`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ChosenQuality {
+    /// The chosen card type (CR 205.2a).
+    CardType,
+    /// The chosen land type (CR 205.3i).
+    LandType,
+    /// A mana value that is odd or even as chosen (CR 202.3).
+    Parity,
+}
+
 /// A filter over objects: the parser's boolean algebra (CR 109.2, 115.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Filter {
@@ -375,6 +386,8 @@ pub enum Filter {
     /// The object has the card name chosen for its source as it entered, or by the resolving
     /// ability (CR 201.2a, 201.4, 607.2).
     ChosenName,
+    /// The object has what its source's controller chose as it entered (CR 607.2d).
+    ChosenQuality(ChosenQuality),
     /// Attacking that player (CR 508.1b).
     AttackingPlayer(Relation),
     // M1L-25 (seam M1-IR2)

@@ -31,6 +31,10 @@ group! {
     BarredKindsOffered,
     /// A kind of counter to move is asked for though the object it would go to is gone (wrong, CR 122.5, 608.2d).
     KindAskedForAGoneDestination,
+    /// "You may move a counter" is asked though no kind of counter can move (wrong, CR 608.2d).
+    MayMoveAPickedCounterAsks,
+    /// "You may remove a counter" is asked though none is there (wrong, CR 608.2d).
+    MayRemoveNoCounterAsks,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +51,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BarredCountersOffered, "barred-counters-offered"),
     (M::BarredKindsOffered, "barred-kinds-offered"),
     (M::KindAskedForAGoneDestination, "kind-asked-for-a-gone-destination"),
+    (M::MayMoveAPickedCounterAsks, "may-move-a-picked-counter-always-asks"),
+    (M::MayRemoveNoCounterAsks, "may-remove-no-counter-asks"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -139,6 +145,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-counter-to-move-is-asked-for-only-while-both-creatures-are-there",
         ],
     ),
+    (
+        M::MayMoveAPickedCounterAsks,
+        &["122.5"],
+        &["a-real-may-move-a-counter-is-asked-only-while-one-can-move"],
+    ),
+    (
+        M::MayRemoveNoCounterAsks,
+        &["101.3"],
+        &[
+            "a-real-may-remove-a-counter-is-asked-only-while-one-is-there",
+            "a-real-may-remove-a-counter-of-one-kind-is-asked-only-while-one-is-there",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -155,4 +174,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BarredCountersOffered, "gx-core::exec::choice"),
     (M::BarredKindsOffered, "gx-core::exec::choice"),
     (M::KindAskedForAGoneDestination, "gx-core::exec::choice"),
+    (M::MayMoveAPickedCounterAsks, "gx-core::exec::counters"),
+    (M::MayRemoveNoCounterAsks, "gx-core::exec::counters"),
 ];

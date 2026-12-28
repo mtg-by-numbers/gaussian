@@ -1,0 +1,60 @@
+# Four seats. A real enchantment (eccc9a54-2b56-4a02-9926-258d5b2e25fb) lets p1 choose land or nonland in place of a draw, here of a
+# real instant (fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4), and reveal cards until one of that kind is there. p1 chooses land: the third card
+# (56719f6a-1a6c-4c0a-8d21-18f7d7350b68) goes to hand and the two before it to the bottom, in the order p1 chooses.
+scenario a-real-enchantment-reveals-to-a-land-in-place-of-a-draw-by-choice
+cites 614.11 401.4
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Abun" oracle eccc9a54-2b56-4a02-9926-258d5b2e25fb
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card One" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+
+[setup]
+card p1 battlefield "Card Abun" as @a
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Card Swamp" as @l3
+card p1 library "Filler Card" as @l4
+card p1 hand "Card One" as @o
+mana p1 {1}{U}
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events Reveal 0
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+events Reveal 0
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+zone @l3 hand
+events Reveal 3
+events Draw 0
+
+[actions]
+p1 choose @l2
+
+[expect]
+library p1 @l4 @l2 @l1
+count p1 hand 1

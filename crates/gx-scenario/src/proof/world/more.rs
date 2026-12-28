@@ -17,6 +17,8 @@ pub enum Tape {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct More {
     pub notes: BTreeMap<(Note, u32), Vec<(usize, u32)>>,
+    /// Every token made so far, whatever instruction made it (`made` is one instruction's).
+    pub born: Vec<usize>,
     pub values: BTreeMap<usize, i64>,
     pub bound: BTreeMap<usize, usize>,
     pub paid: BTreeMap<u32, bool>,

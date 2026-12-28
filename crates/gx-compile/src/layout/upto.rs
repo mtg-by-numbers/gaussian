@@ -93,7 +93,8 @@ pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
 /// `PICK_RULES`): who chooses them (CR 601.2c, 603.3d). The targets of a mode, of a divided
 /// amount, of an "up to" word and of a run word are chosen elsewhere, by the controller, and
 /// refuse another chooser. Only a triggered ability has a player its event names; only a spell
-/// or an activated ability keeps the opponent named, for the one target "they control".
+/// or an activated ability keeps the opponent named, for the one target "they control". A target
+/// chosen at random is no "up to" one, and [`super::parts`] refuses it for a spell, which no card has.
 pub fn picks(
     b: &Body,
     ts: &[gx_prog::spell::Target],
@@ -123,6 +124,7 @@ pub fn picks(
     let chooser = match c.who {
         Chooser::Player(PlayerRef::EventSubject) if plain && trigger => chooser::EVENT_PLAYER,
         Chooser::AnOpponent if plain => chooser::AN_OPPONENT,
+        Chooser::AtRandom if plain && mask(&b.targets) == 0 => chooser::AT_RANDOM,
         _ => return Err("engine:target chooser".into()),
     };
     Ok(Some(PickRules {

@@ -1,0 +1,70 @@
+# A creature that attacks is exiled, and comes back tapped and attacking at the start of the declare attackers step of its
+# player's next turn. The opponent's combat in between brings nothing back. It was never declared as an attacker there, so it does
+# not trigger again (CR 508.4) and deals its damage.
+scenario a-real-attacker-comes-back-attacking-in-its-players-next-turn
+cites 603.7c 508.8
+source cr-rule 603.7c
+seats 2
+format duel
+tag turn extra trigger delayed oracle
+def "Tidal Shell" oracle 45154dc6-ff0a-4e99-8528-689757d1778e
+
+[setup]
+card p1 battlefield "Tidal Shell" as @t
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @t p2
+p1 pass
+p2 pass
+
+[expect]
+zone @t exile
+stack 0
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p2 pass-to p2 end
+
+[expect]
+zone @t exile
+
+[actions]
+p2 pass
+p1 pass
+p1 pass-to p1 begin-combat
+
+[expect]
+zone @t exile
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority attackers
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @t battlefield
+tapped @t
+stack 0
+life p2 20
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 15

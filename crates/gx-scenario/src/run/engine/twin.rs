@@ -98,7 +98,7 @@ impl<G: Layout> Game<G> {
             self.copy.clear_marks();
         }
         let end = (self.copy.encode(&mut self.whole)).map_err(|e| format!("encode: {e:?}"))?;
-        let n = redact(&G::BLOB, &self.whole[..end], seat, &mut self.redacted)
+        let n = redact(&self.whole[..end], seat, &mut self.room, &mut self.redacted)
             .map_err(|e| format!("redact: {e:?}"))?;
         Ok(self.redacted[..n].to_vec())
     }
@@ -119,7 +119,7 @@ impl<G: Layout> Game<G> {
             return Ok(None);
         }
         let end = (self.copy.encode(&mut self.whole)).map_err(|e| format!("encode: {e:?}"))?;
-        let n = redact(&G::BLOB, &self.whole[..end], seat, &mut self.redacted)
+        let n = redact(&self.whole[..end], seat, &mut self.room, &mut self.redacted)
             .map_err(|e| format!("redact: {e:?}"))?;
         Ok(Some(self.redacted[..n].to_vec()))
     }

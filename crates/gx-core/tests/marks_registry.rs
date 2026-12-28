@@ -99,6 +99,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mirror of link::PAID_OBJECT (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
+        "gx-state/src/event/emit/link.rs",
+        "0x7F5B",
+        "mirror of link::FORETOLD (gx-state cannot import gx-core), pinned by the_link_of_a_foretold_card_is_the_registrys",
+    ),
+    (
         "gx-blob/src/canon/rewrite.rs",
         "0x7F88",
         "mirror of link::LATER_OBJECT (gx-blob cannot import gx-core), pinned by blob_link_tag",
@@ -272,6 +277,29 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          (gx-scenario tests/blob_link_tag.rs holds them equal)",
     ),
     (
+        "gx-prog/src/spell.rs",
+        "0x7FBD",
+        "the link id of the card a gained ability is of, which marks::link::LINK_ORIGIN reads \
+         (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-prog/src/spell.rs",
+        "0x7F4E",
+        "the views read whose copy an ability is of (MADE_UNLINKED)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7FBD",
+        "mirror of marks::link::LINK_ORIGIN: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E9A",
+        "mirror of marks::link::RESOLVED_ORIGIN: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
         "gx-prog/src/enter.rs",
         "0x7FA8",
         "the link id of a pair, which marks::link::PAIRED reads (gx-view has no gx-core edge)",
@@ -341,6 +369,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-prog/src/chosen.rs",
         "0x7F93",
         "the table of kept choices, which marks::link::CHOSEN_NUMBER reads",
+    ),
+    (
+        "gx-prog/src/chosen.rs",
+        "0x7FBE",
+        "the table of kept choices, which marks::link::CHOSEN_CARD_TYPE reads",
+    ),
+    (
+        "gx-prog/src/chosen.rs",
+        "0x7FBF",
+        "the table of kept choices, which marks::link::CHOSEN_PARITY reads",
     ),
     (
         "gx-view/src/ce/riot.rs",
@@ -641,10 +679,12 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
 
 /// Engine ids the turn sweep frees with their object without being in
 /// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
-const CHOSEN_SWEPT: [u16; 13] = [
+const CHOSEN_SWEPT: [u16; 15] = [
     link::CHOSEN_PLAYER,
     link::CHOSEN_NAME,
     link::CHOSEN_NUMBER,
+    link::CHOSEN_CARD_TYPE,
+    link::CHOSEN_PARITY,
     link::CHOSEN_SIZE,
     link::CHOSEN_TYPE,
     link::CHOSEN_COLOUR,
@@ -667,7 +707,10 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::ENTER_PRICE, "staged, taken out by the entry stage"),
     (link::COUNTER_CHOICE, "staged, taken out by the entry stage"),
     (link::ENTERS_UNDER, "staged, taken out by the entry stage"),
-    (link::ENTERS_WHEN, "staged, taken out as the object's entry is settled"),
+    (
+        link::ENTERS_WHEN,
+        "staged, taken out as the object's entry is settled",
+    ),
     (link::HELD, "its delayed record frees it (trigger::held)"),
     (link::PLAY_PERMIT, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),
@@ -731,7 +774,16 @@ fn the_link_a_full_pool_gives_up_is_the_registrys() {
 /// The link whose owner may be gone as it is written, for a permission over the cards that object exiled.
 #[test]
 fn the_permission_link_of_a_gone_source_is_the_registrys() {
-    assert_eq!(gx_state::event::emit::PLAY_PERMIT_LINK, gx_core::marks::link::PLAY_PERMIT);
+    assert_eq!(
+        gx_state::event::emit::PLAY_PERMIT_LINK,
+        gx_core::marks::link::PLAY_PERMIT
+    );
+}
+
+/// The link of the cards that the end of the game reveals in exile (CR 702.143f).
+#[test]
+fn the_link_of_a_foretold_card_is_the_registrys() {
+    assert_eq!(gx_state::event::emit::FORETOLD_LINK, gx_core::marks::link::FORETOLD);
 }
 
 /// The ids `gx_view::seat_view::PUBLIC_LINKS` restates are the registry's, and

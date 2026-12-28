@@ -28,7 +28,7 @@ use gx_state::zone;
 use super::super::cast::candidates::feasible::{joint, x};
 use super::super::cast::candidates::{self, listed, upto};
 use super::super::cast::{chooser, count};
-use super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
+use super::super::{Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
 
@@ -69,7 +69,10 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    if ab.effect.timing == Timing::Sorcery && !sorcery_now(cx.g, seat) {
+    if ab.effect.timing == Timing::Sorcery
+        && !sorcery_now(cx.g, seat)
+        && !super::costs::any_time(cx, (seat, slot), ab)
+    {
         return false;
     }
     // CR 107.3a, 602.2b: a leg that compares with X needs an X some object pays with.
@@ -210,16 +213,37 @@ pub(super) fn pass_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     resume(cx, f, upto::DONE).map(|()| true)
 }
 
-/// The seat asked for the target at the cursor (CR 602.2b, 601.2c; [`chooser`]).
+/// Whether the target at the cursor was chosen at random, unasked, as the ability is activated
+/// (CR 602.2b, 601.2c).
+fn drawn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (seat, ab): (u8, &Ability<'_>),
+) -> Result<bool, StepError> {
+    let i = cx.read(f.at as usize + CURSOR, 1) as usize;
+    if !crate::control::trigger::chooser::at_random(cx.env.derive.prog, (ab.effect.routine, i)) {
+        return Ok(false);
+    }
+    let list = |cx: &mut Ctx<'_, '_, J, L, G, C>, sink: &mut Sink| offered(cx, f, sink);
+    crate::control::trigger::chooser::draw(cx, seat, list, |cx, code| resume(cx, f, code))?;
+    Ok(true)
+}
+
+/// Asks for the target at the cursor who is to choose it (CR 602.2b, 601.2c; [`chooser`]); one chosen
+/// at random asks nobody.
 pub(super) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    seat: u8,
-) -> Result<u8, StepError> {
-    match place(cx, f) {
-        Some(at) => chooser::asked(cx, at, seat),
-        None => Ok(seat),
+    (seat, ab): (u8, &Ability<'_>),
+) -> Result<Flow, StepError> {
+    if drawn(cx, f, (seat, ab))? {
+        return Ok(Flow::Continue);
     }
+    let by = match place(cx, f) {
+        Some(at) => chooser::asked(cx, at, seat)?,
+        None => seat,
+    };
+    Ok(crate::control::cast::ask(by))
 }
 
 /// The target at the frame's cursor, where a player other than the activator chooses it.
@@ -362,9 +386,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let colours = target::source_colours(cx, src.to_u32())?;
-    // CR 115.3, 601.2c: a spec that reads the earlier targets or the opponent named reads them
-    // off the stack object.
-    let q = if spec.filter.needs & (needs::TARGETS | needs::EVENT_PLAYER) != 0 {
+    // CR 115.3, 601.2c: a spec that reads the earlier targets, the opponent named or what is linked to
+    // the ability (CR 607.5) reads them off the stack object.
+    let named = spec.filter.needs & (needs::TARGETS | needs::EVENT_PLAYER) != 0;
+    let q = if named || spec.filter.reads_linked() {
         o.to_u32()
     } else {
         src.to_u32()

@@ -149,23 +149,27 @@ pub(super) fn wake_of(prog: &dyn Program, code: u8, (card, face, idx): (u16, u8,
     }
 }
 
-/// Whether the condition `code` of static `(card, face, idx)` counts permanents by a filter
-/// that reads their tapped status (CR 110.5, 611.3a).
-pub(super) fn counts_status(
-    prog: &dyn Program,
-    code: u8,
-    (card, face, idx): (u16, u8, u8),
-) -> bool {
-    let taps = |f: &gx_prog::filter::Filter| f.self_reads & facet::TAPPED != 0;
+/// Whether the filter `f` of a condition `code` reads a status of the permanents it counts or of
+/// the host it tests: tapped, attacking or blocking (CR 110.5, 506.4, 611.3a).
+pub(super) fn filter_status(code: u8, f: Option<&gx_prog::filter::Filter>) -> bool {
+    matches!(
+        code,
+        static_cond::CONTROLS_AT_LEAST | static_cond::HOST_MATCHES
+    ) && f.is_some_and(|f| f.self_reads & (facet::TAPPED | facet::COMBAT) != 0)
+}
+
+/// Whether the condition `code` of static `(card, face, idx)`, or a leaf of it, reads such a
+/// status ([`filter_status`]).
+pub(super) fn reads_status(prog: &dyn Program, code: u8, (card, face, idx): (u16, u8, u8)) -> bool {
     match code {
-        static_cond::CONTROLS_AT_LEAST => {
-            prog.static_cond_filter(card, face, idx).is_some_and(taps)
-        }
         static_cond::COMPOUND => prog.static_cond_tree(card, face, idx).is_some_and(|c| {
-            c.leaves.iter().any(|l| {
-                l.code == static_cond::CONTROLS_AT_LEAST && l.filter.as_ref().is_some_and(taps)
-            })
+            c.leaves
+                .iter()
+                .any(|l| filter_status(l.code, l.filter.as_ref()))
         }),
+        static_cond::CONTROLS_AT_LEAST | static_cond::HOST_MATCHES => {
+            filter_status(code, prog.static_cond_filter(card, face, idx))
+        }
         _ => false,
     }
 }

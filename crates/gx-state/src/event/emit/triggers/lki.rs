@@ -19,6 +19,44 @@ pub(super) fn lki_row(v: u16) -> u16 {
     v.checked_sub(1).unwrap_or(NO_LKI)
 }
 
+/// The 36-word image staged at `at`, and the departing object's facts word when it follows (D-ARCH1).
+pub(super) fn staged_image(
+    payload: &[u16],
+    at: u32,
+    has_facts: bool,
+) -> Option<([u8; Lki::SIZE], Option<u64>)> {
+    let words = payload.get(at as usize..)?;
+    let img = words_to_bytes::<{ Lki::SIZE }>(words)?;
+    let facts = match has_facts {
+        true => Some(crate::facts::from_words(words.get(LKI_WORDS..)?)?),
+        false => None,
+    };
+    Some((img, facts))
+}
+
+/// Whether row `l` is how its object was as it phased out: it went to no zone and became no other object
+/// (CR 702.26d).
+#[must_use]
+pub fn phased_image(l: &Lki) -> bool {
+    l.from == l.to && l.new_ref == ObjRef::NONE.to_u32()
+}
+
+/// Whether row `l` is an image of `obj`, which departs now, from when it phased out, that a new one takes the
+/// place of: it has phased in since. One that is phased out can still leave the game with its owner, but it did
+/// not exist in between, so nothing more is known of it (CR 608.2h, 702.26b, 702.26d, 800.4a).
+#[must_use]
+pub fn image_renewed(slots: &[Slot], l: &Lki, obj: ObjRef) -> bool {
+    // Engine point (CR 702.26b, 800.4a; wrong): it is looked at once more as it leaves.
+    let out = !crate::mutant::on("phased-out-member-seen-as-it-leaves")
+        && (slots.get(usize::from(obj.slot)))
+            .is_some_and(|s| s.status & zone::status::PHASED_OUT != 0);
+    // Engine point (CR 608.2h; wrong): the first image stays.
+    l.old == obj.to_u32()
+        && phased_image(l)
+        && !out
+        && !crate::mutant::on("phased-member-keeps-its-first-image")
+}
+
 /// Patch id a fresh LKI image will hold (`0` when shared or none).
 #[inline(always)]
 pub(super) fn lki_img_patch_fresh(fresh: bool, img: &[u8; Lki::SIZE]) -> u8 {
@@ -181,6 +219,39 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// The row that the image of the departing `obj` takes the place of for a holder of row `held`, [`NO_LKI`]
+    /// for a holder of none; `None` when the holder keeps the row it has.
+    pub(super) fn row_replaced(&self, held: u16, obj: u32) -> Option<u16> {
+        let renewed = |l| image_renewed(self.slots, l, ObjRef::from_u32(obj));
+        (held == NO_LKI || self.lki_used(usize::from(held)).is_some_and(renewed)).then_some(held)
+    }
+
+    /// [`Self::lki_find`] for the departure of `obj`, which `img` and `facts` tell of. The object that phased
+    /// out before with the same characteristics may have had other counters then (CR 702.26d).
+    pub(super) fn departure_row(
+        &self,
+        img: &[u8; Lki::SIZE],
+        obj: u32,
+        facts: Option<u64>,
+    ) -> Result<(usize, bool), EmitError> {
+        let (row, fresh) = self.lki_find(img, None).ok_or(lki_full(1))?;
+        if fresh
+            || !phased_image(&lki_from_bytes(img))
+            || self.keeps_as_it_is(row, obj, facts) && self.keeps_its_attached(row, obj)
+        {
+            return Ok((row, fresh));
+        }
+        let free = lowest_free_but(self.lki_free, self.lki.len(), None);
+        Ok((free.ok_or(lki_full(1))?, true))
+    }
+
+    /// Journals that one holder lets go of row `was`, whose image another takes the place of
+    /// ([`Self::lki_release_put`]); [`NO_LKI`] for none.
+    pub(super) fn image_drop_save(&mut self, was: u16, k: K, ev: u16) -> Result<(), EmitError> {
+        self.patch_drop_save(self.lki_patch_drop(was, 1), k, ev)?;
+        self.lki_release_save(was, 1, ev)
+    }
+
     /// Journals what [`Self::lki_release_put`] writes for row `row`: the
     /// `refs` byte alone while it keeps a holder, the whole row and its free
     /// word when the last one goes and the row is zeroed (#391).
@@ -291,8 +362,8 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// `PendingLki` (CR 603.3, 608.2h, 702.33d): captures a source LKI image
     /// (36-word staged payload at `ev.a`) onto a live pending trigger row
-    /// (`ev.c`) whose `source_lki` is `NO_LKI` when its source leaves its zone
-    /// before `TriggerPut`. With cause bit [`pending_lki::FACTS`] the image is
+    /// (`ev.c`) whose `source_lki` is `NO_LKI`, or an image that this one takes the place of
+    /// ([`image_renewed`]), when its source leaves its zone or phases out before `TriggerPut`. With cause bit [`pending_lki::FACTS`] the image is
     /// followed by the source's facts word, 4 words (D-ARCH1).
     pub(in crate::event::emit) fn fold_pending_lki(
         &mut self,
@@ -309,31 +380,25 @@ impl<B: MarkOps> Regions<'_, B> {
             .copied()
             .ok_or(EmitError::Stale(ev.c()))?;
         let bad = EmitError::BadOperand(K::PendingLki);
-        let words = payload.get(ev.a as usize..).ok_or(bad)?;
-        let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
-        let facts = if ev.cause & pending_lki::FACTS != 0 {
-            let w = words.get(LKI_WORDS..).ok_or(bad)?;
-            Some(crate::facts::from_words(w).ok_or(bad)?)
-        } else {
-            None
-        };
-        if p.source_lki != NO_LKI {
+        let (img, facts) =
+            staged_image(payload, ev.a, ev.cause & pending_lki::FACTS != 0).ok_or(bad)?;
+        let old = lki_from_bytes(&img).old;
+        let Some(was) = self.row_replaced(p.source_lki, old) else {
             return Ok((ObjRef::NONE, Touched::default()));
-        }
-        let (lki_row, fresh) = self.lki_find(&img, None).ok_or(lki_full(1))?;
+        };
+        let (lki_row, fresh) = self.departure_row(&img, old, facts)?;
         // Journal everything first (all or nothing).
         let mut spills = Spills::EMPTY;
         if fresh {
-            let old = lki_from_bytes(&img).old;
             self.spills_counters(&mut spills, old)?;
             self.spills_attached(&mut spills, old)?;
             self.spills_blocking(&mut spills, old, ev.cause & pending_lki::FOUGHT != 0);
         }
         self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
-        let obj = lki_from_bytes(&img).old;
-        let hit = self.attacked_now((lki_row, fresh), (ev, pending_lki::ATTACKED), obj)?;
+        let hit = self.attacked_now((lki_row, fresh), (ev, pending_lki::ATTACKED), old)?;
         self.patch_hold_save(lki_img_patch_fresh(fresh, &img), K::PendingLki, ev.batch)?;
         self.lki_save(lki_row, fresh, ev.batch)?;
+        self.image_drop_save(was, K::PendingLki, ev.batch)?;
         self.save_row::<{ region::PENDING }, _>(
             target::PENDING,
             Pending::SIZE * row,
@@ -343,6 +408,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // Then write.
         self.lki_hold(lki_row, fresh, &img, 1, facts, &mut spills);
         self.attacked_put(lki_row, hit);
+        self.lki_release_put(was, 1);
         p.source_lki = lki_row as u16;
         if let Some(x) = self.pending.get_mut(row) {
             *x = p;
@@ -366,14 +432,8 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::Stale(ev.c()));
         }
         let mut rec = self.delayed.get(row).copied().ok_or(bad)?;
-        let words = payload.get(ev.a as usize..).ok_or(bad)?;
-        let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
-        let facts = if ev.cause & delayed_add::FACTS != 0 {
-            let w = words.get(LKI_WORDS..).ok_or(bad)?;
-            Some(crate::facts::from_words(w).ok_or(bad)?)
-        } else {
-            None
-        };
+        let (img, facts) =
+            staged_image(payload, ev.a, ev.cause & delayed_add::FACTS != 0).ok_or(bad)?;
         if rec.named_lki != NO_LKI {
             return Ok((ObjRef::NONE, Touched::default()));
         }

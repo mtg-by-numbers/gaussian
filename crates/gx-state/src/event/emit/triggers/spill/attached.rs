@@ -128,6 +128,16 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    /// Whether LKI row `row` keeps for `obj` the objects that are attached to it now.
+    #[cold]
+    pub(in crate::event::emit) fn keeps_its_attached(&self, row: usize, obj: u32) -> bool {
+        let (now, n) = self.attached_of(obj);
+        self.lki_used(row).is_some_and(|l| {
+            let was = row_objs(l, self.lki_spill, lki_spill_kind::ATTACHED);
+            was.eq(now.iter().take(n).copied())
+        })
+    }
+
     /// The objects attached to `obj`, as `ObjRef` words, and how many.
     fn attached_of(&self, obj: u32) -> ([u32; MAX_ATTACHED], usize) {
         let mut out = [0u32; MAX_ATTACHED];

@@ -393,9 +393,12 @@ fn always(steps: &[Value]) -> bool {
     }
 }
 
-/// `v` with each condition "the looped player did `res`" as "the player was kept".
+/// `v` with each condition "the looped player did `res`" as "the player was kept". A player who
+/// shuffles this way ([`always`]) is one who did.
 fn replace_kept(v: &Value, res: i64, hits: &mut usize) -> Value {
-    if kind(v) == Some("PlayerTook") && field(args(v), "result").int() == Some(res) {
+    let shuffled =
+        kind(v) == Some("PlayerState") && field(args(v), "state").str() == Some("ShuffledThisWay");
+    if shuffled || kind(v) == Some("PlayerTook") && field(args(v), "result").int() == Some(res) {
         *hits += 1;
         return node("KeptPlayer", field(args(v), "player").clone());
     }
@@ -556,6 +559,126 @@ fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
     Some(out)
 }
 
+/// The body whose loop has each player pay what they choose to, for a later instruction done to the
+/// ones who didn't: they are kept once all have chosen (CR 101.4, 608.2c, 608.2d); `None` when a later
+/// instruction names the ones who did.
+fn rewrite_declined(ins: &[Value]) -> Option<Vec<Value>> {
+    let i = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
+    let [pay] = field(field(args(&ins[i]), "body"), "instructions").arr()? else {
+        return None;
+    };
+    let (op, res) = (field(args(pay), "operation"), field(args(pay), "result"));
+    let who = field(args(op), "player");
+    if kind(pay) != Some("Effect")
+        || kind(op) != Some("PayCost")
+        || field(args(op), "optional") != &Value::Bool(true)
+        || kind(who) != Some("Bound")
+        || args(who) != field(args(&ins[i]), "binding")
+    {
+        return None;
+    }
+    let (did, mut hits) = (res.int()?, 0usize);
+    let after: Vec<Value> = ins[i + 1..]
+        .iter()
+        .map(|x| replace_declined(x, did, &mut hits))
+        .collect();
+    if hits == 0 || after.iter().any(|x| has_kind(x, "PlayerTook")) {
+        return None;
+    }
+    let paid = node("PaymentChosen", res.clone());
+    let steps = vec![pay.clone(), when(node("Not", paid), keep(who))];
+    let steps = obj(&[("instructions", Value::Arr(steps))]);
+    let mut out = ins[..i].to_vec();
+    let each = set_field(args(&ins[i]), "body", steps)?;
+    out.push(node("ForEachPlayer", each));
+    out.extend(after);
+    Some(out)
+}
+
+/// `v` with each condition "the looped player didn't do `res`" as "the player was kept".
+fn replace_declined(v: &Value, res: i64, hits: &mut usize) -> Value {
+    let (not, took) = (kind(v) == Some("Not"), args(v));
+    if not && kind(took) == Some("PlayerTook") && field(args(took), "result").int() == Some(res) {
+        *hits += 1;
+        return node("KeptPlayer", field(args(took), "player").clone());
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_declined(x, res, hits)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr((xs.iter().map(|x| replace_declined(x, res, hits))).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// The body with "that player is you" and "that player is your opponent" asked of a set with you
+/// alone in it (CR 102.2, 109.5, 608.2c); `None` when no "if" of it asks that.
+fn rewrite_you(ins: &[Value]) -> Option<Vec<Value>> {
+    let mut hits = 0usize;
+    let copy: Vec<Value> = ins.iter().map(|x| replace_you(x, &mut hits)).collect();
+    (hits > 0).then(|| {
+        let you = keep(&obj(&[("kind", Value::Str("AbilityController".into()))]));
+        [vec![you], copy].concat()
+    })
+}
+
+/// `v` with each [`is_you`] in it as "the player was kept".
+fn replace_you(v: &Value, hits: &mut usize) -> Value {
+    let kept = |who: &Value| node("KeptPlayer", who.clone());
+    if let Some(who) = is_you(v) {
+        *hits += 1;
+        return kept(who);
+    }
+    if let Some(who) = is_opponent(v) {
+        *hits += 1;
+        return node("Not", kept(who));
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_you(x, hits)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_you(x, hits)).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// The player `v` asks to be you: some player is both of two named ones, and one of them is you.
+pub(in crate::lower) fn is_you(v: &Value) -> Option<&Value> {
+    let (left, test) = (field(args(v), "left"), field(args(v), "test"));
+    let (both, none) = (args(left), field(args(test), "value"));
+    let some = kind(v) == Some("Compare")
+        && kind(left) == Some("CountPlayers")
+        && kind(test) == Some("Compare")
+        && field(args(test), "comparison").str() == Some("Greater")
+        && kind(none) == Some("Constant")
+        && args(none).int() == Some(0);
+    let [a, b] = args(both)
+        .arr()
+        .filter(|_| some && kind(both) == Some("Intersection"))?
+    else {
+        return None;
+    };
+    let one = |v| (kind(v) == Some("One")).then(|| args(v));
+    let you = |v| kind(v) == Some("AbilityController");
+    match (one(a)?, one(b)?) {
+        (y, who) | (who, y) if you(y) && !you(who) => Some(who),
+        _ => None,
+    }
+}
+
+/// The one player `v` asks to be an opponent of yours.
+fn is_opponent(v: &Value) -> Option<&Value> {
+    let who = field(args(v), "player");
+    (kind(v) == Some("PlayerIn")
+        && kind(who).is_some_and(|k| k != "Bound")
+        && is_opponents_of_you(field(args(v), "players")))
+    .then_some(who)
+}
+
 /// Hands discarded, then as many cards drawn by each as the player who discarded the most did:
 /// what a player discards is the hand they had (CR 701.9a), so the number is the most cards in one hand, found before the first of them discards (CR 608.2h).
 fn most_discarded(ins: &[Value]) -> Option<Vec<Value>> {
@@ -646,9 +769,10 @@ pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusa
     let copy =
         match (rewrite_pair(ins).or_else(|| rewrite_kept(ins))).or_else(|| most_discarded(ins)) {
             Some(copy) => copy,
-            None => match rewrite_empty(ins)? {
-                Ok(copy) => copy,
-                Err(no) => return Some(Err(no)),
+            None => match rewrite_empty(ins) {
+                Some(Ok(copy)) => copy,
+                Some(Err(no)) => return Some(Err(no)),
+                None => rewrite_declined(ins).or_else(|| rewrite_you(ins))?,
             },
         };
     let since = crate::fields::mark();

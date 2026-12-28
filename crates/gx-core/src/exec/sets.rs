@@ -52,6 +52,9 @@ pub mod set_op {
     pub const FIT_ON: u16 = HOSTS_OF + 16;
     /// One past the last code.
     pub const END: u16 = FIT_ON + 16;
+    /// `TAKES + k`: `a` = the members of `b` that a counter of kind `k` (1 to 255) can be put on now
+    /// (CR 122.1, 608.2d, 614.17c).
+    pub const TAKES: u16 = 0x100;
 }
 
 /// `CAST`'s `b` flags (02 "Planned ops": free, may, copy, any number).
@@ -171,6 +174,20 @@ impl Tail {
     fn reg(self, i: usize) -> Option<usize> {
         (i < self.k).then_some(self.at + set_tail::SETS + i * self.len)
     }
+}
+
+/// The slot that `SET_ADD` of object `v` marks. What is done to a set is not done to a permanent that is phased
+/// out, though a trigger still knows it (CR 702.26b).
+fn addable<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
+    let si = live_existing(g, v);
+    // Engine points (CR 702.26b, 702.26e): wrong, an effect on the set reaches it.
+    if si.is_none()
+        && (gx_state::mutant::on("set-takes-a-phased-out-member")
+            || super::each::reaches_phased_out())
+    {
+        return live(g, v);
+    }
+    si
 }
 
 impl Exec<'_> {
@@ -386,7 +403,7 @@ impl Exec<'_> {
                 let Some(v) = self.val(routine, b, pc, op)? else {
                     return Ok(());
                 };
-                let Some(si) = live(g, v) else {
+                let Some(si) = addable(g, v) else {
                     return Ok(());
                 };
                 let at = reg + si / 64 * 8;
@@ -403,6 +420,9 @@ impl Exec<'_> {
                 let (t, left) = self.set_reg(g, a, pc, op)?;
                 let (_, right) = self.set_reg(g, b, pc, op)?;
                 let code = Self::imm(c);
+                if code > set_op::TAKES {
+                    return self.keep_takers::<J, L, G>(g, d, log, (code, t, left, right), pc);
+                }
                 if code > set_op::INTERSECTION {
                     let what = self.attaching(routine, code, pc)?;
                     return self.keep_hosts::<J, L, G>(g, d, log, (what, code, t, left, right), pc);
@@ -482,6 +502,43 @@ impl Exec<'_> {
                 if let Some(x) = me
                     && self.can_attach(g, d, pair(x), pc)?
                 {
+                    v |= bit;
+                }
+            }
+            Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
+        }
+        Ok(())
+    }
+
+    /// [`set_op::TAKES`]: register `left` holds the members of `right` that are live permanents and
+    /// that no rule keeps a counter of the kind off.
+    #[cold]
+    #[inline(never)]
+    fn keep_takers<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (code, t, left, right): (u16, Tail, usize, usize),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = Opcode::SetOp;
+        let kind = u8::try_from(code - set_op::TAKES).map_err(|_| ExecError::Operand { pc, op })?;
+        for w in (0..t.len).step_by(8) {
+            let mut rest = Self::word(g, right + w);
+            let mut v = 0u64;
+            while rest != 0 {
+                let bit = rest.isolate_lowest_one();
+                rest ^= bit;
+                let si = w * 8 + bit.trailing_zeros() as usize;
+                let o = g.regions().slots.get(si).map(|s| ObjRef {
+                    slot: si as u16,
+                    incarnation: s.incarnation,
+                });
+                if o.is_some_and(|o| self.takes(g, d, o.to_u32(), kind)) {
                     v |= bit;
                 }
             }

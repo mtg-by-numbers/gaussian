@@ -60,8 +60,8 @@ pub(in crate::control) mod untap;
 
 pub use draw::{discard_row, max_hand};
 use draw::{discard_to_hand_size, draw, draw_after_priority};
-pub(super) use ends::outlasts_phasing;
 pub use ends::{ce_can_end, end_durations, end_turn_start, none_used};
+pub(crate) use ends::{outlasts_phasing, waits_point};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
 /// turn-plan order. The ids follow 16's `STEP` words.
@@ -260,6 +260,25 @@ pub fn active<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
         .unwrap_or(0)
 }
 
+/// The combat phase of `seat` that goes on now, by name (`dur::combat_phase`; CR 506.1), else the seat alone.
+#[cold]
+pub(crate) fn combat_of<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> u32 {
+    use gx_state::event::emit::{combat_at, dur};
+    let on = active(g) == seat;
+    let r = g.regions();
+    if !on || !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&r.turn_plan.cursor) {
+        return u32::from(seat);
+    }
+    let phase = r.combat.get(combat_at::PHASE_IX).copied().unwrap_or(0);
+    dur::combat_phase(seat, phase, r.turn_plan.turn_no)
+}
+
+/// The combat phase that ends now, as a point where durations end (CR 511.3).
+fn combat_ends<G: EmitStore + ?Sized>(g: &mut G) -> Point {
+    let seat = active(g);
+    Point::EndOfCombat(combat_of(g, seat))
+}
+
 /// The `Step` frame's handler. Every step of the turn comes through here. It and its stages have one caller
 /// each and are folded into it: left to the compiler, a change beside them moved some out, at a cost of 18
 /// to 22 instructions a step.
@@ -289,7 +308,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let at = ends::cleanup(cx.g);
             ends::rest(cx, f.at, pc::WEAR_ENDS, pc::CHECK, at)?;
         }
-        pc::COMBAT_ENDS => ends::rest(cx, f.at, pc::COMBAT_ENDS, pc::END, Point::EndOfCombat)?,
+        pc::COMBAT_ENDS => {
+            let at = combat_ends(cx.g);
+            ends::rest(cx, f.at, pc::COMBAT_ENDS, pc::END, at)?;
+        }
         pc::CHECK => cleanup_check(cx, f)?,
         pc::PRIORITY => {
             if cx.read(at + FLAGS, 1) as u8 & flag::NO_PRIORITY != 0 {

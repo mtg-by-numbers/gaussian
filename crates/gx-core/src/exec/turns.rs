@@ -273,14 +273,24 @@ impl Exec<'_> {
         self.flush::<J, L, G>(g, d, log, pc)
     }
 
-    /// `ADD_TURN seat` (CR 500.7).
+    /// `ADD_TURN seat` (CR 500.7); with `#1` the turn has a tag of its own, for the delayed trigger
+    /// that waits for it (`trigger::its_turn`).
     fn add_turn<G: EmitStore>(&mut self, g: &mut G, at: &At<'_, '_>) -> Result<(), ExecError> {
         let (op, pc) = (at.ins.op, at.pc);
         let Some(s) = self.val(at.routine, at.ins.args[0], pc, op)? else {
             return Ok(());
         };
         let s = Self::seat(g, s, pc, op)?;
-        self.stage(Event::new(K::AddTurn, 0).with_seat(s), pc)
+        let tag = match at.ins.args[1] {
+            Arg::None | Arg::Imm(0) => 0,
+            Arg::Imm(1) => {
+                let tag = crate::trigger::its_turn::free_tag(g, self.work.derive.prog);
+                tag.ok_or(ExecError::TurnTags(pc))?
+            }
+            _ => return Err(ExecError::Operand { pc, op }),
+        };
+        let ev = Event::new(K::AddTurn, 0).with_seat(s);
+        self.stage(ev.with_flags(tag), pc)
     }
 
     /// `ADD_STEP #id|follows<<8, seat` (CR 500.8 to 500.10a).

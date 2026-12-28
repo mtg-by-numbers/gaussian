@@ -1,0 +1,84 @@
+# "Choose up to X" modes, X being the X of the spell the creature was (CR 700.2, 107.3m, 603.3c):
+# with X 2 no third mode is offered, and the two chosen happen in printed order. A mode without a
+# target is not offered.
+scenario a-real-entry-chooses-up-to-x-of-four-modes
+cites 700.2
+source cr-rule 700.2
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Crew" oracle 0ff9c0cc-4fb3-4117-9a8e-5b51f62306c4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Crew" as @w
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p3 battlefield "Stand-in Bear" as @d
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 2
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+offered mode 3
+offered choose done
+
+[actions]
+p1 choose 3
+
+[expect]
+offered mode 1
+not-offered mode 3
+offered choose done
+
+[actions]
+p1 choose 1
+
+[expect]
+offered choose p2
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+life p2 40
+decision p1 choose
+
+[actions]
+p1 choose @b
+p2 choose @c
+p3 choose @d
+
+[expect]
+zone @b graveyard
+zone @c graveyard
+zone @d graveyard
+zone @w battlefield

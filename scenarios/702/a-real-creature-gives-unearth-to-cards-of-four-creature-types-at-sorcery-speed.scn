@@ -1,0 +1,57 @@
+# This creature (Oracle id c3e4a6ce-4a36-43a4-8e80-3c16a9101b79) gives unearth {1}{B} to the creature cards in its controller's
+# graveyard that are Clerics, Rogues, Warriors or Wizards: a card of its own name and a Zombie Warrior (Oracle id
+# 48054407-b5e1-431c-ad03-c12a31d0d9a8), not a bear. Not while a spell is on the stack (CR 702.84a).
+scenario a-real-creature-gives-unearth-to-cards-of-four-creature-types-at-sorcery-speed
+cites 702.84a 205.3m
+source cr-rule 702.84a
+seats 4
+format commander
+tag keyword multiplayer oracle unearth timing
+def "Grave Guide" oracle c3e4a6ce-4a36-43a4-8e80-3c16a9101b79
+def "Grave King" oracle 48054407-b5e1-431c-ad03-c12a31d0d9a8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Grave Guide" as @giver
+card p1 graveyard "Grave Guide" as @cleric
+card p1 graveyard "Grave King" as @warrior
+card p1 graveyard "Moss Bear" as @bear
+card p1 hand "Growth" as @w
+mana p1 {G}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @cleric
+offered activate @warrior
+not-offered activate @bear
+
+[actions]
+p1 cast @w target @giver
+
+[expect]
+not-offered activate @cleric
+not-offered activate @warrior
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @warrior
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @warrior battlefield
+has-keyword @warrior haste
+not-offered activate @bear
+offered activate @cleric
+pool p1 2

@@ -10,7 +10,9 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind, shape};
 use gx_ir::ability::Repl;
 use gx_ir::arith::{Expr, History};
-use gx_ir::filter::{CardType, Filter, KeywordFamily, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{
+    CardType, ChosenQuality, Filter, KeywordFamily, PlayerRef, PlayerSet, Prop, Zone,
+};
 use gx_ir::flow::Cond;
 use gx_ir::rule::Activated;
 use gx_ir::value::{Cmp, Value as IrVal};
@@ -40,7 +42,9 @@ fn plain(f: &Filter) -> bool {
         Filter::Type(_) | Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => true,
         Filter::Compare(Prop::ManaValue, _, v) => matches!(v, IrVal::Fixed(_)),
         // CR 607.2, 201.2, 105.1: what the permanent's controller chose for it as it entered.
-        Filter::ChosenName | Filter::ChosenColour => true,
+        Filter::ChosenName
+        | Filter::ChosenColour
+        | Filter::ChosenQuality(ChosenQuality::CardType | ChosenQuality::Parity) => true,
         // CR 107.3: the spell has {X} in its mana cost.
         Filter::HasFamily(k) => *k == KeywordFamily::HasX,
         _ => false,
@@ -52,7 +56,10 @@ fn reads_choice(f: &Filter) -> bool {
     match f {
         Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().any(reads_choice),
         Filter::Not(x) => reads_choice(x),
-        _ => matches!(f, Filter::ChosenName | Filter::ChosenColour),
+        _ => matches!(
+            f,
+            Filter::ChosenName | Filter::ChosenColour | Filter::ChosenQuality(_)
+        ),
     }
 }
 

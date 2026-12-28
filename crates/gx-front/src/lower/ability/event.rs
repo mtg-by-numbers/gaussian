@@ -32,6 +32,7 @@ fn step(p: Option<&str>) -> Result<Step, Refusal> {
         Some("CombatBegins") => Step::BeginCombat,
         Some("SecondMainPhaseBegins" | "PostcombatMainPhaseBegins") => Step::PostcombatMain,
         Some("EndStepBegins") => Step::End,
+        Some("DeclareAttackersStepBegins") => Step::DeclareAttackers,
         Some("CombatEnds") => Step::EndCombat,
         // The next main phase, marked by the `m1p_delayed` lane (never in parsed card data).
         Some(crate::lower::lanes::m1p_delayed::NEXT_MAIN) => Step::NextMain,
@@ -259,13 +260,22 @@ pub(super) fn nth_cast_subject(ev: &Value, c: &Value) -> Option<Value> {
 /// "expend N", which is a total of mana (CR 700.14), not a count of events.
 fn nth_event(a: &Value) -> Result<TriggerEvent, Refusal> {
     let (n, after) = nth_count(field(a, "test"))?;
+    let inner = field(a, "event");
     // CR 603.2: "a player's first each turn" counts each player's own; "the first of a turn"
-    // counts all players' together, which no tally does.
+    // counts all players' together, whose spells are the sum of the seats' own.
     match field(a, "count").str() {
         Some("PerPlayer") => {}
-        _ => return Err(shape("nth each turn: of all players together")),
+        Some("AllPlayers") if !after => {
+            return match trigger_event(inner)? {
+                ev @ TriggerEvent::Cast {
+                    players: PlayerSet::All,
+                    ..
+                } => Ok(TriggerEvent::NthOfTurn(Box::new(ev), n)),
+                _ => Err(shape("nth of a turn")),
+            };
+        }
+        _ => return Err(shape("nth each turn: whose count")),
     }
-    let inner = field(a, "event");
     if after {
         return match trigger_event(inner)? {
             ev @ TriggerEvent::Cast { .. } => Ok(TriggerEvent::FromNthEachTurn(Box::new(ev), n)),
@@ -435,12 +445,30 @@ fn attacks_with(b: &Value, a: &Value) -> Result<TriggerEvent, Refusal> {
     if field(b, "per").str() != Some("Whole") || !field(b, "including").is_null() {
         return Err(shape("attacks with batch"));
     }
-    if field(a, "defenders").str() != Some("Any") {
-        return Err(shape("attacks with defenders"));
-    }
+    let attackers = filter(field(a, "attackers"))?;
+    // CR 508.3e: "attacks one or more of your opponents" is an attack with a creature that attacks
+    // one; a planeswalker of theirs is one only where the words say so.
+    let attackers = match field(a, "defenders") {
+        d if d.str() == Some("Any") => attackers,
+        // Wrong lowering (scenario mutant): an attack on anyone is heard.
+        _ if crate::toggle::on("opponents-attacked-hears-every-attack") => attackers,
+        d => match d.obj() {
+            Some([(k, who)]) if player_set(who) == Ok(PlayerSet::Opponents(PlayerRef::You)) => {
+                let at = match k.as_str() {
+                    "Players" => Filter::AttackingPlayer(Relation::Opponent),
+                    "PlayersAndPlaneswalkers" => {
+                        Filter::AttackingPlayerOrWalker(Relation::Opponent)
+                    }
+                    _ => return Err(shape("attacks with defenders")),
+                };
+                super::super::filter::and(attackers, at)
+            }
+            _ => return Err(shape("attacks with defenders")),
+        },
+    };
     Ok(TriggerEvent::AttacksWith {
         players: player_set(field(a, "by"))?,
-        attackers: filter(field(a, "attackers"))?,
+        attackers,
         min: least_attackers(field(b, "count"))?,
     })
 }
@@ -762,15 +790,17 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
     }))
 }
 
-/// `players` casting one of `spells` (CR 601.2i). The chosen player is read by the spell's own
-/// filter, as its controller (CR 607.2d).
+/// `players` casting one of `spells` (CR 601.2i). The chosen player and the player the source is
+/// attached to are read by the spell's own filter, as its controller (CR 607.2d, 303.4).
 fn cast(players: PlayerSet, spells: Filter) -> TriggerEvent {
-    match players {
-        PlayerSet::One(PlayerRef::Chosen) => TriggerEvent::Cast {
-            players: PlayerSet::All,
-            spells: Filter::AllOf(vec![spells, Filter::Controller(Relation::ChosenPlayer)]),
-        },
-        players => TriggerEvent::Cast { players, spells },
+    let whose = match players {
+        PlayerSet::One(PlayerRef::Chosen) => Relation::ChosenPlayer,
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Relation::EnchantedPlayer,
+        players => return TriggerEvent::Cast { players, spells },
+    };
+    TriggerEvent::Cast {
+        players: PlayerSet::All,
+        spells: Filter::AllOf(vec![spells, Filter::Controller(whose)]),
     }
 }
 

@@ -1,0 +1,41 @@
+# p1's creature enters as a copy of p2's, by which one of each of three kinds of token is created in place of one.
+# A spell of p1 that creates one makes three (CR 707.5, 614.1a).
+scenario a-real-copy-of-one-of-each-kind-makes-each-kind
+cites 707.5 614.1a
+source cr-rule 707.5
+seats 4
+format commander
+tag token replacement copy oracle multiplayer
+def "Three" oracle f36d1d8b-8303-44a9-ab56-531931641ea2
+def "Copier" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Coin" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+
+[setup]
+card p2 battlefield "Three" as @q
+card p1 hand "Copier" as @d
+card p1 hand "Coin" as @r
+mana p1 {W}{W}{U}{U}{R}{R}{R}{G}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @q
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 3 artifact
+tokens p2 0 artifact

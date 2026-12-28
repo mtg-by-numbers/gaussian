@@ -4,7 +4,7 @@
 gx_alloc::install!();
 
 use gx_blob::StoreCodec;
-use gx_blob::redact::{N4, redact};
+use gx_blob::redact::{Room, redact};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind as DK, Env, Outcome, StoreRng, apply, priority, step,
@@ -175,8 +175,9 @@ impl Table {
     }
     /// The game as `seat` gets it.
     fn view(&self, seat: u8) -> Vec<u8> {
+        let mut room = Box::new(Room::<St>::ZERO);
         let mut out = vec![0; St::MAX_BYTES];
-        let n = redact(&N4, &self.saved(), seat, &mut out).expect("a view");
+        let n = redact(&self.saved(), seat, &mut room, &mut out).expect("a view");
         out.truncate(n);
         out
     }

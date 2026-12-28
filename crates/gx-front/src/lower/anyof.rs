@@ -385,6 +385,7 @@ enum Class {
 }
 
 fn class(e: &TriggerEvent) -> Class {
+    use Class::Other;
     use TriggerEvent as T;
     match e {
         T::ZoneChange {
@@ -401,117 +402,114 @@ fn class(e: &TriggerEvent) -> Class {
         | T::LeavesGraveyard { .. }
         | T::Mills { .. } => Class::Moves,
         T::Step { step, .. } => Class::Step(*step as u8),
-        T::Attacks(_) | T::AttacksAlone(_) => Class::Other(0),
-        // The same engine event as a plain attack, so an alternative pair of
-        // the two is never provably disjoint (CR 508.3a, 603.2c).
-        T::AttacksDefender { .. } | T::AttacksEnchanted { .. } => Class::Other(0),
-        // Seam M1Z-14: a player's declaration of attackers is the same
-        // declaration (CR 508.1).
+        // One engine event, the declaration of attackers, by a creature or by a player, so an
+        // alternative pair of these is never provably disjoint (CR 508.1, 508.3a, 603.2c).
+        T::Attacks(_) | T::AttacksAlone(_) => Other(0),
+        T::AttacksDefender { .. } | T::AttacksEnchanted { .. } => Other(0),
         T::AttacksWith { .. }
         | T::AttacksTogether { .. }
         | T::AttacksPlayer { .. }
         | T::AttacksEachDefender { .. }
-        | T::AttacksEnchantedPlayer { .. } => Class::Other(0),
-        T::Blocks(_) | T::BlocksAttacker(_) => Class::Other(1),
+        | T::AttacksEnchantedPlayer { .. } => Other(0),
+        T::Blocks(_) | T::BlocksAttacker(_) => Other(1),
         // CR 509.3d: a block pair read from the attacker's side.
-        T::BecomesBlockedBy(_) => Class::Other(33),
+        T::BecomesBlockedBy(_) => Other(33),
         // CR 509.3c: the declaration of blockers, an `Act` per attacker, never
         // a block pair.
-        T::BecomesBlocked(_) => Class::Other(18),
+        T::BecomesBlocked(_) => Other(18),
         // CR 509.3g: the same declaration point, but a different engine row.
-        T::AttacksUnblocked(_) => Class::Other(23),
+        T::AttacksUnblocked(_) => Other(23),
         // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
         // same engine event as a plain becomes-tapped and never proved
         // disjoint from it.
-        T::BecomesTapped(_) | T::Taps { .. } | T::TappedForMana { .. } => Class::Other(2),
+        T::BecomesTapped(_) | T::Taps { .. } | T::TappedForMana { .. } => Other(2),
         // CR 701.26b: becoming untapped is its own occurrence.
-        T::BecomesUntapped(_) => Class::Other(42),
+        T::BecomesUntapped(_) => Other(42),
         // CR 601.2: a cast that must target is the same cast event.
         T::Cast { .. }
         | T::CastGiven { .. }
         | T::CastTargeting { .. }
-        | T::CastTargetingOnly { .. } => Class::Other(3),
-        T::Draws(_) => Class::Other(4),
-        T::GainsLife(_) => Class::Other(5),
-        T::LosesLife(_) => Class::Other(6),
-        T::Damage(_) => Class::Other(7),
-        T::Discards(_) | T::Discarded { .. } => Class::Other(8),
+        | T::CastTargetingOnly { .. } => Other(3),
+        T::Draws(_) => Other(4),
+        T::GainsLife(_) => Other(5),
+        T::LosesLife(_) => Other(6),
+        T::Damage(_) => Other(7),
+        T::Discards(_) | T::Discarded { .. } => Other(8),
         // CR 603.2, 122.1a: counters put is its own occurrence.
-        T::CountersPut { .. } | T::EachCounterPut { .. } | T::NthCounterPut { .. } => {
-            Class::Other(9)
-        }
+        T::CountersPut { .. } | T::EachCounterPut { .. } | T::NthCounterPut { .. } => Other(9),
         // CR 603.2, 122.1: a counter running out is its own occurrence; it is
         // also a removal, so never disjoint from one (CR 122.6).
-        T::LastCounterRemoved { .. } | T::CountersRemoved { .. } => Class::Other(35),
+        T::LastCounterRemoved { .. } | T::CountersRemoved { .. } => Other(35),
         // Seam M1-IR2: each its own occurrence (CR 603.8, 717.2a).
-        T::State(_) => Class::Other(11),
-        T::ClassLevel { .. } => Class::Other(12),
+        T::State(_) => Other(11),
+        T::ClassLevel { .. } => Other(12),
         // Seam 12-04 (SEAM-LAY-1): a chapter is never disjoint from another
         // chapter of the same Saga (CR 715.2a); a transform or convert
         // (701.27f, 701.28a), a door unlock (709.5h-i) and a mutate
         // (702.140d) are each their own occurrence.
-        T::Chapter(_) => Class::Other(13),
-        T::Transforms(_) => Class::Other(14),
-        T::UnlocksThisDoor | T::FullyUnlocks(_) => Class::Other(15),
-        T::Mutates(_) => Class::Other(16),
+        T::Chapter(_) => Other(13),
+        T::Transforms(_) => Other(14),
+        T::UnlocksThisDoor | T::FullyUnlocks(_) => Other(15),
+        T::Mutates(_) => Other(16),
         // CR 701.6a: a countered spell is its own occurrence (CORE-5).
-        T::Countered { .. } => Class::Other(17),
+        T::Countered { .. } => Other(17),
         // CR 707.10: a copy is never cast, so it is its own occurrence.
-        T::Copies { .. } => Class::Other(26),
+        T::Copies { .. } => Other(26),
         // CR 732.1: a change of the day and night designation is its own occurrence.
-        T::DayNightChanges => Class::Other(28),
+        T::DayNightChanges => Other(28),
         // CR 603.10d: a control change is its own occurrence.
-        T::ControlChange { .. } => Class::Other(29),
+        T::ControlChange { .. } => Other(29),
         // CR 701.37a, 701.50f: becoming monstrous and conniving are each their own occurrence.
-        T::BecomesMonstrous(_) => Class::Other(30),
-        T::Connives(_) => Class::Other(31),
+        T::BecomesMonstrous(_) => Other(30),
+        T::Connives(_) => Other(31),
         // CR 701.43, 701.43d: exerting is its own occurrence.
-        T::ExertedAsAttacks | T::Exerts { .. } => Class::Other(32),
+        T::ExertedAsAttacks | T::Exerts { .. } => Other(32),
         // CR 701.14a: each fighting creature is its own occurrence.
-        T::Fights(_) => Class::Other(33),
+        T::Fights(_) => Other(33),
         // CR 702.122e: becoming crewed is its own occurrence.
-        T::Crewed(_) => Class::Other(34),
+        T::Crewed(_) => Other(34),
         // CR 708.8: turning face up is its own occurrence.
-        T::TurnedFaceUp(_) | T::TurnsFaceUp { .. } => Class::Other(19),
+        T::TurnedFaceUp(_) | T::TurnsFaceUp { .. } => Other(19),
         // CR 702.170a: becoming plotted is its own occurrence.
-        T::BecomesPlotted(_) => Class::Other(43),
+        T::BecomesPlotted(_) => Other(43),
         // CR 603.9, 603.10b: each its own occurrence.
-        T::PlayerLoses(_) => Class::Other(20),
-        T::PhasesOut(_) => Class::Other(21),
+        T::PlayerLoses(_) => Other(20),
+        T::PhasesOut(_) => Other(21),
         // CR 603.2: a permanent becoming a target is its own occurrence.
-        T::BecomesTarget { .. } => Class::Other(22),
+        T::BecomesTarget { .. } => Other(22),
         // CR 603.2c: a spell that targets a player and a permanent does each once.
-        T::PlayerBecomesTarget { .. } => Class::Other(44),
+        T::PlayerBecomesTarget { .. } => Other(44),
         // CR 602.2: activating an ability is its own occurrence.
-        T::Activated { .. } => Class::Other(45),
+        T::Activated { .. } => Other(45),
         // CR 700.13: a crime is its own occurrence.
-        T::CommitsCrime(_) => Class::Other(24),
+        T::CommitsCrime(_) => Other(24),
         // CR 700.14: reaching a total is its own occurrence.
-        T::Expends { .. } => Class::Other(35),
+        T::Expends { .. } => Other(35),
         // CR 700.17: facing a dilemma is its own occurrence.
-        T::FacesDilemma(_) => Class::Other(36),
+        T::FacesDilemma(_) => Other(36),
         // CR 702.26a, 702.26c: phasing in is its own occurrence.
-        T::PhasesIn(_) => Class::Other(37),
+        T::PhasesIn(_) => Other(37),
         // CR 701.22d, 701.25d, 701.44b: scrying, surveiling and exploring are
         // each their own occurrence.
-        T::Scries(_) => Class::Other(38),
-        T::Surveils(_) => Class::Other(39),
-        T::Explores(_) => Class::Other(40),
+        T::Scries(_) => Other(38),
+        T::Surveils(_) => Other(39),
+        T::Explores(_) => Other(40),
         // CR 603.2: each deed is its own occurrence.
-        T::Does(deed, _) => Class::Other(46 + *deed as u8),
+        T::Does(deed, _) => Other(46 + *deed as u8),
         // CR 702.110b: exploiting a creature is its own occurrence.
-        T::Exploits(_) => Class::Other(41),
+        T::Exploits(_) => Other(41),
         // CR 107.14: getting energy is its own occurrence.
-        T::GetsEnergy(_) => Class::Other(27),
+        T::GetsEnergy(_) => Other(27),
         // CR 309.4: a room's ability is its own occurrence.
-        T::Room { .. } => Class::Other(25),
+        T::Room { .. } => Other(25),
         // CR 103.6: no event at all.
-        T::OpeningHand { .. } => Class::Other(43),
+        T::OpeningHand { .. } => Other(43),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
-        T::NthEachTurn(inner, _) | T::FromNthEachTurn(inner, _) | T::OnceEachTurn(inner) => {
-            class(inner)
-        }
+        T::NthEachTurn(inner, _)
+        | T::FromNthEachTurn(inner, _)
+        | T::NthOfTurn(inner, _)
+        | T::OnceEachTurn(inner) => class(inner),
         T::Batch(inner) | T::PairOther(inner, _) => class(inner),
     }
 }
@@ -551,9 +549,10 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Taps { objects, .. }
         | T::TurnsFaceUp { objects, .. }
         | T::Exerts { objects, .. } => Some(objects),
-        T::NthEachTurn(inner, _) | T::FromNthEachTurn(inner, _) | T::OnceEachTurn(inner) => {
-            objects(inner)
-        }
+        T::NthEachTurn(inner, _)
+        | T::FromNthEachTurn(inner, _)
+        | T::NthOfTurn(inner, _)
+        | T::OnceEachTurn(inner) => objects(inner),
         T::Batch(inner) | T::PairOther(inner, _) => objects(inner),
         _ => None,
     }

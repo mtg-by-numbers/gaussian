@@ -17,7 +17,7 @@ use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer};
 use gx_view::chars;
-use gx_view::derive::{Buffer, DeriveError, ViewId};
+use gx_view::derive::{Buffer, DeriveError};
 
 /// Has the abilities of the creature cards exiled with it.
 const KEEPER: u16 = 1;
@@ -227,10 +227,15 @@ fn the_cards_in_a_graveyard_give_their_abilities_while_they_are_there() {
     assert_eq!(w.given(), Ok(vec![104]), "one for another");
 }
 
-/// CR 607.5: an ability that links cards to its source is not built for another object.
+/// CR 607.5: an ability that links cards to its source is linked to the pair of its own card, so two
+/// cards that have it give it twice, where any other ability alike is given once.
 #[test]
-fn a_linked_ability_is_a_stall() {
+fn a_linked_ability_is_given_by_each_card_that_has_it() {
     let mut w = World::new(GRAVE);
     w.create(1, JAILER, zone::graveyard(0));
-    assert_eq!(w.given(), Err(DeriveError::Capacity(ViewId::Chars)));
+    assert_eq!(w.given(), Ok(vec![107]));
+    w.create(2, JAILER, zone::graveyard(0));
+    assert_eq!(w.given(), Ok(vec![107, 107]));
+    w.leave(1, zone::exile(N));
+    assert_eq!(w.given(), Ok(vec![107]));
 }

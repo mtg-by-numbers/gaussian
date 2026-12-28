@@ -1,0 +1,85 @@
+# p1 controls a creature (Oracle id 5a0cd4dd) and an enchantment (Oracle id 028bc726) that each give
+# them shroud: two are as good as one (CR 702.18b). Neither p1 nor p2 can target p1 with a spell,
+# though each can target anybody else. A Curse put onto the battlefield without being cast targets
+# nobody and may enchant p1 (CR 303.4f). The enchantment leaves and nothing changes; the creature
+# leaves and p1 can be a target again.
+scenario a-real-player-with-shroud-is-no-target-of-any-spell-their-own-too
+cites 702.18b
+source cr-rule 702.18b
+seats 4
+format commander
+tag player keyword prohibition oracle multiplayer
+def "Stand-in Boon" oracle 028bc726-0e86-4c53-9648-625153ae4b01
+def "Stand-in Cleric" oracle 5a0cd4dd-2212-4408-819e-0cb7c150418b
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Curse" oracle 5480f855-80b7-45c7-94a9-071c7b5d5ccf
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Stand-in Boon" as @boon
+card p1 hand "Stand-in Dart" as @own
+card p1 hand "Stand-in Dart" as @late
+card p2 hand "Stand-in Dart" as @theirs
+card p1 graveyard "Stand-in Curse" as @curse
+mana p1 {R}{R}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @curse battlefield
+
+[expect]
+offered choose p1
+offered choose p2
+
+[actions]
+p1 choose p1
+p1 op MOVE @boon graveyard
+p1 cast @own
+
+[expect]
+offered choose p2
+offered choose @cleric
+not-offered choose p1
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @theirs
+
+[expect]
+life p2 37
+offered choose p2
+offered choose p3
+not-offered choose p1
+
+[actions]
+p2 choose p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @curse battlefield
+life p3 37
+
+[actions]
+p1 op MOVE @cleric graveyard
+p1 cast @late target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 37

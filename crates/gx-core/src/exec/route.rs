@@ -43,7 +43,7 @@ mod run_word;
 pub(in crate::exec) use hideaway::{hidden_pick_slot, hidden_unplayable, is_land};
 #[path = "linked.rs"]
 mod linked;
-pub(crate) use linked::{exiled_by, exiler};
+pub(crate) use linked::{exiled_by, is_over, origin, origin_is_over};
 #[path = "m1p_choose.rs"]
 mod m1p_choose;
 #[path = "m1p_combat.rs"]

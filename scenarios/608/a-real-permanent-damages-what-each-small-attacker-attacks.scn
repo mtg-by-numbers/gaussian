@@ -1,0 +1,48 @@
+# An enchantment of p2 (Oracle id 1734e777) triggers for each attacker with power 2 or less: one
+# attacks p1, one a planeswalker of p3. The first is exiled in response, and p1 is dealt the damage
+# all the same (CR 608.2h). The second attacks a planeswalker, so its loyalty goes and p3 loses no
+# life (CR 120.3).
+scenario a-real-permanent-damages-what-each-small-attacker-attacks
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Stand-in Banner" oracle 1734e777-d34a-4526-ae24-ef034f147cc5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p2 battlefield "Stand-in Banner" as @banner
+card p2 battlefield "Stand-in Bear" as @one
+card p2 battlefield "Stand-in Bear" as @two
+card p3 battlefield "Stand-in Sage" as @sage counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @one p1
+p2 attack @two @sage
+p2 order 0
+p2 op EXILE @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 39
+life p3 40
+counter @sage loyalty 2

@@ -1,0 +1,42 @@
+# The life total of p1 can't change (Oracle id bcd2f70c), but damage is dealt to them: a creature
+# with infect gives them poison counters (CR 120.3b), and a creature with lifelink gives its
+# controller life (CR 120.3f). p1 has as much life as before.
+scenario a-real-player-whose-life-is-locked-is-still-dealt-damage
+cites 120.3b 120.3f
+source cr-rule 120.3b
+seats 4
+format commander
+tag player keyword prohibition oracle multiplayer
+def "Stand-in Golem" oracle bcd2f70c-36c2-44b2-9d4b-1000e9bb62b6
+def "Stand-in Vampire" oracle c650a7bc-e350-44a0-a698-d4a233d66156
+def "Stand-in Zombie" oracle 02d4fe7d-ade4-40b1-b323-73a52c440525
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p2 battlefield "Stand-in Vampire" as @vampire
+card p2 battlefield "Stand-in Zombie" as @zombie
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @vampire p1
+p2 attack @zombie p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass-to p2 end-combat
+
+[expect]
+life p1 40
+poison p1 2
+life p2 42

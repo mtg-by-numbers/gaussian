@@ -61,6 +61,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
 
+use super::resolve::later::Held;
 use super::{Ctx, GameStore, StepError};
 
 mod batch;
@@ -171,7 +172,7 @@ pub fn stage_whole<G: GameStore>(
         soft: false,
     };
     push_leaves(&mut rows, mask, leave_cause::CONCEDE)?;
-    stage_steps(g, d, pcx, Leavers { mask, held: None }, &mut rows, false)?;
+    stage_steps(g, d, pcx, Leavers::of(mask), &mut rows, false)?;
     Ok(rows.n)
 }
 
@@ -310,12 +311,20 @@ enum Place {
     Own,
 }
 
-/// The leaving seats, and the slot of the resolving spell or ability that stays until its text has ended (CR 608.2m,
+/// The leaving seats, and the slots of what resolves that stay until its text has ended (CR 608.2m,
 /// [`super::resolve::later::departing`]).
 #[derive(Clone, Copy)]
 struct Leavers {
     mask: u8,
-    held: Option<usize>,
+    held: Held,
+}
+
+impl Leavers {
+    /// The seats `mask`, of whom nothing is held.
+    fn of(mask: u8) -> Leavers {
+        let held = Held::NONE;
+        Leavers { mask, held }
+    }
 }
 
 /// The move that takes the resolving spell `o` out of the game once its text has ended (CR 608.2m), when the
@@ -328,8 +337,10 @@ pub(crate) fn held_move(r: &RegionsRef<'_>, o: ObjRef) -> Option<Event> {
     let s = r.slots.get(usize::from(si))?;
     let gone = s.stack_source == 0 && zone::ceased(s, r.n, left);
     // Engine point (CR 800.4a): wrong, the spell goes where it would with its caster in the game.
-    (gone && !gx_state::mutant::on("departed-spell-to-its-zone"))
-        .then(|| walk::goes(s, o.to_u32(), r.n, seat_in(left, s.owner())))
+    (gone && !gx_state::mutant::on("departed-spell-to-its-zone")).then(|| {
+        let shown = walk::revealed(r.slots, usize::from(si), (r.links, r.links_free), r.n);
+        walk::goes(s, o.to_u32(), r.n, (seat_in(left, s.owner()), shown))
+    })
 }
 
 fn obj_u32(i: usize, incarnation: u16) -> u32 {

@@ -9,6 +9,9 @@ group! {
     /// The ability's controller manifests, not the player the card names
     /// (wrong, CR 701.40a).
     ManifestByTheCaster,
+    /// "Manifest the top card of that player's library" takes the manifesting player's own card
+    /// (wrong, CR 701.40a).
+    ManifestFromOwnLibrary,
     /// A number of cards to manifest is ignored: one card is taken (wrong,
     /// CR 701.40e).
     ManifestCountIgnored,
@@ -94,6 +97,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ManifestByTheCaster, &["701.40a"], &[EXILER]),
+    (M::ManifestFromOwnLibrary, &["701.40a"], &["a-real-creature-manifests-the-top-card-of-the-damaged-players-library", "a-real-creature-manifests-in-each-opponents-upkeep-from-that-players-library"]),
     (M::ManifestCountIgnored, &["701.40e"], &[TWO]),
     (M::ManifestedObjectIsTheSource, &["701.62a", "701.40a"], &[ROOM, SURGE]),
     (
@@ -136,6 +140,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 pub const HOMES: &[(M, &str)] = &[
     (M::ManifestByTheCaster, "gx-compile::routine::keyword_act"),
+    (M::ManifestFromOwnLibrary, "gx-compile::routine::keyword_act"),
     (M::ManifestCountIgnored, "gx-compile::routine::keyword_act"),
     (M::ManifestedObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledObjectIsTheSource, "gx-compile::routine::regs"),
@@ -155,6 +160,7 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ManifestByTheCaster => "manifest-by-the-caster",
+        M::ManifestFromOwnLibrary => "manifest-from-own-library",
         M::ManifestCountIgnored => "manifest-count-ignored",
         M::ManifestedObjectIsTheSource => "manifested-object-is-the-source",
         M::ExiledObjectIsTheSource => "exiled-object-is-the-source",

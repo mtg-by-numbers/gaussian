@@ -1,0 +1,45 @@
+# A creature of p1 with nothing on it died and so did a creature of p2 with a counter, and one of p1
+# with only an Aura of p2's: none is a modified creature that died under p1's control.
+scenario a-real-class-hears-no-plain-creature-and-none-of-another-player
+cites 603.4 700.9
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Pen Class" oracle 6c948f71-5c86-450c-8828-df4d8deaf1dd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "War Paint" oracle 5b0cb089-087d-4b91-9e63-8186dc737a00
+
+[setup]
+card p1 battlefield "Pen Class" as @s
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Moss Bear" as @c
+card p2 battlefield "War Paint" attached @c
+card p2 battlefield "Moss Bear" as @o counter +1/+1 1
+mana p1 {3}{B}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @b
+p1 op DESTROY @c
+p1 op DESTROY @o
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 0
+tokens p1 0

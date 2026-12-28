@@ -8,7 +8,7 @@ use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, LkiSpill};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::d08_triggers::{Delayed, Pending, TrigMark};
-use gx_state::store::d10_combat::Combatant;
+use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::store::d11_copy_faces::Pile;
 use gx_state::store::d15_everything_in::Sticker;
 use gx_state::zone::ZoneHeader;
@@ -32,7 +32,9 @@ pub(super) struct Parts<'a> {
     pub(super) shields: (&'a [Shield], &'a [u32]),
     pub(super) ce: (&'a [CeRecord], &'a [u32]),
     pub(super) locked: &'a [u32],
+    pub(super) combat: &'a [u8],
     pub(super) combatants: &'a [Combatant],
+    pub(super) block_pairs: &'a [BlockPair],
     pub(super) targets: &'a [ObjRef],
     pub(super) choices: &'a [u32],
     pub(super) counters: (&'a [CounterCell], &'a [u32]),
@@ -59,6 +61,7 @@ pub(super) struct PartsMut<'a> {
     pub(super) ce: &'a mut [CeRecord],
     pub(super) locked: &'a mut [u32],
     pub(super) combatants: &'a mut [Combatant],
+    pub(super) block_pairs: &'a mut [BlockPair],
     pub(super) targets: &'a mut [ObjRef],
     pub(super) choices: &'a mut [u32],
     pub(super) counters: &'a mut [CounterCell],
@@ -68,10 +71,11 @@ pub(super) struct PartsMut<'a> {
 }
 
 macro_rules! canon_layout {
-    ($($m:ident),+) => {$(
+    ($($m:ident $layout:ident),+) => {$(
         #[doc = concat!("Canonical order of [`gx_state::store::", stringify!($m), "::Store`].")]
         pub mod $m {
-            use super::super::{CanonError, Canonical, W, run};
+            use super::super::{CanonError, Canonical, W, hidden, run};
+            use crate::redact::{Layout, SeatNumbers};
             use super::{Parts, PartsMut};
             use gx_state::store::$m::{self as st, Store, S, N};
 
@@ -101,7 +105,9 @@ macro_rules! canon_layout {
                     shields: (&g.shields, &g.shields_free),
                     ce: (&g.ce, &g.ce_free),
                     locked: g.locked.as_flattened(),
+                    combat: &g.combat,
                     combatants: &g.combatants,
+                    block_pairs: &g.block_pairs,
                     targets: &g.targets,
                     choices: &g.choices,
                     counters: (&g.counter_spill, &g.counter_free),
@@ -111,30 +117,146 @@ macro_rules! canon_layout {
                 }
             }
 
+            /// Every region is named here, so a store that gets a new one is not built until it is said
+            /// whether its rows name objects. Those after `stickers` do not, but for `frames` (refused by
+            /// `canon`, withheld from a seat) and `mark_buffer` (closed in both).
             fn parts_mut(g: &mut Store) -> PartsMut<'_> {
+                let Store {
+                    header,
+                    seat_facts,
+                    slots,
+                    facts,
+                    free,
+                    order,
+                    lki,
+                    lki_spill,
+                    pending,
+                    pending_free,
+                    delayed,
+                    trig_records,
+                    shields,
+                    ce,
+                    locked,
+                    combatants,
+                    block_pairs,
+                    targets,
+                    choices,
+                    counter_spill,
+                    links,
+                    piles,
+                    stickers,
+                    seats: _,
+                    cmd_damage: _,
+                    pad_slots: _,
+                    pad_order: _,
+                    zones: _,
+                    lki_free: _,
+                    lki_spill_pool: _,
+                    pad_control: _,
+                    control: _,
+                    turn_plan: _,
+                    frames: _,
+                    mark_buffer: _,
+                    delayed_free: _,
+                    trig_free: _,
+                    shields_free: _,
+                    ce_free: _,
+                    locked_free: _,
+                    combat: _,
+                    targets_free: _,
+                    counter_free: _,
+                    choices_free: _,
+                    links_free: _,
+                    patches: _,
+                    patches_free: _,
+                    piles_free: _,
+                    stickers_free: _,
+                    history: _,
+                    pad_end: _,
+                } = g;
                 PartsMut {
-                    header: &mut g.header,
-                    seat_facts: &mut g.seat_facts,
-                    slots: &mut g.slots,
-                    facts: &mut g.facts,
-                    free: &mut g.free,
-                    order: &mut g.order,
-                    lki: &mut g.lki,
-                    lki_spill: &mut g.lki_spill,
-                    pending: &mut g.pending,
-                    pending_free: &mut g.pending_free,
-                    delayed: &mut g.delayed,
-                    trig: &mut g.trig_records,
-                    shields: &mut g.shields,
-                    ce: &mut g.ce,
-                    locked: g.locked.as_flattened_mut(),
-                    combatants: &mut g.combatants,
-                    targets: &mut g.targets,
-                    choices: &mut g.choices,
-                    counters: &mut g.counter_spill,
-                    links: &mut g.links,
-                    piles: &mut g.piles,
-                    stickers: &mut g.stickers,
+                    header,
+                    seat_facts,
+                    slots,
+                    facts,
+                    free,
+                    order,
+                    lki,
+                    lki_spill,
+                    pending,
+                    pending_free,
+                    delayed,
+                    trig: trig_records,
+                    shields,
+                    ce,
+                    locked: locked.as_flattened_mut(),
+                    combatants,
+                    block_pairs,
+                    targets,
+                    choices,
+                    counters: counter_spill,
+                    links,
+                    piles,
+                    stickers,
+                }
+            }
+
+            fn buffers(work: &mut Work) -> W<'_> {
+                W {
+                    key: &mut work.key,
+                    acc: &mut work.acc,
+                    pos: &mut work.pos,
+                    rank: &mut work.rank,
+                    perm: &mut work.perm,
+                    inv: &mut work.inv,
+                    was: &mut work.was,
+                    sk: &mut work.sk,
+                    edges: &mut work.edges,
+                    items: &mut work.items,
+                    n_edges: 0,
+                    n_items: 0,
+                }
+            }
+
+            impl SeatNumbers for Store {
+                const LAYOUT: Layout = crate::redact::$layout;
+                const EMPTY: Self = Store::EMPTY;
+                type Work = Work;
+                const WORK: Work = Work::ZERO;
+
+                fn number<'a>(
+                    &mut self,
+                    seat: u8,
+                    work: &'a mut Work,
+                    out: &'a mut Self,
+                ) -> Result<Option<Canonical<'a, Self>>, CanonError> {
+                    let marked = self.mark_buffer.is_open();
+                    let down = hidden::any(&parts(self), seat);
+                    let told = hidden::withhold(
+                        &mut self.frames,
+                        &mut self.control,
+                        &self.slots,
+                        (seat, N, down),
+                    );
+                    if !down && !told && !marked {
+                        return Ok(None);
+                    }
+                    crate::codec::empty_marks(&mut self.mark_buffer);
+                    let mut w = buffers(work);
+                    hidden::name(&parts(self), &mut w, seat);
+                    *out = *self;
+                    hidden::rewrite(&parts(self), &w, &mut parts_mut(out));
+                    *self = *out;
+                    hidden::number(&parts(self), &mut w, seat)?;
+                    hidden::rewrite(&parts(self), &w, &mut parts_mut(out));
+                    hidden::settle(&parts(self), &w, &mut parts_mut(out));
+                    let work: &'a Work = work;
+                    let out: &'a Store = out;
+                    Ok(Some(Canonical {
+                        perm: &work.perm,
+                        slots: out.slots.as_ptr().cast(),
+                        store: out,
+                    }))
                 }
             }
 
@@ -153,19 +275,8 @@ macro_rules! canon_layout {
                     return Err(CanonError::Mark);
                 }
                 *out = *src;
-                let mut w = W {
-                    key: &mut work.key,
-                    acc: &mut work.acc,
-                    pos: &mut work.pos,
-                    rank: &mut work.rank,
-                    perm: &mut work.perm,
-                    inv: &mut work.inv,
-                    sk: &mut work.sk,
-                    edges: &mut work.edges,
-                    items: &mut work.items,
-                    n_edges: 0,
-                    n_items: 0,
-                };
+                let mut w = buffers(work);
+                w.was = &mut [];
                 let rounds = run(&parts(src), &mut w, &mut parts_mut(out))?;
                 let (n_edges, n_items) = (w.n_edges, w.n_items);
                 work.rounds = rounds;
@@ -183,4 +294,4 @@ macro_rules! canon_layout {
     )+};
 }
 
-canon_layout!(n2, n4, n8);
+canon_layout!(n2 N2, n4 N4, n8 N8);

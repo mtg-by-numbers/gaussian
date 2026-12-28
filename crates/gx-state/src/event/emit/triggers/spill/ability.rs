@@ -59,9 +59,11 @@ pub(super) fn has_image(s: &Slot) -> bool {
 }
 
 /// Whether event-group entry `t` is the image of an ability whose source is `source` and which holds no row of
-/// it: the source was still there as the ability left, and what it last was is owed (CR 113.7a, 608.2h).
+/// it, or one that a new one takes the place of ([`image_renewed`]): the source was still there as the ability
+/// left, and what it last was is owed (CR 113.7a, 608.2h).
 #[must_use]
 pub fn lki_awaits(
+    slots: &[Slot],
     lki: &[Lki],
     free: &[u32],
     spill: &[LkiSpill],
@@ -78,7 +80,10 @@ pub fn lki_awaits(
         return false;
     };
     lki_row_ability(l, spill).is_some_and(|a| a.source == source.to_u32())
-        && lki_row_spell(l, spill).is_some_and(|i| i.cast_flags & LKI_MASK == 0)
+        && lki_row_spell(l, spill).is_some_and(|i| match lki_row(i.cast_flags & LKI_MASK) {
+            NO_LKI => true,
+            row => (lki.get(usize::from(row))).is_some_and(|l| image_renewed(slots, l, source)),
+        })
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -105,9 +110,18 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Whether entry `at` of the targets pool is the image of an ability of `source` that names no row of it.
     fn image_awaits(&self, at: usize, source: ObjRef) -> bool {
-        self.targets
-            .get(at)
-            .is_some_and(|&t| lki_awaits(self.lki, self.lki_free, self.lki_spill, t, source))
+        // Engine point (CR 113.7a, 608.2h): wrong, what the source last was is not known to the image.
+        !crate::mutant::on("ability-image-forgets-a-later-source")
+            && self.targets.get(at).is_some_and(|&t| {
+                lki_awaits(
+                    self.slots,
+                    self.lki,
+                    self.lki_free,
+                    self.lki_spill,
+                    t,
+                    source,
+                )
+            })
     }
 
     /// How many images in `run` of the targets pool await the row of `source`.
@@ -119,21 +133,27 @@ impl<B: MarkOps> Regions<'_, B> {
         run.filter(|&at| self.image_awaits(at, source)).count()
     }
 
-    /// Journals the entry of each image in `run` that is about to name the row of `source`.
+    /// Journals the entry of each image in `run` that is about to name the row of `source`, and adds the rows
+    /// they let go of for it to `old`.
     pub(in crate::event::emit) fn image_sources_save(
         &mut self,
         run: Range<usize>,
         source: ObjRef,
+        old: &mut LkiDeltas,
         ev: u16,
     ) -> Result<(), EmitError> {
         for at in run {
-            if !self.mb.is_open() || !self.image_awaits(at, source) {
+            if !self.image_awaits(at, source) {
                 continue;
             }
             if let Some(id) = self.image_head(at)
-                && let Some(b) = self.lki_spill.get(id).map(entry_to_bytes)
+                && let Some(e) = self.lki_spill.get(id)
             {
-                self.save::<{ region::LKI }>(target::LKI_SPILL, LkiSpill::SIZE * id, &b, ev)?;
+                old.push(lki_row(e.items[1] & LKI_MASK), 1);
+                let b = entry_to_bytes(e);
+                if self.mb.is_open() {
+                    self.save::<{ region::LKI }>(target::LKI_SPILL, LkiSpill::SIZE * id, &b, ev)?;
+                }
             }
         }
         Ok(())
@@ -147,10 +167,6 @@ impl<B: MarkOps> Regions<'_, B> {
         source: ObjRef,
         row: usize,
     ) {
-        // Engine point (CR 113.7a, 608.2h): wrong, what the source last was is not known to the image.
-        if crate::mutant::on("ability-image-forgets-a-later-source") {
-            return;
-        }
         for at in run {
             if !self.image_awaits(at, source) {
                 continue;
@@ -159,7 +175,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 .image_head(at)
                 .and_then(|id| self.lki_spill.get_mut(id))
             {
-                e.items[1] |= lki_ref(row as u16);
+                e.items[1] = (e.items[1] & !LKI_MASK) | lki_ref(row as u16);
             }
             if let Some(x) = self.lki.get_mut(row) {
                 x.refs = x.refs.saturating_add(1);

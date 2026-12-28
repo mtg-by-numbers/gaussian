@@ -5,6 +5,7 @@
 //! every time, until one of them ends with the play on the stack. Nothing here knows how automatic
 //! payment chooses.
 
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_scenario::dsl::{self, Step, Zone};
 use gx_scenario::run::engine::CoreEngine;
 use gx_scenario::run::{Engine, Observed, Refusal};
@@ -109,7 +110,18 @@ impl Search<'_> {
         if asked.done && asked.topic != MANA {
             answers.push("p1 choose done".into());
         }
-        answers.extend(asked.choices.iter().map(|c| format!("p1 choose {c}")));
+        // A target is named: the first numbers of its question are the seats, the others objects,
+        // and an object of the board that can be the target is in `others`.
+        let named = |c: &u32| match asked.topic == "target" {
+            true => (*c < OBJECT_BASE).then(|| format!("p1 choose target p{}", c + 1)),
+            false => Some(format!("p1 choose {c}")),
+        };
+        answers.extend(asked.choices.iter().filter_map(named));
+        // Said, not left out in silence: an object the engine lists that no name here stands for.
+        let objects = asked.choices.iter().filter(|c| **c >= OBJECT_BASE).count();
+        if asked.topic == "target" && objects > answers.iter().filter(|a| a.contains('@')).count() {
+            println!("payment-truth: a target without a name here, not tried");
+        }
         drop(e);
         let mut end = End::Undone;
         for a in answers {

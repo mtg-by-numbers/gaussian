@@ -45,6 +45,8 @@ group! {
     CopiedCardOnce,
     /// A copy that waits in exile to be cast is a card there (wrong, CR 108.2).
     WaitingCopyIsACard,
+    /// What its original's caster controlled as they cast it was so for a copy too (CR 707.10).
+    CopyKeepsAsCast,
 }
 
 const CAST: &str = "a-real-spell-copy-spell-is-not-cast-and-takes-a-new-target";
@@ -76,6 +78,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopiedCardIsTheCard, "copied-card-is-the-card"),
     (M::CopiedCardOnce, "copied-card-once"),
     (M::WaitingCopyIsACard, "waiting-copy-is-a-card"),
+    (M::CopyKeepsAsCast, "copy-keeps-what-was-so-as-cast"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -106,6 +109,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopiedCardIsTheCard, &["707.12"], &[THRICE, TOKEN, EXILED]),
     (M::CopiedCardOnce, &["707.12"], &[THRICE]),
     (M::WaitingCopyIsACard, &["108.2"], &["real-copies-that-wait-in-exile-are-not-counted-as-cards", "a-real-copy-that-waits-in-exile-is-no-target-exiled-card", "a-prepared-copy-in-exile-is-not-counted-as-a-card"]),
+    (M::CopyKeepsAsCast, &["707.10"], &["a-real-copy-of-a-spell-was-not-cast-so-nothing-was-controlled-as-it-was", "a-real-copy-of-a-countered-spell-was-not-cast-either", "a-real-copy-of-a-copy-was-not-cast"]),
 ];
 
 /// The module each wrong engine breaks.
@@ -113,6 +117,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopiedCardIsTheCard, "gx-core::exec::sets"),
     (M::CopiedCardOnce, "gx-core::exec::sets"),
     (M::WaitingCopyIsACard, "gx-state::zone"),
+    (M::CopyKeepsAsCast, "gx-state::event::emit::copies"),
     (M::CopyBelongsToCaster, "gx-compile::routine::copy_spell"),
     (M::RetargetSkipped, "gx-core::exec::faces"),
     (M::CopyCountedAsCast, "gx-core::exec::faces"),
@@ -154,6 +159,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CopyOrderSetOrder
         | M::CopiedCardIsTheCard
         | M::CopiedCardOnce
-        | M::WaitingCopyIsACard => None,
+        | M::WaitingCopyIsACard
+        | M::CopyKeepsAsCast => None,
     }
 }

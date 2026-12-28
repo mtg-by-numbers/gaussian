@@ -293,10 +293,42 @@ impl Exec<'_> {
         {
             held = kinds_on(g, si, &mut kinds);
         }
-        (kinds.iter().take(held)).any(|&k| {
-            let ev = self.put_event(to, u32::from(k) | 1 << 8);
-            !self.barred(g, d, &ev)
-        })
+        (kinds.iter().take(held)).any(|&k| self.may_be_put(g, d, to, k))
+    }
+
+    /// Whether no rule keeps a counter of kind `k` off `to` (CR 614.17c).
+    pub(super) fn may_be_put<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        to: u32,
+        k: u8,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let ev = self.put_event(to, u32::from(k) | 1 << 8);
+        !self.barred(g, d, &ev)
+    }
+
+    /// Whether a counter of kind `k` can be put on the permanent `o` now (CR 122.1, 608.2d, 614.17c).
+    pub(super) fn takes<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        o: u32,
+        k: u8,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let Some(si) = live_existing(g, o) else {
+            return false;
+        };
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        r.slots.get(si).is_some_and(|s| s.zone == bf)
+            && (!self.work.derive.prog.has_cant_move() || self.may_be_put(g, d, o, k))
     }
 
     /// Whether a counter can move by the instruction at `at`, when it moves as many as register `reg` holds; any
@@ -460,8 +492,9 @@ impl Exec<'_> {
     }
 
     /// Whether `CHOOSE_MAY reg, seat` at `pc` guards solely an impossible
-    /// `MOVE_COUNTERS` (direct or over an event-group loop, CR 122.5, 608.2d,
-    /// 702.58a) so no choice should be posed.
+    /// `MOVE_COUNTERS` (direct, after the pick of its kind, or over an event-group loop,
+    /// CR 122.5, 608.2d, 702.58a) or solely the removal of a counter that is not there, so no choice
+    /// should be posed.
     pub(super) fn skip_impossible_move_counters<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -486,13 +519,54 @@ impl Exec<'_> {
             return false;
         };
         let body = pc.wrapping_add(2);
+        if self.removes_none(g, routine, (body, end)) {
+            return true;
+        }
         if end == body.wrapping_add(1) {
             return self.direct_move_impossible(g, d, routine, body);
+        }
+        if end == body.wrapping_add(2) {
+            return self.picked_move_impossible(g, d, routine, body);
         }
         if end == body.wrapping_add(3) {
             return self.group_move_impossible(g, d, routine, body, end);
         }
         false
+    }
+
+    /// Whether the guarded ops at `at..end` only remove a counter, of a fixed kind or of one picked first, from an
+    /// object or player that has none of it (CR 122.1, 608.2d).
+    fn removes_none<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        (at, end): (u16, u16),
+    ) -> bool {
+        let last = end.wrapping_sub(1);
+        let Some(off) = decode_at(routine, last).filter(|i| i.op == Opcode::RemoveCounters) else {
+            return false;
+        };
+        let kind = match (end.wrapping_sub(at), decode_at(routine, at), off.args[1]) {
+            (1, _, Arg::Imm(k)) if gx_prog::op::counter_in(k).is_none() && k != 0 => Some(k),
+            (2, Some(p), Arg::Imm(k))
+                if p.op == Opcode::ChooseValue
+                    && gx_prog::op::counter_in(k).map(Arg::Reg) == Some(p.args[0]) =>
+            {
+                None
+            }
+            _ => return false,
+        };
+        // Engine point (CR 608.2d): wrong, a counter that is not there may be removed.
+        if off.args[2] == Arg::Imm(0) || gx_state::mutant::on("may-remove-no-counter-asks") {
+            return false;
+        }
+        let Ok(on) = self.val(routine, off.args[0], last, off.op) else {
+            return false;
+        };
+        let mut kinds = [0u8; 256];
+        let n = on.map_or(0, |o| kinds_of(g, o, &mut kinds));
+        let held = kinds.get(..n).unwrap_or_default();
+        !held.iter().any(|&h| kind.is_none_or(|k| u16::from(h) == k))
     }
 
     /// Whether a single guarded `MOVE_COUNTERS` at `at` cannot move any counter.
@@ -521,6 +595,51 @@ impl Exec<'_> {
         !from
             .zip(to)
             .is_some_and(|(fr, to)| self.movable(g, d, (fr, to), (id, cap)))
+    }
+
+    /// Whether the guarded pick of a kind of counter at `at` and the `MOVE_COUNTERS` after it, which moves one of
+    /// that kind, can move none of any kind (CR 122.5).
+    fn picked_move_impossible<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        at: u16,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let on = at.wrapping_add(1);
+        let (Some(pick), Some(mv)) = (decode_at(routine, at), decode_at(routine, on)) else {
+            return false;
+        };
+        let from = match pick.args[1] {
+            Arg::Imm(i) if pick.op == Opcode::ChooseValue => {
+                super::choice::counter_kind::register(i)
+            }
+            _ => None,
+        };
+        let picked = counter_word(mv.args[2]).filter(|&(id, _)| {
+            mv.op == Opcode::MoveCounters
+                && gx_prog::op::counter_in(u16::from(id)).map(Arg::Reg) == Some(pick.args[0])
+        });
+        // Engine point (CR 608.2d): wrong, the pick of the kind hides that nothing can move.
+        let (Some(_), Some((_, cap)), false) = (
+            from.filter(|&r| mv.args[0] == Arg::Reg(r)),
+            picked,
+            gx_state::mutant::on("may-move-a-picked-counter-always-asks"),
+        ) else {
+            return false;
+        };
+        let (Ok(from), Ok(to)) = (
+            self.val(routine, mv.args[0], on, mv.op),
+            self.val(routine, mv.args[1], on, mv.op),
+        ) else {
+            return false;
+        };
+        !from
+            .zip(to)
+            .is_some_and(|(fr, to)| self.movable(g, d, (fr, to), (0, cap)))
     }
 
     /// Whether a guarded `FOR_EACH_OBJ #group` + `MOVE_COUNTERS` + `NEXT`

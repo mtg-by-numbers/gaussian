@@ -1,0 +1,55 @@
+# Four seats. A real artifact creature exiles two artifact cards from a graveyard and has all activated
+# abilities of both (Oracle id ea2cbf5a-2def-450b-9db8-40a5b6a604d0). One of them lets its controller cast
+# the creature cards exiled with it this turn (5d451958-25f3-4e70-8be2-c832f60f39e9), but it exiles them by an
+# ability the creature was not given. So the gained one refers to nothing, not to the card the creature
+# exiled itself, a creature card (CR 607.5a).
+scenario a-real-gained-permission-is-for-no-card-its-source-exiled-itself
+cites 607.5a
+source cr-rule 607.5a
+seats 4
+format commander
+tag multiplayer oracle
+def "Welder" oracle ea2cbf5a-2def-450b-9db8-40a5b6a604d0
+def "Stand-in Jar" oracle 5d451958-25f3-4e70-8be2-c832f60f39e9
+
+[setup]
+card p1 battlefield "Welder" as @h
+card p1 graveyard "Stand-in Jar" as @j
+card p1 graveyard "Welder" as @g
+mana p1 {20}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @h ability 0 target @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @h
+p1 activate @h ability 0 target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @h
+
+[expect]
+zone @j exile
+zone @g exile
+offered activate @h 1
+
+[actions]
+p1 activate @h ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable-impulse @g
+stack 0

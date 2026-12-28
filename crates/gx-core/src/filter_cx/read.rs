@@ -134,9 +134,9 @@ fn source_prop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if src < SEAT_LIMIT {
         return 0;
     }
-    let live = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src));
+    let live = crate::act::lki::source_here(cx.g, (None, q), src);
     let entry = match live {
-        Some(si) => gx_view::chars::get(&cx.d.view(), usize::from(si)),
+        Some(si) => gx_view::chars::get(&cx.d.view(), si),
         None if gx_state::mutant::on("prop-of-drops-lki") => None,
         // CR 603.3d, 603.10a: the ability the scan serves may not be on the
         // stack yet (a pending trigger's targets are checked before it is
@@ -212,8 +212,8 @@ fn source_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if src < SEAT_LIMIT || counters_zeroed() {
         return 0;
     }
-    if let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)) {
-        return i32::from(live_counters(cx.g, Some(usize::from(si)), kind));
+    if let Some(si) = crate::act::lki::here(cx.g, None, src) {
+        return i32::from(live_counters(cx.g, Some(si), kind));
     }
     let id = if kind == atom::ANY_COUNTER { 0 } else { kind };
     crate::act::held_lki_counters(cx.g, None, src, id).map_or(0, |n| n.min(i32::MAX as u32) as i32)
@@ -232,8 +232,7 @@ fn event_amount<G: GameStore>(g: &mut G, q: u32) -> i32 {
 
 /// The total of characteristic `prop` over the event group the stack ability
 /// `q` holds (CR 603.2c, 603.10a): a member still in the game is read as it is
-/// now, one that has left as it last existed (CR 608.2h), and a phased-out one
-/// is not counted (CR 702.26b). An object that is not an ability holding a
+/// now, one that has left or phased out as it last was (CR 608.2h, 702.26b). An object that is not an ability holding a
 /// group has no total: 0.
 fn group_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -260,7 +259,7 @@ fn group_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let raw = m.to_u32();
-        let live = store::resolve(cx.g.regions().slots, m).map(usize::from);
+        let live = crate::act::lki::here(cx.g, Some(at), raw);
         let v = match live {
             Some(l) => {
                 let r = cx.g.regions();

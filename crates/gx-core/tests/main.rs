@@ -191,6 +191,7 @@ files! {
     exec_view_stall = "exec_view_stall.rs",
     exile_top = "exile_top.rs",
     exiled_with = "exiled_with.rs",
+    exiled_with_filter = "exiled_with_filter.rs",
     facedown_entry = "facedown_entry.rs",
     facts_departed = "facts_departed.rs",
     facts_unearth_echo = "facts_unearth_echo.rs",

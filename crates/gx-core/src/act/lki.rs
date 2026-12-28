@@ -17,14 +17,16 @@
 //! the unit of storage: a seat's eleven abilities from eleven departures cost
 //! eleven rows of a 96-row pool, never ten 15-word runs of a 160-word pool.
 //!
+//! A source that phases out is captured the same way, and again if it departs after it phased in (CR 702.26b,
+//! 702.26d): the new image takes the place of the old one.
+//!
 //! Cost: [`watching`] returns `false` on one empty-stack check when the stack
 //! is empty and one `stack_source` compare per stack object when only spells
 //! are on the stack; a target's capture is one frame-header read once a batch
 //! moves an object and no source LKI is owed. The snapshot buffer lives only
 //! in the cold capture path.
 
-use gx_state::event::emit::source_lki_cause;
-use gx_state::event::emit::{FIGHTS, KeptCells, kind_of};
+use gx_state::event::emit::{FIGHTS, KeptCells, ability_host_row, kind_of, source_lki_cause};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -39,8 +41,10 @@ use group::{GroupSnap, MAX_GROUP_SNAPS};
 mod pending;
 use pending::{
     PendingImage, PendingSnaps, PendingStage, emit_pending_snaps, has_pending, pack_pending_lki,
-    pending_awaits_lki, record_pending,
+    pending_awaiting,
 };
+
+mod rest;
 
 mod left;
 pub(crate) use left::{KEPT_TAIL, LeftRows};
@@ -64,13 +68,13 @@ use target::{MAX_TARGETS, TargetSnap, target_watching};
 use super::ActError;
 use crate::replace::ReplError;
 
-/// Maximum stack abilities staged in one batch, one `Lki` row each: the most
-/// stack holders one batch stages, so a departure past it is a capacity stall.
+/// The departing sources staged before a batch, one image each, however many abilities wait for one. Those past it
+/// are captured one at a time as the batch is written ([`rest`]).
 const MAX_SNAPS: usize = 24;
 
 /// Stack-ability rows staged in one batch: one per ability (and per paid object)
 /// awaiting a moved source, up to half the slots at eight seats. The images
-/// are kept once per moved source ([`MAX_SNAPS`]); a row past this count is a
+/// are kept once per moved source ([`MAX_SNAPS`]); more rows than this of one source are a
 /// capacity stall, never a drop.
 const MAX_SNAP_ROWS: usize = gx_state::store::n8::S / 2;
 
@@ -302,6 +306,14 @@ impl StackStage {
         rows: [Snap::ZERO; MAX_SNAP_ROWS],
         n: 0,
     };
+
+    /// The collected rows and images.
+    fn view(&self) -> (&[Snap], &[PendingImage]) {
+        (
+            self.rows.get(..self.n).unwrap_or(&[]),
+            self.images.get(..self.ni).unwrap_or(&[]),
+        )
+    }
 }
 
 /// Pre-batch LKI snapshots collected by [`with_snapshots`] for stack abilities,
@@ -315,6 +327,8 @@ pub(super) struct Snaps<'a> {
     pub(super) groups: &'a [GroupSnap],
     /// More event-group members leave than `groups` holds ([`group::emit_rest`]).
     pub(super) more: bool,
+    /// More sources leave than `stack` and `pending` hold ([`rest::emit_sources`]).
+    pub(super) more_sources: bool,
     /// The innermost `Resolve` frame's object the targets belong to.
     pub(super) target_obj: u32,
     pub(super) targets: &'a [TargetSnap],
@@ -328,6 +342,7 @@ impl Snaps<'_> {
         pending: PendingSnaps::EMPTY,
         groups: &[],
         more: false,
+        more_sources: false,
         target_obj: 0,
         targets: &[],
         set: &[],
@@ -356,30 +371,51 @@ pub(super) fn is_target_departure(ev: &Event) -> bool {
     is_object_move(ev) || (kind_of(ev.kind) == Some(K::PopStack) && ev.a != 0)
 }
 
+/// Whether `ev` takes the source of an ability, or what it asks of beside that, out of what the ability can look
+/// at: it leaves its zone or phases out (CR 113.7a, 608.2h, 702.26b).
+#[inline]
+fn departs(ev: &Event) -> bool {
+    is_object_move(ev) || group::phases_out(ev)
+}
+
+/// Whether the holder of row word `held` (row + 1, 0 for none) awaits a row of `src`: it has none, or an image
+/// from when `src` phased out, which a new one takes the place of ([`emit::image_renewed`]).
+fn awaits_row((slots, _, lki, _): Rows<'_>, held: u16, src: u32) -> bool {
+    match usize::from(held & push_ability::LKI_MASK).checked_sub(1) {
+        None => true,
+        Some(row) => {
+            (lki.get(row)).is_some_and(|l| emit::image_renewed(slots, l, ObjRef::from_u32(src)))
+        }
+    }
+}
+
 /// Whether `slot` on the stack is an ability awaiting LKI capture for `src`:
-/// its own source moved and it holds no row yet (CR 113.7a, 608.2h).
-fn awaits_lki(s: &gx_state::store::d01_store_identity_zones::Slot, src: u32) -> bool {
-    s.stack_source == src && s.cast_flags & push_ability::LKI_MASK == 0
+/// its own source departs and it holds no row of that yet (CR 113.7a, 608.2h).
+fn awaits_lki(r: Rows<'_>, s: &gx_state::store::d01_store_identity_zones::Slot, src: u32) -> bool {
+    s.stack_source == src && awaits_row(r, s.cast_flags, src)
 }
 
 /// Whether `s` is an activated ability whose cost named an object (its choice
-/// word 0, `power_x`) and that holds no row for it yet (CR 602.2b, 608.2h).
-fn may_await_paid(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+/// word 0, `power_x`) and that holds no row for `src` yet (CR 602.2b, 608.2h).
+fn may_await_paid(
+    r: Rows<'_>,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    src: u32,
+) -> bool {
     s.stack_source != 0
         && s.cast_flags & push_ability::ACTIVATED != 0
         && s.choice_at != 0
-        && s.pile & push_ability::LKI_MASK == 0
+        && awaits_row(r, s.pile, src)
 }
 
 /// Whether `s` awaits LKI for the object `src`, which it named in its first
 /// choice word, and `src` leaves its public zone (CR 602.2b, 608.2h).
 fn awaits_paid(
-    (slots, choices): (&[gx_state::store::d01_store_identity_zones::Slot], &[u32]),
+    r @ (slots, choices, _, n): Rows<'_>,
     s: &gx_state::store::d01_store_identity_zones::Slot,
     src: ObjRef,
-    n: usize,
 ) -> bool {
-    may_await_paid(s)
+    may_await_paid(r, s, src.to_u32())
         && !gx_state::mutant::on("paid-object-lki-dropped")
         && gx_state::event::stack_word::run(s.choice_at)
             .and_then(|(first, _)| choices.get(first).copied())
@@ -407,13 +443,15 @@ fn awaits_host(
     s: &gx_state::store::d01_store_identity_zones::Slot,
     src: u32,
 ) -> bool {
-    let room = match s.cast_flags & push_ability::ACTIVATED {
-        0 => s.cast_x == 0,
-        _ => s.choice_at == 0,
+    let room = match (ability_host_row(s), s.cast_flags & push_ability::ACTIVATED) {
+        (Some(row), _) => {
+            (lki.get(row)).is_some_and(|l| emit::image_renewed(slots, l, ObjRef::from_u32(src)))
+        }
+        (None, 0) => s.pile == 0 && s.cast_x == 0,
+        _ => s.pile == 0 && s.choice_at == 0,
     };
     src != 0
         && s.stack_source != 0
-        && s.pile == 0
         && room
         && gx_state::event::emit::ability_source_host(slots, lki, s) == src
 }
@@ -421,13 +459,13 @@ fn awaits_host(
 /// Whose departures stack ability `s` awaits among `src`'s, as `SourceLki` cause bits: the
 /// source's own row, the named object's, then the host's (CR 113.7a, 602.2b, 608.2h).
 fn awaited(
-    r @ (slots, choices, _, n): Rows<'_>,
+    r: Rows<'_>,
     s: &gx_state::store::d01_store_identity_zones::Slot,
     src: u32,
 ) -> [Option<u8>; 3] {
-    let paid = awaits_paid((slots, choices), s, ObjRef::from_u32(src), n);
+    let paid = awaits_paid(r, s, ObjRef::from_u32(src));
     [
-        awaits_lki(s, src).then_some(0),
+        awaits_lki(r, s, src).then_some(0),
         paid.then_some(source_lki_cause::PAID),
         awaits_host(r, s, src).then_some(source_lki_cause::HOST),
     ]
@@ -441,23 +479,25 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], batch: 
     let mut has_move = false;
     let mut has_pop = false;
     let mut gone = false;
+    // One read of the kind: this runs for every batch.
     for ev in rows {
-        if is_object_move(ev) {
-            has_move = true;
-            break;
-        }
-        if kind_of(ev.kind) == Some(K::PopStack) && ev.a != 0 {
-            has_pop = true;
-            gone |= group::counters_ability(ev);
+        match kind_of(ev.kind) {
+            Some(K::ZoneMove) if is_object_move(ev) => {
+                has_move = true;
+                break;
+            }
+            Some(K::PopStack) if ev.a != 0 => {
+                has_pop = true;
+                gone |= group::counters_ability(ev);
+            }
+            Some(K::PhaseOut) => gone |= group::phases_out(ev),
+            _ => {}
         }
     }
-    if has_move && source_watching(g, rows) {
+    if (has_move || gone) && source_watching(g, rows) {
         return true;
     }
     if has_move && g.regions().set_captures(batch) {
-        return true;
-    }
-    if gone && ability_watching(g, rows) {
         return true;
     }
     if has_move || has_pop {
@@ -466,19 +506,8 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], batch: 
     false
 }
 
-/// [`watching`]'s half for a countered ability: a pending trigger or a stack
-/// ability has it as a live event-group member (CR 608.2h).
-#[cold]
-#[inline(never)]
-fn ability_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
-    let r = g.regions();
-    let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
-    let pending_any = has_pending(r.pending.len(), r.pending_free);
-    group::group_watching(&r, stack, pending_any, rows)
-}
-
 /// [`watching`]'s source and event-group half: a stack ability or live pending
-/// trigger whose source or live event-group member is moved by the batch.
+/// trigger whose source or live event-group member is moved, phased out or countered by the batch.
 fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     let r = g.regions();
     let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
@@ -502,9 +531,9 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     }
     if (stack_has_ability || pending_any)
         && rows.iter().any(|ev| {
-            is_object_move(ev)
+            departs(ev)
                 && ((stack_has_ability && stack_awaits(&r, stack, ev.a))
-                    || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a)))
+                    || (pending_any && pending_awaiting(&r, ev.a).next().is_some()))
         })
     {
         return true;
@@ -513,9 +542,8 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
 }
 
 /// Appends one row for every stack ability awaiting LKI for moving object
-/// `src`, all naming one image of it. Only a count of distinct sources past
-/// `MAX_SNAPS`, or of rows past `MAX_SNAP_ROWS`, is a capacity stall
-/// ([`ReplError::Staging`]), never a silent drop of the rest.
+/// `src`, all naming one image of it. [`ReplError::Staging`]: `st` has no room for them all, and the caller
+/// captures the source again on its own ([`rest`]).
 fn record_for(
     r: Rows<'_>,
     stack: &[u16],
@@ -658,7 +686,7 @@ where
     let mut stack_stage = StackStage::NEW;
     let mut pending_stage = PendingStage::NEW;
     let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
-    let mut more = false;
+    let (mut more, mut more_sources) = (false, false);
     let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
     let mut set = SetStage::<N>::new();
     let tail = target::target_tail(g);
@@ -670,49 +698,26 @@ where
         let group_any = group::has_any_group(&r, stack, pending_any);
         let capture_ctl = pending_any || tail.is_some() || group_any || !stack.is_empty() || set.on;
         for ev in rows {
-            let is_move = is_object_move(ev);
-            let member = group_any && (is_move || group::counters_ability(ev));
-            if !is_move && !member && !(tail.is_some() && is_target_departure(ev)) {
+            let leaves = departs(ev);
+            let member = group_any && group::departs(ev);
+            if !leaves && !member && !(tail.is_some() && is_target_departure(ev)) {
                 continue;
             }
             let Some(packed) = packed(&r, &v, ev, capture_ctl) else {
                 continue;
             };
-            let target::Packed {
-                si: src_si,
-                slot: src_slot,
-                raw,
-                host,
-                ctl,
-                ..
-            } = packed;
-            // One staged image serves every holder of this departure: a stack
-            // ability and a pending trigger of the same source stage the same
-            // words, so `lki_find` gives them one row (CR 113.7a, 608.2h).
-            let image = (is_move
-                && ((!stack.is_empty() && stack_awaits(&r, stack, ev.a))
-                    || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a))))
-            .then(|| pack_pending_lki(ev, src_si, src_slot, raw, host, ctl, packed.facts));
-            if let Some((lki_words, facts)) = image {
-                let attacked = left::awaited(&r, pcx.prog, stack, ev.a);
-                if !stack.is_empty() {
-                    record_for(
-                        (r.slots, r.choices, r.lki, r.n),
-                        stack,
-                        ev.a,
-                        PendingImage::new(lki_words, facts, attacked),
-                        &mut stack_stage,
-                    )?;
-                }
-                if pending_any {
-                    record_pending(
-                        r.pending,
-                        r.pending_free,
-                        ev.a,
-                        PendingImage::new(lki_words, facts, attacked),
-                        &mut pending_stage,
-                    )?;
-                }
+            if leaves {
+                let (stacked, pending) = (&mut stack_stage, &mut pending_stage);
+                more_sources |= rest::record_source(
+                    &r,
+                    stack,
+                    pending_any,
+                    pcx.prog,
+                    (ev, &packed),
+                    stacked,
+                    pending,
+                )
+                .is_err();
             }
             if member {
                 more |= !group::record_group(
@@ -725,18 +730,23 @@ where
                     &mut gn,
                 );
             }
+            if group::phases_out(ev) {
+                continue; // It leaves no zone: neither the set nor the targets are told.
+            }
             set.record(ev, &packed)?;
             if let Some(t) = tail.as_ref() {
                 target::record(ev, packed, t, &mut target_snaps, &mut tn);
             }
         }
     }
+    let (stack, stack_images) = stack_stage.view();
     let collected = Snaps {
-        stack: stack_stage.rows.get(..stack_stage.n).unwrap_or(&[]),
-        stack_images: stack_stage.images.get(..stack_stage.ni).unwrap_or(&[]),
+        stack,
+        stack_images,
         pending: pending_stage.view(),
         groups: group_snaps.get(..gn).unwrap_or(&[]),
         more,
+        more_sources,
         target_obj: tail.as_ref().map_or(0, |t| t.obj()),
         targets: target_snaps.get(..tn).unwrap_or(&[]),
         set: set.view(),
@@ -773,32 +783,17 @@ where
     G::Derived: Buffer,
 {
     let fought = prog.rare() & gx_prog::rare::FOUGHT != 0;
-    for snap in snaps.stack {
-        let Some(img) = snaps.stack_images.get(usize::from(snap.image)) else {
-            continue;
-        };
-        let ev = Event::new(K::SourceLki, batch)
-            .with_b(snap.stack_obj)
-            .with_cause(
-                snap.of
-                    | if img.facts {
-                        source_lki_cause::FACTS
-                    } else {
-                        0
-                    }
-                    | if img.attacked {
-                        source_lki_cause::ATTACKED
-                    } else {
-                        0
-                    }
-                    | if fought { source_lki_cause::FOUGHT } else { 0 },
-            );
-        let n = gx_state::event::emit::TRIG_LKI_WORDS
-            + if img.facts { gx_state::facts::WORDS } else { 0 };
-        let words = img.lki_words.get(..n).unwrap_or(&img.lki_words);
-        emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
-    }
+    rest::emit_stack::<J, L, G>(
+        g,
+        d,
+        log,
+        (snaps.stack, snaps.stack_images),
+        (fought, batch),
+    )?;
     emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, (fought, batch))?;
+    if snaps.more_sources {
+        rest::emit_sources::<J, L, G>(g, d, log, rows, (prog, batch))?;
+    }
     group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, batch)?;
     if snaps.more {
         group::emit_rest::<J, L, G>(g, d, log, rows, (prog, batch))?;

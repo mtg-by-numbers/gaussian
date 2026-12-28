@@ -73,8 +73,7 @@ pub(crate) fn source_name<G: gx_state::event::EmitStore + ?Sized>(
     if !f.reads_source_name() || source == 0 {
         return 0;
     }
-    if let Some(si) = resolve(g.regions().slots, ObjRef::from_u32(source)) {
-        let si = usize::from(si);
+    if let Some(si) = crate::act::lki::source_here(g, (None, q), source) {
         let name = gx_view::chars::get(v, si).map_or(0, |e| e.name);
         if name != 0 {
             return name;
@@ -111,6 +110,10 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
     cx.event_ref = event_ref::fill(g, v, prog, f, q);
     cx.source_ref = source_ref::fill(g, v, prog, f, cx.source, q);
     cx.common_colours = common_colour::fill(g, v, f, cx.controller);
+    // CR 607.5: an ability gained with the one it is linked to reads the cards that one exiled.
+    if f.reads_seat_history() && f.exiled_with().is_some() {
+        cx.origin = crate::exec::origin(crate::chosen::choices(&g.regions()), (q, cx.source));
+    }
 }
 
 /// The filter context for testing `f` for a spell or ability controlled by
@@ -181,7 +184,10 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     fill_names(cx.g, &cx.d.view(), cx.env.derive.prog, f, &mut fx, q);
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
-    if f.reads_chosen() {
+    let asker = cx.env.asker;
+    if asker != 0 {
+        fx.origin = asker;
+    } else if f.reads_chosen() {
         crate::chosen::fill_ability(cx.g, &mut fx, q);
     }
     // CR 107.3a, 601.2b: X is announced before targets are chosen, and kept

@@ -1,0 +1,94 @@
+# Four seats. p1 controls a real enchantment (05678253-a40f-4c11-8ac4-335b3a02532e) and attacks p2 with one creature (14c8f55d-d177-4c25-a931-ebeb9e6062a0): it gets +1/+1, untaps,
+# and there is another combat phase. It attacks p3 alone there and gets +1/+1 again, but that is not
+# the first combat phase of the turn: only the first ability triggers, and the main phase follows.
+scenario a-real-enchantment-adds-a-combat-phase-after-the-first-attack-alone-only
+cites 506.5 603.4
+source cr-rule 506.5
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Hour" oracle 05678253-a40f-4c11-8ac4-335b3a02532e
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Hour" as @h
+card p1 battlefield "Card Bear" as @b
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+untapped @b
+power @b 3
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+life p2 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tapped @b
+power @b 4
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+life p3 36

@@ -83,7 +83,7 @@ pub(crate) mod zonerepl;
 pub(crate) fn change<T>(c: &gx_ir::change::Change) -> Result<T, crate::filter::Refusal> {
     use gx_ir::change::Change;
     match c {
-        Change::NoLifeGain => small::not_built(),
+        Change::NoLifeGain | Change::NoLifeLoss => small::not_built(),
         _ => permit::object_scope(),
     }
 }

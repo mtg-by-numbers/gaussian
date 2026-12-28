@@ -39,7 +39,7 @@ decision p1 choose
 attacking @second
 
 [actions]
-p1 choose 0
+p1 choose p2
 p1 pass-to p1 main2
 
 [expect]

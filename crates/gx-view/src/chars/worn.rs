@@ -29,11 +29,8 @@ fn bits(
 ) -> u8 {
     let mut out = 0;
     let mut kinds = None;
-    for x in gx_state::event::emit::attached_to(slots, si) {
-        let phased = slots
-            .get(x)
-            .is_none_or(|s| s.status & status::PHASED_OUT != 0);
-        let Some(e) = entry(x).filter(|_| !phased) else {
+    for x in gx_state::event::emit::attachments(slots, si) {
+        let Some(e) = entry(x) else {
             continue;
         };
         let [equipment, aura] = *kinds.get_or_insert_with(|| prog.attachment_subtypes());

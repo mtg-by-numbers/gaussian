@@ -21,7 +21,7 @@ const UNSUPPORTED: &[(&str, &[&str])] = &[
     // The card a pair makes.
     (
         "759406d7-44ae-4260-9ef5-3bb2c92f751a",
-        &["Change::PlayerRule"],
+        &["shape:effect on an object"],
     ),
 ];
 

@@ -11,7 +11,7 @@ use gx_view::derive::View as DView;
 
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameChoose;
-use gx_state::store::resolve;
+use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::seat_view;
 
@@ -27,17 +27,24 @@ use crate::session::N;
 /// is listed. Absent for a decision no object asks. Cost: one header read per
 /// frame walked.
 fn write_source(o: &mut Out, f: &mut For<'_>, p: &Posed) {
-    let Some(src) = gx_core::control::cast::asker(f.g, p.decision.frame) else {
-        return;
-    };
-    let Some(slot) = resolve(EmitStore::regions(f.g).slots, src).map(usize::from) else {
-        return;
+    if let Some(src) = gx_core::control::cast::asker(f.g, p.decision.frame) {
+        write_known(o, f, "source", src);
+    }
+}
+
+/// Writes member `k`, the object `x`, when the seat may know which object it is ([`write_source`]). Of a permanent
+/// it doesn't know the reference has no `"card"`. Whether it was written.
+fn write_known(o: &mut Out, f: &mut For<'_>, k: &str, x: ObjRef) -> bool {
+    let Some(slot) = resolve(EmitStore::regions(f.g).slots, x).map(usize::from) else {
+        return false;
     };
     let at = EmitStore::regions(f.g).slots.get(slot).map(|s| s.zone);
     let listed = at.is_some_and(|z| z == zone::battlefield(N) || z == zone::stack(N));
-    if listed || super::visible(f.g, slot, f.seat) {
-        obj_ref(o, f, "source", src.to_u32());
+    let known = listed || super::visible(f.g, slot, f.seat);
+    if known {
+        obj_ref(o, f, k, x.to_u32());
     }
+    known
 }
 
 /// Writes `"picked"`, the objects an open APNAP round has chosen so far, as
@@ -107,6 +114,21 @@ fn write_operand(o: &mut Out, f: &mut For<'_>, p: &Posed) {
     o.str("operand", name);
 }
 
+/// Writes `"about"`, the object a number is chosen for where one is asked for each of several objects
+/// (CR 608.2d: how many counters go onto this one), and `"later"`, how many objects are asked about after it,
+/// from [`choose::number_for`]. A number of a total offers at most what leaves one for each of those. Absent
+/// for every other decision, and for an object the seat may not know. Cost: one frame read, and for a number a decode of the ops of its loop.
+fn write_about(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
+    let r = EmitStore::regions(f.g);
+    let Some(n) = choose::number_for(prog, r.frames, r.control.used, r.slots, p.decision.frame)
+    else {
+        return;
+    };
+    if let (true, Some(later)) = (write_known(o, f, "about", n.object), n.later) {
+        o.int("later", i64::from(later));
+    }
+}
+
 /// Writes `"min"` and `"max"`, the remaining pick bounds of a `Choose`
 /// decision over objects (CR 609.3: clamped to the open candidates listed in
 /// `p.codes`), from [`choose::bounds`]. Absent for non-pick frames and
@@ -165,6 +187,7 @@ pub fn write_ask(
     write_source(o, f, p);
     write_picked(o, f, p);
     write_operand(o, f, p);
+    write_about(o, f, prog, p);
     write_bounds(o, f, p);
     if !matches!(p.topic, Topic::Mana | Topic::Announce) {
         return;

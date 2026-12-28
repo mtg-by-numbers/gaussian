@@ -10,7 +10,8 @@
 //! with it, and empties the local lists; `Program::history_watches` serves the
 //! table. An id not in its routine's list is an error at build time, and so
 //! are more than [`MAX_WATCHES`] distinct watches, or [`MAX_CHANGING_ATTACKS`] that count
-//! attackers by what may change: never a wrap. [`link`] rewrites too the condition of a permission a
+//! attackers by what may change: never a wrap. A watch of earlier turns ([`Kept`], CR 500.1) links to
+//! the watch of the same events in one turn and to one of [`MAX_KEPT`] rows after the watches. [`link`] rewrites too the condition of a permission a
 //! routine gives (`Row::permits`, CR 611.2a), an activation condition's leg (CR 602.5b) and the
 //! tally of a cost modifier of the nth
 //! spell of a turn (`CostMod::tally`, CR 601.2f).
@@ -21,16 +22,16 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::side::Permit;
 use gx_prog::spell::Cond;
-use gx_prog::spell::Leg;
 use gx_prog::spell::tally::{ACT_HISTORY, history_filter, history_of};
 use gx_prog::spell::tally::{
-    Clamp, MAX_ANOTHER, MAX_CHANGING_ATTACKS, MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch,
-    changing_attack, edge,
+    Clamp, KEPT_FROM, Kept, MAX_ANOTHER, MAX_CHANGING_ATTACKS, MAX_KEPT, MAX_WATCHES, WATCH_FROM,
+    WATCH_LOCAL, Watch, changing_attack, edge, span,
 };
+use gx_prog::spell::{Leg, ModeWhen};
 
-/// The program's watched filters, by watch index.
+/// The program's watched filters, by watch index, and what its seats keep of earlier turns.
 #[derive(Default)]
-pub struct Watches(Vec<Watch>);
+pub struct Watches(Vec<Watch>, Vec<Kept>);
 
 impl Watches {
     /// The watches, watch `k` counting in tally id `WATCH_FROM + k`.
@@ -38,7 +39,45 @@ impl Watches {
         &self.0
     }
 
+    /// The rows kept of earlier turns, row `k` in tally id `KEPT_FROM + k`.
+    pub fn kept(&self) -> &[Kept] {
+        &self.1
+    }
+
+    /// The row that keeps `w`'s count of earlier turns, as an index from `WATCH_FROM`, and the
+    /// count of one turn it reads (CR 500.1).
+    fn keep(&mut self, w: Watch) -> Result<u8, String> {
+        let of = if w.edge & edge::TALLY != 0 {
+            u16::from(w.edge & !edge::TALLY)
+        } else {
+            let one_turn = Watch {
+                span: span::THIS_TURN,
+                ..w
+            };
+            WATCH_FROM + u16::from(self.id(one_turn)?)
+        };
+        let row = Kept { span: w.span, of };
+        let k = match self.1.iter().position(|x| *x == row) {
+            Some(k) => k,
+            None if self.1.len() < MAX_KEPT => {
+                self.1.push(row);
+                self.1.len() - 1
+            }
+            None => {
+                return Err(format!(
+                    "more than {MAX_KEPT} different things kept of earlier turns \
+                     (\"if you lost life last turn\") in one program: \
+                     the seat's history row has {MAX_KEPT} ids for them"
+                ));
+            }
+        };
+        Ok((KEPT_FROM - WATCH_FROM) as u8 + k as u8)
+    }
+
     fn id(&mut self, w: Watch) -> Result<u8, String> {
+        if w.span != span::THIS_TURN {
+            return self.keep(w);
+        }
         if let Some(k) = self.0.iter().position(|x| *x == w) {
             return Ok(k as u8);
         }
@@ -120,6 +159,13 @@ fn patch(
     }
     if !map.is_empty() {
         clamp.remap_watches(&map);
+        // The count of one turn that a kept row reads is counted, and is part of the position.
+        for &k in &map {
+            let row = usize::from(k).checked_sub(usize::from(KEPT_FROM - WATCH_FROM));
+            if let Some(row) = row.and_then(|k| t.1.get(k)) {
+                clamp.compares(row.of, 0);
+            }
+        }
     }
     Ok(map)
 }
@@ -138,6 +184,11 @@ fn patch_cond(c: &mut Cond, map: &[u8]) -> Result<(), String> {
 /// The conditions of the permissions a routine gives.
 fn patch_permits(permits: &mut [Permit], map: &[u8]) -> Result<(), String> {
     (permits.iter_mut()).try_for_each(|p| patch_cond(&mut p.cond, map))
+}
+
+/// The condition that says how many modes are chosen, or by whom.
+fn patch_modes(w: Option<&mut ModeWhen>, map: &[u8]) -> Result<(), String> {
+    w.map_or(Ok(()), |w| patch_cond(&mut w.cond, map))
 }
 
 /// An activated ability's activation condition legs (`tally::ACT_HISTORY`,
@@ -173,6 +224,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
         let map = patch(&mut r.ops, None, &mut r.tally, &mut r.watches, &mut t)?;
         patch_casting(&mut r.casting.records, &map)?;
         patch_permits(&mut r.permits, &map)?;
+        patch_modes(r.mode_when.as_mut(), &map)?;
         let list = &mut r.cost_mods.watches;
         let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;
         for m in r.cost_mods.mods.iter_mut().filter(|m| m.nth != 0) {
@@ -198,6 +250,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
                 &mut t,
             )?;
             patch_permits(&mut tr.permits, &map)?;
+            patch_modes(tr.mode_when.as_mut(), &map)?;
             for m in &mut tr.members {
                 patch_cond(m, &map)?;
             }

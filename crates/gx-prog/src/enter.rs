@@ -24,6 +24,10 @@
 //! A conditional pair ([`Entry::pair1_if`]; "if it was kicked, it enters with
 //! two +1/+1 counters", CR 702.33d, 608.2c) is always pair 1: the entering
 //! path adds it only when its test holds as the permanent would enter.
+//!
+//! Pair 1 is counted in the same way by `conds[0]` ([`Entry::counted_too`]), with or without that test: "a counter for
+//! each red creature and a counter for each green one" counts a creature of both colours twice (CR 122.6), and
+//! "if it was kicked, a counter for each ..." counts only when it was.
 
 use crate::spell::{Cond, Leg, cond};
 
@@ -364,6 +368,7 @@ impl Entry {
             || b != 0
             || self.sizes[0].is_some()
             || self.counted().is_some()
+            || self.counted_too().is_some()
             || self.riot
             || self.price.asked()
             || self.unleash
@@ -453,6 +458,17 @@ impl Entry {
     pub const fn counted(&self) -> Option<&Cond> {
         if self.flags & flags::TAPPED_IF == 0 && self.conds[1].kind == cond::COUNT {
             Some(&self.conds[1])
+        } else {
+            None
+        }
+    }
+
+    /// The test counter pair 1's amount counts, as [`Self::counted`] is pair 0's: `conds[0]`, while no
+    /// devour ([`Self::devours`]) and no copy ([`Self::copy_counter`]) has it.
+    pub const fn counted_too(&self) -> Option<&Cond> {
+        let free = self.flags & flags::TAPPED_IF == 0 && self.devour == 0 && !self.copied_with();
+        if free && self.counters[1].0 != 0 && self.conds[0].kind == cond::COUNT {
+            Some(&self.conds[0])
         } else {
             None
         }

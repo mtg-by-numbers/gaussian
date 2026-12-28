@@ -299,7 +299,7 @@ pub(super) fn use_shield_as<G: Source + ?Sized>(
 /// What candidate entry `i` may do on row `at` (CR 614.1, 615.7, 616.1): apply
 /// or not, for which amounts, and whether it can be declined. `contest` is the
 /// row's ([`Contest::weigh`]), `None` when there are no shields to weigh.
-pub(crate) fn offered<G: EmitStore + ?Sized>(
+pub(crate) fn offered<G: EmitStore + Source + ?Sized>(
     reads: &mut Reads<'_, G>,
     (idx, ch): (&ReplIndex<'_>, &View<'_>),
     rows: &Rows<'_>,

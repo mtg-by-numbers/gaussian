@@ -393,6 +393,22 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    /// Whether LKI row `row` keeps for `obj` the counters it has now, and `facts`. An object that phased out
+    /// before may have changed in no more than those since then (CR 608.2h, 702.26d).
+    #[cold]
+    pub(super) fn keeps_as_it_is(&self, row: usize, obj: u32, facts: Option<u64>) -> bool {
+        let Some(l) = self.lki_used(row) else {
+            return false;
+        };
+        let mut now = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
+            .and_then(|si| self.slots.get(usize::from(si)))
+            .filter(|x| x.stack_source == 0)
+            .map(SlotCells::of);
+        let now = core::iter::from_fn(|| now.as_mut()?.next(self.counter_spill));
+        lki_row_facts(l, self.lki_spill) == facts.filter(|&w| w != 0)
+            && lki_row_cells(l, self.lki_spill).eq(now)
+    }
+
     /// [`Self::spills_counters`] for an object that has the counters `cells`.
     #[cold]
     #[inline(never)]

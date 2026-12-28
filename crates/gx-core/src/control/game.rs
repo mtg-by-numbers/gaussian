@@ -386,19 +386,28 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             let r = cx.g.regions();
             let p = &*r.turn_plan;
             let extra = (p.n_extra() > 0)
-                .then(|| p.extra_turns.first().copied())
+                .then(|| {
+                    p.extra_turns
+                        .first()
+                        .copied()
+                        .zip(p.extra_turns.get(1).copied())
+                })
                 .flatten();
             (p.turn_no, extra)
         };
         // CR 800.4j: a queued extra turn of a seat that has left is dropped
         // (AUDIT-w4 W4-8).
         match extra {
-            Some(s) if !super::choose::has(live, s) => super::turn::drop_extra(cx, s)?,
+            Some((s, _)) if !super::choose::has(live, s) => super::turn::drop_extra(cx, s)?,
             _ => break (turn_no, extra),
         }
     };
     let (seat, flags) = match extra {
-        Some(s) => (s, 1u8),
+        // The tag a delayed trigger waits for goes with the turn (`trigger::its_turn`).
+        Some((s, tag)) => (
+            s,
+            super::turn::flag::EXTRA | tag << super::turn::flag::TAG_SHIFT,
+        ),
         None => {
             // The first normal turn starts at the starting seat; every later
             // one after the latest normal turn's seat, even when the first

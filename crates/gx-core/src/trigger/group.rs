@@ -2,8 +2,8 @@
 //! triggers (CR 603.2c, 603.10a, 608.2h).
 
 use super::{
-    Before, Match, Matches, TrigError, attacked_before, facts_before, is_free, kept, left_source,
-    lki_image, put_image, slot_of,
+    Before, Match, Matches, TrigError, attacked_before, facts_before, gone_image, is_free, kept,
+    left_source, lki_image, put_image, slot_of,
 };
 use crate::act::lki::LeftRows;
 use gx_prog::spell::cond;
@@ -44,9 +44,12 @@ pub(super) const KEEPS_OTHER: u8 = 0x08;
 pub(super) const MARKS: u8 = BATCH_CONT | MANA_NOW | SPELL_SOURCE | SPELL_X | KEEPS_OTHER;
 
 /// The other object of event `ev`, beside the one its trigger is about (CR 603.2), 0 for an event
-/// that has none: the spell or ability a permanent or a player became the target of, or the ability that
-/// was activated. The one place that says which event carries one, and where.
+/// that has none: the spell or ability a permanent or a player became the target of, the ability that
+/// was activated, or the source of damage. The one place that says which event carries one, and where.
 pub(super) fn event_other(ev: &Event) -> u32 {
+    if ev.kind == K::DamageDealt as u8 {
+        return ev.a;
+    }
     let targeted = ev.kind == K::Act as u8
         && matches!(
             ev.cause,
@@ -497,7 +500,7 @@ where
         let has_facts = members
             .iter()
             .take(count)
-            .any(|&x| held(g, x) && facts_before(g, x.0, before) != 0);
+            .any(|&x| held(g, x) && gone_image(g, &*d, (x.0, x.1), before).1 != 0);
         if has_facts {
             cause |= pbit::GROUP_FACTS;
         }
@@ -505,11 +508,10 @@ where
             // Other still-live members in a mixed group stage a zero image
             // (`old == 0`) so `fold_trigger_pend_group` keeps their live ObjRef
             // with no LKI row.
-            let facts = facts_before(g, x.0, before);
-            let img = if held(g, x) {
-                lki_image(g, &*d, x.0, x.1, before)
+            let (img, facts) = if held(g, x) {
+                gone_image(g, &*d, (x.0, x.1), before)
             } else {
-                [0u8; TRIG_LKI_WORDS * 2]
+                ([0u8; TRIG_LKI_WORDS * 2], facts_before(g, x.0, before))
             };
             if let Some(dst) = w.get_mut(at..at + TRIG_LKI_WORDS) {
                 bytes_to_words(&img, dst);

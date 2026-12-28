@@ -95,6 +95,12 @@ pub const UNTIL_CAST: u16 = 11;
 pub const WHILE_IN_EXILE: u16 = 12;
 /// `ADD_EFFECT`'s duration for "until the end of your next turn" (`ce::dur::END_OF_YOUR_NEXT_TURN`, CR 611.2a).
 pub const END_OF_YOUR_NEXT_TURN: u16 = 13;
+/// `ADD_EFFECT`'s duration for "while you control the source and it remains tapped"
+/// (`ce::dur::WHILE_CONTROLLED_AND_TAPPED`, CR 611.2b).
+pub const WHILE_CONTROLLED_AND_TAPPED: u16 = 14;
+/// `ADD_EFFECT`'s duration for "until its controller's next combat phase ends" (`ce::dur::END_OF_COMBAT_OF`,
+/// CR 611.2a, 511.3), on one object.
+pub const END_OF_ITS_NEXT_COMBAT: u16 = 15;
 /// `ADD_EFFECT`'s duration for "until the next" step (`ce::dur::UNTIL_STEP`, CR 611.2a); the step's code
 /// rides in the high byte.
 pub const UNTIL_STEP: u16 = 2;
@@ -365,7 +371,9 @@ fn parts(
                 Change::PlayRevealed { .. } => return Err(not_built("revealed cards")),
                 // CR 611.2a: what an effect permits is a permission of its own (`cast_permit`).
                 Change::PlayFromExile { .. } => return m1p::permit::not_built(),
-                Change::NoLifeGain | Change::LookFaceDown => return m1p::small::not_built(),
+                Change::NoLifeGain | Change::NoLifeLoss | Change::LookFaceDown => {
+                    return m1p::small::not_built();
+                }
                 Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,
             })
         })
@@ -404,6 +412,9 @@ fn delayed(
     } else {
         crate::layout::granted::compile(&a, st, granted)?
     };
+    if let Some(w) = d.waits {
+        crate::layout::granted::in_its_turn(granted, k, w)?;
+    }
     // The choice of this resolution is gone with its object (CR 608.2c, 603.7c): a card name is the
     // number the trigger keeps (`routine::delayed_trigger`), and nothing else is handed on.
     if chooses
@@ -485,7 +496,7 @@ fn lone_part(
     granted: &mut Vec<Granted>,
 ) -> Option<Result<EffectPart, Refusal>> {
     if let Some(x) = seat::given(e) {
-        return Some(seat::part(x, chooses, st, granted));
+        return Some(seat::part(&x, chooses, st, granted));
     }
     // CR 614.11: a row no event triggers, which the replacement's body row names.
     if let Some(body) = in_place_of_a_draw(e) {
@@ -914,6 +925,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
 
 /// Emits an effect over an [`ObjSet`] (snapshot or event group): `NoCombatDamage`
 /// on `EventGroup` attaches one per-object record so `assigns_none` matches `rec.scope`.
+/// What a delayed trigger holds (CR 603.7c) is its event group.
 fn objects_set(
     x: &Continuous,
     s: &ObjSet,
@@ -921,6 +933,12 @@ fn objects_set(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let s = match s {
+        // Wrong compile (scenario mutant, CR 603.7c): nothing is held, so the effect is on nothing.
+        ObjSet::Held if t.held && crate::toggle::on("held-effect-on-nothing") => return Ok(()),
+        ObjSet::Held if t.held => &ObjSet::EventGroup,
+        s => s,
+    };
     if matches!(s, ObjSet::EventGroup)
         && x.changes.iter().any(
             |ch| matches!(ch, Change::Rule(r) if matches!(**r, gx_ir::rule::Rule::NoCombatDamage)),

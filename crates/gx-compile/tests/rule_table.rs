@@ -106,7 +106,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 50] = [
+    let table: [Row; 58] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -115,10 +115,14 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         plain(MustAttack, MUST_ATTACK),
         plain(CantUntap, CANT_UNTAP),
         rr(NoMaxHandSize, "player rule", pr),
+        rr(LoyaltyMay(gx_ir::rule::Loyalty::Twice, Filter::Any), "player rule", pr),
         rr(ExtraLands(1), "player rule", pr),
         rr(Hexproof, "player rule", pr),
+        rr(Shroud, "player rule", pr),
+        rr(PlayerProtection(Filter::Any), "player rule", pr),
         eo(MustBeBlockedByAll, BLOCKED_BY_ALL, "lure", "LureRequire/0"),
         eo(mb, BE_BLOCKED, "combat req", "BeBlockedRequire/0"),
+        eo(MustAttackThatCombat, THAT_COMBAT, "combat req", "engine:combat req scope"),
         rr(mbm, "lure", "LureRequire/0"),
         rr(mah, "combat req", "AttackHostController/0"),
         rr(you, "attack where", "CantAttackYou/0"),
@@ -128,6 +132,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             "CantAttackUnless/0",
         ),
         rr(CantAttackUnless(l), "attack where", "CantAttackUnless/0"),
+        rr(
+            CantBlockUnless(Filter::Player(Box::new(gx_ir::players::Quality::Poisoned))),
+            "attack where",
+            "CantAttackUnless/1",
+        ),
         eo(Goad, GOAD, "goad", "goad:GoadedBySource"),
         plain(IgnoreDefender, IGNORE_DEFENDER),
         plain(ToughnessDamage, TOUGHNESS_DAMAGE),
@@ -144,6 +153,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(HandSizeBy(-1), "player rule", pr),
         rr(CantBeTargeted(Filter::Spell), "player rule", pr),
         rr(CantActivateSome(gx_ir::rule::Activated::NotMana, Filter::Any), "player rule", pr),
+        rr(CantCrew, "player rule", pr),
+        rr(CantBeAttached(gx_ir::rule::Attachment::Aura), "player rule", pr),
         rr(DamageFloor(1), "player rule", pr),
         rr(UntapLimit(1, Filter::Any), "player rule", pr),
         rr(
@@ -164,6 +175,11 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         br(MinBlockers(2), "min blockers not built", "MinBlockers/2"),
         bs(BlockExtra(1), "BlockExtra/1", "block extra effect"),
         br(co, "company by effect", "Company/1"),
+        br(
+            BlocksDespiteWalk(Some(4)),
+            "blocks as though by effect",
+            "Despite/4",
+        ),
         bs(au, "AssignAsUnblocked/0", "as unblocked"),
         ncd,
         (
@@ -199,21 +215,24 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             CantAttack | CantBlock | CantBeBlocked | MustAttack | CantUntap | Goad | MayExert => {}
             MayEnlist => {}
             IgnoreDefender | ToughnessDamage | CantActivate | CrewBonus(_) | Hexproof => {}
+            Shroud | PlayerProtection(_) => {}
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
+            LoyaltyMay(..) | CantBlockUnless(_) => {}
             MayStayTapped | CantBeCountered | NoLegendRule | CantPlayLands | HandSizeBy(_)
             | CantBeRegenerated
             | CantHappen(_)
             | SpellsCantBeCountered(..) => {}
-            CantBeTargeted(_) | CantActivateSome(..) | DamageFloor(_) | UntapLimit(..) => {}
+            CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CantBeAttached(_) | DamageFloor(_) | UntapLimit(..) => {}
             CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
             MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
+            MustAttackThatCombat => {}
             CantAttackYou { .. }
             | CantAttackUnless(_)
             | CantAttackIf(_)
             | BlockedBy(_)
             | MaxBlockers(_) => {}
             CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | NoCombatDamage => {}
-            AssignAsUnblocked { .. } | Company { .. } => {}
+            AssignAsUnblocked { .. } | Company { .. } | BlocksDespiteWalk(_) => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
         }
         assert_eq!(eff(r, one.clone()), *e1, "eff_one {r:?}");

@@ -17,6 +17,11 @@ group! {
     /// An anchored trigger tests the other word's index than its own anchor,
     /// so the unchosen word's ability functions (CR 614.12c).
     AnchorTestsOtherWord,
+    /// "For each other" of the objects like the event's own that entered counts the event's own
+    /// (wrong, CR 608.2h).
+    OthersCountTheObjectItself,
+    /// "A face-down creature entered" counts a face-up one (wrong, CR 708.3).
+    FaceDownEntryNotAsked,
     /// "`n`th from the top of its owner's library" puts the card on top,
     /// whatever `n` and the size of the library (wrong, CR 401.7).
     LibraryFromTopIsTop,
@@ -50,6 +55,18 @@ group! {
     /// beside the optional move and not inside it, so declining the move
     /// still does the effect (wrong, CR 608.2c, 608.2d; its scenario cites 601.2c).
     MayMoveEffectAlways,
+    /// What hangs on a card put onto the battlefield or into a library happens whether one was put
+    /// or not (wrong, CR 118.12).
+    PutCardArmAlways,
+    /// It asks where the card went, not whether it was put: one exiled instead counts for nothing
+    /// (wrong, CR 118.11).
+    PutCardMustArrive,
+    /// What hangs on it never happens (wrong, CR 118.12).
+    PutCardArmNever,
+    /// "To the command zone" is to its owner's hand (wrong, CR 408.1).
+    CommandZoneIsHand,
+    /// A set put on the bottom in a random order goes on top (wrong, CR 401.4).
+    RandomBottomIsTop,
     /// "The colour of your choice" always takes the first colour, white,
     /// without asking (wrong, CR 608.2d, 105.1).
     ChosenColourIsWhite,
@@ -244,8 +261,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 ),
 (
     M::AnchorTestsOtherWord,
-    &["614.12c"],
-    &["a-chosen-anchor-word-ability-works-as-the-card-enters"],
+    &["614.12c", "603.2d"],
+    &[
+        "a-chosen-anchor-word-ability-works-as-the-card-enters",
+        "a-real-enchantment-with-its-first-word-doubles-an-attack-trigger-and-makes-no-token",
+        "a-real-enchantment-with-its-second-word-makes-a-token-and-doubles-no-attack-trigger",
+    ],
+),
+(
+    M::OthersCountTheObjectItself,
+    &["608.2h"],
+    &["a-real-creature-puts-a-counter-for-each-other-zombie-that-entered"],
+),
+(
+    M::FaceDownEntryNotAsked,
+    &["708.3"],
+    &["a-real-creature-does-not-grow-for-a-creature-that-entered-face-up"],
 ),
 (
     M::TopOrBottomControllerDecides,
@@ -322,6 +353,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["601.2c"],
     &["a-real-may-exile-of-the-target-gains-life-only-if-done"],
 ),
+(M::PutCardArmAlways, &["118.12"], &["a-real-creature-that-becomes-tapped-returns-no-land-when-none-was-put", "a-real-saga-draws-a-card-when-no-hero-is-put", "a-real-saga-draws-a-card-with-no-hero-to-put", "a-real-creature-stays-when-its-player-puts-no-creature", "a-real-attacker-exiles-nothing-when-no-spell-is-put-back"]),
+(M::PutCardMustArrive, &["118.11"], &["a-real-creature-goes-back-though-the-creature-put-is-exiled-instead", "a-real-creature-stays-though-the-card-put-for-it-goes-to-the-command-zone", "a-real-card-is-drawn-though-the-card-put-goes-to-the-command-zone"]),
+(M::PutCardArmNever, &["118.12"], &["a-real-creature-untaps-for-the-wolf-it-put", "a-real-creature-that-becomes-tapped-trades-a-land-for-one-at-the-end-step", "a-real-saga-puts-a-small-hero-and-draws-nothing", "a-real-creature-puts-a-creature-of-its-x-and-goes-back-to-the-hand", "a-real-creature-goes-back-though-the-creature-put-is-exiled-instead", "a-real-creature-turned-up-puts-a-card-with-morph-and-goes-back", "a-real-attacker-buries-a-spell-in-the-library-and-plays-two-cards"]),
+(M::CommandZoneIsHand, &["903.3d"], &["a-real-spell-returns-each-commander-a-player-controls-to-the-command-zone"]),
+(M::RandomBottomIsTop, &["401.4"], &["a-real-creature-puts-a-whole-graveyard-on-the-bottom-in-a-random-order"]),
 (
     M::ChosenColourIsWhite,
     &["601.2c", "122.1b"],
@@ -407,6 +443,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
             "a-real-land-exiled-by-a-choice-returns-when-the-permanent-leaves",
             "two-real-permanents-each-return-the-land-chosen-for-them",
             "a-real-copy-of-each-card-exiled-with-a-permanent-is-cast-or-not",
+            "a-real-creature-exiles-two-lands-at-once-and-returns-both",
+            "a-real-creature-exiles-two-cards-of-one-graveyard-and-buries-both-as-it-leaves",
+            "creatures-have-the-abilities-of-each-land-a-real-golem-exiled-at-once",
+            "a-real-vehicle-is-as-large-as-the-number-of-cards-exiled-with-it",
+            "a-real-walker-puts-a-creature-card-it-exiled-onto-the-battlefield",
         ],
     ),
     (
@@ -609,6 +650,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::flow"),
     (M::CdaSizeAsModifier, "gx-compile::cda"),
     (M::AnchorTestsOtherWord, "gx-compile::anchor"),
+    (M::OthersCountTheObjectItself, "gx-front::lower::history"),
+    (M::FaceDownEntryNotAsked, "gx-front::lower::history"),
     (M::LibraryFromTopIsTop, "gx-compile::routine::dest"),
     (M::TopOrBottomControllerDecides, "gx-compile::routine::dest"),
     (M::YourTopOrBottomOwnerDecides, "gx-compile::routine::dest"),
@@ -621,6 +664,11 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::PreventRiderDropped, "gx-compile::replace"),
     (M::PayOtherPlayerIsYou, "gx-front::lower::pay"),
     (M::MayMoveEffectAlways, "gx-front::lower::pay::moved"),
+    (M::PutCardArmAlways, "gx-compile::routine::flow::may::pick"),
+    (M::PutCardMustArrive, "gx-compile::routine::flow"),
+    (M::PutCardArmNever, "gx-compile::routine::flow::may::pick"),
+    (M::CommandZoneIsHand, "gx-compile::routine::dest"),
+    (M::RandomBottomIsTop, "gx-compile::routine::dest"),
     (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
     (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
     (M::YardAbilityFromHand, "gx-compile::cycling"),
@@ -744,6 +792,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::InsteadBranchDropped => "instead-branch-dropped",
         M::CdaSizeAsModifier => "cda-size-as-modifier",
         M::AnchorTestsOtherWord => "anchor-tests-other-word",
+        M::OthersCountTheObjectItself => "others-count-the-object-itself",
+        M::FaceDownEntryNotAsked => "face-down-entry-not-asked",
         M::LibraryFromTopIsTop => "library-from-top-is-top",
         M::TopOrBottomControllerDecides => "top-or-bottom-controller-decides",
         M::YourTopOrBottomOwnerDecides => "top-or-bottom-owner-decides",
@@ -756,6 +806,11 @@ pub const fn toggle(m: M) -> &'static str {
         M::PreventRiderDropped => "prevent-rider-dropped",
         M::PayOtherPlayerIsYou => "pay-other-player-is-you",
         M::MayMoveEffectAlways => "may-move-effect-always",
+        M::PutCardArmAlways => "put-card-arm-always",
+        M::PutCardMustArrive => "put-card-must-arrive",
+        M::PutCardArmNever => "put-card-arm-never",
+        M::CommandZoneIsHand => "command-zone-is-hand",
+        M::RandomBottomIsTop => "random-bottom-is-top",
         M::ChosenColourIsWhite => "chosen-colour-is-white",
         M::GrantedProtectionColourless => "granted-protection-colourless",
         M::YardAbilityFromHand => "yard-ability-from-hand",

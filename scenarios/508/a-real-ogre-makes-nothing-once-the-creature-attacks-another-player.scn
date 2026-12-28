@@ -1,0 +1,44 @@
+# f8bf3d91: the creature that attacked p1 is put on the attack against p3 while the ability waits. p1 is not
+# the defending player as it resolves, so p2 is asked nothing and there is no Ogre.
+scenario a-real-ogre-makes-nothing-once-the-creature-attacks-another-player
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle f8bf3d91-cb50-48ce-88c6-cdcb37b64b57
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 battlefield "Card B" as @a
+card p2 battlefield "Card B" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack done
+p1 op REMOVE_FROM_COMBAT @a
+p1 op ENTER_ATTACKING @a p3
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 0
+stack 0

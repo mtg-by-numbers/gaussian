@@ -80,8 +80,8 @@ pub(super) enum Reach {
     /// counted size reads (CR 604.3, 613.4a).
     Battlefield,
     /// Every slot some live entry can reach, and every entry's source: the
-    /// battlefield segment (a filtered scope passes only battlefield objects,
-    /// CR 611.3a), each entry's source and its attached object, and each
+    /// battlefield segment, the graveyards and the stack where a scope names one of
+    /// them (CR 611.3a), each entry's source and its attached object, and each
     /// locked set's members and named object (611.2c). What a live removal
     /// of abilities can change (CR 613.1f, 613.6) and what a dependency
     /// pair's trial reads (613.8a; [`reached()`]).
@@ -434,15 +434,20 @@ fn counted_segment(facts: &Facts<'_>, set: &mut [u32], out: &mut Seeded) {
     super::members::bump_words_visited(set.len());
 }
 
-/// Adds the battlefield slots a full-walk entry's filtered scope reaches
-/// (its members, CR 611.3a) to R: only they can take the counted P/T
+/// Adds the slots a full-walk entry's filtered scope reaches, on the battlefield and in the zones it
+/// names (its members, CR 611.3a), to R: only they can take the counted P/T
 /// (CR 613.4c). A slot outside R has no changed input, so its committed
 /// entry is the one a fresh walk gives it; a slot in R is re-walked and
 /// tested against its new entry by the walk itself. A locked set, a named
 /// object, an attached host and a source-only scope are added by
 /// [`counted_reach`].
 #[cold]
-fn counted_members(rd: ReachRead<'_, '_>, e: &CeEntry, p: &Part, set: &mut [u32], stride: usize) {
+fn counted_members(
+    rd: ReachRead<'_, '_>,
+    (e, p, off_field): (&CeEntry, &Part, bool),
+    set: &mut [u32],
+    stride: usize,
+) {
     let (facts, prog, chars) = (rd.facts, rd.prog, rd.chars);
     let you = if e.record != crate::ce::NO_RECORD {
         facts
@@ -464,16 +469,17 @@ fn counted_members(rd: ReachRead<'_, '_>, e: &CeEntry, p: &Part, set: &mut [u32]
         stride,
         chosen: &chosen,
     };
-    let field = gx_state::zone::battlefield(facts.n);
-    for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
-        let o = usize::from(si);
-        if derive::has(set, o) {
-            continue;
-        }
-        let w = super::entry_at(chars, o);
-        if cx.scope_ok(e, p, pf, you, &w, o) {
+    let mut test = |o: usize| {
+        if !derive::has(set, o) && cx.scope_ok(e, p, pf, you, &super::entry_at(chars, o), o) {
             derive::put(set, o, true);
         }
+    };
+    let field = gx_state::zone::battlefield(facts.n);
+    for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
+        test(usize::from(si));
+    }
+    if off_field {
+        super::scope::off_field(facts).for_each(test);
     }
 }
 
@@ -491,9 +497,23 @@ fn names_one(prog: &dyn Program, orders: &[u8], ents: &[u8], effect: u16) -> boo
         })
 }
 
-fn is_grant_static(prog: &dyn Program, ents: &[u8], i: usize) -> bool {
+/// Adds what entry `i` reaches when it gives a static ability: the battlefield, and the zones its
+/// scope names (CR 611.3a). False, with nothing added, for any other entry.
+fn grant_static_reach(
+    rd: ReachRead<'_, '_>,
+    (ents, i): (&[u8], usize),
+    set: &mut [u32],
+    out: &mut Seeded,
+) -> bool {
     let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-    ce::part_of(prog, e.routine, e.part).is_some_and(|p| p.op == Op::GrantStatic)
+    if ce::part_of(rd.prog, e.routine, e.part).is_none_or(|p| p.op != Op::GrantStatic) {
+        return false;
+    }
+    counted_segment(rd.facts, set, out);
+    if super::scope::widens_off_field(rd.prog, ents, i) {
+        super::scope::off_field(rd.facts).for_each(|o| derive::put(set, o, true));
+    }
+    true
 }
 
 /// Adds what a live counted size reads (CR 604.3, 613.4a) to R: every
@@ -533,8 +553,7 @@ fn counted_reach(
         }
         derive::put(set, src, true);
         out.nonempty = true;
-        if is_grant_static(rd.prog, ents, i) {
-            counted_segment(facts, set, out);
+        if grant_static_reach(rd, (ents, i), set, out) {
             continue;
         }
         // The count is the whole battlefield's, so every member is re-walked
@@ -578,7 +597,8 @@ fn counted_reach(
             // The source is already in R.
             continue;
         }
-        counted_members(rd, &e, &p, set, stride);
+        let off_field = super::scope::widens_off_field(rd.prog, ents, i);
+        counted_members(rd, (&e, &p, off_field), set, stride);
     }
 }
 
@@ -610,8 +630,9 @@ fn widened(
     } else {
         // A moved entry, a live removal of abilities (CR 613.1f) or a
         // dependency pair: every slot an entry can reach, which holds whatever a counted size reads
-        // but the graveyards (their committed entries, `seed_walk`).
-        reached(facts, (orders, &*parts.ce_entries), (hi, words), set, out);
+        // but the graveyards no scope names (their committed entries, `seed_walk`).
+        let ents = (orders, &*parts.ce_entries);
+        reached((facts, prog), ents, (hi, words), set, out);
     }
     // Layer 2's sources (CR 613.1b): a control effect's "you" is its
     // source's controller as the layers stand when it applies, which an
@@ -630,7 +651,7 @@ fn widened(
 /// [`widen`] for a refresh from zero or a wide change of the entries. Entries
 /// that came or went widely change objects that are neither dirty nor in the
 /// delta set, but only ones an entry reaches: a filter passes no object off the
-/// battlefield (CR 611.3a). No library card is among them. What went is in the
+/// battlefield but in a zone it names (CR 611.3a). No library card is among them. What went is in the
 /// delta set, so with no entry left there is nothing more.
 #[inline]
 pub(super) fn widen_wide(r: &Refresh<'_, '_, '_>) -> Reach {

@@ -1,0 +1,44 @@
+# CR 107.3a, 702.29c: X may be 0. The token of a real card (Oracle id 8c0520fa) is then
+# 0/0 and dies at once (CR 704.5f), as the ruling of 2020-04-17 says. The card is still drawn.
+scenario a-real-card-cycled-for-zero-makes-a-token-that-dies
+cites 702.29c
+source cr-rule 702.29c
+seats 4
+format commander
+tag cycling token oracle multiplayer
+def "Stand-in Storm" oracle 8c0520fa-276b-4d21-b4a9-dce1fce59f6b
+
+[setup]
+card p1 hand "Stand-in Storm" as @c
+mana p1 {1}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c x 0 discard @c
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

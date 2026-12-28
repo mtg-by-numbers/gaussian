@@ -55,6 +55,11 @@ fn exec_capacity_is_a_stall() {
             free: 0,
         })
     );
+    // A number no set register could keep has a name of its own.
+    assert!(matches!(
+        exec_error(ExecError::Number(3), 3),
+        StepError::Stall(CapacityExceeded { what: Capacity::ChosenNumber, .. })
+    ));
     let emit = ExecError::Emit {
         pc: 4,
         row: 0,

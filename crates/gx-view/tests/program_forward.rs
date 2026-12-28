@@ -305,7 +305,8 @@ const SAMPLE_MORPH_FLEX: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
 const SAMPLE_MUTATE: gx_prog::filter::Filter = gx_prog::filter::Filter::ANY;
 
 #[rustfmt::skip]
-const SAMPLE_WATCH: [gx_prog::spell::tally::Watch; 1] = [gx_prog::spell::tally::Watch { edge: 1, filter: gx_prog::filter::Filter::ANY, batches: false }];
+static SAMPLE_KEPT: [gx_prog::spell::tally::Kept; 1] = [gx_prog::spell::tally::Kept { span: 1, of: 1 }];
+const SAMPLE_WATCH: [gx_prog::spell::tally::Watch; 1] = [gx_prog::spell::tally::Watch { edge: 1, filter: gx_prog::filter::Filter::ANY, batches: false, span: 0 }];
 const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     kind: gx_prog::combat::Kind::BlockRequire,
     scope: gx_prog::combat::Scope::SelfOnly,
@@ -335,6 +336,7 @@ const SAMPLE_GRANTS: [gx_prog::enter::Grant; 1] = [gx_prog::enter::Grant {
 const SAMPLE_PICK: gx_prog::spell::ModePick = gx_prog::spell::ModePick {
     min: 1,
     max: 3,
+    by: gx_prog::spell::PickBy::Choice,
     surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
     budget: 0,
 };
@@ -536,6 +538,7 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { true }
+    fn has_loyalty_grants(&self) -> bool { true }
     #[rustfmt::skip]
     fn has_retain_mana(&self) -> bool { true }
     #[rustfmt::skip]
@@ -543,6 +546,7 @@ impl Program for NonDefault {
     #[rustfmt::skip]
     fn has_spell_copy(&self) -> bool { true }
     fn has_source_pick(&self) -> bool { true }
+    fn links_cards(&self) -> bool { true }
     fn has_delayed_source(&self) -> bool { true }
     fn player_rules(&self, _: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
         &SAMPLE_PLAYER_RULES
@@ -660,6 +664,7 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { &SAMPLE_WATCH }
+    fn history_kept(&self) -> &[gx_prog::spell::tally::Kept] { &SAMPLE_KEPT }
     #[rustfmt::skip]
     fn reads_arrivals(&self) -> bool { true }
     #[rustfmt::skip]
@@ -736,10 +741,11 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);
     assert!(p.has_player_rules());
     assert!(p.has_play_permits());
+    assert!(p.has_loyalty_grants());
     assert!(p.has_retain_mana());
     assert!(p.has_mana_spent());
     assert!(p.has_spell_copy());
-    assert!(p.has_source_pick());
+    assert!(p.has_source_pick() && p.links_cards());
     assert!(p.has_delayed_source());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
     assert!(p.cant_be_countered(1, 0));
@@ -777,6 +783,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
     assert_eq!(p.history_watches(), &SAMPLE_WATCH[..]);
+    assert_eq!(p.history_kept(), &SAMPLE_KEPT[..]);
 }
 
 #[test]

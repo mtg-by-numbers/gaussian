@@ -602,7 +602,7 @@ pub(super) fn life<G: EmitStore + ?Sized>(
 /// A source whose slot now holds another object reads no word (CR 400.7), and
 /// a look-back event is matched before the batch is written, so the mark is
 /// still there (CR 603.10a).
-fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
+pub(super) fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
     // Engine point (CR 607.2m): wrong, the abilities of every word function.
     if gx_state::mutant::on("anchor-ignored") {
         return true;
@@ -743,9 +743,19 @@ fn context<G: EmitStore + ?Sized>(
     if f.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
     }
-    // CR 506.2: the player the source attacks, for an atom that asks.
+    // CR 506.2, 508.5: the player the source attacks, or the event's attacker, for an atom that asks.
     if f.reads_defending() {
-        cx.defending = crate::control::combat::defended::defending_of_source(g, source);
+        let of = match ev {
+            // Wrong engine (scenario mutant, CR 508.5): whom the source attacks, not the event's attacker.
+            Some(e)
+                if f.reads_event_defending()
+                    && !gx_state::mutant::on("event-defender-is-the-sources") =>
+            {
+                super::event_object(e)
+            }
+            _ => source,
+        };
+        cx.defending = crate::control::combat::defended::defending_of_source(g, of);
     }
     super::operand::fill(g, v, f, &mut cx); // CR 603.4: the source's own power or toughness
     arms::fill_event(g, v, ev, (f, &mut cx));

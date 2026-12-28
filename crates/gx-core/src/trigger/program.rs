@@ -391,6 +391,10 @@ fn seat_left_ok<G: EmitStore + ?Sized>(
     if gx_state::mutant::on("left-seat-relation-ignored") {
         return ev.b != 0;
     }
+    // CR 303.4: "when enchanted player loses the game".
+    if t.seat == seat::HOST_PLAYER {
+        return ev.b != 0 && super::host::enchanted(g, e.source, (who, ctl));
+    }
     ev.b != 0 && seat_ok(t.seat, who, ctl)
 }
 
@@ -599,6 +603,8 @@ fn row_condition_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         cond::NONE => true,
         // CR 603.4, 603.7c: what the record itself holds.
         cond::HOLDS => super::held::still(g, e),
+        // CR 603.7a: which turn the record waits for.
+        cond::ITS_TURN => super::its_turn::holds(g, e, x),
         cond::TESTED => {
             let ev = (Some(at.ev), super::attack::named_player(t, at.ev));
             super::cond::tested::holds((g, d, prog), &t.effect, x, (ctl, e.source), ev)

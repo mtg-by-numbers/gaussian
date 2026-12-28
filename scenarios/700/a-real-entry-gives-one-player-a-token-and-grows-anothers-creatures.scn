@@ -1,0 +1,52 @@
+# Both modes, each for a different player (CR 700.2b, 601.2c). The counters go on each other creature
+# of the player targeted, not on the source.
+scenario a-real-entry-gives-one-player-a-token-and-grows-anothers-creatures
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Pair" oracle c01095ba-b9c9-44e0-97d1-35cc47c4ed04
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Pair" as @d
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 battlefield "Stand-in Bear" as @x
+card p1 battlefield "Stand-in Bear" as @y
+card p2 battlefield "Stand-in Bear" as @z
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 choose 1
+p1 choose p2
+
+[expect]
+not-offered choose p2
+
+[actions]
+p1 choose p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p2 1
+tokens p1 0
+counter @x +1/+1 1
+counter @y +1/+1 1
+counter @d +1/+1 0
+counter @z +1/+1 0

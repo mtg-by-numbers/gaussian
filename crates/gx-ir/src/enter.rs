@@ -109,6 +109,21 @@ pub enum Choose {
     /// A number from the first to the second (CR 107.1, 614.12), kept on the permanent and read as
     /// [`crate::arith::Expr::ChosenNumber`] (CR 607.2d).
     Number(u8, u8),
+    // choices as it enters, appended
+    /// A land type (CR 205.3i), kept like a creature type: a basic one of this mask (Plains, Island,
+    /// Swamp, Mountain, Forest are bits 0 to 4; CR 305.6), or any with [`Choose::ANY_LAND_TYPE`].
+    LandType(u8),
+    /// A card type (CR 205.2a) of this mask, one bit each in [`CardType`]'s order.
+    CardType(u16),
+    /// Odd or even (CR 107.1; zero is even).
+    Parity,
+}
+
+impl Choose {
+    /// The mask of a choice of any land type.
+    pub const ANY_LAND_TYPE: u8 = 0x20;
+    /// The mask of a choice of any of the five basic land types.
+    pub const BASIC_LAND_TYPES: u8 = 0x1F;
 }
 
 /// The names a player may choose from, by what the card with the name is ("a nonland card name"),

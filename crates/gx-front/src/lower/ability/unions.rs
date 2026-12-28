@@ -409,6 +409,11 @@ fn counters(a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// other operation goes to [`super::effect`].
 pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
     let a = args(op);
+    if kind(op) == Some("CreateContinuousEffect")
+        && let Some(r) = super::super::effects::protection_from_colours(a)
+    {
+        return r;
+    }
     match kind(op) {
         Some("CreateContinuousEffect")
             if a.get("affected")

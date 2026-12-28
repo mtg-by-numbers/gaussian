@@ -884,8 +884,10 @@ fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
         // where the move put it (CR 608.2h).
         let there = act || kind(n) == Some("Aggregate");
         // How many permanents of a kind it moved there: the compile tests each as it last was on
-        // the battlefield (CR 109.2, 608.2h), whichever phase the text says.
-        let there = there && (!before || kind(n) == Some("CountObjects"));
+        // the battlefield (CR 109.2, 608.2h), whichever phase the text says. A loop over them reads
+        // whose each last was, whichever phase too.
+        let either = matches!(kind(n), Some("CountObjects" | "ForEachObject"));
+        let there = there && (!before || either);
         r.zones.iter().all(|z| Some(*z) == to) && (cards || (there && !r.zones.is_empty()))
     }
 }
@@ -949,7 +951,10 @@ pub(in crate::lower) fn resolve(
     let cards = cards_only(op)
         || picked(op).is_some_and(|s| picks_cards(ins, s))
         || super::thisway_lki::moves_target_cards(op);
-    if came_from(ins, op).is_some_and(|z| args(r.of).get("from").and_then(Value::str) == Some(z)) {
+    let from = args(r.of).get("from").and_then(Value::str);
+    if from.is_some_and(|z| {
+        came_from(ins, op) == Some(z) || super::thisway_lki::moves_target_cards_from(op, &[z])
+    }) {
         r.zones.retain(|z| *z != FROM);
     }
     if !fits(n, &r, op, act, cards)

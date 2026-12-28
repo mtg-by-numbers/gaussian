@@ -167,7 +167,9 @@ fn line_with(
             t.release(mark, c);
             (!inverted).then(|| hole(t))
         }
-        None if became_first(steps) && !crate::toggle::on("may-became-asks") => {
+        None if steps.first().and_then(moved_first).is_some()
+            && !crate::toggle::on("may-became-asks") =>
+        {
             became_guard(steps, inverted, c, t)?
         }
         None if mill_first(steps) => mill_guard(steps, inverted, c, t)?,
@@ -252,6 +254,13 @@ fn shortcut(
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
     let who = decider.copied().unwrap_or(gx_ir::filter::PlayerRef::You);
+    if let [put @ Effect::PutFromHand { upto: 1, .. }, rest @ ..] = steps
+        && who == gx_ir::filter::PlayerRef::You
+        && once.is_none()
+        && pick::stands_alone(steps, otherwise, t)
+    {
+        return Some(pick::put(put, rest, otherwise, c, t));
+    }
     if let Some(other) = otherwise {
         // CR 608.2d: one card chosen, the pick list is the question.
         if let Some(e @ Effect::ChooseCards(_)) =
@@ -327,44 +336,66 @@ fn may_cast_shape(steps: &[Effect]) -> bool {
     matches!(steps, [Effect::PlayCards(_)])
 }
 
-/// The skip of a "you may" that begins by moving the card its trigger's source
-/// became (CR 400.7, 608.2d): "you may exile it" is not asked once that card is
-/// no longer where the trigger's event left it (an earlier trigger of the same
-/// event moved it). The set of such cards is counted and the question jumped
-/// past on 0; the hole it leaves is returned unless `inverted`.
+/// The skip of a "you may" that begins by moving one known object ([`moved_first`]; CR 400.7, 608.2d):
+/// "you may exile it" is not asked once that object is no longer where the ability found it. The set
+/// of what is still there is counted (and multiplied by the test of the step, if it has one), and the
+/// question jumped past on 0; the hole it leaves is returned unless `inverted`.
 fn became_guard(
     steps: &[Effect],
     inverted: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<Option<usize>, Refusal> {
-    let Some(Effect::Move(set, _)) = steps.first() else {
+    let Some((test, set)) = steps.first().and_then(moved_first) else {
         return Err("compile:may became".into());
     };
     let mark = t.next;
+    let test = test.map(|k| super::test(&k, c, t)).transpose()?;
     let s = crate::routine::follow::gathered(set, "may move", c, t)?;
     let n = t.reg()?;
     t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+    if let Some(test) = test {
+        t.lines.push(format!("MUL r{n}, r{n}, {test}"));
+    }
     let at = t.pc() + 2 + usize::from(inverted);
     t.lines.push(format!("JUMP_IF r{n}, #{at}"));
     t.release(mark, c);
     Ok((!inverted).then(|| hole(t)))
 }
 
-/// Whether a "you may" begins by moving the card its trigger's source or subject became
-/// (`ObjRef::SourceBecame`, CR 400.7e), or its source with steps that follow from the move
-/// (CR 118.12): once the object has gone the move is impossible, so nothing is asked.
-fn became_first(steps: &[Effect]) -> bool {
-    if let [Effect::Move(ObjSet::One(ObjRef::Source), _), _, ..] = steps {
-        return true;
+/// The one known object, or the event's, that the first step of a "you may" moves, with the test the
+/// text makes of it first ("exile that card from your graveyard"): the ability's source, what it or the
+/// event's subject became (CR 400.7e), or the object that gave the ability. Once it has gone the move is
+/// impossible, whatever follows. What is sacrificed must be under the player's control too (CR
+/// 701.21a). `None` for any other step; a target that is gone is
+/// [`live_guard`]'s, and a pick asks for what is there.
+fn moved_first(first: &Effect) -> Option<(Option<C>, &ObjSet)> {
+    match first {
+        Effect::Move(set, _) => matches!(
+            set,
+            ObjSet::EventGroup
+                | ObjSet::Held
+                | ObjSet::One(ObjRef::Source | ObjRef::SourceBecame | ObjRef::EventDestination)
+        )
+        .then_some((None, set)),
+        Effect::Sacrifice {
+            players: PlayerSet::One(gx_ir::filter::PlayerRef::You),
+            set: set @ ObjSet::One(o @ (ObjRef::Source | ObjRef::GrantingObject)),
+            one: false,
+        } => {
+            let own = Filter::Controller(gx_ir::filter::Relation::You);
+            Some((Some(C::Is(*o, own)), set))
+        }
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        } if otherwise.is_empty() => match then.as_slice() {
+            [Effect::Move(set @ ObjSet::EventGroup, _)] => Some((Some(cond.clone()), set)),
+            _ => None,
+        },
+        _ => None,
     }
-    matches!(
-        steps.first(),
-        Some(Effect::Move(
-            ObjSet::One(ObjRef::SourceBecame | ObjRef::EventDestination),
-            _
-        ))
-    )
 }
 
 /// Whether the first step of a "you may" is a mill of one player's library, which that player

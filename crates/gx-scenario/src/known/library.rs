@@ -70,10 +70,10 @@ pub(super) fn tape_lines(case: &Value, seats: u8, t: &mut String) -> Res<()> {
     Ok(())
 }
 
-/// The refusal for a run that stopped with `msg` (an `Exec(N)` of the engine) when a shuffle with
+/// The refusal for a run that stopped with `msg` (no `tape` line for a random result) when a shuffle with
 /// no result in the case is the cause: the same steps run on with a seeded answer do not stop there.
 pub(super) fn unshuffled(case: &Value, sc: &Scenario, msg: &str) -> Option<String> {
-    if !msg.contains("Exec(") || unread(case) {
+    if !msg.contains("no `tape ") || unread(case) {
         return None;
     }
     let mut seeded = CoreEngine::with_rng_fallback(UNREAD_SEED);

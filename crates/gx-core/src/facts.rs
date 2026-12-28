@@ -146,6 +146,7 @@ pub(crate) fn fill_damage_pair<B: ?Sized>(
     if f.reads_seat_history() {
         fill_seat_history(c, r, (cand, cx.controller));
         fill_pair(c, f, r, (cand, cx.source));
+        fill_exiled_with(c, f, r, (cand, cx.source, cx.origin));
     }
 }
 
@@ -198,6 +199,44 @@ fn fill_pair<B: ?Sized>(
 ) {
     if f.reads_pair() {
         c.worn |= gx_view::chars::pairs::bits(pair_cells(r), cand, source);
+    }
+}
+
+/// Fills the bit of [`Candidate::worn`](gx_prog::filter::Candidate::worn) that says whether
+/// `source`, still there or gone, exiled `cand` under the link `f` names (CR 607.2a, 400.7) by the
+/// asking ability or one linked to it (`origin`, CR 607.5).
+#[cold]
+fn fill_exiled_with<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    (cand, source, origin): (u32, u32, u32),
+) {
+    let Some(link) = f.exiled_with() else {
+        return;
+    };
+    let card = gx_state::store::ObjRef::from_u32(cand);
+    let Some(slot) = gx_state::store::resolve(r.slots, card) else {
+        return;
+    };
+    let by = gx_state::store::ObjRef::from_u32(source);
+    // Engine point (CR 607.2a, 113.7a): wrong, a source that is gone exiled nothing.
+    let there = gx_state::store::resolve(r.slots, by).is_some()
+        || !gx_state::mutant::on("exiled-with-source-must-be-there");
+    let asks = gx_view::ce::linked::Asker {
+        source,
+        link,
+        origin,
+    };
+    let by_it = there && crate::exec::exiled_by(pair_cells(r), asks, slot);
+    // Engine point (CR 607.2a): wrong, every card in exile was exiled with the source.
+    if by_it
+        || gx_state::mutant::on("exiled-with-any")
+            && r.slots
+                .get(usize::from(slot))
+                .is_some_and(|s| s.zone == gx_state::zone::exile(r.n))
+    {
+        c.worn |= gx_prog::filter::atom::worn::EXILED_WITH;
     }
 }
 

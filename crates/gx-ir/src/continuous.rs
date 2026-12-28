@@ -69,9 +69,17 @@ pub enum Duration {
     /// (CR 611.2a, 514.2): never the turn it is made in; for a player who left the game, until that
     /// turn would have begun (CR 800.4m).
     EndOfYourNextTurn,
+    /// For as long as the controller of the ability that made it controls its source and that remains
+    /// tapped: it ends with the first of [`Self::WhileYouControlSource`] and [`Self::WhileSourceTapped`]
+    /// that would, and is not made when one of them is over (CR 611.2b).
+    WhileYouControlTappedSource,
     /// Until the next end step, whoever's turn it is, begins; made in an end step, it lasts until the one
     /// after (CR 611.2a, 513.1).
     UntilNextEndStep,
+    /// During the next combat phase of the player who controls the one object it affects as it is made (CR
+    /// 611.2a, 511.3): not the combat phase it is made in. The record ends with that phase, or, for a player
+    /// who left the game, as their next turn would have begun (CR 800.4m).
+    EndOfItsNextCombat,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

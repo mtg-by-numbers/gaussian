@@ -45,7 +45,7 @@ events TriggerPend 1
 decision p3 choose
 
 [actions]
-p3 choose no
+p3 choose p1
 [expect]
 events TriggerPend 2
 count p1 stack 2

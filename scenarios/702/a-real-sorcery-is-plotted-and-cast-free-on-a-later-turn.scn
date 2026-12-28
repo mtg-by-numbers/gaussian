@@ -1,0 +1,46 @@
+# 48b43d53 plotted for {4}{U}{U}, and cast from exile without paying on p1's next turn, where p1 and p3
+# redraw.
+scenario a-real-sorcery-is-plotted-and-cast-free-on-a-later-turn
+cites 702.170d 702.170a
+source cr-rule 702.170d
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 48b43d53-9a8a-47a2-8610-a54d276d7be7
+
+[setup]
+card p1 hand "Card A" as @s
+mana p1 {U}{U}{4}
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+card p1 library "Filler Card" x 16
+card p2 library "Filler Card" x 16
+card p3 library "Filler Card" x 16
+card p4 library "Filler Card" x 16
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @s plot
+
+[expect]
+zone @s exile
+pool p1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 cast @s as plotted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p2 choose no
+p3 choose yes
+p4 choose no
+
+[expect]
+count p1 hand 7
+count p3 hand 7
+zone @s exile

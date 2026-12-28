@@ -209,7 +209,9 @@ fn stand_ins_are_deterministic_shard_b() {
 
 /// A blocked commander with no legendary creature of exactly its identity
 /// is "playable: no", with the `no stand-in` reason; with one, it is stood
-/// in by a legendary creature of that identity.
+/// in by a legendary creature of that identity. A list that already holds
+/// every one of a four-colour identity has none left (CR 903.5b), so both
+/// cases are reached however many cards compile.
 #[test]
 fn a_commander_with_no_exact_identity_is_reported() {
     let Some(d) = data() else { return skip() };
@@ -236,13 +238,22 @@ fn a_commander_with_no_exact_identity_is_reported() {
             .find(|r| r.line.section == Section::Commander)
             .expect("a commander line");
         *cmdr = swap(cmdr, &id);
-        let s = stand_in(&lines, pool, stock);
+        let mut s = stand_in(&lines, pool, stock);
         if s.complete() {
             yes += 1;
             assert!(s.commander);
             let p = &s.pairs[0];
             assert_eq!(stock.facts(&p.stand_in).map(|f| f.identity), Some(identity));
-        } else {
+        }
+        if identity.count_ones() == 4 {
+            let main = base.iter().find(|r| r.line.section == Section::Main);
+            let main = main.expect("a line of the deck");
+            while s.commander {
+                lines.push(swap(main, &s.pairs[0].stand_in));
+                s = stand_in(&lines, pool, stock);
+            }
+        }
+        if !s.complete() {
             no += 1;
             assert!(!s.commander);
             assert!(s.failures[0].starts_with("no stand-in: commander, identity "));

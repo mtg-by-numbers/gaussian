@@ -1,0 +1,82 @@
+# Four seats. A real Saga (Oracle id 586fb987-cd77-420f-978c-2ce140bcdcfb) exiles a permanent of
+# each player with its first chapter. Its third returns two of the cards exiled with it to their
+# owners and puts the other one on the bottom of its owner's library (CR 607.2a); a card exiled by
+# something else stays in exile.
+scenario a-real-saga-returns-two-cards-exiled-with-it-and-puts-the-rest-under-libraries
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Card Saga" oracle 586fb987-cd77-420f-978c-2ce140bcdcfb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Old Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Sky Drake" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+
+[setup]
+card p1 hand "Card Saga" as @x
+card p1 library "Moss Bear" as @l1
+card p1 library "Moss Bear" as @l2
+card p2 battlefield "Moss Bear" as @a
+card p3 battlefield "Hill Brute" as @b
+card p4 battlefield "Old Wurm" as @w
+card p4 exile "Sky Drake" as @o
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+p1 choose target @a
+p1 choose target @b
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @w exile
+
+[actions]
+p1 op ADD_COUNTERS @x lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+decision p1 choose
+
+[actions]
+p1 choose done
+p1 choose @l1
+p1 op ADD_COUNTERS @x lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+offered choose @w
+not-offered choose @o
+
+[actions]
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a battlefield
+controller @a p2
+zone @b battlefield
+zone @w library
+zone @o exile
+zone @x graveyard

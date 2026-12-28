@@ -400,6 +400,15 @@ const PINNED: &[Pinned] = &[
         0,
         p::PRINTED,
     ),
+    ("EXILED_WITH", n::MARK, 0, f::LINK, f::LINK, p::DAMAGE),
+    (
+        "CHOSEN_QUALITY",
+        n::CHOSEN,
+        cf::CHARS_TYPES | cf::CHARS_COPY,
+        0,
+        0,
+        p::CHOSEN,
+    ),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

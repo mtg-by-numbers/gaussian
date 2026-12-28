@@ -114,10 +114,8 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
         "Keyword" => {
             let k = super::ability::keyword_node(x);
             match kind(k)? {
-                "Protection" => Some(protection(args(k)).map(Ability::Keyword)),
-                "Landwalk" => Some(landwalk(args(k)).map(Ability::Keyword)),
                 "Prowess" => Some(Ok(prowess())),
-                _ => None,
+                _ => with_quality(k).map(|k| k.map(Ability::Keyword)),
             }
         }
         "Enchant" => Some(enchant(x.get("hosts")?).map(Ability::Keyword)),
@@ -217,16 +215,40 @@ pub(crate) fn qualities(p: &Value) -> Result<Filter, Refusal> {
         }
         "Objects" => {
             let q = v.get("filter").ok_or("engine:protection quality")?;
-            // CR 109.2: the objects the quality names, and what they are.
             let objs = v.get("kind").unwrap_or(&Value::Null);
-            super::filter::and(super::filter::object_kind(objs)?, filter(q)?)
+            let (objs, q) = (super::filter::object_kind(objs)?, filter(q)?);
+            // CR 702.16a: an exception to 109.2, a card type names cards outside the battlefield too.
+            // Wrong lowering (scenario mutant): permanents alone.
+            if objs == Filter::Permanent
+                && names_a_type(&q)
+                && !crate::toggle::on("protection-from-permanents-alone")
+            {
+                q
+            } else {
+                super::filter::and(objs, q)
+            }
         }
+        // CR 702.16k: from every object that player controls, whatever else it is.
+        "Players" => Filter::Controller(match super::filter::player_set(v)? {
+            PlayerSet::One(PlayerRef::Chosen) => Relation::ChosenPlayer,
+            PlayerSet::Opponents(PlayerRef::You) => Relation::Opponent,
+            _ => return Err("engine:protection quality".into()),
+        }),
         _ => return Err("engine:protection quality".into()),
     };
     if empty_choice(&f) {
         return Err("engine:protection quality".into());
     }
     Ok(f)
+}
+
+/// Whether a quality says a card type, a subtype or a supertype (CR 702.16a).
+fn names_a_type(f: &Filter) -> bool {
+    match f {
+        Filter::Type(_) | Filter::Subtype(_) | Filter::Supertype(_) => true,
+        Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().any(names_a_type),
+        _ => false,
+    }
 }
 
 /// Whether a lowered quality is an empty choice: "from any of nothing" names
@@ -246,6 +268,115 @@ pub(crate) fn protection(p: &Value) -> Result<Keyword, Refusal> {
     qualities(p)
         .map(|f| Keyword::ProtectionFrom(Box::new(f)))
         .map_err(|_| "engine:protection quality".into())
+}
+
+/// The colours by name, in the order they are written (CR 105.1).
+pub(super) const COLOURS: [&str; 5] = ["White", "Blue", "Black", "Red", "Green"];
+
+/// Whose colours the protection a change `c` gives is from, each of them (CR 702.16a, 105.2).
+pub(super) enum ColoursOf<'a> {
+    /// Those of the object the change affects, read anew at all times.
+    Affected,
+    /// Those of one object, named by this reference.
+    One(&'a Value),
+    /// Those among the objects of this set.
+    Among(&'a Value),
+}
+
+/// The object or set whose colours the protection or the hexproof of the change `c` is from, and where `c` says it;
+/// `None` for any other change.
+fn colours_said(c: &Value) -> Option<(ColoursOf<'_>, &Value)> {
+    let a = args(c);
+    if kind(c) == Some("GrantAbility") && kind(a) == Some("ProtectionExcept") {
+        let [said] = args(args(a).get("from")?).get("operands")?.arr()? else {
+            return None;
+        };
+        let t = args(said);
+        let [set] = t.get("operands")?.arr()? else {
+            return None;
+        };
+        let among = t.get("form")?.str()? == "ColorsOfPermanents" && kind(set) == Some("Objects");
+        return among.then_some((ColoursOf::Among(args(set)), said));
+    }
+    let p = super::ability::keyword_node(a);
+    if kind(c) != Some("GrantKeyword") || !matches!(kind(p), Some("Protection" | "HexproofFrom")) {
+        return None;
+    }
+    let said = args(p).get("Objects")?.get("filter")?;
+    let of = match (kind(said)?, args(said)) {
+        ("SharesColorWith", x) if kind(x) == Some("Affected") => ColoursOf::Affected,
+        ("SharesColorWith", x) => ColoursOf::One(x),
+        ("SharesColorWithAny", x) => ColoursOf::Among(x),
+        _ => return None,
+    };
+    Some((of, said))
+}
+
+/// A keyword with a quality, as a printed ability or a grant names it: protection (CR 702.16a), a
+/// landwalk (CR 702.14a) or "hexproof from" (CR 702.11d). `None` for any other keyword.
+pub(super) fn with_quality(k: &Value) -> Option<Result<Keyword, Refusal>> {
+    Some(match kind(k)? {
+        "Protection" => protection(args(k)),
+        "Landwalk" => landwalk(args(k)),
+        "HexproofFrom" => qualities(args(k)).map(|f| Keyword::HexproofFrom(Box::new(f))),
+        _ => return None,
+    })
+}
+
+/// "Protection from each of its colours" or "hexproof from each of its colours" as five changes,
+/// each with the test of its colour, that give it from that one colour while the object has it (CR
+/// 702.16a, 702.11g, 105.2): an object of no
+/// colour gives none. `None` for any other change.
+pub(super) fn each_colour(c: &Value) -> Option<(ColoursOf<'_>, Vec<(Value, Value)>)> {
+    let (of, said) = colours_said(c)?;
+    let one = |n: &str| {
+        let name = Value::Str(n.into());
+        let test = node("Color", name);
+        let in_place = if kind(said) == Some("Term") {
+            let vocabulary = Value::Obj(vec![
+                ("family".into(), Value::Str("Color".into())),
+                ("form".into(), Value::Str(n.into())),
+            ]);
+            let mut t = super::anyof::with(args(said), "form", &Value::Str("Colors".into()));
+            t = super::anyof::with(
+                &t,
+                "operands",
+                &Value::Arr(vec![node("Vocabulary", vocabulary)]),
+            );
+            node("Term", t)
+        } else {
+            test.clone()
+        };
+        (test, put(c, said, &in_place))
+    };
+    // Wrong lowering (scenario mutant): only the first colour of the object counts.
+    let n = if crate::toggle::on("protection-from-one-of-its-colours") {
+        1
+    } else {
+        COLOURS.len()
+    };
+    Some((of, COLOURS.iter().rev().take(n).map(|n| one(n)).collect()))
+}
+
+/// `v` with the node `old`, one of its own, replaced by `new`.
+fn put(v: &Value, old: &Value, new: &Value) -> Value {
+    match v {
+        _ if std::ptr::eq(v, old) => new.clone(),
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), put(x, old, new)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| put(x, old, new)).collect()),
+        v => v.clone(),
+    }
+}
+
+pub(super) fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![
+        ("args".into(), a),
+        ("kind".into(), Value::Str(k.into())),
+    ])
 }
 
 /// "Protection from <quality>. This effect doesn't remove this Aura" (or "Auras"), CR 702.16n: a
@@ -313,7 +444,7 @@ fn kept(a: &Value) -> Result<KeptAuras, Refusal> {
 }
 
 /// The basic land types, landwalk mask order (CR 205.3i).
-const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+pub(super) const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
 /// Non-basic landwalk variant bytes carried in bits 5..=7 of
 /// `Keyword::Landwalk(u8)` (CR 702.14a, 702.14b; bits 0..=4 hold basic land

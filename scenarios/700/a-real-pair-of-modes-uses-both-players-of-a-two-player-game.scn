@@ -1,0 +1,43 @@
+# With two players each of the two modes has one of them (CR 700.2b, 601.2c): the first may target
+# either, and the second only the other.
+scenario a-real-pair-of-modes-uses-both-players-of-a-two-player-game
+cites 700.2b
+source cr-rule 700.2b
+seats 2
+tag trigger modes oracle
+def "Stand-in Dragon" oracle 2143f413-7baa-4fd6-a7ca-32f52bfa553f
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose 0
+p1 choose 1
+
+[expect]
+offered choose p1
+offered choose p2
+
+[actions]
+p1 choose p1
+
+[expect]
+offered choose p2
+not-offered choose p1
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+tokens p1 1
+tokens p2 0
+count p2 hand 1

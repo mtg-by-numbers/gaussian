@@ -5,6 +5,7 @@
 
 use super::ScenarioProgram;
 use gx_prog::enter::{Entry, counted};
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::On;
 use gx_view::ce::part::features::static_reads_hand_or_stack as reads;
 use gx_view::ce::part::layer;
@@ -22,12 +23,16 @@ pub(super) struct Has {
     pub(super) again: bool,
     /// Any def's play permission (`Program::has_play_permits`, CR 601.3).
     pub(super) play_permits: bool,
+    /// Any def's freedom with loyalty abilities (`Program::has_loyalty_grants`, CR 606.3).
+    pub(super) loyalty_grants: bool,
     /// Any def's retained-mana rule (`Program::has_retain_mana`, CR 500.5).
     pub(super) retain_mana: bool,
     /// Any def reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
     pub(super) mana_spent: bool,
     /// Any def has a `COPY_STACK_OBJECT` (`Program::has_spell_copy`, CR 707.10).
     pub(super) spell_copy: bool,
+    /// Any def links exiled cards to their source (`Program::links_cards`, CR 607.2a).
+    pub(super) links_cards: bool,
     /// Any def has a player choose a source of damage (`Program::has_source_pick`, CR 609.7a).
     pub(super) source_pick: bool,
     pub(super) cost_mods: bool,
@@ -93,6 +98,11 @@ impl ScenarioProgram {
                     .iter()
                     .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.what()))
             }),
+            loyalty_grants: any(|r| {
+                r.player_rules
+                    .iter()
+                    .any(|p| p.what() == gx_prog::player_rule::kind::LOYALTY_GRANT)
+            }),
             retain_mana: any(|r| {
                 r.player_rules
                     .iter()
@@ -121,7 +131,8 @@ impl ScenarioProgram {
                     })
             },
             spell_copy: any(copies_spell),
-            source_pick: any(picks_source),
+            source_pick: any(|r| any_ops(r, gx_prog::op::picks_source)),
+            links_cards: any(|r| any_ops(r, gx_prog::op::links_cards)),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(enters),
@@ -153,12 +164,11 @@ impl ScenarioProgram {
     }
 }
 
-/// Whether any routine of `r`, one of a trigger it grants included, has a player choose a source of damage (`Program::has_source_pick`).
-fn picks_source(r: &super::Row) -> bool {
-    let picks = gx_prog::op::picks_source;
-    picks(&r.ops)
-        || r.abilities.iter().any(|a| picks(&a.ops))
-        || r.triggers.iter().chain(&r.granted).any(|t| picks(&t.ops))
+/// Whether any routine of `r`, one of a trigger it grants included, answers `asks`.
+fn any_ops(r: &super::Row, asks: impl Fn(&[Op]) -> bool) -> bool {
+    asks(&r.ops)
+        || r.abilities.iter().any(|a| asks(&a.ops))
+        || r.triggers.iter().chain(&r.granted).any(|t| asks(&t.ops))
 }
 
 /// Whether any routine of `r` copies a stack object (`Program::has_spell_copy`).

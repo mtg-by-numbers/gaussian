@@ -259,7 +259,8 @@ that mark ([03](03-events-journal.md) "Keep records"), so a cast taken back
 later brings the departure back with it and `rollback::to_mark` owes its rest again; a caller's
 undo mark above rolls it back exactly. A spell or an ability's source the
 leaver owns leaves with them, so there the cast goes back as before, and so
-it does when the undo log has no room for the departure.
+it does when the undo log has no room for the departure. So it does too when the leaver was asked for
+the colour of a card returned to pay a cost, though another opponent could be named.
 
 A payment that another player makes in a resolution holds nobody (CR 104.3a, 118.12, #7892): it is not a cast or an
 activation, and what follows in the resolution must find the leaver gone. The departure is written inside the
@@ -393,7 +394,7 @@ An ability on the stack has no owner (CR 113.8): the leavers' abilities cease
 to exist with the controlled objects, by `PopStack` with cause `Cease`, which
 releases their LKI rows and state-trigger marks (D17), and other seats'
 abilities stay. One spell or ability of a leaver keeps its slot for a while: the one
-that resolves. The rest of its text still happens (CR 608.2m); its own `Resolve` frame
+that resolves (with a routine that runs in place of its draw). The rest of its text still happens (CR 608.2m); its own `Resolve` frame
 removes it at the end, and until then every reader treats it as gone
 ([05](05-cast-resolve.md), "A spell or ability whose player leaves while it resolves").
 

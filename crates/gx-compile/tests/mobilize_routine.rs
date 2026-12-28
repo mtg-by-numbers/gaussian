@@ -50,6 +50,7 @@ fn sacrifice_them() -> Effect {
         player: None,
         number: None,
         first: false,
+        waits: None,
     }))
 }
 

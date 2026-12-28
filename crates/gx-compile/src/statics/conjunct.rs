@@ -55,7 +55,10 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
         // The program filter reads the source's choice (CR 607.2).
-        Filter::ChosenType | Filter::ChosenColour | Filter::ChosenName => {
+        Filter::ChosenType
+        | Filter::ChosenColour
+        | Filter::ChosenName
+        | Filter::ChosenQuality(_) => {
             return Err(atom("chosen"));
         }
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {
@@ -79,9 +82,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::AttackedControllerThisCombat => {
             return Err("engine:attacked controller this combat not built".into());
         }
-        Filter::ExiledWith { link } => {
-            crate::routine::linked::exiled_with(*link)?;
-        }
+        // CR 607.2a: the walk reads no link rows.
+        Filter::ExiledWith { .. } => return Err(atom("exiled with")),
         // CR 712.6: the walk tests no status atom; refused by name.
         Filter::Transformed => return Err(atom("transformed")),
         // CR 708.2: face-down status is tested by the program scope (`program_scope`).

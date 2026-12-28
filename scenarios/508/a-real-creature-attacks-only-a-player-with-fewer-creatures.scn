@@ -1,0 +1,54 @@
+# A creature of p2 (Oracle id 77c7ba06) can't attack unless its controller has more creatures than
+# the defending player (CR 508.1c). p2 has two: it may attack p4 with one and the planeswalker of p4
+# (CR 508.5), not p1 with two nor p3 with three. A creature lost after
+# attackers are declared changes nothing (CR 508.1).
+scenario a-real-creature-attacks-only-a-player-with-fewer-creatures
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Brute" oracle 77c7ba06-d247-421d-9e0c-54c3000c1b78
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Post" oracle 1945e165-7636-4727-89ba-3811251ef175
+
+[setup]
+card p2 battlefield "Stand-in Post" as @post
+card p2 battlefield "Stand-in Brute" as @brute
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p3 battlefield "Stand-in Bear" as @c
+card p3 battlefield "Stand-in Bear" as @d
+card p3 battlefield "Stand-in Bear" as @e
+card p4 battlefield "Stand-in Bear" as @f
+card p4 battlefield "Stand-in Sage" as @sage counter loyalty 3
+card p1 battlefield "Stand-in Sage" as @other counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+not-offered attack @post p1
+not-offered attack @brute p1
+not-offered attack @brute @other
+not-offered attack @brute p3
+offered attack @brute p4
+offered attack @brute @sage
+
+[actions]
+p2 attack @brute @sage
+p2 op DESTROY @post
+
+[expect]
+attacking @brute

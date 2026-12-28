@@ -7,6 +7,10 @@
 //! | `Color`, any or `Other` than one | [`Choose::Colour`], [`Choose::ColourExcept`] (CR 105.1) |
 //! | `Player`, any or an opponent | [`Choose::Player`], [`Choose::Opponent`] (CR 607.2d) |
 //! | `CardName`, one `CardsInOracle` term | [`Choose::CardName`] with the cards the term leaves (CR 201.4, 201.4a) |
+//! | `CardType`: any, the ones listed, or all but the ones named | [`Choose::CardType`] (CR 205.2a) |
+//! | `BasicLandType`, any | [`Choose::LandType`] of the five (CR 305.6) |
+//! | `LandType`, any or the basic ones listed | [`Choose::LandType`] (CR 205.3i) |
+//! | `Parity`, any | [`Choose::Parity`] |
 //! | `Number` with the numbers from one printed end to the other | [`Choose::Number`] (CR 107.1); as an ability resolves `Effect::BindValue` of `Expr::PickNumber` |
 //!
 //! [`one`] is the one reader. A permanent's entry keeps its answer (`lower::enter`); a resolution
@@ -63,6 +67,10 @@ fn value(a: &Value) -> Result<(Choose, Option<&str>), Refusal> {
     }
     let options = at(t, "options").arr().unwrap_or(&[]);
     let kind = at(a, "kind").str();
+    // CR 205.2a: every card type, less those named.
+    if kind == Some("CardType") {
+        return card_types(options, except).map(|of| (Choose::CardType(of), None));
+    }
     // CR 205.3m: "choose a creature type other than Wall".
     let except = match except {
         [] => None,
@@ -71,6 +79,10 @@ fn value(a: &Value) -> Result<(Choose, Option<&str>), Refusal> {
     };
     let of = match (kind, options) {
         (Some("CreatureType"), []) => Ok(Choose::CreatureType),
+        (Some("BasicLandType"), []) => Ok(Choose::LandType(Choose::BASIC_LAND_TYPES)),
+        (Some("LandType"), []) => Ok(Choose::LandType(Choose::ANY_LAND_TYPE)),
+        (Some("LandType"), some) => basic_lands(some).map(Choose::LandType),
+        (Some("Parity"), []) => Ok(Choose::Parity),
         (Some("Color"), []) => Ok(Choose::Colour),
         (Some("Color"), [o]) if any_colour(o) => Ok(Choose::Colour),
         // CR 105.1, 614.1c: "choose a colour other than black".
@@ -85,6 +97,35 @@ fn value(a: &Value) -> Result<(Choose, Option<&str>), Refusal> {
         _ => Err(refuse()),
     };
     Ok((of?, except))
+}
+
+/// The card types a choice offers, a bit each: those of `options`, or every one (CR 205.2a), less
+/// those of `except`.
+fn card_types(options: &[Value], except: &[Value]) -> Result<u16, Refusal> {
+    let mask = |all: &[Value]| {
+        all.iter().try_fold(0u16, |m, o| {
+            let w = word(o, "CardType").ok_or_else(|| shape("choice of a card type"))?;
+            Ok::<_, Refusal>(m | 1 << super::filter::card_type(w)? as u16)
+        })
+    };
+    let all = match options {
+        [] => (1u16 << CARD_TYPES) - 1,
+        some => mask(some)?,
+    };
+    Ok(all & !mask(except)?)
+}
+
+/// How many card types there are (CR 205.2a).
+const CARD_TYPES: u16 = 15;
+
+/// The mask of the basic land types listed (CR 305.6).
+fn basic_lands(all: &[Value]) -> Result<u8, Refusal> {
+    all.iter().try_fold(0, |m, o| {
+        let w = word(o, "LandType");
+        let at = super::mech::BASICS.iter().position(|b| Some(*b) == w);
+        at.map(|i| m | 1 << i)
+            .ok_or_else(|| shape("choice of a land type"))
+    })
 }
 
 /// Whether option `o` is any colour.

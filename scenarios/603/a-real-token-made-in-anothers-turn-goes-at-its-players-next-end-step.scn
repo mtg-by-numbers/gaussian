@@ -1,0 +1,46 @@
+# A creature that enters makes a token, to be sacrificed at the end step of its player's next turn. It enters in an opponent's
+# turn, and an extra turn is added for its player: that turn is the next one, and the token goes at its end.
+scenario a-real-token-made-in-anothers-turn-goes-at-its-players-next-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag turn extra trigger delayed oracle
+def "Scout" oracle 528fe479-dab9-4cf8-bda0-1d226a644366
+
+[setup]
+card p1 hand "Scout" as @k
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+
+[actions]
+p2 op MOVE @k battlefield
+p2 pass
+p1 pass
+p2 op ADD_TURN p1
+p2 pass-to p2 end
+
+[expect]
+stack 0
+count p1 battlefield 2
+
+[actions]
+p2 pass
+p1 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 1

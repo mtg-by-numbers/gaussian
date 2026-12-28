@@ -108,6 +108,7 @@ fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         .or_else(|| super::lanes::exert::split(a))
         .or_else(|| super::replace::abilities(a))
         .or_else(|| super::statics::conditional_list(a))
+        .or_else(|| super::statics::protection_from_colours(a))
         .or_else(|| super::stages::abilities(a))
         .or_else(|| super::cmdr::deck_abilities(a))
         .or_else(|| mech::kw2::impending::abilities(a))

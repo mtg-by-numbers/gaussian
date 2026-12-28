@@ -19,7 +19,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::cast::modes;
-use super::super::trigger::targets::{mode_viable, write_mode};
+use super::super::trigger::targets::{mark_mode, mode_viable, write_mode};
 use super::{CURSOR, OBJ, SEAT, flex, stage, targets, xcost};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -93,6 +93,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     {
         return Err(StepError::OutOfRange);
     }
+    // CR 700.2a: "that hasn't been chosen" remembers the choice, whatever becomes of the ability.
+    mark_mode(cx, &ab.effect, by.1, m)?;
     write_mode(cx, o, MODE_TAG | 1u32 << m)?;
     // CR 700.17: the activator faces a dilemma.
     crate::trigger::dilemma::record(cx, by.0)?;

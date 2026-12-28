@@ -269,9 +269,20 @@ fn the_sweep_finds_the_resolve_frame_kind() {
 #[test]
 fn the_seat_blob_redacts_choose_frames_by_the_kind_tables() {
     use gx_core::control::choose::{kind, pick_shape};
-    use gx_state::event::emit::{CHOOSE_KIND, GAME_KIND, REPLACE_KIND, TURN_KIND, choose_pick};
-    assert_eq!(GAME_KIND, gx_core::control::FrameKind::Game as u8);
-    assert_eq!(TURN_KIND, gx_core::control::FrameKind::Turn as u8);
+    use gx_core::control::FrameKind;
+    use gx_state::event::emit::{
+        ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, GAME_KIND, PRIORITY_KIND, REPLACE_KIND, STEP_KIND, TURN_KIND,
+        choose_pick, frame,
+    };
+    assert_eq!(GAME_KIND, FrameKind::Game as u8);
+    assert_eq!(TURN_KIND, FrameKind::Turn as u8);
+    assert_eq!(STEP_KIND, FrameKind::Step as u8);
+    assert_eq!(PRIORITY_KIND, FrameKind::Priority as u8);
+    assert_eq!(CAST_KIND, FrameKind::Cast as u8);
+    assert_eq!(ACTIVATE_KIND, FrameKind::Activate as u8);
+    // The card of a cast is the first word after its header.
+    let obj = core::mem::offset_of!(gx_state::store::d05_cast_resolve::CastFrame, obj);
+    assert_eq!(obj, frame::HEADER);
     assert_eq!(REPLACE_KIND, gx_core::control::FrameKind::Replace as u8);
     assert_eq!(choose_pick::DRAWN_KIND, kind::MIRACLE);
     assert_eq!(choose_pick::OPENING_PC, gx_core::control::game::pc::OPENING);

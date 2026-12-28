@@ -56,7 +56,7 @@ fn looks_at(v: &Value) -> Option<(u8, bool)> {
 /// Whether effect `e` reveals cards that stay where they are as the set a later read names
 /// (CR 701.20b): the set still lists them as the objects they were, so a card moved later is
 /// no longer found there, and its size too is taken right after the reveal.
-fn reveals(e: &Effect) -> bool {
+pub(super) fn reveals(e: &Effect) -> bool {
     matches!(e, Effect::Library(l) if matches!(**l, Library::RevealMatching { .. }
         | Library::RevealTops { .. } | Library::RevealAtRandom { .. }))
 }

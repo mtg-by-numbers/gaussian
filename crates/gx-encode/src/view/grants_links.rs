@@ -26,6 +26,8 @@ pub enum GrantedAbility {
     Routine(u16),
     Protection(u8),
     Landwalk(u8),
+    /// The colour byte of every granted "hexproof from [quality]" (CR 702.11d).
+    HexproofFrom(u8),
 }
 /// Scope of an active continuous effect ([`ActiveCe`]), using listed positions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -123,6 +125,10 @@ impl SeatView<'_> {
                     .for_each(|(p, ..)| f(GrantedAbility::Protection(p)));
                 chars::granted_landwalks(sp, head, count)
                     .for_each(|w| f(GrantedAbility::Landwalk(w)));
+                let (from, _) = chars::granted_hexproofs(sp, head, count);
+                if from != 0 {
+                    f(GrantedAbility::HexproofFrom(from));
+                }
             }
         }
     }
@@ -197,6 +203,7 @@ impl SeatView<'_> {
             dur::WHILE_ON_BATTLEFIELD
             | dur::WHILE_CONTROLLED
             | dur::WHILE_TAPPED
+            | dur::WHILE_CONTROLLED_AND_TAPPED
             | dur::WHILE_PHASED_IN
             | dur::UNTIL_CAST
             | dur::WHILE_IN_EXILE => out.until_object = self.named_obj_ref(r.until),
@@ -204,6 +211,12 @@ impl SeatView<'_> {
             // Whether it was made this turn, so that this is not its last one.
             dur::END_OF_YOUR_NEXT_TURN => {
                 out.until_num = u32::from(r.until == self.b.turn.turn_no);
+            }
+            // Whose combat phase, and whether it was made in the one that goes on, which is not the last.
+            dur::END_OF_COMBAT_OF => {
+                let seat = dur::combat_seat(r.until);
+                let now = dur::combat_phase(seat, self.b.phase, self.b.turn.turn_no);
+                out.until_num = u32::from(self.rel(seat)) | u32::from(r.until == now) << 8;
             }
             _ => {}
         }
@@ -521,6 +534,7 @@ impl SeatView<'_> {
                 GrantedAbility::Routine(r) => (1u64 << 32) | u64::from(r),
                 GrantedAbility::Protection(p) => (2u64 << 32) | u64::from(p),
                 GrantedAbility::Landwalk(l) => (3u64 << 32) | u64::from(l),
+                GrantedAbility::HexproofFrom(c) => (4u64 << 32) | u64::from(c),
             };
             h.mix(w);
             n += 1;

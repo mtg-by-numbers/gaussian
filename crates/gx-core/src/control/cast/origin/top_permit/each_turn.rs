@@ -11,8 +11,9 @@
 //! [`burn`] writes it as the cast begins, under the cast's undo mark, so a
 //! reversed cast gives it back; a turn's end frees the row (CR 514.2); a source
 //! that left and came back is a new object with a new row (CR 400.7). Two
-//! sources give two uses, and the first whose use is unspent and whose filter
-//! passes the card spends it. A rule for any number of spells (`limited::ANY_NUMBER`) spends nothing.
+//! sources give two uses, and where rules that differ both cover a card the
+//! player announces which one they use ([`burn`], CR 601.2a). A rule for any
+//! number of spells (`limited::ANY_NUMBER`) spends nothing.
 
 use core::mem::offset_of;
 use core::ops::ControlFlow;
@@ -32,9 +33,10 @@ use super::{
     FREE_HAND, GRAVE_TYPE, Kinds, Src, TOP, TYPES, castable, down, each_listed, each_walk, faces,
     header_byte, passes_face, spent_of,
 };
-use crate::control::cast::{Listing, flag, operand};
-use crate::control::{Ctx, GameStore, StepError};
-use crate::legal::{Sink, class, code};
+use crate::control::cast::{Listing, OBJ, PART, SEAT, flag, operand};
+use crate::control::{Ctx, FrameRef, GameStore, StepError};
+use crate::legal::operand::OBJECT_BASE;
+use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// The operand's face nibble of a cast for the card's mana cost.
 pub(super) const FACE: u8 = 8;
@@ -283,19 +285,50 @@ fn face<
     true
 }
 
-/// Spends the use of the cast just opened for `seat` of the card `obj` (CR
-/// 118.9, 601.3): the first source with an unspent use that covers it takes
-/// the mark; a cast that is reversed rolls it back with its undo mark.
-pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The most sources one question names.
+const MOST: usize = 16;
+
+/// A use the cast being opened can spend: its source, which rule of which
+/// card's face it is, and the source's row once spent.
+#[derive(Clone, Copy)]
+struct Use {
+    src: ObjRef,
+    rule: (u16, u8, u8),
+    /// Its place among the source's own entries of the list.
+    nth: u8,
+    row: u16,
+}
+
+impl Use {
+    const NONE: Self = Self {
+        src: ObjRef::NONE,
+        rule: (0, 0, 0),
+        nth: 0,
+        row: 0,
+    };
+
+    /// What `CHOOSE` names it by: the source as an object is named, and above
+    /// the slot bits which of its rules (0 first).
+    fn choice(self) -> u32 {
+        OBJECT_BASE + u32::from(self.src.slot) + (u32::from(self.nth) << 12)
+    }
+}
+
+/// The permissions that differ for the limited cast of the card `obj`, still in
+/// its zone, the one list of them (CR 601.3): none where no use is spent, so a
+/// permission for any number covers it. Sources of the same rule of the same
+/// card differ in nothing, so the first stands for them.
+fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     obj: ObjRef,
     mark: u8,
-) -> Result<(), StepError> {
+) -> Result<([Use; MOST], usize), StepError> {
+    let (mut list, mut n) = ([Use::NONE; MOST], 0);
     let prog = cx.env.derive.prog;
     // The wrong engine never records the use it spends.
     if !prog.has_play_permits() || gx_state::mutant::on("limited-permit-never-burned") {
-        return Ok(());
+        return Ok((list, n));
     }
     let Some((card, z)) =
         cx.g.regions()
@@ -303,10 +336,10 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             .get(usize::from(obj.slot))
             .map(|s| (s.card, s.zone))
     else {
-        return Ok(());
+        return Ok((list, n));
     };
     let Some((zbits, _)) = zone_of(z, seat) else {
-        return Ok(());
+        return Ok((list, n));
     };
     cx.pull(ViewId::Chars)?;
     let f = faces::marked(prog, (card, zbits == limited::GRAVE), mark);
@@ -318,7 +351,6 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         any_turn(),
     );
     let (free, face_down) = (mark & 1 != 0, mark & down::MARK != 0);
-    let mut first = None;
     let unlimited = each_walk(
         prog,
         cx.g,
@@ -327,9 +359,20 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         |r| want_limited(r, zbits, free, mine, any),
         |g, s| match usable((prog, g), seat, ((card, f), entry), face_down, s) {
             Some(None) => ControlFlow::Break(()),
-            Some(Some(v)) => {
-                if first.is_none() {
-                    first = Some((s.obj, v));
+            Some(Some(row)) => {
+                let rule = (s.card, s.face, s.idx);
+                let held = list.get(..n).unwrap_or_default();
+                let nth = held.iter().filter(|u| u.src == s.obj).count() as u8;
+                if !held.iter().any(|u| u.rule == rule)
+                    && let Some(to) = list.get_mut(n)
+                {
+                    *to = Use {
+                        src: s.obj,
+                        rule,
+                        nth,
+                        row,
+                    };
+                    n += 1;
                 }
                 ControlFlow::Continue(())
             }
@@ -337,13 +380,94 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         },
     )
     .is_break();
-    let Some((src, value)) = (!unlimited).then_some(first).flatten() else {
-        return Ok(());
-    };
+    Ok((list, if unlimited { 0 } else { n }))
+}
+
+/// Writes the use `u` in its source's row, under the cast's undo mark.
+fn spend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: Use,
+) -> Result<(), StepError> {
     let b = cx.batch()?;
     let ev = Event::new(K::LinkSet, b)
-        .with_a(src.to_u32())
-        .with_b(u32::from(TYPES) | (u32::from(value) << 16));
+        .with_a(u.src.to_u32())
+        .with_b(u32::from(TYPES) | (u32::from(u.row) << 16));
     cx.emit_with(&ev, &[])?;
     Ok(())
+}
+
+/// Spends the use of the cast just opened for `seat` of the card `obj` (CR
+/// 118.9, 601.3); a cast that is reversed rolls it back with its undo mark.
+/// Where permissions that differ cover it, the player announces which one
+/// (601.2a): the frame keeps `mark`, and [`list`] asks before the card moves.
+pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    obj: ObjRef,
+    mark: u8,
+) -> Result<(), StepError> {
+    let (list, n) = uses(cx, seat, obj, mark)?;
+    // The wrong engine spends the first without asking.
+    if n > 1 && !gx_state::mutant::on("permission-not-asked") {
+        let at = usize::from(cx.g.regions().control.top);
+        return cx.set(at + PART, 1, u64::from(mark));
+    }
+    match list.first() {
+        Some(u) if n > 0 => spend(cx, *u),
+        _ => Ok(()),
+    }
+}
+
+/// What a question [`burn`] left in the frame at `f` is about: the caster, the
+/// card and the mark.
+fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> (u8, ObjRef, u8) {
+    let at = f.at as usize;
+    let seat = cx.read(at + SEAT, 1) as u8;
+    let obj = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    (seat, obj, cx.read(at + PART, 1) as u8)
+}
+
+/// One `CHOOSE` for each permission the frame's cast may use ([`burn`]).
+pub(in crate::control::cast) fn list<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let (seat, obj, mark) = asked(cx, f);
+    let (list, n) = uses(cx, seat, obj, mark)?;
+    for u in list.iter().take(n) {
+        if !sink.push(code(class::CHOOSE, u.choice())) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Spends the permission the answer `action` names ([`list`]); the cast goes on.
+pub(in crate::control::cast) fn answer<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    action: u32,
+) -> Result<(), StepError> {
+    let (seat, obj, mark) = asked(cx, f);
+    let (list, n) = uses(cx, seat, obj, mark)?;
+    let named = |u: &&Use| class_of(action) == class::CHOOSE && u.choice() == arg_of(action);
+    let Some(u) = list.iter().take(n).find(named) else {
+        return Err(StepError::OutOfRange);
+    };
+    spend(cx, *u)?;
+    cx.set(f.at as usize + PART, 1, 0)
 }

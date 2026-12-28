@@ -615,13 +615,13 @@ pub(super) fn counted_if(
     Some(counted_one(counted_pick(e)?, c, t))
 }
 
-/// Validates a dynamically counted sacrifice's [`Pick`] and returns its
-/// battlefield filter and count expression.
+/// The battlefield filter of the set a counted sacrifice is picked from, or why it cannot be
+/// asked here.
 pub(super) fn counted_check<'a>(
-    pick: &'a Pick,
+    from: &'a ObjSet,
     c: &Compiled,
     t: &Text<'_>,
-) -> Result<(&'a Filter, &'a gx_ir::value::Value), Refusal> {
+) -> Result<&'a Filter, Refusal> {
     if !c.adds.is_empty() {
         return Err("engine:sacrifice in a mana ability".into());
     }
@@ -638,12 +638,11 @@ pub(super) fn counted_check<'a>(
         zone: Zone::Battlefield,
         players: None,
         filter,
-    } = &pick.from
+    } = from
     else {
         return Err("engine:sacrifice set".into());
     };
-    let n_expr = pick.n.as_ref().ok_or("engine:sacrifice count")?;
-    Ok((filter, n_expr))
+    Ok(filter)
 }
 
 /// Emits clamped dynamic-count `CHOOSE_OBJ` into `dest`, optionally unioning
@@ -688,7 +687,8 @@ pub(super) fn finish_counted(set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
 }
 
 fn counted_one(pick: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let (filter, n_expr) = counted_check(pick, c, t)?;
+    let filter = counted_check(&pick.from, c, t)?;
+    let n_expr = pick.n.as_ref().ok_or("engine:sacrifice count")?;
     let set = free_set(t, "sacrifice")?;
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
     let mark = t.next;

@@ -1,0 +1,54 @@
+# Card A (Oracle id 07d0b06b) of p1 leaves with its last ability and p1 has an emblem: p1 may use the
+# loyalty abilities of p1's planeswalkers at any time p1 could cast an instant (CR 606.3), in p1's own turn
+# after another one is on the stack too. Each is still used once a turn. p2 has no such freedom.
+scenario a-real-emblem-lets-its-owner-use-walkers-at-any-time
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+tag activate loyalty oracle multiplayer
+def "Stand-in Sage" oracle 07d0b06b-80cb-4518-92c9-84ea87a7e08a
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Sage" as @sage counter loyalty 10
+card p1 battlefield "Stand-in Walker" as @one counter loyalty 3
+card p2 battlefield "Stand-in Walker" as @their counter loyalty 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sage ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sage graveyard
+count p1 command 1
+
+[actions]
+p1 pass-to p3 main1
+p3 pass
+p4 pass
+
+[expect]
+offered activate @one 0
+
+[actions]
+p1 activate @one ability 0
+
+[expect]
+counter @one loyalty 5
+not-offered activate @one 0
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @their 0

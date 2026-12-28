@@ -1,0 +1,45 @@
+# f8bf3d91 (ruling of 2023-07-28): the attack on p1's planeswalker makes p1 the defending player; the one on
+# p3's does not.
+scenario a-real-ogre-hears-an-attack-on-its-controllers-planeswalker
+cites 508.5 603.4
+source cr-rule 508.5
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle f8bf3d91-cb50-48ce-88c6-cdcb37b64b57
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 186b4def-4fff-4a2b-bcbf-5318b0ac5fa9
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 battlefield "Card B" as @a
+card p2 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @w counter loyalty 3
+card p3 battlefield "Card C" as @v counter loyalty 3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a @w
+p2 attack @b @v
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 1
+tokens p3 0

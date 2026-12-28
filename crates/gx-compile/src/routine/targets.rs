@@ -16,7 +16,7 @@ use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, LifeFor, Recipient, Target};
-use gx_ir::filter::Filter::{Crewed, CrewedBy, SharesWith};
+use gx_ir::filter::Filter::{BlockedBy, Crewed, CrewedBy, SharesWith};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
@@ -53,6 +53,8 @@ pub(super) struct Seen {
     carried: bool,
     /// The body reads `Expr::EventAmount`.
     event_amount: bool,
+    /// The X of the event's spell or cycling ability (`Expr::CastSpellX`, CR 107.3).
+    event_x: bool,
     /// The properties it reads as `Expr::Sum(p, Moved(CARRIED))`, once each.
     carries: Vec<Prop>,
     /// The other numbers it reads of a set at `CARRIED` (`reflexive::of_the_moved`), once each.
@@ -107,11 +109,9 @@ pub(super) struct Seen {
     cast_after_move: bool,
 }
 
-/// The first link a set or a test anywhere in `list` reads (CR 607.2a).
-pub(super) fn linked(list: &[Effect]) -> Option<u8> {
-    let mut seen = Seen::default();
-    effects(list, &mut seen);
-    seen.linked
+/// The first link a set or a test anywhere in `b`, its targets among them, reads (CR 607.2a).
+pub(super) fn linked(b: &Body) -> Option<u8> {
+    outside(b).linked
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
@@ -218,7 +218,7 @@ pub(super) fn excess_reads(list: &[Effect]) -> Vec<super::excess::Key> {
     seen.excess
 }
 
-/// What the effects, the read and the target tests of a reflexive trigger's body take from outside it.
+/// What the effects, the read and the target tests of a body take from outside it.
 fn outside(b: &Body) -> Seen {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
@@ -267,6 +267,13 @@ pub(super) fn carried_number(b: &Body) -> Result<Option<Value>, Refusal> {
 /// (`Expr::EventAmount`): a reflexive trigger takes it along (CR 603.12, 603.2).
 pub(super) fn reads_event_amount(b: &Body) -> bool {
     outside(b).event_amount
+}
+
+/// What the body, its targets among it, reads of the number its trigger keeps: the X of the event's
+/// spell or cycling ability (`Expr::CastSpellX`), and the event's own amount.
+pub(super) fn reads_event_x(b: &Body) -> (bool, bool) {
+    let seen = outside(b);
+    (seen.event_x, seen.event_amount)
 }
 
 /// Whether the body reads `Expr::TimesResolved` (CR 603.7h).
@@ -583,12 +590,11 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AbilityOf(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
-        | Filter::BlockedBy(o)
         | Filter::BlockingObject(o)
         | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o) => obj_ref(*o, seen),
-        Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) => obj_ref(*o, seen),
+        Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
         Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
@@ -620,6 +626,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ChosenType
         | Filter::ChosenColour
         | Filter::ChosenName
+        | Filter::ChosenQuality(_)
         | Filter::Parity(..)
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
@@ -657,8 +664,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
 
 /// The targets a quality of a player reads: those of the filter it counts by.
 fn quality(q: &gx_ir::players::Quality, seen: &mut Seen) {
-    if let gx_ir::players::Quality::Than(x) = q {
-        measure(&x.by, seen);
+    if let Some(f) = q.counts() {
+        filter(f, seen);
     }
 }
 
@@ -717,7 +724,8 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttackedThisCombat(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
-            Expr::CastSpellX | Expr::SubjectCountersLki(_) => seen.outer = true, // CR 603.12
+            Expr::CastSpellX => (seen.outer, seen.event_x) = (true, true), // CR 603.12
+            Expr::SubjectCountersLki(_) => seen.outer = true,              // CR 603.12
             Expr::EventAmount => seen.event_amount = true,
             Expr::IdentityColours(_)
             | Expr::PlayersLost
@@ -731,7 +739,8 @@ fn parts(v: &Value, seen: &mut Seen) {
             | Expr::SpellsLastTurnMax
             | Expr::ConvokeCount(_)
             | Expr::Watched { .. }
-            | Expr::WatchedBy { .. } => {}
+            | Expr::WatchedBy { .. }
+            | Expr::Earlier(..) => {}
             Expr::TimesResolved => seen.resolved = true,
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
@@ -739,6 +748,7 @@ fn parts(v: &Value, seen: &mut Seen) {
                 keep(&mut seen.excess, (*i, *of));
             }
             Expr::StartingLife(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
+            Expr::Speed(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
@@ -1038,8 +1048,16 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         | KeywordAct::BecomeBlocked(s)
         | KeywordAct::Suspect(s)
         | KeywordAct::Unsuspect(s) => obj_set(s, seen),
-        KeywordAct::Manifest { who, count, .. } => {
+        KeywordAct::Manifest {
+            who,
+            library,
+            count,
+            ..
+        } => {
             player_ref(*who, seen);
+            if let Some(p) = library {
+                player_ref(*p, seen);
+            }
             value(count, seen);
         }
         KeywordAct::Clash(then) => effects(then, seen),

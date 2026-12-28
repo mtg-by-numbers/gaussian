@@ -1,0 +1,62 @@
+# A creature of p1 (Oracle id 9c4a3ca6) lets the creatures its controller has with a +1/+1 counter
+# on them block one more creature (CR 509.1a). The bear with a counter blocks two attackers and no
+# third; the bear without one blocks one.
+scenario a-real-creature-with-a-counter-blocks-one-more
+cites 509.1a
+source cr-rule 509.1a
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Trainer" oracle 9c4a3ca6-dcf9-4986-81da-bcfd46414bee
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Trainer" as @trainer
+card p1 battlefield "Stand-in Bear" as @marked counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @plain
+card p2 battlefield "Stand-in Bear" as @one
+card p2 battlefield "Stand-in Bear" as @two
+card p2 battlefield "Stand-in Bear" as @three
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @one p1
+p2 attack @two p1
+p2 attack @three p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+
+[actions]
+p1 block @marked @one
+p1 block @plain @one
+
+[expect]
+not-offered block @plain @two
+offered block @marked @two
+
+[actions]
+p1 block @marked @two
+
+[expect]
+not-offered block @marked @three
+not-offered block @plain @three
+
+[actions]
+p1 block done
+
+[expect]
+blocking @marked

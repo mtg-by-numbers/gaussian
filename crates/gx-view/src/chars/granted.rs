@@ -270,6 +270,19 @@ pub(super) fn grant_for(
     }
 }
 
+#[test]
+fn a_colour_and_a_seat_share_six_bits() {
+    let mut seen = 0u64;
+    for col in (0..=gx_prog::chosen::COLOURS).map(|c| c.checked_sub(1)) {
+        for seat in (0..=gx_prog::chosen::SEATS).map(|s| s.checked_sub(1)) {
+            let code = choice_code(col, seat);
+            assert!(code < 64 && seen >> code & 1 == 0);
+            seen |= 1 << code;
+            assert_eq!(choice_of(code), (col, seat));
+        }
+    }
+}
+
 /// The Auras a granted protection does not remove (CR 702.16n).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
@@ -335,19 +348,78 @@ pub(super) fn grant_protection(
     }
 }
 
-/// Records protection filter `id` bound to granter choice `m` on `slot` (CR 607.2d, 702.16a).
+/// The colour chosen for a granted protection (none, or W U B R G) and the player it names (none, or a
+/// seat) in 6 bits: 54 values (CR 105.1, 702.16k). [`choice_of`] reads it.
+fn choice_code(col: Option<u8>, seat: Option<u8>) -> u16 {
+    let col = col.map_or(0, |c| c + 1);
+    let seat = seat.map_or(0, |s| s + 1);
+    u16::from(col + (gx_prog::chosen::COLOURS + 1) * seat)
+}
+
+/// The colour and the seat of a [`choice_code`].
+fn choice_of(code: u16) -> (Option<u8>, Option<u8>) {
+    let n = u16::from(gx_prog::chosen::COLOURS) + 1;
+    let one = |v: u16| (v as u8).checked_sub(1);
+    (one(code % n), one(code / n))
+}
+
+/// The player a granted quality names (CR 702.16k): for "each of your opponents", the
+/// player `ctl` whose static or effect grants it; else the one its granter chose.
+pub(super) fn seat_named(
+    prog: &dyn crate::derive::Program,
+    id: Option<u8>,
+    chosen: Option<super::chosen::Marks>,
+    ctl: u8,
+) -> Option<u8> {
+    let f = id.and_then(|id| prog.granted_protection_filter(id))?;
+    if f.is_of_opponents() {
+        return Some(ctl);
+    }
+    chosen?.seat()
+}
+
+/// The bit of a chosen protection's second word that says it holds a card type, or odd or even, and no
+/// creature type: the card types from 0, then even and odd. A protection reads one of these choices at most
+/// (CR 607.2d).
+const QUALITY: u16 = 1 << 15;
+
+/// The second word of a chosen protection: the creature type `m` holds, 0 for none, or its [`QUALITY`].
+fn quality_word(m: super::chosen::Marks) -> u16 {
+    use gx_prog::chosen::{CARD_TYPES, kind};
+    if m.ty() != 0 {
+        return m.ty();
+    }
+    // Engine point (CR 607.2d): wrong, the protection forgets which mana values it was granted for.
+    let kept = !gx_state::mutant::on("granted-parity-unkept");
+    let parity = || m.get(kind::PARITY).filter(|_| kept).map(|p| p + CARD_TYPES);
+    let quality = m.get(kind::CARD_TYPE).or_else(parity);
+    quality.map_or(0, |q| QUALITY | q)
+}
+
+/// `m` with what [`quality_word`] wrote.
+fn with_quality(m: super::chosen::Marks, w: u16) -> super::chosen::Marks {
+    use gx_prog::chosen::{CARD_TYPES, kind};
+    match w.checked_sub(QUALITY) {
+        None => m.with(kind::TYPE, w),
+        Some(q @ 0..CARD_TYPES) => m.with(kind::CARD_TYPE, q),
+        Some(q) => m.with(kind::PARITY, q - CARD_TYPES),
+    }
+}
+
+/// Records protection filter `id` bound to granter choice `m` on `slot` (CR 607.2d, 702.16a), which
+/// names the player `seat` ([`seat_named`]).
 pub(super) fn grant_protection_chosen(
     table: &mut [u32],
     slot: usize,
     id: u8,
-    m: super::chosen::Marks,
+    (m, seat): (super::chosen::Marks, Option<u8>),
     kept: Kept,
 ) -> Result<(), DeriveError> {
     let mut n = len(table);
-    let w0 = u16::from(id) | u16::from(m.col().map_or(0, |c| c + 1)) << 8 | kept.bits();
+    let w0 = u16::from(id) | choice_code(m.col(), seat) << 8 | kept.bits();
     let k = chars_spill_kind::GRANTED_PROTECTION_CHOSEN;
     push(table, &mut n, slot, (k, w0))?;
-    push(table, &mut n, slot, (k, m.ty()))?;
+    push(table, &mut n, slot, (k, quality_word(m)))?;
     match kept {
         Kept::In(s) => push(table, &mut n, slot, (k, s)),
         _ => Ok(()),
@@ -366,8 +438,13 @@ pub(super) fn revoke_protection(table: &mut [u32], slot: usize) {
 }
 
 /// A layer-6 keyword part naming protection: its op and argument, its granter's choice when it reads
-/// one, and what it keeps.
-pub(super) type Prot = (crate::ce::part::Op, u64, Option<super::chosen::Marks>, Kept);
+/// one with the player it names, and what it keeps.
+pub(super) type Prot = (
+    crate::ce::part::Op,
+    u64,
+    Option<(super::chosen::Marks, Option<u8>)>,
+    Kept,
+);
 
 /// A layer-6 keyword part naming protection, applied to `slot`: an
 /// `AddKeywords` part that grants a filtered quality records its id (and its
@@ -392,56 +469,72 @@ pub(super) fn protection_part(
     }
 }
 
-/// Records a layer-6 grant of landwalk `byte` on `slot` (CR 702.14a, 613.1f),
-/// in walk order.
-pub(super) fn grant_landwalk(table: &mut [u32], slot: usize, byte: u8) -> Result<(), DeriveError> {
-    let mut n = len(table);
-    push(
-        table,
-        &mut n,
-        slot,
-        (chars_spill_kind::GRANTED_LANDWALK, u16::from(byte)),
-    )
+/// A layer-6 keyword part naming landwalk or hexproof, whose quality is a byte of the part: its op
+/// and argument.
+pub(super) type Quality = (crate::ce::part::Op, u64);
+
+/// `op` and `arg` as a [`Quality`], if they are one.
+pub(super) fn quality(op: crate::ce::part::Op, arg: u64) -> Option<Quality> {
+    use super::kw;
+    use crate::ce::part::Op;
+    let named = arg & (kw::LANDWALK | kw::HEXPROOF_FROM | kw::HEXPROOF) != 0;
+    (named && matches!(op, Op::AddKeywords | Op::RemoveKeywords)).then_some((op, arg))
 }
 
-/// Drops the landwalk grants recorded for `slot` so far in this walk: the
-/// object lost landwalk (CR 702.14a, 613.1f), its other grants stay.
-pub(super) fn revoke_landwalk(table: &mut [u32], slot: usize) {
-    drop_where(table, slot, |x| {
-        kind_of(x) == chars_spill_kind::GRANTED_LANDWALK
-    });
-}
+/// Set in a [`chars_spill_kind::GRANTED_HEXPROOF`] word when the object had no "hexproof from" as
+/// the grant came: what its face prints was lost before, or is nothing (CR 613.1f).
+const HEXPROOF_ANEW: u16 = 1 << 8;
 
-/// A layer-6 keyword part naming landwalk, applied to `slot`: an `AddKeywords`
-/// part records its landwalk byte, a `RemoveKeywords` part drops the bytes
-/// recorded so far (CR 702.14a, 613.1f).
-pub(super) fn landwalk_part(
+/// A [`Quality`] part applied to `slot`: an `AddKeywords` part records its landwalk or its hexproof
+/// byte in walk order, a `RemoveKeywords` part drops the bytes recorded so far of the keyword it
+/// names (CR 702.14a, 702.11e, 613.1f). `had`: whether the object had a "hexproof from" before.
+fn quality_part(
     table: &mut [u32],
     slot: usize,
-    (op, arg): (crate::ce::part::Op, u64),
+    (op, arg): Quality,
+    had: bool,
 ) -> Result<(), DeriveError> {
+    use super::kw;
     use crate::ce::part::Op;
-    match op {
-        Op::AddKeywords => match super::keyword::granted_landwalk_byte(arg) {
-            Some(byte) => grant_landwalk(table, slot, byte),
-            None => Ok(()),
-        },
-        _ => {
-            revoke_landwalk(table, slot);
-            Ok(())
+    if op == Op::AddKeywords {
+        let mut n = len(table);
+        if let Some(byte) = super::keyword::granted_landwalk_byte(arg) {
+            let k = chars_spill_kind::GRANTED_LANDWALK;
+            push(table, &mut n, slot, (k, u16::from(byte)))?;
         }
+        if let Some(byte) = super::keyword::granted_hexproof_byte(arg) {
+            // Engine point (wrong): a grant gives the lost printed quality back.
+            let had = had || gx_state::mutant::on("granted-hexproof-restores-the-printed");
+            let anew = if had { 0 } else { HEXPROOF_ANEW };
+            let k = chars_spill_kind::GRANTED_HEXPROOF;
+            push(table, &mut n, slot, (k, u16::from(byte) | anew))?;
+        }
+        return Ok(());
     }
+    if arg & kw::LANDWALK != 0 {
+        drop_where(table, slot, |x| {
+            kind_of(x) == chars_spill_kind::GRANTED_LANDWALK
+        });
+    }
+    // CR 702.11e: losing hexproof loses every "hexproof from [quality]" too.
+    if arg & (kw::HEXPROOF | kw::HEXPROOF_FROM) != 0 {
+        drop_where(table, slot, |x| {
+            kind_of(x) == chars_spill_kind::GRANTED_HEXPROOF
+        });
+    }
+    Ok(())
 }
 
 /// Records what a member's part grants or removes, in the member's walk order:
 /// a routine (`grants`, CR 113.10), a protection quality (`prot`, CR 702.16a),
-/// and a landwalk byte (`walk`, CR 702.14a).
+/// and a landwalk or a hexproof byte (`named`, CR 702.14a, 702.11d) with whether it had a "hexproof
+/// from" before the part.
 pub(super) fn record(
     table: &mut [u32],
     o: usize,
     grants: Option<Option<(u16, Of)>>,
     prot: Option<Prot>,
-    walk: Option<(crate::ce::part::Op, u64)>,
+    named: Option<(Quality, bool)>,
 ) -> Result<(), DeriveError> {
     match grants {
         Some(Some((routine, Of::None))) => grant(table, o, routine)?,
@@ -465,8 +558,8 @@ pub(super) fn record(
     if let Some(p) = prot {
         protection_part(table, o, p)?;
     }
-    if let Some(part) = walk {
-        landwalk_part(table, o, part)?;
+    if let Some((part, had)) = named {
+        quality_part(table, o, part, had)?;
     }
     Ok(())
 }
@@ -789,9 +882,13 @@ pub fn protections_chosen(
         .map(|(_, w)| w);
     core::iter::from_fn(move || {
         let (w0, ty) = (it.next()?, it.next()?);
-        let mut m = super::chosen::Marks::EMPTY.with(kind::TYPE, ty);
-        if let Some(col) = (w0 >> 8 & 0x3f).checked_sub(1) {
-            m = m.with(kind::COLOUR, col);
+        let mut m = with_quality(super::chosen::Marks::EMPTY, ty);
+        let (col, seat) = choice_of(w0 >> 8 & 0x3f);
+        if let Some(col) = col {
+            m = m.with(kind::COLOUR, u16::from(col));
+        }
+        if let Some(seat) = seat {
+            m = m.with(kind::PLAYER, u16::from(seat));
         }
         Some((w0 as u8, m, Kept::read(w0, &mut it)))
     })
@@ -803,6 +900,21 @@ pub fn landwalks(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u8>
     chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_LANDWALK)
         .map(|(_, byte)| byte as u8)
+}
+
+/// The colour byte of every "hexproof from [quality]" granted in the committed chain at `head`
+/// holding `count` (CR 702.11d, 613.1f), and whether what the face prints counts beside them.
+#[cold]
+pub fn hexproofs(spill: &[u8], head: u16, count: u8) -> (u8, bool) {
+    // Engine point (wrong): a granted quality bars nothing.
+    if gx_state::mutant::on("granted-hexproof-from-ignored") {
+        return (0, true);
+    }
+    chain(spill, head, count)
+        .filter(|&(k, _)| k == chars_spill_kind::GRANTED_HEXPROOF)
+        .fold((0, true), |(all, printed), (_, w)| {
+            (all | w as u8, printed && w & HEXPROOF_ANEW == 0)
+        })
 }
 
 /// Every grant of the chain, with its kind.

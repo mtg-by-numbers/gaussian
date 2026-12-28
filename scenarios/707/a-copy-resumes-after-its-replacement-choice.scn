@@ -39,7 +39,7 @@ p1 choose 32768
 decision p1 choose
 
 [actions]
-p1 choose 0
+p1 choose p1
 
 [expect]
 life p1 22

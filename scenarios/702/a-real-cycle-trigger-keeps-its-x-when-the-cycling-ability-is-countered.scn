@@ -1,0 +1,54 @@
+# CR 107.3a, 702.29c: p2 counters (Oracle id 2b9557df) the cycling ability while the trigger
+# of a real card (Oracle id 8c0520fa) waits above it. The trigger still reads the X of 2; no card is drawn by p1.
+scenario a-real-cycle-trigger-keeps-its-x-when-the-cycling-ability-is-countered
+cites 702.29c
+source cr-rule 702.29c
+seats 4
+format commander
+tag cycling token counter oracle multiplayer
+def "Stand-in Storm" oracle 8c0520fa-276b-4d21-b4a9-dce1fce59f6b
+def "Stand-in Squelch" oracle 2b9557df-7158-4ada-be77-5c346851a568
+
+[setup]
+card p1 hand "Stand-in Storm" as @c
+card p2 hand "Stand-in Squelch" as @no
+await @t "Shark"
+await-ability @one @c
+await-ability @two @c
+mana p1 {2}{1}{U}
+mana p2 {1}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c x 2 discard @c
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 cast @no target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+stats @t 2 2
+count p1 battlefield 1
+count p1 hand 0

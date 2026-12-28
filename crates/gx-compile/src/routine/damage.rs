@@ -224,7 +224,7 @@ fn deal_to(
         // A live set is a continuous effect's recipient, never a damage one.
         Recipient::Live(_) => return Err("engine:live damage".to_owned()),
         Recipient::Players(p) => each_seat(p, alone, t, op)?,
-        Recipient::AttackedBy(o) => super::m1z_10::damage_to(*o, alone, c, t, op)?,
+        Recipient::AttackedBy(o) => super::m1z_10::damage_to(*o, c, t, op)?,
     }
     Ok(())
 }

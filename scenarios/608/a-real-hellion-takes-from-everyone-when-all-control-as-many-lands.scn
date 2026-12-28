@@ -1,0 +1,45 @@
+# e67b8eb2 (ruling of 2019-08-23): each player controls one land, so each controls the most and sacrifices
+# the one it has.
+scenario a-real-hellion-takes-from-everyone-when-all-control-as-many-lands
+cites 608.2h 101.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle e67b8eb2-7b39-4fdb-9ee2-686d1d781cfa
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B" as @l11
+card p2 battlefield "Card B" as @l21
+card p3 battlefield "Card B" as @l31
+card p4 battlefield "Card B" as @l41
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l11
+p2 choose @l21
+p3 choose @l31
+p4 choose @l41
+
+[expect]
+zone @l11 graveyard
+zone @l21 graveyard
+zone @l31 graveyard
+zone @l41 graveyard
+zone @s battlefield

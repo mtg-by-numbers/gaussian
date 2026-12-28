@@ -483,9 +483,8 @@ pub(super) fn keyword_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
 
 /// `Operation::Manifest` from the top of the actor's own library, and
 /// `KeywordAction::ManifestDread` (CR 701.40a, 701.58a, 701.62a): one
-/// `KeywordAct::Manifest`. The actor is one player, who is also the library's
-/// player; a new permanent that enters with anything but the default, a
-/// library of another player, a pile or hand of cards and a dread with a
+/// `KeywordAct::Manifest`. The actor is one player, and so is the library's; a new
+/// permanent that enters with anything but the default, a pile or hand of cards and a dread with a
 /// count refuse by their shapes.
 pub(super) fn manifest(a: &Value) -> Result<Effect, Refusal> {
     super::statics::check_keys(a, &["actor", "cloak", "entry", "source"])
@@ -508,9 +507,7 @@ pub(super) fn manifest(a: &Value) -> Result<Effect, Refusal> {
     let PlayerSet::One(who) = player_set(field(a, "actor"))? else {
         return Err(shape("manifest actor"));
     };
-    if player_ref(field(top, "player"))? != who {
-        return Err(shape("manifest library"));
-    }
+    let of = player_ref(field(top, "player"))?;
     let kind = match field(a, "cloak") {
         Value::Bool(true) => ManifestKind::Cloak,
         _ => ManifestKind::Manifest,
@@ -518,6 +515,7 @@ pub(super) fn manifest(a: &Value) -> Result<Effect, Refusal> {
     let count = number(field(top, "count"))?;
     Ok(Effect::KeywordAct(Box::new(KeywordAct::Manifest {
         who,
+        library: (of != who).then_some(of),
         kind,
         count,
     })))
@@ -535,9 +533,25 @@ pub(super) fn manifest_dread(a: &Value, act: &Value) -> Option<Result<Vec<Effect
     if !matches!(x.get("times"), None | Some(Value::Null)) {
         return Some(Err(shape("manifest dread times")));
     }
+    let actor = field(a, "actor");
+    if let Some(each) = super::players::each_owner(actor, |one| {
+        let of = |k: &str, args: Value| {
+            Value::Obj(vec![
+                ("kind".into(), Value::Str(k.into())),
+                ("args".into(), args),
+            ])
+        };
+        of(
+            "Keyword",
+            Value::Obj(vec![("action".into(), act.clone()), ("actor".into(), one)]),
+        )
+    }) {
+        return Some(each.map(|e| vec![e]));
+    }
     Some(match player_set(field(a, "actor")) {
         Ok(PlayerSet::One(who)) => Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Manifest {
             who,
+            library: None,
             kind: ManifestKind::Dread,
             count: gx_ir::value::Value::Fixed(1),
         }))]),
@@ -724,6 +738,7 @@ pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
             player: None,
             number: None,
             first: false,
+            waits: None,
         })));
     }
     Ok(out)

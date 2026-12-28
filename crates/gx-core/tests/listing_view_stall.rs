@@ -328,6 +328,7 @@ impl Program for AnnounceReplProgram {
             ModePick {
                 min: 1,
                 max: 2,
+                by: gx_prog::spell::PickBy::Choice,
                 surcharge: [0; 8],
                 budget: 0,
             }

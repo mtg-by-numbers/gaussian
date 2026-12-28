@@ -415,6 +415,11 @@ impl Program for OracleBook {
         self.book.rare() & gx_prog::rare::SOURCE_PICK != 0
     }
 
+    /// As `has_source_pick`; the word has one bit for this and for pairs.
+    fn links_cards(&self) -> bool {
+        self.book.rare() & gx_prog::rare::LINKED != 0
+    }
+
     /// As `has_source_pick`.
     fn has_source_while(&self) -> bool {
         self.book.rare() & gx_prog::rare::SOURCE_WHILE != 0
@@ -470,6 +475,7 @@ impl Program for OracleBook {
         fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
+        fn history_kept(&self) -> &[gx_prog::spell::tally::Kept];
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
         fn has_damage_pairs(&self) -> bool;
@@ -587,6 +593,7 @@ impl Program for OracleBook {
         fn gives_cast_ban(&self) -> bool;
         fn gives_land_ban(&self) -> bool;
         fn has_play_permits(&self) -> bool;
+        fn has_loyalty_grants(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
         fn cant_be_countered(&self, card: u16, face: u8) -> bool;
         fn trigger_cant_be_countered(&self, routine: u16) -> bool;

@@ -46,23 +46,25 @@ fn refusal(effect: Effect) -> Option<String> {
     compile(&body, &Subtypes::default()).err()
 }
 
-/// `Filter::ExiledWith` as a per-object test (CR 607.1, 607.2a) keeps its
-/// refusal: a continuous effect over the linked cards has no per-object atom.
-/// The set read of a move out of exile is `tests/linked_exile.rs`'s.
+/// CR 607.2a: `Filter::ExiledWith` is a test of one object where a routine matches a list, so a
+/// continuous effect of a resolution finds its cards by it. A static's walk reads no link rows and
+/// refuses. The set read of a move out of exile is `tests/linked_exile.rs`'s.
 #[test]
-fn exiled_with_refuses() {
-    let on = Recipient::Objects(ObjSet::Zone {
-        zone: Zone::Exile,
+fn exiled_with_is_matched_by_a_routine_and_refuses_in_a_static() {
+    let set = |zone| ObjSet::Zone {
+        zone,
         players: None,
         filter: Filter::ExiledWith { link: 0 },
-    });
+    };
+    let bigger = || Change::Times { power: 2, toughness: 2 };
     let effect = Effect::Continuous(Continuous {
         duration: gx_ir::continuous::Duration::EndOfTurn,
-        changes: vec![Change::Times { power: 2, toughness: 2 }],
-        on,
+        changes: vec![bigger()],
+        on: Recipient::Objects(set(Zone::Exile)),
     });
-    let got = refusal(effect);
-    assert_eq!(got.as_deref(), Some("engine:exiled with not built"));
+    assert_eq!(refusal(effect), None);
+    let got = face(static_of(Scope::Objects(set(Zone::Battlefield)), bigger()));
+    assert_eq!(got.as_deref(), Some("engine:history filter in a static"));
 }
 
 /// `Change::CopyOf` as a static (CR 707.2, 613.1a): a walk part has no

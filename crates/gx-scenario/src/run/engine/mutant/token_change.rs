@@ -45,6 +45,12 @@ group! {
     DoubledNotAttached,
     /// Only the first of doubled tokens enters with its counters (wrong, CR 614.1a, 122.6).
     DoubledWithoutCounters,
+    /// A permanent that is a copy looks for the token its replacement creates at its own card, not
+    /// at the card it copies, and creates none (wrong, CR 707.2).
+    RiderTokenOfOwnCard,
+    /// Two replacement effects are taken for one ability twice when the cards of their sources are
+    /// one card, whatever each is a copy of (wrong, CR 616.1, 707.2).
+    CopiesAlikeByOwnCard,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -63,6 +69,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AddedUntapped, "added-token-untapped"),
     (M::DoubledNotAttached, "doubled-token-not-attached"),
     (M::DoubledWithoutCounters, "doubled-token-without-counters"),
+    (M::RiderTokenOfOwnCard, "rider-token-of-own-card"),
+    (M::CopiesAlikeByOwnCard, "copies-alike-by-own-card"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -70,6 +78,26 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CopiesAlikeByOwnCard,
+        &["616.1", "707.5"],
+        &[
+            "a-real-creature-and-a-copy-of-it-that-exile-the-dying-ask-nothing",
+            "two-real-copies-of-different-creatures-that-exile-the-dying-ask-which-applies",
+        ],
+    ),
+    (
+        M::RiderTokenOfOwnCard,
+        &["614.1a", "707.5"],
+        &[
+            "a-real-copy-of-a-creature-that-adds-a-token-adds-one",
+            "a-real-copy-of-a-creature-that-creates-a-token-when-it-exiles-does-so",
+            "a-real-copy-of-a-creature-that-exiles-the-dying-makes-its-token",
+            "a-real-copy-of-a-creature-that-turns-damage-into-tokens-makes-them",
+            "a-real-copy-of-one-of-each-kind-makes-each-kind",
+            "a-real-copy-until-end-of-turn-changes-tokens-for-that-turn-alone",
+        ],
+    ),
     (
         M::RiderDropped,
         &["614.1a"],
@@ -176,4 +204,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AddedUntapped, "gx-core::replace"),
     (M::DoubledNotAttached, "gx-core::replace"),
     (M::DoubledWithoutCounters, "gx-core::replace"),
+    (M::RiderTokenOfOwnCard, "gx-core::replace"),
+    (M::CopiesAlikeByOwnCard, "gx-core::replace"),
 ];

@@ -15,6 +15,8 @@ group! {
     /// `counted_amount` counts the objects where the entry reads the
     /// greatest power among them (CR 614.1c, 208.1).
     EnterCountedMaxIsCount,
+    /// The second count of an entry with two is not added (wrong, CR 122.6).
+    EnterSecondCountDropped,
     /// An entry with "two counters for each" puts one for each (wrong, CR 122.6).
     EnterCountedTimesDropped,
     /// A bloodthirst X entry reads the most damage one opponent took, not the
@@ -44,6 +46,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::EnterPair1IfIgnored, "enter-pair1-if-ignored"),
     (M::EnterCountedMaxIsCount, "enter-counted-max-is-count"),
+    (M::EnterSecondCountDropped, "enter-second-count-dropped"),
     (M::EnterCountedTimesDropped, "enter-counted-times-dropped"),
     (M::BloodthirstXTakesOne, "bloodthirst-x-takes-one"),
     (M::CountedEntryReadsSlotController, "counted-entry-reads-slot-controller"),
@@ -67,11 +70,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-real-bloodthirst-creature-enters-with-counters-after-an-opponent-is-damaged",
         "a-bloodthirst-creature-ignores-damage-to-its-own-controller",
         "raid-a-real-creature-enters-with-a-counter-after-an-attack",
+        "a-real-kicked-creature-counts-the-nonbasic-lands-of-every-opponent",
     ],
 ), (
     M::EnterCountedMaxIsCount,
     &["614.1c"],
     &["a-real-creature-enters-with-counters-equal-to-the-greatest-power-among-yours"],
+), (
+    M::EnterSecondCountDropped,
+    &["122.6", "702.33d"],
+    &[
+        "a-real-creature-enters-with-counters-from-two-counts",
+        "a-real-kicked-creature-counts-the-nonbasic-lands-of-every-opponent",
+    ],
 ), (
     M::EnterCountedTimesDropped,
     &["614.1c"],
@@ -127,6 +138,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 pub const HOMES: &[(M, &str)] = &[
     (M::EnterPair1IfIgnored, "gx-core::act::entering::own::apply_own"),
     (M::EnterCountedMaxIsCount, "gx-core::act::entering::counted_amount"),
+    (M::EnterSecondCountDropped, "gx-core::act::entering::own::collect_own_counters"),
     (M::EnterCountedTimesDropped, "gx-core::act::entering::counted_amount"),
     (M::BloodthirstXTakesOne, "gx-core::act::entering::spell_fact::opponents"),
     (M::CountedEntryReadsSlotController, "gx-core::act::entering::own::counted_ctl"),

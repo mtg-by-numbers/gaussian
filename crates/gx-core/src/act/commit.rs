@@ -15,8 +15,8 @@ use gx_view::derive::{Buffer, PullCx, Source};
 use super::quiet::{blockers_fell, empty_batch, leave_combat, quiet};
 use super::shuffle::Pay;
 use super::{
-    ActError, Run, combat_skip, delayed_source, gone_token, joins, left_types, listen, lki,
-    observe, patch_hold, resolved, take_batch, tally, while_over,
+    ActError, Run, combat_skip, delayed_source, gone_token, joins, lapse, left_copy, left_types,
+    listen, lki, observe, patch_hold, resolved, take_batch, tally, while_over,
 };
 use crate::control::replace::Waiting;
 use crate::replace::{ReplError, Rows};
@@ -257,6 +257,25 @@ fn commit_now<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
+    how: (Run<'_, O>, u32),
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    commit_batch::<J, L, G, O>(g, d, log, pcx, rows, batch, how)?;
+    lapse::end::<J, L, G>(g, d, log, pcx, rows)
+}
+
+/// [`commit_now`] without the "for as long as" effects the rows end ([`lapse`]).
+#[inline(always)]
+pub(super) fn commit_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    batch: u16,
     (run, rare): (Run<'_, O>, u32),
 ) -> Result<(), ActError>
 where
@@ -333,6 +352,10 @@ where
     // CR 608.2h: what one of two targets that share a creature type last had.
     if rare & gx_prog::rare::LEFT_TYPES != 0 {
         left_types::note::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, rows, batch)?;
+    }
+    // CR 603.10a, 607.5: whose copy a permanent was as it left.
+    if rare & gx_prog::rare::LINKED != 0 {
+        left_copy::note::<J, L, G>((&mut *g, &mut *d, &mut *log), rows, batch)?;
     }
     // CR 603.7d, 608.2h: a source that leaves while a delayed trigger waits is remembered.
     if rare & gx_prog::rare::DELAYED_SOURCE != 0 {

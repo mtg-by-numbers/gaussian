@@ -125,6 +125,20 @@ pub struct PickedCounters {
     pub most: Option<crate::value::Value>,
 }
 
+/// A number of counters that the controller shares out among any number of objects as the spell or ability
+/// resolves, at least one for each object chosen (CR 608.2d, 601.2d). Nothing is targeted.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SharedCounters {
+    /// The objects they may be put on.
+    pub on: crate::filter::ObjSet,
+    /// Their kind.
+    pub kind: Counter,
+    /// How many in all.
+    pub total: crate::value::Value,
+    /// The one object among them that gets at least one, if it is there.
+    pub always: Option<crate::filter::ObjRef>,
+}
+
 /// What counters are on (CR 122.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CounterHolder {

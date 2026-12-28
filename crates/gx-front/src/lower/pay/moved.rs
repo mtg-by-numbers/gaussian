@@ -22,7 +22,13 @@
 //! Dropping the `If` is right only when nothing moved means nothing after it happens: each
 //! step reads what was moved, or the object is one the "may" asks for only while it is there
 //! (a target announced as exactly one, CR 608.2b; the card the trigger's own event made, CR
-//! 608.2d). Any other pair stays as it is and keeps its refusal by kind.
+//! 608.2d).
+//!
+//! Where something happens though nothing moved, or without a word of what moved (the source goes back to its
+//! owner's hand, or a card is drawn because no card was picked), the pick of a card that goes onto the battlefield
+//! or into a library is an action of the player: [`taken`] says it as the `PlayerAction` that
+//! `lanes::pay_by_doing` reads. What the move becomes counts for nothing: a payment that is changed is paid
+//! (CR 118.11, 118.12). Any other pair stays as it is and keeps its refusal by kind.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -381,22 +387,11 @@ fn pair(ins: &[Value], at: At) -> Option<Vec<Value>> {
         None => m.objects.clone(),
         Some(n) => {
             let r = m.r + 1000;
-            let pick = obj(vec![
-                ("constraints", Value::Arr(Vec::new())),
-                ("count", obj(vec![("AsManyAsCan", n.clone())])),
-                ("objects", m.objects.clone()),
-                ("player", you.clone()),
-            ]);
-            body.push(effect(node("ChooseObjects", pick), r));
+            body.push(effect(choose(m.objects, ("AsManyAsCan", n), &you), r));
             node("Selected", Value::Int(r))
         }
     };
-    let mv = obj(vec![
-        ("destination", m.destination.clone()),
-        ("objects", objects),
-        ("qualifiers", Value::Arr(Vec::new())),
-    ]);
-    body.push(effect(node("Move", mv), m.r));
+    body.push(move_of(&m, objects));
     // Wrong lowering (scenario mutant): the steps sit beside the optional
     // move, so declining the move still does them (CR 608.2c).
     let beside = crate::toggle::on("may-move-effect-always");
@@ -420,13 +415,76 @@ fn pair(ins: &[Value], at: At) -> Option<Vec<Value>> {
     Some(out)
 }
 
+/// A `ChooseObjects` of `you`, the controller, from `objects`, `count` of them.
+fn choose(objects: &Value, count: (&str, &Value), you: &Value) -> Value {
+    let pick = obj(vec![
+        ("constraints", Value::Arr(Vec::new())),
+        ("count", obj(vec![(count.0, count.1.clone())])),
+        ("objects", objects.clone()),
+        ("player", you.clone()),
+    ]);
+    node("ChooseObjects", pick)
+}
+
+/// The `Move` of `objects` that `m` is.
+fn move_of(m: &Move<'_>, objects: Value) -> Value {
+    let mv = obj(vec![
+        ("destination", m.destination.clone()),
+        ("objects", objects),
+        ("qualifiers", Value::Arr(Vec::new())),
+    ]);
+    effect(node("Move", mv), m.r)
+}
+
+/// The payment `ins` begins with as an action of its player, where the arms of its `If` read nothing
+/// of what moved (see the module docs).
+fn taken(ins: &[Value]) -> Option<Vec<Value>> {
+    let [pay, iff, rest @ ..] = ins else {
+        return None;
+    };
+    let m = payment(pay)?;
+    let n = m.pick?;
+    let a = args(iff);
+    let arms = ["then", "otherwise"].map(|k| field(a, k));
+    let read = arms.iter().any(|x| reads(x, m.r) || shows(x));
+    let from = field(field(field(args(m.objects), "scope"), "Players"), "zone").str();
+    if !(m.enters() && from == Some("Hand") || m.destination.get("Library").is_some())
+        || kind(iff) != Some("If")
+        || read
+        || rest.iter().any(|x| reads(x, m.r))
+    {
+        return None;
+    }
+    crate::fields::read(pay);
+    let you = field(args(field(args(pay), "operation")), "player");
+    let r = m.r + 1000;
+    let body = vec![
+        effect(choose(m.objects, ("AsManyAsCan", n), you), r),
+        move_of(&m, node("Selected", Value::Int(r))),
+    ];
+    let act = obj(vec![
+        ("body", obj(vec![("instructions", Value::Arr(body))])),
+        ("player", you.clone()),
+    ]);
+    let cost = obj(vec![(
+        "parts",
+        Value::Arr(vec![obj(vec![("PlayerAction", act)])]),
+    )]);
+    let new = obj(vec![
+        ("cost", cost),
+        ("optional", Value::Bool(true)),
+        ("player", you.clone()),
+    ]);
+    Some(vec![effect(node("PayCost", new), m.r), iff.clone()])
+}
+
 /// An instruction list with each pair of a move read, and those inside them.
 fn list(ins: &[Value], at: At) -> Option<Vec<Value>> {
     let mut out = Vec::new();
     let mut hit = false;
     let mut i = 0;
     while i < ins.len() {
-        if let Some(new) = pair(&ins[i..], at) {
+        if let Some(new) = pair(&ins[i..], at).or_else(|| taken(&ins[i..])) {
             out.extend(new.iter().map(|x| walk(x, at).unwrap_or_else(|| x.clone())));
             hit = true;
             i += 2;
@@ -492,6 +550,11 @@ pub(in crate::lower) fn moves(a: &Value) -> Option<Value> {
 /// The instructions `ins` with what a player must do, spelled as a payment that is not optional, and the `If` of
 /// "if you can't" behind it read as the steps themselves and a count of what the last of them moved
 /// (CR 118.12, 609.3, 608.2c). A payment of anything but a pick of cards and its move stays, and is refused as before.
+///
+/// Two gaps (CR 118.12) no compiled card reaches today: the count does not ask how many were demanded, so
+/// of two that must be returned one that moved counts as done; and a creature that a replacement effect
+/// exiles in place of its entry counts as not done, though the action was taken. A card that brings
+/// either case has to close it first.
 pub(in crate::lower) fn must(ins: &[Value]) -> Option<Vec<Value>> {
     let [pay, iff] = ins else {
         return None;
@@ -534,8 +597,14 @@ pub(in crate::lower) fn must(ins: &[Value]) -> Option<Vec<Value>> {
             )
         }
     };
+    // Wrong lowering (scenario mutant, CR 609.3): who could do it is the one told "if you can't".
+    let equal = if crate::toggle::on("cant-is-could") {
+        "Greater"
+    } else {
+        "Equal"
+    };
     let none = obj(vec![
-        ("comparison", Value::Str("Equal".into())),
+        ("comparison", Value::Str(equal.into())),
         ("value", node("Constant", Value::Int(0))),
     ]);
     let nothing = obj(vec![

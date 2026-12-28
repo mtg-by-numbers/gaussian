@@ -18,6 +18,7 @@
 //! | `SpellsLastTurnMax` | `GET v, ctx.controller, #SPELLS_PREV_MAX`: the most spells one player cast in the turn before | 603.4, 601.2i |
 //! | `PartySize(p)` | `GET v, seat, #PARTY`: the most creatures filling distinct roles among Cleric, Rogue, Warrior and Wizard, 0 to 4 | 700.8a, 700.8b, 700.8c |
 //! | `LowestLife` | `GET acc, ctx.controller, #LIFE`, `FOR_EACH_SEAT s, #all, #end`, `GET v, s, #LIFE`, `MIN acc, acc, v`, `NEXT` (a seat that left is not visited) | 119.1, 800.4a |
+//! | `Speed(p)` | `GET v, seat, #SPEED`: the seat's speed, 0 for a player who has none | 702.179f |
 //! | `DungeonsCompleted(p)` | `GET v, seat, #DUNGEONS_DONE`: the dungeons the seat has completed | 309.7, 701.49c |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
 //! | `OpponentsWithFewer(m)` | the same loop with the comparison turned round: adding 1 for each with fewer | 603.4 |
@@ -30,7 +31,7 @@
 //! | `Performed(i)`, effect `i` damage to an object target (the damage it marked) | the effect's own ops between `GET #DAMAGE` of the target before and after; the reader is the difference, never below 0 | 608.2c, 120.3e |
 //! | `Performed(i)`, effect `i` a payment of any amount | the register holding the number the payer picked, 0 when nothing was paid (`routine::pay_any`) | 107.1b, 608.2c |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
-//! | `CastSpellX` | `ctx.event_n` of a cast row marked `this::SPELL_X`, the X of the spell cast | 107.3e, 601.2b |
+//! | `CastSpellX` | `ctx.event_n` of a cast row marked `this::SPELL_X`, the X of the spell cast, or of a cycle row, the X of the cycling ability | 107.3e, 601.2b, 702.29c |
 //! | `SubjectCountersLki(PlusOne)` | `ctx.event_n`, the +1/+1 counters the source had as its own leaves-the-battlefield event occurred (the pending row's amount) | 603.10a, 702.43a |
 //! | `CountersOn(k, o)` | `routine::counters_on`: `COUNT_COUNTERS` of a lone target, or `ctx.event_n` for the source's own +1/+1 counters on its leave | 122.1, 603.10a |
 //!
@@ -67,8 +68,12 @@ fn moved_fold(
             super::mill_this_way::read_before(Some((op, p)), r.k, r.filter_or_any(), c, t)
         }
         Some(r) if r.filter.is_none() => moved_after(sum, op, p, r.k, c, t),
-        // CR 608.2h: "the greatest power among creature cards exiled this way": each is read where it is.
-        Some(r) if r.filter.is_some_and(names_card_zone) => {
+        // CR 608.2h: "the greatest power among creature cards exiled this way": each is read where it is,
+        // and a card that was revealed is still in its library (CR 701.20b).
+        Some(r)
+            if r.filter.is_some_and(names_card_zone)
+                || (t.effects.get(usize::from(r.k))).is_some_and(super::look_back::reveals) =>
+        {
             super::mill_this_way::fold_where(op, p, (r.k, r.filter_or_any()), c, t)
         }
         _ if sum => super::target_sum::total(p, s, c, t),
@@ -201,9 +206,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // CR 500.4: a this-turn tally (the history lane; "attacked" is raid's).
         Expr::TurnHistory(p, h) => super::m1p::history::turn(p, *h, c, t),
         // #4400: the controller's tally of a watched filter.
-        Expr::Watched { edge, filter } => super::m1p::history::watched(*edge, filter, c, t),
-        Expr::WatchedBy { who, edge, filter } => {
-            super::m1p::history::watched_by(who, *edge, filter, c, t)
+        Expr::Watched { .. } | Expr::WatchedBy { .. } | Expr::Earlier(..) => {
+            super::m1p::history::of_watch(x, c, t)
         }
         Expr::Performed(i) => performed(*i, t),
         Expr::Excess(i, of) => super::excess::read((*i, *of), t),
@@ -230,8 +234,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
         Expr::Distinct(s, p) => distinct(distinct_code(*p), s, c, t),
         Expr::LargestGroup(s, p) => largest_group(*p, s, c, t),
-        Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
-        Expr::DungeonsCompleted(p) => seat_read(p, prop::DUNGEONS_DONE, t),
+        Expr::PartySize(p) | Expr::DungeonsCompleted(p) | Expr::Speed(p) => own_number(x, p, t),
         // CR 508.6, 500.4: the opponents the player attacked this turn.
         Expr::OpponentsAttacked(p) => super::m1p::history::opponents_attacked(p, 0, c, t),
         Expr::OpponentsAttackedThisCombat(p) => {
@@ -774,6 +777,19 @@ fn players(p: &PlayerSet, t: &mut Text<'_>) -> Result<String, Refusal> {
 /// A seat's life total (CR 119.1).
 fn life(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     seat_read(p, prop::LIFE, t)
+}
+
+/// The number `x` that the engine keeps for the player `p`; a player who has no speed has 0
+/// (CR 700.8a, 309.7, 702.179f).
+fn own_number(x: &Expr, p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let of = match x {
+        // Wrong compile (scenario mutant, CR 702.179d): a speed never goes above its first.
+        Expr::Speed(_) if crate::toggle::on("speed-is-always-one") => return Ok("#1".into()),
+        Expr::Speed(_) => prop::SPEED,
+        Expr::PartySize(_) => prop::PARTY,
+        _ => prop::DUNGEONS_DONE,
+    };
+    seat_read(p, of, t)
 }
 
 /// `GET` of seat property `code` for the seat `p` names: a life total (CR

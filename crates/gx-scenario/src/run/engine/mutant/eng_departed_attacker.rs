@@ -23,6 +23,8 @@ group! {
     /// A creature of a declaration that has left attacked nobody, for a trigger that counts them
     /// by whom they attack.
     DepartedMemberAttackedNobody,
+    /// What the creature an attack trigger names was attacking is not kept as it leaves.
+    SubjectAttackNotKept,
 }
 
 /// The name each variant turns on.
@@ -35,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DepartedAttackTakesAnEntry, "departed-attack-takes-an-entry"),
     (M::DepartedAttackKeptUnread, "departed-attack-kept-unread"),
     (M::DepartedMemberAttackedNobody, "departed-member-attacked-nobody"),
+    (M::SubjectAttackNotKept, "subject-attack-not-kept"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -52,6 +55,9 @@ const BOTH: &str = "two-attackers-that-left-were-still-attacking-you";
 const SEER: &str = "an-attacker-that-left-was-attacking-your-planeswalker-that-left-after-it";
 const YOU: &str = "an-attacker-that-died-attacked-you-so-its-controller-draws-nothing";
 
+const RAID: &str = "a-real-permanent-damages-what-each-small-attacker-attacks";
+const SLAYER: &str = "a-real-equipped-attacker-that-left-damages-the-planeswalker-it-was-attacking";
+
 /// Claim-scoped engine points: CR ids and the scenarios each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DepartedAttackerAttacksNothing, &["608.2h"], &[REAL, EACH, MOVED, DIED, MANY]),
@@ -62,6 +68,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DepartedAttackTakesAnEntry, &["608.2h"], &[MANY]),
     (M::DepartedAttackKeptUnread, &["608.2h"], &[DEAF]),
     (M::DepartedMemberAttackedNobody, &["608.2h"], &[BOTH, SEER, YOU]),
+    (M::SubjectAttackNotKept, &["608.2h"], &[RAID, SLAYER]),
 ];
 
 /// The module each engine point breaks.
@@ -74,4 +81,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartedAttackTakesAnEntry, "gx-state::event::emit::triggers::spill::attacking"),
     (M::DepartedAttackKeptUnread, "gx-state::event::emit::triggers::spill::attacking"),
     (M::DepartedMemberAttackedNobody, "gx-core::control::combat::defended"),
+    (M::SubjectAttackNotKept, "gx-core::act::lki"),
 ];

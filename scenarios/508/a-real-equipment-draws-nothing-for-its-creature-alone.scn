@@ -1,0 +1,45 @@
+# Four seats. A real Equipment (bb7cebb7-a979-4879-b834-deab13f2a22c) is attached to a creature (14c8f55d-d177-4c25-a931-ebeb9e6062a0) of p1, which attacks p2 by itself: no
+# other creature attacks, and nothing triggers.
+scenario a-real-equipment-draws-nothing-for-its-creature-alone
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Spear" oracle bb7cebb7-a979-4879-b834-deab13f2a22c
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card Spear" as @s
+card p1 battlefield "Card Bear" as @b
+card p1 battlefield "Card Giant" as @g
+mana p1 {1}{W}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack done
+
+[expect]
+stack 0
+attached @s @b
+count p1 hand 0

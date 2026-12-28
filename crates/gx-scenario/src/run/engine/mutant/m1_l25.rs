@@ -25,6 +25,9 @@ group! {
     /// battlefield, so a spell or a card that moves there is never walked
     /// against it (CR 611.3a, 113.6).
     StaticZoneScopeBattlefieldOnly,
+    /// A walk that widens leaves out the graveyards and the stack: what a static gives there stays
+    /// when its source loses its abilities or its condition ends (CR 611.3a, 613.8a).
+    ZoneScopeNotWalkedAgain,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StaticScopeCountersUnread, "static-scope-counters-unread"),
     (M::StaticChosenTypeAllTypesUnseen, "static-chosen-type-all-types-unseen"),
     (M::StaticZoneScopeBattlefieldOnly, "static-zone-scope-battlefield-only"),
+    (M::ZoneScopeNotWalkedAgain, "zone-scope-not-walked-again"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -74,6 +78,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-static-scope-reaches-creature-cards-in-its-controllers-graveyard",
         ],
     ),
+    (
+        M::ZoneScopeNotWalkedAgain,
+        &["611.3a"],
+        &[
+            "a-real-giver-of-unearth-that-loses-its-abilities-to-a-newer-effect-gives-none",
+            "a-real-giver-of-lifelink-to-spells-that-loses-its-abilities-gives-none",
+            "a-real-given-flashback-for-your-turn-ends-as-the-next-turn-begins",
+            "a-real-given-flashback-for-your-turn-begins-with-that-turn",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -83,6 +97,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaticScopeCountersUnread, "gx-view::chars::scope"),
     (M::StaticChosenTypeAllTypesUnseen, "gx-view::chars::scope"),
     (M::StaticZoneScopeBattlefieldOnly, "gx-view::chars::scope"),
+    (M::ZoneScopeNotWalkedAgain, "gx-view::chars::seed"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

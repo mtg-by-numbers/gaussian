@@ -1,0 +1,80 @@
+# A copy of an ability has its modes (CR 700.2g), and new targets for it are still a different player
+# for each mode (CR 707.10c, 700.2b).
+scenario a-real-copy-of-modes-with-a-player-each-keeps-them-apart
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Dragon" oracle 2143f413-7baa-4fd6-a7ca-32f52bfa553f
+def "Stand-in Copier" oracle cf751552-156f-4f81-ac94-9814dce099f9
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @d
+card p1 battlefield "Stand-in Copier" as @k
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+await-ability @t @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 choose 1
+p1 choose p1
+p1 choose p2
+p1 activate @k target @t pay @l1 pay @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p1
+offered choose p2
+offered choose p3
+
+[actions]
+p1 choose p2
+
+[expect]
+decision p1 choose
+offered choose p1
+not-offered choose p2
+offered choose p3
+offered choose p4
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p2 1
+count p3 hand 1
+count p2 hand 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+tokens p2 1
+count p2 hand 1
+stack 0

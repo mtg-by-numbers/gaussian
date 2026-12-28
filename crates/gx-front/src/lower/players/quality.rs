@@ -7,9 +7,13 @@
 //! | every player other than an earlier target | "another target", as for an object |
 //! | every player other than one more | [`Quality::Not`] |
 //! | the active player | [`Quality::Active`] |
-//! | a `Matching` of a measure against another player's | [`Quality::Than`], by [`who::measure_by`] |
+//! | a `Matching` of a measure against another player's | [`Quality::Than`], by [`who::measure_of_both`] |
 //! | the same `AtAnnouncement`, or with a number added to the other player's | its `announced`, its `lead` |
+//! | a `Matching` of a measure of at least a number | [`Quality::AtLeast`] |
+//! | a `Matching` of a state of the player | [`Quality::Poisoned`], [`Quality::Monarch`] |
 //! | a `Matching` of a history of this turn | [`Quality::Attacked`], [`Quality::LostLife`], [`Quality::DamagedBySource`] |
+//!
+//! The conditions on a defending or attacking player are read here too ([`matching`]; CR 508.1c, 509.1b).
 //!
 //! An `Intersection` asks all of its members. Any other set refuses `shape:player target`.
 
@@ -83,40 +87,24 @@ fn member(m: &Value) -> Result<Option<Filter>, Refusal> {
 }
 
 /// The quality `cond` of the player bound by `binding`.
-fn matching(binding: &Value, cond: &Value) -> Result<Quality, Refusal> {
+pub(in crate::lower) fn matching(binding: &Value, cond: &Value) -> Result<Quality, Refusal> {
     let refused = || shape("player target");
     let (a, b) = (args(cond), binding.int().ok_or_else(refused)?);
     let (left, test) = (at(a, "left"), at(a, "test"));
+    if kind(cond) == Some("PlayerState") {
+        let whose = at(a, "player");
+        return match at(a, "state").str() {
+            _ if kind(whose) != Some("Bound") || args(whose).int() != Some(b) => Err(refused()),
+            Some("Poisoned") => Ok(Quality::Poisoned),
+            Some("Monarch") => Ok(Quality::Monarch),
+            _ => Err(refused()),
+        };
+    }
     if kind(cond) != Some("Compare") {
         return Err(refused());
     }
     if kind(left) != Some("EventHistory") {
-        let (other, asked) = against(cond)?;
-        let cmp = comparison(at(args(test), "comparison"))?;
-        let (asked, lead) = without_lead(asked).ok_or_else(refused)?;
-        // "At least two more", "at least two fewer": a tie passes only beside a lead.
-        if !matches!(
-            (cmp, lead),
-            (Cmp::Gt | Cmp::Lt, 0) | (Cmp::Ge, 1..) | (Cmp::Le, ..=-1)
-        ) {
-            return Err(refused());
-        }
-        // Scoped wrong compile (CR 601.2c): "at least two more" is as many or more.
-        let lead = if crate::toggle::on("player-lead-ignored") {
-            0
-        } else {
-            lead
-        };
-        let since = crate::fields::mark();
-        let by = who::measure_by(binding, &asked, cmp)?;
-        crate::fields::read_rewritten(since, cond, &asked);
-        return Ok(Quality::Than(Than {
-            by,
-            cmp,
-            other,
-            lead,
-            announced: false,
-        }));
+        return compared(b, cond);
     }
     let h = args(left);
     if at(h, "event").get("Damage").is_some() {
@@ -152,6 +140,67 @@ fn without_lead(cond: Value) -> Option<(Value, i8)> {
     Some((who::renamed(&cond, &value, than), sign * n))
 }
 
+/// The quality of the comparison `cond` of a measure of the player bound by `b`: with a number, or
+/// with the same measure of another player, on either side.
+fn compared(b: i64, cond: &Value) -> Result<Quality, Refusal> {
+    let refused = || shape("player target");
+    let test = at(args(cond), "test");
+    let op = comparison(at(args(test), "comparison"))?;
+    if kind(test) != Some("Compare") {
+        return Err(refused());
+    }
+    if kind(at(args(test), "value")) == Some("Constant") {
+        let n = args(at(args(test), "value")).int();
+        let n = n.and_then(|n| u8::try_from(n).ok()).ok_or_else(refused)?;
+        let left = at(args(cond), "left");
+        let own = who::unbound(left, b);
+        if op != Cmp::Ge || own == *left {
+            return Err(refused());
+        }
+        let since = crate::fields::mark();
+        let by = who::measure_of(super::super::filter::number(&own)?)?;
+        crate::fields::read_rewritten(since, left, &own);
+        return Ok(Quality::AtLeast(by, n));
+    }
+    let (other, asked) = against(cond)?;
+    let (asked, lead) = without_lead(asked).ok_or_else(refused)?;
+    // "At least two more", "at least two fewer": a tie passes only beside a lead.
+    if !matches!(
+        (op, lead),
+        (Cmp::Gt | Cmp::Lt, 0) | (Cmp::Ge, 1..) | (Cmp::Le, ..=-1)
+    ) {
+        return Err(refused());
+    }
+    // Scoped wrong compile (CR 601.2c): "at least two more" is as many or more.
+    let lead = if crate::toggle::on("player-lead-ignored") {
+        0
+    } else {
+        lead
+    };
+    let since = crate::fields::mark();
+    let (left, right) = (
+        at(args(&asked), "left"),
+        at(args(at(args(&asked), "test")), "value"),
+    );
+    // The bound player is on one side, the other player on the other.
+    let bound_left = who::unbound(left, b) != *left;
+    let (theirs, others, cmp) = match op {
+        _ if bound_left => (left, right, op),
+        Cmp::Gt => (right, left, Cmp::Lt),
+        Cmp::Lt => (right, left, Cmp::Gt),
+        _ => return Err(refused()),
+    };
+    let by = who::measure_of_both(b, theirs, others)?;
+    crate::fields::read_rewritten(since, cond, &asked);
+    Ok(Quality::Than(Than {
+        by,
+        cmp,
+        other,
+        lead,
+        announced: false,
+    }))
+}
+
 /// Whether the history `h` is "attacked this turn" of the player bound by `b` (CR 508.1).
 fn attacked(h: &Value, b: i64) -> bool {
     let p = at(at(h, "event"), "Player");
@@ -172,6 +221,25 @@ fn against(cond: &Value) -> Result<(PlayerRef, Value), Refusal> {
         (false, true) => Ok((PlayerRef::You, cond.clone())),
         (true, false) => Ok((PlayerRef::EventSubject, renamed(cond))),
         _ => Err(shape("player target")),
+    }
+}
+
+/// `v` with the attacking player as the one bound by 0.
+pub(in crate::lower) fn with_attacker_bound(v: &Value) -> Value {
+    if kind(v) == Some("AttackingPlayer") {
+        return Value::Obj(vec![
+            ("args".to_owned(), Value::Int(0)),
+            ("kind".to_owned(), Value::Str("Bound".into())),
+        ]);
+    }
+    match v {
+        Value::Arr(a) => Value::Arr(a.iter().map(with_attacker_bound).collect()),
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), with_attacker_bound(x)))
+                .collect(),
+        ),
+        other => other.clone(),
     }
 }
 

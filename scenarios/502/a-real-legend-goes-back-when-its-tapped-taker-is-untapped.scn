@@ -1,0 +1,60 @@
+# p1's creature (Oracle id c7c660bd-5f58-464c-bc75-dd244b7ca535) may take only a legendary creature,
+# for as long as p1 controls it and it remains tapped. In p1's next untap step p1 untaps it, and p2
+# has the legend back (CR 502.3, 611.2b).
+scenario a-real-legend-goes-back-when-its-tapped-taker-is-untapped
+cites 502.3 611.2b
+source cr-rule 502.3
+seats 4
+format commander
+tag effect control layers untap turn multiplayer oracle
+def "Stand-in Piper" oracle c7c660bd-5f58-464c-bc75-dd244b7ca535
+def "Plain Titan" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Piper" as @src
+card p2 battlefield "Plain Titan" as @titan
+card p2 battlefield "Plain Giant" as @giant tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 activate @src
+
+[expect]
+offered target @titan
+not-offered target @giant
+
+[actions]
+p1 choose target @titan
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @titan p1
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @src
+controller @titan p1
+
+[actions]
+p1 choose done
+
+[expect]
+untapped @src
+controller @titan p2
+tapped @giant

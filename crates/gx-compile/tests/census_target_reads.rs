@@ -104,7 +104,11 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     seen.refs.push(o);
     match o {
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) | ObjRef::SourceOf(i) => seen.note(i, |_| {}),
-        ObjRef::HostOfSourceHost | ObjRef::GrantingObject | ObjRef::EventOther | ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
+        ObjRef::HostOfSourceHost
+        | ObjRef::GrantingObject
+        | ObjRef::EventOther
+        | ObjRef::Bound(_)
+        | ObjRef::HostOfBound(_) => {}
         ObjRef::RingBearer => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
@@ -228,10 +232,11 @@ fn filter(f: &Filter, seen: &mut Seen) {
             obj_ref(*o, seen);
         }
         Filter::Player(q) => {
- if let gx_ir::players::Quality::Than(x) = &**q { measure(&x.by, seen); } },
-        Filter::WordPlace(k) | Filter::Alike { first: k, .. } => {
-            obj_ref(ObjRef::Target(*k), seen)
+            if let Some(x) = q.counts() {
+                filter(x, seen);
+            }
         }
+        Filter::WordPlace(k) | Filter::Alike { first: k, .. } => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r)
         | Filter::Owner(r)
@@ -262,6 +267,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ChosenType
         | Filter::ChosenColour
         | Filter::ChosenName
+        | Filter::ChosenQuality(_)
         | Filter::Parity(..)
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
@@ -330,7 +336,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::PartySize(p)
             | Expr::OpponentsAttacked(p)
             | Expr::OpponentsAttackedThisCombat(p) => player_ref(*p, seen),
-            Expr::DungeonsCompleted(p) => player_ref(*p, seen),
+            Expr::DungeonsCompleted(p) | Expr::Speed(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::PlayersLost
             | Expr::EventAmount
@@ -349,7 +355,8 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::ConvokeCount(_)
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. }
-            | Expr::WatchedBy { .. } => {}
+            | Expr::WatchedBy { .. }
+            | Expr::Earlier(..) => {}
             Expr::StartingLife(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
@@ -706,6 +713,11 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_ref(to, seen);
             }
         }
+        Effect::SharedCounters(x) => {
+            obj_set(&x.on, seen);
+            value(&x.total, seen);
+            x.always.iter().for_each(|o| obj_ref(*o, seen));
+        }
         Effect::PickedCounters(x) => {
             obj_set(&x.from, seen);
             x.to.iter().for_each(|to| obj_set(to, seen));
@@ -750,8 +762,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::PhaseOut(s)
             | gx_ir::effect::KeywordAct::Pair(s)
             | gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
-            gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
+            gx_ir::effect::KeywordAct::Manifest {
+                who, library, count, ..
+            } => {
                 player_ref(*who, seen);
+                if let Some(p) = library {
+                    player_ref(*p, seen);
+                }
                 value(count, seen);
             }
             gx_ir::effect::KeywordAct::AttachChosen {

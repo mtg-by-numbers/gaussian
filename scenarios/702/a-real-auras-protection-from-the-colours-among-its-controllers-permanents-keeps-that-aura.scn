@@ -1,0 +1,105 @@
+# The creature a white Aura enchants has protection from each colour among the permanents the player who controls the
+# Aura controls (Oracle id e88b3066-eb10-4ade-8207-af4de40facec), not among those of the creature's own controller. The
+# Aura itself stays; the other white Aura on the creature goes (CR 702.16c, 702.16n). With no red permanent of the first
+# player left, a red spell finds the creature.
+scenario a-real-auras-protection-from-the-colours-among-its-controllers-permanents-keeps-that-aura
+cites 702.16b 702.16n 702.16c
+source cr-rule 702.16b
+seats 3
+format commander
+tag keyword protection colour oracle static attach
+def "Hue Veil" oracle e88b3066-eb10-4ade-8207-af4de40facec
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Veil" oracle 727ab7f2-741e-4442-b5cb-e3032549fa87
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Hue Veil" as @veil
+card p1 battlefield "Red Giant" as @red
+card p2 battlefield "Moss Bear" as @host
+card p2 battlefield "Moss Veil" attached @host as @old
+card p2 battlefield "Moss Bear" as @other
+card p2 hand "Spark" as @spark
+card p2 hand "Spark" as @spark2
+card p2 hand "Growth" as @growth
+card p2 hand "Doom" as @doom
+mana p1 {1}{W}
+mana p2 {R}{R}{G}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil target @host
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+attached @veil @host
+zone @old graveyard
+
+[actions]
+p1 pass
+
+[actions]
+p2 cast @spark
+
+[expect]
+offered target @red
+offered target @other
+not-offered target @host
+
+[actions]
+p2 choose target @red
+
+[actions]
+p2 cast @growth
+
+[expect]
+offered target @host
+offered target @other
+
+[actions]
+p2 choose target @other
+
+[actions]
+p2 cast @doom
+
+[expect]
+offered target @host
+offered target @red
+
+[actions]
+p2 choose target @red
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @red graveyard
+
+[actions]
+p1 pass
+
+[actions]
+p2 cast @spark2
+
+[expect]
+offered target @host
+offered target @other
+
+[actions]
+p2 choose target @host
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @host graveyard
+zone @veil graveyard

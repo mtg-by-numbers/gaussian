@@ -53,7 +53,7 @@ pub mod at {
 
 /// Header `flags` bits.
 pub mod header_flag {
-    /// Attackers were declared this combat (CR 508.8 reads it).
+    /// A creature was declared as an attacker or put onto the battlefield attacking this combat (CR 508.8 reads it).
     pub const ATTACKERS: u8 = 1;
     /// Blockers were declared this combat.
     pub const BLOCKERS: u8 = 2;
@@ -370,7 +370,9 @@ impl<B: MarkOps> Regions<'_, B> {
         if !entered || crate::mutant::on("attacked-seats-count-entered") {
             self.or_byte(at::ATTACKED_SEATS + atk, 1 << def);
         }
-        if !entered {
+        // CR 508.8: one put onto the battlefield attacking has the later steps too. Engine point
+        // (wrong): only a declared one has.
+        if !entered || !crate::mutant::on("entered-attacker-skips-damage") {
             self.or_byte(at::FLAGS, header_flag::ATTACKERS);
         }
         self.set_status(si, status::ATTACKING, 0);

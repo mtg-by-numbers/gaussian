@@ -477,7 +477,7 @@ where
                     .map_or(0, |s| s.designations);
                 let attacker_ctl = {
                     let v = d.view();
-                    let ch = slot_of(g, ev.a)
+                    let ch = crate::act::lki::here(g, None, ev.a)
                         .and_then(|si| chars::get(&v, si))
                         .or_else(|| crate::act::held_lki(g, None, ev.a));
                     match ch {

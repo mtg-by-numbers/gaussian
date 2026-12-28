@@ -60,19 +60,20 @@ fn a_host_test_on_a_type_change_refuses() {
     );
 }
 
-/// CR 613.4, 110.5: power and status are not final in layer 6, so a host test
-/// that reads them refuses.
+/// CR 613.4: power is not final in layer 6, so a host test that reads it refuses. Its status is what
+/// it is before any layer (CR 110.5), and the view walks again as it moves.
 #[test]
-fn a_host_test_reading_power_or_status_refuses() {
+fn a_host_test_reads_a_status_and_refuses_a_power() {
     let power = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
     assert_eq!(
         compile(pump(), power).err().as_deref(),
         Some("engine:static host matches reads characteristic")
     );
-    assert_eq!(
-        compile(pump(), Filter::Tapped).err().as_deref(),
-        Some("engine:static host matches reads status")
-    );
+    for status in [Filter::Tapped, Filter::Attacking, Filter::Blocking] {
+        let r = compile(pump(), status).expect("compiles");
+        assert_eq!(r.cond, cond::HOST_MATCHES);
+        assert_ne!(r.cond_filter.expect("the filter rides on the row").self_reads, 0);
+    }
 }
 
 /// CR 611.3a, 120.3: a test of the host's this-turn history compiles, and the

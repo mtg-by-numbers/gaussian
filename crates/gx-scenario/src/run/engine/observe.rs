@@ -106,6 +106,7 @@ impl<G: Layout> Game<G> {
             | Expect::CmdDamage(..)
             | Expect::Deck(..)
             | Expect::Subtype(..) => self.observe_keyword(e),
+            Expect::Token(h, name) => self.name_token(h, name),
             Expect::Ext(f) => self.ext_observe(f),
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
             Expect::Pool(s, v) => {
@@ -444,6 +445,42 @@ impl<G: Layout> Game<G> {
                 None => Observed::Unknown,
             },
             _ => Observed::Unknown,
+        }
+    }
+
+    /// `token @h "NAME"`: binds `h` to the newest unnamed battlefield token `name` describes.
+    fn name_token(&mut self, h: &str, name: &str) -> Observed {
+        let (size, sub) = match name.split_once(' ') {
+            Some((size, sub)) => (Some(size), Some(sub)),
+            None if name.contains('/') => (Some(name), None),
+            None => (None, Some(name)),
+        };
+        let size = match size.map(|s| s.split_once('/').map(|(p, t)| (p.parse(), t.parse()))) {
+            None => None,
+            Some(Some((Ok(p), Ok(t)))) => Some((p, t)),
+            Some(_) => return Observed::Broken(format!("token: not a size in {name:?}")),
+        };
+        let id = sub.and_then(|w| self.prog.subtype_id(w));
+        let mut newest = None;
+        for si in self.unbound_tokens() {
+            if size.is_some() && self.pt(si) != size {
+                continue;
+            }
+            if let Some(w) = sub
+                && !self
+                    .has_subtype_entry(si, w, id)
+                    .is_some_and(|(has, _)| has)
+            {
+                continue;
+            }
+            let at = self.g.regions().slots.get(si).map_or(0, |s| s.timestamp);
+            if newest.is_none_or(|(best, _)| at > best) {
+                newest = Some((at, si));
+            }
+        }
+        match newest {
+            Some((_, si)) if self.bind_slot(h, si) => Observed::Holds,
+            _ => Observed::Differs(format!("no unnamed token {name:?}")),
         }
     }
 

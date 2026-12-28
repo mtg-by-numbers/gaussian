@@ -1,0 +1,43 @@
+# In a game of four a land asks its controller for 2 life and for a basic land type as it enters. They pay and choose
+# Island: it enters untapped, is that type and no other, and no other player pays or chooses (CR 305.7, 607.2d, 614.12a).
+scenario a-real-land-among-four-players-is-paid-for-and-chosen-for-by-its-own-player
+cites 305.7 607.2d 614.12a
+source cr-rule 305.7
+seats 4
+format commander
+tag choice enter oracle multiplayer
+def "Many Paths" oracle 17770eeb-ecbf-4510-af2d-acececfbe146
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Send Home" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Red Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Leaf Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 hand "Many Paths" as @key
+card p2 battlefield "Green Wood" as @wood
+card p2 battlefield "Green Bear" as @bear
+card p1 hand "Send Home" as @cisland
+card p1 hand "Red Spark" as @cmountain
+card p1 hand "Leaf Elf" as @cforest
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @key
+p1 choose 0
+p1 choose Island
+
+[expect]
+untapped @key
+life p1 38
+life p2 40
+subtype @key Island
+not-subtype @key Forest
+subtype @wood Forest
+offered cast @cisland
+not-offered cast @cforest

@@ -283,7 +283,7 @@ set register must refuse `engine:set in a replacement`.
 Several candidates are not a choice when every order gives the same game, and
 then the first applies and nobody is asked. That holds only when they are one
 ability several times over: equal entries but for the source, whose sources are
-the same card under the same controller; mandatory, not for one use, with no
+the same card (the copied one, of a copy) under the same controller; mandatory, not for one use, with no
 shield row, and a routine that spends nothing of its source (umbra armor
 destroys its Aura, so two of them are still a choice). One other effect among
 the candidates brings the whole choice back. Regeneration shields on one
@@ -379,6 +379,10 @@ they are not looked at again. It can make a token, when the death of a devoured 
 replaced. The token stands in turn order: before what enters for the players behind the one who creates it
 (`rider::join`), so an earlier player orders its effects before the later player goes on (CR 101.4d), and
 phase 1 stops at it while a choice of a player before that one is open (`apnap::waits_for_earlier`). A batch about one player never stops there.
+
+The token a replacement creates is named by the card whose ability the source has (`replace::rider::token_of`):
+the copied card of a permanent that is a copy (CR 707.2), and of a merged one the component that says it
+(702.140e), never the source's own card.
 
 A token made in place of a death, a sacrifice or another move goes with that move
 (`gx-core::replace::rider`; CR 614.6, 800.4a). While the batch is staged, the
@@ -864,7 +868,8 @@ was before it in the batch is done first). `control::replace::ran` does the rest
   isn't the player who would draw (`ran::cause`; CR 109.5, 614.6): a card that asks whether an opponent
   makes its owner discard it is answered from there. This is our reading; no ruling names the case.
 - The "you" of the routine is the player who would draw. If they leave the game the routine ends with
-  them (CR 800.4a) and the draws of the others go on.
+  them (CR 800.4a) and the draws of the others go on. An effect for a number of draws is used up before its
+  routine asks anything, so it is gone with nobody (`control::replace::ran::use_shields`; CR 614.5).
 - An effect may make such a replacement for a draw to come ("the next time you would draw a card this turn, ...
   instead"). Its routine is a trigger row of the card that no event triggers, as a printed one's is
   (`layout::granted::made_in_place_of_draws`); the body row names it, and the card is the source also when it is gone.

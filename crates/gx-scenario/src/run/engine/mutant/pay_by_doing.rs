@@ -99,16 +99,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PayByDoingPickElseNever,
-        &["118.12", "608.2d"],
+        &["118.12", "608.2d", "118.12a"],
         &[
             "a-real-may-pick-a-milled-land-declined-gets-a-counter",
             "a-real-may-pick-with-no-land-milled-asks-nothing-and-gets-a-counter",
+            "a-real-creature-is-sacrificed-when-no-card-is-put-on-the-bottom",
+            "a-real-creature-is-sacrificed-with-no-card-to-put-on-the-bottom",
         ],
     ),
     (
         M::PayByDoingPickElseAlways,
-        &["118.12"],
-        &["a-real-may-pick-a-milled-land-puts-it-in-hand-and-no-counter"],
+        &["118.12", "118.12a"],
+        &["a-real-may-pick-a-milled-land-puts-it-in-hand-and-no-counter",
+            "a-real-creature-stays-for-a-card-put-on-the-bottom-of-the-library",
+        ],
     ),
     (
         M::PayByDoingAsksController,

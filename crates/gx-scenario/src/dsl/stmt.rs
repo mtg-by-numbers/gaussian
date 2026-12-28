@@ -586,6 +586,7 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "tape-empty" => Expect::TapeEmpty,
         "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
         "unattached" => Expect::Unattached(c.handle()?),
+        "token" => Expect::Token(c.handle()?, c.string("a token's size or subtype")?),
         w @ ("subtype" | "not-subtype") => {
             Expect::Subtype(c.handle()?, c.word("a subtype")?.into(), w == "subtype")
         }

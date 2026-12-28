@@ -10,6 +10,7 @@
 //! | `If` not paid: a sacrifice or a discard | the seat's pick, which joins the same sets |
 //! | `If` not paid: life lost | the seat's bit, and a round of those seats in the batch the sets move in |
 //! | `If` not paid: a number counted up | the seat's bit, and a round of those seats after the sets have moved |
+//! | `If` not paid: the seat kept for a later step | the seat's bit, in the set of `super::kept` |
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -68,6 +69,11 @@ struct Sets {
 }
 
 impl Unless<'_> {
+    /// Whether a seat that does not pay is only kept for a later step.
+    fn keeps(&self) -> bool {
+        matches!(self.loss, Loss::Later(Effect::KeepPlayer(_)))
+    }
+
     /// Whether some pick of a seat is one that `is` takes.
     fn has(&self, is: impl Fn(&Pick<'_>) -> bool) -> bool {
         let paid = matches!(&self.ways, Ways::Picks(v) if v.iter().any(&is));
@@ -130,7 +136,7 @@ fn loss(e: &Effect, me: PlayerRef) -> Option<Loss<'_>> {
             _ => None,
         },
         Effect::LoseLife(PlayerSet::One(p), Value::Fixed(_)) if *p == me => Some(Loss::Later(e)),
-        Effect::BindValue(..) => Some(Loss::Later(e)),
+        Effect::BindValue(..) | Effect::KeepPlayer(_) => Some(Loss::Later(e)),
         _ => None,
     }
 }
@@ -321,6 +327,7 @@ fn ends(
     };
     let (life, later) = match u.loss {
         Loss::Later(e @ Effect::LoseLife(..)) => (Some(e), None),
+        _ if u.keeps() => (None, None),
         Loss::Later(e) => (None, Some(e)),
         Loss::Pick(_) => (None, None),
     };
@@ -361,8 +368,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let code = super::super::seats::code(x.seats);
     let paid = t.reg()?;
     let mark = t.next;
-    let lost = t.reg()?;
-    if matches!(u.loss, Loss::Later(_)) {
+    // The seats kept for a later step are the ones that did not pay: one set, which is empty now.
+    let kept = t.kept_players.filter(|_| u.keeps());
+    let lost = kept.map_or_else(|| t.reg(), Ok)?;
+    if matches!(u.loss, Loss::Later(_)) && kept.is_none() {
         t.lines.push(format!("SUB r{lost}, r{lost}, r{lost}"));
     }
     let inner = t.next;

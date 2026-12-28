@@ -13,6 +13,8 @@ group! {
     LaterDrawIsAnyDraw,
     /// "You may ... instead" of a draw is done unasked (wrong, CR 614.10, 614.11).
     DrawMayIsMust,
+    /// "If you can't" is asked the wrong way round: who did it loses (wrong, CR 609.3).
+    CantIsCould,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -47,6 +49,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-enchantment-takes-a-counter-in-place-of-a-draw-by-choice",
         ],
     ),
+    (
+        M::CantIsCould,
+        &["614.11"],
+        &["a-real-enchantment-returns-a-creature-in-place-of-a-draw-from-no-library"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -55,6 +62,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DrawForgetsLoss, "gx-compile::replace::drawn"),
     (M::LaterDrawIsAnyDraw, "gx-compile::replace::drawn"),
     (M::DrawMayIsMust, "gx-compile::replace::drawn"),
+    (M::CantIsCould, "gx-front::lower::pay::moved"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -64,5 +72,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DrawForgetsLoss => "draw-forgets-loss",
         M::LaterDrawIsAnyDraw => "later-draw-is-any-draw",
         M::DrawMayIsMust => "draw-may-is-must",
+        M::CantIsCould => "cant-is-could",
     }
 }

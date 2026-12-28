@@ -32,7 +32,7 @@ decision p1 choose
 events TriggerPend 0
 
 [actions]
-p1 choose 1
+p1 choose p2
 
 [expect]
 events TriggerPend 1
@@ -64,7 +64,7 @@ p2 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose p2
 
 [expect]
 life p1 22

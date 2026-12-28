@@ -625,9 +625,63 @@ pub(super) fn shown_to_enter(text: &str) -> Vec<String> {
     text.lines().find_map(named).unwrap_or_default()
 }
 
+/// What a card's text says of the choices it asks for as it resolves (CR 608.2d).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::run::engine) struct Asks {
+    /// The words of the one list it has a player choose from, in the order in which the engine numbers them
+    /// (`gx_front::lower::chosen`); empty for a text with no such list, or with two.
+    pub(in crate::run::engine) words: &'static [&'static str],
+    /// It offers a number of cards ("may draw up to three cards"); "draws up to four cards" has the player say one.
+    pub(in crate::run::engine) offers: bool,
+}
+
+/// Reads [`Asks`] from `text`.
+pub(super) fn asks(text: &str) -> Asks {
+    Asks {
+        words: listed(text),
+        offers: text.contains("may draw up to"),
+    }
+}
+
+/// [`Asks::words`] of `text`.
+fn listed(text: &str) -> &'static [&'static str] {
+    const LISTS: [(&str, &[&str]); 4] = [
+        ("hoose odd or even", &gx_front::lower::chosen::PARITY),
+        (
+            "hoose a basic land type",
+            &gx_front::lower::chosen::BASIC_LANDS,
+        ),
+        (
+            "basic land type of your choice",
+            &gx_front::lower::chosen::BASIC_LANDS,
+        ),
+        (
+            "hoose a permanent type",
+            &gx_front::lower::chosen::PERMANENTS,
+        ),
+    ];
+    let mut on = LISTS.iter().filter(|(ask, _)| text.contains(ask));
+    match (on.next(), on.next()) {
+        (Some(&(_, words)), None) => words,
+        _ => &[],
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{keyword_groups, keyword_name, shown_to_enter};
+    use super::{asks, keyword_groups, keyword_name, listed, shown_to_enter};
+
+    #[test]
+    fn the_list_a_text_asks_from_is_read_from_its_words() {
+        assert_eq!(listed("Choose odd or even. Exile them."), ["Odd", "Even"]);
+        let land = "{T}: Target land becomes the basic land type of your choice.";
+        assert_eq!(listed(land)[1], "Island");
+        assert!(listed("Draw a card.").is_empty());
+        let two = "Choose odd or even. Then choose a permanent type.";
+        assert!(listed(two).is_empty());
+        assert!(asks("Each player may draw up to two cards.").offers);
+        assert!(!asks("That player draws up to three cards.").offers);
+    }
 
     #[test]
     fn the_cards_a_land_may_be_shown_are_read_from_its_line() {

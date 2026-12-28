@@ -49,6 +49,10 @@ pub const CHOSEN_TYPE_LINK: u16 = 0x7F46;
 /// that is gone gets no such mark: the op that writes one asks first.
 pub const PLAY_PERMIT_LINK: u16 = 0x7F58;
 
+/// `gx_core::marks::link::FORETOLD`: the card in exile is a foretold one, which is revealed as the game ends or
+/// its owner leaves (CR 702.143f).
+pub const FORETOLD_LINK: u16 = 0x7F5B;
+
 const fn of_gone(link: u16) -> bool {
     link >= GONE_LINKS.0 && link <= GONE_LINKS.1
 }

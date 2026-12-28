@@ -8,7 +8,9 @@
 //! "Leave"; module map row in
 //! [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+use gx_state::event::emit::revealed_at_end;
 use gx_state::event::{Event, EventKind};
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::{Ending, GameStore, Leavers, Place, Rows, StepError, obj_u32, seat_in};
@@ -33,19 +35,35 @@ fn stays_point(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
         && s.status & gx_state::zone::status::PHASED_OUT != 0
 }
 
+/// Whether the object in slot `si` is a card that is revealed as it leaves with its owner (CR 708.9,
+/// 702.143f). A token or a copy has no card to show.
+pub(super) fn revealed(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    si: usize,
+    links: (&[LinkedAbilityRecord], &[u32]),
+    n: usize,
+) -> bool {
+    revealed_at_end(slots, si, links, n)
+        && slots
+            .get(si)
+            .is_some_and(|s| s.status & (zone::status::TOKEN | zone::status::COPY) == 0)
+}
+
 /// The move of card, token or copy `obj` (slot `s`, a game of `n` seats) as a player leaves (CR 800.4a): it
 /// ceases to exist when that player owns it (`owned`) or it is a token or copy on the stack, else, being
-/// another's and still under their control, it is exiled.
+/// another's and still under their control, it is exiled. A card that is `revealed` by that ([`revealed`])
+/// is named by the move that ends it, as its slot is empty after it.
 pub(super) fn goes(
     s: &gx_state::store::d01_store_identity_zones::Slot,
     obj: u32,
     n: usize,
-    owned: bool,
+    (owned, revealed): (bool, bool),
 ) -> Event {
     let not_card =
         s.zone == zone::stack(n) && s.status & (zone::status::TOKEN | zone::status::COPY) != 0;
     if owned || not_card {
-        Event::zone_move(0, obj, pack_dest(zone::NONE, Pos::Top), Cause::Cease)
+        let card = if revealed { u32::from(s.card) } else { 0 };
+        Event::zone_move(0, obj, pack_dest(zone::NONE, Pos::Top), Cause::Cease).with_b(card)
     } else {
         Event::zone_move(0, obj, pack_dest(zone::exile(n), Pos::Top), Cause::Leave)
     }
@@ -57,7 +75,7 @@ impl Leavers {
         s: &gx_state::store::d01_store_identity_zones::Slot,
         i: usize,
     ) -> bool {
-        s.zone != zone::NONE && self.held != Some(i)
+        s.zone != zone::NONE && !self.held.has(i)
     }
 
     /// 800.4a, first step: every object a leaver owns ceases to exist; at
@@ -88,7 +106,8 @@ impl Leavers {
                 && at == place
                 && !stays_point(s)
             {
-                rows.push(goes(s, obj_u32(i, s.incarnation), f.n, true))?;
+                let shown = revealed(f.slots, i, (f.links, f.links_free), f.n);
+                rows.push(goes(s, obj_u32(i, s.incarnation), f.n, (true, shown)))?;
                 left -= 1;
             }
         }
@@ -155,7 +174,7 @@ impl Leavers {
             if !seat_in(self.mask, ctl) || self.returns(g, prog, obj, ending) {
                 continue;
             }
-            rows.push(goes(s, obj, f.n, false))?;
+            rows.push(goes(s, obj, f.n, (false, false)))?;
         }
         Ok(())
     }

@@ -1,0 +1,91 @@
+# CR 603.7c, 611.2a: two creatures block a real creature (Oracle id 50c8c7e2), which dies. At the end of combat its
+# controller still gains control of both, and keeps them, as the ruling of 2008-04-01 says.
+scenario a-real-creature-takes-its-blockers-at-the-end-of-combat-and-keeps-them
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag control delayed block oracle multiplayer
+def "Stand-in Charmer" oracle 50c8c7e2-1b45-44b2-a50b-3b514d4c4c42
+def "Stand-in Beast" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Stand-in Kavu" oracle 01565f61-a3c8-42ca-99f3-07cfc64034a2
+
+[setup]
+card p1 battlefield "Stand-in Charmer" as @e
+card p2 battlefield "Stand-in Beast" as @b
+card p2 battlefield "Stand-in Kavu" as @k
+card p2 battlefield "Stand-in Beast" as @o
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @e p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b @e
+p2 block @k @e
+p2 block done
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @b p2
+controller @k p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+
+[expect]
+zone @e graveyard
+stack 2
+controller @b p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @b p1
+controller @k p1
+controller @o p2
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+controller @b p1
+controller @k p1
+zone @b battlefield

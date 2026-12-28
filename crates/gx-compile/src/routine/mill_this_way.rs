@@ -910,7 +910,8 @@ pub(super) fn fold(
     fold_where(op, p, (k, &found), c, t)
 }
 
-/// [`fold`] over the members of effect `k`'s set that pass `f` as they are now.
+/// [`fold`] over the members of effect `k`'s set that pass `f` as they are now; `f` may ask for the
+/// cards the loop's player owns (CR 108.3).
 pub(super) fn fold_where(
     op: &str,
     p: Prop,
@@ -925,6 +926,7 @@ pub(super) fn fold_where(
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
     };
+    let (seat, f) = &of_loops_player(f, t);
     let found = filter_ref(c, f, t)?;
     let (acc, o, yes, val) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
@@ -933,6 +935,13 @@ pub(super) fn fold_where(
     t.lines.push(format!("TEST r{yes}, {found}, r{o}"));
     let skip = t.pc();
     t.lines.push(String::new());
+    // Wrong compile (scenario mutant, CR 108.3): each player's number is of every player's cards.
+    let seat = seat.filter(|_| !crate::toggle::on("moved-sum-of-every-owner"));
+    let other = seat.map(|s| {
+        t.lines.push(format!("GET r{val}, r{o}, #{}", prop::OWNER));
+        t.lines.push(format!("EQ r{val}, r{val}, r{s}"));
+        hole(t)
+    });
     t.lines.push(format!("GET r{val}, r{o}, #{code}"));
     t.lines.push(format!("{op} r{acc}, r{acc}, r{val}"));
     let next = t.pc();
@@ -943,6 +952,9 @@ pub(super) fn fold_where(
     }
     if let Some(l) = t.lines.get_mut(skip) {
         *l = format!("JUMP_IF_NOT r{yes}, #{next}");
+    }
+    if let Some(at) = other {
+        fill(t, at, format!("JUMP_IF_NOT r{val}, #{next}"));
     }
     Ok(format!("r{acc}"))
 }

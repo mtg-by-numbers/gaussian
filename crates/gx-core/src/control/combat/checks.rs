@@ -145,6 +145,8 @@ pub(super) struct Active {
     min_blockers: bool,
     attack_where: bool,
     goaded: bool,
+    /// Some check lets a creature block as though the attacker had no landwalk.
+    despite: bool,
     /// Some check says who may attack together (1), or block together (2).
     company: u8,
     /// The [`Kind::Company`] role this declaration does not ask about: such a check takes no row.
@@ -178,6 +180,7 @@ impl Active {
         min_blockers: false,
         attack_where: false,
         goaded: false,
+        despite: false,
         company: 0,
         unasked: 2,
         overflow: false,
@@ -243,7 +246,7 @@ impl Active {
         let role = row.check.pips[gx_prog::combat::company::ROLE];
         // Engine point (CR 508.1c): wrong, a check on blockers takes the place of one on attackers.
         let unasked = role == self.unasked && !gx_state::mutant::on("company-of-both-roles");
-        if row.check.kind == Kind::Company && unasked {
+        if matches!(row.check.kind, Kind::Company | Kind::CantAttackUnless) && unasked {
             return;
         }
         let Some(dst) = self.rows.get_mut(self.n) else {
@@ -283,8 +286,14 @@ impl Active {
                 Kind::CantBeBlockedBy => self.block_filters = true,
                 Kind::MaxBlockers => self.max_blockers = true,
                 Kind::MinBlockers => self.min_blockers = true,
+                // Engine point (CR 509.1b): the wrong engine reads no such check on a blocker.
+                Kind::CantAttackUnless if row.of_blockers() => {
+                    self.block_filters |= !gx_state::mutant::on("block-unless-unread");
+                }
                 Kind::CantAttackYou | Kind::CantAttackUnless => self.attack_where = true,
                 Kind::GoadedBySource => self.goaded = true,
+                // Engine point (CR 609.4): the wrong engine reads no such check.
+                Kind::Despite => self.despite = !gx_state::mutant::on("despite-unread"),
                 // Engine point (CR 508.1c, 509.1b): the wrong engine reads no such check.
                 Kind::Company if !gx_state::mutant::on("company-unread") => {
                     self.company |= 1 << (row.check.pips[gx_prog::combat::company::ROLE] & 1);
@@ -493,6 +502,9 @@ impl Active {
             return false;
         }
         for row in self.rows.iter().take(self.n) {
+            if row.check.kind == Kind::CantAttackUnless && attack_where::bars_block(cx, row, b) {
+                return true;
+            }
             if row.check.kind != Kind::CantBeBlockedBy
                 || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, a)
             {
@@ -608,6 +620,11 @@ pub(in crate::control) fn passes_in<B: ?Sized>(
 }
 
 impl Row {
+    /// Whether a [`Kind::CantAttackUnless`] or [`Kind::Company`] check is about blockers.
+    const fn of_blockers(&self) -> bool {
+        self.check.pips[gx_prog::combat::company::ROLE] == 1
+    }
+
     /// Whether this check's game-state condition holds at this declaration
     /// step (CR 611.3a): its source is untapped (CR 110.5) or is an attacking
     /// creature (CR 506.4, 508.4), or its controller has a story (CR 702.195b). A creature put onto the battlefield

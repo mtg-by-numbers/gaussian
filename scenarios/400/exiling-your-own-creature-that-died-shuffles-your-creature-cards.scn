@@ -1,0 +1,50 @@
+# Four seats. p1's own creature (e7438616) dies. p1 is asked once, exiles it and shuffles the creature cards of their
+# graveyard into their library (CR 400.7e, 608.2c).
+scenario exiling-your-own-creature-that-died-shuffles-your-creature-cards
+cites 400.7e
+source cr-rule 400.7e
+seats 4
+format commander
+tag oracle trigger optional shuffle
+def "Card A" oracle e7438616-cc42-4a6d-a7e3-5856cb0782fa
+def "Card K" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @x
+card p1 hand "Card K" as @m
+mana p1 {1}{B}{B}
+card p1 graveyard "Card B" as @q
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @x exile
+zone @q library
+zone @m graveyard
+stack 0

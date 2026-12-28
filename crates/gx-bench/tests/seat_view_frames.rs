@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use core::mem::offset_of;
-use gx_blob::redact::{N4, redact};
+use gx_blob::redact::{N4, cover};
 use gx_blob::{CodecError, Invalid, StoreCodec};
 use gx_state::event::emit::{
     CHOOSE_KIND, NO_BODY, REDACTED_RESOLVE, RESOLVE_KIND, TURN_KIND, frame, frame_bytes,
@@ -110,7 +110,7 @@ fn redact_clears_a_hidden_hand_pick_in_a_choose_frame() {
     let armed = gx_alloc::check::arm();
     let end = g.encode(&mut blob).unwrap();
     for seat in 0..N as u8 {
-        let k = redact(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
+        let k = cover(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
         assert_eq!(k, end);
         back.decode(&seat_blob[..end]).unwrap();
         for &h in &hand[..2] {
@@ -214,7 +214,7 @@ fn every_frame_kind_redacts_as_the_audit_says() {
     let armed = gx_alloc::check::arm();
     let end = g.encode(&mut blob).unwrap();
     for seat in 0..N as u8 {
-        redact(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
+        cover(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
         assert_eq!(
             back.decode(&seat_blob[..end]),
             Err(CodecError::Invalid(Invalid::RedactedResolve)),
@@ -272,7 +272,7 @@ fn redact_frames_equals_the_blob_redaction() {
     let end = g.encode(&mut blob).unwrap();
     for seat in 0..N as u8 {
         assert_eq!(
-            redact(&N4, &blob[..end], seat, &mut seat_blob).unwrap(),
+            cover(&N4, &blob[..end], seat, &mut seat_blob).unwrap(),
             end
         );
         *copy = **g;
@@ -296,6 +296,8 @@ fn redact_frames_equals_the_blob_redaction() {
         // HAND frame: the hand cards a seat does not own.
         let (not2, not1) = (usize::from(seat != 2), usize::from(seat != 1));
         assert_eq!(cleared, 2 + (not2 + not1) + 2 + not2, "seat {seat}");
+        // The generator is no part of a view: only the blob's copy blanks it (CR 401.2).
+        copy.header.rng = gx_state::store::d01_store_identity_zones::Header::ZERO.rng;
         assert_eq!(copy.encode(&mut view_blob).unwrap(), end);
         assert!(
             seat_blob[..end] == view_blob[..end],

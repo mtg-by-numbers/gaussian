@@ -359,6 +359,15 @@ pub const CAUSED_IS: i16 = 4;
 /// It is one of the controller's own first `value` turns of the game (CR 500.1, 102.1): their turn
 /// now, and of the turns they have begun at most so many. `cmp` [`super::cmp::NE`] negates it.
 pub const FIRST_TURNS: u8 = 73;
+/// The turn is the one the delayed trigger waits for (CR 603.7a, 603.7b): of `value`
+/// [`EXTRA_TURN`] the extra turn that was added as it was made, of [`NEXT_TURN`] the next turn of its
+/// controller. Read of the number the record keeps (`gx_prog::delayed::TURN`), so only a delayed
+/// trigger of such a key has it.
+pub const ITS_TURN: u8 = 74;
+/// The `value` of [`ITS_TURN`] for the extra turn that the op before the `DELAY` added.
+pub const EXTRA_TURN: i16 = 0;
+/// The `value` of [`ITS_TURN`] for the next turn of the trigger's controller.
+pub const NEXT_TURN: i16 = 1;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -478,4 +487,5 @@ pub const ALL: &[(u8, &str)] = &[
     (HOLDS, "HOLDS"),
     (CAUSED, "CAUSED"),
     (FIRST_TURNS, "FIRST_TURNS"),
+    (ITS_TURN, "ITS_TURN"),
 ];

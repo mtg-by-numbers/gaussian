@@ -1,0 +1,63 @@
+# The same quality (Oracle id 6077e650-32f9-4954-8286-9c8a3f3227ae) reaches a creature card that an opponent owns and that is
+# not on the battlefield (ruling of 2014-02-01): the second player's reinforce, an ability of a card they discard, does not
+# find the creature, and its controller's own does.
+scenario a-real-protection-from-creatures-your-opponents-control-reaches-creature-cards
+cites 702.16b
+source cr-rule 702.16b
+seats 4
+format commander
+tag keyword protection player multiplayer oracle graveyard activate
+def "Mist Word" oracle 6077e650-32f9-4954-8286-9c8a3f3227ae
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Hearth Runner" oracle 04120095-74a5-4284-bfba-aeb0b509dc84
+
+[setup]
+card p1 hand "Mist Word" as @y
+card p1 battlefield "Red Giant" as @h
+card p2 battlefield "Red Giant" as @g
+card p1 hand "Hearth Runner" as @c1
+card p2 hand "Hearth Runner" as @c2
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @y target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 op ADD_MANA p1 74496
+p1 op ADD_MANA p1 74496
+p1 activate @c1
+
+[expect]
+offered target @h
+offered target @g
+
+[actions]
+p1 choose target @g
+p1 choose @c1
+p1 pass
+
+[actions]
+p2 op ADD_MANA p2 74496
+p2 op ADD_MANA p2 74496
+p2 activate @c2
+
+[expect]
+offered target @g
+not-offered target @h
+
+[actions]
+p2 choose target @g
+p2 choose @c2
+
+[expect]
+decision p2 priority

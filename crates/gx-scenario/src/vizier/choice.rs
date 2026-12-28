@@ -31,6 +31,8 @@ enum Numbering {
     Counters,
     /// The number goes through as written.
     Verbatim,
+    /// A place, counted from 1, in a range of numbers that begins with this one.
+    Place(u32),
 }
 
 fn numbering(p: &PendingChoice) -> Numbering {
@@ -54,7 +56,13 @@ fn numbering(p: &PendingChoice) -> Numbering {
         Numbering::OneBased
     } else if p.options == Some(Options::Payment) {
         Numbering::Paid
+    } else if let (Some(Options::Amount), false, &[first, _, _, ..]) =
+        (p.options, p.offers, p.choices.as_slice())
+    {
+        // "Choose a number between 0 and 13", "draws up to four cards": the place in the range.
+        Numbering::Place(first)
     } else {
+        // A number that is offered ("you may draw a card": 0 or 1) is that number.
         Numbering::Verbatim
     }
 }
@@ -104,6 +112,27 @@ fn is_pick_list(p: &PendingChoice) -> bool {
     matches!(p.topic, "permanent" | "hand" | "library")
 }
 
+/// Whether the decision is one kind's pick: a list that may be left, or one that takes one card.
+fn is_kind_pick(p: &PendingChoice) -> bool {
+    is_pick_list(p) && (p.done || p.required == 1)
+}
+
+/// Every order of `n` picks, as they stand first; for more than four only that one.
+fn orders(n: usize) -> Vec<Vec<usize>> {
+    let mut all = vec![Vec::new()];
+    if n > 4 {
+        return vec![(0..n).collect()];
+    }
+    for _ in 0..n {
+        let longer = |o: &Vec<usize>| -> Vec<Vec<usize>> {
+            let next = (0..n).filter(|i| !o.contains(i));
+            next.map(|i| [o.as_slice(), &[i]].concat()).collect()
+        };
+        all = all.iter().flat_map(longer).collect();
+    }
+    all
+}
+
 /// A tap / untap / decline list: the fixture answers it with two booleans. An option that can't be
 /// done is left out of it (CR 608.2d); each of the others keeps its number.
 pub(super) fn three_way(p: &PendingChoice) -> bool {
@@ -135,7 +164,21 @@ impl Driver<'_> {
         }
     }
 
-    /// `choose for $x choice 0 = N` (CR 105.1, 616.1, 700.2a, 702.136a).
+    /// `choose for $x choice 0 = N`. Of replacement effects on offer the suite takes `N` only for an effect of `$x`,
+    /// so that source says which one (CR 616.1).
+    pub(super) fn choose_number_for(&mut self, by: usize, of: &str, n: i64) -> Result<(), Refusal> {
+        let several = |p: PendingChoice| p.topic == "replacement" && p.choices.len() > 1;
+        if self.pending_choice()?.is_some_and(several) {
+            let from = self.replacement_from(of)?;
+            let from = from.map_or_else(|| self.replacement_left_by(of), |c| Ok(Some(c)))?;
+            if let Some(c) = from {
+                return self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(c))]);
+            }
+        }
+        self.choose_number(by, n)
+    }
+
+    /// The number `N`, whatever it is for (CR 105.1, 616.1, 700.2a, 702.136a).
     pub(super) fn choose_number(&mut self, by: usize, n: i64) -> Result<(), Refusal> {
         let Some(p) = self.pending_choice()? else {
             if self.regen_shield_number(by, n)? || self.showed_no_card(by, n)? {
@@ -188,10 +231,19 @@ impl Driver<'_> {
             let arm = if n == 1 { 5 } else { n - 2 };
             return self.apply(by, Verb::Choose, vec![Arg::Int(arm)]);
         }
+        // Of "odd or even" a case counts even first, the engine odd (CR 107.1).
+        if p.words == gx_front::lower::chosen::PARITY && (1..=2).contains(&n) {
+            return self.apply(by, Verb::Choose, vec![Arg::Int(2 - n)]);
+        }
         match numbering(p) {
             Numbering::OneBased if n < 1 => Err(super::never_asked("a number below the first")),
             Numbering::OneBased => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),
             Numbering::Verbatim => self.apply(by, Verb::Choose, vec![Arg::Int(n)]),
+            Numbering::Place(_) if n < 1 => Err(super::never_asked("a number below the first")),
+            Numbering::Place(first) => {
+                let n = (n - 1).saturating_add(i64::from(first));
+                self.apply(by, Verb::Choose, vec![Arg::Int(n)])
+            }
             Numbering::Counters => self.riot_counters(by, n),
             Numbering::Price if (1..=2).contains(&n) => {
                 self.apply(by, Verb::Choose, vec![Arg::Int(2 - n)])
@@ -218,6 +270,9 @@ impl Driver<'_> {
         match self.pending_choice()? {
             Some(p) if p.options == Some(Options::Payment) => {
                 let n = if p.done { n } else { n.saturating_add(1) };
+                self.apply(by, Verb::Choose, vec![Arg::Int(n)])
+            }
+            Some(p) if matches!(numbering(&p), Numbering::Place(_)) => {
                 self.apply(by, Verb::Choose, vec![Arg::Int(n)])
             }
             _ => self.choose_number(by, n),
@@ -276,10 +331,23 @@ impl Driver<'_> {
         let quoted = word.strip_prefix('"');
         let word = quoted.unwrap_or(word);
         if quoted.is_some() && self.pending_choice()?.is_some_and(|p| p.names) {
-            return self.apply(by, Verb::Choose, vec![Arg::Name(word.into())]);
+            // The card has a definition of its own, whether or not one is in the game.
+            let row = super::named_id(quoted)
+                .and_then(|id| super::def_ids(self.case).iter().position(|&d| d == id));
+            let Some(row) = row else {
+                return Err(super::never_asked(
+                    "the name of a card that is not in the card data",
+                ));
+            };
+            return self.apply(by, Verb::Choose, vec![Arg::Name(format!("c{row}"))]);
         }
-        if self.calls_a_coin(by, word) || self.replacement_of(by, of, word)? {
+        if self.calls_a_coin(by, word) {
             return Ok(());
+        }
+        if word.eq_ignore_ascii_case("true")
+            && let Some(c) = self.replacement_from(of)?
+        {
+            return self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(c))]);
         }
         if let Some(p) = self.pending_choice()?
             && (self.keeps_tapped(at, by, (of, word), &p)? || self.answer_word(at, by, word, &p)?)
@@ -337,19 +405,36 @@ impl Driver<'_> {
         Ok(true)
     }
 
-    /// `true` for the source of one of the replacement effects on offer applies that one (CR 616.1).
-    fn replacement_of(&mut self, by: usize, of: &str, word: &str) -> Result<bool, Refusal> {
+    /// The number of the replacement effect on offer whose source is `of` (CR 616.1); `None` unless several are.
+    fn replacement_from(&mut self, of: &str) -> Result<Option<u32>, Refusal> {
         let several = |p: PendingChoice| p.topic == "replacement" && p.choices.len() > 1;
-        if !word.eq_ignore_ascii_case("true") || !self.pending_choice()?.is_some_and(several) {
-            return Ok(false);
-        }
-        let Some(h) = self.handles.get(of).cloned() else {
-            return Ok(false);
+        let (true, Some(h)) = (
+            self.pending_choice()?.is_some_and(several),
+            self.handles.get(of).cloned(),
+        ) else {
+            return Ok(None);
         };
-        if !matches!(self.eng.offers_replacement_of(&h), Some(Ok(true))) {
-            return Ok(false);
+        Ok(self.eng.replacement_of(&h).and_then(Result::ok).flatten())
+    }
+
+    /// The one replacement effect on offer that has no source among the case's objects, for a source `of` that has
+    /// left the battlefield or never was there: a spell that resolved (CR 611.2, 616.1).
+    fn replacement_left_by(&mut self, of: &str) -> Result<Option<u32>, Refusal> {
+        let names: Vec<String> = self.handles.keys().cloned().collect();
+        let mut left = self.pending_choice()?.map_or_else(Vec::new, |p| p.choices);
+        for name in &names {
+            let Some(n) = self.replacement_from(name)? else {
+                continue;
+            };
+            left.retain(|&c| c != n);
         }
-        self.say(by, Arg::Handle(h))
+        let there = self.handles.get(of).cloned();
+        let read = self.read()?;
+        let there = there.and_then(|h| zone_of(&read, &h));
+        Ok(match left.as_slice() {
+            &[one] if there.is_none_or(|(z, _)| z != Zone::Battlefield) => Some(one),
+            _ => None,
+        })
     }
 
     /// Answers `p` with `word` where the engine does not take the word as it is; `false` when it does.
@@ -380,6 +465,10 @@ impl Driver<'_> {
         }
         if self.three_way_word(at, by, word, p)? {
             return Ok(true);
+        }
+        // One of the values the card's text lists, by its name (CR 205.2a, 305.6).
+        if let Some(i) = p.words.iter().position(|w| w.eq_ignore_ascii_case(word)) {
+            return self.say(by, Arg::Int(i as i64));
         }
         if let Some(i) = option_answer(p, word) {
             return self.say(by, Arg::Int(i));
@@ -1022,7 +1111,8 @@ impl Driver<'_> {
 
     /// One list of cards where one instruction asks kind by kind ("a creature card and/or a
     /// land card", CR 608.2d): each card is named where it is offered, and a kind with none
-    /// of the list is declined. One card is the open pick's own answer, never a later kind's; an
+    /// of the list is declined, or, where one must be named ("a Cleric, a Rogue"), it is one that an earlier
+    /// kind has. A list whose order does not fit the kinds is tried in the others. One card is the open pick's own answer, never a later kind's; an
     /// empty list with nothing after it declines every kind.
     pub(super) fn pick_by_kinds(
         &mut self,
@@ -1033,10 +1123,7 @@ impl Driver<'_> {
         if targets.len() == 1 || (targets.is_empty() && self.next_chooses(by)) {
             return Ok(false);
         }
-        if !self
-            .pending_choice()?
-            .is_some_and(|p| is_pick_list(&p) && p.done)
-        {
+        if !self.pending_choice()?.is_some_and(|p| is_kind_pick(&p)) {
             return Ok(false);
         }
         let mut rest: Vec<(Arg, usize)> = Vec::with_capacity(targets.len());
@@ -1055,16 +1142,18 @@ impl Driver<'_> {
         }
         let picked: Vec<usize> = rest.iter().map(|r| r.1).collect();
         let answered = self.picks_follow(at, by);
-        let tried = self
-            .probe()
-            .map(|mut p| p.answer_kinds(by, rest.clone(), answered));
-        if !matches!(tried, Some(Ok(true)))
-            || !self.answer_kinds(by, std::mem::take(&mut rest), answered)?
-        {
-            return Ok(false);
+        for order in orders(rest.len()) {
+            let rest: Vec<_> = order.iter().map(|&i| rest[i].clone()).collect();
+            let tried = self
+                .probe()
+                .map(|mut p| p.answer_kinds(by, rest.clone(), answered));
+            if matches!(tried, Some(Ok(true))) {
+                let taken = self.answer_kinds(by, rest, answered)?;
+                self.note_explicit_slots(&picked);
+                return Ok(taken);
+            }
         }
-        self.note_explicit_slots(&picked);
-        Ok(true)
+        Ok(false)
     }
 
     /// Answers each kind's pick with a card of `rest` it offers, else declines it; whether
@@ -1080,8 +1169,9 @@ impl Driver<'_> {
         // The open pick is always this statement's to answer.
         let mut asked = false;
         let mut taken: Vec<(String, Zone, Option<u8>)> = Vec::new();
+        let mut used: Vec<(Arg, usize)> = Vec::new();
         let resolving = top_of_stack(&self.read()?);
-        while let Some(p) = self.pending_choice()?.filter(|p| is_pick_list(p) && p.done) {
+        while let Some(p) = self.pending_choice()?.filter(is_kind_pick) {
             let read = self.read()?;
             // The next player's pick is theirs to answer.
             let asks_by = read.decision.is_some_and(|d| usize::from(d.0) == by);
@@ -1097,7 +1187,9 @@ impl Driver<'_> {
             let next = rest.iter().position(|r| super::ordinals::offers(&p, r.1));
             let arg = match next {
                 Some(i) => {
-                    let arg = rest.remove(i).0;
+                    let pick = rest.remove(i);
+                    used.push(pick.clone());
+                    let arg = pick.0;
                     if let Arg::Handle(h) = &arg
                         && let Some((z, s)) = zone_of(&read, h)
                     {
@@ -1106,7 +1198,11 @@ impl Driver<'_> {
                     arg
                 }
                 None if rest.is_empty() && answered && asked => break,
-                None => Arg::Word("done".into()),
+                None if p.done => Arg::Word("done".into()),
+                None => match used.iter().find(|r| super::ordinals::offers(&p, r.1)) {
+                    Some(again) => again.0.clone(),
+                    None => return Ok(false),
+                },
             };
             self.apply(by, Verb::Choose, vec![arg])?;
             asked = true;

@@ -31,6 +31,7 @@
 //! Cost: cold; runs only for a permanent whose entry asks for a choice.
 
 use gx_prog::chosen::{self, Question};
+use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -91,23 +92,39 @@ fn is_type(prog: &dyn Program, of: u16, id: u16) -> bool {
 fn offers(prog: &dyn Program, ask: Question) -> impl Iterator<Item = u16> + '_ {
     let (ids, of) = match ask {
         Question::Subtype(of) => (1..type_end(prog), of),
+        Question::BasicLand(_) => (1..type_end(prog), ty::LAND),
         // A name has a rule of its own (`choose::name`).
         Question::Name => (0..0, 0),
-        Question::Colour | Question::Option(_) | Question::Seat | Question::Number => {
-            (0..ask.options().unwrap_or(0), 0)
-        }
+        Question::Colour
+        | Question::Option(_)
+        | Question::Seat
+        | Question::Number
+        | Question::CardType(_) => (0..ask.options().unwrap_or(0), 0),
     };
-    ids.filter(move |&id| of == 0 || is_type(prog, of, id))
+    ids.filter(move |&id| (of == 0 || is_type(prog, of, id)) && listed(prog, ask, id))
 }
 
-/// Whether `prog` offers anything in the entry choice of `link`. One that is
-/// no kept value (riot, unleash, a price; read ahead, whose final chapter
-/// number is 1 or more, CR 702.155b) always does.
-pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
-    match chosen::of_link(link).and_then(chosen::row) {
-        Some(r) => offers(prog, r.ask).next().is_some(),
-        None => true,
+/// Whether value `id` is on the list of `ask`, if it has one: basic land types (CR 305.6) or card
+/// types (CR 205.2a).
+fn listed(prog: &dyn Program, ask: Question, id: u16) -> bool {
+    // Engine point (CR 607.2d): wrong, the list the card names is not kept to.
+    if gx_state::mutant::on("entry-choice-list-ignored") {
+        return true;
     }
+    match ask {
+        Question::BasicLand(of) => {
+            let at = prog.basic_land_subtypes().iter().position(|&b| b == id);
+            at.is_some_and(|i| of >> i & 1 != 0)
+        }
+        Question::CardType(of) => of.checked_shr(u32::from(id)).is_some_and(|t| t & 1 != 0),
+        _ => true,
+    }
+}
+
+/// Whether `prog` offers anything in the entry choice of kind `k` with the entering face's
+/// `except` ([`chosen::asked`]).
+pub(super) fn any_candidate(prog: &dyn Program, k: u8, except: Option<u8>) -> bool {
+    chosen::asked(k, except).is_some_and(|ask| offers(prog, ask).next().is_some())
 }
 
 /// Whether `prog` has a creature type besides subtype id `except`, 0 for none (CR 101.3, 608.2d).
@@ -128,16 +145,28 @@ pub(crate) fn set_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 /// The frame kind that poses `ask`.
 pub(crate) const fn frame_kind(ask: Question) -> u8 {
     match ask {
-        Question::Subtype(_) => kind::TYPE,
+        Question::Subtype(_) | Question::BasicLand(_) => kind::TYPE,
         Question::Colour => kind::COLOUR,
-        Question::Option(_) | Question::Number => kind::WORD,
+        Question::Option(_) | Question::Number | Question::CardType(_) => kind::WORD,
         Question::Seat => kind::PLAYER,
         Question::Name => kind::NAME,
     }
 }
 
-/// What a frame of kind `k` asks: the first kept value it poses.
-fn asked(k: u8) -> Option<Question> {
+/// What the frame at `at` asks: the kept value its `Replace` frame waits for, as the entering face
+/// limits it (CR 614.1c), else the first one its kind poses.
+fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<Question> {
+    let k = byte(cx.g, at + super::CKIND) & 0x0f;
+    let dest = cx.read(at + DEST, 2) as u16;
+    if let Some(g) = cx.frame(dest).filter(|g| g.kind == FrameKind::Replace)
+        && let Some(kept) = super::super::replace::asked_link(cx, g).and_then(chosen::of_link)
+    {
+        let except = super::super::replace::entry_except(cx, g, kept);
+        return chosen::asked(kept, except);
+    }
     let mut asks = chosen::ROWS.iter().map(|r| r.ask);
     asks.find(|&a| frame_kind(a) == k)
 }
@@ -170,7 +199,6 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) {
     let at = f.at as usize;
     let prog = cx.env.derive.prog;
-    let k = byte(cx.g, at + super::CKIND) & 0x0f;
     // CR 702.155b: read ahead offers chapter 1 up to the final chapter number.
     if let Some(n) = ahead_n(cx, at) {
         for i in 0..u32::from(n) {
@@ -194,7 +222,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let _ = super::super::replace::hosts(cx, g, host, |h| sink.push(code(class::CHOOSE, h)));
         return;
     }
-    let Some(ask) = asked(k) else { return };
+    let Some(ask) = asked(cx, at) else { return };
     let skip = excluded(cx, at);
     for i in offers(prog, ask).filter(|&i| Some(i) != skip) {
         if !sink.push(code(class::CHOOSE, u32::from(i))) {
@@ -397,7 +425,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return cx.set(at + PICKED, 1, 1);
     }
     let prog = cx.env.derive.prog;
-    let ask = asked(byte(cx.g, at + super::CKIND) & 0x0f);
+    let ask = asked(cx, at);
     if class_of(action) != class::CHOOSE
         || !ask.is_some_and(|a| offers(prog, a).any(|i| u32::from(i) == arg_of(action)))
         || excluded(cx, at).is_some_and(|x| u32::from(x) == arg_of(action))

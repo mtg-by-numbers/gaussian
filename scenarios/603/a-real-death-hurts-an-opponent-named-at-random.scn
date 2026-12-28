@@ -1,0 +1,58 @@
+# At combat one opponent is named at random to be attacked, and as the creature dies another draw names
+# the opponent who is the target (CR 603.3d, 508.1d). Its controller is never drawn.
+scenario a-real-death-hurts-an-opponent-named-at-random
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger target random oracle
+def "Stand-in Knight" oracle 2fa681b2-ca94-4f0c-83a4-98f00b8e1af8
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Stand-in Knight" as @k
+card p1 battlefield "Stand-in Altar" as @a
+tape pick 3 2
+tape pick 3 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @k p4
+not-offered attack @k p2
+
+[actions]
+p1 attack @k p4
+p1 activate @a sacrifice @k
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 40
+life p4 40
+life p1 40
+tape-empty

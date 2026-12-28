@@ -45,6 +45,12 @@ pub mod link {
     /// (`ACT_LIMIT_BIT | routine`, CR 602.5b), disjoint from card ids and from
     /// `ENGINE`. A bit, not an id.
     pub const ACT_LIMIT_BIT: u16 = 0x8000;
+    /// The card an ability comes from that its source has as one of "all activated abilities of" a set
+    /// (`gx_prog::spell::LINK_ORIGIN`, CR 607.5): on the ability on the stack and on each card it exiles,
+    /// `value` that card's tag. An object-lifetime mark (CR 400.7), freed by `control::links` with the link.
+    pub const LINK_ORIGIN: u16 = gx_prog::spell::LINK_ORIGIN;
+    /// The same beside a row of [`RESOLVED`], with the same owner. Per-turn.
+    pub const RESOLVED_ORIGIN: u16 = 0x7E9A;
     /// The one id shared by every loyalty ability of one permanent (CR 606.3).
     pub const LOYALTY: u16 = 0xFFFF;
 
@@ -80,6 +86,11 @@ pub mod link {
     /// Id on a permanent holding the number its controller chose as it entered (CR 107.1, 607.2d,
     /// 614.12).
     pub const CHOSEN_NUMBER: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::NUMBER);
+    /// The card type an entering permanent's controller chose for it (CR 205.2a, 607.2d), kept as
+    /// the kinds above are; object lifetime.
+    pub const CHOSEN_CARD_TYPE: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::CARD_TYPE);
+    /// Odd or even, chosen as a permanent enters (CR 607.2d); object lifetime.
+    pub const CHOSEN_PARITY: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::PARITY);
     /// Id on a spell on the stack holding how many +1/+1 counters effects had it enter with, over
     /// all of them (CR 614.1c, 614.12); read as it enters. An object-lifetime mark (CR 400.7).
     pub const ENTERS_WITH_PLUS: u16 = gx_prog::enter::ENTERS_WITH[0].link;
@@ -87,11 +98,12 @@ pub mod link {
     pub const ENTERS_WITH_LOYALTY: u16 = gx_prog::enter::ENTERS_WITH[1].link;
     /// The same of a given sunburst's counters: charge, or +1/+1 on a creature (CR 702.44a).
     pub const ENTERS_WITH_CHARGE: u16 = gx_prog::enter::ENTERS_WITH[2].link;
-    /// Id on an ability on the stack made while a copy effect had unlinked its
-    /// source's entry choice (CR 607.5a): no choice was made for it, whatever
-    /// its source is or where it is as it resolves (CR 113.7a). `value` is 1.
-    /// An object-lifetime mark (CR 400.7).
-    pub const MADE_UNLINKED: u16 = 0x7F4E;
+    /// Id on an ability on the stack made while a copy effect gave its source its abilities
+    /// (`gx_prog::spell::MADE_UNLINKED`, CR 607.5, 607.5a): no choice was made for it, whatever its source
+    /// is or where it is as it resolves (CR 113.7a), and the cards exiled with its source before are none
+    /// of its. On a card in exile: such an ability exiled it. `value` is the card id copied; it is not
+    /// read beside [`LINK_ORIGIN`]. An object-lifetime mark (CR 400.7).
+    pub const MADE_UNLINKED: u16 = gx_prog::spell::MADE_UNLINKED;
     /// Retired, never reused: the Ring's tempt count (CR 701.54c) is the seat
     /// fact `ring_level` (`gx_state::facts`, D-ARCH1).
     pub const RING_LEVEL: u16 = 0x7F54;
@@ -527,6 +539,8 @@ pub mod link {
         (CHOSEN_PLAYER, "CHOSEN_PLAYER"),
         (CHOSEN_NAME, "CHOSEN_NAME"),
         (CHOSEN_NUMBER, "CHOSEN_NUMBER"),
+        (CHOSEN_CARD_TYPE, "CHOSEN_CARD_TYPE"),
+        (CHOSEN_PARITY, "CHOSEN_PARITY"),
         (MADE_UNLINKED, "MADE_UNLINKED"),
         (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
@@ -602,6 +616,8 @@ pub mod link {
         (once_taken_id(7, 5), "ONCE_TAKEN_7_5"),
         (once_taken_id(7, 6), "ONCE_TAKEN_7_6"),
         (once_taken_id(7, 7), "ONCE_TAKEN_7_7"),
+        (LINK_ORIGIN, "LINK_ORIGIN"),
+        (RESOLVED_ORIGIN, "RESOLVED_ORIGIN"),
         (RESOLVED, "RESOLVED_0"),
         (RESOLVED + 1, "RESOLVED_1"),
         (RESOLVED + 2, "RESOLVED_2"),
@@ -719,6 +735,8 @@ pub mod link {
         (PAID_OBJECT, PAID_OBJECT),
         (PAIRED, PAIRED),
         (PILE_FIRST, PILE_FIRST),
+        (LINK_ORIGIN, LINK_ORIGIN),
+        (RESOLVED_ORIGIN, RESOLVED_ORIGIN),
         LATER_OBJECT,
         (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),

@@ -1,0 +1,66 @@
+# Three modes, one for each of three opponents: a sacrifice, a discard and a loss of life
+# (CR 700.2b, 601.2c). One opponent has left before it resolves, and the two others get theirs.
+scenario a-real-dying-creature-gives-each-of-three-opponents-a-mode
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Lich" oracle 6dc7f837-158f-4ccf-86a5-a07a20891ec5
+def "Stand-in Outlet" oracle 0dcefc00-9425-43e3-bd47-1e34fff8b0e2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Lich" as @d
+card p1 battlefield "Stand-in Outlet" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p3 hand "Filler Card" as @h1
+card p3 hand "Filler Card" as @h2
+card p3 hand "Filler Card" as @h3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o sacrifice @d
+p1 choose 0
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 2
+offered choose done
+
+[actions]
+p1 choose 2
+p1 choose p2
+
+[expect]
+not-offered choose p1
+not-offered choose p2
+offered choose p3
+offered choose p4
+
+[actions]
+p1 choose p4
+
+[expect]
+offered choose p3
+not-offered choose p4
+
+[actions]
+p1 choose p3
+p4 concede
+p1 pass
+p2 pass
+p3 pass
+p2 choose @b
+
+[expect]
+zone @b graveyard
+count p3 hand 3
+life p3 35
+life p2 40

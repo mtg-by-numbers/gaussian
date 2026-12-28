@@ -55,14 +55,15 @@ mod reads;
 mod tested;
 pub mod upto;
 pub use keyword::{
-    LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit, granted_bits, keyword_bit,
+    HEXPROOF_ARG, LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit, granted_bits, keyword_bit,
 };
 pub(crate) mod paid;
-mod quality;
+pub(crate) mod quality;
 mod split;
 mod statetrig;
 mod targeting;
 mod trigger;
+pub(crate) use again::row as again_row;
 pub use split::{is_none as is_could_none, mana_split};
 pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
@@ -115,6 +116,9 @@ pub struct AbilityRow {
     pub modes: u8,
     /// A modal ability's first target index of each mode, then the total (CR 700.2c); empty if not modal.
     pub mode_targets: Vec<u8>,
+    /// How long it remembers the modes chosen for its source
+    /// (`gx_prog::spell::mode_history`; CR 700.2a, 602.2b).
+    pub mode_history: u8,
     /// Its target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
     /// Who chooses its targets, where that is not its controller ([`upto::picks`]).
@@ -859,5 +863,5 @@ fn compile_rows(
     riders::finish(st, &mut row)?;
     riders::chosen_type(&row)?;
     row.mech.cast_from = row.reads_cast_from();
-    routine::validate::finish_row(row)
+    routine::validate::finish_row(row.links_what_it_reads()?)
 }

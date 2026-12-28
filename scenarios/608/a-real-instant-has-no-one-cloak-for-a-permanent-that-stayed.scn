@@ -1,0 +1,48 @@
+# CR 701.58a, 608.2b: the permanent of p2 is no legal target any more (Oracle id 24882fa2) as a real instant (Oracle id 71faaee5)
+# resolves. It stays and p2 cloaks nothing. p3 has no card in the library to cloak.
+scenario a-real-instant-has-no-one-cloak-for-a-permanent-that-stayed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cloak exile hexproof oracle multiplayer
+def "Stand-in Absence" oracle 71faaee5-70ff-449c-85c8-560eb189a0a7
+def "Stand-in Gem" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Veil" oracle 24882fa2-3fe9-4c1b-aa3d-0e6488b9db27
+
+[setup]
+card p1 hand "Stand-in Absence" as @a
+card p2 battlefield "Stand-in Gem" as @x2
+card p3 battlefield "Stand-in Gem" as @x3
+card p4 battlefield "Stand-in Gem" as @x4
+card p2 hand "Stand-in Veil" as @veil
+mana p2 {1}{G}
+mana p1 {3}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @x2 target @x3 target @x4
+p1 pass
+p2 cast @veil
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x2 battlefield
+zone @x3 exile
+zone @x4 exile
+count p2 battlefield 1
+count p2 library 12
+count p3 battlefield 0
+count p4 battlefield 1
+count p4 library 11

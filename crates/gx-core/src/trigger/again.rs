@@ -178,7 +178,7 @@ fn rows<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 }
 
 /// Whether the gate of extra-trigger row `a` ("as long as this is equipped", "as long as you
-/// have an enduring story", CR 603.2d, 611.3a) holds for the permanent `who` in slot `si`, read when the
+/// have an enduring story", a word before it, CR 603.2d, 611.3a, 607.2m) holds for the permanent `who` in slot `si`, read when the
 /// trigger is put on the stack. A row with no gate always holds.
 fn when_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -192,13 +192,20 @@ fn when_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return false;
     }
-    let Some(f) = a.when.as_ref() else {
+    if a.when.is_none() && a.word.is_none() {
         return true;
-    };
+    }
     // Engine point (CR 603.2d): the gate is not read.
     if gx_state::mutant::on("extra-trigger-ignores-condition") {
         return true;
     }
+    // CR 607.2m: an ability a word precedes is there only while that word is the chosen one.
+    if (a.word).is_some_and(|w| !super::cond::chosen_word(g, obj, i16::from(w))) {
+        return false;
+    }
+    let Some(f) = a.when.as_ref() else {
+        return true;
+    };
     let attached = if f.reads_attached() {
         super::attached_of(g.regions().slots, obj)
     } else {

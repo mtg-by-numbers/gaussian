@@ -495,6 +495,7 @@ fn a_name_chosen_in_a_resolution_is_kept_or_refused() {
             player: None,
             number: None,
             first: false,
+            waits: None,
         }))
     };
     let name = || Effect::ChooseCardName(PlayerRef::You, CardNames::default());

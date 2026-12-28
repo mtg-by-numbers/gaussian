@@ -43,6 +43,10 @@ pub struct PendingChoice {
     pub names: bool,
     /// What an `OPTION` decision's numbers stand for; `None` for another kind.
     pub options: Option<Options>,
+    /// The words the numbers of a list of options stand for, where the card's text says them (CR 608.2d).
+    pub words: &'static [&'static str],
+    /// The card's text offers a number of cards ("may draw up to three cards", CR 608.2d).
+    pub offers: bool,
     /// The code that declines the open replacement, when it is a commander's
     /// move to its owner's hand or library that the owner may decline (CR 903.9b).
     pub decline: Option<u32>,
@@ -64,6 +68,16 @@ pub enum EntryAsk {
     CounterKind,
     /// One of two printed words (CR 607.2f), or a chapter or another entry answer.
     Other,
+}
+
+impl PendingChoice {
+    /// Whether the answers are targets, players or objects, a player by the seat's number (CR 115.1, 608.2d).
+    pub fn names_players(&self) -> bool {
+        use gx_core::control::choose::kind;
+        self.topic == "target"
+            || self.options == Some(Options::Defender)
+            || matches!(self.ckind, Some(kind::OBJECT | kind::PLAYER))
+    }
 }
 
 /// What the numbers of an option decision stand for.
@@ -236,6 +250,16 @@ impl CoreEngine {
         }
     }
 
+    /// Whether the object `handle` names is paired with another (CR 702.95b).
+    pub fn is_paired(&mut self, handle: &str) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.is_paired(handle),
+            Some(Either::N4(g)) => g.is_paired(handle),
+            Some(Either::N8(g)) => g.is_paired(handle),
+            None => false,
+        }
+    }
+
     /// The subtypes of the cards that may be revealed as the card `handle` names
     /// enters (CR 614.12); empty for any other card.
     pub fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
@@ -375,6 +399,17 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    fn is_paired(&mut self, handle: &str) -> bool {
+        let at = self.live_slot(handle).and_then(|i| u16::try_from(i).ok());
+        at.is_some_and(|slot| {
+            let r = self.g.regions();
+            let incarnation = r.slots[usize::from(slot)].incarnation;
+            let obj = gx_state::store::ObjRef { slot, incarnation };
+            gx_core::marks::link_value(&mut *self.g, obj.to_u32(), gx_core::marks::link::PAIRED)
+                != 0
+        })
+    }
+
     fn is_decision_source(&mut self, handle: &str) -> Result<bool, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(false);
@@ -475,18 +510,6 @@ impl<G: Layout> Game<G> {
                 done = true;
             }
         }
-        let topic = match dec.topic {
-            Topic::Plain => "plain",
-            Topic::Mana => "mana",
-            Topic::Target => "target",
-            Topic::Announce => "announce",
-            Topic::Hand => "hand",
-            Topic::Permanent => "permanent",
-            Topic::YesNo => "yesno",
-            Topic::Replacement => "replacement",
-            Topic::StateBased => "statebased",
-            Topic::Library => "library",
-        };
         // A modal trigger's mode is the `TriggerOrder` frame's announce stage
         // (CR 603.3c); its divided shares report `Asked::Share` (CR 603.3d,
         // 601.2d) and are not modes. A spell's mode is the cast frame's (601.2b).
@@ -510,6 +533,7 @@ impl<G: Layout> Game<G> {
         let splice = self.splice_picks(&dec);
         let options = (ckind == Some(ckind::OPTION) || ckind == Some(ckind::FLOW))
             .then(|| self.options_of(&dec));
+        let asks = self.asks(&dec, options, choices.len());
         let decline = self.commander_decline(&dec, &choices);
         let untaps =
             self.choose_byte(&dec, false, core::mem::offset_of!(FrameChoose, reg)) == Some(1);
@@ -529,7 +553,9 @@ impl<G: Layout> Game<G> {
             names: ckind == Some(gx_core::control::choose::kind::NAME),
             exert,
             options,
-            topic,
+            words: asks.words,
+            offers: asks.offers,
+            topic: topic_name(dec.topic),
             required,
             ckind,
             choices,
@@ -913,4 +939,21 @@ fn prev_op_is_proliferate(
             Arg::Const(k)
                 if consts.get(usize::from(k)).is_some_and(|&w| choose_objs::unpack(w).3 == choose_objs::COUNTERS)
         )
+}
+
+/// The word a scenario uses for what a question is about.
+fn topic_name(t: gx_core::control::Topic) -> &'static str {
+    use gx_core::control::Topic;
+    match t {
+        Topic::Plain => "plain",
+        Topic::Mana => "mana",
+        Topic::Target => "target",
+        Topic::Announce => "announce",
+        Topic::Hand => "hand",
+        Topic::Permanent => "permanent",
+        Topic::YesNo => "yesno",
+        Topic::Replacement => "replacement",
+        Topic::StateBased => "statebased",
+        Topic::Library => "library",
+    }
 }

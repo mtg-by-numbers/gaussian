@@ -688,7 +688,7 @@ reads that tally after the event's fold, so a draw counts one per card
 (CR 121.2) and the card that makes the count fires it, while the life tally
 counts points, so count `1` holds when the tally is the gain's own amount and
 a higher count refuses `engine:nth life gain`. A test of any of several counts ("your first or second card")
-is one ability for each (`gx-front::lower::anyof`).
+is one ability for each (`gx-front::lower::anyof`). "The first spell of a turn", whoever casts it, is `NthOfTurn`.
 
 **Static abilities.** The IR's
 `Ability::Static` holds a `StaticAbility`: a scope (`This`, `Attached`
@@ -1416,7 +1416,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NE` | 0x1B | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | [02](#algorithms) |
 | `LT` | 0x1C | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
 | `LE` | 0x1D | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
-| `SET_OP` | 0x1E | `set` left, written | `set` right | `index` clear, copy, union, difference, intersection, or the members of `b` the source (5) or the object of register `r` (6 + r) can be attached to, or that can be attached to the latter (22 + r) | none | `FrameSet` | [02](#set-registers) | new |
+| `SET_OP` | 0x1E | `set` left, written | `set` right | `index` clear, copy, union, difference, intersection, or the members of `b` the source (5) or the object of register `r` (6 + r) can be attached to, or that can be attached to the latter (22 + r), or on which a counter of kind `k` can be put (0x100 + k) | none | `FrameSet` | [02](#set-registers) | new |
 | `SET_ADD` | 0x1F | `set` | `obj` | `index` add or remove | none | `FrameSet` | [02](#set-registers) | new |
 | `GET` | 0x20 | `dst` | `obj` | `prop` | `CHARS_BASE`, `CONTROLLER`, `LIFE`, `ATTACH`, `CHARS_COPY`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_PT`, `CHARS_CONTROLLER` | none | [02](#data) | new |
 | `COUNT` | 0x21 | `dst` | `filter` | - | `ZONE`, `ORDER` | none | [02](#evaluation-model) | [02](#algorithms) |
@@ -1465,7 +1465,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CREATE_EMBLEM` | 0x52 | `card` | `obj` seat | - | `ZONE` | `ZoneMove` | [114](../rules/114-emblems.md) | [114](../rules/114-emblems.md) |
 | `COPY_STACK_OBJECT` | 0x53 | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack` | [707](../rules/707-copying.md) | [707](../rules/707-copying.md) |
 | `MELD` | 0x54 | `obj` | `obj` | `card` melded | `ZONE`, `PILE` | `ZoneMove` | [712](../rules/712-714-double-faced.md) | [712](../rules/712-714-double-faced.md) |
-| `MANIFEST` | 0x55 | `dst` | `obj` seat | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
+| `MANIFEST` | 0x55 | `dst` | `obj` seat; high byte, the player whose library it is plus one (0 the seat's own) | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
 | `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added (4 built: a library's own cards to its bottom in a random order) | `cause` move, destroy, sacrifice, discard, exile, put (bit 8: keep the members' last-known images, bit 9 with destroy: it can't be regenerated, CR 701.19c; bit 10 as `MOVE`) | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `TurnFaceDown`, `Conceal`, `LibraryOrder`, `LibraryRandomBottom`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
 | `PUT_ATTACHED` | 0x57 | `obj` card | `obj` seat it enters under | `obj` host | `ZONE`, `ORDER`, `ATTACH` | `ZoneMove`, `Attach` | [303](../rules/300-310-card-types.md) | new |
 | `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`, `FrameSet`, `PushSpell` | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
@@ -1517,7 +1517,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
 | `HIDDEN` | 0x8D | `index` link id (flag: `0x100` cast only, never a land) | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove` | [702](../rules/702-a-triggered.md) | new |
 | `LINKED_SET` | 0x8F | `set` | `index` link id | - | `LINK`, `ZONE`, `INCARNATION` | none | [607](../rules/607-linked-abilities.md) | new |
-| `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
+| `ADD_TURN` | 0x90 | `obj` seat | `index?` 1: the turn has a tag for the delayed trigger that waits for it (603.7a) | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `END_TURN` | 0x93 | - | - | - | `STACK`, `PENDING`, `TURN` | `ZoneMove`, `PopStack`, `TriggerPut` | [725](../rules/724-730-control-designations-subgames.md) | [725](../rules/724-730-control-designations-subgames.md) |
@@ -1619,6 +1619,10 @@ emits an event may suspend, because `act` can push a `Replace` frame
   is a counter id, or 0xF0 + r (`COUNTER_IN`): the id that register r holds, picked by
   `CHOOSE_VALUE` (CR 608.2d). A register of 0 names no kind and the op does nothing. No counter
   id reaches 0xF0.
+- Numbers of counters chosen for several objects wait in set registers until all are known, and then one
+  batch puts on or moves them all (CR 608.2d, 608.2f): set `k` holds the objects whose number has bit `k`,
+  so six sets keep 0 to 63 for each object and five keep 0 to 31. A larger number to choose is a counted
+  stall, `chosen-number` (`gx-compile::routine::counters_on::shared`).
 - Each draw is its own event batch (CR 121.2), so `DRAW`, and a `MOVE` that
   shuffles into a library, never sit inside `BATCH_OPEN`; batches do not nest
   ([03](03-events-journal.md)).
@@ -1689,6 +1693,22 @@ Hollow dots are the design-time plan (127 ops); filled dots are the op table, 16
   (`Cond::Kept`), in one batch (608.2h, 101.4). "You and that player each create" is two creations
   in one batch, compiled only when the two can't be one player: a target opponent, or one the
   controller chose among their opponents (111.2, 608.2d).
+- The kept players answer three more questions with no op of their own. "Each player who didn't": a
+  seat that takes no way out of `If` not paid is kept, in the one register the later step reads, and
+  no round of its own is made (608.2h, 101.4). "If that player is you" and "is your opponent": you
+  alone are kept first, and the player is asked of that set (102.2, 109.5). "If you're the defending
+  player" on an attack: a row test of the source's controller against the player the event's attacker
+  attacks (`Cond::OnEvent`, which `trigger::cond` fills from the event's object), and the kept set
+  again as the ability resolves (508.5, 603.4).
+- "Sacrifices N" by each player a condition holds for is `players::gather`'s own round: the seats are
+  asked in turn order and all that was chosen is sacrificed at once (101.4). "Damage to that player
+  and each creature they control" is one batch over the seats, with the objects' controller bound to
+  the seat of the round (`bound_count`).
+- `Expr::Speed(p)` is `GET v, seat, #SPEED`, 0 for a player who has none (702.179f).
+- "Flip a coin for each opponent; for each flip you win ..., for each flip you lose ..." is three loops
+  over the same players: the first flips and keeps the players of the flips won, the second acts for
+  them and the third for the others (`Cond::Not(Kept)`), so no flip has its effect before the last
+  coin is flipped (608.2c, 705.2) and the damage is one event (101.4).
 - `CHANGE_TARGETS` is built for one mode, change the targets (115.7a), as 0x5B of the
   catalogue. The full design has more modes: change the targets (115.7a), change a target (115.7b),
   change any targets (115.7c), choose new targets (115.7d, 707.10c), and a fixed
@@ -2420,7 +2440,7 @@ test. There is one `Program` method for each kind of row, not one for each table
 | `SHIELD_ROW` | `side_filter` | creating routine, 0, row | a filter of a replacement or prevention effect a resolution makes (CR 611.2, 614.1, 615.1) |
 | `TRIGGER_OTHER` | `side_filter` | trigger routine, 0, 0 | the filter over the other object of the event (CR 603.2); no card yet |
 | `CAST_EXTRA` | `cast_extra` | card row, 0, record | a cost record's condition, amount and further parts (CR 601.2b, 601.2f); conditions and amounts so far ([05](05-cast-resolve.md#total-cost-6012f)) |
-| `PICK_RULES` | `pick_rules` | routine, 0, 0 | rules over picks made together (CR 601.2c); no card yet |
+| `PICK_RULES` | `pick_rules` | routine, 0, 0 | who chooses which targets, or that chance does (CR 601.2c, 603.3d) |
 | `PERMIT` | `permit_printed`, `permit_made`, then `permit` | card row, 0, record; or creating routine, 0, index | a permission to play (CR 601.3); no card yet |
 
 </details>

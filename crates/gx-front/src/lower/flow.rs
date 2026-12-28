@@ -18,7 +18,9 @@ use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::arith::{Expr, History};
 use gx_ir::casting::Pips;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, SeatDesignation, Zone};
+use gx_ir::filter::{
+    Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, SeatDesignation, Zone,
+};
 use gx_ir::flow::{CausedBy, Cond, DayNight};
 use gx_ir::value::{Cmp, Value as Num};
 use std::borrow::Cow;
@@ -174,17 +176,8 @@ fn asked_later(steps: &mut Vec<Effect>) -> Option<Effect> {
     let [Effect::DelayedTrigger(d)] = steps.as_mut_slice() else {
         return None;
     };
-    let may = Effect::May(core::mem::take(&mut d.body.effects));
-    // CR 608.2d: nothing is asked of a card that is not where it was kept.
-    d.body.effects = match d.hold {
-        // Wrong lowering (scenario mutant): asked although the card is gone.
-        Some(_) if !toggle::on("delayed-may-asked-of-gone") => vec![Effect::If {
-            cond: Cond::Compare(Num::Count(Box::new(ObjSet::Held)), Cmp::Ge, Num::Fixed(1)),
-            then: vec![may],
-            otherwise: Vec::new(),
-        }],
-        _ => vec![may],
-    };
+    // Whether there is a card left to ask about is the question's own test (`gx-compile::routine::flow::may`).
+    d.body.effects = vec![Effect::May(core::mem::take(&mut d.body.effects))];
     steps.pop()
 }
 
@@ -309,7 +302,13 @@ pub fn intervening(c: &Value) -> Option<Result<Effect, Refusal>> {
 /// 603.2), or `None` for any other event. So is an event that a spell or ability causes ([`caused`]).
 pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>> {
     if let Some(c) = ev.get("Caused") {
-        return Some(caused(c));
+        return Some(caused(field(c, "cause"), Cow::Borrowed(field(c, "event"))));
+    }
+    if let Some((cause, event)) = super::discard::caused(ev) {
+        return Some(caused(cause, Cow::Owned(event)));
+    }
+    if let Some(a) = ev.get("AttacksAsGroup") {
+        return Some(super::history::attacks_as_group(a));
     }
     let f = ev.get("Filtered")?;
     let read = || condition(field(f, "condition"));
@@ -323,11 +322,10 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     )
 }
 
-/// A `Caused` trigger event's `{"cause", "event"}` (CR 603.2, 608.2): the event, and who controls the spell
+/// An `event` that `cause` causes (CR 603.2, 608.2): the event, and who controls the spell
 /// or ability that causes it and what that must be. "Causes its controller to shuffle" is the event of any
 /// player with that player as the controller.
-fn caused(c: &Value) -> Result<(Cow<'_, Value>, Effect), Refusal> {
-    let (event, cause) = (field(c, "event"), field(c, "cause"));
+fn caused<'a>(cause: &Value, event: Cow<'a, Value>) -> Result<(Cow<'a, Value>, Effect), Refusal> {
     let parts = match kind(cause) {
         Some("AllOf") => args(cause).arr().ok_or_else(|| shape("event cause"))?,
         _ => core::slice::from_ref(cause),
@@ -355,7 +353,7 @@ fn caused(c: &Value) -> Result<(Cow<'_, Value>, Effect), Refusal> {
             && kind(args(p)) == Some("ControllerOf")
             && kind(args(args(p))) == Some("EventStackObject")
     };
-    let mut event = Cow::Borrowed(event);
+    let mut event = event;
     if let Some(p) = event.get("Player")
         && its(field(p, "players"))
     {
@@ -756,6 +754,20 @@ fn player_state(a: &Value) -> Result<Cond, Refusal> {
                 Cond::Holds(SeatDesignation::CitysBlessing, PlayerRef::You)
             })
         }
+        // CR 508.1b, 506.4c: a creature attacks that player, not a planeswalker or a battle of theirs. Only
+        // of the players a loop goes over: "you've been attacked" asks who declared it (CR 508.6).
+        (PlayerRef::Bound(b), Some("BeingAttacked")) => {
+            let attackers = ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AttackingPlayer(Relation::Bound(b)),
+            };
+            Ok(Cond::Compare(
+                Num::Count(Box::new(attackers)),
+                Cmp::Ge,
+                Num::Fixed(1),
+            ))
+        }
         (p, Some("CitysBlessing")) => Ok(Cond::Holds(SeatDesignation::CitysBlessing, p)),
         // CR 702.195b: the designation, not a count of permanents.
         (p, Some("EnduringStory")) => Ok(Cond::Holds(SeatDesignation::EnduringStory, p)),
@@ -852,14 +864,39 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     );
     // CR 508.1a: the tally counts attackers, the text the times their player attacked: only "none"
     // and "some" are the same of both.
-    let some = matches!(
-        (cmp, &right),
-        (Cmp::Ge | Cmp::Lt, Num::Fixed(1)) | (Cmp::Gt | Cmp::Le | Cmp::Eq, Num::Fixed(0))
-    );
-    if !some && super::lanes::m1p_raid::attack_history(left).is_some() {
+    if !none_or_some(cmp, &right) && super::lanes::m1p_raid::attack_history(left).is_some() {
         return Err(shape("attack count"));
     }
     Ok(super::mostlife::compared(number(left)?, cmp, right))
+}
+
+/// Whether the comparison with `right` asks no more than whether there is one.
+const fn none_or_some(cmp: Cmp, right: &Num) -> bool {
+    matches!(
+        (cmp, right),
+        (Cmp::Ge | Cmp::Lt, Num::Fixed(1)) | (Cmp::Gt | Cmp::Le | Cmp::Eq, Num::Fixed(0))
+    )
+}
+
+/// CR 607.2a: whether there are cards exiled with the source, as the count of that set; `None` where
+/// `f` is no such test of the source `o`. The node also stands for how many the source has exiled in
+/// the whole game, cards that left exile included, which the set does not know: a test for more than
+/// one is refused.
+fn exiled_count(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
+    let (p, t) = (field(args(f), "property"), field(args(f), "test"));
+    let asks = kind(o) == Some("Source")
+        && kind(f) == Some("Property")
+        && p.str() == Some("ExiledCount")
+        && kind(t) == Some("Compare");
+    asks.then(|| {
+        let set = super::filter::linked_all();
+        let cmp = comparison(field(args(t), "comparison"))?;
+        let n = number(field(args(t), "value"))?;
+        if !none_or_some(cmp, &n) {
+            return Err(shape("ExiledCount over the game"));
+        }
+        Ok(Cond::Compare(Num::Count(Box::new(set)), cmp, n))
+    })
 }
 
 /// Lowers an `ObjectMatches` condition `a` (kicker and counter look-back
@@ -870,6 +907,9 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     // CR 603.10a: "if it had counters on it", the subject as it left.
     if super::counter::had_any(a) {
         return Ok(Cond::SubjectHadCounters);
+    }
+    if let Some(c) = exiled_count(o, f) {
+        return c;
     }
     // CR 702.105a, 508.1: the creature attacks a player whose life is the greatest.
     if kind(o) == Some("Source") && super::mostlife::is_defender_filter(f) {
