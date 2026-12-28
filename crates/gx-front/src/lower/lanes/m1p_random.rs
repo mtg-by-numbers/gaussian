@@ -16,9 +16,6 @@ use crate::lower::{args, empty, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers everywhere they appear: none (`exempt`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),

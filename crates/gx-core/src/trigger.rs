@@ -38,7 +38,7 @@ mod daynight;
 pub(crate) use again::times;
 pub use attack::observe_batch;
 pub use group::other_object;
-pub(crate) use group::{giver, named_giver};
+pub(crate) use group::{beside, named_giver};
 mod carry;
 mod subject;
 use subject::event_object;
@@ -284,7 +284,7 @@ where
             .map_err(TrigError::Derive)?;
     }
     m.n = 0;
-    collect(g, &*d, pcx.prog, rows, batch, false, m)?;
+    observe::collect_new(g, &*d, pcx.prog, rows, batch, m)?;
     pend::<J, L, G>(g, d, log, (rows, left), batch, m)
 }
 
@@ -529,12 +529,12 @@ where
         }
         let named = link::named_of(g, (&e, &ev, x.subject), &mut p);
         let is_held = named == 0 && held::is_held(g, &e, &mut p);
-        if named != 0 {
+        if named != 0 || group::other_alone(&e, x) {
             link::pend_named::<J, L, G>(
                 g,
                 d,
                 log,
-                (&p, named, batch),
+                (&p, (named, group::kept_other(x.ctl, &ev)), batch),
                 (x.from, x.subject, live_unattach, (m, rows, left)),
             )?;
         } else if is_held {
@@ -550,8 +550,8 @@ where
                 (&p, e.row, batch),
                 (x.from, x.subject, live_unattach, (m, rows, left)),
             )?;
-        } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
-            let one = (&p, group::NO_OTHER);
+        } else if group::is_grouped(&e, x) {
+            let one = (&p, (group::kept_other(x.ctl, &ev), zone::NONE, false));
             group::emit_group::<J, L, G>(g, d, log, (rows, left, batch), (m, mi), one)?;
         } else {
             let s = stage(

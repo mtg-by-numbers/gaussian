@@ -730,6 +730,9 @@ impl Program for ScenarioProgram {
     fn name_count(&self) -> u32 {
         self.name_universe
     }
+    fn named_face(&self, id: u32) -> Option<Face> {
+        self.rows.iter().map(|r| r.face).find(|f| f.name == id)
+    }
     fn has_repl_defs(&self) -> bool {
         self.repl_defs
     }

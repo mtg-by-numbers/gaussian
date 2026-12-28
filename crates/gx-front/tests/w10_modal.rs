@@ -101,22 +101,6 @@ fn lowered(a: &Value) -> gx_front::ir::effect::Body {
 }
 
 #[test]
-fn modal_registers_its_kinds() {
-    for k in [
-        "ModeChooser::Controller",
-        "ModeMechanism::Announced",
-        "ModeAvailability::Any",
-        "ModePicking::PlayerChoice",
-        "ModeRepetition::OnceEach",
-        "ModeAcceptance::Required",
-        "ModeTargetPolicy::MayShare",
-    ] {
-        assert!(modal::KINDS.contains(&k), "{k}");
-    }
-    assert!(modal::KINDS.contains(&"ModeRepetition::MayRepeat"));
-}
-
-#[test]
 fn a_spell_without_modes_is_not_ours() {
     let a = json(r#"{"announcement":{"modes":null,"targets":[]}}"#);
     assert!(modal::spell(&a).is_none());

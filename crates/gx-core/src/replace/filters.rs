@@ -51,6 +51,8 @@ pub fn affected(ev: &Event) -> Affected {
             Affected::Seat(ev.b.trailing_zeros() as u8)
         }
         Some(K::AddCounters | K::RemoveCounters) if ev.a == 0 => Affected::Seat(ev.seat()),
+        // The one designation of an object that an entry asks for (`qual::SUSPECTED`, CR 701.60a).
+        Some(K::Designate) if super::qual::suspects(ev) => Affected::Obj(ev.a),
         Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {
             Affected::Created(crate::act::entering::create_owner(ev))
         }

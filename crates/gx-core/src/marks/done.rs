@@ -9,16 +9,22 @@ use gx_state::event::{EmitStore, Event, EventKind};
 pub const TAPPED: u16 = gx_prog::spell::BECAME_TAPPED;
 /// It can't be regenerated (CR 701.19c), from an effect that lasts for the turn (CR 611.2a).
 pub const CANT_REGENERATE: u16 = 1 << 1;
+/// A counter of any kind, a +1/+1 counter and a charge counter was put on it (CR 122.6).
+pub const GOT_COUNTER: u16 = gx_prog::spell::GOT_COUNTER;
+/// As [`GOT_COUNTER`]: a +1/+1 counter.
+pub const GOT_PLUS_ONE: u16 = gx_prog::spell::GOT_PLUS_ONE;
+/// As [`GOT_COUNTER`]: a charge counter.
+pub const GOT_CHARGE: u16 = gx_prog::spell::GOT_CHARGE;
 
-/// Whether `bit` was noted on `obj` this turn.
+/// Whether one of `bit` was noted on `obj` this turn.
 pub fn has<G: EmitStore + ?Sized>(g: &mut G, obj: u32, bit: u16) -> bool {
     link_value(g, obj, link::DONE_THIS_TURN) & bit != 0
 }
 
-/// The row that notes `bit` on `obj` beside what is noted already; `None` when it is there.
+/// The row that notes the bits `bit` on `obj` beside what is noted already; `None` when they are there.
 pub fn add<G: EmitStore + ?Sized>(g: &mut G, obj: u32, bit: u16) -> Option<Event> {
     let was = link_value(g, obj, link::DONE_THIS_TURN);
-    (was & bit == 0).then(|| {
+    (was | bit != was).then(|| {
         Event::new(EventKind::LinkSet, 0)
             .with_a(obj)
             .with_b(u32::from(link::DONE_THIS_TURN) | u32::from(was | bit) << 16)

@@ -771,7 +771,7 @@ fn body(b: &Value, event: &MadeEvent) -> Option<MadeChange> {
     }
     let then = match rest {
         [] => None,
-        [last] => Some(follow(
+        [last] if kind(last) == Some("Effect") => Some(follow(
             field(args(last), "operation"),
             result(first)?,
             event,
@@ -915,8 +915,9 @@ fn follow(op: &Value, prevented: u64, event: &MadeEvent) -> Option<RiderThen> {
             let [p] = field(a, "placements").arr()? else {
                 return None;
             };
-            let on = field(p, "recipients")
-                .get("args")
+            let on = Some(field(p, "recipients"))
+                .filter(|on| kind(on) == Some("Objects"))
+                .map(args)
                 .filter(|s| kind(s) == Some("One"))?;
             let on = Recipient::Objects(ObjSet::One(filter::obj_ref(args(on)).ok()?));
             // The count is of all the damage dealt to it at one time (CR 615.5), so a shield

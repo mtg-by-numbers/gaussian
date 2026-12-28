@@ -105,7 +105,7 @@ fn create(addr: SocketAddr, format: u8, seats: &[&str]) -> Result<(String, Vec<S
     let mut c = Conn::open(addr);
     let kinds: Vec<String> = seats.iter().map(|s| format!("{s:?}")).collect();
     c.send(&format!(
-        "{{\"t\":\"create\",\"v\":1,\"format\":{format},\"seats\":[{}]}}",
+        "{{\"t\":\"create\",\"v\":2,\"format\":{format},\"seats\":[{}]}}",
         kinds.join(",")
     ));
     let v = c.line().ok_or("closed")?;
@@ -139,7 +139,7 @@ fn deck_line(r: &Real, cards: &[u16], commanders: &[u16]) -> String {
         .collect();
     let cmd: Vec<String> = commanders.iter().map(|&c| name(c)).collect();
     format!(
-        "{{\"t\":\"deck\",\"v\":1,\"main\":[{}],\"commanders\":[{}]}}",
+        "{{\"t\":\"deck\",\"v\":2,\"main\":[{}],\"commanders\":[{}]}}",
         main.join(","),
         cmd.join(",")
     )
@@ -225,7 +225,7 @@ fn a_table_created_over_the_wire_checks_decks_and_plays() {
     let mut a = join(addr, &game, 0, &tokens[0]);
     let t = a.until("table");
     assert_eq!(wire::int(&t, "format"), Some(2));
-    a.send(r#"{"t":"deck","v":1,"main":[["No Such Card",60]]}"#);
+    a.send(r#"{"t":"deck","v":2,"main":[["No Such Card",60]]}"#);
     assert!(reason(&a.until("refused")).contains("unknown card"));
     a.send(&deck_line(r, &r.decks[0][..59], &[]));
     assert!(reason(&a.until("refused")).contains("Size(59)"));
@@ -251,7 +251,10 @@ fn a_table_created_over_the_wire_checks_decks_and_plays() {
     });
     let ob = play(&mut b, None);
     let (mut a, oa) = pa.join().unwrap_or_else(|_| panic!("seat 0"));
-    assert_eq!(oa, ob);
+    // The number of the message is each seat's own; the result is the same.
+    for k in ["t", "v", "winners", "life", "turns", "halt"] {
+        assert_eq!(oa.get(k), ob.get(k), "{k}");
+    }
     assert!(wire::int(&oa, "winners").is_some_and(|w| w != 0));
     export_replays(r, &mut a, &record::path(&d, &game));
     a.send(&wire::bare("bye"));
@@ -339,7 +342,8 @@ fn a_game_resumes_by_replay_in_a_new_server() {
         let posed = first.lock().games[&k]
             .session
             .as_ref()
-            .and_then(|s| s.posed().map(|p| p.decision.tag));
+            .filter(|s| s.posed().is_some_and(|p| p.decision.answerer == 0))
+            .and_then(|s| s.tag());
         if posed == wire::int(&v, "tag").and_then(|t| u32::try_from(t).ok()) {
             last = Some(v);
         } else {
@@ -476,7 +480,7 @@ fn the_hosts_bounds_hold() {
 fn host_create(host: &mut Host<P>, seats: &[&str]) -> (String, Vec<String>) {
     let kinds: Vec<String> = seats.iter().map(|s| format!("{s:?}")).collect();
     let line = format!(
-        "{{\"t\":\"create\",\"v\":1,\"format\":2,\"seats\":[{}],\"autopay\":true}}",
+        "{{\"t\":\"create\",\"v\":2,\"format\":2,\"seats\":[{}],\"autopay\":true}}",
         kinds.join(",")
     );
     let made = host.create(&line).unwrap_or_else(|e| panic!("{e}"));

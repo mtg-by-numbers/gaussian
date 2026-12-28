@@ -45,8 +45,10 @@ fn walk(v: &Value, next: &mut u8, out: &mut Vec<(i64, u8)>) {
                 }
                 return;
             }
+            // "Pay any amount of {E}" is a payment too (CR 107.14, 118.12).
+            let pays = |op: &Value| kind(op).is_some_and(|k| super::takes(k, args(op)));
             if kind(v) == Some("Effect")
-                && kind(args(v).get("operation").unwrap_or(&Value::Null)) == Some("PayCost")
+                && args(v).get("operation").is_some_and(pays)
                 && let Some(r) = args(v).get("result").and_then(Value::int)
             {
                 out.push((r, *next));
@@ -118,6 +120,15 @@ mod tests {
             [1, 5, 4, 7, 9].map(of),
             [Some(0), Some(1), Some(2), Some(0), Some(9)]
         );
+        let any = r#"{"kind":"Effect","args":{"operation":{"kind":"PayAnyAmount","args":{
+            "actor":{"kind":"One","args":{"kind":"AbilityController"}},"resource":"Energy"}},
+            "result":1}}"#;
+        let a = format!(
+            r#"{{"kind":"Spell","args":{{"body":{{"instructions":[{any},{}]}}}}}}"#,
+            pay(2)
+        );
+        let _s = enter(&parse(a.as_bytes()).expect("sample JSON parses"));
+        assert_eq!([1, 2].map(of), [Some(0), Some(1)]);
         let twice = format!(r#"[{},{},{nested}]"#, pay(1), pay(7));
         let _t = enter(&parse(twice.as_bytes()).expect("sample JSON parses"));
         assert_eq!(of(7), None);

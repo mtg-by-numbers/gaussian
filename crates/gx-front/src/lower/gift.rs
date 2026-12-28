@@ -20,12 +20,6 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["Ability::Gift"];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "gift/1";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }

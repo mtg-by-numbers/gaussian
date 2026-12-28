@@ -8,10 +8,12 @@
 use gx_ir::effect::Effect;
 use gx_ir::library::Library;
 use gx_prog::filter::prop;
-use gx_prog::op::REGS;
 
 use super::{Compiled, NO_COPY, Text, value};
 use crate::filter::Refusal;
+
+/// Refusal of a body that needs more registers at once than the engine has.
+pub(super) const FULL: &str = "compile:registers";
 
 impl Text<'_> {
     /// Whether an earlier instruction of this body left a move in a set
@@ -134,8 +136,8 @@ impl Text<'_> {
     /// Allocates the next free scalar register, updating the peak count.
     pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
-        if u16::from(r) >= REGS {
-            return Err("compile:registers".into());
+        if r >= self.limit {
+            return Err(FULL.into());
         }
         self.next += 1;
         self.peak = self.peak.max(self.next);

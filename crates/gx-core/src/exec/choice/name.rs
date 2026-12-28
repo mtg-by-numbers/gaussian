@@ -3,9 +3,9 @@
 //!
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
 //!
-//! `CHOOSE_VALUE dst, #0, seat` zeroes `dst` and stops the run with
+//! `CHOOSE_VALUE dst, #n, seat`, `n` from `gx_prog::op::choose::name_choice` (0: any name), zeroes `dst` and stops the run with
 //! [`ExecError::Choose`] of kind [`kind::NAME`] at the op after it. Choice
-//! kinds `#0` (a card name) and `#1` (a creature type) are built here; any
+//! kinds: a card name, of a rule (CR 201.4a), and `#1`, a creature type; any
 //! other Choice immediate below `OPTION_BASE` is [`ExecError::Operand`]. Inside an open batch it refuses with
 //! [`ExecError::BatchNested`] (D4). A dead seat register skips cleanly with
 //! `dst = 0` (CR 608.2b).
@@ -31,14 +31,12 @@ use super::super::{Exec, ExecError, Regs, Routine};
 use crate::control::choose::kind;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
-/// Choice-slot immediate for choosing a card name (`CHOOSE_VALUE dst, #0, seat`).
-const CHOICE_NAME: u16 = 0;
-
 impl Exec<'_> {
     /// Runs `CHOOSE_VALUE dst, choice, seat` (module docs).
     pub(super) fn choose_value_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
@@ -49,21 +47,24 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         if matches!(b, Arg::Imm(i) if i >= super::option::OPTION_BASE) {
-            return self.choose_option_step(g, routine, ins, pc);
+            return self.choose_option_step(g, d, routine, ins, pc);
         }
         if let Arg::Imm(i) = b
             && let Some(on) = super::counter_kind::register(i)
         {
-            return self.choose_counter_kind(g, routine, ins, on, pc);
+            return self.choose_counter_kind(g, d, routine, ins, (on, pc));
         }
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
         };
         // CR 608.2d, 205.3m: a creature type, delivered by the entry-choice
         // family into `reg` and onto the resolving object (`choose::chosen`).
-        let kind = match b {
-            Arg::Imm(CHOICE_NAME) => kind::NAME,
-            Arg::Imm(gx_prog::op::CHOICE_TYPE) => kind::TYPE,
+        let (kind, min) = match b {
+            Arg::Imm(gx_prog::op::CHOICE_TYPE) => (kind::TYPE, 1),
+            Arg::Imm(i) => match gx_prog::op::choose::name_rule(i) {
+                Some(rule) => (kind::NAME, rule),
+                None => return Err(ExecError::Operand { pc, op }),
+            },
             _ => return Err(ExecError::Operand { pc, op }),
         };
         // A suspension inside an open batch would split it (D4).
@@ -81,7 +82,8 @@ impl Exec<'_> {
             pc: pc.wrapping_add(1),
             kind,
             seat,
-            min: 1,
+            // One is picked; for a name, `min` carries the rule it must obey (CR 201.4a).
+            min,
             max: 1,
             reg,
         })
@@ -90,7 +92,7 @@ impl Exec<'_> {
 
 /// The name choice in a resolution (`CHOOSE_VALUE`, CR 201.4, 101.3, 608.2d):
 /// suspends the `Resolve` frame at `pc` with its registers and pushes a
-/// `kind::NAME` `Choose` frame above it. With zero choosable names the choice
+/// `kind::NAME` `Choose` frame above it. With no name to choose the choice
 /// is skipped without pushing a frame and `reg` stays 0.
 pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -116,7 +118,7 @@ pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let none = if kind == crate::control::choose::kind::TYPE {
         !crate::control::choose::any_candidate(cx.env.derive.prog, crate::chosen::CHOSEN_TYPE_LINK)
     } else {
-        crate::control::choose::name::total(cx.env.derive.prog) == 0
+        !crate::control::choose::name::any(cx.env.derive.prog, min)
     };
     if none {
         return Ok(Flow::Continue);
@@ -124,12 +126,15 @@ pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let spec = crate::control::choose::Spec {
         kind,
         seat,
-        min,
+        min: 1,
         max,
         apnap: false,
         dest: f.at,
         reg,
     };
-    crate::control::choose::push(cx, &spec)?;
+    let at = crate::control::choose::push(cx, &spec)?;
+    if kind == crate::control::choose::kind::NAME {
+        crate::control::choose::name::set_rule(cx, at, min)?;
+    }
     Ok(Flow::Continue)
 }

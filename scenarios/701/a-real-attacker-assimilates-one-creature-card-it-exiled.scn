@@ -1,0 +1,82 @@
+# Four seats. The creature exiled p2's graveyard as it entered. Its attack assimilates one of
+# the two creature cards among them, p1's choice: a card that is no creature is not offered,
+# nor a creature card exiled by something else. The next attack takes the other.
+scenario a-real-attacker-assimilates-one-creature-card-it-exiled
+cites 701.72b 607.2a
+source cr-rule 701.72b
+seats 4
+format commander
+tag trigger exile counter types attack oracle
+def "Stand-in Assessor" oracle 48848570-00c4-4a89-a84c-e3df47a8b0d2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Leech" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+
+[setup]
+card p1 hand "Stand-in Assessor" as @a
+card p2 graveyard "Stand-in Leech" as @l
+card p2 graveyard "Stand-in Bear" as @b
+card p2 graveyard "Stand-in Bolt" as @s
+card p3 exile "Stand-in Bear" as @o
+mana p1 {4}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l exile
+zone @b exile
+zone @s exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @l
+offered choose @b
+not-offered choose @s
+not-offered choose @o
+
+[actions]
+p1 choose @l
+
+[expect]
+zone @l battlefield
+controller @l p1
+counter @l +1/+1 1
+has-type @l artifact
+has-type @l creature
+subtype @l Borg
+power @l 3
+toughness @l 3
+not-subtype @l Human
+zone @b exile
+zone @o exile

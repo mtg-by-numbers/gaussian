@@ -24,14 +24,27 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone;
 use gx_view::ce::part::{Op, Part, Program, layer};
 
+/// Whether an effect of duration `dur_kind` that lasts for as long as `scope` has a counter of kind `id`
+/// finds one now: the counter may never have been put on it (CR 611.2b, 614.17). True for any other
+/// duration.
+pub(super) fn has_counter<G: EmitStore + ?Sized>(
+    g: &mut G,
+    dur_kind: u8,
+    (scope, id): (u32, u8),
+) -> bool {
+    dur_kind != gx_state::event::emit::dur::WHILE_COUNTER
+        || crate::exec::live_existing(g, scope)
+            .is_some_and(|si| crate::exec::counters::counters_on(g, si, id) != 0)
+}
+
 /// Duration `(dur_kind, until)` for a "for as long as" continuous effect on
 /// its source (CR 611.2b); `None` when the source's status prevents the
 /// duration from starting (gone from the battlefield, phased out, or already
 /// untapped for `WHILE_TAPPED`).
 ///
 /// `WHILE_COUNTER` needs one scoped object (`lone` is the counter id then):
-/// its `until` is the id, and with no counter on the object the record ends at
-/// the first check (CR 611.2b, 122.1).
+/// its `until` is the id, and with no counter on the object ([`has_counter`]) the
+/// effect never begins (CR 611.2b, 122.1).
 pub(super) fn while_until(
     dur_kind: u8,
     (src, lone): (u32, Option<u8>),
@@ -55,15 +68,34 @@ pub(super) fn while_until(
     Some((dur_kind, src))
 }
 
+/// Whether duration `dur_kind` is a "for as long as" one of an object on the battlefield (CR 611.2b).
+#[inline]
+pub(super) const fn ends_by_state(dur_kind: u8) -> bool {
+    use gx_state::event::emit::dur;
+    matches!(
+        dur_kind,
+        dur::WHILE_ON_BATTLEFIELD
+            | dur::WHILE_CONTROLLED
+            | dur::WHILE_TAPPED
+            | dur::WHILE_COUNTER
+            | dur::WHILE_PHASED_IN
+    )
+}
+
 /// Duration `(dur_kind, until)` for "until this card is cast from exile": the card in exile that the
 /// source `src` became as its ability's cost was paid (CR 400.7j). A card that has left exile since can't be
-/// cast from there as that object, so the effect has no end then (CR 611.2a). Any other duration
-/// `dur_kind` stays, with no object that ends it.
-pub(super) fn until_cast<G: EmitStore + ?Sized>(g: &mut G, dur_kind: u8, src: u32) -> (u8, u32) {
+/// cast from there as that object, so the effect has no end then (CR 611.2a). `None` for "while this card
+/// stays in exile" of a card that is not there: the effect does not begin (CR 611.2b, 702.99c). Any
+/// other duration `dur_kind` stays, with no object that ends it.
+pub(super) fn in_exile<G: EmitStore + ?Sized>(
+    g: &mut G,
+    dur_kind: u8,
+    src: u32,
+) -> Option<(u8, u32)> {
     use gx_state::event::emit::dur;
     use gx_state::store::ObjRef;
-    if dur_kind != dur::UNTIL_CAST {
-        return (dur_kind, 0);
+    if !matches!(dur_kind, dur::UNTIL_CAST | dur::WHILE_IN_EXILE) {
+        return Some((dur_kind, 0));
     }
     let r = g.regions();
     let o = ObjRef::from_u32(src);
@@ -72,8 +104,9 @@ pub(super) fn until_cast<G: EmitStore + ?Sized>(g: &mut G, dur_kind: u8, src: u3
         incarnation: zone::next_incarnation(o.incarnation),
     };
     match gx_state::store::resolve(r.slots, now).and_then(|s| r.slots.get(usize::from(s))) {
-        Some(s) if s.zone == zone::exile(r.n) => (dur::UNTIL_CAST, now.to_u32()),
-        _ => (dur::INDEFINITE, 0),
+        Some(s) if s.zone == zone::exile(r.n) => Some((dur_kind, now.to_u32())),
+        _ if dur_kind == dur::WHILE_IN_EXILE => None,
+        _ => Some((dur::INDEFINITE, 0)),
     }
 }
 
@@ -103,6 +136,7 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::WHILE_COUNTER
                 | dur::WHILE_PHASED_IN
                 | dur::UNTIL_CAST
+                | dur::WHILE_IN_EXILE
         )
     })
 }

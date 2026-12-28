@@ -52,6 +52,7 @@
 
 pub(crate) mod amount;
 mod cda;
+mod chosen;
 pub use cda::{size_arg, size_arg_scaled};
 
 use crate::filter::{Refusal, Subtypes, type_bit};
@@ -760,6 +761,7 @@ fn relation(r: &Relation) -> Result<u64, Refusal> {
         Relation::EventSubject => return Err(crate::filter::EVENT_PLAYER_SITE.into()),
         Relation::OpponentSeat(_) => return Err("engine:opponent seat count".into()),
         Relation::Bound(_) => return Err("engine:bound player count".into()),
+        Relation::ChosenPlayer => return Err("engine:chosen player count".into()),
         Relation::EnchantedPlayer => return Err("engine:enchanted player count".into()),
         Relation::ControllerOf(_) => return Err("engine:object controller count".into()),
         Relation::DefendingPlayerOfSource | Relation::DefendingPlayerOf(_) => {

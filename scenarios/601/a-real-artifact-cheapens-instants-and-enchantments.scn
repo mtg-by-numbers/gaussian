@@ -1,0 +1,59 @@
+# A real artifact (Oracle id 256cea34) takes {2} off instant and enchantment spells of its controller: an
+# instant for {1}{B}{B} is cast with {B}{B}, an enchantment for {2}{R} with {R}; a sorcery for {2}{U} costs
+# all.
+scenario a-real-artifact-cheapens-instants-and-enchantments
+cites 601.2f 118.7
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost cast static oracle
+def "Stand-in Source" oracle 256cea34-4691-4367-a789-17d15460f664
+def "Stand-in Murder" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Fervor" oracle 8e0cea9c-3110-4728-9378-76849e33bb90
+def "Stand-in Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Murder" as @k
+card p1 hand "Stand-in Fervor" as @f
+card p1 hand "Stand-in Study" as @d
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {B}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @k
+castable @f
+not-castable @d
+
+[actions]
+p1 cast @k target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+pool p1 1
+
+[actions]
+p1 cast @f
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f battlefield

@@ -1,0 +1,32 @@
+# With one counter it is none of those the trigger is about, so nothing triggers (CR 603.6c, 603.10a).
+scenario a-real-one-that-dies-with-one-counter-makes-no-delayed-copy
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag oracle tokens counters
+def "Splitting Ooze" oracle 2b757d32-09a3-49cd-ada4-84b5335178ce
+
+[setup]
+card p1 battlefield "Splitting Ooze" as @one counter +1/+1 1
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @one
+
+[expect]
+zone @one graveyard
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 0
+tokens p1 0 creature

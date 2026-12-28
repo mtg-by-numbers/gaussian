@@ -104,6 +104,42 @@ counter @one first-strike 0
 counter @one vigilance 0
 "#;
 
+/// The copy is settled when the player it enters under is asked, with an effect on it behind both.
+const UNDER: &str = r#"scenario entry-under-an-opponent-undone
+cites 616.1b
+source cr-rule 616.1b
+seats 4
+format commander
+def "Sleeper" oracle 0f0f3712-8d13-41a5-b332-2ab34e48d79d
+def "Clone" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Noble" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+
+[setup]
+card p1 battlefield "Noble" as @n
+card p2 battlefield "Sleeper" as @s
+card p1 hand "Clone" as @c
+mana p1 {U}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s
+p1 choose p3
+
+[expect]
+controller @c p3
+tapped @c
+"#;
+
 #[test]
 fn a_test_that_waits_for_the_copy_is_undone_forked_and_saved() {
     undone_and_forked(COPY, 2);
@@ -117,4 +153,9 @@ fn a_keyword_it_entered_with_is_undone_forked_and_saved() {
 #[test]
 fn a_choice_of_counters_behind_a_doubler_is_undone_forked_and_saved() {
     undone_and_forked(CHOICE, 2);
+}
+
+#[test]
+fn a_choice_of_who_it_enters_under_is_undone_forked_and_saved() {
+    undone_and_forked(UNDER, 2);
 }

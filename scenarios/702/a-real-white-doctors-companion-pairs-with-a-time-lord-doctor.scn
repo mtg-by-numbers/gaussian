@@ -1,0 +1,29 @@
+# A real white legendary creature (Oracle id 0e61a062) with Doctor's companion may stand beside a legendary
+# Time Lord Doctor as the second commander (p1); beside another legendary creature the pair is refused (p2).
+scenario a-real-white-doctors-companion-pairs-with-a-time-lord-doctor
+cites 702.124m
+source cr-rule 702.124m
+seats 4
+format commander
+tag commander deck keyword oracle
+def "Stand-in Companion" oracle 0e61a062-f13a-4958-91de-909650c662a8
+def "Stand-in Time Lord" oracle 2a73db99-5e31-49a8-91e7-b28b3434585d
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+commander p1 "Stand-in Companion"
+commander p1 "Stand-in Time Lord"
+card p1 library "White Field" x 97
+commander p2 "Stand-in Companion"
+commander p2 "Stand-in Hound"
+card p1 library "Filler Card" x 1
+card p2 library "Filler Card" x 1
+card p3 library "Filler Card" x 1
+card p4 library "Filler Card" x 1
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 pairing

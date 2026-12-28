@@ -74,7 +74,8 @@ fn each_in(s: u8, r: u8, op: &str, t: &mut Text<'_>) {
 /// Compiles playing the card linked under `link` into `t` (CR 305.2, 305.3,
 /// 118.9), or with `cast` casting it, which a land never is (CR 305.9).
 pub(super) fn line(link: u8, cast: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if t.next > PICK_REG {
+    // With more registers `fit` keeps this one free.
+    if t.next > PICK_REG && t.limit != super::fit::WIDE {
         return Err("compile:registers".into());
     }
     let cast = if cast { CAST_ONLY } else { 0 };

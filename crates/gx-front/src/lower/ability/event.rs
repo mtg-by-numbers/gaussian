@@ -91,7 +91,7 @@ fn graveyard_leaver(objects: &Value) -> Result<TriggerEvent, Refusal> {
 /// "equal to 2" is the second alone, "not equal to 1" is each one after the first.
 fn nth_count(test: &Value) -> Result<(u8, bool), Refusal> {
     let a = field(test, "args");
-    let n = field(field(a, "value"), "args").int();
+    let n = crate::lower::constant(field(a, "value"));
     let after = match (field(test, "kind").str(), field(a, "comparison").str()) {
         (Some("Compare"), Some("Equal")) => false,
         (Some("Compare"), Some("NotEqual")) if n == Some(1) => true,
@@ -164,7 +164,9 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
 /// others did. The engine remembers it of a permanent that became tapped (CR 701.26a).
 fn first_for_object(a: &Value) -> Result<TriggerEvent, Refusal> {
     match trigger_event(a)? {
-        ev @ TriggerEvent::BecomesTapped(_) => Ok(TriggerEvent::NthEachTurn(Box::new(ev), 1)),
+        ev @ (TriggerEvent::BecomesTapped(_) | TriggerEvent::CountersPut { .. }) => {
+            Ok(TriggerEvent::NthEachTurn(Box::new(ev), 1))
+        }
         _ => Err("EventSpec::FirstForObjectEachTurn".to_owned()),
     }
 }
@@ -537,7 +539,12 @@ fn becomes_target(b: &Value) -> Result<TriggerEvent, Refusal> {
         Some(_) => return Err(shape("becomes target by")),
     };
     let objects = filter(field(b, "objects"))?;
-    Ok(TriggerEvent::BecomesTarget { objects, by, of })
+    Ok(TriggerEvent::BecomesTarget {
+        objects,
+        by,
+        of,
+        names_it: false,
+    })
 }
 
 /// The `by` term: any controller, or one set of players that control it.
@@ -625,6 +632,16 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
             players: players()?,
             objects: objects()?,
         },
+        // CR 115.1: "whenever you become the target"; its objects say of what.
+        "BecomesTarget" => TriggerEvent::PlayerBecomesTarget {
+            players: players()?,
+            of: objects()?,
+        },
+        // CR 701.17a: "whenever a player mills a nonland card", one card at a time.
+        "MillsCard" => TriggerEvent::Mills {
+            players: players()?,
+            cards: objects()?,
+        },
         "TapsPermanent" => taps_permanent(players()?, objects()?)?,
         // CR 708.7: "whenever you turn a permanent face up".
         "TurnsFaceUp" if objects()? == Filter::Any => TriggerEvent::TurnsFaceUp {
@@ -647,6 +664,18 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         },
         _ => return Ok(None),
     }))
+}
+
+/// `players` casting one of `spells` (CR 601.2i). The chosen player is read by the spell's own
+/// filter, as its controller (CR 607.2d).
+fn cast(players: PlayerSet, spells: Filter) -> TriggerEvent {
+    match players {
+        PlayerSet::One(PlayerRef::Chosen) => TriggerEvent::Cast {
+            players: PlayerSet::All,
+            spells: Filter::AllOf(vec![spells, Filter::Controller(Relation::ChosenPlayer)]),
+        },
+        players => TriggerEvent::Cast { players, spells },
+    }
 }
 
 /// One `EventSpec` (externally tagged): the trigger events of
@@ -677,6 +706,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             to: zone(field(a, "to").str())?,
             objects: objects()?,
         })?,
+        ("ZoneChangeFromElsewhere", _) => from_elsewhere(a)?,
         ("Turn", _) => TriggerEvent::Step {
             step: step(field(a, "point").str())?,
             players: players()?,
@@ -713,10 +743,10 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the
         // graveyard's owner is the `InZone` member of the objects.
         ("Object", Some("LeavesGraveyard")) => graveyard_leaver(field(a, "objects"))?,
-        ("Spell", Some("Cast")) => TriggerEvent::Cast {
-            players: players()?,
-            spells: filter(field(a, "spells"))?,
-        },
+        ("Spell", Some("Cast")) => cast(
+            players()?,
+            super::super::cast_filter::cast(field(a, "spells"))?,
+        ),
         // CR 707.10: a copy put on the stack, by the player who controls it.
         ("Spell", Some("Copy")) => copies(a)?,
         ("State", _) => state_event(a)?,
@@ -753,6 +783,26 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                     None => Err(format!("EventSpec::{k}")),
                 });
         }
+    })
+}
+
+/// "Put into a graveyard from anywhere other than the battlefield", "enters from anywhere other than a hand"
+/// (CR 603.6a, 603.6c): a move from anywhere of an object that left none of the excepted zones.
+fn from_elsewhere(a: &Value) -> Result<TriggerEvent, Refusal> {
+    let to = zone(field(a, "to").str())?;
+    if !matches!(to, Zone::Graveyard | Zone::Battlefield) {
+        return Err(shape("zone change from elsewhere"));
+    }
+    let except = field(a, "except").arr().filter(|v| !v.is_empty());
+    let mut objects = filter(field(a, "objects"))?;
+    for z in except.ok_or_else(|| shape("zone change from elsewhere"))? {
+        let left = Filter::Not(Box::new(Filter::Zone(zone(z.str())?)));
+        objects = crate::lower::filter::and(objects, left);
+    }
+    Ok(TriggerEvent::ZoneChange {
+        from: None,
+        to,
+        objects,
     })
 }
 

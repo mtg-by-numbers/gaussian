@@ -22,6 +22,7 @@ use gx_state::zone::ZoneClass;
 use gx_view::repl_index::ReplDef;
 
 const _: () = assert!(c::kind::DAMAGE_DEALT == EventKind::DamageDealt as u8);
+const _: () = assert!(c::kind::UNTAP == EventKind::Untap as u8);
 const _: () = assert!(c::kind::GAIN_LIFE == EventKind::GainLife as u8);
 const _: () = assert!(c::kind::LOSE_LIFE == EventKind::LoseLife as u8);
 const _: () = assert!(c::kind::ZONE_MOVE == EventKind::ZoneMove as u8);
@@ -51,6 +52,8 @@ pub struct Replaces {
     routines: bool,
     /// Some definition says that a move can't happen (`Program::has_cant_move`).
     cant_move: bool,
+    /// Some definition says that an object can't enter (`Program::has_cant_enter`).
+    cant_enter: bool,
 }
 
 impl Replaces {
@@ -84,6 +87,7 @@ impl Replaces {
         }
         Ok(Self {
             cant_move: rows.iter().any(Row::cant_move),
+            cant_enter: rows.iter().any(Row::cant_enter),
             by_card,
             created,
             ability_created,
@@ -141,6 +145,11 @@ impl Replaces {
     /// Whether some definition says that a move can't happen (`Program::has_cant_move`, CR 614.17).
     pub fn cant_move(&self) -> bool {
         self.cant_move
+    }
+
+    /// Whether some definition says that an object can't enter (`Program::has_cant_enter`, CR 614.17d).
+    pub fn cant_enter(&self) -> bool {
+        self.cant_enter
     }
 
     /// Whether any card serves a definition.
@@ -219,6 +228,10 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
         c::kind::ADD_COUNTERS => EventKind::AddCounters,
         c::kind::ZONE_MOVE => EventKind::ZoneMove,
         c::kind::DRAW => EventKind::Draw,
+        c::kind::UNTAP => EventKind::Untap,
+        c::kind::PHASE_IN => EventKind::PhaseIn,
+        c::kind::TURN_FACE_UP => EventKind::TurnFaceUp,
+        c::kind::DESIGNATE => EventKind::Designate,
         c::kind::SEAT_LEAVES => EventKind::SeatLeaves,
         c::kind::GAME_OVER => EventKind::GameOver,
         k => return Err(format!("replacement kind code {k}")),

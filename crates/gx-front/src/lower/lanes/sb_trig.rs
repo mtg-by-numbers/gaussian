@@ -22,10 +22,6 @@ use crate::lower::shape;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::Filter;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): the face-up
-/// event; `EventSpec::SpellTargeting` is in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &["ObjectEvent::TurnsFaceUp"];
-
 /// This lane's hooks: the two trigger events.
 pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(event),

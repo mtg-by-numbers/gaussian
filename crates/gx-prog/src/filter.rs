@@ -153,6 +153,9 @@ pub use x::{X_DEAD, X_UNANNOUNCED, sat_i16, x_i16, x_mask, x_mask_from};
 /// index of its own, since 0 is white (CR 105.1).
 pub const NO_CHOSEN_COLOUR: u8 = u8::MAX;
 
+/// [`FilterCx::chosen_player`] of a source that chose no player: no seat.
+pub const NO_CHOSEN_PLAYER: u8 = u8::MAX;
+
 /// [`FilterCx::protector`] of a source with no protector, or with no
 /// protector designation of its own (a seat is 0 to 7, CR 310.9).
 pub const NO_PROTECTOR: u8 = u8::MAX;
@@ -226,6 +229,11 @@ pub struct Atom {
 }
 
 impl Atom {
+    /// Whether this atom asks for the card name chosen for the source (CR 607.2d).
+    pub const fn is_chosen_name(&self) -> bool {
+        self.kind == atom::SOURCE_NAME && self.value == atom::NAME_CHOSEN
+    }
+
     /// The earlier target this atom reads (CR 115.3), `None` for a kind that reads none:
     /// the low byte of `value` is its index.
     pub const fn earlier(&self) -> Option<u8> {
@@ -361,8 +369,8 @@ impl Filter {
     }
 
     /// Whether an atom reads the choice the source's ability is linked to
-    /// (CR 607.2), so [`FilterCx::chosen_type`] and
-    /// [`FilterCx::chosen_colour`] must be filled: one bit test.
+    /// (CR 607.2), so [`FilterCx::chosen_type`],
+    /// [`FilterCx::chosen_colour`] and [`FilterCx::chosen_player`] must be filled: one bit test.
     pub const fn reads_chosen(&self) -> bool {
         self.needs & needs::CHOSEN != 0
     }
@@ -440,6 +448,9 @@ impl Filter {
             && left > 0
         {
             n |= needs::of_atom(a.kind) | self.operand_needs(a.cmp);
+            if a.is_chosen_name() {
+                n |= atom::NAME_CHOSEN_NEEDS;
+            }
             (rest, left) = (tail, left - 1);
         }
         n
@@ -627,6 +638,8 @@ pub struct FilterCx {
     /// 105.1), [`NO_CHOSEN_COLOUR`] for none: a filter with no
     /// [`atom::CHOSEN_COLOUR`] atom never reads it.
     pub chosen_colour: u8,
+    /// The card name chosen for the filter's source (its id, 0 for none; CR 201.4, 607.2d).
+    pub chosen_name: u32,
     /// The player who protects the ability's source (CR 310.9e), a seat, or
     /// [`NO_PROTECTOR`] for a source with no protector: a filter with no
     /// [`atom::PROTECTOR`] atom never reads it.
@@ -674,6 +687,9 @@ pub struct FilterCx {
     pub source_ref: host_ref::HostRef,
     /// Colour bits of the [`atom::COMMON_COLOUR`] set (CR 105.1), filled for a filter that reads it.
     pub common_colours: u8,
+    /// The player the ability's source chose as it entered (CR 607.2d), a seat, or
+    /// [`NO_CHOSEN_PLAYER`]: a filter with no [`atom::CHOSEN_PLAYER`] atom never reads it.
+    pub chosen_player: u8,
     /// The targeting object is a card judged as the spell it will be (CR
     /// 601.2c), so a protection quality that names spells reads it as one.
     pub proposed_spell: bool,

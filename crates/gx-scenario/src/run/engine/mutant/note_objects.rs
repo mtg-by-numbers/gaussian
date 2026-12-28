@@ -8,6 +8,10 @@ group! {
     /// The last use of the noted set is lost: the counters are put and the keyword
     /// is never given (wrong, CR 608.2c).
     NotedSetSecondUseDropped,
+    /// What a noted group gains until its controller's next turn ends with this turn (wrong, CR 611.2a).
+    NotedGroupEndsWithTheTurn,
+    /// The one card a reveal stopped at passes any test asked of it (wrong, CR 608.2c).
+    FoundCardPassesAnyTest,
 }
 
 const NOTED_SET: &str =
@@ -16,17 +20,31 @@ const NOTED_SET: &str =
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::NotedSetSecondUseDropped,
-    &["608", "611.2c"],
-    &[NOTED_SET],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::NotedSetSecondUseDropped, &["608", "611.2c"], &[NOTED_SET]),
+    (
+        M::NotedGroupEndsWithTheTurn,
+        &["611.2c"],
+        &["a-real-walkers-creatures-keep-a-counter-and-fly-until-its-controllers-next-turn"],
+    ),
+    (
+        M::FoundCardPassesAnyTest,
+        &["608.2h"],
+        &["a-real-found-creature-too-dear-for-the-lands-goes-to-hand"],
+    ),
+];
 
-pub const HOMES: &[(M, &str)] = &[(M::NotedSetSecondUseDropped, "gx-front::lower::lanes::note_objects")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::NotedSetSecondUseDropped, "gx-front::lower::lanes::note_objects"),
+    (M::NotedGroupEndsWithTheTurn, "gx-front::lower::lanes::note_objects"),
+    (M::FoundCardPassesAnyTest, "gx-front::lower::lanes::shown_set"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::NotedSetSecondUseDropped => "noted-set-second-use-dropped",
+        M::NotedGroupEndsWithTheTurn => "noted-group-ends-with-the-turn",
+        M::FoundCardPassesAnyTest => "found-card-passes-any-test",
     }
 }

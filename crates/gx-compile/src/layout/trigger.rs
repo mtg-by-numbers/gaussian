@@ -164,7 +164,7 @@ pub(super) fn trigger_row_with(
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
     let (on, seat, objects) = event_parts(ev, batch)?;
-    let seat = blocked::once(ev, pair_other, seat);
+    let seat = parts::player_row(&on, blocked::once(ev, pair_other, seat))?;
     refuse_shapes(body)?;
     let (modes, mode_targets, (mode_pick, mode_when)) =
         parts::trigger_modes(body, body.targets.len(), st)?;
@@ -184,9 +184,9 @@ pub(super) fn trigger_row_with(
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     let group = (c.reads_group || reads) && !held && !row;
     let (on, counters) = counters::grouped(ev, on, (group, counters))?;
-    this |= event_bits(ev, batch, nth, group) | atkwith::named(ev, &c, &targets);
+    this |= event_bits(ev, batch, counters::limit(ev, nth, once), group);
     // CR 107.3e: the row's amount is the X of the spell cast ([`routine::cast_x`]).
-    this |= u8::from(c.reads_cast_x) * this::SPELL_X;
+    this |= (u8::from(c.reads_cast_x) * this::SPELL_X) | atkwith::named(ev, &c, &targets);
     let count = ((nth, once, counters, own_attack(ev)), (from_nth, batch));
     let row = nth::cond((on, ev), count, body, (st, &mut c))?;
     let ((got, members), marks) = atkwith::cond(ev, row, this, st)?;
@@ -248,11 +248,16 @@ fn other_object(
     match ev {
         TriggerEvent::BecomesTarget {
             of: Filter::Any, ..
+        }
+        | TriggerEvent::PlayerBecomesTarget {
+            of: Filter::Any, ..
         } => Ok(None),
-        TriggerEvent::BecomesTarget { .. } if held => {
+        TriggerEvent::BecomesTarget { .. } | TriggerEvent::PlayerBecomesTarget { .. } if held => {
             Err("engine:event's other object in a delayed trigger".into())
         }
-        TriggerEvent::BecomesTarget { of, .. } => filter::compile(of, Site::Other, st).map(Some),
+        TriggerEvent::BecomesTarget { of, .. } | TriggerEvent::PlayerBecomesTarget { of, .. } => {
+            filter::compile(of, Site::Other, st).map(Some)
+        }
         _ => Ok(None),
     }
 }
@@ -376,6 +381,12 @@ fn check_event_reads(
     if c.reads_event_subject && batch && !one_declarer {
         return Err("engine:event subject on a batch trigger".into());
     }
+    // CR 603.2: the events that carry another object are `gx-core::trigger::group::event_other`'s.
+    if gx_prog::spell::names_other(&c.ops)
+        && (batch || held || !matches!(ev, TriggerEvent::BecomesTarget { .. }))
+    {
+        return Err("engine:event's other object of this trigger".into());
+    }
     Ok(())
 }
 
@@ -389,7 +400,9 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
                 to: gx_ir::filter::Zone::Battlefield,
                 ..
             } => this::FROM_ZONE,
+            _ if library::excepts(ev) => this::FROM_ZONE,
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
+            TriggerEvent::BecomesTarget { names_it: true, .. } => this::STACK_OBJECT,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::Discarded { .. } => crate::discard::this_bits(ev),
             TriggerEvent::CountersPut { .. } | TriggerEvent::EachCounterPut { .. } => {
@@ -491,9 +504,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         // CR 603.10a, 404.1: the graveyard's owner is the row's seat relation;
         // the card is tested as it was in the graveyard.
         T::LeavesGraveyard { players, objects } => (On::LeaveGraveyard, seat_of(players)?, objects),
-        // CR 603.2, 115.1: the targeted permanent is the event's subject and
-        // `by` is the targeting spell or ability's controller, the row's seat.
-        T::BecomesTarget { objects, by, .. } => (On::BecomesTarget, seat_of(by)?, objects),
+        T::BecomesTarget { .. } | T::PlayerBecomesTarget { .. } => targeting::parts(ev)?,
         // CR 700.13: the criminal is the `Act` row's seat; no object.
         T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
         // CR 700.14: the spender is the `Act` row's seat; no object.
@@ -504,8 +515,8 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::GetsEnergy(p) => (On::GetsEnergy, seat_of(p)?, &ANY),
         T::Room { .. } | T::OpeningHand { .. } => (inert(ev), seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
-        // CR 701.9a, 702.29c: the discarder is the row's seat relation.
-        T::Discards(_) | T::Discarded { .. } => crate::discard::row(ev, seat_of)?,
+        // CR 701.9a, 702.29c, 701.17a: who discards or mills is the row's seat relation.
+        T::Discards(_) | T::Discarded { .. } | T::Mills { .. } => crate::discard::row(ev, seat_of)?,
         // CR 603.2, 122.1, 122.6: put, or the last or any of a kind removed.
         T::CountersPut { .. }
         | T::EachCounterPut { .. }

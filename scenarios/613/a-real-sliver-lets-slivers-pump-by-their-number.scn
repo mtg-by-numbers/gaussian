@@ -1,0 +1,55 @@
+# A real creature (Oracle id 008ac258) gives every Sliver a tap ability: +X/+0 to a Sliver, X the number of
+# Slivers on the battlefield, 3 here with the one of an opponent. A creature of another type is no target.
+scenario a-real-sliver-lets-slivers-pump-by-their-number
+cites 613.1f 608.2h
+source cr-rule 613.1f
+seats 4
+format commander
+tag activate target count layers grant multiplayer oracle
+def "Stand-in Source" oracle 008ac258-763c-4379-bfcd-b9cc4d7296dd
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+offered target @o
+not-offered target @b
+
+[actions]
+p1 choose target @x
+
+[expect]
+tapped @s
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @x 6
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @o 0
+not-offered activate @b

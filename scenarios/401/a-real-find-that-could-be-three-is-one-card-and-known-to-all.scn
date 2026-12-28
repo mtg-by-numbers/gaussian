@@ -1,0 +1,46 @@
+# Four seats. A real instant (Oracle id b63dad39-4dd5-4340-953e-b05df1a3c776) finds up to three creature cards, reveals
+# them, shuffles and puts them on top in any order. p1 finds one: every player saw it and it lies in no order with
+# another, so all know the top card (CR 401.4).
+scenario a-real-find-that-could-be-three-is-one-card-and-known-to-all
+cites 401.4 701.24a
+source cr-rule 401.4
+seats 4
+format commander
+tag library visibility search oracle multiplayer
+def "Pack Summon" oracle b63dad39-4dd5-4340-953e-b05df1a3c776
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+tape shuffle p1 8 7 6 5 4 3 2 1
+card p1 hand "Pack Summon" as @s
+card p1 library "Moss Bear" as @a
+card p1 library "Hill Brute" as @b
+mana p1 {G}{G}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose done
+
+[expect]
+decision p1 priority main1
+library p1 @a
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+not-known @b p1
+not-known @b p2
+not-known @b p3
+not-known @b p4

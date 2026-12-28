@@ -66,6 +66,7 @@ pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
         .or_else(|| mana_symbols(v, st))
         .or_else(|| max_mv(v, st))
         .or_else(|| filtered::pack_cda(v, st))
+        .or_else(|| super::chosen::word(v, st))
         .or_else(|| by_filter(v).map(|(_, word)| (word, 0)))
 }
 

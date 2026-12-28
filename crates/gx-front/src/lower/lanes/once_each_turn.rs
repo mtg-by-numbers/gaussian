@@ -12,9 +12,6 @@ use crate::lower::ability::triggered as shared_triggered;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers: none here (`Operation::PlayersDo` is in `lower::kinds::LOWERED`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: the triggered ability.
 pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),

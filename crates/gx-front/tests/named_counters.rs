@@ -13,7 +13,7 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value as Num;
 
 fn json(s: &str) -> Value {
@@ -298,8 +298,8 @@ fn the_keyword_counters_lower_to_their_index() {
 }
 
 /// CR 608.2d: a counter on a creature the ability's controller picks as it
-/// resolves is one pick and then the counters on it; another player picking
-/// and "up to one" stay refused.
+/// resolves is one pick and then the counters on it; for another player and for
+/// "up to one" it is the pick of a set, which the counters then name.
 #[test]
 fn a_counter_on_a_picked_creature_is_a_pick_and_then_the_counters() {
     let creatures = r#"{"args":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"kind":"Objects"}"#;
@@ -325,11 +325,19 @@ fn a_counter_on_a_picked_creature_is_a_pick_and_then_the_counters() {
         panic!("a pick then the counters: {:?}", body.effects);
     };
     assert_eq!(*on, ObjSet::One(ObjRef::Picked(u8::MAX)));
-    for (count, player) in [("UpTo", "AbilityController"), ("AsManyAsCan", "EventSubject")] {
-        assert_eq!(
-            refused(&activation(&[], &pick(count, player))),
-            "shape:counter selection"
-        );
+    for (count, player, by, most) in [
+        ("UpTo", "AbilityController", PlayerRef::You, true),
+        ("AsManyAsCan", "EventSubject", PlayerRef::EventSubject, false),
+    ] {
+        let a = activated(&activation(&[], &pick(count, player)));
+        let Ability::Activated { body, .. } = a else {
+            unreachable!()
+        };
+        let [Effect::Pick(p), Effect::AddCounters { on, .. }] = body.effects.as_slice() else {
+            panic!("a pick then the counters: {:?}", body.effects);
+        };
+        assert_eq!((p.by, p.up_to), (by, most));
+        assert_eq!(*on, ObjSet::Moved(p.keep));
     }
 }
 

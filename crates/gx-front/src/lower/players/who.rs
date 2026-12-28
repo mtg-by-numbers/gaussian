@@ -166,6 +166,8 @@ fn step_of(v: &Value, (b, p): (i64, &Value), theirs: &dyn Fn(i64) -> bool) -> Va
     let own = (kind(v) == Some("MovedBy")).then(|| args(v)).filter(|a| {
         a.get("player").is_some_and(bound)
             && a.get("result").and_then(Value::int).is_some_and(theirs)
+            // A discarded card is the same card before the move and after it (CR 701.9a).
+            && crate::lower::before(a).is_some()
     });
     if let Some(a) = own {
         let kept = a.obj().unwrap_or(&[]).iter();
@@ -295,9 +297,10 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
             return super::super::flow::condition(&unbound(cond, b));
         }
         // CR 603.4, 601.2i: some player cast two or more spells in the turn before.
-        let c = args(cond);
-        let before =
-            || crate::lower::history::last_turn(field(c, "left"), field(c, "test"), Some(b));
+        let before = || {
+            let (left, test) = compared(cond)?;
+            crate::lower::history::last_turn(left, test, Some(b))
+        };
         if kind(players) == Some("All")
             && let Some(r) = before()
         {
@@ -315,6 +318,14 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
             Ok,
         )
     })
+}
+
+/// The number and the test of the comparison `c` (`Compare` by a `Compare`), `None` for any other
+/// condition or test.
+fn compared(c: &Value) -> Option<(&Value, &Value)> {
+    let test = field(args(c), "test");
+    (kind(c) == Some("Compare") && kind(test) == Some("Compare"))
+        .then(|| (field(args(c), "left"), test))
 }
 
 /// Whether `v` reads what a player did earlier, but for a read of what each of them moved that
@@ -360,8 +371,9 @@ fn who(players: Option<&Value>, bound: &Value, cond: &Value) -> Result<Who, Refu
 /// halves lowers; any other measure refuses by its shape.
 fn every_player(bound: &Value, cond: &Value, b: i64) -> Result<Cond, Refusal> {
     // CR 119.1, 800.4a: "a player has N or less life".
-    if kind(cond) == Some("Compare") && bound_life(field(args(cond), "left"), b) {
-        let t = field(args(cond), "test");
+    if let Some((left, t)) = compared(cond)
+        && bound_life(left, b)
+    {
         let (op, n) = (
             comparison(field(args(t), "comparison"))?,
             number(field(args(t), "value"))?,
@@ -376,10 +388,10 @@ fn every_player(bound: &Value, cond: &Value, b: i64) -> Result<Cond, Refusal> {
         };
     }
     // "A player was dealt combat damage by ...": one was exactly when the table's sum is not none.
-    if let ("EventHistory", c) = (kind(field(args(cond), "left")).unwrap_or(""), args(cond))
-        && let Some(all) = crate::fields::attempt(|| {
-            crate::lower::history::opponent(b, field(c, "left"), field(c, "test"), true).ok()
-        })
+    if let Some((left, t)) = compared(cond)
+        && kind(left) == Some("EventHistory")
+        && let Some(all) =
+            crate::fields::attempt(|| crate::lower::history::opponent(b, left, t, true).ok())
     {
         return Ok(all);
     }
@@ -402,12 +414,11 @@ fn bound_life(v: &Value, b: i64) -> bool {
 /// The condition of an `ExistsPlayer` over the controller's opponents.
 fn opponent_form(bound: &Value, cond: &Value) -> Result<Cond, Refusal> {
     // M1P-5c: the compared side is an event history, not a measure.
-    if kind(field(args(cond), "left")) == Some("EventHistory") {
-        let (b, c) = (
-            bound.int().ok_or_else(|| shape("exists player binding"))?,
-            args(cond),
-        );
-        return crate::lower::history::opponent(b, field(c, "left"), field(c, "test"), false);
+    if let Some((left, t)) = compared(cond)
+        && kind(left) == Some("EventHistory")
+    {
+        let b = bound.int().ok_or_else(|| shape("exists player binding"))?;
+        return crate::lower::history::opponent(b, left, t, false);
     }
     // "During an opponent's turn": every other player is an opponent (CR 102.3), so you are not
     // the active player (CR 102.1).

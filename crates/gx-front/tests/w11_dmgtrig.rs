@@ -8,7 +8,7 @@ use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_front::ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, dmgtrig, families};
+use gx_front::lower::{ability, dmgtrig};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -37,21 +37,6 @@ fn lower(ev: &str) -> Result<DamageEvent, String> {
 
 fn refusal(ev: &str) -> String {
     lower(ev).expect_err("refused")
-}
-
-#[test]
-fn registers_its_kinds_and_version() {
-    assert!(dmgtrig::KINDS.contains(&"EventSpec::Damage"));
-    assert!(dmgtrig::KINDS.contains(&"DamageRecipients::Players"));
-    assert!(dmgtrig::KINDS.contains(&"DamageGrouping::Recipient"));
-    assert!(dmgtrig::KINDS.contains(&"DamageGrouping::Source"));
-    assert!(dmgtrig::KINDS.contains(&"Expr::EventAmount"));
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "dmgtrig")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, dmgtrig::KINDS);
-    assert_eq!(f.version, dmgtrig::VERSION);
 }
 
 /// CR 603.2, 510.2: "whenever this deals combat damage to a player".

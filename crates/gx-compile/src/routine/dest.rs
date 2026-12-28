@@ -46,8 +46,10 @@ pub(super) fn line(
     {
         return Err("compile:target read after return".into());
     }
-    if d == Destination::LibraryTopOrBottom {
-        return top_or_bottom::line(s, alone, c, t);
+    match d {
+        Destination::LibraryTopOrBottom => return top_or_bottom::line(s, alone, c, t),
+        Destination::ExileFaceDown => return face_down(s, alone, c, t),
+        _ => {}
     }
     if d == Destination::LibraryShuffled {
         // CR 608.2c, 701.24a: a count of the cards shuffled in reads the set
@@ -105,6 +107,29 @@ pub(super) fn line(
     }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
+}
+
+/// "Exile all cards from your hand face down" (CR 406.3): the hand of one player as one set. Any
+/// other set refuses, as a whole library, more rows than one batch holds, and so does one that a
+/// later instruction returns.
+fn face_down(
+    s: &ObjSet,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let whole = matches!(
+        s,
+        ObjSet::Zone {
+            zone: Zone::Hand,
+            players: Some(PlayerSet::One(_)),
+            ..
+        }
+    );
+    if !whole || alone || t.this_way.returns() {
+        return Err("compile:face-down exile move".into());
+    }
+    super::sacrifice::move_this_way(s, Destination::ExileFaceDown, c, t)
 }
 
 /// The target whose exile this is, when a delayed trigger of the body holds what it becomes.
@@ -170,7 +195,7 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => {
             return Err("compile:attached battlefield move".into());
         }
-        // Only the take of a look names it (`m1p_look`).
+        // A whole hand ([`face_down`]) and the take of a look (`m1p_look`) name it.
         Destination::ExileFaceDown => return Err("compile:face-down exile move".into()),
     })
 }
@@ -181,6 +206,7 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
 pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
     Ok(match d {
         Destination::Exile => (5, 3),
+        Destination::ExileFaceDown => (5 | super::library::EXILE_FACE_DOWN, 3),
         Destination::Hand => (1, 0),
         Destination::Graveyard => (3, 0),
         Destination::LibraryTop | Destination::LibraryTopYourOrder => (0, 0),
@@ -190,8 +216,7 @@ pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom
         | Destination::BattlefieldAttached(_)
-        | Destination::BattlefieldYours
-        | Destination::ExileFaceDown => {
+        | Destination::BattlefieldYours => {
             return Err(super::sacrifice::THIS_WAY.into());
         }
     })

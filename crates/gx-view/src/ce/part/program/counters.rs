@@ -29,6 +29,12 @@ macro_rules! items {
                         .any(|(c, f)| gx_prog::player_rule::bans(self.player_rules(c, f)))
                 })
             };
+            let guard = || {
+                self.card_masks().is_none_or(|m| {
+                    m.cards_with_rules()
+                        .any(|(c, f)| gx_prog::player_rule::guards(self.player_rules(c, f)))
+                })
+            };
             let skip = || {
                 self.card_masks().is_none_or(|m| {
                     m.cards_with_rules()
@@ -55,6 +61,7 @@ macro_rules! items {
                 | flag(self.has_madness() || self.has_rebound(), r::MADNESS)
                 | flag(self.has_miracle(), r::MIRACLE)
                 | flag(self.has_first_tap(), r::FIRST_TAP)
+                | flag(self.has_first_counter(), r::FIRST_COUNTER)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
                 | match self.has_player_rules() {
@@ -69,12 +76,19 @@ macro_rules! items {
                     self.has_player_rules() && (wide() || self.gives_land_ban()),
                     r::WIDE_RULE,
                 )
+                | flag(self.has_player_rules() && guard(), r::TARGET_BAN)
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
                 | flag(self.reads_counters_put(), r::COUNTERS_PUT)
+                | flag(self.shares_target_types(), r::LEFT_TYPES)
         }
         /// Whether some filter asks who put counters on an object this turn (CR 122.6;
         /// `gx_prog::filter::atom::COUNTERS_PUT`): each put is marked only then. False by default.
         fn reads_counters_put(&self) -> bool {
+            false
+        }
+        /// Whether two targets of some spell or ability must share a creature type (CR 205.3m,
+        /// 608.2h): what the first last had is kept only then. False by default.
+        fn shares_target_types(&self) -> bool {
             false
         }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga

@@ -1,0 +1,192 @@
+# A real sorcery (Oracle id dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc) adds a combat phase and a main phase, and in
+# that combat a real ability (Oracle id 09619943-6aec-4080-ace5-a0c6ebb23f1c) adds one more combat. In the added
+# main phase two real Auras (Oracle id 99a6d7fe-40a1-4f2f-a3f6-6777884d5d1a) add a combat phase each.
+# Both come after that main phase (CR 500.8), then the combat and main phases the turn has of its own.
+scenario a-real-combat-added-twice-in-an-added-main-phase-comes-twice
+cites 500.8
+source cr-rule 500.8
+seats 4
+format commander
+tag combat turn trigger oracle
+def "Stand-in Charge" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+def "Stand-in Fervor" oracle 99a6d7fe-40a1-4f2f-a3f6-6777884d5d1a
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Warlord" oracle 09619943-6aec-4080-ace5-a0c6ebb23f1c
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 battlefield "Red Peak" as @m5
+card p1 battlefield "Red Peak" as @m6
+card p1 battlefield "Red Peak" as @m7
+card p1 battlefield "Red Peak" as @m8
+card p1 battlefield "Red Peak" as @m9
+card p1 battlefield "Red Peak" as @m10
+card p1 hand "Stand-in Charge" as @s
+card p1 hand "Stand-in Fervor" as @a1
+card p1 hand "Stand-in Fervor" as @a2
+card p2 battlefield "Stand-in Hound" as @h
+card p1 battlefield "Stand-in Warlord" as @n
+turn p1 main1 number 3
+priority p1
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+# One mana of each colour.
+p1 op ADD_MANA p1 73728
+p1 op ADD_MANA p1 73984
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 74496
+p1 op ADD_MANA p1 74752
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @m6
+p1 activate @m7
+p1 activate @m8
+p1 activate @m9
+p1 activate @m10
+p1 cast @a1 target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a2 target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end

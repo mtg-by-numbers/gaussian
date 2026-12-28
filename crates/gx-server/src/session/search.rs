@@ -191,7 +191,7 @@ impl<P: Program> Session<P> {
                 return self.base_choose(seat, s);
             };
             return Some(Answer {
-                tag: d.tag,
+                tag: self.tag()?,
                 ids: vec![i],
             });
         }
@@ -231,7 +231,7 @@ impl<P: Program> Session<P> {
         let step = macros::macro_step(v, &self.g, d, &p.codes, at);
         match p.codes.get(usize::from(step)) {
             Some(&id) if step != NO_STEP => Answer {
-                tag: d.tag,
+                tag: base.tag,
                 ids: vec![id],
             },
             _ => base,
@@ -286,7 +286,7 @@ impl<P: Program> Session<P> {
             prev: self.prev,
             ordinal,
             seat,
-            tag: decision.tag,
+            tag: self.tag()?,
             cards: self.cards(),
         })
     }

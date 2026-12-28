@@ -356,9 +356,14 @@ fn own_cost(p: &Value) -> Result<(), Refusal> {
         return Ok(());
     };
     plain_terms(t, &["cost"])?;
-    match t.get("cost").and_then(Value::str) {
-        None | Some("Normal") => Ok(()),
-        _ => Err(shape("play permission terms")),
+    match t.get("cost") {
+        None | Some(Value::Null) => Ok(()),
+        Some(Value::Str(c)) if c == "Normal" => Ok(()),
+        // CR 118.8, 601.2f: any other cost is paid, so it is never dropped.
+        Some(c) => Err(match c.obj() {
+            Some([(name, _)]) => format!("PlayCost::{name}"),
+            _ => shape("play permission terms"),
+        }),
     }
 }
 

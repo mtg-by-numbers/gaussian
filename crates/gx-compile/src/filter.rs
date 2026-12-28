@@ -43,7 +43,7 @@ mod operand_reg;
 mod operand_x;
 pub(crate) mod relation;
 pub mod sites;
-pub(crate) use relation::{forward_ref, move_forward_exclusions, unmarked_body, word_places};
+pub(crate) use relation::{forward_ref, held, move_forward_exclusions, unmarked_body, word_places};
 pub(crate) mod stack;
 mod subtypes;
 use clause::{clause, simplify};
@@ -111,6 +111,8 @@ pub(crate) struct Scratch<'a> {
     x: std::cell::Cell<bool>,
     /// `(value, register)` pairs a routine computed before the op.
     pub(crate) regs: &'a [(Value, u8)],
+    /// The object the filter compares with that a routine holds, and its register (CR 608.2c).
+    pub(crate) held: Option<(ObjRef, u8)>,
     /// Whether the site is a meld set, where `Filter::Named` is the partner's name.
     pub(crate) partner: bool,
     /// Whether the site's object is a spell on the stack.
@@ -253,6 +255,9 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
         }
         (false, Relation::EnchantedPlayer) => Ok(Lit::Atom(atom::ENCHANTED_PLAYER, op, 1)),
         (true, Relation::EnchantedPlayer) => Err("engine:enchanted player owner".into()),
+        // CR 607.2d: the player the source chose as it entered.
+        (false, Relation::ChosenPlayer) => Ok(Lit::Atom(atom::CHOSEN_PLAYER, op, 1)),
+        (true, Relation::ChosenPlayer) => Err("engine:chosen player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),
         (true, Relation::EventSubject) => Err(EVENT_PLAYER_SITE.into()),
         // CR 601.2c: met by every permanent till an opponent is named.
@@ -482,6 +487,16 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         // filter context (`FilterCx::chosen_type`, `chosen_colour`).
         Filter::ChosenType => Lit::Atom(atom::CHOSEN_TYPE, if neg { cmp::NE } else { cmp::EQ }, 1),
         Filter::ChosenColour => eq(atom::CHOSEN_COLOUR, 1),
+        Filter::ChosenName => {
+            let op = if neg { cmp::NE } else { cmp::EQ };
+            // Wrong compile (CR 201.4, 607.2d): the source's own name for the chosen one.
+            let own = crate::toggle::on("chosen-name-is-the-sources-own");
+            Lit::Atom(
+                atom::SOURCE_NAME,
+                op,
+                if own { 1 } else { atom::NAME_CHOSEN },
+            )
+        }
         _ => return None,
     })
 }
@@ -571,6 +586,7 @@ pub(super) fn literal(
         | Filter::Commander
         | Filter::ChosenType
         | Filter::ChosenColour
+        | Filter::ChosenName
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
@@ -625,9 +641,10 @@ pub(super) fn literal(
             host::worn(f, neg)?
         }
         Filter::SharesNameWith(_) | Filter::SharesWith(..) | Filter::Alike { .. } => {
-            relation::shares(f, neg, site)?
+            relation::shares(f, neg, site, sx.held)?
         }
         Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
+        Filter::SharesWithSet(p, set) => relation::with_set(*p, set, (neg, site), table, sx)?,
         Filter::CastFrom(_)
         | Filter::HasTargetMatching(_)
         | Filter::HasTargetPlayer(_)
@@ -792,6 +809,10 @@ pub(crate) fn compile_in(
     if shared.iter().filter(|x| **x).count() > 1 {
         return Err("engine:filter blocking two objects".into());
     }
+    // CR 608.2c: one place holds the event's object or the one a register names, never both.
+    if pf.held_register().is_some() && pf.reads_event_ref() {
+        return Err("engine:filter shares with two objects".into());
+    }
     // CR 400.7e: one word holds the event's object or what it became, never both.
     let names = |v| {
         pf.atoms
@@ -857,14 +878,17 @@ pub(crate) fn compile_in(
 
 /// [`compile_x`] at a routine site whose values `regs` (`(value, register)`
 /// pairs) the routine computed before its op (CR 608.2h): a compare against
-/// one reads its register.
+/// one reads its register. `held`: the object of the resolution the filter compares with, in its
+/// register ([`relation::held`]).
 pub fn compile_regs(
     f: &Filter,
     st: &Subtypes,
     regs: &[(Value, u8)],
+    held: Option<(ObjRef, u8)>,
 ) -> Result<pf::Filter, Refusal> {
     let sx = Scratch {
         regs,
+        held,
         ..Scratch::default()
     };
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
@@ -979,6 +1003,7 @@ fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::
     if sx.x.get() && !ops.is_empty() {
         return Err(operand::NUMBER.into());
     }
+    relation::set_beside_stack(&atoms, &ops)?;
     for (slot, o) in out.ops.iter_mut().zip(ops.iter()) {
         *slot = *o;
     }

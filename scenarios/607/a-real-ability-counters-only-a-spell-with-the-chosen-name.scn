@@ -1,0 +1,52 @@
+# As p1's real enchantment (Oracle id 55c71732-6ba1-401d-8759-4d64dae22133) enters, p1 chooses a card name. Its ability
+# counters a spell with that name: with another spell on the stack it has no target (CR 607.2d).
+scenario a-real-ability-counters-only-a-spell-with-the-chosen-name
+cites 607.2d 201.2a
+source cr-rule 607.2d
+seats 2
+format duel
+tag names decision oracle
+def "Card A" oracle 55c71732-6ba1-401d-8759-4d64dae22133
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 hand "Card B" as @x
+card p2 hand "Card C" as @y
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {U}{U}{U}{U}
+mana p2 {R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 choose "Card B"
+p1 pass
+p2 cast @y target p1
+p2 pass
+
+[expect]
+not-offered activate @s
+
+[actions]
+p1 pass
+p1 pass
+p2 cast @x target p1
+p2 pass
+
+[expect]
+offered activate @s
+
+[actions]
+p1 activate @s target @x
+p1 pass
+p2 pass
+
+[expect]
+zone @x graveyard
+life p1 17

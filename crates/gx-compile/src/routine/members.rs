@@ -284,7 +284,7 @@ fn same_word(targets: &[gx_ir::effect::Target], lo: u8, hi: u8) -> bool {
 
 fn needs_target_copy(t: &Text<'_>, oref: ObjRef) -> bool {
     matches!(oref, ObjRef::Target(_))
-        && (u16::from(t.next) < gx_prog::op::REGS
+        && (t.next < t.limit
             || t.batch_zone_skip
                 .iter()
                 .any(|&other| other != oref && !targets_distinct(t.targets, oref, other)))

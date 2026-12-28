@@ -176,42 +176,43 @@ fn amplifies<G: EmitStore>(
             .is_some_and(|e| e.amplify != 0)
 }
 
-/// Whether row `at` is a creature sacrificed for the permanent that the next move onto the battlefield
-/// makes (CR 702.82a): the picks stand right before that move, and its mark holds their number
-/// (`replace::entry::devour`). The mark comes after the move, not always right after: what a replacement
-/// adds to the last move, as a token for a creature exiled instead, stands between them.
-fn devours(rows: &[Event], at: usize, bf: u8) -> bool {
-    let sacrifice = |r: &Event| r.cause == gx_state::zone::Cause::Sacrifice as u8;
-    let moves = |r: &&Event| r.event_kind() == Some(EventKind::ZoneMove);
+/// The row of the move onto the battlefield (zone `bf`) of the permanent that the creature sacrificed at row
+/// `at` was devoured for (CR 702.82a): the picks stand before that move, and its mark holds their number
+/// (`replace::entry::devour`). What a replacement adds, as a token for a creature exiled instead, can stand
+/// between the picks and the move, and between the move and its mark (`replace::rider::join`).
+fn devourer(rows: &[Event], at: usize, bf: u8) -> Option<usize> {
     let slot = |r: &Event| gx_state::store::ObjRef::from_u32(r.a).slot;
-    let Some((m, mv)) = next_entry(rows, at, bf).and_then(|m| Some((m, rows.get(m)?))) else {
-        return false;
+    let moves = |r: &Event| r.event_kind() == Some(EventKind::ZoneMove);
+    let pick = |r: &Event| r.cause == gx_state::zone::Cause::Sacrifice as u8;
+    let made = |r: &Event| r.cause == gx_state::zone::Cause::Create as u8;
+    let taken = |r: &&Event| {
+        crate::act::entering::chosen::link_of(r) == Some(crate::chosen::DEVOUR_LINK)
+            && !crate::act::entering::chosen::pending(r)
     };
-    let before = rows.get(at..m).unwrap_or(&[]);
-    let picks = before.iter().filter(moves).count();
-    rows.get(at).is_some_and(|r| moves(&r))
-        && before.iter().filter(moves).all(sacrifice)
-        && rows
-            .get(m + 1..)
-            .unwrap_or(&[])
+    if !rows.get(at).is_some_and(|r| moves(r) && pick(r)) {
+        return None;
+    }
+    let mut picks = 0;
+    for (i, r) in rows.iter().enumerate().skip(at).filter(|(_, r)| moves(r)) {
+        if pick(r) {
+            picks += 1;
+            continue;
+        }
+        if gx_state::zone::unpack_dest(r.c()).0 != bf {
+            return None;
+        }
+        let mark = rows
             .iter()
-            .find(|r| {
-                crate::act::entering::chosen::link_of(r) == Some(crate::chosen::DEVOUR_LINK)
-                    && slot(r) == slot(mv)
-            })
-            .is_some_and(|r| {
-                !crate::act::entering::chosen::pending(r) && picks <= (r.b >> 16) as usize
-            })
-}
-
-/// The first move onto the battlefield (zone `bf`) at or after row `at`.
-fn next_entry(rows: &[Event], at: usize, bf: u8) -> Option<usize> {
-    (at..rows.len()).find(|&i| {
-        rows.get(i).is_some_and(|r| {
-            r.event_kind() == Some(EventKind::ZoneMove)
-                && gx_state::zone::unpack_dest(r.c()).0 == bf
-        })
-    })
+            .skip(i + 1)
+            .filter(taken)
+            .find(|m| slot(m) == slot(r));
+        match mark {
+            Some(m) => return (picks <= m.b >> 16).then_some(i),
+            None if made(r) => {}
+            None => return None,
+        }
+    }
+    None
 }
 
 /// The first move at or after row `at`.
@@ -320,7 +321,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             *w |= 1 << (i % 64);
         }
-        if devours(rows.rows(), i, bf)
+        if devourer(rows.rows(), i, bf).is_some()
             && let Some(w) = devoured.get_mut(i / 64)
         {
             *w |= 1 << (i % 64);
@@ -507,7 +508,7 @@ fn goes_with_creature<G: EmitStore>(
     if bit(&keys.devoured, o) && !gx_state::mutant::on("devour-sacrifices-for-a-creature-that-left")
     {
         let bf = gx_state::zone::battlefield(g.regions().n);
-        return next_entry(rows.rows(), i, bf).is_some_and(|m| gone(g, rows, m, live));
+        return devourer(rows.rows(), i, bf).is_some_and(|m| gone(g, rows, m, live));
     }
     false
 }
@@ -550,7 +551,7 @@ fn not_devoured<G: EmitStore>(
 ) {
     let bf = gx_state::zone::battlefield(g.regions().n);
     let Some((at, mv)) = bit(&keys.devoured, o)
-        .then(|| next_entry(rows.rows(), i, bf))
+        .then(|| devourer(rows.rows(), i, bf))
         .flatten()
         .and_then(|m| Some((m, *rows.rows().get(m)?)))
     else {

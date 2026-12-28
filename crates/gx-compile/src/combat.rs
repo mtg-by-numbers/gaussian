@@ -56,6 +56,8 @@ use gx_prog::combat::{Check, Kind, Scope as CheckScope};
 use gx_prog::filter::{Filter, needs};
 use gx_prog::spell::Pips;
 
+pub(crate) mod gated;
+
 /// Whether `sc` is every creature (or creatures, the battlefield, any
 /// controller): the one scope a tax serves.
 fn every_creature(sc: &Scope) -> bool {
@@ -255,33 +257,6 @@ pub fn blocked_by_live(by: &IrFilter, on: &ObjSet, st: &Subtypes) -> Result<Chec
 pub fn alone_cond(c: &gx_ir::statics::StaticCond) -> bool {
     use gx_ir::statics::StaticCond::{HostAttackingAlone, SourceAttackingAlone};
     matches!(c, SourceAttackingAlone | HostAttackingAlone)
-}
-
-/// The check of rule `x` of static `s` while its source's defending player controls something
-/// (CR 506.2, 509.1b): the source's own "can't be blocked", by any creature or by some. `None`
-/// for a static without that condition; any other rule or scope refuses.
-pub fn while_defender_controls(
-    x: &Rule,
-    s: &gx_ir::statics::StaticAbility,
-    st: &Subtypes,
-) -> Result<Option<Check>, Refusal> {
-    let Some(gx_ir::statics::StaticCond::DefenderControls { filter, n }) = &s.cond else {
-        return Ok(None);
-    };
-    let any = IrFilter::Any;
-    let by = match x {
-        Rule::CantBeBlocked => &any,
-        Rule::BlockedBy(by) => by,
-        _ => return Err("engine:defending player condition".to_owned()),
-    };
-    let mut c = blocked_by(by, &s.scope, st)?;
-    if c.scope != CheckScope::SelfOnly || c.who != Filter::ANY {
-        return Err("engine:defending player condition scope".to_owned());
-    }
-    c.flags = gx_prog::combat::flags::DEFENDER_CONTROLS;
-    c.who = crate::filter::compile_with(filter, Site::Combat, st, crate::filter::fills::COMBAT)?;
-    c.pips[0] = *n;
-    Ok(Some(c))
 }
 
 /// The check flag of a static gated on "attacking alone" (CR 506.5): zero for
@@ -655,11 +630,16 @@ pub fn goaded(sc: &IrScope, conditional: bool, st: &Subtypes) -> Result<Check, R
 pub fn attack_where(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = group(sc, st).map_err(|_| "engine:attack where scope".to_owned())?;
     let (kind, flags, by) = match x {
-        Rule::CantAttackYou { walkers } => (
+        Rule::CantAttackYou { walkers, owner } => (
             Kind::CantAttackYou,
             flags
                 | if *walkers {
                     gx_prog::combat::flags::OR_PLANESWALKERS
+                } else {
+                    0
+                }
+                | if *owner {
+                    gx_prog::combat::flags::OWNER
                 } else {
                     0
                 },

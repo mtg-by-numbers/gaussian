@@ -421,6 +421,7 @@ impl Exec<'_> {
             }
             Opcode::TakeTop => self.take_top::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::CopyCard => self.copy_card::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::CopyOfCard => self.copy_of_card::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Cast => self.cast::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
@@ -645,11 +646,12 @@ impl Exec<'_> {
         let cause = Cause::from_u8(Self::imm(c) as u8).ok_or(bad)?;
         // Bit 8 of the cause operand: keep the members' last-known images
         // (CR 608.2h, 400.7j), which `act::lki` captures before the batch.
-        // Bit 9: a destroy that can't be regenerated (CR 701.8, 701.19c).
+        // Bit 9: a destroy that can't be regenerated (CR 701.8, 701.19c). Bit 10: every player sees
+        // which cards move ([`super::zone_move::shown`]).
         let no_regen =
             Self::imm(c) & 0x200 != 0 && !gx_state::mutant::on("move-set-ignores-no-regen");
         if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld)
-            || Self::imm(c) > 0x3ff
+            || Self::imm(c) > 0x7ff
             || (no_regen && cause != Cause::Destroy)
         {
             return Err(bad);
@@ -695,6 +697,7 @@ impl Exec<'_> {
             // CR 702.34a: a spell cast from a graveyard is exiled instead.
             let (to, pos) = exit.map_or((to, pos), |z| (z, Pos::Top));
             let ev = Event::zone_move(0, o, pack_dest(to, pos), cause);
+            let ev = ev.with_b(super::zone_move::shown(Self::imm(c), to, n));
             self.stage(
                 if no_regen {
                     ev.with_flags(NO_REGEN)

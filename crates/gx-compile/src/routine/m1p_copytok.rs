@@ -208,37 +208,7 @@ fn make(k: &CopyTokens, of: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         let packed = copy::pack_op(d, k.tapped, tmpl);
         format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, {of}, {who}")
     };
-    let alone = t.batched;
-    let open = |t: &mut Text<'_>, s: &str| {
-        if !alone {
-            t.lines.push(s.into());
-        }
-    };
-    match fixed {
-        Some(1) => t.lines.push(op),
-        Some(n) if n <= UNROLL => {
-            open(t, "BATCH_OPEN");
-            for _ in 0..n {
-                t.lines.push(op.clone());
-            }
-            open(t, "BATCH_CLOSE");
-        }
-        _ => {
-            let from = from.unwrap_or_else(|| "#0".to_owned());
-            let left = t.reg()?;
-            let done = t.reg()?;
-            open(t, "BATCH_OPEN");
-            t.lines.push(format!("LOAD r{left}, {from}"));
-            let head = t.pc();
-            t.lines.push(format!("LE r{done}, r{left}, #0"));
-            t.lines.push(format!("JUMP_IF r{done}, #{}", head + 5));
-            t.lines.push(op);
-            t.lines.push(format!("SUB r{left}, r{left}, #1"));
-            t.lines.push(format!("JUMP #{head}"));
-            open(t, "BATCH_CLOSE");
-        }
-    }
-    Ok(())
+    crate::routine::tokens::copies(op, d, (fixed, from), t)
 }
 
 /// Compiles `Effect::CreateTokenCopiesEach`: one `CREATE_TOKEN_COPY` per member of the

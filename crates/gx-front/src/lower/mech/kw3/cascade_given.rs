@@ -67,16 +67,6 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     Some(lower(rule, terms.len()))
 }
 
-/// Whether the operand and rule kinds of a static giving cascade are lowered
-/// by [`abilities`]: only when the whole static lowers (the census reads each
-/// kind of a face, and these name no other shape).
-pub fn exempt(a: &Value, k: &str) -> bool {
-    matches!(
-        k,
-        "Operand::List" | "Operand::Term[SpellEffect/Cascade]" | "PlayerRule::SpellsHaveAbilities"
-    ) && matches!(abilities(a), Some(Ok(_)))
-}
-
 /// One cascade trigger per instance of the given ability.
 fn lower(rule: &Value, n: usize) -> Result<Vec<Ability>, Refusal> {
     let from = match rule.get("from") {

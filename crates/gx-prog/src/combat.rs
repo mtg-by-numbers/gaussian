@@ -127,7 +127,8 @@ pub struct Check {
     pub scope: Scope,
     /// Check flags ([`flags`]): 0 for a mandatory cost and requirement.
     pub flags: u8,
-    /// Mana cost in [`Pips`] order (for [`Kind::AttackCost`] and [`Kind::BlockCost`]).
+    /// Mana cost in [`Pips`] order (for [`Kind::AttackCost`] and [`Kind::BlockCost`]); for every
+    /// other kind the first byte is its number and the last its condition ([`Check::cond`]).
     pub pips: Pips,
     /// Which attackers of the scope a [`Kind::CantBeBlockedBy`] check covers,
     /// tested on their current characteristics with the source's controller
@@ -166,10 +167,10 @@ pub mod flags {
     pub const ENDURING_STORY: u8 = 32;
     /// The [`super::Kind::CantAttackUnless`] check forbids a defender who does control one
     /// ("can't attack if defending player controls ...", CR 508.1c).
-    /// The [`super::Kind::CantBeBlockedBy`] check applies only while the attacker's defending
-    /// player controls at least [`super::Check::pips`]`[0]` permanents that pass
-    /// [`super::Check::who`], read with that player as "you" (CR 506.2, 509.1b).
     pub const DEFENDER_CONTROLS: u8 = 64;
+    /// A [`super::Kind::CantAttackYou`] check, which has no other use for this bit, names its
+    /// source's owner and not its controller (CR 108.3, 508.1c).
+    pub const OWNER: u8 = DEFENDER_CONTROLS;
 }
 
 impl Check {
@@ -182,4 +183,32 @@ impl Check {
         who: Filter::ANY,
         by: Filter::ANY,
     };
+
+    /// The place of the condition in [`Check::pips`] of a check that is no cost.
+    const COND: usize = 7;
+
+    /// The condition the check holds under (CR 611.3a), as [`crate::player_rule::gate`] writes the
+    /// place of a row of its face's `Program::repl_cond`; 0 for none. A cost has none: all its
+    /// bytes are mana.
+    pub const fn cond(&self) -> u8 {
+        cond_of(self.kind, &self.pips)
+    }
+
+    /// The check with the condition `n`; `None` for a cost.
+    #[must_use]
+    pub const fn with_cond(mut self, n: u8) -> Option<Check> {
+        if matches!(self.kind, Kind::AttackCost | Kind::BlockCost) {
+            return None;
+        }
+        self.pips[Self::COND] = n;
+        Some(self)
+    }
+}
+
+/// [`Check::cond`] of a check of `kind` with these `pips`.
+pub const fn cond_of(kind: Kind, pips: &Pips) -> u8 {
+    match kind {
+        Kind::AttackCost | Kind::BlockCost => 0,
+        _ => pips[Check::COND],
+    }
 }

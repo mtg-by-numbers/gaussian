@@ -52,7 +52,11 @@ fn bits_with(q: &Filter, st: &Subtypes, allow_chosen: bool) -> Result<u64, Refus
     if compiled == gx_prog::filter::Filter::ANY {
         return Ok(base | u64::from(PROTECTED_FROM_EVERYTHING) << at);
     }
-    if contextual(&compiled) || (!allow_chosen && compiled.reads_chosen()) {
+    // A chosen name (CR 201.4) is not among the marks a grant hands on.
+    if contextual(&compiled)
+        || compiled.reads_chosen_name()
+        || (!allow_chosen && compiled.reads_chosen())
+    {
         return Err("engine:granted protection quality".to_owned());
     }
     if matches!(q, Filter::ChosenColour) {

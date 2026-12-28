@@ -73,10 +73,13 @@ fn gives(ins: &Instr, held: impl Fn(Arg) -> u8) -> u8 {
 
 /// Whether the `GET` property `p` is an object or a player.
 fn names_someone(p: Arg) -> bool {
-    matches!(p, Arg::Imm(p) if matches!(p as u8,
+    // CR 607.2d, 800.4a: the player a permanent chose, dead when it chose none.
+    let chosen = u16::from(prop::CHOSEN) | u16::from(gx_prog::chosen::kind::PLAYER) << 8;
+    p == Arg::Imm(chosen)
+        || matches!(p, Arg::Imm(p) if matches!(p as u8,
         prop::CONTROLLER | prop::OWNER | prop::ATTACHED | prop::GIFTED | prop::ATTACKED | prop::DEFENDING
         | prop::PLAYER_OR_CONTROLLER | prop::ENCHANTED_PLAYER | prop::HOST_OWNER | prop::HOST_LKI
-        | prop::GIVEN_BY))
+        | prop::GIVEN_BY | prop::EVENT_OTHER))
 }
 
 /// Whether the `GET` property `p` is one that no player has.

@@ -265,7 +265,7 @@ impl<P: Program> Host<P> {
     pub fn create(&mut self, line: &str) -> Result<String, String> {
         let v = wire::read(line)?;
         if wire::kind(&v) != "create" || wire::int(&v, "v") != Some(crate::session::VERSION) {
-            return Err("expected a version 1 create".into());
+            return Err("expected a version 2 create".into());
         }
         let c = table::read_create(&v)?;
         self.reap();
@@ -454,7 +454,7 @@ impl<P: Program> Host<P> {
     pub fn hello(&mut self, line: &str) -> Result<(Key, u8), String> {
         let v = wire::read(line)?;
         if wire::kind(&v) != "hello" || wire::int(&v, "v") != Some(crate::session::VERSION) {
-            return Err("expected a version 1 hello".into());
+            return Err("expected a version 2 hello".into());
         }
         let id = v
             .get("game")

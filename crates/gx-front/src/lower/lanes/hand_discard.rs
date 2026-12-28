@@ -16,9 +16,6 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
-
 /// No hook: `ability::instructions` calls [`triple`].
 pub const HOOKS: Hooks = Hooks::NONE;
 

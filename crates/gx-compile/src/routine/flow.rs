@@ -46,7 +46,7 @@ use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
-pub(super) use may::{can, can_be_impossible};
+pub(super) use may::{can, can_be_impossible, up_to};
 pub(super) use row::cast::prologue as cast_prologue;
 pub(super) use row::{cond, members};
 use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
@@ -227,10 +227,16 @@ fn may_by(
     Ok(())
 }
 
+/// Whether `e` moves what an earlier instruction picked: such a set is moved whole, not from within a
+/// batch ("exile a creature they chose and their graveyard", CR 608.2c, 608.2f).
+fn picked_before(e: &Effect) -> bool {
+    matches!(e, Effect::Move(gx_ir::filter::ObjSet::Moved(k), _) if super::pick::kept(*k))
+}
+
 /// Compiles the `then` arm of a batched `If` (see [`is_batch`]) into `t`.
 fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if !t.batched
-        && t.this_way.read()
+        && (t.this_way.read() || then.iter().any(picked_before))
         && let Some(Effect::Move(_, dest)) = then.first()
         && then
             .iter()

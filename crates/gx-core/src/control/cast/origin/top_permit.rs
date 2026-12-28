@@ -61,7 +61,7 @@ use gx_view::derive::{Buffer, Program, Source, View, ViewId};
 
 use super::super::{Listing, SlotWalk, header_byte, operand};
 use super::spend::Spend;
-use super::{FREE_HAND, GRAVE_TYPE, TOP, TOP_GRANT, printed_testable};
+use super::{FREE_HAND, GRAVE_TYPE, TOP, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::cost::WidePips;
 use crate::legal::{Sink, class, code};
@@ -726,9 +726,8 @@ const fn begin(face: u8, cast_as: u8) -> (u8, u8, u8, u8) {
     match cast_as {
         GRAVE_TYPE => (0, face.saturating_add(1), 0, cast_as),
         FREE_HAND => (face, 0, super::super::flag::FREE, cast_as),
-        // CR 611.2c: the top cast of a permission that grants a keyword is
-        // cast as the printed face, in its own mode.
-        TOP if face == grant::FACE => (0, 0, 0, TOP_GRANT),
+        // CR 611.2c: the top cast of a permission that grants a keyword.
+        TOP if face == grant::FACE => (0, grant::GIVES, 0, cast_as),
         _ => (face, 0, 0, cast_as),
     }
 }
@@ -806,8 +805,8 @@ pub(in crate::control::cast) fn any_mana<
 
 mod down;
 pub(in crate::control::cast) mod faces;
-mod grant;
-pub(in crate::control) use grant::entering;
+pub(in crate::control::cast) mod grant;
+pub(crate) use grant::live_source;
 mod lands;
 pub(in crate::control) use lands::{land_ok, lands, spend_land};
 mod look;

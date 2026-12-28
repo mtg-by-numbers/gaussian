@@ -27,9 +27,6 @@ use gx_ir::flow::Cond;
 use gx_ir::arith::Expr;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: the object reference and a trigger's intervening
 /// "if" on its subject.
 pub const HOOKS: Hooks = Hooks {

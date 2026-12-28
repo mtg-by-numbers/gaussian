@@ -1,0 +1,50 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# 3affd37a, 550811ca, 5089ec1a).
+scenario a-real-named-weird-token-grows-with-a-noncreature-spell
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Saga" oracle 3affd37a-d4f6-488a-b30f-8e824b640687
+def "Weird" oracle 550811ca-0995-4886-aa8c-5cee118aa54f
+def "Bloom Stone" oracle 5089ec1a-f881-4d55-af14-5d996171203b
+
+[setup]
+card p1 battlefield "Saga" as @s counter lore 2
+card p1 hand "Bloom Stone" as @f
+await @t "Weird"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stats @t 2 2
+colour @t R
+mana-value @t 3
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 3 3

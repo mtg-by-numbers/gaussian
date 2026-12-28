@@ -29,6 +29,8 @@ group! {
     CopyOrderSetOrder,
     /// A creature that gets no copy ends the count, so the others' order is not asked (CR 707.10d).
     CopyOrderCountLost,
+    /// A copy for each token made where the text copies once, for "that token" (CR 608.2c, 707.10d).
+    CopyForEachMadeToken,
     /// "Each other" creature leaves out nothing: the spell's sole target gets a copy too (CR 115.1, 707.10d).
     CopyKeepsSoleTarget,
     /// A copy for a given player is the ability controller's (CR 707.10d, 112.2).
@@ -96,6 +98,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyToKeepsTarget, &["707.10d", "707.10e"], &[EACH, TO]),
     (M::CopyOrderSetOrder, &["707.10d"], &[ORDER]),
     (M::CopyOrderCountLost, &["707.10d"], &[COUNT]),
+    (M::CopyForEachMadeToken, &["707.10d"], &["a-real-copy-of-a-spell-targets-one-of-two-tokens-made-for-it"]),
     (M::CopyKeepsSoleTarget, &["707.10d"], &[SOLE]),
     (M::CopyToForTheController, &["707.10d", "112.2"], &[TRIGGERER]),
     (M::ChangeTargetsLost, &["115.7d"], &[CHANGED]),
@@ -122,6 +125,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyToKeepsTarget, "gx-core::exec::copy_to"),
     (M::CopyOrderSetOrder, "gx-core::exec::copy_order"),
     (M::CopyOrderCountLost, "gx-compile::routine::copy_spell"),
+    (M::CopyForEachMadeToken, "gx-compile::routine::copy_spell"),
     (M::CopyKeepsSoleTarget, "gx-compile::routine::guards"),
     (M::CopyToForTheController, "gx-compile::routine::copy_spell"),
     (M::ChangeTargetsLost, "gx-compile::routine::copy_spell"),
@@ -137,6 +141,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CopyCountFixedOne => Some("copy-spell-count-fixed-one"),
         M::CastOnlyHearsAny => Some("spell-targets-only-dropped"),
         M::CopyOrderCountLost => Some("copy-order-count-lost"),
+        M::CopyForEachMadeToken => Some("copy-for-each-made-token"),
         M::CopyKeepsSoleTarget => Some("copy-keeps-sole-target"),
         M::CopyToForTheController => Some("copy-to-for-the-controller"),
         M::ChangeTargetsLost => Some("change-targets-lost"),

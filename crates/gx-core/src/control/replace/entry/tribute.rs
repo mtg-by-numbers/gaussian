@@ -126,6 +126,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !choose::has(cx.live_mask(), who) {
         return settle(cx, f, row, false).map(|()| Flow::Continue);
     }
+    // CR 614.17b: the opponent can't choose counters that can't be put on it.
+    if value_of(cx, f, row) != MARK_PENDING && super::bars_counter(cx, f, (row, TRIBUTE_LINK))? {
+        return settle(cx, f, row, false).map(|()| Flow::Continue);
+    }
     let spec = choose::Spec {
         kind: choose::kind::WORD,
         seat: who,

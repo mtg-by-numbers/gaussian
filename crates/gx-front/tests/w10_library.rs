@@ -86,23 +86,6 @@ fn lowered(op: &Value) -> Library {
     }
 }
 
-#[test]
-fn library_registers_its_kinds() {
-    for k in [
-        "Operation::Search",
-        "Operation::Shuffle",
-        "Operation::Scry",
-        "Operation::Surveil",
-        "MovementDestination::Battlefield",
-        "EntryController::Player",
-        "EntryController::Owner",
-        "ObjectSet::Selected",
-        "Count::UpTo",
-    ] {
-        assert!(library::KINDS.contains(&k), "{k}");
-    }
-}
-
 /// CR 701.23a: up to one basic land from your own library, kept in result 0.
 #[test]
 fn a_search_for_up_to_one_card_lowers() {

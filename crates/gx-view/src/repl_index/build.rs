@@ -561,10 +561,11 @@ fn add_slot(
 
 /// A program that says no move can be forbidden (`Program::has_cant_move`)
 /// serves no definition that forbids one, printed, granted, created or a stub:
-/// a cost would no longer ask about it (CR 614.17b).
+/// a cost would no longer ask about it (CR 614.17b). The same for `Program::has_cant_enter` and a land play.
 #[inline]
 fn known(prog: &dyn Program, def: &ReplDef) {
     debug_assert!(!def.cant_move() || prog.has_cant_move(), "{def:?}");
+    debug_assert!(!def.cant_enter() || prog.has_cant_enter(), "{def:?}");
 }
 
 /// The replacement definition for one live shield row, or `None` when inert.

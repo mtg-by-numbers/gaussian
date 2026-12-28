@@ -23,20 +23,6 @@ use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Operation::Discard",
-    // "Whenever you discard a card", "whenever you discard one or more cards",
-    // "when you cycle this card" (CR 701.9a, 603.2c, 702.29c-d).
-    "EventSpec::Discard",
-    "DiscardGrouping::Card",
-    "DiscardGrouping::Player",
-    "DiscardKind::Any",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "discard/5";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }

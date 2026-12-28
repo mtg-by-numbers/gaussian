@@ -151,16 +151,27 @@ fn members(filter: &Filter, s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result
     Ok(())
 }
 
+/// `SET_OP`'s codes that name a scalar register, `HOSTS_OF + r` and `FIT_ON + r`
+/// (`gx-core::exec::sets::set_op`).
+const HOSTS_OF: u8 = 6;
+const FIT_ON: u8 = HOSTS_OF + 16;
+
+/// The register that `SET_OP`'s `code` names.
+pub(super) fn code_reg(code: u16) -> Option<u8> {
+    let r = code.checked_sub(u16::from(HOSTS_OF))?;
+    u8::try_from(r % 16).ok()
+}
+
 /// `SET_OP`'s code that keeps the permanents `what` can be attached to
 /// (`gx-core::exec::sets::set_op::HOSTS`): the source, or a scalar register's
 /// object.
 fn hosts_code(what: &str) -> Result<u8, Refusal> {
     if what == "ctx.self" {
-        return Ok(5);
+        return Ok(HOSTS_OF - 1);
     }
     what.strip_prefix('r')
         .and_then(|r| r.parse::<u8>().ok())
-        .map(|r| 6 + r)
+        .map(|r| HOSTS_OF + r)
         .ok_or_else(|| "engine:choose host attachment".into())
 }
 
@@ -246,7 +257,7 @@ pub(super) fn chosen(
     // Wrong compile (CR 608.2d): what cannot be attached to the host is a choice too.
     if !crate::toggle::on("attach-any-offers-what-cannot-be-attached") {
         t.lines
-            .push(format!("SET_OP s{things}, s{things}, #{}", 22 + h));
+            .push(format!("SET_OP s{things}, s{things}, #{}", FIT_ON + h));
     }
     let seat = player(who, t)?;
     let k = t.reg()?;
@@ -323,27 +334,35 @@ fn hosts(
             each_obj(set, true, false, t, c, |o| format!("SET_ADD s{s}, {o}, #0"))?;
             Ok(Host::Set(s))
         }
-        AttachHost::Among(ObjSet::Created(_)) => {
-            super::created::ready(t)?;
-            let s = super::sacrifice::free_set(t, "choose host")?;
-            t.lines.push(format!("SET_OP s{s}, s0, #1"));
-            let seat = player(who, t)?;
-            let (one, k) = (t.reg()?, t.reg()?);
-            // One object is "it": nothing is asked.
-            t.lines.push(format!("COUNT_SET r{one}, s{s}, #0"));
-            t.lines.push(format!("EQ r{one}, r{one}, #1"));
-            let skip = t.pc();
-            t.lines.push(String::new());
-            emit_choose_hand_word(k, &seat, 1, 1, choose_hand::AMONG, c, t);
-            t.lines.push(format!("CHOOSE_HAND r{s}, #0, r{k}"));
-            let end = t.pc();
-            if let Some(l) = t.lines.get_mut(skip) {
-                *l = format!("JUMP_IF r{one}, #{end}");
-            }
-            Ok(Host::Set(s))
-        }
+        AttachHost::Among(ObjSet::Created(_)) => one_created(who, c, t).map(Host::Set),
         AttachHost::Among(set) => pick(set, who, (1, 1), c, t).map(Host::Set),
     }
+}
+
+/// "It", "that token": the set register of the one object just created, picked by `who` when
+/// there are several (CR 608.2c).
+pub(super) fn one_created(
+    who: &PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
+    super::created::ready(t)?;
+    let s = super::sacrifice::free_set(t, "choose host")?;
+    t.lines.push(format!("SET_OP s{s}, s0, #1"));
+    let seat = player(who, t)?;
+    let (one, k) = (t.reg()?, t.reg()?);
+    // One object is "it": nothing is asked.
+    t.lines.push(format!("COUNT_SET r{one}, s{s}, #0"));
+    t.lines.push(format!("EQ r{one}, r{one}, #1"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    emit_choose_hand_word(k, &seat, 1, 1, choose_hand::AMONG, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{s}, #0, r{k}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF r{one}, #{end}");
+    }
+    Ok(s)
 }
 
 /// Compiles `Effect::PutAttached { set, controller, host }` (CR 303.4h, 303.4i,

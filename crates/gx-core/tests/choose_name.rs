@@ -32,6 +32,7 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{Spell, Timing};
+use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource, Xoshiro256};
@@ -133,6 +134,15 @@ impl Program for Book {
     }
     fn choosable_names(&self) -> &[u32] {
         &self.names
+    }
+    /// The card named 3 is a land, any other an artifact.
+    fn named_face(&self, id: u32) -> Option<Face> {
+        let types = if id == 3 { ty::LAND } else { ty::ARTIFACT };
+        Some(Face {
+            types,
+            name: id,
+            ..Face::default()
+        })
     }
 }
 
@@ -420,6 +430,35 @@ fn chosen_name_persists_in_register_and_replays_byte_equal() {
         w.log.log.hash(),
         "decision-log replay chain hash must match"
     );
+}
+
+/// CR 201.4a: a choice of a nonland card name leaves the land's name out, and every other code keeps
+/// its number: `CHOOSE|2` delivers `choosable_names()[2]`.
+#[test]
+fn a_nonland_name_choice_leaves_out_the_land() {
+    let rule = gx_prog::op::choose::name_choice(1);
+    let text =
+        format!("CHOOSE_VALUE r0, #{rule}, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET");
+    let mut w = World::start(Book::new(&text, &[3, 7, 9]), 11, NoLog);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let ch = w.cast_and_resolve(spell, &mut Vec::new());
+    assert_eq!(
+        w.offered(&ch),
+        vec![code(class::CHOOSE, 1), code(class::CHOOSE, 2)]
+    );
+    w.apply_armed(&ch, 1);
+    assert_eq!(w.g.seats[0].life, 49, "r0 == 9 gained 9 life");
+}
+
+/// CR 101.3: a nonland name is asked for and the game has only the land: nothing is chosen.
+#[test]
+fn a_nonland_name_choice_among_lands_is_skipped() {
+    let rule = gx_prog::op::choose::name_choice(1);
+    let text = format!("CHOOSE_VALUE r0, #{rule}, ctx.controller\nRET");
+    let mut w = World::start(Book::new(&text, &[3]), 11, NoLog);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let next = w.cast_and_resolve(spell, &mut Vec::new());
+    assert_eq!(next.kind, DecisionKind::Priority);
 }
 
 /// CR 101.3: with zero choosable names, no decision is posed and `r0` stays 0.

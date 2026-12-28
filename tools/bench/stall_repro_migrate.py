@@ -41,7 +41,8 @@ permission changed too: 0x7F58 and 0x7F6F held its terms and 0x7FA0 a row, and n
 row and the others are free, so a file with any of the three is refused. Since the next revision (4)
 the name word of a last-known copy holds two name ids and 0x7E94 is the excess damage of the turn, so
 a file with a last-known copy or that mark is refused too. Since revision 5 nothing reads 0x7E03, the
-second mark of a card that may be cast this turn, so a file with it is refused as well. When a record changed in the same revision,
+second mark of a card that may be cast this turn, and since revision 6 nothing reads 0x7F5F, the haste of a
+suspended card's spell, so a file with either is refused as well. When a record changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.
 Both ways the script asserts that nothing but the schema, that version and the hash moved.
@@ -268,7 +269,7 @@ def check_defending(name, old, new, schema, version):
 LINKS, LINK, ATTACKS_TURN = 37, 8, 0x7E07
 # The section of last-known copies, and the mark of the excess damage of the turn.
 LAST_KNOWN, EXCESS = 10, 0x7E94
-PERMITS = (0x7F58, 0x7F6F, 0x7FA0, 0x7E03)
+PERMITS = (0x7F58, 0x7F6F, 0x7FA0, 0x7E03, 0x7F5F)
 
 
 def history(old, schema, moved=None):

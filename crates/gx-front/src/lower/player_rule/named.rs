@@ -146,10 +146,11 @@ fn without_look(a: &Value) -> Option<Value> {
     let [look, play] = a.get("changes")?.arr()? else {
         return None;
     };
-    let ("Visibility", v) = only(args(look))? else {
+    let rule = |c| (kind(c) == Some("PlayerRule")).then(|| only(args(c)))?;
+    let ("Visibility", v) = rule(look)? else {
         return None;
     };
-    let ("PlayPermission", p) = only(args(play))? else {
+    let ("PlayPermission", p) = rule(play)? else {
         return None;
     };
     // The look of a chain this module reads is the ability's controller's.

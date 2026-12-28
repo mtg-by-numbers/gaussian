@@ -10,7 +10,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, arith, families};
+use gx_front::lower::{ability};
 use gx_ir::arith::Expr;
 use gx_ir::cost::CostPart;
 use gx_ir::filter::PlayerRef;
@@ -40,14 +40,6 @@ fn identity_life(player: &str) -> String {
 /// The number of colours in a commander's colour identity, as an `Expr`.
 fn identity_colours() -> Num {
     Num::Expr(Box::new(Expr::IdentityColours(PlayerRef::You)))
-}
-
-#[test]
-fn the_arith_family_registers_the_identity_count() {
-    for k in ["PlayerNumber::CommanderColorIdentity", "PlayerNumber::Life"] {
-        assert!(arith::KINDS.contains(&k), "{k}");
-    }
-    assert!(families::lowered("PlayerNumber::CommanderColorIdentity"));
 }
 
 /// CR 903.4, 903.4f: the cost pays life equal to the colours in the

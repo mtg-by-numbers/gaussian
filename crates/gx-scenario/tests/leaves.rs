@@ -1,6 +1,7 @@
 //! Every scenario again, and at each question each player leaves the game, one at a time, on copies of it (CR
 //! 104.3a, 800.4a; docs/hld/16-scenarios.md): what is asked next has an answer, and the game takes
-//! it. A question whose objects left with that player is over. A debug build only.
+//! it. A question whose objects left with that player is over. With priority each special action that
+//! is offered is taken, on a copy too: none leaves the game as it was, to be offered again. A debug build only.
 
 gx_alloc::install!();
 
@@ -13,7 +14,7 @@ use gx_scenario::run::{self, CoreEngine, trials};
 const ENDLESS: &str = "800/a-choice-outlives-its-decider.scn";
 
 #[test]
-fn no_question_is_stuck_when_a_player_leaves() {
+fn no_question_is_stuck_when_a_player_leaves_and_no_special_action_does_nothing() {
     if !LIVE {
         return eprintln!("leaves: SKIP: a debug build only");
     }
@@ -29,7 +30,7 @@ fn no_question_is_stuck_when_a_player_leaves() {
         (r.path, n, wrong)
     });
     let left: u64 = done.iter().map(|d| d.1).sum();
-    println!("leaves: {} scenarios, {left} times a player left", files.len());
+    println!("leaves: {} scenarios, {left} times a player left or took a special action", files.len());
     assert!(left > 1000 || !only.is_empty(), "too few questions: {left}");
     let wrong = done.iter().flat_map(|(p, _, w)| w.iter().map(move |w| format!("{p}: {w}")));
     let wrong: Vec<String> = wrong.collect();

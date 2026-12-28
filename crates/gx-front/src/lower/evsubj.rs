@@ -29,11 +29,15 @@ std::thread_local! {
     static IN_OBJ_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the body being lowered belongs to a becomes-a-target trigger.
     static IN_TARGET_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether the one object of that body is the spell or ability that targets ([`acts_on_what_targets`]).
+    static IN_STACK_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the body belongs to a "whenever a player casts a spell" trigger, whose event is
     /// about that one spell ([`in_cast_body`]).
     static IN_CAST_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether it is that of "whenever a player discards a card" ([`in_discard_body`]).
     static IN_DISCARD_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether it is that of a trigger on an object that leaves the battlefield ([`subject_left`]).
+    static LEFT: Cell<bool> = const { Cell::new(false) };
     /// Whether that spell is the source ("when you cast this spell"; [`own_cast`]).
     static OWN_CAST: Cell<bool> = const { Cell::new(false) };
     /// Whether the triggering event's subject is necessarily `ObjRef::Source`.
@@ -110,7 +114,7 @@ fn about_source(ev: &TriggerEvent) -> bool {
 }
 
 /// Restores the previous flags when dropped.
-struct Guard(bool, bool, bool, bool, bool, bool, bool);
+struct Guard(bool, bool, bool, bool, bool, bool, bool, bool);
 
 impl Drop for Guard {
     fn drop(&mut self) {
@@ -121,6 +125,7 @@ impl Drop for Guard {
         SOURCE_ATTACKS.with(|c| c.set(self.4));
         ANY_ATTACKS.with(|c| c.set(self.5));
         SELF_ENTER.with(|c| c.set(self.6));
+        IN_STACK_BODY.with(|c| c.set(self.7));
     }
 }
 
@@ -221,7 +226,17 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let own_cast = OWN_CAST.with(|c| c.replace(own_cast));
     let thrown = matches!(ev, TriggerEvent::Discarded { .. });
     let thrown = IN_DISCARD_BODY.with(|c| c.replace(thrown));
+    let gone = matches!(
+        ev,
+        TriggerEvent::ZoneChange {
+            from: Some(Zone::Battlefield),
+            ..
+        } | TriggerEvent::Leaves(_)
+            | TriggerEvent::LeavesAlive(_)
+    );
+    let gone = LEFT.with(|c| c.replace(gone));
     let out = object_scope(ev, held, f);
+    LEFT.with(|c| c.set(gone));
     IN_DISCARD_BODY.with(|c| c.set(thrown));
     OWN_CAST.with(|c| c.set(own_cast));
     IN_CAST_BODY.with(|c| c.set(cast));
@@ -262,7 +277,8 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::EachCounterPut { .. }
     ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d))
         || held;
-    let target = matches!(ev, TriggerEvent::BecomesTarget { .. });
+    let stack = acts_on_what_targets(ev);
+    let target = stack || matches!(ev, TriggerEvent::BecomesTarget { .. });
     let self_subj = matches!(
         ev,
         TriggerEvent::BecomesTarget { objects, .. } if is_self_source(objects)
@@ -294,6 +310,7 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
         SOURCE_ATTACKS.with(|c| c.replace(source_attacks)),
         ANY_ATTACKS.with(|c| c.replace(any_attacks)),
         SELF_ENTER.with(|c| c.replace(self_enter)),
+        IN_STACK_BODY.with(|c| c.replace(stack)),
     );
     let pair = match ev {
         TriggerEvent::Blocks(o) | TriggerEvent::BlocksAttacker(o) => {
@@ -383,6 +400,12 @@ pub fn in_zone_change_body() -> bool {
     IN_BODY.with(Cell::get)
 }
 
+/// Whether the event's object has left the battlefield: what it was there no longer changes (CR 603.10a,
+/// 608.2h).
+pub(crate) fn subject_left() -> bool {
+    LEFT.with(Cell::get)
+}
+
 /// Whether the body belongs to a non-zone-change single-object trigger
 /// (reads live-or-LKI controller from the event group, CR 608.2h).
 pub fn in_obj_body() -> bool {
@@ -452,6 +475,29 @@ fn paid_then_defender(v: &Value) -> bool {
         Value::Arr(xs) => xs.iter().any(paid_then_defender),
         Value::Obj(m) => m.iter().any(|(_, x)| paid_then_defender(x)),
         _ => false,
+    }
+}
+
+/// Whether the body being lowered has the spell or ability that targets as its one object ("counter that
+/// spell or ability"; CR 603.2, 115.1).
+pub(crate) fn in_stack_body() -> bool {
+    IN_STACK_BODY.with(Cell::get)
+}
+
+/// Whether the one object of the body of a trigger on `ev` is the spell or ability that targets: a player who
+/// becomes a target is no object. What targets a permanent is `ObjRef::EventOther`.
+fn acts_on_what_targets(ev: &TriggerEvent) -> bool {
+    matches!(ev, TriggerEvent::PlayerBecomesTarget { .. })
+}
+
+/// Refuses the trigger `x` on `event`, a player who becomes a target, when it names that player: the
+/// event's player is who targets, not "that player".
+pub(super) fn names_no_targeted_player(event: &TriggerEvent, x: &Value) -> Result<(), Refusal> {
+    match event {
+        TriggerEvent::PlayerBecomesTarget { .. } if holds(x, "EventSubject") => {
+            Err(shape("the player that becomes the target"))
+        }
+        _ => Ok(()),
     }
 }
 

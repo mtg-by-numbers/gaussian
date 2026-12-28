@@ -80,3 +80,50 @@ fn more_other_names_than_ids_are_refused() {
     };
     real::faces::name_cards([&card], &Subtypes::default());
 }
+
+/// CR 201.2a, 201.4: every number a card-name choice offers stands for a name that a card of the program
+/// has. In the release that is so for cards that share their name with an earlier one as well.
+#[test]
+fn every_number_of_the_name_table_is_the_name_of_a_card() {
+    let real = match real::load() {
+        Ok(r) => r,
+        Err(Missing::Absent) => {
+            println!("name_universe: SKIP: {}", gx_front::ogram::ABSENT);
+            return;
+        }
+        Err(Missing::Broken(e)) => panic!("{e}"),
+    };
+    assert_numbers_are_names(&real.book);
+}
+
+/// The same with one card twice in the program: both numbers are the name of the first.
+#[test]
+fn a_card_twice_in_the_program_has_one_name() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("name_universe: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("the release lowers");
+    let plain = |l: &&lower::Lowered| l.face_names.is_empty() && l.card.abilities.is_empty();
+    let mut two = all.iter().filter(plain);
+    let (a, b) = (two.next().expect("a card"), two.next().expect("another"));
+    let book = real::RealBook::of(&[a, b, a]).expect("the cards compile");
+    let names: Vec<u32> = (1..=3).map(|n| book.numbered_name(n)).collect();
+    assert_eq!(names, [1, 2, 1]);
+    assert_numbers_are_names(&book);
+}
+
+fn assert_numbers_are_names(book: &real::RealBook) {
+    use gx_prog::table::name::shares;
+    let mut twins = 0;
+    for n in 1..=book.name_count() {
+        let name = book.numbered_name(n);
+        assert!(
+            shares(book.face(n as u16, 0).name, name),
+            "card {n} does not have the name {name} its number stands for"
+        );
+        twins += u32::from(name != n);
+    }
+    println!("name_universe: {twins} numbers stand for an earlier card's name");
+}

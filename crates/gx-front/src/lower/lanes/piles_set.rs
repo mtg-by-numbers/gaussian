@@ -24,9 +24,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::library::{Library, PileFate, SeparateSet};
 
-/// The parser kinds this lane lowers everywhere: none (the chain lowers only whole).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),

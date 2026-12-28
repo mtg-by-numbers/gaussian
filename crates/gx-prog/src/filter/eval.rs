@@ -30,10 +30,12 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
 }
 
 /// Whether the candidate bears the name an atom of names asks for (CR 201.2a): of the source's
-/// meld partner (CR 701.42b), the source's own (201.5), or the card name `value` names (201.4).
+/// meld partner (CR 701.42b), the source's own (201.5) or the one chosen for it (607.2d), or the card
+/// name `value` names (201.4).
 fn bears_name(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
     let want = match a.kind {
         atom::MELD_PARTNER => cx.meld_name,
+        atom::SOURCE_NAME if a.value == atom::NAME_CHOSEN => cx.chosen_name,
         atom::SOURCE_NAME => cx.source_name,
         _ => u32::from(a.value as u16),
     };
@@ -87,6 +89,12 @@ fn enchanted_player(c: &Candidate, cx: &FilterCx) -> bool {
         && cx.attached as u16 & !7 == 0x8000
         && ctl != 0
         && ctl.trailing_zeros() == u32::from(cx.attached as u16 & 7)
+}
+
+/// Whether the player the source chose controls `c` (CR 607.2d, 109.4).
+fn chosen_players(c: &Candidate, cx: &FilterCx) -> bool {
+    let ctl = (c.sig >> sig::CTL) as u8;
+    ctl != 0 && ctl.trailing_zeros() == u32::from(cx.chosen_player)
 }
 
 /// The arms of [`lhs`] few programs ask, kept out of its body.
@@ -346,6 +354,8 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
+        // CR 607.2d, 109.4: `NO_CHOSEN_PLAYER` is past every seat.
+        atom::CHOSEN_PLAYER => (i16::from(chosen_players(c, cx)), 1),
         // Event-group membership is checked by iterating the group run itself;
         // once a member is yielded, this atom trivially passes.
         atom::EVENT_GROUP => (1, 1),

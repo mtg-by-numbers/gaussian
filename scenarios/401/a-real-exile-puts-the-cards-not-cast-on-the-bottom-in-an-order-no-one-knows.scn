@@ -1,0 +1,64 @@
+# Four seats. A real creature (Oracle id d55f0074-2772-48b1-8d60-ca2da52d4c9d) has p2 exile as
+# many cards of the library as p1 controls lands with different names, three. None can be cast by
+# its permission, so all three go to the bottom in a random order: everyone saw the cards, but
+# neither their owner nor p1 knows which of them is where (CR 401.4).
+scenario a-real-exile-puts-the-cards-not-cast-on-the-bottom-in-an-order-no-one-knows
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag exile library visibility oracle
+def "Stand-in Officer" oracle d55f0074-2772-48b1-8d60-ca2da52d4c9d
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Hillman" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Angel" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+
+[setup]
+card p1 battlefield "Stand-in Officer" as @c
+card p1 battlefield "Stand-in Forest"
+card p1 battlefield "Stand-in Island"
+card p1 battlefield "Stand-in Meadow"
+card p2 library "Moss Bear" as @x
+card p2 library "Plain Hillman" as @y
+card p2 library "Pale Angel" as @z
+mana p1 {4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+tape pick 3 1
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+decision p1 priority
+zone @x library
+zone @y library
+zone @z library
+count p2 library 12
+not-known @x p2
+not-known @y p2
+not-known @z p2
+not-known @x p1
+not-known @z p1
+
+[actions]
+p1 op DRAW p2 9
+
+[expect]
+count p2 library 3
+zone @x library
+zone @y library
+zone @z library

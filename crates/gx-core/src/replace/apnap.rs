@@ -166,6 +166,32 @@ where
     Ok(Some(before.map_or(first, |b| b.min(first))))
 }
 
+/// Whether a choice of a player before the one who creates the token of row `at` is still open: they make it
+/// before that player chooses anything for the token (CR 101.4). A token made in place of a death joins the
+/// batch while phase 1 runs, so the stop found as it began ([`early_turn`]) knows nothing of it.
+#[cold]
+#[inline(never)]
+pub(super) fn waits_for_earlier<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &Rows<'_>,
+    at: usize,
+) -> bool {
+    use crate::act::entering::stamps::{enters_seat, rank_of};
+    // Engine point (CR 101.4, wrong): the player who creates the token chooses first.
+    if gx_state::mutant::on("token-before-an-earlier-choice") {
+        return false;
+    }
+    let mut rank = |i: usize| {
+        let seat = rows.rows().get(i).and_then(|ev| enters_seat(g, ev))?;
+        Some(rank_of(g, seat))
+    };
+    let Some(mine) = rank(at) else { return false };
+    (rows.rows().iter().enumerate())
+        .filter(|(_, r)| crate::act::entering::chosen::pending(r))
+        .filter_map(|(i, _)| move_of(rows, i).filter(|&mv| mv < at))
+        .any(|mv| rank(mv).is_some_and(|r| r < mine))
+}
+
 /// The row of the move that brings the object of the mark at row `mark`. Tokens made for others can stand
 /// between the two (`rider::join`): the move's place counts.
 fn move_of(rows: &Rows<'_>, mark: usize) -> Option<usize> {

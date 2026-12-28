@@ -33,6 +33,7 @@ fn keeping(player: Option<PlayerRef>, subject: Option<u8>) -> Body {
             hold: None,
             player,
             number: None,
+            first: false,
         }))],
         ..Default::default()
     }
@@ -91,6 +92,7 @@ fn a_kept_number_rides_in_the_delay_key_of_a_step_alone() {
                 hold: None,
                 player,
                 number: Some(Value::Fixed(3)),
+                first: false,
             }))],
             ..Default::default()
         };

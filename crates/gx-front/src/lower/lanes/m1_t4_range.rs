@@ -9,28 +9,19 @@
 //!
 //! A range word is the row "up to N other targets" already has, written by one spec. Every
 //! reference to the word and to a later target is rewritten as for the other words of `m1_t4`.
-//! Any other range keeps a refusal that names what stands in the way ([`refuse`]). A divided
-//! word is `m1_t5`'s.
+//! Any other range is refused. A divided word is `m1_t5`'s.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
-use super::m1_t4::{MAX_TARGETS, MAX_WORD, spell_specs};
+use super::m1_t4::{MAX_TARGETS, MAX_WORD};
 use crate::json::Value;
-use crate::lower::shape;
+use crate::lower::constant;
 use crate::lower::total_word::apart;
 use gx_ir::filter::Relation;
 
-/// The parser kinds this lane lowers: none; [`exempt`] answers for each ability.
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks.
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
-
-const BETWEEN: &str = "Count::Between";
+/// This lane has no hook: its readers are asked by name.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 const OPPONENTS: [Relation; 7] = [
     Relation::OpponentSeat(0),
@@ -59,9 +50,6 @@ fn plain(t: &Value, k: &str) -> bool {
         .is_none_or(|v| v.is_null() || v.arr() == Some(&[]))
 }
 
-fn constant(v: &Value) -> Option<i64> {
-    (v.get("kind")?.str()? == "Constant").then(|| v.get("args")?.int())?
-}
 
 /// The count `n` of a fixed multi-target spec (`Exactly(Constant(n))`,
 /// `2 <= n <= MAX_TARGETS`, plain chooser, constraints and distribute, CR 115.1,
@@ -145,113 +133,3 @@ pub(super) fn place(p: i64, start: u8) -> (Option<u8>, (u8, u8)) {
     ((!required).then_some(p as u8), (0, 0))
 }
 
-/// How many `Between` counts `v` holds.
-fn ranges(v: &Value) -> usize {
-    match v {
-        Value::Arr(a) => a.iter().map(ranges).sum(),
-        Value::Obj(o) => o
-            .iter()
-            .map(|(k, x)| usize::from(k == "Between") + ranges(x))
-            .sum(),
-        _ => 0,
-    }
-}
-
-fn ann_ranges(ann: Option<&Value>) -> usize {
-    let Some(ann) = ann.filter(|a| plain(a, "modes")) else {
-        return 0;
-    };
-    ann.get("targets")
-        .and_then(Value::arr)
-        .map_or(0, |ts| ts.iter().filter(|t| range(t).is_some()).count())
-}
-
-fn modal_ranges(x: &Value) -> usize {
-    if !matches!(
-        x.get("kind").and_then(Value::str),
-        Some("Spell" | "Activated" | "Triggered")
-    ) {
-        return 0;
-    }
-    let Some(ann) = x.get("args").and_then(|g| g.get("announcement")) else {
-        return 0;
-    };
-    if !plain(ann, "targets") {
-        return 0;
-    }
-    ann.get("modes")
-        .and_then(|m| m.get("options"))
-        .and_then(Value::arr)
-        .map_or(0, |os| {
-            os.iter()
-                .map(|o| ann_ranges(o.get("announcement")))
-                .sum()
-        })
-}
-
-/// The range words in ability `a` that `m1_t4` and `modeword::spread_mode` lower.
-fn own(a: &Value) -> usize {
-    let mut x = a;
-    while matches!(
-        x.get("kind").and_then(Value::str),
-        Some("WithPresentation" | "Scoped")
-    ) {
-        let Some(i) = x.get("args").and_then(|g| g.get("ability")) else {
-            return 0;
-        };
-        x = i;
-    }
-    if let Some((_, ts)) = spell_specs(x) {
-        return ts.iter().filter(|t| range(t).is_some()).count();
-    }
-    modal_ranges(x)
-}
-
-/// Whether `k` is `Count::Between` and every one in ability `a` counts a word [`range`]
-/// takes.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == BETWEEN && own(a) > 0 && own(a) == ranges(a)
-}
-
-/// Why spec `t`, whose count is a range, is not lowered.
-fn why(t: &Value) -> &'static str {
-    let b = t.get("count").and_then(|c| c.get("Between"));
-    let bound = |k: &str| b.and_then(|b| constant(b.get(k)?));
-    if !plain(t, "distribute") {
-        "divided target range"
-    } else if !plain(t, "chooser") {
-        "target range chooser"
-    } else if !plain(t, "constraints") {
-        "target range constraint"
-    } else {
-        match (bound("minimum"), bound("maximum")) {
-            (Some(_), Some(m)) if m > MAX_TARGETS as i64 => "target range over eight targets",
-            (Some(_), Some(_)) if range(t).is_some() => "target range site",
-            (Some(_), Some(_)) => "target range bounds",
-            _ => "target range not constant",
-        }
-    }
-}
-
-/// The reasons of every target spec in `v` that counts a range.
-fn reasons(v: &Value, out: &mut Vec<String>) {
-    if v.get("count").is_some_and(|c| c.get("Between").is_some()) && v.get("slot").is_some() {
-        out.push(shape(why(v)));
-    }
-    match v {
-        Value::Arr(a) => a.iter().for_each(|x| reasons(x, out)),
-        Value::Obj(o) => o.iter().for_each(|(_, x)| reasons(x, out)),
-        _ => {}
-    }
-}
-
-/// What a refused `Count::Between` of ability `a` reports instead of itself: for each range
-/// word the thing that keeps it out; `None` when some range counts no target.
-pub(crate) fn refuse(a: &Value, k: &str) -> Option<Vec<String>> {
-    if k != BETWEEN {
-        return None;
-    }
-    let mut out = vec![];
-    reasons(a, &mut out);
-    (out.len() == ranges(a)).then_some(out)
-}

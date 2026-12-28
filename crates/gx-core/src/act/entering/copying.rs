@@ -194,7 +194,8 @@ fn tapped(e: &Entry) -> bool {
 }
 
 /// Stages the entry of every move whose "enter as a copy" mark is answered (the answers made at
-/// the read-ahead stage, before phase 1), and the record of each copy. `pay` is the batch's
+/// the read-ahead stage, before phase 1), and the record of each copy, and of every move whose
+/// "enters under" mark is ([`super::under`]; CR 616.1b, 616.1c). `pay` is the batch's
 /// payload staging and the words of it in use. Nothing happens for a batch with no such mark.
 pub(crate) fn restage<G: EmitStore + Source>(
     g: &mut G,
@@ -210,13 +211,14 @@ where
     let mut i = 0;
     while i < rows.n {
         let mark = *rows.ev.get(i).ok_or(ReplError::Staging)?;
-        if !answered(&mark) {
+        let under = super::under::answered(&mark);
+        if under.is_none() && !answered(&mark) {
             i += 1;
             continue;
         }
         // Wrong engine `entry-copy-after-the-triggers`: the mark stays for the late record.
         let late = late_record() || pumped();
-        if late {
+        if late && under.is_none() {
             let b = mark.b | u32::from(STAGED) << 16;
             *rows.ev.get_mut(i).ok_or(ReplError::Staging)? = Event { b, ..mark };
         } else {
@@ -231,7 +233,12 @@ where
         }) else {
             continue;
         };
-        let value = (mark.b >> 16) as u16;
+        let value = under.is_none().then_some((mark.b >> 16) as u16);
+        if let Some(seat) = under
+            && let Some(mv) = rows.ev.get_mut(mi)
+        {
+            *mv = super::under::named(mv, seat);
+        }
         used = one(g, d, pcx, rows, mi, (value, staging, used))?;
         i = mi + 1;
     }
@@ -603,7 +610,7 @@ where
     Ok(false)
 }
 
-/// Stages move `mi`'s entry for the answer `value`; returns the payload words in use after it.
+/// Stages move `mi`'s entry for the answer `value`, `None` when only its controller was asked; returns the payload words in use after it.
 #[inline(never)]
 fn one<G: EmitStore + Source>(
     g: &mut G,
@@ -611,7 +618,7 @@ fn one<G: EmitStore + Source>(
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
     mut mi: usize,
-    (value, staging, mut used): (u16, &mut [u16], usize),
+    (value, staging, mut used): (Option<u16>, &mut [u16], usize),
 ) -> Result<usize, ReplError>
 where
     G::Derived: Buffer,
@@ -636,7 +643,7 @@ where
     at += chain.read(me, rows.rows().get(at..).unwrap_or(&[]), staging);
     let mut e = chain.entry(pcx.prog, printed);
     let mut value_copied = None;
-    if let Some(h) = chosen_slot(g, value) {
+    if let Some(h) = value.and_then(|v| chosen_slot(g, v)) {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         // CR 709.5b: what is copied of a Room is both halves and no door open.
         value_copied =
@@ -673,7 +680,9 @@ where
         return Ok(used);
     }
     let (template, _) = chain.extras(pcx.prog, &printed, chain.n);
+    // With the controller alone answered, the copy has them already.
     if template != 0
+        && value.is_some()
         && at > first
         && stage_exceptions(g, rows, (mi, first), template, (staging, used))?
     {
@@ -725,13 +734,7 @@ where
     let own = super::asks::waiting(rows.rows(), me, Some(e));
     at = copy_grants(g, d, pcx, rows, (mv, si, me, at), (&mut acc, &e))?;
     at = super::asks::along(rows, (at, mv.batch, me), own, &mut acc)?;
-    for (id, n) in acc {
-        if n == 0 {
-            break;
-        }
-        super::insert_counter(rows, at, mv.batch, me, seat, (id, n))?;
-        at += 1;
-    }
+    at = super::stage_counters(rows, (at, mv.batch, me, seat), acc)?;
     echo_and_prepared(g, pcx, rows, (at, si, me, mv), &e)
 }
 

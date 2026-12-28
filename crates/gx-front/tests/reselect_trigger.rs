@@ -98,8 +98,7 @@ fn another_window_refuses() {
     assert!(r.is_err(), "lowered: {:?}", r.map(|l| l.card.abilities));
 }
 
-/// Every other combat change refuses, by its own `CombatChange::` kind (the
-/// census names it before the lane's `shape:change combat` could).
+/// Every other combat change refuses.
 #[test]
 fn another_combat_change_refuses() {
     let other = r#"{"AssignAttack":{"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"to":{"kind":"AbilityController"}}}"#;
@@ -107,7 +106,7 @@ fn another_combat_change_refuses() {
         return;
     };
     let e = r.expect_err("refused");
-    assert!(e.iter().any(|m| m == "CombatChange::AssignAttack"), "{e:?}");
+    assert!(e.iter().any(|m| m == "shape:change combat"), "{e:?}");
 }
 
 /// A reselect limited to players, or a may of its own, is not the lowered

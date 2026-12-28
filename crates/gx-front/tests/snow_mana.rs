@@ -6,7 +6,7 @@ use gx_front::ir::ability::Ability;
 use gx_front::ir::cost::{CostPart, ManaCost};
 use gx_front::json::parse;
 use gx_front::lower::ability::{cost, mana_cost};
-use gx_front::lower::{self, LOWERED};
+use gx_front::lower;
 use gx_front::ogram::{self, Release};
 
 /// A snow artifact creature costing `{S}`.
@@ -66,11 +66,6 @@ fn snow_symbol_lowers_in_activated_cost_part() {
             CostPart::Tap,
         ]
     );
-}
-
-#[test]
-fn snow_symbol_is_listed_as_lowered() {
-    assert!(LOWERED.contains(&"ManaSymbol::Snow"));
 }
 
 #[test]

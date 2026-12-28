@@ -25,13 +25,6 @@ use gx_ir::ability::Ability;
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::Scope;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "Keyword::Changeling",
-    "Keyword::Devoid",
-    "Keyword::HexproofFrom",
-];
-
 /// This lane's hooks: a changeling static and a hexproof-from keyword.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),

@@ -1,0 +1,68 @@
+# Four seats. A real {X}{W}{U} instant (Oracle id aee5dda1-2181-40d5-9846-85d154e1d5da) with X = 9: nine
+# creatures of four players gain protection from red, the ninth as the first (CR 601.2c). A red
+# spell that deals 2 damage to each creature then deals none to the nine (CR 702.16e), and the one not named dies.
+scenario a-real-x-spell-protects-nine-creatures-from-the-chosen-colour
+cites 702.16e 601.2c
+source cr-rule 702.16e
+seats 4
+format commander
+tag target colour protection x damage oracle multiplayer
+def "Ward Word" oracle aee5dda1-2181-40d5-9846-85d154e1d5da
+def "Ash Fall" oracle e4bcd4ea-e7cd-4471-8f3b-18bb51d3d70c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Ward Word" as @x
+card p1 hand "Ash Fall" as @s
+card p2 battlefield "Moss Bear" as @a1
+card p3 battlefield "Moss Bear" as @a2
+card p4 battlefield "Moss Bear" as @a3
+card p1 battlefield "Moss Bear" as @a4
+card p2 battlefield "Moss Bear" as @a5
+card p3 battlefield "Moss Bear" as @a6
+card p4 battlefield "Moss Bear" as @a7
+card p1 battlefield "Moss Bear" as @a8
+card p2 battlefield "Moss Bear" as @a9
+card p4 battlefield "Moss Bear" as @free
+mana p1 {9}{W}{U}{1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x x 9 target @a1 target @a2 target @a3 target @a4 target @a5 target @a6 target @a7 target @a8 target @a9
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @a1 battlefield
+damage @a1 0
+zone @a2 battlefield
+damage @a2 0
+zone @a3 battlefield
+damage @a3 0
+zone @a4 battlefield
+damage @a4 0
+zone @a5 battlefield
+damage @a5 0
+zone @a6 battlefield
+damage @a6 0
+zone @a7 battlefield
+damage @a7 0
+zone @a8 battlefield
+damage @a8 0
+zone @a9 battlefield
+damage @a9 0
+zone @free graveyard

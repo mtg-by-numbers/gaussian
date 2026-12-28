@@ -110,9 +110,10 @@ fn a_declaration_and_its_close_are_one_transaction() {
     let (Some(attack), Some(done)) = (attack, done) else {
         panic!("a declaration lists an attack and done: {:?}", p.codes)
     };
-    let before = (s.chain(), s.entries(), s.posed().map(|x| x.decision.tag));
+    let before = (s.chain(), s.entries(), s.tag());
 
-    let bad = s.answer_chain(seat, p.decision.tag, &[vec![attack], vec![done, u32::MAX]]);
+    let tag = s.tag().unwrap_or(0);
+    let bad = s.answer_chain(seat, tag, &[vec![attack], vec![done, u32::MAX]]);
     assert!(
         matches!(
             bad,
@@ -121,7 +122,7 @@ fn a_declaration_and_its_close_are_one_transaction() {
         "{bad:?}"
     );
     assert_eq!(
-        (s.chain(), s.entries(), s.posed().map(|x| x.decision.tag)),
+        (s.chain(), s.entries(), s.tag()),
         before,
         "all or none"
     );
@@ -134,7 +135,7 @@ fn a_declaration_and_its_close_are_one_transaction() {
     let n = s
         .answer_chain(
             seat,
-            p.decision.tag,
+            tag,
             &[vec![attack], vec![done], vec![done]],
         )
         .unwrap_or_else(|e| panic!("{}", e.reason()));

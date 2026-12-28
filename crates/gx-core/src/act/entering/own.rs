@@ -29,6 +29,12 @@ pub(crate) fn create_owner(ev: &Event) -> u8 {
     }
 }
 
+/// The player a created token enters under: its creator, or the one that a replacement names (CR 111.2,
+/// 616.1b).
+pub(crate) fn create_ctl(ev: &Event) -> u8 {
+    zone::under(ev.c()).unwrap_or_else(|| create_owner(ev))
+}
+
 /// The copy-exception patch a created token holds (`CREATE_PATCH`, CR 707.9b), `0` for none.
 pub(crate) fn create_patch(ev: &Event) -> u8 {
     if ev.cause == Cause::Create as u8 && ev.flags() & gx_state::event::emit::CREATE_PATCH != 0 {
@@ -50,7 +56,7 @@ pub(super) fn entry_seat<G: EmitStore + ?Sized>(
     ev: &Event,
 ) -> u8 {
     if ev.cause == Cause::Create as u8 {
-        let ctl = create_owner(ev);
+        let ctl = create_ctl(ev);
         return prog.entry_counter_seat(ctl, ctl);
     }
     let r = g.regions();
@@ -70,13 +76,14 @@ pub(super) fn entry_seat<G: EmitStore + ?Sized>(
 /// Whether `rows` stages a layer-6 `Op::RemoveAll` `CeAdd` scoped to `me` (any object: `None`) in
 /// the same batch (CR 611.2e, 613.1f, 614.12).
 #[inline]
-pub(super) fn staged_remove_all(
+pub(crate) fn staged_remove_all(
     prog: &dyn Program,
     rows: &[Event],
     payload: &[u16],
     me: Option<u32>,
 ) -> bool {
-    !payload.is_empty() && staged_remove_all_slow(prog, rows, payload, me)
+    let adds = |r: &Event| r.kind == K::CeAdd as u8;
+    !payload.is_empty() && rows.iter().any(adds) && staged_remove_all_slow(prog, rows, payload, me)
 }
 
 #[cold]
@@ -254,7 +261,7 @@ where
 fn entering_ctl<G: EmitStore + ?Sized>(g: &mut G, (si, ev): (usize, &Event)) -> (u8, u32) {
     let create = ev.cause == Cause::Create as u8;
     let ctl = if create {
-        super::create_owner(ev)
+        create_ctl(ev)
     } else {
         let r = g.regions();
         r.slots
@@ -314,6 +321,10 @@ pub(super) fn apply_own<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
+    // CR 616.1b: under whose control it enters goes before all the rest, which reads its controller.
+    if asks_under(e, ev) {
+        return Ok((super::under::stage_mark(rows, at, (ev.batch, me))?, true));
+    }
     // CR 614.1c, 616.1c, 707.2: "may enter as a copy" is asked first and the rest of its entry is
     // staged once the answer is known (`copying::restage`). A token that is a copy of such a permanent
     // has that text too (CR 707.5).
@@ -344,7 +355,9 @@ where
     }
     // CR 616.1e, 616.1f: beside another effect on this entering the choices are part of the object's
     // own option of the order and are asked when that option is applied ([`deferred_own`]).
-    let mut asks = Choices::of(e, chapter::ahead(g, pcx.prog, rows.rows(), ev), reveal);
+    let early = super::retype::asked_early(g, pcx.prog, rows.rows(), (si, ev, e));
+    let mut asks =
+        Choices::of(e, chapter::ahead(g, pcx.prog, rows.rows(), ev), reveal).early(early);
     if asks.counters_if() && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))? {
         asks = asks.no_counters();
     }
@@ -485,7 +498,7 @@ fn says<G: EmitStore + ?Sized>(
 ) -> Option<(usize, Entry)> {
     let (si, e) = entering_move(g, prog, rs, ev, true, false)?;
     let e = e?;
-    if asks_copy(Some(e), ev) {
+    if asks_first(Some(e), ev) {
         return Some((si, super::copying::waiting(prog, rs, ev)?));
     }
     Some((si, e))
@@ -561,23 +574,40 @@ where
             *r = entered_tapped(r);
         }
         if acc[0].1 != 0 {
-            merge_own_counters(g, pcx.prog, rows, (cursor, si, &ev), acc)?;
+            let seat = entry_seat(g, pcx.prog, si, &ev);
+            merge_own_counters(g, seat, rows, (cursor, si, &ev), acc)?;
         }
     }
     Ok(has)
 }
 
+/// Stages `n` more counters of kind `id` for the object the move `ev` at row `at` puts onto the
+/// battlefield (CR 614.1c, 122.6), put by the player it enters under.
+pub(crate) fn more_counters<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    (id, n): (u8, u16),
+) -> Result<(), ReplError> {
+    let si = usize::from(gx_state::store::ObjRef::from_u32(ev.a).slot);
+    let mut acc = grant::Counters::default();
+    grant::add_counter(&mut acc, id, n)?;
+    let ctl = if ev.cause == Cause::Create as u8 {
+        create_ctl(ev)
+    } else {
+        entering_ctl(g, (si, ev)).0
+    };
+    merge_own_counters(g, ctl, rows, (at, si, ev), acc)
+}
+
 fn merge_own_counters<G: EmitStore + ?Sized>(
     g: &mut G,
-    prog: &dyn Program,
+    seat: u8,
     rows: &mut Rows<'_>,
     (cursor, si, ev): (usize, usize, &Event),
     acc: grant::Counters,
 ) -> Result<(), ReplError> {
-    let (me, seat) = (
-        super::made_ref_of(g, ev, si),
-        super::entry_seat(g, prog, si, ev),
-    );
+    let me = super::made_ref_of(g, ev, si);
     let mut at = cursor + 1;
     let is_child = |r: &Event| {
         r.kind == K::Reveal as u8
@@ -613,7 +643,20 @@ type Where = (usize, u32, usize, Option<u8>, Option<Entry>);
 /// Whether the move `ev` has the "may enter as a copy" of `entry` to ask (CR 614.1c, 707.2): its
 /// grants are read once the copy is answered, for the card it enters as (CR 616.1c;
 /// `copying::restage`).
-pub(super) fn asks_copy(entry: Option<Entry>, ev: &Event) -> bool {
+///
+/// "It enters under the control of an opponent of your choice" is asked in the same way (CR 616.1b).
+pub(super) fn asks_first(entry: Option<Entry>, ev: &Event) -> bool {
+    entry.is_some_and(|e| asks_under(&e, ev)) || asks_copy(entry, ev)
+}
+
+/// Whether the move `ev` has "it enters under the control of an opponent of your choice" of `e` to ask
+/// (CR 614.1c, 616.1b): once, so not when the move names the player.
+fn asks_under(e: &Entry, ev: &Event) -> bool {
+    e.flags & flags::UNDER != 0 && zone::under(ev.c()).is_none()
+}
+
+/// Whether the move `ev` has the "may enter as a copy" of `entry` to ask (CR 614.1c, 707.2).
+fn asks_copy(entry: Option<Entry>, ev: &Event) -> bool {
     // Engine point (CR 707.5, wrong): a created token is not asked.
     let skipped =
         || ev.cause == Cause::Create as u8 && gx_state::mutant::on("entry-copy-skips-tokens");
@@ -637,7 +680,7 @@ pub(super) fn granted<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    if asks_copy(own, ev) {
+    if asks_first(own, ev) {
         return Ok((at, false));
     }
     let own_unleash = own.is_some_and(|e| e.unleash);

@@ -10,7 +10,7 @@ use gx_front::ir::effect::Effect;
 use gx_front::ir::keyword::Keyword;
 use gx_front::json::{Value, parse};
 use gx_front::lower::index::Index;
-use gx_front::lower::{ability, effects, statics};
+use gx_front::lower::{ability, effects};
 use gx_front::ogram::{self, Release};
 
 /// Static enchantment: all creatures lose flying (CR 613.1f).
@@ -85,13 +85,7 @@ fn static_and_effect_lower_supported_keywords() {
         ("AnyWard", Keyword::Ward(ManaCost::default())),
         ("AnyLandwalk", Keyword::Landwalk(0)),
     ];
-    assert!(statics::KINDS.contains(&"Change::LosesAbility"));
     for (form, expected) in cases {
-        let term_kind = format!("Operand::Term[CheckHasable/{form}]");
-        assert!(
-            statics::KINDS.contains(&term_kind.as_str()),
-            "missing {term_kind} from statics::KINDS"
-        );
         let Ability::Static(s) = ability::ability(&static_loses(form, "")).expect("static lowers")
         else {
             panic!("not a static");

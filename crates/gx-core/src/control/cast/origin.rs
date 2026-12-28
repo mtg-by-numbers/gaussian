@@ -111,16 +111,9 @@ pub const GRAVE_TYPE: u8 = 15;
 /// when it leaves the stack (CR 702.35c).
 pub const MADNESS: u8 = 16;
 
-/// The cast-as mode of a spell cast from the top of its caster's library by a
-/// permission that also grants the permanent it becomes a keyword until end of
-/// turn (CR 611.2c, [`top_permit`]): the operand's mode is [`TOP`] with the
-/// face nibble [`top_permit::GRANT_FACE`], and only the `Cast` frame writes
-/// this one, past the nibble like [`MADNESS`].
-pub const TOP_GRANT: u8 = 20;
-
 /// The cast-as mode of a retrace cast (CR 702.81a, [`retrace`]): face nibble
 /// [`retrace::FACE`] under [`YARD`], which only `cast::begin` writes, past the
-/// nibble like [`TOP_GRANT`]. It costs a land discard; the spell is not exiled.
+/// nibble like [`MADNESS`]. It costs a land discard; the spell is not exiled.
 pub const RETRACE: u8 = 21;
 
 /// The cast-as mode of a jump-start cast (CR 702.133a, [`jumpstart`]): face
@@ -150,7 +143,7 @@ pub(in crate::control::cast) mod retrace;
 pub(crate) mod rider;
 pub(crate) mod spend;
 pub(in crate::control::cast) mod target_match;
-pub(in crate::control) mod top_permit;
+pub(crate) mod top_permit;
 pub(in crate::control::cast) mod turn_permit;
 mod yard;
 

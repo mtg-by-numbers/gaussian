@@ -19,10 +19,6 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::flow::Cond;
 
-/// None here: the flip's kinds are in `lower::kinds::LOWERED`; a `FlipCoin` or a
-/// `CoinFlip` outside a matched pair is for its reader to refuse.
-pub const KINDS: &[&str] = &[];
-
 /// No hook: `pair` is called from `ability::instructions`.
 pub const HOOKS: Hooks = Hooks::NONE;
 

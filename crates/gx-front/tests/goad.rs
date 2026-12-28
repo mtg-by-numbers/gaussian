@@ -11,7 +11,7 @@ use gx_front::ir::effect::{Effect, Recipient};
 use gx_front::ir::rule::Rule;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::{effect as lower_op, effects, effects_of};
-use gx_front::lower::{self};
+use gx_front::lower;
 use gx_front::ogram::{self, Release};
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;

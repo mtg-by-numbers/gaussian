@@ -1,0 +1,41 @@
+# A real sorcery (Oracle id 2fb76cdf) makes one 2/1 creature token with menace for each opponent: three at a
+# table of four, two after one opponent has left.
+scenario a-real-spell-makes-a-token-for-each-opponent
+cites 111.2
+source cr-rule 111.2
+seats 4
+format commander
+tag tokens multiplayer cast oracle
+def "Stand-in Ranks" oracle 2fb76cdf-438b-48f5-aceb-db637381d052
+
+[setup]
+card p1 hand "Stand-in Ranks" as @s
+card p1 hand "Stand-in Ranks" as @t
+mana p1 {B}{B}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+tokens p2 0 creature
+
+[actions]
+p3 concede
+p1 cast @t
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+tokens p1 5 creature

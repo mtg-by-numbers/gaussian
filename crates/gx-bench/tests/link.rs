@@ -642,8 +642,9 @@ fn linked(p: &link::Pool, ids: &[&str]) -> link::Linked {
 }
 
 /// Lists that hold both halves of a meld pair link the card they make, after the lists' cards
-/// (CR 701.42a, 713.1): each half then names its partner and that card. One half alone, or a
-/// pair whose melded card is not supported, links the lists' cards and nothing else.
+/// (CR 701.42a, 713.1): each half then names its partner and that card. One half alone links the
+/// lists' cards and nothing else; the half that melds a pair whose card is not supported is not
+/// supported either.
 #[test]
 fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
     const PAIR: [&str; 2] = [
@@ -656,7 +657,7 @@ fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
         "f3e23d5e-bd88-4e7c-a3fb-db2a8cb05b22",
     ];
     const END_STEP_MADE: &str = "b23587e0-9fb7-492e-8bb4-f218e8e4ce6c";
-    // Its halves compile; the card they make does not.
+    // The card they make does not compile: the first has the instruction, the second has not.
     const NO_CARD: [&str; 2] = [
         "df2af646-3e5b-43a3-8f3e-50565889f456",
         "c396db03-bf11-4e20-b630-4f9aa8fd78da",
@@ -678,9 +679,9 @@ fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
     let step = linked(p, &END_STEP);
     assert_eq!(step.oracle_ids, [END_STEP[0], END_STEP[1], END_STEP_MADE]);
     assert_eq!((meld(&step, 1), meld(&step, 2)), (Some((2, 3)), Some((1, 3))));
-    let none = linked(p, &NO_CARD);
-    assert_eq!(none.oracle_ids.len(), 2);
-    assert_eq!((meld(&none, 1), meld(&none, 2)), (None, None));
+    assert_eq!(p.reasons(NO_CARD[0]), ["shape:meld result"]);
+    let other = linked(p, &[NO_CARD[1]]);
+    assert_eq!(meld(&other, 1), None);
     // Two seats with a half each hold the pair between them; the card is linked once.
     let list = |c: &str| link::List {
         main: vec![(c.to_owned(), 2)],

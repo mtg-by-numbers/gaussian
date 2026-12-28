@@ -54,6 +54,12 @@ group! {
     /// A later pick offers a card an earlier pick of the same instruction took
     /// (wrong, CR 608.2c, 608.2d).
     PickedTogetherOfferedAgain,
+    /// Of what each player picked in turn, only the last one's picks are acted on (wrong, CR 101.4,
+    /// 608.2c).
+    EachPickKeepsTheLast,
+    /// Of what each player left unpicked in turn, only the last one's is acted on (wrong, CR 101.4,
+    /// 608.2c).
+    EachPickRestOfTheLast,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -173,6 +179,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2d"],
         &["a-real-card-of-two-types-picked-first-is-not-offered-for-the-second-pick"],
     ),
+    (
+        M::EachPickKeepsTheLast,
+        &["101.4"],
+        &[
+            "everything-each-player-chose-is-destroyed-at-one-time",
+            "every-creature-a-player-chose-in-the-last-chapter-is-destroyed",
+            "the-caster-gains-the-creature-each-opponent-chose",
+            "one-of-the-permanents-chosen-for-each-opponent-is-destroyed",
+        ],
+    ),
+    (
+        M::EachPickRestOfTheLast,
+        &["101.4", "701.21a"],
+        &[
+            "each-player-keeps-creatures-within-a-total-power-and-sacrifices-the-rest",
+            "each-opponent-keeps-two-graveyard-cards-and-exiles-the-rest",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -194,6 +218,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseActOffersAnyState, "gx-compile::routine::choose_act"),
     (M::PickedTogetherMoveApart, "gx-compile::routine::pick_together"),
     (M::PickedTogetherOfferedAgain, "gx-compile::routine::pick_together"),
+    (M::EachPickKeepsTheLast, "gx-compile::routine::pick"),
+    (M::EachPickRestOfTheLast, "gx-compile::routine::pick"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -216,5 +242,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChooseActOffersAnyState => "choose-act-offers-any-state",
         M::PickedTogetherMoveApart => "cards-picked-together-move-apart",
         M::PickedTogetherOfferedAgain => "cards-picked-together-again",
+        M::EachPickKeepsTheLast => "each-pick-keeps-the-last",
+        M::EachPickRestOfTheLast => "each-pick-rest-of-the-last",
     }
 }

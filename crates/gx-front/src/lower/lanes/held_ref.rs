@@ -22,9 +22,6 @@ use crate::lower::filter::{obj_ref, target_index};
 use crate::lower::{args, evsubj, kind};
 use gx_ir::filter::{ObjRef, ObjSet};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane answers no hook: `m1p_delayed` asks it.
 pub const HOOKS: Hooks = Hooks::NONE;
 

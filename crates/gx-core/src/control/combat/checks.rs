@@ -9,7 +9,7 @@
 //! 702.26b), read through `chars::ability_face`. Every requirement and cost
 //! test reads this small stack table instead of scanning slots repeatedly.
 
-use gx_prog::combat::{Check, Kind, Scope, flags};
+use gx_prog::combat::{Check, Kind, Scope, cond_of, flags};
 use gx_prog::filter::{self as pf, Filter, FilterCx, needs};
 use gx_prog::spell::Pips;
 use gx_state::event::emit::{Regions, combat_flag, combat_role};
@@ -202,7 +202,7 @@ impl Active {
         if out.overflow {
             cx.env.stalls = cx.env.stalls.saturating_add(1);
         }
-        out.finish(cx.g);
+        out.finish(cx);
         out
     }
 
@@ -237,13 +237,17 @@ impl Active {
 
     /// Drops the checks whose game-state condition does not hold at this
     /// declaration step (CR 611.3a) and sets the fast-path facts.
-    fn finish<G: GameStore>(&mut self, g: &mut G) {
+    fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) {
         let mut k = 0usize;
         for i in 0..self.n {
             let Some(row) = self.rows.get(i).copied() else {
                 continue;
             };
-            if !row.active(g) {
+            let c = cond_of(row.check.kind, &row.check.pips);
+            if !row.active(cx.g) || (c != 0 && !row.stands(cx, c)) {
                 continue;
             }
             if let Some(dst) = self.rows.get_mut(k) {
@@ -483,12 +487,7 @@ impl Active {
             let Some(c) = check_of(prog, row) else {
                 continue;
             };
-            let on = if c.flags & flags::DEFENDER_CONTROLS != 0 {
-                attack_where::defender_controls(cx, &c, row, a)
-            } else {
-                passes(cx, &c.who, a, (row.ctl, 0))
-            };
-            if !on {
+            if !passes(cx, &c.who, a, (row.ctl, 0)) {
                 continue;
             }
             let hit = if row.face == effect_block::EFFECT_FACE {
@@ -607,6 +606,20 @@ impl Row {
             return false;
         }
         f & flags::ENDURING_STORY == 0 || crate::trigger::cond::story_row(g, self.ctl)
+    }
+
+    /// Whether the condition `c` of this check ([`Check::cond`]) holds now, with the source's
+    /// controller as "you" (CR 109.5, 611.3a).
+    #[cold]
+    #[inline(never)]
+    fn stands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        c: u8,
+    ) -> bool {
+        let (prog, v) = (cx.env.derive.prog, cx.d.view());
+        let at = (self.card, self.face);
+        crate::control::player_rules::stands(prog, cx.g, &v, (self.ctl, self.slot), at, c)
     }
 }
 

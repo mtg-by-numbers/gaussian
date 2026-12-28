@@ -1,4 +1,4 @@
-//! `gx-server::wire`: the version 1 message set, one JSON object per line
+//! `gx-server::wire`: the version 2 message set, one JSON object per line
 //! ([17](../../../docs/hld/17-wire-protocol.md)): encoders for the client's
 //! messages and for the replay export, and a typed reading of the server's
 //! `decision` message that bots and clients share.

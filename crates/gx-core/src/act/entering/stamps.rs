@@ -29,8 +29,11 @@ pub(crate) fn enters_seat<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Optio
     if zone::unpack_dest(ev.c()).0 != zone::battlefield(n) {
         return None;
     }
+    if let Some(seat) = zone::under(ev.c()) {
+        return Some(seat);
+    }
     if ev.cause == Cause::Create as u8 {
-        return Some(super::create_owner(ev));
+        return Some(super::own::create_ctl(ev));
     }
     if ev.seat() != SEAT_NONE && usize::from(ev.seat()) < n {
         return Some(ev.seat());

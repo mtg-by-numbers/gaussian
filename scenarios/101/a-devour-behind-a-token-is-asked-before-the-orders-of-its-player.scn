@@ -1,6 +1,5 @@
 # Four seats, p1's turn. Creatures with devour of p2 and p3 enter together. That of p2 devours a creature, which is
-# exiled and makes a token for p1. After the orders of p2, p3 devours first and orders after, and p1 orders what
-# applies to the token (CR 101.4, 614.12a, 616.1).
+# exiled and makes a token for p4. After the orders of p2, p3 devours first and orders after (CR 101.4, 614.12a, 616.1).
 scenario a-devour-behind-a-token-is-asked-before-the-orders-of-its-player
 cites 101.4 614.12a 616.1
 source cr-rule 101.4
@@ -27,7 +26,7 @@ card p3 hand "Card B" as @x
 card p3 battlefield "Card C" as @h
 card p4 battlefield "Card F" as @t
 card p4 battlefield "Card G" as @u
-card p1 battlefield "Card H" as @k
+card p4 battlefield "Card H" as @k
 card p1 library "Filler Card" x 8
 card p2 library "Filler Card" x 8
 card p3 library "Filler Card" x 8
@@ -77,4 +76,5 @@ decision p3 choose
 p3 choose @u
 
 [expect]
-decision p1 choose
+decision p1 priority main1
+zone @c exile

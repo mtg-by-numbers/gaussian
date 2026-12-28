@@ -32,34 +32,6 @@ use gx_ir::value::Value as Num;
 mod recipient;
 pub use recipient::lowered as recipient_lowered;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "EventSpec::Damage",
-    "DamageGrouping::SourceRecipient",
-    "DamageGrouping::Recipient",
-    "DamageGrouping::Source",
-    "DamageGrouping::Batch",
-    "DamageRecipients::Players",
-    "DamageRecipients::Objects",
-    "DamageRecipients::ObjectsAndPlayers",
-    "DamageRecipients::Any",
-    "DamageSourceKind::Permanent",
-    "DamageSourceKind::Any",
-    "DamageSourceKind::Spell",
-    "DamageKind::Combat",
-    "DamageKind::Any",
-    "DamageKind::Noncombat",
-    "DamageSubject::Source",
-    "DamageSubject::Recipient",
-    "Expr::EventAmount",
-    "ObjectSet::Damage",
-    "ObjectRef::Damage",
-    "PlayerSet::DamageRecipients",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/12";
-
 /// [`IN_BODY`]: not a damage trigger's body.
 const NONE: u8 = 0;
 /// [`IN_BODY`]: a damage trigger's body.
@@ -135,7 +107,9 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Batch(x)
             if matches!(
                 **x,
-                TriggerEvent::ZoneChange { .. } | TriggerEvent::Discarded { .. }
+                TriggerEvent::ZoneChange { .. }
+                    | TriggerEvent::Discarded { .. }
+                    | TriggerEvent::Mills { .. }
             ) =>
         {
             MOVED

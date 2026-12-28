@@ -1,4 +1,4 @@
-//! `gx-front::lower::library::zones`: a search of several of your zones in one instruction
+//! `gx-front::lower::library::zones`: a search of several zones of one player in one instruction
 //! (CR 701.23a, 701.23b, 701.24a), onto [`Library::SearchZones`].
 //!
 //! `Search` with `also` (the graveyard, the hand or both) and `either` is "search your library
@@ -10,9 +10,8 @@
 //! Refused by name: a number that is not "up to" a constant or "any number" (`shape:search count`); a
 //! constraint (`shape:search constraint`); a zone named twice or another zone (`shape:search also`);
 //! several choices with every zone searched, where each kind's graveyard match has to be found
-//! (`shape:search also`); another player's zones (`engine:search another library`): the release does
-//! not tell "all cards", which finds every match of a public graveyard, from "any number of cards"
-//! (CR 400.2, 701.23b).
+//! (`shape:search also`). "All cards" (`All`) finds every match of a public graveyard, "any number
+//! of cards" what the searcher picks (CR 400.2, 701.23b).
 
 use super::{count, field, seats};
 use crate::json::Value;
@@ -22,7 +21,7 @@ use gx_ir::flow::Cond;
 use gx_ir::library::{Library, SearchZones};
 
 /// The most kinds of card one search asks for.
-const MAX_KINDS: usize = 5;
+const MAX_CHOICES: usize = 5;
 
 /// The `Search` with arguments `a`, which names zones in `also`.
 pub(super) fn search(a: &Value) -> Result<Library, Refusal> {
@@ -39,16 +38,21 @@ pub(super) fn search(a: &Value) -> Result<Library, Refusal> {
     }
     let asked = matches!(a.get("either"), Some(Value::Bool(true)));
     let choices = field(a, "choices").arr().unwrap_or(&[]);
-    if choices.is_empty() || choices.len() > MAX_KINDS || (choices.len() > 1 && !asked) {
+    if choices.is_empty() || choices.len() > MAX_CHOICES || (choices.len() > 1 && !asked) {
         return Err(shape("search also"));
     }
     let mut filters = Vec::with_capacity(choices.len());
-    let mut max = 1;
+    let (mut max, mut every) = (1, false);
     for c in choices {
         if !empty(c.get("constraints")) {
             return Err(shape("search constraint"));
         }
-        let (n, exact) = count(field(c, "count"))?;
+        every = field(c, "count").str() == Some("All");
+        let (n, exact) = if every {
+            (u8::MAX, false)
+        } else {
+            count(field(c, "count"))?
+        };
         if exact || (choices.len() > 1 && n != 1) {
             return Err(shape("search count"));
         }
@@ -56,9 +60,6 @@ pub(super) fn search(a: &Value) -> Result<Library, Refusal> {
         filters.push(filter(field(c, "filter"))?);
     }
     let (searcher, owner) = seats(a)?;
-    if searcher != owner {
-        return Err("engine:search another library".into());
-    }
     Ok(Library::SearchZones(Box::new(SearchZones {
         searcher,
         owner,
@@ -67,7 +68,7 @@ pub(super) fn search(a: &Value) -> Result<Library, Refusal> {
         hand,
         filters,
         max,
-        every: false,
+        every,
         into: 0,
     })))
 }

@@ -40,12 +40,6 @@ use gx_ir::flow::Cond;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value as Num};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["Ability::CounterStages", "CounterName::LevelCounter"];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "stages/3";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }

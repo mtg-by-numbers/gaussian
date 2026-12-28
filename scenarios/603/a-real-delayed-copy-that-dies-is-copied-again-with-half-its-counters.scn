@@ -1,0 +1,56 @@
+# The copy with two counters dies in the end step: its own trigger waits for the next end step, the next player's
+# (CR 603.7b), and that copy enters with one counter.
+scenario a-real-delayed-copy-that-dies-is-copied-again-with-half-its-counters
+cites 603.7b
+source cr-rule 603.7b
+seats 4
+format commander
+tag oracle tokens counters
+def "Splitting Ooze" oracle 2b757d32-09a3-49cd-ada4-84b5335178ce
+
+[setup]
+card p1 battlefield "Splitting Ooze" as @five counter +1/+1 5
+await-copy @two @five
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @five
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @two 2 2
+
+[actions]
+p1 op DESTROY @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 1 creature
+stats @two 1 1

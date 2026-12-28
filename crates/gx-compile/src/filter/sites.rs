@@ -148,7 +148,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
                 "creatures blocking an object"
             }
             atom::CONVOKED_SOURCE => "convoking creatures",
-            atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
+            atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR | atom::CHOSEN_PLAYER => "a chosen value",
             atom::DEALT_TO_CONTROLLER
             | atom::WAS_DEALT_DAMAGE_BY_SOURCE
             | atom::DEALT_DAMAGE_TO_EVENT_OBJECT

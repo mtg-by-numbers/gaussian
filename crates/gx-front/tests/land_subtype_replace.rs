@@ -10,7 +10,7 @@ use gx_front::ir::change::Change;
 use gx_front::ir::effect::Effect;
 use gx_front::json::{Value, parse};
 use gx_front::lower::index::Index;
-use gx_front::lower::{cda, families};
+use gx_front::lower::{cda};
 use gx_front::ogram::{self, Release};
 
 /// Aura: enchanted land is a Mountain, Forest, and Plains (CR 305.7).
@@ -32,7 +32,6 @@ fn json(s: &str) -> Value {
 
 #[test]
 fn land_subtype_replacement_is_registered_and_lowers() {
-    assert!(families::lowered("SubtypeReplacement::Land"));
     let v =
         json(r#"{"kind":"Subtypes","args":{"Replace":{"Land":["Mountain","Forest","Plains"]}}}"#);
     assert_eq!(

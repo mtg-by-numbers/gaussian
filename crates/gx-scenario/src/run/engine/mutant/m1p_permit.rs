@@ -41,13 +41,19 @@ group! {
     TopLandIgnoresCastOnly,
     /// A creature spell cast from the top gains the permission's haste whether
     /// or not the permission that offered the cast grants it (CR 611.2c).
-    /// Engine point `top-grant-ignores-mode` in
-    /// `gx-core::control::cast::origin::top_permit::grant`.
+    /// Engine point `top-grant-ignores-mode` in `gx-core::control::cast::price`.
     TopGrantIgnoresMode,
     /// The haste a top cast was granted is not read, so the permanent is
     /// summoning sick (CR 611.2c). Engine point `top-haste-ignored` in
-    /// `gx-core::control::cast::origin::top_permit::grant`.
+    /// `gx-core::mana::rider`.
     TopHasteIgnored,
+    /// A prototyped spell isn't offered by a permission that gives the spell haste (wrong, CR 601.3e,
+    /// 719.3). Engine point `granting-permit-skips-the-prototype` in
+    /// `gx-core::control::cast::origin::top_permit::faces`.
+    GrantingPermitSkipsThePrototype,
+    /// Of a permission's haste until end of turn and mana's haste for good only the first counts (wrong,
+    /// CR 106.6, 611.2c). Engine point `mana-rider-first-row` in `gx-core::mana::rider`.
+    ManaRiderFirstRow,
     /// The use a once-each-turn cast spends is never recorded, so a second
     /// spell the same turn is offered (CR 118.9, 601.3). Engine point
     /// `limited-permit-never-burned` in
@@ -101,6 +107,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
     (M::TopGrantIgnoresMode, "top-grant-ignores-mode"),
     (M::TopHasteIgnored, "top-haste-ignored"),
+    (M::GrantingPermitSkipsThePrototype, "granting-permit-skips-the-prototype"),
+    (M::ManaRiderFirstRow, "mana-rider-first-row"),
     (M::TopSkipsFlex, "permit-top-skips-flex"),
     (M::LimitedNeverBurned, "limited-permit-never-burned"),
     (M::LimitedAnyTurn, "limited-permit-any-turn"),
@@ -173,6 +181,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TopHasteIgnored,
         &["400.7"],
         &["a-spell-cast-from-the-top-gains-haste-until-end-of-turn"],
+    ),
+    (
+        M::GrantingPermitSkipsThePrototype,
+        &["601.3e"],
+        &["a-prototyped-spell-cast-from-the-top-gains-haste-and-its-copy-none"],
+    ),
+    (
+        M::ManaRiderFirstRow,
+        &["106.6"],
+        &["haste-of-a-permission-and-haste-of-mana-both-count"],
     ),
     (
         M::TopSkipsFlex,
@@ -274,7 +292,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GraveTypeUnspent, "gx-core::control::cast::origin"),
     (M::AnyManaIgnored, "gx-core::control::cast::origin"),
     (M::TopGrantIgnoresMode, "gx-core::control::cast::origin"),
-    (M::TopHasteIgnored, "gx-core::control::cast::origin"),
+    (M::TopHasteIgnored, "gx-core::mana::rider"),
+    (M::GrantingPermitSkipsThePrototype, "gx-core::control::cast::origin"),
+    (M::ManaRiderFirstRow, "gx-core::mana::rider"),
     (M::TopSkipsFlex, "gx-core::control::cast::origin"),
     (M::LimitedNeverBurned, "gx-core::control::cast::origin"),
     (M::LimitedAnyTurn, "gx-core::control::cast::origin"),

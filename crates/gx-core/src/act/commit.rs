@@ -13,8 +13,8 @@ use gx_view::derive::{Buffer, PullCx, Source};
 use super::quiet::{blockers_fell, emit_rows, empty_batch, leave_combat, quiet};
 use super::shuffle::Pay;
 use super::{
-    ActError, Run, combat_skip, gone_token, listen, lki, observe, patch_hold, resolved, take_batch,
-    tally, while_over,
+    ActError, Run, combat_skip, gone_token, left_types, listen, lki, observe, patch_hold, resolved,
+    take_batch, tally, while_over,
 };
 use crate::control::replace::Waiting;
 use crate::replace::{ReplError, Rows};
@@ -243,9 +243,9 @@ where
     } else {
         commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, None, rare))?;
     }
-    // CR 603.2: once the rows are heard. Costs one bit test while no row asks for the first tap.
-    if rare & gx_prog::rare::FIRST_TAP != 0 {
-        crate::trigger::tapped::mark::<J, L, G>((g, d, log), rows, batch)
+    // CR 603.2: once the rows are heard. Costs one bit test while no row asks for a first time.
+    if rare & (gx_prog::rare::FIRST_TAP | gx_prog::rare::FIRST_COUNTER) != 0 {
+        crate::trigger::tapped::mark::<J, L, G>((g, d, log), (rows, batch), rare)
             .map_err(|err| ActError::Emit { row: 0, err })?;
     }
     // CR 603.8: a state trigger hears the state after each batch, not only at
@@ -289,6 +289,10 @@ where
             while_over::note::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx.prog, rows, batch)
                 .map_err(|err| ActError::Emit { row: 0, err })?;
         }
+    }
+    // CR 608.2h: what one of two targets that share a creature type last had.
+    if rare & gx_prog::rare::LEFT_TYPES != 0 {
+        left_types::note::<J, L, G>((&mut *g, &mut *d, &mut *log), pcx, rows, batch)?;
     }
     if lki::watching(g, rows, batch) {
         return lki::snapshots(g, d, pcx, rows, batch, |g, d, pcx, snaps| {

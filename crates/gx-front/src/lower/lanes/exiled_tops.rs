@@ -19,9 +19,6 @@ use crate::json::Value;
 use crate::lower::{args, kind};
 use gx_ir::ability::Ability;
 
-/// The parser kinds this lane lowers: none here (`ObjectSet::LibraryTops` is in `lower::kinds::LOWERED`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none. `lower::ability` asks [`ability`] before the lanes that mark the moved
 /// cards, since a mark reads the instructions before it, which have to be in the form that lowers.
 pub const HOOKS: Hooks = Hooks::NONE;

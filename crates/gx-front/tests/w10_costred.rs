@@ -51,20 +51,6 @@ fn lowered(x: &str) -> CostMod {
     }
 }
 
-#[test]
-fn costred_registers_its_kinds() {
-    for k in [
-        "Change::PlayerRule",
-        "EffectSubjects::Players",
-        "PlayerRule::SpellCost",
-        "SpellCostModifier::Reduce",
-        "SpellCostModifier::Increase",
-        "Expr::CountCounters",
-    ] {
-        assert!(costred::KINDS.contains(&k), "{k}");
-    }
-}
-
 /// "Creature spells you cast cost {1} less" (CR 601.2f, 118.7).
 #[test]
 fn a_generic_reduction_for_you_lowers() {
@@ -225,6 +211,22 @@ fn the_static_site_lowers_a_cost_modifier() {
     assert!(matches!(ability::ability(&a), Ok(Ability::CostMod(_))));
 }
 
+/// The kinds a cost modifier's static is made of.
+const READ: [&str; 12] = [
+    "Change::PlayerRule",
+    "EffectSubjects::Players",
+    "PlayerRule::SpellCost",
+    "SpellCostModifier::Reduce",
+    "SpellCostModifier::Increase",
+    "CostPart::Mana",
+    "ManaSymbol::Generic",
+    "ManaSymbol::Color",
+    "Expr::CountCounters",
+    "Mechanic::Affinity",
+    "Mechanic::Convoke",
+    "Mechanic::Improvise",
+];
+
 /// Every static ability of every face that lowers today and uses none of this
 /// family's kinds goes through `costred::ability` untouched (`None`), so the hook,
 /// which runs first, never takes a face from today's lowering (review
@@ -253,7 +255,7 @@ fn costred_takes_nothing_that_lowers_today() {
         for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
             let mut kinds = BTreeSet::new();
             schema.ability(a, &mut kinds);
-            if kinds.iter().any(|k| costred::KINDS.contains(&k.as_str())) {
+            if kinds.iter().any(|k| READ.contains(&k.as_str())) {
                 continue;
             }
             let mut x = a;

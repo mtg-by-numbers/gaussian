@@ -29,6 +29,33 @@ pub const LAST: u8 = 0x80;
 /// zone move or batch reads (`gx-view::trig_index::last` reads the same).
 pub const MODE: [u8; 3] = [0x04, 0x08, 0x20];
 
+/// Whether `ev` with the count `nth` is "for the first time each turn" of the permanent that counters are put
+/// on (CR 603.2), which the row's condition asks and no once-each-turn mark says.
+pub(super) fn first(ev: &TriggerEvent, nth: Option<u8>, once: bool) -> bool {
+    nth == Some(1) && !once && matches!(ev, TriggerEvent::CountersPut { .. })
+}
+
+/// The count of the once-each-turn mark: none for a "for the first time each turn" ([`first`]).
+pub(super) fn limit(ev: &TriggerEvent, nth: Option<u8>, once: bool) -> Option<u8> {
+    nth.filter(|_| !first(ev, nth, once))
+}
+
+/// What a [`first`] row asks for (`spell::first_time`): the kinds of counters that are noted. A row that names
+/// who puts them would ask for that player's first time: refused.
+pub(super) fn first_bit(ev: &TriggerEvent) -> Result<u16, Refusal> {
+    use gx_prog::spell::{GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE};
+    let TriggerEvent::CountersPut { counter, by, .. } = ev else {
+        return Err("engine:first counters trigger".into());
+    };
+    match counter {
+        _ if by.is_some() => Err("engine:first counters of a player".into()),
+        None => Ok(GOT_COUNTER),
+        Some(Counter::PlusOne) => Ok(GOT_PLUS_ONE),
+        Some(Counter::Charge) => Ok(GOT_CHARGE),
+        Some(_) => Err("engine:first counters of another kind".into()),
+    }
+}
+
 /// The counter-pool id of a placement `ev` that is an [`On::Counter`] row, which these marks do not
 /// name (CR 122.6): any kind but +1/+1 and -1/-1 (CR 122.1a), the Nth counter, every kind
 /// ([`On::ANY_COUNTER`]), and any kind at all on a row that triggers once for a batch of objects or

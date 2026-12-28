@@ -15,7 +15,9 @@
 //! | `Count(MovedWhere(k, f))` of what a reveal left, `f` testing that the card is in the library | the ops at the read: a card put elsewhere since is not there (CR 701.20b) | 608.2c |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
+//! | the same, `f` only subtypes | refuses `compile:this way set`: the release doesn't say whether the permanent or the card is meant | 111.6, 400.7 |
 //! | the same of the permanents a sacrifice moves | `LOAD rN, #0`; `FOR_EACH_IN rO, sK, #end`; `TEST rT, #f, rO`; `ADD rN, rN, rT`; `NEXT` right before the `MOVE_SET`; the read is `rN` | 109.2, 608.2h, 701.21a |
+//! | the same of the one permanent a player picks and moves | the loop of the row above before the `MOVE_SET`, the `COUNT_SET` and `MUL` of the target's row after it | 109.2, 608.2h |
 //! | the same of several permanents another move takes | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
 //! | the same reads of a step done for each player ([`mover`]), whose cards moved as one batch | as above, right after that batch | 101.4, 608.2h |
 //! | an instruction that acts on `Moved(k)` or `MovedWhere(k, f)` | its loop over the set as it runs: a card that moved on is not found | 608.2i, 400.7j |
@@ -93,6 +95,7 @@ fn leaves(e: &Effect) -> bool {
             Effect::Discard(_)
                 | Effect::Mill(..)
                 | Effect::Move(..)
+                | Effect::ChooseMove { .. }
                 | Effect::Destroy(_)
                 | Effect::DestroyNoRegen(_)
                 | Effect::Sacrifice { .. }
@@ -108,7 +111,8 @@ fn moves_permanents(e: &Effect, t: &Text<'_>) -> bool {
     super::sacrifice::counted_pick(e).is_some()
         || match e {
             Effect::Move(s, _) => permanents(s, t),
-            Effect::Destroy(_)
+            Effect::ChooseMove { .. }
+            | Effect::Destroy(_)
             | Effect::DestroyNoRegen(_)
             | Effect::Sacrifice { .. }
             | Effect::SacrificeN { .. } => true,
@@ -183,6 +187,17 @@ fn permanent_test(v: &Value, k: usize) -> Option<Filter> {
     Some(Filter::AllOf(tests))
 }
 
+/// Whether the count `v` tests subtypes and names no zone.
+fn subtypes_alone(v: &Value) -> bool {
+    let mut tests = Vec::new();
+    if let Value::Count(s) = v
+        && let Some(f) = results::read(s).and_then(|r| r.filter)
+    {
+        flatten(f, &mut tests);
+    }
+    !tests.is_empty() && tests.iter().all(|x| matches!(x, Filter::Subtype(_)))
+}
+
 /// The conjuncts of `f`.
 fn flatten(f: &Filter, out: &mut Vec<Filter>) {
     match f {
@@ -244,6 +259,11 @@ pub(super) fn before(
     let mut out = Vec::new();
     for v in t.this_way.reads_back.clone() {
         if let Some(f) = permanent_test(&v, t.this_way.at) {
+            // A subtype with no zone may be asked of the permanent or of the card it became (CR 109.2,
+            // 111.6, 400.7): the release writes both the same.
+            if subtypes_alone(&v) {
+                return Err(results::THIS_WAY.into());
+            }
             let f = filter_ref(c, &f, t)?;
             let r = t.reg()?;
             t.lines.push(format!("TEST r{r}, {f}, r{i}"));
@@ -258,8 +278,22 @@ pub(super) fn before(
 /// they last existed on the battlefield (CR 109.2, 608.2h). A permanent a replacement sent
 /// elsewhere was sacrificed all the same (CR 701.21a), so nothing is asked after the move.
 pub(super) fn sacrificed(s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let counts = picked(s, c, t)?;
+    t.this_way.kept.extend(counts);
+    Ok(())
+}
+
+/// Right before the move of the permanents in set register `s` by the effect being compiled: the
+/// counts [`sacrificed`] keeps, for the caller to keep. Of one permanent that a move takes they go
+/// to [`arrived`].
+pub(super) fn picked(
+    s: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Vec<(Value, u8)>, Refusal> {
+    let mut out = Vec::new();
     if tests_the_card() {
-        return Ok(());
+        return Ok(out);
     }
     for v in t.this_way.reads_back.clone() {
         let Some((k, _)) = looks_at(&v) else {
@@ -289,9 +323,9 @@ pub(super) fn sacrificed(s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         }
         c.regs = c.regs.max(t.next);
         t.next = mark;
-        t.this_way.kept.push((v, n));
+        out.push((v, n));
     }
-    Ok(())
+    Ok(out)
 }
 
 /// Right after that move left its set in register `set`: a permanent that did not arrive (a

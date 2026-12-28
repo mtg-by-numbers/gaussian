@@ -37,11 +37,6 @@ fn trigger(events: &[String]) -> Value {
     ))
 }
 
-#[test]
-fn anyof_registers_its_kind() {
-    assert_eq!(anyof::KINDS, ["EventSpec::AnyOf"]);
-}
-
 /// CR 603.2: "whenever this enters or attacks" is two triggered abilities
 /// with one body.
 #[test]
@@ -198,7 +193,7 @@ fn anyof_takes_nothing_that_lowers_today() {
         for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
             let mut kinds = BTreeSet::new();
             schema.ability(a, &mut kinds);
-            if kinds.iter().any(|k| anyof::KINDS.contains(&k.as_str())) || any_of_counts(a) {
+            if kinds.contains("EventSpec::AnyOf") || any_of_counts(a) {
                 continue;
             }
             assert!(

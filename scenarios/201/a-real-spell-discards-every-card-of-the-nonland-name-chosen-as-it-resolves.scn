@@ -1,0 +1,64 @@
+# Oracle id 018107d1-ebf7-4657-bc91-c8374af55cc5: the name is chosen as the spell resolves, and no land's name is offered
+# (CR 201.4a). Both cards of the name are discarded and no other. Cast again from the graveyard the same turn, it asks
+# again, and the name chosen first is not read (CR 607.2).
+scenario a-real-spell-discards-every-card-of-the-nonland-name-chosen-as-it-resolves
+cites 201.4a
+source cr-rule 201.4a
+seats 4
+format commander
+tag names decision oracle
+def "Card A" oracle 018107d1-ebf7-4657-bc91-c8374af55cc5
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card A" as @v
+card p1 battlefield "Card B" as @food
+card p2 hand "Card B" as @one
+card p2 hand "Card B" as @two
+card p2 hand "Card D" as @other
+card p2 hand "Card C" as @land
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose "Card B"
+not-offered choose "Card C"
+
+[actions]
+p1 choose "Card B"
+
+[expect]
+zone @one graveyard
+zone @two graveyard
+zone @other hand
+zone @land hand
+zone @v graveyard
+
+[actions]
+p1 cast @v as flashback target p2
+p1 choose @food
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Card D"
+
+[expect]
+zone @other graveyard
+zone @land hand
+zone @v exile

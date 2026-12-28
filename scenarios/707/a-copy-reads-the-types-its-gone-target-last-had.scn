@@ -1,0 +1,76 @@
+# A bear and a zombie are chosen while an artifact makes both of them bears. The artifact is destroyed
+# and the bear exiled; only then is the spell copied (Oracle id a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca).
+# The copy has the same targets, and what the first last was is the same for it: a bear. Neither the
+# copy nor the spell returns the zombie. The spell is Oracle id 8727284f-e9a6-49ea-9fb8-1076883ceecf;
+# the artifact that gives the creature cards in its controller's graveyard one chosen creature type is
+# 6437867b-a658-4a71-a8a5-0c5a782d1f84.
+scenario a-copy-reads-the-types-its-gone-target-last-had
+cites 707.10 608.2h
+source cr-rule 707.10
+seats 4
+format duel
+tag cast graveyard target subtype multiplayer oracle
+def "Stand-in Recall" oracle 8727284f-e9a6-49ea-9fb8-1076883ceecf
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Stand-in Loom" oracle 6437867b-a658-4a71-a8a5-0c5a782d1f84
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Stand-in Recall" as @spell
+card p1 graveyard "Moss Bear" as @first
+card p1 graveyard "Stand-in Ghoul" as @second
+card p1 hand "Stand-in Loom" as @loom
+card p1 hand "Echo Charm" as @echo
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{1}{B}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @loom
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Bear
+
+[expect]
+subtype @first Bear
+subtype @second Bear
+
+[actions]
+p1 cast @spell mode 1 target @first target @second
+p1 op DESTROY @loom
+p1 op MOVE @first exile
+p1 cast @echo target @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+zone @second graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second graveyard
+zone @spell graveyard

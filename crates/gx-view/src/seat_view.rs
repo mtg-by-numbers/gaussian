@@ -337,9 +337,11 @@ pub fn redact_frames(
     cleared
 }
 
-/// Takes the open question about a card just drawn off the control stack of a seat that is not
-/// asked, as if nobody were asked anything yet: the question itself tells what the card is
-/// (CR 402.3, 702.94a). Call it after [`redact_frames`] and [`redact_counts`].
+/// Takes a question that only the holder of a certain card is asked off the control stack of a seat that is not
+/// asked, as if nobody were asked anything yet: the question itself tells what is in the hand. It is the one about a
+/// card just drawn (CR 402.3, 702.94a), or the one about the cards of an opening hand (CR 103.6, 400.2); below that
+/// one the game stands as if its first turn were next, where a game in which nobody holds such a card is. Call it
+/// after [`redact_frames`] and [`redact_counts`].
 pub fn redact_drawn(frames: &mut [u8], control: &mut Control, seat: u8) {
     let (top, used) = (usize::from(control.top), usize::from(control.used));
     let Some(f) = frames.get_mut(top..used) else {
@@ -352,11 +354,25 @@ pub fn redact_drawn(frames: &mut [u8], control: &mut Control, seat: u8) {
     let Some(&[_, _, _, _, _, _, b0, b1]) = f.get(..frame::HEADER) else {
         return;
     };
-    if !drawn || control.seat == seat || control.answerer == seat {
+    let below = u16::from_le_bytes([b0, b1]);
+    if control.depth == 0 || control.seat == seat || control.answerer == seat {
         return;
     }
-    let below = u16::from_le_bytes([b0, b1]);
-    f.fill(0);
+    let opening = !drawn && opening_at(frames, control, below);
+    if !drawn && !opening {
+        return;
+    }
+    if let Some(f) = frames.get_mut(top..used) {
+        f.fill(0);
+    }
+    if opening && let Some(g) = frames.get_mut(usize::from(below)..) {
+        let pc = choose_pick::TURNS_PC.to_le_bytes();
+        if let Some(at) = g.get_mut(frame::PC..frame::PC + 2) {
+            at.copy_from_slice(&pc);
+        }
+        let done = core::mem::offset_of!(FrameGame, reserve);
+        zero(g, done..done + 2);
+    }
     *control = Control {
         top: if below == frame::NONE_BELOW { 0 } else { below },
         used: control.top,
@@ -365,6 +381,18 @@ pub fn redact_drawn(frames: &mut [u8], control: &mut Control, seat: u8) {
         reserve: control.reserve,
         ..Control::ZERO
     };
+}
+
+/// Whether the question on top of the control stack, over the frame at `below`, is one about the cards of an opening
+/// hand (`gx-core::control::game::opening`): a `Choose` frame on the `Game` frame at that stage.
+fn opening_at(frames: &[u8], control: &Control, below: u16) -> bool {
+    let choose = frames.get(usize::from(control.top)) == Some(&CHOOSE_KIND);
+    let game = (frames.get(usize::from(below)..)).filter(|g| g.len() >= FrameGame::SIZE);
+    choose
+        && game.is_some_and(|g| {
+            let pc = choose_pick::OPENING_PC.to_le_bytes();
+            g.first() == Some(&GAME_KIND) && g.get(frame::PC..frame::PC + 2) == Some(&pc[..])
+        })
 }
 
 /// Zeroes what the control stack counts about cards `seat` may not look at (CR 402.3, 401.2, 708.5).

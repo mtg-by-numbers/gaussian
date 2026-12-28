@@ -17,6 +17,7 @@ use gx_core::act::shuffle::{ShuffleSource, Via};
 use gx_core::act::{self, Acted, Proposal, observe::NoObserve};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::card::Card;
 use gx_ir::effect::Destination;
@@ -97,10 +98,10 @@ impl Cards {
                 ]),
                 to: Destination::Exile,
             })],
-            tap: [def_of(Repl::EntersTapped(Filter::AllOf(vec![
+            tap: [def_of(Changed::plain(Filter::AllOf(vec![
                 Filter::Type(CardType::Creature),
                 Filter::Controller(Relation::Opponent),
-            ])))],
+            ]), Entering::Tapped))],
             served,
         }
     }

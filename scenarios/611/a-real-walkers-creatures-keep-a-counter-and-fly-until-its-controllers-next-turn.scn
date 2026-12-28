@@ -1,0 +1,80 @@
+# Four seats. p1 puts a counter on each creature they control and those fly until p1's next
+# turn, not only this turn. A creature that enters later has neither.
+scenario a-real-walkers-creatures-keep-a-counter-and-fly-until-its-controllers-next-turn
+cites 611.2c
+source cr-rule 611.2c
+seats 4
+format commander
+tag loyalty counter keyword duration oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Storm Walker" oracle f78af825-023a-42e9-8374-5c52303a1417
+
+[setup]
+card p1 hand "Stand-in Storm Walker" as @e
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @o
+card p1 hand "Stand-in Bear" as @n
+mana p1 {3}{W}{W}{1}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @e ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 1
+has-keyword @b flying
+counter @o +1/+1 0
+not-keyword @o flying
+counter @n +1/+1 0
+not-keyword @n flying
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+has-keyword @b flying
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+
+[expect]
+has-keyword @b flying
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+not-keyword @b flying
+counter @b +1/+1 1

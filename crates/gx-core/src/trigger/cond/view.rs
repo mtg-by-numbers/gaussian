@@ -46,6 +46,10 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
     if c.filter.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
     }
+    // CR 506.2, 508.5: whom the source attacks, or whose planeswalker or battle.
+    if c.filter.reads_defending() {
+        cx.defending = crate::control::combat::defended::defending_of_source(g, source);
+    }
     debug_assert!(
         cond::OUTSIDE_TRIGGER.contains(&c.kind),
         "condition kind {} outside a trigger",

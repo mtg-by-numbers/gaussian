@@ -7,7 +7,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{casting, families};
+use gx_front::lower::{casting};
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost};
 use gx_ir::effect::Mana;
@@ -45,29 +45,6 @@ fn flashback(cost: &str) -> String {
 }
 
 const THREE_RED: &str = r#"{"Mana":[{"Generic":3},{"Color":"Red"}]}"#;
-
-#[test]
-fn casting_registers_its_kinds() {
-    for k in [
-        "Ability::Casting",
-        "Ability::CostBranch",
-        "CastingOrigin::Flashback",
-        "CastingRule::Permission",
-        "CastingRule::AlternativeCost",
-        "CastingRule::ReduceCost",
-        "CastingRule::AdditionalCost",
-        "CastingRule::If",
-        "CastingRule::Flash",
-        "CostRepetition::Once",
-    ] {
-        assert!(casting::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "casting")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, casting::KINDS);
-}
 
 /// CR 702.34a: "Flashback {3}{R}".
 #[test]

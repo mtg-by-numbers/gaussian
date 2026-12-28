@@ -1,0 +1,39 @@
+# Four seats. p1 may play lands from the top of the library, and p2's artifact keeps creature cards there from
+# entering the battlefield: the land on top is a creature too and can't be played (CR 101.2). Once the artifact is gone
+# it can.
+scenario a-land-that-cant-enter-from-the-library-is-not-offered-as-a-land-play
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag play zones oracle prohibition
+def "Top Lens" oracle 927fb139-0493-48be-8cc4-2c7d854d6a55
+def "Shut Crypt" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Living Grove" oracle e996cd67-739c-40f4-b276-0042acf26c71
+
+[setup]
+card p1 battlefield "Top Lens"
+card p2 battlefield "Shut Crypt" as @ban
+card p1 library "Living Grove" as @grove
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @grove
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+playable @grove
+
+[actions]
+p1 play @grove
+
+[expect]
+zone @grove battlefield
+lands-played p1 1

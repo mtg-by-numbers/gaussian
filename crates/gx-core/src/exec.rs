@@ -70,6 +70,7 @@ pub(crate) mod tally;
 mod types;
 mod zone_move;
 mod zone_ops;
+pub(crate) use choice::counter_kind::open as open_kinds;
 use codes::zone_of;
 pub use codes::{position, zone_code};
 use counters::counters_on;
@@ -147,6 +148,8 @@ pub struct Exec<'w> {
     pub(crate) unlinked: u32,
     /// The next flushed batch's entering objects lose all abilities as they enter (CR 614.12).
     arrival_no_abilities: bool,
+    /// The staged rows hold a removal of counters that goes only with another event ([`counters::TIED`]).
+    tied: bool,
 }
 
 /// An operand value: present, or read from a dead register (the op skips).
@@ -193,6 +196,7 @@ impl<'w> Exec<'w> {
             unlinked: 0,
             result: 0,
             arrival_no_abilities: false,
+            tied: false,
         }
     }
 

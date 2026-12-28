@@ -33,6 +33,9 @@ group! {
     /// An emblem made after "choose a creature type" does not keep the type (wrong, CR 114.4,
     /// 607.2d).
     EmblemForgetsChosenType,
+    /// A card name an ability chose as it resolves is not read by its later instructions, only a
+    /// name its source chose (wrong, CR 608.2c, 201.2a).
+    ResolutionNameUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -50,6 +53,7 @@ pub const POINTS: &[(M, &str)] = &[
         "ability-reads-source-as-it-is-now",
     ),
     (M::EmblemForgetsChosenType, "emblem-forgets-chosen-type"),
+    (M::ResolutionNameUnread, "name-of-the-resolution-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -103,6 +107,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["607.2d"],
         &["a-real-emblem-keeps-the-creature-type-chosen-as-it-was-made"],
     ),
+    (
+        M::ResolutionNameUnread,
+        &["201.2a", "201.4a"],
+        &[
+            "a-real-chapter-searches-for-the-name-chosen-as-it-resolves",
+            "a-real-ability-puts-every-revealed-card-of-the-chosen-creature-name-into-hand",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -114,4 +126,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AbilityMadeUnlinkedUnmarked, "gx-core::chosen"),
     (M::AbilityReadsSourceAsItIsNow, "gx-core::chosen"),
     (M::EmblemForgetsChosenType, "gx-core::exec"),
+    (M::ResolutionNameUnread, "gx-core::chosen"),
 ];

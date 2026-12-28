@@ -28,6 +28,7 @@
 //! library.
 
 use gx_prog::op::Instr;
+use gx_state::event::emit::seen;
 use gx_state::event::{EmitStore, Event, EventKind as K, Purpose};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, MAX_SHUFFLE};
@@ -259,7 +260,10 @@ impl Exec<'_> {
                 incarnation: s.incarnation,
             };
             let to = pack_dest(zone::library(usize::from(s.owner())), Pos::Bottom);
-            self.stage(Event::zone_move(0, o.to_u32(), to, Cause::Effect), pc)?;
+            let ev = Event::zone_move(0, o.to_u32(), to, Cause::Effect);
+            // Two or more in a random order: nobody knows which lies where. One alone is seen to go there.
+            let hidden = u32::from(k > 1) * seen::RANDOM;
+            self.stage(ev.with_b(hidden), pc)?;
         }
         self.flush::<J, L, G>(g, d, log, pc)
     }

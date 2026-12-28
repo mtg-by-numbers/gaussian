@@ -15,9 +15,8 @@ use super::{
     under_mark,
 };
 use crate::act::entering::chapter::READ_AHEAD_LINK;
-use crate::act::entering::retype::Retyped;
 use crate::legal::operand::{OBJECT_BASE, Ref};
-use crate::replace::{self as repl, Rows, TURN};
+use crate::replace::{self as repl, Rows};
 
 mod copy;
 pub(super) mod counters;
@@ -62,9 +61,9 @@ pub(super) fn asks(ev: &Event, ahead: bool) -> Option<u16> {
     if !ahead && crate::act::entering::aura::host_pending(ev) {
         return Some(crate::act::entering::aura::HOST_TAG);
     }
-    crate::act::entering::chosen::link_of(ev).filter(|&link| {
+    crate::act::entering::chosen::link_of(ev).filter(|_| {
         crate::act::entering::chosen::pending(ev)
-            && (!ahead || crate::act::entering::chosen::is_ahead(link))
+            && (!ahead || crate::act::entering::chosen::is_ahead(ev))
     })
 }
 
@@ -89,14 +88,19 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             crate::act::entering::chosen::own_asked(&mv, &ev).then_some((i, link))
         });
     }
-    let any = first_mark(cx, f, (&o, k), false)?;
+    let any = first_mark(cx, f, (&o, k), |ev| asks(ev, false))?;
     if !ahead {
         return Some(any);
     }
     let cursor = cx.read(f.at as usize + o.cursor(), 2) as usize;
     let row = |g: &mut G, i: usize| packed::any_row(g, f, &o, i);
-    let first =
-        first_mark(cx, f, (&o, k), true).filter(|m| turns::belongs(cx.g, (cursor, m.0, k), row));
+    // A creature type is the last early choice of its player (`retype::asked_early`): no rule puts it before
+    // the others, only before the counters.
+    let first = [false, true].into_iter().find_map(|types| {
+        let early =
+            |ev: &Event| asks(ev, true).filter(|&l| types || l != crate::chosen::CHOSEN_TYPE_LINK);
+        first_mark(cx, f, (&o, k), early).filter(|m| turns::belongs(cx.g, (cursor, m.0, k), row))
+    });
     let Some(first) = first else {
         return turns::earlier(cx.g, (cursor, any.0), row).then_some(any);
     };
@@ -106,17 +110,17 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Some(first)
 }
 
-/// The first row of `f` (`k` rows) that [`asks`], and its link.
+/// The first row of `f` (`k` rows) that `find` answers for with [`asks`], and its link.
 fn first_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (o, k): (&Off, usize),
-    ahead: bool,
+    find: impl Fn(&Event) -> Option<u16>,
 ) -> Option<(usize, u16)> {
     if packed::is(f) {
-        return packed::first(cx.g, f, o, |ev| asks(ev, ahead));
+        return packed::first(cx.g, f, o, find);
     }
-    (0..k).find_map(|i| asks(&plain_row(cx, f, o, i), ahead).map(|link| (i, link)))
+    (0..k).find_map(|i| find(&plain_row(cx, f, o, i)).map(|link| (i, link)))
 }
 
 /// Whether the first waiting mark, answered by `any`, is asked before the first early one, answered by
@@ -212,6 +216,11 @@ pub(in crate::control) fn entry_except<
     k: u8,
 ) -> Option<u8> {
     let (row, link) = pending_mark(cx, f)?;
+    // CR 102.3, 616.1b: "an opponent of your choice" may control it, never the chooser.
+    if link == crate::chosen::ENTERS_UNDER_LINK {
+        let any = gx_state::mutant::on("enters-under-anyone");
+        return (k == gx_prog::chosen::kind::PLAYER && !any).then_some(0);
+    }
     if gx_prog::chosen::of_link(link) != Some(k) {
         return None;
     }
@@ -226,6 +235,9 @@ fn mark_kind(link: u16) -> u8 {
     // its host list from this frame (`choose::chosen`).
     if link == crate::act::entering::aura::HOST_TAG || link == crate::chosen::ENTRY_COPY_LINK {
         return choose::kind::TYPE;
+    }
+    if link == crate::chosen::ENTERS_UNDER_LINK {
+        return choose::kind::PLAYER;
     }
     // Any other mark that is no kept value (read ahead, riot, a price) lists
     // options as a word choice does.
@@ -262,6 +274,9 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     {
         return price::settle(cx, f, row, (s, false)).map(|()| Flow::Continue);
     }
+    if seat.is_some() && bars_counter(cx, f, (row, link))? {
+        return uncounted(cx, f, (row, link)).map(|()| Flow::Continue);
+    }
     let askable = seat.is_some()
         && if link == crate::act::entering::aura::HOST_TAG {
             // CR 303.4f: no legal object left to choose: the Aura enters
@@ -271,11 +286,20 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         } else if link == crate::chosen::ENTRY_COPY_LINK {
             seat.is_some_and(|s| copy_options(cx, f, (row, s), |_| false).is_some_and(|n| n > 0))
         } else {
-            choose::any_candidate(cx.env.derive.prog, link)
+            let rule = entry_except(cx, f, gx_prog::chosen::kind::NAME);
+            match gx_prog::chosen::of_link(link) {
+                Some(gx_prog::chosen::kind::NAME) => {
+                    choose::name::any(cx.env.derive.prog, rule.unwrap_or(0))
+                }
+                _ => choose::any_candidate(cx.env.derive.prog, link),
+            }
         };
     let Some(seat) = seat.filter(|_| askable) else {
         if link == crate::chosen::ENTRY_COPY_LINK {
             return copy_none(cx, f, row).map(|()| Flow::Continue);
+        }
+        if link == crate::chosen::ENTERS_UNDER_LINK {
+            return under_none(cx, f, row).map(|()| Flow::Continue);
         }
         return entry_drop(cx, f, row);
     };
@@ -290,6 +314,55 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     };
     packed::ask(cx, f, &spec)?;
     Ok(Flow::Continue)
+}
+
+/// Whether the choice `link` of staged mark `row` of `f` offers a +1/+1 counter that can't be put on the entering
+/// permanent (CR 614.17b), so that there is no choice: riot gives haste, unleash nothing, and tribute isn't paid by the
+/// opponent chosen for it.
+fn bars_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, link): (usize, u16),
+) -> Result<bool, StepError> {
+    use crate::chosen::{RIOT_LINK, TRIBUTE_LINK, UNLEASH_LINK};
+    if !matches!(link, RIOT_LINK | UNLEASH_LINK | TRIBUTE_LINK)
+        || !cx.env.derive.prog.has_cant_move()
+        // Engine point (CR 614.17b): wrong, a counter that can't be put is offered as it enters.
+        || gx_state::mutant::on("barred-entry-counter-offered")
+    {
+        return Ok(false);
+    }
+    let bad = |e: repl::ReplError| step_error(e.into(), f);
+    let mut rows = repl::take_rows(&mut cx.env.derive.work).map_err(bad)?;
+    let out = load(cx, f, &mut rows).and_then(|_| {
+        let staged = rows.rows();
+        let me = staged.get(row).map_or(0, |m| m.a);
+        let plus = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
+        let put = staged.iter().skip(row + 1).find(|e| {
+            e.event_kind() == Some(gx_state::event::EventKind::AddCounters)
+                && e.a == me
+                && e.c() & 0xff == plus
+        });
+        put.map_or(Ok(false), |ev| {
+            repl::barred(cx.g, cx.d, &mut cx.env.derive, (ev, staged)).map_err(bad)
+        })
+    });
+    cx.env.derive.work.put_repl(rows.into_buf());
+    out
+}
+
+/// Settles staged mark `row` of `f` as its choice `link` goes without the counter ([`bars_counter`]).
+fn uncounted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, link): (usize, u16),
+) -> Result<(), StepError> {
+    let value = match link {
+        crate::chosen::RIOT_LINK => crate::chosen::RIOT_HASTE,
+        _ => crate::chosen::UNLEASH_DECLINED,
+    };
+    let at = packed::spot(cx.g, f, &Off::at(G::SLOTS), row)? + 8;
+    answer_counter(cx, f, row, at, link, value)
 }
 
 /// Commits phases 2 to 4 on an entry-stage frame whose marks are all answered, or goes on with
@@ -333,7 +406,8 @@ fn ahead_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if rows
         .rows()
         .iter()
-        .any(|e| crate::act::entering::chosen::link_of(e) == Some(crate::chosen::ENTRY_COPY_LINK))
+        .filter_map(crate::act::entering::chosen::link_of)
+        .any(crate::act::entering::chosen::is_first)
     {
         return copy_staged(cx, f, rows, (batch, cursor));
     }
@@ -523,6 +597,9 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         if link == crate::chosen::ENTRY_COPY_LINK {
             return copy_none(cx, f, row);
         }
+        if link == crate::chosen::ENTERS_UNDER_LINK {
+            return under_none(cx, f, row);
+        }
         entry_drop(cx, f, row)?;
         return Ok(());
     };
@@ -595,11 +672,26 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     raise_lore(cx, f, row, n)
 }
 
+/// Answers the pending "enters under" mark `row` of `f` for a chooser who left the game, or who has no
+/// opponent: it enters under the player it would have (CR 616.1b), so not at all when that player left
+/// (CR 800.4a, 800.4b).
+#[cold]
+#[inline(never)]
+fn under_none<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Result<(), StepError> {
+    let seat = mark_seat(cx, f, row).unwrap_or(0);
+    let at = packed::spot(cx.g, f, &Off::at(G::SLOTS), row)? + 8;
+    let link = u64::from(crate::chosen::ENTERS_UNDER_LINK);
+    cx.set(at, 4, link | u64::from(seat) << 16)
+}
+
 /// Gathers the entry grants again for the object whose type mark `row` was just
 /// answered with `ty` (CR 614.12, 616.1f): a type it takes as it enters can
 /// switch on a grant it did not meet before. The batch goes back into its
-/// stage when a row was added; no question is asked again. Counters that other
-/// effects may change stand at the first row phase 1 has not settled.
+/// stage when a row was added; no question is asked again.
 fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -622,30 +714,18 @@ fn regather_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
     let (batch, cursor) = load(cx, f, rows)?;
-    let place = match f.pc {
-        super::ENTRY => rows.n,
-        super::AHEAD => turns::place(cursor).saturating_sub(1),
-        _ => cursor,
-    };
     let retyped = crate::act::entering::retype::after_type(
         &mut *cx.g,
         &mut *cx.d,
         &mut cx.env.derive,
         rows,
-        (row, ty, place),
+        (row, ty),
     )
     .map_err(|e| step_error(act::ActError::Replace(e), f))?;
-    match retyped {
-        Retyped::Same => Ok(()),
-        // CR 616.1: phase 1 was over; it goes on at the counters alone, once the choices left are made.
-        // Engine point (CR 616.1, wrong): no effect is applied to these counters.
-        Retyped::Waits
-            if f.pc == super::ENTRY && !gx_state::mutant::on("type-counters-meet-nothing") =>
-        {
-            let at = (super::AHEAD, batch, TURN | (place + 1));
-            put_back_at(cx, f, rows, at, false)
-        }
-        Retyped::Waits | Retyped::Done => put_back(cx, f, rows, (batch, cursor), false),
+    if retyped {
+        put_back(cx, f, rows, (batch, cursor), false)
+    } else {
+        Ok(())
     }
 }
 

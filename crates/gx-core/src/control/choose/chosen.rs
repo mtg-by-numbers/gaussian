@@ -36,7 +36,6 @@ use gx_state::store::ObjRef;
 use gx_view::derive::{Program, View};
 
 use super::{DEST, MAX, PICKED, REG, SEAT, SET, byte, has, kind};
-use crate::chosen::CHOSEN_TYPE_LINK;
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -90,6 +89,8 @@ fn is_type(prog: &dyn Program, of: u16, id: u16) -> bool {
 fn offers(prog: &dyn Program, ask: Question) -> impl Iterator<Item = u16> + '_ {
     let (ids, of) = match ask {
         Question::Subtype(of) => (1..type_end(prog), of),
+        // A name has a rule of its own (`choose::name`).
+        Question::Name => (0..0, 0),
         Question::Colour | Question::Option(_) | Question::Seat => {
             (0..ask.options().unwrap_or(0), 0)
         }
@@ -114,6 +115,7 @@ pub(crate) const fn frame_kind(ask: Question) -> u8 {
         Question::Colour => kind::COLOUR,
         Question::Option(_) => kind::WORD,
         Question::Seat => kind::PLAYER,
+        Question::Name => kind::NAME,
     }
 }
 
@@ -382,27 +384,29 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let reg = byte(cx.g, at + REG);
     cx.pop()?;
     match cx.frame(dest) {
-        Some(g) if g.kind == FrameKind::Resolve => resolving(cx, g.at, reg, value)?,
+        Some(g) if g.kind == FrameKind::Resolve => {
+            keep(cx, g.at, reg, (chosen::kind::TYPE, value))?
+        }
         Some(g) => super::super::replace::entry_answer(cx, g, value)?,
         None => {}
     }
     Ok(Flow::Continue)
 }
 
-/// A creature type chosen as a spell or ability resolves (CR 608.2d, 205.3m;
-/// `exec::choice::name`): the subtype id goes into register `reg` of the
-/// `Resolve` frame at `at` and onto the resolving object as a
-/// [`CHOSEN_TYPE_LINK`] row, which the rest of its instructions read as "the
-/// chosen type" (CR 607.2; `crate::chosen::fill_resolving`). The row names the
+/// A creature type or a card name chosen as a spell or ability resolves (CR 608.2d, 205.3m,
+/// 201.4; `exec::choice::name`): the value of kind `k` goes into register `reg` of the
+/// `Resolve` frame at `at` and onto the resolving object as a row of that
+/// kind's link, which the rest of its instructions read as "the
+/// chosen type" or "the chosen name" (CR 607.2; `crate::chosen::fill_resolving`). The row names the
 /// stack object, so it leaves with it (CR 400.7). No answer (the chooser left,
 /// CR 800.4a) writes nothing.
-fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
     reg: u8,
-    value: Option<u16>,
+    (k, value): (u8, Option<u16>),
 ) -> Result<(), StepError> {
-    let Some(v) = value else {
+    let (Some(v), Some(kept)) = (value, chosen::row(k)) else {
         return Ok(());
     };
     super::super::resolve::put_reg(cx, at, reg, u32::from(v))?;
@@ -417,7 +421,7 @@ fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let obj = if gx_state::mutant::on("resolving-choice-first-sticks") {
         let src = stack_source(cx, obj);
         if src != 0 {
-            if crate::chosen::marks(cx.g, src).ty() != 0 {
+            if crate::chosen::marks(cx.g, src).get(k).is_some() {
                 return Ok(());
             }
             src
@@ -430,7 +434,7 @@ fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let b = cx.batch()?;
     let ev = Event::new(gx_state::event::EventKind::LinkSet, b)
         .with_a(obj)
-        .with_b(u32::from(CHOSEN_TYPE_LINK) | u32::from(v) << 16);
+        .with_b(u32::from(kept.link) | u32::from(v) << 16);
     cx.emit_with(&ev, &[])?;
     Ok(())
 }

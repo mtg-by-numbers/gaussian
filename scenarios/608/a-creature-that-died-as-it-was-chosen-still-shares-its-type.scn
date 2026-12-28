@@ -1,0 +1,55 @@
+# Two bears are the targets and the first is destroyed in response. It last was a bear, so the second is
+# still a legal target and can't be blocked. The ability is of Oracle id
+# 632e2979-d88a-482e-9bb8-57b683c5310f.
+scenario a-creature-that-died-as-it-was-chosen-still-shares-its-type
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag activate target subtype combat multiplayer oracle
+def "Stand-in Shore" oracle 632e2979-d88a-482e-9bb8-57b683c5310f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Shore" as @shore
+card p1 battlefield "Moss Bear" as @first
+card p1 battlefield "Moss Bear" as @second
+card p1 battlefield "Moss Bear" as @third
+card p2 battlefield "Moss Bear" as @guard
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @shore ability 1 target @first target @second
+p1 op DESTROY @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first graveyard
+stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @second p2
+p1 attack @third p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @guard @third
+not-offered block @guard @second

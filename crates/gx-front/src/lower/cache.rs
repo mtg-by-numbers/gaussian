@@ -1,13 +1,10 @@
 //! `gx-front::lower::cache`: paths, integrity sealing, atomic writes and
 //! codecs for the lowered-faces and verdicts caches (D-lowering cache key),
-//! hashed from everything `lowered()` reads.
+//! hashed from everything the lowering reads.
 //!
 //! Design: module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{
-    LOWERED, LOWERED_PREFIX, Lowered, Refusal, Verdicts, census_out, effects, faces::judge_card,
-    families, mech, statics, tokens,
-};
+use super::{Lowered, Refusal, Verdicts, census_out, faces::judge_card};
 use crate::census::Schema;
 use crate::ogram::{FaceRec, Release};
 use std::collections::BTreeMap;
@@ -40,10 +37,9 @@ struct KeyInputs<'a> {
     header_version: &'a str,
     ir_version: u32,
     sources: &'a [(&'a str, &'a str)],
-    kinds: &'a str,
 }
 
-fn live_inputs(kinds: &str) -> KeyInputs<'_> {
+fn live_inputs() -> KeyInputs<'static> {
     KeyInputs {
         faces_sha256: crate::ogram::FACES_SHA256,
         source_sha256: crate::ogram::SOURCE_SHA256,
@@ -51,7 +47,6 @@ fn live_inputs(kinds: &str) -> KeyInputs<'_> {
         header_version: HEADER_VERSION,
         ir_version: gx_ir::IR_VERSION,
         sources: LOWER_SOURCES,
-        kinds,
     }
 }
 
@@ -69,24 +64,10 @@ fn sources_digest(sources: &[(&str, &str)]) -> String {
     crate::sha256::hex(joined.as_bytes())
 }
 
-/// The kind lists `lowered()` consults besides [`LOWERED`], formatted for the key.
-fn kinds_key() -> String {
-    format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}",
-        statics::KINDS,
-        tokens::KINDS,
-        effects::KINDS,
-        mech::LOWERED,
-        mech::MECHANICS,
-    )
-}
-
 /// The 16-hex-character key of the current lowering cache (release hashes,
-/// header version, `gx-ir` version, every lowering source file, kind lists and
-/// family keys), for sibling derived caches.
+/// header version, `gx-ir` version, every lowering source file), for sibling derived caches.
 pub fn key() -> String {
-    let kinds = kinds_key();
-    cache_key(&live_inputs(&kinds))[..16].to_owned()
+    cache_key(&live_inputs())[..16].to_owned()
 }
 
 /// The run-time variable carrying Bazel's `rlocationpath` of the shared
@@ -175,10 +156,8 @@ pub(super) fn verdicts_cache_path(rel: &Release) -> Option<PathBuf> {
 /// Where a pass writes when the shared census is not its source:
 /// `lowered-<key>.jsonl` in [`crate::ogram::cache_dir`] (`TEST_TMPDIR` for a
 /// read-only runfiles release). The name carries a hash of the pinned release
-/// hashes, [`HEADER_VERSION`], [`gx_ir::IR_VERSION`], every lowering source file
-/// ([`LOWER_SOURCES`]), [`LOWERED`], every list `lowered()` reads and every
-/// family's name, version and kinds ([`families::key`]), so a changed lowering
-/// or IR never reads a stale cache.
+/// hashes, [`HEADER_VERSION`], [`gx_ir::IR_VERSION`], and every lowering
+/// source file ([`LOWER_SOURCES`]), so a changed lowering or IR never reads a stale cache.
 pub(super) fn beside_lowered_path(dir: &Path) -> PathBuf {
     beside_lowered(dir, &key())
 }
@@ -197,19 +176,17 @@ fn beside_verdicts(dir: &Path, key: &str) -> PathBuf {
 }
 
 /// The cache key for the given release hashes, header version, IR version,
-/// lowering sources and joined kind lists.
+/// and lowering sources.
 fn cache_key(inputs: &KeyInputs<'_>) -> String {
     crate::sha256::hex(
         format!(
-            "{}|{}|{}|{}|ir={}|{}|{LOWERED:?}|{LOWERED_PREFIX:?}|{}|{}",
+            "{}|{}|{}|{}|ir={}|{}",
             inputs.faces_sha256,
             inputs.source_sha256,
             inputs.schema_sha256,
             inputs.header_version,
             inputs.ir_version,
             sources_digest(inputs.sources),
-            inputs.kinds,
-            families::key(),
         )
         .as_bytes(),
     )
@@ -366,15 +343,10 @@ pub(super) fn read_lowered_cache(
 mod key_tests {
     use super::*;
 
-    fn lists(s: &[&str], t: &[&str], e: &[&str], m: &[&str], ms: &[&str]) -> String {
-        format!("{s:?}|{t:?}|{e:?}|{m:?}|{ms:?}")
-    }
-
     #[test]
     fn a_lowering_source_change_changes_the_cache_key() {
-        let k = kinds_key();
-        let base = cache_key(&live_inputs(&k));
-        assert_eq!(base, cache_key(&live_inputs(&k)));
+        let base = cache_key(&live_inputs());
+        assert_eq!(base, cache_key(&live_inputs()));
 
         // Reversing LOWER_SOURCES leaves the digest unchanged.
         let mut reversed = LOWER_SOURCES.to_vec();
@@ -395,7 +367,7 @@ mod key_tests {
                 .expect("target in LOWER_SOURCES");
             let edited = format!("{}\n// edit", entry.1);
             entry.1 = &edited;
-            let mut inputs = live_inputs(&k);
+            let mut inputs = live_inputs();
             inputs.sources = &mutated;
             assert_ne!(base, cache_key(&inputs), "editing {target} must change key");
         }
@@ -403,76 +375,32 @@ mod key_tests {
 
     #[test]
     fn release_hashes_and_header_version_are_in_the_cache_key() {
-        let k = kinds_key();
-        let base = cache_key(&live_inputs(&k));
+        let base = cache_key(&live_inputs());
 
-        let mut faces = live_inputs(&k);
+        let mut faces = live_inputs();
         faces.faces_sha256 = "0000";
         assert_ne!(base, cache_key(&faces));
 
-        let mut source = live_inputs(&k);
+        let mut source = live_inputs();
         source.source_sha256 = "0000";
         assert_ne!(base, cache_key(&source));
 
-        let mut schema = live_inputs(&k);
+        let mut schema = live_inputs();
         schema.schema_sha256 = "0000";
         assert_ne!(base, cache_key(&schema));
 
-        let mut header = live_inputs(&k);
+        let mut header = live_inputs();
         header.header_version = "3";
         assert_ne!(base, cache_key(&header));
     }
 
     #[test]
     fn ir_version_is_in_the_cache_key() {
-        let k = kinds_key();
-        let base = cache_key(&live_inputs(&k));
+        let base = cache_key(&live_inputs());
 
-        let mut bumped = live_inputs(&k);
+        let mut bumped = live_inputs();
         bumped.ir_version = bumped.ir_version.wrapping_add(1);
         assert_ne!(base, cache_key(&bumped));
-    }
-
-    #[test]
-    fn each_kind_list_is_in_the_cache_key() {
-        let base = ["a"; 5].as_slice();
-        let wide = ["b"; 5].as_slice();
-        let m: &[&str] = &["m"];
-        let ms: &[&str] = &["x"];
-        let same_list = lists(base, base, base, m, ms);
-        let same = cache_key(&live_inputs(&same_list));
-        assert_eq!(same, cache_key(&live_inputs(&same_list)));
-        assert_ne!(
-            same,
-            cache_key(&live_inputs(&lists(wide, base, base, m, ms)))
-        );
-        assert_ne!(
-            same,
-            cache_key(&live_inputs(&lists(base, wide, base, m, ms)))
-        );
-        assert_ne!(
-            same,
-            cache_key(&live_inputs(&lists(base, base, wide, m, ms)))
-        );
-        assert_ne!(
-            same,
-            cache_key(&live_inputs(&lists(base, base, base, &["m", "n"], ms)))
-        );
-        assert_ne!(
-            same,
-            cache_key(&live_inputs(&lists(base, base, base, m, &["x", "y"])))
-        );
-        // The live key reads the live lists.
-        assert_eq!(
-            kinds_key(),
-            lists(
-                &statics::KINDS,
-                &tokens::KINDS,
-                &effects::KINDS,
-                mech::LOWERED,
-                mech::MECHANICS
-            )
-        );
     }
 
     #[test]

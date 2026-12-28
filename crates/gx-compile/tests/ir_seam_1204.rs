@@ -200,13 +200,10 @@ fn layouts_two_variants_refuse_by_name() {
     // CR 709.5f, 709.5g: a door effect of the source compiles.
     assert_eq!(refusal(Effect::UnlockDoor(this())), None);
     assert_eq!(refusal(Effect::LockOrUnlockDoor(this())), None);
-    // CR 723.3a: "becomes prepared" of the source compiles; a set refuses by name.
+    // CR 723.3a, 723.3b: "becomes prepared" and "unprepared", of the source and of a set.
     assert_eq!(refusal(Effect::Prepare(this())), None);
-    assert_eq!(
-        refusal(Effect::Prepare(ObjSet::EventGroup)),
-        want("engine:prepare set")
-    );
-    assert_eq!(refusal(Effect::Unprepare(this())), want("engine:prepare"));
+    assert_eq!(refusal(Effect::Prepare(ObjSet::EventGroup)), None);
+    assert_eq!(refusal(Effect::Unprepare(this())), None);
     assert_eq!(
         kw(Keyword::Mutate(ManaCost::default())),
         want("engine:mutate")

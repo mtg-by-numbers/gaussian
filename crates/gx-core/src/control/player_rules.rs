@@ -103,16 +103,29 @@ pub(in crate::control) fn each_where<G: EmitStore + gx_view::derive::Source + ?S
     want: impl Fn(u8) -> bool,
     mut f: impl FnMut(&PlayerRule),
 ) {
+    each_from(prog, g, v, seat, want, |r, _| f(r));
+}
+
+/// [`each_where`] with the slot of the permanent that each rule is from.
+#[inline]
+pub(in crate::control) fn each_from<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    want: impl Fn(u8) -> bool,
+    mut f: impl FnMut(&PlayerRule, u16),
+) {
     if !prog.has_player_rules() {
         return;
     }
     let mut gated = false;
-    walk_all(prog, g, v, seat, |_, own, _, list| {
+    walk_all(prog, g, v, seat, |slot, own, _, list| {
         for r in list.iter().filter(|r| want(r.what()) && r.binds(own)) {
             if gate::of(r).is_some() {
                 gated = true;
             } else {
-                f(r);
+                f(r, slot);
             }
         }
     });
@@ -122,7 +135,7 @@ pub(in crate::control) fn each_where<G: EmitStore + gx_view::derive::Source + ?S
     }
 }
 
-/// The rules of [`each_where`] under a condition that holds now, [`PAGE`] of them with each walk.
+/// The rules of [`each_from`] under a condition that holds now, [`PAGE`] of them with each walk.
 #[cold]
 #[inline(never)]
 fn each_standing<G: EmitStore + gx_view::derive::Source + ?Sized>(
@@ -131,7 +144,7 @@ fn each_standing<G: EmitStore + gx_view::derive::Source + ?Sized>(
     v: &View<'_>,
     seat: u8,
     want: impl Fn(u8) -> bool,
-    mut f: impl FnMut(&PlayerRule),
+    mut f: impl FnMut(&PlayerRule, u16),
 ) {
     let mut from = 0;
     loop {
@@ -157,7 +170,7 @@ fn each_standing<G: EmitStore + gx_view::derive::Source + ?Sized>(
                 continue;
             };
             if stands(prog, g, v, (you, slot), (card, face), r.n) {
-                f(r);
+                f(r, slot);
             }
         }
         if n < PAGE {
@@ -214,7 +227,7 @@ pub(in crate::control) fn walk_all<G: EmitStore + ?Sized>(
 /// [`walk_of`] the permanents of `seat` alone: for a rule that binds only its controller, or a reader
 /// that asks for each controller in turn.
 #[inline]
-pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
+pub(crate) fn walk<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     v: &View<'_>,
@@ -233,12 +246,12 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
 #[inline(never)]
 fn walk_of<G: EmitStore + ?Sized>(
     prog: &dyn Program,
-    g: &mut G,
+    g: &G,
     v: &View<'_>,
     (seat, wide): (u8, bool),
     mut each: impl FnMut(u16, bool, (u16, u8), &[PlayerRule]),
 ) {
-    let r = g.regions();
+    let r = g.regions_ref();
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     let command = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
     if can_give(prog) {
@@ -545,28 +558,59 @@ pub(super) fn may_ban_lands(prog: &dyn Program) -> bool {
 #[inline]
 pub(crate) fn names_object<G: EmitStore + ?Sized>(
     prog: &dyn Program,
-    g: &mut G,
+    g: &G,
     v: &View<'_>,
     kind: u8,
     si: usize,
 ) -> bool {
-    prog.rare() & gx_prog::rare::WIDE_RULE != 0 && names_walk(prog, g, v, kind, si)
+    prog.rare() & gx_prog::rare::WIDE_RULE != 0 && names_walk(prog, g, v, kind, si, |_, _, _| true)
 }
 
+/// Whether some [`player_rule::kind::CANT_BE_TARGETED`] rule names the object in slot `si`, a card in a
+/// graveyard when `yard`, and passes what would target it: `by` is given the filter of that and the
+/// permanent with the rule as its [`gx_prog::filter::FilterCx`] (CR 115.1, 109.5). The caller has pulled
+/// `chars` and asked `rare::TARGET_BAN`.
+pub(crate) fn guards_target<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    (si, yard): (usize, bool),
+    by: impl Fn(&gx_prog::filter::Filter, &gx_prog::filter::FilterCx) -> bool,
+) -> bool {
+    use player_rule::{guard, kind};
+    names_walk(
+        prog,
+        g,
+        v,
+        kind::CANT_BE_TARGETED,
+        si,
+        |r, (card, face), cx| {
+            (r.n & guard::GRAVEYARDS != 0) == yard
+                && prog
+                    .repl_cond(card, face, guard::index(r.n))
+                    .is_some_and(|(c, _)| by(&c.filter, cx))
+        },
+    )
+}
+
+/// Whether some rule of `kind` whose filter passes the object in slot `si` also passes `also`, which is
+/// given the rule, the card and face it is on and how its source reads a filter.
 #[cold]
 #[inline(never)]
 fn names_walk<G: EmitStore + ?Sized>(
     prog: &dyn Program,
-    g: &mut G,
+    g: &G,
     v: &View<'_>,
     kind: u8,
     si: usize,
+    also: impl Fn(&PlayerRule, (u16, u8), &gx_prog::filter::FilterCx) -> bool,
 ) -> bool {
     // Engine point (CR 101.2, 704.5j): wrong, no rule names an object.
     if gx_state::mutant::on("object-rule-unread") {
         return false;
     }
-    let (Some(e), Some(slot)) = (chars::get(v, si), g.regions().slots.get(si).copied()) else {
+    let slots = g.regions_ref().slots;
+    let (Some(e), Some(slot)) = (chars::get(v, si), slots.get(si).copied()) else {
         return false;
     };
     let obj = ObjRef {
@@ -575,7 +619,7 @@ fn names_walk<G: EmitStore + ?Sized>(
     };
     let mut hit = false;
     // No seat's own rules: the walk is of every permanent.
-    walk_of(prog, g, v, (u8::MAX, true), |src, _, _, list| {
+    walk_of(prog, g, v, (u8::MAX, true), |src, _, at, list| {
         for r in list.iter().filter(|r| r.what() == kind) {
             let Some(you) = chars::controller_at(v, usize::from(src)) else {
                 continue;
@@ -586,12 +630,18 @@ fn names_walk<G: EmitStore + ?Sized>(
             } else {
                 you
             };
+            let source = ObjRef {
+                slot: src,
+                incarnation: slots.get(usize::from(src)).map_or(0, |s| s.incarnation),
+            };
             let cx = gx_prog::filter::FilterCx {
                 controller: you,
+                source: source.to_u32(),
+                attached: crate::trigger::attached_of_slot(slots, usize::from(src)),
                 ..Default::default()
             };
             let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
-            hit |= gx_prog::filter::test(&r.filter, &c, &cx);
+            hit |= gx_prog::filter::test(&r.filter, &c, &cx) && also(r, at, &cx);
         }
     });
     hit
@@ -638,6 +688,12 @@ pub(crate) fn untaps_in_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     seat: u8,
 ) -> Result<bool, StepError> {
     any(cx, seat, player_rule::kind::UNTAP_OTHERS)
+}
+
+/// Whether a program can have an [`UNTAP_LIMIT`](player_rule::kind::UNTAP_LIMIT) at all: two flag tests.
+#[inline]
+pub(in crate::control) fn may_limit_untaps(prog: &dyn Program) -> bool {
+    prog.rare() & gx_prog::rare::WIDE_RULE != 0 || can_give(prog)
 }
 
 /// Whether a rule of `seat` untaps its permanent `o` in each other player's untap step (CR 502.3):

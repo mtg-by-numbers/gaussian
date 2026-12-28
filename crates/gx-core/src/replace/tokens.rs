@@ -63,39 +63,56 @@ pub(super) fn repeat<G: EmitStore + ?Sized>(
             copy = copy.with_flags((copy.flags() & !CREATE_EXTRA) | CREATE_TOKEN);
         }
         if create {
-            attach_too(g, rows, at, &copy)?;
+            enters_too(g, rows, at, &copy)?;
         }
         rows.insert_child(at, copy)?;
     }
     Ok(result::INSTEAD)
 }
 
-/// One more of the tokens of creation row `at`, made by `copy`, enters attached as that token does: the
-/// effect makes twice that many of those tokens (CR 614.1a, 303.4f, 301.5e).
-fn attach_too<G: EmitStore + ?Sized>(
+/// One more of the tokens of creation row `at`, made by `copy`, enters attached and with the counters as that
+/// token does: the effect makes twice that many of those tokens (CR 614.1a, 303.4f, 301.5e, 122.6). The
+/// counters behind the creation are the effect's: what else changes how a token enters comes when no effect
+/// on the creation is left (CR 616.1g), but in a batch staged with every entry ([`Rows::ALL`],
+/// or a token an older engine staged so).
+fn enters_too<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
     at: usize,
     copy: &Event,
 ) -> Result<(), ReplError> {
-    // The effect stages the attachment behind the creation, so a batch of one row has none.
-    if rows.n <= at + 1 || gx_state::mutant::on("doubled-token-not-attached") {
+    // The effect stages both behind the creation, so a batch of one row has none.
+    if rows.n <= at + 1 {
         return Ok(());
     }
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let made =
         |g: &mut G, r: &Event| crate::act::entering::made_ref_of(g, r, usize::from(r.a as u16));
     let me = made(g, &ev);
-    let attach = |r: &&Event| {
-        r.event_kind() == Some(K::Attach)
-            && r.a == me
-            && !crate::act::entering::aura::host_pending(r)
+    let whole = rows.entered == Rows::ALL || crate::act::entering::late::with_batch(rows, &ev);
+    let (it, own) = (made(g, copy), !whole);
+    let same = |r: &Event| match r.event_kind() {
+        _ if r.a != me => false,
+        Some(K::Attach) => {
+            !crate::act::entering::aura::host_pending(r)
+                && !gx_state::mutant::on("doubled-token-not-attached")
+        }
+        Some(K::AddCounters) => own && !gx_state::mutant::on("doubled-token-without-counters"),
+        _ => false,
     };
-    let Some(row) = rows.rows().iter().skip(at + 1).find(attach).copied() else {
-        return Ok(());
-    };
-    let it = made(g, copy);
-    rows.insert_child(at, row.with_a(it))
+    // From the last row, so a row that goes in before it moves none that is still to be looked at.
+    let mut i = rows.n;
+    let mut left = rows.n - at - 1;
+    while left > 0 {
+        i -= 1;
+        left -= 1;
+        let Some(row) = rows.rows().get(i).copied().filter(same) else {
+            continue;
+        };
+        rows.insert_child(at, row.with_a(it))?;
+        i += 1;
+    }
+    Ok(())
 }
 
 /// After a [`routine::REPEAT`] token rider (`TOKEN_PLUS` or `TOKEN_SWAP`)

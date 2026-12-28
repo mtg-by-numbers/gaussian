@@ -8,9 +8,6 @@
 //! |---|---|---|
 //! | a spell's additional cost, `Casting { ability: 0 }` | 0 | `Before` |
 //! | `Activation` | the cost part | `Before`; `After` for a discarded card, whose characteristics the discard leaves as they were (CR 701.9) |
-//!
-//! `CostObjectView::Performed` is exempted strictly inside a `Spell` or
-//! `Activated` ability whose every occurrence is this matched shape ([`exempt`]).
 
 use super::m1_t4::raw;
 use super::Hooks;
@@ -19,14 +16,8 @@ use crate::lower::{Refusal, args, kind};
 use gx_ir::filter::ObjRef;
 use gx_ir::flow::Cond;
 
-/// Globally lowered kinds: none; `CostObjectView::Performed` is [`exempt`]ed per ability.
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks: the scoped census exemption.
-pub const HOOKS: Hooks = Hooks {
-    exempt: Some(exempt),
-    ..Hooks::NONE
-};
+/// This lane has no hook: its readers are asked by name.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -123,30 +114,3 @@ pub(in crate::lower) fn cond(left: &Value, test: &Value) -> Option<Result<Cond, 
     Some(super::super::filter::filter(f).map(|f| Cond::Is(ObjRef::Paid(k), f)))
 }
 
-fn tally(v: &Value, n: &mut [u32; 2]) {
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally(x, n));
-    }
-    let Some(members) = v.obj() else { return };
-    if kind(v) == Some("CostObjects") && field(args(v), "view").str() == Some("Performed") {
-        n[0] += 1;
-    }
-    if kind(v) == Some("Compare") {
-        let a = args(v);
-        n[1] += u32::from(matched_filter(field(a, "left"), field(a, "test")).is_some());
-    }
-    members.iter().for_each(|(_, x)| tally(x, n));
-}
-
-fn exempt(a: &Value, k: &str) -> bool {
-    // A note on how the text is shown changes no ability.
-    if kind(a) == Some("WithPresentation") {
-        return exempt(field(args(a), "ability"), k);
-    }
-    if k != "CostObjectView::Performed" || !matches!(kind(a), Some("Spell" | "Activated")) {
-        return false;
-    }
-    let mut n = [0; 2];
-    tally(a, &mut n);
-    n[0] > 0 && n[0] == n[1]
-}

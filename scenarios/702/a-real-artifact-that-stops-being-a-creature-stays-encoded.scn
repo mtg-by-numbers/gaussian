@@ -1,0 +1,99 @@
+# Four seats. The artifact is a creature this turn, so it can be chosen. It is one no more
+# after the turn, and is a creature again the next: its damage still triggers.
+scenario a-real-artifact-that-stops-being-a-creature-stays-encoded
+cites 702.99c
+source cr-rule 702.99c
+seats 4
+format commander
+tag keyword cipher types oracle
+def "Stand-in Slice" oracle f4d2eca4-4645-4044-b75f-442cd726cedf
+def "Stand-in Statue" oracle 126c75c0-414b-4e55-8747-2b5566ce716f
+
+[setup]
+card p1 hand "Stand-in Slice" as @c
+card p1 battlefield "Stand-in Statue" as @b
+await-copy @y @c
+mana p1 {8}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @b creature
+
+[actions]
+p1 cast @c target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+zone @c exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+not-type @b creature
+
+[actions]
+p1 op ADD_MANA p1 271616
+p1 activate @b ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @y
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 37

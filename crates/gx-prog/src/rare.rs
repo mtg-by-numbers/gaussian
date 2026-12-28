@@ -54,11 +54,20 @@ pub const SOURCE_WHILE: u32 = 1 << 15;
 /// Some row asks whether this is the first time a permanent became tapped this turn
 /// ([`crate::spell::first_tapped`]; CR 603.2), so each one that becomes tapped is marked.
 pub const FIRST_TAP: u32 = 1 << 20;
+/// Some row asks whether this is the first time counters were put on a permanent this turn
+/// ([`crate::spell::first_time`]; CR 603.2, 122.6), so each one that gets counters is marked.
+pub const FIRST_COUNTER: u32 = 1 << 22;
 
 /// Some permanent has a rule about players that also binds players who do not control it (CR 402.2,
 /// 305.2): a seat's rules are then looked for on every permanent. Or some card or effect says that a player
 /// can't play lands: the one flag a seat's first land of a turn is asked with.
 pub const WIDE_RULE: u32 = 1 << 18;
+/// Some spell or ability has two targets that must share a creature type (CR 205.3m, 608.2h), so what
+/// either last had is kept when it leaves.
+pub const LEFT_TYPES: u32 = 1 << 21;
+/// Some permanent says that objects can't be the targets of some spells or abilities (CR 115.1), or the
+/// program has player rules and cannot say which.
+pub const TARGET_BAN: u32 = 1 << 19;
 
 /// The bits whose rule reads the rows of a batch.
 pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM | MANA_TRIGGER;

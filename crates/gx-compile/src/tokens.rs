@@ -97,6 +97,11 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
 
 /// One face as a card row, entering tapped when `tapped` (CR 614.1d).
 fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
+    // CR 111.11: a token named by a card's name is that card, whose row the link gives it: this
+    // face's own stays empty. The card must be in the program.
+    if f.card_named().is_some_and(|n| named_card(n, st).is_none()) {
+        return Err("engine:token named card".to_owned());
+    }
     // One back face: a back's own back refuses.
     let back = match &f.back {
         None => None,
@@ -262,6 +267,42 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     Ok(out)
 }
 
+/// The card id of the card of the program named `name`: a card's name id is its own id
+/// (`gx-bench` `name_cards`); `None` for a name no card of it has.
+pub fn named_card(name: &str, st: &Subtypes) -> Option<u16> {
+    st.card_name(name)
+        .filter(|&id| id < crate::filter::EXTRA_NAME_BASE)
+}
+
+/// The body an ability resolves, if it has one.
+fn body_of(a: &Ability) -> Option<&Body> {
+    match a {
+        Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. } => Some(b),
+        _ => None,
+    }
+}
+
+/// The names of the cards a card's effects make tokens of (CR 111.11): each
+/// must stand in the program beside its maker.
+pub fn named_cards(c: &Card) -> impl Iterator<Item = &str> {
+    c.abilities
+        .iter()
+        .filter_map(move |a| match a {
+            Ability::Anchored { ability, .. } => body_of(ability),
+            a => body_of(a),
+        })
+        .flat_map(|b| crate::walk::all(&b.effects))
+        .filter_map(|e| match e {
+            Effect::CreateTokens(k)
+            | Effect::CreateTokenAndAttach(k)
+            | Effect::CreateTokensTapped(k)
+            | Effect::CreateTokensSized(k, ..) => k.face.card_named(),
+            _ => None,
+        })
+}
+
 /// The token face of a replacement's rider (its count is one), pushed as the
 /// next rider index of the face.
 fn repl_face(
@@ -368,8 +409,7 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
             ..
         }
         | Repl::DamageEdit(_)
-        | Repl::EntersTapped(_)
-        | Repl::EntersUntapped(_)
+        | Repl::Entering(_)
         | Repl::ToGraveyardInstead { .. }
         | Repl::DiesInstead { .. }
         | Repl::SelfToLibraryShuffled { .. }

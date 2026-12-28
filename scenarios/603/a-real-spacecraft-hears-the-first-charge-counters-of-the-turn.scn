@@ -1,0 +1,55 @@
+# CR 603.2, 702.184a. Two creatures station the artifact with Oracle id d95af032 one after the other: the first charge
+# counters exile the top card of the library, which its controller may play, and the second ones do nothing more.
+scenario a-real-spacecraft-hears-the-first-charge-counters-of-the-turn
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger counters keyword oracle multiplayer
+def "Card A" oracle d95af032-3efd-40c7-8229-ade9d974934f
+def "Card B" oracle e11591ee-7074-488e-8d2f-f8c89e385a55
+def "Card C" oracle 8cadf9c0-9a63-4cde-a6be-0ae86890c831
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" sick as @r1
+card p1 battlefield "Card C" sick as @r2
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @a
+p1 choose @r1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @a charge 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+count p1 exile 1
+
+[actions]
+p1 activate @a
+p1 choose @r2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @a charge 5
+count p1 exile 1
+stack 0

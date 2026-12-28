@@ -32,9 +32,6 @@ use crate::lower::{Refusal, args, kind, results, shape};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{Filter, ObjSet};
 
-/// The parser kinds this lane lowers: none, it only marks nodes for `m1_thisway`.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: rewrites one-object entering-change pairs over `Result`.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
@@ -182,17 +179,18 @@ fn prefix_upto(
 /// has an end (`shape:group enters with other types`); when `single` is true, those stay after the
 /// entry (`Ok(false)`).
 fn says_is(a: &Value, single: bool) -> Result<bool, Refusal> {
-    const KINDS: [&str; 6] =
-        ["SetCardTypes", "ReplaceCardTypes", "AddCardType", "RemoveCardType", "Subtypes", "Colors"];
-    let has = |ks: &[&str]| {
-        a.get("changes")
-            .and_then(Value::arr)
-            .is_some_and(|cs| cs.iter().any(|c| kind(c).is_some_and(|k| ks.contains(&k))))
+    let changes = || a.get("changes").and_then(Value::arr).unwrap_or(&[]).iter().map(kind);
+    let is = |k| {
+        let types = matches!(
+            k,
+            Some("SetCardTypes" | "ReplaceCardTypes" | "AddCardType" | "RemoveCardType")
+        );
+        types || matches!(k, Some("Subtypes" | "Colors"))
     };
-    if !has(&KINDS) {
+    if !changes().any(is) {
         return Ok(false);
     }
-    if has(&["SetBasePowerToughness"]) || a.get("duration").and_then(Value::str) != Some("Indefinite") {
+    if changes().any(|k| k == Some("SetBasePowerToughness")) || a.get("duration").and_then(Value::str) != Some("Indefinite") {
         return if single { Ok(false) } else { Err(shape("group enters with other types")) };
     }
     Ok(true)

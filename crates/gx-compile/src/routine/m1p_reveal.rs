@@ -318,7 +318,9 @@ fn move_rest(
         // No lowering of a reveal-until makes a rest to hand.
         Rest::Hand => return Err("compile:reveal rest hand".into()),
         // Nor one of a rest its player may leave where it is.
-        Rest::MayGraveyard | Rest::MayBottom => return Err("compile:reveal rest may".into()),
+        Rest::MayGraveyard | Rest::MayBottom | Rest::BottomThenExile => {
+            return Err("compile:reveal rest may".into());
+        }
         // CR 701.20a: the rest stay where they are (on top, or in exile).
         Rest::Top | Rest::Exile | Rest::Stay => {}
     }

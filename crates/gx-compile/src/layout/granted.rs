@@ -402,6 +402,15 @@ fn trigger_fits(t: &TriggerRow) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The filter on the event's object of the `k`th trigger row of `list`.
+pub(crate) fn trigger_filter(list: &[Granted], k: u8) -> Option<gx_prog::filter::Filter> {
+    let mut rows = list.iter().filter_map(|g| match &g.row {
+        Kind::Trigger(t) => Some(t.filter),
+        _ => None,
+    });
+    rows.nth(usize::from(k))
+}
+
 /// [`grant_all`] of an ability that is one row: its one op.
 pub(crate) fn grant(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Result<Op, Refusal> {
     let was = list.len();

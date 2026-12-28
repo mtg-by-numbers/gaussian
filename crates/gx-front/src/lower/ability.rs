@@ -28,11 +28,13 @@ mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
 mod unions;
-pub(in crate::lower) use unions::{acts, batch, expand_recipients, recipients_objects_list};
+pub(in crate::lower) use unions::{
+    acts, batch, expand_recipients, one_of_yours, recipients_objects_list,
+};
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
-pub(in crate::lower) use costs::{cost_part, count_one, is_reveal_hand_action};
+pub(in crate::lower) use costs::{cost_part, count_one, is_reveal_hand_action, one_of};
 pub use event::trigger_event;
 pub use parts::effects_of;
 
@@ -265,6 +267,8 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         "OwnersHand" => Destination::Hand,
         "OwnersGraveyard" => Destination::Graveyard,
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
+        // CR 406.3: a player looks at such a card only where something lets them.
+        "Exile" if field(a, "visibility").str() == Some("FaceDown") => Destination::ExileFaceDown,
         "Library" if top_or_bottom(a) => Destination::LibraryTopOrBottom,
         "Library" => match (field(a, "position").str(), field(a, "order").str()) {
             (Some("Top"), None)
@@ -272,9 +276,11 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
             {
                 Destination::LibraryTopYourOrder
             }
-            (Some("Top"), Some(_)) => Destination::LibraryTop,
-            (Some("Bottom"), _) => Destination::LibraryBottom,
-            (Some("BottomRandom"), Some("DestinationDefault")) => Destination::LibraryBottomRandom,
+            (Some("Top"), Some("DestinationDefault")) => Destination::LibraryTop,
+            (Some("Bottom"), Some("DestinationDefault")) => Destination::LibraryBottom,
+            // CR 401.4: "in a random order", in both of the data's forms.
+            (Some("BottomRandom"), Some("DestinationDefault"))
+            | (Some("Bottom"), Some("Random")) => Destination::LibraryBottomRandom,
             (Some("Shuffled"), Some("DestinationDefault")) => Destination::LibraryShuffled,
             _ => return Err(shape("library position")),
         },
@@ -352,6 +358,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::sacrifice::effect(k, a))
             .or_else(|| super::untap_next::effect(k, a))
             .or_else(|| super::attach::effect(k, a))
+            .or_else(|| super::choose_value::effect(k, a))
             .or_else(|| super::each_object::effect(k, a))
             .or_else(|| super::replace_made::effect(k, a))
             .or_else(|| super::player_rule::turn::effect(k, a))
@@ -607,7 +614,7 @@ fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<E
         .or_else(|| super::dice::run(ins, i))
         .or_else(|| super::lanes::picked_discard::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run(ins, i))
-        .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
+        .or_else(|| super::lanes::arrive_changes::run_moved(ins, i, base))
         .or_else(|| super::lanes::note_objects::run(ins, i))
         .or_else(|| super::lanes::pick_set::run(ins, i, base))
         .or_else(|| super::library::until::exile(ins, i, base))
@@ -750,6 +757,7 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     // hidden zones (hand, library) cannot track the moved card. A trigger on another
     // permanent's move holds the zone the same way, for the card that one became.
     let event = super::lanes::m1p_combat::pair_subject(event, x.get("body"));
+    super::evsubj::names_no_targeted_player(&event, x)?;
     let _moved_to = super::filter::self_moved_to(match &event {
         TriggerEvent::ZoneChange { to, objects, .. }
             if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
@@ -869,7 +877,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     if let Some(why) = super::lanes::blocking::refused(a) {
         return Err(why);
     }
-    if let Some(r) = super::play::of_copies(a) {
+    if let Some(r) =
+        super::play::of_copies(a).or_else(|| super::keyword_act::assimilate::ability(a))
+    {
         return r;
     }
     let implied = super::lanes::m1p_implied::whole(a);

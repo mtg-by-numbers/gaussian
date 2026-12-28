@@ -75,11 +75,19 @@ fn the_chosen_player_is_the_latest_one_chosen() {
     assert_eq!(drawer(own), PlayerSet::One(PlayerRef::You));
 }
 
-/// Nothing is chosen yet where the text names the player first; two players at once
-/// and a secret choice are other questions.
+/// Where the text names the player before any choice, it is the one kept on the source
+/// (CR 607.2d); a face that keeps none refuses as a whole (`chosen_value.rs`).
+#[test]
+fn a_player_named_before_a_choice_is_the_kept_one() {
+    let e = lower(&[draw(THEM, 1), choose("All", 1, ""), draw(THEM, 1)]).expect("lowers");
+    assert_eq!(drawer(&e[0]), PlayerSet::One(PlayerRef::Chosen));
+    let (binding, ..) = pick(&e[1]);
+    assert_eq!(drawer(&e[2]), PlayerSet::One(PlayerRef::Bound(binding)));
+}
+
+/// Two players at once and a secret choice are other questions.
 #[test]
 fn what_is_no_single_open_choice_refuses() {
-    assert!(lower(&[draw(THEM, 1), choose("All", 1, "")]).is_err());
     assert!(lower(&[choose("All", 2, ""), draw(THEM, 1)]).is_err());
     assert!(lower(&[choose("All", 1, r#","secret":true"#), draw(THEM, 1)]).is_err());
 }

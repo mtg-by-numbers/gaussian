@@ -19,7 +19,7 @@ fn on(value: i16, op: u8) -> Filter {
 }
 
 fn cx(obj: u32, types: [u16; 8]) -> FilterCx {
-    FilterCx { host: HostRef { obj, creature_types: types, name: 0 }, ..FilterCx::default() }
+    FilterCx { host: HostRef { obj, creature_types: types, name: 0, sig: 0 }, ..FilterCx::default() }
 }
 
 fn cand(obj: u32, types: [u16; 8]) -> Candidate {
@@ -72,8 +72,8 @@ fn the_atom_reads_the_candidates_subtypes_and_the_host() {
 fn the_event_object_is_read_apart_from_the_host() {
     let f = on(SHARES_EVENT_CREATURE_TYPE, cmp::EQ);
     let both = FilterCx {
-        host: HostRef { obj: 5, creature_types: GOBLIN, name: 0 },
-        event_ref: HostRef { obj: 7, creature_types: ELF, name: 0 },
+        host: HostRef { obj: 5, creature_types: GOBLIN, name: 0, sig: 0 },
+        event_ref: HostRef { obj: 7, creature_types: ELF, name: 0, sig: 0 },
         ..FilterCx::default()
     };
     assert!(filter::test(&f, &cand(6, ELF), &both));
@@ -125,9 +125,9 @@ fn attached_to_the_event_object_reads_the_events_object() {
 fn the_source_is_read_apart_from_the_host_and_the_event_object() {
     let f = on(SHARES_SOURCE_CREATURE_TYPE, cmp::EQ);
     let all = FilterCx {
-        host: HostRef { obj: 5, creature_types: GOBLIN, name: 0 },
-        event_ref: HostRef { obj: 7, creature_types: GOBLIN, name: 0 },
-        source_ref: HostRef { obj: 9, creature_types: ELF, name: 0 },
+        host: HostRef { obj: 5, creature_types: GOBLIN, name: 0, sig: 0 },
+        event_ref: HostRef { obj: 7, creature_types: GOBLIN, name: 0, sig: 0 },
+        source_ref: HostRef { obj: 9, creature_types: ELF, name: 0, sig: 0 },
         ..FilterCx::default()
     };
     assert!(filter::test(&f, &cand(6, ELF), &all));

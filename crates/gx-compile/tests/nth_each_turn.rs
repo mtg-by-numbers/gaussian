@@ -632,3 +632,35 @@ fn a_first_batch_each_turn_counts_batches() {
         Some("engine:first time each turn of a batch")
     );
 }
+
+/// CR 603.2, 122.6: "for the first time each turn" of counters put on a permanent asks for no earlier note of
+/// that kind of counter on it, and has no once-each-turn mark. Who puts them and other kinds are refused.
+#[test]
+fn the_first_counters_on_a_permanent_compile_to_what_is_noted_on_it() {
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::Filter;
+    use gx_prog::spell::{DONE_THIS_TURN, GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE};
+    let first = |counter, by| {
+        let ev = TriggerEvent::CountersPut {
+            objects: Filter::Any,
+            counter,
+            by,
+        };
+        row_of(TriggerEvent::NthEachTurn(Box::new(ev), 1))
+    };
+    for (counter, bit) in [
+        (None, GOT_COUNTER),
+        (Some(Counter::PlusOne), GOT_PLUS_ONE),
+        (Some(Counter::Charge), GOT_CHARGE),
+    ] {
+        let row = first(counter, None).expect("compiles");
+        assert_eq!(row.this & (this::ONCE_EACH_TURN | this::BATCH), 0, "{counter:?}");
+        assert_eq!(row.cond.link_id(), Some(DONE_THIS_TURN));
+        assert_eq!(row.cond.value, bit as i16);
+    }
+    let err = |r: Result<_, String>| r.map(|_| ()).expect_err("refused");
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    assert_eq!(err(first(None, you)), "engine:first counters of a player");
+    let minus = first(Some(Counter::MinusOne), None);
+    assert_eq!(err(minus), "engine:first counters of another kind");
+}

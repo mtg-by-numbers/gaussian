@@ -253,7 +253,8 @@ pub(super) fn may_act(step: &Value) -> Option<(Value, i64)> {
     };
     let (who, act) = (field(args(pay), "player"), part.get("PlayerAction")?);
     let by = field(act, "player");
-    let whole = kind(pay) == Some("PayCost")
+    let whole = kind(step) == Some("Effect")
+        && kind(pay) == Some("PayCost")
         && field(args(pay), "optional") == &Value::Bool(true)
         && kind(who) == Some("Bound")
         && kind(by) == Some("Bound")
@@ -295,6 +296,7 @@ fn opponents_who_moved(v: &Value, res: i64) -> bool {
     is_opponents_of_you(who)
         && kind(which) == Some("Matching")
         && kind(field(m, "condition")) == Some("Compare")
+        && kind(field(c, "test")) == Some("Compare")
         && kind(left) == Some("CountObjects")
         && kind(args(left)) == Some("MovedBy")
         && field(moved, "result").int() == Some(res)
@@ -316,7 +318,8 @@ pub(in crate::lower) fn who_drew(ins: &[Value]) -> Option<Vec<Value>> {
     let op = field(args(draw), "operation");
     let res = field(args(draw), "result").int()?;
     let who = field(args(op), "players");
-    if kind(op) != Some("Draw")
+    if kind(draw) != Some("Effect")
+        || kind(op) != Some("Draw")
         || !is_opponents_of_you(who)
         || kind(field(args(op), "amount")) != Some("Constant")
         || after.iter().any(|x| has_kind(x, "BindValue"))
@@ -425,7 +428,8 @@ fn rewrite_empty(ins: &[Value]) -> Option<Result<Vec<Value>, Refusal>> {
     };
     let (cost, who) = (part.get("Discard")?, field(args(op), "player"));
     let one = field(cost, "count");
-    if kind(op) != Some("PayCost")
+    if kind(pay) != Some("Effect")
+        || kind(op) != Some("PayCost")
         || field(args(op), "optional") != &Value::Bool(false)
         || (kind(one), args(one).int()) != (Some("Constant"), Some(1))
         || kind(field(cost, "filter")) != Some("Any")

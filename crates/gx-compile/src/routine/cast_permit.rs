@@ -185,7 +185,7 @@ fn play_linked(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     Ok(())
 }
 
-/// Compiles the play permission over the cards a mill moved (CR 305.1, 601.3):
+/// Compiles the play permission over the cards a mill moved, or a look exiled (CR 305.1, 601.3):
 /// one `PERMIT` per card still in the public zone it went to (CR 701.17c).
 /// Any other set refuses.
 pub(super) fn play(
@@ -194,8 +194,9 @@ pub(super) fn play(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    use super::results::fact::{EXILED, MILLED};
     let Some(r) = super::results::read(set)
-        .filter(|r| super::results::facts(r.k, t) & super::results::fact::MILLED != 0)
+        .filter(|r| super::results::facts(r.k, t) & (MILLED | EXILED) != 0)
     else {
         return Err(super::results::THIS_WAY.into());
     };

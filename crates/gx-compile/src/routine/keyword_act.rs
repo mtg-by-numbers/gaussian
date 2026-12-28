@@ -12,6 +12,7 @@
 //! | `KeywordAct::EndTurn`, `EndCombat` | `END_TURN`, `END_COMBAT`, the last instruction ([`end_is_last`]) | 725.1, 725.2 |
 //! | `KeywordAct::TurnFaceUp(s)`, `Unattach(s)`, `BecomeBlocked(s)` | `TURN_FACE_UP o`, `UNATTACH o`, `BECOME_BLOCKED o`, in one batch over a set | 708.8, 701.3d, 509.1h |
 //! | `KeywordAct::TimeTravel` | two pick lists, then the counters of both in one batch (`time_travel`) | 701.56a |
+//! | `KeywordAct::CastKeptCard` | `COPY_OF_CARD sN, ctx.event_n, ctx.controller`; `CAST sN, #flags, #65535`, free, one or none | 702.192a, 707.12 |
 //! | `KeywordAct::Airbend(o)` | `AIRBEND o, #i`, `i` the permission in `Compiled::permits` | 701.65a |
 //! | `KeywordAct::Suspect(s)`, `Unsuspect(s)` | `ADD_EFFECT` of the marked parts, `UNDESIGNATE o, OBJ_SUSPECT`, one per object | 701.60a, 701.60c |
 //! | `KeywordAct::AirbendEach(s)` | `AIRBEND o, #i`, in one batch over a set | 701.65a, 608.2f |
@@ -106,6 +107,8 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", c, t),
         KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", c, t),
         KeywordAct::TimeTravel => time_travel::line(c, t),
+        KeywordAct::CastKeptCard if t.batched => Err("engine:cast kept card in a batch".into()),
+        KeywordAct::CastKeptCard => crate::effects::cast_kept_card(t),
         KeywordAct::GetCitysBlessing(p) => {
             let s = super::player(p, t)?;
             t.lines

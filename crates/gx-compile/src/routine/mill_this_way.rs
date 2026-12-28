@@ -10,6 +10,7 @@
 //! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in a graveyard or in exile that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
 //!
 //! | `Count`, `Sum` or `Most` of `MovedBefore(i, f)` | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; per test of `f`, `GET rV, rO, #(code \| MOVED_LKI)`; `EQ rV, rV, want` (the controller, or a card type bit `LKI_TYPE + t` equal to 1 or 0), or `TEST rV, #nontoken, rO` on the member now; `JUMP_IF_NOT` past it for each but a count's last; then the fold | 608.2h, 111.7 |
+//! | `ForEach` whose body is the bound player's `Mill` alone, or that under `Kept` ([`each_own`]) | one batch over the seats, each with its own number; a number that is no constant is first tested for every seat (`LE`, `MUL`), and one over 80 leaves a batch to each player | 101.4, 701.17a |
 //!
 //! A move over a discard's set skips a card a replacement put into a library: a later part finds a card only in a public zone (CR 400.7j), while a count or a test still reads it (CR 701.9c).
 //!
@@ -19,12 +20,15 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::flow::{self, fill, hole};
 use super::m1p::look;
 use super::results::{self, Place, fact};
-use super::{Compiled, Text, amount, dest, filter_ref, player, sacrifice};
+use super::{Compiled, Text, amount, dest, filter_ref, player, players, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect, KEPT};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::players::ForEach;
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
@@ -33,6 +37,163 @@ use gx_prog::filter::{prop, seats};
 const GRAVEYARD_IN_ORDER: u16 = 0x10 << 8 | 3;
 /// `MOVE_SET`'s cause operand: `Cause::Mill` (`gx-state::zone`).
 const MILL: u8 = 5;
+
+/// The most cards each of several players mills in one batch. A batch stages half a row for each object of
+/// the game (`gx-state::scratch`), 80 for each seat in every layout.
+const AT_ONCE: i64 = 80;
+
+/// The mill of `n` cards by each of several players, whose text `each` writes: one batch, for they mill at
+/// the same time (CR 101.4, 701.17a), or one for each player (its argument true) where `n` is over
+/// [`AT_ONCE`]. An `n` the game gives is tested as the routine runs.
+pub(super) fn at_once(
+    n: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    each: impl Fn(bool, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    // Test-only wrong compile (CR 101.4): a batch for each player.
+    if crate::toggle::on("each-player-mills-in-turn") {
+        return each(true, t);
+    }
+    if let Some(k) = n.strip_prefix('#').and_then(|k| k.parse::<i64>().ok()) {
+        return each(k > AT_ONCE, t);
+    }
+    let few = t.reg()?;
+    t.lines.push(format!("LE r{few}, {n}, #{AT_ONCE}"));
+    at_once_if(few, c, t, |split, _, t| each(split, t))
+}
+
+/// `each` in one batch where the register `few` is 1, else for each player on its own (its argument true).
+fn at_once_if(
+    few: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    each: impl Fn(bool, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    // Test-only wrong compile (CR 101.4): a batch for each player.
+    if crate::toggle::on("each-player-mills-in-turn") {
+        return each(true, c, t);
+    }
+    let many = hole(t);
+    let mark = t.next;
+    each(false, c, t)?;
+    t.release(mark, c);
+    let done = hole(t);
+    let at = t.pc();
+    fill(t, many, format!("JUMP_IF_NOT r{few}, #{at}"));
+    each(true, c, t)?;
+    t.release(mark, c);
+    let end = t.pc();
+    fill(t, done, format!("JUMP #{end}"));
+    Ok(())
+}
+
+/// The one mill of a loop's own player that is all of its body, for every player or for those in the kept
+/// set ("any number of target players each mill"), and its number. A loop that does anything else for a
+/// player keeps its order (CR 608.2c).
+fn sole(x: &ForEach) -> Option<(Option<&Cond>, &Value)> {
+    let (only, steps) = match &x.body[..] {
+        [
+            Effect::If {
+                cond,
+                then,
+                otherwise,
+            },
+        ] if otherwise.is_empty() => match cond {
+            Cond::Kept(_) => (Some(cond), &then[..]),
+            _ => return None,
+        },
+        body => (None, body),
+    };
+    match steps {
+        [Effect::Mill(PlayerSet::One(PlayerRef::Bound(b)), n)] if *b == x.binding => {
+            Some((only, n))
+        }
+        _ => None,
+    }
+}
+
+/// "Each player mills half their library", "target players each mill two cards": one event for all of them
+/// (CR 101.4, 701.17a), or one for each player where one of them mills over [`AT_ONCE`]. A number that is
+/// no constant is first tested for every player. Each mill then reads its own: in the one batch no card
+/// has moved yet, but with an event for each player a number that counts what the players before milled
+/// (every graveyard) would be wrong; no card has one. `Ok(false)` for any other loop.
+pub(super) fn each_own(
+    x: &ForEach,
+    code: u16,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<bool, Refusal> {
+    let Some((only, n)) = sole(x) else {
+        return Ok(false);
+    };
+    if t.batched || t.this_way.read() {
+        return Ok(false);
+    }
+    c.library = true;
+    let mill = |s: u8, n: &str| format!("MILL r{s}, {n}");
+    if let Value::Fixed(k) = n {
+        let own = (x.binding, code, only, n);
+        let split = i64::from(*k) > AT_ONCE || crate::toggle::on("each-player-mills-in-turn");
+        own_loop(own, split, c, t, |s, n, _| Ok(vec![mill(s, n)]))?;
+        return Ok(true);
+    }
+    let mark = t.next;
+    let few = t.reg()?;
+    t.lines.push(format!("LOAD r{few}, #1"));
+    let own = (x.binding, code, only, n);
+    own_loop(own, true, c, t, |_, n, t| {
+        let r = t.reg()?;
+        Ok(vec![
+            format!("LE r{r}, {n}, #{AT_ONCE}"),
+            format!("MUL r{few}, r{few}, r{r}"),
+        ])
+    })?;
+    at_once_if(few, c, t, |split, c, t| {
+        own_loop(own, split, c, t, |s, n, _| Ok(vec![mill(s, n)]))
+    })?;
+    t.release(mark, c);
+    Ok(true)
+}
+
+/// The lines of `act` for each player of the loop `(binding, seats, only, n)`, given the player's register
+/// and number: one batch unless `split`.
+fn own_loop(
+    (binding, code, only, n): (u8, u16, Option<&Cond>, &Value),
+    split: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    act: impl Fn(u8, &str, &mut Text<'_>) -> Result<Vec<String>, Refusal>,
+) -> Result<(), Refusal> {
+    let mark = t.next;
+    let s = t.reg()?;
+    if !split {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    let head = hole(t);
+    let past = match only {
+        Some(k) => {
+            let d = flow::test(&players::cond(k, binding, s), c, t)?;
+            Some((d, hole(t)))
+        }
+        None => None,
+    };
+    let n = amount(&players::number(n, binding, s), c, t)?;
+    let lines = act(s, &n, t)?;
+    t.lines.extend(lines);
+    let next = t.pc();
+    if let Some((d, at)) = past {
+        fill(t, at, format!("JUMP_IF_NOT {d}, #{next}"));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"));
+    if !split {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    t.release(mark, c);
+    Ok(())
+}
 
 /// Compiles `Mill(p, n)` that a later `MovedWhere` reads: the top cards go to
 /// a set register, then to the graveyard as one batch that collects them
@@ -43,16 +204,19 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    emit(p, n, c, t).map(|_| ())
+    emit(p, n, None, c, t)
 }
 
-/// [`line`], returning the set register that holds the milled cards (a reflexive trigger counts it, `routine::reflexive`).
+/// [`line`]; for a mill of one player, `count` is a register that gets how many cards it takes from
+/// the library, fewer than `n` from a shorter one (CR 701.17b). A card that a replacement moves
+/// elsewhere, a hidden zone too, was milled all the same (CR 701.17c), so it counts.
 pub(super) fn emit(
     p: &PlayerSet,
     n: &Value,
+    count: Option<u8>,
     c: &mut Compiled,
     t: &mut Text<'_>,
-) -> Result<u8, Refusal> {
+) -> Result<(), Refusal> {
     if t.batched {
         return Err(results::THIS_WAY.into());
     }
@@ -63,6 +227,9 @@ pub(super) fn emit(
             let seat = player(who, t)?;
             let n = amount(n, c, t)?;
             t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {n}"));
+            if let Some(r) = count {
+                t.lines.push(format!("COUNT_SET r{r}, s{reg}, #0"));
+            }
             t.lines
                 .push(format!("MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
             results::record_this_way(t);
@@ -73,7 +240,7 @@ pub(super) fn emit(
                     0
                 };
             results::note(t, bits);
-            Ok(reg)
+            Ok(())
         }
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
             c.library = true;
@@ -87,20 +254,28 @@ pub(super) fn emit(
                 seats::OPPONENTS
             };
             let seat = t.reg()?;
-            let head = t.pc();
-            t.lines.push(String::new());
-            t.lines.push(format!("TAKE_TOP s{tmp}, r{seat}, {n}"));
-            t.lines
-                .push(format!("MOVE_SET s{tmp}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
-            t.lines.push(format!("SET_OP s{reg}, s{tmp}, #2"));
-            t.lines.push(format!("NEXT #{head}"));
-            let end = t.pc();
-            if let Some(l) = t.lines.get_mut(head) {
-                *l = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
-            }
+            at_once(&n, c, t, |split, t| {
+                let mill = |s: u8| format!("MOVE_SET s{s}, #{GRAVEYARD_IN_ORDER}, #{MILL}");
+                let head = t.pc();
+                t.lines.push(String::new());
+                t.lines.push(format!("TAKE_TOP s{tmp}, r{seat}, {n}"));
+                if split {
+                    t.lines.push(mill(tmp));
+                }
+                t.lines.push(format!("SET_OP s{reg}, s{tmp}, #2"));
+                t.lines.push(format!("NEXT #{head}"));
+                let end = t.pc();
+                if let Some(l) = t.lines.get_mut(head) {
+                    *l = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
+                }
+                if !split {
+                    t.lines.push(mill(reg));
+                }
+                Ok(())
+            })?;
             results::leave(t, t.this_way.at, Place::Set(reg));
             results::note(t, fact::MILLED);
-            Ok(reg)
+            Ok(())
         }
         _ => Err(results::THIS_WAY.into()),
     }
@@ -267,6 +442,11 @@ pub(super) fn move_matching(
         return look::order_rest(zone, "ctx.controller", c, t);
     }
     let op = dest::move_op(d, c)?;
+    let shown = super::pick::shown(k, d, t);
+    let op = match op.strip_suffix("#0").filter(|_| shown != 0) {
+        Some(op) => format!("{op}#{shown}"),
+        None => op,
+    };
     each_moved(k, f, !t.batched, c, t, |o| op.replace("{o}", o))
 }
 
@@ -446,6 +626,18 @@ pub(super) fn fold(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    let found = found_in(k, t).unwrap_or(Filter::Any);
+    fold_where(op, p, (k, &found), c, t)
+}
+
+/// [`fold`] over the members of effect `k`'s set that pass `f` as they are now.
+pub(super) fn fold_where(
+    op: &str,
+    p: Prop,
+    (k, f): (u8, &Filter),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
     let reg = results::moved_reg(k, t)?;
     let code = match p {
         Prop::Power => prop::POWER,
@@ -453,8 +645,7 @@ pub(super) fn fold(
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
     };
-    let found = found_in(k, t).unwrap_or(Filter::Any);
-    let found = filter_ref(c, &found, t)?;
+    let found = filter_ref(c, f, t)?;
     let (acc, o, yes, val) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();

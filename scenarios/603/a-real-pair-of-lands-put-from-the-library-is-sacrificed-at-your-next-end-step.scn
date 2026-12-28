@@ -1,0 +1,62 @@
+# As combat begins, a creature (Oracle id 7c1fd7c6-2f3d-496f-9f09-660a13ef923f) puts the first two land cards
+# of the library onto the battlefield. The delayed trigger holds both. One of them left and came back before
+# the end step and stays; the other one is sacrificed, and so is no land that was there before (CR 603.7c,
+# 400.7).
+scenario a-real-pair-of-lands-put-from-the-library-is-sacrificed-at-your-next-end-step
+cites 603.7c 400.7
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed library lands sacrifice oracle multiplayer
+def "Card A" oracle 7c1fd7c6-2f3d-496f-9f09-660a13ef923f
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mud Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 library "Bear" as @a
+card p1 library "Red Ridge" as @l
+card p1 library "Mud Flat" as @m
+card p1 battlefield "Red Ridge" as @old
+tape shuffle p1 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @l battlefield
+zone @m battlefield
+zone @a library
+
+[actions]
+p1 op MOVE @m exile
+p1 op MOVE @m battlefield
+p1 pass
+p2 pass
+p3 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+zone @l battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @l graveyard
+zone @m battlefield
+zone @old battlefield
+zone @s battlefield

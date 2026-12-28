@@ -1,0 +1,48 @@
+# A real creature (Oracle id 9655569d) gives every Sliver an ability: {3} and itself to destroy any permanent,
+# a land too. An opponent's Sliver has it as well.
+scenario a-real-sliver-gives-every-sliver-a-sacrifice-to-destroy
+cites 602.2b 613.1f
+source cr-rule 602.2b
+seats 4
+format commander
+tag grant activate cost target multiplayer oracle
+def "Stand-in Reaper" oracle 9655569d-bfa5-4665-9371-9f275b8d223e
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Reaper" as @n
+card p2 battlefield "Stand-in Sliver" as @s
+card p1 battlefield "Blue Isle" as @i
+card p2 battlefield "Black Fen" as @w1
+card p2 battlefield "Black Fen" as @w2
+card p2 battlefield "Black Fen" as @w3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @s 0
+
+[actions]
+p2 activate @s ability 0 target @i pay @w1 pay @w2 pay @w3
+
+[expect]
+zone @s graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @i graveyard
+zone @n battlefield

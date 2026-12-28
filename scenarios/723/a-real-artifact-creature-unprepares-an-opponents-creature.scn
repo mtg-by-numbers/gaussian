@@ -1,0 +1,48 @@
+# Four seats. p1's creature enters and its controller picks the mode that makes a creature
+# unprepared: the copy of the prepare spell in exile ceases to exist, and p2 can no longer
+# cast it.
+scenario a-real-artifact-creature-unprepares-an-opponents-creature
+cites 723.3b
+source cr-rule 723.3b
+seats 4
+format commander
+tag designation trigger modal oracle
+def "Stand-in Keeper" oracle 08a0e845-9ef9-4de1-b9fe-4530357346ca
+def "Stand-in Leech" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+
+[setup]
+card p1 hand "Stand-in Keeper" as @k
+card p2 battlefield "Stand-in Leech" as @l
+mana p1 {4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @l prepared 0
+
+[expect]
+prepared @l
+count p2 exile 1
+
+[actions]
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-prepared @l
+count p2 exile 0
+zone @l battlefield
+decision p1 priority

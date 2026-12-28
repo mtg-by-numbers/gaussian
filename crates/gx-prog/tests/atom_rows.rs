@@ -358,6 +358,7 @@ const PINNED: &[Pinned] = &[
         f::STACK,
         p::COMBAT | p::EVENT_PLAYER,
     ),
+    ("CHOSEN_PLAYER", n::CHOSEN, cf::CHARS_CONTROLLER, 0, 0, p::CHOSEN),
 ];
 
 /// Kinds whose `needs` carries `needs::TARGETS` (11: `needs.rs:89,108,112..=118`).

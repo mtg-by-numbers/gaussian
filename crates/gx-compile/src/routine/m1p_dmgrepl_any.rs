@@ -271,7 +271,10 @@ fn one_row(rows: &[u16]) -> Option<u16> {
     if k >= 0x200 || object & filter::PLAYER_BIT != 0 {
         return None;
     }
-    let player = player.checked_sub(filter::PLAYER_YOU).filter(|p| *p < 4)?;
+    let player = match player {
+        filter::PLAYER_CHOSEN => 3,
+        p => p.checked_sub(filter::PLAYER_YOU).filter(|p| *p < 3)?,
+    };
     Some(filter::UNION_BASE | (player << 10) | (u16::from(program) << 9) | k)
 }
 
@@ -301,6 +304,8 @@ pub(crate) fn recipients(
             PlayerSet::All => filter::PLAYER_ANY,
             PlayerSet::One(PlayerRef::You) => filter::PLAYER_YOU,
             PlayerSet::Opponents(PlayerRef::You) => filter::PLAYER_OPPONENT,
+            // CR 607.2d: the source's choice, which only a printed effect has.
+            PlayerSet::One(PlayerRef::Chosen) => filter::PLAYER_CHOSEN,
             _ => return Err("engine:damage recipients players".into()),
         });
     }

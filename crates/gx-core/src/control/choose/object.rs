@@ -228,15 +228,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let s = cx.g.regions().slots.len();
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;
-    // A from-hand or from-graveyard choice (`own`, the frame's zone bit)
-    // marks the chooser's own cards there (CR 608.2d, 400.3).
-    let field = if own & super::kind::GRAVE_ZONE != 0 {
-        zone::graveyard(yard_seat(cx.g, seat))
-    } else if own & super::kind::HAND_ZONE != 0 {
-        zone::hand(usize::from(seat))
-    } else {
-        zone::battlefield(cx.g.regions().n)
-    };
+    let field = field_of(cx.g, seat, own);
     // CR 120.7, 609.7a: a source of damage may be a permanent, a spell on the
     // stack or an object of the command zone.
     let sources = own & super::kind::SOURCE_ZONES != 0;
@@ -285,6 +277,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             left &= left - 1;
             let hit = {
                 let v = cx.d.view();
+                let shared = crate::filter_cx::shared::bit(f, cx.g, (&v, prog), (i, &fcx)); // CR 109.3
                 let r = cx.g.regions();
                 r.slots.get(i).is_some_and(|sl| {
                     let o = ObjRef {
@@ -306,6 +299,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                         let st = (&*r.slots, &*r.counter_spill);
                         chars::fill_worn(&mut c, f, (&v, prog), st, (i, fcx.controller));
                         chars::fill_face(&mut c, f, (v.chars_spill, prog), Some(sl), &e); // CR 702.29b, 702.51a
+                        c.worn |= shared;
                         pf::test(f, &c, &fcx)
                     })
                 })
@@ -318,6 +312,18 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
     }
     super::departed::mark(cx, at, sources, (f, &fcx))
+}
+
+/// The zone whose cards `seat` chooses among: a from-hand or from-graveyard choice (`own`, the
+/// frame's zone bit) marks the chooser's own cards there (CR 608.2d, 400.3).
+fn field_of<G: EmitStore>(g: &mut G, seat: u8, own: u8) -> u8 {
+    if own & super::kind::GRAVE_ZONE != 0 {
+        zone::graveyard(yard_seat(g, seat))
+    } else if own & super::kind::HAND_ZONE != 0 {
+        zone::hand(usize::from(seat))
+    } else {
+        zone::battlefield(g.regions().n)
+    }
 }
 
 /// The kind of cost that makes the move of `cause`, for the test that a cost asks (`activate::costs::pick::cant_give`).

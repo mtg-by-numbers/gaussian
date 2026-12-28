@@ -436,3 +436,24 @@ fn leaving_without_dying_lowers() {
     let left = r#"{"Object":{"event":"LeavesWithoutDying","objects":{"kind":"Any"}}}"#;
     assert_eq!(ev(left), Ok(TriggerEvent::LeavesAlive(Filter::Any)));
 }
+
+/// CR 603.2, 122.6: "for the first time each turn" of one or more counters put on an object, each object's own.
+#[test]
+fn the_first_counters_on_each_permanent_lower() {
+    let first = |change: &str| {
+        format!(
+            r#"{{"FirstForObjectEachTurn":{{"Batch":{{"count":null,"including":null,"per":"Subject","event":
+            {{"Counters":{{"by":null,"change":"{change}","kind":{{"Named":"ChargeCounter"}},"objects":{{"kind":"Any"}}}}}}}}}}}}"#
+        )
+    };
+    let put = TriggerEvent::CountersPut {
+        objects: Filter::Any,
+        counter: Some(gx_front::ir::effect::Counter::Charge),
+        by: None,
+    };
+    assert_eq!(ev(&first("Put")), Ok(TriggerEvent::NthEachTurn(Box::new(put), 1)));
+    assert_eq!(
+        ev(&first("Removed")),
+        Err("EventSpec::FirstForObjectEachTurn".to_owned())
+    );
+}

@@ -284,8 +284,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0x2508` (9480,
-  replacing `0x7bbd`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0xef69` (61289,
+  replacing `0x2508`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -328,8 +328,9 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   saved word of a `Resolve` frame, which can hold a test of a card one player looks at or the
   order of a scry (CR 701.20e, 701.22a), the turn's count of
   real choices and the loop detection's fingerprints, which are taken over hidden cards;
-  take the question about a card just drawn off the control stack of every seat that is
-  not asked (CR 702.94a); then
+  take the question about a card just drawn, and the one about the cards of an opening hand,
+  off the control stack of every seat that is not asked (CR 702.94a, 103.6), the latter as if
+  the first turn were next; then
   re-canonicalise.
 
   Built: `gx-blob::redact::redact(layout, blob, seat, out)` over the blob's
@@ -344,7 +345,9 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   hand, `LookAt`, `Reveal`, `TurnFaceDown`) `zone::widen_known` grants the
   controller's bit too, so its seat view and redaction read what the controlled
   seat's do, and the controller keeps it until the object moves. `Conceal`
-  takes out only the mask it names. A card
+  takes out only the mask it names. A move into a library keeps the bits of
+  who saw the card go there (`zone::known_in_library`, CR 400.2), and of who
+  knew it when every player sees which card moves (CR 401.2). A card
   exiled face down for another player to look at and play (CR 406.3) is known to
   that one seat and not to its owner: the same batch's `Conceal` and `LookAt`
   rows move the one bit of the mask. A hidden

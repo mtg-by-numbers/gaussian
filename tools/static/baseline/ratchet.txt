@@ -22,7 +22,6 @@ fn-complexity	gx-compile	crates/gx-compile/src/routine/m1p_reveal.rs	until_rest
 fn-complexity	gx-compile	crates/gx-compile/src/routine/value.rs	amount
 fn-complexity	gx-core	crates/gx-core/src/act/combat_skip.rs	cannot_touch_combat
 fn-complexity	gx-core	crates/gx-core/src/act/entering.rs	any
-fn-complexity	gx-core	crates/gx-core/src/act/entering.rs	apply
 fn-complexity	gx-core	crates/gx-core/src/act/entering/grant.rs	counters
 fn-complexity	gx-core	crates/gx-core/src/act/lki.rs	with_snapshots
 fn-complexity	gx-core	crates/gx-core/src/act/tally.rs	scan

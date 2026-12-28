@@ -19,9 +19,6 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers: none, the pair is matched in [`pair`].
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none; [`pair`] is asked from `lower::ability::lane_pair`.
 pub const HOOKS: Hooks = Hooks::NONE;
 

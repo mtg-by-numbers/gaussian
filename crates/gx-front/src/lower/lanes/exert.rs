@@ -12,10 +12,6 @@ use gx_ir::effect::Body;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility};
 
-/// `PlayerEvent::Exerts`; `RuleChange::MayExert` and `Operand::Ability` are in
-/// `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &["PlayerEvent::Exerts"];
-
 /// Hooks for `PlayerEvent::Exerts` and the exert static.
 pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(exert_event),

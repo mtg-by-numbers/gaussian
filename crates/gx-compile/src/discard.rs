@@ -27,14 +27,16 @@ fn me(f: &Filter) -> bool {
 }
 
 /// The program event, the player relation (`gx_prog::spell::seat`) and the
-/// filter on the event's object of the discard event `ev`. The seam's first
+/// filter on the event's object of the discard event `ev`, or of a mill (CR 701.17a). The seam's first
 /// variant, `Discards`, holds a discard instruction, which is no event.
 pub fn row(
     ev: &TriggerEvent,
     seat_of: fn(&PlayerSet) -> Result<u8, Refusal>,
 ) -> Result<(On, u8, &Filter), Refusal> {
-    let TriggerEvent::Discarded { players, cards, .. } = ev else {
-        return Err("engine:discard event".into());
+    let (players, cards) = match ev {
+        TriggerEvent::Discarded { players, cards, .. } => (players, cards),
+        TriggerEvent::Mills { players, cards } => return Ok((On::Mills, seat_of(players)?, cards)),
+        _ => return Err("engine:discard event".into()),
     };
     // Wrong compile (scenario mutant): any player's discard is the row's.
     let seat = if crate::toggle::on("discard-row-any-seat") {

@@ -1,0 +1,78 @@
+# Four seats. As the Spacecraft enters nothing is exiled with it, so it cannot assimilate and
+# exiles p2's creature. As it attacks it assimilates that card and exiles nothing: the target
+# it was given stays.
+scenario a-real-spacecraft-assimilates-a-card-it-exiled-or-exiles-a-creature
+cites 701.72b 607.2a
+source cr-rule 701.72b
+seats 4
+format commander
+tag trigger exile counter types attack station oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cube" oracle a59b854c-0e04-4581-b9d3-1516263d7ace
+def "Stand-in Leech" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+
+[setup]
+card p1 hand "Stand-in Cube" as @a
+card p2 battlefield "Stand-in Leech" as @l
+card p3 battlefield "Stand-in Bear" as @b
+mana p1 {5}{W}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l exile
+zone @b battlefield
+
+[actions]
+p1 op ADD_COUNTERS @a charge 12
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l
+
+[expect]
+zone @l battlefield
+controller @l p1
+counter @l +1/+1 1
+has-type @l artifact
+has-type @l creature
+subtype @l Borg
+power @l 3
+toughness @l 3
+not-subtype @l Human
+has-keyword @l flying
+zone @b battlefield

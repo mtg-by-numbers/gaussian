@@ -102,6 +102,7 @@ mod spell_entry;
 pub(crate) mod spell_fact;
 pub(crate) mod stamps;
 pub(crate) mod turn;
+mod under;
 pub(crate) mod when;
 
 use own::entry_seat;
@@ -260,7 +261,9 @@ fn is_departed_entry(ev: &Event, s: &Slot, n: usize, left: u8) -> bool {
     if left == 0 {
         return false;
     }
-    let seat = if ev.seat() != SEAT_NONE {
+    let seat = if let Some(seat) = zone::under(ev.c()) {
+        seat
+    } else if ev.seat() != SEAT_NONE {
         ev.seat()
     } else if s.zone == zone::stack(n) {
         s.controller()
@@ -534,8 +537,8 @@ where
 /// passing `c`'s filter (a graveyard its controller owns, or the
 /// battlefield), counted before the batch is written, so an object that enters
 /// from the graveyard or the hand that is counted is one of them, and in a
-/// count of the battlefield it never is; or the greatest power, the total toughness or the
-/// total mana value among them, on the one walk a condition counts by ([`counted`], CR 208.1, 202.3), 0 for none or less than 0
+/// count of the battlefield it never is; or the greatest power, the total toughness, the
+/// total mana value or the counters of a kind among them, on the one walk a condition counts by ([`counted`], CR 208.1, 202.3), 0 for none or less than 0
 /// (CR 107.1b). The amount is that times the number `c.cmp` holds. The
 /// controller is the one the object enters under (`own::counted_ctl`): the
 /// resolving spell's from the stack, the creator of a `Cause::Create` token,
@@ -567,6 +570,18 @@ where
     };
     let v = d.view();
     let mut n = 0i32;
+    if kind == counted::COUNTERS && !gx_state::mutant::on("enter-counted-counters-is-count") {
+        let mut on: crate::control::combat::SlotSet = [0; crate::control::activate::SLOT_WORDS];
+        crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |i, _| {
+            if let Some(w) = on.get_mut(i / 32) {
+                *w |= 1 << (i % 32);
+            }
+        });
+        let sum = crate::control::combat::members(&on, 0).fold(0u32, |n, i| {
+            n.saturating_add(crate::exec::counters::counters_on(g, i, c.value as u8))
+        });
+        return Ok(u16::try_from(sum).unwrap_or(u16::MAX).saturating_mul(times));
+    }
     crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |i, e| {
         n = match kind {
             counted::MAX_POWER if !gx_state::mutant::on("enter-counted-max-is-count") => {
@@ -602,6 +617,37 @@ pub(super) fn insert_counter(
             .with_c(c)
             .with_seat(seat),
     )
+}
+
+/// Stages at `at` the counters `acc` that object `me` enters with, put by `seat`; returns the row after
+/// them. What puts it there may give it counters too, in a row behind its move: those of one kind are one
+/// event, whatever gives them (CR 122.6, 614.1c), so an effect that adds to the number applies once
+/// (CR 614.5).
+fn stage_counters(
+    rows: &mut Rows<'_>,
+    (mut at, batch, me, seat): (usize, u16, u32, u8),
+    acc: grant::Counters,
+) -> Result<usize, ReplError> {
+    for (id, n) in acc.into_iter().take_while(|p| p.1 != 0) {
+        let end = rows.n;
+        let same = |r: &&mut Event| {
+            r.kind == K::AddCounters as u8 && r.a == me && (r.c() & 0xff) as u8 == id
+        };
+        // Engine point (CR 614.5, wrong): the counters of its own are an event of their own.
+        let apart = gx_state::mutant::on("entry-counters-two-events");
+        let staged = rows
+            .ev
+            .get_mut(at..end)
+            .and_then(|t| t.iter_mut().find(same));
+        if let Some(r) = staged.filter(|_| !apart) {
+            let amount = ((r.c() >> 8) + u32::from(n)).min(0xFF_FFFF);
+            *r = r.with_c(u32::from(id) | amount << 8).with_seat(seat);
+            continue;
+        }
+        insert_counter(rows, at, batch, me, seat, (id, n))?;
+        at += 1;
+    }
+    Ok(at)
 }
 
 /// Stages at `at`, behind the counters the object `me` of move `ev` (row `i`, slot `si`) enters
@@ -735,13 +781,7 @@ where
             choosing |= c;
             at = asks::along(rows, (a, ev.batch, me), own, &mut acc)?;
         }
-        for (id, n) in acc {
-            if n == 0 {
-                break;
-            }
-            insert_counter(rows, at, ev.batch, me, seat, (id, n))?;
-            at += 1;
-        }
+        at = stage_counters(rows, (at, ev.batch, me, seat), acc)?;
         at = after_counters(g, pcx.prog, rows, (i, at, si, me), &ev, own_entry)?;
         i = at;
     }

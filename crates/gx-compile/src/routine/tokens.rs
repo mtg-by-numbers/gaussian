@@ -94,39 +94,44 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         }
     };
     let op = format!("CREATE_TOKEN r{d}, #{j}, {who}");
-    let alone = t.batched;
-    match fixed {
-        Some(1) => t.lines.push(op),
-        Some(n) if n <= UNROLL => {
-            if !alone {
-                t.lines.push("BATCH_OPEN".into());
-            }
-            for _ in 0..n {
-                t.lines.push(op.clone());
-            }
-            if !alone {
-                t.lines.push("BATCH_CLOSE".into());
-            }
-        }
-        _ => {
-            let from = from.unwrap_or_else(|| "#0".to_owned());
-            let left = t.reg()?;
-            let done = t.reg()?;
-            if !alone {
-                t.lines.push("BATCH_OPEN".into());
-            }
-            t.lines.push(format!("LOAD r{left}, {from}"));
-            let head = t.pc();
-            t.lines.push(format!("LE r{done}, r{left}, #0"));
-            let exit = head + 5;
-            t.lines.push(format!("JUMP_IF r{done}, #{exit}"));
-            t.lines.push(op);
-            t.lines.push(format!("SUB r{left}, r{left}, #1"));
-            t.lines.push(format!("JUMP #{head}"));
-            if !alone {
-                t.lines.push("BATCH_CLOSE".into());
-            }
-        }
+    copies(op, d, (fixed, from), t)
+}
+
+/// `op`, which makes one token in register `d`, so many times as one event, each token with what the
+/// effects behind the creation say it enters with ([`super::entering`]).
+pub(super) fn copies(
+    op: String,
+    d: u8,
+    (fixed, from): (Option<u16>, Option<String>),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mut ops = vec![op];
+    super::entering::with(&super::entering::take(t), &format!("r{d}"), &mut ops);
+    let batch = !t.batched && (fixed != Some(1) || ops.len() > 1);
+    let few = fixed.filter(|&n| n <= UNROLL);
+    let count = match few {
+        Some(_) => None,
+        None => Some((t.reg()?, t.reg()?)),
+    };
+    if batch {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    for _ in 0..few.unwrap_or(0) {
+        t.lines.extend_from_slice(&ops);
+    }
+    if let Some((left, done)) = count {
+        let from = from.unwrap_or_else(|| "#0".to_owned());
+        t.lines.push(format!("LOAD r{left}, {from}"));
+        let head = t.pc();
+        t.lines.push(format!("LE r{done}, r{left}, #0"));
+        let exit = head + 4 + ops.len();
+        t.lines.push(format!("JUMP_IF r{done}, #{exit}"));
+        t.lines.append(&mut ops);
+        t.lines.push(format!("SUB r{left}, r{left}, #1"));
+        t.lines.push(format!("JUMP #{head}"));
+    }
+    if batch {
+        t.lines.push("BATCH_CLOSE".into());
     }
     Ok(())
 }

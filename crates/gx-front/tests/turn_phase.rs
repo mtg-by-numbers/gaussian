@@ -117,6 +117,19 @@ fn phasing_out_until_an_event_refuses() {
     assert!(effects_of(&each(until, r#"{"kind":"Targets","args":0}"#)).is_err());
 }
 
+/// An action done to each of a set is read by its own name or refused by it, never taken for another
+/// (CR 702.99a, 701.15b, 701.50a). The reader alone is asked: the lists of kinds have no part in it.
+#[test]
+fn an_action_to_each_that_is_not_read_refuses_by_its_name() {
+    for name in ["Ungoad", "TurnFaceDown", "Connive", "UnlockDoor", "PhaseIn"] {
+        let s = format!(
+            r#"{{"kind":"KeywordEach","args":{{"action":"{name}","actor":{YOU},"objects":{{"kind":"Targets","args":0}}}}}}"#
+        );
+        let op = parse(s.as_bytes()).expect("sample JSON parses");
+        assert_eq!(effects_of(&op), Err(format!("ObjectKeywordAction::{name}")));
+    }
+}
+
 #[test]
 fn becomes_monstrous_event_lowers() {
     let ev = parse(

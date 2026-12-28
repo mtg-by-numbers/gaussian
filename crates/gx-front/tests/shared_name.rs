@@ -125,7 +125,7 @@ fn the_census_keeps_another_propertys_refusal() {
     let e = r.expect_err("another property must refuse");
     assert!(
         e.iter()
-            .any(|k| k.contains("activation limits") || k.starts_with("DistinctProperty::")),
+            .any(|k| k == "shape:largest shared group"),
         "{e:?}"
     );
 }

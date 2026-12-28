@@ -155,6 +155,21 @@ pub fn name_cards<'a>(
     }
 }
 
+/// The names of the cards the effects of `cards` make tokens of (CR 111.11)
+/// and that are not among `cards`: each is a card of the program too, in
+/// no deck.
+pub fn named_elsewhere<'a>(cards: &[&'a Lowered]) -> std::collections::BTreeSet<&'a str> {
+    let mut out: std::collections::BTreeSet<&str> = cards
+        .iter()
+        .flat_map(|l| std::iter::once(&l.card).chain(&l.faces))
+        .flat_map(gx_compile::tokens::named_cards)
+        .collect();
+    for l in cards {
+        out.remove(l.name.as_str());
+    }
+    out
+}
+
 /// The names of a split card's or Room's two halves (CR 709.4a); `None` for any other card.
 fn halves(l: &Lowered) -> Option<(&str, &str)> {
     match l.face_names.as_slice() {
@@ -272,6 +287,8 @@ pub struct Faces {
     /// for a card with no pair in the program.
     melds: Vec<(u16, u16)>,
     any: bool,
+    /// The names of the faces and halves, ascending, each with its row ([`Faces::name`]).
+    named: Vec<(u32, u16)>,
     /// The program's subtype id of `Siege` (`Program::siege_subtype`, CR
     /// 310.12), `0` when no row is a battle.
     pub siege: u16,
@@ -281,6 +298,24 @@ pub struct Faces {
 }
 
 impl Faces {
+    /// Keeps the row of each name (CR 201.4b to 201.4f) that a face or half after the first `fronts`
+    /// rows has; `names` are every row's ([`name_ids`]). A Room's shared line has none (CR 709.5).
+    pub fn name(&mut self, names: &[u32], fronts: usize) {
+        let own = names.iter().enumerate().skip(fronts);
+        self.named = own
+            .filter(|&(_, &id)| id != 0 && id >> 16 == 0)
+            .filter_map(|(i, &id)| Some((id, u16::try_from(i + 1).ok()?)))
+            .collect();
+        self.named.sort_unstable();
+        self.named.dedup_by_key(|x| x.0);
+    }
+
+    /// The row of the face or half with the name `id`, for a name that is no whole card's.
+    pub fn named(&self, id: u32) -> Option<u16> {
+        let at = self.named.binary_search_by_key(&id, |x| x.0).ok()?;
+        self.named.get(at).map(|x| x.1)
+    }
+
     /// The faces of `cards` (`fronts` are their compiled face-0 rows, the token
     /// rows after them), whose extra rows start after the `base` card and token
     /// rows, in card order, then those of the transforming tokens (`token_backs`:
@@ -326,6 +361,7 @@ impl Faces {
             rows,
             layouts,
             splits,
+            named: Vec::new(),
             aftermath,
             rooms,
             melds,

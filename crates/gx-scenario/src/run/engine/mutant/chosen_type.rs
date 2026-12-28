@@ -1,6 +1,6 @@
 // group: ChosenType + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::chosen_type`: wrong compiles of "becomes the creature type
-//! of your choice" (CR 205.3m, 608.2d, 613.1d), a branch behind `toggle::on("name")` in
+//! of your choice" (CR 205.3m, 608.2d, 613.1d) and of a chosen card name (CR 201.4), a branch behind `toggle::on("name")` in
 //! `gx-compile` ([`toggle`] names it).
 
 group! {
@@ -17,6 +17,10 @@ group! {
     /// A type added to the others is read as the one the source chose as it entered, not the choice
     /// of the resolving ability, so nothing is added (wrong, CR 205.1b, 608.2d).
     AddOfEntry,
+    /// "Choose a nonland card name" offers every name (wrong, CR 201.4a).
+    NameWordsUnread,
+    /// "The chosen name" is read as the name of the ability's own source (wrong, CR 201.4, 607.2d).
+    NameIsTheSources,
 }
 
 const REPLACES: &str = "a-real-becomes-the-creature-type-chosen-replaces-the-printed-types";
@@ -26,6 +30,9 @@ const LAST_HOST: &str = "a-type-choice-of-an-aura-that-left-reaches-its-last-hos
 const ADDED: &str = "a-real-given-ability-adds-the-chosen-creature-type-until-end-of-turn";
 const ADDED_TWICE: &str = "a-real-given-ability-adds-two-chosen-creature-types-in-one-turn";
 const ADDED_COPY: &str = "a-real-copy-of-a-given-ability-adds-its-own-chosen-creature-type";
+const NONLAND: &str = "a-real-nonland-card-name-choice-offers-no-land";
+const ON_ENTRY: &str = "a-real-name-chosen-on-entry-is-read-by-the-cast-trigger";
+const MILLED: &str = "a-real-milled-card-has-the-chosen-name";
 const CLEANUP: &str = "a-real-becomes-the-creature-type-chosen-ends-in-cleanup";
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -34,9 +41,23 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SetAdds, &["205.3m"], &[REPLACES]),
     (M::RegisterSwapped, &["205.3m"], &[REPLACES]),
-    (M::RegisterReused, &["205.3m", "608.2h"], &[HOST, EACH, LAST_HOST]),
+    (
+        M::RegisterReused,
+        &["205.3m", "608.2h"],
+        &[HOST, EACH, LAST_HOST],
+    ),
     (M::NeverEnds, &["205.3m"], &[CLEANUP]),
-    (M::AddOfEntry, &["113.10a"], &[ADDED, ADDED_TWICE, ADDED_COPY]),
+    (
+        M::AddOfEntry,
+        &["113.10a"],
+        &[ADDED, ADDED_TWICE, ADDED_COPY],
+    ),
+    (M::NameWordsUnread, &["201.4a"], &[NONLAND, ON_ENTRY]),
+    (
+        M::NameIsTheSources,
+        &["201.2a", "607.2d"],
+        &[MILLED, ON_ENTRY],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -45,6 +66,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RegisterReused, "gx-compile::routine"),
     (M::NeverEnds, "gx-compile::effects"),
     (M::AddOfEntry, "gx-compile::effects"),
+    (M::NameWordsUnread, "gx-compile::routine"),
+    (M::NameIsTheSources, "gx-compile::filter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -55,5 +78,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RegisterReused => "chosen-type-register-reused",
         M::NeverEnds => "chosen-type-indefinite",
         M::AddOfEntry => "chosen-type-add-of-entry",
+        M::NameWordsUnread => "card-name-words-unread",
+        M::NameIsTheSources => "chosen-name-is-the-sources-own",
     }
 }

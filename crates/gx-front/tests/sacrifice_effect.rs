@@ -13,7 +13,7 @@ use gx_front::ir::effect::{Destination, Effect};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::ir::library::{Library, Take};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{self, ability, families, sacrifice};
+use gx_front::lower::{self, ability};
 use gx_front::ogram;
 
 fn json(s: &str) -> Value {
@@ -26,18 +26,6 @@ fn sac_op(players: &str, objects: &str, choose: &str) -> Value {
     json(&format!(
         r#"{{"kind":"Sacrifice","args":{{"players":{players},"objects":{objects},"choose":{choose}}}}}"#
     ))
-}
-
-#[test]
-fn sacrifice_registers_its_kinds() {
-    assert!(sacrifice::KINDS.contains(&"Operation::Sacrifice"));
-    assert!(sacrifice::KINDS.contains(&"Count::AsManyAsCan"));
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "sacrifice")
-        .expect("the sacrifice family is registered");
-    assert_eq!(f.kinds, sacrifice::KINDS);
-    assert_eq!(f.version, sacrifice::VERSION);
 }
 
 /// CR 701.21a, 101.4: `choose: null` and `AsManyAsCan(1)` lower to `Effect::Sacrifice`.

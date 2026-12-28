@@ -76,6 +76,10 @@ fn same<G: EmitStore + ?Sized>(
     if let Some(done) = same_all_or_drops(g, idx, rest, e) {
         return done;
     }
+    // Counters are added, whoever adds them first (CR 614.1c, 616.1f).
+    if routine::more_counters(e.routine).is_some() && all_of(idx, rest, e.routine) {
+        return true;
+    }
     let regen = routine::form(e.routine) == routine::REGENERATE
         && !gx_state::mutant::on("regeneration-shields-always-asked");
     if (e.shield != NIL && !regen)
@@ -109,6 +113,17 @@ fn same<G: EmitStore + ?Sized>(
     while let Some(j) = repl_index::first(&m) {
         repl_index::remove(&mut m, j);
         if origin(g, ch, idx.entry(j).source) != Some(whose) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether every candidate in `m` has the routine `id`.
+fn all_of(idx: &ReplIndex<'_>, mut m: Bits, id: u16) -> bool {
+    while let Some(j) = repl_index::first(&m) {
+        repl_index::remove(&mut m, j);
+        if idx.entry(j).routine != id {
             return false;
         }
     }

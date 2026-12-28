@@ -1,0 +1,44 @@
+# CR 401.4, 111.7: a sorcery (dcaaddee) puts a creature card and a token that is a copy of a creature (9e2adca5)
+# under the library of p1 together. The token is gone before anyone looks, so the card is the one card put there
+# and every player who saw it go knows it.
+scenario a-real-token-put-under-a-library-beside-a-card-hides-nothing
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag library visibility oracle multiplayer
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Fast Double" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+def "Under All" oracle dcaaddee-00b1-495c-9161-40c91c900aac
+
+[setup]
+card p1 hand "Fast Double" as @x
+card p1 hand "Under All" as @s
+card p1 battlefield "Moss Bear" as @a
+mana p1 {1}{U}{U}{3}{W}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 0
+zone @a library
+known @a p1
+known @a p2
+known @a p3
+known @a p4

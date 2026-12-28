@@ -202,11 +202,22 @@ pub const DIVIDE_WORD: u16 = DIVIDE_READ | 2;
 /// for such an ability is the giver kept as it goes on the stack.
 #[must_use]
 pub fn names_giver(ops: &[Op]) -> bool {
+    gets(ops, crate::filter::prop::GIVEN_BY)
+}
+
+/// Whether the text `ops` of a triggered ability names the other object of its event (CR 603.2):
+/// only for such an ability is that object kept as it triggers.
+#[must_use]
+pub fn names_other(ops: &[Op]) -> bool {
+    gets(ops, crate::filter::prop::EVENT_OTHER)
+}
+
+/// Whether `ops` hold a `GET` of property `prop`.
+fn gets(ops: &[Op], prop: u8) -> bool {
     ops.iter().any(|w| {
         w.opcode == crate::op::Opcode::Get as u8
-            && crate::op::Instr::decode(*w).is_ok_and(|i| {
-                i.args[2] == crate::op::Arg::Imm(u16::from(crate::filter::prop::GIVEN_BY))
-            })
+            && crate::op::Instr::decode(*w)
+                .is_ok_and(|i| i.args[2] == crate::op::Arg::Imm(u16::from(prop)))
     })
 }
 
@@ -525,6 +536,13 @@ pub enum On {
     /// (`gx-core::control::game::opening`). `0` begins the game with the card on the battlefield,
     /// `1` reveals it, and the row's routine runs at once, off the stack. Appended.
     OpeningHand(u8),
+    /// A player mills a card (CR 701.17a): a `ZoneMove` whose cause is a mill, one for each card, to
+    /// whatever zone a replacement sends it (CR 701.17c); the player is the card's owner. Appended.
+    Mills,
+    /// A player becomes the target of a spell or ability (CR 115.1, 601.2c, 603.3d): an `Act` of action
+    /// `PLAYER_TARGETED`, one per targeted player; the row's seat relation is the targeted player's, and
+    /// "that spell or ability" the one member of its group. Appended.
+    PlayerBecomesTarget,
 }
 
 impl On {
@@ -591,8 +609,9 @@ pub mod this;
 
 mod cond_row;
 pub use cond_row::{
-    ATTACKS_TURN, BECAME_TAPPED, Cond, DONE_THIS_TURN, TARGETED_TURN, first_tapped, first_targeted,
-    mana_spent, obj_turn_nth, tally_nth, turn_history,
+    ATTACKS_TURN, BECAME_TAPPED, Cond, DONE_THIS_TURN, GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE,
+    TARGETED_TURN, first_tapped, first_targeted, first_time, mana_spent, obj_turn_nth, tally_nth,
+    turn_history,
 };
 
 pub mod tally;

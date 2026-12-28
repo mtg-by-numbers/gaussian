@@ -421,6 +421,11 @@ pub enum Effect {
     /// your choice". The instructions after it read it as
     /// [`Filter::ChosenType`](crate::filter::Filter::ChosenType) (CR 607.2).
     ChooseCreatureType,
+    // fam-name
+    /// The controller chooses a card name, one of these, as the ability resolves (CR 201.4,
+    /// 608.2d). The instructions after it read it as
+    /// [`Filter::ChosenName`](crate::filter::Filter::ChosenName) (CR 607.2).
+    ChooseCardName(crate::enter::CardNames),
     // RS-702-24 (rules sub-orch run 35, IR 203)
     /// "You may pay [cost] for each [kind] counter on this" (CR 702.24a): one
     /// optional payment of the cost times the source's count as it resolves.

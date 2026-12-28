@@ -578,6 +578,9 @@ impl Program for RealBook {
     fn has_cant_move(&self) -> bool {
         self.replace.cant_move()
     }
+    fn has_cant_enter(&self) -> bool {
+        self.replace.cant_enter()
+    }
     fn repl_token(&self, card: u16, rider: u16) -> u16 {
         self.replace.token(card, rider)
     }
@@ -633,8 +636,19 @@ impl Program for RealBook {
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { self.watches.all() }
     #[rustfmt::skip]
     fn name_count(&self) -> u32 { self.len() as u32 }
+    fn numbered_name(&self, number: u32) -> u32 {
+        // A split card stands for its left half's name (CR 709.4a, `faces::name_cards`).
+        let [name, _] = gx_prog::table::name::each(self.face(number as u16, 0).name);
+        if name == 0 { number } else { name }
+    }
     #[rustfmt::skip]
     fn choosable_names(&self) -> &[u32] { &self.choosable }
+    /// The card of that name, before a face or half of it: a split card's id is its left half's.
+    fn named_face(&self, id: u32) -> Option<Face> {
+        let row = |i: u32| self.faces.get(usize::try_from(i.checked_sub(1)?).ok()?);
+        let whole = row(id).filter(|f| f.name == id && id <= self.name_count());
+        whole.or_else(|| row(self.dfc.named(id)?.into())).copied()
+    }
     #[rustfmt::skip]
     fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon] { &self.dungeons }
 }
@@ -703,6 +717,7 @@ impl RealBook {
         let names = faces::name_ids(cards, &token_names, &st);
         let choosable = faces::choosable(cards.len(), token_names.len(), &names);
         let faces = mech::faces(&rows, &names);
+        dfc.name(&names, cards.len() + token_names.len());
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows_of::flex(&rows);
         let flex_pips = rows.iter().any(|r| !r.flex.is_empty());

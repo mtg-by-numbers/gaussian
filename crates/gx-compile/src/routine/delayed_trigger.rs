@@ -30,7 +30,7 @@ use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::ability::{DelayedTrigger, TriggerEvent};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_prog::delayed;
 
 /// Whether `ev` is a regular event a delayed record can watch (CR 603.7):
@@ -88,7 +88,7 @@ fn held_moved(r: super::results::Read<'_>, t: &mut Text<'_>) -> Result<u8, Refus
         return Ok(reg);
     }
     if crate::toggle::on("held-moved-empty") {
-        let reg = super::sacrifice::free_set(t, "delay")?;
+        let reg = r.set(t)?;
         t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
         return Ok(reg);
     }
@@ -252,6 +252,21 @@ fn copies_event_object(list: &[Effect]) -> bool {
     })
 }
 
+/// Whether delayed trigger `d` keeps the card name chosen before it as its number (CR 603.7c, 201.4):
+/// one on damage by a source of that name, whose body does not read the amount the number replaces.
+pub(crate) fn keeps_name(d: &DelayedTrigger) -> bool {
+    let named = |f: &Filter| match f {
+        Filter::ChosenName => true,
+        Filter::AllOf(v) => v.contains(&Filter::ChosenName),
+        _ => false,
+    };
+    let kept = d.hold.is_some() || d.subject.is_some() || d.player.is_some() || d.number.is_some();
+    matches!(&d.event, TriggerEvent::Damage(x) if named(&x.sources))
+        && !kept
+        && !d.first
+        && !super::targets::reads_event_amount(&d.body)
+}
+
 /// The register of the number trigger `d` keeps, read as the routine runs (CR 608.2h). Only a
 /// trigger on a step keeps one: another event has an amount of its own.
 fn kept_number(
@@ -275,12 +290,29 @@ fn kept_number(
     }
 }
 
+/// The key bit of how long a repeated trigger lasts. `next` without `once` is "until your next turn":
+/// it repeats until the controller's next turn begins (CR 611.2a, 603.7), so it cannot follow an object
+/// or keep a player (their key bits are the link id's). A `first` one lasts for the rest of the game
+/// and keeps nothing but its card (CR 702.192a).
+fn lasts(d: &DelayedTrigger, batched: bool) -> Result<u16, Refusal> {
+    if !d.first {
+        return Ok(if d.next && !d.once {
+            delayed::UNTIL_TURN
+        } else {
+            0
+        });
+    }
+    let kept = d.hold.is_some() || d.subject.is_some() || d.player.is_some() || d.number.is_some();
+    if !d.next || d.once || kept || batched {
+        return Err("engine:delayed trigger first time".into());
+    }
+    Ok(delayed::FIRST)
+}
+
 /// Compiles the making of delayed trigger `d` (CR 603.7a).
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    // `next` without `once` is "until your next turn": it repeats until the controller's
-    // next turn begins (CR 611.2a, 603.7), so it cannot follow an object or keep a player
-    // (their key bits are the link id's).
-    let until_turn = d.next && !d.once;
+    let lasts = lasts(d, t.batched)?;
+    let until_turn = lasts == delayed::UNTIL_TURN;
     if !supported_event(&d.event) || (until_turn && (d.subject.is_some() || d.player.is_some())) {
         return Err("engine:delayed trigger next occurrence".into());
     }
@@ -302,6 +334,10 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         }
     };
     let number_reg = match &d.number {
+        None if keeps_name(d) => {
+            let r = super::choose_type::name_reg(t).filter(|&r| r < 8);
+            Some(r.ok_or(crate::filter::CHOSEN_SITE)?)
+        }
         None => None,
         Some(n) => Some(kept_number(n, d, c, t)?),
     };
@@ -319,10 +355,7 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         t.lines.push(format!("LINK r{src}, #{}", delayed::LINK));
     }
     let once = d.once && !crate::toggle::on("delayed-fires-every-time");
-    let mut key = delayed::key(!d.next, d.subject.is_some(), once);
-    if until_turn {
-        key |= delayed::UNTIL_TURN;
-    }
+    let mut key = delayed::key(!d.next, d.subject.is_some(), once) | lasts;
     if let Some(reg) = held_reg {
         key |= delayed::held(reg);
         if copies && player_reg.is_none() {

@@ -1,10 +1,6 @@
 //! `gx-front::lower::lanes::m1p_zonerepl`: the M1P-8b lane's lowering (CR 614.1a,
-//! 614.1c, 614.12, 113.6, 401.3). Four static `Replacement` abilities:
+//! 614.1c, 614.12, 113.6, 401.3). Three static `Replacement` abilities:
 //!
-//! - active `Battlefield`, event `Enter` of any filter but the source itself, body one `ModifyEvent` `SetTapped true`:
-//!   creatures your opponents control entering tapped is
-//!   [`Repl::EntersTapped`], as is the same body over any other filter; the
-//!   body `SetTapped false` is [`Repl::EntersUntapped`];
 //! - active `Battlefield`, event `ZoneChange` from nowhere in particular to
 //!   `Graveyard` of an instant or sorcery card (`AllOf[AnyOf[Instant, Sorcery],
 //!   OwnedBy(All), IsCard]` or `Not(Token)`), body one `ModifyEvent`
@@ -38,14 +34,10 @@ use gx_ir::ability::{Ability, Repl};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{CardType, Filter, ObjRef, Relation, Zone};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -91,9 +83,6 @@ fn lower(x: &Value) -> Option<Repl> {
     let event = field(x, "event");
     if x.obj()?.len() != 3 {
         return None;
-    }
-    if let Some(e) = event.get("Enter") {
-        return enters_tapped(x, e, ins);
     }
     if let Some(e) = event.get("Object") {
         return regenerate_self(x, e, ins);
@@ -153,26 +142,6 @@ fn discard_instead(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
         by: Relation::Opponent,
         to: Destination::BattlefieldYours,
     })
-}
-
-/// "Creatures your opponents control enter tapped", "permanents enter
-/// tapped" and "lands you control enter untapped" (CR 614.1c, 614.12).
-fn enters_tapped(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
-    if field(x, "active").str() != Some("Battlefield") || e.obj()?.len() != 1 {
-        return None;
-    }
-    let objects = filter::filter(field(e, "objects")).ok()?;
-    let [one] = ins else { return None };
-    let tapped = change(one)?.get("SetTapped")?;
-    // The source itself is not on the battlefield as it enters: not this shape.
-    if matches!(objects, Filter::SameObject(_)) {
-        return None;
-    }
-    match tapped {
-        Value::Bool(true) => Some(Repl::EntersTapped(objects)),
-        Value::Bool(false) => Some(Repl::EntersUntapped(objects)),
-        _ => None,
-    }
 }
 
 /// The moves to a graveyard from anywhere (CR 614.1a, 113.6, 401.3), and
@@ -314,18 +283,3 @@ fn ability(a: &Value) -> Answer<Ability> {
     lower(replacement(a)?).map(|r| Ok(Ability::Replacement(r)))
 }
 
-/// Whether this lane lowers ability `a` although the kinds it names (its
-/// active zone, the shuffled destination, the reveal) are lowered nowhere else.
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(
-        k,
-        "ReplacementActive::Battlefield"
-            | "ReplacementActive::Everywhere"
-            | "ReplacementEvent::Discard"
-            | "Destination::OwnersBattlefield"
-            | "Destination::OwnersLibraryShuffled"
-            | "Operation::Reveal"
-            | "ReplacementEvent::Object"
-            | "ReplacedObjectEvent::Destroyed"
-    ) && replacement(a).and_then(lower).is_some()
-}

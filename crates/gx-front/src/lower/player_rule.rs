@@ -5,6 +5,8 @@
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | `PlayerRule::HandSize` `"Unlimited"` | `Rule::NoMaxHandSize` | 402.2 |
+//! | `PlayerRule::UntapLimit`, a constant amount | `Rule::UntapLimit(n, f)` | 502.3 |
+//! | `PlayerRule::DamageLifeFloor` a constant | `Rule::DamageFloor(n)` | 614.1, 120.3a |
 //! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
 //! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
@@ -41,9 +43,6 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility};
 
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "player_rule/5";
-
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
     match v.obj()? {
@@ -53,7 +52,9 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 6] = [
+const OWNED: [&str; 8] = [
+    "UntapLimit",
+    "DamageLifeFloor",
     "HandSize",
     "AdditionalLandPlays",
     "SpellTiming",
@@ -97,6 +98,22 @@ fn hand_change(v: &Value) -> Result<i8, Refusal> {
     by.and_then(|n| i8::try_from(n).ok())
         .filter(|n| *n != 0)
         .ok_or_else(|| shape("hand size"))
+}
+
+/// A constant that fits a byte.
+fn small(v: &Value) -> Option<u8> {
+    (kind(v) == Some("Constant"))
+        .then_some(args(v))
+        .and_then(Value::int)
+        .and_then(|n| u8::try_from(n).ok())
+}
+
+/// "Can't untap more than N [permanents] during their untap steps" (CR 502.3).
+fn untap_limit(v: &Value) -> Result<Rule, Refusal> {
+    let bad = || shape("untap limit");
+    super::statics::check_keys(v, &["amount", "permanents"]).map_err(|_| bad())?;
+    let n = v.get("amount").and_then(small).ok_or_else(bad)?;
+    filter(v.get("permanents").unwrap_or(&Value::Null)).map(|f| Rule::UntapLimit(n, f))
 }
 
 /// "Can't play lands" (CR 305.2, 101.2): any land, from anywhere. A ban on some lands or from one
@@ -218,6 +235,11 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
         // that sets it would win (CR 613.7), and no row says when it began.
         Some(("HandSize", s)) => Change::Rule(Box::new(Rule::HandSizeBy(hand_change(s)?))),
         Some(("Prohibit", v)) => Change::Rule(Box::new(land_ban(v)?)),
+        // CR 614.1: "damage that would reduce your life total to less than N reduces it to N instead".
+        Some(("DamageLifeFloor", n)) => Change::Rule(Box::new(Rule::DamageFloor(
+            small(n).ok_or_else(|| shape("life floor"))?,
+        ))),
+        Some(("UntapLimit", v)) => Change::Rule(Box::new(untap_limit(v)?)),
         Some(("AdditionalLandPlays", v)) => {
             Change::Rule(Box::new(Rule::ExtraLands(land_plays(v)?)))
         }
@@ -252,24 +274,27 @@ fn who(affected: &Value) -> Result<PlayerSet, Refusal> {
     set.ok_or_else(|| shape("player rule players"))
 }
 
-/// The bare action the change `c` prohibits ("GainLife").
-fn bare(c: &Value) -> Option<&str> {
+/// The action the change `c` of players prohibits ("GainLife").
+fn prohibited(c: &Value) -> Option<&Value> {
     if kind(c) != Some("PlayerRule") {
         return None;
     }
     match only(args(c))? {
-        ("Prohibit", action) => action.str(),
+        ("Prohibit", action) => Some(action),
         _ => None,
     }
 }
 
-/// Whether every change of a static says "players can't gain life" or "can't draw cards"
-/// (CR 101.2, 119.7, 121.3), which `lower::statics` lowers.
-pub(super) fn all_bare_gain_or_draw(changes: &[Value]) -> bool {
+/// Whether every change of a static is an event that can't happen to players: "players can't gain
+/// life", "can't draw cards" or "can't get counters" (CR 101.2, 119.7, 121.3, 122.1), which
+/// `lower::statics` lowers for any set of players.
+pub(super) fn all_events_cant_happen(changes: &[Value]) -> bool {
     !changes.is_empty()
-        && changes
-            .iter()
-            .all(|c| matches!(bare(c), Some("GainLife" | "Draw")))
+        && changes.iter().filter_map(prohibited).count() == changes.len()
+        && changes.iter().filter_map(prohibited).all(|a| {
+            matches!(a.str(), Some("GainLife" | "Draw"))
+                || super::rule::cant_happen(a, true).is_some()
+        })
 }
 
 /// A whole ability that is a rule the engine asks where the event would be: a ban on casting

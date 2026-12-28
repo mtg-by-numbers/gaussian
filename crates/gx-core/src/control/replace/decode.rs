@@ -342,7 +342,9 @@ pub fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut Rows<'_>,
 ) -> Result<(u16, usize), StepError> {
     let r = cx.g.regions();
-    decode_into::<G>(r.frames, r.slots, f, rows, cx.env.staging)
+    let at = decode_into::<G>(r.frames, r.slots, f, rows, cx.env.staging)?;
+    rows.read_effects(cx.env.derive.prog, cx.env.staging);
+    Ok(at)
 }
 
 /// The cursor row of the suspended `Replace` frame `f`: the event whose

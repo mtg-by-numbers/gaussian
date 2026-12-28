@@ -65,6 +65,27 @@ pub(crate) fn copy_cards(
     Ok(())
 }
 
+/// [`gx_ir::effect::KeywordAct::CastKeptCard`]: a copy, made in exile, of the card whose number the
+/// trigger's row carries, which its controller may cast without paying its mana cost (CR 702.192a,
+/// 707.12). A copy that is not cast ceases to exist (CR 704.5e).
+pub(crate) fn cast_kept_card(t: &mut Text<'_>) -> Result<(), Refusal> {
+    let s = crate::routine::sacrifice::free_set(t, "cast kept card")?;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    t.lines
+        .push(format!("COPY_OF_CARD s{s}, ctx.event_n, ctx.controller"));
+    // Wrong compile (scenario mutant, CR 702.192a): the copy has to be paid for.
+    let free = if crate::toggle::on("paradigm-copy-is-paid-for") {
+        0
+    } else {
+        CAST_FREE
+    };
+    t.lines.push(format!(
+        "CAST s{s}, #{}, #65535",
+        free | CAST_MAY | CAST_ONE
+    ));
+    Ok(())
+}
+
 /// Splits the test `f` of a spell. "An instant or sorcery spell with mana value 3 or
 /// less" is a test of the face being cast, so an adventurer creature card whose
 /// Adventure is one passes; "a creature spell" is not cast as that Adventure. Beside

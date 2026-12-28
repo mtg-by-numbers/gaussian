@@ -149,6 +149,10 @@ pub mod prop {
     /// The object that gave the resolving ability to its source (CR 113.10, 201.5a), a reference
     /// that may be gone (CR 400.7); the operand is not read ([`crate::spell::names_giver`]).
     pub const GIVEN_BY: u8 = 53;
+    /// The other object of the event the resolving triggered ability is about (CR 603.2, 608.2h),
+    /// such as the spell or ability a permanent became the target of: a reference that may be gone
+    /// (CR 400.7); the operand is not read ([`crate::spell::names_other`]).
+    pub const EVENT_OTHER: u8 = 54;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

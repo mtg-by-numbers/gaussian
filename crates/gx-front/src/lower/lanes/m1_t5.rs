@@ -23,20 +23,16 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::shape;
+use crate::lower::{constant, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Effect, Recipient, TargetCount, TargetForm, TargetRead};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Expr::DistributedShare"];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     number: Some(number),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -61,11 +57,6 @@ struct Word {
     run: bool,
 }
 
-fn constant(v: &Value) -> Option<i64> {
-    (v.get("kind")?.str()? == "Constant")
-        .then(|| v.get("args")?.int())
-        .flatten()
-}
 
 /// The divided word of spell, activated or triggered ability `a`, when it is
 /// one this lane lowers.
@@ -471,7 +462,3 @@ fn number(v: &Value) -> Answer<Num> {
     Some(i.map(Num::Share).ok_or_else(|| shape("divided share")))
 }
 
-/// The word's count kind is lowered here, in a divided spell, activated or triggered ability only.
-fn exempt(a: &Value, k: &str) -> bool {
-    k == "Count::Between" && word(a).is_some_and(|w| spread(a, &w).is_some())
-}

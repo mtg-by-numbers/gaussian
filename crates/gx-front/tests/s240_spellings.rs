@@ -184,7 +184,7 @@ fn unlowered_s240_shapes_refuse_by_kind_name() {
     let why = lower::judge(&Schema::new(&min_schema).unwrap(), &face(&spell(cases[1].0)))
         .expect_err("judged refusal");
     assert!(
-        why.iter().any(|k| k == "TurnPartAnchor::AfterCurrentPhase"),
+        why.iter().any(|k| k == "Operation::AddPhases"),
         "{why:?}"
     );
 }

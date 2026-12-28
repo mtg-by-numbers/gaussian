@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::event::verify::is_damaged;
+use crate::zone::ZoneKind;
 
 /// The zone a move from `from` to `to` ends in: `to` (CR 701.13a: an
 /// exiled permanent goes to exile).
@@ -141,7 +142,8 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// CR 712.9, 712.11a: a move onto the battlefield may name the face the
     /// permanent enters with (`b`, [`enter_face`]; 0 from a `Create`, whose
-    /// `b` is its card); elsewhere `b` is ignored. With [`enter_face::TAPPED`]
+    /// `b` is its card); in a library `b` says who knows the card there ([`seen`]), elsewhere it is
+    /// ignored. With [`enter_face::TAPPED`]
     /// (or [`enter_face::CREATE_TAPPED`] in `flags` on `Create`) it enters
     /// tapped (CR 614.1d, 707.2): the status bit, no `Tap` event, so it never
     /// "becomes tapped" (701.26a). A `b` of that bit alone names no face.
@@ -156,8 +158,11 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             return;
         }
-        if b == 0 || to != zone::battlefield(self.n) {
+        if b == 0 {
             return;
+        }
+        if to != zone::battlefield(self.n) {
+            return self.seen_put(si, b, to);
         }
         if let Some(sl) = self.slots.get_mut(si) {
             if b & !enter_face::TAPPED != 0 {
@@ -166,6 +171,17 @@ impl<B: MarkOps> Regions<'_, B> {
             if b & enter_face::TAPPED != 0 {
                 sl.status |= status::TAPPED;
             }
+        }
+    }
+
+    /// The card in slot `si`, just put into a library `to`, is known there to the seats `b` names ([`seen`]).
+    #[cold]
+    #[inline(never)]
+    fn seen_put(&mut self, si: usize, b: u32, to: u8) {
+        if zone::kind(to, self.n) == ZoneKind::Library
+            && let Some(sl) = self.slots.get_mut(si)
+        {
+            sl.known = (b >> seen::SEATS) as u8;
         }
     }
 
@@ -362,9 +378,17 @@ impl<B: MarkOps> Regions<'_, B> {
     /// under another player's control names that seat, and a player who plays a
     /// land from exile or another zone puts it under their own control, whoever
     /// owns it (CR 108.3); the move's journal row covers the slot. Not a
-    /// control-changing effect (no layer-2 record).
+    /// control-changing effect (no layer-2 record). What replaces who it enters under (CR 616.1b,
+    /// [`zone::under`]) goes before all of these, for a resolving spell and a created token too.
     fn enter_under(&mut self, ev: &Event, (si, from, to): (usize, u8, u8), cause: Cause) {
-        if matches!(cause, Cause::Effect | Cause::Play)
+        if to == zone::battlefield(self.n)
+            && let Some(seat) = zone::under(ev.c())
+            && usize::from(seat) < self.n
+        {
+            if let Some(s) = self.slots.get_mut(si) {
+                s.set_controller(seat);
+            }
+        } else if matches!(cause, Cause::Effect | Cause::Play)
             && to == zone::battlefield(self.n)
             && from != zone::stack(self.n)
             && (ev.seat() as usize) < self.n
@@ -736,6 +760,41 @@ pub(super) fn incarnation_wrap() -> EmitError {
         free: 0,
     }
     .into()
+}
+
+/// A `ZoneMove`'s `b` on a move into a library that is not a `Create`: who knows the card there. Beside
+/// `pile`'s bits 0 and 1.
+pub mod seen {
+    use super::super::*;
+
+    /// It goes there in a random order with other cards: nobody knows which is which. An instruction says
+    /// so; [`of`] reads it.
+    pub const RANDOM: u32 = 1 << 5;
+    /// Every player sees which card it is that moves, so who knew it still does. An instruction says so;
+    /// [`of`] reads it.
+    pub const SHOWN: u32 = 1 << 6;
+    /// The low bit of the mask of the seats that know it.
+    pub const SEATS: u32 = 8;
+
+    /// `ev.b` with the seats that know the card once `ev` has put it into a library
+    /// ([`zone::known_in_library`]). `beside`: it goes to one place together with other cards, so only its
+    /// owner, who arranges them, knows the order (CR 401.4). Asked before the row is emitted: the move
+    /// itself does not look at what the card was, which every other move would pay for.
+    pub fn of<B: ?Sized>(r: &Regions<'_, B>, ev: &Event, beside: bool) -> u32 {
+        let Some(sl) = r.slots.get(usize::from(ObjRef::from_u32(ev.a).slot)) else {
+            return ev.b;
+        };
+        let from = (sl.zone, ev.b & SHOWN != 0);
+        let mut known = zone::known_in_library((sl.known, sl.owner()), from, r.n, r.seat_facts);
+        if beside {
+            known &= zone::widen_seat(sl.owner(), r.seat_facts);
+        }
+        if ev.b & RANDOM != 0 {
+            known = 0;
+        }
+        // A move that a replacement sent here from the battlefield still names a face there.
+        ev.b & !(0xff << SEATS) | u32::from(known) << SEATS
+    }
 }
 
 /// A `ZoneMove`'s `b` on a move onto the battlefield that is not a

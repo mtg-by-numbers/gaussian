@@ -28,14 +28,25 @@ group! {
     CastGroupFirstTargetOnly,
     /// A row about "a spell" hears an ability too: what targets is not asked (CR 603.2).
     BecomesTargetOfAnything,
+    /// "Counter that spell or ability" names the permanent it targets (CR 603.2 broken).
+    TargetingSpellIsThePermanent,
+    /// "Whenever you become the target" asks who targets, not who is targeted (CR 603.2 broken).
+    PlayerTargetAsksTheCaster,
     /// What a permanent was a target of this turn is not remembered, so each time is the first (CR 603.2).
     TargetedTurnNotWritten,
     /// That a permanent became tapped this turn is not remembered, so each time is the first (CR 603.2).
     TappedTurnNotWritten,
     /// Anything noted on a permanent this turn counts as "became tapped" (CR 603.2).
     TappedTurnReadsAnyMark,
+    /// That counters were put on a permanent this turn is not remembered, so each time is the first (CR 603.2).
+    FirstCounterNotWritten,
+    /// A counter of any kind put on a permanent counts as a +1/+1 counter and a charge counter (CR 122.1).
+    FirstCounterOfAnyKind,
     /// "Leaves the battlefield without dying" hears a permanent that dies too (CR 700.4 broken).
     LeaveAliveHearsADeath,
+    /// "That spell or ability" is whatever stands next on the stack as the trigger resolves, not what
+    /// made the permanent a target (CR 603.2, 608.2h).
+    EventOtherIsNextOnTheStack,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -48,10 +59,15 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastGroupIsTheSpell, "cast-group-is-the-spell"),
     (M::CastGroupFirstTargetOnly, "cast-group-first-target-only"),
     (M::BecomesTargetOfAnything, "becomes-target-of-anything"),
+    (M::TargetingSpellIsThePermanent, "targeting-spell-is-the-permanent"),
+    (M::PlayerTargetAsksTheCaster, "player-target-asks-the-caster"),
     (M::TargetedTurnNotWritten, "targeted-turn-not-written"),
     (M::TappedTurnNotWritten, "tapped-turn-not-written"),
     (M::TappedTurnReadsAnyMark, "tapped-turn-reads-any-mark"),
+    (M::FirstCounterNotWritten, "first-counter-not-written"),
+    (M::FirstCounterOfAnyKind, "first-counter-of-any-kind"),
     (M::LeaveAliveHearsADeath, "leave-alive-hears-a-death"),
+    (M::EventOtherIsNextOnTheStack, "event-other-is-next-on-the-stack"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -137,6 +153,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TargetingSpellIsThePermanent,
+        &["603.2"],
+        &["a-real-artifact-counters-a-spell-that-targets-its-controller"],
+    ),
+    (
+        M::PlayerTargetAsksTheCaster,
+        &["603.2"],
+        &["a-real-artifact-counters-a-spell-that-targets-its-controller"],
+    ),
+    (
         M::BecomesTargetOfAnything,
         &["603.1"],
         &["a-trigger-on-becoming-the-target-of-a-spell-does-not-hear-an-ability"],
@@ -157,12 +183,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-that-cant-be-regenerated-still-becomes-tapped-for-the-first-time"],
     ),
     (
+        M::FirstCounterNotWritten,
+        &["603.1"],
+        &["a-real-creature-counts-only-the-first-counters-of-the-turn-on-each-other-permanent"],
+    ),
+    (
+        M::FirstCounterOfAnyKind,
+        &["603.1"],
+        &["a-real-creature-that-got-another-counter-first-still-hears-its-first-plus-one-counter"],
+    ),
+    (
         M::LeaveAliveHearsADeath,
         &["603.1", "614.6"],
         &[
             "a-real-token-that-dies-has-not-left-without-dying",
             "a-real-creature-exiled-instead-of-dying-left-without-dying",
         ],
+    ),
+    (
+        M::EventOtherIsNextOnTheStack,
+        &["603.2"],
+        &["a-real-creature-counters-the-spell-that-made-it-a-target-not-the-trigger-below-it"],
     ),
 ];
 
@@ -176,8 +217,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastGroupIsTheSpell, "gx-core::trigger::group"),
     (M::CastGroupFirstTargetOnly, "gx-core::trigger::group"),
     (M::BecomesTargetOfAnything, "gx-core::trigger::program"),
+    (M::TargetingSpellIsThePermanent, "gx-core::trigger::observe"),
+    (M::PlayerTargetAsksTheCaster, "gx-core::trigger::program::keyword"),
     (M::TargetedTurnNotWritten, "gx-core::trigger::becomes_target"),
     (M::TappedTurnNotWritten, "gx-core::trigger::tapped"),
     (M::TappedTurnReadsAnyMark, "gx-core::trigger::cond"),
+    (M::FirstCounterNotWritten, "gx-core::trigger::tapped"),
+    (M::FirstCounterOfAnyKind, "gx-core::trigger::tapped"),
     (M::LeaveAliveHearsADeath, "gx-view::trig_index::classes"),
+    (M::EventOtherIsNextOnTheStack, "gx-core::trigger::group"),
 ];

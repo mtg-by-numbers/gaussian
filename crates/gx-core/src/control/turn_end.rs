@@ -168,7 +168,7 @@ pub(super) fn advance_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     // (inside this combat phase, base or added), while keeping any extra
     // phase queued after `PHASE | COMBAT`.
     for e in 0..n_ins {
-        let after = inserted.get(2 * usize::from(e) + 1).copied().unwrap_or(0);
+        let after = gx_state::event::plan_entry::get(&inserted, e).1;
         if (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&after) {
             pos.done |= 1 << e;
         }

@@ -55,7 +55,9 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
         // The program filter reads the source's choice (CR 607.2).
-        Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
+        Filter::ChosenType | Filter::ChosenColour | Filter::ChosenName => {
+            return Err(atom("chosen"));
+        }
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {
             return Err("engine:attacking player not built".into());
         }
@@ -144,6 +146,7 @@ fn plain_refusal(f: &Filter) -> &'static str {
         Filter::SharesNameWith(_) => "shares name",
         Filter::SharesWith(..) | Filter::Alike { .. } => "shares",
         Filter::SharesColourAmong(_) => "common colour",
+        Filter::SharesWithSet(..) => "shares with a set",
         Filter::HasTargetMatching(_)
         | Filter::HasTargetPlayer(_)
         | Filter::SingleTarget

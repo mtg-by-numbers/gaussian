@@ -212,6 +212,7 @@ at_random: false,
 rule: None,
                 keep: KEPT + 63,
                 rest: None,
+                each: None,
             })),
             Effect::Sacrifice {
                 players: PlayerSet::One(by),

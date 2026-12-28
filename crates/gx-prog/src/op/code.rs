@@ -234,7 +234,7 @@ impl OpGroup {
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"; 0xBE and 0xBF stay unused). It starts
 /// past the last row; a hole below it (0xC1 to 0xDB) is assignable too.
-pub const FREE: (u8, u8) = (0xDE, 0xFF);
+pub const FREE: (u8, u8) = (0xDF, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -618,6 +618,8 @@ ops! {
     // CR 707.12: `val` copies of each card of the set, made in the zone the card is in and owned by the seat; the set
     // then holds the copies in place of the cards.
     CopyCard = 0xDD "COPY_CARD" Overflow [Set Val Obj] reads [ZONE] chars [] emits [ZoneMove FrameSet];
+    // CR 702.192a, 707.12: one copy of the card with number `val`, made in exile and owned by the seat, into the set.
+    CopyOfCard = 0xDE "COPY_OF_CARD" Overflow [Set Val Obj] reads [ZONE] chars [] emits [ZoneMove FrameSet];
 }
 
 const NO_ROW: u8 = 0xFF;

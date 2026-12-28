@@ -85,13 +85,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PutWordFirstOnly,
         &["110.1"],
-        &["a-real-sorcery-returns-both-chosen-creature-cards-tapped-after-a-sacrifice"],
+        &[
+            "a-real-sorcery-returns-both-chosen-creature-cards-tapped-after-a-sacrifice",
+            "a-real-aura-returns-an-aura-and-an-equipment-attached-to-its-own-creature",
+            "a-real-return-of-two-cards-attached-to-the-creature-returned-before-them",
+            "a-real-aura-returns-nine-equipment-attached-to-its-own-creature",
+        ],
     ),
     (
         M::WordFoldSkipsSecond,
         // The X counters word of 6dbeeb49 (the 107.3 stem) is a run word since #4344: no fold.
         &["115.1a"],
-        &["a-real-spell-destroys-one-permanent-for-each-of-several-opponents"],
+        &[
+            "a-real-spell-destroys-one-permanent-for-each-of-several-opponents",
+            "a-real-spell-counters-three-spells-and-untaps-three-permanents",
+        ],
     ),
     (
         M::ExileWordFirstOnly,

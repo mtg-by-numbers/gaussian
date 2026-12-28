@@ -9,7 +9,7 @@ gx_alloc::install!();
 use gx_front::ir::ability::Ability;
 use gx_front::ir::scoped::ScopeZone;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, cycling, families};
+use gx_front::lower::{ability};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -45,23 +45,6 @@ fn lower(v: &Value) -> Result<Ability, String> {
 
 fn refusal(v: &Value) -> String {
     lower(v).err().unwrap_or_default()
-}
-
-#[test]
-fn cycling_registers_its_kinds() {
-    for k in [
-        "Ability::Scoped",
-        "ActivationOrigin::Cycling",
-        "DiscardKind::Cycling",
-    ] {
-        assert!(cycling::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "cycling")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, cycling::KINDS);
-    assert_eq!(f.version, cycling::VERSION);
 }
 
 /// CR 702.29a: cycling `{2}` is a hand ability that discards the card and

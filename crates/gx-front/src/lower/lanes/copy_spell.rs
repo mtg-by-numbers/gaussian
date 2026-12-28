@@ -25,9 +25,6 @@ use gx_ir::filter::ObjSet;
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::CopyOnStack", "Operation::Retarget", "NewTargets::May", "NewTargets::AnyNumber", "NewTargets::Must", "NewTargets::Same", "NewTargets::Each", "NewTargets::To", "ObjectRef::SoleTargetOf"];
-
 /// This lane's hooks: the `CopyOnStack` operation.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),

@@ -334,9 +334,8 @@ pub enum Repl {
         /// Combat damage, noncombat damage or both (CR 120.2).
         kind: DamageClass,
     },
-    /// "Objects passing the filter enter tapped": another object's entering
-    /// is modified (CR 614.1c, 614.12). M1P-0d.
-    EntersTapped(Filter),
+    /// What enters is changed: tapped, with more counters, exiled instead (CR 614.1, 614.12).
+    Entering(Box<crate::enter::Changed>),
     /// "If an object passing `objects` would be put into a graveyard from
     /// anywhere, put it into `to` instead" (CR 614.1a). M1P-0d.
     ToGraveyardInstead {
@@ -523,9 +522,6 @@ pub enum Repl {
         /// What the prevention is followed by.
         then: crate::shield::DamageThen,
     },
-    /// "Objects passing the filter enter untapped": another object's entering
-    /// is modified, whatever tapped it (CR 614.1c, 614.12, 616.1).
-    EntersUntapped(Filter),
     // #2726 (D-LABEL append)
     /// "If a source (a spell) you control would deal damage to an opponent,
     /// prevent that damage" and then `then`, by the amount prevented: one
@@ -801,6 +797,10 @@ pub struct DelayedTrigger {
     /// The number the trigger keeps (CR 603.7c), read as the creating ability resolves
     /// (CR 608.2h) and named in the body by `Expr::EventAmount`.
     pub number: Option<crate::value::Value>,
+    /// It lasts for the rest of the game, keeps the card of the source, and is made only the first
+    /// time a spell of this name resolves under this controller (CR 702.192a): with `next`, and
+    /// with nothing else kept.
+    pub first: bool,
 }
 
 impl TriggerEvent {

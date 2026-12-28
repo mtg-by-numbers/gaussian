@@ -403,6 +403,20 @@ fn own_fully_unlock(prog: &dyn Program, ev: &Event, e: &TrigEntry) -> bool {
         })
 }
 
+/// The matching of the entries that hear an event as it is once it has happened (phase 4), with
+/// what the matches keep of it ([`group::mark_others`]).
+pub(super) fn collect_new<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    rows: &[Event],
+    batch: u16,
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    collect(g, d, prog, rows, batch, false, out)?;
+    group::mark_others(d, prog, rows, out)
+}
+
 /// One phase's matching over `rows` (08 "Observe"); `back` selects phase 2.
 pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -589,6 +603,9 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
         // Engine point (CR 509.3c, 603.2): the declaration of blockers
         // names no attacker for its group.
         0
+    } else if ev.kind == K::Act as u8 && e.flags & flags::GROUP != 0 && stack_subject(prog, e, ev) {
+        // CR 603.2, 115.1: "that spell or ability", which targets the permanent or the player.
+        ev.b
     } else if ev.kind == K::DeclareBlocker as u8
         && e.flags & flags::GROUP != 0
         && attacker_subject(prog, e)
@@ -606,6 +623,25 @@ fn leader_subject<G: EmitStore + Source + ?Sized>(
         e.source
     } else {
         at.subject
+    }
+}
+
+/// Whether `e`'s row, about the target `ev` names, reads the spell or ability that targets it as its group.
+#[cold]
+#[inline(never)]
+fn stack_subject(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> bool {
+    use gx_prog::spell::{On, this};
+    use gx_state::event::emit::act_kind;
+    // Engine point (CR 115.1): wrong, the group is the permanent.
+    if gx_state::mutant::on("targeting-spell-is-the-permanent") {
+        return false;
+    }
+    match ev.cause {
+        act_kind::PLAYER_TARGETED => true,
+        act_kind::BECOMES_TARGET => prog
+            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
+            .is_some_and(|t| t.on == On::BecomesTarget && t.this & this::STACK_OBJECT != 0),
+        _ => false,
     }
 }
 

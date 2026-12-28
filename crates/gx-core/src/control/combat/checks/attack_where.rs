@@ -11,7 +11,6 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::{Active, Row, matches_creature, passes};
-use crate::control::combat::defended::defending_of_source;
 use crate::control::combat::{Unit, field, members, target_seat, ty, unit};
 use crate::control::{Ctx, GameStore};
 
@@ -115,7 +114,13 @@ impl Active {
                 continue;
             }
             let hit = if kind == Kind::CantAttackYou {
-                names_you(&row, d)
+                let owner = row.check.flags & flags::OWNER != 0;
+                let you =
+                    cx.g.regions()
+                        .slots
+                        .get(usize::from(row.slot))
+                        .map(gx_state::store::d01_store_identity_zones::Slot::owner);
+                names_you(&row, you.filter(|_| owner).unwrap_or(row.ctl), d)
             } else {
                 // "Unless" the defender controls one, or (`DEFENDER_CONTROLS`) "if" they do.
                 controls(cx, &c, &row, d.seat())
@@ -157,34 +162,15 @@ impl Active {
     }
 }
 
-/// Whether `d` is the source's controller, or with
-/// [`flags::OR_PLANESWALKERS`] a planeswalker they control (CR 508.1c).
-fn names_you(row: &Row, d: Defending) -> bool {
+/// Whether `d` is the player `you`, the source's controller or with [`flags::OWNER`] its owner, or
+/// with [`flags::OR_PLANESWALKERS`] a planeswalker they control (CR 108.3, 508.1c).
+fn names_you(row: &Row, you: u8, d: Defending) -> bool {
     match d {
-        Defending::Player(s) => s == row.ctl,
+        Defending::Player(s) => s == you,
         Defending::Permanent { seat, walker } => {
-            walker && seat == row.ctl && row.check.flags & flags::OR_PLANESWALKERS != 0
+            walker && seat == you && row.check.flags & flags::OR_PLANESWALKERS != 0
         }
     }
-}
-
-/// Whether the defending player of attacker `a` controls as many permanents that pass the
-/// check's `who` filter as it asks, with that player as "you" (CR 506.2, 509.1b,
-/// [`flags::DEFENDER_CONTROLS`]). `false` for a creature that attacks nothing.
-pub(super) fn defender_controls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    c: &Check,
-    row: &Row,
-    a: &Unit,
-) -> bool {
-    let need = usize::from(c.pips[0]);
-    let seat = defending_of_source(cx.g, a.obj.to_u32());
-    let bf = field(cx);
-    let theirs = members(&bf, 0).filter(|&p| {
-        unit(cx, p)
-            .is_some_and(|w| w.controller == seat && passes(cx, &c.who, &w, (seat, row.slot)))
-    });
-    seat != gx_prog::filter::NO_DEFENDING && theirs.take(need).count() == need
 }
 
 /// Whether `seat` controls a permanent that passes the check's `by` filter,

@@ -113,18 +113,31 @@ fn draw_and_mill_union_dynamic_count_evaluates_once_before_loop() {
         let b = ability::body(Some(&body), targets.clone()).expect("dynamic union lowers");
         let c = compile(&b, &Subtypes::default()).expect("dynamic union compiles");
         assert!(c.library, "{kind} union touches libraries");
-        let expected = format!(
-            "COUNT r1, #0\n\
-             FOR_EACH_SEAT r2, #0, #9\n\
-             EQ r3, r2, ctx.controller\n\
-             JUMP_IF r3, #7\n\
-             EQ r3, r2, r0\n\
-             JUMP_IF r3, #7\n\
-             JUMP #8\n\
-             {op_name} r2, r1\n\
-             NEXT #1\n\
-             RET"
-        );
+        // The loop from op `at`, its seat in `r` and its test in the register after.
+        let walk = |at: usize, r: u8| {
+            let (k, act, next) = (r + 1, at + 6, at + 7);
+            format!(
+                "FOR_EACH_SEAT r{r}, #0, #{}\n\
+                 EQ r{k}, r{r}, ctx.controller\n\
+                 JUMP_IF r{k}, #{act}\n\
+                 EQ r{k}, r{r}, r0\n\
+                 JUMP_IF r{k}, #{act}\n\
+                 JUMP #{next}\n\
+                 {op_name} r{r}, r1\n\
+                 NEXT #{at}\n",
+                at + 8
+            )
+        };
+        let expected = match kind {
+            // CR 101.4: they mill at once, up to the 80 cards for each that a batch holds.
+            "Mill" => format!(
+                "COUNT r1, #0\nLE r2, r1, #80\nJUMP_IF_NOT r2, #14\nBATCH_OPEN\n{}BATCH_CLOSE\n\
+                 JUMP #22\n{}RET",
+                walk(4, 3),
+                walk(14, 3)
+            ),
+            _ => format!("COUNT r1, #0\n{}RET", walk(1, 2)),
+        };
         let want = assemble_text(&expected).expect("expected ops assemble");
         assert_eq!(
             format!("{:?}", c.ops),

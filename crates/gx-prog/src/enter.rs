@@ -56,6 +56,10 @@ pub mod counted {
     pub const SUM_MANA_VALUE: u8 = 7;
     /// The times the controller cast a commander of theirs from the command zone (CR 903.8).
     pub const CMDR_CASTS: u8 = 8;
+    /// The counters of the kind `conds[1].value` on the objects, together (CR 122.1).
+    pub const COUNTERS: u8 = 9;
+    /// The life total of the controller, 0 for less (CR 119.1, 107.1b).
+    pub const LIFE: u8 = 10;
     /// The bits of `conds[1].cmp` that hold the kind; the others hold one less than the number
     /// each is times ("two counters for each ...", CR 122.6).
     pub const KIND: u8 = 0x0F;
@@ -83,6 +87,8 @@ pub mod counted {
         (TALLY, "TALLY"),
         (SUM_MANA_VALUE, "SUM_MANA_VALUE"),
         (CMDR_CASTS, "CMDR_CASTS"),
+        (COUNTERS, "COUNTERS"),
+        (LIFE, "LIFE"),
     ];
 }
 
@@ -202,6 +208,8 @@ pub mod flags {
     /// It enters tapped when both of the entry's conditions hold (CR
     /// 614.1c, 614.12), read as the permanent would enter.
     pub const TAPPED_IF: u8 = 8;
+    /// It enters under the control of an opponent of its controller's choice (CR 614.1c, 616.1b).
+    pub const UNDER: u8 = 16;
     /// Its echo is due whenever it comes under a player's control (CR
     /// 702.30a): entering and a control change write the "echo due" mark
     /// (`gx_core::act::echo`) that `cond::ECHO` reads.

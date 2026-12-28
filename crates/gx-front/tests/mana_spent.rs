@@ -6,7 +6,7 @@ gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::index::Index;
-use gx_front::lower::{ability, arith, filter};
+use gx_front::lower::{ability, filter};
 use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
@@ -33,18 +33,6 @@ const SOURCE: &str = r#"{"kind":"Source"}"#;
 const EVENT_SUBJECT: &str = r#"{"kind":"EventSubject"}"#;
 const TARGET0: &str = r#"{"kind":"Target","args":{"slot":0,"index":0}}"#;
 const CANDIDATE: &str = r#"{"kind":"Candidate"}"#;
-
-#[test]
-fn arith_registers_mana_spent_kinds() {
-    for k in [
-        "Expr::ManaSpent",
-        "SpentManaAggregation::Count",
-        "SpentManaAggregation::DistinctColors",
-        "SpentManaAggregation::MaximumPerColor",
-    ] {
-        assert!(arith::KINDS.contains(&k), "missing kind {k}");
-    }
-}
 
 #[test]
 fn mana_spent_count_masks_and_objects_lower() {

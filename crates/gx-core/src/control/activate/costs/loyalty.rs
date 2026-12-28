@@ -59,7 +59,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
 /// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters.
-pub const OBJECT_MARKS: [u16; 34] = [
+pub const OBJECT_MARKS: [u16; 33] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -71,7 +71,6 @@ pub const OBJECT_MARKS: [u16; 34] = [
     crate::marks::link::MADNESS,
     crate::marks::link::GIVEN_SUSPEND,
     crate::marks::link::REPL_REFLEX,
-    crate::marks::link::SUSPEND_HASTE,
     crate::marks::link::ALT_HASTE,
     crate::marks::link::MANA_RIDER,
     crate::marks::link::PREPARED_COPY,

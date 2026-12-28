@@ -1,0 +1,57 @@
+# A real artifact creature (Oracle id c615540b) is sacrificed for one mana each of blue, red: each pays a
+# spell of its color, and none pays a green one.
+scenario a-real-creature-is-given-up-for-one-mana-of-each-of-its-colours-c615540b
+cites 605.3b 602.2b
+source cr-rule 605.3b
+seats 4
+format commander
+tag mana cost activate color oracle
+def "Stand-in Source" oracle c615540b-bf85-4e16-8ac2-9d541cba732f
+def "Stand-in Hatchling" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Stand-in Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Hatchling" as @cu
+card p1 hand "Stand-in Goblin" as @cr
+card p1 hand "Stand-in Elf" as @cg
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0
+
+[expect]
+zone @x graveyard
+stack 0
+pool p1 2
+not-castable @cg
+
+[actions]
+p1 cast @cu
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cu battlefield
+
+[actions]
+p1 cast @cr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cr battlefield
+pool p1 0

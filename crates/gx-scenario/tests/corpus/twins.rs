@@ -130,3 +130,49 @@ fn a_question_about_a_drawn_card_is_not_shown_to_the_others() {
         assert!(no[seat] == other[seat], "p{} can tell the two apart", seat + 1);
     }
 }
+
+/// p1 keeps a hand with a card that may begin the game on the battlefield, or with another card.
+const OPENING: &str = "scenario opening
+cites 103.6
+source cr-rule 103.6
+seats 4
+format duel
+start game
+def \"Asked\" oracle 492e0e6c-8c27-4376-938b-f8a8b6205810
+def \"Twin Card\" oracle 61023b48-0433-4993-9534-308c08cef07e
+
+[setup]
+card p1 library \"$CARD\" as @m
+card p1 library \"Filler Card\" x 11
+card p2 library \"Filler Card\" x 12
+card p3 library \"Filler Card\" x 12
+card p4 library \"Filler Card\" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+";
+
+/// Only a player who holds such a card is asked about their opening hand, so that they are asked is
+/// theirs alone to know, and once they said no the others have the state of a game in which nobody
+/// was asked (CR 103.6, 400.2).
+#[test]
+fn a_question_about_an_opening_hand_is_not_shown_to_the_others() {
+    let play = |card: &str, more: &str| {
+        let text = format!("{}{more}", OPENING.replace("$CARD", card));
+        twin::seats(&dsl::parse(&text).expect("parses")).expect("plays")
+    };
+    let asked: Vec<bool> = play("Asked", "").iter().map(|s| s.1).collect();
+    assert_eq!(asked, [true, false, false, false], "who sees the open question");
+    let (no, other) = (play("Asked", "p1 choose done\n"), play("Twin Card", ""));
+    for seat in 1..4 {
+        assert!(no[seat] == other[seat], "p{} can tell the two apart", seat + 1);
+    }
+}

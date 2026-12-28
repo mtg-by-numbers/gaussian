@@ -167,10 +167,17 @@ and copies no table: its index space is `S = Program::choosable_names().len()` s
 in the game, ascending name id), followed by `U = Program::name_count()` release-table entries (`0..U` in table
 order), listed lazily as `S + U` ascending `CHOOSE | idx` codes with no `DONE` (`min = max = 1`). `Sink::nth(i)`
 stops at entry `i`, so answering or replaying a choice past `legal::LIST` costs at most `i` pushes with zero
-allocation. The pick stores `idx` in the frame's pick set and delivers `choosable_names()[idx]` for `idx < S` or
-`idx - S` otherwise as a plain `u32` name id into register `dst` of the `Resolve` frame via `resolve::put_reg` (the
-same path `choose::flow` uses, so replay from the decision log is byte-equal; duplicates between the shortlist and
-the table are harmless: two codes, one outcome); a seat that left delivers nothing and leaves `dst = 0`.
+allocation. The pick stores the chosen name's id in the frame's pick set (`choosable_names()[idx]` for `idx < S`,
+`Program::numbered_name(idx - S + 1)` otherwise: for a card that shares its name with an earlier one, that card's id,
+CR 201.2a) and delivers it into register `dst` of the `Resolve` frame via `resolve::put_reg` (replay from
+the decision log is byte-equal; duplicates between the shortlist and the table are harmless: two codes, one outcome)
+and onto the resolving object as a `gx_prog::chosen` row of kind `NAME` (link `0x7FB5`), which the filters of the later
+instructions read as "the chosen name" (atom `SOURCE_NAME`, value 2; CR 607.2). A seat that left delivers nothing and
+leaves `dst = 0`. A choice with words ("a nonland card name", CR 201.4a) has the immediate
+`op::choose::name_choice(rule)`, `rule` a row of `gx_prog::chosen::NAME_RULES`; the frame's `filter` field holds the
+rule, and only the codes whose card (`Program::named_face`) it allows are listed, each with its number unchanged. A
+permanent that has its controller choose a name as it enters (CR 614.1c) poses the same frame over its `Replace` frame,
+the rule in `Entry::except`, and keeps the same row.
 The list is at most `choose::name::NAME_MAX` = 65,534 entries (`Decision.count` is a u16; `u16::MAX` means no list in
 `legal::set_tag`): a larger `S + U` is never cut (CR 201.4) but stalls the pose, counted in `env.stalls`, and
 `gx-bench`'s `name_universe` test fails CI before the release table can outgrow it.
@@ -451,6 +458,12 @@ one borrow of the frame bytes, and the handler goes on from those values.
   the turn's own does. A phase whose last step does not happen (a skipped draw step) is over
   all the same: what was added after the phase runs, what was queued after that
   step does not.
+  The plan holds eight entries, and only those that wait, run or are waited for:
+  from the fourth on, the walk first takes out what is over (`AddStep` with
+  `DROP`). An entry equal to the newest one that waits is that entry once more,
+  so the ninth combat added in one combat needs no ninth entry; one use of it
+  becomes an entry of its own as it begins (`SPLIT`). What has no room is nine
+  different entries that wait at once.
 - Once the mulligans are over, `Game` reads each hand once for a card with an `On::OpeningHand` row
   (an inert trigger row, as `On::Room`). With none the turns begin at once. With one, the stage
   `pc::OPENING` asks each such seat, in turn order from the starting seat, for one of those cards or

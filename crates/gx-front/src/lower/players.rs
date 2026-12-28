@@ -57,9 +57,6 @@ use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::{Cmp, Value as Num};
 
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/17";
-
 /// The loops of a `ForEachPlayer` `i` over the players of a `Matching` that no single loop asks
 /// each in turn ([`for_each`]): the players are found once, before the first of them acts
 /// (CR 608.2c, 608.2h), and a second loop acts for them ([`kept_loops`]).
@@ -244,17 +241,7 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         Some(c) => counts(c),
         None => false,
     };
-    let null = |k: &str| a.get(k).is_none_or(Value::is_null);
-    // CR 701.38a: "starting with you" is a set of its own; no other first player is lowered.
-    let seats = match a.get("starting_with").and_then(kind) {
-        None if null("starting_with") => seats,
-        Some("AbilityController") if seats == Seats::All => Seats::AllFromYou,
-        _ => return Err(shape("for each starting player")),
-    };
-    if matches!(a.get("in_chosen_direction"), Some(Value::Bool(true))) {
-        return Err(shape("for each direction"));
-    }
-    let bound = binding(a.get("binding").unwrap_or(&Value::Null))?;
+    let (seats, bound) = in_order(seats, a)?;
     let mut body = super::ability::body(a.get("body"), Vec::new())?.effects;
     if let Some(cond) = only {
         let keeps = |e: &Effect| match cond {
@@ -278,6 +265,27 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         seats,
         body,
     })))
+}
+
+/// The seats of the loop `a` over every one of a set, and the number its body names the player by.
+/// `None` for a set only some of whose players the loop visits.
+pub(crate) fn plain_loop(a: &Value) -> Option<(Seats, u8)> {
+    let set = seats(a.get("players")?).ok()?;
+    in_order(set, a).ok()
+}
+
+/// `seats` in the order the loop `a` visits them, and its binding. CR 701.38a: "starting with you" is
+/// a set of its own; no other first player is lowered.
+fn in_order(seats: Seats, a: &Value) -> Result<(Seats, u8), Refusal> {
+    let seats = match a.get("starting_with") {
+        None | Some(Value::Null) => seats,
+        Some(x) if kind(x) == Some("AbilityController") && seats == Seats::All => Seats::AllFromYou,
+        _ => return Err(shape("for each starting player")),
+    };
+    if matches!(a.get("in_chosen_direction"), Some(Value::Bool(true))) {
+        return Err(shape("for each direction"));
+    }
+    Ok((seats, binding(a.get("binding").unwrap_or(&Value::Null))?))
 }
 
 /// The set and the `Matching` of an `Intersection` of one set with one

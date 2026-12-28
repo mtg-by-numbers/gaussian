@@ -1,0 +1,49 @@
+# Oracle id e00810cd-8863-433b-aa7a-683b8f308a9b: the revealed top card has another name than the chosen one, so it stays there and
+# nothing is drawn; the second artifact names it, is sacrificed, and it is among the three drawn.
+scenario a-real-artifact-is-sacrificed-only-when-the-revealed-card-has-the-chosen-name
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag names decision oracle
+def "Lock Box" oracle e00810cd-8863-433b-aa7a-683b8f308a9b
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Lock Box" as @one
+card p1 battlefield "Lock Box" as @two
+card p1 library "Card B" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Card D"
+
+[expect]
+zone @top library
+zone @one battlefield
+count p1 hand 0
+
+[actions]
+p1 activate @two ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Card B"
+
+[expect]
+zone @two graveyard
+zone @top hand
+count p1 hand 3

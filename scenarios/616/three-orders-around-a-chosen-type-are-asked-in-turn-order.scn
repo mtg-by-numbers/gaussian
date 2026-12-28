@@ -1,8 +1,8 @@
 # Four seats. As with two creatures of p1, one of which asks for a type, and with a creature of p2 whose counters
-# p2 orders: p1 is asked for the first creature, the type and its counter, and p2 after that.
+# p2 orders: p1 is asked for the type, the first creature and the counter of the type, and p2 after that.
 # (CR 616.1, 614.12)
 scenario three-orders-around-a-chosen-type-are-asked-in-turn-order
-cites 616.1 614.12 101.4
+cites 616.1 616.1g 614.12 101.4
 source cr-rule 616.1
 seats 4
 format commander
@@ -47,15 +47,16 @@ p4 pass
 
 [expect]
 decision p1 choose
+offered choose Bear
 
 [actions]
-p1 choose @h
+p1 choose Bear
 
 [expect]
 decision p1 choose
 
 [actions]
-p1 choose Bear
+p1 choose @h
 
 [expect]
 decision p1 choose

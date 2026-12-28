@@ -37,13 +37,6 @@ use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
 use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::flow::Cond;
 
-/// The parser kinds this family lowers: none of its own, `Ability::CostBranch`
-/// belongs to the casting family, which refuses every branch this one leaves.
-pub const KINDS: &[&str] = &[];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/9";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }

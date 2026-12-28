@@ -1,0 +1,43 @@
+# A real creature (Oracle id 04c7bb20) deals 2 damage to any target for {2} and a card discarded at random as
+# the cost.
+scenario a-real-creature-throws-a-random-card-for-damage
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost discard random damage target oracle
+def "Stand-in Source" oracle 04c7bb20-6e40-4e79-a0ec-ced920d3491e
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Giant" as @h1
+card p1 hand "Stand-in Walker" as @h2
+mana p1 {C}{C}
+tape pick 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0 target p3
+
+[expect]
+zone @h2 graveyard
+zone @h1 hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38

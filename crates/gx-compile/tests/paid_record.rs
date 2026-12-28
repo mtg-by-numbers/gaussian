@@ -241,6 +241,19 @@ fn an_exiled_cards_token_copy_records_became_and_copies_event_a() {
     .unwrap();
     assert_eq!(ab.ops, want_ops);
 
+    // Two cards exiled, or the tap part, which moves nothing, name no one card.
+    let two = match exile_yard() {
+        CostPart::Move { set, to, .. } => CostPart::Move { set, to, count: 2 },
+        other => panic!("{other:?}"),
+    };
+    for (part, k) in [(two, 1), (exile_yard(), 0)] {
+        let c = copy_card(vec![CostPart::Tap, part], k, 1, true);
+        assert_eq!(
+            compile(&c, &Subtypes::default()).expect_err("refused"),
+            "compile:paid object non-sacrifice"
+        );
+    }
+
     // `{X}` mana cost + exile an artifact card with MV == X from graveyard -> 2 copies.
     let x_exile = CostPart::Move {
         set: ObjSet::Zone {

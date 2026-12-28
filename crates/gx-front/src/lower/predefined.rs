@@ -18,21 +18,28 @@ pub use gx_ir::tokens::NAMED_ARTIFACT_TOKENS;
 /// from its `words`: what a lane that makes the token itself lowers.
 pub fn face(t: &Value, d: &Value) -> Result<TokenFace, super::Refusal> {
     let mut face = super::tokens::face(d)?;
-    complete(&mut face, t.get("words").unwrap_or(&Value::Null));
+    complete(&mut face, t)?;
     Ok(face)
 }
 
-/// Complete `face` when the recipe's `words` are `Rules` and it is one of
-/// [`NAMED_ARTIFACT_TOKENS`] with no subtype.
-pub fn complete(face: &mut TokenFace, words: &Value) {
-    let Some(name) = face.name.as_deref() else {
-        return;
+/// Complete `face` when the `words` of the token list item `t` are the `Rules`' (CR 111.10) and it is
+/// one of [`NAMED_ARTIFACT_TOKENS`] with no subtype. Words that are neither those nor the creating
+/// effect's are refused.
+pub fn complete(face: &mut TokenFace, t: &Value) -> Result<(), super::Refusal> {
+    let rules = match t.get("words").map(Value::str) {
+        Some(Some("Rules")) => true,
+        None | Some(Some("CreatingEffect")) => false,
+        _ => return Err(super::shape("token words")),
     };
-    if words.str() == Some("Rules")
+    let Some(name) = face.name.as_deref() else {
+        return Ok(());
+    };
+    if rules
         && face.types == [CardType::Artifact]
         && face.subtypes.is_empty()
         && let Some(n) = NAMED_ARTIFACT_TOKENS.iter().find(|n| **n == name)
     {
         face.subtypes.push((*n).to_owned());
     }
+    Ok(())
 }

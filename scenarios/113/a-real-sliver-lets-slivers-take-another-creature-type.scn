@@ -1,0 +1,44 @@
+# A real creature (Oracle id d29f59a4) gives every Sliver an ability for {1}: it is also a creature type its
+# controller names until end of turn, and stays a Sliver.
+scenario a-real-sliver-lets-slivers-take-another-creature-type
+cites 113.3b
+source cr-rule 113.3b
+seats 4
+format commander
+tag activate layers grant multiplayer oracle
+def "Stand-in Source" oracle d29f59a4-b956-40e0-acd4-c2560e538baf
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @o
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Goblin
+
+[expect]
+subtype @s Goblin
+subtype @s Sliver

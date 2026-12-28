@@ -95,6 +95,10 @@ pub mod kind {
     /// player chooses as the step untaps.
     pub const KEEP_TAPPED: u8 = 18;
 
+    /// The seat can't untap more than the low five bits of `n` of the permanents [`PlayerRule::filter`]
+    /// passes in its untap step (CR 502.3), always or on a condition ([`gate`](super::gate) in `n`).
+    pub const UNTAP_LIMIT: u8 = 19;
+
     /// Players play with cards revealed (CR 401.5, 402.3, 701.20): [`shown`](super::shown) in `n` says
     /// which cards.
     pub const SHOWN: u8 = 20;
@@ -109,6 +113,14 @@ pub mod kind {
     /// The "legend rule" doesn't apply to the permanents [`PlayerRule::filter`] passes (CR 704.5j),
     /// read as [`CANT_BE_COUNTERED`]'s.
     pub const NO_LEGEND_RULE: u8 = 23;
+
+    /// The objects [`PlayerRule::filter`] passes can't be the targets of some spells and abilities (CR
+    /// 115.1, 101.2), read as [`CANT_BE_COUNTERED`]'s; [`guard`](super::guard) in `n` says of which.
+    pub const CANT_BE_TARGETED: u8 = 24;
+
+    /// Damage that would leave the seat with less life than the low five bits of `n` leaves it with that
+    /// much instead (CR 614.1, 120.3a), always or on a condition ([`gate`](super::gate) in `n`).
+    pub const DAMAGE_FLOOR: u8 = 25;
 
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
@@ -171,6 +183,18 @@ pub mod shown {
     pub const HAND: u8 = 4;
     /// Each player sees only their own such cards, at any time (CR 401.5); without it every player does.
     pub const ALONE: u8 = 8;
+}
+
+/// The bits of a [`kind::CANT_BE_TARGETED`] rule's `n`: the low seven are the place in the face's
+/// condition rows of the filter of what may not target.
+pub mod guard {
+    /// The rule is about every card in a graveyard, not about permanents.
+    pub const GRAVEYARDS: u8 = 0x80;
+
+    /// The place of the filter.
+    pub const fn index(n: u8) -> u16 {
+        (n & !GRAVEYARDS) as u16
+    }
 }
 
 /// Packing of [`PlayerRule::n`] for [`kind::SKIP_STEP`] (CR 614.10).
@@ -250,7 +274,7 @@ pub mod gate {
         }
     }
 
-    /// `n` without its condition.
+    /// `n` without its condition: the count of [`kind::EXTRA_LANDS`], among others.
     pub const fn plain(n: u8) -> u8 {
         n & ((1 << SHIFT) - 1)
     }
@@ -264,9 +288,18 @@ pub mod gate {
     }
 
     /// Whether a rule of kind `k` may hold under a condition: a play permission
-    /// ([`kind::is_permit`]), hexproof, additional land plays and "as though they had flash".
+    /// ([`kind::is_permit`]), hexproof, additional land plays, "as though they had flash", a limit on
+    /// untapping and a floor of life.
     pub const fn takes(k: u8) -> bool {
-        kind::is_permit(k) || matches!(k, kind::HEXPROOF | kind::EXTRA_LANDS | kind::FLASH_FOR)
+        kind::is_permit(k)
+            || matches!(
+                k,
+                kind::HEXPROOF
+                    | kind::EXTRA_LANDS
+                    | kind::FLASH_FOR
+                    | kind::UNTAP_LIMIT
+                    | kind::DAMAGE_FLOOR
+            )
     }
 
     /// The index of `rule`'s condition, if its kind takes one and it has one.
@@ -276,11 +309,6 @@ pub mod gate {
         } else {
             None
         }
-    }
-
-    /// `n` without its condition: the count of [`kind::EXTRA_LANDS`].
-    pub const fn count(n: u8) -> u8 {
-        n & ((1 << SHIFT) - 1)
     }
 }
 
@@ -344,12 +372,16 @@ impl PlayerRule {
     }
 
     /// Whether a seat finds the rule on other players' permanents too ([`crate::rare::WIDE_RULE`]). The
-    /// readers of bans, skipped steps and shown cards look at every permanent themselves.
-    /// A ban on land plays counts whomever it binds, so that a program without one asks nothing.
+    /// readers of bans, skipped steps, shown cards and guarded targets look at every permanent themselves.
+    /// A ban on land plays and an untap limit count whomever they bind, so that a program without one asks
+    /// nothing.
     pub const fn is_wide(&self) -> bool {
-        self.what() == kind::CANT_PLAY_LANDS
+        matches!(self.what(), kind::CANT_PLAY_LANDS | kind::UNTAP_LIMIT)
             || self.kind & whom::MASK != whom::CONTROLLER
-                && !matches!(self.what(), kind::CANT_CAST | kind::SKIP_STEP | kind::SHOWN)
+                && !matches!(
+                    self.what(),
+                    kind::CANT_CAST | kind::SKIP_STEP | kind::SHOWN | kind::CANT_BE_TARGETED
+                )
     }
 }
 
@@ -362,6 +394,11 @@ impl Default for PlayerRule {
 /// Whether `rules` hold a [`kind::CANT_CAST`] (CR 101.2, 601.3).
 pub fn bans(rules: &[PlayerRule]) -> bool {
     rules.iter().any(|r| r.what() == kind::CANT_CAST)
+}
+
+/// Whether `rules` hold a [`kind::CANT_BE_TARGETED`] (CR 115.1).
+pub fn guards(rules: &[PlayerRule]) -> bool {
+    rules.iter().any(|r| r.what() == kind::CANT_BE_TARGETED)
 }
 
 /// Whether `rules` hold a [`kind::SKIP_STEP`] (CR 614.10).

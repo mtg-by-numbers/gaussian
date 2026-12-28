@@ -7,16 +7,11 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{LOWERED, ability};
+use gx_front::lower::{ability};
 use gx_ir::cost::CostPart;
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
-}
-
-#[test]
-fn the_discard_hand_kind_is_lowered() {
-    assert!(LOWERED.contains(&"CostPart::DiscardHand"));
 }
 
 #[test]

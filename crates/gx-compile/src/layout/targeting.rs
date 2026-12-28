@@ -42,6 +42,15 @@ pub(super) fn parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         | TriggerEvent::CastTargetingOnly {
             players, spells, ..
         } => Ok((On::Cast, seat_of(players)?, spells)),
+        // CR 603.2, 115.1: the targeted permanent is the event's subject and
+        // `by` is the targeting spell or ability's controller, the row's seat.
+        TriggerEvent::BecomesTarget { objects, by, .. } => {
+            Ok((On::BecomesTarget, seat_of(by)?, objects))
+        }
+        // CR 603.2, 115.1: the targeted player is the row's seat; `of` is its other object.
+        TriggerEvent::PlayerBecomesTarget { players, .. } => {
+            Ok((On::PlayerBecomesTarget, seat_of(players)?, &Filter::Any))
+        }
         TriggerEvent::TurnedFaceUp(f) => Ok((On::TurnedFaceUp, seat::ANY, f)),
         TriggerEvent::TurnsFaceUp { players, objects } => {
             Ok((On::TurnedFaceUp, seat_of(players)?, objects))

@@ -11,7 +11,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, SharedProp, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, SetProp, SharedProp, Zone};
 
 fn sorcery(share: Filter) -> Card {
     let set = ObjSet::Zone {
@@ -111,12 +111,54 @@ fn a_colour_or_type_shared_with_a_target_compiles_and_anything_else_refuses_by_n
             &Subtypes::default(),
         );
         assert!(row.is_ok(), "{p:?}: {:?}", row.err());
-        for o in [ObjRef::Source, ObjRef::EventSubject, ObjRef::Target(4)] {
+        // CR 603.2: a spell has no event to name an object.
+        for (o, why) in [
+            (ObjRef::Source, "engine:filter shares with"),
+            (ObjRef::Target(4), "engine:filter shares with"),
+            (ObjRef::EventSubject, "engine:event group outside batch trigger"),
+        ] {
             let row = layout::compile(&sorcery(Filter::SharesWith(p, o)), &Subtypes::default());
-            assert_eq!(row.err().as_deref(), Some("engine:filter shares with"), "{p:?} {o:?}");
+            assert_eq!(row.err().as_deref(), Some(why), "{p:?} {o:?}");
         }
         let neg = Filter::Not(Box::new(Filter::SharesWith(p, ObjRef::Target(0))));
         let row = layout::compile(&sorcery(neg), &Subtypes::default());
         assert_eq!(row.err().as_deref(), Some("engine:filter does not share"), "{p:?}");
     }
+}
+
+#[test]
+fn something_shared_with_a_set_compiles_where_it_is_asked_and_refuses_by_name_elsewhere() {
+    // CR 109.3: one set a filter, read for each candidate.
+    let set = |zone| {
+        Box::new(ObjSet::Zone {
+            zone,
+            players: (zone == Zone::Graveyard).then_some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::Any,
+        })
+    };
+    let shares = |p, zone| Filter::SharesWithSet(p, set(zone));
+    let refusal = |f| layout::compile(&sorcery(f), &Subtypes::default()).err();
+    for p in [
+        SetProp::Name,
+        SetProp::Colours,
+        SetProp::CardTypes,
+        SetProp::CreatureTypes,
+        SetProp::LandTypes,
+    ] {
+        assert_eq!(refusal(shares(p, Zone::Graveyard)), None, "{p:?}");
+        let neg = Filter::Not(Box::new(shares(p, Zone::Battlefield)));
+        assert_eq!(refusal(neg), None, "not {p:?}");
+    }
+    assert_eq!(
+        refusal(shares(SetProp::Name, Zone::Hand)).as_deref(),
+        Some("engine:filter shares with a set")
+    );
+    let two = Filter::AllOf(vec![
+        shares(SetProp::Name, Zone::Graveyard),
+        shares(SetProp::Name, Zone::Battlefield),
+    ]);
+    assert_eq!(
+        refusal(two).as_deref(),
+        Some("engine:filter shares with two sets")
+    );
 }

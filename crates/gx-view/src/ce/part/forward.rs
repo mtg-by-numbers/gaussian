@@ -396,6 +396,9 @@ macro_rules! forward_program {
         fn has_first_tap(&$s) -> bool {
             $inner.has_first_tap()
         }
+        fn has_first_counter(&$s) -> bool {
+            $inner.has_first_counter()
+        }
         fn has_miracle(&$s) -> bool {
             $inner.has_miracle()
         }
@@ -603,8 +606,17 @@ macro_rules! forward_program {
         fn name_count(&$s) -> u32 {
             $inner.name_count()
         }
+        fn named_face(&$s, id: u32) -> Option<$crate::ce::part::Face> {
+            $inner.named_face(id)
+        }
+        fn numbered_name(&$s, number: u32) -> u32 {
+            $inner.numbered_name(number)
+        }
         fn has_cant_move(&$s) -> bool {
             $inner.has_cant_move()
+        }
+        fn has_cant_enter(&$s) -> bool {
+            $inner.has_cant_enter()
         }
         fn has_repl_defs(&$s) -> bool {
             $inner.has_repl_defs()
@@ -710,6 +722,9 @@ macro_rules! forward_program {
         }
         fn reads_counters_put(&$s) -> bool {
             $inner.reads_counters_put()
+        }
+        fn shares_target_types(&$s) -> bool {
+            $inner.shares_target_types()
         }
         fn reads_arrivals(&$s) -> bool {
             $inner.reads_arrivals()

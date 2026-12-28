@@ -13,7 +13,9 @@
 //! member of its top-level `AllOf`): that member is taken out of the event and
 //! kept as [`DelayedTrigger::subject`] (CR 603.7c: the trigger follows that
 //! object), and the body reads the same target as the event's object ([`followed`]). A body
-//! that reads the target while the event names none holds it ([`held_ref`]). Any other
+//! that reads the target while the event names none holds it ([`held_ref`]). An attack's target
+//! attacker is followed in the same way, and the targets of an ability the body grants are that
+//! ability's own (CR 603.3d). Any other
 //! duration (the next end step, an indefinite one), a body that reads another target of
 //! the creating ability, a second target reference in
 //! the event, or one in a place the event does not name its object keeps the
@@ -29,9 +31,6 @@ use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::{Ability, DelayedTrigger};
 use gx_ir::effect::Effect;
 use gx_ir::filter::ObjSet;
-
-/// The parser kinds this lane lowers.
-pub const KINDS: &[&str] = &["Operation::CreateTrigger"];
 
 /// This lane's hooks: the instruction.
 pub const HOOKS: Hooks = Hooks {
@@ -64,8 +63,16 @@ fn targets_in(v: &Value) -> usize {
 /// `v` with target `i`, which the event follows, read as the event's object: the trigger fires on
 /// that object's event alone, so they are one (CR 603.7c). Another slot or index is another target
 /// and stays, for the caller to refuse.
-fn followed(v: &Value, i: u8) -> Value {
+pub(super) fn followed(v: &Value, i: u8) -> Value {
     let it = kind(v) == Some("Target") && crate::lower::filter::target_index(args(v)) == Ok(i);
+    // CR 115.1b: a word of "up to one target" is that one object.
+    if kind(v) == Some("Targets") && args(v).int() == Some(i64::from(i)) {
+        let slot = Value::Obj(vec![
+            ("index".to_owned(), Value::Int(0)),
+            ("slot".to_owned(), Value::Int(i64::from(i))),
+        ]);
+        return node("One", followed(&node("Target", slot), i));
+    }
     match v {
         // Wrong engine (scenario mutant): what the body names is the source.
         _ if it && crate::toggle::on("followed-target-is-the-source") => {
@@ -78,6 +85,11 @@ fn followed(v: &Value, i: u8) -> Value {
         Value::Arr(xs) => Value::Arr(xs.iter().map(|x| followed(x, i)).collect()),
         other => other.clone(),
     }
+}
+
+/// A node of kind `k` over `args`.
+fn node(k: &str, args: Value) -> Value {
+    Value::Obj(vec![("kind".to_owned(), Value::Str(k.to_owned())), ("args".to_owned(), args)])
 }
 
 /// `v` with member `k` of its object replaced by `x`.
@@ -160,6 +172,7 @@ pub(super) fn split_event(ev: &Value) -> Result<(Value, Option<u8>), Refusal> {
     let place = match name {
         "ZoneChange" | "Object" | "Player" => "objects",
         "Damage" => "sources",
+        "Attack" => "attackers",
         _ => return Err(refused()),
     };
     if n != 1 {
@@ -261,6 +274,7 @@ fn lower_event(a: &Value, event: &Value, subject: Option<u8>) -> Result<Effect, 
                 hold,
                 player: None,
                 number: None,
+                first: false,
             })))
         }
         _ => Err(shape("delayed trigger ability")),
@@ -321,6 +335,10 @@ fn outer_targets(v: &Value, own: &[i64]) -> usize {
     match v {
         Value::Arr(xs) => xs.iter().map(|x| outer_targets(x, own)).sum(),
         Value::Obj(kv) => {
+            // CR 603.3d: an ability the body grants has targets of its own.
+            let granted = v.get("announcement").map(|a| at(a, "targets"));
+            let granted = granted.and_then(Value::arr).unwrap_or(&[]);
+            let own = &[own, &granted.iter().filter_map(|t| at(t, "slot").int()).collect::<Vec<_>>()].concat();
             let slot = match kind(v) {
                 Some("Target") => Some(at(args(v), "slot").int()),
                 Some("Targets") => Some(args(v).int()),

@@ -128,7 +128,7 @@ pub(crate) fn limit_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
     let mut banned = false;
     let want = |k| matches!(k, kind::EXTRA_LANDS | kind::CANT_PLAY_LANDS);
     player_rules::each_where(prog, g, v, seat, want, |r| match r.what() {
-        kind::EXTRA_LANDS => n = n.saturating_add(u16::from(gate::count(r.n))),
+        kind::EXTRA_LANDS => n = n.saturating_add(u16::from(gate::plain(r.n))),
         _ => banned = true,
     });
     // Engine point (CR 305.2): wrong, the ban is not read.
@@ -308,11 +308,50 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                 || faces & 2 == 0
                 || land_playable(cx, seat, slot, a)
                 || top_permit::land_ok(cx, seat, (slot, a as u8))?);
-        if open && !sink.push(code(class::SPECIAL, operand(slot, a as u8))) {
+        if open
+            && !kept_out(cx, seat, (slot, a as u8))?
+            && !sink.push(code(class::SPECIAL, operand(slot, a as u8)))
+        {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+/// Whether an effect says that the card in `slot`, played by `seat` with face `face` up, can't enter
+/// the battlefield (CR 614.17): the same row [`play`] would propose, held against what can't happen. "Can't"
+/// wins over what lets a player play the card (CR 101.2), so the play isn't offered; it would leave the
+/// game as it was, to be offered again. One flag test for a program with no such effect.
+fn kept_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> Result<bool, StepError> {
+    // Engine point (CR 101.2): wrong, the play is offered.
+    if !cx.env.derive.prog.has_cant_enter() || gx_state::mutant::on("land-that-cant-enter-offered")
+    {
+        return Ok(false);
+    }
+    let ev = entering(cx, seat, (slot, face))?;
+    super::activate::forbidden(cx, &ev)
+}
+
+/// The move to the battlefield that is `seat`'s play of the land in `slot` with face `face` up (CR 305.1, 712.9: it
+/// enters with the face it was played as, `b`, 0 the main face).
+fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> Result<Event, StepError> {
+    let slots = cx.g.regions().slots;
+    let incarnation = (slots.get(usize::from(slot)))
+        .map(|s| s.incarnation)
+        .ok_or(StepError::OutOfRange)?;
+    let o = ObjRef { slot, incarnation };
+    let to = pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom);
+    Ok(Event::zone_move(0, o.to_u32(), to, Cause::Play)
+        .with_seat(seat)
+        .with_b(u32::from(face)))
 }
 
 /// Adds to `walk`, which holds the hand, the other slots whose land plays
@@ -388,39 +427,28 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = (slot, face as u8);
     let permitted =
         face < 2 && !land_playable(cx, seat, slot, face) && top_permit::land_ok(cx, seat, at)?;
-    if !may_play(cx, seat)? || !(permitted || land_playable(cx, seat, slot, face)) {
+    if !may_play(cx, seat)?
+        || !(permitted || land_playable(cx, seat, slot, face))
+        || kept_out(cx, seat, at)?
+    {
         return Err(StepError::OutOfRange);
     }
-    let inc =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .map(|s| s.incarnation)
-            .ok_or(StepError::OutOfRange)?;
-    let o = ObjRef {
-        slot,
-        incarnation: inc,
-    };
+    let mut ev = entering(cx, seat, at)?;
     if permitted {
         top_permit::spend_land(cx, seat, at)?;
     }
     priority::after_action(cx, f)?;
     // Engine point (CR 405.6d): the land play is put on the stack.
-    let to = if gx_state::mutant::on("land-play-uses-stack") {
-        pack_dest(zone::stack(cx.layout_seats()), Pos::Top)
-    } else {
-        pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom)
-    };
-    // CR 712.9: it enters with the face it was played as (`b`, 0 the main face).
-    // Engine point: wrong, a land played as its back face enters front face up.
-    let face = if gx_state::mutant::on("modal-land-enters-front") {
-        0
-    } else {
-        face
-    };
-    let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play)
-        .with_seat(seat)
-        .with_b(face);
+    if gx_state::mutant::on("land-play-uses-stack") {
+        let to = pack_dest(zone::stack(cx.layout_seats()), Pos::Top);
+        ev = Event::zone_move(0, ev.a, to, Cause::Play)
+            .with_seat(seat)
+            .with_b(ev.b);
+    }
+    // Engine point (CR 712.9): wrong, a land played as its back face enters front face up.
+    if gx_state::mutant::on("modal-land-enters-front") {
+        ev = ev.with_b(0);
+    }
     // A replacement choice pushes its `Replace` frame above this one; the
     // `Priority` frame poses again once it pops.
     step::propose_one(cx, f.at, ev)?;

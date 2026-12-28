@@ -132,6 +132,10 @@ pub enum Rest {
     /// The bottom of the library, if the player who looks says so; else they stay where they
     /// are (CR 608.2d, 401.4).
     MayBottom,
+    // appended
+    /// One of them, the player's choice, goes to the bottom of the library, then the others to
+    /// exile, in the order of the text (CR 608.2c): with one card not taken, none is exiled.
+    BottomThenExile,
 }
 
 // SIGN: #4369 PR 3, appended

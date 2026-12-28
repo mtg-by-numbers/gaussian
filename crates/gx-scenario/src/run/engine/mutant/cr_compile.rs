@@ -166,6 +166,7 @@ impl super::Mutation {
             Self::CrCompile700(m) => Some(super::cr_compile_700::toggle(m)),
             Self::CrCompileSortE2(m) => Some(super::cr_compile_sort_e2::toggle(m)),
             Self::CrCompilePrepare(m) => Some(super::cr_compile_prepare::toggle(m)),
+            Self::CrCompileAssimilate(m) => Some(super::cr_compile_assimilate::toggle(m)),
             Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),
             Self::CrCompileKw2b(m) => Some(super::cr_compile_kw2b::toggle(m)),
             Self::CrCompileWordLibrary(m) => Some(super::cr_compile_word_library::toggle(m)),
@@ -327,6 +328,8 @@ impl super::Mutation {
     /// [`Self::later_toggle`], split for its length: new mutants go here.
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
+            Self::Paradigm(m) => super::paradigm::toggle(m),
+            Self::Cipher(m) => super::cipher::toggle(m),
             Self::CountExt(m) => super::count_ext::toggle(m),
             Self::ResultApart(m) => Some(super::result_apart::toggle(m)),
             Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),

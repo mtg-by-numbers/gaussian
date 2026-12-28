@@ -9,7 +9,7 @@ use gx_front::ir::continuous::{Continuous, Duration};
 use gx_front::ir::effect::{Effect, Recipient};
 use gx_front::json::{Value, parse};
 use gx_front::lower::effects::{effect, effects_of};
-use gx_front::lower::{self};
+use gx_front::lower;
 use gx_front::ogram::{self, Release};
 
 const TARGET: &str = r#"{"kind":"One","args":{"kind":"Target","args":{"slot":0,"index":0}}}"#;

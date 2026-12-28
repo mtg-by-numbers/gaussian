@@ -6,7 +6,8 @@ gx_alloc::install!();
 use gx_front::json::parse;
 use gx_front::lower::ability;
 use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::players::Seats;
 use gx_ir::value::Value;
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
@@ -150,4 +151,34 @@ fn a_pick_still_in_exile_is_a_test_of_the_kept_set() {
     let e = still("Exile").expect("lowers");
     assert_eq!(e[1..], [Effect::Move(set, Destination::Hand)]);
     assert!(still("Graveyard").is_err());
+}
+
+fn each(ins: &str, players: &str) -> String {
+    format!(r#"{{"kind":"ForEachPlayer","args":{{"binding":0,"players":{{"kind":"{players}"}},"body":{{"instructions":[{ins}]}}}}}}"#)
+}
+
+/// CR 101.4, 701.21a: a pick alone in a loop over every player is one pick, made by each; what all of
+/// them left is one set, sacrificed at one time.
+#[test]
+fn a_pick_by_each_player_is_one_kept_set() {
+    let of_each = cards("Graveyard").replace(YOU, r#"{"kind":"Bound","args":0}"#);
+    let one = choose(r#""AnyNumber""#, &of_each, "[]").replace(YOU, r#"{"kind":"Bound","args":0}"#);
+    let rest = r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Sacrifice","args":{
+        "players":{"kind":"All"},"objects":{"kind":"Unselected","args":0}}}}}"#;
+    let e = lower(&[each(&one, "All"), rest.into()]).expect("lowers");
+    let x = pick(&e[0]);
+    assert_eq!((x.by, x.each), (PlayerRef::Bound(0), Some((Seats::All, 0))));
+    let left = x.rest.expect("read after it");
+    assert_eq!(
+        e[1..],
+        [Effect::Sacrifice {
+            players: PlayerSet::All,
+            set: ObjSet::Moved(left),
+            one: false
+        }]
+    );
+    // CR 101.4: "and exiles the rest", by each in a second loop, is one move.
+    let moved = to_hand(r#"{"kind":"Unselected","args":0}"#);
+    let e = lower(&[each(&one, "All"), each(&moved, "All")]).expect("lowers");
+    assert_eq!(e[1..], [Effect::Move(ObjSet::Moved(left), Destination::Hand)]);
 }

@@ -12,7 +12,7 @@ gx_alloc::install!();
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_front::json;
-use gx_front::lower::{self, discard, families};
+use gx_front::lower;
 use gx_front::ogram::FaceRec;
 
 const BODY: &str = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"Draw","args":{"amount":{"kind":"Constant","args":1},"players":{"kind":"One","args":{"kind":"AbilityController"}}}}}}]}"#;
@@ -85,27 +85,6 @@ fn a_move_of_the_discarded_cards_refuses_its_unnamed_zone() {
 
 fn discarded(players: PlayerSet, cards: Filter, cycled: bool) -> TriggerEvent {
     TriggerEvent::Discarded { players, cards, cycled }
-}
-
-#[test]
-fn the_family_owns_the_event_and_its_kinds() {
-    for k in [
-        "EventSpec::Discard",
-        "DiscardGrouping::Card",
-        "DiscardGrouping::Player",
-        "DiscardKind::Any",
-    ] {
-        assert!(discard::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL.iter().find(|f| f.name == "discard").expect("the family is registered");
-    assert_eq!(f.version, discard::VERSION);
-    // The kind it refuses stays unowned, so the census names it.
-    assert!(
-        !families::ALL
-            .iter()
-            .any(|f| f.kinds.contains(&"DiscardKind::CausedBy")),
-        "DiscardKind::CausedBy"
-    );
 }
 
 /// CR 701.9a, 702.29d: each card you, an opponent or any player discards.

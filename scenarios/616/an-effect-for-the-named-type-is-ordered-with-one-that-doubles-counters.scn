@@ -1,0 +1,44 @@
+# Four seats. A creature names Orc as it enters and gets a +1/+1 counter from another permanent. One effect puts one
+# more on an Orc, one doubles the counters put on a creature. The type is named before either applies to the counters
+# (CR 616.1g), and p1 chooses which comes first (CR 616.1): one more, then twice as many, are four.
+scenario an-effect-for-the-named-type-is-ordered-with-one-that-doubles-counters
+cites 616.1 616.1g 614.12
+source cr-rule 616.1
+seats 4
+format commander
+tag replace counter choose oracle multiplayer
+def "Card Giver" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Card Captain" oracle 9966cac0-331f-4627-be5a-5060a6ac5a32
+def "Card Twice" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+def "Card Namer" oracle 1f91297a-ec2b-4ea8-9198-aa1daac20ff8
+
+[setup]
+card p1 battlefield "Card Giver" as @d
+card p1 battlefield "Card Captain" as @h
+card p1 battlefield "Card Twice" as @w
+card p1 hand "Card Namer" as @g
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Orc
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @h
+
+[expect]
+decision p1 priority main1
+counter @g +1/+1 4

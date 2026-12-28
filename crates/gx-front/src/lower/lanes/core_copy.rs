@@ -18,11 +18,6 @@ use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): the census
-/// counts `Change::CopyOf` as lowered, so a card refused by an exception or a
-/// shape refuses by its own kind, never by the copy change's.
-pub const KINDS: &[&str] = &["Change::CopyOf"];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
@@ -67,7 +62,8 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::EndOfCombat => {
                 return Err("Duration::EndOfCombat".into());
             }
-            gx_ir::continuous::Duration::UntilSourceCast => {
+            gx_ir::continuous::Duration::UntilSourceCast
+            | gx_ir::continuous::Duration::WhileSourceInExile => {
                 return Err("shape:copy until cast".into());
             }
         };

@@ -2,8 +2,8 @@
 //! Its own file so `filter.rs` keeps room (under 750 lines).
 
 use super::{
-    FilterCx, MAX_TARGET_REFS, NO_CHOSEN_COLOUR, NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR,
-    NO_TARGET_SEAT,
+    FilterCx, MAX_TARGET_REFS, NO_CHOSEN_COLOUR, NO_CHOSEN_PLAYER, NO_DEFENDING, NO_EVENT_PLAYER,
+    NO_PROTECTOR, NO_TARGET_SEAT,
 };
 
 impl FilterCx {
@@ -16,6 +16,8 @@ impl FilterCx {
         source_card: 0,
         chosen_type: 0,
         chosen_colour: NO_CHOSEN_COLOUR,
+        chosen_player: NO_CHOSEN_PLAYER,
+        chosen_name: 0,
         protector: NO_PROTECTOR,
         x: 0,
         x1: 0,

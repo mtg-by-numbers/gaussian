@@ -45,37 +45,6 @@ use gx_ir::flow::Measure;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Change::SetBasePowerToughness",
-    "Change::AddCardType",
-    "Change::AddSupertype",
-    "Change::SetCardTypes",
-    "Change::ReplaceCardTypes",
-    "Change::Subtypes",
-    "Change::AllCreatureTypes",
-    "SubtypeEdit::Add",
-    "SubtypeEdit::Replace",
-    "SubtypeReplacement::Creature",
-    "SubtypeReplacement::Land",
-    "Change::Colors",
-    "Change::RemoveAllAbilities",
-    "Change::RemoveCardType",
-    "Change::RemoveSupertype",
-    "Change::SwitchPowerToughness",
-    "SubtypeEdit::Add[NonCreature]",
-    "SubtypeEdit::Remove",
-    "SubtypeReplacement::Artifact",
-    "Change::ChosenType",
-    "Change::ChosenColor",
-    "ChangeMode::Set",
-    "ChangeMode::Add",
-    "StaticKind::CharacteristicDefining",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/23";
-
 fn variable() -> Refusal {
     shape("variable cda")
 }

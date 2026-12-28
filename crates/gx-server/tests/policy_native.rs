@@ -340,7 +340,9 @@ fn native_random_ends_invented_cost_2() {
 
 #[test]
 fn native_random_ends_commander_seeds() {
-    for seed in 1..=6 {
+    // Seed 2 is a drawn game: the last two players draw from their empty libraries in one resolution
+    // and lose at the same time (CR 104.4a, 704.5b).
+    for seed in [1, 3, 4, 5, 6, 7] {
         let mut s = commander(seed);
         native_game("native-random", &mut s, "random");
         let r = finish("native-random", &s);
@@ -408,7 +410,7 @@ fn the_host_steps_native_seats_to_the_end() {
 fn create(kinds: [&str; 4]) -> Result<table::Create, String> {
     let seats: Vec<String> = kinds.iter().map(|k| format!("\"{k}\"")).collect();
     let line = format!(
-        "{{\"t\":\"create\",\"v\":1,\"format\":0,\"seats\":[{}]}}",
+        "{{\"t\":\"create\",\"v\":2,\"format\":0,\"seats\":[{}]}}",
         seats.join(",")
     );
     table::read_create(&wire::read(&line)?)

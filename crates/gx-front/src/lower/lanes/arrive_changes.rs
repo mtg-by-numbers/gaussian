@@ -21,16 +21,13 @@
 
 use super::Hooks;
 use super::m1_thisway::{mover, with};
+use super::pick_set::{KEPT_SET, KEPT_WHERE};
 use crate::json::Value;
 use crate::lower::results;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{ChooseCards, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef};
 use gx_ir::library::Library;
-
-/// The parser kinds this lane lowers: none here, the chain's are in
-/// `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none, the chain is asked for by name.
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -131,9 +128,9 @@ fn matched(ins: &[Value], i: usize) -> Option<Chain<'_>> {
 }
 
 /// A linked-exile `ChooseObjects` + `Move { Selected -> Battlefield(states: [Changes]) }`
-/// pair (CR 607.2a, 608.2d, 611.2e): strips `states` to reuse `m1_t15::cards`, then
-/// attaches `changes_on` as an entering effect.
-fn linked_changes(ins: &[Value], i: usize) -> Option<(Value, &Value)> {
+/// pair (CR 607.2a, 608.2d, 611.2e): strips `states` and `counters` to reuse `m1_t15::cards`, then
+/// attaches `counters_on` and `changes_on` as what it enters with.
+fn linked_changes(ins: &[Value], i: usize) -> Option<(Value, &Value, &Value)> {
     let (Some(_), "ChooseObjects", ca) = effect_op(ins.get(i)?)? else {
         return None;
     };
@@ -148,11 +145,12 @@ fn linked_changes(ins: &[Value], i: usize) -> Option<(Value, &Value)> {
         return None;
     };
     let changes = state.get("Changes")?;
-    let plain = with(arrival, "states", Value::Arr(Vec::new()));
+    let none = Value::Arr(Vec::new());
+    let plain = with(&with(arrival, "states", none.clone()), "counters", none);
     let dest = with(at(ma, "destination"), "Battlefield", with(b, "arrival", plain));
     let op = with(at(args(mv), "operation"), "args", with(ma, "destination", dest));
     let plain_mv = with(mv, "args", with(args(mv), "operation", op));
-    Some((plain_mv, changes))
+    Some((plain_mv, changes, arrival))
 }
 
 /// The effects the chain at `ins[i]` lowers to and the instructions it uses.
@@ -160,7 +158,7 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
     if let Some(c) = matched(ins, i) {
         return Some((2, lower(ins, i, &c)));
     }
-    let (plain_mv, changes) = linked_changes(ins, i)?;
+    let (plain_mv, changes, arrival) = linked_changes(ins, i)?;
     let pair = [ins[i].clone(), plain_mv];
     let res = super::m1_t15::cards(&super::m1_t15::matched(&pair, 0).filter(|p| p.cards)?);
     Some((
@@ -169,6 +167,7 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
             let eff = res?;
             let idx = results::start(&ins[..i])?;
             let mut out = vec![eff];
+            out.extend(counters_on(arrival, at(arrival, "counters").arr().unwrap_or_default(), idx)?);
             out.extend(changes_on(changes, idx)?);
             Ok(out)
         })(),
@@ -195,8 +194,24 @@ fn lower(ins: &[Value], i: usize, c: &Chain<'_>) -> Result<Vec<Effect>, Refusal>
     Ok(out)
 }
 
+/// The `counters` of the `arrival` on what the put at body index `idx` makes, as it enters (CR 122.6).
+fn counters_on(arrival: &Value, counters: &[Value], idx: usize) -> Result<Vec<Effect>, Refusal> {
+    let on = ObjSet::Entering(u8::try_from(idx).map_err(|_| shape("arrival"))?);
+    let one = |c: &Value| {
+        let one = with(arrival, "counters", Value::Arr(vec![c.clone()]));
+        let (counter, count) =
+            crate::lower::library::arrival_counter(&one)?.ok_or_else(|| shape("arrival"))?;
+        Ok(Effect::AddCounters { on: on.clone(), counter, count })
+    };
+    counters.iter().map(one).collect()
+}
+
 /// The effects of the arrival's `changes` on the objects the effect at `idx` makes, as they enter (CR 611.2e, 613.1).
 fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Refusal> {
+    // Wrong engine (scenario mutant, CR 611.2e): it enters as its card says and nothing more.
+    if crate::toggle::on("arrival-changes-missing") {
+        return Ok(Vec::new());
+    }
     let s = |x: &str| Value::Str(x.into());
     let created = Value::Obj(vec![("kind".into(), s("Created")), ("args".into(), Value::Int(i64::try_from(idx).map_err(|_| shape("this way source"))?))]);
     let make = Value::Obj(vec![
@@ -241,7 +256,7 @@ fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
     let ctrl_ok = ctrl.get("Player").is_some() || ctrl.str() == Some("Owner");
     if !matches!(
         kind(sel),
-        Some("Targets" | "One" | "Union" | "Zone" | "InZone" | "DelayedHeldSet")
+        Some("Targets" | "One" | "Union" | "Zone" | "InZone" | "DelayedHeldSet" | KEPT_SET | KEPT_WHERE)
     )
         || !at(ma, "qualifiers").arr().is_some_and(<[Value]>::is_empty)
         || !ctrl_ok
@@ -252,14 +267,9 @@ fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
     Some((ma, b, arrival, changes))
 }
 
-/// [`moved`] for `ins[i]`, with the body index the put will have.
-pub(crate) fn run_moved(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    moved_parts(ins.get(i)?)?;
-    let at = results::start(&ins[..i]);
-    Some((
-        1,
-        at.and_then(|at| moved(&ins[i], at).unwrap_or_else(|| Err(shape("arrival")))),
-    ))
+/// [`moved`] for `ins[i]`, whose put has body index `at`.
+pub(crate) fn run_moved(ins: &[Value], i: usize, at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    moved(ins.get(i)?, at).map(|r| (1, r))
 }
 
 /// A `Move` of objects onto the battlefield whose arrival has the one state
@@ -288,18 +298,7 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
         if !is_put {
             return Err(shape("arrival"));
         }
-        let entering = u8::try_from(idx).map_err(|_| shape("arrival"))?;
-        for one in others {
-            let one = Value::Arr(vec![one.clone()]);
-            let (counter, count) =
-                crate::lower::library::arrival_counter(&with(arrival, "counters", one))?
-                    .ok_or_else(|| shape("arrival"))?;
-            out.push(Effect::AddCounters {
-                on: ObjSet::Entering(entering),
-                counter,
-                count,
-            });
-        }
+        out.extend(counters_on(arrival, others, idx)?);
         if !null(Some(changes)) {
             out.extend(changes_on(changes, idx)?);
         }

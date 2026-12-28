@@ -42,6 +42,12 @@ group! {
     /// A source that has left the battlefield has no creature types, not the ones it
     /// had as it left (wrong, CR 205.3m, 608.2h).
     SourceHeldUnread,
+    /// The object a routine chose or moved before is not read, so nothing shares a name, a colour or a
+    /// card type with it (wrong, CR 201.2a, 105.2).
+    HeldObjectUnread,
+    /// The objects of the filter's set are not read, so a candidate has nothing in common with any of
+    /// them (wrong, CR 109.3, 201.2a, 205.3).
+    SharedSetUnread,
     /// The colours of the permanents are not read, so no colour is the most common
     /// (wrong, CR 105.1, 105.2).
     CommonColourUnread,
@@ -50,6 +56,24 @@ group! {
     CommonColourTieFirst,
     /// "A creature you control" counts the creatures of every seat (wrong, CR 109.4).
     CommonColourAnyController,
+    /// Two targets that shared a creature type when chosen share one still, whatever the first
+    /// last was before it left (wrong, CR 608.2b, 608.2h).
+    LeftTargetTypesNotKept,
+    /// A target that left with no creature type is taken for one nobody asked about, so the
+    /// other shares a type with it (wrong, CR 608.2h).
+    TypelessTargetForgotten,
+    /// A copy may take one card for both targets of a word whose two targets must share a type (wrong,
+    /// CR 115.3).
+    PairTakesOneCardTwice,
+    /// A target that left has no creature type to share, whatever it last was (wrong, CR 608.2h).
+    LeftTargetSharesNone,
+    /// A card that left, came back and left again is read with the types of both objects it was
+    /// (wrong, CR 400.7).
+    LeftTypesOfTheCard,
+    /// The first of two such targets is illegal once the second has left (wrong, CR 608.2b).
+    GoneTargetTakesTheOther,
+    /// Of two such targets only a first one that left is compared as it last was (wrong, CR 608.2h).
+    LeftSecondTargetNotCompared,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -65,9 +89,18 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EventHeldUnread, "event-ref-held-unread"),
     (M::SourceTypesUnread, "source-ref-types-unread"),
     (M::SourceHeldUnread, "source-ref-held-unread"),
+    (M::HeldObjectUnread, "held-object-unread"),
+    (M::SharedSetUnread, "shared-set-unread"),
     (M::CommonColourUnread, "common-colour-unread"),
     (M::CommonColourTieFirst, "common-colour-tie-first"),
     (M::CommonColourAnyController, "common-colour-any-controller"),
+    (M::LeftTargetTypesNotKept, "left-target-types-not-kept"),
+    (M::TypelessTargetForgotten, "typeless-target-forgotten"),
+    (M::PairTakesOneCardTwice, "pair-takes-one-card-twice"),
+    (M::LeftTargetSharesNone, "left-target-shares-none"),
+    (M::LeftTypesOfTheCard, "left-types-of-the-card"),
+    (M::GoneTargetTakesTheOther, "gone-target-takes-the-other"),
+    (M::LeftSecondTargetNotCompared, "left-second-target-not-compared"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -139,6 +172,36 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-attack-trigger-counts-creatures-sharing-a-type-with-its-source-as-it-left"],
     ),
     (
+        M::SharedSetUnread,
+        &["201.2a", "205.3i", "205.3m"],
+        &[
+            "a-real-chapter-targets-only-a-creature-named-as-no-token-its-controller-has",
+            "a-real-look-puts-a-card-onto-the-battlefield-only-if-a-permanent-has-its-name",
+            "a-real-look-takes-only-a-creature-of-no-creature-type-its-controller-has",
+            "a-real-reveal-buries-a-card-named-as-one-in-the-graveyard-and-draws-another",
+            "a-real-search-finds-only-a-land-with-no-land-type-of-the-lands-its-controller-has",
+        ],
+    ),
+    (
+        M::HeldObjectUnread,
+        &["105.2"],
+        &["a-real-ability-prevents-damage-only-if-the-target-shares-a-colour-with-the-chosen-permanent"],
+    ),
+    (
+        M::EventTypesUnread,
+        &["105.2", "205.2a"],
+        &[
+            "a-real-trigger-destroys-each-creature-that-shares-a-colour-with-the-one-that-entered",
+            "a-real-trigger-has-each-opponent-sacrifice-a-permanent-that-shares-a-card-type",
+            "a-real-look-at-the-top-card-takes-it-only-if-it-shares-a-card-type-with-what-entered",
+        ],
+    ),
+    (
+        M::EventHeldUnread,
+        &["608.2h"],
+        &["a-real-trigger-compares-colours-with-a-creature-that-died-before-it-resolved"],
+    ),
+    (
         M::CommonColourUnread,
         &["105.2"],
         &["a-real-bounce-spell-takes-a-permanent-of-the-most-common-colour"],
@@ -152,6 +215,50 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CommonColourAnyController,
         &["105.2"],
         &["a-real-counterspell-ignores-a-creature-of-another-seat-or-another-colour"],
+    ),
+    (
+        M::LeftTargetTypesNotKept,
+        &["608.2h"],
+        &[
+            "a-copy-reads-the-types-its-gone-target-last-had",
+            "a-creature-that-died-with-no-creature-type-shares-none",
+            "a-target-that-left-shares-only-the-types-it-last-had",
+        ],
+    ),
+    (
+        M::TypelessTargetForgotten,
+        &["608.2h"],
+        &["a-creature-that-died-with-no-creature-type-shares-none"],
+    ),
+    (
+        M::PairTakesOneCardTwice,
+        &["707.10c"],
+        &["a-copy-changes-its-gone-target-only-to-one-its-other-goes-with"],
+    ),
+    (
+        M::LeftTargetSharesNone,
+        &["608.2h"],
+        &[
+            "a-card-that-came-back-and-left-again-has-the-types-of-each-object",
+            "a-changeling-that-left-shares-a-type-with-any-creature",
+            "a-creature-that-died-as-it-was-chosen-still-shares-its-type",
+            "a-target-that-left-with-a-given-type-still-shares-it",
+        ],
+    ),
+    (
+        M::LeftTypesOfTheCard,
+        &["400.7"],
+        &["a-card-that-came-back-and-left-again-has-the-types-of-each-object"],
+    ),
+    (
+        M::GoneTargetTakesTheOther,
+        &["608.2h"],
+        &["the-first-of-two-targets-is-returned-though-the-second-left"],
+    ),
+    (
+        M::LeftSecondTargetNotCompared,
+        &["608.2h"],
+        &["a-second-target-that-left-shares-only-the-types-it-last-had"],
     ),
 ];
 
@@ -168,7 +275,15 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EventHeldUnread, "gx-core::filter_cx::event_ref::fill"),
     (M::SourceTypesUnread, "gx-core::filter_cx::source_ref::fill"),
     (M::SourceHeldUnread, "gx-core::filter_cx::source_ref::fill"),
+    (M::HeldObjectUnread, "gx-core::filter_cx::event_ref::fill_held"),
     (M::CommonColourUnread, "gx-core::filter_cx::common_colour::fill"),
     (M::CommonColourTieFirst, "gx-core::filter_cx::common_colour::fill"),
     (M::CommonColourAnyController, "gx-core::filter_cx::common_colour::fill"),
+    (M::LeftTargetTypesNotKept, "gx-core::act::left_types"),
+    (M::TypelessTargetForgotten, "gx-core::act::left_types"),
+    (M::PairTakesOneCardTwice, "gx-core::control::cast::shared"),
+    (M::LeftTargetSharesNone, "gx-core::act::left_types"),
+    (M::LeftTypesOfTheCard, "gx-core::act::left_types"),
+    (M::GoneTargetTakesTheOther, "gx-core::control::cast::shared"),
+    (M::LeftSecondTargetNotCompared, "gx-core::filter_cx::targets"),
 ];

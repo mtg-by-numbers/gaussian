@@ -68,6 +68,7 @@ pub(crate) mod evmember;
 mod excess;
 mod exchange;
 mod fight;
+pub mod fit;
 pub(crate) mod flow;
 pub(crate) mod follow;
 mod guards;
@@ -97,7 +98,7 @@ mod reveal_set;
 mod reveal_top;
 use members::{one_obj, one_obj_ops};
 mod bound_count;
-mod delayed_trigger;
+pub(crate) mod delayed_trigger;
 pub(crate) mod m1z_10;
 mod m1z_13;
 mod m1z_8;
@@ -142,7 +143,7 @@ mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
-    arm_hole, emit_guards, emit_skips, eval_guards, giver, host_lki, host_of,
+    arm_hole, emit_guards, emit_skips, eval_guards, event_other, giver, host_lki, host_of,
     owner_needs_live_guard, patch_arm, patch_guards, patch_skips, resolve_obj, set_filter,
     set_filter_owner, set_filter_seats, skip_hole,
 };
@@ -251,6 +252,8 @@ pub(crate) struct Text<'s> {
     pub(crate) next: u8,
     /// Peak scalar register count ever allocated in this routine.
     pub(super) peak: u8,
+    /// How many registers it may use: the engine's, or more for [`fit`].
+    pub(super) limit: u8,
     /// The program's subtype ids (02 "Subtypes in faces and filters").
     pub(crate) st: &'s Subtypes,
     /// The register of each for-each-player binding in scope
@@ -353,6 +356,8 @@ pub(crate) struct Text<'s> {
     pub(super) last_search: Option<(u8, PlayerRef)>,
     /// Whether the cards of the live search were revealed as they were found (CR 701.20a).
     pub(super) found_shown: bool,
+    /// Whose top card you have just looked at, and the line after the look (`m1p::look::looked_to_bottom`).
+    pub(super) top_seen: Option<(PlayerRef, usize)>,
     /// Set by a search: the register that says whether the library was searched, `None` in it when
     /// it always was (`Cond::LibrarySearched`, CR 701.24a).
     pub(super) library_asked: Option<Option<u8>>,
@@ -477,8 +482,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
         Effect::UnlockDoor(s) => door::line(s, false, alone, t, c)?,
         Effect::LockOrUnlockDoor(s) => door::line(s, true, alone, t, c)?,
-        Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
-        Effect::Prepare(s) => prepared::line(s, t)?,
+        Effect::Unprepare(s) => prepared::line(s, false, alone, c, t)?,
+        Effect::Prepare(s) => prepared::line(s, true, alone, c, t)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
         e if counters_on::takes(e) => counters_on::line(e, alone, c, t)?,
         e if seats::is_seat_line(e) => seat_line(e, alone, c, t)?,
@@ -514,7 +519,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseCardsTogether(_) | Effect::Pick(_) => pick::line(e, c, t)?,
-        Effect::Kept(id, e) => results::keep(*id, t, |t| line(e, c, t))?,
+        Effect::Kept(id, e) => results::kept(*id, e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
         // The seam's, M1P's and later effects: delegated to `m1p_line`.
@@ -549,6 +554,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. }
         | Effect::ChooseCreatureType
+        | Effect::ChooseCardName(_)
         | Effect::Explore(_)
         | Effect::KeywordAct(_)
         | Effect::OwnersGainControl(_)
@@ -602,11 +608,13 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
 }
 
 /// `DRAW`, `MILL`, `GAIN_LIFE`, `LOSE_LIFE` or `SET_LIFE` of `n` for each seat
-/// of `p` (CR 121.1, 701.17a, 119.1, 119.5); draws and mills always run batched.
+/// of `p` (CR 121.1, 701.17a, 119.1, 119.5). A draw takes what the
+/// one before it left, so several players' draws are a batch each; "each player mills" is one event
+/// (CR 101.4, 701.17a), a trigger on "one or more cards milled" hears it once.
 fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let (name, p, n, alone) = match e {
         Effect::Draw(p, n) => ("DRAW", p, n, true),
-        Effect::Mill(p, n) => ("MILL", p, n, true),
+        Effect::Mill(p, n) => ("MILL", p, n, alone),
         Effect::GainLife(p, n) => ("GAIN_LIFE", p, n, alone),
         Effect::LoseLife(p, n) => ("LOSE_LIFE", p, n, alone),
         Effect::SetLife(p, n) => ("SET_LIFE", p, n, alone),
@@ -626,6 +634,11 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
         c.library = true;
     }
     let n = amount(n, c, t)?;
+    if matches!(e, Effect::Mill(..)) && !alone && !matches!(p, gx_ir::filter::PlayerSet::One(_)) {
+        return mill_this_way::at_once(&n, c, t, |split, t| {
+            each_seat(p, split, t, |s| format!("{name} {s}, {n}"))
+        });
+    }
     each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
 }
 
@@ -684,6 +697,8 @@ pub(crate) struct Kind {
     spell: bool,
     /// Compiled with a register of its own for each result ([`compile_tried`]).
     apart: bool,
+    /// Lowered again with more registers than the engine has ([`fit`]).
+    wide: bool,
 }
 
 /// [`compile`] for the body of a spell: its source is the spell that resolves (CR 608.2).
@@ -764,16 +779,23 @@ fn compile_tried(
     attach::picked::past_eight(b)?;
     targets::refuse_lost_controller(b)?;
     let first = compile_at(b, st, (trigger, became, kind), None);
-    let first = word::retry(first, b, st, (trigger, became, kind));
-    // CR 608.2c: a result that a later instruction wrote over, or that a put did not leave.
-    if first.as_ref().is_err_and(|e| e == results::THIS_WAY) {
-        let kind = Kind {
-            apart: true,
-            ..kind
-        };
-        return compile_at(b, st, (trigger, became, kind), None).or(first);
+    match word::retry(first, b, st, (trigger, became, kind)) {
+        // CR 608.2c: a result that a later instruction wrote over, or that a put did not leave.
+        Err(e) if e == results::THIS_WAY => {
+            let kind = Kind {
+                apart: true,
+                ..kind
+            };
+            let apart = compile_at(b, st, (trigger, became, kind), None);
+            word::retry(apart, b, st, (trigger, became, kind)).or(Err(e))
+        }
+        Err(e) if e == regs::FULL => {
+            let kind = Kind { wide: true, ..kind };
+            let wide = compile_at(b, st, (trigger, became, kind), None);
+            wide.map_err(|w| if w == fit::LOST { w } else { e })
+        }
+        done => done,
     }
-    first
 }
 
 fn new_text<'s>(
@@ -787,6 +809,11 @@ fn new_text<'s>(
         lines: Vec::new(),
         next: base,
         peak: base,
+        limit: if kind.wide {
+            fit::WIDE
+        } else {
+            gx_prog::op::REGS as u8
+        },
         st,
         bound: Vec::new(),
         picks: Vec::new(),
@@ -826,6 +853,7 @@ fn new_text<'s>(
         found_live: false,
         last_search: None,
         found_shown: false,
+        top_seen: None,
         library_asked: None,
         look_used: false,
         library_done: 0,
@@ -898,7 +926,7 @@ fn compile_at(
         .any(|l| l.contains("#@EG"))
         .then(|| event_group_filter_ref(&mut c));
     let base = c.adds.len();
-    let mut text = String::new();
+    let mut lines = Vec::with_capacity(t.lines.len());
     for l in &t.lines {
         let l = match &eg {
             Some(r) if l.contains("#@EG") => l.replace("#@EG", r),
@@ -916,10 +944,23 @@ fn compile_at(
             }
             None => l,
         };
-        text.push_str(&l);
-        text.push('\n');
+        lines.push(l);
     }
-    c.regs = c.regs.max(t.peak).max(t.next).max(1) | crate::effects::sets(&t.lines);
+    c.regs = c.regs.max(t.peak).max(t.next).max(1);
+    if c.regs > gx_prog::op::REGS as u8 {
+        if c.asks.is_some() || c.count_read.is_some() {
+            return Err(regs::FULL.into());
+        }
+        // The engine loads every announced target, read or not.
+        let targets = c.targets.max(b.targets.len().min(8) as u8);
+        // CR 601.2c: a word of any number that fills every place may be cut short.
+        if targets >= gx_prog::op::REGS as u8 {
+            return Err(regs::FULL.into());
+        }
+        fit::fit(&mut lines, &mut c.words, base, targets)?;
+        c.regs = gx_prog::op::REGS as u8;
+    }
+    c.regs |= crate::effects::sets(&t.lines);
     c.reads_event_subject = t.reads_event_subject;
-    validate::finish(c, text.trim_end())
+    validate::finish(c, &lines.join("\n"))
 }

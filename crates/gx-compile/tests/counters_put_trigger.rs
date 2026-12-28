@@ -83,10 +83,9 @@ fn minus_one_counters_carry_the_minus_mark() {
 /// condition, because no per-seat tally counts counters.
 #[test]
 fn a_once_each_turn_limit_marks_the_row() {
-    let row = row_of(TriggerEvent::NthEachTurn(
-        Box::new(counters(Counter::PlusOne)),
-        1,
-    ))
+    let row = row_of(TriggerEvent::OnceEachTurn(Box::new(counters(
+        Counter::PlusOne,
+    ))))
     .expect("the trigger compiles");
     assert_eq!(row.this & layout::counters::ONCE, layout::counters::ONCE);
     assert_eq!(row.cond.kind, cond::NONE);

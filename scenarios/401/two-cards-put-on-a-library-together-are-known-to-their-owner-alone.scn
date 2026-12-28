@@ -1,0 +1,51 @@
+# Four seats, a stand-in. Two cards of p2 go from the graveyard to the top of the library in one move, and one of p3's:
+# the order of the two is not shown (CR 401.4), so only their owner knows which lies where; p3's lies alone and
+# every player knows it.
+scenario two-cards-put-on-a-library-together-are-known-to-their-owner-alone
+cites 401.4 400.2
+source cr-rule 401.4
+seats 4
+format commander
+tag library visibility multiplayer
+def "Stand-in S" sorcery cost {0} filter "creature in-graveyard" does "SET_OP s0, s0, #0; FOR_EACH_OBJ r0, #0, #5; SET_ADD s0, r0, #0; NEXT #1; MOVE_SET s0, #0, #0; RET"
+def "Moss Bear" creature 2/2 cost {1}{G}
+def "Hill Brute" creature 3/3 cost {2}{R}
+
+[setup]
+card p1 hand "Stand-in S" as @s
+card p2 graveyard "Moss Bear" as @a
+card p2 graveyard "Hill Brute" as @b
+card p3 graveyard "Moss Bear" as @e
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+card p2 hand "Moss Bear" as @held
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known-to @s p2
+hidden-from @held p1
+zone @a library
+zone @b library
+zone @e library
+known @a p2
+known @b p2
+not-known @a p1
+not-known @a p3
+not-known @a p4
+not-known @b p1
+not-known @b p3
+not-known @b p4
+known @e p1
+known @e p2
+known @e p3
+known @e p4

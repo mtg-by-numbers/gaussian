@@ -35,6 +35,7 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
                 | gx_ir::effect::Effect::ChooseSubset(_)
                 | gx_ir::effect::Effect::ChooseAmongBy(..)
                 | gx_ir::effect::Effect::ChooseCreatureType
+                | gx_ir::effect::Effect::ChooseCardName(_)
         )
     })
 }
@@ -45,15 +46,10 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
 /// that is a count (`spell_legs::MAX_PER_COUNT`) included, as the scenario
 /// language's `OncePerTurnDropped` drops its limit words
 /// (`gx-scenario::run::engine::program::words::cost_legs`).
-fn use_limits(
-    limits: &gx_ir::ability::Limits,
-    body: &Body,
-    legs: &mut Vec<spell::Leg>,
-) -> Result<(), Refusal> {
-    repeated_phases(limits, body)?;
+fn use_limits(limits: &gx_ir::ability::Limits, legs: &mut Vec<spell::Leg>) {
     if crate::toggle::on("once-per-turn-dropped") {
         legs.retain(|l| l.kind != gx_prog::spell_legs::MAX_PER_TURN);
-        return Ok(());
+        return;
     }
     let once = |kind| spell::Leg {
         kind,
@@ -66,19 +62,6 @@ fn use_limits(
     if limits.once {
         legs.push(once(gx_prog::spell_legs::ONCE_EVER));
     }
-    Ok(())
-}
-
-/// The turn's plan holds eight added phases and steps, and a used one keeps its place: an ability
-/// with no use limit that adds a combat phase and a main phase would stop the game at its fifth
-/// activation in a turn. Refused until used entries are freed (CR 500.8).
-fn repeated_phases(limits: &gx_ir::ability::Limits, body: &Body) -> Result<(), Refusal> {
-    use gx_ir::effect::Effect::AddCombat;
-    let adds = |e: &&gx_ir::effect::Effect| matches!(e, AddCombat { then_main: true });
-    if !limits.once && !limits.once_each_turn && crate::walk::all(&body.effects).iter().any(adds) {
-        return Err("engine:a combat and a main phase added by a repeatable activation".into());
-    }
-    Ok(())
 }
 
 pub(crate) fn ability_row(
@@ -111,7 +94,7 @@ pub(crate) fn ability_row(
         Some(cond) => parts::act_mode::push(cond, &mut legs, st)?,
         None => {}
     }
-    use_limits(limits, body, &mut legs)?;
+    use_limits(limits, &mut legs);
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs, st)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
@@ -303,6 +286,36 @@ fn rows_after(c: &Card, idx: usize, st: &Subtypes) -> usize {
         .sum()
 }
 
+/// The static `s` of a face as its layer part and what else it says: "gets +0/+2 and can't be the target of
+/// spells" is a layer part and a rule (CR 115.1, 613.1); the events that can't happen are rows of the face
+/// (CR 614.17).
+fn layer_static(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<granted::Granted>,
+) -> Result<(), Refusal> {
+    if s.changes.iter().any(crate::player_rule::is_guard) {
+        let half = |of: bool| {
+            let mut s = s.clone();
+            s.changes.retain(|c| crate::player_rule::is_guard(c) == of);
+            s
+        };
+        static_row(&half(false), st, row, granted)?;
+        return crate::player_rule::seat_static(&half(true), st, row);
+    }
+    let mut pf = crate::replace::ProgFilters::with_conds(
+        st,
+        &mut row.repl_filters,
+        &mut row.repl_conds,
+        &mut row.repl_bodies,
+    );
+    if let Some(s) = crate::replace::cant::object_events(s, &mut pf, &mut row.repl)? {
+        static_row(&s, st, row, granted)?;
+    }
+    Ok(())
+}
+
 /// Compiles a face's keyword, activated, triggered and static abilities
 /// into `row` and returns its spell body. The token and effect tables stay
 /// row-aligned with `row.abilities`: a row a keyword adds (equip, fortify)
@@ -387,7 +400,7 @@ pub(super) fn abilities<'a>(
             Ability::Static(s) if super::colours::card_colours(s).is_some() => {}
             // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an
             // entry grant of this face, not a layer part.
-            Ability::Static(s) => static_row(s, st, row, granted)?,
+            Ability::Static(s) => layer_static(s, st, row, granted)?,
             Ability::Enter(x) => {
                 crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
                 if let Some(c) = &x.copy {
@@ -536,6 +549,11 @@ fn static_row(
     if let Some(r) = crate::mech::dredge::grant(s, row) {
         return r;
     }
+    let rest = crate::combat::gated::checks(s, st, row)?;
+    let s = match &rest {
+        Some(rest) if rest.changes.is_empty() => return Ok(()),
+        rest => rest.as_ref().unwrap_or(s),
+    };
     if row.statics.len() == crate::statics::MAX_STATICS {
         return Err("engine:static count".into());
     }

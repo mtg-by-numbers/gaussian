@@ -180,6 +180,7 @@ const GOLDEN: &str = "\
 0xC0 PERMIT
 0xDC COPY_STACK_OBJECT_EXCEPT
 0xDD COPY_CARD
+0xDE COPY_OF_CARD
 ";
 
 #[test]
@@ -218,7 +219,7 @@ fn every_byte_is_an_op_free_or_reserved() {
     }
     // The deferred blocks are released: past the last row all is free, none reserved.
     assert!(DEFERRED.is_empty());
-    assert_eq!(FREE, (0xDE, 0xFF));
+    assert_eq!(FREE, (0xDF, 0xFF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

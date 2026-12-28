@@ -20,6 +20,7 @@
 //! | 8 | [`UNTIL_TURN`]: ends as the controller's next turn begins (without [`NAMED`] and [`PLAYER`]) |
 //! | 9 | [`KEEP`]: with [`HELD`], the event object of the creating trigger, when it is gone, is kept as it last existed (CR 608.2h) |
 //! | 10 | [`NUMBER`]: the record keeps the number in the register bits 11 to 13 name ([`with_number`], [`number_of`]; CR 603.7c, 608.2h); valid with neither [`NAMED`] nor [`PLAYER`] |
+//! | 14 | [`FIRST`]: made only when its controller has no such record of the same card yet; the record keeps the source's card number ([`is_first`]; CR 702.192a); valid with none of [`NAMED`], [`PLAYER`] and [`NUMBER`] |
 //! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]), or with [`PLAYER`] the register of the seat |
 //!
 //! A reflexive trigger (CR 603.12) is one of those rows too: `REFLEX
@@ -69,6 +70,13 @@ pub const KEEP: u16 = 0x200;
 pub const NUMBER: u16 = 0x400;
 /// Where the register (0 to 7) of a [`NUMBER`] key sits.
 pub const NUMBER_SHIFT: u16 = 11;
+/// Key bit 14: "if this is the first time a spell you control with this spell's name has resolved
+/// this game" (CR 702.192a). The record is made only when its controller has none of this routine
+/// and card, it never ends, and its `number` is the source's card number, which the trigger's pending
+/// row has as its amount for `COPY_OF_CARD`. Valid with none of [`NAMED`] and [`PLAYER`], which fill
+/// bits 8 to 15, and [`NUMBER`], whose number has the same room. ([`AMOUNT`] is the same bit of the
+/// `REFLEX` operand, another word.)
+pub const FIRST: u16 = 0x4000;
 /// The step qualifier (a step's id plus 1) of a trigger that waits for the next main phase, whether
 /// it is a precombat or a postcombat one (CR 505.1); far above the steps' own.
 pub const EITHER_MAIN: u8 = 0x40;
@@ -109,6 +117,11 @@ pub const fn number_of(k: u16) -> Option<u8> {
         return None;
     }
     Some((k >> NUMBER_SHIFT & 7) as u8)
+}
+
+/// Whether key `k` is of a trigger made the first time only ([`FIRST`]).
+pub const fn is_first(k: u16) -> bool {
+    k & (FIRST | NUMBER | NAMED | PLAYER) == FIRST
 }
 
 /// Whether key `k` keeps the last-known row of an object that is gone ([`KEEP`]).
@@ -162,5 +175,22 @@ mod tests {
         }
         assert_eq!(held_of(HELD | (6 << HELD_SHIFT)), None);
         assert_eq!(held_of(HELD | (7 << HELD_SHIFT)), None);
+    }
+
+    #[test]
+    fn a_first_key_keeps_a_card_and_nothing_else() {
+        assert!(is_first(FIRST));
+        for k in [
+            0,
+            FIRST | NAMED,
+            with_player(FIRST, 1),
+            with_number(FIRST, 1),
+            with_player(0, 0x40),
+            key(false, true, false),
+        ] {
+            assert!(!is_first(k), "{k:#x}");
+        }
+        assert_eq!(number_of(FIRST), None);
+        assert_eq!(player_of(FIRST), None);
     }
 }

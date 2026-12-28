@@ -165,7 +165,7 @@ const WITH_BATCH: u8 = 1;
 
 /// Whether an older engine staged the entry of token `ev` with the batch: it is staged, whatever an
 /// effect has made of the token since (CR 614.5).
-pub(super) fn with_batch(rows: &Rows<'_>, ev: &Event) -> bool {
+pub(crate) fn with_batch(rows: &Rows<'_>, ev: &Event) -> bool {
     rows.rows().iter().any(|r| {
         r.a as u16 == ev.a as u16 && r.flags() == WITH_BATCH && super::chosen::link_of(r).is_some()
     })
@@ -175,9 +175,7 @@ pub(super) fn with_batch(rows: &Rows<'_>, ev: &Event) -> bool {
 fn asked_older(rows: &Rows<'_>) -> usize {
     let asked = |ev: &&Event| {
         rows.rows().iter().any(|r| {
-            r.a as u16 == ev.a as u16
-                && r.flags() == WITH_BATCH
-                && super::chosen::link_of(r).is_some_and(super::chosen::is_ahead)
+            r.a as u16 == ev.a as u16 && r.flags() == WITH_BATCH && super::chosen::is_ahead(r)
         })
     };
     let tokens = rows.rows().iter().filter(|ev| is_create(ev));
@@ -249,9 +247,7 @@ fn mark_older<G: EmitStore + ?Sized>(
         }
         let mut found = false;
         for r in rows.ev.iter_mut().take(rows.n) {
-            if r.a as u16 == ev.a as u16
-                && super::chosen::link_of(r).is_some_and(super::chosen::is_ahead)
-            {
+            if r.a as u16 == ev.a as u16 && super::chosen::is_ahead(r) {
                 *r = r.with_flags(WITH_BATCH);
                 found = true;
             }

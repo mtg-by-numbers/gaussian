@@ -18,9 +18,6 @@ use crate::lower::{args, kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["KeywordAction::Populate"];
-
 /// This lane's hooks: the `Keyword` operation of the populate action.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),

@@ -39,13 +39,16 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
     trial::arm(was);
 }
 
-/// Lets each player leave at each question, on copies of the game ([`super::leaves`]).
+/// Lets each player leave at each question, and takes each special action offered with priority, on copies of the
+/// game ([`super::leaves`], [`super::idle`]).
 fn leaves<G: Layout>(g: &mut Game<G>) {
-    let Some(dec) = pending(g).filter(|d| d.kind != ctl::DecisionKind::Priority) else {
-        return;
-    };
+    let Some(dec) = pending(g) else { return };
     if trials::first(dec.tag, &blob(g)) {
-        let (n, wrong) = super::leaves::check(g, &dec);
+        let (n, wrong) = if dec.kind == ctl::DecisionKind::Priority {
+            super::idle::check(g, &dec)
+        } else {
+            super::leaves::check(g, &dec)
+        };
         trials::left(n, wrong);
     }
 }

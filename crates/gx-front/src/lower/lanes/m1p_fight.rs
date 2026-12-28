@@ -31,16 +31,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "KeywordAction::Fight",
-    "KeywordAction::LoseGame",
-    "KeywordAction::WinGame",
-    "ModeAvailability::Unchosen",
-    "ModeHistory::ThisTurn",
-    "ModeHistory::ThisGame",
-];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {

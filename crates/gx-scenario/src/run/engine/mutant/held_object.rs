@@ -34,7 +34,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FollowedTargetIsTheSource,
         &["603.7c"],
-        &["a-real-burn-spell-hits-the-controller-of-the-creature-it-killed", "a-real-spell-pumps-its-target-once-it-is-blocked"],
+        &["a-real-burn-spell-hits-the-controller-of-the-creature-it-killed", "a-real-spell-pumps-its-target-once-it-is-blocked",
+            "a-real-creature-that-dealt-damage-returns-to-its-owners-hand", "a-real-pair-of-unblockable-creatures-each-return-when-they-deal-damage", "a-real-stolen-equipment-comes-off-when-its-controller-loses-it"],
     ),
     (M::KeptNumberReadAfterTheMove, &["608.2h"], &["a-real-counter-of-a-wizards-master-adds-the-mana-that-was-spent"]),
 ];

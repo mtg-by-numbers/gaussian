@@ -1,0 +1,77 @@
+# CR 603.2, 122.6. The creature with Oracle id d8d5d0a4 hears the first +1/+1 counters of the turn on each other
+# permanent of its controller's: one trigger for each of two creatures, none for a second counter on the first, and none
+# for the counters it gets itself.
+scenario a-real-creature-counts-only-the-first-counters-of-the-turn-on-each-other-permanent
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger counters oracle multiplayer
+def "Card A" oracle d8d5d0a4-9a56-404c-b459-a37dc5ae6bc1
+def "Card C" oracle 504f21e8-82ac-4433-b5e9-640989480f58
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 2
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 hand "Card C" as @c1
+card p1 hand "Card C" as @c2
+card p1 hand "Card C" as @c3
+mana p1 {G}{G}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @c1 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @a +1/+1 3
+stack 0
+
+[actions]
+p1 cast @c2 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @b1 +1/+1 2
+counter @a +1/+1 3
+stack 0
+
+[actions]
+p1 cast @c3 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+counter @a +1/+1 4
+stack 0

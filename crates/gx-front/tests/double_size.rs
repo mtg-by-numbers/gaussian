@@ -117,10 +117,3 @@ fn the_reference_itself_still_refuses() {
         Err("ObjectRef::Affected".into())
     );
 }
-
-/// The census's kind gate acknowledges the reference, so a card that uses it
-/// reaches the lowering that reads it in the pump pairing.
-#[test]
-fn the_kind_gate_acknowledges_the_reference() {
-    assert!(gx_front::lower::LOWERED.contains(&"ObjectRef::Affected"));
-}

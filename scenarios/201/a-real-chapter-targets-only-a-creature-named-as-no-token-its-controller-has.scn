@@ -1,0 +1,49 @@
+# Four seats. A real Saga (Oracle id f45542a0-0d49-4b56-9c3e-663ff8d0529a) enters and its first chapter targets a nontoken
+# creature its controller has that has the name of no token they control. A creature with the name of their token is
+# not offered; one with the name of another player's token is (CR 201.2a).
+scenario a-real-chapter-targets-only-a-creature-named-as-no-token-its-controller-has
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer set saga target name token
+def "Stand-in Tale" oracle f45542a0-0d49-4b56-9c3e-663ff8d0529a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Red" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+card p1 hand "Stand-in Tale" as @t
+card p1 battlefield "Stand-in Bear" as @tok token
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Red" as @r
+card p2 battlefield "Stand-in Red" as @tok2 token
+mana p1 {2}{U}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @r
+not-offered choose @b
+not-offered choose @tok
+
+[actions]
+p1 choose @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 5
+stack 0

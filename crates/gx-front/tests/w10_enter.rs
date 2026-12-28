@@ -15,7 +15,7 @@ use gx_front::ir::flow::Cond;
 use gx_front::ir::value::Cmp;
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, enter};
+use gx_front::lower::{ability};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -59,20 +59,6 @@ fn entry(body: &[String]) -> Entry {
 
 fn refusal(r: Result<Ability, String>) -> String {
     r.err().unwrap_or_default()
-}
-
-#[test]
-fn enter_registers_its_kinds() {
-    for k in [
-        "Ability::Replacement",
-        "ReplacementActive::SourceEntering",
-        "ReplacementEvent::Enter",
-        "Operation::ModifyEvent",
-        "EventChange::SetTapped",
-        "EventChange::AddCounters",
-    ] {
-        assert!(enter::KINDS.contains(&k), "{k}");
-    }
 }
 
 /// CR 614.1d: "enters tapped".

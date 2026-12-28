@@ -7,25 +7,75 @@ use super::{EffectPart, SLOT};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use crate::layout::granted_bits;
+use crate::layout::types;
 use crate::statics::Op;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::cda::{CdaChange, Mode};
+use gx_ir::change::Change;
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Effect, Recipient};
+use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::keyword::Keyword;
 
 /// The first part of a granted ability (CR 113.10, 611.2a): it compiles onto
 /// the card's granted list and the part names it (rebased by
 /// `granted::finish`). A granted mana ability with a choice of types is one
-/// row per type (CR 605.1a): the parts past the first go to `more`.
+/// row per type (CR 605.1a): the parts past the first go to `more`. A text that names its giver names
+/// the effect's source, which `lasts` says is an object there for as long as the effect is (CR 113.10):
+/// the engine reads the giver by the source's slot.
 pub(super) fn grant_part(
-    a: &gx_ir::ability::Ability,
+    (a, lasts): (&Ability, Duration),
     st: &Subtypes,
     granted: &mut Vec<Granted>,
     more: &mut Vec<EffectPart>,
 ) -> Result<EffectPart, Refusal> {
     let was = granted.len();
     let mut ops = crate::layout::granted::grant_all(a, st, granted)?.into_iter();
-    crate::layout::granted::no_giver(granted, was)?;
+    if lasts != Duration::WhileSourceInExile {
+        crate::layout::granted::no_giver(granted, was)?;
+    }
     let op = ops.next().ok_or("engine:granted ability kind")?;
     more.extend(ops.map(|op| EffectPart::new(op, false)));
     Ok(EffectPart::new(op, false))
+}
+
+/// CR 303.4, 702.5a: the change of an effect by which its own source, made an Aura by
+/// the same effect, gains "enchant creature" for as long as it is there. It is no part of the
+/// effect: the face carries what it enchants ([`self_aura`]), which counts once the layer-4
+/// subtype is there (`gx-view`'s `effective_attach`).
+pub(super) fn is_self_enchant(x: &Continuous, c: &Change) -> bool {
+    let Change::GrantAbility(a) = c else {
+        return false;
+    };
+    let Ability::Keyword(Keyword::Enchant(h)) = &**a else {
+        return false;
+    };
+    h.types == types::CREATURE
+        && h.controller.is_none()
+        && x.duration == Duration::Indefinite
+        && x.on == Recipient::Objects(ObjSet::One(ObjRef::Source))
+        && x.changes.iter().any(adds_aura)
+}
+
+/// Layer 4: "becomes an Aura" (CR 205.1b, 303.4).
+fn adds_aura(c: &Change) -> bool {
+    let Change::Cda(x) = c else {
+        return false;
+    };
+    matches!(&x.change, CdaChange::OtherTypes { mode: Mode::Add, types } if types.iter().eq(["Aura"]))
+}
+
+/// Whether an effect of the face makes it an Aura that enchants creatures.
+pub(crate) fn self_aura(c: &Card) -> bool {
+    c.abilities
+        .iter()
+        .filter_map(|a| match a {
+            Ability::Triggered { body, .. } => Some(body),
+            _ => None,
+        })
+        .flat_map(|b| crate::walk::all(&b.effects))
+        .any(|e| matches!(e, Effect::Continuous(x) if x.changes.iter().any(|c| is_self_enchant(x, c))))
 }
 
 /// `out` and then `more`, within one effect's [`SLOT`] parts.

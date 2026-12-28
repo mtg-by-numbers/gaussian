@@ -1,0 +1,105 @@
+# CR 603.6c. The creature with Oracle id 5ed533a7 mills three cards for its controller as it enters. Its opponents lose
+# 1 life for each creature that dies and for each creature card put into a graveyard from a library, whose ever it is. A
+# creature card that is discarded is not heard.
+scenario a-real-creature-drains-for-a-creature-that-dies-or-is-milled-and-not-for-one-discarded
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger zone oracle multiplayer
+def "Card A" oracle 5ed533a7-82b0-4a71-a9e9-4dffe9d18851
+
+def "Card S" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+
+def "Card C" oracle 7bb1b48b-aa6b-4064-9355-c43b0f509388
+
+def "Card W" oracle 940e461c-b205-4075-bd1f-a1534c33db6c
+def "Stand-in Hulk" oracle 386c5895-9713-4c28-9ba8-8ca0caa06c13
+
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 library "Stand-in Bear" as @a1
+card p1 library "Stand-in Forest" as @a2
+card p1 library "Stand-in Forest" as @a3
+card p1 library "Stand-in Forest" as @a4
+card p1 library "Stand-in Forest" as @a5
+card p2 library "Stand-in Bear" as @b1
+card p2 library "Stand-in Forest" as @b2
+card p1 hand "Card A" as @a
+card p1 battlefield "Card W" as @w
+card p2 battlefield "Stand-in Hulk" as @h
+card p1 hand "Card S" as @s
+card p1 hand "Card C" as @c
+card p1 hand "Stand-in Hulk" as @i
+mana p1 {7}{B}{B}{B}{B}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+zone @a1 graveyard
+count p1 graveyard 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @i
+[expect]
+events TriggerPend 3
+zone @i graveyard
+stack 0
+life p2 38
+
+[actions]
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 4
+life p1 40
+life p2 37
+life p4 37
+stack 0

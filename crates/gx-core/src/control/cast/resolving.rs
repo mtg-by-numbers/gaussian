@@ -750,7 +750,7 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     Ok(Flow::Continue)
 }
 
-/// The distinct objects the spell `o` targets now and did not when mark `h`
+/// The distinct objects and players the spell `o` targets now and did not when mark `h`
 /// opened, before its new targets were chosen (CR 115.7), and how many: an
 /// object that stays a target, at the same place or another, does not become
 /// one. The old targets are the mark's own records, so no state holds them.
@@ -781,8 +781,7 @@ fn newly_aimed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let old = r.mb.word_at_mark(h, pool::TARGETS, j);
             old.filter(|_| !(late && j < i)).unwrap_or_else(|| now(j)) == v
         };
-        if v >= crate::exec::SEAT_LIMIT
-            && (kept_again || !(first..first + count).any(had))
+        if (kept_again || !(first..first + count).any(had))
             && !new.get(..n).unwrap_or(&[]).contains(&v)
             && let Some(dst) = new.get_mut(n)
         {

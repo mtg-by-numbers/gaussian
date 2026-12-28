@@ -10,7 +10,7 @@ use gx_server::wire;
 
 fn create(seed: &str) -> Result<gx_server::table::Create, String> {
     let line = format!(
-        r#"{{"t":"create","v":1,"format":0,"seats":["fixed","fixed","fixed","fixed"],"deal":{{"seed":{seed},"toss":0,"libraries":[[],[],[],[]]}}}}"#
+        r#"{{"t":"create","v":2,"format":0,"seats":["fixed","fixed","fixed","fixed"],"deal":{{"seed":{seed},"toss":0,"libraries":[[],[],[],[]]}}}}"#
     );
     read_create(&wire::read(&line)?)
 }
@@ -35,7 +35,7 @@ fn a_negative_or_fractional_seed_is_refused_naming_the_seed() {
         let e = create(text).expect_err(text);
         assert!(e.contains("seed") && !e.contains("no seed"), "{text}: {e}");
     }
-    let line = r#"{"t":"create","v":1,"format":0,"seats":["fixed","fixed","fixed","fixed"],"deal":{"toss":0,"libraries":[[],[],[],[]]}}"#;
+    let line = r#"{"t":"create","v":2,"format":0,"seats":["fixed","fixed","fixed","fixed"],"deal":{"toss":0,"libraries":[[],[],[],[]]}}"#;
     let e = read_create(&wire::read(line).expect("json")).expect_err("absent");
     assert!(e.contains("no seed"), "{e}");
 }

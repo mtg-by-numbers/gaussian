@@ -58,7 +58,7 @@ other seat's options.
 
 </details>
 
-Every message carries `t` and `v` (the protocol version, 1 today:
+Every message carries `t` and `v` (the protocol version, 2 today:
 [`VERSION`](../../crates/gx-server/src/session.rs)). The members are listed in
 full in 17's [LLD](../hld/17-wire-protocol.md#messages-from-a-client).
 
@@ -69,23 +69,23 @@ then plays a land. Lines are abridged (`...`), and ids and slots are
 illustrative; `>` is client to server, `<` server to client.
 
 ```text
-> {"t":"hello","v":1,"game":"g1","seat":0,"token":"9f2c...e1"}
-< {"t":"welcome","v":1,"game":"g1","seat":0,"seats":4}
-< {"t":"view","v":1,"seq":41,"view":{"seat":0,"active":0,...,"turn":5,"step":3,
+> {"t":"hello","v":2,"game":"g1","seat":0,"token":"9f2c...e1"}
+< {"t":"welcome","v":2,"game":"g1","seat":0,"seats":4}
+< {"t":"view","v":2,"seq":41,"view":{"seat":0,"active":0,...,"turn":5,"step":3,
      "seats":[{"seat":0,"life":20,"hand":6,"library":88,"graveyard":0},...],
      "zones":[{"z":"hand","zs":0,"objs":[{"o":37,"card":17,"own":0,"ctl":0},...]},...]},
    "defs":[{"card":17,"name":"...","types":...,...},...]}
-< {"t":"decision","v":1,"seq":41,"tag":912,"seat":0,"answerer":0,"kind":"priority",
+< {"t":"decision","v":2,"seq":41,"tag":212,"seat":0,"answerer":0,"kind":"priority",
    "multi":false,"stack":0,
    "options":[{"id":0,"act":"pass"},
               {"id":268435493,"act":"play_land","src":{"o":37,"card":17,"own":0,"ctl":0}},...],
    "view":{...}}
-> {"t":"answer","v":1,"tag":911,"ids":[268435493]}
-< {"t":"refused","v":1,"tag":911,"reason":"stale tag: the posed decision is 912"}
-> {"t":"answer","v":1,"tag":912,"ids":[268435493]}
-< {"t":"update","v":1,"seq":42,"events":[{"k":"move","seat":0,
+> {"t":"answer","v":2,"tag":211,"ids":[268435493]}
+< {"t":"refused","v":2,"tag":211,"reason":"stale tag: the posed decision is 212"}
+> {"t":"answer","v":2,"tag":212,"ids":[268435493]}
+< {"t":"update","v":2,"seq":42,"events":[{"k":"move","seat":0,
      "obj":{"o":37,"card":17,"own":0,"ctl":0},"to":{"z":"battlefield"},"cause":...}]}
-< {"t":"decision","v":1,"seq":42,"tag":913,...}
+< {"t":"decision","v":2,"seq":42,"tag":213,...}
 ```
 
 The refused answer changed nothing: the same decision, with the same tag, still

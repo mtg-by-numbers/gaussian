@@ -33,17 +33,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, TargetCount, TargetKind, TargetTotal};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "SelectionConstraint::DifferentFromTarget",
-    "Count::PerPlayer",
-    // Of a target word ([`shared`]): any other site refuses the constraint by its shape.
-    "DistinctProperty::Owners",
-    "SelectionConstraint::DifferentControllers",
-    "SelectionConstraint::DifferentOwners",
-    "SelectionConstraint::NoCommonProperty",
-];
-
 /// The refusal of an "other" target this lane does not lower (module table).
 const OTHER: &str = "SelectionConstraint::DifferentFromTarget";
 /// The refusal of a per-player target count this lane does not lower.

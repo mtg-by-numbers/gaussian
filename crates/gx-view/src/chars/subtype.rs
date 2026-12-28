@@ -213,7 +213,8 @@ pub fn filter_subtypes(
 /// event's object (CR 205.3m).
 fn reads_host_types(f: &pf::Filter) -> bool {
     use pf::host_ref::{
-        SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE, SHARES_SOURCE_CREATURE_TYPE,
+        SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE, SHARES_SOURCE_CREATURE_TYPE, share,
+        shared,
     };
     // Every such atom reads what the source is attached to or an earlier target; asked first, for
     // this runs for each object looked at.
@@ -223,10 +224,10 @@ fn reads_host_types(f: &pf::Filter) -> bool {
     f.atoms.iter().take(usize::from(f.atoms_n)).any(|a| {
         a.kind == pf::atom::ALIKE
             || a.kind == pf::atom::HOST_REF
-                && matches!(
+                && (matches!(
                     a.value,
                     SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE | SHARES_SOURCE_CREATURE_TYPE
-                )
+                ) || shared(a.value).is_some_and(|(p, _)| p == share::CREATURE_TYPE))
     })
 }
 

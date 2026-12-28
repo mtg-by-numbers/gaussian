@@ -19,6 +19,10 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     }
     // Engine point (CR 614.17d): a "can't" effect of another permanent is not
     // read for a permanent entering the battlefield.
+    // Or (CR 614.17): wrong, no "can't" effect is read.
+    if e.class() == gx_view::repl_index::class::CANT && gx_state::mutant::on("cant-ignored") {
+        return false;
+    }
     if e.class() == gx_view::repl_index::class::CANT
         && ev.event_kind() == Some(K::ZoneMove)
         && gx_state::mutant::on("cant-enter-ignored")
@@ -47,6 +51,9 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     }
     if ev.event_kind() != Some(K::ZoneMove) {
         return own_row_ok(g, e, ev);
+    }
+    if matches!(e.qualifier, qual::UNCAST | qual::UNCAST_CARD) {
+        return uncast(g, ev, e.qualifier == qual::UNCAST_CARD);
     }
     let from = slot_of(g, ev.a).map_or(zone::NONE, |si| {
         g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone)
@@ -89,6 +96,9 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
     if e.qualifier == gx_view::repl_index::put_counters::QUAL {
         return super::put_counters::qual_ok(g, e, ev);
     }
+    if e.qualifier == qual::SUSPECTED {
+        return suspects(ev);
+    }
     let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
     match qual::row(e.qualifier) {
         Some(r) => r.causes & cause != 0,
@@ -97,6 +107,13 @@ fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bo
         }
         None => super::chance::qual_ok(e.qualifier, ev),
     }
+}
+
+/// Whether `ev` is a permanent becoming suspected (CR 701.60a).
+pub(super) fn suspects(ev: &Event) -> bool {
+    ev.event_kind() == Some(K::Designate)
+        && ev.a != 0
+        && ev.c() & 0xff == u32::from(gx_state::facts::id::SUSPECTED)
 }
 
 /// Whether `ev` passes a `StepBegin` skip qualifier (`qual::STEP_BASE..=STEP_LAST`),
@@ -116,6 +133,29 @@ fn skip_step_ok(q: u8, ev: &Event) -> Option<bool> {
         ev.c() == want
     };
     Some(ev.event_kind() == Some(K::StepBegin) && step_ok)
+}
+
+/// Whether what the move `ev` puts onto the battlefield wasn't cast (CR 601.2, 707.10): a new token, the
+/// copy of a spell, or anything that comes from another zone than the stack. With `card` it is a card.
+/// It reads the mark of a copy, so the copy of a card that was itself cast (CR 707.12) counts as not cast:
+/// no program casts such a copy of a creature card today. One that does must have this read the cast.
+#[cold]
+#[inline(never)]
+fn uncast<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, card: bool) -> bool {
+    // Engine point (CR 601.2, wrong): what was cast is taken for what wasn't.
+    if gx_state::mutant::on("uncast-unread") {
+        return true;
+    }
+    // Engine point (CR 111.1, wrong): a token is taken for a card.
+    let card = card && !gx_state::mutant::on("uncast-card-any-object");
+    if ev.cause == zone::Cause::Create as u8 {
+        return !card;
+    }
+    let r = g.regions();
+    let slot = gx_state::store::ObjRef::from_u32(ev.a).slot;
+    r.slots.get(usize::from(slot)).is_some_and(|s| {
+        s.zone != zone::stack(r.n) || (!card && s.status & zone::status::COPY != 0)
+    })
 }
 
 /// The candidates `cand` of `ev` that may be chosen now: all of them, but for a

@@ -42,8 +42,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::FoundCardLostInShuffle,
-        &["701.24a"],
-        &["a-found-card-put-on-top-after-the-shuffle-stays-known-to-its-finder"],
+        &["701.24a", "401.2"],
+        &[
+            "a-found-card-put-on-top-after-the-shuffle-stays-known-to-its-finder",
+            "a-real-find-that-could-be-three-is-one-card-and-known-to-all",
+            "a-real-look-at-a-top-card-put-on-the-bottom-stays-known-to-who-looked",
+        ],
     ),
 ];
 

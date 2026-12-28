@@ -43,6 +43,10 @@ group! {
     ForetoldPaysManaCost,
     /// Suspend's haste survives the permanent changing controller (CR 702.62a).
     SuspendHasteKept,
+    /// Suspend's haste is as new as the permanent, not as the cast that gave it (CR 613.7b).
+    SuspendHasteStampedLate,
+    /// Suspend's haste ends as the permanent phases out, though nobody lost control (CR 702.26d).
+    PhasingEndsSuspendHaste,
     /// A card an effect gave suspend in exile does not have it (CR 702.62a).
     GivenSuspendUnread,
     /// At the last time counter a land face is not offered (wrong, CR 702.62a, 305.2).
@@ -92,6 +96,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ForetoldCastSameTurn, "foretold-cast-same-turn"),
     (M::ForetoldPaysManaCost, "foretold-pays-mana-cost"),
     (M::SuspendHasteKept, "suspend-haste-kept"),
+    (M::SuspendHasteStampedLate, "suspend-haste-stamped-late"),
+    (M::PhasingEndsSuspendHaste, "phasing-ends-suspend-haste"),
     (M::GivenSuspendUnread, "given-suspend-unread"),
     (M::SuspendNeverPlaysLand, "suspend-never-plays-land"),
     (M::PlottedForAnother, "plotted-for-another"),
@@ -197,7 +203,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SuspendHasteKept,
         &["702.62a"],
-        &["a-suspended-creature-loses-haste-when-another-player-takes-it"],
+        &[
+            "a-suspended-creature-loses-haste-when-another-player-takes-it",
+            "a-suspended-creature-that-comes-back-to-its-player-has-lost-its-haste",
+        ],
+    ),
+    (
+        M::SuspendHasteStampedLate,
+        &["702.62a"],
+        &["a-loss-of-all-abilities-after-the-cast-takes-the-haste-of-suspend"],
+    ),
+    (
+        M::PhasingEndsSuspendHaste,
+        &["702.26d"],
+        &["a-suspended-creature-that-phases-out-and-in-keeps-its-haste"],
     ),
     (
         M::PlotNotExiled,
@@ -240,7 +259,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SuspendUpkeepIgnored, "gx-core::trigger::suspend"),
     (M::SuspendTicksWithoutCounters, "gx-core::trigger::suspend"),
     (M::SuspendLastCounterIgnored, "gx-core::trigger::suspend"),
-    (M::SuspendHasteIgnored, "gx-view::ce::riot"),
+    (M::SuspendHasteIgnored, "gx-core::control::cast::suspend"),
     (M::SuspendCastPaysManaCost, "gx-core::trigger::suspend"),
     (M::ForetoldFaceUp, "gx-core::exec::foretell"),
     (M::ForetellAnyTurn, "gx-core::control::special::foretell"),
@@ -253,6 +272,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::origin::foretell",
     ),
     (M::SuspendHasteKept, "gx-core::control::cast::suspend"),
+    (M::SuspendHasteStampedLate, "gx-core::control::cast::suspend"),
+    (M::PhasingEndsSuspendHaste, "gx-core::control::step::ends"),
     (M::GivenSuspendUnread, "gx-core::trigger::suspend"),
     (M::SuspendNeverPlaysLand, "gx-core::trigger::suspend"),
     (M::PlottedForAnother, "gx-core::exec::may_cast"),

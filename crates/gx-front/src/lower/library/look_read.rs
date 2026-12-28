@@ -128,6 +128,65 @@ fn rest_to(
     }
 }
 
+/// Whether the take has counters on its card, or exiles every card face down, so that nothing is left.
+fn stay(take: &Take<'_>) -> bool {
+    let all = take.to.0 == "ExileFaceDown" && take.pick.is_none() && take.take_n == Some(EVERY);
+    all || take.counters.is_some()
+}
+
+/// Whether the take is of one card of any kind, for the hand, that nobody may decline, and not of
+/// the library of an `other` player.
+fn one_to_hand(take: &Take<'_>, other: bool) -> bool {
+    !other && take.mandatory && take.take_n == Some(1) && take.pick.is_none() && take.to.0 == "Hand"
+}
+
+/// The rest [`then_bottom`] reads, as `lanes::m1p_look` lowers it.
+pub(in crate::lower) const BOTTOM_THEN_EXILE: &str = "BottomThenExile";
+
+/// "Put one of them on the bottom of your library, and exile one of them" after the first take, whose
+/// `Move` has result `moved` (CR 608.2c, 608.2d): the choice, the put and the exile of the others,
+/// at the start of `ins`.
+fn then_bottom(ins: Option<&[Value]>, r0: i64, moved: i64, owner: &Value) -> bool {
+    let Some([pick, put, exile, ..]) = ins else {
+        return false;
+    };
+    let (Some((Some(r), "ChooseObjects", a)), Some((Some(m), "ReorderLibrary", b))) =
+        (effect_op(pick), effect_op(put))
+    else {
+        return false;
+    };
+    let Some((_, "Move", e)) = effect_op(exile) else {
+        return false;
+    };
+    let others = in_library(field(e, "objects")).filter(|d| kind(d) == Some("Difference"));
+    let without = |d: &Value| {
+        let gone = |x: &Value| {
+            (kind(x) == Some("Transition") && field(args(x), "phase").str() == Some("Before"))
+                .then(|| field(args(x), "result").int())?
+        };
+        let x = field(args(d), "excluding");
+        let of = field(args(d), "objects");
+        kind(x) == Some("Union")
+            && args(x)
+                .arr()
+                .is_some_and(|xs| xs.iter().map(gone).eq([Some(moved), Some(m)]))
+            && kind(of) == Some("Observed")
+            && args(of).int() == Some(r0)
+    };
+    is_you(field(a, "player"))
+        && empty(a.get("constraints"))
+        && matches!(how_many(field(a, "count")), Some((_, Some(1), true)))
+        && rest_of(field(a, "objects"), r0, moved, None)
+        && is_you(field(b, "chooser"))
+        && field(b, "library_owner") == owner
+        && field(b, "end").str() == Some("Bottom")
+        && field(b, "order").str() == Some("Chosen")
+        && in_library(field(b, "objects")).and_then(selected_id) == Some(r)
+        && empty(e.get("qualifiers"))
+        && exiled(field(e, "destination"))
+        && others.is_some_and(without)
+}
+
 /// The take's arguments: how many (`UpTo k` is an `Int`, else "Any" or
 /// "Exactly" and `take_n`), the filter, whether it is shown, the place, the
 /// `Move`'s result and the instructions the take used.
@@ -509,10 +568,16 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     }
     // A take that enters with counters, and one your shuffle follows, leaves the
     // others where they are (CR 401.4, 701.24a).
-    // Nothing is left of a look whose cards are all exiled face down.
-    let all = take.to.0 == "ExileFaceDown" && take.pick.is_none() && take.take_n == Some(EVERY);
+    // One card for the hand, one for the bottom, and the others exiled (CR 608.2c).
+    if head == "LookAt"
+        && one_to_hand(&take, other)
+        && then_bottom(ins.get(after..), r0, take.moved, owner)
+    {
+        let out = build_look_out(head, n, owner, other, take, BOTTOM_THEN_EXILE);
+        return Some((after + 3 - at, Ok(out)));
+    }
     let stays = !rest_at.is_some_and(|i| mentions(i, r0))
-        && (all || take.counters.is_some() || !other && rest_at.is_some_and(shuffles));
+        && (stay(&take) || !other && rest_at.is_some_and(shuffles));
     let rest = if stays {
         Some("Stay")
     } else {

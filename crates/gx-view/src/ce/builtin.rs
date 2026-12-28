@@ -11,8 +11,7 @@ use gx_state::store::d06_layers::CeEntry;
 pub const BUILTIN_CONTROL_ROUTINE: u16 = 0xFFFE;
 
 /// The part of [`BUILTIN_RIOT_HASTE_ROUTINE`] that is an ability of the permanent: "as long as this
-/// permanent's dash cost was paid, it has haste" (CR 702.109a, 702.152a). The haste of suspend is read as one too
-/// (a limit, [`super::riot`]).
+/// permanent's dash cost was paid, it has haste" (CR 702.109a, 702.152a).
 pub const ABILITY: u8 = 0;
 
 /// Whether the entry `e` comes from an ability of its source, which ends with the abilities of that object.

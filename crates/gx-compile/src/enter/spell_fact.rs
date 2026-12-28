@@ -9,7 +9,7 @@ use gx_ir::value::Value;
 /// entering permanent's spell or of the turn or the game: times kicked (CR
 /// 702.33d), convoked (CR 702.51c), mana and colours spent (CR 601.2h, 702.44a),
 /// a tally of this turn of the controller, of all players or of the opponents
-/// (CR 702.54b), or the commander casts (CR 903.8).
+/// (CR 702.54b), the commander casts (CR 903.8) or their life total (CR 119.1).
 pub(super) fn spell_fact(n: &Value) -> Option<(u8, u16)> {
     use gx_ir::arith::Expr;
     use gx_prog::enter::counted;
@@ -20,6 +20,7 @@ pub(super) fn spell_fact(n: &Value) -> Option<(u8, u16)> {
     match &**x {
         Expr::TurnHistory(p, h) => tally(p, *h).map(|id| (counted::TALLY, id)),
         Expr::CommanderCasts(PlayerRef::You) => Some((counted::CMDR_CASTS, 0)),
+        Expr::Life(PlayerRef::You) => Some((counted::LIFE, 0)),
         Expr::ConvokeCount(ObjRef::Source) => Some((counted::CONVOKED, 0)),
         Expr::ManaSpent(ObjRef::Source, mask) => Some((counted::MANA_SPENT, (*mask).into())),
         Expr::ManaSpentColours(ObjRef::Source) => {

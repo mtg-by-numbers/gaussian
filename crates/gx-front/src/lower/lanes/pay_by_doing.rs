@@ -77,9 +77,6 @@ use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 
-/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none (`pair` is called from `ability::instructions`).
 pub const HOOKS: Hooks = Hooks::NONE;
 
@@ -532,7 +529,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
         .then_some(Plan { action, payer, then, declined })
 }
 
-/// `v` with each `Transition` of the discard `result` marked as the effect
+/// `v` with each `Before` `Transition` of the discard `result` marked as the effect
 /// `idx`'s move (CR 608.2c, 701.9a): the "may" is that effect, and the discard
 /// inside it records its cards under the "may"'s index.
 fn marked(v: &Value, result: &Value, idx: i64) -> Value {
@@ -540,7 +537,8 @@ fn marked(v: &Value, result: &Value, idx: i64) -> Value {
         Value::Arr(xs) => Value::Arr(xs.iter().map(|x| marked(x, result, idx)).collect()),
         Value::Obj(m) => {
             let inner = Value::Obj(m.iter().map(|(k, x)| (k.clone(), marked(x, result, idx))).collect());
-            if kind(v) == Some("Transition") && args(v).get("result") == Some(result) && v.get(EFFECT).is_none() {
+            let before = kind(v) == Some("Transition") && crate::lower::before(args(v)) == Some(true);
+            if before && args(v).get("result") == Some(result) && v.get(EFFECT).is_none() {
                 with(&inner, EFFECT, Value::Int(idx))
             } else {
                 inner

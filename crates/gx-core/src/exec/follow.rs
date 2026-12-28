@@ -123,6 +123,10 @@ impl Exec<'_> {
         // This batch is the op's next one, emitted or suspended: either way
         // a restart must not stage it again (W4-7).
         self.iter = self.iter.saturating_add(1);
+        let n = match core::mem::take(&mut self.tied) {
+            true => (self.drop_tied(g, d, n)).map_err(|e| ExecError::Act { pc, err: e.into() })?,
+            false => n,
+        };
         let payload = self.work.payload.get(..self.payload).unwrap_or(&[]);
         self.payload = 0;
         // The batch's draws are folded into the header generator now, or the

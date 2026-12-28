@@ -59,13 +59,6 @@ fn refusal(ability_json: &Value) -> String {
     ability::ability(ability_json).expect_err("refused")
 }
 
-#[test]
-fn the_family_registers_its_kind_and_version() {
-    for k in ["EventSpec::Attack", "EventSpec::AttackUnblocked"] {
-        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
-    }
-}
-
 /// CR 508.3a: "whenever a creature attacks you".
 #[test]
 fn attacks_you_lowers_to_the_attackers_filter() {

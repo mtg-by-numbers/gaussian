@@ -1,0 +1,70 @@
+# A real creature (Oracle id 6b19377c) with exalted: a creature that attacks alone gets +1/+1, and its
+# controller may tap a creature, which then cannot block.
+scenario a-real-creature-with-exalted-taps-a-creature-when-one-attacks-alone
+cites 702.83a
+source cr-rule 702.83a
+seats 4
+format commander
+tag trigger combat keyword target tap oracle
+def "Stand-in Source" oracle 6b19377c-f178-49cb-95f8-fd3451acc7cf
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Giant" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 choose target @b
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @b
+stats @a 3 3
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 37

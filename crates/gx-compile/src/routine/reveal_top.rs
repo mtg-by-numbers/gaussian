@@ -112,7 +112,11 @@ pub(super) fn may_cast(
     if let Some(r) = super::results::read(&x.set) {
         cast(r, x, ask, c, t)
     } else if let ObjSet::One(
-        o @ (ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::TargetBecame(_) | ObjRef::Source),
+        o @ (ObjRef::Exiled(_)
+        | ObjRef::Target(_)
+        | ObjRef::TargetBecame(_)
+        | ObjRef::Source
+        | ObjRef::GrantingObject),
     ) = x.set
     {
         cast_object(o, x, ask, c, t)
@@ -122,7 +126,8 @@ pub(super) fn may_cast(
 }
 
 /// Compiles a `PlayCards` over one card the text names: the card exiled from the top of a
-/// library, a target, or the source itself (CR 118.9, 608.2g, 608.2d).
+/// library, a target, the source itself or the card that gave the ability (CR 118.9, 608.2g, 608.2d,
+/// 702.99a).
 fn cast_object(
     o: ObjRef,
     x: &PlayCards,
@@ -185,7 +190,9 @@ pub(super) fn cast(
         Some(f) if may => return cast_filtered(r.k, f, (x, true), c, t),
         Some(_) => return Err("engine:play cards set".into()),
     };
-    let reg = r.set(t)?;
+    // CR 608.2c, 608.2g: the one card a search found and exiled is in a register of its own.
+    let one = r.card(t);
+    let reg = if one.is_some() { 0 } else { r.set(t)? };
     let pick = sacrifice::free_set(t, "play cards")?;
     let (cap, flags) = match cap {
         // CR 118.9, 608.2g: one cast of the card, the caster's choice.
@@ -200,7 +207,12 @@ pub(super) fn cast(
             (cap, crate::effects::asked_flags(x, true) | CAST_ONE)
         }
     };
-    t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
+    if let Some(card) = one {
+        t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
+        t.lines.push(format!("SET_ADD s{pick}, r{card}, #0"));
+    } else {
+        t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
+    }
     crate::effects::copy_cards(x, pick, c, t)?;
     t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
     Ok(())

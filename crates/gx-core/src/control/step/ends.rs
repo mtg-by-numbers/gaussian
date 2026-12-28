@@ -69,8 +69,13 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether `rec`, stored with a "for as long as" duration, is no such effect and goes on while the
 /// permanent it tracks is phased out: the Ring-bearer designation, which ends only as the
-/// permanent leaves or changes controller (CR 701.54a, 702.26d).
+/// permanent leaves or changes controller (CR 701.54a, 702.26d), and the haste of a creature cast by
+/// suspend, "until you lose control of" it (CR 702.62a): the only haste given with that duration.
 pub(in crate::control) fn outlasts_phasing(prog: &dyn Program, rec: &CeRecord) -> bool {
+    if rec.routine == ce::BUILTIN_RIOT_HASTE_ROUTINE {
+        // Engine point (CR 702.26d): wrong, phasing out is a loss of control.
+        return !gx_state::mutant::on("phasing-ends-suspend-haste");
+    }
     // Engine point (CR 702.26d): wrong, it ends as well.
     !gx_state::mutant::on("phasing-ends-ring-bearer")
         && prog

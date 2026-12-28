@@ -492,7 +492,7 @@ where
 {
     pcx.pull(&*g, &mut *d, gx_view::derive::ViewId::TrigIndex)
         .map_err(super::TrigError::Derive)?;
-    super::collect(g, &*d, pcx.prog, rows, batch, false, matches)?;
+    super::observe::collect_new(g, &*d, pcx.prog, rows, batch, matches)?;
     if matches.as_slice().is_empty() && !inherent {
         return Ok(());
     }

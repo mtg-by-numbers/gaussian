@@ -90,6 +90,7 @@ pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
 pub(super) use pick::{Who, each_unordered, x_window};
 use pick::{each, fit_set, fits, pool_ok};
 pub(super) use requires::{outlasts, stays_off};
+pub(in crate::control) use tap::forbidden;
 pub(super) use tap::{Crew, crew_payable};
 pub(in crate::control) use yard::{takes_from, zones};
 

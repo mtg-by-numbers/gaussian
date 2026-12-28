@@ -16,6 +16,9 @@ group! {
     EntryCopyMeetsNoGrants,
     /// The counters a chosen type brings are changed by no other effect: nothing is ordered (CR 616.1).
     TypeCountersMeetNothing,
+    /// The effects on the counters of a creature read it without the type it has just named (wrong, CR
+    /// 614.12, 616.1f).
+    NamedTypeUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::EntryCopyMeetsNoGrants, "entry-copy-meets-no-grants"),
     (M::TypeCountersMeetNothing, "type-counters-meet-nothing"),
+    (M::NamedTypeUnread, "named-type-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -57,6 +61,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "the-counters-of-two-creatures-and-of-a-chosen-type-are-ordered-one-by-one",
         ],
     ),
+    (
+        M::NamedTypeUnread,
+        &["614.12"],
+        &[
+            "a-type-named-as-it-enters-meets-an-effect-on-the-counters-of-that-type",
+            "a-type-named-as-it-enters-brings-a-counter-that-another-effect-raises",
+            "an-effect-for-the-named-type-is-ordered-with-one-that-doubles-counters",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -68,6 +81,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EntryCopyMeetsNoGrants, "gx-core::act::entering::copying"),
     (
         M::TypeCountersMeetNothing,
-        "gx-core::control::replace::entry",
+        "gx-core::act::entering",
     ),
+    (M::NamedTypeUnread, "gx-core::act::entering"),
 ];

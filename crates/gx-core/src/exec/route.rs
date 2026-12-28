@@ -159,7 +159,7 @@ impl Exec<'_> {
             Opcode::LinkedSet => self.linked_set_step::<J, L, G>(g, d, log, at)?,
             // CR 707.2: an object's copiable values (CORE-4).
             Opcode::CopyValue => self.copy_value_step(g, d, at)?,
-            Opcode::TakeTop | Opcode::CopyCard => {
+            Opcode::TakeTop | Opcode::CopyCard | Opcode::CopyOfCard => {
                 self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?
             }
             // The set family's; a random order draws from `chance` (CR 401.4).

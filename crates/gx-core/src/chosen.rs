@@ -78,6 +78,8 @@ pub use crate::marks::link::ENTERS_WHEN as ENTERS_WHEN_LINK;
 /// The answer that pays nothing: the permanent enters tapped.
 pub const ENTER_PRICE_DECLINE: u16 = 1;
 
+/// Id of the staged question under which opponent's control a permanent enters (CR 616.1b).
+pub use crate::marks::link::ENTERS_UNDER as ENTERS_UNDER_LINK;
 /// `LinkSet` link id of a staged "may enter as a copy" choice (CR 614.1c, 707.2), from the registry.
 pub use crate::marks::link::ENTRY_COPY as ENTRY_COPY_LINK;
 
@@ -365,8 +367,7 @@ pub(crate) fn value<G: EmitStore + ?Sized>(
         None
     };
     let v = now.or_else(|| marks_resolving(g, stack_obj, obj, want).get(k));
-    // Engine point (CR 607.2): wrong, "the chosen player" is the source's controller.
-    if k == kind::PLAYER && gx_state::mutant::on("chosen-player-is-controller") {
+    if k == kind::PLAYER && gx_view::chars::chosen::wrong_seat() {
         let slots = g.regions().slots;
         let si = gx_state::store::resolve(slots, ObjRef::from_u32(obj))?;
         return slots
@@ -374,6 +375,12 @@ pub(crate) fn value<G: EmitStore + ?Sized>(
             .map(|s| u16::from(s.controller()));
     }
     v.filter(|&v| k != kind::PLAYER || !crate::exec::each::left(g, v as u8))
+}
+
+/// The player "the chosen player" of the source `obj` is (CR 607.2d), as [`value`] reads it: the
+/// one reader for the rows that name a seat and no object.
+pub(crate) fn seat_of<G: EmitStore + ?Sized>(g: &mut G, stack_obj: u32, obj: u32) -> Option<u8> {
+    value(g, stack_obj, obj, kind::PLAYER).map(|s| s as u8)
 }
 
 /// Whether the ability on the stack as `stack_obj` carries [`MADE_UNLINKED`].
@@ -445,8 +452,8 @@ pub(crate) fn fill_ability<G: EmitStore + ?Sized>(
 }
 
 /// [`fill_ability`] for a routine of the resolving spell or ability `stack_obj`
-/// (`exec`), when `f` reads a choice: a creature type chosen as it resolves
-/// (CR 608.2d, 205.3m) is a [`CHOSEN_TYPE_LINK`] row on the stack object
+/// (`exec`), when `f` reads a choice: a creature type or card name chosen as it
+/// resolves (CR 608.2d, 205.3m, 201.4) is a row of its kind's link on the stack object
 /// (`control::choose::chosen`), and the instructions after the choice read it
 /// as "the chosen type" before the source's own entry choice (CR 607.2).
 pub(crate) fn fill_resolving<G: EmitStore + ?Sized>(
@@ -460,9 +467,13 @@ pub(crate) fn fill_resolving<G: EmitStore + ?Sized>(
     }
     fill_ability(g, cx, stack_obj);
     if stack_obj != 0 && stack_obj != cx.source {
-        let ty = marks(g, stack_obj).ty();
-        if ty != 0 {
-            cx.chosen_type = ty;
+        let now = marks(g, stack_obj);
+        if now.ty() != 0 {
+            cx.chosen_type = now.ty();
+        }
+        // Engine point (CR 608.2c): wrong, only the source's own choice of a name is read.
+        if now.name() != 0 && !gx_state::mutant::on("name-of-the-resolution-unread") {
+            cx.chosen_name = now.name();
         }
     }
 }

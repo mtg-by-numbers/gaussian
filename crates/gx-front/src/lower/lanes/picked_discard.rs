@@ -27,9 +27,6 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers; the others it reads are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &["Operation::DiscardAllBut"];
-
 /// This lane's hooks; its runs are asked by `ability::instructions`.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),

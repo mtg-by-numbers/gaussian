@@ -335,3 +335,56 @@ fn the_players_who_put_counters_are_marked_and_undone() {
     t.rollback_to(h);
     assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b01_0000_0011);
 }
+
+/// [`Faces`], and a card that asks for the first time counters are put on a permanent.
+struct AsksFirst;
+
+impl Program for AsksFirst {
+    fn face(&self, card: u16, face: u8) -> Face {
+        Faces.face(card, face)
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn rare(&self) -> u32 {
+        gx_prog::rare::FIRST_COUNTER
+    }
+}
+
+/// CR 603.2: with no room in the link table for what is noted of a permanent, the action is refused and taken
+/// back whole; no first time is lost in silence.
+#[test]
+fn a_full_link_table_refuses_the_note_of_a_first_counter() {
+    use gx_core::marks::done;
+    let mut t = Game::new();
+    let obj = t.bf(FIGHTER, 0).to_u32();
+    let other = t.bf(FIGHTER, 0).to_u32();
+    let kept = (t.g.links, t.g.links_free);
+    for (i, r) in t.g.links.iter_mut().enumerate() {
+        // Rows of a live permanent: none may be taken for another's.
+        (r.owner, r.link, r.value) = (other, link::ATTACKS_TURN, i as u16);
+    }
+    t.g.links_free.fill(0);
+    let go = |t: &mut Game| {
+        let mut pcx = PullCx::new(&AsksFirst, &mut *t.x);
+        let rows = [put(obj, 0, counter::PLUS_ONE)];
+        act::act::<Undo, dyn FullLog, St>(
+            &mut t.g, &mut t.d, &mut t.log, &mut pcx, &rows, &[], &[],
+        )
+        .is_ok()
+    };
+    let h = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
+    let before = t.g.slots;
+    assert!(!go(&mut t), "refused");
+    t.rollback_to(h);
+    assert!(t.g.slots == before, "nothing stays of it");
+    (t.g.links, t.g.links_free) = kept;
+    let _open = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
+    assert!(go(&mut t));
+    assert!(done::has(&mut *t.g, obj, done::GOT_PLUS_ONE));
+    assert!(done::has(&mut *t.g, obj, done::GOT_COUNTER));
+    assert!(!done::has(&mut *t.g, obj, done::GOT_CHARGE));
+}

@@ -81,6 +81,11 @@ fn ends_at(
             rec.controller() == s && !gx_state::mutant::on("next-turn-effect-never-ends")
         }
         (dur::WHILE_PHASED_IN, _) => seen(rec.until).is_none(),
+        // CR 702.99c, 400.7: the card left exile, or the object it is encoded on is gone.
+        (dur::WHILE_IN_EXILE, _) => {
+            f.resolve(rec.scope).is_none()
+                || f.resolve(rec.until).is_none() && !gx_state::mutant::on("encoded-card-may-leave")
+        }
         // Engine point (CR 611.2a): wrong, the card leaving exile another way than by a cast ends it.
         (dur::UNTIL_CAST, _) if gx_state::mutant::on("until-cast-ends-as-the-card-leaves") => {
             f.resolve(rec.until).is_none()

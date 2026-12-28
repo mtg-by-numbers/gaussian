@@ -1,0 +1,57 @@
+# A real enchantment (Oracle id a9b08567) gives the commander creature its controller owns an ability for
+# {2}{U}: it becomes a copy of another creature, and stays a commander with the ability.
+scenario a-real-background-makes-the-commander-a-copy
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag grant activate copy commander target oracle
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Source" oracle a9b08567-398a-46ba-b0e8-ade65fec83c6
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+commander p1 "Stand-in Hound" battlefield as @cmd
+card p1 battlefield "Stand-in Source" as @x
+card p2 battlefield "Stand-in Giant" as @g
+mana p1 {U}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @cmd 0
+not-offered activate @g
+
+[actions]
+p1 activate @cmd ability 0
+
+[expect]
+offered target @g
+not-offered target @cmd
+
+[actions]
+p1 choose target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @cmd 3 3
+subtype @cmd Giant
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stats @cmd 3 3

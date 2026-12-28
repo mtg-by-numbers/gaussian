@@ -82,7 +82,6 @@ scenarios/400/an-instant-or-sorcery-card-from-any-zone-cannot-enter-the-battlefi
 scenarios/400/a-state-trigger-whose-source-left-in-response-gains-nothing.scn
 scenarios/400/a-zone-is-public-or-hidden.scn
 scenarios/400/moved-object-is-new.scn
-scenarios/401/a-graveyard-card-put-into-a-library-is-hidden-from-every-seat.scn
 scenarios/403/a-moved-card-is-a-new-object.scn
 scenarios/404/a-graveyard-keeps-its-order.scn
 scenarios/405/simultaneous-triggers-go-on-in-apnap-order.scn

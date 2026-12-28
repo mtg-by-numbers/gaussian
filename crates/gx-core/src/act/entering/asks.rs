@@ -46,6 +46,8 @@ pub(super) struct Choices {
     price: u16,
     /// The kinds of counter it may enter with (CR 614.12a).
     either: gx_prog::enter::Either,
+    /// Whether the creature type is asked before phase 1 (`super::retype::asked_early`).
+    early: bool,
 }
 
 impl Choices {
@@ -68,6 +70,7 @@ impl Choices {
             reveal,
             price: e.price(),
             either: e.either,
+            early: false,
         }
     }
 
@@ -79,6 +82,12 @@ impl Choices {
     /// Without the choice of counters.
     pub(super) const fn no_counters(mut self) -> Self {
         self.marks &= !(1 << 5);
+        self
+    }
+
+    /// The same, its creature type asked before phase 1 if `early`.
+    pub(super) const fn early(mut self, early: bool) -> Self {
+        self.early = early;
         self
     }
 
@@ -121,7 +130,14 @@ impl Choices {
             at += 2;
         }
         for r in self.kinds.into_iter().filter_map(table::row) {
+            let row = at;
             at = stage_mark(rows, (at, batch, me), r.link, acc)?;
+            if self.early
+                && r.link == link::CHOSEN_TYPE_LINK
+                && let Some(m) = rows.ev.get_mut(row)
+            {
+                *m = m.with_c(chosen::EARLY);
+            }
         }
         for (i, &l) in LINKS.iter().enumerate() {
             if self.marks & 1 << i != 0 {

@@ -54,6 +54,10 @@ group! {
     AddedCombatWaitsForOlderMain,
     /// The main phase added with a combat phase goes when that combat is skipped (wrong, CR 500.11).
     SkippedCombatTakesItsMain,
+    /// Equal added phases that wait come once (wrong, CR 500.8).
+    RepeatedAddedPhaseComesOnce,
+    /// An added phase is forgotten while another waits to follow it (wrong, CR 500.8).
+    AwaitedPhaseIsForgotten,
 }
 
 /// Engine point names.
@@ -82,6 +86,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AddedCombatWithoutItsMain, "added-combat-without-its-main"),
     (M::AddedCombatWaitsForOlderMain, "added-combat-waits-for-an-older-main"),
     (M::SkippedCombatTakesItsMain, "skipped-combat-takes-its-added-main"),
+    (M::RepeatedAddedPhaseComesOnce, "repeated-added-phase-comes-once"),
+    (M::AwaitedPhaseIsForgotten, "awaited-phase-is-forgotten"),
 ];
 
 /// No rule-wide mutants.
@@ -127,6 +133,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AddedCombatWaitsForOlderMain, &["500.8"], &[
         "a-real-combat-added-after-a-pair-in-a-second-main-phase-comes-before-it",
     ]),
+    (M::RepeatedAddedPhaseComesOnce, &["500.8"], &[
+        "a-real-ability-activated-nine-times-in-one-combat-adds-nine-combats",
+        "a-real-enchantment-activated-twenty-times-in-a-turn-adds-twenty-pairs-of-phases",
+        "a-real-combat-added-twice-in-an-added-main-phase-comes-twice",
+    ]),
+    (M::AwaitedPhaseIsForgotten, &["500.8"], &["a-real-combat-added-twice-in-an-added-main-phase-comes-twice"]),
     (M::SkippedCombatTakesItsMain, &["500.11"], &[
         "a-real-skip-of-an-added-combat-leaves-the-main-phase-after-it",
         "a-real-skip-takes-one-of-two-combats-added-in-a-second-main-phase",
@@ -165,4 +177,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AddedCombatWithoutItsMain, "gx-core::exec::route"),
     (M::AddedCombatWaitsForOlderMain, "gx-core::control::turn"),
     (M::SkippedCombatTakesItsMain, "gx-core::control::turn"),
+    (M::RepeatedAddedPhaseComesOnce, "gx-core::control::turn"),
+    (M::AwaitedPhaseIsForgotten, "gx-core::control::turn"),
 ];

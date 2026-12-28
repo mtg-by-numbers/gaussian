@@ -21,7 +21,7 @@
 //! or [`BLITZ_SAC`](crate::marks::routine::BLITZ_SAC)) does nothing to an
 //! object that has left the battlefield (a new object, CR 400.7).
 //!
-//! Suspend's haste row (`cast::suspend::haste_row`) is asked first: a spell
+//! Suspend's haste (`cast::suspend::entering`) is asked first: a spell
 //! cast by its suspend trigger was cast without paying its mana cost, never
 //! for a dash or blitz cost.
 //!
@@ -52,19 +52,18 @@ use crate::control::{Ctx, GameStore, StepError};
 use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, WARP_EXILE};
 
 /// The row staged with the entering move of the permanent spell in slot
-/// `si`, object `o`, moving to `dest`: suspend's haste, or the dash or blitz
-/// mark (with its delayed record written first); `None` for any other spell.
+/// `si`, object `o`, moving to `dest`: the dash or blitz mark (with its delayed
+/// record written first); `None` for any other spell. The haste of a creature cast by suspend is an
+/// effect, written here first.
 pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (si, o): (Option<usize>, ObjRef),
     dest: u8,
 ) -> Result<Option<Event>, StepError> {
-    if let Some(ev) = super::super::suspend::haste_row(cx, (si, o), dest) {
-        return Ok(Some(ev));
+    if super::super::suspend::entering(cx, (si, o), dest)? {
+        return Ok(None);
     }
-    // CR 611.2c: a creature spell cast from the top by a granting permission.
-    super::top_permit::entering(cx, (si, o), dest)?;
-    // CR 106.6, 611.2c: a spell paid with rider mana.
+    // CR 106.6, 611.2c: a spell paid with rider mana, or cast by a permission that gives it haste.
     crate::mana::rider::entering(cx, (si, o), dest)?;
     let prog: &dyn Program = cx.env.derive.prog;
     if !prog.has_alt_riders() {

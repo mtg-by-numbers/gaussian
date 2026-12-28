@@ -213,6 +213,12 @@ pub const OF_OBJECT: i16 = 0x100;
 /// [`FilterCx::source_name`](super::FilterCx::source_name); a nameless source
 /// or candidate matches nothing (`EQ` false, `NE` true).
 pub const SOURCE_NAME: u8 = 40;
+/// A [`SOURCE_NAME`] `value`: not the source's own name but the card name chosen for it
+/// (CR 201.4, 607.2d), read from [`FilterCx::chosen_name`](super::FilterCx::chosen_name). It then
+/// needs what an atom of another chosen value does ([`NAME_CHOSEN_NEEDS`]).
+pub const NAME_CHOSEN: i16 = 2;
+/// The [`needs`](super::needs) of a [`SOURCE_NAME`] atom of a [`NAME_CHOSEN`].
+pub const NAME_CHOSEN_NEEDS: u16 = n::CHOSEN;
 /// An ability of the candidate was activated this turn (CR 700.10): `EQ` one
 /// was, `NE` none was. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
 /// bit [`turn_history::ACTIVATED`].
@@ -340,6 +346,10 @@ pub const COUNTERS_PUT: u8 = 68;
 /// planeswalker of that player: read against the [`blocked_by::SOURCE`] bit, as
 /// [`BLOCKING_EVENT_OBJECT`] is, and never beside an atom about a pair of the source.
 pub const ATTACKING_EVENT_PLAYER: u8 = 69;
+/// The candidate is controlled by the player the ability's source chose as it entered (CR 607.2d,
+/// 109.4): [`FilterCx::chosen_player`](super::FilterCx::chosen_player); with none chosen it
+/// matches nothing.
+pub const CHOSEN_PLAYER: u8 = 70;
 /// The colour bits (white to green; CR 105.1) of the signature's colour field that
 /// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
 pub const SHARED_COLOURS: u32 = 0x1f;
@@ -505,6 +515,7 @@ pub const ROWS: &[Row] = &[
     row!(COUNTERS_PUT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
     // CR 508.1b, 603.2: combat rows and the player the stack object's event names.
     row!(ATTACKING_EVENT_PLAYER, needs: n::DEFENDER | n::EVENT_PLAYER, parts: p::COMBAT | p::EVENT_PLAYER, own: f::COMBAT, ctx: f::STACK),
+    row!(CHOSEN_PLAYER, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_CONTROLLER),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -689,6 +700,9 @@ pub mod worn {
     /// An Aura the filter's "you" controls is attached (CR 303.4, 109.5). On the stack the
     /// bit is `stack_fact::AIMS_AT_OTHER`'s, which no permanent has.
     pub const YOUR_AURA: u8 = 8;
+    /// The object has something in common with the filter's set
+    /// ([`host_ref::SHARES_SET`](super::super::host_ref::SHARES_SET)); no mask of a `WORN` atom holds it.
+    pub const SHARES_SET: u8 = 16;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads

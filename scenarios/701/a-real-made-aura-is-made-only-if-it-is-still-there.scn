@@ -1,0 +1,44 @@
+# Four seats. An enchantment (Oracle id 2a108899-76b4-4f85-8a59-91838fc26f4a) that becomes an Aura
+# as it enters and is put on the card its controller manifests (CR 303.4,
+# 701.40a).
+scenario a-real-made-aura-is-made-only-if-it-is-still-there
+cites 701.40a
+source cr-rule 701.40a
+seats 4
+format commander
+tag token oracle multiplayer
+def "Made Aura" oracle 2a108899-76b4-4f85-8a59-91838fc26f4a
+def "Hidden Card" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Made Aura" as @a
+card p1 library "Hidden Card" as @top
+mana p1 {R}{R}{U}{U}{W}{W}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+face-down @top
+not-keyword @top double-strike

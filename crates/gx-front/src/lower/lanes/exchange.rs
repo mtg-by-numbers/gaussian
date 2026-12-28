@@ -12,9 +12,6 @@ use crate::lower::filter::obj_ref;
 use crate::lower::{args, kind, shape};
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["KeywordAction::ExchangeControl"];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {

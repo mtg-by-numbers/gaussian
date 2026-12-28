@@ -71,6 +71,10 @@ pub const DAMAGE_PREVENTED: u8 = 17;
 /// `seat` that controller. In the sacrifice's own batch, so both are read as they
 /// were right before it. Appended.
 pub const EXPLOITED: u8 = 18;
+/// A player became the target of a spell or ability (CR 115.1, 601.2c, 603.3d): `b` the spell or ability,
+/// `c` the player, `seat` who controls the spell or ability. Never written: heard as
+/// [`BECOMES_TARGET`] is, and only when a player is a target. Appended.
+pub const PLAYER_TARGETED: u8 = 19;
 
 /// Which prevention a [`DAMAGE_PREVENTED`] row is about, for its `c`. Two rows of one batch
 /// with the same number are one prevention of damage from two sources (CR 615.13); outside its
@@ -120,4 +124,5 @@ pub const ALL: &[(u8, &str)] = &[
     (AMASSED, "AMASSED"),
     (DAMAGE_PREVENTED, "DAMAGE_PREVENTED"),
     (EXPLOITED, "EXPLOITED"),
+    (PLAYER_TARGETED, "PLAYER_TARGETED"),
 ];

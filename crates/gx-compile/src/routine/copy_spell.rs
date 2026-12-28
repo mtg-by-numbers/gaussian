@@ -31,7 +31,7 @@ use super::guards::resolve_obj;
 use super::{Compiled, Text, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{CopySpell, CopySpellTo, CopyTo, Effect};
-use gx_ir::filter::{ObjRef, PlayerRef};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
 
 thread_local! {
@@ -222,7 +222,7 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
         CopyTo::Each(set) => {
             t.lines.push(format!("LOAD r{n}, #0"));
             SPELL.set(Some(spell.to_owned()));
-            let made = each_obj_ops(set, (true, false, false), t, c, |o, lines| {
+            let one = |o: &str, lines: &mut Vec<String>| {
                 copy(lines, spell, o);
                 // A step that made no copy leaves `d` dead, and a dead condition is not
                 // jumped on: the count stays (CR 707.10d).
@@ -235,7 +235,14 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
                 } else {
                     lines.push(format!("ADD r{n}, r{n}, r{d}"));
                 }
-            });
+            };
+            // CR 608.2c: "that token" is one of the tokens an effect made instead of one.
+            let made = if one_token(set, t) {
+                super::attach::one_created(&PlayerRef::You, c, t)
+                    .and_then(|s| super::mill_this_way::each_in(s, None, false, c, t, one))
+            } else {
+                each_obj_ops(set, (true, false, false), t, c, one)
+            };
             SPELL.set(None);
             made?;
             // Their controller orders the copies as they go on the stack.
@@ -249,6 +256,17 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
     }
     let spell = resolve_obj(x.spell, t)?;
     make(c, t, &spell)
+}
+
+/// Whether `set` is what an effect that makes one token made: more than one, when a replacement
+/// effect doubled it (CR 614.1a).
+fn one_token(set: &ObjSet, t: &Text<'_>) -> bool {
+    let ObjSet::Created(k) = set else {
+        return false;
+    };
+    matches!(t.effects.get(usize::from(*k)), Some(Effect::CreateTokens(x)) if x.count == Value::Fixed(1))
+        // Scoped wrong compile (CR 608.2c, 707.10d): a copy for each token made.
+        && !crate::toggle::on("copy-for-each-made-token")
 }
 
 /// The copies of a count read at resolution (CR 702.40a): the count is held in

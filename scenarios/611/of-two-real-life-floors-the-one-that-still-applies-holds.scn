@@ -1,0 +1,61 @@
+# Two floors for damage (CR 614.1, 616.1): 7 while p1's life is 7 or more, and 1 always. From 9 life, 3 damage leaves 7. A
+# loss of life takes p1 to 6: the first no longer applies (CR 611.3a), and damage goes on down to 1.
+scenario of-two-real-life-floors-the-one-that-still-applies-holds
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static replacement life multiplayer oracle
+def "Stand-in Cairn" oracle 6517edb3-30e2-40ba-b6e4-4554b4bbb342
+def "Stand-in Wurm" oracle 1e81454a-ce30-4e41-9d09-3256ae30efc2
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Cairn" as @cairn
+card p1 battlefield "Stand-in Wurm" as @wurm
+life p1 9
+card p2 hand "Stand-in Spark" as @one
+card p2 hand "Stand-in Spark" as @two
+card p2 hand "Stand-in Spark" as @three
+mana p2 {R}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @one
+p2 choose target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 7
+
+[actions]
+p2 op LOSE_LIFE p1 1
+p2 cast @two
+p2 choose target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 3
+
+[actions]
+p2 cast @three
+p2 choose target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 1
+alive p1

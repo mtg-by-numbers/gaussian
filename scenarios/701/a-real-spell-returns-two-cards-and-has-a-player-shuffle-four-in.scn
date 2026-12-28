@@ -1,0 +1,73 @@
+# Four seats. The real sorcery (Oracle id 6512ddb8-0868-4d32-ab32-8a5250fc571b) with all its seven
+# targets: two permanent cards of its controller's graveyard go to hand, the target player shuffles
+# four cards of theirs into their library, and the spell is exiled (CR 701.24a). A fifth card of that
+# player and a third player's graveyard stay as they are.
+scenario a-real-spell-returns-two-cards-and-has-a-player-shuffle-four-in
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag graveyard library targets oracle multiplayer
+def "Rite Again" oracle 6512ddb8-0868-4d32-ab32-8a5250fc571b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Rite Again" as @x
+card p1 graveyard "Moss Bear" as @m1
+card p1 graveyard "Moss Bear" as @m2
+card p1 graveyard "Moss Bear" as @m3
+card p1 graveyard "Red Bolt" as @bolt
+card p3 graveyard "Moss Bear" as @t1
+card p3 graveyard "Red Bolt" as @t2
+card p3 graveyard "Moss Bear" as @t3
+card p3 graveyard "Red Bolt" as @t4
+card p3 graveyard "Moss Bear" as @t5
+card p4 graveyard "Moss Bear" as @four
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+mana p1 {3}{G}
+tape shuffle p3 9 8 7 6 5 4 3 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+
+[expect]
+offered target @m1
+not-offered target @bolt
+not-offered target @t1
+
+[actions]
+p1 choose @m1
+p1 choose @m3
+p1 choose p3
+
+[expect]
+offered target @t1
+offered target @t2
+not-offered target @four
+not-offered target @m2
+
+[actions]
+p1 choose @t1
+p1 choose @t2
+p1 choose @t3
+p1 choose @t4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m1 hand
+zone @m3 hand
+zone @m2 graveyard
+zone @bolt graveyard
+count p3 library 9
+count p3 graveyard 1
+zone @t5 graveyard
+zone @four graveyard
+count p1 library 5
+zone @x exile

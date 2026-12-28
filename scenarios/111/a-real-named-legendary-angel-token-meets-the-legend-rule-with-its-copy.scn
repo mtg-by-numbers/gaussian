@@ -1,0 +1,50 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# 2a5376aa, 107f204c).
+scenario a-real-named-legendary-angel-token-meets-the-legend-rule-with-its-copy
+cites 111.11 704.5j
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Wizard" oracle 2a5376aa-8996-476e-9ee8-1426b0944091
+def "Wrath" oracle 107f204c-9fd3-490d-8887-be63d14fc6a4
+
+[setup]
+card p1 battlefield "Wizard" as @n
+await @t "Wrath"
+await-copy @c @t
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @n ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @n graveyard
+stats @t 6 6
+mana-value @t 8
+colour @t W
+is-legendary @t
+has-keyword @t flying
+has-keyword @t first-strike
+has-keyword @t vigilance
+has-keyword @t trample
+has-keyword @t haste
+
+[actions]
+p1 op CREATE_TOKEN_COPY @t p1
+p1 choose @c
+
+[expect]
+tokens p1 1 creature
+live @c
+stale @t

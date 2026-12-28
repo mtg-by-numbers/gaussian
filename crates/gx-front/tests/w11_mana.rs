@@ -6,7 +6,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, families, mana};
+use gx_front::lower::{ability, mana};
 use gx_ir::effect::{Effect, Mana};
 use gx_ir::keyword::Keyword;
 use gx_ir::mana::{ManaMore, ManaRider, ManaWhenSpent, RiderUntil, SpentOn, Use};
@@ -85,39 +85,6 @@ fn cast(filter: &str) -> String {
 const ANY_ABILITY: &str = r#"{"ActivateAbility":{"permanents_only":false,"sources":{"kind":"Any"}}}"#;
 fn activate(filter: &str) -> String {
     format!(r#"{{"ActivateAbility":{{"permanents_only":true,"sources":{filter}}}}}"#)
-}
-
-#[test]
-fn mana_registers_its_kinds() {
-    assert_eq!(
-        mana::KINDS,
-        [
-            "ManaProduction::Repeat",
-            "ManaChoiceTiming::Once",
-            "ManaChoiceTiming::EachUnit",
-            "ManaUse::CastSpell",
-            "ManaUse::ActivateAbility",
-            "ManaUse::Either",
-            "ManaUse::WhenSpent",
-            "ManaUse::SpentOn",
-            "ManaUse::Not",
-            "ObjectFilter::SharesWithAny",
-            "ObjectSet::AnyZone",
-            "DistinctProperty::CreatureTypes",
-            "Operand::Program",
-            "ManaProduction::CouldProduce",
-            "ManaUse::Persists",
-            "ManaProduction::DifferentColors",
-        ]
-    );
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "mana")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, mana::KINDS);
-    assert_eq!(f.version, mana::VERSION);
-    assert!(families::lowered("ManaUse::Either"));
-    assert!(families::lowered("ManaProduction::CouldProduce"));
 }
 
 /// CR 106.1, 106.4: "add three mana of any one colour" is one choice of type

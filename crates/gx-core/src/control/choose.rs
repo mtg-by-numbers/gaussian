@@ -53,7 +53,6 @@ use super::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
     replace, step,
 };
-use crate::control::activate::power;
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use gx_view::derive::{Buffer, ViewId};
@@ -66,6 +65,7 @@ mod damage;
 pub mod departed;
 pub(super) mod discard;
 mod flow;
+mod judged;
 pub mod kind;
 pub(crate) mod library;
 pub(crate) mod miracle;
@@ -438,14 +438,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     pull_chars(cx)?;
     let convoke_dest = super::cast::convoke::Ops(cx).is_choose(at);
-    let crew = power::of(cx, at);
+    let judged = judged::of(cx, at);
     let left = if let Some(some) = answers_left(cx, f, ck & 0x0f) {
         some
     } else if let Some(cast_f) = convoke_dest {
         super::cast::convoke::Ops(cx).list_open((cast_f, at, seat), None)
-    } else if let Some(p) = crew {
-        let set = power::open(cx, at, &p);
-        set.iter().any(|&w| w != 0)
+    } else if let Some(j) = &judged {
+        judged::left(cx, at, j)?
     } else {
         discard::left(cx, at, ck & 0x0f, seat)
     };
@@ -515,7 +514,10 @@ fn answers_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     k: u8,
 ) -> Option<bool> {
     match k {
-        kind::NAME => Some(name::total(cx.env.derive.prog) > 0),
+        kind::NAME => {
+            let rule = name::rule(cx, usize::from(f.at));
+            Some(name::any(cx.env.derive.prog, rule))
+        }
         kind::OPTION => Some(option::any_left(cx.g, usize::from(f.at))),
         kind::DAMAGE => Some(damage::any_left(cx, f)),
         // Yes and no, always both.
@@ -534,7 +536,13 @@ fn apart<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 614.1c, 614.12, 614.12b: an entering permanent's "as this enters,
     // choose ..." answers itself, then hands the answer to the `Replace` frame
     // below it (`choose/chosen.rs`).
-    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD) {
+    let entry_name = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        let dest = cx.read(usize::from(f.at) + DEST, 2) as u16;
+        cx.frame(dest).is_some_and(|g| g.kind == FrameKind::Replace)
+    };
+    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD)
+        || ck & 0x0f == kind::NAME && entry_name(cx)
+    {
         return Some(chosen::run(cx, f));
     }
     // CR 800.4g: the controller of the object a departed chooser's choice was
@@ -603,9 +611,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(paid) = several::of(cx, f) {
         return several::answer(cx, at, paid, action);
     }
-    // A crew or saddle list answers by the power its picks add up to.
-    match power::of(cx, at) {
-        Some(p) => power::answer(cx, at, &p, action),
+    match judged::of(cx, at) {
+        Some(j) => judged::answer(cx, at, &j, action),
         None => answer(cx, f, d, action),
     }
 }
@@ -698,7 +705,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Ok(());
     }
     if ckind(cx, f) & 0x0f == kind::NAME {
-        name::list(cx, sink);
+        name::list(cx, f, sink);
         return Ok(());
     }
     if ckind(cx, f) & 0x0f == kind::OPTION {
@@ -728,9 +735,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(at) {
         return super::cast::splice::Ops(cx).enumerate(cast_f, at, sink);
     }
-    if let Some(p) = power::of(cx, at) {
-        power::list(cx, at, &p, sink);
-        return Ok(());
+    if let Some(j) = judged::of(cx, at) {
+        return judged::list(cx, at, &j, sink);
     }
     if several::list(cx, f, sink) || discard::list(cx, at, sink) {
         return Ok(());

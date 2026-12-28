@@ -1,0 +1,59 @@
+# Four seats. At p1's end step a creature card in p2's graveyard comes to the battlefield
+# under p1's control with a +1/+1 counter, a Borg artifact creature that is a Human and a
+# Warlock no more. An artifact creature p1 controls is indestructible; exiled, it is only its
+# card again.
+scenario a-real-enchantment-assimilates-a-creature-card-in-any-graveyard-at-the-end-step
+cites 701.72b
+source cr-rule 701.72b
+seats 4
+format commander
+tag trigger graveyard counter types oracle
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Irrelevant" oracle aeec05f1-43ea-4012-82d8-cded5494535d
+def "Stand-in Leech" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+
+[setup]
+card p1 battlefield "Stand-in Irrelevant" as @e
+card p2 graveyard "Stand-in Leech" as @l
+card p2 graveyard "Stand-in Bolt" as @s
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @l
+not-offered target @s
+
+[actions]
+p1 choose target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l battlefield
+controller @l p1
+counter @l +1/+1 1
+has-type @l artifact
+has-type @l creature
+subtype @l Borg
+power @l 3
+toughness @l 3
+not-subtype @l Human
+not-subtype @l Warlock
+
+[actions]
+p1 op DESTROY @l
+
+[expect]
+zone @l battlefield

@@ -96,8 +96,8 @@ checked deck; then the game starts ([18](18-production-service.md), phase 1).
 
 | `t` | Members | Server's answer |
 |---|---|---|
-| `create` | `v` 1, `format` (a `gx_prog::format` row), `seats` (four of `human`, `fixed`, `random`), `autopay`, `start_choice` (default true), `deal` (optional, see "Fixed deal") | `created`, then the connection closes; or `refused` ("server full: games", a bad format or seat kind) |
-| `hello` | `v` 1, `game`, `seat`, `token` | `welcome`, then `table` while the table waits for decks, else `view` and the `decision` if it is this seat's; or `refused` and the connection closes. A game the server does not hold but has recorded is resumed by replay first |
+| `create` | `v` 2, `format` (a `gx_prog::format` row), `seats` (four of `human`, `fixed`, `random`), `autopay`, `start_choice` (default true), `deal` (optional, see "Fixed deal") | `created`, then the connection closes; or `refused` ("server full: games", a bad format or seat kind) |
+| `hello` | `v` 2, `game`, `seat`, `token` | `welcome`, then `table` while the table waits for decks, else `view` and the `decision` if it is this seat's; or `refused` and the connection closes. A game the server does not hold but has recorded is resumed by replay first |
 | `deck` | `v`, `main` (names, or `[name, count]` pairs), `commanders` (names) | `table` to every person seated; or `refused` naming the first failure: an unknown card, over 100 cards, or the deck check's error (`Size`, `Copies`, `CommanderCount`, ...) |
 | `answer` | `v`, `tag`, `ids` (one id, or several for a declaration) | the next `update`s and `decision`, or `refused` |
 | `concede` | `v` | the seat leaves the game (CR 104.3a, 800.4a): every seat's `update`s and the next `decision`; or `refused` (the game is over, the seat already left) |
@@ -120,10 +120,10 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 | `t` | Members | When |
 |---|---|---|
 | `welcome` | `v`, `game`, `seat`, `seats` | after a good `hello` |
-| `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events |
-| `decision` | `v`, `seq`, `tag`, `seat`, `answerer`, `kind`, `multi`, `stack`, `topic`, `picked` when the decision is an open APNAP round over objects (CR 101.4b: the earlier seats' picks as this seat sees them, a pick it may not know without its `card`, CR 101.4a), `min` and `max` when the decision is a `Choose` pick list over objects (CR 609.3 remaining bounds clamped to open candidates), `ask` or `pay` when a cast frame asks, `options`, `view`, `defs` | to the answering seat of the posed decision |
+| `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events; here and below `seq` counts the messages written to this recipient, without a gap, so it tells nothing of what others were asked |
+| `decision` | `v`, `seq`, `tag` (the number of this decision among those posed to this seat), `seat`, `answerer`, `kind`, `multi`, `stack`, `topic`, `picked` when the decision is an open APNAP round over objects (CR 101.4b: the earlier seats' picks as this seat sees them, a pick it may not know without its `card`, CR 101.4a), `min` and `max` when the decision is a `Choose` pick list over objects (CR 609.3 remaining bounds clamped to open candidates), `ask` or `pay` when a cast frame asks, `options`, `view`, `defs` | to the answering seat of the posed decision |
 | `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello` |
-| `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `decisions`, `halt` when the engine stopped | to every seat when the game ends |
+| `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `halt` when the engine stopped | to every seat when the game ends |
 | `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |
 | `replay` | `v` 2, `setup` (`seed`, `life`, `format`, `autopay`, `decks`, `commanders`), `answers`: option ids, and `{"leave":seat}` at a concession's place | the answer to `export` |
 | `created` | `v`, `game` (the server's id), `tokens` (one per seat, empty for a bot seat) | to the creating connection only |
@@ -707,10 +707,11 @@ The host protocols have not been compared.
 
 | Test | Proves |
 |---|---|
-| four bot clients over TCP play the bench's real-card game to the end | the same winners, life, decisions and turns as the in-process driver |
+| four bot clients over TCP play the bench's real-card game to the end | the same winners, life and turns as the in-process driver |
 | invalid answers | each is refused; nothing changes |
 | several ids for a declaration, one of them bad | all or none (D16) |
 | a whole game, every line to every seat | no hidden card is sent (CR 400.2) |
+| two games that differ only in a question to one seat: an opening hand, a drawn card, cards looked at | every line to the other seats is the same to the byte, `over` included (CR 400.2, 103.6) |
 | export and replay, a whole fixed game and a cut-short random one | the same event hash, answers and result |
 | a whole game rendered by the terminal client | every line fits 100 columns |
 | a declaration's attack and its `done` chained, a bad id after the `done` | all or none across the chain; one record append for the whole chain |

@@ -35,12 +35,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttackWhereIgnored,
         &["802.3a"],
-        &["a-creature-cant-attack-the-player-its-check-names"],
+        &[
+            "a-creature-cant-attack-the-player-its-check-names",
+            "a-creature-under-an-opponent-attacks-each-combat-but-never-its-owner",
+        ],
     ),
     (
         M::AttackWhereForbidsAll,
         &["802.3a"],
-        &["a-creature-cant-attack-the-player-its-check-names"],
+        &[
+            "a-creature-cant-attack-the-player-its-check-names",
+            "a-creature-under-an-opponent-attacks-each-combat-but-never-its-owner",
+        ],
     ),
     (
         M::AttackWhereOwed,

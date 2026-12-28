@@ -20,10 +20,11 @@ use gx_view::derive::Buffer;
 use crate::control::{Ctx, GameStore, StepError};
 
 mod common_colour;
-mod event_ref;
+pub(crate) mod event_ref;
 mod host;
 pub(crate) mod read;
 pub(crate) mod regs;
+pub(crate) mod shared;
 mod source_ref;
 pub(crate) mod targets;
 

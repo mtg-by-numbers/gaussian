@@ -1,0 +1,61 @@
+# "Move a counter from one permanent onto a second": the player picks the kind as the ability resolves (CR 608.2d), and
+# can't pick one that can't be put on the second (CR 614.17b). An opponent's creature keeps +1/+1 counters off p1's
+# creatures: of three kinds two are offered, and then the only kind left that can be put moves unasked.
+scenario a-real-kind-of-counter-that-cant-be-put-is-not-picked
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag counter replace choice oracle
+def "Stand-in Nest" oracle d27bb97d-286b-4947-8d7b-443e4df93319
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Beetle" oracle b4cd7e4e-4b63-41a1-bfad-2840a96f84bb
+
+[setup]
+autopay
+mana p1 {4}
+card p1 battlefield "Stand-in Nest" as @n
+card p1 battlefield "Stand-in Nest" as @m
+card p1 battlefield "Stand-in Giant" as @a counter +1/+1 1 counter shield 1 counter charge 1
+card p1 battlefield "Stand-in Giant" as @r
+card p2 battlefield "Stand-in Beetle" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @n ability 1 target @a target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose shield
+offered choose charge
+not-offered choose +1/+1
+
+[actions]
+p1 choose shield
+
+[expect]
+counter @a shield 0
+counter @r shield 1
+
+[actions]
+p1 activate @m ability 1 target @a target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+counter @a +1/+1 1
+counter @a charge 0
+counter @r charge 1
+counter @r +1/+1 0

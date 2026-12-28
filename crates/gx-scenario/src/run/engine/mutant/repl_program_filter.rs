@@ -189,7 +189,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReplCondGateIgnored,
         &["614.10", "611.3a"],
-        &["a-real-hellbent-skip-upkeep-skips-only-with-an-empty-hand"],
+        &[
+            "a-real-hellbent-skip-upkeep-skips-only-with-an-empty-hand",
+            "a-real-hound-stops-its-opponents-creatures-turning-up-in-its-controllers-turn",
+        ],
     ),
     (
         M::ReplRecipientsSplit,

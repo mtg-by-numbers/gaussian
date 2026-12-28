@@ -1,0 +1,39 @@
+# Counters a token enters with are put on it (CR 122.6): the trigger on counters put on a creature hears both at once.
+scenario counters-a-real-token-enters-with-are-put-on-it
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag oracle tokens counters
+def "Ooze Finder" oracle 3cbed112-9f2b-46b4-a9c3-bfd8a6856f79
+def "Counter Watcher" oracle e7604cd9-d00d-4957-82c9-46a7cdb88209
+
+[setup]
+card p1 battlefield "Ooze Finder" as @ooze face-down
+card p1 battlefield "Counter Watcher" as @watcher
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @ooze up
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+count p1 stack 0
+tokens p1 1 creature

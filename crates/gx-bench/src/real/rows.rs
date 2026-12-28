@@ -101,6 +101,8 @@ pub(crate) struct Rare {
     pub(crate) damage_pairs: bool,
     /// `Program::reads_counters_put`: some row asks who put counters on an object (CR 122.6).
     pub(crate) counters_put: bool,
+    /// `Program::shares_target_types`: two targets of some row must share a creature type (CR 608.2h).
+    pub(crate) target_types: bool,
     /// `Program::reads_arrivals`: some row reads the graveyard arrival code (CR 400.7).
     pub(crate) arrivals: bool,
     /// `Program::has_prevented_trigger`: some row has the trigger (CR 615.13).
@@ -114,6 +116,9 @@ pub(crate) struct Rare {
     /// `Program::has_first_tap`: some trigger asks for the first time a permanent became tapped this turn
     /// (CR 603.2).
     pub(crate) first_tap: bool,
+    /// `Program::has_first_counter`: some trigger asks for the first time counters were put on a permanent
+    /// this turn (CR 603.2, 122.6).
+    pub(crate) first_counter: bool,
 }
 
 impl Rare {
@@ -126,6 +131,7 @@ impl Rare {
             spell_copy: rows.iter().any(Row::copies_spell),
             damage_pairs: rows.iter().any(Row::reads_damage_pairs),
             counters_put: rows.iter().any(Row::reads_counters_put),
+            target_types: rows.iter().any(Row::shares_target_types),
             arrivals: rows.iter().any(Row::reads_arrivals),
             prevented: (rows.iter()).any(|r| {
                 r.triggers
@@ -137,9 +143,11 @@ impl Rare {
                 .iter()
                 .any(|r| r.triggers.iter().any(|t| t.on == gx_prog::spell::On::State)),
             excess: rows.iter().any(Row::reads_excess),
-            first_tap: rows
-                .iter()
-                .any(|r| r.asks_turn_link(gx_prog::spell::DONE_THIS_TURN)),
+            first_tap: (rows.iter()).any(|r| r.asks_first(gx_prog::spell::BECAME_TAPPED)),
+            first_counter: (rows.iter()).any(|r| {
+                use gx_prog::spell::{GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE};
+                r.asks_first(GOT_COUNTER | GOT_PLUS_ONE | GOT_CHARGE)
+            }),
         }
     }
 
@@ -174,11 +182,17 @@ macro_rules! rare_methods {
         fn reads_counters_put(&$s) -> bool {
             $s.rare.counters_put
         }
+        fn shares_target_types(&$s) -> bool {
+            $s.rare.target_types
+        }
         fn reads_arrivals(&$s) -> bool {
             $s.rare.arrivals
         }
         fn has_first_tap(&$s) -> bool {
             $s.rare.first_tap
+        }
+        fn has_first_counter(&$s) -> bool {
+            $s.rare.first_counter
         }
         fn has_prevented_trigger(&$s) -> bool {
             $s.rare.prevented

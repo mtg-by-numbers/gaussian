@@ -1,0 +1,50 @@
+# Four seats. A real creature (Oracle id dfa47d0d-17f0-4a12-89d3-0d3c7f3db8c6) hears a creature of mana value 2 enter and its
+# controller looks at two cards. A creature card with the type of a creature they control is not offered; one with the
+# type only of another player's creature is (CR 205.3m).
+scenario a-real-look-takes-only-a-creature-of-no-creature-type-its-controller-has
+cites 205.3m
+source cr-rule 205.3m
+seats 4
+format commander
+tag oracle multiplayer set library creature-type trigger
+def "Stand-in Warden" oracle dfa47d0d-17f0-4a12-89d3-0d3c7f3db8c6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cub" oracle 32c10a3e-85b0-49af-9b23-81d0b7e407df
+def "Stand-in Cat" oracle df7f697e-6886-4897-a024-61ae225c1b34
+
+[setup]
+card p1 battlefield "Stand-in Warden" as @w
+card p2 battlefield "Stand-in Cat" as @pc
+card p1 hand "Stand-in Bear" as @new
+card p1 library "Stand-in Cub" as @cub
+card p1 library "Stand-in Cat" as @cat
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @cat
+not-offered choose @cub
+
+[actions]
+p1 choose @cat
+
+[expect]
+zone @cat hand
+zone @cub library
+stack 0

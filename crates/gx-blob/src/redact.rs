@@ -312,9 +312,10 @@ fn blank_told(dst: &mut [u8], c: (usize, usize), f: (usize, usize), seat: u8) {
     blank_drawn(dst, c, f, seat);
 }
 
-/// Takes the open question about a card just drawn off the control stack of a seat that is not
-/// asked, as if nobody were asked anything yet: the question itself tells what the card is
-/// (CR 402.3, 702.94a).
+/// Takes a question that only the holder of a certain card is asked off the control stack of a seat that is not
+/// asked, as if nobody were asked anything yet: the question itself tells what is in the hand. It is the one about a
+/// card just drawn (CR 402.3, 702.94a), or the one about the cards of an opening hand (CR 103.6, 400.2); below that
+/// one the game stands as if its first turn were next, where a game in which nobody holds such a card is.
 fn blank_drawn(dst: &mut [u8], c: (usize, usize), f: (usize, usize), seat: u8) {
     let Some(ctl) = dst.get(c.0..c.1) else { return };
     let (top, used) = (
@@ -326,11 +327,25 @@ fn blank_drawn(dst: &mut [u8], c: (usize, usize), f: (usize, usize), seat: u8) {
     let flags = ctl.get(offset_of!(Control, flags)).copied().unwrap_or(0);
     let (from, to) = (usize::from(top), usize::from(used));
     let frame = dst.get(f.0 + from..(f.0 + to).min(f.1)).unwrap_or(&[]);
-    let drawn = depth != 0
-        && frame.len() >= FrameChoose::SIZE
-        && frame[fr::KIND] == CHOOSE_KIND
-        && frame[offset_of!(FrameChoose, kindx)] == choose_pick::DRAWN_KIND;
-    if !drawn || asked(offset_of!(Control, seat)) || asked(offset_of!(Control, answerer)) {
+    let choose = depth != 0 && frame.len() >= FrameChoose::SIZE && frame[fr::KIND] == CHOOSE_KIND;
+    let drawn = choose && frame[offset_of!(FrameChoose, kindx)] == choose_pick::DRAWN_KIND;
+    // The `Game` frame at the stage of the opening hands, right below the question.
+    let game = usize::from(if choose {
+        u16_at(frame, fr::BELOW)
+    } else {
+        fr::NONE_BELOW
+    });
+    let opening = choose
+        && !drawn
+        && (dst.get(f.0 + game..f.1)).is_some_and(|g| {
+            g.len() >= FrameGame::SIZE
+                && g[fr::KIND] == GAME_KIND
+                && u16_at(g, fr::PC) == choose_pick::OPENING_PC
+        });
+    if !(drawn || opening)
+        || asked(offset_of!(Control, seat))
+        || asked(offset_of!(Control, answerer))
+    {
         return;
     }
     let below = match u16_at(frame, fr::BELOW) {
@@ -339,6 +354,10 @@ fn blank_drawn(dst: &mut [u8], c: (usize, usize), f: (usize, usize), seat: u8) {
     };
     if let Some(b) = dst.get_mut(f.0 + from..f.0 + to) {
         b.fill(0);
+    }
+    if opening && let Some(g) = dst.get_mut(f.0 + game..f.1) {
+        put(g, fr::PC, &choose_pick::TURNS_PC.to_le_bytes());
+        put(g, offset_of!(FrameGame, reserve), &[0; 2]);
     }
     let Some(ctl) = dst.get_mut(c.0..c.1) else {
         return;

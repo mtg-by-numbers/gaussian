@@ -1,0 +1,56 @@
+# Whenever this creature becomes the target of a spell an opponent controls, counter that spell unless its
+# controller discards a card (CR 118.12a). A card is discarded for the first spell, which resolves; the second
+# spell's controller has no card left and it is countered. An ability is no spell: no trigger.
+scenario a-real-creature-counters-a-spell-unless-its-controller-discards-a-card
+cites 118.12a
+source cr-rule 118.12a
+seats 2
+format duel
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle 17c651c7-da4e-45e9-9a64-fad3e873123d
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Trapper" oracle 96232342-3ec7-4740-a114-969537b8f2fc
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p2 battlefield "Stand-in Trapper" as @t
+card p2 hand "Stand-in Growth" as @a
+card p2 hand "Stand-in Growth" as @b
+card p2 hand "Stand-in Bear" as @x
+mana p2 {G}{G}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 activate @t target @w
+
+[expect]
+count p1 stack 0
+
+[actions]
+p2 pass
+p1 pass
+p2 cast @a target @w
+p2 pass
+p1 pass
+p2 choose 1
+p2 choose @x
+
+[expect]
+zone @x graveyard
+zone @a stack
+
+[actions]
+p2 pass
+p1 pass
+p2 cast @b target @w
+p2 pass
+p1 pass
+
+[expect]
+zone @b graveyard
+stack 0
+decision p2 priority main1

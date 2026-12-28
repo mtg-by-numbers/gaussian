@@ -66,6 +66,19 @@ pub fn zone_classes(on: On) -> u16 {
                 | b(ZoneClass::ToHand)
                 | b(ZoneClass::ToLibrary)
         }
+        // CR 701.17a, 701.17c: a milled card goes to a graveyard, or where a replacement sends
+        // it; `gx-core`'s subject test keeps only the moves whose cause is a mill.
+        On::Mills => {
+            // Engine point (CR 701.17c): only a card that reaches a graveyard is heard.
+            if gx_state::mutant::on("mill-replaced-not-heard") {
+                return b(ZoneClass::ToGraveyard);
+            }
+            b(ZoneClass::ToGraveyard)
+                | b(ZoneClass::ToExile)
+                | b(ZoneClass::ToHand)
+                | b(ZoneClass::ToLibrary)
+                | b(ZoneClass::Enter)
+        }
         // CR 701.9a, 701.9c, 702.29c: a discard (a cycled card too) is a move from a
         // hand, to a graveyard or, when a replacement redirects it, to exile, a
         // library, a hand or the battlefield; `gx-core`'s subject test keeps only the moves whose

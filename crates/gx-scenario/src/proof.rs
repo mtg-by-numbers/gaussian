@@ -11,6 +11,7 @@ pub mod cases;
 pub mod cost;
 mod keyword;
 pub mod shape;
+pub mod shown;
 mod standing;
 pub mod text;
 mod trigger;
@@ -163,6 +164,27 @@ pub fn cases_slice<'a>(
             .extend(made.skipped.into_iter().map(|w| (id, w)));
     }
     out
+}
+
+/// The cases of the supported cards `keep` names.
+pub fn cases_of<'a>(
+    p: &Proof,
+    corpus: &'a Corpus,
+    stock: &Stock<'_>,
+    keep: impl Fn(&str) -> bool,
+) -> Vec<(&'a str, Shown)> {
+    let (mut n, mut all) = (0, Vec::new());
+    for f in &corpus.faces {
+        let made = (p.make)(stock, n, f);
+        n += made.cases.len();
+        if !made.cases.is_empty() && keep(&f.oracle_id) {
+            all.push((f.oracle_id.as_str(), made));
+        }
+    }
+    let ok = run::par_map(&all, run::threads(), |(id, _)| corpus.supported(id));
+    let some = all.into_iter().zip(ok).filter(|x| x.1);
+    some.flat_map(|((id, made), _)| made.cases.into_iter().map(move |c| (id, c)))
+        .collect()
 }
 
 type ShapeKey<'a> = (&'a str, &'a str);

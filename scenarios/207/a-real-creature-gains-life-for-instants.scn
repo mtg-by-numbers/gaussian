@@ -1,0 +1,63 @@
+# A real creature (Oracle id f10039ae) gives its controller 1 life for each instant or sorcery spell they
+# cast; a creature spell and an opponent's instant give none.
+scenario a-real-creature-gains-life-for-instants
+cites 207.2c
+source cr-rule 207.2c
+seats 4
+format commander
+tag trigger cast life oracle
+def "Stand-in Source" oracle f10039ae-2695-4b0a-82b2-82ee79a992c7
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Bolt" as @z
+card p1 hand "Stand-in Walker" as @w
+card p2 hand "Stand-in Bolt" as @o
+mana p1 {R}
+card p2 battlefield "Red Peak" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @z target p3
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @r
+p2 cast @o target p3
+
+[expect]
+stack 1

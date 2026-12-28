@@ -40,6 +40,7 @@ impl Exec<'_> {
     pub(super) fn choose_option_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
@@ -84,6 +85,11 @@ impl Exec<'_> {
         if live_only && super::super::each::left(g, seat) {
             return Ok(());
         }
+        let barred = if multi || !self.work.derive.prog.has_cant_move() {
+            barred
+        } else {
+            barred | self.barred_options(g, d, routine, (pc, n))
+        };
         if let Some(only) = only_option(n, barred) {
             self.set(a, only);
             return Ok(());
@@ -152,7 +158,7 @@ pub(super) fn option_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     if kind & super::counter_kind::KIND_ERR != 0 {
-        return super::counter_kind::pose(cx, f, (seat, max, reg));
+        return super::counter_kind::pose(cx, f, (seat, max, reg), min);
     }
     if kind & MULTI_ERR != 0 {
         pose_multi(cx, f, (seat, min & 0x0f, max, min >> 4, reg))

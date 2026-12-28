@@ -150,6 +150,7 @@ pub use rules::{
     crew_bonus, ignore_defender, toughness_damage,
 };
 mod scope;
+pub mod shared;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use scope::count::count_passes;

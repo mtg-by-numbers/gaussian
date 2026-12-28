@@ -216,6 +216,9 @@ pub enum TriggerEvent {
         /// What the targeting object itself must be: "of a spell", "of an Aura
         /// spell"; [`Filter::Any`] for a spell or ability.
         of: Filter,
+        /// The body's one object is the targeting spell or ability, "counter that spell or
+        /// ability", not the permanent.
+        names_it: bool,
     },
     // #2152 (D-LABEL, appended)
     /// An attacking creature passing the filter isn't blocked (CR 508.3f,
@@ -575,5 +578,23 @@ pub enum TriggerEvent {
     OpeningHand {
         /// Whether the card is revealed.
         reveal: bool,
+    },
+    /// A player mills a card (CR 701.17a, 603.2), each card an occurrence of its own; a card an effect
+    /// puts into a graveyard from a library in any other way is not milled. The card is read where the
+    /// mill put it (CR 701.17c).
+    Mills {
+        /// Whose library the card is milled from.
+        players: PlayerSet,
+        /// What the milled card must be.
+        cards: Filter,
+    },
+    /// A player of `players` becomes the target of a spell or ability passing `of` (CR 603.2, 115.1), once
+    /// for each such player a spell or ability targets. The body's one object is that spell or ability, and
+    /// the event's player the one who controls it.
+    PlayerBecomesTarget {
+        /// Who must be targeted, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the spell or ability must be.
+        of: Filter,
     },
 }

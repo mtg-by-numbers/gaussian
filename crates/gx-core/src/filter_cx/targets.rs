@@ -59,9 +59,8 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Fills what an [`ALIKE`](atom::ALIKE) atom compares with, the first target of the word: its
 /// creature types into `fx.event_ref` ([`set_targets`] fills its card types). With `gone`, a first
 /// target that has left has what any other has: the two shared a type while both were there, and
-/// the one that is left stays a legal target (CR 608.2b, 608.2h). Its types are not kept, so one
-/// whose types changed before it left still counts as sharing: the compiler refuses the pairs whose
-/// effect would act on the other alone (#7754).
+/// the one that is left stays a legal target (CR 608.2b, 608.2h). Of creature types it has those it
+/// last had, where they were kept ([`crate::act::left_types`]).
 /// Characteristics must be pulled.
 pub(crate) fn set_alike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -81,10 +80,14 @@ pub(crate) fn set_alike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         if let Some(s) = fx.sigs.get_mut(k) {
             *s = if any { !0 } else { 0 };
         }
+        let kept = (any && a.value & atom::OF_CREATURE_TYPE != 0)
+            .then(|| crate::act::left_types::of(cx.g, t))
+            .flatten();
         fx.event_ref = HostRef {
             obj: if any { t } else { 0 },
-            creature_types: [ALL_CREATURE_SUBTYPE; OBJECT_SUBTYPE_CELLS],
+            creature_types: kept.unwrap_or([ALL_CREATURE_SUBTYPE; OBJECT_SUBTYPE_CELLS]),
             name: 0,
+            sig: 0,
         };
         return;
     }
@@ -96,8 +99,8 @@ pub(crate) fn set_alike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 }
 
 /// Whether the targets of a word that `spec`, its later place, sets against the first by a type or
-/// their controllers ([`Filter::pair_rule`]) are both there and break its rule (CR 601.2c, 608.2b): `v` is this one, and
-/// `targets` hold the first. Characteristics must be pulled.
+/// their controllers ([`Filter::pair_rule`]) are both there and break its rule (CR 601.2c,
+/// 608.2b): `v` is this one, and `targets` hold the first. Characteristics must be pulled.
 pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Filter,
@@ -107,6 +110,62 @@ pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(a) = spec.pair_rule() else {
         return false;
     };
+    let first = targets.get(usize::from(a.value as u8)).copied();
+    let (Some(_), Some(si)) = (first.and_then(|t| there(cx, t)), there(cx, v)) else {
+        return false;
+    };
+    apart(cx, a, targets, (v, si), false)
+}
+
+/// Whether the first target of a word whose targets must share a creature type is there and shares
+/// none with `v`, its later one, as that last was (CR 608.2b, 608.2h): the word is the same for both,
+/// so this is [`unlike`] with the two in each other's places. Characteristics must be pulled.
+pub(crate) fn unlike_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Filter,
+    targets: &[u32; 8],
+    v: u32,
+) -> bool {
+    // Engine point (CR 608.2h): wrong, only a first target that left is compared as it last was.
+    if !spec.shares_creature_type() || gx_state::mutant::on("left-second-target-not-compared") {
+        return false;
+    }
+    let Some(a) = spec.pair_rule() else {
+        return false;
+    };
+    let mut ts = *targets;
+    let Some(first) = ts.get_mut(usize::from(a.value as u8)) else {
+        return false;
+    };
+    let first = core::mem::replace(first, v);
+    let gone = (SEAT_LIMIT..crate::exec::UNCHOSEN).contains(&v) && there(cx, v).is_none();
+    match there(cx, first) {
+        Some(si) if gone => apart(cx, a, &ts, (first, si), true),
+        _ => false,
+    }
+}
+
+/// The slot of target `t`, if it is an object that is still there.
+fn there<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: u32,
+) -> Option<usize> {
+    (SEAT_LIMIT..crate::exec::UNCHOSEN)
+        .contains(&t)
+        .then(|| gx_state::store::resolve(cx.g.regions().slots, ObjRef::from_u32(t)))
+        .flatten()
+        .map(usize::from)
+}
+
+/// Whether object `v` in slot `si` breaks the rule `a` against the target of `targets` it names; with
+/// `gone` that one may have left ([`set_alike`]).
+fn apart<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &gx_prog::filter::Atom,
+    targets: &[u32],
+    (v, si): (u32, usize),
+    gone: bool,
+) -> bool {
     let mut f = Filter::ANY;
     f.atoms[0] = gx_prog::filter::Atom {
         clauses: 0xff,
@@ -114,20 +173,9 @@ pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     };
     f.atoms_n = 1;
     let f = f.with_reads();
-    let first = targets.get(usize::from(a.value as u8)).copied();
-    let there = |t: u32, cx: &mut Ctx<'_, '_, J, L, G, C>| {
-        (SEAT_LIMIT..crate::exec::UNCHOSEN)
-            .contains(&t)
-            .then(|| gx_state::store::resolve(cx.g.regions().slots, ObjRef::from_u32(t)))
-            .flatten()
-            .map(usize::from)
-    };
-    let (Some(_), Some(si)) = (first.and_then(|t| there(t, cx)), there(v, cx)) else {
-        return false;
-    };
     let mut fx = FilterCx::default();
     set_targets(cx.g, &*cx.d, &f, &mut fx, targets);
-    set_alike(cx, &f, &mut fx, false);
+    set_alike(cx, &f, &mut fx, gone);
     let slot = cx.g.regions().slots.get(si);
     let c = gx_view::chars::get(&cx.d.view(), si)
         .map(|e| gx_view::chars::candidate(cx.env.derive.prog, &e, v, &f, slot));

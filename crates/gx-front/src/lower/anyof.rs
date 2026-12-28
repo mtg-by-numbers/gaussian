@@ -15,12 +15,6 @@ use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients};
 use gx_ir::filter::{Filter, ObjRef, Zone};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/14";
-
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
 /// ability for one event), or `None` for today's path (`super::lower`,
@@ -404,7 +398,8 @@ fn class(e: &TriggerEvent) -> Class {
         | T::Leaves(_)
         | T::LeavesAlive(_)
         | T::Sacrifices { .. }
-        | T::LeavesGraveyard { .. } => Class::Moves,
+        | T::LeavesGraveyard { .. }
+        | T::Mills { .. } => Class::Moves,
         T::Step { step, .. } => Class::Step(*step as u8),
         T::Attacks(_) | T::AttacksAlone(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of
@@ -486,6 +481,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::PhasesOut(_) => Class::Other(21),
         // CR 603.2: a permanent becoming a target is its own occurrence.
         T::BecomesTarget { .. } => Class::Other(22),
+        // CR 603.2c: a spell that targets a player and a permanent does each once.
+        T::PlayerBecomesTarget { .. } => Class::Other(44),
         // CR 700.13: a crime is its own occurrence.
         T::CommitsCrime(_) => Class::Other(24),
         // CR 700.14: reaching a total is its own occurrence.
@@ -645,6 +642,9 @@ pub fn overlap(a: &TriggerEvent, b: &TriggerEvent) -> bool {
     {
         return false;
     }
+    if single && left(a) & left(b) == 0 {
+        return false;
+    }
     if let (TriggerEvent::Damage(x), TriggerEvent::Damage(y)) = (a, b)
         && recipients_disjoint(x, y)
     {
@@ -653,6 +653,28 @@ pub fn overlap(a: &TriggerEvent, b: &TriggerEvent) -> bool {
     match (objects(a), objects(b)) {
         (Some(f), Some(g)) => !((is_source(f) && not_source(g)) || (is_source(g) && not_source(f))),
         _ => true,
+    }
+}
+
+/// The zones the object of a move `e` may have left, a bit each (CR 400.1, 603.6c); every bit for any other
+/// event. One move leaves one zone, and not the one it goes to.
+fn left(e: &TriggerEvent) -> u32 {
+    let bit = |z: Zone| 1u32 << z as u32;
+    match e {
+        TriggerEvent::ZoneChange { from: Some(z), .. } => bit(*z),
+        TriggerEvent::LeavesGraveyard { .. } => bit(Zone::Graveyard),
+        TriggerEvent::ZoneChange {
+            objects: Filter::AllOf(v),
+            to,
+            ..
+        } => v.iter().fold(!bit(*to), |m, f| match f {
+            Filter::Not(x) => match **x {
+                Filter::Zone(z) => m & !bit(z),
+                _ => m,
+            },
+            _ => m,
+        }),
+        _ => u32::MAX,
     }
 }
 

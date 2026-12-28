@@ -1,0 +1,67 @@
+# Four seats. The real sorcery (Oracle id 2c132e6f-2e9e-4b39-81a8-f88c32173cd5) reveals cards until
+# a land, puts it onto the battlefield and the two others on the bottom in the order its controller
+# picks (CR 701.20a, 401.4). Then it clashes: the third player is picked, the two reveal the cards
+# now on top, mana value 6 against 2, and each may bottom theirs (CR 701.30a). The caster wins, so
+# the spell goes to its owner's hand instead of the graveyard (CR 701.30d).
+scenario a-real-reveal-until-a-land-then-a-clash-won-returns-the-spell
+cites 701.30d 701.30b 401.4
+source cr-rule 701.30d
+seats 4
+format commander
+tag keyword library multiplayer decision oracle
+def "Crossed Trail" oracle 2c132e6f-2e9e-4b39-81a8-f88c32173cd5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Great Worm" oracle 67419470-3418-466f-b3c1-4ded1d0ee34b
+
+[setup]
+card p1 hand "Crossed Trail" as @x
+card p1 library "Moss Bear" as @a
+card p1 library "Tall Ogre" as @b
+card p1 library "Green Field" as @land
+card p1 library "Great Worm" as @top
+card p1 library "Filler Card" x 3
+card p2 library "Great Worm" as @two
+card p2 library "Filler Card" x 3
+card p3 library "Moss Bear" as @three
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @land battlefield
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @b
+p1 choose p3
+
+[expect]
+decision p1 choose
+known @top p3
+known @three p1
+not-known @two p1
+
+[actions]
+p1 choose no
+p3 choose yes
+
+[expect]
+zone @x hand
+library p1 @top
+count p1 library 6
+count p3 library 4
+count p1 graveyard 0
+decision p1 priority main1

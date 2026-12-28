@@ -22,9 +22,14 @@ const ENTER_CHANGED: &[&str] = &[
     "151c867f-cc77-42de-9ae5-5fd2233ccdab",
     "27400927-9aba-4fb3-90c4-490d01969e60",
     "2b22cf44-7b03-4919-9812-6796bf193484",
+    "2b757d32-09a3-49cd-ada4-84b5335178ce",
     "301d1d8e-d3fc-4010-8b29-4724fa0b31cd",
     "3577c47e-76d3-4659-b922-31c4b74be3a0",
     "39e32fdf-93bf-4390-8275-0d7d10ad7360",
+    "3ae3b901-4d36-40e2-b861-26209fa1e823",
+    "3b577179-10d0-43f1-ac17-9dd2d12c965d",
+    "3cbed112-9f2b-46b4-a9c3-bfd8a6856f79",
+    "48848570-00c4-4a89-a84c-e3df47a8b0d2",
     "4d891515-39da-492e-ac19-1aa524245449",
     "4df179b4-7c6b-4e63-9d7d-62f4df377989",
     "4e769107-0f32-4181-9e57-ffebc2228d3a",
@@ -44,6 +49,9 @@ const ENTER_CHANGED: &[&str] = &[
     "98a389f4-2905-47f3-b60e-3d4afb3e5cb0",
     "98e698ae-1a69-469c-9cfb-0e3fedeb71d4",
     "9d2460c3-8eeb-4f35-b6f6-748c478664c7",
+    "a59b854c-0e04-4581-b9d3-1516263d7ace",
+    "aeec05f1-43ea-4012-82d8-cded5494535d",
+    "b03d6bc2-d9f1-4d03-b1b3-77993bec6547",
     "b047cd3f-9129-41cc-8b91-b0dc970f5068",
     "b3de29cb-7d7d-4566-b5bf-37e571bd5d78",
     "b48a149c-aead-43b2-a99e-c964d6d28aa0",
@@ -52,12 +60,14 @@ const ENTER_CHANGED: &[&str] = &[
     "c0ebc1df-51ea-413b-bb88-7666a53ad783",
     "c4b6dd8f-cdef-413a-a820-ec47e168b3bd",
     "cb905eb0-bb20-41c0-9695-0f5c71972561",
+    "cc9f9f14-a11c-4e33-9e11-8bf6ef13cf2b",
     "cffb615c-2de0-4c65-9d0b-08a649ba0695",
     "d0ecea04-9768-4b09-8718-dd59135251e3",
     "d748bad4-dd4c-4553-9fcc-e462260f6ff3",
     "d90a5213-3363-4cd1-97d6-4fc057f78b2a",
     "dcc51bcb-a61e-471f-8a01-7fcbc069fcba",
     "e7c5a568-3855-4a20-9edf-01a8a6a4ba97",
+    "f9b46a1a-474f-4fac-8d71-131c1720e4c0",
     "fdfac093-a5c0-47b4-9052-e0af517d83cf",
 ];
 
@@ -109,7 +119,11 @@ fn every_card_whose_permanents_enter_changed_is_listed() {
     let mut ids: Vec<String> = lower::cached_shared(&rel)
         .expect("census")
         .iter()
-        .filter(|l| format!("{:?}", l.card.abilities).contains("Entering("))
+        // `Repl::Entering(Changed { .. })` is a replacement of what other permanents do as they enter.
+        .filter(|l| {
+            let text = format!("{:?}", l.card.abilities).replace("Entering(Changed", "");
+            text.contains("Entering(")
+        })
         .map(|l| l.oracle_id.clone())
         .collect();
     ids.sort();

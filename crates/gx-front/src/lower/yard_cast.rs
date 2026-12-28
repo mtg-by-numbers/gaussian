@@ -27,19 +27,6 @@ use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "PlayerRule::PlayPermission",
-    "CardPlayAction::CastSpell",
-    "EventZone::Graveyard",
-    // An alternative-cost cast of this card from its owner's graveyard (CR 601.3, 118.9).
-    "Operand::Cost",
-    "PlayCost::Alternate",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "yard_cast/4";
-
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
@@ -227,6 +214,9 @@ fn lower_costed(x: &Value) -> Result<Ability, Refusal> {
     let Some(("Alternate", cost)) = only(field(terms, "cost")) else {
         return deny();
     };
+    if kind(cost) != Some("Cost") {
+        return deny();
+    }
     match super::casting::alternative(args(cost))? {
         Casting::AlternativeCost(c) => Ok(Ability::Casting(Box::new(Casting::YardCost(c)))),
         _ => deny(),

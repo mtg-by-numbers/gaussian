@@ -1,0 +1,34 @@
+# Four seats. All lands on the battlefield are creatures, and creature cards in graveyards can't enter the battlefield.
+# The land card in the graveyard is no creature card, so it may be played, and it is a creature once it is there.
+scenario a-land-card-in-a-graveyard-is-no-creature-card-though-lands-on-the-battlefield-are
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag play zones layer oracle
+def "Yard Lens" oracle 33c722cf-b4bf-431f-aefd-ee96241a7fbf
+def "Shut Crypt" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Yard Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Waking Land" oracle 30e99293-3212-4e3f-b543-b1c7c416575d
+
+[setup]
+card p1 battlefield "Yard Lens"
+card p2 battlefield "Shut Crypt"
+card p3 battlefield "Waking Land"
+card p1 graveyard "Yard Forest" as @forest
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @forest
+
+[actions]
+p1 play @forest
+
+[expect]
+zone @forest battlefield
+has-type @forest creature

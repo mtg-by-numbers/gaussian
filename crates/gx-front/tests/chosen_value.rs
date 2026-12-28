@@ -300,3 +300,52 @@ fn the_three_static_chosen_colour_cards_lower() {
     assert_eq!(seen, 3, "every id is one face");
     assert!(saw_every_zone, "every-zone card seen");
 }
+
+const PLAYERS: &str = r#"[{"kind":"Players","args":{"kind":"All"}}]"#;
+const OPPONENTS: &str =
+    r#"[{"kind":"Players","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}]"#;
+
+/// CR 614.12, 102.3: "as this enters, choose a player" and "... an opponent"; any other set of
+/// players refuses.
+#[test]
+fn entry_choice_of_a_player_lowers() {
+    let entry = |options: &str| lowered_entry(&entry_choice("Player", options));
+    assert_eq!(entry(PLAYERS).choose, Some(Choose::Player));
+    assert_eq!(entry(OPPONENTS).choose, Some(Choose::Opponent));
+    let theirs = OPPONENTS.replace("AbilityController", "EventSubject");
+    for no in ["[]", theirs.as_str()] {
+        assert!(matches!(
+            enter::ability(&entry_choice("Player", no)),
+            Some(Err(_))
+        ));
+    }
+}
+
+/// CR 607.2d: "the chosen player" is a player the face chooses as it enters: a face that names one
+/// and chooses none refuses, and so does one that only chooses in a resolution.
+#[test]
+fn a_face_that_names_the_chosen_player_must_choose_one() {
+    use gx_front::ogram::FaceRec;
+    let face = |abilities: &[&str]| FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub Card".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        meld: None,
+        card: parse(&format!(
+            r#"{{"abilities":[{}],"characteristics":{{"card_types":["Artifact"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#,
+            abilities.join(",")
+        )),
+    };
+    let enters = format!(
+        r#"{{"kind":"Replacement","args":{{"active":"SourceEntering","event":{{"Enter":{{"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"ChooseValue","args":{{"choosers":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"kind":"Player","terms":{{"count":{ONE},"options":{PLAYERS},"except":[],"ordered":false,"random":false,"secret":false,"unchosen":false}}}}}}}}}}]}}}}}}"#
+    );
+    let step = r#"{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"Draw","args":{"amount":{"kind":"Constant","args":1},"players":{"kind":"One","args":{"kind":"AbilityController"}}}},"result":4294967295}}]},"event":{"Turn":{"players":{"kind":"One","args":{"kind":"Chosen"}},"point":"UpkeepBegins"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}}}"#;
+    let kept = Err("shape:chosen player kept".to_string());
+    assert_eq!(lower::lower(&face(&[step])).map(|_| ()), kept);
+    assert_eq!(lower::lower(&face(&[&enters, step])).map(|_| ()), Ok(()));
+}

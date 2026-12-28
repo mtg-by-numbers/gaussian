@@ -36,9 +36,9 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::Program;
 use gx_view::derive::View;
-use gx_view::repl_index::filter;
 use gx_view::repl_index::routine::SPELL_TO_HAND;
 pub(super) use gx_view::repl_index::routine::{REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED};
+use gx_view::repl_index::{filter, routine};
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
 /// lane's; `None` leaves every other filter to the shared test.
@@ -164,6 +164,13 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
         // CR 702.27a: a bought-back spell goes to its owner's hand.
         let hand = u16::from(crate::exec::zone_code::HAND);
         return Ok(super::redirect_row(g, rows, at, &ev, hand, false));
+    }
+    if let Some(more) = routine::more_counters(routine::code(routine::ZONE_REPL, arg)) {
+        // Engine point (CR 614.1c, wrong): it enters with none more.
+        if !gx_state::mutant::on("enters-with-more-dropped") {
+            crate::act::entering::own::more_counters(g, rows, (at, &ev), more)?;
+        }
+        return Ok(result::MODIFIED);
     }
     if arg != SHUFFLED && arg != REVEALED_SHUFFLED {
         return Ok(0);

@@ -18,10 +18,6 @@ use crate::lower::{args, kind};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 
-/// The parser kinds this lane lowers everywhere they appear: none (`Operation::LookAt` is on
-/// `kinds::LOWERED`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),

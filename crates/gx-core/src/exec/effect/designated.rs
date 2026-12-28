@@ -5,6 +5,8 @@
 
 use gx_state::event::{EmitStore, Event, EventKind as K};
 
+use gx_view::derive::{Buffer, Source};
+
 use super::free;
 use crate::exec::{Exec, ExecError};
 
@@ -19,9 +21,30 @@ pub(super) fn suspect_dur(dur_kind: u8) -> u8 {
     }
 }
 
+/// The permanent `obj` becoming suspected, as `Exec::flag_designation` stages it (CR 701.60a).
+fn suspects(obj: u32) -> Event {
+    Event::new(K::Designate, 0)
+        .with_a(obj)
+        .with_c(u32::from(gx_state::facts::id::SUSPECTED))
+}
+
 impl Exec<'_> {
+    /// Whether nothing would happen to `scope` by becoming suspected: it is already (CR 701.60d), or it
+    /// can't (CR 614.17c).
+    pub(super) fn stays_as_it_is<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        scope: u32,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        self.already_suspected(g, scope) || self.barred(g, d, &suspects(scope))
+    }
+
     /// Whether `scope` already holds a live or staged suspect record (CR 701.60d).
-    pub(super) fn already_suspected<G: EmitStore + ?Sized>(&self, g: &mut G, scope: u32) -> bool {
+    fn already_suspected<G: EmitStore + ?Sized>(&self, g: &mut G, scope: u32) -> bool {
         // Engine point (CR 701.60d): wrong, no permanent reads as suspected
         // already, so a suspected permanent is suspected again.
         if gx_state::mutant::on("repeat-suspect-reapplies") {

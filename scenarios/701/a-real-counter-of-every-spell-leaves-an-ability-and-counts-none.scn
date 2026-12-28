@@ -1,0 +1,48 @@
+# Four seats. A real instant (Oracle id ec45caf7-2051-463d-bf70-3dda671d6ce2) counters spells alone.
+# The one other object on the stack is an activated ability of p2: it is not countered, no card is
+# drawn, and it resolves (CR 701.6a).
+scenario a-real-counter-of-every-spell-leaves-an-ability-and-counts-none
+cites 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag counter count activated oracle multiplayer
+def "Swift Hush" oracle ec45caf7-2051-463d-bf70-3dda671d6ce2
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 hand "Swift Hush" as @x
+card p2 battlefield "Stand-in Pinger" as @mage
+mana p1 {2}{W}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @mage target p3
+p2 pass
+p3 pass
+p4 pass
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+decision p1 priority main1

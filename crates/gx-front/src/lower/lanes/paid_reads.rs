@@ -15,9 +15,8 @@
 //! | a move of one object | the move itself (`crate::lower::pay::moved`) |
 //! | either sacrifice; the card in its owner's graveyard that the sacrifice made | `Transition { After }`, the moved set (CR 400.7j) |
 //!
-//! Only an ability whose every such read is rewritten is taken: the two kinds
-//! are exempted for it alone ([`exempt`]), so any other form keeps its refusal
-//! by kind.
+//! Only an ability whose every such read is rewritten is taken; any other form
+//! keeps its refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -31,24 +30,14 @@ use crate::lower::thisway_lki::BEFORE;
 use crate::lower::{args, kind};
 use gx_ir::ability::Ability;
 
-/// None: [`exempt`] passes the kinds of an ability this lane rewrites whole.
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks: the rewrite, and the kinds it answers for.
+/// This lane's hooks: the rewrite.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
 fn ability(a: &Value) -> Answer<Ability> {
     copy(a).map(|c| lowered_copy(a, &c))
-}
-
-/// Whether kind `k` is one of a resolution payment's reads and the lane
-/// rewrites every one of them in `a`.
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(k, "CostObjectView::Performed" | "PaymentRef::Resolution") && copy(a).is_some()
 }
 
 /// `a` with each read of what a payment took rewritten; `None` when it has

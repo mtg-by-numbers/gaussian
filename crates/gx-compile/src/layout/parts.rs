@@ -572,13 +572,26 @@ pub(super) fn step_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
 }
 
 /// The player relation of a step, draw or life-change row: [`seat_of`]'s, or
-/// "enchanted player" (CR 303.4, 701.3a), which only these rows read
+/// "enchanted player" (CR 303.4, 701.3a) or "the chosen player" (CR 607.2d), which only these rows read
 /// (`gx-core::trigger::program`).
 pub(super) fn player_event_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
     match p {
         PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
+        PlayerSet::One(PlayerRef::Chosen) => Ok(seat::CHOSEN_PLAYER),
         _ => seat_of(p),
     }
+}
+
+/// The seat byte `seat` of a row about a player, checked: a step, draw or life row holds a whole
+/// relation and none of the bits other rows put above it, so [`seat::CHOSEN_PLAYER`] can use bit 3.
+pub(super) fn player_row(on: &On, seat: u8) -> Result<u8, Refusal> {
+    let player = matches!(on, On::Step(_) | On::Draw | On::GainLife | On::LoseLife);
+    let whole =
+        seat <= seat::HOST_CONTROLLER || matches!(seat, seat::HOST_PLAYER | seat::CHOSEN_PLAYER);
+    if player && !whole {
+        return Err("engine:trigger seat byte".into());
+    }
+    Ok(seat)
 }
 
 /// Splits "this" (`SameObject(Source)`) or "another" (its negation) off

@@ -541,7 +541,10 @@ fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> R
         row.mech.protection |= PROTECTED_FROM_EVERYTHING;
         return Ok(());
     }
-    if contextual(&compiled) || row.protection_filters.len() == MAX_PROTECTION_FILTERS {
+    if contextual(&compiled)
+        || compiled.reads_chosen_name()
+        || row.protection_filters.len() == MAX_PROTECTION_FILTERS
+    {
         return Err("engine:protection quality".into());
     }
     row.mech.protection |= PROTECTED_BY_FILTER;
@@ -587,6 +590,7 @@ fn enchant(
             | Relation::NamedOpponent
             | Relation::OpponentSeat(_)
             | Relation::EnchantedPlayer
+            | Relation::ChosenPlayer
             | Relation::ControllerOf(_)
             | Relation::DefendingPlayerOf(_)
             | Relation::Bound(_) => {

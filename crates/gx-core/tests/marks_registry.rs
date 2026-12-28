@@ -299,6 +299,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the table of kept choices, which marks::link::CHOSEN_PLAYER reads",
     ),
     (
+        "gx-prog/src/chosen.rs",
+        "0x7FB5",
+        "the table of kept choices, which marks::link::CHOSEN_NAME reads",
+    ),
+    (
         "gx-view/src/ce/riot.rs",
         "0x7F5C",
         "mirror of marks::link::RIOT: gx-view is below gx-core",
@@ -307,11 +312,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-view/src/ce/riot.rs",
         "0x7F5D",
         "mirror of marks::link::ALT_HASTE: gx-view is below gx-core",
-    ),
-    (
-        "gx-view/src/ce/riot.rs",
-        "0x7F5F",
-        "mirror of marks::link::SUSPEND_HASTE: gx-view is below gx-core",
     ),
     (
         "gx-view/src/ce/riot.rs",
@@ -602,8 +602,9 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
 
 /// Engine ids the turn sweep frees with their object without being in
 /// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
-const CHOSEN_SWEPT: [u16; 12] = [
+const CHOSEN_SWEPT: [u16; 13] = [
     link::CHOSEN_PLAYER,
+    link::CHOSEN_NAME,
     link::CHOSEN_SIZE,
     link::CHOSEN_TYPE,
     link::CHOSEN_COLOUR,
@@ -626,6 +627,7 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::ENTRY_COPY, "staged, taken out by the entry stage"),
     (link::ENTER_PRICE, "staged, taken out by the entry stage"),
     (link::COUNTER_CHOICE, "staged, taken out by the entry stage"),
+    (link::ENTERS_UNDER, "staged, taken out by the entry stage"),
     (link::ENTERS_WHEN, "staged, taken out as the object's entry is settled"),
     (link::HELD, "its delayed record frees it (trigger::held)"),
     (link::PLAY_PERMIT, "the exile permit sweep frees it"),

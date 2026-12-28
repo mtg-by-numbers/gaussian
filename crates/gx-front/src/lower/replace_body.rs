@@ -201,7 +201,11 @@ fn counters(p: &Value) -> Option<gx_ir::effect::Counter> {
 
 /// The one object the placement or removal `p` is about.
 fn on(p: &Value) -> Option<BodyOn> {
-    match filter::set(field(p, "recipients").get("args")?).ok()? {
+    let on = field(p, "recipients");
+    if kind(on) != Some("Objects") {
+        return None;
+    }
+    match filter::set(args(on)).ok()? {
         ObjSet::One(ObjRef::Source) => Some(BodyOn::Source),
         ObjSet::EventGroup | ObjSet::One(ObjRef::EventSubject) => Some(BodyOn::Affected),
         _ => None,
@@ -231,6 +235,7 @@ fn top_exiled(a: &Value) -> Option<(BodyOn, &Value)> {
     let plain = kind(take) == Some("Take")
         && field(args(take), "from").str() == Some("Top")
         && kind(from) == Some("Zone")
+        && field(args(from), "kind").str() == Some("Card")
         && kind(field(args(from), "filter")) == Some("Any")
         && empty(field(a, "qualifiers"))
         && empty(field(arrival, "counters"))

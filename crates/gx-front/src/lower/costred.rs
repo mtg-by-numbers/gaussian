@@ -42,25 +42,6 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Change::PlayerRule",
-    "EffectSubjects::Players",
-    "PlayerRule::SpellCost",
-    "SpellCostModifier::Reduce",
-    "SpellCostModifier::Increase",
-    "CostPart::Mana",
-    "ManaSymbol::Generic",
-    "ManaSymbol::Color",
-    "Expr::CountCounters",
-    "Mechanic::Affinity",
-    "Mechanic::Convoke",
-    "Mechanic::Improvise",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/12";
-
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
     match v.obj()? {
@@ -232,6 +213,9 @@ fn granted_affinity(x: &Value) -> Option<Result<Ability, Refusal>> {
     let m = args(c)
         .get("args")
         .filter(|_| kind(c) == Some("GrantAbility"))?;
+    if kind(args(c)) != Some("Mechanic") {
+        return None;
+    }
     match m.get("mechanic").and_then(Value::str)? {
         "Affinity" => Some(granted_affinity_of(x, objs, m)),
         "Convoke" => granted_tap_pay(x, objs, m, Scale::GrantConvoke),

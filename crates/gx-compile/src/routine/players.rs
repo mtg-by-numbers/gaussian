@@ -7,6 +7,7 @@
 //! | the body is one `ChooseCards` of the bound seat's own hand or graveyard, moved to a hand, graveyard, exile or (one card) library ([`chosen`]) | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; then one `MOVE_SET sP` | 101.4, 608.2d |
 //! | the body is one `DrawUpTo` of the bound seat ([`draws`]) | `FOR_EACH_SEAT`, the seat's `CHOOSE_VALUE`, `NEXT`; then `FOR_EACH_SEAT`, the seat's `DRAW`, `NEXT` | 101.4, 608.2e, 121.2c |
 //! | the body's moved cards are read later, or it is a discard the looped player chooses under a condition ([`gather`]) | the choices in one loop, then one move of every seat's cards | 101.4, 608.2c |
+//! | the body starts with your search of the bound seat's library ([`see_first`]) | a loop of `LOOK_AT` over every library first | 701.23a |
 //! | `Cond::OpponentHasMore(m)`, `Expr::OpponentsWithMore(m)` ([`opponent_more`]) | the controller's measure (`GET ... #LIFE`, or `COUNT`), `FOR_EACH_SEAT` over the opponents reading each one's (a count: an inner `FOR_EACH_OBJ` adding 1 where `GET ... #CONTROLLER` or `#OWNER` is the seat), `LT`, then `MAX` (some) or `ADD` (how many) | 603.4, 119.1 |
 //! | `Cond::SomePlayer(x)`, `Expr::PlayersWho(x)` ([`who`]) | `LOAD acc, #0`; `FOR_EACH_SEAT` over the seats, the condition of `x` read for that seat, `MAX` (some) or `ADD` (how many) into `acc` | 603.4, 608.2h |
 //! | `Cond::HighestAmong(p, f)` ([`highest`]) | `FOR_EACH_OBJ` over `f` taking the `MAX` of `GET ... #p`, a second loop over it testing the controller and the equal value | 603.4, 202.3 |
@@ -59,14 +60,12 @@ mod unless;
 /// Compiles a for-each-player instruction `x` into `t` (CR 608.2c, 101.4).
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     kept::open(&x.body, t)?;
+    see_first(x, c, t)?;
     if one_go(x, c, t)? {
         return Ok(());
     }
     together::left(x)?;
-    let code = match x.seats {
-        Seats::Opponents if counts_history(x)? => seats::EVERY_OPPONENT,
-        of => super::seats::code(of),
-    };
+    let code = visited(x)?;
     // The seat register and every temporary the body takes are dead once the
     // loop exits; any live binding or payment survives via `release`.
     let mark = t.next;
@@ -122,6 +121,33 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     Ok(())
 }
 
+/// You look at every library before the first choice, when the loop starts with your search of its player's
+/// library: you may look through all of them before you choose in one (CR 701.23a, 608.2c).
+fn see_first(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let own = PlayerRef::Bound(x.binding);
+    let yours = |e: &Effect| matches!(e, Effect::Library(l) if matches!(&**l, Library::Search { searcher: PlayerRef::You, owner, .. } if *owner == own));
+    if !x.body.first().is_some_and(yours) {
+        return Ok(());
+    }
+    let library = ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Library,
+        players: (x.seats == Seats::Opponents).then_some(PlayerSet::Opponents(PlayerRef::You)),
+        filter: Filter::Card,
+    };
+    c.library = true;
+    super::each_obj::each_obj(&library, true, false, t, c, |o| {
+        format!("LOOK_AT {o}, ctx.controller")
+    })
+}
+
+/// The seats the loop visits, as `FOR_EACH_SEAT` names them.
+fn visited(x: &ForEach) -> Result<u16, Refusal> {
+    Ok(match x.seats {
+        Seats::Opponents if counts_history(x)? => seats::EVERY_OPPONENT,
+        of => super::seats::code(of),
+    })
+}
+
 /// Whether the loop is one of the forms compiled without a loop of the whole body. One that
 /// starts with you is none of them, and nothing moves while it asks (CR 701.38a).
 fn one_go(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
@@ -137,7 +163,8 @@ fn one_go(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refus
         || together::line(x, c, t)?
         || attacking::line(x, c, t)?
         || chosen::line(x, c, t)?
-        || draws::line(x, c, t)?)
+        || draws::line(x, c, t)?
+        || super::mill_this_way::each_own(x, visited(x)?, c, t)?)
 }
 
 /// The first `keep` instructions of the loop's body, for the player in register `s`.
@@ -389,7 +416,7 @@ pub(super) fn set(p: &PlayerSet, k: u8, r: u8) -> PlayerSet {
     }
 }
 
-fn number(v: &Value, k: u8, r: u8) -> Value {
+pub(super) fn number(v: &Value, k: u8, r: u8) -> Value {
     let x = match v {
         // CR 608.2c: "for each creature they control" is read at each seat.
         Value::Count(s) => return Value::Count(Box::new(super::bound_count::set(s, k, r))),
@@ -440,7 +467,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
     }))
 }
 
-fn cond(c: &Cond, k: u8, r: u8) -> Cond {
+pub(super) fn cond(c: &Cond, k: u8, r: u8) -> Cond {
     match c {
         Cond::Compare(a, m, b) => Cond::Compare(number(a, k, r), *m, number(b, k, r)),
         Cond::OpponentCounters(c, m, n) => Cond::OpponentCounters(*c, *m, number(n, k, r)),

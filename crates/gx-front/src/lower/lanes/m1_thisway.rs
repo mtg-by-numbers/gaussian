@@ -50,18 +50,6 @@ use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjSet, Zone};
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "ObjectSet::Transition",
-    "ObjectSet::TransitionWhere",
-    "ObjectSet::Matching",
-    "ObjectSet::InZone",
-    "Expr::Performed",
-    "Expr::ExcessDamage",
-    "ObjectFilter::DealtExcessBy",
-    "Expr::CountManaSymbols",
-];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
@@ -813,7 +801,6 @@ fn credit_result_prop(n: &Value, r: i64, idx: i64) -> Value {
     let _ = kind(rnode);
     let ra = args(rnode);
     let _ = ra.get("index");
-    let _ = ra.get("phase");
     let _ = ra.get("result");
     let q = Value::Obj(vec![
         ("kind".into(), Value::Str("Query".into())),
@@ -853,10 +840,12 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     };
     // A mill is read after it (CR 701.17a); a discard in either phase, the
     // release writes both (CR 701.9a, 400.7j).
-    let after = args(t).get("phase").and_then(Value::str) == Some("After");
     if kind(t) != Some("Transition") || t.get(EFFECT).is_some() {
         return Ok(None);
     }
+    let Some(after) = crate::lower::before(args(t)).map(|b| !b) else {
+        return Ok(None);
+    };
     let Some(r) = args(t).get("result").and_then(Value::int) else {
         return Ok(None);
     };

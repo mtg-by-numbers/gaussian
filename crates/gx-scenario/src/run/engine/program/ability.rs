@@ -96,6 +96,7 @@ fn carries_group(on: On) -> bool {
         | On::Cast
         | On::CopiesSpell
         | On::Discard
+        | On::Mills
         | On::Transforms
         | On::TurnedFaceUp
         | On::Plotted
@@ -113,6 +114,7 @@ fn carries_group(on: On) -> bool {
         | On::LeaveGraveyard
         | On::Damage
         | On::BecomesTarget
+        | On::PlayerBecomesTarget
         | On::Unattached
         | On::ControlChange
         | On::CreatesToken

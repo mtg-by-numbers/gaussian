@@ -82,7 +82,9 @@ fn other_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     ctl: u8,
 ) -> bool {
     use gx_prog::side::{TRIGGER_OTHER, flag, key};
-    if t.on != On::BecomesTarget || prog.side_flags() & flag(TRIGGER_OTHER) == 0 {
+    if !matches!(t.on, On::BecomesTarget | On::PlayerBecomesTarget)
+        || prog.side_flags() & flag(TRIGGER_OTHER) == 0
+    {
         return true;
     }
     let Some(f) = prog.side_filter(TRIGGER_OTHER, key(e.ability, 0, 0)) else {
@@ -381,8 +383,8 @@ fn seat_left_ok<G: EmitStore + ?Sized>(
     ev.b != 0 && seat_ok(t.seat, who, ctl)
 }
 
-/// Whether the `ZoneMove` at `at` is a discard row `t` hears (CR 701.9a): its
-/// cause is a discard, and a "cycle" row (CR 702.29c) also needs the cycled
+/// Whether the `ZoneMove` at `at` is a discard or a mill row `t` hears (CR 701.9a, 701.17a): its
+/// cause is one, and a "cycle" row (CR 702.29c) also needs the cycled
 /// mark the cycling cost sets. A "cycles or discards" row (CR 702.29d) is the
 /// same row without the mark, so a cycled card, being one event, triggers it
 /// once. The discarded card is read where it lies now, in its owner's
@@ -398,8 +400,14 @@ fn discard_ok<G: EmitStore + ?Sized>(
     ctl: u8,
 ) -> bool {
     let ev = at.ev;
-    // Engine point (CR 701.9a): any move to a graveyard counts as a discard.
-    if ev.cause != Cause::Discard as u8 && !gx_state::mutant::on("discard-hears-any-cause") {
+    // CR 701.17a: only a card that is milled, not every one put somewhere from a library.
+    // Engine points (CR 701.9a, 701.17a): any move to a graveyard counts as a discard, or as a mill.
+    let heard = if t.on == On::Mills {
+        ev.cause == Cause::Mill as u8 || gx_state::mutant::on("mill-hears-any-cause")
+    } else {
+        ev.cause == Cause::Discard as u8 || gx_state::mutant::on("discard-hears-any-cause")
+    };
+    if !heard {
         return false;
     }
     // Engine point (CR 702.29c): a plain discard counts as a cycle.
@@ -420,10 +428,10 @@ fn discard_ok<G: EmitStore + ?Sized>(
     who.is_some_and(|w| seat_ok(t.seat & seat::RELATION, w, ctl))
 }
 
-/// Whether the card discarded at `at` passes the filter of row `t` (CR 603.2):
+/// Whether the card discarded or milled at `at` passes the filter of row `t` (CR 603.2):
 /// it is read where it lies now, as every card put into a graveyard is. Of one a
 /// replacement sent to a library or a hand the characteristics are not defined,
-/// so it passes no test, unless the replacement revealed it first (CR 701.9c).
+/// so it passes no test, unless the replacement revealed it first (CR 701.9c, 701.17c).
 #[cold]
 #[inline(never)]
 fn discarded_passes<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -517,6 +525,8 @@ fn printed_passes(
 
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.
 pub(super) fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
+    // A player named by the source is `host::ok`'s to test: here such a row would hear everybody.
+    debug_assert!(rel <= seat::RELATION, "trigger seat byte");
     match rel {
         // Engine point (CR 113.8, 508.3d): another seat is the controller's.
         seat::YOU => s == ctl || gx_state::mutant::on("trigger-you-is-any-seat"),
@@ -546,15 +556,16 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if t.on == gx_prog::spell::On::Tapped && t.this & this::FOR_MANA != 0 {
         return false;
     }
-    // CR 701.9a, 702.29c-d: a discard, or a cycled card's discard.
-    let heard = if t.on == gx_prog::spell::On::Discard && at.ev.event_kind() == Some(K::ZoneMove) {
-        discard_ok(g, &t, e, at, ctl)
-            && (t.filter.is_any() || discarded_passes(g, d, prog, (&t, e), at, ctl))
-    } else if t.on == gx_prog::spell::On::PlaysLand && played_elsewhere(g, at) {
-        land_put_elsewhere_ok(g, prog, (&t, e), at, ctl)
-    } else {
-        event_ok(g, d, prog, &t, e, at, ctl)
-    };
+    // CR 701.9a, 702.29c-d, 701.17a: a discard, or a cycled card's discard; a milled card.
+    let heard =
+        if matches!(t.on, On::Discard | On::Mills) && at.ev.event_kind() == Some(K::ZoneMove) {
+            discard_ok(g, &t, e, at, ctl)
+                && (t.filter.is_any() || discarded_passes(g, d, prog, (&t, e), at, ctl))
+        } else if t.on == gx_prog::spell::On::PlaysLand && played_elsewhere(g, at) {
+            land_put_elsewhere_ok(g, prog, (&t, e), at, ctl)
+        } else {
+            event_ok(g, d, prog, &t, e, at, ctl)
+        };
     if !heard {
         return false;
     }
@@ -687,9 +698,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             }
         }
         // CR 701.62b, 701.54d, 700.13, 701.22d, 701.25d, 701.47b, 615.13: `Act` rows of no object.
-        Some(K::Act) => {
-            return keyword::seat_act_ok(t, ev, event_seat(g, ev), ctl);
-        }
+        Some(K::Act) => return act_ok(g, d, prog, (t, e), at, ctl),
         // CR 603.2, 120.1: damage dealt is the dmgtrig family's.
         Some(K::DamageDealt) => return dmgtrig::matches(g, d, prog, t, e, at, ctl),
         _ => {}
@@ -763,6 +772,20 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
 }
 
+/// Whether an `Act` row of no object is the event of row `t`: its action and player, and the spell or
+/// ability that targets a player (CR 115.1, 603.2).
+fn act_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (t, e): (&gx_prog::spell::Trigger<'_>, &TrigEntry),
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    keyword::seat_act_ok(t, at.ev, event_seat(g, at.ev), ctl)
+        && other_ok(g, d, prog, (t, e), at, ctl)
+}
+
 /// CR 603.6a, 603.6c, 603.10a: a "put into a graveyard from" row and an "enters from" row are matched
 /// against the state after the move (they do not look back), but the zone their filter names is the one the
 /// object came from, which the batch's row recorded.
@@ -779,6 +802,8 @@ fn came_from(
         On::ToExile(_) => !t.on.looks_back(),
         _ => false,
     };
+    // Engine point (CR 603.6c): wrong, the zone the object is in now is asked about.
+    let named = named && !gx_state::mutant::on("elsewhere-reads-where-it-is");
     if named && at.ev.event_kind() == Some(K::ZoneMove) {
         // Engine point (CR 603.6a): an arrival from any zone counts.
         let any = t.on == On::Enter && gx_state::mutant::on("enter-from-any-zone");

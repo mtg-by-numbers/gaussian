@@ -733,6 +733,10 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
+    // CR 611.2c: the permission gives the spell haste.
+    if price::gains_haste(cx, at) {
+        mana::rider::gains_haste(cx, new)?;
+    }
     cx.set(at + N_TGT, 1, announce::targets_for(spell, 0) as u64)?;
     let next = splice::Ops(cx).next_stage(f, o, spell, seat)?;
     cx.set_pc(f.at, next)?;

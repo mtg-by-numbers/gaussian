@@ -33,6 +33,8 @@ pub mod kind {
     pub const SIZE: u8 = 4;
     /// A player (CR 607.2d, 614.12): the seat.
     pub const PLAYER: u8 = 5;
+    /// A card name (CR 201.4): its name id, one name also of a card with two (CR 201.4b).
+    pub const NAME: u8 = 6;
 }
 
 /// The question a kind asks, which has its candidates and says what a value is.
@@ -46,6 +48,8 @@ pub enum Question {
     Option(u8),
     /// A player in the game (CR 102.1): the seat.
     Seat,
+    /// The name of a card (CR 201.4) that a [`NameRule`] allows: its name id.
+    Name,
 }
 
 /// How many colours a colour choice lists (CR 105.1).
@@ -62,11 +66,11 @@ pub const SEATS: u8 = 8;
 pub const MARK_NONE: u16 = 0xFFFE;
 
 impl Question {
-    /// How many options it lists, numbered from 0; `None` for subtype ids,
-    /// which the program numbers.
+    /// How many options it lists, numbered from 0; `None` for subtype and name
+    /// ids, which the program numbers.
     pub const fn options(self) -> Option<u16> {
         match self {
-            Question::Subtype(_) => None,
+            Question::Subtype(_) | Question::Name => None,
             Question::Colour => Some(COLOURS as u16),
             Question::Option(n) => Some(n as u16),
             Question::Seat => Some(SEATS as u16),
@@ -97,7 +101,7 @@ pub struct Row {
 }
 
 /// Every kind, in the order of [`kind`].
-pub const ROWS: [Row; 5] = [
+pub const ROWS: [Row; 6] = [
     Row {
         link: 0x7F46,
         ask: Question::Subtype(ty::CREATURE | ty::KINDRED),
@@ -121,6 +125,11 @@ pub const ROWS: [Row; 5] = [
     Row {
         link: 0x7F90,
         ask: Question::Seat,
+        on_stack: true,
+    },
+    Row {
+        link: 0x7FB5,
+        ask: Question::Name,
         on_stack: true,
     },
 ];
@@ -170,7 +179,7 @@ pub const fn one(k: u8) -> Kinds {
 }
 
 /// The kinds a filter's atoms compare an object with.
-pub const FILTER: Kinds = one(kind::TYPE) | one(kind::COLOUR);
+pub const FILTER: Kinds = one(kind::TYPE) | one(kind::COLOUR) | one(kind::PLAYER) | one(kind::NAME);
 
 /// The kinds an ability on the stack reads from its source ([`Row::on_stack`]).
 pub const ON_STACK: Kinds = {
@@ -228,9 +237,97 @@ impl Marks {
         self.get(kind::COLOUR).map(|v| v as u8)
     }
 
+    /// The chosen player's seat, `None` for none.
+    pub fn seat(&self) -> Option<u8> {
+        self.get(kind::PLAYER).map(|v| v as u8)
+    }
+
+    /// The chosen card name's id, 0 for none.
+    pub fn name(&self) -> u32 {
+        self.get(kind::NAME).map_or(0, u32::from)
+    }
+
     /// Whether an ability on the stack reads one of them from its source
     /// ([`ON_STACK`]).
     pub fn on_stack(&self) -> bool {
         (1..=ROWS.len() as u8).any(|k| ON_STACK & one(k) != 0 && self.get(k).is_some())
+    }
+}
+
+/// The names a player may choose from ("choose a nonland card name", CR 201.4a): what the card
+/// with the name must be by its own characteristics, whatever is in play.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct NameRule {
+    /// Card types it must have, all of them.
+    pub every: u16,
+    /// Card types it must not have, none of them.
+    pub none: u16,
+    /// Whether a basic land card is left out (CR 205.4c).
+    pub no_basic_land: bool,
+}
+
+impl NameRule {
+    const fn of(every: u16, none: u16, no_basic_land: bool) -> Self {
+        Self {
+            every,
+            none,
+            no_basic_land,
+        }
+    }
+
+    /// Whether it allows the name of a card with these card types that is `basic` or not.
+    pub const fn allows(&self, types: u16, basic: bool) -> bool {
+        types & self.every == self.every
+            && types & self.none == 0
+            && !(self.no_basic_land && basic && types & ty::LAND != 0)
+    }
+
+    /// The number a program stores for this rule: its place in [`NAME_RULES`].
+    pub fn code(&self) -> Option<u8> {
+        let at = NAME_RULES.iter().position(|r| r == self)?;
+        u8::try_from(at).ok()
+    }
+}
+
+/// Every rule a card's text gives for the name it has chosen, 0 for any name. A new one is a new
+/// row at the end: a saved game holds the number.
+pub const NAME_RULES: [NameRule; 9] = [
+    NameRule::of(0, 0, false),
+    NameRule::of(0, ty::LAND, false),
+    NameRule::of(ty::CREATURE, 0, false),
+    NameRule::of(0, 0, true),
+    NameRule::of(ty::LAND, 0, false),
+    NameRule::of(ty::LAND, 0, true),
+    NameRule::of(ty::ARTIFACT, 0, false),
+    NameRule::of(0, ty::ARTIFACT | ty::LAND, false),
+    NameRule::of(0, ty::CREATURE | ty::LAND, false),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::op::choose::{name_choice, name_rule};
+
+    /// Each rule has one number, and its choice immediate names it alone (CR 201.4a).
+    #[test]
+    fn each_name_rule_has_one_choice_immediate() {
+        for (i, r) in NAME_RULES.iter().enumerate() {
+            assert_eq!(r.code(), Some(i as u8), "row {i} twice");
+            assert_eq!(name_rule(name_choice(i as u8)), Some(i as u8));
+        }
+        assert_eq!(name_rule(crate::op::CHOICE_TYPE), None);
+        assert_eq!(name_rule(name_choice(NAME_RULES.len() as u8)), None);
+        assert_eq!(name_rule(crate::op::OPTION_BASE), None);
+    }
+
+    /// CR 201.4a: the words are read against the card's types; an artifact land is both.
+    #[test]
+    fn a_name_rule_reads_the_types_of_the_card() {
+        let of = |every, none, basic| NameRule::of(every, none, basic);
+        assert!(!of(0, ty::LAND, false).allows(ty::LAND | ty::ARTIFACT, false));
+        assert!(of(ty::ARTIFACT, 0, false).allows(ty::LAND | ty::ARTIFACT, false));
+        assert!(!of(0, 0, true).allows(ty::LAND, true));
+        assert!(of(0, 0, true).allows(ty::LAND, false));
+        assert!(!of(ty::LAND, 0, true).allows(ty::CREATURE, false));
     }
 }

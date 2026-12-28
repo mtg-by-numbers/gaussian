@@ -1,0 +1,51 @@
+# p1's Aura keeps the opponents of its controller from targeting the creature it is on, which is p2's (CR 109.5, 303.4e).
+# So p2 may not target its own creature, and p1 may. Once the Aura is gone p2 may again.
+scenario a-real-aura-names-the-opponents-of-its-controller-not-of-the-creatures
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag target static aura multiplayer oracle
+def "Stand-in Cover" oracle 5b84101e-7e23-437d-835c-409bc061ecbb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @other
+card p1 battlefield "Stand-in Cover" as @aura attached @bear
+card p1 hand "Stand-in Growth" as @mine
+mana p1 {G}
+card p2 hand "Stand-in Growth" as @one
+card p2 hand "Stand-in Growth" as @two
+mana p2 {G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mine
+
+[expect]
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 cast @one
+
+[expect]
+offered target @other
+not-offered target @bear
+
+[actions]
+p2 choose target @other
+p1 op DESTROY @aura
+p2 cast @two
+
+[expect]
+offered target @bear
+decision p2 choose

@@ -66,6 +66,8 @@ struct Book {
     ops: Vec<Op>,
     names: Vec<u32>,
     universe: u32,
+    /// The number of a card that has the name of card 1, 0 for none.
+    twin: u32,
 }
 
 impl Book {
@@ -76,6 +78,7 @@ impl Book {
             ops: buf[..n].to_vec(),
             names: names.to_vec(),
             universe,
+            twin: 0,
         }
     }
 
@@ -123,6 +126,9 @@ impl Program for Book {
     }
     fn name_count(&self) -> u32 {
         self.universe
+    }
+    fn numbered_name(&self, number: u32) -> u32 {
+        if number == self.twin { 1 } else { number }
     }
 }
 
@@ -430,6 +436,26 @@ fn empty_skips_and_universe_only_poses() {
     };
     assert_eq!(after2.kind, DecisionKind::Priority);
     assert_eq!(w2.g.seats[0].life, 45);
+}
+
+/// CR 201.2a: a card whose name an earlier card of the table has too stands for that name, which is the
+/// only id an object has; its own number is a name of nothing.
+#[test]
+fn a_second_card_of_a_name_delivers_the_name_of_the_first() {
+    let routine = "\
+        CHOOSE_VALUE r0, #0, ctx.controller\n\
+        CHOOSE_MAY r1, ctx.controller\n\
+        RET";
+    for (idx, name) in [(6, 1), (5, 3)] {
+        let mut book = Book::new(routine, &[10, 20, 30], 5);
+        book.twin = 4;
+        let mut w = World::start(book, 47, NoLog);
+        let spell = w.create_in_hand(CARD_SPELL, 0);
+        let ch = w.cast_and_resolve(spell, &mut Vec::new());
+        assert_eq!(ch.count, 8);
+        w.apply_armed(&ch, idx);
+        assert_eq!(w.resolve_reg(0), name, "entry {idx}");
+    }
 }
 
 /// Release-scale universe (`S = 3, U = 30_000` > `legal::LIST`): `posed` is

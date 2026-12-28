@@ -6,7 +6,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, families, players};
+use gx_front::lower::{ability, players};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{PlayerRef, PlayerSet};
@@ -46,26 +46,6 @@ fn lowered(set: &str) -> Result<(Seats, Vec<Effect>), String> {
         [Effect::ForEachPlayer(x)] => Ok((x.seats, x.body.clone())),
         other => panic!("{other:?}"),
     }
-}
-
-#[test]
-fn players_registers_its_kinds() {
-    for k in [
-        "Instruction::ForEachPlayer",
-        "PlayerRef::Bound",
-        "PlayerRef::EventSubject",
-        "PlayerSet::OthersThan",
-        "PlayerSet::Union",
-        "PlayerSet::Intersection",
-    ] {
-        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "players")
-        .expect("the family is registered");
-    assert!(f.kinds.is_empty(), "one list");
-    assert_eq!(f.version, players::VERSION);
 }
 
 /// CR 608.2c: the body's bound player is the loop's, and the loop visits every player.

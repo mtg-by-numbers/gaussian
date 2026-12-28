@@ -13,8 +13,9 @@
 //! The effects on the word: destroy, tap, untap, skip the next untap, counters, doubling the
 //! counters of each, damage to each from another place or the source, a move to another zone
 //! (a shuffle into the library only of cards one player owns: the controller, or the player a
-//! place before the word names), a put onto the battlefield, a phase-out or an airbend, a token
-//! copy of each pick, a continuous effect, and a branch of them (#4344, `on_word`). Beside them
+//! place before the word names), a put onto the battlefield (also attached), a phase-out or an airbend, a token
+//! copy of each pick, a continuous effect, a branch of them, a choice between lists of them, and any of
+//! these whose moved cards a later instruction names (`Effect::Kept`; #4344, `on_word`). Beside them
 //! a body may hold any effect that names neither the word nor its place: a draw, a life change
 //! (of a player another place names too), tokens, a scry, a delayed trigger, or a count of the
 //! cards the word's act moved (`beside`).
@@ -127,6 +128,15 @@ fn on_word(e: &Effect, own: bool, p: u8) -> bool {
                 && !then.is_empty()
                 && arms.all(|e| on_word(e, own, p))
         }
+        // CR 608.2d, 105.1: "become the colour of your choice": one choice for the picks, and
+        // each list of instructions acts on them.
+        Effect::ChooseAmong(lists) => lists
+            .iter()
+            .all(|l| !l.is_empty() && l.iter().all(|e| on_word(e, own, p))),
+        // CR 303.4i, 608.2f: cards put onto the battlefield attached to an object of its own place.
+        Effect::PutAttached { set, host, .. } => w(set) && !names_word(&format!("{host:?}"), p),
+        // CR 608.2c: what the act moved is kept for a later instruction.
+        Effect::Kept(_, e) => on_word(e, own, p),
         // CR 608.2d: "you may attach them": one yes for the picks.
         Effect::May(v) => !v.is_empty() && v.iter().all(|e| on_word(e, own, p)),
         _ => false,

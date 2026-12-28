@@ -1,0 +1,53 @@
+# A real creature (Oracle id 64b63847) is sacrificed for three red mana, without the stack; the mana pays red
+# spells.
+scenario a-real-creature-is-given-up-for-red-mana-64b63847
+cites 605.3b 602.2b
+source cr-rule 605.3b
+seats 4
+format commander
+tag mana cost activate oracle
+def "Stand-in Source" oracle 64b63847-27dd-469b-aad3-58e061f92817
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Bolt" as @z
+card p1 hand "Stand-in Bolt" as @y
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0
+
+[expect]
+stack 0
+zone @x graveyard
+pool p1 3
+
+[actions]
+p1 cast @z target p2
+p1 cast @y target p2
+
+[expect]
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34

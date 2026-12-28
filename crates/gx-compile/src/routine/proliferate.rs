@@ -24,7 +24,7 @@ use super::{Compiled, Text, emit_choose_objs_word, filter_ref, player};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, PlayerRef};
 use gx_prog::filter::seats;
-use gx_prog::op::{REGS, choose_objs};
+use gx_prog::op::choose_objs;
 
 /// A line whose jump target is patched once the routine's length is known.
 /// `t.pc()` is the index of the line added next, so a placeholder records the
@@ -90,7 +90,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let mask = t.reg()?;
     let p2 = t.reg()?;
     let tmp = t.reg()?;
-    debug_assert!(t.next <= REGS as u8, "proliferate registers");
+    debug_assert!(t.next <= t.limit, "proliferate registers");
 
     // Phase 1: one choice of the permanents and seats with counters; the
     // permanents go into `s0`, the seats into the `2^seat` mask.

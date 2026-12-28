@@ -3,7 +3,7 @@
 //!
 //! | Instructions | Lowers to |
 //! |---|---|
-//! | `NoteObjects { S }` into `r`, then uses of `Selected(r)`: `PutCounters`, a `CreateContinuousEffect` until end of turn that grants keywords or pumps, a skipped untap step, the next one or for as long as the source remains tapped, `SetTapped` | each use as it lowers alone, with `S` for `Selected(r)`; the note makes no effect |
+//! | `NoteObjects { S }` into `r`, then uses of `Selected(r)`: `PutCounters`, a `CreateContinuousEffect` until end of turn or until your next turn that grants keywords or pumps, a skipped untap step, the next one or for as long as the source remains tapped, `SetTapped` | each use as it lowers alone, with `S` for `Selected(r)`; the note makes no effect |
 //!
 //! "Put a counter on each creature you control. Those creatures gain a
 //! keyword until end of turn." Each use names the noted set, read again as
@@ -26,11 +26,8 @@ use super::Hooks;
 use super::m1_thisway::with;
 use crate::json::Value;
 use crate::lower::{Refusal, args, effects, kind};
+use gx_ir::continuous::Duration;
 use gx_ir::effect::Effect;
-
-/// The parser kinds this lane lowers: none here, the note is in
-/// `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none ([`run`] is asked from `lower::ability::instructions`).
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -181,12 +178,17 @@ fn use_ok(inst: &Value, r: i64, first: bool) -> bool {
         }
         "CreateContinuousEffect" => {
             let changes = at(o, "changes").arr().unwrap_or(&[]);
-            let this_turn = at(o, "duration").str() == Some("EndOfTurn")
+            // CR 611.2a, 611.2c: the noted group keeps it until the turn, or your next turn, says.
+            let clocked = matches!(
+                effects::clock(at(o, "duration")),
+                Some(Duration::EndOfTurn | Duration::UntilYourNextTurn)
+            );
+            let snapshot = clocked
                 && at(o, "evaluation").str() == Some("Snapshot")
                 && !changes.is_empty()
                 && changes.iter().all(change_ok);
             let ok = matches!(at(o, "affected").obj(), Some([(k, s)]) if k == "Objects" && selected(s, r))
-                && (this_turn || held_tapped(o));
+                && (snapshot || held_tapped(o));
             if !ok {
                 return false;
             }
@@ -262,9 +264,22 @@ fn subst(v: &Value, r: i64, set: &Value) -> Value {
 /// `None` for any other instruction (CR 608.2c, 611.2c).
 pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     let c = chain(ins, i)?;
+    let lost = |d: &Value| {
+        let next = effects::clock(d) == Some(Duration::UntilYourNextTurn);
+        next && crate::toggle::on("noted-group-ends-with-the-turn")
+    };
     let mut uses: Vec<Value> = ins[i + 1..i + c.used]
         .iter()
         .map(|u| used(u, c.r, c.set))
+        // Wrong compile (scenario mutant): what lasts until your next turn ends with this one.
+        .map(|u| match operation(&u) {
+            Some((_, o)) if lost(at(o, "duration")) => {
+                let (a, op) = (args(&u), at(args(&u), "operation"));
+                let o = with(o, "duration", Value::Str("EndOfTurn".into()));
+                with(&u, "args", with(a, "operation", with(op, "args", o)))
+            }
+            _ => u,
+        })
         .collect();
     // Wrong compile (scenario mutant): the last use of the noted set is lost.
     if uses.len() > 1 && crate::toggle::on("noted-set-second-use-dropped") {

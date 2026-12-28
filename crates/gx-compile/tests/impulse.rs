@@ -349,6 +349,7 @@ fn a_held_reader_makes_the_exile_leave_its_cards_in_a_set_register() {
         hold: Some(ObjSet::Moved(0)),
         player: None,
         number: None,
+        first: false,
     }));
     let window = |effects: Vec<Effect>| {
         let b = Body { targets: Vec::new(), effects, ..Default::default() };

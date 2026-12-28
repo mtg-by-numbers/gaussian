@@ -104,6 +104,7 @@ mod counters_put;
 pub mod echo;
 pub(crate) mod entering;
 pub(crate) mod gone_token;
+pub(crate) mod left_types;
 mod listen;
 pub(crate) mod lki;
 mod patch_hold;
@@ -309,6 +310,9 @@ where
     };
     if !p.payload.is_empty() && p.events.iter().any(|e| e.kind == K::PatchAdd as u8) {
         rows.result |= replace::result::HAS_PATCH;
+    }
+    if !p.payload.is_empty() {
+        rows.read_effects(pcx.prog, p.payload);
     }
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;

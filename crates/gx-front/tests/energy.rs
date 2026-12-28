@@ -10,7 +10,6 @@ use gx_front::ir::effect::{Counter, Effect};
 use gx_front::ir::filter::{PlayerRef, PlayerSet};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
-use gx_front::lower::LOWERED;
 use gx_front::lower::ability::{cost, effects_of};
 
 fn json(s: &str) -> Value {
@@ -22,12 +21,6 @@ fn gain(amount: &str) -> Value {
         r#"{{"kind":"Keyword","args":{{"action":{{"GainEnergy":{{"amount":{amount}}}}},
         "actor":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}}}"#
     ))
-}
-
-#[test]
-fn both_kinds_are_lowered() {
-    assert!(LOWERED.contains(&"CostPart::Energy"));
-    assert!(LOWERED.contains(&"KeywordAction::GainEnergy"));
 }
 
 #[test]
@@ -109,7 +102,6 @@ fn an_optional_payment_of_energy_names_its_counters() {
 fn getting_energy_is_one_event_of_its_players() {
     use gx_front::ir::ability::TriggerEvent;
     use gx_front::lower::ability::trigger_event;
-    assert!(LOWERED.contains(&"PlayerEvent::GetsEnergy"));
     let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
     let ev = json(&format!(
         r#"{{"Player":{{"event":"GetsEnergy","objects":null,"players":{you}}}}}"#

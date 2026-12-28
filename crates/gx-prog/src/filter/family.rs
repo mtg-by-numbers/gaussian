@@ -72,6 +72,12 @@ impl Filter {
         })
     }
 
+    /// Whether the two targets of a word must share a creature type (CR 205.3m, 601.2c).
+    pub fn shares_creature_type(&self) -> bool {
+        self.alike()
+            .is_some_and(|a| a.cmp == super::cmp::EQ && a.value & atom::OF_CREATURE_TYPE != 0)
+    }
+
     /// Whether a target player is set against the one the event names
     /// ([`atom::seat_quality::EVENT`]).
     pub fn asks_event_seat(&self) -> bool {
@@ -128,17 +134,47 @@ impl Filter {
         self.atoms
             .iter()
             .take(usize::from(self.atoms_n))
-            .any(|a| a.kind == atom::HOST_REF)
+            .any(|a| a.kind == atom::HOST_REF && a.value < super::host_ref::SHARES_SET)
     }
 
     /// Whether an atom reads the object the triggering event is about by its creature
     /// types or its name, so [`FilterCx::event_ref`](super::FilterCx::event_ref) must be filled (CR 603.2, 608.2h).
     pub fn reads_event_ref(&self) -> bool {
-        use super::host_ref::{SHARES_EVENT_CREATURE_TYPE, SHARES_EVENT_NAME};
+        use super::host_ref::{SHARES_EVENT_CREATURE_TYPE, SHARES_EVENT_NAME, of, shared};
         self.atoms.iter().take(usize::from(self.atoms_n)).any(|a| {
             a.kind == atom::HOST_REF
-                && matches!(a.value, SHARES_EVENT_CREATURE_TYPE | SHARES_EVENT_NAME)
+                && (matches!(a.value, SHARES_EVENT_CREATURE_TYPE | SHARES_EVENT_NAME)
+                    || shared(a.value).is_some_and(|(_, o)| o == of::EVENT))
         })
+    }
+
+    /// The set the candidate is compared with ([`operand::kind::SET`]; CR 109.3), so its answer
+    /// ([`atom::worn::SHARES_SET`]) must be filled. The compiler gives a filter one at most.
+    ///
+    /// [`operand::kind::SET`]: super::operand::kind::SET
+    #[inline]
+    pub fn shared_set(&self) -> Option<&super::Operand> {
+        if self.ops_n == 0 {
+            return None;
+        }
+        let ops = self.ops.iter().take(usize::from(self.ops_n));
+        ops.into_iter()
+            .find(|o| o.kind == super::operand::kind::SET)
+    }
+
+    /// The routine register whose object an atom compares with ([`host_ref::of::REGISTER`]), so
+    /// [`FilterCx::event_ref`](super::FilterCx::event_ref) must be filled from it (CR 608.2c).
+    /// The compiler gives a filter one such object, and no event's beside it.
+    ///
+    /// [`host_ref::of::REGISTER`]: super::host_ref::of::REGISTER
+    pub fn held_register(&self) -> Option<usize> {
+        use super::host_ref::{of, shared};
+        let of = |a: &super::Atom| match shared(a.value) {
+            Some((_, o)) if a.kind == atom::HOST_REF => o.checked_sub(of::REGISTER),
+            _ => None,
+        };
+        let atoms = self.atoms.iter().take(usize::from(self.atoms_n));
+        atoms.filter_map(of).next().map(usize::from)
     }
 
     /// Whether an atom reads the ability's source by its creature types, so
@@ -169,6 +205,14 @@ impl Filter {
             .any(|a| a.kind == atom::MELD_PARTNER)
     }
 
+    /// Whether an atom tests the card name chosen for the source (CR 201.4, 607.2d).
+    pub fn reads_chosen_name(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(super::Atom::is_chosen_name)
+    }
+
     /// Whether an atom tests the source's own name, so
     /// [`FilterCx::source_name`](super::FilterCx::source_name) must be filled
     /// (CR 201.2a, 201.5).
@@ -176,6 +220,6 @@ impl Filter {
         self.atoms
             .iter()
             .take(usize::from(self.atoms_n))
-            .any(|a| a.kind == atom::SOURCE_NAME)
+            .any(|a| a.kind == atom::SOURCE_NAME && a.value != atom::NAME_CHOSEN)
     }
 }

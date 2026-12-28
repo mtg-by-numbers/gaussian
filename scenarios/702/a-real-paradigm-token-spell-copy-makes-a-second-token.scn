@@ -1,0 +1,71 @@
+# Four seats. Both the spell and its copy make a token that is a copy of the target creature
+# for the target player.
+scenario a-real-paradigm-token-spell-copy-makes-a-second-token
+cites 702.192a
+source cr-rule 702.192a
+seats 4
+format commander
+tag keyword delayed copy target token oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Echo" oracle d88c3554-18db-4e5e-a979-2402990a0311
+
+[setup]
+card p1 hand "Stand-in Echo" as @g
+card p1 battlefield "Stand-in Bear" as @b
+await-copy @y @g
+mana p1 {4}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target p2 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p2 1
+zone @g exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @y
+p1 choose target p1
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+tokens p2 1

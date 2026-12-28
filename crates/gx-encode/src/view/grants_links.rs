@@ -198,7 +198,8 @@ impl SeatView<'_> {
             | dur::WHILE_CONTROLLED
             | dur::WHILE_TAPPED
             | dur::WHILE_PHASED_IN
-            | dur::UNTIL_CAST => out.until_object = self.named_obj_ref(r.until),
+            | dur::UNTIL_CAST
+            | dur::WHILE_IN_EXILE => out.until_object = self.named_obj_ref(r.until),
             dur::UNTIL_STEP | dur::WHILE_COUNTER => out.until_num = r.until,
             _ => {}
         }

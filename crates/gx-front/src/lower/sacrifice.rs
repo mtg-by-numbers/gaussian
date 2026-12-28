@@ -9,6 +9,7 @@
 //! | `Sacrifice { players: One/All/Opponents(You), objects: battlefield Zone, choose: AsManyAsCan(expr) }` | `Effect::If { cond: All([]), then: [Pick { n: Some(expr), keep: KEPT+63, .. }, Sacrifice { One(by), Moved(KEPT+63), one: false }], otherwise: [] }` (wrapped in `ForEachPlayer` for `All`/`Opponents(You)`, CR 701.21a, 101.4, 608.2d, 609.3) |
 //! | `Sacrifice { players: One(AbilityController), objects: battlefield Zone, choose: AnyNumber }` | `Effect::SacrificeAny { players, set }` (CR 701.21a, 608.2d) |
 //! | `Sacrifice { players: One(AbilityController), objects: One(Source), choose: null }` | `Effect::Sacrifice { players, set: One(Source), one: false }` ("sacrifice this", CR 701.21a) |
+//! | `Sacrifice { players: All, objects: a kept set, choose: null }` | `Effect::Sacrifice { All, Moved(k), one: false }` (each by its controller, CR 701.21a, 608.2c) |
 //!
 //! Refused by name: any other object set that is not a shared battlefield
 //! zone set (`shape:sacrifice set`), any `choose` count other than `null` or
@@ -27,16 +28,6 @@ use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value as Num;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Operation::Sacrifice",
-    "Operation::SacrificeAllBut",
-    "Count::AsManyAsCan",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "sacrifice/8";
 
 /// Kept-set id for a dynamically counted sacrifice's picks (above `pick_set`'s `0..64`).
 const SAC_PICK_ID: u8 = KEPT + 63;
@@ -77,6 +68,7 @@ fn single_counted(who: PlayerRef, from: ObjSet, count: Num) -> Effect {
                 rule: None,
                 keep: SAC_PICK_ID,
                 rest: None,
+                each: None,
             })),
             Effect::Sacrifice {
                 players: PlayerSet::One(who),
@@ -164,6 +156,17 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
         objects = ObjSet::One(ObjRef::Source);
     }
     if is_single_sac(players, &objects) && field(a, "choose").is_null() {
+        return Ok(Effect::Sacrifice {
+            players,
+            set: objects,
+            one: false,
+        });
+    }
+    // CR 701.21a, 608.2c: what everybody picked, or left, each by the player who controls it.
+    if matches!(objects, ObjSet::Moved(KEPT..))
+        && players == PlayerSet::All
+        && field(a, "choose").is_null()
+    {
         return Ok(Effect::Sacrifice {
             players,
             set: objects,

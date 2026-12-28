@@ -45,7 +45,7 @@ pub struct Ready {
     /// index (0 for none; `origin::top_permit`).
     burn: u8,
     /// What a permission on the card makes of its cost where `cast_as` is the face's own mode
-    /// ([`super::price`]).
+    /// ([`super::price`]), and whether it gives the spell haste.
     pub(super) price: u16,
 }
 
@@ -75,6 +75,8 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (face, cast_as, free, price) =
         super::origin::faced::begin(cx.env.derive.prog, cx.g, (slot, face, cast_as));
     let flags = flags | free;
+    // CR 611.2c: a permission that gives the spell haste.
+    let (burn, price) = super::origin::top_permit::grant::begin(burn, price);
     // CR 702.143a: a foretold card's cast (face nibble 1 under the impulse mode).
     let (face, cast_as) = super::origin::foretell::begin(face, cast_as);
     // CR 609.4b: a held permission's cast that spends mana of any type (face

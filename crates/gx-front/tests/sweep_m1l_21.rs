@@ -97,16 +97,16 @@ fn an_untapped_token_stays_untapped() {
     assert!(!s.contains("CreateTokensTapped"), "{s}");
 }
 
-/// A tapped creation with another entry change (counters) still refuses by
-/// name: only the tapped bit is built.
+/// A tapped creation with counters is both: made tapped, and the counters are on it as it enters.
 #[test]
-fn a_tapped_token_with_counters_refuses_the_entry() {
-    let counters = r#"[{"amount":{"args":1,"kind":"Constant"},"kind":{"PowerToughness":[1,1]}}]"#;
+fn a_tapped_token_with_counters_lowers_to_both() {
+    let counters = r#"[[{"PowerToughness":[1,1]},{"args":1,"kind":"Constant"}]]"#;
     let Some(r) = judge_card(&sorcery(&[&create(1, true, counters)])) else {
         return;
     };
-    let why = r.expect_err("counters on a created token are not built");
-    assert!(why.iter().any(|w| w == "engine:token entry"), "{why:?}");
+    let s = shown(&r.expect("lowers"));
+    assert!(s.contains("CreateTokensTapped"), "{s}");
+    assert!(s.contains("AddCounters") && s.contains("Entering(0)"), "{s}");
 }
 
 /// CR 122.6, 614.1c: "enters with a +1/+1 counter for each Zombie card in

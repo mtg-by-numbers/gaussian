@@ -200,7 +200,8 @@ fn at_most_half_start(a: &Value) -> bool {
     use gx_ir::arith::{Expr, Round};
     let test = a.get("test").map(args).unwrap_or(&Value::Null);
     let half = test.get("value").and_then(crate::lower::arith::number);
-    a.get("left").is_some_and(|l| controller_life(args(l)))
+    a.get("left")
+        .is_some_and(|l| kind(l) == Some("PlayerNumber") && controller_life(args(l)))
         && kind(a.get("test").unwrap_or(&Value::Null)) == Some("Compare")
         && test.get("comparison").and_then(Value::str) == Some("LessOrEqual")
         && keys_are(test, &["comparison", "value"])
@@ -273,6 +274,9 @@ fn other_power(c: &Value) -> Option<u8> {
     let mut creature = false;
     let mut other = false;
     let mut n = None;
+    if kind(v.filter) != Some("AllOf") {
+        return None;
+    }
     for x in args(v.filter).arr()? {
         match kind(x) {
             Some("CardType") if !creature => creature = args(x).str()? == "Creature",

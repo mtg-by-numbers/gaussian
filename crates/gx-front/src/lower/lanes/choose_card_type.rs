@@ -17,7 +17,6 @@ use crate::lower::filter::card_type;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::{ability::Ability, effect::Effect};
 
-pub const KINDS: &[&str] = &[];
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),

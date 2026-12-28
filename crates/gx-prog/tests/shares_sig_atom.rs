@@ -87,7 +87,7 @@ fn alike_by_creature_type_needs_a_type_of_both() {
         (0, ALL_CREATURE_SUBTYPE, false),
         (0, 0, false),
     ] {
-        let event_ref = HostRef { obj: 9, creature_types: of(first), name: 0 };
+        let event_ref = HostRef { obj: 9, creature_types: of(first), name: 0, sig: 0 };
         let cx = FilterCx { event_ref, ..FilterCx::default() };
         let c = Candidate { subtypes: of(second), ..Candidate::default() };
         assert_eq!(filter::test(&some, &c, &cx), want, "{first} {second}");

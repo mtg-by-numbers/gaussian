@@ -28,7 +28,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     q: u32,
 ) -> Result<(), StepError> {
     for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
-        if matches!(o.kind, kind::NONE | kind::X | kind::REG) {
+        if matches!(o.kind, kind::NONE | kind::X | kind::REG | kind::SET) {
             continue;
         }
         let v = read(cx, fx, o, q)?;
@@ -57,13 +57,13 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if gx_state::mutant::on("count-operand-reads-zero") {
                 return Ok(0);
             }
-            let who = whose(cx, fx);
+            let who = whose(cx.g.regions().slots, fx);
             let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
             count::count(prog, &facts, &view, o.arg, o.ext, who)
         }
         // CR 608.2f: the greatest value over the battlefield permanents.
         kind::MOST => {
-            let who = whose(cx, fx);
+            let who = whose(cx.g.regions().slots, fx);
             let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
             count::most(prog, &facts, &view, o.arg, o.ext, o.prop, who)
         }
@@ -105,11 +105,10 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whom a count is for: the scan's controller, its source and the object the
 /// source is attached to, as slots.
-fn whose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+pub(super) fn whose(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
     fx: &FilterCx,
 ) -> Whose {
-    let slots = cx.g.regions().slots;
     let slot = |o: u32| (o >= SEAT_LIMIT).then(|| store::resolve(slots, ObjRef::from_u32(o)));
     let source = slot(fx.source).flatten().map(usize::from);
     let attached = slot(crate::trigger::attached_of(slots, fx.source))

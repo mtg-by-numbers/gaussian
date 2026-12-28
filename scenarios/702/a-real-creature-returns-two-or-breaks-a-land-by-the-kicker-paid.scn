@@ -1,0 +1,52 @@
+# p1's real card (Oracle id e96e68b4-cb32-4b75-a885-e1781f4b74ab) has two kickers. Cast with the
+# first alone, it returns two nonblack creatures and the land stays; with the second alone the
+# land is destroyed.
+scenario a-real-creature-returns-two-or-breaks-a-land-by-the-kicker-paid
+cites 702.33f 603.4
+source cr-rule 702.33f
+seats 2
+format duel
+tag cast kicker trigger flow oracle
+def "Card A" oracle e96e68b4-cb32-4b75-a885-e1781f4b74ab
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+
+[setup]
+card p1 hand "Card A" as @first
+card p1 hand "Card A" as @second
+card p2 battlefield "Card B" as @b1
+card p2 battlefield "Card B" as @b2
+card p2 battlefield "Card C" as @land
+mana p1 {C}{C}{B}{C}{C}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first kick 1
+p1 pass
+p2 pass
+p1 choose target @b1
+p1 choose target @b2
+p1 pass
+p2 pass
+
+[expect]
+zone @b1 hand
+zone @b2 hand
+zone @land battlefield
+
+[actions]
+p1 op ADD_MANA p1 271616
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 74496
+p1 cast @second kick 1
+p1 pass
+p2 pass
+p1 choose target @land
+p1 pass
+p2 pass
+
+[expect]
+zone @land graveyard

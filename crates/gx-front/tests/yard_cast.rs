@@ -12,7 +12,7 @@ use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::casting::Casting;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{self, ability, families, yard_cast};
+use gx_front::lower::{self, ability};
 use gx_front::ogram::{self, FaceRec};
 
 fn json(s: &str) -> Value {
@@ -104,23 +104,6 @@ fn annotated(scoped: &str, controls: &str, statics: &str, perm: &str) -> Value {
 
 fn refusal(v: &Value) -> String {
     ability::ability(v).err().unwrap_or_default()
-}
-
-#[test]
-fn yard_cast_registers_its_kinds() {
-    for k in [
-        "PlayerRule::PlayPermission",
-        "CardPlayAction::CastSpell",
-        "EventZone::Graveyard",
-    ] {
-        assert!(yard_cast::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "yard_cast")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, yard_cast::KINDS);
-    assert_eq!(f.version, yard_cast::VERSION);
 }
 
 /// CR 601.3, 113.6: the card's own static grants a cast from the graveyard

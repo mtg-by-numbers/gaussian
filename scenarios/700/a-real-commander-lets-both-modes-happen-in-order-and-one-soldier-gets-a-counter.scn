@@ -1,0 +1,48 @@
+# A real enchantment (Oracle id 3e2034ee-adc5-4a24-9605-c9722bf813c1) whose controller has a commander on the
+# battlefield may choose both modes: the Soldier token comes first, then up to two Soldiers get a
+# counter each. One is picked and that is enough.
+scenario a-real-commander-lets-both-modes-happen-in-order-and-one-soldier-gets-a-counter
+cites 700.2
+source cr-rule 700.2
+seats 2
+format duel
+tag counter modal token trigger combat oracle
+def "Stand-in Oath" oracle 3e2034ee-adc5-4a24-9605-c9722bf813c1
+def "Stand-in Trooper" oracle 0e7405e3-e9e6-4213-a73f-e0c01a7d6721
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Oath"
+card p1 battlefield "Stand-in Trooper" as @a
+card p1 battlefield "Stand-in Bear" as @n commander
+turn p1 main1 number 3
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p1 choose 0
+
+[expect]
+offered mode 1
+offered mode done
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 4
+decision p1 choose
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+counter @a +1/+1 1
+counter @n +1/+1 0
+decision p1 priority begin-combat

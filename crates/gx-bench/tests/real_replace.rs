@@ -345,9 +345,10 @@ fn a_program_that_only_redirects_moves_forbids_none() {
     ]);
     assert!([1, 2].iter().all(|&c| b.repl_defs(c, 0)[0].kind == EventKind::ZoneMove));
     assert!(!b.has_cant_move());
+    assert!(b.has_cant_enter());
     let Ok(real) = gx_bench::real_cmdr::load_fixed() else {
         println!("bench decks: SKIP: {}", ogram::ABSENT);
         return;
     };
-    assert!(!real.book.has_cant_move());
+    assert!(!real.book.has_cant_move() && !real.book.has_cant_enter());
 }

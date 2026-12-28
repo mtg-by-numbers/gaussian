@@ -17,6 +17,9 @@ group! {
     /// A count of moved objects tests only who controlled them, not their card
     /// types or whether they were tokens (wrong, CR 608.2h).
     MovedBeforeFilterIgnored,
+    /// "For each spell countered this way" counts one that can't be countered and stays on the
+    /// stack (wrong, CR 701.6a).
+    CountedThoughNotCountered,
 }
 
 const SACRIFICE_ALL: &str = "a-real-sacrifice-of-all-your-creatures-counts-the-indestructible-one";
@@ -25,6 +28,11 @@ const EXILE_COUNT: &str = "a-real-exile-sweep-puts-a-counter-per-exiled-creature
 const NONTOKEN: &str = "a-real-destroy-sweep-counts-only-the-nontoken-creatures";
 const NONARTIFACT: &str = "a-real-destroy-sweep-counts-only-the-nonartifact-creatures";
 
+const COUNTERED: [&str; 2] = [
+    "a-real-counter-of-every-spell-draws-for-those-it-countered-alone",
+    "a-real-counter-of-opponents-spells-makes-none-for-one-that-cant-be-countered",
+];
+
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
@@ -32,14 +40,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SacrificeAllAsDestroy, &["701.21a"], &[SACRIFICE_ALL]),
     (M::DestroyedSumBeforeMove, &["608.2h"], &[DESTROYED_SUM]),
     (M::MovedCountReadsEmpty, &["608.2h"], &[EXILE_COUNT]),
-    (M::MovedBeforeFilterIgnored, &["608.2h"], &[NONTOKEN, NONARTIFACT]),
+    (
+        M::MovedBeforeFilterIgnored,
+        &["608.2h"],
+        &[NONTOKEN, NONARTIFACT],
+    ),
+    (M::CountedThoughNotCountered, &["701.6a"], &COUNTERED),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
     (M::SacrificeAllAsDestroy, "gx-compile::routine::sacrifice"),
-    (M::DestroyedSumBeforeMove, "gx-compile::routine::mill_this_way"),
+    (
+        M::DestroyedSumBeforeMove,
+        "gx-compile::routine::mill_this_way",
+    ),
     (M::MovedCountReadsEmpty, "gx-compile::routine::sacrifice"),
-    (M::MovedBeforeFilterIgnored, "gx-compile::routine::mill_this_way"),
+    (
+        M::MovedBeforeFilterIgnored,
+        "gx-compile::routine::mill_this_way",
+    ),
+    (M::CountedThoughNotCountered, "gx-compile::routine::results"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -49,5 +69,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DestroyedSumBeforeMove => "destroyed-sum-before-move",
         M::MovedCountReadsEmpty => "moved-count-reads-empty",
         M::MovedBeforeFilterIgnored => "moved-before-filter-ignored",
+        M::CountedThoughNotCountered => "counted-though-not-countered",
     }
 }

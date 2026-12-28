@@ -1,0 +1,84 @@
+# A real creature (Oracle id d77d1895) lets its controller play a second land in their turn, and each creature
+# that enters under their control explores: a land card on top goes to the hand, another card gives a counter
+# and may go to the graveyard.
+scenario a-real-creature-gives-a-second-land-and-explores
+cites 305.2 701.44a
+source cr-rule 305.2
+seats 4
+format commander
+tag land trigger explore counter oracle
+def "Stand-in Guide" oracle d77d1895-ce02-4302-87c9-649e852fd0ea
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Guide" as @c
+card p1 hand "Green Wood" as @l1
+card p1 hand "Green Wood" as @l2
+card p1 hand "Green Wood" as @l3
+card p1 hand "Stand-in Walker" as @w
+card p1 hand "Stand-in Walker" as @v
+card p1 library "Blue Isle" as @top
+card p1 library "Stand-in Bolt" as @next
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @l1
+
+[expect]
+playable @l2
+
+[actions]
+p1 play @l2
+
+[expect]
+not-playable @l3
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top hand
+counter @w +1/+1 0
+
+[actions]
+p1 cast @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @next graveyard
+counter @v +1/+1 1

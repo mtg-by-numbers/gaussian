@@ -25,7 +25,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::{Answer, Hooks};
+use super::Hooks;
 use crate::json::Value;
 use crate::lower::ability::destination;
 use crate::lower::filter::{linked_set, player_ref, set, set_list};
@@ -33,16 +33,8 @@ use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none here,
-/// the ones it reads are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks: each set hook is asked before the shared lowering,
-/// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks {
-    effect: Some(effect),
-    ..Hooks::NONE
-};
+/// This lane has no hook: its readers are asked by name.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -391,7 +383,7 @@ pub(super) fn create_and_attach(ins: &[Value], at: usize) -> bool {
             return None;
         };
         let created = field(ca, "objects");
-        let one = field(ca, "count").get("AsManyAsCan").map(|c| args(c).int());
+        let one = field(ca, "count").get("AsManyAsCan").map(crate::lower::constant);
         let (_, "Attach", aa) = effect_op(ins.get(at + 2)?)? else {
             return None;
         };
@@ -407,6 +399,7 @@ pub(super) fn create_and_attach(ins: &[Value], at: usize) -> bool {
                 && kind(args(what)) == Some("Source")
                 && kind(host) == Some("Result")
                 && field(args(host), "result").int() == Some(s)
+                && crate::lower::before(args(host)) == Some(false)
                 && field(args(host), "index").int() == Some(0),
         )
     };
@@ -631,24 +624,6 @@ pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
         to,
         tapped,
     })))
-}
-
-/// Whether `a` (a `SetTapped`'s arguments) taps the one object the source is
-/// attached to or was last attached to.
-pub(super) fn taps_last_known_host(a: &Value) -> bool {
-    let o = field(a, "objects");
-    let r = args(o);
-    kind(o) == Some("One")
-        && kind(r) == Some("AttachedToCurrentOrLastKnown")
-        && kind(args(r)) == Some("Source")
-        && matches!(a.get("tapped"), Some(Value::Bool(true)))
-}
-
-/// A `SetTapped` of the source's current-or-last-known host (CR 608.2h,
-/// 303.4); any other operation keeps today's lowering.
-fn effect(k: &str, a: &Value) -> Answer<Effect> {
-    (k == "SetTapped" && taps_last_known_host(a))
-        .then_some(Ok(Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki))))
 }
 
 fn bare(v: Option<&Value>) -> bool {

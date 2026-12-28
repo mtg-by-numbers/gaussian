@@ -14,7 +14,7 @@ pub use gx_prog::mana_rider::{
 use gx_prog::filter::Subtypes;
 use gx_prog::mana_rider as table;
 use gx_prog::subtype_kinds::ty;
-use gx_state::event::emit::{RECORD_WORDS, cast_as, ce_flag, dur, record_to_words};
+use gx_state::event::emit::{CE_ADD_KEEP_TS, RECORD_WORDS, cast_as, ce_flag, dur, record_to_words};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -61,6 +61,21 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_cause(gx_state::event::emit::LINK_BY_VALUE);
     cx.emit_with(&ev, &[])?;
     Ok(())
+}
+
+/// The spell `o` was cast by a permission that gives it haste until end of turn (CR 611.2c): the
+/// mark mana that gives the same writes.
+#[cold]
+#[inline(never)]
+pub(crate) fn gains_haste<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    // Engine point (CR 611.2c): wrong, the haste of the permission is forgotten.
+    if gx_state::mutant::on("top-haste-ignored") {
+        return Ok(());
+    }
+    mark(cx, o, (link::MANA_RIDER, GRANT_EOT))
 }
 
 /// The units spent of each row of the table in `cells` taking `take`.
@@ -316,12 +331,26 @@ fn entering_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return Ok(());
         };
         let obj = o.to_u32();
-        let grant = used_rows(r.links_free, r.links.len())
+        // Every row counts: a permission's haste until end of turn beside mana's for good.
+        let rows = used_rows(r.links_free, r.links.len())
             .filter_map(|i| r.links.get(i))
-            .find(|rec| rec.owner == obj && rec.link == link::MANA_RIDER)
-            .map_or(0, |rec| rec.value);
+            .filter(|rec| rec.owner == obj && rec.link == link::MANA_RIDER);
+        // Engine point (CR 611.2c): wrong, only the first row counts.
+        let n = if gx_state::mutant::on("mana-rider-first-row") {
+            1
+        } else {
+            usize::MAX
+        };
+        let grant = rows.take(n).fold(0, |all, rec| all | rec.value);
         (s.controller(), grant)
     };
+    // Engine point (CR 400.7h): wrong, the haste is dropped when no granting permission remains on the
+    // battlefield as the spell resolves.
+    if gx_state::mutant::on("top-grant-needs-source-live")
+        && !crate::control::cast::origin::top_permit::live_source(cx, ctl)?
+    {
+        return Ok(());
+    }
     if grant & (GRANT_EOT | GRANT_INDEF) != 0 {
         grant_haste(cx, o, ctl, grant & GRANT_INDEF != 0)?;
     }
@@ -329,13 +358,28 @@ fn entering_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Emits one `CeAdd` granting haste (`BUILTIN_RIOT_HASTE_ROUTINE`) to the
-/// permanent spell `o` becomes as it enters (CR 400.7, 611.2c, 702.10), shared
-/// with `top_permit::grant`.
+/// permanent spell `o` becomes as it enters (CR 400.7, 611.2c, 702.10).
 pub(crate) fn grant_haste<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     controller: u8,
     indefinite: bool,
+) -> Result<(), StepError> {
+    let lasts = if indefinite {
+        dur::WHILE_ON_BATTLEFIELD
+    } else {
+        dur::END_OF_TURN
+    };
+    haste_for(cx, o, controller, (lasts, None))
+}
+
+/// [`grant_haste`] for the duration `dur_kind`, with the timestamp `ts` when the effect is older than now
+/// (CR 613.7b).
+pub(crate) fn haste_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    controller: u8,
+    (dur_kind, ts): (u8, Option<u32>),
 ) -> Result<(), StepError> {
     let Some(k) = (0..cx.g.regions().ce.len()).find(|&k| {
         cx.g.regions()
@@ -350,11 +394,7 @@ pub(crate) fn grant_haste<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         incarnation: zone::next_incarnation(o.incarnation),
     }
     .to_u32();
-    let (dur_kind, until) = if indefinite {
-        (dur::WHILE_ON_BATTLEFIELD, me)
-    } else {
-        (dur::END_OF_TURN, 0)
-    };
+    let until = if dur_kind == dur::END_OF_TURN { 0 } else { me };
     let mut rec = CeRecord {
         src: me,
         until,
@@ -363,6 +403,7 @@ pub(crate) fn grant_haste<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         part: 0,
         layer: layer::L6,
         dur_kind,
+        ts: ts.unwrap_or(0),
         ..CeRecord::ZERO
     };
     rec.set_controller(controller);
@@ -370,6 +411,9 @@ pub(crate) fn grant_haste<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let mut words = [0u16; RECORD_WORDS];
     record_to_words(&rec, &mut words);
     let b = cx.batch()?;
-    cx.emit_with(&Event::new(K::CeAdd, b).with_c(k as u32), &words)?;
+    let ev = Event::new(K::CeAdd, b)
+        .with_c(k as u32)
+        .with_flags(if ts.is_some() { CE_ADD_KEEP_TS } else { 0 });
+    cx.emit_with(&ev, &words)?;
     Ok(())
 }

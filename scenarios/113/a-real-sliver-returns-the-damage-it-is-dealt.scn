@@ -1,0 +1,57 @@
+# A real creature (Oracle id c4d2c804) gives the Slivers its controller has a trigger: 3 damage to one becomes
+# 3 damage to a player it names, though that Sliver is dead by then. An opponent's Sliver does nothing.
+scenario a-real-sliver-returns-the-damage-it-is-dealt
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag grant trigger damage target multiplayer oracle
+def "Stand-in Avenger" oracle c4d2c804-1448-4639-b41b-0a86bac083b9
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Avenger" as @c
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @o
+card p2 hand "Stand-in Bolt" as @z
+card p2 hand "Stand-in Bolt" as @y
+mana p2 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @z target @o
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+zone @o graveyard
+
+[actions]
+p2 cast @y target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s graveyard
+decision p1 choose
+
+[actions]
+p1 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 37

@@ -1,0 +1,47 @@
+# A permanent exiles each nontoken creature that would enter and wasn't cast. A creature that is cast enters; one returned
+# from a graveyard is exiled, whatever counter its controller chose for it before; a creature land that is played was
+# not cast either (CR 614.1a, 614.6, 305.1).
+scenario a-creature-that-was-not-cast-is-exiled-instead-of-entering
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replace entry counter oracle
+def "Harbor Call" oracle e43e8c00-f1e7-49d2-bb27-f1c16d85cc22
+def "Dryad" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Priest" oracle 8a76a9b9-3127-45fe-b20f-a8f643276281
+def "Squirrel" oracle 8bcdb107-3827-4280-9e5e-7f1e771ef0c5
+
+[setup]
+card p2 battlefield "Priest" as @priest
+card p1 hand "Bear" as @bear
+card p1 hand "Dryad" as @dryad
+card p1 graveyard "Squirrel" as @dead
+card p1 hand "Harbor Call" as @rescue
+mana p1 {W}{G}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p1 cast @rescue target @dead
+p1 pass
+p2 pass
+p1 choose 0
+
+[expect]
+decision p1 priority
+zone @bear battlefield
+zone @dead exile
+
+[actions]
+p1 play @dryad
+
+[expect]
+zone @dryad exile
+count p1 battlefield 1

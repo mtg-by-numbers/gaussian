@@ -54,6 +54,10 @@ pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
             (program::PLAYER_OPPONENT, Affected::Seat(s)) => you.is_some_and(|y| y != s),
             (program::PLAYER_ANY, Affected::Seat(_)) => true,
             (program::PLAYER_YOU_ACTIVE, Affected::Seat(s)) => you == Some(s) && their_turn,
+            // CR 607.2d, 800.4a: the chosen player, none when none was chosen.
+            (program::PLAYER_CHOSEN, Affected::Seat(s)) => {
+                crate::chosen::seat_of(g, 0, e.source) == Some(s)
+            }
             (program::SELF_ACTIVE, Affected::Obj(v)) => v == e.source && their_turn,
             _ => false,
         };
@@ -75,6 +79,7 @@ pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
     if ev.event_kind() == Some(K::ZoneMove)
         && zone_class_of(g, ev) == ZoneClass::Enter
         && !gx_state::mutant::on("repl-entering-read-from-zone")
+        && !names_cards(e, (ev, staged))
     {
         return entering_ok(g, prog, ch, (f, &fx), (ev, staged));
     }
@@ -86,6 +91,22 @@ pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
         Affected::Obj(v) => object_ok(g, prog, ch, (f, &fx), v),
         _ => false,
     }
+}
+
+/// Whether `e` says that cards *in a zone* can't enter ("creature cards in graveyards can't enter the battlefield"),
+/// so that the card is read as it lies there: its front face, and no effect on permanents (the published rulings of
+/// such cards; CR 712.6a). A card put onto the battlefield face down has nothing to read there and is
+/// read as the creature it would be (CR 701.40f).
+fn names_cards(e: &ReplEntry, (ev, staged): (&Event, &[Event])) -> bool {
+    use gx_view::repl_index::{
+        class,
+        rebound::{FROM_GRAVEYARD, FROM_LIBRARY},
+    };
+    e.class() == class::CANT
+        && matches!(e.qualifier, FROM_GRAVEYARD | FROM_LIBRARY)
+        && crate::act::entering::face_down_profile(staged, ev).is_none()
+        // Engine point (CR 712.6a): wrong, the permanent the card would be is read.
+        && !gx_state::mutant::on("zone-ban-reads-the-permanent")
 }
 
 /// Whether `ev` passes the half of `e`'s union code its recipient is: a player

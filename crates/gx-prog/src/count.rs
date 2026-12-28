@@ -272,6 +272,12 @@ pub const COUNT_SUBTYPES_SUM: u64 = 13;
 /// [`COUNT_DISTINCT_SHIFT`]).
 pub const COUNT_FACE_DOWN: u64 = 14;
 
+/// The rest of the word is a count of its own, whose "you" is the player the source chose as it
+/// entered (CR 607.2d), 0 when none was chosen or that player left (CR 800.4a,
+/// [`COUNT_DISTINCT_SHIFT`]). The rest names no keyword, no other number of this field and no
+/// relation: they are that player's objects.
+pub const COUNT_CHOSEN_PLAYER: u64 = 15;
+
 /// Bit 5 of the 6-bit [`COUNT_DISTINCT_SHIFT`] field (values `0x20..=0x3F`):
 /// the low 5 bits hold a WUBRG colour mask (1..=31) and the count is the total
 /// number of mana symbols of those colours in the mana costs of the counted
@@ -290,6 +296,16 @@ pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;
 /// legendary, ongoing, snow, world); an object counts when it has every bit
 /// set here. 0 none.
 pub const EXT_SUPERTYPES: u16 = 0x001F;
+
+/// Whether the count `(arg, ext)` is one of the player the source chose ([`COUNT_CHOSEN_PLAYER`]).
+/// An amount has no such code, and a counter count's `arg` is a kind.
+#[must_use]
+#[inline]
+pub const fn of_chosen_player(arg: u64, ext: u16) -> bool {
+    ext & EXT_DISTINCT_TYPES != 0
+        && (arg >> COUNT_DISTINCT_SHIFT) & 0x3F == COUNT_CHOSEN_PLAYER
+        && arg & COUNT_CMDR_MV == 0
+}
 
 /// Bit 7 of a count `ext`: bits 8..16 hold the tests below, not the signed
 /// multipliers of [`pack_scale`] (a count with a non-default multiplier and one

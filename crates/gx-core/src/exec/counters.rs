@@ -17,8 +17,10 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
+use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, live_existing};
+use crate::replace::ReplError;
 
 /// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
 pub(crate) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
@@ -203,7 +205,94 @@ fn counter_word(c: Arg) -> Option<(u8, u32)> {
     (id != 0 || word == 0).then_some((id, u32::from(word >> 8)))
 }
 
+/// The flag of a staged `RemoveCounters` that goes only if another event can happen (CR 614.17c): the put in the
+/// row after it, when the counters move (CR 122.5), else the untap it is made instead of (CR 122.1d). The flag is
+/// taken off before the batch is emitted.
+const TIED: u8 = 1;
+
 impl Exec<'_> {
+    /// `ev` with [`TIED`], if it is a removal of counters.
+    pub(super) fn tie(&mut self, ev: Event) -> Event {
+        if ev.kind != K::RemoveCounters as u8 {
+            return ev;
+        }
+        self.tied = true;
+        ev.with_flags(TIED)
+    }
+
+    /// Takes the removals out of the first `n` staged rows whose other event ([`TIED`]) can't happen, with the put
+    /// of a move, and says how many rows are left.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn drop_tied<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        n: usize,
+    ) -> Result<usize, ReplError>
+    where
+        G::Derived: Buffer,
+    {
+        let (mut at, mut left) = (0, 0);
+        while let Some(&row) = self.work.staged.get(..n).and_then(|r| r.get(at)) {
+            at += 1;
+            let mut ev = row;
+            if ev.kind == K::RemoveCounters as u8 && ev.flags() == TIED {
+                ev = ev.with_flags(0);
+                let put = self.work.staged.get(..n).and_then(|r| r.get(at)).copied();
+                let put =
+                    put.filter(|p| ev.b != 0 && p.kind == K::AddCounters as u8 && p.c() == ev.c());
+                let pcx = &mut self.work.derive;
+                let gone = match &put {
+                    Some(p) => {
+                        // Engine point (CR 122.5): wrong, a counter that can't be put is taken all the same.
+                        !gx_state::mutant::on("moved-counter-goes-for-a-barred-put")
+                            && crate::replace::barred(g, d, pcx, (p, &[]))?
+                    }
+                    None => crate::stun::barred(g, d, pcx, ev.a)?,
+                };
+                if gone {
+                    at += usize::from(put.is_some());
+                    continue;
+                }
+            }
+            if let Some(x) = self.work.staged.get_mut(left) {
+                *x = ev;
+            }
+            left += 1;
+        }
+        Ok(left)
+    }
+
+    /// Whether a counter of kind `id` (0: of any kind) can move from `from` onto `to` now (CR 122.5, 614.17c).
+    fn movable<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (from, to): (u32, u32),
+        (id, cap): (u8, u32),
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        if movable_counters(g, from, to, id, cap) == 0 {
+            return false;
+        }
+        if !self.work.derive.prog.has_cant_move() {
+            return true;
+        }
+        let (mut kinds, mut held) = ([id; 256], 1);
+        if id == 0
+            && let Some(si) = live_existing(g, from)
+        {
+            held = kinds_on(g, si, &mut kinds);
+        }
+        (kinds.iter().take(held)).any(|&k| {
+            let ev = self.put_event(to, u32::from(k) | 1 << 8);
+            !self.barred(g, d, &ev)
+        })
+    }
+
     /// `MOVE_COUNTERS`: CR 122.5 moves counters of kind `c & 0xff` from `a` to
     /// `b` in one batch. High byte `c >> 8` caps how many move (`0` = every
     /// counter of that kind, `1..=255` = up to that many). `c` 0 moves every counter of
@@ -264,10 +353,11 @@ impl Exec<'_> {
         let off = Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw);
         // Engine point (CR 122.5): wrong, the first object keeps its own.
         if !gx_state::mutant::on("moved-counters-are-copied") {
-            self.stage(self.by_controller(off), pc)?;
+            let off = self.by_controller(off);
+            let off = self.tie(off);
+            self.stage(off, pc)?;
         }
-        let on = Event::new(K::AddCounters, 0).with_a(to).with_c(cw);
-        self.stage(self.by_controller(on), pc)
+        self.stage(self.put_event(to, cw), pc)
     }
 
     /// `ADD_COUNTERS` with [`super::KINDS_OF_COUNTER`]: as many counters of each kind on `to` as
@@ -326,13 +416,17 @@ impl Exec<'_> {
     /// Whether `CHOOSE_MAY reg, seat` at `pc` guards solely an impossible
     /// `MOVE_COUNTERS` (direct or over an event-group loop, CR 122.5, 608.2d,
     /// 702.58a) so no choice should be posed.
-    pub(super) fn skip_impossible_move_counters<G: EmitStore + ?Sized>(
-        &self,
+    pub(super) fn skip_impossible_move_counters<G: EmitStore + Source>(
+        &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         reg: Arg,
         pc: u16,
-    ) -> bool {
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
         if gx_state::mutant::on("may-move-counters-always-asks") {
             return false;
         }
@@ -347,21 +441,25 @@ impl Exec<'_> {
         };
         let body = pc.wrapping_add(2);
         if end == body.wrapping_add(1) {
-            return self.direct_move_impossible(g, routine, body);
+            return self.direct_move_impossible(g, d, routine, body);
         }
         if end == body.wrapping_add(3) {
-            return self.group_move_impossible(g, routine, body, end);
+            return self.group_move_impossible(g, d, routine, body, end);
         }
         false
     }
 
     /// Whether a single guarded `MOVE_COUNTERS` at `at` cannot move any counter.
-    fn direct_move_impossible<G: EmitStore + ?Sized>(
-        &self,
+    fn direct_move_impossible<G: EmitStore + Source>(
+        &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         at: u16,
-    ) -> bool {
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
         let Some(mv) = decode_at(routine, at).filter(|i| i.op == Opcode::MoveCounters) else {
             return false;
         };
@@ -376,18 +474,22 @@ impl Exec<'_> {
         };
         !from
             .zip(to)
-            .is_some_and(|(fr, to)| movable_counters(g, fr, to, id, cap) > 0)
+            .is_some_and(|(fr, to)| self.movable(g, d, (fr, to), (id, cap)))
     }
 
     /// Whether a guarded `FOR_EACH_OBJ #group` + `MOVE_COUNTERS` + `NEXT`
     /// loop at `head_pc..end` cannot move any counter for any group member.
-    fn group_move_impossible<G: EmitStore + ?Sized>(
-        &self,
+    fn group_move_impossible<G: EmitStore + Source>(
+        &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         head_pc: u16,
         end: u16,
-    ) -> bool {
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
         let (Some(head), Some(mv), Some(next)) = (
             decode_at(routine, head_pc),
             decode_at(routine, head_pc.wrapping_add(1)),
@@ -424,6 +526,7 @@ impl Exec<'_> {
             };
             let Some(can) = self.group_pair_movable(
                 g,
+                d,
                 routine,
                 (mv, mv_pc),
                 (loop_reg, member.to_u32()),
@@ -440,14 +543,18 @@ impl Exec<'_> {
 
     /// Whether one event-group member `raw` can move a counter under `mv`;
     /// `None` if an operand is malformed so the caller poses normally.
-    fn group_pair_movable<G: EmitStore + ?Sized>(
-        &self,
+    fn group_pair_movable<G: EmitStore + Source>(
+        &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         (mv, mv_pc): (Instr, u16),
         (loop_reg, raw): (Arg, u32),
         (id, cap): (u8, u32),
-    ) -> Option<bool> {
+    ) -> Option<bool>
+    where
+        G::Derived: Buffer,
+    {
         let resolve = |arg: Arg| -> Option<Option<u32>> {
             if arg == loop_reg {
                 Some(Some(raw))
@@ -459,7 +566,7 @@ impl Exec<'_> {
         let to = resolve(mv.args[1])?;
         Some(
             from.zip(to)
-                .is_some_and(|(fr, to)| movable_counters(g, fr, to, id, cap) > 0),
+                .is_some_and(|(fr, to)| self.movable(g, d, (fr, to), (id, cap))),
         )
     }
 }
