@@ -31,8 +31,8 @@ pub struct Entered<'a> {
     pub entry: ChEntry,
     /// Whether it is a commander, neither a token nor a copy (CR 903.3).
     pub commander: bool,
-    /// Whether its alternative cost was paid (CR 118.9).
-    pub alt_paid: bool,
+    /// The facts word it keeps: which alternative cost was paid, among others (CR 118.9).
+    pub facts: u64,
     /// The counters of a kind it has as it enters (CR 614.12, 616.1f, 122.6).
     pub counters: &'a dyn Fn(u8) -> i16,
 }
@@ -83,7 +83,7 @@ impl Board for Now<'_, '_> {
         if gx_state::mutant::on("entering-own-source-filter-ignored") {
             return Some(true);
         }
-        if q.arg.0 & static_cond::SOURCE_ALT_PAID != 0 && !it.alt_paid {
+        if q.arg.0 != 0 && !gx_state::facts::cast_for(it.facts, u64::from(q.arg.0)) {
             return Some(false);
         }
         let Some(f) = q.filter else {

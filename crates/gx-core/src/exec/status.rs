@@ -87,6 +87,11 @@ fn obj_act_cause(id: u8) -> Option<u8> {
     }
 }
 
+/// Whether `v` has the room designation `id` keeps for a value; an act's has an amount above its low byte.
+fn fits(id: u16, v: u32) -> bool {
+    id <= 0xff && (v <= 0xffff || id == u16::from(gx_prog::enter::DESIGNATE_ACT))
+}
+
 impl Exec<'_> {
     /// Runs one of PHASE_OUT, PHASE_IN, PHASE_ALL, DESIGNATE, UNDESIGNATE (CR 702.26, 726, 727).
     pub(super) fn status_step<
@@ -148,7 +153,7 @@ impl Exec<'_> {
                 {
                     return done;
                 }
-                if id > 0xff || v > 0xffff {
+                if !fits(id, v) {
                     return Err(ExecError::Operand { pc, op });
                 }
                 if x >= SEAT_LIMIT {
@@ -244,7 +249,8 @@ impl Exec<'_> {
 
     /// The `DESIGNATE` ids of a seat that name an act, not a designation:
     /// `RING_TEMPT_ACT` (CR 701.54d), `DESIGNATE_DAY_NIGHT` (CR 732.1) and
-    /// `DESIGNATE_AMASSED` (CR 701.47b), `DESIGNATE_PROLIFERATED` (CR 701.34a);
+    /// `DESIGNATE_AMASSED` (CR 701.47b), `DESIGNATE_PROLIFERATED` (CR 701.34a),
+    /// `DESIGNATE_ACT` (CR 603.2);
     /// `None` for any other id.
     fn seat_act<G: EmitStore + ?Sized>(
         &mut self,
@@ -280,6 +286,18 @@ impl Exec<'_> {
                 let ev = Event::new(K::Act, 0)
                     .with_seat(seat)
                     .with_cause(act_kind::PROLIFERATED);
+                Some(self.stage(ev, pc))
+            }
+            gx_prog::enter::DESIGNATE_ACT => {
+                let (kind, amount) = (v as u8, (v as i32 >> 8).max(0) as u32);
+                if !act_kind::recorded(kind) {
+                    let op = Opcode::Designate;
+                    return Some(Err(ExecError::Operand { pc, op }));
+                }
+                let ev = Event::new(K::Act, 0)
+                    .with_b(amount)
+                    .with_seat(seat)
+                    .with_cause(kind);
                 Some(self.stage(ev, pc))
             }
             _ => None,

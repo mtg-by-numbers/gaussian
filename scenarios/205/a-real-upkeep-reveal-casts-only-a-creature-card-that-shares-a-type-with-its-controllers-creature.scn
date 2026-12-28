@@ -1,0 +1,69 @@
+# Four seats. A real enchantment (Oracle id ba13cbdb-8043-4c1b-8a85-084c86886ac8), one for each of two players, reveals the
+# top card of its controller's library in their upkeep. The first player's creature card shares a creature type with a
+# creature they control and may be cast; the second player's shares one only with the first's (CR 205.3m), so it is not cast
+# and goes to the bottom (CR 608.2c).
+scenario a-real-upkeep-reveal-casts-only-a-creature-card-that-shares-a-type-with-its-controllers-creature
+cites 205.3m
+source cr-rule 205.3m
+seats 4
+format commander
+tag oracle multiplayer set library creature-type upkeep
+def "Stand-in Echo" oracle ba13cbdb-8043-4c1b-8a85-084c86886ac8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cub" oracle 32c10a3e-85b0-49af-9b23-81d0b7e407df
+def "Stand-in Cat" oracle df7f697e-6886-4897-a024-61ae225c1b34
+
+[setup]
+card p1 battlefield "Stand-in Echo" as @e1
+card p2 battlefield "Stand-in Echo" as @e2
+card p1 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Cat" as @c2
+card p1 library "Stand-in Cub" as @cub1
+card p2 library "Stand-in Cub" as @cub2
+card p2 library "Stand-in Bear" as @under
+turn p4 end
+priority p4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known @cub1 p3
+
+[actions]
+p1 choose @cub1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub1 battlefield
+stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @cub2 library
+library p2 @under
+decision p2 priority upkeep
+stack 0

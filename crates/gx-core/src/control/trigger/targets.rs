@@ -63,19 +63,14 @@ pub(super) fn trigger_of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     ability: u16,
 ) -> Option<Trigger<'p>> {
-    let prog = cx.env.derive.prog;
+    compiled(cx.env.derive.prog, ability)
+}
+
+/// [`trigger_of`] in `prog`.
+pub(super) fn compiled(prog: &dyn gx_view::derive::Program, ability: u16) -> Option<Trigger<'_>> {
     (ability & gx_view::trig_index::ABILITY_RECORD == 0)
         .then(|| prog.trigger_by_routine(ability))
         .flatten()
-}
-
-/// Whether the trigger with routine `ability` is linked to another ability of its card (CR 607.1).
-pub(super) fn linked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ability: u16,
-) -> bool {
-    cx.env.derive.prog.rare() & gx_prog::rare::LINKED != 0
-        && trigger_of(cx, ability).is_some_and(|t| t.effect.is_linked())
 }
 
 /// Whether every target of the trigger with routine `ability` has a legal

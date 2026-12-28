@@ -4,6 +4,7 @@
 
 use super::super::filter::player_ref;
 use super::*;
+use crate::lower::lanes::m1_thisway::with;
 use gx_ir::filter::{ObjSet, PlayerRef};
 use gx_ir::flow::Cond;
 use gx_ir::players::{ForEach, Seats};
@@ -212,9 +213,13 @@ fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// Several placements in one instruction (CR 608.2f, 122.1): each entry lowers
 /// as the one placement it is and is its own act ([`acts`]), all in one batch:
 /// every amount is read before the first counter goes on, and an object two
-/// entries name gets both.
+/// entries name gets both. "Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if
+/// it's a planeswalker": an entry on one target that has to pass a test is on the permanents that are
+/// that target and pass it.
 fn placements(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let entry = |p: &Value| {
+        let tested = tested_target(p);
+        let p = tested.as_ref().unwrap_or(p);
         let mut one = a.obj().unwrap_or(&[]).to_vec();
         one.iter_mut()
             .filter(|(k, _)| k == "placements")
@@ -226,6 +231,46 @@ fn placements(a: &Value) -> Result<Vec<Effect>, Refusal> {
     };
     let entries = field(a, "placements").arr().unwrap_or(&[]);
     Ok(acts(entries.iter().map(entry).collect::<Result<_, _>>()?))
+}
+
+/// The placement `p` on one target that passes a test (`Matching`), with the target named by the test of a
+/// set of permanents: counters go on a permanent here, as on every set two entries share (CR 122.1).
+fn tested_target(p: &Value) -> Option<Value> {
+    let on = field(p, "recipients");
+    let set = args(on);
+    let target = field(args(set), "objects");
+    if (kind(on), kind(set), kind(target), kind(args(target)))
+        != (
+            Some("Objects"),
+            Some("Matching"),
+            Some("One"),
+            Some("Target"),
+        )
+    {
+        return None;
+    }
+    let node = |k: &str, args| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let obj =
+        |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.into(), v)).collect());
+    let both = vec![
+        field(args(set), "filter").clone(),
+        node("SameObject", args(target).clone()),
+    ];
+    let zone = obj(vec![
+        ("filter", node("AllOf", Value::Arr(both))),
+        ("kind", Value::Str("Permanent".into())),
+        (
+            "scope",
+            obj(vec![("Shared", Value::Str("Battlefield".into()))]),
+        ),
+    ]);
+    crate::fields::read(on);
+    Some(with(p, "recipients", node("Objects", node("Zone", zone))))
 }
 
 /// A `CreateTokens` for a union of single players: the creation once for each of them, all in

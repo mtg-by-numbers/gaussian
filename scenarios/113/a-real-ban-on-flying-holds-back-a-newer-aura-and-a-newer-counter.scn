@@ -1,0 +1,59 @@
+# An Aura and a flying counter that come after the ban (Oracle id a5458de0-0f61-49a3-a013-d90f92559809) give an opponent's creatures no
+# flying (CR 113.11). Both do when the ban leaves: the Aura's effect applies again (ruling of 2014-02-01).
+scenario a-real-ban-on-flying-holds-back-a-newer-aura-and-a-newer-counter
+cites 113.11
+source cr-rule 113.11
+seats 4
+format commander
+tag keyword multiplayer oracle layers aura counter
+def "Wing Tyrant" oracle a5458de0-0f61-49a3-a013-d90f92559809
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Iron Bird" oracle aeb6cb00-e8bd-4610-aa39-29663d9c9160
+def "Kite Harness" oracle 6a4068b0-fb4f-429c-a94e-47849f3eb7ef
+def "Wing Token" oracle 04da8c46-9703-47f2-974b-c144464ec380
+
+[setup]
+card p1 battlefield "Wing Tyrant" as @ban
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Red Giant" as @giant
+card p2 battlefield "Iron Bird" as @bird
+card p2 hand "Kite Harness" as @kite
+card p2 hand "Wing Token" as @counter
+mana p2 {U}{W}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+not-keyword @bird flying
+
+[actions]
+p2 cast @kite target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @counter target @giant
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @kite @bear
+stats @giant 5 5
+not-keyword @bear flying
+not-keyword @giant flying
+not-keyword @bird flying
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+has-keyword @bear flying
+has-keyword @giant flying
+has-keyword @bird flying

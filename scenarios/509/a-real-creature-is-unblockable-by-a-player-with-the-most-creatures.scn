@@ -1,0 +1,54 @@
+# CR 506.2, 508.5, 509.1b: the real creature can't be blocked while the defending player controls the
+# most creatures or is tied for it. p1 controls three creatures, p2 three, p3 two and an artifact, p4
+# one: p2 is tied for the most and can't block the one that attacks p2, p3 has fewer and can.
+scenario a-real-creature-is-unblockable-by-a-player-with-the-most-creatures
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat static multiplayer oracle
+def "Hood" oracle 8267561e-bc25-4aaa-8242-f6d7ec88143e
+def "Big Guard" oracle 017568ea-613f-4057-9a8d-61b087d6dc92
+def "Trinket" oracle 1436dd81-496e-42a5-b210-fb5b9cdf073f
+
+[setup]
+card p1 battlefield "Hood" as @one
+card p1 battlefield "Hood" as @two
+card p1 battlefield "Big Guard" as @cub
+card p2 battlefield "Big Guard" as @big
+card p2 battlefield "Big Guard" x 2
+card p3 battlefield "Big Guard" as @guard
+card p3 battlefield "Big Guard"
+card p3 battlefield "Trinket" x 3
+card p4 battlefield "Big Guard"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p3
+p1 attack @cub p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @big @cub
+not-offered block @big @one
+
+[actions]
+p2 block done
+
+[expect]
+decision p3 blockers blockers
+offered block @guard @two

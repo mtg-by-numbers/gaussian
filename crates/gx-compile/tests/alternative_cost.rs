@@ -10,7 +10,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
-use gx_ir::casting::Casting;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{
     Body, Destination, Effect, Mana, Players, Recipient, Target, TargetBase, TargetKind,
@@ -131,8 +131,8 @@ fn spell_ab(targets: Vec<Target>, effects: Vec<Effect>) -> Ability {
     Ability::Spell(Body { targets, effects, ..Default::default() })
 }
 
-fn alt_if(then: Vec<Effect>, otherwise: Vec<Effect>) -> Effect {
-    Effect::If { cond: Cond::AltCostPaid, then, otherwise }
+fn alt_if(k: AltCost, then: Vec<Effect>, otherwise: Vec<Effect>) -> Effect {
+    Effect::If { cond: Cond::AltCostPaid(k), then, otherwise }
 }
 
 /// CR 702.96, 702.148, 118.9, 601.2c, 903.4: Overload and Cleave compile to
@@ -149,7 +149,7 @@ fn overload_and_cleave_compile_masks_dispatch_and_identity() {
 
     let ov = alt_card(vec![
         Ability::Casting(Box::new(Casting::Overload(vec![(None, 3), (Some(Mana::R), 2)]))),
-        spell_ab(vec![creature_tgt(TargetKind::UnpaidAltOnly(BF))], vec![alt_if(vec![all], vec![dst(0)])]),
+        spell_ab(vec![creature_tgt(TargetKind::UnpaidAltOnly(BF))], vec![alt_if(AltCost::Overload, vec![all], vec![dst(0)])]),
     ]);
     let r = layout::compile(&ov, &st).expect("overload compiles");
     let rec = r.casting.records[0];
@@ -167,7 +167,7 @@ fn overload_and_cleave_compile_masks_dispatch_and_identity() {
             ],
             vec![
                 Effect::Damage { to: Recipient::Target(0), amount: Value::Fixed(1) },
-                alt_if(vec![dst(2)], vec![dst(1)]),
+                alt_if(AltCost::Cleave, vec![dst(2)], vec![dst(1)]),
             ],
         ),
     ]);
@@ -187,12 +187,12 @@ fn misplaced_alt_targets_and_duplicate_alt_costs_refuse() {
     let err = |abs| layout::compile(&alt_card(abs), &st).unwrap_err();
 
     assert_eq!(
-        err(vec![spell_ab(vec![u.clone()], vec![alt_if(vec![], vec![d0.clone()])])]),
+        err(vec![spell_ab(vec![u.clone()], vec![alt_if(AltCost::Overload, vec![], vec![d0.clone()])])]),
         "compile:alt target without alternative cost"
     );
     assert_eq!(err(vec![cl(2), spell_ab(vec![p], vec![d0.clone()])]), "compile:alt target outside paid branch");
     assert_eq!(
-        err(vec![ov(2), spell_ab(vec![u.clone()], vec![alt_if(vec![d0.clone()], vec![d0.clone()])])]),
+        err(vec![ov(2), spell_ab(vec![u.clone()], vec![alt_if(AltCost::Overload, vec![d0.clone()], vec![d0.clone()])])]),
         "compile:alt target outside unpaid branch"
     );
     assert_eq!(err(vec![ov(2), cl(3)]), "engine:alternative cost");

@@ -1,8 +1,7 @@
 //! The yard_cast family (`gx_front::lower::yard_cast`): a static ability a
 //! card grants itself from the graveyard — "you may cast it from your
 //! graveyard while you control a permanent with this subtype" — lowers to
-//! `Ability::Casting(Casting::FromGraveyardWhileControl(<subtype>))`
-//! (CR 601.3, 113.6), and every other shape of that permission refuses by
+//! `Casting::If` around a bare `Casting::OwnFrom` (CR 601.3, 113.6), and every other shape of that permission refuses by
 //! shape; a scope that is not the graveyard keeps the cycling path. The
 //! samples are hand-written JSON in the parser's shape: no card text.
 
@@ -11,6 +10,10 @@ gx_alloc::install!();
 use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::casting::Casting;
+use gx_front::ir::cost::{Cost, CostPart};
+use gx_front::ir::filter::{Filter, ObjSet, Relation, Zone};
+use gx_front::ir::flow::Cond;
+use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability};
 use gx_front::ogram::{self, FaceRec};
@@ -42,6 +45,26 @@ fn permission_json(zones: &str, minimum: i64, origins: &str) -> String {
 /// [`permission_json`], parsed.
 fn permission(zones: &str, minimum: i64, origins: &str) -> Value {
     json(&permission_json(zones, minimum, origins))
+}
+
+/// What [`permission`] at `n` lowers to: the bare graveyard cast while they control `n` of [`SUB`].
+fn held(n: i32) -> Casting {
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::Subtype(SUB.into()),
+            Filter::Controller(Relation::You),
+        ]),
+    };
+    let when = Cond::Compare(Num::Count(Box::new(set)), Cmp::Ge, Num::Fixed(n));
+    Casting::If(Box::new(when), Box::new(added(Vec::new())))
+}
+
+/// The graveyard cast with `parts` to pay besides (CR 118.8).
+fn added(parts: Vec<CostPart>) -> Casting {
+    Casting::OwnFrom(Zone::Graveyard, Box::new(Cost { parts }))
 }
 
 /// One card carrying the permission.
@@ -114,7 +137,7 @@ fn the_graveyard_permission_lowers_to_a_casting() {
     let Ok(Ability::Casting(c)) = ability::ability(&v) else {
         panic!("not a casting: {:?}", ability::ability(&v));
     };
-    assert_eq!(*c, Casting::FromGraveyardWhileControl(SUB.into()));
+    assert_eq!(*c, held(1));
 }
 
 /// TC1-I363, CR 601.3, 604.1: an unread member on any of the four objects
@@ -141,20 +164,56 @@ fn an_unread_key_on_any_of_the_four_objects_refuses() {
             "{key}"
         );
     }
-    // The condition is read as one exact shape (`flow::controls`), so a
-    // member beside its two is another condition.
-    assert_eq!(
-        refusal(&annotated("", r#""maximum":3,"#, "", "")),
-        "shape:graveyard cast permission"
-    );
+    // A member beside the condition's own two is another condition.
+    assert_ne!(refusal(&annotated("", r#""maximum":3,"#, "", "")), "");
 }
 
-/// CR 601.3: the permission is held at one permanent of the subtype, so a
-/// threshold of two is another rule and refuses by this family's shape.
+/// CR 601.3: a threshold of two is a condition like any other.
 #[test]
-fn a_threshold_of_two_refuses_by_shape() {
+fn a_threshold_of_two_is_kept() {
     let v = permission(r#"["Graveyard"]"#, 2, r#"["Graveyard"]"#);
-    assert_eq!(refusal(&v), "shape:graveyard cast permission");
+    let Ok(Ability::Casting(c)) = ability::ability(&v) else {
+        panic!("not a casting: {:?}", ability::ability(&v));
+    };
+    assert_eq!(*c, held(2));
+}
+
+/// The permission with no condition and `cost` as its terms' cost.
+fn costed(cost: &str, more: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Scoped","args":{{"zones":["Graveyard"],"condition":null,
+  "ability":{{"kind":"Static","args":{{"kind":"Ordinary",
+    "affected":{{"Players":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}},
+    "changes":[{{"kind":"PlayerRule","args":{{"PlayPermission":{{"action":"CastSpell",
+      "cards":{{"kind":"One","args":{{"kind":"Source"}}}},"filter":{{"kind":"Any"}},
+      "origins":["Graveyard"],"terms":{{"cost":{cost},"flash":false,"effects":[]{more}}}}}}}}}]}}}}}}}}"#
+    ))
+}
+
+/// CR 601.3, 118.8, 118.9: a cost to pay besides the mana cost, one in its place, and neither are
+/// three ways to cast; a term that says more refuses.
+#[test]
+fn what_the_terms_ask_is_kept_apart() {
+    let life = r#"{"kind":"Cost","args":{"parts":[{"Life":{"kind":"Constant","args":3}}]}}"#;
+    let lowers = |cost: &str| match ability::ability(&costed(cost, "")) {
+        Ok(Ability::Casting(c)) => *c,
+        other => panic!("not a casting: {other:?}"),
+    };
+    let part = || vec![CostPart::PayLife(Num::Fixed(3))];
+    assert_eq!(lowers(r#""Normal""#), added(Vec::new()));
+    assert_eq!(
+        lowers(&format!(r#"{{"Additional":{life}}}"#)),
+        added(part())
+    );
+    let instead = Casting::YardCost(Box::new(Cost { parts: part() }));
+    assert_eq!(lowers(&format!(r#"{{"Alternate":{life}}}"#)), instead);
+    for more in [r#","into_exile":true"#, r#","limit":{"kind":"Once"}"#] {
+        assert_eq!(
+            refusal(&costed(r#""Normal""#, more)),
+            "shape:graveyard cast permission",
+            "{more}"
+        );
+    }
 }
 
 /// CR 601.3, 113.6: a permission naming another zone to cast from is not
@@ -163,6 +222,23 @@ fn a_threshold_of_two_refuses_by_shape() {
 fn another_origin_zone_refuses_by_shape() {
     let v = permission(r#"["Graveyard"]"#, 1, r#"["Exile"]"#);
     assert_eq!(refusal(&v), "shape:graveyard cast permission");
+}
+
+/// CR 601.3, 113.6: the same permission in exile and from it, whatever else exile's own cards do;
+/// a cost in place of the mana cost is of the graveyard alone.
+#[test]
+fn a_permission_of_exile_is_from_exile() {
+    let Ok(Ability::Casting(c)) =
+        ability::ability(&permission(r#"["Exile"]"#, 1, r#"["Exile"]"#))
+    else {
+        panic!("not a casting");
+    };
+    let Casting::If(_, way) = *c else {
+        panic!("no condition: {c:?}");
+    };
+    assert_eq!(*way, Casting::OwnFrom(Zone::Exile, Box::default()));
+    let crossed = permission(r#"["Exile"]"#, 1, r#"["Graveyard"]"#);
+    assert_eq!(refusal(&crossed), "shape:graveyard cast permission");
 }
 
 /// CR 113.6b: a scope over another zone is not this family's; the cycling
@@ -186,7 +262,7 @@ fn every_kind_of_the_face_lowers() {
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("the schema table");
     let lowered = lower::judge(&schema, &face()).expect("every kind of the face lowers");
-    let want = Casting::FromGraveyardWhileControl(SUB.into());
+    let want = held(1);
     assert!(
         lowered
             .card

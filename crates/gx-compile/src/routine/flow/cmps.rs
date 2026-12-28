@@ -67,11 +67,12 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::OpponentCounters(..) => "OpponentCounters",
         C::OpponentCount(..) => "OpponentCount",
         C::EchoDue => "EchoDue",
-        C::AltCostPaid => "AltCostPaid",
+        C::AltCostPaid(_) => "AltCostPaid",
         C::SourceCast(_) => "SourceCast",
         C::SpellCastFrom(_) => "SpellCastFrom",
         C::SpellCastFromCaster(_) => "SpellCastFromCaster",
         C::Caused(..) => "Caused",
+        C::FirstStepDraw => "FirstStepDraw",
         C::Renowned => "Renowned",
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::DefenderCount(..) => "DefenderCount",
@@ -81,6 +82,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::FlipWon => "FlipWon",
         C::FlipWonBy(_) => "FlipWonBy",
         C::TributeNotPaid => "TributeNotPaid",
+        C::DeclaredAttacker => "DeclaredAttacker",
     };
     Err(format!("engine:intervening if {name}"))
 }
@@ -157,6 +159,22 @@ fn first_turns(k: &C) -> Option<gx_prog::spell::Cond> {
     })
 }
 
+/// The row of "except the first one they draw in each of their draw steps", and of that one alone
+/// (CR 504.1, 603.2).
+fn step_draw(k: &C, on: Option<gx_prog::spell::On>) -> Option<gx_prog::spell::Cond> {
+    let how = match k {
+        _ if on != Some(gx_prog::spell::On::Draw) => return None,
+        C::FirstStepDraw => Cmp::Ne,
+        C::Not(x) if **x == C::FirstStepDraw => Cmp::Eq,
+        _ => return None,
+    };
+    Some(gx_prog::spell::Cond {
+        kind: gx_prog::spell::cond::LATER_DRAW,
+        cmp: code(how),
+        ..gx_prog::spell::Cond::NONE
+    })
+}
+
 /// The row test of "if you're the monarch" (CR 603.4, 726.2): `cond::MONARCH`,
 /// the designation bit of the players [`monarchs`] names, read when the event occurs; the routine
 /// reads it again on resolution with a `GET` of `prop::MONARCH`. Another
@@ -209,7 +227,7 @@ pub(super) fn early(
     // CR 601.2a, 603.2, 108.3: the zone the event's spell was cast from
     // (optionally requiring the caster to own the card, and/or negated).
     if let C::OnEvent(x) = k
-        && let Some(cond) = super::row::cast::event_row_of(x)
+        && let Some(cond) = super::row::cast::event_row_of(x).or_else(|| step_draw(x, on))
     {
         return Ok(Some(cond));
     }
@@ -290,6 +308,10 @@ pub(super) fn retest(
     c: &mut super::Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 603.4, 508.1: nothing is being declared while an ability resolves, so "if it isn't" holds.
+    if t.trigger && matches!(k, C::Not(x) if **x == C::DeclaredAttacker) {
+        return Ok(());
+    }
     // CR 603.10a, 702.104b: the subject as it last existed, and how its tribute
     // was settled, never change; the row's test holds.
     if matches!(k, C::SubjectCounters(..) | C::TributeNotPaid) && t.trigger {

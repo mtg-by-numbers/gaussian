@@ -42,15 +42,16 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
         o.int("pip", i64::from(pip));
         return;
     }
-    o.int("n", i64::from(n));
     let slot = offered(f.g, topic, n);
+    let told = slot.map_or(0, |s| f.num(usize::from(s)) - i64::from(s));
+    o.int("n", i64::from(n) + told);
     // CR 609.7a: a source of damage that has ceased to exist, by its last known information.
     let gone = slot.filter(|_| topic == Topic::Permanent);
     let gone = gone.and_then(|s| departed::shown(&f.g.regions_ref().into(), s).map(|d| (s, d)));
     if let Some((slot, d)) = gone {
         o.int("own", i64::from(d.owner));
         o.obj_at("src");
-        o.int("o", i64::from(slot));
+        o.int("o", f.num(usize::from(slot)));
         if d.card != 0 {
             o.int("card", i64::from(d.card));
             if d.face != 0 {
@@ -78,7 +79,7 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
 }
 
 /// The slot of the object that option `n` of the open question about `topic` picks, if it picks one.
-fn offered(g: &mut St, topic: Topic, n: u32) -> Option<u16> {
+pub(super) fn offered(g: &mut St, topic: Topic, n: u32) -> Option<u16> {
     match topic {
         Topic::Target => match legal_operand::target(n) {
             Ref::Object(slot) => Some(slot),

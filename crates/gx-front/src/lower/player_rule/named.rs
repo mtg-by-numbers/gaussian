@@ -43,7 +43,7 @@ use crate::json::Value;
 use crate::lower::effect_on::{in_exile, moved};
 use crate::lower::filter::{filter, is_linked, player_ref, set};
 use crate::lower::lanes::m1_thisway::with;
-use crate::lower::lanes::pick_set::KEPT_SET;
+use crate::lower::lanes::pick_set::{KEPT_SET, KEPT_WHERE};
 use crate::lower::library::look_read::exiled_as;
 use crate::lower::statics::check_keys;
 use crate::lower::{Refusal, args, kind, null, shape};
@@ -96,9 +96,9 @@ fn own_card(cards: &Value) -> bool {
 }
 
 /// Whether `cards` is a set the reader of sets takes as it is: the one form of a move's cards, or
-/// a set an earlier instruction kept (`lanes::pick_set::KEPT_SET`), which holds cards in exile.
+/// a set an earlier instruction kept (`lanes::pick_set`), or those of it that are still in exile.
 fn one_set(cards: &Value) -> bool {
-    matches!(kind(cards), Some("InZone" | KEPT_SET))
+    matches!(kind(cards), Some("InZone" | KEPT_SET | KEPT_WHERE))
 }
 
 /// The one player the effect is about.

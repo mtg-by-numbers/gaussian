@@ -4,6 +4,7 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use gx_ir::casting::AltCost;
 use gx_ir::enter::{CounterChoice, Entry};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
@@ -38,13 +39,18 @@ pub(super) fn counters(e: Entry) -> Result<Entry, Refusal> {
         return Err(shape("enter condition"));
     }
     let either = e.either.map(|c| CounterChoice {
-        when: Some(Cond::AltCostPaid),
+        when: Some(Cond::AltCostPaid(AltCost::Escape)),
         ..c
     });
     let counters = e
         .counters
         .into_iter()
-        .map(|(k, n)| (k, Num::When(Box::new(Cond::AltCostPaid), Box::new(n))))
+        .map(|(k, n)| {
+            (
+                k,
+                Num::When(Box::new(Cond::AltCostPaid(AltCost::Escape)), Box::new(n)),
+            )
+        })
         .collect();
     Ok(Entry {
         counters,

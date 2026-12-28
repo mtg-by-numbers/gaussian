@@ -22,9 +22,6 @@ use gx_state::store::ObjRef;
 use super::super::UNCASTABLE;
 use crate::control::{Ctx, GameStore, StepError};
 
-/// `facts::ALT` ordinal (0-based; written as 31) for madness casts (CR 702.35b, 118.9).
-pub(super) const ALT_ORD: u32 = 30;
-
 /// The madness cost stage `TOTAL` locks for face `face` of card `card`
 /// (CR 702.35b, 118.9); `None` (unpayable) when the face has none.
 pub(super) fn cost(

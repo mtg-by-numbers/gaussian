@@ -403,25 +403,30 @@ pub(crate) fn made(from: &Choices<'_>, stack_obj: u32) -> Option<u16> {
 
 /// The value of [`MADE_UNLINKED`] for an ability of `source` made now, when a copy effect gives the source
 /// its abilities ([`Choices::copied`]) and the ability is linked to what it isn't linked to there: a
-/// choice the source keeps (CR 607.5a), or, with `linked`, the cards exiled with it (CR 607.5). The stack
-/// object then takes [`unlinked_row`]. One bitmap test for an ability with no link while no link row is live.
+/// choice the source keeps (CR 607.5a), or, when `linked` says so, the cards exiled with it (CR 607.5). The
+/// stack object then takes [`unlinked_row`]. `linked` reads the whole text of the ability, so it is asked
+/// last, and only where `may` says that some card has linked abilities (`gx_prog::rare::LINKED`). One bitmap
+/// test without such a card while no link row is live.
 pub(crate) fn made_unlinked<G: EmitStore + ?Sized>(
     g: &mut G,
     source: u32,
-    linked: bool,
+    may: bool,
+    linked: impl FnOnce() -> bool,
 ) -> Option<u16> {
     let r = g.regions();
-    if !linked && crate::control::step::none_used(r.links_free, r.links.len()) {
+    let none = crate::control::step::none_used(r.links_free, r.links.len());
+    if !may && none {
         return None;
     }
     let from = choices(&r);
-    let chose = from.kept(source, table::ON_STACK).on_stack()
-        // Wrong engine: the ability is put on the stack with no mark.
-        && !gx_state::mutant::on("ability-made-unlinked-unmarked");
-    if !linked && !chose {
-        return None;
-    }
-    from.copied(source)
+    let card = from.copied(source)?;
+    let chose = || {
+        !none
+            && from.kept(source, table::ON_STACK).on_stack()
+            // Wrong engine: the ability is put on the stack with no mark.
+            && !gx_state::mutant::on("ability-made-unlinked-unmarked")
+    };
+    (may && linked() || chose()).then_some(card)
 }
 
 /// Whether `source` keeps a choice that an ability of it on the stack may read (CR 607.2d): none of it
@@ -433,10 +438,10 @@ pub(crate) fn has_choice<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool 
 
 /// The row that marks the stack object `obj` [`MADE_UNLINKED`] in batch `b`. A
 /// full links pool refuses it as a counted stall, so the mark is never lost.
-pub(crate) fn unlinked_row(obj: u32, card: u16, b: u16) -> Event {
+pub(crate) fn unlinked_row(obj: u32, effect: u16, b: u16) -> Event {
     Event::new(EventKind::LinkSet, b)
         .with_a(obj)
-        .with_b(u32::from(MADE_UNLINKED) | u32::from(card) << 16)
+        .with_b(u32::from(MADE_UNLINKED) | u32::from(effect) << 16)
 }
 
 /// `m`, what an object reads of a choice. Engine point
@@ -572,7 +577,7 @@ pub(crate) fn protector_cx<G: EmitStore + ?Sized>(
 
 /// Whether live link record `rec` is a mark of ours (CR 614.1c), riot's
 /// included (CR 702.136a).
-pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
+pub fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
     gx_prog::chosen::of_link(rec.link).is_some()
         || rec.link == RIOT_LINK
         || rec.link == UNLEASH_LINK

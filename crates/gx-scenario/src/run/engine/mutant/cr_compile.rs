@@ -230,7 +230,7 @@ impl super::Mutation {
             Self::KeptPlayer(m) => super::kept_player::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::EngAttackingToken(m) => super::eng_attacking_token::toggle(m),
-            Self::EngCoinFlip(m) => Some(super::eng_coin_flip::toggle(m)),
+            Self::EngCoinFlip(m) => super::eng_coin_flip::toggle(m),
             Self::CopySpell(m) => super::copy_spell::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),

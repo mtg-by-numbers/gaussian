@@ -225,7 +225,7 @@ fn waits_once() -> bool {
 /// Decodes `ce`'s part and resolves any linked or chosen-mark operand from
 /// `ce.src`'s live links (CR 607.2a, 607.2d), matching `Walk::apply_entry`.
 fn entry_part(w: &Walk<'_, '_>, ce: &CeEntry) -> Option<Part> {
-    ce::part_of(w.prog, ce.routine, ce.part)
+    ce::entry_part(w.prog, ce)
         .and_then(|p| ce::linked::part_of(w.f, w.prog, ce.src, &p))
         .and_then(|p| super::chosen::part_of(w.f, ce.src, &p))
 }

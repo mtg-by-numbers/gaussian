@@ -9,8 +9,10 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
+use gx_ir::change::{Amount, Change};
+use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
+use gx_ir::effect::{Body, Destination, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::Pay;
 use gx_ir::value::Value;
@@ -72,4 +74,28 @@ fn the_move_as_a_payment_names_a_target() {
     let err = layout::compile(&enters(vec![pay]), &Subtypes::default())
         .expect_err("a payment never targets");
     assert_eq!(err, "engine:cost names a target");
+}
+
+/// CR 608.2d: "you may have this get +1/+1" isn't asked once the creature has left; with "and gain 2 life",
+/// which doesn't need the creature, the form is refused by name, since the life would be lost with it.
+#[test]
+fn a_choice_to_change_what_may_have_left_holds_nothing_else() {
+    let pump = || {
+        Effect::Continuous(Continuous {
+            on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+            changes: vec![Change::Pump {
+                power: Amount::Fixed(1),
+                toughness: Amount::Fixed(1),
+            }],
+            duration: Duration::EndOfTurn,
+        })
+    };
+    let of = |steps: Vec<Effect>| {
+        let card = enters(vec![Effect::May(steps)]);
+        layout::compile(&card, &Subtypes::default()).map(|_| ())
+    };
+    of(vec![pump()]).expect("one change compiles");
+    of(vec![pump(), pump()]).expect("two changes of one object compile");
+    let err = of(vec![pump(), gain()]).expect_err("a gain beside it doesn't");
+    assert_eq!(err, "compile:may change what has left, and more");
 }

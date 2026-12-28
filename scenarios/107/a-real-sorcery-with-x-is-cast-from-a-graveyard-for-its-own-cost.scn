@@ -1,0 +1,37 @@
+# Four seats. A real sorcery card (Oracle id 8cd45064-2ad9-4247-902e-aefaf3bc1a43, {X}{B}{B}{B}{B}) may be cast from its owner's
+# graveyard for its own cost, so its X is chosen there too (CR 107.3a, 601.2b). For two, p1 gets two
+# artifact creatures and as much life as they have artifacts. The spell exiles itself, so it isn't
+# castable again.
+scenario a-real-sorcery-with-x-is-cast-from-a-graveyard-for-its-own-cost
+cites 107.3a 601.2b
+source cr-rule 107.3
+seats 4
+format commander
+tag cast graveyard oracle multiplayer
+def "Many Host" oracle 8cd45064-2ad9-4247-902e-aefaf3bc1a43
+
+[setup]
+card p1 graveyard "Many Host" as @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+life p1 20
+mana p1 {B}{B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+castable-yard @host
+
+[actions]
+p1 cast @host as yard x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @host exile
+count p1 battlefield 2
+life p1 22

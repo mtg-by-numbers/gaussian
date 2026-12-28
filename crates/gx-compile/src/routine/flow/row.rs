@@ -64,12 +64,15 @@ pub(super) enum Fold {
     HadCounters,
     /// The source's renowned designation is set (`true`) or not (CR 702.112b).
     Renowned(bool),
+    /// The tapped permanent is being declared as an attacker (`true`) or isn't (CR 508.1f).
+    Declared(bool),
     /// Mana spent to cast the source (`false`) or the event's subject (`true`),
     /// query byte `arg`, compared with a number (CR 601.2h, 207.2c, 603.4).
     ManaSpent(bool, u8, Cmp, i32),
-    /// Mana spent to cast the event's subject compared with the source's
-    /// power (`false`) or toughness (`true`): increment (CR 702.191a, 603.4).
-    ManaVsSize(bool, Cmp),
+    /// Mana spent to cast the event's subject compared with the number that a flag of
+    /// `gx_prog::filter::mana_spent` names: the source's power or toughness (increment, CR
+    /// 702.191a), or the spell's own mana value (CR 202.3e, 603.4).
+    ManaVs(u16, Cmp),
     /// Seat `0` (controller), `1` (event seat) or `2` (active) has max speed
     /// (`speed >= 4`, CR 702.179e, 603.4); negated when the bool is set.
     MaxSpeed(u8, bool),
@@ -86,20 +89,20 @@ pub(super) enum Fold {
 pub(in crate::routine) fn source_test(k: &C, t: &mut Text<'_>) -> Result<String, Refusal> {
     match k {
         C::EchoDue => echo::test(t),
-        C::AltCostPaid => alt::test(t),
+        C::AltCostPaid(k) => alt::test(*k, t),
         C::SourceCast(z) => cast::test(*z, t),
         _ => renowned::test(t),
     }
 }
 
 /// The trigger row's test of a source-state condition: echo due (CR 702.30a),
-/// the cast-from zone (601.2a) or, for the rest, the alternative cost paid (702.74a).
+/// the cast-from zone (601.2a), the alternative cost paid (702.74a) or the tribute not paid (702.104b).
 fn source_row(k: &C) -> Cond {
     match k {
         C::EchoDue => echo::row(),
         C::SourceCast(z) => cast::row(*z),
-        C::TributeNotPaid => tribute::row(),
-        _ => alt::row(),
+        C::AltCostPaid(k) => alt::row(*k),
+        _ => tribute::row(),
     }
 }
 
@@ -159,11 +162,11 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
 }
 
 /// Two computed numbers compared (CR 603.4): the controller's life with the life they started
-/// with (CR 103.4, 119.1), else [`mana_vs_size`].
+/// with (CR 103.4, 119.1), else [`mana_vs`].
 fn two_numbers(a: &Expr, op: Cmp, b: &Expr, k: &C) -> Result<Fold, Refusal> {
     match over_start(b) {
         Some(n) if *a == Expr::Life(PlayerRef::You) => Ok(Fold::Life(cond::LIFE_OVER_START, op, n)),
-        _ => mana_vs_size(a, op, b, k),
+        _ => mana_vs(a, op, b, k),
     }
 }
 
@@ -222,10 +225,11 @@ fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
     }
     Ok(match fold(x).or_else(|_| refuse(k))? {
         Fold::Renowned(on) => Fold::Renowned(!on),
+        Fold::Declared(on) => Fold::Declared(!on),
         Fold::MaxSpeed(s, neg) => Fold::MaxSpeed(s, !neg),
         Fold::ManaSpent(ev, arg, op, n) => Fold::ManaSpent(ev, arg, negate(op), n),
         Fold::CastX(op, n) => Fold::CastX(negate(op), n),
-        Fold::ManaVsSize(t, op) => Fold::ManaVsSize(t, negate(op)),
+        Fold::ManaVs(with, op) => Fold::ManaVs(with, negate(op)),
         Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
         Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
         Fold::CountVsCounters(s, op, c) => Fold::CountVsCounters(s, negate(op), c),
@@ -293,11 +297,12 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         | C::DefenderCount(..) => Fold::Versus(k.clone()),
         // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
         // alternative cost paid (`alt::row`).
-        C::EchoDue | C::AltCostPaid | C::SourceCast(_) | C::TributeNotPaid => {
+        C::EchoDue | C::AltCostPaid(_) | C::SourceCast(_) | C::TributeNotPaid => {
             Fold::Versus(k.clone())
         }
         // CR 702.112a, 702.112b: the source's renowned designation.
         C::Renowned => Fold::Renowned(true),
+        C::DeclaredAttacker => Fold::Declared(true),
         // CR 702.178a, 702.179e: seat has max speed (`speed >= 4`).
         C::MaxSpeed(p) => Fold::MaxSpeed(max_speed_seat(p)?, false),
         C::Not(x) => return fold_not(x, k),
@@ -317,8 +322,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Versus(_)
                         | Fold::HadCounters
                         | Fold::Renowned(_)
+                        | Fold::Declared(_)
                         | Fold::ManaSpent(..)
-                        | Fold::ManaVsSize(..)
+                        | Fold::ManaVs(..)
                         | Fold::CastX(..)
                         | Fold::MaxSpeed(..),
                     )
@@ -617,10 +623,19 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             ..Cond::NONE
         },
         Fold::Over(kind, s, op, n) => over_row(kind, &s, op, n, st)?,
-        Fold::Versus(k @ (C::EchoDue | C::AltCostPaid | C::SourceCast(_) | C::TributeNotPaid)) => {
-            source_row(&k)
-        }
+        Fold::Versus(
+            k @ (C::EchoDue | C::AltCostPaid(_) | C::SourceCast(_) | C::TributeNotPaid),
+        ) => source_row(&k),
         Fold::Renowned(on) => renowned::row(on),
+        // CR 603.4: only a tap can be asked; any other event would answer at random.
+        Fold::Declared(_) if on != Some(On::Tapped) => {
+            return Err("engine:intervening if DeclaredAttacker".into());
+        }
+        Fold::Declared(is) => Cond {
+            kind: cond::DECLARED_ATTACKER,
+            value: i16::from(is),
+            ..Cond::NONE
+        },
         Fold::Versus(k) => super::super::players::row(&k, st)?,
         // CR 603.10a: the subject as it left, tested when the event occurs.
         Fold::HadCounters if on.is_some_and(On::moves_subject) => Cond {
@@ -640,7 +655,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             ..Cond::NONE
         },
         Fold::ManaSpent(ev, arg, op, n) => mana_spent_row(ev, arg, op, n)?,
-        Fold::ManaVsSize(tough, op) => mana_vs_size_row(tough, op),
+        Fold::ManaVs(with, op) => mana_vs_row(with, op),
         Fold::CastX(op, n) => Cond {
             kind: cond::CAST_X,
             cmp: code(op),
@@ -686,22 +701,24 @@ fn kicked_row(mask: i16, not: bool, on: Option<On>) -> Result<Cond, Refusal> {
     })
 }
 
-/// CR 702.191a, 603.4: mana spent to cast the event's subject against the
-/// source's power or toughness, else `k` refuses.
-fn mana_vs_size(a: &Expr, op: Cmp, b: &Expr, k: &C) -> Result<Fold, Refusal> {
-    match (a, b) {
-        (
-            Expr::ManaSpent(ObjRef::EventSubject, 0x3F),
-            Expr::Of(p @ (Prop::Power | Prop::Toughness), ObjRef::Source),
-        ) => Ok(Fold::ManaVsSize(*p == Prop::Toughness, op)),
-        _ => refuse(k),
-    }
+/// CR 702.191a, 603.4: mana spent to cast the event's subject against the source's power or
+/// toughness, or against that spell's mana value, else `k` refuses.
+fn mana_vs(a: &Expr, op: Cmp, b: &Expr, k: &C) -> Result<Fold, Refusal> {
+    use gx_prog::filter::mana_spent as q;
+    let (Expr::ManaSpent(ObjRef::EventSubject, 0x3F), Expr::Of(p, o)) = (a, b) else {
+        return refuse(k);
+    };
+    let with = match (p, o) {
+        (Prop::Power, ObjRef::Source) => q::VS_POWER,
+        (Prop::Toughness, ObjRef::Source) => q::VS_TOUGHNESS,
+        (Prop::ManaValue, ObjRef::EventSubject) => q::VS_MANA_VALUE,
+        _ => return refuse(k),
+    };
+    Ok(Fold::ManaVs(with, op))
 }
 
-/// The row of [`Fold::ManaVsSize`]: the number it compares with is read from
-/// the source when the event occurs.
-fn mana_vs_size_row(tough: bool, op: Cmp) -> Cond {
+/// The row of [`Fold::ManaVs`]: the number it compares with is read when the event occurs.
+fn mana_vs_row(with: u16, op: Cmp) -> Cond {
     use gx_prog::filter::mana_spent as q;
-    let size = if tough { q::VS_TOUGHNESS } else { q::VS_POWER };
-    gx_prog::spell::mana_spent(u16::from(q::ANY) | q::EVENT_SUBJECT | size, code(op), 0)
+    gx_prog::spell::mana_spent(u16::from(q::ANY) | q::EVENT_SUBJECT | with, code(op), 0)
 }

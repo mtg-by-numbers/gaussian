@@ -153,6 +153,15 @@ pub const DESIGNATE_LEAVES_EXILED: u8 = 26;
 /// `DESIGNATE seat, DESIGNATE_PROLIFERATED, #0`: the seat proliferated (CR 701.34a); the engine stages
 /// `Act(PROLIFERATED)`.
 pub const DESIGNATE_PROLIFERATED: u8 = 33;
+/// `DESIGNATE seat, DESIGNATE_ACT, v`: the seat did the act whose `act_kind` is the low 8 bits of `v`, with
+/// the signed amount in the bits above (one below 0 is 0); the engine stages one `Act` with the amount in
+/// `b`. Nothing for a `v` that is dead. Any act from kind 23 on is recorded with this id (CR 603.2).
+pub const DESIGNATE_ACT: u8 = 35;
+/// The acts of [`DESIGNATE_ACT`], each with the number of its `act_kind` (`gx-state`).
+pub mod acts {
+    /// The player rolled one or more dice (CR 706.1); the amount is the highest result.
+    pub const ROLLED: u8 = 31;
+}
 /// `DESIGNATE seat, DESIGNATE_UNTAP_SKIP, v`: permanents don't untap during `seat`'s next untap step
 /// (CR 502.3, 611.2a): `v` is the mask of their card types, with bit 15 for those of every player.
 pub const DESIGNATE_UNTAP_SKIP: u8 = 30;
@@ -188,6 +197,10 @@ pub const DESIGNATE_PAIR: u8 = 32;
 /// The link id of a pair (`gx-core::marks::link::PAIRED`): one row, whose owner is one of the two
 /// creatures and whose value is the tag of the other (CR 702.95b).
 pub const PAIR_LINK: u16 = 0x7FA8;
+
+/// The link id of the mark on a creature that attacked in a player's last finished turn
+/// (`gx-core::marks::link::LAST_ATTACKS`; CR 508.1): the seats of those players, one bit each.
+pub const LAST_ATTACKS_LINK: u16 = 0x7FC0;
 
 /// The kinds an effect may add to a spell: +1/+1, loyalty, and the counters of a given sunburst
 /// (charge, or +1/+1 on a creature; CR 702.44a). A further kind is a row.
@@ -231,6 +244,9 @@ pub mod flags {
     pub const TAPPED_IF: u8 = 8;
     /// It enters under the control of an opponent of its controller's choice (CR 614.1c, 616.1b).
     pub const UNDER: u8 = 16;
+    /// Counter pair 0 stands under the test of pair 1 too ("if you control five lands, it enters with two
+    /// +1/+1 counters and a lifelink counter").
+    pub const PAIR0_IF: u8 = 32;
     /// Its echo is due whenever it comes under a player's control (CR
     /// 702.30a): entering and a control change write the "echo due" mark
     /// (`gx_core::act::echo`) that `cond::ECHO` reads.
@@ -395,7 +411,7 @@ impl Entry {
     pub const fn uncopied(mut self) -> Self {
         if self.copied_with() {
             self.counters = [(0, 0); 2];
-            self.flags &= !(flags::X0 | flags::X1);
+            self.flags &= !(flags::X0 | flags::X1 | flags::PAIR0_IF);
             self.conds = [Cond::NONE; 2];
             self.pair1_if = Cond::NONE;
         }

@@ -10,6 +10,12 @@ use super::{Active, matches_creature, passes};
 use crate::control::combat::{Unit, kw};
 use crate::control::{Ctx, GameStore};
 
+/// Engine point (CR 609.4): wrong, a check that passes over one evasion ability passes over them all.
+#[cold]
+fn every_bar() -> bool {
+    gx_state::mutant::on("despite-lifts-every-bar")
+}
+
 impl Active {
     /// Whether any active check lets a creature block an additional creature.
     #[inline]
@@ -57,7 +63,7 @@ impl Active {
         n
     }
 
-    /// Whether any active check passes over landwalk (CR 609.4).
+    /// Whether any active check passes over an evasion ability (CR 609.4).
     #[inline]
     pub(in crate::control::combat) const fn has_despite(&self) -> bool {
         self.despite
@@ -76,6 +82,50 @@ impl Active {
         (a, b): (&Unit, &Unit),
         mut walk: impl FnMut(Option<u8>),
     ) {
+        self.despites(cx, (a, b), |p| {
+            if p[despite::WHAT] == despite::NO_WALK || every_bar() {
+                walk((p[despite::EVERY] == 0 && !every_bar()).then_some(p[despite::WALK]));
+            }
+        });
+    }
+
+    /// Whether shadow lets `b` block `a`, which has it, under the [`Kind::Despite`] checks that say so
+    /// (CR 609.4, 702.28b): `None` if none covers `b`. Each permission is read by itself: with "as
+    /// though it had shadow" `b` may block, with "as though they didn't" only if `b` has none.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::control::combat) fn shadow_block<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (a, b): (&Unit, &Unit),
+    ) -> Option<bool> {
+        // Engine point (CR 702.28b): wrong, "as though they didn't have it" is "as though it had it".
+        let one = gx_state::mutant::on("no-shadow-read-as-own-shadow");
+        let mut may = None;
+        self.despites(cx, (a, b), |p| {
+            let ok = match p[despite::WHAT] {
+                despite::HAS_SHADOW => true,
+                despite::NO_SHADOW => one || !b.any(kw::SHADOW),
+                _ if every_bar() => true,
+                _ => return,
+            };
+            may = Some(may.unwrap_or(false) || ok);
+        });
+        may
+    }
+
+    /// Calls `each` with the pips of each [`Kind::Despite`] check that covers `b` as it would block `a`.
+    fn despites<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (a, b): (&Unit, &Unit),
+        mut each: impl FnMut(&gx_prog::spell::Pips),
+    ) {
         // Engine point (CR 509.1b): wrong, the creatures of the rule are read as the attackers.
         let attackers = gx_state::mutant::on("despite-read-on-the-attacker");
         let on = if attackers { a } else { b };
@@ -85,8 +135,7 @@ impl Active {
                 && super::check_of(cx.env.derive.prog, r)
                     .is_some_and(|c| passes(cx, &c.who, on, (r.ctl, r.slot)))
             {
-                let every = r.check.pips[despite::EVERY] != 0;
-                walk((!every).then_some(r.check.pips[despite::WALK]));
+                each(&r.check.pips);
             }
         }
     }

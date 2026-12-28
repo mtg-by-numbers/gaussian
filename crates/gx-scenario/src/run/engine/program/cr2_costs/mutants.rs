@@ -1,28 +1,10 @@
 //! `gx-scenario::run::engine::program::cr2_costs::mutants`: the wrong card
 //! tables of the `costs` lane's mutant group, moved out of the parent unchanged.
 
-use super::super::{Row, ScenarioProgram};
+use super::super::Row;
 use crate::dsl::Def;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting;
-
-/// CR 601.3 broken: the permission ignores the subtype its word names. The
-/// wrong engine reads the card table's first subtype for every yard cast
-/// instead, so a permanent of any subtype its controller controls satisfies
-/// the condition.
-pub(super) fn ignore_yard_condition(p: &mut ScenarioProgram) {
-    let first = p
-        .rows
-        .iter()
-        .flat_map(|r| r.subtypes.iter().copied())
-        .find(|&id| id != 0);
-    let Some(id) = first else { return };
-    for row in p.rows.iter_mut() {
-        for c in row.casting.iter_mut().filter(|c| c.yard()) {
-            c.yard_subtype = id.saturating_add(1);
-        }
-    }
-}
 
 /// Drops a sacrificing-power leg's power record: the leg becomes a plain
 /// sacrifice of another permanent, so the ability's X stays 0 (CR 400.7j).

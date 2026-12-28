@@ -64,6 +64,10 @@ group! {
     CopiedPairSharesExiles,
     /// The abilities that trigger as a copy leaves are taken for those of the card itself (wrong, CR 603.10a).
     LeftCopyNotKept,
+    /// Two copy effects of the same card give one pair of linked abilities (wrong, CR 607.5).
+    CopiedPairNamedByCard,
+    /// A copy effect takes the number of an ended one whose pair still has cards in exile (wrong, CR 607.5).
+    CopiedPairNumberedAsEnded,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -108,6 +112,11 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::CopiedPairSharesExiles, "copied-pair-shares-exiles"),
     (M::LeftCopyNotKept, "left-copy-not-kept"),
+    (M::CopiedPairNamedByCard, "copied-pair-named-by-card"),
+    (
+        M::CopiedPairNumberedAsEnded,
+        "copied-pair-numbered-as-an-ended-one",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -156,6 +165,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-exiler-that-became-a-copy-does-not-give-back-what-it-exiled-before",
             "a-real-exiler-that-became-a-copy-of-its-own-card-does-not-give-back-what-it-exiled-before",
             "a-real-exiler-that-becomes-a-copy-of-itself-keeps-the-abilities-it-exiled-apart",
+        ],
+    ),
+    (
+        M::CopiedPairNumberedAsEnded,
+        &["607.5"],
+        &["a-real-artifact-that-is-a-copy-of-the-same-card-again-does-not-give-back-what-the-first-copy-exiled"],
+    ),
+    (
+        M::CopiedPairNamedByCard,
+        &["607.5"],
+        &[
+            "a-real-artifact-that-is-a-copy-of-the-same-card-again-does-not-give-back-what-the-first-copy-exiled",
+            "a-real-artifact-made-a-copy-of-the-same-card-twice-in-a-turn-has-two-pairs",
         ],
     ),
     (

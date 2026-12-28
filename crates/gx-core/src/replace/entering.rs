@@ -4,6 +4,7 @@
 //! permanent's own `AddCounters` (`crate::act::entering`).
 
 use gx_state::event::{EmitStore, Event};
+use gx_state::zone;
 
 use super::{Rows, controller_of, filter, slot_of};
 use gx_state::event::EventKind as K;
@@ -49,6 +50,8 @@ fn own_ban<G: EmitStore + Source + ?Sized>(
     let mv = staged.iter().rev().find(|m| {
         m.event_kind() == Some(K::ZoneMove) && gx_state::store::ObjRef::from_u32(m.a).slot == slot
     });
+    // A card in exile has no static ability that says so (CR 113.6).
+    let mv = mv.filter(|m| zone::unpack_dest(m.c()).0 == zone::battlefield(g.regions().n));
     let face = mv.and_then(|mv| crate::act::entering::grant::own_face(g, prog, ch, staged, mv));
     face.is_some_and(|(card, face)| {
         prog.repl_defs(card, face).iter().any(|d| {
@@ -65,7 +68,7 @@ fn own_ban<G: EmitStore + Source + ?Sized>(
 /// 608.3c, 614.1c): its object is live now, or it
 /// is the one the nearest `ZoneMove` of its slot before it makes on the
 /// battlefield (an Aura spell entering attached, a permanent entering with
-/// counters). A move that was replaced elsewhere or dropped leaves nothing
+/// counters) or, for counters, in exile. A move that was replaced elsewhere or dropped leaves nothing
 /// to name: the row goes. Cost: a slot lookup per such row, nothing for
 /// others.
 fn attach_holds<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, at: usize, ev: &Event) -> bool {
@@ -76,8 +79,11 @@ fn attach_holds<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, at: usize, ev
         return true;
     }
     // The one definition of "the move before it makes the object" is
-    // `Regions::makes`, read from the nearest move of the slot
+    // `Regions::made_in`, read from the nearest move of the slot
     // (`act::entering::made`; CR 608.3c).
+    if ev.event_kind() == Some(K::AddCounters) {
+        return crate::act::entering::made_with(g, rows.rows(), at, ev.a);
+    }
     crate::act::entering::made(g, rows.rows(), at, ev.a)
 }
 

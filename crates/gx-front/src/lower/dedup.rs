@@ -7,6 +7,7 @@ use super::{Refusal, ability, anyof, mech, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::keyword::Keyword;
 
 /// Whether a second equal instance of keyword `k` is redundant and dropped
@@ -127,7 +128,25 @@ pub(crate) fn push_printed(card: &mut Card, one_shot: bool, a: &Value) -> Result
     {
         card.abilities.push(m);
     }
+    // The keyword of the alternative cost just pushed (CR 118.9); one with a rider has its name
+    // from that.
+    if let Some(k) = mechanic_name(a).and_then(mech::alt_cost)
+        && k != AltCost::Sneak
+    {
+        card.abilities
+            .push(Ability::Casting(Box::new(Casting::AltKeyword(k))));
+    }
     Ok(())
+}
+
+/// The name of a printed mechanic ability `a`.
+fn mechanic_name(a: &Value) -> Option<&str> {
+    use super::{args, kind};
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    (kind(a) == Some("Mechanic")).then(|| args(a).get("mechanic").and_then(Value::str))?
 }
 
 /// The marker keyword of a printed ability `a` that the IR carries as an

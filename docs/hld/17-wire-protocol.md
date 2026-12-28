@@ -125,7 +125,7 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 | `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello`; while events wait for the recipient, the game as it was before them |
 | `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `halt` when the engine stopped | to every seat when the game ends |
 | `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |
-| `replay` | `v` 2, `setup` (`seed`, `life`, `format`, `autopay`, `decks`, `commanders`), `answers`: option ids, and `{"leave":seat}` at a concession's place | the answer to `export` |
+| `replay` | `v` 2, `setup` (`seed`, `mask` when not 0, `life`, `format`, `autopay`, `decks`, `commanders`), `answers`: option ids, and `{"leave":seat}` at a concession's place | the answer to `export` |
 | `created` | `v`, `game` (the server's id), `tokens` (one per seat, empty for a bot seat) | to the creating connection only |
 | `table` | `v`, `game`, `format`, `seats` (`kind`, `deck`: whether a checked deck is in) | after `hello` and each taken `deck`, to the table's seated people |
 
@@ -150,19 +150,20 @@ An option is its stable `id` plus a structured description: what it does
 (`act`), its source object, and a cost, target or operand where it has one.
 
 <details>
-<summary>Full numbers: every option member, 12 rows</summary>
+<summary>Full numbers: every option member, 13 rows</summary>
 
 | Member | Holds |
 |---|---|
 | `id` | the stable option id: the engine's action code |
 | `act` | `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend` (CR 116.2f), `foretell` (CR 116.2h), `plot` (CR 116.2k), `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
-| `src` | the source object: `o` (slot), `card` when visible, `own`, `ctl`, `st`, `dmg` |
+| `src` | the source object: `o` (its number, [Object numbers](#object-numbers)), `card` when visible, `own`, `ctl`, `st`, `dmg` |
 | `cost` | a spell's mana cost in pip-vector order (W, U, B, R, G, C, snow, generic); from the command zone, the commander tax is in the generic part |
 | `from`, `tax` | on a cast from the command zone: `command`, and the commander tax (CR 903.8) |
 | `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |
-| `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
-| `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
-| `src` on `choose` | the object a hand, permanent, legend or library choice picks (additive, #2424): `o`, `card` only where the seat may know it (CR 101.4a, 400.2), `own`, `ctl`; a client shows the card, never `n`. With `gone` 1 (additive, #7116) it is a source of damage that has ceased to exist (CR 609.7a): `card`, `own` and `ctl` are its last known information, and `o` is the slot of the ability on the stack that refers to it |
+| `ability` | an activation's ability index |
+| `attacker`, `attacker_row` | the attacker a block names, an object; its place among the attackers ([Object numbers](#object-numbers)) |
+| `n`, `own` | a `choose` option's operand, and the owner of the object numbered `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
+| `src` on `choose` | the object a hand, permanent, legend or library choice picks (additive, #2424): `o`, `card` only where the seat may know it (CR 101.4a, 400.2), `own`, `ctl`; a client shows the card, never `n`. With `gone` 1 (additive, #7116) it is a source of damage that has ceased to exist (CR 609.7a): `card`, `own` and `ctl` are its last known information, and `o` is the number of the ability on the stack that refers to it |
 | `operand` on a `choose` decision | what a non-object option's `n` means (additive, #2437): `colour` (0 to 4, W U B R G), `player` (a seat), `damage` (an amount), `as-unblocked` (1: the attacker assigns its combat damage as though it weren't blocked, 0: not; CR 609.4), `type` (a subtype id), `name` (a name index), `word` (a word index); a client labels each option by it. A decision in an APNAP round over objects also lists `picked` (CR 101.4b), which the client shows |
 | `about`, `later` on a `choose` decision | where a number is chosen for each of several objects (CR 608.2d), the object this question is about, and how many are asked about after it; of a total shared out, the largest `n` offered leaves one for each of those |
 | `src` on `order` | the pending trigger's source object (CR 603.3b) |
@@ -188,12 +189,12 @@ none (`Session::watch`).
 
 After those members a listed object carries its board facts, each only when
 present: `ctr` (counter kind and count pairs, CR 122; public), `att` (the
-slot it is attached to, CR 701.3; public), `tg` (a stack object's targets,
+number of what it is attached to, CR 701.3; public), `tg` (a stack object's targets,
 seats or objects, CR 601.2c), `trig` and `src` (an ability on the stack: `trig` is 1 for a
-triggered ability, CR 603.3, absent for an activated one, CR 602.2; `src` is the slot of its source
+triggered ability, CR 603.3, absent for an activated one, CR 602.2; `src` is the number of its source
 while that is in a zone, CR 113.7, and absent for an inherent trigger or a source that left), `atk` (the
 seat an attacker attacks, or that defends the planeswalker or battle it attacks, CR 508.1b, 310.9), `blk`
-(an attacker's live blockers' slots in pair order, CR 509.1) and `blkd` (1 while the attacker is
+(an attacker's live blockers' numbers in pair order, CR 509.1) and `blkd` (1 while the attacker is
 blocked, CR 509.1h; it stays set after the blockers leave), and, only for a battlefield object the seat
 knows or one that is face down (its face-down characteristics are public,
 CR 708.2; `seat_view::public_chars`), `pt` (power and toughness after layer
@@ -220,8 +221,40 @@ frame (`commander::open_return`) or the replacement index entry
 (`repl_index::commander::owner_decides`); no engine code was added.
 
 Every object reference is written with `o` first and `card` right after it,
-and `card` only when visible: a hidden slot can never appear as
-`"o":<slot>,"card"`, which is what the hidden-card test searches the bytes for.
+and `card` only when visible: a hidden object can never appear as
+`"o":<number>,"card"`, which is what the hidden-card test searches the bytes for.
+
+### Object numbers
+
+A slot keeps its card for the whole game, and slots are given in deck order, so a slot would tell a seat that was
+shown a card once which card lies face down later (CR 400.2, 402.3, 406.3, 708.5). So every recipient (each seat, and
+the public spectator) is told its own number for an object (`view::Numbers`):
+
+- An object it knows when the object is first there (CR 400.7) is numbered by its slot. One it does not know gets a
+  number past every slot and below 4,080, drawn from the game's seed and `mask`, the recipient, the slot, the incarnation and a count.
+- The number stays while it is that object: a permanent turned face down where all saw it is still that permanent. A
+  card hidden again in a library, and a hidden card of a library that is shuffled, gets another. So do all hidden
+  cards of a hand after an event names one there, and when one that was known there is hidden again.
+- A `move` whose object had another number in a public zone carries it as `was`. It is absent for what came from a hand
+  or a library, and where several objects arrived face down at once.
+- The engine works on several objects in slot order, which would tell their slots apart. So hidden objects of a view are
+  listed by number among their places, and so are events in a row on hidden objects of one owner. Attacks and blocks
+  declared together, and permanents tapped, damaged or the like at once, come by number whether known or hidden, as do
+  the options on objects where one of them names a hidden object.
+- `attacker_row` is such a place too: the rows of the attackers are dealt out by their numbers. A client finds the
+  attacker by the option's `attacker`, not by counting `attack` events.
+- An option's `id` and `n` hold the number in the slot's place. The session finds the posed option with that id for that
+  seat; the engine's own code is refused as not listed, or a guess would tell a slot. A record and a native seat use the
+  engine's codes (`Session::answer_codes`).
+
+A recipient's numbers go on with what it is told: event by event as its `update` is written, each event with the
+numbers of that moment, then up to the game as it stands. So while events wait for it ([Events sent](#events-sent)) its
+numbers wait with them. Who is written nothing is counted as told, so a replayed or resumed game gives the same ones.
+The all-seeing viewer is told slots. Cost: one slot read per slot and recipient, per engine step.
+
+`mask` in the setup is a second draw from the system's random source. Shuffles and bots use the seed; were the numbers
+drawn from it alone, they would be one more way to look for it. It is written in the record, so a replay gives the same
+numbers. It is 0, and not written, where the seed is named (`--seed`) and in older records.
 
 ### Events sent
 
@@ -232,7 +265,7 @@ and `card` only when visible: a hidden slot can never appear as
 
 | Event kinds | Sent as | Operands sent |
 |---|---|---|
-| `ZoneMove` | `move` | `obj`, `to` (zone and its seat), `cause` |
+| `ZoneMove` | `move` | `obj`, `was` (its number before, when that was another), `to` (zone and its seat), `cause` |
 | `Draw`, `Tap`, `Untap`, `PhaseOut`, `PhaseIn`, `TurnFaceUp`, `TurnFaceDown`, `Unattach`, `RemoveFromCombat`, `ControlChange`, `CastCommitted`, `PushSpell`, `Reveal`, `LookAt` | their names in snake case (`cast` for `PushSpell`) | `obj` (and `seat` where the row has one) |
 | `Attach`, `DeclareAttacker`, `DeclareBlocker`, `MarkDamage`, `DamageDealt`, `PushAbility` | `attach`, `attack`, `block`, `mark_damage`, `damage`, `ability` | `obj`, `with`, and `n` and `combat` for damage |
 | `GainLife`, `LoseLife`, `AddMana`, `SpendMana`, `AddCounters`, `RemoveCounters`, `StepBegin` | their names | `seat` or `obj`, `n` |
@@ -392,7 +425,7 @@ From this protocol they need:
    store; `defs` for names, types, power and toughness, and costs.
 4. For the adapter: a seat-view message keyed by its own object ids. Slots
    are reused after an object ceases to exist, so the adapter keeps its own
-   map from (slot, the `move` event that put it there) to its ids.
+   map from (number, the `move` event that put it there) to its ids.
 
 ## Adapter to the reference web client
 
@@ -473,7 +506,7 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `printed_pt`, `damage`, `attacking`, `attacking_player`, `blocked_by`, `blocked`, `counters`, `keywords`, `attached_to`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`, `ctr`, `att`, `atk`, `blk`, `blkd`, `pt`, `kw`; `defs` give name, type bits, printed power and toughness, cost | mapped; counters keyed `P1P1`, `M1M1`, `LOYALTY`, a keyword counter by its keyword |
 | `StackView.kind`, `source` | `trigger` for a triggered ability, else `ability` or `spell`; `source` the source's id | `trig`, `src` | mapped; mode labels stay `Mode n` until the card text is a source (#647) |
 | `StackView.targets` | `TargetView`: `obj` or `player`, `is_player` | `tg` | mapped |
-| object ids | stable per object | slot reused after an object leaves (CR 400.7): `id = moves of the slot * 65536 + slot + 1` | mapped |
+| object ids | stable per object | a number may be used again after an object leaves (CR 400.7): `id = moves of the number * 65536 + number + 1` | mapped |
 | `GET .../events?since&seat&token` | `EventBody[]` from `since` | the adapter's event list | mapped |
 | `GET .../pending?seat&token` | `Decision` or 409 | the posed decision of seat 0 | mapped |
 | `Decision` | `seq`, `player`, `kind`, `prompt`, `source`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend`, `foretell`, `plot`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose`, `modes`, `trigger_order`, `starting_player` |
@@ -575,7 +608,7 @@ gitignored card data at run time (`.cards/oracle-grammar/`) and sends a
 card's definition to a seat only when that seat may see it (this page's
 "Card definitions"); the adapter's names come only from those `defs`, and an
 object in a view is named only when the view writes its `card`. Nothing is
-remembered about a slot across views.
+remembered about a number across views.
 
 ### Proof
 

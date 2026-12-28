@@ -60,7 +60,6 @@ fn convoke_pay_options_label_the_pip_they_pay() {
             moves: &[],
         },
         seats: &seats,
-        attackers: &[],
         pool: &[],
     };
     let p = ask::pending(&parse(DECISION), &cx, 1, 1);

@@ -5,8 +5,8 @@
 //! the card may be cast from its owner's graveyard for [`Casting::pips`], or
 //! for its own mana cost with [`flag::PRINTED`], and is exiled when it
 //! leaves the stack; or a permission to cast it from its owner's graveyard
-//! at its own mana cost while its controller controls a permanent with a
-//! subtype (CR 601.3, 113.6), [`Casting::yard_subtype`].
+//! at its own mana cost (CR 601.3, 113.6), [`Casting::yard_own`], while the
+//! condition beside the record holds.
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -231,6 +231,54 @@ pub mod rider {
     pub const SNEAK: u8 = 5;
 }
 
+/// Which alternative cost a spell was cast for: the value of `facts::ALT` (CR 118.9, 601.2b), 0
+/// for none. A question for one of them is answered by that one alone.
+pub mod alt {
+    /// One that no keyword names, or whose keyword nothing asks for.
+    pub const PLAIN: u8 = 1;
+    /// Evoke (CR 702.74a).
+    pub const EVOKE: u8 = 2;
+    /// Impending (CR 702.176a).
+    pub const IMPENDING: u8 = 3;
+    /// Dash (CR 702.109a).
+    pub const DASH: u8 = 4;
+    /// Blitz (CR 702.152a).
+    pub const BLITZ: u8 = 5;
+    /// Warp (CR 702.185a).
+    pub const WARP: u8 = 6;
+    /// Sneak (CR 702.190a).
+    pub const SNEAK: u8 = 7;
+    /// Spectacle (CR 702.137a).
+    pub const SPECTACLE: u8 = 8;
+    /// Surge (CR 702.117a).
+    pub const SURGE: u8 = 9;
+    /// Freerunning (CR 702.173a).
+    pub const FREERUNNING: u8 = 10;
+    /// WebSlinging (CR 702.188a).
+    pub const WEB_SLINGING: u8 = 11;
+    /// Overload (CR 702.96a).
+    pub const OVERLOAD: u8 = 12;
+    /// Cleave (CR 702.148a), and awaken's branch (CR 702.113a).
+    pub const CLEAVE: u8 = 13;
+    /// Escape (CR 702.138a).
+    pub const ESCAPE: u8 = 14;
+    /// Mayhem (CR 702.187a).
+    pub const MAYHEM: u8 = 15;
+    /// Madness (CR 702.35a), the last value the field holds.
+    pub const MADNESS: u8 = 31;
+
+    /// The cost the rider `r` ([`super::rider`]) stands on, 0 for a rider of no alternative cost.
+    pub const fn of_rider(r: u8) -> u8 {
+        match r {
+            super::rider::DASH => DASH,
+            super::rider::BLITZ => BLITZ,
+            super::rider::WARP => WARP,
+            super::rider::SNEAK => SNEAK,
+            _ => 0,
+        }
+    }
+}
+
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
 /// (bits 0 to 9; CR 702.33a-f).
 pub mod kick {
@@ -272,10 +320,12 @@ pub struct Casting {
     /// Subtype id (1-based; 0 for none) matched when [`flag::PER_TYPE`] is set
     /// and [`Self::per_types`] is 0 (affinity for a subtype, CR 702.41a, 205.3).
     pub subtype: u16,
-    /// A graveyard cast permission at the card's own mana cost, held while
-    /// its owner controls a permanent with the program subtype id
-    /// `yard_subtype - 1` (CR 601.3, 113.6); 0 for none.
-    pub yard_subtype: u16,
+    /// A graveyard cast permission at the card's own mana cost, held while the
+    /// condition beside the record does (`Program::cast_extra`; CR 601.3, 113.6).
+    pub yard_own: bool,
+    /// The same permission from exile (CR 601.3, 113.6): [`crate::side::EXILE_OWN`] says that some
+    /// card has it.
+    pub exile_own: bool,
     /// The alternative cost's non-mana parts, `kind` from `spell::leg`
     /// (`TAP_UNTAPPED`), `n` the count, `filter` the set (CR 601.2b, 118.9);
     /// kind 0 when the record is no alternative cost. A [`flag::KICK`] record
@@ -299,7 +349,8 @@ pub struct Casting {
     pub paid_targets: u8,
     /// With [`flag::PER_TARGET`], the number of chosen targets excluded before
     /// the per-target additional cost applies (`1` for "for each target beyond
-    /// the first", `0` for "for each target"; CR 601.2c, 601.2f).
+    /// the first", `0` for "for each target"; CR 601.2c, 601.2f). Of a [`flag::ALTERNATIVE`] record,
+    /// which has no such cost, the keyword of the cost ([`alt`]), 0 for none ([`Self::alt_cost`]).
     pub beyond: u8,
 }
 
@@ -316,7 +367,8 @@ impl Casting {
         pips: [0; 8],
         per_types: 0,
         subtype: 0,
-        yard_subtype: 0,
+        yard_own: false,
+        exile_own: false,
         alt: Leg {
             kind: 0,
             n: 0,
@@ -346,6 +398,23 @@ impl Casting {
     pub const MAYHEM: u16 = 1;
     /// The `subtype` of a [`flag::YARD_COST`] record that is disturb (CR 702.146a).
     pub const DISTURB: u16 = 2;
+
+    /// Which alternative cost ([`alt`]) this record is, 0 for a record of none. An alternative
+    /// cost's `beyond` names its keyword; one a rider stands on is named by that
+    /// ([`alt::of_rider`]).
+    pub const fn alt_cost(&self) -> u8 {
+        if self.escape() {
+            alt::ESCAPE
+        } else if self.mayhem() {
+            alt::MAYHEM
+        } else if !self.alternative() {
+            0
+        } else if self.beyond != 0 {
+            self.beyond
+        } else {
+            alt::PLAIN
+        }
+    }
 
     /// Whether this record is of the keyword flashback itself (CR 702.34a), for a
     /// filter that asks for the keyword and not for the way to cast.
@@ -407,10 +476,9 @@ impl Casting {
     }
 
     /// Whether this record is a permission to cast the card from its owner's
-    /// graveyard at its own cost while its controller controls a permanent
-    /// with subtype `yard_subtype - 1` (CR 601.3, 113.6).
+    /// graveyard at its own cost (CR 601.3, 113.6).
     pub const fn yard(&self) -> bool {
-        self.yard_subtype != 0
+        self.yard_own
     }
 
     /// Whether this record is a reduction of the spell's own cost.

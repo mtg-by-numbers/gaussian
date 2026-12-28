@@ -678,7 +678,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DelayedHoldsCardLeftInExile,
         &["603.7c"],
-        &["a-creature-left-in-exile-is-not-exiled-again-at-the-next-end-step"],
+        &["a-real-exile-of-a-melded-permanent-that-comes-back-is-exiled-again-as-both-cards"],
     ),
     (
         M::PayMoveYoursOnly,

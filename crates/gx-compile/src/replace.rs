@@ -217,7 +217,9 @@ pub mod routine {
     /// Whether a routine word is an exile rider, a [`REPEAT`] token rider, or a
     /// [`PREVENT`] token rider: each takes the next index of the face's token faces.
     pub const fn is_rider(code: u16) -> bool {
-        form(code) == EXILE_RIDER || is_token_rider(code) || is_token_prevent(code)
+        form(code) == EXILE_RIDER && !gx_prog::repl::body::is_moved(code)
+            || is_token_rider(code)
+            || is_token_prevent(code)
     }
 }
 
@@ -620,6 +622,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         } => prevent_then(*you, *dk, *then)?,
         Repl::PreventDamageFrom { .. } => return from::row(r, out, pf),
         Repl::DamageBody(b) => return body::rows(b, out, pf),
+        Repl::MovedThen { moved, then } => return body::behind_move(moved, then, out, pf),
         Repl::OnYourTurn(inner) => return turn::on_your_turn(inner, out, pf),
         Repl::When { cond, repl } => return turn::when_cond(cond, repl, out, pf),
         // CR 614.1a, 111.1: each creation row under your control gains the
@@ -647,21 +650,17 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::AnyTokensTimes(n) => token_rows::times(*n, filter::ANY),
         // CR 702.89a, 614.1a: if enchanted permanent would be destroyed,
         // instead remove all damage marked on it and destroy this Aura.
-        Repl::UmbraArmor => {
-            if crate::toggle::on("umbra-armor-dropped") {
-                return Ok(());
-            }
-            ReplDef {
-                kind: kind::ZONE_MOVE,
-                zq: DIE,
-                qualifier: qual::DESTROYED,
-                class: class::OTHER,
-                flags: 0,
-                routine: routine::code(routine::UMBRA_ARMOR, 0),
-                affected: filter::HOST,
-                source: filter::ANY,
-            }
-        }
+        Repl::UmbraArmor if crate::toggle::on("umbra-armor-dropped") => return Ok(()),
+        Repl::UmbraArmor => ReplDef {
+            kind: kind::ZONE_MOVE,
+            zq: DIE,
+            qualifier: qual::DESTROYED,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::UMBRA_ARMOR, 0),
+            affected: filter::HOST,
+            source: filter::ANY,
+        },
     };
     out.push(def);
     Ok(())

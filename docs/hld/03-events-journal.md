@@ -223,7 +223,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 54 | effect | `TriggerPut` | a the new stack object (put; it takes the row's LKI references, D17; 0 releases them), c pending record, cause put or drop | `PENDING`, `LKI`, `STACK`, `DESIGNATION` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
-| 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
+| 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll, c marks: bit 23 the result was changed (to the value in bits 0 to 15), bit 22 superseded by a reroll, bit 21 the coin was not called (CR 705.2), flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
 | 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS`, `SEAT_MARKS`, `COMBAT` | concede (104.3a), 800.4a; `PlayerLeft`; `COMBAT`: the left rows of its attacks and of attacks on it go |
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME`, `KNOWN` | 104.2; `KNOWN`: every face-down permanent and spell and every foretold card is revealed (708.9, 702.143f) |
 | 60 | game | `Restart` | none | `GAME` | restart (728) |

@@ -5,8 +5,9 @@
 //! lowers to [`Effect::AddCombat`] (CR 500.8, 506.1); with `phases: CombatAndMain`
 //! ("after this main phase, an additional combat phase followed by an additional main phase") too.
 //! The release writes this kind only for "there is an additional combat phase",
-//! which adds it in any player's turn. "You get" one (CR 500.10a) is the other
-//! kind, `Operation::AddPhases`, which refuses by that name.
+//! which adds it in any player's turn; `phases: Beginning` is a beginning phase added the same way
+//! ([`Effect::AddPart`]). "You get" one (CR 500.10a), and a number of them, is the other
+//! kind, `Operation::AddPhases` ([`added`]).
 //! Any other actor refuses `shape:additional phase actor`; any other phase
 //! list keeps its `AddedPhases::<name>` refusal.
 //!
@@ -32,7 +33,7 @@ use crate::lower::filter::{filter, player_set};
 use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::TriggerEvent;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{AddedPart, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -384,17 +385,79 @@ fn any_creature(f: Filter) -> Filter {
 
 /// "After this phase, there is an additional combat phase" (CR 500.8): the
 /// combat phase of `Keyword(AdditionalPhase)` by the ability's controller, alone or with a main
-/// phase after it; `None` for every other operation.
+/// phase after it, or a beginning phase; and [`added`]. `None` for every other operation.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    if k == "AddPhases" {
+        return added(a);
+    }
     let phases = a.get("action")?.get("AdditionalPhase")?.get("phases")?;
-    let then_main = match phases.str() {
-        Some("Combat") if k == "Keyword" => false,
-        Some("CombatAndMain") if k == "Keyword" => true,
+    let add = match phases.str() {
+        _ if k != "Keyword" => return None,
+        Some("Combat") => Effect::AddCombat { then_main: false },
+        Some("CombatAndMain") => Effect::AddCombat { then_main: true },
+        // No "you get": it is added to whoever's turn it is.
+        Some("Beginning") => Effect::AddPart {
+            what: AddedPart::Beginning,
+            after_step: false,
+            whose: PlayerRef::ActivePlayer,
+        },
         _ => return None,
     };
     let actor = a.get("actor").unwrap_or(&Value::Null);
     if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
         return Some(Err("shape:additional phase actor".into()));
     }
-    Some(Ok(Effect::AddCombat { then_main }))
+    Some(Ok(add))
+}
+
+/// `AddPhases`: a player gets a number of upkeep steps or combat phases after the phase or step the
+/// turn is in (CR 500.8 to 500.10a). "After this main phase" adds nothing in another phase. A place
+/// that is not where the turn is, and something done as the added part begins, refuse by the
+/// operation's name.
+fn added(a: &Value) -> Answer<Effect> {
+    let (main, after_step) = match at(a, "anchor").str()? {
+        "AfterCurrentPhase" => (false, false),
+        "AfterCurrentMainPhase" => (true, false),
+        "AfterCurrentStep" => (false, true),
+        _ => return None,
+    };
+    let what = match at(a, "phases").str()? {
+        "Upkeep" => AddedPart::Upkeep,
+        "Combat" => AddedPart::Combat,
+        _ => return None,
+    };
+    let who = Some(at(a, "actor")).filter(|w| kind(w) == Some("One"))?;
+    if !matches!(at(a, "at_start"), Value::Null) {
+        return None;
+    }
+    Some(added_part(at(a, "count"), args(who), (what, after_step, main)))
+}
+
+fn added_part(
+    n: &Value,
+    who: &Value,
+    (what, after_step, main): (AddedPart, bool, bool),
+) -> Result<Effect, crate::lower::Refusal> {
+    let whose = crate::lower::filter::player_ref(who)?;
+    let one = Effect::AddPart {
+        what,
+        after_step,
+        whose,
+    };
+    let all = match crate::lower::filter::number(n)? {
+        gx_ir::value::Value::Fixed(1) => one,
+        n => Effect::Repeat(n, vec![one]),
+    };
+    Ok(if main {
+        Effect::If {
+            cond: gx_ir::flow::Cond::During(
+                gx_ir::casting::Period::Main,
+                gx_ir::casting::Turns::Any,
+            ),
+            then: vec![all],
+            otherwise: Vec::new(),
+        }
+    } else {
+        all
+    })
 }

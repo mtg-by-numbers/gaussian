@@ -40,6 +40,12 @@ impl Row {
         self.any_filter_at_all(Filter::reads_pair)
     }
 
+    /// Whether any filter of this face asks what attacked in a player's last turn
+    /// (`gx_prog::side::LAST_ATTACKS`, CR 508.1).
+    pub fn reads_last_attacks(&self) -> bool {
+        self.any_filter_at_all(|f| f.last_attack().is_some())
+    }
+
     /// Refuses a filter for the cards exiled with the source (CR 607.2a) where the face holds no
     /// `LINK` of its own, so that another face or a cost exiles them (craft, CR 702.167c), or where
     /// one of its costs exiles cards beside it (CR 607.2q): the engine writes no link for either, and

@@ -47,9 +47,9 @@ pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) ->
 #[inline(never)]
 fn subject_byte_slow(ev: &Event, obj_ctl: u8) -> u16 {
     match ev.event_kind() {
-        Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin | K::Act | K::Shuffle) => {
-            seat_byte(ev.seat())
-        }
+        Some(
+            K::Draw | K::GainLife | K::LoseLife | K::StepBegin | K::Act | K::Shuffle | K::Chance,
+        ) => seat_byte(ev.seat()),
         // Engine point `damage-event-player-is-source` (CR 702.115a, 603.2;
         // wrong): "that player" is the damage source's controller, not the
         // player dealt the damage.

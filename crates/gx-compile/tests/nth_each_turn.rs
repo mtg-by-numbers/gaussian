@@ -609,7 +609,7 @@ fn a_first_batch_each_turn_counts_batches() {
     let discards = TriggerEvent::Discarded {
         players: PlayerSet::One(PlayerRef::You),
         cards: Filter::Any,
-        cycled: false,
+        cycled: false, by_player: false,
     };
     let yard = |whose| TriggerEvent::ZoneChange {
         from: None,

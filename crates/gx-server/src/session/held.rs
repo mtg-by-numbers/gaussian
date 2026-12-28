@@ -6,7 +6,8 @@
 //! one that is asked in the middle of something holds the rows back from the others: a message that
 //! ended where the question stood would tell that it was asked. They are written at the next question
 //! to that recipient, or once no such question is open, as in a game in which nobody was asked. A
-//! rollback takes the rows it undid with it, told or not.
+//! rollback takes the rows it undid with it, told or not. The numbers a recipient is told for objects
+//! ([`view::Numbers`]) go on with the rows it is told of, so they wait with them.
 //!
 //! Design: [17-wire-protocol.md](../../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -89,6 +90,13 @@ impl<P: Program> Session<P> {
     pub(super) fn pass_by(&mut self, to: u8, before: Option<&Arc<St>>) {
         let (waits, upto) = (self.waits(to), self.log.end());
         let t = &mut self.told_of[usize::from(to).min(N)];
+        if !waits {
+            // Its numbers are those of the game all the same: a view may be asked for.
+            let from = t.upto.saturating_sub(self.log.base) as usize;
+            let rows = self.log.rows.get(from..).unwrap_or_default();
+            self.nums.follow(to, rows, |_, _| ());
+            self.nums.catch_up(to, &mut self.g);
+        }
         if waits {
             t.before = t.before.take().or_else(|| before.cloned());
         } else {

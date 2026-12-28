@@ -709,6 +709,20 @@ fn made_bound(x: &gx_ir::shield::MadeReplacement, k: u8, r: u8) -> gx_ir::shield
     x
 }
 
+/// The coin flips `f` with player `k` read as `r`.
+fn bind_flips(f: &gx_ir::effect::Flips, k: u8, r: u8) -> Effect {
+    use gx_ir::effect::{FlipTimes, Flips};
+    let times = match &f.times {
+        FlipTimes::Number(n) => FlipTimes::Number(number(n, k, r)),
+        t => t.clone(),
+    };
+    Effect::FlipCoins(Box::new(Flips {
+        who: player(&f.who, k, r),
+        times,
+        called: f.called,
+    }))
+}
+
 /// `e` with the bound player `k` read from register `r`, through nested
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
@@ -881,6 +895,7 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
 /// with; `None` for any other effect.
 fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
     Some(match e {
+        Effect::FlipCoins(f) => bind_flips(f, k, r),
         Effect::LookAtHand(p) => Effect::LookAtHand(player(p, k, r)),
         Effect::ExchangeLife(p, with) => {
             Effect::ExchangeLife(player(p, k, r), life_for(with, k, r))

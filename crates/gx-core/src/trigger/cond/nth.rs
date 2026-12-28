@@ -33,6 +33,26 @@ fn of_controller(prog: &dyn Program, id: u16, ev: Option<&Event>) -> bool {
         || gx_state::mutant::on("nth-draw-reads-controller")
 }
 
+/// Whether [`cond::LATER_DRAW`](gx_prog::spell::cond::LATER_DRAW) holds of the draw `ev` (CR 504.1,
+/// 603.2): `later` events of its batch are done and counted already, and a card is drawn after
+/// the one before it (CR 121.2).
+pub(super) fn later_draw<G: EmitStore + ?Sized>(
+    g: &mut G,
+    c: &Cond,
+    (ev, later): (&Event, &[Event]),
+) -> bool {
+    let seat = ev.seat();
+    let own = crate::control::step::draws::in_own_step(g, seat);
+    // Engine point (CR 504.1, wrong): the first card of the draw step is heard like any other.
+    let own = own.filter(|_| !gx_state::mutant::on("later-draw-is-every-draw"));
+    let first = own.is_some_and(|done| {
+        let same = |l: &&Event| l.event_kind() == Some(K::Draw) && l.seat() == seat;
+        let after = later.iter().filter(same).count();
+        usize::from(done) <= after + 1
+    });
+    first == (c.cmp == gx_prog::filter::cmp::NE)
+}
+
 /// Whether the this-turn tally of `c`'s kind equals its value (for spells cast, compares with it as
 /// `c.cmp` says: "other than your first" is 2 or more; CR 603.2): a
 /// draw is one card (121.2), a cast one spell (601.2i), and life gained or

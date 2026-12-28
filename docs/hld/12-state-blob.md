@@ -284,8 +284,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0xbbd9` (48089,
-  replacing `0x98c4`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0x97c6` (38854,
+  replacing `0xbbd9`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -368,7 +368,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   candidates of a `Choose` frame and a `Resolve` frame's set registers lose
   hidden slots' bits, and what counts hidden cards is zeroed (`redact_counts`,
   above); a `Replace` frame whose staged rows tell of a hidden library or
-  hand card (the cards about to be milled, an order of a library) loses its
+  hand card (the cards about to be milled, a card just drawn, an order of a library) loses its
   rows, runs and payload (`gx_state::event::emit::withhold_rows`). When any
   `Resolve` frame is on the stack, or a `Replace` frame lost its rows,
   `REDACTED_RESOLVE` is set

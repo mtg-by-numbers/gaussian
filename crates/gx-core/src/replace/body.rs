@@ -15,6 +15,7 @@ use super::{Bits, ReplIndex, alike, repl_index, then, tokens};
 use gx_prog::repl::body::{self, Body, Step, act, on, when};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::CREATE_TOKEN;
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
@@ -39,6 +40,9 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     let b = prog.repl_body(k).ok_or(ReplError::Staging)?;
     if ev.event_kind() == Some(K::Draw) {
         return for_draw(g, ch, rows, (at, &ev), (e, b));
+    }
+    if body::is_moved(e.routine) {
+        return behind_move(g, ch, rows, (at, &ev), (e, b));
     }
     if ev.event_kind() != Some(K::DamageDealt) {
         return Ok(());
@@ -79,6 +83,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
             act::PUT | act::REMOVE => counters(rows, (at, &ev), e, (s, count, you))?,
             act::TOKENS => create(g, rows, (at, &ev), (s.what, count, you))?,
             act::DRAW => draws(g, ch, rows, &ev, count)?,
+            act::RUN => run(rows, &ev, e, (s.what, count, you))?,
             act::SHUFFLE_IN => shuffled(g, rows, &ev)?,
             act::MILL | act::EXILE_TOP => {
                 moved = top(g, rows, (at, &ev), (s, count, you), moved)?;
@@ -178,6 +183,38 @@ fn draws<G: EmitStore + Source + ?Sized>(
         rows.push(Event::draw(ev.batch, seat, 0))?;
     }
     Ok(())
+}
+
+/// Engine point (CR 614.5, 615.5, wrong): the damage of each source is an event of its own, followed by a text
+/// of its own.
+fn apart() -> bool {
+    gx_state::mutant::on("replaced-damage-body-per-source")
+}
+
+/// The text of `e`, routine `what`, waits behind all the damage of that time for `you` to follow it: once, with
+/// the `count` of all of that damage as its amount (CR 615.5; [`super::drawn::behind`]).
+fn run(
+    rows: &mut Rows<'_>,
+    ev: &Event,
+    e: &ReplEntry,
+    (what, count, you): (u16, u32, u8),
+) -> Result<(), ReplError> {
+    let row = super::drawn::after_damage(ev.batch, (e.source, what), count, you);
+    rows.result |= super::result::MODIFIED;
+    let same = |r: &&mut Event| super::drawn::one_text(r, &row);
+    match rows
+        .ev
+        .iter_mut()
+        .take(rows.n)
+        .find(same)
+        .filter(|_| !apart())
+    {
+        Some(r) => {
+            *r = super::drawn::grown(r, count);
+            Ok(())
+        }
+        None => rows.push(row),
+    }
 }
 
 /// The object the damage `ev` would be dealt to is shuffled into its owner's library, behind all
@@ -355,6 +392,70 @@ fn for_draw<G: EmitStore + Source + ?Sized>(
     Ok(())
 }
 
+/// The steps of `b` with the move `ev` of row `at`, which goes to exile now (CR 614.6). Counters for the card
+/// that moves are put on what it is in exile (CR 400.7). What is put on the source stands behind the last
+/// move; a source that leaves at that time gets none, and what it says of the others holds (the published
+/// rulings of such cards).
+#[cold]
+#[inline(never)]
+fn behind_move<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    (e, b): (&ReplEntry, &Body),
+) -> Result<(), ReplError> {
+    let to_exile = zone::unpack_dest(ev.c()).0 == zone::exile(g.regions().n);
+    if ev.event_kind() != Some(K::ZoneMove)
+        || !to_exile
+        // Engine point (CR 614.6, wrong): the object is exiled and nothing else happens.
+        || gx_state::mutant::on("replaced-move-body-dropped")
+    {
+        return Ok(());
+    }
+    let you = filters::doer_of(g, ch, e).filter(|&s| !crate::exec::each::left(g, s));
+    let power = super::slot_of(g, ev.a)
+        .and_then(|si| gx_view::chars::get(ch, si))
+        .map_or(0, |c| gx_view::chars::size_of(&c, false));
+    let mut power = u32::try_from(power).unwrap_or(0);
+    // Engine point (CR 608.2h, wrong): "that much" is one, whatever the power was.
+    if gx_state::mutant::on("replaced-move-power-is-one") {
+        power = 1;
+    }
+    let leaves = |r: &Event| r.event_kind() == Some(K::ZoneMove) && r.a == e.source;
+    for s in b.steps.iter().rev() {
+        let (Some(you), count) = (you, s.count(power)) else {
+            break;
+        };
+        let put = |on: u32| {
+            Event::new(K::AddCounters, ev.batch)
+                .with_a(on)
+                .with_c(u32::from(s.what & 0xFF) | count.min(0xFFFF) << 8)
+                .with_seat(you)
+        };
+        match (s.act, s.on) {
+            _ if count == 0 => {}
+            (act::GAIN, _) => rows.insert_child(at, Event::gain_life(ev.batch, you, count, 0))?,
+            (act::PUT, on::AFFECTED) => {
+                let o = ObjRef::from_u32(ev.a);
+                let there = ObjRef {
+                    slot: o.slot,
+                    incarnation: zone::next_incarnation(o.incarnation),
+                };
+                // The effects on counters are about permanents and players, not a card in exile (CR 110.1).
+                rows.insert_final(at, put(there.to_u32()))?;
+            }
+            (act::PUT, on::SOURCE) if !rows.rows().iter().any(leaves) => {
+                // Engine point (CR 614.6, 700.1, wrong): each object that moves is an event of its own.
+                let one = s.times != 0 && !gx_state::mutant::on("replaced-move-body-per-object");
+                grow(rows, at, put(e.source), K::ZoneMove, one)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Whether what routine `id` names is done to the permanent it belongs to, so that two of them are
 /// not one effect twice (CR 616.1).
 pub(super) fn on_source(prog: &dyn Program, id: u16) -> bool {
@@ -435,13 +536,20 @@ fn counters(
     let change = if put { change.with_seat(you) } else { change };
     // A fixed number is for the event, whatever it holds; one that counts the damage is of all
     // the damage at one time.
-    grow(rows, at, change, s.on == on::SOURCE && s.times != 0)
+    let one = s.on == on::SOURCE && s.times != 0;
+    grow(rows, at, change, K::DamageDealt, one)
 }
 
-/// Stages `change` behind the last damage, or in the change of the same counters of the same
+/// Stages `change` behind the last event of kind `behind`, the damage or the moves, or in the change of the same counters of the same
 /// object that stands there (`one`): one effect counts all the damage of one time (CR 615.5).
-fn grow(rows: &mut Rows<'_>, at: usize, change: Event, one: bool) -> Result<(), ReplError> {
-    let damage = |r: &Event| r.event_kind() == Some(K::DamageDealt);
+fn grow(
+    rows: &mut Rows<'_>,
+    at: usize,
+    change: Event,
+    behind: K,
+    one: bool,
+) -> Result<(), ReplError> {
+    let damage = |r: &Event| r.event_kind() == Some(behind);
     let from = rows
         .rows()
         .iter()
@@ -449,8 +557,7 @@ fn grow(rows: &mut Rows<'_>, at: usize, change: Event, one: bool) -> Result<(), 
         .map_or(at + 1, |i| i + 1);
     let from = from.max(at + 1);
     let same = |r: &Event| amount(r) != 0 && super::with_amount(r, amount(&change)) == change;
-    // Engine point (CR 614.5, 615.5, wrong): each source's damage is an event of its own.
-    let one = one && !gx_state::mutant::on("replaced-damage-body-per-source");
+    let one = one && !apart();
     let staged = rows.rows().iter().skip(from).position(same);
     if let Some(r) = staged
         .filter(|_| one)

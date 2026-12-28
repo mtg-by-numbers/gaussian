@@ -12,7 +12,7 @@ use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, choose};
 use gx_server::json::Out;
 use gx_server::posed::Posed;
 use gx_server::session::{Dv, N, St};
-use gx_server::view::{Defs, For, write_ask};
+use gx_server::view::{Defs, For, Numbers, write_ask};
 use gx_server::wire::{self, Value};
 use gx_state::event::emit::frame;
 use gx_state::event::{EmitStore, Event, emit};
@@ -78,10 +78,12 @@ fn ask(g: &mut St, p: &Posed, seat: u8) -> Value {
     let mut defs = Defs::default();
     out.obj();
     {
+        let nums = Numbers::of(g);
         let mut f = For {
             g,
             seat,
             defs: &mut defs,
+            nums: &nums,
         };
         write_ask(&mut out, &mut f, None, &NoBook, p);
     }
@@ -134,7 +136,9 @@ fn a_hidden_pick_is_listed_without_its_card() {
     let (mut g, _d) = table();
     let p = pose(&mut g, ROUND, &[HIDDEN], Topic::Permanent);
     let v = ask(&mut g, &p, 2);
-    assert_eq!(picked(&v), Some(vec![(6, None)]), "{v:?}");
+    let told = i64::from(Numbers::of(&mut g).num(2, HIDDEN as u16));
+    assert!(told > 100, "a hidden card is not named by its slot (CR 402.3)");
+    assert_eq!(picked(&v), Some(vec![(told, None)]), "{v:?}");
     let own = ask(&mut g, &p, 1);
     assert_eq!(picked(&own), Some(vec![(6, Some(206))]), "{own:?}");
 }

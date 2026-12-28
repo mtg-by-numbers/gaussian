@@ -24,7 +24,10 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::SomePlayer(x) => cond_mentions_kick(&x.cond),
         Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
         // CR 601.2a, 603.2: the zone the event's spell was cast from.
-        Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) | Cond::Caused(..) => false,
+        Cond::SpellCastFrom(_)
+        | Cond::SpellCastFromCaster(_)
+        | Cond::Caused(..)
+        | Cond::FirstStepDraw => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
         | Cond::Leads(..)
@@ -51,10 +54,11 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::OpponentCount(..) => false,
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost read no kick.
         Cond::EchoDue
-        | Cond::AltCostPaid
+        | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
         | Cond::Renowned
         | Cond::TributeNotPaid
+        | Cond::DeclaredAttacker
         | Cond::DefenderHasMostLife
         | Cond::DefenderCount(..) => false,
     }

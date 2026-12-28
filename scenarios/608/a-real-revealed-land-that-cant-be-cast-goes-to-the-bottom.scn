@@ -1,0 +1,38 @@
+# Four seats. A real enchantment (Oracle id ba13cbdb-8043-4c1b-8a85-084c86886ac8) reveals the top
+# card of its controller's library in their upkeep. A land card is no creature card: it is not cast,
+# and a card not cast goes to the bottom whatever the reason (CR 608.2c).
+scenario a-real-revealed-land-that-cant-be-cast-goes-to-the-bottom
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag oracle multiplayer library upkeep
+def "Stand-in Echo" oracle ba13cbdb-8043-4c1b-8a85-084c86886ac8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cub" oracle 32c10a3e-85b0-49af-9b23-81d0b7e407df
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Echo" as @e
+card p1 battlefield "Stand-in Bear" as @b
+card p1 library "Stand-in Wood" as @top
+card p1 library "Stand-in Cub" as @next
+card p1 library "Stand-in Bear" as @last
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+library p1 @next @last
+zone @top library
+decision p1 priority upkeep
+stack 0

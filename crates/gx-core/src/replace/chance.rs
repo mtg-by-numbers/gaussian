@@ -117,8 +117,15 @@ fn mana_open(idx: &ReplIndex<'_>, mut m: Bits) -> bool {
 }
 
 pub(crate) fn trig_ok(ev: &Event, qual: u8) -> bool {
-    ev.kind != K::Chance as u8
-        || (ev.c() & chance::SUPERSEDED == 0 && (qual == 0 || ev.cause + 1 == qual))
+    if ev.kind != K::Chance as u8 {
+        return true;
+    }
+    let asked = match qual {
+        0 => true,
+        chance::HEARS_FLIP_WON => chance::flip_won(ev),
+        q => ev.cause + 1 == q,
+    };
+    ev.c() & chance::SUPERSEDED == 0 && asked
 }
 
 pub(crate) fn enumerate_apply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

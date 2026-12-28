@@ -125,7 +125,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OriginAdditionalCostUnchecked,
         &["601.2h", "702.34a"],
-        &["an-origin-cast-checks-required-additional-costs"],
+        &[
+            "an-origin-cast-checks-required-additional-costs",
+            "a-real-creature-cast-from-a-graveyard-is-none-of-the-cards-exiled-for-it",
+        ],
     ),
     (
         M::CostLegSkippedAfterMana,

@@ -162,7 +162,7 @@ fn unlowered_s240_shapes_refuse_by_kind_name() {
             "Expr::ConvokeCount",
         ),
         (
-            r#"{"args":{"operation":{"args":{"actor":{"args":{"kind":"AbilityController"},"kind":"One"},"anchor":"AfterCurrentPhase","at_start":null,"count":{"args":1,"kind":"Constant"},"phases":"Combat"},"kind":"AddPhases"},"result":0},"kind":"Effect"}"#,
+            r#"{"args":{"operation":{"args":{"actor":{"args":{"kind":"AbilityController"},"kind":"One"},"anchor":"AfterSecondMainPhase","at_start":null,"count":{"args":1,"kind":"Constant"},"phases":"Combat"},"kind":"AddPhases"},"result":0},"kind":"Effect"}"#,
             "Operation::AddPhases",
         ),
         (
@@ -178,7 +178,7 @@ fn unlowered_s240_shapes_refuse_by_kind_name() {
         assert_eq!(lower::lower(&face(&spell(ins))).expect_err(want), want);
     }
     let min_schema = json::parse(
-        br#"{"schema":{"types":{"Ability":{"Enum":{"adjacent":true,"variants":[["Spell",{"Named":[["body",{"Named":"Program"}]]}]]}},"Program":{"Struct":{"Named":[["instructions",{"Vec":{"Named":"Instruction"}}]]}},"Instruction":{"Enum":{"adjacent":true,"variants":[["Effect",{"Named":[["operation",{"Named":"Operation"}]]}]]}},"Operation":{"Enum":{"adjacent":true,"variants":[["AddPhases",{"Named":[["anchor",{"Option":{"Named":"TurnPartAnchor"}}]]}]]}},"TurnPartAnchor":{"Enum":{"adjacent":false,"variants":[["AfterCurrentPhase","Unit"]]}}}}}"#,
+        br#"{"schema":{"types":{"Ability":{"Enum":{"adjacent":true,"variants":[["Spell",{"Named":[["body",{"Named":"Program"}]]}]]}},"Program":{"Struct":{"Named":[["instructions",{"Vec":{"Named":"Instruction"}}]]}},"Instruction":{"Enum":{"adjacent":true,"variants":[["Effect",{"Named":[["operation",{"Named":"Operation"}]]}]]}},"Operation":{"Enum":{"adjacent":true,"variants":[["AddPhases",{"Named":[["anchor",{"Option":{"Named":"TurnPartAnchor"}}]]}]]}},"TurnPartAnchor":{"Enum":{"adjacent":false,"variants":[["AfterSecondMainPhase","Unit"]]}}}}}"#,
     )
     .expect("mini schema");
     let why = lower::judge(&Schema::new(&min_schema).unwrap(), &face(&spell(cases[1].0)))

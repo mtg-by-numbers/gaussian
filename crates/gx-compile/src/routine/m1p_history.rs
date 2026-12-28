@@ -165,6 +165,7 @@ fn edge_code(edge: WatchEdge) -> u8 {
         WatchEdge::Scried => watch_tally::edge::SCRIED,
         WatchEdge::Surveilled => watch_tally::edge::SURVEILLED,
         WatchEdge::Cycled => watch_tally::edge::CYCLED,
+        WatchEdge::UpkeepBegan => watch_tally::edge::UPKEEP_BEGAN,
         WatchEdge::Moved { from, to } => watch_tally::edge::moved(
             from.map_or(watch_tally::edge::ANY_ZONE, zone_code),
             zone_code(to),

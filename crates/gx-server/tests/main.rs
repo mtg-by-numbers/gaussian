@@ -33,6 +33,7 @@ files! {
     face_down_wire = "face_down_wire.rs",
     fx_session = "fx_session.rs",
     hello_deadline = "hello_deadline.rs",
+    hidden_numbers = "hidden_numbers.rs",
     hidden_questions = "hidden_questions.rs",
     limits = "limits.rs",
     lobby = "lobby.rs",

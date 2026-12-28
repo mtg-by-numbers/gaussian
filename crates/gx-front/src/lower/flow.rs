@@ -16,6 +16,7 @@ use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::arith::{Expr, History};
+use gx_ir::casting::AltCost;
 use gx_ir::casting::Pips;
 use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{
@@ -37,9 +38,8 @@ fn paid_state(f: &Value) -> Option<Cond> {
         Some("TributeNotPaid") => return Some(Cond::TributeNotPaid),
         _ => {}
     }
-    let paid = args(f).get("CostPaid").and_then(Value::str);
-    matches!(paid, Some("Spectacle" | "Surge" | "Sneak" | "WebSlinging"))
-        .then_some(Cond::AltCostPaid)
+    let paid = args(f).get("CostPaid").and_then(Value::str)?;
+    super::mech::alt_cost(paid).map(Cond::AltCostPaid)
 }
 
 std::thread_local! {
@@ -154,31 +154,10 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
     if who.is_none() && matches!(&steps[..], [Effect::PickedCounters(x)] if x.most.is_none()) {
         return Ok(steps.remove(0));
     }
-    if who.is_none()
-        && let Some(later) = asked_later(&mut steps)
-    {
-        return Ok(later);
-    }
     Ok(match who {
         None => Effect::May(steps),
         Some(who) => Effect::MayBy(who, steps),
     })
-}
-
-/// An optional step that is all delayed, such as a return at the next end step: the choice is part of what
-/// happens then, made as the delayed trigger resolves (CR 603.7, 608.2d). `steps` is all of what is optional; with
-/// another step beside the delayed one the choice is made now.
-fn asked_later(steps: &mut Vec<Effect>) -> Option<Effect> {
-    // Wrong lowering (scenario mutant): asked as the trigger is made.
-    if toggle::on("delayed-may-asked-now") {
-        return None;
-    }
-    let [Effect::DelayedTrigger(d)] = steps.as_mut_slice() else {
-        return None;
-    };
-    // Whether there is a card left to ask about is the question's own test (`gx-compile::routine::flow::may`).
-    d.body.effects = vec![Effect::May(core::mem::take(&mut d.body.effects))];
-    steps.pop()
 }
 
 /// A `ChooseOne` instruction's arguments `a` (CR 608.2d): one player's choice of an instruction
@@ -310,7 +289,11 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     if let Some(a) = ev.get("AttacksAsGroup") {
         return Some(super::history::attacks_as_group(a));
     }
-    let f = ev.get("Filtered")?;
+    let f = (ev.get("Filtered")).filter(|f| super::ability::event::own_step(f).is_none())?;
+    if let Some(draw) = super::ability::event::first_of_own_step(f) {
+        let first = Cond::OnEvent(Box::new(Cond::FirstStepDraw));
+        return Some(Ok((Cow::Borrowed(draw), Effect::Intervening(first))));
+    }
     let read = || condition(field(f, "condition"));
     Some(
         super::dmgtrig::event_condition(field(f, "event"), read).map(|c| {
@@ -571,11 +554,12 @@ fn tests_source(c: &Cond) -> bool {
         Cond::Is(..)
         | Cond::Compare(..)
         | Cond::GiftPromised
-        | Cond::AltCostPaid
+        | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
         | Cond::SpellCastFrom(_)
         | Cond::SpellCastFromCaster(_)
-        | Cond::Caused(..) => false,
+        | Cond::Caused(..)
+        | Cond::FirstStepDraw => false,
         // Tested only when the event occurs, while the source exists.
         Cond::OnEvent(_) => false,
         Cond::Paid(_) => false,
@@ -605,6 +589,7 @@ fn tests_source(c: &Cond) -> bool {
         // CR 702.30a, 702.112b, 702.104b: the source's echo-due mark,
         // renowned designation or tribute mark.
         Cond::EchoDue | Cond::Renowned | Cond::TributeNotPaid => true,
+        Cond::DeclaredAttacker => false,
         Cond::AttacksEnchanted(_) => true,
         Cond::DefenderHasMostLife | Cond::DefenderCount(..) => false,
         Cond::Not(x) => tests_source(x),
@@ -693,6 +678,10 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             Value::Bool(false) => Cond::Not(Box::new(Cond::GiftPromised)),
             _ => return Err(shape("gift promised")),
         },
+        // CR 702.187b: "if this spell's mayhem cost was paid".
+        Some("Outcome") if a.str() == Some("MayhemPaid") => Cond::AltCostPaid(AltCost::Mayhem),
+        // CR 508.1f: the tap by which the declaration itself has a creature attack.
+        Some("Outcome") if a.str() == Some("TappedForAttacking") => Cond::DeclaredAttacker,
         // CR 732.1: the game's designation.
         Some("ItsNeitherDayNorNight") => Cond::DayNight(DayNight::Neither),
         Some("ItsNight") => Cond::DayNight(DayNight::Night),
@@ -911,6 +900,9 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     if let Some(c) = exiled_count(o, f) {
         return c;
     }
+    if kind(o) == Some("EventSubject") && args(f).str() == Some("ManaSpentBelowManaValue") {
+        return Ok(underpaid());
+    }
     // CR 702.105a, 508.1: the creature attacks a player whose life is the greatest.
     if kind(o) == Some("Source") && super::mostlife::is_defender_filter(f) {
         return Ok(Cond::DefenderHasMostLife);
@@ -975,19 +967,26 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
             }
         }
     }
-    let main =
-        |f: &Value| kind(f) == Some("State") && args(f).str() == Some("CastDuringOwnMainPhase");
-    if kind(f) == Some("Cast")
-        || (kind(f) == Some("Not") && kind(args(f)) == Some("Cast"))
-        || main(f)
-        || (kind(f) == Some("Not") && main(args(f)))
-    {
+    let main = |f: &Value| args(f).str() == Some("CastDuringOwnMainPhase");
+    let cast = |f: &Value| kind(f) == Some("Cast") || (kind(f) == Some("State") && main(f));
+    if cast(f) || (kind(f) == Some("Not") && cast(args(f))) {
         return Err(shape("cast test of another object"));
     }
     Ok(match obj_ref(o)? {
         ObjRef::EventSubject => Cond::EventSubjectIs(filter(f)?),
         o => Cond::Is(o, filter(f)?),
     })
+}
+
+/// Whether less mana was spent on the spell cast than its mana value: both
+/// numbers are the cast's own and never change, so it is tested then alone (CR 601.2h, 202.3e, 603.4).
+fn underpaid() -> Cond {
+    let of = |e| Num::Expr(Box::new(e));
+    Cond::OnEvent(Box::new(Cond::Compare(
+        of(Expr::ManaSpent(ObjRef::EventSubject, 0x3F)),
+        Cmp::Lt,
+        of(Expr::Of(Prop::ManaValue, ObjRef::EventSubject)),
+    )))
 }
 
 /// CR 105.2, 608.2c: "if it had N colours" of the card an earlier move took,

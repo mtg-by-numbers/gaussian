@@ -222,7 +222,10 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             Some((i16::from(c.worn & a.value as u8 != 0), 1))
         }
         // CR 607.2a: the source exiled it.
-        atom::EXILED_WITH => Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1)),
+        // CR 607.2a, 508.1: one bit, since no permanent is a card in exile.
+        atom::EXILED_WITH | atom::ATTACKED_LAST_TURN => {
+            Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1))
+        }
         atom::CHOSEN_QUALITY => Some((i16::from(has_chosen(a, c, cx)), 1)),
         // CR 601.2a, 707.10: the cast-from fact of the facts word.
         atom::WAS_CAST => Some((i16::from(c.was_cast), 1)),
@@ -270,8 +273,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
 const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
     // CR 400.7, 404.1: put into its graveyard this turn, from `value`'s zone or any.
     if a.kind == atom::ARRIVED_THIS_TURN {
-        let code = (c.blocked_by >> super::blocked_by::ARRIVED_SHIFT) as i16;
-        return Some(((code != 0 && (a.value == 0 || code == a.value)) as i16, 1));
+        let is = super::blocked_by::arrived_is(c.blocked_by, a.value);
+        return Some((is as i16, 1));
     }
     if a.kind == atom::HOST {
         let mask = a.value as u8;

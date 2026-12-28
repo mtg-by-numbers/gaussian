@@ -95,10 +95,10 @@ pub enum Cond {
     /// battlefield under this ability's controller" (CR 603.4).
     EchoDue,
     // Rules sub-orch run 32 (IR_VERSION 191)
-    /// The source's spell, or the permanent it became, was cast for its
+    /// The source's spell, or the permanent it became, was cast for this
     /// alternative cost (CR 118.9, 601.2b): "if its evoke cost was paid"
     /// (CR 702.74a).
-    AltCostPaid,
+    AltCostPaid(crate::casting::AltCost),
     // #2393 renown (D-LABEL append)
     /// The source is renowned (CR 702.112b, 603.4): "if it isn't renowned" is
     /// `Not(Renowned)`. Tested when the event occurs and again on resolution.
@@ -211,9 +211,17 @@ pub enum Cond {
     /// The player has more of the measure than each other player still in the game, no tie
     /// (CR 102.1, 603.4, 608.2h).
     Leads(PlayerRef, Measure),
+    // fam-actions, appended
+    /// The permanent that became tapped is being declared as an attacker (CR 508.1, 508.1f). Only a
+    /// condition of a trigger on that event; no resolving ability stands in a declaration.
+    DeclaredAttacker,
     // numbers, appended
     /// It is your turn, and one of the first so many you have begun this game (CR 500.1, 102.1).
     FirstTurns(u8),
+    // fam-triggers, appended
+    /// The card drawn is the first its player draws in that player's own draw step (CR 504.1, 121.2):
+    /// asked of a draw as it happens, in [`Cond::OnEvent`].
+    FirstStepDraw,
 }
 
 /// Who controls the spell or ability of a [`Cond::Caused`].

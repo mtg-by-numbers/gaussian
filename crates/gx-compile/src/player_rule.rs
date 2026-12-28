@@ -469,7 +469,7 @@ fn permit_while(
     let c = match rest.as_slice() {
         [] if own_turn => return Ok(()),
         // Whom the source attacks is no fact of a rule about a player.
-        [one] if !matches!(one, StaticCond::DefenderControls { .. }) => {
+        [one] if !crate::combat::gated::of_defender(one) => {
             crate::combat::gated::condition(one, st)?
         }
         _ => return refused(),

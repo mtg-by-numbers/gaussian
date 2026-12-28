@@ -1,0 +1,54 @@
+# The permanents with counters are named as the spell resolves (CR 611.2c): the one that loses its counter is still
+# protected, and the one that gets a counter later is not.
+scenario a-real-instant-protects-the-permanents-that-had-counters-as-it-resolved
+cites 611.2c
+source cr-rule 611.2c
+seats 4
+format commander
+tag prevent damage oracle multiplayer
+def "Stand-in Instant" oracle 2daa5b89-e772-4a2b-ad52-bbbf148c7b2f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Instant" as @i
+card p1 battlefield "Stand-in Bear" as @b counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Bolt" as @x
+card p1 hand "Stand-in Bolt" as @y
+mana p1 {G}{U}{C}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 op REMOVE_COUNTERS @b +1/+1 1
+p1 op ADD_COUNTERS @c +1/+1 1
+p1 cast @x target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+damage @b 0
+
+[actions]
+p1 cast @y target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard

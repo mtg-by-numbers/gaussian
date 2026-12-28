@@ -1,0 +1,44 @@
+# CR 608.2d, 301.5: an Equipment its controller owns is attached to an opponent's creature. A real instant (Oracle id
+# b20eae3d) may move it to a creature of theirs, and with no other attachment nothing else is asked.
+scenario a-real-spell-takes-its-equipment-from-an-opponents-creature
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag each control attach oracle multiplayer
+def "Stand-in Outfit" oracle b20eae3d-d0ff-42c3-a060-d06629506781
+def "Stand-in Beast" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Stand-in Kavu" oracle 01565f61-a3c8-42ca-99f3-07cfc64034a2
+def "Stand-in Spur" oracle 07fdc0b0-7131-411d-b0a8-f667165a64b8
+
+[setup]
+card p1 hand "Stand-in Outfit" as @s
+card p1 battlefield "Stand-in Kavu" as @k
+card p2 battlefield "Stand-in Beast" as @o
+card p1 battlefield "Stand-in Spur" as @e attached @o
+mana p1 {R}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @o 6 5
+
+[actions]
+p1 choose @k
+
+[expect]
+decision p1 priority
+attached @e @k
+stats @o 4 5
+stats @k 5 3

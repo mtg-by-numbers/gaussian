@@ -45,6 +45,9 @@ pub const NONE_LEVEL: i16 = 3;
 pub const SOME_LEADS: i16 = 4;
 /// The player the event names has more than each other player.
 pub const EVENT_LEADS: i16 = 5;
+/// No other player has more than the source's defending player (CR 506.2, 508.5). False while there
+/// is no such player.
+pub const DEFENDER_UNBEATEN: i16 = 6;
 /// The controller controls an object passing the filter whose property
 /// (`value`, a `filter::prop` code: power, toughness or mana value) is the
 /// greatest among all objects passing it, ties included (CR 603.4, 202.3).
@@ -145,8 +148,8 @@ pub const TARGETS_ARE_GROUP: i16 = 4;
 /// The [`SPELL_TARGETS`] row's `value` bit for "that targets a creature or player": a target player passes
 /// as well (CR 115.9b).
 pub const OR_A_PLAYER: i16 = 8;
-/// The source's spell, or the permanent it became, was cast for its
-/// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
+/// The source's spell, or the permanent it became, was cast for the
+/// alternative cost `value` (`casting::alt`): the `facts` word's `ALT` (CR 118.9,
 /// 702.74a, 603.4).
 pub const ALT_PAID: u8 = 27;
 /// Some one of the two member conditions of the row holds (CR 603.4):
@@ -359,15 +362,28 @@ pub const CAUSED_IS: i16 = 4;
 /// It is one of the controller's own first `value` turns of the game (CR 500.1, 102.1): their turn
 /// now, and of the turns they have begun at most so many. `cmp` [`super::cmp::NE`] negates it.
 pub const FIRST_TURNS: u8 = 73;
+/// The permanent the event taps is being declared as an attacker (CR 508.1, 508.1f; `value` 1), or
+/// isn't (0). Tested when the event occurs, never at resolution.
+pub const DECLARED_ATTACKER: u8 = 75;
 /// The turn is the one the delayed trigger waits for (CR 603.7a, 603.7b): of `value`
 /// [`EXTRA_TURN`] the extra turn that was added as it was made, of [`NEXT_TURN`] the next turn of its
-/// controller. Read of the number the record keeps (`gx_prog::delayed::TURN`), so only a delayed
+/// controller, of [`NEXT_TURN_OF_ANY`] the next turn. Read of the number the record keeps (`gx_prog::delayed::TURN`), so only a delayed
 /// trigger of such a key has it.
 pub const ITS_TURN: u8 = 74;
 /// The `value` of [`ITS_TURN`] for the extra turn that the op before the `DELAY` added.
 pub const EXTRA_TURN: i16 = 0;
 /// The `value` of [`ITS_TURN`] for the next turn of the trigger's controller.
 pub const NEXT_TURN: i16 = 1;
+/// The `value` of [`ITS_TURN`] for the next turn, whoever's it is.
+pub const NEXT_TURN_OF_ANY: i16 = 2;
+/// The draw is not the first of its player in that player's own draw step (CR 504.1, 121.2, 603.2),
+/// read as the card is drawn. `cmp` [`super::cmp::NE`] negates it.
+pub const LATER_DRAW: u8 = 76;
+
+/// The source's defending player (CR 506.2, 508.5: also the controller of the planeswalker it
+/// attacks) has a number of counters that compares by `cmp` with the low byte of `value`; the
+/// high byte is the seat counter's id (CR 122.1). False while there is no such player.
+pub const DEFENDER_COUNTERS: u8 = 77;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -401,6 +417,8 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     PARTY_SIZE,
     DISTINCT_COLOURS,
     FIRST_TURNS,
+    DISTINCT_POWERS,
+    DEFENDER_COUNTERS,
 ];
 
 /// The name of `kind` in [`ALL`].
@@ -487,5 +505,8 @@ pub const ALL: &[(u8, &str)] = &[
     (HOLDS, "HOLDS"),
     (CAUSED, "CAUSED"),
     (FIRST_TURNS, "FIRST_TURNS"),
+    (DECLARED_ATTACKER, "DECLARED_ATTACKER"),
     (ITS_TURN, "ITS_TURN"),
+    (LATER_DRAW, "LATER_DRAW"),
+    (DEFENDER_COUNTERS, "DEFENDER_COUNTERS"),
 ];

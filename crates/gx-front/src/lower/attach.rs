@@ -9,6 +9,7 @@
 //! | `AttachChosen { attachments: battlefield set, count, hosts }` | `KeywordAct::AttachChosen`: the things are picked as it resolves (CR 608.2d) |
 //! | `PayCost(PlayerAction(ChooseObjects(you, one, battlefield set)))`, then `If(PaymentChosen)` of `AttachChosen` to the choice and nothing otherwise | the same with a host picked first: the parser spells "choose a creature" as a payment made by choosing |
 //! | `AttachEach { .., each_host: true, hosts: Objects(s) }` | the same for each object of `s`, a choice for each |
+//! | `AttachEach { attachments: s, count: AnyNumber, hosts: Objects(h) }`, not `each_host` | for each object of `s`, "you may" `AttachToChosen` among `h` |
 //! | `attachments: One(EventSubject)` or `host: EventSubject`, in a zone-change trigger's body | `ObjRef::EventSubject` (CR 603.2, 608.2h) |
 //!
 //! An Equipment that attaches itself to a creature of yours as it enters, one
@@ -32,9 +33,37 @@ pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     match k {
         "Attach" => Some(attach(a)),
         "AttachChosen" => Some(host(field(a, "hosts")).and_then(|h| attach_chosen(a, h))),
-        "AttachEach" => Some(each(a).and_then(|h| attach_chosen(a, h))),
+        "AttachEach" => {
+            Some(each_own(a).unwrap_or_else(|| each(a).and_then(|h| attach_chosen(a, h))))
+        }
         _ => None,
     }
+}
+
+/// `AttachEach` of any number of attachments, each to a host of its own among a set: "for each of them,
+/// you may attach it to a creature" is one pick of a host, or of none, for each (CR 608.2d, 608.2f).
+fn each_own(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let hosts = field(a, "hosts");
+    let own = field(a, "each_host") != &Value::Bool(true)
+        && field(a, "count").str() == Some("AnyNumber")
+        && kind(hosts) == Some("Objects");
+    own.then(|| {
+        let PlayerSet::One(player) = player_set(field(a, "actor"))? else {
+            return Err(shape("attach actor"));
+        };
+        let set = permanents(set(args(hosts))?)?;
+        permanents(self::set(field(a, "attachments"))?)?;
+        super::each_object::for_each_set(
+            super::each_object::fresh_binding()?,
+            field(a, "attachments"),
+            true,
+            |what| {
+                let set = set.clone();
+                let one = Effect::AttachToChosen { what, player, set };
+                Ok(vec![Effect::May(vec![one])])
+            },
+        )
+    })
 }
 
 /// `AttachEach`: a choice of its own for each host. One choice of several attachments among

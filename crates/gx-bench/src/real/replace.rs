@@ -281,6 +281,6 @@ fn numbered(
         all.len() - 1
     });
     let at = u8::try_from(at).map_err(|_| "replacement bodies in one program")?;
-    d.routine = body::routine(at);
+    d.routine = body::renumbered(d.routine, at);
     Ok(d)
 }

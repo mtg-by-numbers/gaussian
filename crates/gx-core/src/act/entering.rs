@@ -819,6 +819,23 @@ where
 /// Aura's `Attach` or an entering permanent's `AddCounters`, named before
 /// the object exists.
 pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, v: u32) -> bool {
+    made_in(g, rows, at, v) == Some(zone::battlefield(g.regions().n))
+}
+
+/// Whether the counters of row `at` are put on the object that a move before it makes: a permanent that enters
+/// with them ([`made`]), or a card that is exiled with them (CR 122.1, 400.7, 614.6).
+pub(crate) fn made_with<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    at: usize,
+    v: u32,
+) -> bool {
+    let n = g.regions().n;
+    made_in(g, rows, at, v).is_some_and(|z| z == zone::battlefield(n) || z == zone::exile(n))
+}
+
+/// The zone in which the nearest `ZoneMove` of its slot before row `at` of `rows` makes the object `v`.
+fn made_in<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, v: u32) -> Option<u8> {
     let slot = ObjRef::from_u32(v).slot;
     let mv = rows
         .get(..at)
@@ -826,7 +843,7 @@ pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, 
         .iter()
         .rev()
         .find(|m| kind_of(m.kind) == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot);
-    mv.is_some() && g.regions().makes(mv, v)
+    g.regions().made_in(mv, v)
 }
 
 /// Whether `ev` names the object a move before it makes: `Attach`, `TurnFaceDown`,
@@ -857,9 +874,8 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
         }
         Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::SetFace) if meld::is_meld_face(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
-        Some(K::AddCounters | K::Designate) if ev.a != 0 => {
-            live(g, ev.a) || made(g, rows, at, ev.a)
-        }
+        Some(K::AddCounters) if ev.a != 0 => live(g, ev.a) || made_with(g, rows, at, ev.a),
+        Some(K::Designate) if ev.a != 0 => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::LinkSet) if chosen::names_made_object(ev) => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
@@ -879,7 +895,7 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
             || (kind_of(ev.kind) == Some(K::TurnFaceDown) && made(g, rows, at, ev.a))
             || (matches!(kind_of(ev.kind), Some(K::AddCounters | K::Designate))
                 && ev.a != 0
-                && made(g, rows, at, ev.a))
+                && made_with(g, rows, at, ev.a))
             || (chosen::names_made_object(ev) && made(g, rows, at, ev.a))
             || meld::names_made(g, rows, at, ev)
     })

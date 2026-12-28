@@ -11,7 +11,8 @@ fn a_kind_and_its_link_name_each_other() {
         assert_eq!(of_link(link(k)), Some(k));
     }
     assert_eq!((row(kind::NONE), row(ROWS.len() as u8 + 1)), (None, None));
-    assert_eq!(of_link(0), None);
+    let kinds = (0..=u16::MAX).filter(|&l| of_link(l).is_some());
+    assert_eq!(kinds.count(), ROWS.len(), "a link id of no kind has one");
 }
 
 /// CR 800.4a, 105.1, 205.3m: no choice made, 0 as white and as no type.

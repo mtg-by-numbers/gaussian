@@ -8,12 +8,15 @@ mod mutants;
 
 use super::pips::pips;
 use super::{ABILITIES, Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, words};
-use crate::dsl::{Def, FilterWords};
+use crate::dsl::{Def, FilterWords, Where};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting::{self, Casting};
 use gx_prog::costmod::{self, CostMod};
+use gx_prog::filter::cmp;
+use gx_prog::side::{self, CAST_PARTS, CastExtra};
 use gx_prog::spell::{Cond, GENERIC, Leg, ModePick, Pips, cond, leg};
+use gx_view::ce::part::zone_bit;
 
 /// The `costs` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -290,17 +293,39 @@ pub(super) fn link(
         let w = &d.cr2_costs;
         if let Some(name) = &w.yard_cast_while {
             // CR 601.3, 113.6: a permission at the card's own cost, held while
-            // its controller controls a permanent with subtype `id`;
-            // `yard_subtype` holds `id + 1` so 0 names no permission.
-            let id = ids.id(name);
+            // its controller controls a permanent with subtype `id`, the
+            // condition beside the record.
+            let named = Where::Subtype(name.clone());
+            let mut who = vec![&Where::YouControl];
+            // CR 601.3 broken: a permanent of any subtype satisfies the condition.
+            if mutation != Mutation::Cr2Costs(M::YardCastIgnoresCondition) {
+                who.push(&named);
+            }
+            let filter =
+                words::filter(0, &who, zone_bit::BATTLEFIELD, ids, mutation).map_err(|e| (i, e))?;
             let row = p
                 .rows
                 .get_mut(i)
                 .ok_or_else(|| (i, "no row for the def".to_string()))?;
+            let key = side::key(i as u16, 0, row.casting.len() as u8);
             row.casting.push(Casting {
-                yard_subtype: id.saturating_add(1),
+                yard_own: true,
                 ..Default::default()
             });
+            let cond = Cond {
+                kind: cond::COUNT,
+                filter,
+                cmp: cmp::GE,
+                value: 1,
+            };
+            p.cast_extra.insert(
+                key,
+                CastExtra {
+                    cond,
+                    amount: None,
+                    parts: [None; CAST_PARTS],
+                },
+            );
         }
         if w.if_gift && mutation != Mutation::InterveningOnResolveOnly {
             for k in 0..d.triggered.len() {
@@ -336,9 +361,6 @@ pub(super) fn link(
                 );
             }
         }
-    }
-    if mutation == Mutation::Cr2Costs(M::YardCastIgnoresCondition) {
-        mutants::ignore_yard_condition(p);
     }
     Ok(())
 }

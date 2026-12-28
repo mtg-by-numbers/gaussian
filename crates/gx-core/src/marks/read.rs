@@ -4,6 +4,9 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md#linked-ability-record).
 
+use gx_state::facts::{self, ARRIVED, arrived};
+use gx_state::store::ObjRef;
+
 use super::link;
 
 /// The seat mask `source` dealt combat damage to this turn (CR 510.2, 120.3a;
@@ -28,13 +31,15 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
     0
 }
 
-/// Whether the card `o` with mayhem was discarded this turn (CR 702.187b): its
-/// [`link::DISCARDED`] row, gone with the turn or once the card leaves the graveyard.
+/// Whether the card `o` in a graveyard was discarded this turn (CR 702.187b, 701.9a): the code of
+/// its arrival (`gx_state::facts::ARRIVED`), gone with the turn or once it leaves the graveyard. A
+/// hand holds only its owner's cards (CR 400.3), so who discarded it is its owner.
 pub fn discarded<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, o: u32) -> bool {
     let r = g.regions();
-    used_rows(r.links_free, r.links.len())
-        .filter_map(|i| r.links.get(i))
-        .any(|rec| rec.link == link::DISCARDED && rec.owner == o)
+    let o = ObjRef::from_u32(o);
+    let si = usize::from(o.slot);
+    (r.slots.get(si)).is_some_and(|s| s.incarnation == o.incarnation)
+        && (r.facts.get(si)).is_some_and(|&w| facts::get(w, ARRIVED) as u8 == arrived::DISCARDED)
 }
 
 /// Whether `seat` was declared as a player against by an attacker of the step

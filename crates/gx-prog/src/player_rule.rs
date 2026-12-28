@@ -176,6 +176,10 @@ pub mod kind {
     /// Above 31: no effect gives it for a turn ([`operand`](super::operand)).
     pub const LOYALTY_GRANT: u8 = 32;
 
+    /// The seat chooses which creatures of the other players block, and how (CR 509.1a, 101.1): only an
+    /// effect gives it, for a time.
+    pub const DECIDES_BLOCKS: u8 = 33;
+
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
     pub const fn is_permit_or_shown(k: u8) -> bool {

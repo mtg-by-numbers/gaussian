@@ -8,6 +8,7 @@ use gx_state::event::{open_mark, rollback};
 mod added_phases;
 mod another_entry;
 mod attack_group;
+mod block_chooser;
 mod cast_price;
 mod cast_targets;
 mod chooser_left;
@@ -512,6 +513,15 @@ fn an_older_save_at_an_early_question_goes_on() {
             e.observe(x)
         );
     }
+}
+
+/// The text after prevented damage asks while the rest of the batch waits in its frame (CR 615.5).
+#[test]
+fn a_question_after_prevented_damage_is_undone_and_forked() {
+    each_action_undone_and_forked("615/two-players-real-instants-make-tokens-one-after-the-other");
+    each_action_undone_and_forked(
+        "615/a-player-leaves-at-a-question-of-a-real-instants-text-and-the-next-text-follows",
+    );
 }
 
 /// The question which kind of counter lists the kinds on an object or a player: the same ones after

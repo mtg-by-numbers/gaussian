@@ -1,0 +1,59 @@
+# Four seats. p1 controls a real creature (86ef86de-104f-4eae-a2db-893b50e95ad7), p2 one that makes creature spells cost one less (439bf6d1-bd65-474b-a70c-7fdd446de4bb). p2 casts a creature
+# (1e53032e-fe14-4424-86ee-f69336f049fe) for one less and takes 3 damage; p2's spell at full price (4457ed35-7c10-48c8-9776-456485fdf070) and an Equipment of mana value zero (16e555f2-5aa8-4100-a036-eed48db0e84a) trigger nothing.
+scenario a-real-creature-damages-any-player-who-pays-less-than-a-spells-mana-value
+cites 700.1
+source cr-rule 700.1
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Twos" oracle 86ef86de-104f-4eae-a2db-893b50e95ad7
+def "Card Cheap" oracle 439bf6d1-bd65-474b-a70c-7fdd446de4bb
+def "Card Horror" oracle 1e53032e-fe14-4424-86ee-f69336f049fe
+def "Card Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Helm" oracle 16e555f2-5aa8-4100-a036-eed48db0e84a
+
+[setup]
+card p1 battlefield "Card Twos" as @w
+card p2 battlefield "Card Cheap" as @v
+card p2 hand "Card Horror" as @c
+card p2 hand "Card Bolt" as @s
+card p2 hand "Card Helm" as @e
+mana p2 {3}{B}{R}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @e
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @c
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 37
+life p1 40

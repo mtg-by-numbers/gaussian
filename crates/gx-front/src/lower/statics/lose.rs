@@ -50,3 +50,25 @@ pub(in crate::lower) fn change(a: &Value) -> Result<Change, Refusal> {
     };
     Ok(Change::LoseKeyword(kw))
 }
+
+/// The one change of a static that says "lose [keyword] and can't have or gain [keyword]" (CR
+/// 113.11), or `None` for any other list. A ban without the loss is not printed: it refuses as the
+/// kind of its rule.
+pub(in crate::lower) fn barred(changes: &[Value]) -> Option<Result<Change, Refusal>> {
+    let [lost, rule] = changes else { return None };
+    if kind(lost) != Some("LosesAbility") || kind(rule) != Some("Rule") {
+        return None;
+    }
+    let ban = args(rule).get("CantGainAbility")?;
+    if ban != args(lost) {
+        return Some(Err("RuleChange::CantGainAbility".to_owned()));
+    }
+    // Each of the two is read: what is lost is what is barred.
+    let both = change(args(lost)).and_then(|gone| Ok((gone, change(ban)?)));
+    Some(both.and_then(|both| match both {
+        (Change::LoseKeyword(gone), Change::LoseKeyword(k)) if gone == k => {
+            Ok(Change::CantHaveKeyword(k))
+        }
+        _ => Err("RuleChange::CantGainAbility".to_owned()),
+    }))
+}

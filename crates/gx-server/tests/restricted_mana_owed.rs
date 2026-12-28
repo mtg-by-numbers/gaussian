@@ -25,7 +25,7 @@ use gx_front::lower::Lowered;
 use gx_server::json::Out;
 use gx_server::posed;
 use gx_server::session::{Dv, Scratch, St};
-use gx_server::view::{self, Defs, For};
+use gx_server::view::{self, Defs, For, Numbers};
 use gx_server::wire;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::NoJournal;
@@ -218,10 +218,12 @@ fn owed_of(
     let mut out = Out::new();
     out.obj();
     {
+        let nums = Numbers::of(g);
         let mut f = For {
             g,
             seat,
             defs: &mut defs,
+            nums: &nums,
         };
         view::write_ask(&mut out, &mut f, pulled.then_some(&ch), book, &p);
     }

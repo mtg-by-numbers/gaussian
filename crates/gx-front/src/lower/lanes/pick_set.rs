@@ -200,6 +200,8 @@ impl Reads<'_> {
             "Selected" if !self.prepared && mine => at(self.id),
             "Unselected" if !self.prepared && mine => at(self.id + IDS),
             "One" if self.result(args(v)) => at(self.id),
+            // What a permission to play the pick calls it (`player_rule::named`; CR 601.3).
+            "Transition" if !self.prepared && !self.many && field(args(v), "result").int() == Some(self.r) => at(self.id),
             "Union" if !self.also.is_empty() && selections(v)? == self.all() => at(self.id),
             "Zone" if self.others(v) => at(self.id + IDS),
             _ => None,
@@ -529,8 +531,8 @@ fn chosen(
     let from = field(x, "objects");
     let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown, each };
     if let Some(kinds) = kinds {
-        let sets = of_each(x, kinds).filter(|_| !at_random && rule.is_none()).ok_or_else(|| shape("pick for each"))?;
-        return picked(field(x, "player"), (&one_or_none(), false, None), (reads, sets), rest, base);
+        let sets = of_each(x, kinds, false).filter(|_| !at_random && rule.is_none()).ok_or_else(|| shape("pick for each"))?;
+        return picked(field(x, "player"), (&one_of(false), false, None), (reads, sets), rest, base);
     }
     let (then, sets) = then_picks(x, r, rest);
     if then.is_empty() || at_random || enters || rule.is_some() {
@@ -549,8 +551,8 @@ fn chosen(
 }
 
 /// "Up to one".
-fn one_or_none() -> Value {
-    obj(vec![("UpTo", node("Constant", Value::Int(1)))])
+fn one_of(must: bool) -> Value {
+    obj(vec![(if must { "AsManyAsCan" } else { "UpTo" }, node("Constant", Value::Int(1)))])
 }
 
 /// The selections `v` is: one's, or a union's.
@@ -569,9 +571,9 @@ fn selections(v: &Value) -> Option<Vec<i64>> {
 }
 
 /// "A creature card and/or a land card" of the choice `x`: the offered objects of each of `kinds`,
-/// when up to one of each is chosen.
-fn of_each(x: &Value, kinds: &[Value]) -> Option<Vec<ObjSet>> {
-    let n = field(x, "count").get("UpTo").and_then(constant)?;
+/// when up to one of each is chosen, or one of each there is (`must`, CR 609.3).
+fn of_each(x: &Value, kinds: &[Value], must: bool) -> Option<Vec<ObjSet>> {
+    let n = field(x, "count").get(if must { "AsManyAsCan" } else { "UpTo" }).and_then(constant)?;
     if i64::try_from(kinds.len()) != Ok(n) || kinds.iter().any(by_name) {
         return None;
     }
@@ -754,13 +756,14 @@ fn steps_from(
         return instructions_at(rest, base);
     };
     let mut kinds = None;
+    let must = field(step, "count").get("AsManyAsCan").is_some();
     let rule = match field(step, "constraints").arr().unwrap_or(&[]) {
         [] => None,
         [c] if c.get("OneForEach").is_some() => {
             kinds = field(c, "OneForEach").arr();
             // "Choose a creature card with mana value 1, then do the same for 2 and 3": one that is
-            // there has to be chosen (CR 608.2d), where the data says up to three.
-            if kinds.is_some_and(|k| k.iter().any(by_number)) {
+            // there has to be chosen (CR 608.2d), so data that says up to three is refused.
+            if !must && kinds.is_some_and(|k| k.iter().any(by_number)) {
                 return Err(shape("pick for each number"));
             }
             None
@@ -792,8 +795,8 @@ fn steps_from(
         return Err(shape("pick in several steps"));
     }
     if let Some(kinds) = kinds {
-        let sets = of_each(step, kinds).filter(|_| !at_random).ok_or_else(|| shape("pick for each"))?;
-        return picked(by, (&one_or_none(), false, None), (reads, sets), rest, base);
+        let sets = of_each(step, kinds, must).filter(|_| !at_random).ok_or_else(|| shape("pick for each"))?;
+        return picked(by, (&one_of(must), false, None), (reads, sets), rest, base);
     }
     picked(by, (field(step, "count"), at_random, rule), (reads, Vec::new()), rest, base)
 }

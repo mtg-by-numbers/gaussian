@@ -212,6 +212,8 @@ pub mod mana_spent {
     pub const VS_POWER: u16 = 0x0200;
     /// Flag in the same id: compare with the source's toughness (CR 702.191a).
     pub const VS_TOUGHNESS: u16 = 0x0400;
+    /// Flag in the same id: compare with the mana value of the spell itself, its X counted (CR 202.3e).
+    pub const VS_MANA_VALUE: u16 = 0x0800;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

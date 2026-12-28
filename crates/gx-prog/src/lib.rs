@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod again;
+pub mod cant_have;
 pub mod card;
 pub mod casting;
 pub mod cda;

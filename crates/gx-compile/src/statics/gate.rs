@@ -119,6 +119,23 @@ fn history_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     }
 }
 
+/// [`f::LINK`] of a filter that asks for a link row of the object it tests which the walk reads and
+/// which wakes it as it is written (`gx-view::derive::dynamic`): the counters put on it this turn (CR
+/// 122.6), its pair (CR 702.95b) and the last turns it attacked in (CR 508.1). Else `0`.
+fn link_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
+    if pf.reads_counters_put() || pf.reads_pair() || pf.last_attack().is_some() {
+        f::LINK
+    } else {
+        0
+    }
+}
+
+/// Whether `pf` asks for a mark that nothing fills: a count fills none, the walk only those of
+/// [`link_reads`].
+fn unread_mark(pf: &gx_prog::filter::Filter, counted: bool) -> bool {
+    pf.reads_mark() && (counted || crate::filter::sites::unwalked(pf).is_some())
+}
+
 /// What the filter of a count may read of the permanents it counts, beside their zone and
 /// characteristics, and of its context. The walk counts again when a status moves while such a gate
 /// is live (`gx-view` `ce::head::special::STATUS_SCOPE`; CR 110.5), when a counter comes or goes (CR
@@ -164,13 +181,13 @@ pub(super) fn filter(
     };
     no_common_colour(filter, what)?;
     let counted = what == "controls where";
-    let fills = crate::filter::fills::GATE * u16::from(counted);
+    let fills = [gx_prog::filter::needs::MARK, crate::filter::fills::GATE][usize::from(counted)];
     let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
     let moves = match what {
         "controls where" => counted_reads(&pf),
         // CR 110.5, 506.4: the host's own status, which the walk reads again as it moves (`gx-view`
         // `ce::cond::reads_status`).
-        "host matches" => history_reads(&pf) | f::TAPPED | f::COMBAT,
+        "host matches" => history_reads(&pf) | link_reads(&pf) | f::TAPPED | f::COMBAT,
         _ => 0,
     };
     // A rules-layer part reads power and toughness final (CR 613.11, 613.4).
@@ -185,7 +202,7 @@ pub(super) fn filter(
         && !pf.reads_combat_defender()
         && !pf.reads_defending()
         && pf.ctx_reads & !(f::ZONE | f::CONTROLLER | moves & f::ATTACH) == 0
-        && !pf.reads_mark()
+        && !unread_mark(&pf, counted)
         && !pf.reads_chosen()
         && !(pf.reads_counters() && (!counted || pf.reads_host()));
     if !reads_ok {
@@ -243,13 +260,8 @@ pub(super) fn source_filter(
     no_common_colour(filter, what)?;
     let fills = crate::filter::fills::SCOPE | gx_prog::filter::needs::MARK;
     let pf = crate::filter::compile_with(filter, Site::Other, st, fills)?;
-    // CR 122.6, 702.95b: a link row, which wakes the walk as it is written (`gx-view::derive::dynamic`).
-    let put = if pf.reads_counters_put() || pf.reads_pair() {
-        f::LINK
-    } else {
-        0
-    };
-    let status = put | f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
+    let status =
+        link_reads(&pf) | f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
     if crate::filter::sites::unwalked(&pf).is_some()
         || pf.chars_reads & !CHARS != 0
         || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::CONTROLLER | status) != 0

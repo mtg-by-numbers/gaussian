@@ -227,7 +227,7 @@ fn gets(ops: &[Op], prop: u8) -> bool {
 pub const LINK_ORIGIN: u16 = 0x7FBD;
 
 /// The link id that says an ability was made, or a card exiled by one, while a copy effect gave its source
-/// its abilities (CR 607.5, 607.5a): the value is the card that was copied. A card link and a choice of the
+/// its abilities (CR 607.5, 607.5a): the value is the number of that effect. A card link and a choice of the
 /// source's own are none of its.
 pub const MADE_UNLINKED: u16 = 0x7F4E;
 
@@ -600,6 +600,11 @@ pub enum On {
     CompletesDungeon,
     /// A player shuffles their library (CR 701.24a): the `Shuffle` of it, whatever is in it. Appended.
     Shuffles,
+    /// A player wins a coin flip (CR 705.2): the `Chance` of a coin that was called and came up as called. Appended.
+    WinsFlip,
+    /// A player does the act of this `act_kind`, one from 23 on (CR 603.2): the `Act` row that
+    /// [`crate::enter::DESIGNATE_ACT`] records, `seat` the player and `b` its amount. Appended.
+    Acts(u8),
 }
 
 /// Sorts of activated abilities (`Program::ability_sort`), 0 for one no trigger names, and the word of

@@ -25,7 +25,7 @@ use super::filter::{colour, filter};
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
 use gx_ir::ability::{Ability, AbilitySort, Limits, Repl, TriggerEvent};
-use gx_ir::casting::{Casting, Pips};
+use gx_ir::casting::{AltCost, Casting, Pips};
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
@@ -92,6 +92,21 @@ pub const MECHANICS: &[&str] = &[
     // Only as what a card in exile gains, `super::effect_on`; refused by name anywhere else.
     "BasicSuspend",
 ];
+
+/// The alternative cost a mechanic name says (CR 118.9): how its cost is marked when it is paid,
+/// and what "if its surge cost was paid" asks for.
+pub(super) fn alt_cost(name: &str) -> Option<AltCost> {
+    Some(match name {
+        "Evoke" => AltCost::Evoke,
+        "Impending" => AltCost::Impending,
+        "Spectacle" => AltCost::Spectacle,
+        "Surge" => AltCost::Surge,
+        "Freerunning" => AltCost::Freerunning,
+        "WebSlinging" => AltCost::WebSlinging,
+        "Sneak" => AltCost::Sneak,
+        _ => return None,
+    })
+}
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
 /// kinds that does not lower (a name is vocabulary, `Mechanic::<name>`).

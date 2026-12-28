@@ -77,7 +77,7 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
         cond::STEP => super::step_row(g, c, ctl),
         cond::FIRST_TURNS => super::first_turns(g, c, ctl),
         cond::PARTY_SIZE => super::own_total(g, v, prog, c, ctl),
-        cond::DISTINCT_COLOURS => distinct::holds(g, v, prog, c, &cx),
+        cond::DISTINCT_COLOURS | cond::DISTINCT_POWERS => distinct::holds(g, v, prog, c, &cx),
         cond::ACTIVE => {
             let seat = if c.value & 2 != 0 { actor } else { Some(ctl) };
             seat.is_some_and(|s| (g.regions().turn_plan.active == s) == (c.value & 1 != 0))
@@ -94,7 +94,8 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
         | cond::HIGHEST_OF
         | cond::OPP_COUNT
         | cond::DEFENDER_MOST_LIFE
-        | cond::DEFENDER_COUNT => compare::holds(g, v, prog, c, &cx, (ctl, None)),
+        | cond::DEFENDER_COUNT
+        | cond::DEFENDER_COUNTERS => compare::holds(g, v, prog, c, &cx, (ctl, None)),
         // A kind of `cond::OUTSIDE_TRIGGER` without an arm would read as "the
         // condition is not met".
         _ => {

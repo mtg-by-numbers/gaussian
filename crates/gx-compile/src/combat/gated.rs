@@ -11,6 +11,7 @@
 //! | Condition | Row |
 //! |---|---|
 //! | the defending player controls `n` of a kind (CR 506.2, 508.5) | a count of that player's permanents |
+//! | the defending player has `n` counters, or controls the most of a kind | [`cond::DEFENDER_COUNTERS`], [`cond::DEFENDER_UNBEATEN`] |
 //! | cards in your graveyard, you are the monarch, the host is so, its opposite | `replace::turn::repl_cond` |
 //! | the source is so, you control `n`, your life | [`crate::player_rule::seat_cond`] |
 //!
@@ -23,7 +24,7 @@
 use crate::filter::{self, Refusal, Site, Subtypes, fills};
 use crate::layout::Row;
 use crate::rule::Kind;
-use gx_ir::arith::Expr;
+use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::change::Change;
 use gx_ir::filter::{
     Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, SeatDesignation, Zone,
@@ -52,7 +53,7 @@ pub(crate) fn checks(
     if rules.is_empty() {
         return Ok(None);
     }
-    if matches!(c, StaticCond::DefenderControls { .. }) && s.scope != Scope::This {
+    if of_defender(c) && s.scope != Scope::This {
         // Each creature of a set has a defending player of its own (CR 508.5a).
         return Err("engine:defending player condition scope".to_owned());
     }
@@ -106,10 +107,20 @@ fn as_check(r: &Rule, c: &StaticCond) -> Option<Rule> {
 /// Whether the layers can't answer `c`: it asks whom the source attacks, or for a power or toughness.
 fn late(c: &StaticCond) -> bool {
     match c {
-        StaticCond::DefenderControls { .. } => true,
+        c if of_defender(c) => true,
         StaticCond::HostMatches(f) | StaticCond::SourceMatches(f) => sized(f),
         _ => false,
     }
+}
+
+/// Whether `c` is asked of the player its source attacks (CR 506.2, 508.5).
+pub(crate) fn of_defender(c: &StaticCond) -> bool {
+    matches!(
+        c,
+        StaticCond::DefenderControls { .. }
+            | StaticCond::DefenderCounters(..)
+            | StaticCond::DefenderControlsMost(_)
+    )
 }
 
 /// Whether `f` compares a power or a toughness.
@@ -134,6 +145,22 @@ pub(crate) fn condition(c: &StaticCond, st: &Subtypes) -> Result<Cond, Refusal> 
             value: (*n).into(),
         });
     }
+    if let StaticCond::DefenderCounters(k, n) = c {
+        return Ok(Cond {
+            kind: cond::DEFENDER_COUNTERS,
+            cmp: gx_prog::filter::cmp::GE,
+            value: i16::from_le_bytes([*n, crate::routine::counter::seat_of(*k)?]),
+            ..Cond::NONE
+        });
+    }
+    if let StaticCond::DefenderControlsMost(f) = c {
+        return Ok(Cond {
+            kind: cond::OPP_MORE_COUNT,
+            filter: filter::compile(f, Site::Other, st)?,
+            value: cond::DEFENDER_UNBEATEN,
+            ..Cond::NONE
+        });
+    }
     match state(c) {
         Some(c) => crate::replace::turn::repl_cond(&c, st, false),
         None => crate::player_rule::seat_cond(c, st),
@@ -153,6 +180,16 @@ fn state(c: &StaticCond) -> Option<IrCond> {
                 filter: (**filter).clone(),
             };
             least(yours, *n)
+        }
+        StaticCond::PowersAtLeast { filter, n } => {
+            let set = ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: (**filter).clone(),
+            };
+            let powers = Expr::Distinct(set, DistinctProp::Powers);
+            let powers = Value::Expr(Box::new(powers));
+            IrCond::Compare(powers, Cmp::Ge, Value::Fixed((*n).into()))
         }
         StaticCond::YouAreMonarch => IrCond::Holds(SeatDesignation::Monarch, PlayerRef::You),
         StaticCond::TurnHistory(h, n) => {

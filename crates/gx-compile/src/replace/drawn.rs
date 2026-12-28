@@ -9,6 +9,7 @@ use crate::filter::Refusal;
 use gx_ir::ability::{DrawnInstead, Repl};
 use gx_ir::effect::Body;
 use gx_ir::filter::PlayerSet;
+use gx_ir::shield::BodyAct;
 pub use gx_prog::repl::drawn::{AND_LOSE, WIN};
 
 /// The most cards one replaced draw may become.
@@ -40,8 +41,8 @@ fn routine(instead: &DrawnInstead) -> Result<u16, Refusal> {
     })
 }
 
-/// What `r`, or the replacement that it holds under a condition, has a player do in place of a draw, when that is
-/// a routine of its own.
+/// What `r`, or the replacement that it holds under a condition, has a player do in place of a draw or after
+/// damage, when that is a routine of its own (CR 614.11, 615.5).
 pub(crate) fn run(r: &Repl) -> Option<&Body> {
     match r {
         Repl::When { repl, .. } => run(repl),
@@ -49,6 +50,10 @@ pub(crate) fn run(r: &Repl) -> Option<&Body> {
             instead: DrawnInstead::Run(b),
             ..
         } => Some(b),
+        Repl::DamageBody(x) => x.steps.iter().find_map(|s| match &s.act {
+            BodyAct::Run(b) => Some(&**b),
+            _ => None,
+        }),
         _ => None,
     }
 }

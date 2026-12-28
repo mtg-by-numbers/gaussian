@@ -505,6 +505,17 @@ fn sized(keep: &[Filter], guards: &[DynCompare]) -> bool {
         && !crate::toggle::on("noncreature-permanent-has-power-zero")
 }
 
+/// The owner guard of "that defending player owns", taken out of the static tests `keep`: a card in a zone
+/// that all players share has no controller to ask for (CR 108.3, 108.4a, 506.2).
+fn defenders(keep: &mut Vec<Filter>) -> Option<(PlayerRef, bool)> {
+    let theirs = Filter::Owner(Relation::DefendingPlayerOfSource);
+    let at = keep.iter().position(|f| *f == theirs)?;
+    keep.remove(at);
+    // Wrong compile (CR 108.3): whoever owns it.
+    let any = crate::toggle::on("defending-player-relation-dropped");
+    (!any).then_some((PlayerRef::DefendingPlayerOf(ObjRef::Source), true))
+}
+
 /// Splits an `ObjSet::Zone` into its static filter, excluded-object skips,
 /// dynamic owner guard, and dynamic `Filter::Compare` guards.
 pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
@@ -544,7 +555,7 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
         keep.push(Filter::Type(CardType::Creature));
     }
     let owner = match players {
-        None | Some(PlayerSet::All) => None,
+        None | Some(PlayerSet::All) => defenders(&mut keep),
         Some(PlayerSet::One(PlayerRef::You)) => {
             keep.push(Filter::Owner(Relation::You));
             None

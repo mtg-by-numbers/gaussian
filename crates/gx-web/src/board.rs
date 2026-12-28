@@ -6,12 +6,12 @@
 //! of every message), or, when the viewpoint is a viewer that is no seat
 //! (`gx_server::view::PUBLIC`, `ALL`), the viewer's `view` and `defs`. An
 //! object's card is known only when the session wrote `card` for it (CR
-//! 400.2), and nothing is remembered about a slot across views, so a card
+//! 400.2), and nothing is remembered about a number across views, so a card
 //! that went back into a hidden zone loses its name with the next view.
 //!
-//! Object ids: the reference client keys objects by id, and gaussian reuses
-//! a slot after its object ceases to exist (CR 400.7). The adapter counts
-//! the `move` events of each slot and writes `id = moves * 65536 + slot + 1`,
+//! Object ids: the reference client keys objects by id, and a number may be
+//! used again after its object ceases to exist (CR 400.7). The adapter counts
+//! the `move` events of each number and writes `id = moves * 65536 + number + 1`,
 //! so an object that changes zones is a new object to the client.
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
@@ -60,7 +60,7 @@ pub struct Def {
 /// One object as written by the session.
 #[derive(Clone, Debug, Default)]
 pub struct Obj {
-    /// Its slot.
+    /// Its number (`o`; a slot, or past every slot for a hidden object).
     pub slot: u16,
     /// Its card, when the seat may see it.
     pub card: Option<u16>,
@@ -74,7 +74,7 @@ pub struct Obj {
     pub dmg: i64,
     /// Counters: (kind id, count), as the session lists them (CR 122).
     pub ctr: Vec<(i64, i64)>,
-    /// The slot of the object it is attached to (CR 701.3).
+    /// The number of the object it is attached to (CR 701.3).
     pub att: Option<u16>,
     /// Power and toughness after layer 7, when the session sent them (the
     /// engine's `chars`, CR 613.4).

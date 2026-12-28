@@ -412,6 +412,7 @@ fn repl_rows(x: &Repl, r: &mut Rows, st: &Subtypes) -> Result<(), Refusal> {
         | Repl::Entering(_)
         | Repl::ToGraveyardInstead { .. }
         | Repl::DiesInstead { .. }
+        | Repl::MovedThen { .. }
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::SelfDiscardedInstead { .. }
         | Repl::RegenerateSelf

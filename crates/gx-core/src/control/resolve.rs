@@ -350,9 +350,15 @@ pub(crate) fn resolve_ctx<G: GameStore>(
         }
         // CR 603.2, 120.3: "that much", `counters[1]` bits 0 to 15 (08 "Event words").
         if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventN as usize) {
-            *s = si
+            let n = si
                 .and_then(|i| g.regions().slots.get(i))
                 .map_or(0, |x| x.counters_1 & 0xFFFF);
+            // CR 615.5: a text after damage that no event triggered has the amount of that damage.
+            *s = if n == 0 {
+                super::replace::damage_before(g)
+            } else {
+                n
+            };
         }
     } else if ability && slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
         // CR 702.49c, 400.7j: choice word 0 is the defender bound at cost; else `u32::MAX`.

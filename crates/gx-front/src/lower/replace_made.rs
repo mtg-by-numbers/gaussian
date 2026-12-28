@@ -769,6 +769,13 @@ fn own(f: Filter) -> Filter {
 
 /// One object or player the effect names, or whatever passes as the damage would be dealt.
 fn recipients(r: &Value) -> Option<MadeTo> {
+    // "Those permanents": the ones an earlier effect of the text was for (CR 608.2c, 611.2c).
+    if let Some(of) = r.get("Objects").filter(|f| kind(f) == Some("InSet"))
+        && kind(args(of)) == Some("Affected")
+        && let Ok(set @ ObjSet::Affected(_)) = filter::set(args(of))
+    {
+        return Some(MadeTo::Named(Recipient::Objects(set)));
+    }
     if let Some(t) = r.get("Target") {
         return Some(MadeTo::Named(Recipient::Target(
             filter::target_index(t).ok()?,
@@ -819,7 +826,7 @@ fn printed(a: &Value) -> Option<Effect> {
     let (once, amount) = limit(field(a, "limit"))?;
     let until = until(field(a, "duration"))?;
     let body = field(a, "body");
-    let unread = |i| field(args(i), "result").uint().is_some_and(|n| n >= UNUSED);
+    let unread = |i: &Value| field(args(i), "result").uint().is_some_and(|n| n >= UNUSED);
     if amount.is_some() {
         return None;
     }
@@ -838,16 +845,22 @@ fn printed(a: &Value) -> Option<Effect> {
     let Ability::Replacement(repl) = read?.ok()? else {
         return None;
     };
-    let repl = super::replace_draw::made(repl, &x);
-    // A result something else reads has no place in the row, but in the text of a routine, which has its own.
-    let routine = matches!(
-        &repl,
-        Repl::DrawInstead {
-            instead: DrawnInstead::Run(_),
-            ..
-        }
-    );
-    if !routine && !field(body, "instructions").arr()?.iter().all(unread) {
+    let mut repl = super::replace_draw::made(repl, &x);
+    // The tokens that follow damage are a permanent's own, or a text makes them.
+    if let Repl::DamageBody(b) = &mut repl
+        && b.steps.iter().any(|s| matches!(s.act, BodyAct::Tokens(_)))
+    {
+        **b = super::replace_body::followed(field(field(&x, "event"), "Damage"), &x)?;
+    }
+    // A result something else reads has no place in the row, but in the text of a routine, which has its
+    // own, and in what follows damage, which reads how much was prevented.
+    let ins = field(body, "instructions").arr()?;
+    let own = match &repl {
+        Repl::DrawInstead { instead, .. } => matches!(instead, DrawnInstead::Run(_)),
+        Repl::DamageBody(b) => !b.steps.is_empty() && ins.last().is_some_and(unread),
+        _ => false,
+    };
+    if !own && !ins.iter().all(unread) {
         return None;
     }
     // What an effect makes has no permanent for the counters, and its player is not asked.

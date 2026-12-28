@@ -437,7 +437,10 @@ where
     };
     for k in 0..2 {
         if let Some((id, n)) = e.counter(k, x) {
-            if k == 1 && !second_holds(g, d, pcx, (e, si, ev))? {
+            // Engine point (CR 614.12, wrong): the other counters of one condition come without it.
+            let both = e.flags & gx_prog::enter::flags::PAIR0_IF != 0
+                && !gx_state::mutant::on("enter-pair0-if-ignored");
+            if (k == 1 || both) && !second_holds(g, d, pcx, (e, si, ev))? {
                 continue;
             }
             grant::add_counter(acc, id, u16::from(n))?;

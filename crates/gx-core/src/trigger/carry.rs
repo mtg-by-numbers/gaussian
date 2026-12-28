@@ -8,8 +8,9 @@
 //! them (CR 400.7, 122.2). The count is taken here, kept in the match, and
 //! written into the pending row's amount, which resolution hands the routine
 //! as `ctx.event_n` (`control::resolve`). `gx-compile` reads it only on such a
-//! row (`routine::counters_lki`), so the amount every other `ZoneMove` match
-//! carries is never read.
+//! row (`routine::counters_lki`). The match of a card discarded to be cycled
+//! carries the X of that ability (CR 107.3a), which its trigger reads; the amount
+//! any other `ZoneMove` match carries is never read.
 //!
 //! Cost: one kind compare and one source compare per phase-2 match; a slot
 //! lookup and a walk of its counter cells only for a program trigger of its

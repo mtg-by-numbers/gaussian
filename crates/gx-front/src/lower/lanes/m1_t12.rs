@@ -72,6 +72,18 @@ fn ability(a: &Value) -> Answer<Ability> {
     }
 }
 
+/// The `ReflexiveTrigger` operation `op` as one that is put wherever its text is reached and `only`
+/// holds, if it has no condition of its own (CR 603.12a).
+pub(in crate::lower) fn waits_for_nothing(op: &Value, only: Option<Value>) -> Value {
+    let a = with(args(op), AFTER, Value::Int(CARRIED));
+    let plain = args(op).get("condition").is_none_or(Value::is_null);
+    match only {
+        Some(c) if plain => with(op, "args", with(&a, "condition", c)),
+        Some(_) => op.clone(),
+        None => with(op, "args", a),
+    }
+}
+
 /// A `ReflexiveTrigger` operation: its effect.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     (k == "ReflexiveTrigger").then(|| reflexive(a))
@@ -246,6 +258,15 @@ fn numbered(a: &Value) -> Result<Effect, Refusal> {
     let bd_orig = a.get("body");
     // CR 603.3c, 700.2: its modes are chosen as it is put on the stack, as any trigger's.
     if let Some(body) = crate::lower::modal::trigger(a) {
+        return Ok(Effect::Reflexive {
+            after,
+            body: Box::new(body?),
+        });
+    }
+    // CR 601.2d, 603.12: an amount divided as the trigger is put on the stack.
+    if let (Some(ann), Some(bd)) = (ann_orig, bd_orig)
+        && let Some(body) = super::m1_t5::part(ann, bd)
+    {
         return Ok(Effect::Reflexive {
             after,
             body: Box::new(body?),

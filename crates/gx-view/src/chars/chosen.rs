@@ -56,6 +56,12 @@ pub fn size_index(facts: &Facts<'_>, obj: u32) -> Option<u8> {
     size.ask.read(v).map(|i| i as u8)
 }
 
+/// The register of a copy effect's record that holds its number, from 1: the smallest that no other copy effect and
+/// no row of [`MADE_UNLINKED`] has as it is made (`gx_core::exec::effect::copied`), or 0 in a program with
+/// no ability linked to cards in exile. A pair is known by it. The register means this in a record of layer 1a alone,
+/// whose `layer` byte has no other bit.
+pub const EFFECT_NUMBER: usize = 2;
+
 /// The store slices a choice and the copy effect that unlinks it are read
 /// from, for a caller that holds the regions as well as one with a [`Facts`].
 #[derive(Clone, Copy)]
@@ -131,9 +137,9 @@ impl Choices<'_> {
         !gx_state::mutant::on("chosen-read-through-a-copy") && self.copied(obj).is_some()
     }
 
-    /// The card whose abilities a copy effect newer than the one `obj` entered with gives it: they are
-    /// linked to nothing it had before, a copy of the same card too (CR 607.5, 613.2a). For one that has left,
-    /// the card it was a copy of then (`gx_core::act::left_copy`; CR 603.10a), until the turn ends. A merged
+    /// The number ([`EFFECT_NUMBER`]) of the copy effect newer than the one `obj` entered with that gives it its
+    /// abilities: they are linked to nothing it had before, by an earlier copy of the same card too (CR 607.5, 613.2a).
+    /// For one that has left, the effect then (`gx_core::act::left_copy`; CR 603.10a), until the turn ends. A merged
     /// permanent is linked as before (CR 731.2a). One pass over the live `ce` records.
     pub fn copied(&self, obj: u32) -> Option<u16> {
         let o = ObjRef::from_u32(obj);
@@ -156,13 +162,24 @@ impl Choices<'_> {
                     let set = self.locked.get(n * stride..(n + 1) * stride);
                     crate::derive::has(set.unwrap_or(&[]), si)
                 });
-            if r.layer == layer::L1A && scoped && newest.is_none_or(|n| r.ts >= n.ts) {
+            if gx_state::event::emit::record_layer(r) == layer::L1A
+                && scoped
+                && newest.is_none_or(|n| r.ts >= n.ts)
+            {
                 newest = Some(r);
             }
         }
         newest
             .filter(|r| r.routine != BUILTIN_ENTRY_COPY_ROUTINE)
-            .map(|r| r.regs[0] as u16)
+            .map(|r| {
+                // Engine point (CR 607.5): wrong, two effects that copy the same card give one pair.
+                let by_card = gx_state::mutant::on("copied-pair-named-by-card");
+                (if by_card {
+                    r.regs[0]
+                } else {
+                    r.regs[EFFECT_NUMBER]
+                }) as u16
+            })
     }
 }
 

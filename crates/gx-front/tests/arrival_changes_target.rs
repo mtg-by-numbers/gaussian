@@ -30,6 +30,7 @@ const ENTER_CHANGED: &[&str] = &[
     "3ae3b901-4d36-40e2-b861-26209fa1e823",
     "3b577179-10d0-43f1-ac17-9dd2d12c965d",
     "3cbed112-9f2b-46b4-a9c3-bfd8a6856f79",
+    "40262ae5-1472-4777-b759-d1752c0b0148",
     "48848570-00c4-4a89-a84c-e3df47a8b0d2",
     "4d891515-39da-492e-ac19-1aa524245449",
     "4df179b4-7c6b-4e63-9d7d-62f4df377989",
@@ -67,7 +68,6 @@ const ENTER_CHANGED: &[&str] = &[
     "d748bad4-dd4c-4553-9fcc-e462260f6ff3",
     "d90a5213-3363-4cd1-97d6-4fc057f78b2a",
     "dcc51bcb-a61e-471f-8a01-7fcbc069fcba",
-    "e7c5a568-3855-4a20-9edf-01a8a6a4ba97",
     "f9b46a1a-474f-4fac-8d71-131c1720e4c0",
     "fdfac093-a5c0-47b4-9052-e0af517d83cf",
 ];

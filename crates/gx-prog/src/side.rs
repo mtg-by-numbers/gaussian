@@ -38,6 +38,15 @@ pub const TARGET_WATCH: u8 = 7;
 /// No table: some card, or token a card makes, has "enchant player" (CR 702.5d), and nothing else stays attached to
 /// a player (CR 704.5m). Without it no Aura is looked for on a player with protection (CR 702.16c).
 pub const PLAYER_AURA: u8 = 10;
+/// No table: some filter asks whether a creature attacked in a player's last turn
+/// ([`crate::filter::atom::ATTACKED_LAST_TURN`]), so each turn that ends marks its attackers (CR 508.1).
+pub const LAST_ATTACKS: u8 = 11;
+/// No table: some card may be cast from exile by its own permission (`casting::Casting::exile_own`; CR 601.3).
+/// Without it nobody looks through the exile zone for one.
+pub const EXILE_OWN: u8 = 12;
+/// No table: the filter of some static's scope names a zone ([`Filter::reads_zone`]), printed, given or made by
+/// an effect, so its members may lie off the battlefield (CR 611.3a). Without it a walk that widens looks for none.
+pub const ZONE_SCOPE: u8 = 13;
 
 /// The most rows table [`PERMIT`] holds: what 12 bits name.
 pub const PERMIT_ROWS: usize = 1 << 12;

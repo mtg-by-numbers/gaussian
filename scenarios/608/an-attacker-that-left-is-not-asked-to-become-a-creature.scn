@@ -1,0 +1,38 @@
+# An attacking creature with flying may become a 4/4 Dragon by the ability of another permanent (Oracle id
+# 0a570fdb-2104-4592-b158-5b5d88f1d087). The attacker is destroyed first; there is nothing left to become one, so
+# nothing is asked (CR 608.2d).
+scenario an-attacker-that-left-is-not-asked-to-become-a-creature
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Dragon Maker" oracle 0a570fdb-2104-4592-b158-5b5d88f1d087
+def "Flyer" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+
+[setup]
+card p1 battlefield "Dragon Maker" as @s
+card p1 battlefield "Flyer" as @x
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat number 5
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 op DESTROY @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @x graveyard
+zone @s battlefield

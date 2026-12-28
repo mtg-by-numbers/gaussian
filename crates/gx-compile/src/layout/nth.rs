@@ -15,7 +15,7 @@
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::arith::WatchEdge;
 use gx_ir::effect::Body;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
@@ -64,6 +64,7 @@ fn tally(
                 players: PlayerSet::One(PlayerRef::You),
                 cards,
                 cycled: true,
+                by_player: false,
             },
         ) if n == 1 => {
             routine::m1p::history::watch_in(WatchEdge::Cycled, cards, &mut c.watches, st)?
@@ -74,6 +75,13 @@ fn tally(
         // CR 701.25d: each surveil counts once, however many cards.
         (On::Surveils, _) if n == 1 => routine::m1p::history::watch_in(
             WatchEdge::Surveilled,
+            &Filter::Any,
+            &mut c.watches,
+            st,
+        )?,
+        // CR 603.2, 503.1: every upkeep of the turn counts, also one before the source was there.
+        (On::Step(_), _) if n == 1 => routine::m1p::history::watch_in(
+            WatchEdge::UpkeepBegan,
             &Filter::Any,
             &mut c.watches,
             st,
@@ -139,6 +147,7 @@ fn first_batch(ev: &TriggerEvent, watches: &mut Vec<Watch>, st: &Subtypes) -> Re
             players: PlayerSet::One(PlayerRef::You),
             cards,
             cycled: false,
+            ..
         } => (WatchEdge::Discarded, cards.clone()),
         TriggerEvent::ZoneChange {
             from: None,
@@ -158,10 +167,18 @@ fn first_batch(ev: &TriggerEvent, watches: &mut Vec<Watch>, st: &Subtypes) -> Re
 }
 
 /// Whether the first time each turn of `ev` is counted by a watch: a surveil, a cycled card, any batch of discards, and a
-/// batch of cards put into a graveyard from anywhere ([`first_batch`]).
+/// batch of cards put into a graveyard from anywhere ([`first_batch`]). So is an upkeep (CR 500.9): the
+/// once-each-turn mark would take an added one for the first if the source came late.
 fn by_watch((on, batch): (On, bool), ev: &TriggerEvent) -> bool {
     on == On::Surveils
-        || matches!(ev, TriggerEvent::Discarded { cycled: true, .. })
+        || matches!(
+            ev,
+            TriggerEvent::Discarded { cycled: true, .. }
+                | TriggerEvent::Step {
+                    step: Step::Upkeep,
+                    ..
+                }
+        )
         || batch
             && (on == On::Discard
                 || matches!(
@@ -174,10 +191,12 @@ fn by_watch((on, batch): (On, bool), ev: &TriggerEvent) -> bool {
                 ))
 }
 
-/// Whether a wrong compile takes the first time of `on` for the once-each-turn mark.
-fn marked_first(on: On) -> bool {
+/// Whether a wrong compile takes the first time of `on` (event `ev`) for the once-each-turn mark.
+fn marked_first(on: On, ev: &TriggerEvent) -> bool {
     if on == On::Surveils {
         crate::toggle::on("first-surveil-is-once-each-turn")
+    } else if matches!(ev, TriggerEvent::Step { .. }) {
+        crate::toggle::on("first-upkeep-is-once-each-turn")
     } else {
         crate::toggle::on("first-batch-is-once-each-turn")
     }
@@ -311,11 +330,11 @@ pub(super) fn cond(
         {
             (tally(on, (n, which), ev, body, (st, c))?, 0)
         }
-        // CR 603.2, 603.2c, 701.25d: "one or more", or a surveil, for the first time each turn. Wrong
+        // CR 603.2, 603.2c, 701.25d: "one or more", a surveil or an upkeep, for the first time each turn. Wrong
         // compile (scenario mutants): the once-each-turn mark, which misses what happened before the
         // source was there.
         Some(1) if by_watch((on, batch), ev) => {
-            if marked_first(on) {
+            if marked_first(on, ev) {
                 return Ok((plain()?, this::ONCE_EACH_TURN));
             }
             (tally(on, (1, Which::Nth), ev, body, (st, c))?, 0)

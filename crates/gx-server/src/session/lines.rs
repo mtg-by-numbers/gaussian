@@ -110,16 +110,17 @@ impl<P: Program> Session<P> {
         }
         o.arr_at("events");
         let mut sent = 0usize;
-        {
+        let g = &mut self.g;
+        self.nums.follow(seat, rows, |nums, ev| {
             let mut f = For {
-                g: &mut self.g,
+                g: &mut *g,
                 seat,
                 defs: &mut *defs,
+                nums,
             };
-            for ev in rows {
-                sent += usize::from(view::write_event(&mut o, &mut f, ev));
-            }
-        }
+            sent += usize::from(view::write_event(&mut o, &mut f, ev));
+        });
+        self.nums.catch_up(seat, &mut self.g);
         o.end_arr();
         view::write_defs(&mut o, defs, &self.prog, &self.names);
         o.end_obj();
@@ -151,10 +152,11 @@ impl<P: Program> Session<P> {
                 g: &mut self.g,
                 seat,
                 defs: &mut defs,
+                nums: &self.nums,
             };
             view::write_ask(&mut o, &mut f, pulled.then_some(&ch), &self.prog, p);
             o.arr_at("options");
-            for &c in &p.codes {
+            for c in view::told_order(&mut f, p) {
                 view::write_option(&mut o, &mut f, &self.prog, c, p.topic);
             }
             o.end_arr();
@@ -204,6 +206,7 @@ impl<P: Program> Session<P> {
                 g: &mut self.g,
                 seat,
                 defs: &mut *defs,
+                nums: &self.nums,
             };
             view::write_view_with(&mut o, &mut f, pulled.then_some(&ch));
         }

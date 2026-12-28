@@ -5,6 +5,7 @@ use super::{Seeded, ce, ce_scope, derive};
 use crate::ce::part::Program;
 use crate::chars::scope::{off_field, widens_off_field};
 use crate::derive::Facts;
+use gx_prog::side;
 
 /// Adds every slot a live entry can reach to R ([`super::Reach::Reached`]): the
 /// battlefield segment, and the graveyards and the stack once a static's filter names one of them: a
@@ -37,6 +38,8 @@ pub(super) fn reached(
     for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
         put(set, usize::from(si));
     }
+    // No entry widens the walk in a program with no static that names such a zone.
+    let zones = prog.side_flags() & side::flag(side::ZONE_SCOPE) != 0;
     let mut off = false;
     for i in 0..ce::count_raw(orders) {
         let (scope, _) = ce::scope_flags_at(ents, i);
@@ -56,7 +59,7 @@ pub(super) fn reached(
         {
             put(set, o);
         } else {
-            off = off || widens_off_field(prog, ents, i);
+            off = off || zones && widens_off_field(prog, ents, i);
         }
     }
     if off {

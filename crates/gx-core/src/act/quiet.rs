@@ -222,7 +222,12 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             row.a = draw_nth(g, row.seat(), 0, &[]);
         }
         let hides = whereabouts(g, rows, i, &mut row, exile);
-        emit_one::<J, L, G>((g, d, log), (&row, i, batch), pay.words, &mut has_piles)?;
+        emit_one::<J, L, G>(
+            (g, d, log),
+            (&row, i, batch),
+            (rows, pay.words),
+            &mut has_piles,
+        )?;
         match hides {
             None => {}
             Some(hand_known::After::Forget(seat)) => {
@@ -329,11 +334,11 @@ where
 fn emit_one<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     (g, d, log): (&mut G, &mut G::Derived, &mut L),
     (row, i, batch): (&Event, usize, u16),
-    words: &[u16],
+    (rows, words): (&[Event], &[u16]),
     has_piles: &mut bool,
 ) -> Result<(), ActError> {
     if *has_piles && is_meld_leave(g, row) {
-        emit_pile_leave::<J, L, G>((g, d, log), (row, i, batch), words)?;
+        emit_pile_leave::<J, L, G>((g, d, log), (row, i, batch), (rows, words))?;
     } else {
         emit::<J, L, G>(g, d, log, row, words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
@@ -376,13 +381,15 @@ fn is_meld_leave<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
 
 /// Emits a `ZoneMove` of a melded permanent, then records a `marks::link::PILE_FIRST`
 /// link row on its second card if it reached a public zone so `FOLLOW` can find both cards
-/// (CR 713.8c) with zero cost on non-melded permanents.
+/// (CR 713.8c) with zero cost on non-melded permanents. The counters that the batch's later rows put on the
+/// first card, where the move puts it, are put on the second too: what is done to the object that a melded
+/// permanent becomes is done to both.
 #[cold]
 #[inline(never)]
 fn emit_pile_leave<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     (g, d, log): (&mut G, &mut G::Derived, &mut L),
     (row, i, batch): (&Event, usize, u16),
-    words: &[u16],
+    (rows, words): (&[Event], &[u16]),
 ) -> Result<(), ActError> {
     let extra = {
         let r = g.regions();
@@ -422,6 +429,16 @@ fn emit_pile_leave<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         .with_a(other)
         .with_b(link_word);
     emit::<J, L, G>(g, d, log, &link_ev, &[])
-        .map(|_| ())
-        .map_err(|err| ActError::Emit { row: i as u16, err })
+        .map_err(|err| ActError::Emit { row: i as u16, err })?;
+    // Engine point (CR 713.8c): wrong, the counters are the first card's alone.
+    if gx_state::mutant::on("pile-counters-on-one-card") {
+        return Ok(());
+    }
+    let there = |r: &&Event| r.event_kind() == Some(K::AddCounters) && r.a == first.to_u32();
+    for r in rows.iter().skip(i + 1).filter(there) {
+        let both = Event { batch, ..*r }.with_a(other);
+        emit::<J, L, G>(g, d, log, &both, &[])
+            .map_err(|err| ActError::Emit { row: i as u16, err })?;
+    }
+    Ok(())
 }

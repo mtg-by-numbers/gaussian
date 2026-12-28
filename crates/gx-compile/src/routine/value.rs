@@ -173,9 +173,8 @@ fn of_this_way(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<
         return Some(moved_count(r, c, t));
     }
     match *s {
-        ObjSet::Affected(k) => Some(super::affected::count(k, c, t)),
         ObjSet::Created(_) => Some(super::created::count(t)),
-        _ => None,
+        _ => super::affected::count(s, c, t).transpose(),
     }
 }
 

@@ -1,0 +1,46 @@
+# A card may come back from the graveyard as its owner casts a planeswalker spell (Oracle id
+# c6a67820-5066-462f-a621-1ecab8bf4f97): player 2 exiles it from the graveyard (Oracle id
+# 4ef583ab-e0a0-4e4b-bd65-af766038b1fd) before the ability resolves, so nothing is asked (CR 608.2d).
+scenario a-graveyard-card-at-a-planeswalker-spell-exiled-in-answer-is-not-asked-about
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "It" oracle c6a67820-5066-462f-a621-1ecab8bf4f97
+def "Yard Eater" oracle 4ef583ab-e0a0-4e4b-bd65-af766038b1fd
+def "Walker" oracle a6c05941-2cfb-4dac-a7c0-ab808187eb7c
+
+[setup]
+card p1 graveyard "It" as @it
+card p1 hand "Walker" as @x
+mana p1 {B}{B}{B}{B}{B}
+card p2 battlefield "Yard Eater" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 activate @e target @it
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @it exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @it exile

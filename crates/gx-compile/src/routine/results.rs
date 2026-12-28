@@ -713,7 +713,8 @@ pub(crate) fn any<'a>(set: &'a ObjSet) -> Option<Read<'a>> {
         MovedWhere(k, f) => (*k, Some(&**f), false),
         MovedBefore(k, f) => (*k, Some(&**f), true),
         One(_) | Zone { .. } | EventGroup | Created(_) | NotCreated(_) | Union(_) => return None,
-        Found(_) | ChosenUpTo(_) | Held | RunWord | Affected(_) | Entering(_) | Top(_) => {
+        Found(_) | ChosenUpTo(_) | Held | RunWord | Affected(_) | Entering(_) | Top(_)
+        | CreatedWhere(..) => {
             return None;
         }
     };
@@ -880,7 +881,12 @@ pub(super) fn capture_at(at: usize, s: u8, many: bool, t: &mut Text<'_>) -> Resu
     for (p, d) in wanted.iter().zip(&regs) {
         if let Some(v) = tmp {
             t.lines.push(format!("GET r{v}, r{o}, #{}", prop_code(*p)));
-            t.lines.push(format!("ADD r{d}, r{d}, r{v}"));
+            // Wrong compile (scenario mutant, CR 608.2h): a total is the greatest one alone.
+            let op = match crate::toggle::on("revealed-total-is-the-greatest") {
+                true => "MAX",
+                false => "ADD",
+            };
+            t.lines.push(format!("{op} r{d}, r{d}, r{v}"));
         } else {
             t.lines.push(format!("GET r{d}, r{o}, #{}", prop_code(*p)));
         }

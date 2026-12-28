@@ -444,6 +444,7 @@ pub(crate) fn in_its_turn(
         value: match waits {
             gx_ir::ability::Waits::ExtraTurn => cond::EXTRA_TURN,
             gx_ir::ability::Waits::YourNextTurn => cond::NEXT_TURN,
+            gx_ir::ability::Waits::NextTurn => cond::NEXT_TURN_OF_ANY,
         },
         ..gx_prog::spell::Cond::NONE
     };

@@ -478,6 +478,9 @@ pub enum TriggerEvent {
         cards: Filter,
         /// Only a card that was cycled.
         cycled: bool,
+        /// In a [`Self::Batch`]: "a player discards one or more cards", once for each player who
+        /// does (CR 603.2c), not once for them all.
+        by_player: bool,
     },
     // SIGN: gx-4e1d exploit (D-LABEL, appended)
     /// A creature passing the filter exploits a creature (CR 702.110b, 603.2):
@@ -624,4 +627,9 @@ pub enum PlayerDeed {
     CompletesDungeon,
     /// They shuffle their library (CR 701.24a), also one of no card or one card (CR 701.24e).
     Shuffles,
+    /// They win a coin flip (CR 705.2): one that they called, or that an effect says they win (CR 705.3).
+    WinsFlip,
+    /// They roll one or more dice (CR 706.1), once for each instruction to roll; the event's amount is the
+    /// highest result.
+    RollsDice,
 }

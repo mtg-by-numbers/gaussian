@@ -160,7 +160,7 @@ pub(super) fn trigger_row_with(
     let which = nth::Which::of(ev);
     let (ev, batch, nth, once) = peel_event(ev)?;
     let (ev, pair_other) = blocked::peel(ev);
-    crate::discard::unbatched(ev, batch)?;
+    crate::discard::unbatched(ev, nth.is_some())?;
     let body = &*statetrig::body((ev, batch || once || nth.is_some()), body, st)?;
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
@@ -591,6 +591,8 @@ fn deed_on(deed: PlayerDeed) -> On {
         PlayerDeed::Proliferates => On::Proliferates,
         PlayerDeed::CompletesDungeon => On::CompletesDungeon,
         PlayerDeed::Shuffles => On::Shuffles,
+        PlayerDeed::WinsFlip => On::WinsFlip,
+        PlayerDeed::RollsDice => On::Acts(gx_prog::enter::acts::ROLLED),
     }
 }
 
@@ -780,6 +782,10 @@ fn subject_state(
     }
     if filter.reads_paid_option() && on != On::Cast {
         return Err(filter::KICKED_SITE.into());
+    }
+    // CR 603.2, 601.2i: the targets of the spell itself, chosen as it is cast.
+    if filter.reads_targets_of_stack() && on != On::Cast {
+        return Err(filter::TARGETS_SITE.into());
     }
     Ok(())
 }

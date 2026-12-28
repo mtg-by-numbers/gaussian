@@ -1,0 +1,48 @@
+# Four seats. p1 controls a real creature (4b5c7f11-75f2-4bad-86cd-f0232861f569) and casts a spell at p2 (4457ed35-7c10-48c8-9776-456485fdf070). p2 counters the spell in
+# response: the ability is its own and still puts the counter.
+scenario a-real-creature-keeps-its-counter-as-the-spell-that-targeted-is-countered
+cites 700.1
+source cr-rule 700.1
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Spear" oracle 4b5c7f11-75f2-4bad-86cd-f0232861f569
+def "Card Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Card Spear" as @w
+card p1 hand "Card Bolt" as @s
+card p2 hand "Card Counter" as @x
+mana p1 {R}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 cast @x target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @w +1/+1 1
+life p2 40

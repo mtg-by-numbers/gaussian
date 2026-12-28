@@ -709,6 +709,34 @@ pub(super) fn batch_in_matches(idx: &TrigIndex<'_>, e: &TrigEntry, m: &Matches) 
         .any(|x| same_ability(&idx.entry(x.entry as usize), e))
 }
 
+/// Whether the card `card` of a "a player discards one or more cards" row
+/// ([`this::PER_PLAYER`](gx_prog::spell::this::PER_PLAYER) on an `On::Discard` row) is of a player no
+/// earlier match of the same ability is about (CR 603.2c): that player's discards trigger it too. A
+/// card is discarded by its owner (CR 701.9a, 400.3).
+#[cold]
+#[inline(never)]
+pub(super) fn opens_new_discarder<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (idx, e): (&TrigIndex<'_>, &TrigEntry),
+    (card, m): (u32, &Matches),
+) -> bool {
+    use gx_prog::spell::{On, this};
+    let row = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD);
+    if !row.is_some_and(|t| t.on == On::Discard && t.this & this::PER_PLAYER != 0) {
+        return false;
+    }
+    let slots = g.regions().slots;
+    let of = |o: u32| {
+        slots
+            .get(usize::from(ObjRef::from_u32(o).slot))
+            .map(|s| s.owner())
+    };
+    let who = of(card);
+    !(m.as_slice().iter())
+        .any(|x| same_ability(&idx.entry(usize::from(x.entry)), e) && of(x.subject) == who)
+}
+
 /// One entry's verdict in a matching phase.
 pub(super) enum EntryMatch {
     None,

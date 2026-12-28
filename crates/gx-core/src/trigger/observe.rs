@@ -785,9 +785,13 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
         // CR 508.3b, 603.2c: a "one or more attack a player" row triggers once
         // for each player, so an attacker of a player no leader covers leads.
+        // So does the first card discarded by a player no leader is of.
         if batch_in_matches(idx, e, m)
             && !(ev.kind == K::DeclareAttacker as u8
                 && super::attack::opens_new_player(g, d, prog, (idx, e), (ev, m)))
+            && !(ev.cause == Cause::Discard as u8
+                && ev.kind == K::ZoneMove as u8
+                && group::opens_new_discarder(g, prog, (idx, e), (at.subject, m)))
         {
             return if e.flags & flags::GROUP != 0 && !is_once {
                 // CR 603.2c: a per-player attack row's member names its defender.

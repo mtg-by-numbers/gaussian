@@ -27,5 +27,5 @@ sha = "4c4343b81534c4934b6809b18763198699971dd9"
 url = "https://github.com/vishvananda/vizier"
 
 [oracle_grammar]
-sha = "3c86715dfbcc3b3cba13d02116bcf9f903632948"
+sha = "7b6d2f21db79febb8814df3032a357034517ef33"
 url = "https://github.com/mtg-by-numbers/oracle-grammar"

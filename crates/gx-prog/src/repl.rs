@@ -128,7 +128,8 @@ pub mod routine {
     pub const REGENERATE: u8 = 9;
     /// Send a battlefield-to-graveyard `ZoneMove` to exile instead, and stage
     /// the creation of the rider token under the source's controller
-    /// (CR 614.1a, 614.6, 111.1). `arg` is the rider index (plus [`super::reflex::REFLEX`]).
+    /// (CR 614.1a, 614.6, 111.1). `arg` is the rider index (plus [`super::reflex::REFLEX`]), or a body row
+    /// that is done in its place ([`super::body::MOVED`]).
     pub const EXILE_RIDER: u8 = 10;
     /// Remove one counter of kind `arg` from the affected object instead of the
     /// event (CR 122.1c shield counter).
@@ -594,7 +595,7 @@ pub mod reflex {
     /// The argument bit: the token is a reflexive trigger's.
     pub const REFLEX: u16 = 0x800;
     /// The bits of the argument that are the rider index.
-    pub const INDEX: u16 = 0x7FF;
+    pub const INDEX: u16 = 0x3FF;
 }
 
 /// Sub-codes of routine form [`routine::UMBRA_ARMOR`] and [`routine::SHIELD_GAIN`]

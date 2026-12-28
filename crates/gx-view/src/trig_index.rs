@@ -342,6 +342,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::DamagePrevented => (prevented_kind(), 0),
             On::BecomesMonstrous | On::CompletesDungeon => (EventKind::Designate, 0),
             On::Shuffles => (EventKind::Shuffle, 0),
+            // CR 705.2: a coin flip won.
+            On::WinsFlip => (EventKind::Chance, crate::repl_index::chance::HEARS_FLIP_WON),
             // Returned above: a state trigger has no event.
             On::State
             | On::ManifestDread
@@ -366,6 +368,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Scries
             | On::Surveils
             | On::Proliferates
+            | On::Acts(_)
             | On::Explores
             | On::Exploits
             | On::Amasses => (EventKind::Act, 0),

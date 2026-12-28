@@ -32,9 +32,9 @@ impl HandAbilities {
         // A granted graveyard row is in no card's own mask: the walk still runs.
         let any = yard || by_card.iter().any(|&m| m != 0);
         let yard_triggers = rows.iter().any(|r| {
-            r.triggers
-                .iter()
-                .any(|t| t.zone == gx_compile::cycling::GRAVEYARD)
+            r.triggers.iter().any(|t| {
+                t.zone == gx_compile::cycling::GRAVEYARD || t.zone == gx_compile::cycling::EXILE
+            })
         });
         let command_triggers = rows.iter().any(|r| {
             r.triggers.iter().any(|t| {
@@ -52,7 +52,7 @@ impl HandAbilities {
         }
     }
 
-    /// Whether some card has a trigger its owner's graveyard works
+    /// Whether some card has a trigger that works from its owner's graveyard or from exile
     /// (`Program::has_graveyard_triggers`, CR 113.6b).
     pub fn yard_triggers(&self) -> bool {
         self.yard_triggers

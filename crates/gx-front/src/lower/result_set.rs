@@ -357,6 +357,15 @@ pub(in crate::lower) fn affected(ins: &[Value], j: usize, n: &Value) -> Swap<Val
             with(n, "args", with(&set, EFFECT, Value::Int(at)))
         }));
     }
+    // "Those permanents" of a prevention: all the effect was for, whatever became of them (CR 611.2c).
+    if kind(n) == Some("InSet")
+        && kind(args(n)) == Some("Recorded")
+        && let Some(r) = args(args(n)).int()
+        && let Some((at, _)) = mover(ins, j, r, &["CreateContinuousEffect"])?
+    {
+        let set = with(args(n), "kind", Value::Str("Affected".into()));
+        return Ok(Some(with(n, "args", with(&set, EFFECT, Value::Int(at)))));
+    }
     let Some(r) = args(n).int().filter(|_| is_affected(n)) else {
         return Ok(None);
     };

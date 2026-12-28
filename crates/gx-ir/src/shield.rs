@@ -355,6 +355,10 @@ pub enum BodyAct {
     Heal,
     /// The controller of the damage's source draws cards (CR 121.1).
     DealerDraws,
+    // fam-replace (appended)
+    /// The controller follows this text right after the damage of that time, whose amount is its event's
+    /// (CR 615.5): it may ask a player and read what it did. The step is the only one of its body.
+    Run(Box<crate::effect::Body>),
 }
 
 /// A number read as the damage would be dealt (CR 614.6, 615.1).

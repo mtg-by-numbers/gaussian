@@ -260,12 +260,15 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         if !prev {
             t.batch_seats.clear();
         }
+        let lone = t.lone;
+        t.lone &= then.len() == 1;
         let mark = t.next;
         let res: Result<(), Refusal> = then.iter().try_for_each(|x| {
             super::line(x, c, t)?;
             t.release(mark, c);
             Ok(())
         });
+        t.lone = lone;
         t.dedup_seats = prev;
         if !prev {
             t.batch_seats.clear();
@@ -816,7 +819,10 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // CR 102.1, 608.2h: each player is asked alone.
         C::SomePlayer(x) => super::players::who(x, false, c, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
-        C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
+        C::SubjectHadCounters
+        | C::SubjectCounters(..)
+        | C::TributeNotPaid
+        | C::DeclaredAttacker => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
@@ -833,9 +839,13 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::OpponentCounters(k, op, n) => super::counter::opponent_counters(*k, *op, n, c, t)?,
         // CR 102.2, 402.3, 800.4a: one living opponent's count of a filter.
         C::OpponentCount(f, op, n) => super::players::opponent_count(f, *op, n, c, t)?,
-        C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
+        C::EchoDue | C::AltCostPaid(_) | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
         // CR 603.2: a condition of the event, the row's alone.
-        C::SpellCastFrom(_) | C::SpellCastFromCaster(_) | C::DefenderCount(..) | C::Caused(..) => {
+        C::SpellCastFrom(_)
+        | C::SpellCastFromCaster(_)
+        | C::DefenderCount(..)
+        | C::Caused(..)
+        | C::FirstStepDraw => {
             return cmps::not_built();
         }
     })

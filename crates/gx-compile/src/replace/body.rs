@@ -65,7 +65,7 @@ pub(super) fn number(
         return Err("engine:replacement body steps".into());
     }
     for (to, s) in body.steps.iter_mut().zip(steps) {
-        *to = step(s, rider)?;
+        *to = step(s, rider, &mut pf.run)?;
     }
     let tokens = body.steps.iter().filter(|s| s.act == act::TOKENS).count();
     if tokens > 1 {
@@ -76,6 +76,31 @@ pub(super) fn number(
         return Err("engine:replacement body tokens of an effect".into());
     }
     push(body, if tokens == 0 { BODY } else { BODY_TOKENS }, pf)
+}
+
+/// Compiles `moved`, a move that goes to exile instead, and has its row followed by `steps` (CR 614.6). Refused
+/// by name: what the engine does not stage behind a move (`gx-core::replace::body::behind_move`).
+pub(super) fn behind_move(
+    moved: &gx_ir::ability::Repl,
+    steps: &[BodyStep],
+    out: &mut Vec<ReplDef>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(), Refusal> {
+    let ok = |s: &BodyStep| match s.act {
+        BodyAct::Put(_, BodyOn::Affected) | BodyAct::GainLife => s.times == 0,
+        BodyAct::Put(_, BodyOn::Source) => true,
+        _ => false,
+    };
+    if !steps.iter().all(ok) {
+        return Err("engine:replacement body act".into());
+    }
+    super::row(moved, out, pf)?;
+    let exile = routine::code(routine::REDIRECT, routine::ZONE_EXILE);
+    let moved = out.last_mut().filter(|d| d.routine == exile);
+    let moved = moved.ok_or("engine:replaced move destination")?;
+    let named = number(false, steps, &[], pf)?;
+    moved.routine = gx_prog::repl::body::moved((routine::arg(named) & 0xFF) as u8);
+    Ok(())
 }
 
 /// The routine of a new body row that has the routine of the given trigger `k` run in place of a draw
@@ -102,8 +127,9 @@ fn push(body: Body, first: u16, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal
     Ok(routine::code(routine::PREVENT, first | k))
 }
 
-/// The row of one step; `rider` is the next rider index of the face's tokens.
-fn step(s: &BodyStep, rider: usize) -> Result<Step, Refusal> {
+/// The row of one step; `rider` is the next rider index of the face's tokens, `run` the row of the text that
+/// is followed.
+fn step(s: &BodyStep, rider: usize, run: &mut Option<u8>) -> Result<Step, Refusal> {
     let (act, on, what) = match &s.act {
         BodyAct::Put(k, on) => (act::PUT, *on, u16::from(counter::of(*k)?)),
         BodyAct::Remove(k, on) => (act::REMOVE, *on, u16::from(counter::of(*k)?)),
@@ -116,6 +142,10 @@ fn step(s: &BodyStep, rider: usize) -> Result<Step, Refusal> {
         BodyAct::Draw => (act::DRAW, BodyOn::You, 0),
         BodyAct::GainLife => (act::GAIN, BodyOn::You, 0),
         BodyAct::DealerDraws => return Ok(of(s, act::DRAW, on::DEALER, 0)),
+        BodyAct::Run(_) => {
+            let k = run.take().ok_or("engine:replacement body routine")?;
+            (act::RUN, BodyOn::You, u16::from(k))
+        }
         BodyAct::Set => (act::SET, BodyOn::You, 0),
         BodyAct::ShuffleIn => (act::SHUFFLE_IN, BodyOn::Affected, 0),
         BodyAct::Heal => (act::HEAL, BodyOn::Affected, 0),

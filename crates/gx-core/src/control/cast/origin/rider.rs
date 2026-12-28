@@ -37,7 +37,7 @@
 //! Cost: one program flag test per resolved spell when no card has a rider
 //! ([`Program::has_alt_riders`] false).
 
-use gx_prog::casting::rider;
+use gx_prog::casting::{alt, rider};
 use gx_state::event::emit::NO_LKI;
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
@@ -135,11 +135,11 @@ pub(in crate::control) fn sneaks<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let s = cx.g.regions().slots.get(usize::from(o.slot)).copied()?;
     // CR 702.190b: only a permanent spell enters; an instant or sorcery may have modes there.
     let permanent = prog.face(s.card, s.face).types & gx_view::sba_cand::ty::PERMANENT != 0;
-    if prog.alt_rider(s.card, s.face) != rider::SNEAK || !permanent || s.cast_as == super::MADNESS {
+    if prog.alt_rider(s.card, s.face) != rider::SNEAK || !permanent {
         return None;
     }
     let facts = crate::facts::of(cx.g, None, o.to_u32());
-    (gx_state::facts::get(facts, gx_state::facts::ALT) != 0).then(|| mode_of(cx.g, o))
+    gx_state::facts::cast_for(facts, u64::from(alt::SNEAK)).then(|| mode_of(cx.g, o))
 }
 
 /// The permanent the resolved spell `o` became joins the attack [`sneaks`] gave as `word` (CR
@@ -208,12 +208,13 @@ pub(crate) fn paid<G: EmitStore + ?Sized>(
         return 0;
     }
     let kind = prog.alt_rider(s.card, s.face);
-    if !matches!(kind, rider::DASH | rider::BLITZ | rider::WARP) || s.cast_as == super::MADNESS {
+    if !matches!(kind, rider::DASH | rider::BLITZ | rider::WARP) {
         return 0;
     }
     // The wrong engine (scoped point `AltRiderIgnoresPayment`) applies the
     // rider to a spell cast for its mana cost.
-    if gx_state::facts::get(crate::facts::of(g, None, o), gx_state::facts::ALT) == 0
+    let cost = u64::from(alt::of_rider(kind));
+    if !gx_state::facts::cast_for(crate::facts::of(g, None, o), cost)
         && !gx_state::mutant::on("alt-rider-ignores-payment")
     {
         return 0;

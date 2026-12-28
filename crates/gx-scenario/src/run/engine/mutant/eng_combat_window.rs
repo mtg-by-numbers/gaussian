@@ -58,6 +58,14 @@ group! {
     RepeatedAddedPhaseComesOnce,
     /// An added phase is forgotten while another waits to follow it (wrong, CR 500.8).
     AwaitedPhaseIsForgotten,
+    /// A step added after this step comes after its phase (wrong, CR 500.9).
+    AddedPartAfterThePhase,
+    /// No upkeep that began is counted, so each is the first (wrong, CR 603.2).
+    UpkeepWatchCountsNone,
+    /// A creature that became tapped after it was declared as an attacker counts as tapped by that (wrong, CR 508.1f).
+    AttackerAlwaysBeingDeclared,
+    /// A step added after a phase comes after an older added phase of the same kind (wrong, CR 500.8).
+    AddedStepWaitsForOlderPhase,
 }
 
 /// Engine point names.
@@ -88,6 +96,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SkippedCombatTakesItsMain, "skipped-combat-takes-its-added-main"),
     (M::RepeatedAddedPhaseComesOnce, "repeated-added-phase-comes-once"),
     (M::AwaitedPhaseIsForgotten, "awaited-phase-is-forgotten"),
+    (M::AddedPartAfterThePhase, "added-part-after-the-phase"),
+    (M::UpkeepWatchCountsNone, "upkeep-watch-counts-none"),
+    (M::AttackerAlwaysBeingDeclared, "attacker-is-always-being-declared"),
+    (M::AddedStepWaitsForOlderPhase, "added-step-waits-for-an-older-phase"),
 ];
 
 /// No rule-wide mutants.
@@ -149,6 +161,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         "a-real-pair-of-phases-added-in-an-added-main-phase-follows-that-phase",
     ]),
     (M::TrigWindowIgnored, &["506.1"], &["a-real-trigger-of-dying-during-combat-is-silent-in-the-main-phase"]),
+    (M::AddedPartAfterThePhase, &["500.9"], &["two-real-curses-add-an-upkeep-step-each-after-the-first"]),
+    (M::UpkeepWatchCountsNone, &["500.9"], &[ "two-real-curses-add-an-upkeep-step-each-after-the-first"]),
+    (M::AttackerAlwaysBeingDeclared, &["702.20b"], &["a-real-enchantment-hears-an-attacker-with-vigilance-tapped-after-the-declaration"]),
+    (M::AddedStepWaitsForOlderPhase, &["500.8"], &["a-real-upkeep-step-added-later-comes-before-a-combat-phase-added-earlier"]),
 ];
 
 /// Module each engine point breaks.
@@ -179,4 +195,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SkippedCombatTakesItsMain, "gx-core::control::turn"),
     (M::RepeatedAddedPhaseComesOnce, "gx-core::control::turn"),
     (M::AwaitedPhaseIsForgotten, "gx-core::control::turn"),
+    (M::AddedPartAfterThePhase, "gx-core::exec::m1p_combat"),
+    (M::UpkeepWatchCountsNone, "gx-core::act::tally::acts"),
+    (M::AttackerAlwaysBeingDeclared, "gx-core::control::combat::declared"),
+    (M::AddedStepWaitsForOlderPhase, "gx-core::control::turn"),
 ];

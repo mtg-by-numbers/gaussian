@@ -435,6 +435,8 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
         }
         if let Some((id, slot, hand)) = moved_target(inst) {
             seen.push((id, slot, u8::from(hand)));
+        } else if let Some((id, slot)) = super::m1_l19_made::moved_back(inst, |r| moved_by(seen, r)) {
+            seen.push((id, slot, MOVE));
         } else if let Some(moves) = paid_moves(inst, seen, &paid)? {
             paid.push(moves);
         } else if let Some((id, slot, _)) = super::m1_l19_fold::optional_moved(inst).filter(|_| super::m1_l19_fold::left_outside()) {
@@ -497,6 +499,11 @@ fn mark(v: &Value, seen: &Seen, to: Leaves) -> Swap<Value> {
         }
         _ => Ok(None),
     }
+}
+
+/// The target the earlier move of result `r` put where a later instruction finds it.
+fn moved_by(seen: &Seen, r: i64) -> Option<u8> {
+    seen.iter().rev().find(|e| e.0 == r).filter(|e| e.2 == MOVE).map(|e| e.1)
 }
 
 /// The marked copy of a `Result` node `v` that reads the first object of an

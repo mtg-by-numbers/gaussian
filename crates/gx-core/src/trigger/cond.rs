@@ -205,12 +205,17 @@ fn gift_promised<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::GIFT) != 0
 }
 
-/// Whether the source's spell was cast for its alternative cost (CR 118.9,
+/// Whether the permanent of `e` is being declared as an attacker, or isn't, as `c` asks (CR 508.1f).
+fn being_declared<G: EmitStore + ?Sized>(g: &mut G, e: &Event, c: &Cond) -> bool {
+    crate::control::combat::declared::now(g, e.a) == (c.value != 0)
+}
+
+/// Whether the source's spell was cast for the alternative cost `cost` (CR 118.9,
 /// 702.74a): the facts word's `ALT`, designated as the spell was cast and
 /// carried to the permanent. Engine point: the test always holds.
-fn alt_paid<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+fn alt_paid<G: EmitStore + ?Sized>(g: &mut G, source: u32, cost: i16) -> bool {
     gx_state::mutant::on("alt-paid-cond-ignored")
-        || gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::ALT) != 0
+        || gx_state::facts::cast_for(crate::facts::of(g, None, source), cost as u64)
 }
 
 /// Whether the source's spell was cast, from the zone `want` names (the zone
@@ -633,8 +638,9 @@ pub(super) fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: 
 fn pair_other<G: EmitStore + ?Sized>(
     (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
     (c, cx): (&Cond, &FilterCx),
-    e: &Event,
+    e: Option<&Event>,
 ) -> bool {
+    let Some(e) = e else { return false };
     let f = &c.filter;
     // Engine points (CR 509.3a, 702.110b, 603.2): the test is skipped; or it reads
     // the row's own creature.
@@ -857,7 +863,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 107.3m, 603.4: "if X is 5 or more" on the source's own enters trigger.
         cond::CAST_X => compare(arms::source_cast_x(g, source), c.cmp, c.value),
         // CR 702.74a, 603.4: "if its evoke cost was paid".
-        cond::ALT_PAID => alt_paid(g, source),
+        cond::ALT_PAID => alt_paid(g, source, c.value),
         // CR 601.2a, 603.4: "if you cast it (from your hand)".
         cond::CAST_FROM => cast_from(g, source, c.value),
         // CR 601.2a, 603.2, 108.3: the cast zone `CastCommitted` carries,
@@ -865,9 +871,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(g, e, c, ctl)),
         // CR 509.3a, 509.3d, 702.110b, 603.2: the object of the pair the row's own
         // filter does not read.
-        cond::BLOCK_PAIR_OTHER | cond::EXPLOITED_OTHER => {
-            ev.is_some_and(|e| pair_other((g, &v, prog), (c, &cx), e))
-        }
+        cond::BLOCK_PAIR_OTHER | cond::EXPLOITED_OTHER => pair_other((g, &v, prog), (c, &cx), ev),
         cond::PARTY_SIZE | cond::DEVOTION => own_total(g, &v, prog, c, ctl),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
@@ -875,6 +879,8 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         cond::KICKED => kicked_row(g, source, c),
         // CR 702.112a, 603.4: the source's own designation when the event occurs.
         cond::RENOWNED => renowned_row(g, source, c),
+        // CR 508.1f, 603.4: "if it isn't being declared as an attacker".
+        cond::DECLARED_ATTACKER => ev.is_some_and(|e| being_declared(g, e, c)),
         cond::TRIBUTE_UNPAID => crate::chosen::tribute_unpaid(g, source), // CR 702.104b
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
@@ -889,6 +895,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // is the step the event occurred in (an event is tested as it occurs).
         cond::STEP => step_row(g, c, ctl),
         cond::FIRST_TURNS => first_turns(g, c, ctl),
+        cond::LATER_DRAW => seen.is_some_and(|s| nth::later_draw(g, c, s)),
         cond::DURING_COMBAT => during_combat(g),
         // CR 603.4, 726.2: "if you're the monarch", the controller's own
         // designation bit when the event occurs (`prop::MONARCH` reads the

@@ -1,0 +1,72 @@
+# An instant (Oracle id de96ef93) makes an unblocked attacker blocked and draws a card in the upkeep of the next
+# turn. An upkeep step is added to this turn, after its end of combat step: nothing is drawn in that one, and one
+# card is drawn in the upkeep of p2's turn (CR 500.8, 603.7b).
+scenario a-real-draw-waits-for-the-next-turn-past-an-upkeep-added-to-this-one
+cites 603.7b
+source cr-rule 603.7b
+seats 4
+format commander
+tag delayed draw upkeep oracle multiplayer
+def "Stand-in Glare" oracle de96ef93-a2e0-409d-9d25-fcb2405039b5
+def "Stand-in Two" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Two" as @bear
+card p1 hand "Stand-in Glare" as @s
+card p1 battlefield "Stand-in Plains" as @l1
+card p1 battlefield "Stand-in Plains" as @l2
+card p1 battlefield "Stand-in Plains" as @l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# 2049 = step 1 (upkeep) added after step 8 (end of combat), 1 + 8 * 256.
+p1 op ADD_STEP 2049 p1
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+p1 cast @s target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 0
+count p1 hand 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+count p1 hand 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 1

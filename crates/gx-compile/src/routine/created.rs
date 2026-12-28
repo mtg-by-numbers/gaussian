@@ -11,6 +11,7 @@
 //! | `If` on the count of `Created(_)` ("if you can't") | `COUNT_SET r, s0` | 608.2c |
 //! | an act on `NotCreated(set)` | `SET_OP sR, sR, #0`; `FOR_EACH_OBJ` of the set: `SET_ADD sR`; `SET_OP sR, s0, #3`; the loop over `sR` | 608.2c |
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
+//! | `Continuous` on, or the count of, `CreatedWhere(_, f)` | `SET_OP sR, sR, #0`; `FOR_EACH_IN r, s0`: `TEST` of `f`, `SET_ADD sR`; then as above over `sR` | 608.2c, 611.2c |
 //!
 //! A reader may stand in an arm of an `If` or in what a clash's winner does.
 //!
@@ -21,7 +22,7 @@
 //! refusal `compile:one object as a set`.
 
 use gx_ir::effect::{AttachHost, CopyTo, Effect, KeywordAct, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
@@ -52,7 +53,10 @@ fn reads(e: &Effect) -> bool {
         | Effect::Regenerate(on)
         | Effect::CantBeRegenerated(on)
         | Effect::Move(on, _) => matches!(on, ObjSet::Created(_) | ObjSet::NotCreated(_)),
-        Effect::Continuous(x) => matches!(x.on, Recipient::Objects(ObjSet::Created(_))),
+        Effect::Continuous(x) => matches!(
+            x.on,
+            Recipient::Objects(ObjSet::Created(_) | ObjSet::CreatedWhere(..))
+        ),
         Effect::DelayedTrigger(d) => matches!(d.hold, Some(ObjSet::Created(_))),
         Effect::ForEachObject(x) => matches!(x.set, ObjSet::Created(_)),
         // CR 608.2c: an instruction made only under a condition reads them too
@@ -188,7 +192,10 @@ pub(super) fn mode_lines(
 /// body whose reads name its own effects.
 pub(super) fn own_index(cond: &gx_ir::flow::Cond) -> bool {
     use gx_ir::flow::Cond;
-    matches!(cond, Cond::GiftPromised | Cond::Kicked | Cond::AltCostPaid)
+    matches!(
+        cond,
+        Cond::GiftPromised | Cond::Kicked | Cond::AltCostPaid(_)
+    )
 }
 
 /// [`lines`] for one `If` arm; for a top-level spell branch (`Gift` / `Kicker`,
@@ -298,6 +305,23 @@ pub(crate) fn gate(doubles: bool, t: &Text<'_>) -> Result<bool, Refusal> {
     }
     ready(t)?;
     Ok(!crate::toggle::on("created-effect-skipped"))
+}
+
+/// The set register that holds the objects just created that pass `f` as they are now (CR 608.2c).
+pub(crate) fn passing(f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    ready(t)?;
+    // Wrong compile (scenario mutant, CR 608.2h): each object created passes.
+    if crate::toggle::on("created-test-ignored") {
+        return Ok(0);
+    }
+    let reg = super::sacrifice::free_set(t, "created")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    let mark = t.next;
+    super::mill_this_way::each_in(0, Some(f), false, c, t, |o, lines| {
+        lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+    })?;
+    t.release(mark, c);
+    Ok(reg)
 }
 
 /// The routine's lines ahead of its first instruction: the counts of a moved

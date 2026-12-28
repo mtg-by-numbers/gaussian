@@ -264,6 +264,12 @@ impl<'a> Rows<'a> {
         Ok(())
     }
 
+    /// Inserts `ev` after row `at`, an event that no replacement effect applies to.
+    pub(crate) fn insert_final(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
+        self.insert_child(at, ev)?;
+        self.set_applied(at + 1, EMPTY.map(|w: u64| !w))
+    }
+
     /// Inserts `ev` after row `at` with nothing applied to it.
     pub(crate) fn insert_plain(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
         self.insert_child(at, ev)?;

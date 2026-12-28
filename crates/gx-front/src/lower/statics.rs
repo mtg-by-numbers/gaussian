@@ -361,17 +361,18 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         x.get("changes").and_then(Value::arr).unwrap_or(&[]),
     );
     let scope = scope_with(x.get("affected").unwrap_or(&Value::Null), all_players)?;
-    let changes = x
-        .get("changes")
-        .and_then(Value::arr)
-        .unwrap_or(&[])
-        .iter()
-        .map(|c| match affected::size(c, &scope) {
-            Some(own) => own.map(|c| vec![c]),
-            None => super::grant::expand(c, change),
-        })
-        .collect::<Result<Vec<_>, _>>()?
-        .concat();
+    let listed = x.get("changes").and_then(Value::arr).unwrap_or(&[]);
+    let changes = match lose::barred(listed) {
+        Some(c) => vec![c?],
+        None => listed
+            .iter()
+            .map(|c| match affected::size(c, &scope) {
+                Some(own) => own.map(|c| vec![c]),
+                None => super::grant::expand(c, change),
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .concat(),
+    };
     if changes.is_empty() {
         return Err(shape("static with no change"));
     }
@@ -486,6 +487,10 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
         return r;
     }
     let c = x.get("condition").unwrap_or(&Value::Null);
+    // An entry that asks what its player controls is its own entry with that test (CR 614.12).
+    if let Some(e) = super::enter::under(c, one) {
+        return e;
+    }
     if is_max_speed(c)
         && let Some(r) = max_speed_non_static(one)
     {

@@ -1,4 +1,4 @@
-//! `gx-web::table::make`: how a table's session is made: its two seeds,
+//! `gx-web::table::make`: how a table's session is made: its seeds,
 //! the Commander session over a card release, and the lobby's and the
 //! maker's tables.
 //!
@@ -12,20 +12,32 @@ use gx_front::json::Value;
 use gx_server::real::RealCmdr;
 use gx_server::session::{N, Session};
 
-/// A table's two seeds (W6-4).
+/// A table's seeds (W6-4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seeds {
     /// The session's seed: orders every library.
     pub game: u64,
     /// The bot seats' generators' seed.
     pub bots: u64,
+    /// The session's `Setup::mask`: what the numbers of hidden objects are drawn from beside `game`.
+    pub mask: u64,
 }
 
 impl Seeds {
+    /// `seed` for the game and the bots, and no mask: the same game each time.
+    pub const fn named(seed: u64) -> Self {
+        Self {
+            game: seed,
+            bots: seed,
+            mask: 0,
+        }
+    }
+
     /// The game seed the host named, else a draw from `fresh` (the
     /// system's random source); the bots' seed is always a draw of its
     /// own, so neither a constant nor the game's seed can be read back
-    /// from the bots' play.
+    /// from the bots' play. The mask is drawn with the game's seed; a game
+    /// whose seed is named can be played again, so it has none.
     pub fn draw(
         named: Option<u64>,
         mut fresh: impl FnMut() -> Result<u64, String>,
@@ -34,10 +46,9 @@ impl Seeds {
             Some(s) => s,
             None => fresh()?,
         };
-        Ok(Self {
-            game,
-            bots: fresh()?,
-        })
+        let bots = fresh()?;
+        let mask = if named.is_some() { 0 } else { fresh()? };
+        Ok(Self { game, bots, mask })
     }
 }
 
@@ -48,11 +59,12 @@ impl Seeds {
 /// card names from the request only. `Err` is the refusal's text.
 pub fn commander_session(
     r: &'static RealCmdr,
-    seed: u64,
+    seeds: Seeds,
     autopay: bool,
     deck: Option<&Value>,
 ) -> Result<Session<Book>, String> {
-    let mut setup = gx_server::real::commander_setup(r, seed);
+    let mut setup = gx_server::real::commander_setup(r, seeds.game);
+    setup.mask = seeds.mask;
     setup.autopay = autopay;
     setup.start_choice = true;
     if let Some(d) = deck {
@@ -90,6 +102,7 @@ pub fn lobby_creator(
             life: gx_core::control::commander::starting_life(0, N).unwrap_or(40),
             format: 0,
             seed: seeds.game,
+            mask: seeds.mask,
             autopay: cfg.autopay,
             start_choice: true,
             ..Default::default()
@@ -123,7 +136,7 @@ pub fn commander_maker(
 ) -> crate::serve::Maker<Book> {
     Box::new(move |deck| {
         let seeds = Seeds::draw(None, &mut fresh)?;
-        let s = commander_session(r, seeds.game, cfg.autopay, deck)?;
+        let s = commander_session(r, seeds, cfg.autopay, deck)?;
         Table::new(
             s,
             Config {

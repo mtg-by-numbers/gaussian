@@ -137,6 +137,8 @@ pub struct ScenarioProgram {
     parts: BTreeMap<u16, Part>,
     /// Program filters of `static ... where ...` parts, by key (side table `PART`).
     part_filters: BTreeMap<u32, gx_prog::filter::Filter>,
+    /// What stands beside a def's casting records, by row and record ([`side::key`]; CR 601.3).
+    cast_extra: BTreeMap<u32, side::CastExtra>,
     /// Parts of `effect` words, by (routine, part).
     effects: BTreeMap<(u16, u8), Part>,
     /// Subtype ids by name (`program::words::Ids`).
@@ -385,8 +387,20 @@ impl Program for ScenarioProgram {
             true => 0,
             false => side::flag(side::PART),
         };
-        // A def's Aura isn't looked at: the flag only saves the question.
-        part | side::flag(side::PLAYER_AURA)
+        let extra = match self.cast_extra.is_empty() {
+            true => 0,
+            false => side::flag(side::CAST_EXTRA),
+        };
+        // A def's Aura, its permission to be cast from exile and a zone its scope names aren't looked at: the
+        // flags only save the question.
+        part | extra
+            | side::flag(side::PLAYER_AURA)
+            | side::flag(side::EXILE_OWN)
+            | side::flag(side::ZONE_SCOPE)
+    }
+    fn cast_extra(&self, card: u16, face: u8, record: u8) -> Option<&side::CastExtra> {
+        let row = u16::try_from(self.face_row(card, face)?).ok()?;
+        self.cast_extra.get(&side::key(row, 0, record))
     }
     fn permit_made(&self, _: u16, index: u8) -> Option<u16> {
         Some(index.into())

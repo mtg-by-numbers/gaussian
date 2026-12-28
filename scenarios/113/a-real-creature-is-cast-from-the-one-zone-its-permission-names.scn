@@ -1,0 +1,55 @@
+# Four seats. Three real creature cards may be cast from a zone their text names (CR 113.6b): one from exile
+# (Oracle id c8b0436e-16d2-4d48-a894-454d69a3743b), one from a graveyard in a turn its owner gained life (Oracle id e1fb696f-1df8-4571-9710-0d79001326d3), and
+# one from either (Oracle id 481fb71a-11b9-462e-a4da-ca35ffd1bd22). Each is offered from its zone alone, and the last from both.
+# Put into a hand, none is.
+scenario a-real-creature-is-cast-from-the-one-zone-its-permission-names
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag cast exile graveyard oracle multiplayer
+def "Hollow Pest" oracle c8b0436e-16d2-4d48-a894-454d69a3743b
+def "Pale Rider" oracle e1fb696f-1df8-4571-9710-0d79001326d3
+def "Lucky Imp" oracle 481fb71a-11b9-462e-a4da-ca35ffd1bd22
+
+[setup]
+card p1 exile "Hollow Pest" as @pest
+card p1 graveyard "Hollow Pest" as @buried
+card p1 graveyard "Pale Rider" as @rider
+card p1 exile "Pale Rider" as @gone
+card p1 graveyard "Lucky Imp" as @imp
+card p1 exile "Lucky Imp" as @twin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+castable-yard @pest
+not-castable-yard @buried
+castable-yard @rider
+not-castable-yard @gone
+castable-yard @imp
+castable-yard @twin
+
+[actions]
+p1 op MOVE @twin hand
+
+[expect]
+not-castable-yard @twin
+
+[actions]
+p1 cast @imp as yard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @imp battlefield

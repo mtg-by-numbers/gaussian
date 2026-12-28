@@ -42,7 +42,7 @@ pub struct Asker {
     pub origin: u32,
 }
 
-/// `Asker::origin` of the abilities a copy effect gives: this over the card copied. That of a gained
+/// `Asker::origin` of the abilities a copy effect gives: this over the effect ([`Choices::copied`]). That of a gained
 /// ability is bit 16 over the tag of the card it is of.
 pub const COPIED: u32 = 2 << 16;
 
@@ -58,7 +58,7 @@ pub fn old_tag_fits() -> bool {
 }
 
 /// Which abilities `obj`, an ability on the stack or a card such an ability exiled, belongs to: the card
-/// it was gained from ([`LINK_ORIGIN`]), the card its source was a copy of ([`MADE_UNLINKED`]), or 0 for
+/// it was gained from ([`LINK_ORIGIN`]), the copy effect that gave it ([`MADE_UNLINKED`]), or 0 for
 /// the source's own.
 pub fn origin_of((_, links, free, _): Cells<'_>, obj: u32) -> u32 {
     let gained = origin_row((links, free), obj, LINK_ORIGIN);

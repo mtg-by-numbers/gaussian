@@ -153,13 +153,15 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         TriggerEvent::Batch(inner) if n == 1 && first_batch(inner) => {}
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
         // counted by the object's own declared attacks (CR 508.4). CR 603.2, 701.26a: "this
-        // becomes tapped for the first time each turn".
+        // becomes tapped for the first time each turn". CR 503.1, 500.9: a player's first upkeep
+        // each turn. CR 601.2c: "the first time this becomes the target each turn"; whose spells
+        // and abilities are counted is the compiler's to say.
         TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
         | TriggerEvent::BecomesTapped(Filter::SameObject(ObjRef::Source))
-            if n == 1 => {}
-        // CR 603.2, 601.2c: "the first time this becomes the target each turn"; whose spells and
-        // abilities are counted is the compiler's to say.
-        TriggerEvent::BecomesTarget {
+        | TriggerEvent::Step {
+            step: Step::Upkeep, ..
+        }
+        | TriggerEvent::BecomesTarget {
             objects: Filter::SameObject(ObjRef::Source),
             ..
         } if n == 1 => {}
@@ -745,6 +747,10 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
         "Proliferates" => TriggerEvent::Does(PlayerDeed::Proliferates, crime_players(a)?),
         // CR 701.24e: "whenever a player shuffles their library".
         "Shuffles" => TriggerEvent::Does(PlayerDeed::Shuffles, crime_players(a)?),
+        // CR 705.2: "whenever you win a coin flip".
+        "WinsCoinFlip" => TriggerEvent::Does(PlayerDeed::WinsFlip, crime_players(a)?),
+        // CR 706.1: "whenever you roll one or more dice", once for each instruction to roll.
+        "RollsDice" => TriggerEvent::Does(PlayerDeed::RollsDice, crime_players(a)?),
         "CompletesDungeon" => TriggerEvent::Does(PlayerDeed::CompletesDungeon, crime_players(a)?),
         "Sacrifices" => TriggerEvent::Sacrifices {
             players: players()?,
@@ -772,7 +778,10 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
             players: players()?,
             objects: Filter::Any,
         },
-        "GainsLife" | "LosesLife" | "Draws" | "GetsEnergy" => player_only(event, players()?, a)?,
+        // CR 121.2: cards are drawn one at a time, so "a card" is each of them.
+        "GainsLife" | "LosesLife" | "Draws" | "DrawsCard" | "GetsEnergy" => {
+            player_only(event, players()?, a)?
+        }
         // "Enters under your control": a move onto the battlefield whose
         // object filter names its controller (CR 603.6a).
         "EntersUnderControl" if players()? == PlayerSet::All => TriggerEvent::ZoneChange {
@@ -1011,10 +1020,50 @@ fn batch(a: &Value) -> Result<TriggerEvent, Refusal> {
         Some(ev) => ev?,
         None => trigger_event(field(a, "event"))?,
     };
-    if matches!(inner, TriggerEvent::Batch(_)) {
-        return Err(shape("nested batch"));
+    match inner {
+        // CR 603.2c: "one or more players discard one or more cards", once for them all.
+        TriggerEvent::Batch(mut one) if per == Some("Whole") => match &mut *one {
+            TriggerEvent::Discarded { by_player, .. } if *by_player => {
+                *by_player = false;
+                Ok(TriggerEvent::Batch(one))
+            }
+            _ => Err(shape("nested batch")),
+        },
+        TriggerEvent::Batch(_) => Err(shape("nested batch")),
+        inner => Ok(TriggerEvent::Batch(Box::new(inner))),
     }
-    Ok(TriggerEvent::Batch(Box::new(inner)))
+}
+
+/// "At the end of combat on your turn" as the grammar spells it: the step of any player, with the test
+/// that the turn is yours. It is your step, as "at the beginning of your upkeep" is (CR 503.1a, 511.2),
+/// so an intervening "if" may stand beside it. `None` for any other `Filtered` event `f`.
+pub fn own_step(f: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let (cond, turn) = (field(f, "condition"), field(f, "event").get("Turn")?);
+    let yours =
+        kind(cond) == Some("PlayerIsActive") && kind(args(cond)) == Some("AbilityController");
+    (yours && kind(field(turn, "players")) == Some("All")).then(|| {
+        Ok(TriggerEvent::Step {
+            step: step(field(turn, "point").str())?,
+            players: PlayerSet::One(PlayerRef::You),
+        })
+    })
+}
+
+/// The draw of "your first card during each of your draw steps", which the grammar spells as the first of the
+/// turn in a draw step: a card drawn in the upkeep before it is not the first of the step (CR 504.1). `None`
+/// for any other `Filtered` event `f`.
+pub fn first_of_own_step(f: &Value) -> Option<&Value> {
+    let nth = field(f, "event").get("NthEachTurn")?;
+    let cond = field(f, "condition");
+    let test = args(field(nth, "test"));
+    let first = field(test, "comparison").str() == Some("Equal")
+        && args(field(test, "value")).int() == Some(1);
+    let draw = field(nth, "event").get("Player")?;
+    let yours = kind(args(field(draw, "players"))) == Some("AbilityController");
+    let drawn = matches!(field(draw, "event").str(), Some("Draws" | "DrawsCard"));
+    let step = kind(cond) == Some("Window") && args(cond).str() == Some("DrawStep");
+    let own = field(nth, "count").str() == Some("PerPlayer") && yours && drawn;
+    (step && first && own).then(|| field(nth, "event"))
 }
 
 /// "Whenever day becomes night or night becomes day" (CR 732.1): any
@@ -1037,6 +1086,7 @@ fn own_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
         .or_else(|| fully_unlocks(v))
         .or_else(|| control_change_event(v))
         .or_else(|| fights_event(v))
+        .or_else(|| own_step(v.get("Filtered")?))
 }
 
 /// CR 701.14a: "whenever a creature you control fights".

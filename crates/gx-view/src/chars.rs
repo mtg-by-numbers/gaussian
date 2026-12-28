@@ -109,6 +109,7 @@ mod copy;
 pub mod count;
 mod dep;
 pub mod devotion;
+pub mod last_attack;
 pub mod pairs;
 pub mod party;
 pub use copy::{

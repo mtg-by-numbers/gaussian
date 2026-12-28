@@ -1,0 +1,62 @@
+# The Bird exiles itself for its cost. Two creatures attack and nobody blocks: only the legendary one brings the Bird back,
+# attacking the player its controller names. It never attacked, so it is untapped only if it entered so (CR 603.4, 508.4,
+# 509.3g; rulings 2024-07-05).
+scenario a-real-bird-in-exile-joins-the-attack-of-an-unblocked-legend
+cites 508.4 509.3g
+source cr-rule 508.4
+seats 2
+format duel
+tag trigger exile attack oracle
+def "Far Bird" oracle bf2dc318-7b51-451e-ac4d-0f1b756dc860
+def "Old Dog" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Far Bird" as @s
+card p1 battlefield "Old Dog" as @l
+card p1 battlefield "Green Bear" as @b
+card p1 library "Green Bear" as @t
+card p1 library "Old Dog" as @u
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p1 choose @t
+p1 choose done
+
+[expect]
+zone @s exile
+life p1 22
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @l p2
+p1 attack @b p2
+p1 pass
+p2 pass
+
+[expect]
+zone @s exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s battlefield
+attacking @s
+untapped @s
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 14

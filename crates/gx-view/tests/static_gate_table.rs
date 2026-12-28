@@ -195,7 +195,7 @@ fn asked_as_it_enters(code: u8, arg: (u16, u8)) -> Option<bool> {
         obj: 1 << 16,
         entry,
         commander: false,
-        alt_paid: false,
+        facts: 0,
         counters: &|_| 0,
     };
     chars::entered::holds(&st.facts(), &prog, &dv.view(), &it, (SRC_CARD, 0, 0))

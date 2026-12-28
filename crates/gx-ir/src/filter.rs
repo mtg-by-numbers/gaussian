@@ -324,6 +324,19 @@ pub enum ChosenQuality {
     Parity,
 }
 
+/// How a card came to its graveyard this turn ([`Filter::ArrivedThisTurn`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Arrival {
+    /// From any other zone.
+    Anywhere,
+    /// From this zone.
+    From(Zone),
+    /// It was milled (CR 701.17a).
+    Milled,
+    /// It was discarded (CR 701.9a).
+    Discarded,
+}
+
 /// A filter over objects: the parser's boolean algebra (CR 109.2, 115.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Filter {
@@ -525,6 +538,12 @@ pub enum Filter {
         /// Only with the ability's source: "the creature [this] is paired with".
         with_source: bool,
     },
+    /// The creature was declared as an attacker (CR 508.1) during the last finished turn of its
+    /// controller, or with `yours` of the ability's controller.
+    AttackedLastTurn {
+        /// "Your last turn", not its controller's.
+        yours: bool,
+    },
     // #4988 shares a characteristic with an earlier target (D-LABEL append)
     /// The object shares the characteristic with the referenced object (CR
     /// 109.3, 105.2, 205.2): "each other creature that shares a color with it".
@@ -578,9 +597,9 @@ pub enum Filter {
     HasTargetMatching(Box<Filter>),
     // SIGN: #5159 list 098, appended
     /// The card was put into the graveyard it is in this turn (CR 400.7, 404.1,
-    /// 500.4): from the battlefield or from a library (`Some`), or from any other
-    /// zone (`None`). A token or a copy is not a card (CR 111.7, 707.10).
-    ArrivedThisTurn(Option<Zone>),
+    /// 500.4), from anywhere or in the way [`Arrival`] names. A token or a copy is not a
+    /// card (CR 111.7, 707.10).
+    ArrivedThisTurn(Arrival),
     // #6522 an earlier place of the same word (D-LABEL append)
     /// The object the earlier place `k` of this target's own word names: under `Not`,
     /// a later place of one word "target" of several places ("two target creatures",
@@ -845,6 +864,9 @@ pub enum ObjSet {
     /// The members of a zone set that the token creation before this instruction did not make:
     /// "all other creatures" after "create X tokens" (CR 111.1, 608.2c).
     NotCreated(Box<ObjSet>),
+    /// The objects the creating instruction numbered `.0` made that pass `.1` as they are now: "if the
+    /// token isn't a creature, it becomes one" (CR 111.1, 608.2c).
+    CreatedWhere(u8, Box<Filter>),
 }
 
 /// The payload of [`ObjSet::Top`].

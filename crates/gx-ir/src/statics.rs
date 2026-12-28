@@ -165,9 +165,9 @@ pub enum StaticCond {
     /// The controller's devotion to the colours of the mask (WUBRG bits 0 to 4)
     /// is at least the number (CR 700.5, 611.3a).
     DevotionAtLeast(u8, u8),
-    /// Applies only while the source's alternative cost was paid and the inner
+    /// Applies only while this alternative cost of the source was paid and the inner
     /// condition holds (CR 118.9, 611.3a, 702.176a).
-    AltCostPaid(Box<StaticCond>),
+    AltCostPaid(crate::casting::AltCost, Box<StaticCond>),
     // fam-state-condition
     /// Applies only while every one of the conditions holds (CR 611.3a).
     All(Vec<StaticCond>),
@@ -204,6 +204,22 @@ pub enum StaticCond {
     /// Applies only while the static's controller has at most half the life they started
     /// with, rounded down (CR 611.3a, 119.1, 103.4).
     LifeAtMostHalfStart,
+    // fam-conditions
+    /// Applies only while the defending player of its source has at least so many counters of the
+    /// kind (CR 122.1, 506.2): read as [`Self::DefenderControls`] is.
+    DefenderCounters(crate::effect::Counter, u8),
+    /// Applies only while no other player controls more permanents the filter accepts than the
+    /// defending player of its source does (CR 506.2, 611.3a): read as [`Self::DefenderControls`] is.
+    DefenderControlsMost(Box<Filter>),
+    /// Applies only while the permanents the filter accepts have at least `n` different powers
+    /// among them (CR 208.1, 611.3a): read of the finished characteristics, so it serves only a rule
+    /// for players (CR 613.11).
+    PowersAtLeast {
+        /// The permanents whose powers are told apart.
+        filter: Box<Filter>,
+        /// The least number.
+        n: u8,
+    },
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
@@ -308,6 +324,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::PlayRevealed { hand, alone } => (30, i32::from(*hand), i32::from(*alone), None),
         Change::PlayFromExile { .. } => (31, exile_terms(c), 0, None),
         Change::LookFaceDown => (32, 0, 0, None),
+        Change::CantHaveKeyword(k) => (33, 0, 0, Some(k.clone())),
     }
 }
 

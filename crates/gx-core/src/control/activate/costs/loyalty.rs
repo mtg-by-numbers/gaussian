@@ -61,7 +61,7 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
 /// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters.
-pub const OBJECT_MARKS: [u16; 36] = [
+pub const OBJECT_MARKS: [u16; 37] = [
     crate::marks::link::LINK_ORIGIN,
     crate::marks::link::SPELL_UNCOUNTERABLE,
     crate::marks::link::MODES_GAME,
@@ -98,6 +98,7 @@ pub const OBJECT_MARKS: [u16; 36] = [
     crate::marks::link::ENTERS_WITH_LOYALTY,
     crate::marks::link::ENTERS_WITH_CHARGE,
     crate::marks::link::ENTERED_KEYWORD,
+    crate::marks::link::LAST_ATTACKS,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
@@ -658,6 +659,10 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                                     == u16::from(gx_prog::player_rule::kind::CAST_FROM_GRAVE)
                                 && gx_state::mutant::on("turn-grave-cast-survives-turn")))
                             || (rec.link >= ACT_LIMIT_BIT && rec.value != turn)
+                            // CR 701.9a: a card discarded into exile was discarded that turn, and
+                            // no later one asks (`act::tally::arrived`).
+                            || (rec.link == crate::marks::link::MADNESS
+                                && !gx_state::mutant::on("madness-discard-outlives-its-turn"))
                             // Engine point `exhaust-mark-swept-each-turn` (CR
                             // 702.177a): wrong, a spent "only once" mark is
                             // freed when the next turn begins.

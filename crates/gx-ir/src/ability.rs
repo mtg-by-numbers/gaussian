@@ -651,6 +651,15 @@ pub enum Repl {
         /// They may ("you may skip that draw instead", CR 614.10): declined, the card is drawn.
         optional: bool,
     },
+    /// A move to a graveyard that goes to exile instead, and what is done with it: "exile it with a
+    /// counter on it instead", "exile it instead and you gain life" (CR 614.1a, 614.6). All of it is
+    /// one modified event and no trigger.
+    MovedThen {
+        /// The move, a [`Repl::DiesInstead`] or [`Repl::ToGraveyardInstead`] to exile.
+        moved: Box<Repl>,
+        /// What is done, in printed order: "that much" is the power of the object that moves (CR 608.2h).
+        then: Vec<crate::shield::BodyStep>,
+    },
 }
 
 /// What replaces one draw of a player ([`Repl::DrawInstead`]).
@@ -838,6 +847,9 @@ pub enum Waits {
     ExtraTurn,
     /// The next turn of its controller: "at the beginning of the end step on your next turn".
     YourNextTurn,
+    /// The next turn, whoever's it is: "at the beginning of the next turn's upkeep". A step added to
+    /// this turn is not in it (CR 500.10).
+    NextTurn,
 }
 
 impl TriggerEvent {

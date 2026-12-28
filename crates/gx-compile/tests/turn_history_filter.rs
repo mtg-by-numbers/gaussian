@@ -228,23 +228,26 @@ fn a_crewed_pair_compiles_to_one_atom_and_evaluates() {
 
 /// CR 400.7, 404.1, 500.4: "put into a graveyard from <zone> this turn" compiles
 /// to one `ARRIVED_THIS_TURN` atom whose value is the zone's code (any zone: 0),
-/// shares `needs::DEFENDER`, and matches the code in `blocked_by` bits 6-7; a
+/// shares `needs::DEFENDER`, and matches the code in `blocked_by` bits 5 to 7; a
 /// zone the code cannot tell apart refuses.
 #[test]
 fn arrived_this_turn_compiles_to_the_zone_code_and_evaluates() {
-    use gx_ir::filter::Zone;
-    use gx_prog::filter::{atom::arrived, blocked_by::ARRIVED_SHIFT};
+    use gx_ir::filter::{Arrival, Zone};
+    use gx_prog::filter::{atom::arrived, blocked_by};
     let st = Subtypes::default();
     let cx = FilterCx::default();
     let at = |code: u8| Candidate {
         sig: 1u128 << (sig::TYPES + type_bit(CardType::Creature)),
-        blocked_by: code << ARRIVED_SHIFT,
+        blocked_by: blocked_by::arrived(code),
         ..Candidate::default()
     };
+    const CODES: [u8; 6] = [0, 1, 2, 3, arrived::MILLED, arrived::DISCARDED];
     let cases = [
-        (Some(Zone::Battlefield), arrived::BATTLEFIELD, [false, true, false, false]),
-        (Some(Zone::Library), arrived::LIBRARY, [false, false, true, false]),
-        (None, arrived::ANY, [false, true, true, true]),
+        (Arrival::From(Zone::Battlefield), arrived::BATTLEFIELD, [false, true, false, false, false, false]),
+        (Arrival::From(Zone::Library), arrived::LIBRARY, [false, false, true, false, true, false]),
+        (Arrival::Anywhere, arrived::ANY, [false, true, true, true, true, true]),
+        (Arrival::Milled, arrived::MILLED, [false, false, false, false, true, false]),
+        (Arrival::Discarded, arrived::DISCARDED, [false, false, false, false, false, true]),
     ];
     for (from, code, want) in cases {
         let ir = Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::ArrivedThisTurn(from)]);
@@ -253,7 +256,7 @@ fn arrived_this_turn_compiles_to_the_zone_code_and_evaluates() {
         assert_eq!((f.atoms[0].cmp, f.atoms[0].value), (cmp::EQ, i16::from(code)));
         assert!(f.reads_defender() && f.reads_arrived() && !f.reads_turn_history());
         assert_ne!(f.self_reads & facet::DESIGNATION, 0);
-        for (c, w) in (0..4).zip(want) {
+        for (c, w) in CODES.into_iter().zip(want) {
             assert_eq!(filter::test(&f, &at(c), &cx), w, "{from:?} on code {c}");
         }
         let neg = Filter::AllOf(vec![
@@ -261,11 +264,11 @@ fn arrived_this_turn_compiles_to_the_zone_code_and_evaluates() {
             Filter::Not(Box::new(Filter::ArrivedThisTurn(from))),
         ]);
         let n = compile(&neg, Site::Other, &st).expect("negated compiles");
-        for (c, w) in (0..4).zip(want) {
+        for (c, w) in CODES.into_iter().zip(want) {
             assert_eq!(filter::test(&n, &at(c), &cx), !w, "not {from:?} on code {c}");
         }
     }
-    let hand = Filter::ArrivedThisTurn(Some(Zone::Hand));
+    let hand = Filter::ArrivedThisTurn(Arrival::From(Zone::Hand));
     let e = compile(&hand, Site::Other, &st).expect_err("hand is not a code");
     assert_eq!(e, "engine:arrived from zone");
 }

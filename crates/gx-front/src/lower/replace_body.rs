@@ -3,9 +3,9 @@
 //!
 //! The first instruction of the body cancels the damage or prevents all of it; each other
 //! one puts or removes counters, moves cards from the top of a library or creates one kind of
-//! token, as many as the damage, a constant times that, or a constant. Or the change itself leaves
-//! damage: a number read as it would be dealt is added to it, or prevented. An instruction that asks
-//! a player anything, and any other one, keeps the refusal of the ability.
+//! token, as many as the damage, a constant times that, or a constant. Any other text is an ability's,
+//! followed right after the damage ([`BodyAct::Run`]). Or the change itself leaves
+//! damage: a number read as it would be dealt is added to it, or prevented.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -13,7 +13,7 @@ use super::dmgtrig::by_hit;
 use super::replace_then::{Much, field, much, times};
 use super::{args, counter, filter, kind, replace};
 use crate::json::Value;
-use gx_ir::ability::Repl;
+use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::shield::{BodyAct, BodyNumber, BodyOn, BodyStep, BodyWhen, DamageBody};
@@ -162,11 +162,13 @@ fn read(damage: &Value, x: &Value, limited: bool) -> Option<DamageBody> {
     }
     // Damage that never happens is not damage prevented (CR 614.6).
     let result = field(args(first), "result").int().filter(|_| prevents);
-    if rest.len() > STEPS {
-        return None;
-    }
     let steps = rest.iter().map(|i| step(i, result));
-    let steps = steps.collect::<Option<Vec<_>>>()?;
+    let steps = steps
+        .collect::<Option<Vec<_>>>()
+        .filter(|s| s.len() <= STEPS);
+    let Some(steps) = steps else {
+        return followed(damage, x);
+    };
     // A fixed number is for one hit; one for all the damage of one time has no reading here.
     let one = !by_hit(damage, false);
     // No card read here draws or gains life for damage.
@@ -175,6 +177,140 @@ fn read(damage: &Value, x: &Value, limited: bool) -> Option<DamageBody> {
         return None;
     }
     body(damage, prevents, steps)
+}
+
+/// All of `damage` prevented by the body `x`, whose other instructions are one text
+/// ([`text`]).
+pub(super) fn followed(damage: &Value, x: &Value) -> Option<DamageBody> {
+    let (first, rest) = x.get("body")?.get("instructions")?.arr()?.split_first()?;
+    // What is done instead of damage is done in that event, not after it (CR 614.6).
+    if rest.is_empty() || !replace::prevents_all(replace::change(first)?) {
+        return None;
+    }
+    let result = field(args(first), "result").int();
+    let b = body(damage, true, vec![text(damage, rest, result)?])?;
+    // One text for all the damage of one time needs one thing it is dealt to, and that is no target: the text
+    // is followed when the spell that has it is gone, and its row keeps none. No text can be followed yet in
+    // the middle of a payment, where a mana ability can deal damage: only combat damage is never dealt there.
+    let one = matches!(
+        (&b.objects, &b.players),
+        (Some(Filter::SameObject(ObjRef::Source)), None)
+            | (None, Some(PlayerSet::One(PlayerRef::You)))
+    ) && b.kind == DamageClass::Combat;
+    let whole = by_hit(damage, true) && field(damage, "subject").str() == Some("Recipient");
+    (one && whole && !by_hit(damage, false)).then_some(b)
+}
+
+/// Anything else that `rest` says, as the text of an ability of the replacement's controller that is
+/// followed right after the damage (CR 615.5). "That much" in it is all the damage of one time: the
+/// damage there was, or what was "prevented this way", which is none when it can't be prevented (CR
+/// 615.12); a text with both numbers is not read, nor one about what the damage would be dealt to or by.
+fn text(damage: &Value, rest: &[Value], result: Option<i64>) -> Option<BodyStep> {
+    let whole = Value::Obj(vec![("instructions".into(), Value::Arr(rest.to_vec()))]);
+    let mut seen = Seen::default();
+    let copy = by_amount(&whole, (result, removed(rest)), &mut seen);
+    if seen.other || (seen.there && seen.prevented) {
+        return None;
+    }
+    let since = crate::fields::mark();
+    // Its words mean what they do where that damage triggers an ability.
+    let text = Value::Obj(vec![
+        (
+            "event".into(),
+            Value::Obj(vec![("Damage".into(), damage.clone())]),
+        ),
+        ("body".into(), copy.clone()),
+    ]);
+    let text = Value::Obj(vec![
+        ("kind".into(), Value::Str("Triggered".into())),
+        ("args".into(), text),
+    ]);
+    let read = super::dmgtrig::after_damage(|| super::ability::ability(&text));
+    let Ok(Ability::Triggered { body, .. }) = read else {
+        return None;
+    };
+    crate::fields::read_rewritten(since, &whole, &copy);
+    Some(BodyStep {
+        prevented: seen.prevented,
+        ..one(BodyAct::Run(Box::new(body)))
+    })
+}
+
+/// What a text after the damage reads of it.
+#[derive(Default)]
+struct Seen {
+    /// The damage there was.
+    there: bool,
+    /// The damage prevented this way.
+    prevented: bool,
+    /// What it would be dealt to or by.
+    other: bool,
+}
+
+/// The result of the instruction of `rest` that removes "that many" counters, as many as there was damage.
+fn removed(rest: &[Value]) -> Option<i64> {
+    let many = |i: &&Value| {
+        let op = field(args(i), "operation");
+        let of = field(args(op), "removals").arr().unwrap_or(&[]);
+        let n = of.iter().map(|x| field(field(x, "amount"), "Count"));
+        kind(op) == Some("RemoveCounters")
+            && !of.is_empty()
+            && n.into_iter()
+                .all(|n| kind(field(n, "Exactly")) == Some("EventAmount"))
+    };
+    field(args(rest.iter().find(many)?), "result").int()
+}
+
+/// The condition that counters were removed by the instruction of result `r`.
+fn some_removed(r: i64) -> Value {
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), a),
+        ])
+    };
+    let test = Value::Obj(vec![
+        ("comparison".into(), Value::Str("Greater".into())),
+        ("value".into(), node("Constant", Value::Int(0))),
+    ]);
+    let left = node("CountersRemoved", Value::Int(r));
+    let of = vec![
+        ("left".into(), left),
+        ("test".into(), node("Compare", test)),
+    ];
+    node("Compare", Value::Obj(of))
+}
+
+/// `v` with the number that the result `r` of the prevention has as the amount of the event, and with
+/// the condition of a reflexive trigger about any counters of the result `gone`, not about all that the
+/// damage asked for ([`removed`]).
+fn by_amount(v: &Value, (r, gone): (Option<i64>, Option<i64>), seen: &mut Seen) -> Value {
+    let mut each = |v: &Value| by_amount(v, (r, gone), seen);
+    match v {
+        Value::Obj(_) if much(v, r) == Some(Much::Prevented) => {
+            seen.prevented = true;
+            Value::Obj(vec![("kind".into(), Value::Str("EventAmount".into()))])
+        }
+        Value::Obj(all) => {
+            let k = kind(v);
+            // A reflexive trigger of the prevention: the text is followed for no other damage.
+            let after = field(args(v), "performed").int();
+            let after = after.filter(|_| k == Some("ReflexiveTrigger"));
+            let when = after.is_some() && after == r;
+            let out = Value::Obj(all.iter().map(|(k, v)| (k.clone(), each(v))).collect());
+            seen.there |= k == Some("EventAmount");
+            seen.prevented |= when;
+            seen.other |= matches!(k, Some("EventSubject" | "Affected"))
+                || (k == Some("Damage") && args(v).str().is_some());
+            match after.filter(|_| when || after == gone) {
+                Some(_) if when => super::lanes::m1_t12::waits_for_nothing(&out, None),
+                Some(r) => super::lanes::m1_t12::waits_for_nothing(&out, Some(some_removed(r))),
+                None => out,
+            }
+        }
+        Value::Arr(all) => Value::Arr(all.iter().map(each).collect()),
+        other => other.clone(),
+    }
 }
 
 /// Whether `i` removes the damage marked on the replacement's permanent.
@@ -310,6 +446,74 @@ pub(super) fn step(i: &Value, result: Option<i64>) -> Option<BodyStep> {
         fixed,
         prevented,
     })
+}
+
+/// One instruction behind a move that goes to exile instead (CR 614.6); `moved` is the number the move's
+/// result has. "That creature's power" is the "that much" of the step (CR 608.2h).
+pub(super) fn step_behind(i: &Value, moved: Option<i64>) -> Option<BodyStep> {
+    let op = field(args(i), "operation");
+    let a = args(op);
+    if kind(op) == Some("ModifyEvent") {
+        // "Exile it with a counter on it".
+        let p = field(a, "change").get("AddCounters")?;
+        let k = counter::object_kind(field(p, "kind")).ok()?;
+        return Some(BodyStep {
+            times: 0,
+            fixed: constant(field(p, "amount"))?,
+            ..one(BodyAct::Put(k, BodyOn::Affected))
+        });
+    }
+    if kind(op) == Some("PutCounters")
+        && let Some(p) = only(field(a, "placements"))
+    {
+        if in_exile(field(p, "recipients")) {
+            return Some(BodyStep {
+                times: 0,
+                fixed: constant(field(p, "amount"))?,
+                ..one(BodyAct::Put(counters(p)?, BodyOn::Affected))
+            });
+        }
+        if its_power(field(p, "amount"), moved) && on(p) == Some(BodyOn::Source) {
+            return Some(one(BodyAct::Put(counters(p)?, BodyOn::Source)));
+        }
+    }
+    // A token made behind an exile is a rider of the move itself (`gx_prog::repl::routine::EXILE_RIDER`).
+    let here = |s: &BodyStep| {
+        s.times == 0
+            && !matches!(
+                s.act,
+                BodyAct::Put(_, BodyOn::Affected) | BodyAct::Tokens(_)
+            )
+    };
+    step(i, None).filter(here)
+}
+
+/// Whether `on` is the one card where the replaced move put it, in exile.
+fn in_exile(on: &Value) -> bool {
+    let query = args(args(on));
+    let of = args(query);
+    let place = args(field(of, "objects"));
+    kind(on) == Some("Objects")
+        && kind(args(on)) == Some("One")
+        && kind(query) == Some("Query")
+        && field(of, "index").int() == Some(0)
+        && kind(field(of, "objects")) == Some("InZone")
+        && field(place, "zone").str() == Some("Exile")
+        && kind(field(place, "objects")) == Some("One")
+        && kind(args(field(place, "objects"))) == Some("EventDestination")
+}
+
+/// Whether `n` is the power of what the move of number `moved` took, as it last was.
+fn its_power(n: &Value, moved: Option<i64>) -> bool {
+    let a = args(n);
+    let of = field(a, "object");
+    kind(n) == Some("ObjectProperty")
+        && field(a, "property").str() == Some("Power")
+        && field(a, "information").str() == Some("CurrentOrLastKnown")
+        && kind(of) == Some("Recorded")
+        && field(args(of), "by").is_null()
+        && moved.is_some()
+        && field(args(of), "result").int() == moved
 }
 
 /// How many: for each 1 damage, and whatever the damage; and whether that is the damage prevented.

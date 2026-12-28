@@ -19,6 +19,7 @@ use gx_ir::effect::{
 };
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::flow::Cond as C;
+use gx_ir::library::{Chosen, Library};
 use gx_ir::value::{Cmp, Value};
 
 /// Compiles a plain `May(steps)`: the controller chooses; no, and the steps are
@@ -370,14 +371,16 @@ fn became_guard(
 /// 701.21a). `None` for any other step; a target that is gone is
 /// [`live_guard`]'s, and a pick asks for what is there.
 fn moved_first(first: &Effect) -> Option<(Option<C>, &ObjSet)> {
-    match first {
-        Effect::Move(set, _) => matches!(
+    let known = |set: &ObjSet| {
+        matches!(
             set,
             ObjSet::EventGroup
                 | ObjSet::Held
                 | ObjSet::One(ObjRef::Source | ObjRef::SourceBecame | ObjRef::EventDestination)
         )
-        .then_some((None, set)),
+    };
+    match first {
+        first if moves(first).is_some_and(known) => moves(first).map(|set| (None, set)),
         Effect::Sacrifice {
             players: PlayerSet::One(gx_ir::filter::PlayerRef::You),
             set: set @ ObjSet::One(o @ (ObjRef::Source | ObjRef::GrantingObject)),
@@ -391,9 +394,30 @@ fn moved_first(first: &Effect) -> Option<(Option<C>, &ObjSet)> {
             then,
             otherwise,
         } if otherwise.is_empty() => match then.as_slice() {
-            [Effect::Move(set @ ObjSet::EventGroup, _)] => Some((Some(cond.clone()), set)),
+            [only] => (moves(only).filter(|set| **set == ObjSet::EventGroup))
+                .map(|set| (Some(cond.clone()), set)),
             _ => None,
         },
+        _ => None,
+    }
+}
+
+/// The objects `e` moves to one place: a plain move, a put onto the battlefield or elsewhere, or one of two such
+/// ("face up or face down").
+fn moves(e: &Effect) -> Option<&ObjSet> {
+    match e {
+        Effect::Move(set, _) => Some(set),
+        Effect::Library(l) => match &**l {
+            Library::Put {
+                from: Chosen::Set(set),
+                ..
+            } => Some(set),
+            _ => None,
+        },
+        Effect::MayElse(arms) => {
+            let [one, other] = arms.each_ref().map(|arm| arm.first().and_then(moves));
+            one.filter(|_| one == other)
+        }
         _ => None,
     }
 }
@@ -480,11 +504,46 @@ fn several_from_hand(x: &Discard) -> Option<C> {
         _ => None,
     }
 }
+/// The one known object that `e` does something to for a time, its source or the event's object, when that is
+/// all it does: a continuous effect on it, or a choice among such ("the colour or colours of your choice", "4/1
+/// or 1/4").
+fn on_one(e: &Effect) -> Option<&ObjSet> {
+    match e {
+        Effect::Continuous(x) => match &x.on {
+            Recipient::Objects(o @ (ObjSet::One(ObjRef::Source) | ObjSet::EventGroup)) => Some(o),
+            _ => None,
+        },
+        Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => on_one_of(lists),
+        Effect::ChooseOne(lists) => on_one_of(&lists[..]),
+        _ => None,
+    }
+}
+
+/// [`on_one`] of every step of every list, when it is the same object.
+fn on_one_of(lists: &[Vec<Effect>]) -> Option<&ObjSet> {
+    let mut each = lists
+        .iter()
+        .map(|l| l.first().filter(|e| goes_with(l, on_one(e))));
+    let first = on_one(each.next()??)?;
+    each.all(|e| e.and_then(on_one) == Some(first))
+        .then_some(first)
+}
+
+/// Whether nothing in `steps` could be done without the object `one`: each does something to it, or waits to.
+fn goes_with(steps: &[Effect], one: Option<&ObjSet>) -> bool {
+    let with = |e: &Effect| on_one(e) == one || matches!(e, Effect::DelayedTrigger(_));
+    one.is_some() && steps.iter().all(with)
+}
+
+/// "The source is on the battlefield" still (CR 400.7).
+fn source_there() -> C {
+    C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield))
+}
 
 /// The object of a "this becomes a copy of it", `None` for any other effect.
 fn source_copies(e: &Effect) -> Option<ObjRef> {
     match e {
-        Effect::Continuous(x) if x.on == Recipient::Objects(ObjSet::One(ObjRef::Source)) => {
+        Effect::Continuous(x) if on_one(e) == Some(&ObjSet::One(ObjRef::Source)) => {
             crate::layout::copy::one(x).ok()?.map(|(of, _)| of)
         }
         _ => None,
@@ -502,7 +561,6 @@ pub(in crate::routine) fn can(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     let not = |f| Filter::Not(Box::new(f));
-    let there = || C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield));
     let cond = match e {
         Effect::Tap(s) => some_member(s, not(Filter::Tapped)),
         Effect::Untap(s) => some_member(s, Filter::Tapped),
@@ -512,11 +570,13 @@ pub(in crate::routine) fn can(
             on: CounterHolder::Object(o),
             ..
         }) => Some(holds(*o, None, Value::Fixed(1))),
-        Effect::AddCounters { .. } => Some(there()),
+        Effect::AddCounters { .. } => Some(source_there()),
         Effect::Continuous(_) => source_copies(e).map(|of| match of {
             // An "up to one" target may be none.
-            ObjRef::Target(i) if up_to(i, t) => C::All(vec![there(), C::Is(of, Filter::Any)]),
-            _ => there(),
+            ObjRef::Target(i) if up_to(i, t) => {
+                C::All(vec![source_there(), C::Is(of, Filter::Any)])
+            }
+            _ => source_there(),
         }),
         Effect::KeywordAct(k) => match &**k {
             KeywordAct::TurnFaceUp(ObjSet::EventGroup) => {
@@ -537,10 +597,7 @@ fn holds(o: ObjRef, k: Option<Counter>, n: Value) -> C {
     let have = Value::Expr(Box::new(Expr::CountersOn(k, o)));
     let enough = C::Compare(have, Cmp::Ge, n);
     match o {
-        ObjRef::Source => C::All(vec![
-            C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield)),
-            enough,
-        ]),
+        ObjRef::Source => C::All(vec![source_there(), enough]),
         _ => enough,
     }
 }
@@ -652,6 +709,24 @@ fn first_can(
         {
             super::test(&held, c, t).map(Some)
         }
+        // "You may have this become a creature" of an object that has left (CR 400.7, 608.2d).
+        [e, rest @ ..]
+            if let Some(one) = on_one(e)
+                && source_copies(e).is_none()
+                && !crate::toggle::on("impossible-option-offered") =>
+        {
+            // "And draw a card" could still be done: whether to ask then is not decided here.
+            if !read && !goes_with(rest, Some(one)) {
+                return Err("compile:may change what has left, and more".into());
+            }
+            if *one == ObjSet::One(ObjRef::Source) {
+                return super::test(&source_there(), c, t).map(Some);
+            }
+            let s = crate::routine::follow::gathered(one, "may change", c, t)?;
+            let n = t.reg()?;
+            t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+            Ok(Some(format!("r{n}")))
+        }
         // "If you do", "when you do" and "if you don't" ask whether it was done: CR 118.12.
         [e, rest @ ..]
             if can_be_impossible(e)
@@ -692,8 +767,7 @@ fn attachable(
             let Some(n) = crate::routine::word::picks(&steps[0], t)? else {
                 return Ok(None);
             };
-            let there = C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield));
-            let there = super::test(&there, c, t)?;
+            let there = super::test(&source_there(), c, t)?;
             t.lines.push(format!("MUL {there}, {there}, {n}"));
             Ok(Some((there, mark)))
         }

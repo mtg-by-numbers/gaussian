@@ -8,10 +8,12 @@
 use super::{cond_keys, gate, keys_are, negate, object, tree};
 use crate::fields::{self, attempt};
 use crate::json::Value;
+use crate::lower::players::who::measure_of;
 use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::arith::Expr;
 use gx_ir::change::Change;
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, SeatDesignation};
-use gx_ir::flow::Cond;
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, SeatDesignation};
+use gx_ir::flow::{Cond, Measure};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value as Num};
@@ -74,6 +76,10 @@ fn defender_or_read(c: &Value) -> Result<StaticCond, Refusal> {
         return read(c);
     };
     let since = fields::mark();
+    if let Some(of) = of_defender(&crate::lower::flow::condition(&asked)?) {
+        fields::read_rewritten(since, c, &asked);
+        return Ok(of);
+    }
     let (filter, n) = match read(&asked)? {
         StaticCond::ControlsWhere { filter, n } => (gate::unowned(&filter), n),
         StaticCond::ControlsAtLeast(t, n) => {
@@ -86,6 +92,34 @@ fn defender_or_read(c: &Value) -> Result<StaticCond, Refusal> {
         filter: Box::new(filter),
         n,
     })
+}
+
+/// A condition on what a player has beside permanents of a kind, `asked` of the defending player:
+/// so many counters (CR 122.1), or as many permanents as any player (CR 506.2).
+fn of_defender(asked: &Cond) -> Option<StaticCond> {
+    let Cond::Compare(left, cmp, right) = asked else {
+        return None;
+    };
+    match (left, cmp, right) {
+        (Num::Expr(e), Cmp::Ge, Num::Fixed(n @ 1..=255)) => match &**e {
+            Expr::PlayerCounters(k, PlayerSet::One(PlayerRef::You)) => {
+                Some(StaticCond::DefenderCounters(*k, u8::try_from(*n).ok()?))
+            }
+            _ => None,
+        },
+        (Num::Count(_), Cmp::Ge | Cmp::Eq, Num::Expr(e)) => {
+            match (&**e, measure_of(left.clone())) {
+                (Expr::AmongPlayers(true, most, PlayerSet::All), Ok(own)) if *most == own => {
+                    let Measure::Count(f) = own else {
+                        return None;
+                    };
+                    Some(StaticCond::DefenderControlsMost(Box::new(f)))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// `v` with the defending player of the ability's source (CR 506.2) standing as the ability's

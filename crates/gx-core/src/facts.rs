@@ -27,8 +27,8 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64
         .unwrap_or(0)
 }
 
-/// `GET` of a gift, alternative-cost, renowned or monstrous flag of a facts
-/// word (CR 702.174, 118.9, 702.112b, 701.37b).
+/// `GET` of a gift, renowned or monstrous flag of a facts word, or of which alternative cost
+/// was paid (CR 702.174, 118.9, 702.112b, 701.37b).
 pub fn flag_prop(w: u64, p: u8) -> u32 {
     use gx_prog::filter::prop;
     match p {
@@ -38,9 +38,8 @@ pub fn flag_prop(w: u64, p: u8) -> u32 {
         ),
         // Engine point (CR 702.96c): an overloaded spell reads as not cast for
         // its alternative cost, so its printed text, "target", is the one used.
-        prop::ALT_PAID => u32::from(
-            get(w, gx_state::facts::ALT) != 0 && !gx_state::mutant::on("overload-text-unchanged"),
-        ),
+        prop::ALT_PAID if gx_state::mutant::on("overload-text-unchanged") => 0,
+        prop::ALT_PAID => get(w, gx_state::facts::ALT) as u32,
         // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
         prop::CAST_FROM => get(w, gx_state::facts::ZONE) as u32,
         prop::MONSTROUS => u32::from(get(w, gx_state::facts::MONSTROUS) != 0),
@@ -80,7 +79,7 @@ pub(crate) fn arrived_of<B: ?Sized>(r: &gx_state::event::emit::Regions<'_, B>, s
 /// [`arrived_of`] of facts word `w`.
 #[inline]
 const fn arrived_bits(w: u64) -> u8 {
-    (get(w, gx_state::facts::ARRIVED) as u8) << gx_prog::filter::blocked_by::ARRIVED_SHIFT
+    gx_prog::filter::blocked_by::arrived(get(w, gx_state::facts::ARRIVED) as u8)
 }
 
 /// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
@@ -126,11 +125,26 @@ pub(crate) fn fill_turn_history_opt<B: ?Sized>(
     }
 }
 
-/// Sets the damage-pair bits of `c.turn_history` (CR 120.3, 603.10a) that `f`
-/// reads: one bit test when `f` reads none, then per atom the pair it names
-/// (the source, its host, or the event's object).
-#[inline]
+/// Fills what `f` reads of the candidate that the link rows hold: the damage pairs of
+/// `c.turn_history` (CR 120.3, 603.10a), what crewed what, its seat rows, its pair and what exiled it.
+/// One bit test when `f` reads none.
+#[inline(always)]
 pub(crate) fn fill_damage_pair<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    cx: &gx_prog::filter::FilterCx,
+    cand: u32,
+) {
+    if f.reads_mark() {
+        fill_from_rows(c, f, r, cx, cand);
+    }
+}
+
+/// [`fill_damage_pair`] for a filter that reads a mark: each kind of row its atoms name.
+#[cold]
+#[inline(never)]
+fn fill_from_rows<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
     f: &gx_prog::filter::Filter,
     r: &gx_state::event::emit::Regions<'_, B>,
@@ -145,7 +159,7 @@ pub(crate) fn fill_damage_pair<B: ?Sized>(
     }
     if f.reads_seat_history() {
         fill_seat_history(c, r, (cand, cx.controller));
-        fill_pair(c, f, r, (cand, cx.source));
+        fill_pair(c, f, r, (cand, cx.source, cx.controller));
         fill_exiled_with(c, f, r, (cand, cx.source, cx.origin));
     }
 }
@@ -189,16 +203,24 @@ fn fill_seat_history<B: ?Sized>(
 }
 
 /// Fills the bits of [`Candidate::worn`](gx_prog::filter::Candidate::worn) that say whether `cand`
-/// is paired, and whether with `source` (CR 702.95b), when `f` asks.
+/// is paired, and whether with `source` (CR 702.95b), or that it attacked in the last turn of its
+/// controller or of `you` (CR 508.1), when `f` asks.
 #[cold]
 fn fill_pair<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
     f: &gx_prog::filter::Filter,
     r: &gx_state::event::emit::Regions<'_, B>,
-    (cand, source): (u32, u32),
+    (cand, source, you): (u32, u32, u8),
 ) {
     if f.reads_pair() {
         c.worn |= gx_view::chars::pairs::bits(pair_cells(r), cand, source);
+    }
+    // CR 508.1.
+    if let Some(of) = f.last_attack() {
+        let links = (&*r.links, &*r.links_free);
+        let hot = (c.sig >> gx_prog::filter::sig::CTL) as u8;
+        let seats = (hot.trailing_zeros() as u8, you);
+        c.worn |= gx_view::chars::last_attack::bit(links, cand, of, seats);
     }
 }
 
@@ -612,7 +634,7 @@ fn clear_saddled_slow<
     Ok(())
 }
 
-/// Clears [`gx_state::facts::ARRIVED`] (bits 61-62, id 53, `At::Graveyard`) on
+/// Clears [`gx_state::facts::ARRIVED`] (bits 61-63, id 53, `At::Graveyard`) on
 /// every card in every seat's graveyard as the next turn begins (CR 500.4,
 /// 514.2). Called only when [`Program::reads_arrivals`](gx_view::derive::Program::reads_arrivals)
 /// holds, and emits nothing when no graveyard card carries a non-zero code.

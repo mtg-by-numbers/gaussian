@@ -1,0 +1,47 @@
+# The land of p1 (Oracle id 77807103) puts a +1/+1 counter and a loyalty counter on a commander that entered this
+# turn and is a creature and a planeswalker (ruling 2018-07-13). A commander that did not enter this turn is no target.
+scenario a-real-land-puts-both-counters-on-a-commander-that-is-both
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Tower" oracle 77807103-bcd5-479f-bedd-f5d97aa6d3d2
+def "Stand-in Champion" oracle 813c19f5-3580-488d-9eee-c7a563def532
+def "Stand-in Captain" oracle b24d95fa-3cf7-495e-9082-11f8db151906
+
+[setup]
+card p1 battlefield "Stand-in Tower" as @land
+commander p1 "Stand-in Champion" as @cmd
+commander p2 "Stand-in Captain" battlefield as @old
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @land ability 1
+
+[expect]
+offered target @cmd
+not-offered target @old
+
+[actions]
+p1 choose target @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @cmd loyalty 5
+counter @cmd +1/+1 1
+power @cmd 5

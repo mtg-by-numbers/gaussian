@@ -218,7 +218,7 @@ pub(super) fn lki_img_patch(img: &[u8; Lki::SIZE]) -> u8 {
 /// Patch id named by a `CeRecord` (non-zero only for layer 1a).
 #[inline(always)]
 pub(crate) fn ce_patch(rec: &CeRecord) -> u8 {
-    if rec.layer == LAYER_L1A {
+    if super::ce::record_layer(rec) == LAYER_L1A {
         copy_val::patch(copy_val::from_regs(rec.regs))
     } else {
         0

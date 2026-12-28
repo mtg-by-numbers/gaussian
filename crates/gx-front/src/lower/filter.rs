@@ -678,7 +678,7 @@ fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
 
 /// "Owned by" (CR 108.3).
 pub(super) fn owned_by(a: &Value) -> Result<Filter, Refusal> {
-    Ok(match player_set(a)? {
+    Ok(match controlled_player_set(a)? {
         // CR 108.3, 111.2: every object has an owner.
         PlayerSet::All => Filter::Any,
         p => match relation_of(p) {
@@ -688,6 +688,10 @@ pub(super) fn owned_by(a: &Value) -> Result<Filter, Refusal> {
             Some(r @ (Relation::TargetPlayer(_) | Relation::Bound(_)))
                 if kind(a) == Some("One") =>
             {
+                Filter::Owner(r)
+            }
+            // CR 108.3, 506.2: what the player the source attacks owns.
+            Some(r @ Relation::DefendingPlayerOfSource) if kind(a) == Some("One") => {
                 Filter::Owner(r)
             }
             _ => return Err(shape("relation")),
@@ -814,7 +818,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
         Some("HasActivatedAbility") => super::family_filter::ability(a)?,
         // CR 607.2a: the ability's source exiled it.
-        Some("ExiledWith") if link(v) => Filter::ExiledWith { link: 0 },
+        Some("ExiledWith" | "InSet") if link(v) => Filter::ExiledWith { link: 0 },
         Some("ControlledBy") => controlled_by(a)?,
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
@@ -1339,6 +1343,8 @@ fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
         _ => None,
     };
     let set = match set(a.get("objects").unwrap_or(&Value::Null)) {
+        // CR 111.1, 608.2c: "if the token isn't a creature".
+        Ok(ObjSet::Created(n)) => Some(ObjSet::CreatedWhere(n, Box::new(pred))),
         Ok(ObjSet::Union(arms)) => {
             let arms: Option<Vec<_>> = arms.into_iter().map(passing).collect();
             arms.map(ObjSet::Union)
@@ -1473,6 +1479,10 @@ mod tests {
         let created = parse_v(
             r#"{"kind":"Matching","args":{"filter":{"kind":"CardType","args":"Creature"},"objects":{"kind":"Created","args":0}}}"#,
         );
-        assert_eq!(set(&created).unwrap_err(), "ObjectSet::Matching");
+        let creature = Filter::Type(CardType::Creature);
+        assert_eq!(
+            set(&created).unwrap(),
+            ObjSet::CreatedWhere(0, Box::new(creature))
+        );
     }
 }

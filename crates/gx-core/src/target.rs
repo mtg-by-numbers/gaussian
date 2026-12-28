@@ -21,7 +21,7 @@
 //! [`Target::YOURS`] also needs the object's controller to be the source's
 //! (CR 702.6a "creature you control").
 
-mod ability_source;
+pub(crate) mod ability_source;
 mod ban;
 pub(crate) mod quality;
 mod source_face;
@@ -388,7 +388,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let prog = cx.env.derive.prog;
     // CR 115.9: what the spell or ability targets, as its targets are now.
     let aims = if spec.filter.reads_targets_of_stack() {
-        ability_source::aims(cx, spec, si, fx)
+        ability_source::aims(cx.g, (&cx.d.view(), prog), (&spec.filter, fx), si)
     } else {
         0
     };

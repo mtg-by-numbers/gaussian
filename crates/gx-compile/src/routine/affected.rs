@@ -21,7 +21,7 @@
 use super::{Compiled, Text, mill_this_way, sacrifice, targets};
 use crate::filter::Refusal;
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The refusal for a group this module does not keep or read.
 const SET: &str = "engine:affected set";
@@ -47,7 +47,12 @@ fn own(e: &mut Effect) -> Option<&mut ObjSet> {
         },
         _ => None,
     }
-    .filter(|s| matches!(s, ObjSet::Zone { .. }))
+    .filter(|s| match s {
+        ObjSet::Zone { .. } | ObjSet::RunWord => true,
+        // The targets of one word: those still legal as it resolves (CR 608.2b).
+        ObjSet::Union(v) => (v.iter()).all(|s| matches!(s, ObjSet::One(ObjRef::Target(_)))),
+        _ => false,
+    })
 }
 
 /// The one step of `list` before the first that reads (`reads`) an effect's own result for
@@ -138,6 +143,10 @@ pub(super) fn gather(
 
 fn fill(set: &ObjSet, reg: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    if let Some(word) = super::word::gathered(set, t) {
+        t.lines.push(format!("SET_OP s{reg}, {word}, #1"));
+        return Ok(());
+    }
     let mark = t.next;
     mill_this_way::collect_into(set, reg, c, t)?;
     t.release(mark, c);
@@ -156,12 +165,20 @@ pub(crate) fn reg(k: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refus
     Ok(reg)
 }
 
-/// How many are in effect `k`'s group (CR 608.2c).
-pub(super) fn count(k: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let set = reg(k, c, t)?;
+/// How many are in the group `s` an earlier effect acted on, or created (CR 608.2c); `None` for any other set.
+pub(super) fn count(
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    let set = match s {
+        ObjSet::Affected(k) => reg(*k, c, t)?,
+        ObjSet::CreatedWhere(_, f) => super::created::passing(f, c, t)?,
+        _ => return Ok(None),
+    };
     let n = t.reg()?;
     t.lines.push(format!("COUNT_SET r{n}, s{set}, #0"));
-    Ok(format!("r{n}"))
+    Ok(Some(format!("r{n}")))
 }
 
 /// The ops `emit` makes for each member of effect `k`'s group, in one batch.

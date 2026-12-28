@@ -20,17 +20,20 @@ use gx_core::control::{
 };
 use gx_core::legal::{Sink, class, code};
 use gx_prog::casting::Casting;
-use gx_prog::filter::{SUBTYPE_CELLS, Subtypes};
+use gx_prog::filter::{
+    Atom, Clause, Filter, SUBTYPE_CELLS, Subtypes, atom, cmp, needs, patch, sig,
+};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{FlexPip, Pips, Spell, Timing};
+use gx_prog::side::{self, CastExtra};
+use gx_prog::spell::{Cond, FlexPip, Pips, Spell, Timing, cond};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, zone_bit};
 use gx_view::chars::kw;
 
 type St = n4::Store;
@@ -63,8 +66,43 @@ const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
 /// (`cast::origin::YARD`).
 const YARD: u8 = 9;
 
+/// The condition "you control a permanent with subtype `sub`" beside a record.
+const fn controls(sub: u16) -> CastExtra {
+    let mut filter = Filter {
+        atoms_n: 1,
+        n: 1,
+        needs: needs::SUBTYPES,
+        ..Filter::ANY
+    };
+    let board = (zone_bit::BATTLEFIELD as u128) << sig::ZONE;
+    filter.clauses[0] = Clause {
+        mask: board,
+        want: board,
+        patch: patch::CTRL_EQ,
+    };
+    filter.atoms[0] = Atom {
+        kind: atom::SUBTYPE,
+        cmp: cmp::EQ,
+        value: sub as i16,
+        clauses: 1,
+    };
+    let cond = Cond {
+        kind: cond::COUNT,
+        cmp: cmp::GE,
+        value: 1,
+        filter,
+    };
+    CastExtra {
+        cond,
+        amount: None,
+        parts: [None; side::CAST_PARTS],
+    }
+}
+
 struct Guide {
     ret: [Op; 2],
+    /// "You control a Zombie" and "you control a Soldier" (CR 601.3).
+    held: [CastExtra; 2],
     yard: [Casting; 1],
     dual_yard: [Casting; 2],
 }
@@ -75,19 +113,20 @@ impl Guide {
         assemble("RET", &mut ret).unwrap();
         Self {
             ret,
+            held: [controls(ZOMBIE_TYPE), controls(SOLDIER_TYPE)],
             yard: [Casting {
-                // CR 601.3, 113.6: the card's own cost, held while its
-                // controller controls a permanent with subtype 7.
-                yard_subtype: ZOMBIE_TYPE + 1,
+                // CR 601.3, 113.6: the card's own cost, held while the
+                // condition beside the record does.
+                yard_own: true,
                 ..Default::default()
             }],
             dual_yard: [
                 Casting {
-                    yard_subtype: ZOMBIE_TYPE + 1,
+                    yard_own: true,
                     ..Default::default()
                 },
                 Casting {
-                    yard_subtype: SOLDIER_TYPE + 1,
+                    yard_own: true,
                     ..Default::default()
                 },
             ],
@@ -182,6 +221,13 @@ impl Program for Guide {
             DUAL_SHAMBLER => &self.dual_yard,
             _ => &[],
         }
+    }
+    fn side_flags(&self) -> u32 {
+        side::flag(side::CAST_EXTRA)
+    }
+    fn cast_extra(&self, card: u16, _: u8, record: u8) -> Option<&CastExtra> {
+        matches!(card, SHAMBLER | HYBRID_SHAMBLER | DUAL_SHAMBLER)
+            .then(|| self.held.get(usize::from(record)))?
     }
     fn has_flex_pips(&self) -> bool {
         true

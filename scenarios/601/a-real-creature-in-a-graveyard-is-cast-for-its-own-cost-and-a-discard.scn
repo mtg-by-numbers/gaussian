@@ -1,0 +1,72 @@
+# Four seats. A real creature card (Oracle id c03ca2e6-fcce-4018-952f-1c451ab92cfd, {2}{W}{U}) may be cast from its owner's
+# graveyard for a discarded card in addition to its other costs (CR 118.8, 601.3). With no card in hand
+# it isn't offered, whatever mana there is. Another player's isn't p1's to cast. One permanent makes spells
+# cost {1} more and another makes blue ones cost {1} less, and both are counted (CR 601.2f): four mana
+# are not one too few. It resolves onto the battlefield, and is no card to exile after.
+scenario a-real-creature-in-a-graveyard-is-cast-for-its-own-cost-and-a-discard
+cites 601.2f 601.2h
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost discard graveyard oracle multiplayer
+def "Paper Drake" oracle c03ca2e6-fcce-4018-952f-1c451ab92cfd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Toll Stone" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Blue Stone" oracle f1ef5698-14bd-42bf-aae5-2870699e4186
+
+[setup]
+card p1 graveyard "Paper Drake" as @drake
+card p2 graveyard "Paper Drake" as @foreign
+card p1 battlefield "Blue Stone" as @blue
+card p2 battlefield "Toll Stone" as @toll
+card p1 exile "Moss Bear" as @a
+card p1 exile "Moss Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {W}{W}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @drake yard-cost
+
+[actions]
+p1 op MOVE @a hand
+p1 op MOVE @b hand
+
+[expect]
+castable-as @drake yard-cost
+not-castable-as @foreign yard-cost
+count p1 hand 2
+
+[actions]
+p1 cast @drake as yard-cost
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @drake stack
+zone @a graveyard
+count p1 hand 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drake battlefield
+
+[actions]
+p1 op DESTROY @drake
+
+[expect]
+zone @drake graveyard

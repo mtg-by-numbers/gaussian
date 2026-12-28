@@ -107,6 +107,13 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let coin = op == Opcode::Flip;
+        // CR 705.2: `FLIP rD, seat, #1`: only heads and tails count, and nobody wins or loses it.
+        let uncalled = match c {
+            _ if !coin => 0,
+            Arg::None | Arg::Imm(0) => 0,
+            Arg::Imm(1) => gx_view::repl_index::chance::UNCALLED,
+            _ => return Err(ExecError::Operand { pc, op }),
+        };
         let (who, sides) = if coin {
             (b, Some(2))
         } else {
@@ -125,7 +132,9 @@ impl Exec<'_> {
         let purpose = if coin { Purpose::Coin } else { Purpose::Die };
         let (x, next) = self.chance(g, chance, purpose, sides, pc)?;
         self.stage(
-            Event::chance(0, purpose, sides, x, C::FLAG).with_seat(s),
+            Event::chance(0, purpose, sides, x, C::FLAG)
+                .with_seat(s)
+                .with_c(uncalled),
             pc,
         )?;
         self.commit(0, next);

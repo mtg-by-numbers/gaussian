@@ -69,6 +69,18 @@ pub(crate) fn only_if(k: &Cond, st: &Subtypes, rows: &mut Rows) -> Result<(), Re
     push(prog::Casting::NONE, asked(k, st).ok_or_else(why)?, rows)
 }
 
+/// Appends the permission `record` to cast the card from its owner's graveyard, held while `k` does
+/// (CR 601.3, 113.6).
+pub(crate) fn yard(
+    record: prog::Casting,
+    k: &Cond,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let c = asked(k, st).ok_or("engine:graveyard cast condition")?;
+    push(record, c, rows)
+}
+
 /// Appends `record` and the condition beside it to `rows`.
 fn push(record: prog::Casting, c: Row, rows: &mut Rows) -> Result<(), Refusal> {
     let at = u8::try_from(rows.records.len())
@@ -206,7 +218,12 @@ pub(crate) fn asked(k: &Cond, st: &Subtypes) -> Option<Row> {
     // condition about the card has no object before the cast.
     let read = matches!(
         c.kind,
-        cond::COUNT | cond::OPP_COUNT | cond::ACTIVE | cond::LIFE | cond::TURN_HISTORY
+        cond::COUNT
+            | cond::OPP_COUNT
+            | cond::ACTIVE
+            | cond::LIFE
+            | cond::TURN_HISTORY
+            | cond::MAX_SPEED
     );
     // "Zero or more" always holds: a lowering that lost its number.
     let always = c.kind != cond::ACTIVE && c.cmp == cmp::GE && c.value == 0;

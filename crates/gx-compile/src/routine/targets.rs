@@ -529,6 +529,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
         ObjSet::NotCreated(all) => obj_set(all, seen),
+        ObjSet::CreatedWhere(_, f) => filter(f, seen),
         ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => {
@@ -590,10 +591,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AbilityOf(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
-        | Filter::BlockingObject(o)
-        | Filter::WasDealtDamageBy(o)
         | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o) => obj_ref(*o, seen),
+        Filter::BlockingObject(o) | Filter::WasDealtDamageBy(o) => obj_ref(*o, seen),
         Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
         Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
         Filter::Player(q) => quality(q, seen),
@@ -649,6 +649,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::DealtDamageToPlayer { .. }
         | Filter::CountersPut { .. }
         | Filter::Paired { .. }
+        | Filter::AttackedLastTurn { .. }
         | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
@@ -833,6 +834,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::KickedWith(_)
         | Cond::GiftPromised
         | Cond::SpellCastFrom(_)
+        | Cond::FirstStepDraw
         | Cond::SpellCastFromCaster(_) => {}
         Cond::Caused(_, f) => f.iter().for_each(|f| filter(f, seen)),
         // Seam M1-IR2 (M1L-17, M1L-22).
@@ -864,9 +866,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
         Cond::EchoDue
-        | Cond::AltCostPaid
+        | Cond::AltCostPaid(_)
         | Cond::Renowned
         | Cond::TributeNotPaid
+        | Cond::DeclaredAttacker
         | Cond::DefenderHasMostLife => {}
         Cond::SourceCast(_) => seen.cast_after_move |= seen.source_moved,
     }
@@ -1122,6 +1125,12 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::FlipCoins(f) => {
+            player_ref(f.who, seen);
+            if let gx_ir::effect::FlipTimes::Number(n) = &f.times {
+                value(n, seen);
+            }
+        }
         Effect::KeywordAct(a) => keyword_act(a, seen),
         Effect::PlayCards(p) => {
             obj_set(&p.set, seen);

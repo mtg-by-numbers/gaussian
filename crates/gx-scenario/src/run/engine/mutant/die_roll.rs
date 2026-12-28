@@ -16,6 +16,12 @@ group! {
     DieModifierLeftOut,
     /// A "when you do" after a roll does not know the result (wrong, CR 706.4).
     DieResultNotCarried,
+    /// "The other result" of two dice is the chosen one (wrong, CR 706.4).
+    ChosenDieReadTwice,
+    /// Nobody chooses between two results: the first die is the chosen one (wrong, CR 608.2d).
+    TwoDiceInTheOrderRolled,
+    /// A player who rolled is not heard (wrong, CR 706.1).
+    RollNotHeard,
 }
 
 /// The toggle each wrong compile turns on, in `gx_front` or `gx_compile`.
@@ -25,6 +31,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::DieRangeHasNoEnd => "die-range-has-no-end",
         M::DieModifierLeftOut => "die-modifier-left-out",
         M::DieResultNotCarried => "die-result-not-carried",
+        M::ChosenDieReadTwice => "chosen-die-is-read-twice",
+        M::TwoDiceInTheOrderRolled => "two-dice-in-the-order-rolled",
+        M::RollNotHeard => "roll-not-heard",
     }
 }
 
@@ -53,6 +62,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.3d"],
         &["a-real-roll-fires-when-you-do-with-its-result"],
     ),
+    (M::ChosenDieReadTwice, &["706.3b"], &["a-real-sorcery-destroys-by-the-chosen-result-and-makes-tokens-by-the-other",]),
+    (M::TwoDiceInTheOrderRolled, &["706.3b"], &["a-real-sorcery-gives-the-other-result-when-the-second-die-is-chosen", "a-real-sorcery-damages-by-one-result-and-makes-treasures-by-the-other"]),
+    (
+        M::RollNotHeard,
+        &["603.2e", "608.2h", "706.6"],
+        &[
+            "a-real-roll-is-heard-once-by-the-player-who-rolled",
+            "a-real-roll-of-an-opponent-is-heard-by-that-opponents-own-card",
+            "a-real-roll-again-is-heard-as-a-second-roll",
+            "a-real-card-hears-no-roll-that-is-ignored",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -61,4 +82,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DieRangeHasNoEnd, "gx-front::lower"),
     (M::DieModifierLeftOut, "gx-front::lower"),
     (M::DieResultNotCarried, "gx-compile::routine"),
+    (M::ChosenDieReadTwice, "gx-front::lower"),
+    (M::TwoDiceInTheOrderRolled, "gx-front::lower"),
+    (M::RollNotHeard, "gx-compile::routine"),
 ];

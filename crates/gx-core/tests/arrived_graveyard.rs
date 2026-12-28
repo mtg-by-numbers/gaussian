@@ -1,5 +1,5 @@
 //! Per-object graveyard arrival recording and turn-start clearing
-//! (`gx_state::facts::ARRIVED`, bits 61-62, id 53, `At::Graveyard`; CR 111.7,
+//! (`gx_state::facts::ARRIVED`, bits 61-63, id 53, `At::Graveyard`; CR 111.7,
 //! 400.7, 404.1, 500.4, 514.2, 707.10; owner decision 12-16).
 
 gx_alloc::install!();
@@ -8,7 +8,6 @@ use gx_compile::layout::types::CREATURE;
 use gx_core::act::{self, Acted};
 use gx_core::control::game::{self, Setup};
 use gx_core::marks;
-use gx_prog::casting::{self, Casting};
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_state::event::{Event, EventKind as K, designation as des, emit, open_mark, rollback};
 use gx_state::facts::{self, arrived};
@@ -26,14 +25,6 @@ type J = Undo;
 
 const CARD: u16 = 301;
 const DECK: [u16; 12] = [CARD; 12];
-/// A card with mayhem (CR 702.187b).
-const MAYHEM: u16 = 302;
-static MAYHEM_COST: [Casting; 1] = [Casting {
-    flags: casting::flag::YARD_COST,
-    subtype: Casting::MAYHEM,
-    ..Casting::NONE
-}];
-
 struct ArrProg(bool);
 
 impl Program for ArrProg {
@@ -42,9 +33,6 @@ impl Program for ArrProg {
     }
     fn reads_arrivals(&self) -> bool {
         self.0
-    }
-    fn casting(&self, card: u16, _: u8) -> &[Casting] {
-        if card == MAYHEM { &MAYHEM_COST } else { &[] }
     }
 }
 
@@ -131,8 +119,8 @@ fn arrived_records_origin_skips_tokens_and_copies_and_updates_on_reentry() {
         [0, 1, 2, 3, 4, 5, 6, 7].map(|i| r.arrived(i)),
         [
             arrived::BATTLEFIELD,
-            arrived::LIBRARY,
-            arrived::OTHER,
+            arrived::MILLED,
+            arrived::DISCARDED,
             arrived::OTHER,
             arrived::OTHER,
             arrived::NONE,
@@ -141,25 +129,23 @@ fn arrived_records_origin_skips_tokens_and_copies_and_updates_on_reentry() {
         ]
     );
 
-    // Leaving clears ARRIVED (CR 400.7); returning from hand takes OTHER.
+    // Leaving clears ARRIVED (CR 400.7); a discard is a discard again.
     let in_gy = r.g.obj(0).unwrap();
     r.act(&[Event::zone_move(0, in_gy.to_u32(), pack_dest(zone::hand(0), Pos::Top), Cause::Effect)]);
     assert_eq!(r.arrived(0), arrived::NONE);
     let in_hand = r.g.obj(0).unwrap();
     r.act(&[Event::zone_move(0, in_hand.to_u32(), gy0, Cause::Discard)]);
-    assert_eq!(r.arrived(0), arrived::OTHER);
+    assert_eq!(r.arrived(0), arrived::DISCARDED);
 }
 
-/// CR 702.187b, 400.7: the mark is the discarded object's own. A card without mayhem, one put
-/// there another way, and the same card once it left and came back have none.
+/// CR 702.187b, 400.7: the fact is the discarded object's own. One put there another way, and the
+/// same card once it left and came back, was not discarded.
 #[test]
 fn the_discarded_mark_is_on_that_very_object() {
     let mut r = Rig::new(true);
     let gy0 = pack_dest(zone::graveyard(0), Pos::Top);
     let hand = pack_dest(zone::hand(0), Pos::Top);
     let cards = [0, 1, 2].map(|i| r.put(i, 0, zone::hand(0)).to_u32());
-    r.g.slots[0].card = MAYHEM;
-    r.g.slots[1].card = MAYHEM;
     r.act(&[
         Event::zone_move(0, cards[0], gy0, Cause::Discard),
         Event::zone_move(0, cards[1], gy0, Cause::Effect),
@@ -172,7 +158,7 @@ fn the_discarded_mark_is_on_that_very_object() {
             marks::discarded(&mut *r.g, o)
         })
         .collect();
-    assert_eq!(marked, [true, false, false]);
+    assert_eq!(marked, [true, false, true]);
 
     let o = now(&r, 0);
     r.act(&[Event::zone_move(0, o, hand, Cause::Effect)]);
@@ -182,14 +168,13 @@ fn the_discarded_mark_is_on_that_very_object() {
     assert!(!marks::discarded(&mut *r.g, o), "a new object was not discarded");
 }
 
-/// CR 701.9a: with every link row held by a live object, the discard still happens; the mark is
-/// left out and no other row is taken for it.
+/// CR 701.9a: with every link row held by a live object, the discard still happens, is
+/// recorded, and takes no row.
 #[test]
 fn a_full_link_table_never_stops_a_discard() {
     let mut r = Rig::new(true);
     let gy0 = pack_dest(zone::graveyard(0), Pos::Top);
     let card = r.put(0, 0, zone::hand(0)).to_u32();
-    r.g.slots[0].card = MAYHEM;
     let owner = r.put(1, 0, zone::battlefield(n4::N)).to_u32();
     for (i, row) in r.g.links.iter_mut().enumerate() {
         (row.owner, row.link, row.value) = (owner, 1 + (i % 200) as u16, i as u16);
@@ -198,19 +183,10 @@ fn a_full_link_table_never_stops_a_discard() {
     let before = r.g.links;
     r.act(&[Event::zone_move(0, card, gy0, Cause::Discard)]);
     assert_eq!(r.g.slots[0].zone, zone::graveyard(0));
-    assert_eq!(r.arrived(0), arrived::OTHER);
+    assert_eq!(r.arrived(0), arrived::DISCARDED);
     assert!(r.g.links == before, "no other record gave way");
     let o = r.g.obj(0).unwrap().to_u32();
-    assert!(!marks::discarded(&mut *r.g, o));
-
-    // With one row free again the next discard is marked.
-    r.g.links_free[0] = 1;
-    r.g.links[0] = St::EMPTY.links[0];
-    let o2 = r.put(2, 0, zone::hand(0)).to_u32();
-    r.g.slots[2].card = MAYHEM;
-    r.act(&[Event::zone_move(0, o2, gy0, Cause::Discard)]);
-    let o2 = r.g.obj(2).unwrap().to_u32();
-    assert!(marks::discarded(&mut *r.g, o2));
+    assert!(marks::discarded(&mut *r.g, o));
 }
 
 #[test]
@@ -280,8 +256,8 @@ fn turn_start_clears_arrived_across_all_graveyards_only_when_program_reads_arriv
         &[],
     )
     .unwrap();
-    assert_eq!(facts::get(g.facts[usize::from(s0)], facts::ARRIVED) as u8, arrived::LIBRARY);
-    assert_eq!(facts::get(g.facts[usize::from(s2)], facts::ARRIVED) as u8, arrived::OTHER);
+    assert_eq!(facts::get(g.facts[usize::from(s0)], facts::ARRIVED) as u8, arrived::MILLED);
+    assert_eq!(facts::get(g.facts[usize::from(s2)], facts::ARRIVED) as u8, arrived::DISCARDED);
 
     let (snap, next) = (*g, g.turn_plan.turn_no + 1);
     let m = open_mark::<J, (), St>(&mut g, &()).unwrap();

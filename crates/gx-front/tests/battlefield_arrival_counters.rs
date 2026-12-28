@@ -166,7 +166,7 @@ fn unsupported_arrivals_refuse() {
 }
 
 /// CR 110.2a, 122.1, 122.6, 400.6, 614.1d: representative sole-blocker release
-/// faces lower through `Index::open`, while out-of-scope arrival faces stay refused.
+/// faces lower through `Index::open`.
 #[test]
 fn release_battlefield_arrival_faces_lower() {
     let Some(dir) = ogram::default_dir() else {
@@ -203,6 +203,7 @@ fn release_battlefield_arrival_faces_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
+    // CR 122.1, 608.2n: a spell that exiles itself with counters on it lowers too.
     let id = "ebed900f-6de3-4ae7-9795-fae34882298d";
-    assert!(ix.lower_one(id).expect("lookup ok").is_none(), "{id} should stay refused");
+    assert!(ix.lower_one(id).expect("lookup ok").is_some(), "{id} should lower");
 }

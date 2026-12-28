@@ -40,7 +40,7 @@ use crate::deal::{Deal, Dealt};
 use crate::json::Out;
 use crate::posed::{self, Posed};
 use crate::record::{self, Collect};
-use crate::view::{self, Defs, For};
+use crate::view::{self, Defs, For, Numbers};
 
 /// The session's store: the four-seat layout (13: four-seat pods).
 pub type St = lay::Store;
@@ -71,6 +71,9 @@ pub struct Setup {
     pub format: u8,
     /// The store generator's seed.
     pub seed: u64,
+    /// What the numbers told for hidden objects ([`crate::view::Numbers`]) are drawn from beside the seed, which
+    /// shuffles and bots use too. A table that draws its seed draws this as well; 0 where the seed is named.
+    pub mask: u64,
     /// The automatic-payment game option (05).
     pub autopay: bool,
     /// The winner of the random result chooses the starting seat (CR
@@ -190,6 +193,8 @@ pub struct Session<P: Program> {
     log: Collect,
     chain: u64,
     defs: [Defs; N],
+    /// The number each recipient is told for each object.
+    nums: Numbers,
     out: [Vec<String>; N],
     /// How many messages each seat was written, and last the viewer that is no seat. One count for
     /// all would tell a seat by its gaps that another one was asked something (CR 400.2, 103.6).
@@ -256,6 +261,7 @@ impl<P: Program> Session<P> {
         }
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(setup.seed));
+        let nums = Numbers::new(setup.seed, setup.mask);
         let dealt = match &setup.deal {
             Some(d) => Some(Dealt::new(d, &setup.decks, &names)?),
             None => None,
@@ -274,6 +280,7 @@ impl<P: Program> Session<P> {
             log: Collect::default(),
             chain: gx_log::log::SEED,
             defs: Default::default(),
+            nums,
             out: Default::default(),
             told: [0; N + 1],
             decisions: 0,
@@ -477,9 +484,17 @@ impl<P: Program> Session<P> {
     }
 
     /// Checks `a` from seat `seat` against the posed decision and applies
-    /// it; then writes every seat's messages. A refusal changes nothing.
+    /// it; then writes every seat's messages. A refusal changes nothing. Its ids are the option ids the
+    /// seat was sent; [`Self::answer_codes`] takes the engine's.
     pub fn answer(&mut self, seat: u8, a: &Answer) -> Result<(), Refusal> {
         self.answer_chain(seat, a.tag, core::slice::from_ref(&a.ids))
+            .map(|_| ())
+    }
+
+    /// [`Self::answer`] with the engine's action codes, as [`Posed`] lists them and a record keeps them: for what
+    /// reads no message (a native seat, a replay).
+    pub fn answer_codes(&mut self, seat: u8, a: &Answer) -> Result<(), Refusal> {
+        self.chain_of(seat, a.tag, core::slice::from_ref(&a.ids), false)
             .map(|_| ())
     }
 
@@ -499,6 +514,27 @@ impl<P: Program> Session<P> {
         tag: u32,
         groups: &[Vec<u32>],
     ) -> Result<usize, Refusal> {
+        self.chain_of(seat, tag, groups, true)
+    }
+
+    /// The posed option the answer names as `id`, which is the seat's own name for it when `told`; an option it was
+    /// told under another id is not listed, so no guess tells it a slot.
+    fn code(&mut self, seat: u8, id: u32, told: bool) -> Option<u32> {
+        match &self.state {
+            State::Posed(p) if told => view::code_of(&mut self.g, &self.nums, seat, p, id),
+            State::Posed(p) => p.index_of(id).map(|_| id),
+            _ => None,
+        }
+    }
+
+    /// [`Self::answer_chain`]; `told`: the ids are those the seat was sent, else the engine's codes.
+    fn chain_of(
+        &mut self,
+        seat: u8,
+        tag: u32,
+        groups: &[Vec<u32>],
+        told: bool,
+    ) -> Result<usize, Refusal> {
         if groups.is_empty() || groups.iter().any(Vec::is_empty) {
             return Err(Refusal::Empty);
         }
@@ -509,10 +545,22 @@ impl<P: Program> Session<P> {
         let snap = self.snap();
         let mut rows = Vec::with_capacity(groups.iter().map(Vec::len).sum());
         let mut applied = 0;
-        for (k, ids) in groups.iter().enumerate() {
+        for (k, sent) in groups.iter().enumerate() {
+            let head = sent.first().and_then(|&id| self.code(seat, id, told));
+            if k > 0 && !head.is_some_and(|id| self.asks(seat, first.kind, id)) {
+                break;
+            }
+            let mut ids = Vec::with_capacity(sent.len());
+            for &id in sent {
+                let Some(code) = self.code(seat, id, told) else {
+                    self.restore(snap);
+                    return Err(Refusal::NotListed { id });
+                };
+                ids.push(code);
+            }
             let ids = self
                 .posed()
-                .map_or_else(|| Ok(ids.clone()), |p| p.declaration_order(seat, ids));
+                .map_or_else(|| Ok(ids.clone()), |p| p.declaration_order(seat, &ids));
             let ids = match ids {
                 Ok(v) => v,
                 Err(id) => {
@@ -520,12 +568,6 @@ impl<P: Program> Session<P> {
                     return Err(Refusal::NotListed { id });
                 }
             };
-            let asked = ids
-                .first()
-                .is_some_and(|&id| self.asks(seat, first.kind, id));
-            if k > 0 && !asked {
-                break;
-            }
             for &id in &ids {
                 if let Err(e) = self.apply_one(seat, first.kind, id) {
                     self.restore(snap);

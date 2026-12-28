@@ -349,11 +349,13 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let r = cx.g.regions();
         super::step::none_used(r.links_free, r.links.len())
     };
-    let linked = program && targets::linked(cx, p.ability);
-    let marks = if none && !linked {
+    let prog = cx.env.derive.prog;
+    let may = program && prog.rare() & gx_prog::rare::LINKED != 0;
+    let marks = if none && !may {
         None
     } else {
-        let made = crate::chosen::made_unlinked(cx.g, p.source, linked);
+        let linked = || targets::compiled(prog, p.ability).is_some_and(|t| t.effect.is_linked());
+        let made = crate::chosen::made_unlinked(cx.g, p.source, may, linked);
         let over = if none {
             0
         } else {
@@ -441,11 +443,11 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// What is kept beside a trigger put on the stack: the card copied ([`crate::chosen::made_unlinked`]) and its
+/// What is kept beside a trigger put on the stack: the copy effect ([`crate::chosen::made_unlinked`]) and its
 /// durations that are over.
 type Marked = (Option<u16>, u16);
 
-/// Writes `marks` on the ability `obj` that was the trigger `p`: the card whose copy its source was, when it
+/// Writes `marks` on the ability `obj` that was the trigger `p`: the copy effect its source was under, when it
 /// is linked to nothing the source had before (CR 607.5), and its durations that are over (CR 611.2b).
 #[cold]
 #[inline(never)]
@@ -456,8 +458,8 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (made, over): Marked,
     b: u16,
 ) -> Result<(), StepError> {
-    if let Some(card) = made {
-        cx.emit_with(&crate::chosen::unlinked_row(obj, card, b), &[])?;
+    if let Some(effect) = made {
+        cx.emit_with(&crate::chosen::unlinked_row(obj, effect, b), &[])?;
     }
     if over != 0 {
         let from = (p.source, p.batch, over);

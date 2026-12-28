@@ -377,7 +377,7 @@ fn a_first_batch_of_discards_each_turn_lowers() {
     let one = TriggerEvent::Discarded {
         players: PlayerSet::One(PlayerRef::You),
         cards: Filter::Any,
-        cycled: false,
+        cycled: false, by_player: false,
     };
     assert_eq!(
         ev(&discard("Player")),

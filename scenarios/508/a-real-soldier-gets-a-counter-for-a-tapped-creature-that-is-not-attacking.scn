@@ -1,0 +1,45 @@
+# 3579e40c: p2 attacks with one creature, which is not heard, and taps another for mana, which puts one
+# +1/+1 counter on it.
+scenario a-real-soldier-gets-a-counter-for-a-tapped-creature-that-is-not-attacking
+cites 508.1f
+source cr-rule 508.1f
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card A" oracle 3579e40c-6ec5-4927-8252-5a188db400ab
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 battlefield "Card A" as @r
+card p2 battlefield "Card B" as @a
+card p2 battlefield "Card C" as @e
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack done
+
+[expect]
+stack 0
+tapped @a
+
+[actions]
+p2 activate @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @r +1/+1 1
+power @r 4

@@ -355,8 +355,8 @@ impl<P: Program> Host<P> {
         // automatic payment: refused here, at table build, by the same rule
         // the command line asks.
         table::check_autopay(&g.kinds, t.autopay)?;
-        let seed = (lobby.seed)()?;
-        let setup = table::setup(t, seed).ok_or("table: a deck is missing")?;
+        let (seed, mask) = ((lobby.seed)()?, (lobby.seed)()?);
+        let setup = table::setup(t, seed, mask).ok_or("table: a deck is missing")?;
         let mut s = Session::new((lobby.make)(), lobby.names.clone(), setup.clone())?;
         if let Some(dir) = &lobby.records {
             let h = Header {
@@ -556,7 +556,7 @@ impl<P: Program> Host<P> {
         let Some(s) = g.session.as_mut() else { return };
         let reply = match kind {
             "answer" => match wire::read_answer(&v) {
-                Ok(a) => answer(s, seat, &a, answers_cap)
+                Ok(a) => answer(s, seat, &a, (answers_cap, true))
                     .err()
                     .map(|r| wire::refused(Some(a.tag), &r)),
                 Err(e) => Some(wire::refused(None, &e)),
@@ -648,7 +648,7 @@ impl<P: Program> Host<P> {
         let Some(a) = s.native_choose(seat, policy) else {
             return Native::Wait;
         };
-        match answer(s, seat, &a, cap) {
+        match answer(s, seat, &a, (cap, false)) {
             Ok(()) => Native::Answered,
             Err(_) => Native::Done,
         }
@@ -680,12 +680,13 @@ pub enum Native {
 }
 
 /// An answer under the host's caps: no more ids than the decision listed
-/// options (18 checklist), no answer past the game's answer limit.
+/// options (18 checklist), no answer past the game's answer limit. `told`: its ids are those the seat was sent
+/// (a native seat answers with the engine's codes).
 fn answer<P: Program>(
     s: &mut Session<P>,
     seat: u8,
     a: &crate::session::Answer,
-    cap: usize,
+    (cap, told): (usize, bool),
 ) -> Result<(), String> {
     let listed = s.posed().map_or(0, |p| p.codes.len());
     if a.ids.len() > listed.max(1) {
@@ -694,5 +695,10 @@ fn answer<P: Program>(
     if s.recorded() + a.ids.len() > cap {
         return Err("the game reached its answer limit".into());
     }
-    s.answer(seat, a).map_err(|r| r.reason())
+    let done = if told {
+        s.answer(seat, a)
+    } else {
+        s.answer_codes(seat, a)
+    };
+    done.map_err(|r| r.reason())
 }

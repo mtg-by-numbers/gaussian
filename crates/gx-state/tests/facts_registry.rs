@@ -526,23 +526,22 @@ fn spliced_is_a_three_bit_uncarried_stack_value() {
     assert_eq!(e.max_value(4), 7);
 }
 
-/// `ARRIVED` (CR 400.7, 514.2; owner decision 12-16) is a 2-bit graveyard
-/// value in the reserve (bits 61-62; bit 63 stays reserve), neither carried
+/// `ARRIVED` (CR 400.7, 514.2; owner decision 12-16) is a 3-bit graveyard
+/// value in the reserve (bits 61-63), neither carried
 /// nor copied.
 #[test]
-fn arrived_is_a_two_bit_uncarried_graveyard_value() {
+fn arrived_is_a_three_bit_uncarried_graveyard_value() {
     let f = facts::ARRIVED;
-    assert_eq!((f.shift, f.width, f.carry), (61, 2, false));
+    assert_eq!((f.shift, f.width, f.carry), (61, 3, false));
     let m = mask(f);
     assert_eq!(m & mask(facts::RESERVE), m, "outside reserve");
     assert_eq!(m & CARRY_MASK, 0, "must not carry across zones");
     assert_eq!(m & facts::COPY_MASK, 0, "a copy has none");
     assert_eq!(m & mask(facts::SPLICED), 0, "overlaps SPLICED");
-    assert_eq!(m & (1u64 << 63), 0, "bit 63 stays reserve");
     assert_eq!(des::ARRIVED, 53);
     let e = facts::object_entry(des::ARRIVED).expect("registered");
     assert!(e.value && e.at == At::Graveyard && e.field == f);
-    assert_eq!(e.max_value(4), 3);
+    assert_eq!(e.max_value(4), 7);
 }
 
 /// CR 702.171b, 400.7, 514.2: `SADDLED` is an uncarried one-bit battlefield

@@ -5,6 +5,9 @@
 //! main phase (`PHASE | 3`) in the high byte: "after this main phase, there is an additional combat phase
 //! followed by an additional main phase". That adds a pair, whose second entry waits for the first
 //! (`control::turn`), and nothing when the turn is in no main phase.
+//! `phase` may also be the beginning phase (`PHASE | 0`) or the upkeep step (`1`: after a phase the plan
+//! makes the beginning phase it stands in, 500.10). With bit 6 ([`AFTER_STEP`]) it follows the step the
+//! turn is in, not the phase (500.9).
 //! The op stages one `AddStep` of that phase (or pair) following the phase the turn is
 //! in now (`PHASE | phase_of(cursor)`), so the plan walk runs it directly
 //! after this phase, newest first (`control::turn`, CR 500.8). When `seat` is
@@ -22,6 +25,9 @@ use super::At;
 use crate::control::step::{PHASE, id, phase, phase_of};
 use crate::control::turn::join_newest;
 
+/// Operand bit: the part follows the step the turn is in. Ids use bits 0 to 3 and 7.
+const AFTER_STEP: u16 = 0x40;
+
 impl Exec<'_> {
     /// `ADD_COMBAT #phase, seat`.
     pub(super) fn m1p_combat_step<G: EmitStore>(
@@ -33,9 +39,17 @@ impl Exec<'_> {
         let [a, b, _] = at.ins.args;
         let (add, main) = (PHASE | phase::COMBAT, PHASE | phase::MAIN2);
         let then_main = a == Arg::Imm(u16::from_le_bytes([add, main]));
-        if a != Arg::Imm(u16::from(add)) && !then_main {
-            return Err(ExecError::Operand { pc, op });
-        }
+        const BEGINNING: u8 = PHASE | phase::BEGINNING;
+        let (add, after_step) = match a {
+            _ if then_main => (add, false),
+            Arg::Imm(w) => match (w & !AFTER_STEP).to_le_bytes() {
+                [x, 0] if matches!(x, id::UPKEEP | BEGINNING) || x == add => {
+                    (x, w & AFTER_STEP != 0)
+                }
+                _ => return Err(ExecError::Operand { pc, op }),
+            },
+            _ => return Err(ExecError::Operand { pc, op }),
+        };
         let Some(s) = self.val(at.routine, b, pc, op)? else {
             return Ok(());
         };
@@ -61,7 +75,13 @@ impl Exec<'_> {
         } else {
             0
         };
-        let c = u32::from_le_bytes([add, PHASE | now, main, 0]);
+        // Engine point (CR 500.9, wrong): "after this step" is read as after its phase.
+        let after = if after_step && !gx_state::mutant::on("added-part-after-the-phase") {
+            cursor
+        } else {
+            PHASE | now
+        };
+        let c = u32::from_le_bytes([add, after, main, 0]);
         self.stage(
             Event::new(K::AddStep, 0).with_c(c).with_b(join_newest(g)),
             pc,

@@ -114,7 +114,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::resolved",
     ),
     (M::OwnCardIsAnother, "gx-front::lower::ability"),
-    (M::DelayedMayAskedNow, "gx-front::lower::flow"),
+    (M::DelayedMayAskedNow, "gx-front::lower::lanes::m1p_delayed"),
     (M::TargetIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::TapIsOnceEachTurn, "gx-compile::layout::nth"),
 ];

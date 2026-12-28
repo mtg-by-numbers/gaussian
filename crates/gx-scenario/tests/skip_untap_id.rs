@@ -87,9 +87,18 @@ fn object_designation_ids_are_distinct() {
         gx_prog::enter::DESIGNATE_AMASSED,
         gx_prog::enter::DESIGNATE_PROLIFERATED,
         gx_prog::enter::DESIGNATE_UNTAP_SKIP,
+        gx_prog::enter::DESIGNATE_ACT,
     ];
     let set: std::collections::BTreeSet<u8> = ids.into_iter().collect();
     assert_eq!(set.len(), ids.len(), "{ids:?}");
+}
+
+/// A program records an act of a player with the number that the engine's event has.
+#[test]
+fn recorded_acts_have_the_engine_numbers() {
+    use gx_state::event::emit::act_kind;
+    assert_eq!(gx_prog::enter::acts::ROLLED, act_kind::ROLLED);
+    assert!(act_kind::recorded(act_kind::ROLLED) && !act_kind::recorded(act_kind::PROLIFERATED));
 }
 
 /// The compile writes the saddled designation (CR 702.171b) with the engine's id.

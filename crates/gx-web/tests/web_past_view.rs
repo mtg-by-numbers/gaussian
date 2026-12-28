@@ -34,7 +34,7 @@ fn cfg(token: &str) -> Config {
 /// A server with the pre-made Commander table, no lobby and no card data.
 fn start() -> Option<(Arc<Shared<Book>>, SocketAddr)> {
     let r = gx_server::real::commander().unwrap_or_else(|e| panic!("{e}"))?;
-    let s = table::commander_session(r, 5, true, None).unwrap_or_else(|e| panic!("{e}"));
+    let s = table::commander_session(r, table::Seeds::named(5), true, None).unwrap_or_else(|e| panic!("{e}"));
     let t = Table::new(s, cfg("premade")).unwrap_or_else(|e| panic!("{e}"));
     let shared = Shared::new(t, None, Limits::default());
     shared.enable_past();

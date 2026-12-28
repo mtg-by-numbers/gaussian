@@ -106,7 +106,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 58] = [
+    let table: [Row; 59] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -150,6 +150,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(SpellsCantBeCountered(Filter::Any, true), "player rule", pr),
         rr(NoLegendRule, "player rule", pr),
         rr(CantPlayLands, "player rule", pr),
+        rr(DecidesBlocks, "player rule", pr),
         rr(HandSizeBy(-1), "player rule", pr),
         rr(CantBeTargeted(Filter::Spell), "player rule", pr),
         rr(CantActivateSome(gx_ir::rule::Activated::NotMana, Filter::Any), "player rule", pr),
@@ -176,7 +177,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         bs(BlockExtra(1), "BlockExtra/1", "block extra effect"),
         br(co, "company by effect", "Company/1"),
         br(
-            BlocksDespiteWalk(Some(4)),
+            BlocksDespite(gx_ir::rule::AsThough::NoWalk(Some(4))),
             "blocks as though by effect",
             "Despite/4",
         ),
@@ -221,6 +222,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             MayStayTapped | CantBeCountered | NoLegendRule | CantPlayLands | HandSizeBy(_)
             | CantBeRegenerated
             | CantHappen(_)
+            | DecidesBlocks
             | SpellsCantBeCountered(..) => {}
             CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CantBeAttached(_) | DamageFloor(_) | UntapLimit(..) => {}
             CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
@@ -232,7 +234,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | BlockedBy(_)
             | MaxBlockers(_) => {}
             CantBlockMatching(_) | MinBlockers(_) | BlockExtra(_) | NoCombatDamage => {}
-            AssignAsUnblocked { .. } | Company { .. } | BlocksDespiteWalk(_) => {}
+            AssignAsUnblocked { .. } | Company { .. } | BlocksDespite(_) => {}
             MustBlock | MustBlockObject(_) | MustAttackPlayer(_) => {}
         }
         assert_eq!(eff(r, one.clone()), *e1, "eff_one {r:?}");

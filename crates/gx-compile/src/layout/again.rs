@@ -84,6 +84,10 @@ fn compile(f: &gx_ir::filter::Filter, st: &Subtypes) -> Result<gx_prog::filter::
     if g.reads_paid_option() {
         return Err(filter::KICKED_SITE.into());
     }
+    // CR 603.2d: nor what a spell targets.
+    if g.reads_targets_of_stack() {
+        return Err(filter::TARGETS_SITE.into());
+    }
     // CR 508.1b, 701.15b: the row's test fills no combat fact.
     if g.reads_combat_defender() {
         return Err(filter::DEFENDER_SITE.into());

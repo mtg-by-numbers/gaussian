@@ -6,8 +6,8 @@ group! {
     DamageBody;
     /// The damage is replaced or prevented, and nothing is done for it (wrong, CR 614.6, 615.5).
     BodyDropped,
-    /// Counters put for damage of several sources at one time are an event for each (wrong,
-    /// CR 614.5, 700.1).
+    /// Counters put, or the text followed, for damage of several sources at one time are an event for each
+    /// (wrong, CR 614.5, 615.5, 700.1).
     BodyPerSource,
     /// Two of them may share the damage of several sources at one time (wrong, CR 616.1).
     ChosenPerSource,
@@ -56,6 +56,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-artifact-exiles-a-players-library-instead-of-damage",
             "a-real-creature-trades-counters-for-tokens-as-its-damage-is-prevented",
             "a-real-angel-shuffles-the-creature-it-fights-into-its-owners-library",
+            "a-real-instant-makes-tokens-for-all-the-combat-damage-of-one-time",
         ],
     ),
     (
@@ -67,6 +68,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::BodyPerSource,
         &["614.5"],
         &["a-real-creature-blocked-by-two-gets-its-counters-in-one-event"],
+    ),
+    (
+        M::BodyPerSource,
+        &["615.5"],
+        &["two-players-real-instants-make-tokens-one-after-the-other"],
     ),
     (
         M::ChosenPerSource,

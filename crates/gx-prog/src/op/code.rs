@@ -518,7 +518,7 @@ ops! {
     Reflex = 0x82 "REFLEX" Effect [Routine None None] reads [PENDING] chars [] emits [TriggerPend];
     Link = 0x83 "LINK" Effect [Obj Index None] reads [LINK] chars [] emits [LinkSet];
     Note = 0x84 "NOTE" Effect [Index Obj Obj] reads [] chars [] emits [Act];
-    Flip = 0x85 "FLIP" Effect [Dst Obj None] reads [RNG] chars [] emits [Chance];
+    Flip = 0x85 "FLIP" Effect [Dst Obj IndexOr] reads [RNG] chars [] emits [Chance];
     Roll = 0x86 "ROLL" Effect [Dst Val Obj] reads [RNG] chars [] emits [Chance];
     Unearth = 0x87 "UNEARTH" Effect [Obj None None] reads [LINK DELAYED] chars []
         emits [LinkSet DelayedAdd];

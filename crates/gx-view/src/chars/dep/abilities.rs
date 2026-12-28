@@ -8,11 +8,14 @@
 //! carries no link from a static ability to a keyword bit (a static keyword
 //! ability such as flying grants no layer-6 static effect of its own).
 //!
+//! A static that says its objects can't have a keyword waits for every effect that gives it (CR
+//! 113.11): it comes last by its timestamp, and stays last when such an effect waits for another.
+//!
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Dependency order").
 
 use super::{Entry, trial};
 use crate::ce;
-use crate::ce::part::{Op, layer};
+use crate::ce::part::{Op, Part, layer};
 use crate::chars::{Walk, ch_flag};
 use crate::derive::{self, DeriveError};
 
@@ -21,9 +24,12 @@ use crate::derive::{self, DeriveError};
 /// class from a different effect, `x`'s source slot is in `y`'s members, and
 /// applying `y` to a scratch copy of `x`'s source sets `LOST_ALL`.
 pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, DeriveError> {
-    let (Some(py), Some(_)) = (y.part, x.part) else {
+    let (Some(py), Some(px)) = (y.part, x.part) else {
         return Ok(false);
     };
+    if ce::bars(&px) && gives_barred(w, (y, &py), (x, &px)) {
+        return Ok(true);
+    }
     if y.ce.layer != layer::L6
         || x.ce.layer != layer::L6
         || py.op != Op::RemoveAll
@@ -45,4 +51,14 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
     }
     let after = trial::apply_slot(w, y, before)?;
     Ok(after.flags & ch_flag::LOST_ALL != 0)
+}
+
+/// Whether `y` gives a keyword that the objects of `x` can't have or gain (CR 113.11).
+fn gives_barred(w: &Walk<'_, '_>, (y, py): (&Entry, &Part), (x, px): (&Entry, &Part)) -> bool {
+    py.op == Op::AddKeywords
+        && gx_prog::cant_have::code(py.arg) & gx_prog::cant_have::code(px.arg) != 0
+        && y.ce.effect != x.ce.effect
+        && (y.ce.flags | x.ce.flags) & ce::flag::CDA == 0
+        && w.live(&y.ce)
+        && w.live(&x.ce)
 }

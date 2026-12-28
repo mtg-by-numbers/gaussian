@@ -45,7 +45,9 @@ second mark of a card that may be cast this turn, and since revision 6 nothing r
 suspended card's spell, so a file with either is refused as well. Revision 7 takes no mark away: what it
 adds to a last-known row or a delayed trigger needs a last-known copy. Since revision 8 nothing reads 0x7F66,
 the answer of a land that shows a card, so a file with it is refused; since revision 9 the value of 0x7F4E is a
-card's number and was 1 before, so a file with that mark is refused too. When a record changed in the same revision,
+card's number and was 1 before, so a file with that mark is refused too. Since revision 10 a card's facts word
+says which alternative cost was paid, where it held the place of one of the card's own costs, and that the card
+was discarded this turn, which was mark 0x7E90: a file with either is refused. When a record changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.
 Both ways the script asserts that nothing but the schema, that version and the hash moved.
@@ -272,7 +274,9 @@ def check_defending(name, old, new, schema, version):
 LINKS, LINK, ATTACKS_TURN = 37, 8, 0x7E07
 # The section of last-known copies, and the mark of the excess damage of the turn.
 LAST_KNOWN, EXCESS = 10, 0x7E94
-PERMITS = (0x7F58, 0x7F6F, 0x7FA0, 0x7E03, 0x7F5F, 0x7F66, 0x7F4E)
+PERMITS = (0x7F58, 0x7F6F, 0x7FA0, 0x7E03, 0x7F5F, 0x7F66, 0x7F4E, 0x7E90)
+# The section of facts words, and the bits of one that say which alternative cost was paid.
+FACTS, ALT = 6, 0x1F
 
 
 def history(old, schema, moved=None):
@@ -287,6 +291,8 @@ def history(old, schema, moved=None):
     assert not any(k == EXCESS for _, k, _ in links), "excess damage, a mark this revision gives a meaning"
     ((_, copies),) = [(a, p) for t, _, a, p in frames(blob) if t == LAST_KNOWN]
     assert not any(copies), "a last-known copy, whose name word changed"
+    ((_, facts),) = [(a, p) for t, _, a, p in frames(blob) if t == FACTS]
+    assert not any(w & ALT for (w,) in struct.iter_unpack("<Q", facts)), "an alternative cost, whose number changed"
     marks = [v for _, k, v in links if k == ATTACKS_TURN]
     assert all(v <= 15 for v in marks), f"an attack count above 15 in {marks}"
     head, blob = bytearray(head), bytearray(blob)

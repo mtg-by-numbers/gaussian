@@ -48,6 +48,10 @@ const PUT: &str = "a-real-optional-put-is-not-asked-when-the-search-found-nothin
 const REMOVE: &str = "a-real-choice-to-remove-a-counter-is-not-offered-where-there-is-none";
 const FACE_UP: &str = "a-real-choice-to-turn-face-up-is-not-offered-for-a-face-up-creature";
 const COPY: &str = "a-real-choice-to-become-a-copy-is-not-offered-once-the-creature-has-left";
+const NO_BIRD: &str = "an-artifact-that-left-is-not-asked-to-become-a-creature";
+const NO_COLOUR: &str = "a-creature-that-left-is-not-asked-to-become-any-colour";
+const NO_POWER: &str = "a-dinosaur-that-left-is-not-asked-to-take-a-power";
+const NO_ATTACKER: &str = "an-attacker-that-left-is-not-asked-to-become-a-creature";
 const TAPPED: &str = "a-real-tap-or-untap-offers-only-what-can-be-done";
 
 const FABRICATE: &str = "a-real-fabricate-creature-takes-counters-or-servos";
@@ -87,7 +91,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ImpossibleOptionOffered,
         &["608.2d", "101.3", "701.26a"],
-        &[REMOVE, FACE_UP, COPY, TAPPED, ONE_CARD],
+        &[REMOVE, FACE_UP, COPY, TAPPED, ONE_CARD, NO_BIRD, NO_COLOUR, NO_POWER, NO_ATTACKER],
     ),
     (M::ImpossibleOptionOffered, &["702.123a"], &[FABRICATE]),
     (M::ImpossibleOptionOffered, &["701.63a"], &[ENDURE]),

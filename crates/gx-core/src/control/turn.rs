@@ -184,15 +184,19 @@ fn n_ins(p: &Plan) -> u8 {
 /// the one just before it, when `e` follows that one's id and is of another
 /// kind. Of two phases that is the main phase of a "combat, then main" pair
 /// alone: a combat phase added in a main phase follows the one that is running,
-/// though the main phase of an older pair stands just before it. An entry of
+/// though the main phase of an older pair stands just before it, and a step added
+/// after a phase follows the one that is running, though an older entry of that
+/// phase's kind stands just before it. An entry of
 /// the kind it follows ("another combat after this one", a second combat damage
 /// step) has none either.
 fn mate(p: &Plan, e: u8) -> Option<u8> {
     let m = e.checked_sub(1)?;
     let (id, after) = ins(p, e);
     // Engine point (CR 500.8): wrong, a new combat waits for an older pair's main phase.
+    // Engine point (CR 500.8): wrong, a new step waits for an older added phase.
     let pair = is_main(id)
-        || id & after & PHASE == 0
+        || after & PHASE == 0
+        || id & PHASE == 0 && gx_state::mutant::on("added-step-waits-for-an-older-phase")
         || gx_state::mutant::on("added-combat-waits-for-an-older-main");
     (pair && id != after && ins(p, m).0 == after).then_some(m)
 }
@@ -694,6 +698,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !cx.env.derive.prog.history_kept().is_empty() {
         keep_history(cx)?;
     }
+    super::last_attacks::keep(cx)?;
     cx.set(at + FLAGS, 1, (fl | flag::BEGUN) as u64)?;
     cx.set_pc(f.at, (LAST_NONE as u16) << 8)?;
     let ev = Event::new(K::TurnBegin, 0)

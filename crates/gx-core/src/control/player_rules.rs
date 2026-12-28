@@ -321,11 +321,20 @@ fn own_list<'p>(
 /// The static abilities about players that effects give `seat` now (CR 611.2a, 611.2c): the slot of
 /// the source, the routine and what it says. An effect is the player's, not its source's: it stands
 /// until its duration ends, whatever becomes of the object that made it.
-pub(in crate::control) fn seat_statics<'p>(
+pub(in crate::control) fn seat_statics<'p, 'c>(
     prog: &'p dyn Program,
-    (ce, free): (&[CeRecord], &[u32]),
+    ce: (&'c [CeRecord], &'c [u32]),
     seat: u8,
-) -> impl Iterator<Item = (u16, u16, GrantedStatic<'p>)> {
+) -> impl Iterator<Item = (u16, u16, GrantedStatic<'p>)> + use<'p, 'c> {
+    seat_records(prog, ce, seat).map(|(c, routine, x)| (ObjRef::from_u32(c.src).slot, routine, x))
+}
+
+/// [`seat_statics`] with the record of the effect each comes from.
+fn seat_records<'p, 'c>(
+    prog: &'p dyn Program,
+    (ce, free): (&'c [CeRecord], &'c [u32]),
+    seat: u8,
+) -> impl Iterator<Item = (&'c CeRecord, u16, GrantedStatic<'p>)> + use<'p, 'c> {
     let none = super::step::none_used(free, ce.len());
     let live = move |k: usize| free.get(k / 32).is_some_and(|w| w & 1 << (k % 32) == 0);
     let recs = ce.iter().enumerate().take(if none { 0 } else { ce.len() });
@@ -334,15 +343,15 @@ pub(in crate::control) fn seat_statics<'p>(
         true => i16::from(c.controller()),
         false => c.regs[2],
     };
-    recs.filter(move |(k, c)| c.layer == layer::PLAYER && whose(c) == i16::from(seat) && live(*k))
-        .filter_map(move |(_, c)| {
-            let routine = prog.part(c.routine, c.part)?.arg as u16;
-            Some((
-                ObjRef::from_u32(c.src).slot,
-                routine,
-                prog.granted_static(routine)?,
-            ))
-        })
+    recs.filter(move |(k, c)| {
+        gx_state::event::emit::record_layer(c) == layer::PLAYER
+            && whose(c) == i16::from(seat)
+            && live(*k)
+    })
+    .filter_map(move |(_, c)| {
+        let routine = prog.part(c.routine, c.part)?.arg as u16;
+        Some((c, routine, prog.granted_static(routine)?))
+    })
 }
 
 /// Whether an effect gives some seat a static ability now ([`seat_statics`]).
@@ -356,7 +365,42 @@ pub(in crate::control) fn seats_have(
         && ce
             .iter()
             .enumerate()
-            .any(|(k, c)| c.layer == layer::PLAYER && live(k))
+            .any(|(k, c)| gx_state::event::emit::record_layer(c) == layer::PLAYER && live(k))
+}
+
+/// Who chooses which creatures of `seat` block, and how (CR 509.1a, 101.1): the maker of the newest live
+/// effect of another player that says so, while they are in the game; else `seat` (ruling of 2014-11-24).
+pub(in crate::control) fn decides_blocks<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> u8 {
+    let (prog, live) = (cx.env.derive.prog, cx.live_mask());
+    let r = cx.g.regions();
+    // Engine point (CR 509.1a): wrong, the player whose creatures they are chooses.
+    if !seats_have(prog, (r.ce, r.ce_free)) || gx_state::mutant::on("block-chooser-unread") {
+        return seat;
+    }
+    let others = (0..r.n as u8).filter(|&s| s != seat && live & (1 << s) != 0);
+    let made = others.flat_map(|s| {
+        let says = move |x: &GrantedStatic<'_>| {
+            let mut rules = x.player_rules.iter();
+            rules.any(|p| p.what() == player_rule::kind::DECIDES_BLOCKS)
+        };
+        seat_records(prog, (r.ce, r.ce_free), s)
+            .filter(move |(_, _, x)| says(x))
+            .map(move |(c, ..)| (c.ts, s))
+    });
+    // Engine point (ruling of 2014-11-24): wrong, the first effect stands and not the last.
+    let newest = match gx_state::mutant::on("block-chooser-is-the-first") {
+        true => made.min(),
+        false => made.max(),
+    };
+    newest.map_or(seat, |(_, s)| s)
 }
 
 /// Whether the program has a static to give that is no layer part: a rule about a player, or a way
@@ -386,7 +430,8 @@ pub(in crate::control) fn gives_now<G: EmitStore + ?Sized>(
             && !super::step::none_used(r.ce_free, r.ce.len())
             && r.ce.iter().enumerate().any(|(k, c)| {
                 let free = |w: &u32| w & 1 << (k % 32) != 0;
-                c.layer == layer::PLAYER && !r.ce_free.get(k / 32).is_none_or(free)
+                gx_state::event::emit::record_layer(c) == layer::PLAYER
+                    && !r.ce_free.get(k / 32).is_none_or(free)
             })
 }
 

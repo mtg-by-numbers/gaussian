@@ -54,9 +54,10 @@ pub const REDACTED_RESOLVE: u8 = 1 << 1;
 
 /// Zeroes the staged rows of the `Replace` frame `f` (header included) of a store of `slots` slots, with
 /// the runs and the payload after them, when they tell of a card that `hides` says is hidden: a row
-/// names it, or the payload holds an order of a library (CR 400.2, 401.2). Packed rows are not read, they
-/// always go. Returns whether the rows went; such a frame cannot be stepped ([`REDACTED_RESOLVE`]).
-pub fn withhold_rows(f: &mut [u8], slots: usize, hides: impl Fn(u32) -> bool) -> bool {
+/// names it (`hides` is told whether the row moves the object, which then is another one, CR 400.7), or the
+/// payload holds an order of a library (CR 400.2, 401.2). Packed rows are not read, they always go. Returns whether the
+/// rows went; such a frame cannot be stepped ([`REDACTED_RESOLVE`]).
+pub fn withhold_rows(f: &mut [u8], slots: usize, hides: impl Fn(u32, bool) -> bool) -> bool {
     use core::mem::offset_of;
     // The two applied sets of the generated frame are drawn at four seats (07-replace-frame.toml).
     let drawn = offset_of!(ReplaceFrame, cand) - offset_of!(ReplaceFrame, applied);
@@ -74,7 +75,10 @@ pub fn withhold_rows(f: &mut [u8], slots: usize, hides: impl Fn(u32) -> bool) ->
     let tells = |b: &[u8; 16]| {
         let ev = Event::from_bytes(b);
         let order = K::Shuffle.mask() | K::LibraryOrder.mask() | K::LibraryRandomBottom.mask();
-        ev.event_kind().is_some_and(|k| order & k.mask() != 0) || hides(ev.a) || hides(ev.b)
+        let moves = matches!(ev.event_kind(), Some(K::ZoneMove | K::Draw));
+        ev.event_kind().is_some_and(|k| order & k.mask() != 0)
+            || hides(ev.a, moves)
+            || hides(ev.b, false)
     };
     let told = packed || rest.as_chunks::<16>().0.iter().take(k).any(tells);
     if told {

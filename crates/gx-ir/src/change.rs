@@ -179,4 +179,7 @@ pub enum Change {
     /// The affected player may look at face-down creatures others control at any time (CR 708.5).
     /// Appended under D-LABEL.
     LookFaceDown,
+    /// Layer 6: loses the keyword as [`Change::LoseKeyword`] does, and can't have or gain it
+    /// (CR 113.11). Appended under D-LABEL.
+    CantHaveKeyword(Keyword),
 }

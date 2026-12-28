@@ -1,0 +1,118 @@
+# CR 702.35a, 701.9a, 514.2: two cards are discarded into exile and their madness triggers are countered, so both
+# stay there. One is put into the graveyard from exile in the same turn and is a card discarded this turn; the
+# other goes there in the next turn, and no card was discarded in that one.
+scenario a-real-card-whose-madness-was-countered-was-discarded-that-turn-alone
+cites 702.35a
+source cr-rule 702.35a
+seats 4
+format commander
+tag graveyard oracle multiplayer
+def "Plain Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Grave Shade" oracle f33d1132-064d-42f1-8814-95d27fde8bf8
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Hot Temper" oracle f07bd49d-8e71-4d56-be2a-638514011318
+def "Stand-in Stop" oracle b3b00911-ece7-4484-bc36-f211ce72b6cc
+def "Stand-in Return" oracle 2903bd66-6948-445b-a18a-12e2ce1a86c3
+
+[setup]
+card p1 battlefield "Pit Hound" as @h
+card p1 hand "Hot Temper" as @one
+card p1 hand "Hot Temper" as @two
+await-ability @t1 @one
+await-ability @t2 @two
+card p2 hand "Stand-in Stop" as @st1
+card p2 hand "Stand-in Stop" as @st2
+mana p2 {U}{U}
+card p1 hand "Stand-in Return" as @pull1
+card p1 hand "Stand-in Return" as @pull2
+card p1 hand "Grave Shade" as @s1
+card p1 hand "Grave Shade" as @s2
+card p1 battlefield "Plain Land" as @w1
+card p1 battlefield "Plain Land" as @w2
+card p1 battlefield "Mire" as @k1
+card p1 battlefield "Mire" as @k2
+card p1 battlefield "Mire" as @k3
+card p1 battlefield "Mire" as @k4
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass
+p1 activate @h discard @one
+p1 pass
+p2 cast @st1 target @t1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @h discard @two
+p1 pass
+p2 cast @st2 target @t2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @one exile
+zone @two exile
+
+[actions]
+p4 pass
+p1 activate @w1
+p1 cast @pull1 target @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p4 pass
+p1 activate @k1
+p1 activate @k2
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one hand
+zone @two exile
+
+[actions]
+p4 pass-to p1 main1
+p1 activate @w1
+p1 cast @pull2 target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+
+[actions]
+p1 activate @k1
+p1 activate @k2
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s2 graveyard
+zone @two graveyard

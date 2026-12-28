@@ -12,7 +12,7 @@ use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, frame_size};
 use gx_server::json::Out;
 use gx_server::posed::Posed;
 use gx_server::session::{Dv, N, St};
-use gx_server::view::{Defs, For, write_ask};
+use gx_server::view::{Defs, For, Numbers, write_ask};
 use gx_server::wire::{self, Value};
 use gx_state::event::emit::frame;
 use gx_state::event::{EmitStore, Event, emit};
@@ -73,6 +73,7 @@ fn source(g: &mut St, seat: u8, kind: DecisionKind, at: u16) -> Option<i64> {
         commander: None,
     };
     let mut defs = Defs::default();
+    let nums = Numbers::of(g);
     let mut o = Out::new();
     o.obj();
     write_ask(
@@ -81,6 +82,7 @@ fn source(g: &mut St, seat: u8, kind: DecisionKind, at: u16) -> Option<i64> {
             g,
             seat,
             defs: &mut defs,
+            nums: &nums,
         },
         None,
         &NoProgram,

@@ -7,8 +7,8 @@
 //! in its hand, nobody in a library, a face-down permanent's controller
 //! only). Action codes are decoded by `gx_core::legal::operand`. Every
 //! object reference on the wire is written
-//! `{"o":slot,"card":id,...}` with `card` right after `o` and only when
-//! visible, so a test can check the bytes sent for a hidden slot.
+//! `{"o":number,"card":id,...}` with `card` right after `o` and only when
+//! visible; the number is [`Numbers`]'s, never the slot of a hidden card.
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -35,9 +35,12 @@ use crate::session::{N, St};
 
 mod ask;
 mod combat;
+mod numbers;
 mod operand;
 
 pub use ask::write_ask;
+pub use numbers::Numbers;
+pub(crate) use numbers::{code_of, told_order};
 
 /// Status bits every seat sees (`gx-view::seat_view`).
 pub use gx_view::seat_view::PUBLIC_STATUS;
@@ -73,6 +76,8 @@ pub struct For<'a> {
     pub seat: u8,
     /// Its definitions.
     pub defs: &'a mut Defs,
+    /// The number each object is told by.
+    pub nums: &'a Numbers,
 }
 
 /// Whether seat `seat` may know slot `slot`'s identity (`gx-view::seat_view`).
@@ -131,7 +136,7 @@ pub fn hidden_from(g: &mut St, seat: u8) -> Vec<u16> {
 }
 
 /// Writes object reference `v` (an ObjRef, or a seat below 16) as member
-/// `k`: `{"o":slot,"card":id}` or `{"seat":s}`.
+/// `k`: `{"o":number,"card":id}` or `{"seat":s}`.
 pub(super) fn obj_ref(o: &mut Out, f: &mut For<'_>, k: &str, v: u32) {
     let r = EmitStore::regions(f.g);
     let left = zone::left_seats(&r.header.seat_fields);
@@ -145,7 +150,7 @@ fn named(o: &mut Out, f: &mut For<'_>, k: &str, v: u32, s: Option<&Slot>, left: 
     if v < SEAT_LIMIT {
         o.int("seat", i64::from(v));
     } else {
-        o.int("o", i64::from(v as u16));
+        o.int("o", f.num(usize::from(v as u16)));
         if let Some(s) = s {
             members(o, f, s, left);
         }
@@ -156,7 +161,7 @@ fn named(o: &mut Out, f: &mut For<'_>, k: &str, v: u32, s: Option<&Slot>, left: 
 /// The members of one object: `"o"`, then `"card"` when visible, then
 /// owner, controller, public status and damage.
 pub(super) fn object(o: &mut Out, f: &mut For<'_>, slot: usize) {
-    o.int("o", slot as i64);
+    o.int("o", f.num(slot));
     let r = EmitStore::regions(f.g);
     let left = zone::left_seats(&r.header.seat_fields);
     if let Some(s) = r.slots.get(slot).copied() {
@@ -280,13 +285,16 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
         zone::command(n),
     ]);
     for z in zs {
-        let slots = segment(f.g, z);
+        let mut slots = segment(f.g, z);
         if slots.is_empty() {
             continue;
         }
         o.obj();
         zone_members(o, z);
         o.arr_at("objs");
+        if z != zone::stack(n) {
+            numbers::by_number(&mut slots, |&s| f.hidden(s));
+        }
         for slot in slots {
             o.obj();
             object(o, f, usize::from(slot));
@@ -302,7 +310,7 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
 
 /// An object's board facts after its `object` members: counters
 /// `"ctr":[kind,n,...]` (inline cells, then the spill chain; public, CR
-/// 122), the host it is attached to `"att":slot` (CR 701.3, public), its
+/// 122), the host it is attached to `"att":number` (CR 701.3, public), its
 /// targets `"tg":[..]` while on the stack (CR 601.2c, announced), and,
 /// only when the seat knows the object, or it is face down (CR 708.2:
 /// its face-down characteristics are public), and it is on the battlefield,
@@ -341,12 +349,12 @@ fn board_facts(
         o.ints("ctr", ctr);
     }
     if let Some(h) = att {
-        o.int("att", i64::from(h));
+        o.int("att", f.num(usize::from(h)));
     }
     if s.zone == zone::stack(N) {
         stack_facts(o, f, &s);
     }
-    combat::write(o, cb, slot);
+    combat::write(o, f, cb, slot);
     if s.zone == zone::stack(N) && !tg.is_empty() {
         o.arr_at("tg");
         for t in tg.into_iter().filter(|&t| t != gx_core::exec::UNCHOSEN) {
@@ -417,7 +425,7 @@ fn stack_facts(o: &mut Out, f: &mut For<'_>, s: &Slot) {
     }
     let r = EmitStore::regions(f.g);
     if let Some(h) = gx_state::store::resolve(r.slots, ObjRef::from_u32(s.stack_source)) {
-        o.int("src", i64::from(h));
+        o.int("src", f.num(usize::from(h)));
     }
 }
 
@@ -604,12 +612,15 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
             match revealed_as_it_left(ev) {
                 Some(card) => {
                     o.obj_at("obj");
-                    o.int("o", i64::from(ev.a as u16));
+                    o.int("o", f.num(usize::from(ev.a as u16)));
                     o.int("card", i64::from(card));
                     f.defs.saw(card);
                     o.end_obj();
                 }
                 None => named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left),
+            }
+            if let Some(was) = f.nums.was(f.seat, ev.a as u16) {
+                o.int("was", i64::from(was));
             }
             let (to, _) = zone::unpack_dest(c);
             o.obj_at("to");
@@ -705,7 +716,7 @@ pub const fn action_name(a: Action) -> &'static str {
 /// `gx_core::legal::operand`.
 pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32, topic: Topic) {
     o.obj();
-    o.int("id", i64::from(code));
+    o.int("id", i64::from(numbers::told_code(f, code, topic)));
     let act = legal_operand::decode(code);
     o.str("act", action_name(act));
     match act {
@@ -730,7 +741,11 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
         }
         Action::Block { slot, attacker_row } => {
             src(o, f, slot);
-            o.int("attacker_row", i64::from(attacker_row));
+            let row = numbers::told_row(f, attacker_row);
+            o.int("attacker_row", i64::from(row));
+            if let Some(a) = combat::attacker(f.g, attacker_row) {
+                obj_ref(o, f, "attacker", obj_of(u32::from(a)));
+            }
         }
         Action::Choose { n } => operand::choose(o, f, n, topic),
         Action::Order { row } => {

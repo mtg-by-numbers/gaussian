@@ -61,7 +61,7 @@ fn copy_effects<B: ?Sized>(r: &Regions<'_, B>, prog: &dyn Program) -> bool {
             let bit = used.trailing_zeros() as usize;
             used &= used - 1;
             if r.ce.get(at + bit).is_some_and(|rec| {
-                rec.layer == layer::L1A
+                gx_state::event::emit::record_layer(rec) == layer::L1A
                     && (rec.routine != gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE
                         || copied_grants(prog, copy_val::from_regs(rec.regs)))
             }) {

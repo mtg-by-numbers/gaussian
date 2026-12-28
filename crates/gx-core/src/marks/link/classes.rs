@@ -83,6 +83,7 @@ pub const NON_TAG_VALUED: &[u16] = &[
     DISCARDED,
     OWN_ENTRY,
     COUNTERS_PUT,
+    LAST_ATTACKS,
     READ_AHEAD,
     PLAY_PERMIT,
     PERMIT_TYPES,

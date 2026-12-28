@@ -98,6 +98,8 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
             }
             true
         }
+        // CR 608.2d, 608.2f: a host is picked for one attachment after the other.
+        Effect::May(v) if matches!(v[..], [Effect::AttachToChosen { .. }]) => false,
         _ => return Err("engine:each object body".into()),
     })
 }

@@ -105,6 +105,10 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             _ => Err("Expr::TimesKicked".to_owned()),
         });
     }
+    // CR 705.2: the flips won, or that came up heads, kept as the coins were flipped.
+    if kind(v) == Some("CountCoinOutcomes") {
+        return Some(super::lanes::coin_flip::count(args(v)));
+    }
     // CR 706.4: the result kept as the die was rolled.
     if kind(v) == Some("DieResult") {
         return Some(super::dice::id(args(v).int()).map(Num::Bound));

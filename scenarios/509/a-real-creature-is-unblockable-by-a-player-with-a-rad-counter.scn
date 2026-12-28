@@ -1,0 +1,58 @@
+# CR 122.1, 508.5, 509.1b: the real creature can't be blocked while the defending player has a rad
+# counter. p2 has one, so neither the one that attacks p2 nor the one at p2's planeswalker can be
+# blocked; p3 has none and may block, whatever p1 and p4 have. The plain creature is blocked freely.
+scenario a-real-creature-is-unblockable-by-a-player-with-a-rad-counter
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat static multiplayer oracle
+def "Glow Lurker" oracle 2808d652-907d-4071-b386-814507a1549e
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Big Guard" oracle 017568ea-613f-4057-9a8d-61b087d6dc92
+
+[setup]
+card p1 battlefield "Glow Lurker" as @one
+card p1 battlefield "Glow Lurker" as @two
+card p1 battlefield "Glow Lurker" as @three
+card p1 battlefield "Plain Cub" as @cub
+card p2 battlefield "Big Guard" as @big
+card p2 battlefield "Seer" as @seer counter loyalty 7
+card p3 battlefield "Big Guard" as @guard
+rad p1 1
+rad p2 1
+rad p4 2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p3
+p1 attack @three @seer
+p1 attack @cub p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @big @cub
+not-offered block @big @one
+not-offered block @big @three
+
+[actions]
+p2 block done
+
+[expect]
+decision p3 blockers blockers
+offered block @guard @two
