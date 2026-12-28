@@ -242,8 +242,10 @@ fn rewrite(x: &MadeReplacement, dk: DamageClass) -> Result<ReplDef, Refusal> {
 
 /// The duration in the `SHIELD` form.
 fn ends(until: &Duration) -> Result<u16, Refusal> {
-    match until {
-        Duration::EndOfTurn => Ok(0),
-        _ => Err("engine:replacement duration".into()),
-    }
+    let code = match until {
+        Duration::EndOfTurn => 0,
+        Duration::UntilYourNextTurn => 1,
+        _ => return Err("engine:replacement duration".into()),
+    };
+    gx_prog::op::with_body_ends(0, code).ok_or_else(|| "engine:replacement duration".into())
 }

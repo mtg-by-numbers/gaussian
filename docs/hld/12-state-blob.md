@@ -284,8 +284,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0x7bbd` (31677,
-  replacing `0x9ed8`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0x2508` (9480,
+  replacing `0x7bbd`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -322,7 +322,15 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   `PLAY_PERMIT`, `HELD`; restated in `gx-blob::redact::PUBLIC_LINKS`
   and pinned equal by `gx-scenario`), whose values carry only public facts (CR
   406.3, 702.143a, 702.170a); a library becomes its count plus the known
-  positions; then re-canonicalise.
+  positions; zero the header's number of legal actions for a seat that neither decides
+  nor answers, since it depends on that player's hidden cards (CR 402.3, 708.5), and with
+  it the bounds of that player's choice of objects; zero for every seat the registers and the
+  saved word of a `Resolve` frame, which can hold a test of a card one player looks at or the
+  order of a scry (CR 701.20e, 701.22a), the turn's count of
+  real choices and the loop detection's fingerprints, which are taken over hidden cards;
+  take the question about a card just drawn off the control stack of every seat that is
+  not asked (CR 702.94a); then
+  re-canonicalise.
 
   Built: `gx-blob::redact::redact(layout, blob, seat, out)` over the blob's
   bytes, and `gx-view::seat_view` over the store (`sees`, `hidden`,
@@ -351,7 +359,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   shows them (`seat_view::public_chars`), never the hidden face's.
   The control stack is redacted by one rule (CR 400.2): object picks and
   candidates of a `Choose` frame and a `Resolve` frame's set registers lose
-  hidden slots' bits; every other frame byte is public (`gx-view::seat_view::redact_frames`
+  hidden slots' bits, and what counts hidden cards is zeroed (`redact_counts`, above);
+  every other frame byte is public (`gx-view::seat_view::redact_frames`
   is the store-side half). A left row of the combat table ([10](10-combat.md)) loses
   its creature when that slot is hidden now (`redact_left`).
   A mark section's saved bytes are zeroed in a seat blob (record headers

@@ -482,25 +482,22 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
     Some(Ok((inner, lead)))
 }
 
-/// Refuses the intervening "if" that tests the source of a trigger that looks back (CR 603.10a):
-/// the row asks it of the source as it is, and the source may have left in the same event. A test
-/// the body makes reads the source as it is, or as it last existed (CR 608.2h).
+/// Refuses a reflexive trigger that tests the source of a trigger that looks back (CR 603.10a, 603.12): it is
+/// made once the source has left, and keeps no copy of it. The trigger's own "if" is asked before the event
+/// is written, while the source is there, and again of the source as it last existed (CR 603.4, 608.2h).
 pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refusal> {
     let back = match event {
         TriggerEvent::ZoneChange { from, to, .. } => {
             *from == Some(Zone::Battlefield) || *to == Zone::Graveyard
         }
-        TriggerEvent::Leaves(_) => true,
+        TriggerEvent::Leaves(_) | TriggerEvent::LeavesAlive(_) => true,
         TriggerEvent::Batch(inner) => return check_event(inner, effects),
         _ => false,
     };
-    match effects.first() {
-        Some(Effect::Intervening(c)) if back && tests_source(c) => {}
-        // CR 603.12: a reflexive trigger is made once the source has left, and keeps no copy of it.
-        _ if back && effects.iter().any(reflexive_source) => {}
-        _ => return Ok(()),
+    if back && effects.iter().any(reflexive_source) {
+        return Err(shape("source test on a look-back trigger"));
     }
-    Err(shape("source test on a look-back trigger"))
+    Ok(())
 }
 
 /// Whether `e`, or a step of its "if" or "may", is a reflexive trigger that tests the source.
@@ -753,7 +750,12 @@ fn player_state(a: &Value) -> Result<Cond, Refusal> {
             Cond::ActivePlayerIs(p),
             Cond::DuringStep(Step::Upkeep),
         ])),
-        // CR 505.1: it is that player's turn and a main phase.
+        // CR 505.1: it is your main phase, one window of the turn.
+        (PlayerRef::You, Some("InTheirMainPhase")) => Ok(Cond::During(
+            gx_ir::casting::Period::Main,
+            gx_ir::casting::Turns::Yours,
+        )),
+        // The same of another player: that player's turn, and a main phase.
         (p, Some("InTheirMainPhase")) => Ok(Cond::All(vec![
             Cond::ActivePlayerIs(p),
             Cond::Any(vec![

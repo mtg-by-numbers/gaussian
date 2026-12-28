@@ -61,6 +61,13 @@ pub(super) fn event_object(ev: &Event) -> u32 {
     }
 }
 
+/// Whether `ev` writes the plot mark of a card in exile, "becomes plotted" (CR 702.170a, 702.170d).
+pub(super) fn plotted(ev: &Event) -> bool {
+    kind_of(ev.kind) == Some(K::LinkSet)
+        && ev.b as u16 == crate::marks::link::PLOTTED
+        && !gx_state::mutant::on("plotted-not-heard")
+}
+
 /// Whether an event's row names an object in `a`.
 #[inline]
 fn names_object(ev: &Event) -> bool {
@@ -84,6 +91,9 @@ fn names_object(ev: &Event) -> bool {
                 | act_kind::CREWED
                 | act_kind::FULLY_UNLOCKED
         ) && ev.a != 0;
+    }
+    if kind_of(ev.kind) == Some(K::LinkSet) {
+        return plotted(ev);
     }
     if kind_of(ev.kind) == Some(K::Designate) {
         return ev.seat() == SEAT_NONE && ev.a != 0;

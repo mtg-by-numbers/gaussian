@@ -126,6 +126,16 @@ impl Board {
             .filter(|x| x.0 == "gi" && zone != Zone::Field)
             .map(|x| &x.3);
         spells.chain(s.quiet()).find_map(|c| {
+            // CR 704.5j: a second legendary of one name under one player asks which stays.
+            let twin = c.supertypes.iter().any(|t| t == "Legendary")
+                && self
+                    .world
+                    .things
+                    .iter()
+                    .any(|t| t.holder() == seat && self.ids.get(&t.tag) == Some(&c.oracle_id));
+            if twin {
+                return None;
+            }
             let i = self.place(c, seat, zone);
             self.world.things[i].tapped =
                 zone == Zone::Field && (tapped || (seat == self.c && c.is("Land")));

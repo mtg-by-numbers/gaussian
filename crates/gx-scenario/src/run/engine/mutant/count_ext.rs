@@ -45,6 +45,10 @@ group! {
     EachOtherCountsItself,
     /// A size that counts by the filter beside its static counts all its controller has (CR 613.4c).
     StaticSizeFilterIgnored,
+    /// Each permanent a size is summed over adds 1 (CR 107.1a, 202.3, 122.1).
+    StaticSizeSumCountsObjects,
+    /// A permanent of three colours or more is a colour pair too (CR 105.5).
+    ColourPairsOfAnyGoldObject,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -73,6 +77,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OnHostFirstSubtypeOnly, "on-host-first-subtype-only"),
     (M::SizeCountNotDivided, "size-count-not-divided"),
     (M::StaticSizeFilterIgnored, "static-size-filter-ignored"),
+    (
+        M::StaticSizeSumCountsObjects,
+        "static-size-sum-counts-objects",
+    ),
+    (
+        M::ColourPairsOfAnyGoldObject,
+        "colour-pairs-of-any-gold-object",
+    ),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -132,7 +144,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::OnHostFirstSubtypeOnly, &["613.4c"], &["a-real-size-counts-the-auras-and-equipment-on-its-host"]),
     (M::SizeCountNotDivided, &["613.4c"], &["a-real-size-counts-every-seven-cards-and-half-the-forests"]),
     (M::EachOtherCountsItself, &["613.4c"], &["a-real-size-counts-each-other-permanent-of-its-own-kind", "a-real-power-counts-each-other-skeleton-its-controller-controls"]),
-    (M::StaticSizeFilterIgnored, &["613.4c", "604.3a"], &["a-real-size-counts-the-others-with-a-plus-counter-and-follows-each-counter", "a-real-power-counts-the-other-modified-creatures-as-attachments-move", "a-real-creature-defines-power-by-artifact-creatures-you-control", "a-real-creature-defines-power-by-colourless-creatures-you-control", "a-real-size-is-the-number-of-spirits-and-enchantments-on-both-faces", "a-real-creature-defines-power-by-opponents-nonbasic-lands", "a-real-creature-defines-pt-by-non-wall-creatures-you-control", "a-real-creature-defines-pt-by-creatures-sharing-its-name", "a-real-creature-defines-pt-by-opponents-permanents-of-chosen-color"]),
+    (M::StaticSizeFilterIgnored, &["613.4c", "604.3a"], &["a-real-power-counts-the-transformed-permanents-you-control", "a-real-size-counts-the-others-with-a-plus-counter-and-follows-each-counter", "a-real-power-counts-the-other-modified-creatures-as-attachments-move", "a-real-creature-defines-power-by-artifact-creatures-you-control", "a-real-creature-defines-power-by-colourless-creatures-you-control", "a-real-size-is-the-number-of-spirits-and-enchantments-on-both-faces", "a-real-creature-defines-power-by-opponents-nonbasic-lands", "a-real-creature-defines-pt-by-non-wall-creatures-you-control", "a-real-creature-defines-pt-by-creatures-sharing-its-name", "a-real-creature-defines-pt-by-opponents-permanents-of-chosen-color"]),
+    (M::ColourPairsOfAnyGoldObject, &["105.5"], &["a-real-hit-counts-the-colour-pairs-among-your-permanents"]),
+    (M::StaticSizeSumCountsObjects, &["613.4c", "604.3a"], &["a-real-equipment-token-counts-the-quest-counters-among-its-controllers-permanents", "a-real-size-counts-the-plus-counters-on-the-other-creatures-you-control", "a-real-creature-is-as-big-as-the-mana-values-of-your-other-creatures"]),
 ];
 
 /// The module each engine point breaks.
@@ -153,6 +167,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SizeCountNotDivided, "gx-view::derive"),
     (M::EachOtherCountsItself, "gx-front::lower::statics"),
     (M::StaticSizeFilterIgnored, "gx-view::derive"),
+    (M::StaticSizeSumCountsObjects, "gx-view::derive"),
+    (M::ColourPairsOfAnyGoldObject, "gx-core::exec::query"),
 ];
 
 /// The wrong lowering a variant turns on while the oracle card table is built.

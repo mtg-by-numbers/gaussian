@@ -8,7 +8,7 @@
 use super::{fill, hole, try_may_pick};
 
 mod pick;
-mod signal;
+pub(super) mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::arith::Expr;
@@ -52,31 +52,31 @@ pub(super) fn line_else(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     line_with(steps, None, Some(otherwise), who, c, t)
 }
 
-/// `May([PlayCards])` of one card of a zone (CR 608.2d): "you may cast a spell
-/// from your hand without paying its mana cost" is one `CAST` with `ONE | MAY`,
-/// one pick list with none on it and no yes or no before it; `None` otherwise.
+/// `May([PlayCards])` (CR 608.2d): "you may cast a spell from your hand without paying its mana
+/// cost" is one `CAST` that offers its cards, one pick list with none on it and no yes or no before
+/// it, so nothing is asked when no card can be cast as any of its faces; `None` otherwise.
 fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
     let [Effect::PlayCards(x)] = steps else {
         return None;
     };
     let wrong =
         crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped");
-    // "You may cast any number of" them is the same list, asked again after
-    // each cast (CR 107.1c): only from a zone's cards.
-    if t.batched || wrong || (x.count == u8::MAX && !matches!(x.set, ObjSet::Zone { .. })) {
+    if t.batched || wrong {
         return None;
     }
+    // "You may cast any number of" them is the same list, asked again after each cast (CR 107.1c).
     if let Some(r) = crate::routine::results::read(&x.set) {
-        return (r.filter.is_some() || !x.free || crate::routine::pick::kept(r.k))
-            .then(|| crate::routine::reveal_top::cast(r, x, true, c, t));
+        return Some(crate::routine::reveal_top::cast(r, x, true, c, t));
     }
     match x.set {
-        ObjSet::Zone { .. } | ObjSet::Top(_) => Some(crate::effects::play_cards(x, true, c, t)),
-        // At its cost the source is asked about once too, by the offer of its cast.
-        ObjSet::One(o)
-            if matches!(o, ObjRef::Exiled(_) | ObjRef::Target(_))
-                || o == ObjRef::Source && !x.free =>
+        ObjSet::Zone { .. } => Some(crate::effects::play_cards(x, true, c, t)),
+        ObjSet::Top(_) if x.count != u8::MAX => Some(crate::effects::play_cards(x, true, c, t)),
+        ObjSet::One(ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::Source)
+            if x.count == 1 || x.copies.is_some() =>
         {
+            Some(crate::routine::reveal_top::may_cast(x, true, c, t))
+        }
+        ObjSet::One(ObjRef::TargetBecame(_)) if x.copies.is_some() => {
             Some(crate::routine::reveal_top::may_cast(x, true, c, t))
         }
         _ => None,
@@ -129,15 +129,6 @@ pub(super) fn run_steps(
     }
 }
 
-/// "You may gain life. If you do, ..." makes the gain a cost (CR 118.12), which a player who cannot
-/// gain life cannot pay (CR 119.7). No line asks that yet, so the shape is refused.
-fn gain_as_cost(steps: &[Effect]) -> Result<(), Refusal> {
-    match steps {
-        [Effect::GainLife(..), _, ..] => Err("engine:life gain as an optional cost".into()),
-        _ => Ok(()),
-    }
-}
-
 /// [`line_once`] with `decider` asked in the controller's place.
 fn line_with(
     steps: &[Effect],
@@ -147,7 +138,6 @@ fn line_with(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    gain_as_cost(steps)?;
     if let Some(res) = shortcut(steps, once, otherwise, decider, c, t) {
         return res;
     }
@@ -180,7 +170,10 @@ fn line_with(
             became_guard(steps, inverted, c, t)?
         }
         None if mill_first(steps) => mill_guard(steps, inverted, c, t)?,
-        None => match possible(steps, once.is_some() || otherwise.is_some(), c, t)? {
+        None => match attachable(steps, c, t)?.map_or_else(
+            || possible(steps, once.is_some() || otherwise.is_some(), c, t),
+            |x| Ok(Some(x)),
+        )? {
             Some((can, mark)) => {
                 let at = t.pc() + 2 + usize::from(inverted);
                 t.lines.push(format!("JUMP_IF {can}, #{at}"));
@@ -594,6 +587,53 @@ pub(super) fn possible(
         _ => return Ok(None),
     };
     Ok(Some((can, mark)))
+}
+
+/// [`possible`] of a "you may attach": there is something to attach and something to attach it
+/// to (CR 701.3b): a pick among permanents, or the targets of the run word and the
+/// source. `None` for any other first step.
+fn attachable(
+    steps: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<(String, u8)>, Refusal> {
+    if crate::toggle::on("may-attach-nothing-asks") {
+        return Ok(None);
+    }
+    let mark = t.next;
+    match steps {
+        [Effect::Pick(x), Effect::ForEachObject(each)]
+            if !x.up_to && x.also.is_empty() && attaches(&each.body).is_some() =>
+        {
+            let n = Value::Count(Box::new(x.from.clone()));
+            crate::routine::amount(&n, c, t).map(|can| Some((can, mark)))
+        }
+        [Effect::ForEachObject(each)]
+            if each.set == ObjSet::RunWord && attaches(&each.body) == Some(ObjRef::Source) =>
+        {
+            let Some(n) = crate::routine::word::picks(&steps[0], t)? else {
+                return Ok(None);
+            };
+            let there = C::Is(ObjRef::Source, Filter::Zone(Zone::Battlefield));
+            let there = super::test(&there, c, t)?;
+            t.lines.push(format!("MUL {there}, {there}, {n}"));
+            Ok(Some((there, mark)))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// What the body of a loop attaches the loop's object to, when it does that alone.
+fn attaches(body: &[Effect]) -> Option<ObjRef> {
+    match body {
+        [
+            Effect::Attach {
+                what: ObjRef::Bound(_),
+                to,
+            },
+        ] => Some(*to),
+        _ => None,
+    }
 }
 
 /// The skip of a "you may" none of whose "up to" targets is there ([`may_targets`]): a dead

@@ -41,6 +41,7 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats, Who};
+use gx_ir::tokens::EnterState;
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 use gx_prog::op::{Opcode, spec::EventKind as K};
@@ -316,11 +317,13 @@ fn makes_or_moves(e: &Effect) -> bool {
             makes_or_moves(e) || matches!(e, Effect::Damage { .. } | Effect::DamageFrom { .. })
         });
     }
+    if let Effect::TokensEnter(x) = e {
+        return matches!(x.state, EnterState::AttachedTo(_));
+    }
     matches!(
         e,
         Effect::CreateTokens(_)
             | Effect::CreateTokenAndAttach(_)
-            | Effect::CreateTokensAttached(..)
             | Effect::PutAttached { .. }
             | Effect::Move(..)
             | Effect::PutOntoBattlefieldWithCounters { .. }
@@ -741,15 +744,13 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             counter: *counter,
             count: number(count, k, r),
         },
-        Effect::CreateTokensAttached(tokens, host, tapped) => Effect::CreateTokensAttached(
-            Box::new(gx_ir::tokens::CreateTokens {
-                count: number(&tokens.count, k, r),
-                who: player(&tokens.who, k, r),
-                face: tokens.face.clone(),
-            }),
-            *host,
-            *tapped,
-        ),
+        Effect::Repeat(n, v) => {
+            Effect::Repeat(number(n, k, r), v.iter().map(|x| bind(x, k, r)).collect())
+        }
+        Effect::TokensEnter(x) => Effect::TokensEnter(Box::new(gx_ir::tokens::TokensEnter {
+            make: bind(&x.make, k, r),
+            state: x.state,
+        })),
         Effect::PutAttached {
             set,
             controller,
@@ -862,6 +863,32 @@ pub(super) fn among(
         PlayerSet::Opponents(PlayerRef::You) if greatest => seats::OPPONENTS,
         _ => return Err("engine:number among these players".into()),
     };
+    fold(greatest, m, (who, code), c, t)
+}
+
+/// The least life total among the controller's opponents, for "more than": with no opponent left
+/// it is above every life total, and nobody has more (CR 102.1).
+pub(super) fn least_of_opponents(
+    e: &Expr,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<String, Refusal>> {
+    let Expr::AmongPlayers(false, m @ Measure::Life, who @ PlayerSet::Opponents(PlayerRef::You)) =
+        e
+    else {
+        return None;
+    };
+    Some(fold(false, m, (who, seats::OPPONENTS), c, t))
+}
+
+/// [`among`] of the seats `code`, which are those of `who`.
+fn fold(
+    greatest: bool,
+    m: &Measure,
+    (who, code): (&PlayerSet, u16),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
     let acc = t.reg()?;
     let mark = t.next;
     let (s, v) = (t.reg()?, t.reg()?);

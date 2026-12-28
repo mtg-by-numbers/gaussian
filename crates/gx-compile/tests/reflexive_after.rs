@@ -381,3 +381,34 @@ fn another_after_sacrificing_this_is_the_card_it_became() {
     assert!(tapped.contains(&atom::SOURCE), "{tapped:?}");
     assert!(!tapped.contains(&atom::SOURCE_CARD), "{tapped:?}");
 }
+
+/// CR 107.1c, 603.12: tapping any number may be tapping none, and the trigger comes all the same; a
+/// "you may" around it would let its controller choose none without the trigger, so it refuses.
+#[test]
+fn an_optional_tap_of_any_number_refuses() {
+    let tap = Effect::Tap(ObjSet::ChosenUpTo(Box::new(gx_ir::filter::ChosenUpTo {
+        player: PlayerRef::You,
+        set: ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![
+                Filter::Permanent,
+                Filter::Not(Box::new(Filter::Tapped)),
+            ]),
+        },
+        n: u8::MAX,
+    })));
+    let optional = after(tap);
+    let [Effect::May(steps)] = &optional.effects[..] else {
+        panic!("one optional step");
+    };
+    let plain = Body {
+        effects: steps.clone(),
+        ..Default::default()
+    };
+    ops(&plain).expect("a tap of any number compiles");
+    assert_eq!(
+        ops(&optional).unwrap_err(),
+        "compile:reflexive after an optional tap of any number"
+    );
+}

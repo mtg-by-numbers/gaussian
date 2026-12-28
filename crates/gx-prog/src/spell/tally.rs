@@ -235,7 +235,17 @@ pub mod edge {
     pub const fn of_the_player(edge: u8) -> bool {
         matches!(
             edge,
-            ATTACKED | CREATED | CAST | DISCARDED | SACRIFICED | COMBAT_DAMAGE | NONCOMBAT_DAMAGE
+            ATTACKED
+                | CREATED
+                | CAST
+                | DISCARDED
+                | SACRIFICED
+                | COMBAT_DAMAGE
+                | NONCOMBAT_DAMAGE
+                | COUNTERS_PUT
+                | PLUS_ONE_PUT
+                | SCRIED
+                | SURVEILLED
         )
     }
 
@@ -278,11 +288,45 @@ pub mod edge {
     /// counts as [`ENTERED`] does, and each permanent it counts carries [`super::OWN_ENTRY`], which
     /// the read takes off for the source ([`super::own_entry`]).
     pub const ANOTHER_ENTERED: u8 = 9;
+    /// Counters put on an object (CR 122.6), those it entered with included: each counts for the
+    /// player who put it, the filter asked once the batch is written, `you` being that player.
+    pub const COUNTERS_PUT: u8 = 11;
+    /// +1/+1 counters, counted as [`COUNTERS_PUT`] are.
+    pub const PLUS_ONE_PUT: u8 = 15;
+    /// A player scried (CR 701.22d); the filter is any.
+    pub const SCRIED: u8 = 16;
+    /// A player surveilled (CR 701.25d); the filter is any.
+    pub const SURVEILLED: u8 = 17;
+    /// The flag of the edge of an object that moved between two zones ([`moved`]).
+    pub const MOVED: u8 = 0x40;
+    /// The zone codes of [`moved`], `gx_state::zone::ZoneKind`'s numbers.
+    pub const LIBRARY: u8 = 0;
+    /// A hand.
+    pub const HAND: u8 = 1;
+    /// A graveyard.
+    pub const GRAVEYARD: u8 = 2;
+    /// The battlefield.
+    pub const BATTLEFIELD: u8 = 3;
+    /// The stack.
+    pub const STACK: u8 = 4;
+    /// Exile.
+    pub const EXILE: u8 = 5;
+    /// The command zone.
+    pub const COMMAND: u8 = 6;
+    /// Any zone.
+    pub const ANY_ZONE: u8 = 7;
+
+    /// The edge of an object that moved from a zone of kind `from` into one of kind `to` (CR
+    /// 400.7), each a zone code: counted for its owner
+    /// (CR 400.3), as it last was in the zone it left (CR 608.2h).
+    pub const fn moved(from: u8, to: u8) -> u8 {
+        MOVED | (from & 7) << 3 | (to & 7)
+    }
 }
 
 /// One watched filter: the objects that cross `edge` under a seat's control
 /// and pass `filter` count once for that seat in the watch's tally id. The
-/// filter holds no controller test.
+/// filter holds no controller test, but for the counters edges.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Watch {
     /// An [`edge`] code.
@@ -363,6 +407,20 @@ pub fn own_entry(watches: &[Watch], id: u16, seat: u8, value: u16) -> bool {
         .checked_sub(WATCH_FROM)
         .and_then(|k| another_flag(watches, usize::from(k)))
         .is_some_and(|f| value & f != 0 && value & ((1 << OWN_SEAT_BITS) - 1) == u16::from(seat))
+}
+
+/// The mark (`gx-core::marks::link::COUNTERS_PUT`) on an object that counters were put on this
+/// turn (CR 122.6, those it entered with included): the seats that put any in bits 0 to 7, those
+/// that put a +1/+1 counter in bits 8 to 15. It is gone as the next turn begins, and it is kept
+/// only for a program that asks ([`crate::rare::COUNTERS_PUT`]).
+pub const COUNTERS_PUT: u16 = 0x7E96;
+
+/// The [`crate::filter::atom::seat_history`] bits of a [`COUNTERS_PUT`] mark of value `mark`, said
+/// of the controller `you`.
+pub const fn counters_put_bits(mark: u16, you: u8) -> u8 {
+    use crate::filter::atom::seat_history::{COUNTERS, PLUS_ONE, bits};
+    let [any, plus] = mark.to_le_bytes();
+    bits(COUNTERS, any, you) | bits(PLUS_ONE, plus, you)
 }
 
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:

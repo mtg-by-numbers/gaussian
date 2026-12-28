@@ -214,9 +214,8 @@ fn investigate_zero_times_emits_no_tokens() {
 }
 
 #[test]
-fn investigate_dynamic_or_out_of_range_count_refuses() {
+fn investigate_out_of_range_count_refuses() {
     for times_json in [
-        r#"{"kind": "AnnouncedX"}"#,
         r#"{"kind": "Constant", "args": -1}"#,
         r#"{"kind": "Constant", "args": 9}"#,
     ] {

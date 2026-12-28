@@ -269,7 +269,10 @@ fn the_sweep_finds_the_resolve_frame_kind() {
 #[test]
 fn the_seat_blob_redacts_choose_frames_by_the_kind_tables() {
     use gx_core::control::choose::{kind, pick_shape};
-    use gx_state::event::emit::{CHOOSE_KIND, choose_pick};
+    use gx_state::event::emit::{CHOOSE_KIND, GAME_KIND, TURN_KIND, choose_pick};
+    assert_eq!(GAME_KIND, gx_core::control::FrameKind::Game as u8);
+    assert_eq!(TURN_KIND, gx_core::control::FrameKind::Turn as u8);
+    assert_eq!(choose_pick::DRAWN_KIND, kind::MIRACLE);
     assert_eq!(CHOOSE_KIND, gx_core::control::FrameKind::Choose as u8);
     // `PILE` is past the nibble: a frame of it is redacted as its host kind.
     assert_eq!(kind::host(kind::PILE), kind::SET);

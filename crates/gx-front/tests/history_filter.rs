@@ -84,15 +84,15 @@ fn the_release_filter_lowers_to_the_history_atom() {
 }
 
 /// Any other window, measure, grouping, kind, source, recipient or
-/// comparison keeps a named refusal (a combat window or another measure is the
-/// census's own refusal, since only this turn's occurrences are lowered).
+/// comparison keeps a named refusal (another measure is the census's own
+/// refusal): only this turn's occurrences are lowered.
 #[test]
 fn every_other_history_shape_refuses() {
     let cases = [
         (
             r#""window":"ThisTurn""#,
             r#""window":"ThisCombat""#,
-            "HistoryWindow::ThisCombat",
+            "history window",
         ),
         (
             r#""measure":"Occurrences""#,

@@ -124,16 +124,16 @@ impl Players {
         }
         let flash = gx_prog::player_rule::kind::FLASH_FOR;
         Self {
-            flash: rows.iter().flat_map(all).any(|p| p.kind == flash),
+            flash: rows.iter().flat_map(all).any(|p| p.what() == flash),
             any: rows.iter().any(|r| all(r).next().is_some()),
             retains: rows
                 .iter()
                 .flat_map(all)
-                .any(|p| p.kind == gx_prog::player_rule::kind::RETAIN_MANA),
+                .any(|p| p.what() == gx_prog::player_rule::kind::RETAIN_MANA),
             permits: rows
                 .iter()
                 .flat_map(all)
-                .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.kind)),
+                .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.what())),
         }
     }
 

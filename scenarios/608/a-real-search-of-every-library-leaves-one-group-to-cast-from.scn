@@ -59,11 +59,6 @@ zone @d exile
 zone @w library
 events Shuffle 4
 decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
 offered choose @a
 offered choose @b
 offered choose @d

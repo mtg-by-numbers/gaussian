@@ -19,7 +19,8 @@
 //!   live objects from the set register the key names and writes one
 //!   `LinkSet` row (`link::HELD_ID`, value = the record's delayed row) per
 //!   member in the `DelayedAdd` batch, up to `stack_word::MAX_GROUP` (320)
-//!   members (more fails by name with `ExecError::Staging`). With "keep" (`gx_prog::delayed::KEEP`)
+//!   members (more fails by name with `ExecError::Staging`). An engine return that holds one
+//!   object names it instead (`Delayed.named`). With "keep" (`gx_prog::delayed::KEEP`)
 //!   an object that is gone already is kept as its last-known row, in `Delayed.named_lki` (CR 608.2h). "number"
 //!   (`gx_prog::delayed::NUMBER`) keeps the number in the register the key names, in `Delayed.number`,
 //!   which is the amount of the trigger's pending row.
@@ -62,6 +63,9 @@ use crate::marks::routine::{ROUTINE, UNTIL_RETURN, UNTIL_RETURN_HAND};
 /// register in bits 12 to 14 (CR 603.7c), as [`delayed::HELD`] does for a card;
 /// the qualifier then has bits 8 to 11 only.
 pub const HELD_ENGINE: u32 = 1 << 15;
+
+/// The objects a record holds, and how many they are.
+type HeldSet = ([u32; stack_word::MAX_GROUP], usize);
 
 /// The exec error of a refused trigger-record write at `pc`.
 fn refused(pc: u16, e: TrigError) -> ExecError {
@@ -181,7 +185,7 @@ impl Exec<'_> {
         reg: u8,
         pc: u16,
         op: Opcode,
-    ) -> Result<([u32; stack_word::MAX_GROUP], usize), ExecError> {
+    ) -> Result<HeldSet, ExecError> {
         let (t, base) = self.set_reg(g, Arg::Imm(u16::from(reg)), pc, op)?;
         let mut members = [0u32; stack_word::MAX_GROUP];
         let mut count = 0usize;
@@ -210,7 +214,7 @@ impl Exec<'_> {
         (program, named_key, key): (bool, bool, u32),
         pc: u16,
         op: Opcode,
-    ) -> Result<Option<([u32; stack_word::MAX_GROUP], usize)>, ExecError> {
+    ) -> Result<Option<HeldSet>, ExecError> {
         let bad = ExecError::Operand { pc, op };
         let engine = !program && key & HELD_ENGINE != 0;
         if !engine && !(program && key & u32::from(delayed::HELD) != 0) {
@@ -287,6 +291,31 @@ impl Exec<'_> {
         (found.map(|(row, _)| row), named, phased)
     }
 
+    /// [`Exec::held_of_key`], or the one object an engine return holds: the record names it, so it
+    /// takes no row of the links pool (CR 610.3). Only a set, as the two cards of a melded permanent
+    /// (CR 713.8c), is held.
+    fn held_or_one<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        key: (bool, bool, u32),
+        routine: u16,
+        (pc, op): (u16, Opcode),
+    ) -> Result<(Option<HeldSet>, u32), ExecError> {
+        let mut held = self.held_of_key(g, key, pc, op)?;
+        // Engine point (CR 713.8c): wrong, one of the two cards of a melded permanent is held.
+        if let Some((_, n @ 2..)) = &mut held
+            && gx_state::mutant::on("held-pile-is-one-card")
+        {
+            *n = 1;
+        }
+        match held {
+            Some((m, 1)) if !key.0 && matches!(routine, UNTIL_RETURN | UNTIL_RETURN_HAND) => {
+                Ok((None, m.first().copied().unwrap_or(0)))
+            }
+            held => Ok((held, 0)),
+        }
+    }
+
     /// The flags of a record that holds a set: one exiled until the source leaves comes back by
     /// itself (CR 610.3, 610.3d). A return at the beginning of a step is a delayed triggered
     /// ability, which ends with its controller (CR 603.7, 800.4d).
@@ -345,7 +374,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         rec: &Delayed,
-        held_set: Option<([u32; stack_word::MAX_GROUP], usize)>,
+        held_set: Option<HeldSet>,
         link_row: Option<usize>,
         pc: u16,
     ) -> Result<(), ExecError> {
@@ -437,7 +466,7 @@ impl Exec<'_> {
             return Err(ExecError::Operand { pc, op });
         }
         let named_key = program && key & u32::from(delayed::NAMED) != 0;
-        let held_set = self.held_of_key(g, (program, named_key, key), pc, op)?;
+        let (held_set, one) = self.held_or_one(g, (program, named_key, key), routine, (pc, op))?;
         let link_key = if named_key {
             delayed::link_of(key as u16)
         } else {
@@ -445,6 +474,7 @@ impl Exec<'_> {
         };
         let (link_row, named, phase_until) =
             Self::find_delay_link(g, held_set.is_some(), program, named_key, link_key, source);
+        let named = named.max(one);
         // CR 608.2b: the object the trigger follows is an illegal target now,
         // so no link names it and no trigger is made for it.
         if named_key && named == 0 {

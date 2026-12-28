@@ -173,19 +173,17 @@ impl Exec<'_> {
                             || !gx_state::mutant::on("count-attached-incarnation-only"))
                 })
             });
-            let e = if was.is_some() {
-                gx_view::chars::get(&v, si).map(gx_view::chars::as_on_battlefield)
-            } else {
-                gx_view::chars::get_named(&v, named, si)
+            // CR 108.2: a waiting copy is no card, but what was attached is the object as it left.
+            let e = match was {
+                Some(_) => gx_view::chars::get(&v, si).map(gx_view::chars::as_on_battlefield),
+                None if gx_state::zone::no_card(s, r.n) => None,
+                None => gx_view::chars::get_named(&v, named, si),
             };
             let Some(e) = e else {
                 continue;
             };
-            let now = ObjRef {
-                slot: si as u16,
-                incarnation: s.incarnation,
-            }
-            .to_u32();
+            let (slot, incarnation) = (si as u16, s.incarnation);
+            let now = ObjRef { slot, incarnation }.to_u32();
             // CR 608.2h, 400.7: it is the object that was attached, not the one its card has become,
             // so "other than" the giver of the ability knows it (CR 201.5a). Engine point: the new one.
             let o = was
@@ -199,6 +197,7 @@ impl Exec<'_> {
             chars::fill_counters(&mut c, f, st.1, Some(s)); // CR 122.1
             chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
             chars::fill_face(&mut c, f, (v.chars_spill, prog), Some(s), &e); // CR 702.29b, 702.51a
+            crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);

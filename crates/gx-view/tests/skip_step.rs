@@ -6,7 +6,7 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types::CREATURE;
-use gx_prog::player_rule::{PlayerRule, ban, kind, skip};
+use gx_prog::player_rule::{PlayerRule, kind, skip};
 use gx_state::event::{Event, EventKind, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n2::Scratch;
@@ -21,7 +21,7 @@ const PLAIN: u16 = 3;
 
 const SKIP_DRAW: [PlayerRule; 1] = [PlayerRule {
     kind: kind::SKIP_STEP,
-    n: skip::encode(ban::YOU, 2),
+    n: skip::encode(2),
     ..PlayerRule::NONE
 }];
 

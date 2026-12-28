@@ -168,3 +168,20 @@ fn the_source_staying_tapped_lowers_to_its_own_duration() {
         assert!(effect(&grant(d)).is_err(), "{d}");
     }
 }
+
+/// "Until this card is cast from exile" lowers to its own duration; until another card is cast stays
+/// refused (CR 611.2a).
+#[test]
+fn the_source_being_cast_lowers_to_its_own_duration() {
+    let r = effect(&grant(r#"{"UntilCast":{"kind":"Source"}}"#));
+    let Ok(Effect::Continuous(Continuous { duration, .. })) = r else {
+        panic!("lowers: {r:?}");
+    };
+    assert_eq!(duration, Duration::UntilSourceCast);
+    for d in [
+        r#"{"UntilCast":{"kind":"Target","args":{"slot":0,"index":0}}}"#,
+        r#"{"UntilCast":null}"#,
+    ] {
+        assert!(effect(&grant(d)).is_err(), "{d}");
+    }
+}

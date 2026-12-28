@@ -147,6 +147,7 @@ fn reads_only_what_goes_along(body: &Body, before: &Effect) -> Result<(), Refusa
     // instruction hands its amount over.
     let any = matches!(before, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x))
         || matches!(before, Effect::Discard(x) if picked(x))
+        || chosen_any(before)
         || matches!(
             before,
             Effect::SacrificeAny {
@@ -200,6 +201,11 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
             Effect::If {
                 then, otherwise, ..
             } => checked(otherwise)? + checked(then)?,
+            // "Any number" may be none, and the trigger comes for none too (CR 107.1c). A no beside
+            // it would be a second way to choose none, without the trigger.
+            Effect::May(steps) if taps_any(steps) => {
+                return Err("compile:reflexive after an optional tap of any number".into());
+            }
             Effect::May(steps)
             | Effect::MayBy(_, steps)
             | Effect::MayOnceEachTurn(steps)
@@ -237,6 +243,11 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
         };
     }
     Ok(n)
+}
+
+/// Whether `steps` start with a tap of any number of things.
+fn taps_any(steps: &[Effect]) -> bool {
+    matches!(steps, [Effect::Tap(ObjSet::ChosenUpTo(x)), _, ..] if x.n == u8::MAX)
 }
 
 /// The optional payment a choice of several of your own things stands for when
@@ -347,6 +358,29 @@ fn moves_one(e: &Effect) -> bool {
     }
 }
 
+/// Whether `e` taps the untapped permanents or moves the objects its player chooses, any number
+/// of them (CR 608.2d): the picks say whether it was done and how many it was done to.
+fn chosen_any(e: &Effect) -> bool {
+    match e {
+        Effect::Tap(ObjSet::ChosenUpTo(x)) => {
+            matches!(&x.set, ObjSet::Zone { filter, .. } if untapped(filter))
+        }
+        Effect::Move(ObjSet::ChosenUpTo(_) | ObjSet::Moved(gx_ir::effect::KEPT..), d) => {
+            move_code(*d).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Whether `f` holds only for untapped permanents.
+fn untapped(f: &Filter) -> bool {
+    match f {
+        Filter::Not(g) => **g == Filter::Tapped,
+        Filter::AllOf(v) => v.iter().any(untapped),
+        _ => false,
+    }
+}
+
 /// Whether the discard `x` is of cards picked as it is made ([`Discard::Picked`]).
 const fn picked(x: &Discard) -> bool {
     matches!(x, Discard::Picked { .. })
@@ -357,11 +391,7 @@ const fn performed_creation_or_mana(e: &Effect) -> bool {
     matches!(
         e,
         Effect::CreateTokens(_)
-            | Effect::CreateTokensAttached(..)
-            | Effect::CreateTokensAttacking(..)
-            | Effect::CreateTokensAttackingOrWalker(..)
-            | Effect::CreateTokensBlocking(..)
-            | Effect::CreateTokenCopiesAttacking(..)
+            | Effect::TokensEnter(_)
             | Effect::AddMana(_)
             | Effect::AddManaMore(_)
             | Effect::AddManaRider(_)
@@ -374,7 +404,8 @@ const fn performed_creation_or_mana(e: &Effect) -> bool {
 
 /// Refuses instruction `e` when its performance is not one this module reads.
 fn performed(e: &Effect) -> Result<(), Refusal> {
-    if performed_creation_or_mana(e) || chosen_payment(e).is_some() || super::dice::is(e) {
+    let chosen = chosen_payment(e).is_some() || chosen_any(e);
+    if performed_creation_or_mana(e) || chosen || super::dice::is(e) {
         return Ok(());
     }
     match e {
@@ -584,8 +615,12 @@ fn done_by_last(body: &Body, t: &mut Text<'_>) -> Result<u8, Refusal> {
     if let Some(p) = targets::carried_prop(body)? {
         let late = crate::toggle::on("sacrificed-read-after-move");
         let moves = if late { None } else { t.lines.pop() };
+        let at = t.lines.len();
         t.carry = Some(super::results::carry(s, p, t)?);
-        t.lines.extend(moves);
+        if moves.is_some() {
+            t.lines.extend(moves);
+            super::results::line_moved(at, t);
+        }
     }
     // CR 701.21a: the set holds what was sacrificed.
     let d = t.reg()?;
@@ -621,7 +656,7 @@ pub(super) fn step(
     if super::entering::follows(list, i) {
         return Ok(());
     }
-    super::entering::leave(list, i, t)?;
+    super::entering::leave(list, i, c, t)?;
     t.this_way.look_ahead(list, i);
     one(list, i, c, t)?;
     super::entering::taken(t)
@@ -646,6 +681,39 @@ fn one(list: &[Effect], i: usize, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         t.done = Some(done_by_last(body, t)?);
     }
     Ok(())
+}
+
+/// A tap or a move of any number of things, and how many it was of for the "when you do" (CR 608.2c).
+fn several(e: &Effect, body: &Body, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::Tap(_) => {
+            super::line(e, c, t)?;
+            let r = t.reg()?;
+            t.lines.push(format!("COUNT_SET r{r}, s0, #0"));
+            t.carry = targets::reads_carried(body).then_some(r);
+            // CR 107.1c: "any number" may be none, and tapping none of them was still done.
+            // Wrong compile (scenario mutant): only a tap of one or more is.
+            let done = t.reg()?;
+            let some = crate::toggle::on("tap-of-none-is-not-done");
+            t.lines.push(if some {
+                format!("LOAD r{done}, r{r}")
+            } else {
+                format!("LOAD r{done}, #1")
+            });
+            t.done = Some(done);
+            Ok(())
+        }
+        // The picks are still in their set: [`line`] counts what a move left there. The one text
+        // read here is "you may exile one or more": none exiled, nothing was done.
+        Effect::Move(s, d) if !matches!(s, ObjSet::ChosenUpTo(_)) => {
+            moved(s, *d, c, t)?;
+            // CR 608.2c: "that many" is how many of the picks went there.
+            let done = t.done.filter(|_| targets::reads_carried(body));
+            t.carry = done.or(t.carry.take());
+            Ok(())
+        }
+        _ => super::line(e, c, t),
+    }
 }
 
 /// Effect `e`; when a reflexive trigger whose body is `follows` comes next, whether it was done
@@ -682,16 +750,11 @@ fn performing(
             }
             Ok(())
         }
-        Effect::Move(s, d) => moved(s, *d, c, t),
+        Effect::Tap(ObjSet::ChosenUpTo(_)) | Effect::Move(..) => several(e, body, c, t),
         // The set a pick's move leaves is counted by [`line`].
         Effect::Discard(x) if !picked(x) => discarded(e, body, c, t),
         Effect::Draw(..) => drawn(e, c, t),
-        Effect::CreateTokens(_)
-        | Effect::CreateTokensAttached(..)
-        | Effect::CreateTokensAttacking(..)
-        | Effect::CreateTokensAttackingOrWalker(..)
-        | Effect::CreateTokensBlocking(..)
-        | Effect::CreateTokenCopiesAttacking(..) => made(e, c, t),
+        Effect::CreateTokens(_) | Effect::TokensEnter(_) => made(e, c, t),
         Effect::Library(x) => library_op(x, e, c, t),
         Effect::KeywordAct(_) => always(e, c, t),
         Effect::AddMana(_)

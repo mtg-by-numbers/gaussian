@@ -6,12 +6,14 @@
 //! | `Move` of the bound seat's cards of one zone to `d` | the one move of every looped seat's cards of that zone (`dest::line`), whose set a later line reads | 101.4, 608.2c |
 //! | `Discard` of the bound seat's whole hand | the one discard of every looped seat's hand | 701.9a, 101.4 |
 //! | `Discard` of `n` cards by the bound seat, or "may discard a card" | `SET_OP sP` cleared; `FOR_EACH_SEAT`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #3, #4` | 101.4, 701.9b, 608.2d |
+//! | `Discard` of any number of cards, or up to `n`, that the bound seat picks | the same loop | 101.4, 608.2d |
 //! | `Discard` of a number of cards read for the bound seat ("half the cards in their hand") | the same loop, the number clamped to 127 and a seat with none passed over | 101.4, 701.9b, 609.3 |
 //! | `Discard` of all but `n` cards by the bound seat | the same loop: the seat's hand joins `sP`, and what its `CHOOSE_HAND` keeps leaves it | 101.4, 701.9b |
 //! | "may sacrifice a permanent" by the bound seat | the one optional sacrifice every looped seat chooses for (`sacrifice::line_optional`) | 101.4, 701.21a, 608.2d |
 //! | one `ChooseCards` of the bound seat | [`super::chosen`]'s, which leaves the set of what every seat moved | 101.4, 608.2c |
 //! | the same under one `If` of the loop's player ("each player who can't discards a card") | the same, the choice of a seat the condition does not hold for jumped over | 101.4, 608.2c |
 //! | `Sacrifice` or `ChooseAct` of one permanent of a set read for the bound seat ("the greatest power among creatures they control") | `ChooseEach`: every seat picks, then all go at once | 101.4, 608.2d |
+//! | the exile of the top cards of the bound seat's library | the loop itself, each pass adding its cards to one set | 406.1, 608.2c |
 //! | `Put` of the cards the bound seat owns of an earlier exile, every seat looped | one `Put` of the set, each card under its owner | 101.4, 110.2a |
 //!
 //! The seats choose in turn order and then all the cards move as one batch, so
@@ -286,6 +288,14 @@ fn read_after(
             dest::line(&all, *d, false, c, t)?;
         }
         e if whole_hand(e, &bound) => hands(&who, c, t)?,
+        // The passes add their cards to one set, which this effect leaves (`results::gather`).
+        Effect::Kept(id, _) if usize::from(*id) == t.this_way.at => return Ok(false),
+        Effect::Library(l) if matches!(**l, Library::ExileTop { .. }) => {
+            let id = u8::try_from(t.this_way.at).map_err(|_| OTHER)?;
+            let body = vec![Effect::Kept(id, Box::new(one.clone()))];
+            let x = ForEach { body, ..x.clone() };
+            super::super::results::gather(&x.body, t, |t| super::line(&x, c, t))?;
+        }
         _ => return Err(OTHER.into()),
     }
     Ok(true)
@@ -327,6 +337,23 @@ fn picks<'a>(e: &Effect, bound: &PlayerSet, only: Option<&'a Cond>) -> Option<Pi
         e => (e, false),
     };
     let Effect::Discard(d) = e else { return None };
+    // CR 608.2d: "any number of cards" (255) is as many as one pick list names.
+    if let Discard::Picked {
+        player,
+        filter: Filter::Any,
+        n,
+        upto: true,
+    } = &**d
+        && !may
+        && *n > 0
+        && PlayerSet::One(*player) == *bound
+    {
+        return Some(Picks {
+            n: *n,
+            may: true,
+            only,
+        });
+    }
     let Discard::Cards {
         players,
         count: Value::Fixed(n),

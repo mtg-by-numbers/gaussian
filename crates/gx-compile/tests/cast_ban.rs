@@ -11,7 +11,7 @@ use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::player_rule::{MAX_PER_FACE, ban, bans, kind};
+use gx_prog::player_rule::{MAX_PER_FACE, PlayerRule, ban, bans, kind, whom};
 use gx_prog::spell::{cond, tally};
 
 const CREATURE: Filter = Filter::Type(CardType::Creature);
@@ -19,10 +19,10 @@ const CREATURE: Filter = Filter::Type(CardType::Creature);
 #[test]
 fn each_player_set_a_ban_can_name_has_its_own_number() {
     let st = Subtypes::default();
-    for (who, n) in [
-        (PlayerSet::One(PlayerRef::You), ban::YOU),
-        (PlayerSet::Opponents(PlayerRef::You), ban::OPPONENTS),
-        (PlayerSet::All, ban::EACH),
+    for (who, bits) in [
+        (PlayerSet::One(PlayerRef::You), whom::CONTROLLER),
+        (PlayerSet::Opponents(PlayerRef::You), whom::OPPONENTS),
+        (PlayerSet::All, whom::EACH),
     ] {
         let mut row = Row::default();
         player_rule::ban((who, &CREATURE), None, &st, &mut row).expect("compiles");
@@ -32,7 +32,7 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
                 row.player_rules[0].kind,
                 row.player_rules[0].n
             ),
-            (1, kind::CANT_CAST, n)
+            (1, kind::CANT_CAST | bits, 0)
         );
         assert!(bans(&row.player_rules));
         assert!(!ban::is_cond(row.player_rules[0].n));
@@ -71,14 +71,19 @@ fn each_player_set_a_ban_can_name_has_its_own_number() {
     );
     assert!(row.tally_clamp().of(usize::from(tally::CASTS)) >= 2);
     assert_ne!(row.tally_clamp().reads() & (1 << tally::CASTS), 0);
-    // Whom each number binds, seat 1 being the controller; 0 is no player set.
+    // Whom the bits bind, seat 1 being the controller; both bits are no player set.
     for (who, want) in [
-        (ban::YOU, [false, true, false]),
-        (ban::OPPONENTS, [true, false, true]),
-        (ban::EACH, [true, true, true]),
-        (0, [false, false, false]),
+        (whom::CONTROLLER, [false, true, false]),
+        (whom::OPPONENTS, [true, false, true]),
+        (whom::EACH, [true, true, true]),
+        (whom::MASK, [false, false, false]),
     ] {
-        assert_eq!([0, 1, 2].map(|c| ban::binds(who, 1, c)), want);
+        let rule = PlayerRule {
+            kind: kind::CANT_CAST | who,
+            ..PlayerRule::NONE
+        };
+        assert_eq!(rule.what(), kind::CANT_CAST);
+        assert_eq!([0, 1, 2].map(|c| rule.binds(c == 1)), want);
     }
 }
 

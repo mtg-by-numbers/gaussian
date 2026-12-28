@@ -11,6 +11,7 @@
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //! | `KeywordAct::EndTurn`, `EndCombat` | `END_TURN`, `END_COMBAT`, the last instruction ([`end_is_last`]) | 725.1, 725.2 |
 //! | `KeywordAct::TurnFaceUp(s)`, `Unattach(s)`, `BecomeBlocked(s)` | `TURN_FACE_UP o`, `UNATTACH o`, `BECOME_BLOCKED o`, in one batch over a set | 708.8, 701.3d, 509.1h |
+//! | `KeywordAct::TimeTravel` | two pick lists, then the counters of both in one batch (`time_travel`) | 701.56a |
 //! | `KeywordAct::Airbend(o)` | `AIRBEND o, #i`, `i` the permission in `Compiled::permits` | 701.65a |
 //! | `KeywordAct::Suspect(s)`, `Unsuspect(s)` | `ADD_EFFECT` of the marked parts, `UNDESIGNATE o, OBJ_SUSPECT`, one per object | 701.60a, 701.60c |
 //! | `KeywordAct::AirbendEach(s)` | `AIRBEND o, #i`, in one batch over a set | 701.65a, 608.2f |
@@ -40,6 +41,7 @@
 
 mod chosen;
 mod suspect;
+mod time_travel;
 
 use super::pick_player;
 use super::sacrifice::free_set;
@@ -103,6 +105,7 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::TurnFaceUp(s) => on_battlefield(s, "TURN_FACE_UP", c, t),
         KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", c, t),
         KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", c, t),
+        KeywordAct::TimeTravel => time_travel::line(c, t),
         KeywordAct::GetCitysBlessing(p) => {
             let s = super::player(p, t)?;
             t.lines

@@ -9,10 +9,10 @@
 use crate::trigger::repl_reflex::card_operand;
 use gx_prog::copy::{COPIED_BACK, SINGLE_FACED};
 use gx_prog::filter;
-use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face};
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -430,13 +430,7 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        // `FOR` holds the controller in its own register on entry (CR 112.2).
-        let who = match op {
-            Opcode::CopyStackObjectTo => Self::copy_controller(),
-            Opcode::CopyStackObjectFor => a,
-            _ => c,
-        };
-        let Some(who) = self.val(routine, who, pc, op)? else {
+        let Some(who) = self.val(routine, Self::copy_seat(ins), pc, op)? else {
             self.kill(a);
             return Ok(());
         };
@@ -481,7 +475,7 @@ impl Exec<'_> {
             self.stage_spliced(g, o, orig.obj, pc)?;
         }
         if to {
-            self.stage_copy_target(g, routine, (c, o, orig.obj), pc)?;
+            self.stage_copy_target(g, routine, (c, o, &orig), pc)?;
         }
         // Remember the slot and whether the original had targets across a
         // `Replace` suspension (CR 707.10, 707.10c, 616.1).
@@ -685,7 +679,14 @@ impl Exec<'_> {
             let all = (1u32 << n) - 1;
             return self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc);
         }
-        self.stage(Event::new(K::TurnFaceUp, 0).with_a(o.to_u32()), pc)
+        // CR 116.2b, 708.7: the player whose special action or effect it is turns it face up.
+        let by = (self.ctx.slots.get(Ctx::Controller as usize)).map_or(SEAT_NONE, |&c| c as u8);
+        self.stage(
+            Event::new(K::TurnFaceUp, 0)
+                .with_a(o.to_u32())
+                .with_seat(by),
+            pc,
+        )
     }
 
     pub(super) fn prog_face(&self, card: u16, face: u8) -> Face {

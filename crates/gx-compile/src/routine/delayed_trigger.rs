@@ -12,6 +12,7 @@
 //! | its body holds `Created(_)` or `Moved(k)` | `DELAY #part, #PROGRAM, #(key \| held(reg))` over the existing set register |
 //! | its body holds `One(Target(i))` | `SET_OP sR, sR, #0`; `SET_ADD sR, rSrc, #0`; `DELAY #part, #PROGRAM, #(key \| held(R))` |
 //! | its body holds a `Union` of targets, the source and the event's object | the same, one `SET_ADD` each |
+//! | its body holds `One(TargetBecame(i))` of an exile of target `i` in this body | `DELAY` over the set register the exile's `COLLECT_NEXT` filled, or that of its return in this body (CR 713.8c) |
 //! | its body holds `One(TargetBecame(i))`, `One(Returned(k))` or `One(EventDestination)` | the same, over the register the move left (`FOLLOW` for the event's new object) |
 //! | its body holds `One(Paid(k))` | the same, over `ctx.event_a`, where the cost's `RECORD_PAID` leg wrote what the payment made (`layout::paid`; CR 400.7j) |
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
@@ -94,6 +95,19 @@ fn held_moved(r: super::results::Read<'_>, t: &mut Text<'_>) -> Result<u8, Refus
     r.set(t)
 }
 
+/// The targets `i` whose `One(TargetBecame(i))` a delayed trigger of `list` holds, as a bit mask.
+pub(super) fn held_targets(list: &[Effect]) -> u8 {
+    crate::walk::all(list).iter().fold(0, |m, e| match e {
+        Effect::DelayedTrigger(d) => match d.hold {
+            Some(ObjSet::One(ObjRef::TargetBecame(i))) => {
+                m | 1u8.checked_shl(u32::from(i)).unwrap_or(0)
+            }
+            _ => m,
+        },
+        _ => m,
+    })
+}
+
 /// The register of the set a delayed trigger holds (CR 603.7c), if it holds one.
 fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<u8>, Refusal> {
     if let Some(r) = d.hold.as_ref().and_then(super::results::plain) {
@@ -133,6 +147,10 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
             }
             if let ObjRef::TargetBecame(i) = o {
                 c.targets = c.targets.max(*i + 1);
+                // CR 713.8c: both cards of a melded permanent.
+                if let Some(set) = t.this_way.became(*i) {
+                    return Ok(Some(set));
+                }
             }
             let reg = super::sacrifice::free_set(t, "delay")?;
             let src = super::guards::resolve_obj(*o, t)?;
@@ -223,9 +241,8 @@ fn union_held(xs: &[ObjSet], c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, R
 /// event's object.
 fn copies_event_object(list: &[Effect]) -> bool {
     list.iter().any(|e| match e {
-        Effect::CreateTokenCopies(x) | Effect::CreateTokenCopiesAttacking(x, _) => {
-            x.of == ObjRef::EventSubject
-        }
+        Effect::CreateTokenCopies(x) => x.of == ObjRef::EventSubject,
+        Effect::TokensEnter(x) => copies_event_object(std::slice::from_ref(&x.make)),
         Effect::CreateTokenCopiesEach(_) => true,
         Effect::May(v) => copies_event_object(v),
         Effect::If {

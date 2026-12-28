@@ -20,6 +20,9 @@ group! {
     /// A turn graveyard cast rule applies to every seat, not only its
     /// controller (wrong, CR 601.3, 109.5).
     TurnGraveCastAnySeat,
+    /// A turn graveyard cast rule lists the printed face of a card alone, no half and no Adventure
+    /// (wrong, CR 709.3, 716.3, 712.8b).
+    TurnRuleListsPrintedFace,
     /// A turn graveyard cast rule survives the turn sweep into the next turn
     /// (wrong, CR 611.2a, 514.2).
     GraveCastSurvivesTurn,
@@ -31,6 +34,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TurnGraveCastAnySubtype, "turn-grave-cast-any-subtype"),
     (M::TurnGraveCastNoChangeling, "turn-grave-cast-no-changeling"),
     (M::TurnGraveCastAnySeat, "turn-grave-cast-any-seat"),
+    (
+        M::TurnRuleListsPrintedFace,
+        "turn-rule-lists-the-printed-face",
+    ),
     (M::GraveCastSurvivesTurn, "turn-grave-cast-survives-turn"),
 ];
 
@@ -40,13 +47,20 @@ pub const ALL: &[(M, &[&str])] = &[];
 const WALKER: &str =
     "a-real-planeswalker-lets-you-cast-zombie-spells-from-your-graveyard-this-turn";
 
+const ADVENTURER: &str = "a-rule-for-zombie-spells-covers-the-creature-and-not-its-adventure";
+
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TurnGraveCastIgnored, &["601.3"], &[WALKER]),
-    (M::TurnGraveCastAnySubtype, &["601.3"], &[WALKER]),
+    (M::TurnGraveCastAnySubtype, &["601.3", "601.3e"], &[WALKER, ADVENTURER]),
     (M::TurnGraveCastNoChangeling, &["601.3"], &[WALKER]),
     (M::TurnGraveCastAnySeat, &["601.3"], &[WALKER]),
+    (
+        M::TurnRuleListsPrintedFace,
+        &["601.3e"],
+        &["a-real-room-lets-every-face-be-cast-from-the-graveyard-this-turn"],
+    ),
     (M::GraveCastSurvivesTurn, &["601.3"], &[WALKER]),
 ];
 
@@ -56,5 +70,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TurnGraveCastAnySubtype, "gx-core::control::cast::origin"),
     (M::TurnGraveCastNoChangeling, "gx-core::control::cast::origin"),
     (M::TurnGraveCastAnySeat, "gx-core::control::cast::origin"),
+    (
+        M::TurnRuleListsPrintedFace,
+        "gx-core::control::cast::origin",
+    ),
     (M::GraveCastSurvivesTurn, "gx-core::control::activate::costs"),
 ];

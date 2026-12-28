@@ -1,0 +1,53 @@
+# "The 'legend rule' doesn't apply to tokens you control" (CR 704.5j). A token that is a copy of a legendary
+# creature is passed over, so the creature is alone of its name and both stay. A second card of that name
+# is one of two, and one of the cards goes; the tokens, now two, stay.
+scenario a-real-token-the-legend-rule-passes-over-is-not-counted-with-the-card-it-copies
+cites 704.5j
+source cr-rule 704.5j
+seats 4
+format commander
+tag sba legend token copy static oracle
+def "Stand-in Smith" oracle 739bbf44-9169-4749-abea-21c20823915f
+def "Stand-in Legend" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+
+[setup]
+card p1 battlefield "Stand-in Smith"
+card p1 hand "Stand-in Legend" as @a
+card p1 hand "Stand-in Legend" as @b
+mana p1 {U}{U}{10}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @a battlefield
+tokens p1 1 creature
+decision p1 priority main1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+zone @a graveyard
+zone @b battlefield
+tokens p1 1 creature

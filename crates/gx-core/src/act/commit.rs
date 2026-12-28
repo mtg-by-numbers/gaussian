@@ -236,12 +236,17 @@ where
     } else {
         0
     };
-    if tally::may_tally(rows) {
+    if tally::may_tally(rows) || tally::may_watch(pcx.prog, rows) {
         tally::with_scan(g, d, pcx, rows, |g, d, pcx, pre| {
             commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, pre, rare))
         })?;
     } else {
         commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, None, rare))?;
+    }
+    // CR 603.2: once the rows are heard. Costs one bit test while no row asks for the first tap.
+    if rare & gx_prog::rare::FIRST_TAP != 0 {
+        crate::trigger::tapped::mark::<J, L, G>((g, d, log), rows, batch)
+            .map_err(|err| ActError::Emit { row: 0, err })?;
     }
     // CR 603.8: a state trigger hears the state after each batch, not only at
     // priority; a state true between two batches of one resolution counts.
@@ -471,7 +476,7 @@ where
         };
         if !snaps.is_empty() {
             take_batch(g, batch)?;
-            lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
+            lki::emit_snaps::<J, L, G>(g, d, log, snaps, (rows, pcx.prog, batch))?;
         }
         // A ceased token's patch outlives its row for the batch's triggers:
         // only a batch some trigger looks back at can need it. The ordinary

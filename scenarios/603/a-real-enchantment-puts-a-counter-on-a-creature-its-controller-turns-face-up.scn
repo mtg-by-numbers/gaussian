@@ -1,0 +1,65 @@
+# CR 603.1, 603.2, 708.7, 116.2b. The enchantment with Oracle id aa1d8bfa puts a +1/+1 counter on each permanent its
+# controller turns face up. p1 turns up a creature of theirs by its morph cost: a counter. p2 does the same with their
+# own: none.
+scenario a-real-enchantment-puts-a-counter-on-a-creature-its-controller-turns-face-up
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger face-down oracle multiplayer
+def "Card A" oracle aa1d8bfa-729a-4e10-8069-57a1d4f4392b
+def "Card B" oracle 6072c129-9525-4630-b31a-d5d61a944d02
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @m1 face-down
+card p2 battlefield "Card B" as @m2 face-down
+mana p1 {W}
+mana p2 {W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 play @m1 up
+p1 order 0
+p1 choose target @m1
+
+[expect]
+face-up @m1
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @m1 +1/+1 1
+
+[actions]
+p1 pass
+p2 play @m2 up
+p2 choose target @m2
+
+[expect]
+face-up @m2
+events TriggerPend 3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+counter @m2 +1/+1 0

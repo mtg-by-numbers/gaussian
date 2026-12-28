@@ -1,0 +1,48 @@
+# CR 603.1, 603.6a, 601.2a, 608.3. Oracle id d8e6294d: the exiled top card is a creature. p1 casts it from exile: one
+# token. It enters the battlefield from the stack, not from exile.
+scenario a-real-creature-cast-from-exile-triggers-as-it-is-cast-and-enters-from-the-stack
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger zone cast exile oracle multiplayer
+def "Card A" oracle d8e6294d-51cc-44ff-8bc6-b0a168e4f423
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @o
+card p1 hand "Stand-in Bear" as @x
+card p1 library "Stand-in Bear" as @top
+mana p1 {1}{1}{G}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @o discard @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @top as impulse
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+tokens p1 1 creature
+events TriggerPend 1

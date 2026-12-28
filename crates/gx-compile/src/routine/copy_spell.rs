@@ -4,7 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `CopySpell { spell, controller, times: n, retarget: true }` | `COPY_STACK_OBJECT rD, <spell>, <seat>`, `n` times, each into its own `rD` | 707.10, 707.10c |
-//! | `CopySpellTo` with a set | `COPY_STACK_OBJECT_TO` per member, then `ORDER_COPIES` of the copies made | 707.10d |
+//! | `CopySpellTo` with a set | `COPY_STACK_OBJECT_TO` per member, then `ORDER_COPIES` of the copies made (`JUMP_IF rD` over a member that got none) | 707.10d |
 //! | the same with `retarget: false` | `COPY_STACK_OBJECT_SAME`, which never asks for new targets | 707.10 |
 //!
 //! `<spell>` is the register of the target, `ctx.self` for the resolving
@@ -204,9 +204,8 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
         return Ok(());
     }
     let d = t.reg()?;
-    // The copies made, counted for their order (CR 707.10d): `tmp` is 1 only
-    // when this step made one (an operand that is dead skips the op).
-    let (n, tmp) = (t.reg()?, t.reg()?);
+    // The copies made, counted for their order (CR 707.10d).
+    let n = t.reg()?;
     let copy = |lines: &mut Vec<String>, spell: &str, o: &str| match &who {
         Some(w) => {
             lines.push(format!("LOAD r{d}, {w}"));
@@ -225,9 +224,17 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
             SPELL.set(Some(spell.to_owned()));
             let made = each_obj_ops(set, (true, false, false), t, c, |o, lines| {
                 copy(lines, spell, o);
-                lines.push(format!("LOAD r{tmp}, #0"));
-                lines.push(format!("EQ r{tmp}, r{d}, r{d}"));
-                lines.push(format!("ADD r{n}, r{n}, r{tmp}"));
+                // A step that made no copy leaves `d` dead, and a dead condition is not
+                // jumped on: the count stays (CR 707.10d).
+                let at = lines.len();
+                // Scoped wrong compile (CR 707.10d): such a step ends the count.
+                if !crate::toggle::on("copy-order-count-lost") {
+                    lines.push(format!("JUMP_IF r{d}, #{}", at + 2));
+                    lines.push(format!("JUMP #{}", at + 3));
+                    lines.push(format!("ADD r{n}, r{n}, #1"));
+                } else {
+                    lines.push(format!("ADD r{n}, r{n}, r{d}"));
+                }
             });
             SPELL.set(None);
             made?;

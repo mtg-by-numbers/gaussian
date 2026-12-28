@@ -6,7 +6,9 @@
 //! Design: [08 "LKI"](../../../../docs/hld/08-triggers.md) and
 //! [04 "Data"](../../../../docs/hld/04-control-stack.md).
 
-use gx_state::event::emit::{NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, ability_host_row, frame};
+use gx_state::event::emit::{
+    NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, SpellImage, ability_host_row, frame,
+};
 use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -185,6 +187,15 @@ pub(crate) fn held_spell_row<G: EmitStore + ?Sized>(
     group_at: u16,
     obj: u32,
 ) -> Option<(usize, bool)> {
+    held_spell(g, group_at, obj).map(|(row, img)| (row, !img.targets().is_empty()))
+}
+
+/// [`held_spell_row`]'s row and the image it keeps.
+pub(crate) fn held_spell<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group_at: u16,
+    obj: u32,
+) -> Option<(usize, SpellImage)> {
     let (first, count) = stack_word::run(group_at)?;
     let r = g.regions();
     for &t in r.targets.get(first..first + count)? {
@@ -196,10 +207,20 @@ pub(crate) fn held_spell_row<G: EmitStore + ?Sized>(
             && let Some(l) = r.lki.get(row).filter(|l| l.old == obj)
             && let Some(img) = gx_state::event::emit::lki_row_spell(l, r.lki_spill)
         {
-            return Some((row, !img.targets().is_empty()));
+            return Some((row, img));
         }
     }
     None
+}
+
+/// The X of departed spell `obj` as the resolving ability's event group holds it (CR 107.3,
+/// 608.2h); `None` when no image of it is held.
+#[cold]
+#[inline(never)]
+pub(crate) fn held_spell_x<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<i16> {
+    let group = resolving_group(g)?;
+    let (_, img) = held_spell(g, group, obj)?;
+    Some(i16::try_from(img.cast_x).unwrap_or(i16::MAX))
 }
 
 /// Last-known characteristics of a departed ability source, delayed named

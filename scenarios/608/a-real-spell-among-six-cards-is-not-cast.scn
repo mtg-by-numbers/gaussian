@@ -1,0 +1,47 @@
+# Four seats. A real card (Oracle id 470ec98e-120c-446d-ade6-7d80aa836b55): its controller may cast a card without
+# paying and casts none (CR 608.2d). All six go under the library.
+scenario a-real-spell-among-six-cards-is-not-cast
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag cast decision oracle multiplayer
+def "Star Engine" oracle 470ec98e-120c-446d-ade6-7d80aa836b55
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Star Engine" as @engine
+energy p1 6
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 library "Bear" as @a
+card p1 library "Bear" x 5
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @a library
+tape-empty

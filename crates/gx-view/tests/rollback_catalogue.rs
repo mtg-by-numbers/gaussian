@@ -233,7 +233,7 @@ fn loaded() -> (Box<St>, Box<Dv>, [u32; 8]) {
         let st = if i % 2 == 0 {
             status::TAPPED | status::FACE_DOWN
         } else {
-            status::PHASED_OUT | status::TRANSFORMED
+            status::PHASED_OUT | status::FLIPPED
         };
         g.slots[i].status |= st;
         g.slots[i].damage = 3;

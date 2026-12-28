@@ -14,7 +14,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, designation as des};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{
-    ObjRef, d01_store_identity_zones::Slot, d04_control_stack::FrameChoose as FC,
+    ObjRef, d01_store_identity_zones::Slot, d04_control_stack::FrameChoose as FC, resolve,
 };
 use gx_state::{facts, zone};
 use gx_view::chars;
@@ -59,7 +59,15 @@ fn part_at<'p, G: EmitStore + ?Sized>(
     (m, i): (usize, usize),
 ) -> Option<(Spell<'p>, usize, usize)> {
     let mut off = m;
-    for j in 0..if i >= m { count(g, o) } else { 0 } {
+    // A spell that left the stack has no count of them, only its marks (CR 608.2h, 707.10).
+    let parts = if i < m {
+        0
+    } else if resolve(g.regions().slots, o).is_none() {
+        MAX_CARDS
+    } else {
+        count(g, o)
+    };
+    for j in 0..parts {
         if let Some(sp) = mark(g, o, j).and_then(|(_, c)| p.spell(c, 0)) {
             if i < off + sp.targets.len() {
                 return Some((sp, off, i - off));

@@ -14,9 +14,7 @@ use crate::filter::Subtypes;
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::filter::{ObjSet, Prop, Zone};
 use gx_ir::value::Value;
-use gx_prog::count::{
-    AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, DISTINCT_NAMES, amount, amount_word, of_it,
-};
+use gx_prog::count::{AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, DISTINCT_NAMES};
 
 /// The `(arg, ext)` of a characteristic-defining counted size (CR 604.3a,
 /// 613.4a) applied to both sides (`*/*`).
@@ -68,7 +66,7 @@ pub(super) fn size_base(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
         .or_else(|| mana_symbols(v, st))
         .or_else(|| max_mv(v, st))
         .or_else(|| filtered::pack_cda(v, st))
-        .or_else(|| by_filter(v).map(|_| (amount_word(amount::OF_IT, of_it::FILTERED), 0)))
+        .or_else(|| by_filter(v).map(|(_, word)| (word, 0)))
 }
 
 /// CR 201.2, 604.3: different names among battlefield permanents (e.g. lands

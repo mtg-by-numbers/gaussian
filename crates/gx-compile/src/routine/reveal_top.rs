@@ -26,7 +26,7 @@
 
 use super::library::look::{each_in, reveal_mask};
 use super::{Compiled, Text, player, sacrifice};
-use crate::effects::{CAST_FREE, CAST_ONE};
+use crate::effects::{CAST_ANY, CAST_FREE, CAST_ONE};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop};
 use gx_ir::play::PlayCards;
@@ -111,7 +111,9 @@ pub(super) fn may_cast(
 ) -> Result<(), Refusal> {
     if let Some(r) = super::results::read(&x.set) {
         cast(r, x, ask, c, t)
-    } else if let ObjSet::One(o @ (ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::Source)) = x.set
+    } else if let ObjSet::One(
+        o @ (ObjRef::Exiled(_) | ObjRef::Target(_) | ObjRef::TargetBecame(_) | ObjRef::Source),
+    ) = x.set
     {
         cast_object(o, x, ask, c, t)
     } else {
@@ -128,18 +130,38 @@ fn cast_object(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if (!x.free && !may) || x.count != 1 || t.batched || !c.adds.is_empty() {
+    // More than one of them only as copies of the card (CR 707.12).
+    let any = x.count == u8::MAX && x.copies.is_some();
+    if (!x.free && (!may || any)) || !(x.count == 1 || any) || t.batched || !c.adds.is_empty() {
         return Err("engine:play cards set".into());
     }
     let card = super::guards::resolve_obj(o, t)?;
-    let pick = sacrifice::free_set(t, "play cards")?;
+    let pick = if any {
+        sacrifice::free_pair(t, "play cards")?
+    } else {
+        sacrifice::free_set(t, "play cards")?
+    };
     // Wrong compile (CR 118.9): drops free-cast flag so the card costs its mana cost.
     let paid = crate::toggle::on("exiled-play-cards-not-free");
-    let flags = (crate::effects::asked_flags(x, may) & !(u16::from(paid) * CAST_FREE)) | CAST_ONE;
+    let asked = crate::effects::asked_flags(x, may && !any) & !(u16::from(paid) * CAST_FREE);
     t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
     t.lines.push(format!("SET_ADD s{pick}, {card}, #0"));
+    crate::effects::copy_cards(x, pick, c, t)?;
+    let flags = asked | many(any, pick, t);
     t.lines.push(format!("CAST s{pick}, #{flags}, #65535"));
     Ok(())
+}
+
+/// The flag of `CAST` for any number of the cards of `pick`, whose pick list is the register after
+/// it, or for one of them.
+fn many(any: bool, pick: u8, t: &mut Text<'_>) -> u16 {
+    if any {
+        // Names the pick list, so the routine's set count holds it.
+        t.lines.push(format!("SET_OP s{0}, s{0}, #0", pick + 1));
+        CAST_ANY
+    } else {
+        CAST_ONE
+    }
 }
 
 /// Compiles a `PlayCards` of the cards a reveal left in set register `sN`.
@@ -179,6 +201,7 @@ pub(super) fn cast(
         }
     };
     t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
+    crate::effects::copy_cards(x, pick, c, t)?;
     t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
     Ok(())
 }

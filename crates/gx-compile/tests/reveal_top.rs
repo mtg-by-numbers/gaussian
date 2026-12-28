@@ -75,6 +75,7 @@ fn a_mana_value_is_read_from_the_card() {
 
 fn cast(set: ObjSet) -> Effect {
     Effect::PlayCards(Box::new(PlayCards {
+copies: None,
         set,
         free: true,
         count: 1,

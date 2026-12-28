@@ -140,6 +140,7 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
     crate::lower::play::read_terms(a);
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
+        copies: crate::lower::play::times(a)?,
         free,
         count: 1,
         into_exile,

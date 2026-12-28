@@ -166,7 +166,11 @@ fn unknown_parts_refuse_by_name() {
     refused(&[("@COUNT@", r#"{"AtLeast":{"kind":"Constant","args":1}}"#)], "take");
     let down = EXILE.replace("FaceUp", "FaceDown");
     assert_ne!(down, EXILE);
-    refused(&[("@CAN@", &down), ("@DEST@", &down)], "to");
+    // CR 406.3: face down it is a place of its own; with a counter on the card it is not read.
+    ok(&[("@CAN@", &down), ("@DEST@", &down)], &["to: Zone(ExileFaceDown)", "rest: Graveyard"]);
+    let marked = down.replace(r#""counters":[]"#, r#""counters":[[{"Named":"HitCounter"},{"kind":"Constant","args":1}]]"#);
+    assert_ne!(marked, down);
+    refused(&[("@CAN@", &marked), ("@DEST@", &marked)], "to");
     // CR 110.4a: "that can enter the battlefield" leaves the permanent cards to pick from.
     ok(&[("@CAN@", FIELD)], &["Type(Planeswalker)", "n: Some(Fixed(1))", "Move(Moved(129), Hand)"]);
     refused(&[("@REST@", &rest(Some("Alphabetical")))], "rest");

@@ -6,7 +6,7 @@
 //! |---|---|
 //! | `Transition { phase: After, result: r }` over a `Move` of a zone set onto the battlefield, the affected set of a `CreateContinuousEffect` | `ObjSet::Created(i)`, `i` the mover's effect index: the objects it put onto the battlefield | 608.2c, 611.2c, 400.7 |
 //! | the same `Transition`, the `Move` returning the cards an earlier exile left in exile (`InZone { zone: Exile, objects: Transition { phase: After, result: r } }`; "exile it, then return that card ... it gains first strike") | `ObjSet::Created(i)`, the exile read as `MovedWhere(j, Zone(Exile))` | 400.7, 406.1, 608.2c |
-//! | `Transition { phase: After, result: r }` (or `One(Result { phase: After, result: r, index: 0 })`, also inside a creature-type guard on `EventSubject` when adding creature subtypes) over a `Move` of one object onto the battlefield, the affected set of an indefinite type- or colour-changing `CreateContinuousEffect` | `ObjSet::Entering(i)` | 611.2e, 614.12 |
+//! | `Transition { phase: After, result: r }` (or `One(Result { phase: After, result: r, index: 0 })`, also inside a creature-type guard on `EventSubject` when adding creature subtypes) over a `Move` of one object, or of the targets, onto the battlefield, the affected set of an indefinite type- or colour-changing `CreateContinuousEffect` | `ObjSet::Entering(i)` | 611.2e, 614.12 |
 //!
 //! `m1_thisway` asks [`run`] while it resolves a node and [`moved`] when it
 //! reads one back; any other read of such a move keeps its refusal. The
@@ -73,7 +73,7 @@ pub(super) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
 
 /// `n` when it is `Transition { phase: After, result: r }` read by a
 /// `CreateContinuousEffect` and `r` names an earlier `Move` of a zone set (or
-/// one object whose effect says what it is) onto the battlefield that lowers
+/// one object or the targets, whose effect says what they are) onto the battlefield that lowers
 /// to one effect: the node marked with that effect's index and [`ENTERED`]
 /// (CR 608.2c, 611.2c, 611.2e, 400.7). Any other read of such a move keeps its
 /// refusal.
@@ -122,15 +122,15 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
     }
     let objects = o.get("objects").unwrap_or(&Value::Null);
-    let single = kind(objects) == Some("One");
+    let named = named(objects);
     if kind(op) != Some("Move")
-        || (!zone_set(objects) && !(single && i + 1 == j))
+        || (!zone_set(objects) && !(named && i + 1 == j))
         || o.get("destination").and_then(|d| d.get("Battlefield")).is_none()
     {
         return Ok(None);
     }
-    let enters = says_is(args(op_j), single)?;
-    if single && !enters {
+    let enters = says_is(args(op_j), named)?;
+    if named && !enters {
         return Ok(None);
     }
     let before = results::start(&ins[..i])?;
@@ -143,6 +143,14 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
     let made = with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true));
     Ok(Some(if enters { with(&made, ENTERS, Value::Bool(true)) } else { made }))
+}
+
+/// Whether a `Move`'s objects are one object, or the ability's targets, each in a place of its own
+/// once their word is spread ("return each of them ... They're artifacts").
+fn named(objects: &Value) -> bool {
+    let one = |x: &Value| matches!(kind(x), Some("One" | "Targets"));
+    let all = || args(objects).arr().is_some_and(|xs| xs.iter().all(one));
+    one(objects) || kind(objects) == Some("Union") && all()
 }
 
 /// The prefix `ins[..=i]` with any earlier-mill or exile read on `objects` marked.

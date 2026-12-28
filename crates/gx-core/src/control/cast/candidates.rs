@@ -80,7 +80,12 @@ pub(super) fn ascending(set: [u32; SLOT_WORDS]) -> impl Iterator<Item = u16> {
 /// [`target::stack_colours_pulled`] (following the ability's source live or
 /// via LKI, CR 702.11d, 702.16b, 113.7a); otherwise `q` is `source` and
 /// `colours` comes from [`target::source_colours_pulled`].
-fn resolve_source_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn resolve_source_pulled<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u16,
     source: u32,
@@ -101,7 +106,13 @@ fn resolve_source_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             incarnation: inc,
         }
         .to_u32();
-        let source = if source != 0 { source } else { stack_source };
+        // Engine point (CR 113.7, 707.10c): wrong, an ability on the stack is its own source.
+        let itself = source == 0 && gx_state::mutant::on("new-target-reads-the-ability");
+        let source = match source {
+            0 if itself => q,
+            0 => stack_source,
+            s => s,
+        };
         let colours = target::stack_colours_pulled(cx, q);
         return (source, colours, q);
     }

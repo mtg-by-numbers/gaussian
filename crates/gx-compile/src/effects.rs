@@ -42,7 +42,7 @@ mod play;
 pub(crate) mod seat;
 mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
-pub(crate) use play::{asked_flags, cast_among, play_cards};
+pub(crate) use play::{asked_flags, cast_among, copy_cards, play_cards};
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -86,6 +86,8 @@ pub const WHILE_TAPPED: u16 = 8;
 pub const WHILE_COUNTER: u16 = 9;
 /// `ADD_EFFECT`'s duration for "while the source stays, phased in" (`ce::dur::WHILE_PHASED_IN`, CR 611.2b, 702.26f).
 pub const WHILE_PHASED_IN: u16 = 10;
+/// `ADD_EFFECT`'s duration for "until this card is cast from exile" (`ce::dur::UNTIL_CAST`, CR 611.2a).
+pub const UNTIL_CAST: u16 = 11;
 /// `ADD_EFFECT`'s duration for "until end of combat" (`ce::dur::END_OF_COMBAT`, CR 511.2).
 pub const END_OF_COMBAT: u16 = 6;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
@@ -389,7 +391,7 @@ fn delayed(
 /// The exceptions of a copy that `e` makes (CR 707.9).
 fn copy_except(e: &Effect) -> Option<&gx_ir::tokens::CopyExcept> {
     match e {
-        Effect::CreateTokenCopies(k) | Effect::CreateTokenCopiesAttacking(k, _) => Some(&k.except),
+        Effect::CreateTokenCopies(k) => Some(&k.except),
         Effect::CreateTokenCopiesEach(k) => Some(&k.except),
         Effect::Continuous(x) => crate::layout::copy::one(x).ok()?.map(|(_, e)| e),
         _ => None,
@@ -787,6 +789,7 @@ fn moved_recipient(
 pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let part = next_part(t)?;
     let dur = live::dur_code(x.duration)?;
+    crate::routine::follow::check_until_cast(x.duration, t)?;
     // CR 611.2b: the counter is read on the one object the effect affects.
     if matches!(x.duration, Duration::WhileAffectedHasCounter(_))
         && !matches!(

@@ -258,6 +258,14 @@ impl Statics {
             .any(|(_, r)| gx_prog::player_rule::bans(r))
     }
 
+    /// Whether some given static says that a player can't play lands (CR 101.2, 305.2).
+    pub fn any_given_land_ban(&self) -> bool {
+        let ban = |r: &gx_prog::player_rule::PlayerRule| {
+            r.what() == gx_prog::player_rule::kind::CANT_PLAY_LANDS
+        };
+        self.rules.iter().any(|(_, r)| r.iter().any(ban))
+    }
+
     /// Whether some given static changes what spells cost (CR 601.2f, 611.2a).
     pub fn any_given_costs(&self) -> bool {
         !self.costs.is_empty()

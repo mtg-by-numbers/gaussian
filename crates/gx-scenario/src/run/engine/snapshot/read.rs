@@ -70,8 +70,7 @@ impl<G: Layout> Game<G> {
         o: &mut ObjectRead,
     ) -> Result<(), Refusal> {
         let lay = self.prog.layout(s.card);
-        o.back_face = s.status & status::TRANSFORMED != 0
-            || (s.face == 1 && matches!(lay, layout::TRANSFORMING | layout::MODAL));
+        o.back_face = s.face == 1 && matches!(lay, layout::TRANSFORMING | layout::MODAL);
         o.stack_ability = s.stack_source != 0;
         (o.can_be_commander, o.unlimited_copies) = self.card_deck_flags(s.card, s.status);
         if o.types & (1 << 11) != 0 {

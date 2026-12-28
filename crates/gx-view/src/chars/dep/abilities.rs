@@ -11,8 +11,8 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Dependency order").
 
 use super::{Entry, trial};
+use crate::ce;
 use crate::ce::part::{Op, layer};
-use crate::ce::{self, NO_RECORD};
 use crate::chars::{Walk, ch_flag};
 use crate::derive::{self, DeriveError};
 
@@ -27,7 +27,7 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
     if y.ce.layer != layer::L6
         || x.ce.layer != layer::L6
         || py.op != Op::RemoveAll
-        || x.ce.record != NO_RECORD
+        || !ce::builtin::from_ability(&x.ce)
         || y.ce.effect == x.ce.effect
         || (y.ce.flags & ce::flag::CDA) != (x.ce.flags & ce::flag::CDA)
         || derive::has(w.started, x.ce.effect as usize)

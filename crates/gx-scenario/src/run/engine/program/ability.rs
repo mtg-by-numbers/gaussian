@@ -9,7 +9,7 @@
 
 use super::super::mutant::Mutation;
 use super::{Ids, ScenarioProgram, pips, regs_of, routine, words};
-use crate::dsl::{Activated, Def, LegWord, Triggered};
+use crate::dsl::{Activated, Def, FilterWords, LegWord, Triggered};
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{
@@ -84,10 +84,12 @@ fn carries_group(on: On) -> bool {
         On::Enter
         | On::Die
         | On::Leave
-        | On::LeaveToExile
+        | On::LeaveAlive
+        | On::ToExile(_)
         | On::LeaveToHand
         | On::ToGraveyard
         | On::Attacks
+        | On::EntersAttacking
         | On::Blocks
         | On::Tapped
         | On::Untapped
@@ -96,6 +98,7 @@ fn carries_group(on: On) -> bool {
         | On::Discard
         | On::Transforms
         | On::TurnedFaceUp
+        | On::Plotted
         | On::Countered
         | On::PhasesOut
         | On::PhasesIn
@@ -129,6 +132,7 @@ fn carries_group(on: On) -> bool {
         | On::Amasses
         | On::GetsEnergy
         | On::Room
+        | On::OpeningHand(_)
         | On::Unlock
         | On::FullyUnlock
         | On::ExertAttack
@@ -228,11 +232,11 @@ fn discard_filter_refused(t: &Triggered) -> Result<(), String> {
 }
 
 /// CR 702.29c: "when you cycle this card" hears only a cycled discard; CR 603.6a:
-/// "enters from a graveyard" hears only a move out of one.
+/// "enters from a graveyard" hears only a move out of the zone its filter names.
 fn cycle_bit(word: &str) -> u8 {
     match word {
         "cycle" => this::CYCLE,
-        "enters-from-graveyard" => this::FROM_GRAVEYARD,
+        "enters-from-graveyard" => this::FROM_ZONE,
         _ => 0,
     }
 }
@@ -245,6 +249,23 @@ fn copy_lost(text: &str, m: Mutation) -> String {
             .replace("COPY_STACK_OBJECT_SAME r1, r0, ctx.controller", "RET")
             .replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
         false => text.to_string(),
+    }
+}
+
+/// The filter over a row's subject (CR 109.2, 603.2), with the zone it names: the graveyard an object
+/// entered from (CR 603.6a), else the battlefield.
+fn row_filter(t: &Triggered, on: On, ids: &mut Ids, mutation: Mutation) -> Result<Filter, String> {
+    let from_yard = t.on == "enters-from-graveyard";
+    let zone = match on {
+        _ if from_yard => zone_bit::GRAVEYARD,
+        // An Oracle-lowered becomes-a-target row names no zone; the row's own battlefield test narrows it.
+        On::BecomesTarget => 0,
+        _ => zone_bit::BATTLEFIELD,
+    };
+    match &t.filter {
+        Some(fw) => words::words_filter(fw, zone, ids, mutation),
+        None if from_yard => words::words_filter(&FilterWords::default(), zone, ids, mutation),
+        None => Ok(Filter::ANY),
     }
 }
 
@@ -304,19 +325,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     } else {
         words::ability_targets(&t.aim, ids, mutation)?
     };
-    let filter = match &t.filter {
-        // CR 109.2, 603.2: an Oracle-lowered becomes-a-target row names no zone
-        // in its subject filter; the row's own battlefield test narrows it.
-        Some(fw) => {
-            let zone = if on == On::BecomesTarget {
-                0
-            } else {
-                zone_bit::BATTLEFIELD
-            };
-            words::words_filter(fw, zone, ids, mutation)?
-        }
-        None => Filter::ANY,
-    };
+    let filter = row_filter(t, on, ids, mutation)?;
     Ok(TriggerRow {
         on,
         seat,

@@ -250,14 +250,9 @@ pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
                 out.push(ring_emblem(st)?);
                 continue;
             }
-            Effect::CreateTokens(k)
-            | Effect::CreateTokenAndAttach(k)
-            | Effect::CreateTokensBlocking(k, _) => (k, false),
+            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => (k, false),
             Effect::CreateTokensTapped(k) => (k, true),
             Effect::CreateTokensSized(k, ..) => (k, false),
-            Effect::CreateTokensAttached(k, _, tapped)
-            | Effect::CreateTokensAttacking(k, tapped, _)
-            | Effect::CreateTokensAttackingOrWalker(k, tapped, _) => (k, *tapped),
             _ => continue,
         };
         if k.count != Value::Fixed(0) {

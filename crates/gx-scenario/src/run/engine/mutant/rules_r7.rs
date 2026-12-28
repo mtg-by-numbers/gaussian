@@ -177,12 +177,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TokenCopyHostNotChosen,
         &["303.4f"],
-        &["a-token-copy-of-a-role-is-attached-to-what-its-controller-chooses"],
+        &[
+            "a-token-copy-of-a-role-is-attached-to-what-its-controller-chooses",
+            "a-real-token-copy-that-enters-as-an-aura-chooses-its-host",
+        ],
     ),
     (
         M::AuraCopyEntersWithNothingToEnchant,
         &["303.4g", "707.5"],
-        &["a-card-that-enters-as-a-copy-of-an-aura-with-nothing-to-enchant-goes-to-the-graveyard"],
+        &[
+            "a-card-that-enters-as-a-copy-of-an-aura-with-nothing-to-enchant-goes-to-the-graveyard",
+            "a-real-token-copy-of-an-aura-with-nothing-to-enchant-is-not-created",
+        ],
     ),
     (
         M::PutAttachedNonAttachmentAttaches,

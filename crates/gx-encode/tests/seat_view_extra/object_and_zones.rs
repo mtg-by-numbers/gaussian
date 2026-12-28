@@ -35,7 +35,7 @@ fn object_extra_reads_chars_and_redacts_hidden_objects() {
 
     // Set non-public status bits, face, and facts_word on slots 0, 2, 3.
     g.slots[0].face = 1;
-    g.slots[0].status |= status::TRANSFORMED | status::TAPPED;
+    g.slots[0].status |= status::TAPPED;
     g.facts[0] = 0xDEAD_BEEF_1234_5678;
 
     g.slots[2].face = 2;
@@ -50,7 +50,6 @@ fn object_extra_reads_chars_and_redacts_hidden_objects() {
         Event::new(K::TurnFaceDown, 0).with_a(o3).with_cause(0),
     );
     g.slots[3].face = 1;
-    g.slots[3].status |= status::TRANSFORMED;
     g.facts[3] = 0x1122_3344_5566_7788;
 
     let st0 = g.slots[0].status;

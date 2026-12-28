@@ -87,7 +87,11 @@ pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
             // a melded permanent replaces its halves' slots with the combined card (CR 713).
             let command = zone::command(g.n());
             let r = g.g.regions();
-            let made = |s: &Slot| s.status & status::TOKEN != 0 || s.zone == command || s.pile != 0;
+            // A copy of a card stands in the zone of that card until it is cast (CR 707.12).
+            let copied = |s: &Slot| s.status & status::COPY != 0 && s.zone != zone::stack(r.n);
+            let made = |s: &Slot| {
+                s.status & status::TOKEN != 0 || s.zone == command || s.pile != 0 || copied(s)
+            };
             // A copy of a face-down object has a profile for its face and names no card (CR 708.2).
             let nameless = |s: &Slot| s.card == 0 && s.face & copy_val::PROFILE != 0;
             let of = |is: &dyn Fn(&Slot) -> bool| {
@@ -115,21 +119,32 @@ pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
     }
 }
 
+/// Every reference the source's card has had from the one bound (`was`) to the one it has `now`,
+/// the spell it was on the stack between them among them (a trigger of casting it, CR 603.2,
+/// 400.7). A move keeps the slot and raises its incarnation; a handle found in another slot (a
+/// shuffle) or one that waits for a token has only the two.
+fn had_by(was: Option<ObjRef>, now: Option<ObjRef>) -> Vec<u32> {
+    let at = |slot, incarnation| ObjRef { slot, incarnation }.to_u32();
+    match (was, now) {
+        (Some(a), Some(b)) if a.slot == b.slot && a.incarnation != AWAITED => {
+            (a.incarnation..=b.incarnation).map(|i| at(a.slot, i)).collect()
+        }
+        _ => [was, now].iter().flatten().map(|o| o.to_u32()).collect(),
+    }
+}
+
 /// Whether `h` waits for an ability (`await-ability @h @src`), and if so binds it to the
 /// oldest ability of `@src` on the stack that no other handle names (CR 113.7, 405.1).
 fn bind_ability<G: Layout>(g: &mut Game<G>, h: &str) -> bool {
     let Some(src) = g.awaited_abilities.get(h).cloned() else {
         return false;
     };
-    let was = g.bound(&src).map_or(0, |b| b.obj.to_u32());
-    let now = g.follow(&src).map_or(0, |si| {
-        let incarnation = g.g.regions().slots[si].incarnation;
-        ObjRef {
-            slot: si as u16,
-            incarnation,
-        }
-        .to_u32()
+    let was = g.bound(&src).map(|b| b.obj);
+    let now = g.follow(&src).map(|si| ObjRef {
+        slot: si as u16,
+        incarnation: g.g.regions().slots[si].incarnation,
     });
+    let had = had_by(was, now);
     let named: Vec<ObjRef> = g.handles.values().map(|b| b.obj).collect();
     let r = g.g.regions();
     let found = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
@@ -142,7 +157,7 @@ fn bind_ability<G: Layout>(g: &mut Game<G>, h: &str) -> bool {
                     incarnation: s.incarnation,
                 };
                 s.stack_source != 0
-                    && [was, now].contains(&s.stack_source)
+                    && had.contains(&s.stack_source)
                     && !named.contains(&own)
             })
         })

@@ -457,31 +457,19 @@ pub(super) fn fold(
     fold_over((name, &format!("#{from}")), &read, s, c, t)
 }
 
-/// The greatest power or toughness over `s` with its sign (CR 107.1b, 208.1), and the register of the
-/// number the fold starts at: it is under every size there is, so the two are equal for a set with no
-/// member alone.
-fn highest(
-    p: Prop,
-    s: &ObjSet,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(String, u8), Refusal> {
-    let read = |v: u8, o: u8| format!("GET r{v}, r{o}, #{}", prop_code(p));
-    let low = t.reg()?;
-    t.lines.push(format!("LOAD r{low}, #0"));
-    t.lines.push(format!("SUB r{low}, r{low}, #{ABOVE_ALL}"));
-    let best = fold_over(("MAX", &format!("r{low}")), &read, s, c, t)?;
-    Ok((best, low))
-}
-
-/// [`highest`] for a number a size is set to: 0 stands for a set with no member.
+/// The greatest power or toughness over `s` with its sign (CR 107.1b, 208.1): the fold starts below
+/// every size, and 0 stands for a set with no member (CR 107.2).
 pub(crate) fn greatest(
     p: Prop,
     s: &ObjSet,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let (best, low) = highest(p, s, c, t)?;
+    let read = |v: u8, o: u8| format!("GET r{v}, r{o}, #{}", prop_code(p));
+    let low = t.reg()?;
+    t.lines.push(format!("LOAD r{low}, #0"));
+    t.lines.push(format!("SUB r{low}, r{low}, #{ABOVE_ALL}"));
+    let best = fold_over(("MAX", &format!("r{low}")), &read, s, c, t)?;
     t.lines.push(format!("EQ r{low}, {best}, r{low}"));
     let end = t.pc() + 2;
     t.lines.push(format!("JUMP_IF_NOT r{low}, #{end}"));
@@ -489,10 +477,8 @@ pub(crate) fn greatest(
     Ok(best)
 }
 
-/// The number `v` that the characteristic `p` of an object is compared with. The greatest power or
-/// toughness is taken as it is, below 0 too (CR 107.1b makes only an amount 0). The set
-/// has a member wherever something is found today, for each text looks among its own members; for two
-/// different sets the number of an empty one is 0 (CR 107.2), which this does not say.
+/// The number `v` that the characteristic `p` of an object is compared with. The [`greatest`] power or
+/// toughness is taken as it is, below 0 too: CR 107.1b makes only an amount 0.
 pub(super) fn compared(
     p: Prop,
     v: &Value,
@@ -505,7 +491,7 @@ pub(super) fn compared(
         && arms(s).iter().all(|s| matches!(s, ObjSet::Zone { .. }))
         && !crate::toggle::on("greatest-power-counts-from-zero")
     {
-        return highest(p, s, c, t).map(|(best, _)| best);
+        return greatest(p, s, c, t);
     }
     super::amount(v, c, t)
 }
@@ -615,6 +601,8 @@ fn distinct_code(p: DistinctProp) -> u8 {
         DistinctProp::Names => values::NAMES,
         DistinctProp::ManaValues => values::MANA_VALUES,
         DistinctProp::CreatureTypes => values::CREATURE_TYPES,
+        DistinctProp::ColourPairs => values::COLOUR_PAIRS,
+        DistinctProp::CounterKinds => values::COUNTER_KINDS,
     }
 }
 
@@ -750,6 +738,8 @@ pub(super) struct Performed {
     inner: u8,
     /// The register holding the difference of each effect compiled so far.
     done: Vec<(usize, u8)>,
+    /// The reads are of a mode's own effects, by their place in the mode (CR 700.2a).
+    mode: bool,
 }
 
 impl Performed {
@@ -766,7 +756,33 @@ impl Performed {
             reads,
             inner,
             done: Vec::new(),
+            mode: false,
         }
+    }
+
+    /// The reads of the mode `b`, whose effects are counted from its own first one (CR 608.2c,
+    /// 700.2a), beside the amounts `outer` holds.
+    pub(super) fn of_mode(b: &Body, outer: &Performed) -> Performed {
+        Performed {
+            done: outer.done.clone(),
+            mode: true,
+            ..Performed::new(b)
+        }
+    }
+
+    /// Leaves the count of a mode's own effects for an arm in it; gives what [`Self::mode`] was.
+    pub(super) fn leave_mode(&mut self) -> bool {
+        core::mem::take(&mut self.mode)
+    }
+
+    /// Puts back what [`Self::leave_mode`] gave.
+    pub(super) fn set_mode(&mut self, mode: bool) {
+        self.mode = mode;
+    }
+
+    /// Whether effect `i` of the list compiled is counted from the mode's own first one.
+    pub(super) fn is_mode(&self) -> bool {
+        self.mode
     }
 
     /// The step of `list`, an arm of effect `at`, whose amount a later step of it reads: the
@@ -830,9 +846,17 @@ fn measure(e: &Effect) -> Result<bool, Refusal> {
             Ok(false)
         }
         Effect::Unpreventable(inner) => measure(inner),
-        // A condition around one such effect: the sums show what it did.
-        Effect::If { then, .. } if then.len() == 1 => measure(&then[0]),
-        _ => Err("compile:performed amount".into()),
+        // A condition or a loop around one such effect: the sums show what it did.
+        _ => within(e).map_or(Err("compile:performed amount".into()), measure),
+    }
+}
+
+/// The one effect a condition or a loop over players holds.
+fn within(e: &Effect) -> Option<&Effect> {
+    match e {
+        Effect::If { then: list, .. } => <&[Effect; 1]>::try_from(&list[..]).ok().map(|[x]| x),
+        Effect::ForEachPlayer(x) => <&[Effect; 1]>::try_from(&x.body[..]).ok().map(|[x]| x),
+        _ => None,
     }
 }
 
@@ -903,6 +927,9 @@ fn held(
 /// sum of every seat's life total (a draw: the cards every seat drew this turn) is added
 /// when `plus`, else taken away. `regs` are the seat and value registers.
 fn sum(e: &Effect, plus: bool, (acc, s, v): (u8, u8, u8), t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(one) = within(e) {
+        return sum(one, plus, (acc, s, v), t);
+    }
     let op = if plus { "ADD" } else { "SUB" };
     // CR 121.6, 702.52a: a card put into a hand in place of a draw was not drawn, and one drawn
     // may have left the hand again: the draws of the turn are read, not the hands.

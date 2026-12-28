@@ -185,6 +185,7 @@ fn dynamic_sac(by: PlayerRef) -> Effect {
                 up_to: false,
                 also: Vec::new(),
 at_random: false,
+                rule: None,
                 keep: KEPT + 63,
                 rest: None,
             })),

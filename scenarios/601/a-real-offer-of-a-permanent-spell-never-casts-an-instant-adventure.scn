@@ -2,10 +2,10 @@
 # controller one permanent spell in hand asks about the spell (CR 601.3e): a creature card
 # whose Adventure is an instant (Oracle id 1080c5b5-6651-4c6a-93e6-099fbe389e26) is cast as
 # the creature, and its controller is not asked which face, for the Adventure is no
-# permanent spell (CR 715.3a). p1's other permanent has mana value 2, so the offer is of
+# permanent spell (CR 716.3a). p1's other permanent has mana value 2, so the offer is of
 # mana value 3.
 scenario a-real-offer-of-a-permanent-spell-never-casts-an-instant-adventure
-cites 601.3e 715.3a 608.2g
+cites 601.3e 608.2g
 source cr-rule 601.3e
 seats 2
 format duel

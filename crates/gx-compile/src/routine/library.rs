@@ -184,6 +184,7 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
     };
     t.found_live = true;
     t.last_search = Some((most, *searcher));
+    t.found_shown = false;
     super::results::found(t);
     t.library_asked = Some(None);
     Ok(())
@@ -288,7 +289,7 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
                 to @ (Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed),
             tapped,
             controller,
-        } => put_set_battlefield(set, *to, *tapped, controller, c, t)?,
+        } => put_set(set, (*to, *tapped, controller), c, t)?,
         Library::Put { .. } => return Err("engine:put of a set".into()),
         Library::Scry(who, n) => look(who, n, "SCRY", c, t)?,
         Library::Surveil(who, n) => look(who, n, "SURVEIL", c, t)?,
@@ -331,6 +332,18 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         | Library::RevealAtRandom { .. } => super::reveal_set::line(x, c, t)?,
     }
     Ok(())
+}
+
+/// [`put_set_battlefield`], the permanents it makes kept when a later instruction reads them (CR 400.7j).
+fn put_set(
+    set: &ObjSet,
+    (to, tapped, controller): (Dest, bool, &PlayerRef),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let made = super::results::arriving(t)?;
+    put_set_battlefield(set, to, tapped, controller, c, t)?;
+    super::results::arrived(made, c, t)
 }
 
 /// `PUT_ONTO_BATTLEFIELD`'s transformed flag bit (`gx-core::exec::library::put_flag::TRANSFORMED`, CR 712.11a).
@@ -378,6 +391,20 @@ fn put_set_battlefield(
         let follow = super::results::target_at(usize::from(k), t)
             .filter(|_| !crate::toggle::on("put-return-leaves-target-register"));
         let pin = t.pin_returned(set)?; // CR 400.7, 608.2c: a reveal's put is read later
+        if let Some((i, held)) = follow.and_then(|i| Some((i, t.this_way.comes_back(i)?)))
+            && !t.batched
+        {
+            // CR 713.8c: the delayed trigger holds both cards of a melded permanent.
+            t.lines.push(format!("COLLECT_NEXT s{held}"));
+            // Wrong compile (CR 603.7c): the trigger holds the cards as the exile left them, so one
+            // that nothing returned is acted on again.
+            let held = if crate::toggle::on("delayed-holds-card-left-in-exile") {
+                super::results::moved_reg(k, t)?
+            } else {
+                held
+            };
+            t.this_way.note_became(i, held);
+        }
         super::mill_this_way::each_moved_ops(k, f, !t.batched, c, t, |o, lines| {
             if let Some(r) = pin {
                 lines.push(format!("LOAD r{r}, {o}"));
@@ -471,7 +498,7 @@ const EXILE_IN_ORDER: u16 = 0x10 << 8 | 5;
 const EXILED: u16 = 5;
 /// The bit of the same operand for cards exiled face down
 /// (`gx-core::exec::position::FACE_DOWN`; CR 406.3).
-const EXILE_FACE_DOWN: u16 = 0x20 << 8;
+pub(crate) const EXILE_FACE_DOWN: u16 = 0x20 << 8;
 /// `MOVE_SET`'s cause operand: `Cause::Exile` (`gx-state::zone`).
 const EXILE: u8 = 3;
 

@@ -243,7 +243,7 @@ where
             row = row.with_no_card();
         }
         *b = row;
-        any_kicks |= row.kicks() != 0 && ev.cause != gx_state::zone::Cause::Discard as u8;
+        any_kicks |= row.kicks() != 0 && !crate::act::lki::names_its_card(ev);
         any_facts |= row.facts() != 0;
         any_attached |= att;
         any_counters |= counters;

@@ -14,7 +14,7 @@
 
 use super::super::filter::filter;
 use super::super::lanes::m1_thisway::with;
-use super::super::lanes::token_attacking::defender_or_walker;
+use super::super::token_entry::defender_or_walker;
 use super::super::{Refusal, args, empty, kind, null, shape};
 use super::{bf_tapped, field, plain};
 use crate::json::Value;

@@ -15,7 +15,7 @@ mod keyword;
 use super::{Seen, condition_holds, dmgtrig, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{On, cond, seat, this};
-use gx_state::event::emit::{act_kind, face_change};
+use gx_state::event::emit::{act_kind, enter_face, face_change};
 use gx_state::event::{EmitStore, EventKind as K, SEAT_NONE};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, Cause, status};
@@ -26,7 +26,7 @@ use gx_view::trig_index::condition;
 /// The `entered` flag of `DeclareAttacker` (flags bit 0; CR 508.4) and
 /// `DeclareBlocker` (flags bit 1; CR 509.4): neither matches an "attacks"
 /// or "blocks" trigger (03, 08 "Bucket keys").
-const ENTERED_ATTACKER: u8 = 1;
+pub(super) const ENTERED_ATTACKER: u8 = 1;
 pub(super) const ENTERED_BLOCKER: u8 = 2;
 /// `DeclareBlocker` flags bit 2: an attacker becomes blocked with no blocker.
 const BECOMES_BLOCKED: u8 = 4;
@@ -260,6 +260,18 @@ fn copies_spell<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
             .is_some_and(|s| s.stack_source == 0)
 }
 
+/// Whether a row of kind `on` hears the attacker of `ev`: one that entered attacking never "attacks", and
+/// a declared one did not enter attacking (CR 508.3a, 508.4).
+fn entered_ok(on: On, ev: &gx_state::event::Event) -> bool {
+    let entered = ev.flags() & ENTERED_ATTACKER != 0;
+    if on == On::EntersAttacking {
+        // Engine points (CR 508.4, 508.3a): none is heard, or a declared one is too.
+        return !gx_state::mutant::on("entered-attacker-unheard")
+            && (entered || gx_state::mutant::on("declared-attacker-enters"));
+    }
+    !entered
+}
+
 /// The event tests that run after the per-kind arms and before the object
 /// path (subject, `this` relation, filter).
 fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -317,7 +329,13 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     _ => false,
                 }
         }
-        gx_prog::spell::On::Enter => from_zone_ok(g, t, at),
+        // CR 603.6c, 603.10a: a move into exile out of a zone the row names.
+        gx_prog::spell::On::ToExile(from) => {
+            gx_view::ce::zone_bit_of(at.from, g.regions().n) & from != 0
+                || gx_state::mutant::on("exile-trigger-from-any-zone")
+        }
+        // CR 702.170a: no other mark on a card in exile.
+        gx_prog::spell::On::Plotted => super::subject::plotted(at.ev),
         gx_prog::spell::On::CopiesSpell => copies_spell(g, at),
         gx_prog::spell::On::ControlChange => control_change::seats_ok(g, t, at, ctl),
         gx_prog::spell::On::CreatesToken => created::ok(g, at),
@@ -436,30 +454,65 @@ fn discarded_passes<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return false;
     }
-    // The card's own front face (CR 712.8a): its slot may hold another card after the shuffle.
-    let entry = chars::face_entry(prog, at.card, 0);
+    // The card's own front face (CR 712.6a): its slot may hold another card after the shuffle.
+    printed_passes(prog, (t, e), (at, 0, 0), ctl)
+}
+
+/// Whether the event at `at` is a land play whose land was put into another zone instead of onto
+/// the battlefield (CR 305.1, 614.6).
+fn played_elsewhere<G: EmitStore + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
+    let to = zone::unpack_dest(at.ev.c()).0;
+    at.ev.event_kind() == Some(K::ZoneMove)
+        && at.ev.cause == Cause::Play as u8
+        && to != zone::battlefield(g.regions().n)
+}
+
+/// [`event_ok`] of the "plays a land" row `t` for such a play: who played it, and the land as it was
+/// played, its face `ev.b` (CR 712.9). Where it lies now says nothing: it may be hidden there, and
+/// has its front face up (CR 400.7, 712.6a).
+#[cold]
+#[inline(never)]
+fn land_put_elsewhere_ok<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (t, e): (&gx_prog::spell::Trigger<'_>, &TrigEntry),
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    let si = slot_of(g, at.subject);
+    if !seat_ok(object_seat(t), land_player(g, at.ev, si), ctl) {
+        return false;
+    }
+    // Engine point (CR 712.9): wrong, the land's front face is asked.
+    let front = gx_state::mutant::on("land-put-elsewhere-reads-its-front");
+    let face = if front {
+        0
+    } else {
+        (at.ev.b & enter_face::FACE) as u8
+    };
+    // It was played as a permanent (CR 305.1), which its filter names.
+    let n = g.regions().n;
+    let onto = gx_view::ce::zone_bit_of(zone::battlefield(n), n);
+    printed_passes(prog, (t, e), (at, face, onto), ctl)
+}
+
+/// Whether the face `face` of the card [`Seen::card`] passes the filter of row `t` by what is
+/// printed on it, in the zone of the filter's bit `zone` (0 for none).
+fn printed_passes(
+    prog: &dyn Program,
+    (t, e): (&gx_prog::spell::Trigger<'_>, &TrigEntry),
+    (at, face, zone): (&Seen<'_>, u8, u8),
+    ctl: u8,
+) -> bool {
+    let entry = chars::face_entry(prog, at.card, face);
     let cx = FilterCx {
         controller: ctl,
         source: e.source,
         ..FilterCx::EMPTY
     };
-    let c = chars::candidate(prog, &entry, at.subject, &t.filter, None);
+    let mut c = chars::candidate(prog, &entry, at.subject, &t.filter, None);
+    c.sig |= u128::from(zone) << pf::sig::ZONE;
     pf::test(&t.filter, &c, &cx)
-}
-
-/// CR 603.6a: an "enters from a graveyard" row hears only a move out of a
-/// graveyard, the zone the batch's row left; any other row passes.
-fn from_zone_ok<G: EmitStore + ?Sized>(
-    g: &mut G,
-    t: &gx_prog::spell::Trigger<'_>,
-    at: &Seen<'_>,
-) -> bool {
-    t.on != gx_prog::spell::On::Enter
-        || t.this & this::FROM_GRAVEYARD == 0
-        || at.ev.event_kind() != Some(K::ZoneMove)
-        || zone::kind(at.from, g.regions().n) == zone::ZoneKind::Graveyard
-        // Engine point (CR 603.6a): an arrival from any zone counts.
-        || gx_state::mutant::on("enter-from-any-zone")
 }
 
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.
@@ -497,6 +550,8 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let heard = if t.on == gx_prog::spell::On::Discard && at.ev.event_kind() == Some(K::ZoneMove) {
         discard_ok(g, &t, e, at, ctl)
             && (t.filter.is_any() || discarded_passes(g, d, prog, (&t, e), at, ctl))
+    } else if t.on == gx_prog::spell::On::PlaysLand && played_elsewhere(g, at) {
+        land_put_elsewhere_ok(g, prog, (&t, e), at, ctl)
     } else {
         event_ok(g, d, prog, &t, e, at, ctl)
     };
@@ -521,7 +576,8 @@ fn row_condition_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let mut test = |x: &gx_prog::spell::Cond| match x.kind {
         cond::NONE => true,
         cond::TESTED => {
-            super::cond::tested::holds((g, d, prog), &t.effect, x, (ctl, e.source), at.ev)
+            let ev = (at.ev, super::attack::named_player(t, at.ev));
+            super::cond::tested::holds((g, d, prog), &t.effect, x, (ctl, e.source), ev)
         }
         _ => super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later()))),
     };
@@ -596,7 +652,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 603.9: a seat leaves the game, by loss or concession (one seat
         // per row); its relation to the source's controller is the row's seat test.
         Some(K::SeatLeaves) => return seat_left_ok(g, t, (e, ev), ctl),
-        Some(K::DeclareAttacker) if ev.flags() & ENTERED_ATTACKER != 0 => return false,
+        Some(K::DeclareAttacker) if !entered_ok(t.on, ev) => return false,
         // CR 508.3a, 508.3b: an attack row that names a defender (you, a planeswalker
         // you control, opponents, or the player its Aura enchants) rejects an attack
         // on anyone else, then falls through to the attacker's own test.
@@ -620,6 +676,8 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
         Some(K::SetFace) if t.on == gx_prog::spell::On::ClassLevel => return false,
+        // CR 708.7, 708.9: a face-down card revealed as it is cast is no permanent turned face up.
+        Some(K::TurnFaceUp) if ev.seat() == SEAT_NONE => return false,
         Some(K::Designate) if !keyword::monstrous_ok(t.on, ev) => return false,
         // CR 508.3f, 509.3e, 509.3g, 115.1, 701.50f: object-naming `Act` rows
         // fall through to the object path (subject, `this` relation, filter).
@@ -705,20 +763,30 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
 }
 
-/// CR 603.6c, 603.10a: a "put into a graveyard from" row is matched against the
-/// state after the move (it does not look back), but the zone its filter names
-/// is the one the card came from, which the batch's row recorded.
+/// CR 603.6a, 603.6c, 603.10a: a "put into a graveyard from" row and an "enters from" row are matched
+/// against the state after the move (they do not look back), but the zone their filter names is the one the
+/// object came from, which the batch's row recorded.
 fn came_from(
     c: &mut pf::Candidate,
     (t, e): (&gx_prog::spell::Trigger<'_>, &TrigEntry),
     at: &Seen<'_>,
     n: usize,
 ) {
-    if t.on == gx_prog::spell::On::ToGraveyard
-        && e.flags & gx_view::trig_index::flags::LOOK_BACK == 0
-        && at.ev.event_kind() == Some(K::ZoneMove)
-    {
-        let zb = gx_view::ce::zone_bit_of(at.from, n);
+    use gx_prog::spell::On;
+    let named = match t.on {
+        On::ToGraveyard => e.flags & gx_view::trig_index::flags::LOOK_BACK == 0,
+        On::Enter => t.this & this::FROM_ZONE != 0,
+        On::ToExile(_) => !t.on.looks_back(),
+        _ => false,
+    };
+    if named && at.ev.event_kind() == Some(K::ZoneMove) {
+        // Engine point (CR 603.6a): an arrival from any zone counts.
+        let any = t.on == On::Enter && gx_state::mutant::on("enter-from-any-zone");
+        let zb = if any {
+            0xFF
+        } else {
+            gx_view::ce::zone_bit_of(at.from, n)
+        };
         c.sig = c.sig & !(0xFF << pf::sig::ZONE) | u128::from(zb) << pf::sig::ZONE;
     }
 }
@@ -743,10 +811,11 @@ fn owner_or<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>, other: u8) -> u
         .map_or(other, |s| s.owner())
 }
 
-/// Who tapped the permanent of the `Tap` row `ev`, which `ctl_of` controls (CR 701.26a, 603.2): the
-/// player whose effect did. A cost, an attack or an effect that has another player tap names no
-/// seat: a player taps what they control.
-fn tapper(ev: &gx_state::event::Event, ctl_of: u8) -> u8 {
+/// Who did what the row `ev` says to a permanent `ctl_of` controls (CR 603.2). Who tapped it (CR 701.26a):
+/// the player whose effect did; a cost, an attack or an effect that has another player tap names no seat,
+/// as a player taps what they control. Who turned it face up (CR 116.2b, 708.7): the player whose special
+/// action or effect it was.
+fn doer(ev: &gx_state::event::Event, ctl_of: u8) -> u8 {
     match ev.seat() {
         SEAT_NONE => ctl_of,
         _ if gx_state::mutant::on("tapped-by-its-controller") => ctl_of,
@@ -769,7 +838,7 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
     let ev = at.ev;
     match ev.event_kind() {
         Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
-        Some(K::Tap) => tapper(ev, ctl_of),
+        Some(K::Tap | K::TurnFaceUp) => doer(ev, ctl_of),
         // CR 122.6, 602.2b: the player who removed them, or none.
         Some(K::RemoveCounters) if ev.a != 0 => {
             // Engine point: the subject's controller removed them.
@@ -947,6 +1016,7 @@ fn fill_subject<B: ?Sized>(
     let obj = c.obj;
     // A trigger's subject filter reads the pair of its own source only (`fills::TRIGGER`).
     let cx = pf::FilterCx {
+        controller: you,
         source,
         ..pf::FilterCx::default()
     };

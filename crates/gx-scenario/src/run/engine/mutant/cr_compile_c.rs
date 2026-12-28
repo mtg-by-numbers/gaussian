@@ -311,11 +311,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BoundCountClobbered,
-        &["608.2h", "603.7h"],
-        &[
-            "investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues",
-            "two-triggers-from-one-event-count-their-resolutions-in-order",
-        ],
+        &["603.7h"],
+        &["two-triggers-from-one-event-count-their-resolutions-in-order"],
     ),
     (
         M::MonarchResolveCheckSkipped,
@@ -710,8 +707,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttacksWithIgnoresCount, "gx-compile::layout"),
     (M::AttacksWithDropsOnceEachTurn, "gx-compile::layout"),
     (M::AttacksWithIgnoresPlayer, "gx-compile::layout"),
-    (M::InvestigateCountedOnce, "gx-front::lower::tokens"),
-    (M::InvestigateCountedAtLeastOnce, "gx-front::lower::tokens"),
+    (M::InvestigateCountedOnce, "gx-compile::routine::repeat"),
+    (M::InvestigateCountedAtLeastOnce, "gx-compile::routine::repeat"),
     (M::IfTokenFacesThenFirst, "gx-compile::walk"),
     (M::BoundCountClobbered, "gx-compile::routine::flow"),
     (M::MonarchResolveCheckSkipped, "gx-compile::routine::flow"),
@@ -753,7 +750,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseHostOffersWhatItCannotEnchant, "gx-compile::routine::attach"),
     (M::AttachAnyOffersWhatCannotBeAttached, "gx-compile::routine::attach"),
     (M::PutReturnLeavesTargetRegister, "gx-compile::routine::library"),
-    (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
+    (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::library"),
     (M::PayMoveYoursOnly, "gx-compile::routine::pay_chosen"),
     (M::PayMoveIgnoresFilter, "gx-compile::routine::pay_chosen"),
     (M::PayObjectAsksController, "gx-compile::routine::pay_object"),
@@ -783,8 +780,8 @@ pub const HOMES: &[(M, &str)] = &[
         M::HandDiscardBesideAnotherPickDropsFilter,
         "gx-front::lower::lanes::hand_discard",
     ),
-    (M::PlayerDamageOpponentAsYou, "gx-front::lower::lanes::m1_z12"),
-    (M::PlayerDamageCombatDropped, "gx-front::lower::lanes::m1_z12"),
+    (M::PlayerDamageOpponentAsYou, "gx-front::lower::history::object"),
+    (M::PlayerDamageCombatDropped, "gx-front::lower::history::object"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and

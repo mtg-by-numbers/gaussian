@@ -1,0 +1,36 @@
+# p2 gains 3 life whenever an opponent plays a land. While a permanent would enter it is exiled
+# instead. An effect of p1 puts a land onto the battlefield: it is exiled, and nobody played it
+# (CR 305.4), so nothing triggers and p1 may still play a land. Four seats.
+scenario a-land-an-effect-puts-down-that-is-exiled-instead-was-not-played
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag land trigger replacement multiplayer
+engine-only "an op makes the event that the card under test reads"
+def "Border Post" enchantment triggered opponent-plays-a-land "GAIN_LIFE ctx.controller, #3; RET"
+def "Closed Gate" artifact replacement entering-is-exiled-instead
+def "Plain Field" land
+
+[setup]
+card p2 battlefield "Border Post" as @post
+card p3 battlefield "Closed Gate" as @gate
+card p1 graveyard "Plain Field" as @land
+card p1 hand "Plain Field" as @next
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @land p1 0
+
+[expect]
+decision p1 priority main1
+zone @land exile
+lands-played p1 0
+count p2 stack 0
+life p2 40
+playable @next

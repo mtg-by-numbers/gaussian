@@ -12,7 +12,8 @@
 //!   CR 700.3), a payment ([`kind::PAY`], an X to pay, CR 118.12, 107.3), a
 //!   sacrifice ([`kind::PERMANENT`], 701.21), a discard (a [`kind::HAND`] pick
 //!   for a `Resolve` or `Step` frame, 701.9, 514.1) or a mulligan's bottom (one
-//!   for the `Game` frame, 103.5), whose order is then [`kind::LIBRARY`] picks;
+//!   for the `Game` frame, 103.5), whose order is then [`kind::LIBRARY`] picks; a card
+//!   of an opening hand to act with is taken (103.6);
 //! - a [`kind::LIBRARY`] pick for a `Resolve` frame by the suspended
 //!   instruction: `SCRY` and `SURVEIL` (restarted at their own op, their state
 //!   word in the frame's `aux`) split first, to the bottom (701.22a) or the
@@ -40,7 +41,7 @@ use gx_view::derive::Program;
 use gx_view::sba_cand::obj;
 
 use super::{CKIND, DEST, KINDX, kind, option};
-use crate::control::{FrameKind, FrameRef, activate, cast, frame_at, trigger};
+use crate::control::{FrameKind, FrameRef, activate, cast, frame_at, game, trigger};
 
 /// What a pick does to the object (or the answer) it names. The values are
 /// stable: an encoder writes them as a feature.
@@ -121,7 +122,13 @@ fn choose_role(
         (kind::PERMANENT, _) => PickRole::Lose,
         (kind::HAND, Some(FrameKind::Game)) => PickRole::Bottom,
         (kind::HAND, Some(FrameKind::Resolve | FrameKind::Step)) => PickRole::Lose,
-        (kind::LIBRARY, Some(FrameKind::Game)) => PickRole::Order,
+        (kind::LIBRARY, Some(FrameKind::Game)) => {
+            if dest.is_some_and(|d| d.pc == game::pc::OPENING) {
+                PickRole::Take
+            } else {
+                PickRole::Order
+            }
+        }
         (kind::LIBRARY, Some(FrameKind::Resolve)) => prog
             .zip(dest)
             .and_then(|(p, d)| library_role(p, frames, slots, d))

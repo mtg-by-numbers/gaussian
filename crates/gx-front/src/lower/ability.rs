@@ -465,8 +465,8 @@ fn excess_rider(
 pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect, Refusal>)> {
     super::lanes::m1_t15::pair(ins, i)
         .or_else(|| super::lanes::choose_act::pair(ins, i))
-        .or_else(|| super::lanes::sb_colour::split(ins, i))
-        .or_else(|| super::lanes::prevent_source::pair(ins, i))
+        .or_else(|| super::chosen::split(ins, i))
+        .or_else(|| super::replace_made::pair(ins, i))
         .or_else(|| super::lanes::coin_flip::pair(ins, i))
         .or_else(|| super::lanes::meld_chain::triple(ins, i))
         .or_else(|| super::lanes::pick_read::pair(ins, i))
@@ -490,6 +490,11 @@ pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect
     let mut searched = Vec::new();
     let mut i = 0;
     while i < ins.len() {
+        if let Some((used, res)) = super::enter::when::chosen(ins, i) {
+            out.extend(res?);
+            i += used;
+            continue;
+        }
         if let Some((used, res)) = super::library::look::lower_at(ins, i, &searched) {
             out.push(res?);
             i += used;
@@ -501,9 +506,9 @@ pub(crate) fn instructions_at(ins: &[Value], offset: usize) -> Result<Vec<Effect
             break;
         }
         // A choice of one permanent and its move (`super::lanes::m1_t15`),
-        // of a colour and what it names (`super::lanes::sb_colour`), of a
+        // of a colour and what it names (`super::chosen`), of a
         // damage source and its next-occurrence prevention
-        // (`super::lanes::prevent_source`), or of a revealed hand and its
+        // (`super::replace_made::pair`), or of a revealed hand and its
         // chosen discard (`super::lanes::hand_discard`).
         if let Some((used, res)) = lane_pair(ins, i) {
             out.push(res?);
@@ -621,10 +626,10 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     let mut effects = match super::players::took::body(ins) {
         Some(r) => r?,
         None => {
-            let unnamed = |r: &Result<_, Refusal>| *r == Err(shape("result after"));
+            use super::result_set::kept::{results, unnamed};
             match crate::fields::attempt(|| Some(instructions(ins)).filter(|r| !unnamed(r))) {
                 Some(r) => r?,
-                None => super::result_set::kept::results(ins)?,
+                None => results(ins, targets.len()).unwrap_or_else(|| instructions(ins))?,
             }
         }
     };
@@ -661,6 +666,15 @@ fn cast_lead(
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     super::evsubj::paid_defender(x, ev)?;
+    if let Some(ev) = event::tested_object(ev) {
+        return triggered(x, &ev);
+    }
+    if let Some(ev) = x
+        .get("intervening_if")
+        .and_then(|c| event::nth_cast_subject(ev, c))
+    {
+        return triggered(&super::anyof::with(x, "intervening_if", &Value::Null), &ev);
+    }
     event::tapper_lowered(x, ev, |x| {
         super::dmgtrig::recipient_lowered(x, ev, triggered_as)
     })
@@ -671,11 +685,10 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
 pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
     let mut hit = false;
     crate::fields::attempt(|| {
-        let dmg = field(field(ev, "Damage"), "recipients").get("Players");
         hit = !null(x.get("intervening_if"))
             || ev.get("Filtered").is_some()
             || super::flow::has_cast_lead(ev)
-            || dmg.is_some_and(|m| kind(m) == Some("Matching"))
+            || super::dmgtrig::matching(ev).is_some()
             || super::atkdef::defender_cond(ev).is_some()
             || super::lossactive::first_loss(ev).is_some();
         None::<()>
@@ -695,7 +708,7 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     }
     let lead = match x.get("intervening_if").filter(|c| !c.is_null()) {
         None => None,
-        Some(c) => match super::flow::intervening(c) {
+        Some(c) => match super::evsubj::naming_attacker(orig_ev, || super::flow::intervening(c)) {
             Some(r) => Some(r?),
             None => return Err(shape("intervening if")),
         },
@@ -766,7 +779,7 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
 fn own_card_is_no_other(event: &TriggerEvent, b: &mut Body) {
     use gx_ir::filter::Zone::Battlefield;
     let left = match event {
-        TriggerEvent::Leaves(o) => o,
+        TriggerEvent::Leaves(o) | TriggerEvent::LeavesAlive(o) => o,
         TriggerEvent::ZoneChange {
             from: Some(Battlefield),
             objects,
@@ -837,13 +850,15 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
     }
 }
 
-/// The readers of a whole ability: two rewrites, an M1 lane's ability (SEAM-M1), a named card in a
+/// The readers of a whole ability: four rewrites, an M1 lane's ability (SEAM-M1), a named card in a
 /// zone; `None` leaves it to the arms of [`ability`].
 fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
-    super::effect_on::ability(a)
+    super::players::who::of_one_player(a)
+        .or_else(|| super::effect_on::ability(a))
         .or_else(|| super::arrived::ability(a))
         .or_else(|| super::player_rule::replacement(a))
         .or_else(|| super::history::another::ability(a))
+        .or_else(|| super::lanes::exiled_tops::ability(a))
         .or_else(|| super::player_rule::named::ability(a))
         .or_else(|| super::lanes::ability(a))
         .or_else(|| super::result_set::ability(a))
@@ -853,6 +868,9 @@ fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     if let Some(why) = super::lanes::blocking::refused(a) {
         return Err(why);
+    }
+    if let Some(r) = super::play::of_copies(a) {
+        return r;
     }
     let implied = super::lanes::m1p_implied::whole(a);
     let _payments = super::pay::number::enter(a);
@@ -916,6 +934,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         // CR 603.2d: an ability that makes another trigger an additional time.
         Some("TriggerRule") => super::again::ability(x),
         Some("Prototype") => super::proto::ability(x),
+        Some("OpeningHand") => super::opening::ability(x),
         Some("Backup") => super::backup::ability(x),
         // CR 702.172a, 702.183a: any number of the modes (at least one), or exactly one.
         Some(k @ ("Spree" | "Tiered")) => super::spree::ability(x, k == "Tiered"),

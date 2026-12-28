@@ -7,7 +7,7 @@
 use super::{Build, NIL, ReplDef, class, entry_of, filter, program, qual, routine};
 use crate::ce::part::Program;
 use crate::derive::DeriveError;
-use gx_prog::player_rule::{PlayerRule, ban, kind, skip};
+use gx_prog::player_rule::{PlayerRule, kind, skip};
 use gx_state::event::EventKind;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
@@ -29,7 +29,7 @@ pub(super) fn outlives_source() -> bool {
 
 /// The `StepBegin` drop replacement definition for a [`kind::SKIP_STEP`] rule.
 pub fn def_of(rule: &PlayerRule) -> Option<ReplDef> {
-    if rule.kind != kind::SKIP_STEP {
+    if rule.what() != kind::SKIP_STEP {
         return None;
     }
     let step = skip::step(rule.n);
@@ -41,11 +41,11 @@ pub fn def_of(rule: &PlayerRule) -> Option<ReplDef> {
     } else if gx_state::mutant::on("skip-step-affects-every-seat") {
         filter::ANY
     } else {
-        match skip::who(rule.n) {
-            ban::YOU => filter::YOU,
-            ban::OPPONENTS => filter::OPPONENT,
-            ban::EACH => filter::ANY,
-            _ => return None,
+        match (rule.binds(true), rule.binds(false)) {
+            (true, false) => filter::YOU,
+            (false, true) => filter::OPPONENT,
+            (true, true) => filter::ANY,
+            (false, false) => return None,
         }
     };
     Some(ReplDef {

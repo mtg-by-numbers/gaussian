@@ -4,7 +4,7 @@
 gx_alloc::install!();
 
 use gx_prog::dungeon::Dungeon;
-use gx_prog::player_rule::{PlayerRule, ban, kind};
+use gx_prog::player_rule::{PlayerRule, kind, whom};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{self, assemble};
 use gx_prog::rare;
@@ -121,10 +121,8 @@ impl Program for Rules {
 #[test]
 fn the_word_has_the_cast_ban_bit_for_a_ban_and_no_other_player_rule() {
     let of = |kind, masked| {
-        let n = ban::OPPONENTS;
         let rule = [PlayerRule {
-            kind,
-            n,
+            kind: kind | whom::OPPONENTS,
             ..PlayerRule::NONE
         }];
         let word = Rules { rule, masked }.rare();
@@ -142,7 +140,7 @@ fn the_word_has_the_cast_ban_bit_for_a_ban_and_no_other_player_rule() {
 #[test]
 fn the_word_has_the_skip_step_bit_for_a_skip_and_no_other_player_rule() {
     let of = |kind, masked| {
-        let n = gx_prog::player_rule::skip::encode(ban::YOU, 2);
+        let n = gx_prog::player_rule::skip::encode(2);
         let rule = [PlayerRule {
             kind,
             n,
@@ -154,6 +152,25 @@ fn the_word_has_the_skip_step_bit_for_a_skip_and_no_other_player_rule() {
     assert!(!of(kind::FLASH_FOR, true));
     assert!(!of(kind::CANT_CAST, true));
     assert!(of(kind::FLASH_FOR, false));
+}
+
+#[test]
+fn the_word_has_the_wide_rule_bit_for_a_rule_that_binds_more_than_its_controller() {
+    let of = |kind, masked| {
+        let rule = [PlayerRule {
+            kind,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::WIDE_RULE != 0
+    };
+    assert!(of(kind::HAND_SIZE | whom::EACH, true));
+    assert!(of(kind::EXTRA_LANDS | whom::OPPONENTS, true));
+    assert!(!of(kind::HAND_SIZE, true));
+    // The readers of bans, skipped steps and shown cards look at every permanent themselves.
+    for own in [kind::CANT_CAST, kind::SKIP_STEP, kind::SHOWN] {
+        assert!(!of(own | whom::EACH, true));
+    }
+    assert!(of(kind::HAND_SIZE, false));
 }
 
 /// A program in which `ops` is the text of an ability that a card gives another object, served by its

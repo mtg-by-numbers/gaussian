@@ -13,12 +13,13 @@ const X_TARGETS: &str = "fdfac093-a5c0-47b4-9052-e0af517d83cf";
 const ONE_TARGET: &str = "301d1d8e-d3fc-4010-8b29-4724fa0b31cd";
 /// An instant that puts a set of cards onto the battlefield as artifacts and nothing else.
 const GROUP: &str = "4d891515-39da-492e-ac19-1aa524245449";
-/// Every card with permanents that enter as its text says they are.
+/// Every card with permanents that enter as its text says they are, or with counters of two kinds.
 const ENTER_CHANGED: &[&str] = &[
     "0db3b29e-e21c-4240-8e5e-959ba6bcf706",
     "0e13c283-f462-441f-a8a5-0c75a59ff1d9",
     "0ea58cfe-b37c-49a6-a3be-7e60065b8238",
     "11e3f1d3-9d78-4c00-b965-e14407fd5210",
+    "151c867f-cc77-42de-9ae5-5fd2233ccdab",
     "27400927-9aba-4fb3-90c4-490d01969e60",
     "2b22cf44-7b03-4919-9812-6796bf193484",
     "301d1d8e-d3fc-4010-8b29-4724fa0b31cd",
@@ -28,6 +29,7 @@ const ENTER_CHANGED: &[&str] = &[
     "4df179b4-7c6b-4e63-9d7d-62f4df377989",
     "4e769107-0f32-4181-9e57-ffebc2228d3a",
     "4ef583ab-e0a0-4e4b-bd65-af766038b1fd",
+    "5924cbb0-19b5-449c-a7c5-722e744a54f8",
     "6665bfe2-942c-4b3d-a976-776fe00c99f4",
     "7022ae9a-2589-493b-a050-a230fd02f80b",
     "71ac4d8c-5b58-4ea8-996b-f0289717c4bb",
@@ -46,6 +48,7 @@ const ENTER_CHANGED: &[&str] = &[
     "b3de29cb-7d7d-4566-b5bf-37e571bd5d78",
     "b48a149c-aead-43b2-a99e-c964d6d28aa0",
     "b6f52260-9ad5-4024-acf9-d77f3c08c872",
+    "be5138fd-3e92-42b9-93c5-311e66bd443f",
     "c0ebc1df-51ea-413b-bb88-7666a53ad783",
     "c4b6dd8f-cdef-413a-a820-ec47e168b3bd",
     "cb905eb0-bb20-41c0-9695-0f5c71972561",

@@ -8,7 +8,7 @@ use crate::flow::Cond;
 /// "You may play those cards this turn": each term of the text is a field.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlayGrant {
-    /// The cards, in exile.
+    /// The cards, in exile or a graveyard.
     pub cards: ObjSet,
     /// Who may play them; the "you" of the other fields.
     pub player: PlayerRef,
@@ -22,6 +22,8 @@ pub struct PlayGrant {
     pub spells: Filter,
     /// Only while this holds.
     pub cond: Option<Cond>,
+    /// A spell cast this way is exiled instead of being put into a graveyard (CR 614.1a).
+    pub into_exile: bool,
 }
 
 /// How long a [`PlayGrant`] lasts (CR 611.2a).

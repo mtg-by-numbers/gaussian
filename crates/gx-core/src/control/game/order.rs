@@ -79,6 +79,9 @@ pub(crate) fn ordered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<(), StepError> {
     // The pc already holds the state after this pick (see [`run`]).
     let p = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.pc;
+    if p == pc::OPENING {
+        return super::opening::picked(cx, dest, seat, at);
+    }
     let (cards, n) = bottom(cx, seat, (p >> 3 & 7) as u8 + 1);
     let cards = cards.get(..n).unwrap_or(&[]);
     let Some(pick) = cards

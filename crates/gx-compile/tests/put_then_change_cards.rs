@@ -56,7 +56,7 @@ fn a_put_and_a_gained_keyword_are_two_steps() {
 }
 
 #[test]
-fn an_if_creature_entering_effect_marks_its_add_effect_operand() {
+fn an_if_creature_entering_effect_stands_behind_its_gate() {
     let Some(dir) = ogram::default_dir() else {
         println!("put_then_change_cards: SKIP: {}", ogram::ABSENT);
         return;
@@ -70,26 +70,23 @@ fn an_if_creature_entering_effect_marks_its_add_effect_operand() {
     let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     let rows = compile_card(&faces, l.layout, &Subtypes::default()).expect("compiles");
     let trig = &rows[0].triggers[0];
-    let add = trig
-        .ops
-        .iter()
-        .find(|o| o.code() == Opcode::AddEffect as u16)
-        .expect("has ADD_EFFECT");
+    // The gate right before the effect: DESIGNATE with the id of "holds only if it passes as it enters".
+    let gated = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
+        let at = ops
+            .iter()
+            .position(|o| o.code() == Opcode::AddEffect as u16)
+            .expect("has ADD_EFFECT");
+        let gate = at.checked_sub(1).and_then(|i| ops.get(i));
+        gate.is_some_and(|o| o.code() == Opcode::Designate as u16)
+    };
     assert!(
         trig.ops.iter().any(|o| o.code() == Opcode::BatchOpen as u16),
         "entering effect stays in the put's batch"
     );
-    let want_cond = gx_compile::routine::assemble_text("ADD_EFFECT #0, r0, #256").unwrap()[0].c;
-    let want_plain = gx_compile::routine::assemble_text("ADD_EFFECT #0, r0, #0").unwrap()[0].c;
-    assert_eq!(add.c, want_cond, "high byte marks IF_CREATURE");
+    assert!(gated(&trig.ops), "the test comes before the effect");
 
     let unguarded = gx_compile::toggle::with(Some("entering-if-creature-ignored"), || {
         compile_card(&faces, l.layout, &Subtypes::default()).expect("compiles")
     });
-    let add_u = unguarded[0].triggers[0]
-        .ops
-        .iter()
-        .find(|o| o.code() == Opcode::AddEffect as u16)
-        .expect("has ADD_EFFECT");
-    assert_eq!(add_u.c, want_plain, "mutant drops IF_CREATURE");
+    assert!(!gated(&unguarded[0].triggers[0].ops), "the wrong compile has no test");
 }

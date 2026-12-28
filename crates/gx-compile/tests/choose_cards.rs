@@ -138,17 +138,29 @@ fn several_cards_to_library_emit_order_loop() {
          MOVE_SET s0, #0, #0\n\
          COUNT_SET r1, s0, #0\n\
          LE r1, r1, #1\n\
-         JUMP_IF r1, #16\n\
+         JUMP_IF r1, #28\n\
          SET_OP s1, s0, #1\n\
          LOAD r0, #33025\n\
          SEARCH r0, #11, ctx.controller\n\
+         COUNT_SET r1, s0, #0\n\
+         JUMP_IF_NOT r1, #22\n\
          SET_OP s1, s0, #3\n\
          MOVE_SET s0, #0, #0\n\
+         BATCH_OPEN\n\
+         FOR_EACH_IN r1, s0, #17\n\
+         LOOK_AT r1, ctx.controller\n\
+         NEXT #14\n\
+         BATCH_CLOSE\n\
          COUNT_SET r1, s1, #0\n\
          LE r1, r1, #1\n\
-         JUMP_IF r1, #15\n\
+         JUMP_IF r1, #22\n\
          JUMP #8\n\
          MOVE_SET s1, #0, #0\n\
+         BATCH_OPEN\n\
+         FOR_EACH_IN r1, s1, #27\n\
+         LOOK_AT r1, ctx.controller\n\
+         NEXT #24\n\
+         BATCH_CLOSE\n\
          RET",
     );
     assert_eq!(got_top.as_deref(), Ok(want_top.as_str()));
@@ -166,17 +178,29 @@ fn several_cards_to_library_emit_order_loop() {
          MOVE_SET s0, #256, #0\n\
          COUNT_SET r1, s0, #0\n\
          LE r1, r1, #1\n\
-         JUMP_IF r1, #16\n\
+         JUMP_IF r1, #28\n\
          SET_OP s1, s0, #1\n\
          LOAD r0, #33025\n\
          SEARCH r0, #11, ctx.controller\n\
+         COUNT_SET r1, s0, #0\n\
+         JUMP_IF_NOT r1, #22\n\
          SET_OP s1, s0, #3\n\
          MOVE_SET s0, #256, #0\n\
+         BATCH_OPEN\n\
+         FOR_EACH_IN r1, s0, #17\n\
+         LOOK_AT r1, ctx.controller\n\
+         NEXT #14\n\
+         BATCH_CLOSE\n\
          COUNT_SET r1, s1, #0\n\
          LE r1, r1, #1\n\
-         JUMP_IF r1, #15\n\
+         JUMP_IF r1, #22\n\
          JUMP #8\n\
          MOVE_SET s1, #256, #0\n\
+         BATCH_OPEN\n\
+         FOR_EACH_IN r1, s1, #27\n\
+         LOOK_AT r1, ctx.controller\n\
+         NEXT #24\n\
+         BATCH_CLOSE\n\
          RET",
     );
     assert_eq!(got_bottom.as_deref(), Ok(want_bottom.as_str()));

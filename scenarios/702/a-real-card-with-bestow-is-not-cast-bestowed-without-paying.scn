@@ -1,0 +1,40 @@
+# A real permanent (Oracle id 730e39e6-c61d-48b5-8827-bfd952bf1be7) lets p1 cast spells from the hand
+# without paying their mana costs. A real card with bestow (aedcd2fb-813a-4915-b7b9-ac7479863462) is
+# cast as the creature it is for nothing. Bestowed it is cast for its bestow cost, another
+# alternative cost, and only one of the two may be applied to a spell (CR 118.9a, 702.103a): the
+# permission does not offer it. p1 has no mana. Four seats.
+scenario a-real-card-with-bestow-is-not-cast-bestowed-without-paying
+cites 702.103a
+source cr-rule 702.103a
+seats 4
+format commander
+tag cast faces oracle multiplayer
+def "Free Hand" oracle 730e39e6-c61d-48b5-8827-bfd952bf1be7
+def "Bestow Beast" oracle aedcd2fb-813a-4915-b7b9-ac7479863462
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Free Hand" as @from
+card p1 hand "Bestow Beast" as @card
+card p1 battlefield "Plain Bear" as @host
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @card free
+not-castable-as @card free-other
+
+[actions]
+p1 cast @card as free
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @card 4 2
+unattached @card

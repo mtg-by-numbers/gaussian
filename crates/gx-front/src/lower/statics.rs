@@ -363,7 +363,7 @@ pub(super) fn is_inert(v: &Value) -> bool {
 
 /// Refuses any key on `x` outside `read` (the keys the caller lowers) unless
 /// its value is empty or inert (TC1-I363: no silent drops).
-pub(super) fn check_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
+pub(in crate::lower) fn check_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
     let Some(entries) = x.obj() else {
         return Ok(());
     };

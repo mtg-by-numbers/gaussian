@@ -269,8 +269,9 @@ fn a_pair_added_in_a_first_strike_combat_keeps_its_order() {
     assert_eq!(got, turn(&[&FIGHT, &FIGHT, &main, &FIGHT, &main]));
 }
 
-/// A skip takes one of two added combats and the main phase that follows that
-/// one alone (CR 500.11); the other pair still runs.
+/// A skip takes one of two added combats and nothing else: the main phase added
+/// with it still comes, as the turn's own does (CR 500.11, 505.1a), and the
+/// other pair runs whole.
 #[test]
 fn a_skip_takes_one_added_combat_and_leaves_the_other() {
     let entries = [(COMBAT, COMBAT), (MAIN2, COMBAT), (COMBAT, COMBAT), (MAIN2, COMBAT)];
@@ -285,10 +286,36 @@ fn a_skip_takes_one_added_combat_and_leaves_the_other() {
     let mut want = base(&[id::UNTAP, id::UPKEEP, id::DRAW, id::MAIN1]);
     want.extend(base(&C));
     want.push((0xF0 | skip::COMBAT, None));
+    want.extend(by(3, &[id::MAIN2]));
     want.extend(by(0, &C));
     want.extend(by(1, &[id::MAIN2]));
     want.extend(base(&[id::MAIN2, id::END, id::CLEANUP]));
     assert_eq!(got, want);
+}
+
+/// In the second main phase the pairs follow one another as in the first, the
+/// newest first, and a lone combat added after a pair comes before it: no added
+/// combat waits for the main phase of an older pair (CR 500.8).
+#[test]
+fn combats_added_in_the_second_main_phase_do_not_wait_for_an_older_pair() {
+    let first = base(&[id::UNTAP, id::UPKEEP, id::DRAW, id::MAIN1]);
+    let end = base(&[id::END, id::CLEANUP]);
+    let pair = [(COMBAT, MAIN2), (MAIN2, COMBAT)];
+    for more in [&pair[..1], &pair[..]] {
+        let mut p = plan(&[&pair[..], more].concat());
+        let got = walk(&mut p, |_, _| {});
+        let mut want = first.clone();
+        want.extend(base(&C));
+        want.extend(base(&[id::MAIN2]));
+        want.extend(by(2, &C));
+        if more.len() == 2 {
+            want.extend(by(3, &[id::MAIN2]));
+        }
+        want.extend(by(0, &C));
+        want.extend(by(1, &[id::MAIN2]));
+        want.extend(end.iter().copied());
+        assert_eq!(got, want, "{more:?}");
+    }
 }
 
 /// An upkeep, an end step and a beginning phase added after what is running

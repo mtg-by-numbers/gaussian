@@ -38,6 +38,8 @@ pub struct Facts {
     pub keywords: Vec<String>,
     pub size: Option<(i64, i64)>,
     pub mana_value: i64,
+    /// Its own text makes it enter tapped, however it is put there (CR 614.1c).
+    pub enters_tapped: bool,
 }
 
 impl Facts {
@@ -51,6 +53,11 @@ impl Facts {
             keywords: f.keywords.clone(),
             size: f.size,
             mana_value: i64::from(units(&f.cost, 0)),
+            enters_tapped: f.abilities.iter().any(|a| {
+                a.kind == "Replacement"
+                    && super::standing::beside(a, true)
+                        .is_some_and(|ops| ops == [Op::Tap(Sel::This, true)])
+            }),
         }
     }
 

@@ -97,9 +97,15 @@ fn battlefield(a: &Value) -> bool {
     d.get("Battlefield").is_some() || d.str() == Some("Battlefield")
 }
 
-/// `Some(result)` when `a`'s objects are `Selected(result)`.
+/// `Some(result)` when `a`'s objects are `Selected(result)`, or those of them still in the library
+/// a search found them in: a found card stays there until this move (CR 701.23a).
 fn selected(a: &Value) -> Option<Option<u8>> {
-    let o = field(a, "objects");
+    let o = match field(a, "objects") {
+        z if kind(z) == Some("InZone") && field(args(z), "zone").str() == Some("Library") => {
+            field(args(z), "objects")
+        }
+        o => o,
+    };
     (kind(o) == Some("Selected")).then(|| args(o).int().and_then(|n| u8::try_from(n).ok()))
 }
 
@@ -339,7 +345,7 @@ fn plain(a: &Value) -> bool {
 }
 
 /// Parses an arrival's optional single counter entry (CR 122.1, 122.6).
-fn arrival_counter(arr: &Value) -> Result<Option<(Counter, Amount)>, Refusal> {
+pub(super) fn arrival_counter(arr: &Value) -> Result<Option<(Counter, Amount)>, Refusal> {
     match arr.get("counters") {
         None | Some(Value::Null) => Ok(None),
         Some(v) => match v.arr() {
@@ -626,7 +632,7 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     let Some(atk) = s.get("Attacking").filter(|v| v.obj().is_some()) else {
         return Err(shape("arrival"));
     };
-    super::lanes::token_attacking::defender(atk)
+    super::token_entry::defender(atk)
         .map(BfState::Attacking)
         .map_err(|_| shape("arrival"))
 }

@@ -1,7 +1,7 @@
 //! Undo, fork, save and load while players play with cards revealed (CR 401.5, 402.3): what each seat knows
 //! is taken back and saved, and the loaded game shows the same cards.
 
-use super::each_action_undone_and_forked;
+use super::*;
 
 #[test]
 fn cards_shown_by_a_static_are_undone_saved_and_loaded() {
@@ -25,8 +25,59 @@ fn the_card_a_land_asks_for_is_undone_saved_and_loaded() {
         "614/a-land-of-another-player-shows-no-card-when-they-decline",
         "614/a-land-of-another-player-enters-untapped-when-they-show-a-card",
         "614/two-lands-of-two-other-players-show-one-card-and-none",
+        "614/two-lands-of-two-other-players-show-no-card-and-then-one",
+        "614/a-permanent-returned-as-an-enchantment-in-another-players-turn-is-judged-as-one",
+        "101/three-players-answer-as-their-permanents-enter-in-turn-order",
+        "101/a-land-of-the-active-player-asks-before-the-devour-of-another",
         "614/a-land-that-shows-no-card-beside-a-creature-that-asks-for-a-type",
     ] {
         each_action_undone_and_forked(name);
+    }
+}
+
+#[test]
+fn cards_a_scry_hides_from_who_had_seen_them_are_undone_saved_and_loaded() {
+    each_action_undone_and_forked("401/a-real-scry-of-two-hides-the-cards-from-who-had-seen-them");
+}
+
+/// CR 401.2, 701.22a: the copy of the game a seat gets names no card a scry of two has put out of its
+/// sight, whichever way they went, and still names the third one it had seen.
+#[test]
+fn the_copy_a_seat_gets_names_no_card_a_scry_put_out_of_its_sight() {
+    use gx_blob::StoreCodec as _;
+    for name in [
+        "401/a-real-scry-of-two-hides-the-cards-from-who-had-seen-them",
+        "401/a-real-scry-that-sends-one-of-two-to-the-bottom-hides-which",
+    ] {
+        let root = crate::ledger::root().expect("the repository's files");
+        let text = std::fs::read_to_string(root.join(format!("scenarios/{name}.scn")));
+        let sc = dsl::parse(&text.expect("the scenario file")).expect("the scenario parses");
+        let Some((mut e, ..)) = game(&sc) else {
+            return;
+        };
+        for s in &sc.steps {
+            if let dsl::Step::Act(a) = &s.item {
+                e.apply(a).expect("an action");
+            }
+        }
+        let whole = save(&mut e);
+        let of = |seat: u8| {
+            let mut out = vec![0; whole.len()];
+            gx_blob::redact::redact(&n4::Store::BLOB, &whole, seat, &mut out).expect("the copy");
+            let mut g = Box::new(n4::Store::EMPTY);
+            g.decode(&out).expect("the copy loads");
+            g
+        };
+        let slots: Vec<usize> = ["a", "b", "c"]
+            .iter()
+            .map(|h| usize::from(four(&mut e).handle(h).expect("the card").slot))
+            .collect();
+        let (mut p1, mut p2) = (of(0), of(1));
+        let names = |g: &mut n4::Store| -> Vec<bool> {
+            let r = g.regions();
+            slots.iter().map(|&i| r.slots[i].card != 0).collect()
+        };
+        assert_eq!(names(&mut p1), [false, false, true], "{name}");
+        assert_eq!(names(&mut p2), [true, true, false], "{name}");
     }
 }

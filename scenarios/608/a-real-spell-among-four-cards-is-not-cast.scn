@@ -1,0 +1,45 @@
+# Four seats. A real card (Oracle id 7fd8a508-335c-4d5a-9916-23bf26dfff38): its controller may cast a card without
+# paying and casts none (CR 608.2d). All four go under the library.
+scenario a-real-spell-among-four-cards-is-not-cast
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag cast decision oracle multiplayer
+def "Snow Maker" oracle 7fd8a508-335c-4d5a-9916-23bf26dfff38
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Snow Maker" as @engine
+mana p1 {R}{G}{C}{C}{C}{C}{C}{C}
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 library "Bear" as @a
+card p1 library "Bear" x 3
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @a library
+tape-empty

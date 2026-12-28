@@ -1,0 +1,48 @@
+# p1's real enchantment (Oracle id ff5502d2-37f5-4ad5-bee2-3a03ec973268) asks at each end step whether p1 put a
+# counter on a creature this turn. p1 suspends a creature card (Oracle id 1732cd31-1393-426f-a2fe-9b6b3f27136b):
+# its time counters are on a card in exile, not on a creature (CR 109.2), so nothing triggers. A +1/+1
+# counter on a creature card in a graveyard is none either. In p2's turn p1 puts one on a creature
+# on the battlefield, and the enchantment triggers.
+scenario a-real-counter-on-a-card-in-exile-is-not-on-a-creature
+cites 122.6
+source cr-rule 122.6
+seats 2
+format duel
+tag trigger counter history oracle
+def "Card A" oracle ff5502d2-37f5-4ad5-bee2-3a03ec973268
+def "Card B" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card C" as @bear sick
+card p1 graveyard "Card C" as @dead
+card p1 hand "Card B" as @s
+mana p1 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @s suspend
+p1 op ADD_COUNTERS @dead +1/+1 1
+
+[expect]
+zone @s exile
+counter @dead +1/+1 1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 0
+life p2 20
+
+[actions]
+p1 pass-to p2 main1
+p1 op ADD_COUNTERS @bear +1/+1 1
+p2 pass-to p2 end
+
+[expect]
+stack 1

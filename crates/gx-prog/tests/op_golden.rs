@@ -134,7 +134,6 @@ const GOLDEN: &str = "\
 0x8B FIGHT_EACH
 0x8C HIDEAWAY
 0x8D HIDDEN
-0x8E MAY_CAST
 0x8F LINKED_SET
 0x90 ADD_TURN
 0x91 ADD_STEP
@@ -180,6 +179,7 @@ const GOLDEN: &str = "\
 0xBD MUST_CHANGE_TARGET
 0xC0 PERMIT
 0xDC COPY_STACK_OBJECT_EXCEPT
+0xDD COPY_CARD
 ";
 
 #[test]
@@ -218,7 +218,7 @@ fn every_byte_is_an_op_free_or_reserved() {
     }
     // The deferred blocks are released: past the last row all is free, none reserved.
     assert!(DEFERRED.is_empty());
-    assert_eq!(FREE, (0xDD, 0xFF));
+    assert_eq!(FREE, (0xDE, 0xFF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

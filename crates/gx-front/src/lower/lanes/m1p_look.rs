@@ -679,6 +679,7 @@ fn places(a: &Value) -> (Dest, Rest) {
         Some("Battlefield") => Dest::Battlefield,
         Some("Graveyard") => Dest::Zone(Destination::Graveyard),
         Some("Exile") => Dest::Zone(Destination::Exile),
+        Some("ExileFaceDown") => Dest::Zone(Destination::ExileFaceDown),
         Some("LibraryTop") => Dest::Zone(Destination::LibraryTop),
         _ => Dest::Zone(Destination::Hand),
     };

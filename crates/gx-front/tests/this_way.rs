@@ -230,6 +230,11 @@ fn that_one(index: u32, result: u32) -> String {
     )
 }
 
+/// [`SACRIFICE`] by the ability's controller alone.
+fn one_sacrifices() -> String {
+    SACRIFICE.replace("OpponentsOf", "One")
+}
+
 /// CR 608.2c, 608.2h: "sacrifices a creature. You gain life equal to that
 /// creature's toughness" reads the sacrificed creature's toughness as the sum
 /// over the one-member set the sacrifice moved.
@@ -240,12 +245,26 @@ fn that_creatures_toughness_reads_the_moved_set() {
         ("Power", "Sum(Power, Moved(0))"),
         ("ManaValue", "Sum(ManaValue, Moved(0))"),
     ] {
-        let Some(r) = judge(&[SACRIFICE, &gain_equal(prop, &that_one(0, 0))]) else {
+        let Some(r) = judge(&[&one_sacrifices(), &gain_equal(prop, &that_one(0, 0))]) else {
             return;
         };
         let l = r.expect("the sacrifice and the property of what it moved lower");
         assert!(shown(&l).contains(want), "{}", shown(&l));
     }
+}
+
+/// "That creature" after each opponent sacrificed one: the reading does not say whose it is, and
+/// the sum over all of them is no creature's toughness (CR 608.2c).
+#[test]
+fn that_creature_of_several_players_refuses() {
+    let Some(r) = judge(&[SACRIFICE, &gain_equal("Toughness", &that_one(0, 0))]) else {
+        return;
+    };
+    let why = r.expect_err("one of several");
+    assert!(
+        why.iter().any(|w| w == "shape:this way one of several"),
+        "{why:?}"
+    );
 }
 
 /// A property of a member past the first, or of a reference no earlier
@@ -256,7 +275,7 @@ fn another_query_of_a_moved_set_refuses() {
         (that_one(1, 0), "Expr::ObjectProperty"),
         (that_one(0, 9), "Expr::ObjectProperty"),
     ] {
-        let Some(r) = judge(&[SACRIFICE, &gain_equal("Toughness", &object)]) else {
+        let Some(r) = judge(&[&one_sacrifices(), &gain_equal("Toughness", &object)]) else {
             return;
         };
         let why = r.expect_err("not the one moved object");

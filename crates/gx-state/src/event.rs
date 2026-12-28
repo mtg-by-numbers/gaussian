@@ -234,8 +234,8 @@ pub mod cast_zone {
 /// Dense bucket ids for 07's and 08's indexes (03 "Bucket keys", D5): a key
 /// is (kind, qualifier), the qualifier a `ZoneMove`'s zone-move class and
 /// empty for every other kind. Only keys an entry can name get a bucket:
-/// kinds no listener reads (frame bookkeeping, decisions, the trigger, effect
-/// and link records, tallies) and the reserved-for-deferred kinds have none.
+/// kinds no listener reads (frame bookkeeping, decisions, the trigger and effect
+/// records, a link's end, tallies) and the reserved-for-deferred kinds have none.
 pub mod bucket {
     use super::EventKind as K;
     use crate::zone::ZoneClass;
@@ -258,7 +258,6 @@ pub mod bucket {
         | K::TriggerPend.mask()
         | K::TriggerPut.mask()
         | K::Tally.mask()
-        | K::LinkSet.mask()
         | K::LinkClear.mask()
         | K::DelayedAdd.mask()
         | K::DelayedEnd.mask()

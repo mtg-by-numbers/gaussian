@@ -99,6 +99,19 @@ pub const fn first_targeted(seat: bool) -> Cond {
     obj_turn_nth(TARGETED_TURN, crate::filter::cmp::EQ, seat as i16)
 }
 
+/// The per-turn link id on an object holding what happened to it this turn, a bit each:
+/// `gx_core::marks::link::DONE_THIS_TURN`, restated here as [`ATTACKS_TURN`] is. An
+/// [`cond::OBJ_TURN_NTH`] row of it reads [`BECAME_TAPPED`] alone.
+pub const DONE_THIS_TURN: u16 = 0x7E93;
+/// The bit of [`DONE_THIS_TURN`] that says that the permanent became tapped (CR 701.26a). Written only in a
+/// program that has a [`first_tapped`] row ([`crate::rare::FIRST_TAP`]).
+pub const BECAME_TAPPED: u16 = 1;
+/// "If it's the first time that permanent has become tapped this turn" (CR 603.2): no mark of an earlier
+/// time, as the mark of this one is written after the rows are heard.
+pub const fn first_tapped() -> Cond {
+    obj_turn_nth(DONE_THIS_TURN, crate::filter::cmp::EQ, 0)
+}
+
 /// Mana spent to cast the source (or with `mana_spent::EVENT_SUBJECT`, the
 /// triggering event's subject) compared by `cmp` with `n` (CR 601.2h, 207.2c,
 /// 603.4): `id` carries the `mana_spent` query byte in its low byte and

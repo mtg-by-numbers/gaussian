@@ -90,6 +90,8 @@ fn enters_tapped_lowers() {
             reveal: None,
             copy: None,
             neither_becomes: None,
+            gives: None,
+            either: None,
         }
     );
 }
@@ -291,5 +293,30 @@ fn another_reveal_payment_refuses() {
             "shape:enter payment",
             "{n} {opt} {rnd}"
         );
+    }
+}
+
+fn of_choice(amount: &str, distinct: bool) -> String {
+    format!(
+        r#"{{"Entry":{{"CountersOfChoice":{{"amount":{amount},"distinct":{distinct},"kinds":[{PLUS},{MINUS},{{"PowerToughness":[1,0]}}]}}}}}}"#
+    )
+}
+
+/// CR 614.12a: one counter of a kind its controller chooses, or one each of two kinds of three. Two
+/// counters of one chosen kind, and a number that is no constant, refuse.
+#[test]
+fn a_choice_of_counters_lowers_to_the_kinds_and_how_many() {
+    let n = |n: u8| format!(r#"{{"kind":"Constant","args":{n}}}"#);
+    for (take, distinct) in [(1, false), (2, true)] {
+        let e = entry(&[modify(&of_choice(&n(take), distinct))]);
+        let either = e.either.expect("a choice");
+        assert_eq!((either.kinds.len(), either.take), (3, take));
+        assert_eq!(either.kinds[..2], [Counter::PlusOne, Counter::MinusOne]);
+        assert_eq!((either.when, e.counters.len()), (None, 0));
+    }
+    let x = r#"{"kind":"CastX","args":{"kind":"Source"}}"#;
+    for body in [of_choice(&n(2), false), of_choice(x, true)] {
+        let why = refusal(own(&[modify(&body)]));
+        assert_eq!(why, "shape:enter counter choice", "{body}");
     }
 }

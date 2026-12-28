@@ -1,0 +1,30 @@
+# Four seats. The creature 1ff9598a-0dac-4437-9450-fc8134fa3740, with three +1/+1 counters, deals its damage to p2:
+# its controller investigates that many times, one Clue after the other (CR 701.16a, 608.2c).
+scenario a-real-combat-damage-investigates-as-many-times-as-the-damage
+cites 701.16a
+source cr-rule 701.16a
+seats 4
+format commander
+tag token trigger combat oracle multiplayer
+def "Night Scribe" oracle 1ff9598a-0dac-4437-9450-fc8134fa3740
+
+[setup]
+card p1 battlefield "Night Scribe" as @s counter +1/+1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass-to p1 main2
+
+[expect]
+tokens p1 4 artifact
+life p2 36

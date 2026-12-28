@@ -1,0 +1,92 @@
+# The creature (Oracle id 579f9a86-a1af-4c2a-a7e5-8fea0bd0eb61) deals combat damage to a player, who
+# exiles a card; its controller puts no counter on it, may cast that card this turn, and mana of any
+# type pays for it (CR 609.4b). A split card (Oracle id ae92942b-919c-4ea9-b693-85fcef765d5a) is cast as
+# either half (709.3) and red mana pays for the blue one. Another player has gained control of the
+# creature by then: the permission is the player's (611.2a).
+scenario a-real-half-is-cast-from-exile-with-mana-of-any-type
+cites 601.3e 609.4b
+source cr-rule 601.3e
+seats 4
+format duel
+tag trigger combat exile cast mana oracle
+def "Stand-in Spy" oracle 579f9a86-a1af-4c2a-a7e5-8fea0bd0eb61
+def "Burn Freeze" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Chest" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "Stand-in Theft" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Stand-in Spy" as @src
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Red Peak" as @r3
+card p1 battlefield "Red Peak" as @r4
+card p2 library "Burn Freeze" as @card
+card p2 battlefield "Chest" as @chest
+card p2 hand "Stand-in Theft" as @steal
+card p2 battlefield "Red Peak" as @q1
+card p2 battlefield "Red Peak" as @q2
+card p2 battlefield "Red Peak" as @q3
+card p2 battlefield "Red Peak" as @q4
+card p2 battlefield "Red Peak" as @q5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @src p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 activate @q1
+p2 activate @q2
+p2 activate @q3
+p2 activate @q4
+p2 activate @q5
+p2 cast @steal target @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass-to p1 main2
+
+[expect]
+controller @src p2
+zone @card exile
+castable-as @card held-any-left
+castable-as @card held-any-right
+not-castable-as @card held-any
+not-castable-face @card 1 half
+not-castable-face @card 2 half
+
+[actions]
+p1 cast @card as held-any-right target @chest
+p1 activate @r1
+p1 activate @r2
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @chest
+zone @card graveyard
+count p1 hand 1
+pool p1 0

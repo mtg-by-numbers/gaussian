@@ -7,8 +7,8 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
-use gx_ir::effect::{Body, Destination, Effect, KEPT, Pick, Players, Recipient, Target, TargetKind};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::effect::{Body, Destination, Effect, KEPT, Pick, PickRule, Players, Recipient, Target, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 use gx_prog::op::choose_hand;
@@ -30,6 +30,7 @@ fn body(n: i32, at_random: bool, rest: Option<u8>) -> Body {
             up_to: false,
             also: Vec::new(),
             at_random,
+            rule: None,
             keep: KEPT,
             rest,
         })),
@@ -151,4 +152,38 @@ fn a_kept_move_is_read_by_its_number_and_refused_in_a_loop() {
     }))];
     let why = compile(&b, &Subtypes::default()).expect_err("in a loop");
     assert_eq!(why, "engine:kept move in a loop or batch");
+}
+
+/// CR 608.2d: a rule for all the picks is the second operand of the pick, its limit a number or a
+/// register. A least number stands beside different powers alone: a pick of another rule could end
+/// too short.
+#[test]
+fn the_rule_of_a_pick_is_an_operand_of_it() {
+    let with = |rule: PickRule, up_to: bool| {
+        let mut b = body(2, false, None);
+        if let Effect::Pick(x) = &mut b.effects[0] {
+            (x.rule, x.up_to) = (Some(rule), up_to);
+        }
+        compile(&b, &Subtypes::default()).map(|c| {
+            let hand = gx_prog::op::Opcode::ChooseHand as u8;
+            c.ops.iter().find(|o| o.opcode == hand).map(|o| o.b)
+        })
+    };
+    use choose_hand::rule;
+    let total = |n| PickRule::TotalAtMost(Prop::ManaValue, n);
+    let power = PickRule::Different(Prop::Power);
+    let read = Value::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Any,
+    }));
+    assert_eq!(with(power.clone(), true), Ok(Some(rule::DIFFERENT_POWER)));
+    assert_eq!(with(power, false), Ok(Some(rule::DIFFERENT_POWER)));
+    let four = rule::pack(rule::TOTAL_MANA_VALUE, 4);
+    assert_eq!(with(total(Value::Fixed(4)), true), Ok(Some(four)));
+    let w = with(total(read), true).expect("compiles").expect("a pick");
+    assert_eq!(w & 15, rule::TOTAL_MANA_VALUE | rule::REG);
+    assert!(with(total(Value::Fixed(4)), false).is_err());
+    assert!(with(PickRule::DifferentNames, false).is_err());
+    assert_eq!(rule::unpack(rule::pack(rule::TOTAL_POWER, -3)), (rule::TOTAL_POWER, -3));
 }

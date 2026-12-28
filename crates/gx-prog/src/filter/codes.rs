@@ -238,6 +238,10 @@ pub mod values {
     pub const ONE_NAME: u8 = 7;
     /// The size of the largest group with a creature type in common (CR 205.3m).
     pub const ONE_CREATURE_TYPE: u8 = 8;
+    /// The colour pairs among the objects that are exactly two colours (CR 105.5).
+    pub const COLOUR_PAIRS: u8 = 9;
+    /// The kinds of counters on them (CR 122.1).
+    pub const COUNTER_KINDS: u8 = 10;
     /// Set beside a code: the routine's own source is left out ("other").
     pub const OTHER: u8 = 0x80;
     /// Set beside a code: the members of a set register are counted, not the objects a filter
@@ -272,7 +276,7 @@ pub mod values {
             false => None,
         };
         let most = if set.is_some() { REGISTERS } else { 1 };
-        if prop > ONE_CREATURE_TYPE || reg >= most {
+        if prop > COUNTER_KINDS || reg >= most {
             return None;
         }
         Some(Asked {

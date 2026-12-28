@@ -222,8 +222,8 @@ impl Exec<'_> {
         let bad = ExecError::Operand { pc, op };
         let [a, b, c] = ins.args;
         let form = Self::imm(c);
-        let how = if form & 0xFF <= 0x7F { form & !0xFF } else { 0 };
-        let form = form & !how;
+        let counted = form & 0xFF <= 0x7F && form & gx_prog::op::SHIELD_BODY_COUNTED != 0;
+        let (form, flags, ends) = super::shield::body_form(form).ok_or(bad)?;
         if super::shield::once_source(form) {
             return self.once_source_shield_step(g, routine, ins, pc);
         }
@@ -243,7 +243,7 @@ impl Exec<'_> {
         };
         let remaining = u16::try_from(super::amount(rem)).map_err(|_| bad)?; // CR 107.1b
         // A shield against the next 0 damage does nothing (CR 615.7).
-        if remaining == 0 && (plain || how & gx_prog::op::SHIELD_BODY_COUNTED != 0) {
+        if remaining == 0 && (plain || counted) {
             return Ok(());
         }
         // A recipient ObjRef that no longer resolves makes nothing (CR 608.2b, 400.7).
@@ -253,7 +253,7 @@ impl Exec<'_> {
         if !plain && form > 0 && gx_state::mutant::on("body-shield-index-ignored") {
             return Ok(());
         }
-        let sh = Shield {
+        let mut sh = Shield {
             recipient,
             source: self
                 .ctx
@@ -273,14 +273,12 @@ impl Exec<'_> {
                 .slots
                 .get(Ctx::Controller as usize)
                 .map_or(0, |&s| s as u8),
-            flags: if plain {
-                0
-            } else if how & gx_prog::op::SHIELD_BODY_ONCE != 0 {
-                shield_flag::BODY | shield_flag::ONCE
-            } else {
-                shield_flag::BODY
-            },
+            flags,
         };
+        // Engine point (CR 611.2a, wrong): it ends with the turn.
+        if !gx_state::mutant::on("made-row-ends-with-turn") {
+            sh.set_expires(ends);
+        }
         self.stage_shield(&*g, &sh, pc)
     }
 
@@ -289,6 +287,9 @@ impl Exec<'_> {
     /// `shield_dur::END_OF_TURN`, the row's 0), and its first use ends it
     /// (`ONCE`). A dead or stale operand, or one that is not a permanent on the
     /// battlefield, gets none (CR 608.2b, 400.7).
+    ///
+    /// [`gx_prog::op::CANT_REGENERATE`] in place of the duration: the permanent can't be regenerated this
+    /// turn (CR 701.19c), noted on it ([`crate::marks::done`]).
     fn regenerate_step<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -302,12 +303,22 @@ impl Exec<'_> {
         };
         // The shield's duration code (`shield_dur`): the compile writes 0, the
         // turn's end (CR 514.2); STATIC and the clocks are the row's own.
-        let expires = u8::try_from(Self::imm(ins.args[1]))
+        let arg = Self::imm(ins.args[1]);
+        let ban = arg == gx_prog::op::CANT_REGENERATE;
+        let expires = u8::try_from(arg)
             .ok()
             .filter(|&d| d <= shield_dur::END_OF_COMBAT)
+            .or(ban.then_some(0))
             .ok_or(ExecError::Operand { pc, op })?;
         if on_battlefield(g, obj).is_none() {
             return Ok(());
+        }
+        if ban {
+            use crate::marks::done;
+            let Some(ev) = done::add(g, obj, done::CANT_REGENERATE) else {
+                return Ok(());
+            };
+            return self.stage(ev, pc);
         }
         let mut sh = Shield {
             recipient: obj,
@@ -576,7 +587,9 @@ impl Exec<'_> {
             dur_kind = dk;
             u
         } else {
-            0
+            let (dk, u) = guard::until_cast(g, dur_kind, src);
+            dur_kind = dk;
+            u
         };
         let rec = CeRecord {
             src,
@@ -592,7 +605,7 @@ impl Exec<'_> {
         if set == 0 && !live_scope && !suspect && !ring && dur_kind == dur::INDEFINITE {
             self.end_superseded(g, &rec, pc)?;
         }
-        self.stage_record(g, rec, (set, ctr), pc)?;
+        self.stage_record(g, rec, set, pc)?;
         self.end_older_copies(g, &rec, pc)?;
         if suspect {
             self.flag_designation(g, scope, gx_state::facts::id::SUSPECTED, true, pc)?;
@@ -697,7 +710,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         mut rec: CeRecord,
-        (set, ctr): (usize, u8),
+        set: usize,
         pc: u16,
     ) -> Result<(), ExecError> {
         let (recs, sets) = self.claimed();
@@ -775,8 +788,7 @@ impl Exec<'_> {
             {
                 return Ok(());
             }
-            let if_creature = rec.dur_kind == dur::INDEFINITE && ctr == 1;
-            ev = crate::act::entering::changed::row(ev, (rec.routine, rec.part), if_creature);
+            ev = crate::act::entering::changed::row(ev, (rec.routine, rec.part));
         }
         self.stage(ev, pc)?;
         self.payload += n;

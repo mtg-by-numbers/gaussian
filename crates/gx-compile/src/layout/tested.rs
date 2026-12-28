@@ -6,6 +6,7 @@
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use gx_ir::ability::TriggerEvent;
 use gx_prog::filter::{Filter, needs};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
 use gx_prog::spell::{Cond, On, cond, tested};
@@ -15,10 +16,18 @@ use crate::routine::Compiled;
 
 /// The row of the condition routine `c` starts with, on a trigger of event `on`; `why`, the
 /// refusal of the row's own reader, when the routine asks none as it resolves.
-pub(super) fn row(on: On, c: &Compiled, why: Refusal) -> Result<Cond, Refusal> {
+pub(super) fn row(
+    (on, ev): (On, &TriggerEvent),
+    c: &Compiled,
+    why: Refusal,
+) -> Result<Cond, Refusal> {
     let Some((start, end)) = c.asks else {
         return Err(why);
     };
+    // CR 603.2, 508.3a: the player a step or an attack on a player names; a damage event's, or
+    // that of "a creature attacks", is not read here.
+    let player =
+        matches!(on, On::Step(_) | On::Draw | On::GainLife | On::LoseLife) || ev.names_attacked();
     // CR 603.10a: a trigger that looks back is matched before its event is written, and a
     // state trigger has no event.
     if on.looks_back() || on == On::State {
@@ -33,7 +42,7 @@ pub(super) fn row(on: On, c: &Compiled, why: Refusal) -> Result<Cond, Refusal> {
     let mut past = 0u16;
     for (pc, op) in (start..).zip(ops) {
         let i = Instr::decode(*op).map_err(|e| format!("compile:intervening if op {e:?}"))?;
-        known(on, &i, &mut written, c)?;
+        known(player, &i, &mut written, c)?;
         // The row remembers the objects of one loop at a time.
         if let (Opcode::ForEachObj, [.., Arg::Imm(end)]) = (i.op, i.args) {
             if pc < past {
@@ -50,9 +59,20 @@ pub(super) fn row(on: On, c: &Compiled, why: Refusal) -> Result<Cond, Refusal> {
     })
 }
 
-/// Refuses op `i` unless the row can run it when event `on` occurs; `written` holds the
-/// registers the ops before it wrote.
-fn known(on: On, i: &Instr, written: &mut u16, c: &Compiled) -> Result<(), Refusal> {
+/// Whether the ops of the condition `c` starts with read the event's player.
+pub(super) fn reads_player(c: &Compiled) -> bool {
+    let (start, end) = c.asks.unwrap_or_default();
+    (c.ops
+        .get(usize::from(start)..usize::from(end))
+        .unwrap_or(&[])
+        .iter())
+    .filter_map(|op| Instr::decode(*op).ok())
+    .any(|i| i.args.contains(&Arg::Ctx(Ctx::EventA)))
+}
+
+/// Refuses op `i` unless the row can run it when its event occurs, which names a `player` it
+/// reads; `written` holds the registers the ops before it wrote.
+fn known(player: bool, i: &Instr, written: &mut u16, c: &Compiled) -> Result<(), Refusal> {
     if !tested::runs(i) {
         return Err(format!("engine:intervening if reads {:?}", i.op));
     }
@@ -65,8 +85,6 @@ fn known(on: On, i: &Instr, written: &mut u16, c: &Compiled) -> Result<(), Refus
     {
         return Err("engine:intervening if reads an earlier value".into());
     }
-    // CR 603.2, 508.3a: the player an attack or a damage event names is not read here.
-    let player = matches!(on, On::Step(_) | On::Draw | On::GainLife | On::LoseLife);
     if !player && read.contains(&Arg::Ctx(Ctx::EventA)) {
         return Err("engine:intervening if of that player".into());
     }

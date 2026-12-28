@@ -70,6 +70,7 @@ pub enum TriggerEvent {
     /// each turn" (CR 603.2): "whenever you draw your second card each turn",
     /// "whenever you gain life for the first time each turn". A count of one
     /// event's own points (life gained) is that gain's amount (CR 119.9).
+    /// Around a permanent's own event, [`BecomesTapped`](Self::BecomesTapped), it counts each permanent's own.
     NthEachTurn(Box<TriggerEvent>, u8),
     /// One or more counters of `counter` are put on an object of `objects`, by
     /// a player of `by` (any when `None`): "whenever one or more +1/+1
@@ -552,5 +553,27 @@ pub enum TriggerEvent {
         players: PlayerSet,
         /// What the permanent must be.
         objects: Filter,
+    },
+    /// A permanent leaves the battlefield without dying: for any zone but a graveyard (CR 603.6c,
+    /// 700.4).
+    LeavesAlive(Filter),
+    /// A player turns a permanent face up (CR 701.40b, 708.7): by the special action, or by the effect of a
+    /// spell or an ability they control. [`TurnedFaceUp`](Self::TurnedFaceUp) hears the same event whoever
+    /// did it.
+    TurnsFaceUp {
+        /// Who turns it, whoever controls the permanent.
+        players: PlayerSet,
+        /// What the permanent must be, face up.
+        objects: Filter,
+    },
+    /// A card becomes plotted (CR 702.170a, 702.170d).
+    BecomesPlotted(Filter),
+    /// No event: what a player may do with this card in their opening hand once every player has
+    /// kept (CR 103.6). `reveal`: the card is revealed and the body happens at once (CR 103.6b); else
+    /// the game begins with it on the battlefield and the body is empty (CR 103.6a). Not a triggered
+    /// ability: the row is only where the program keeps it, as for [`TriggerEvent::Room`].
+    OpeningHand {
+        /// Whether the card is revealed.
+        reveal: bool,
     },
 }

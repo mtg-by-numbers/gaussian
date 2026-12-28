@@ -45,6 +45,7 @@ pub(super) use buried::translate_buried;
 use decode::Frame;
 pub use decode::{batch_rows, cursor_event, load, protection_ordered};
 pub(super) use entry::answer as entry_answer;
+pub(super) use entry::counters::options as counter_options;
 pub(super) use entry::devour::picked as entry_picked;
 pub(super) use entry::entry_except;
 use entry::entry_run;
@@ -274,7 +275,8 @@ pub fn suspend_entry<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// Moves the staged batch `rows` into a new `Replace` frame at its read-ahead
 /// stage (CR 702.155b, 614.12). A `cursor` of 0: phase 1 has not run on the batch yet. Else the
 /// question is about the token that the creation row `cursor - 1` makes: its creation is settled
-/// (CR 616.1g) and phase 1 goes on from that place after the answers ([`asked`]).
+/// (CR 616.1g) and phase 1 goes on from that place after the answers ([`asked`]). With [`repl::TURN`] it is
+/// about the rows of the player that begin at row `cursor - 1` (CR 101.4).
 pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -284,7 +286,9 @@ pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     payload: &[u16],
 ) -> Result<u16, StepError> {
     // Engine point (CR 614.5, 616.1g, wrong): the question saves no place.
-    let cursor = if gx_state::mutant::on("early-question-forgets-creation") {
+    let cursor = if !entry::turns::is_turn(cursor)
+        && gx_state::mutant::on("early-question-forgets-creation")
+    {
         0
     } else {
         cursor
@@ -302,11 +306,14 @@ pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// The row a frame at stage `step` with `cursor` asks about, whose applied set and those of the rows
 /// behind it are saved; `None` when nothing is saved: phase 1 is over, or has not run.
 ///
-/// At the read-ahead stage it is the first creation from row `cursor - 1` on: the rows an answer puts
+/// At the read-ahead stage it is the first row of the player asked, or the first creation from row `cursor - 1` on: the rows an answer puts
 /// before the token (a sacrifice, CR 702.82a) come first and still meet phase 1.
 fn asked(step: u16, rows: &[gx_state::event::Event], cursor: usize) -> Option<usize> {
     match step {
         CHOOSE => Some(cursor),
+        AHEAD if cursor & repl::TURN != 0 => {
+            Some(entry::turns::place(cursor).saturating_sub(1)).filter(|&i| i < rows.len())
+        }
         AHEAD if cursor > 0 => (cursor - 1..rows.len()).find(|&i| {
             rows.get(i)
                 .is_some_and(crate::act::entering::late::is_create)

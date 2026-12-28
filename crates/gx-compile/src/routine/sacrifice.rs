@@ -221,6 +221,7 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     if !late {
         capture(set_reg, many, t)?;
     }
+    super::look_back::sacrificed(set_reg, c, t)?;
     // CR 608.2h: "each player who can't" reads who controlled each permanent, as it last was.
     t.lines.push(format!(
         "MOVE_SET s{set_reg}, #3, #{}",
@@ -316,6 +317,7 @@ fn sacrifice_all_this_way(set: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> R
     c.regs = c.regs.max(t.next);
     t.next = mark;
     capture(reg, true, t)?;
+    super::look_back::sacrificed(reg, c, t)?;
     // Scenario mutant: the sacrifice moves as a destroy, which spares an
     // indestructible permanent (CR 701.21a broken).
     let cause = if crate::toggle::on("sacrifice-all-as-destroy") {
@@ -562,7 +564,10 @@ pub(super) fn move_this_way(
     ));
     record_this_way(t);
     super::look_back::arrived(tested, reg, t)?;
-    super::mill_this_way::note_target_move(s, reg, c, t)?;
+    // A later return of that set writes what it makes into the target's register (CR 400.7j, 603.7c).
+    if let (ObjSet::One(ObjRef::Target(i)), true) = (s, t.this_way.read()) {
+        super::results::leave_target(t, *i);
+    }
     super::linked::moved(reg, zone, t)
 }
 
@@ -693,6 +698,11 @@ fn counted_one(pick: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
 /// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).
 pub(super) fn regenerate(o: &str) -> String {
     format!("REGENERATE {o}, #0")
+}
+
+/// The op for one object that can't be regenerated this turn (CR 701.19c).
+pub(super) fn cant_regenerate(o: &str) -> String {
+    format!("REGENERATE {o}, #{}", gx_prog::op::CANT_REGENERATE)
 }
 
 /// The op for one object's destruction that can't be regenerated: no

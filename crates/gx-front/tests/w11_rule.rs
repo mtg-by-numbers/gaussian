@@ -128,14 +128,21 @@ fn the_rest_refuses_by_name() {
         "shape:rule attack who"
     );
     assert_eq!(
-        refused(c(r#"{"Prohibit":"Counter"}"#)),
-        "ObjectAction::Counter"
+        refused(c(r#"{"Prohibit":"Sacrifice"}"#)),
+        "ObjectAction::Sacrifice"
     );
     assert_eq!(
         refused(c(r#"{"RequireCombat":{"action":{"Attack":"Any"}}}"#)),
         "RuleChange::RequireCombat"
     );
     assert!(change(r#"{"kind":"Pump","args":{}}"#).is_none());
+}
+
+/// CR 101.2, 701.6a: "can't be countered", said of other spells than the source, is a rule.
+#[test]
+fn a_counter_prohibition_lowers() {
+    let c = r#"{"kind":"Rule","args":{"Prohibit":"Counter"}}"#;
+    assert_eq!(rule_of(c), Rule::CantBeCountered);
 }
 
 /// CR 602.5: "its activated abilities can't be activated" lowers to the one rule

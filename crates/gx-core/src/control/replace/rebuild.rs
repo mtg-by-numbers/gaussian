@@ -9,6 +9,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::repl_index::{self, Bits};
 
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_run};
+use super::entry::turns;
 use super::{Frame, Off, RUN_LEN, RUN_SET, carry_on, load, stall, step_error};
 use crate::act::entering::chosen::asks_reveal;
 use crate::replace::{self as repl, MAX_ROWS, Rows};
@@ -223,7 +224,7 @@ fn next_move(rows: &[Event], at: usize) -> Option<usize> {
 
 /// Returns the `Replace` frame governed by top frame `f`: `f` itself when `f`
 /// is a `Replace` frame, or the `Replace` frame directly below `f` when
-/// `f` is an entry-choice `Choose` (`TYPE` or `COLOUR`; CR 800.4a, 614.12).
+/// `f` is an entry-choice `Choose` (CR 800.4a, 614.12).
 pub(in crate::control) fn entry_replace_frame<
     J: Journal,
     L: FullLog + ?Sized,
@@ -237,10 +238,13 @@ pub(in crate::control) fn entry_replace_frame<
         return Some(f);
     }
     if f.kind == FrameKind::Choose && super::choose::is_entry_choice(cx, f) {
-        return cx.frame(f.below).filter(|g| {
+        let below = cx.frame(f.below).filter(|g| {
             g.kind == FrameKind::Replace
                 && matches!(g.pc, super::ENTRY | super::AHEAD | super::CHOOSE)
-        });
+        })?;
+        // A question that no mark of the batch waits for is about something else, as a card drawn and
+        // revealed for its miracle (CR 702.94a): the batch goes on once it is answered.
+        return super::entry::pending_mark(cx, below).map(|_| below);
     }
     None
 }
@@ -356,7 +360,7 @@ fn asks_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (frame.u16_at(o.cursor())?, frame.set(o.cand(), o.sets)?)
     };
     if f.pc == super::AHEAD {
-        return Ok(cursor > 0);
+        return Ok(!turns::is_turn(usize::from(cursor)));
     }
     let at = rows.rows().get(usize::from(cursor));
     if f.pc != super::CHOOSE || !at.is_some_and(crate::act::entering::late::is_create) {
@@ -508,6 +512,33 @@ fn goes_with_creature<G: EmitStore>(
     false
 }
 
+/// Whether row `i` of `rows` is of a copy that can't enter any more (CR 800.4a): the record that makes the
+/// object a copy, once the move before it is dropped (`dropped`), or the patch with the exceptions of that copy, which
+/// stands before the move (`act::entering::copying`). Both would name a patch that may have left as well.
+fn copies_nothing<G: EmitStore>(
+    g: &mut G,
+    rows: &Rows<'_>,
+    (i, dropped): (usize, bool),
+    live: u8,
+) -> bool {
+    use crate::act::entering::copying::record_of;
+    let all = rows.rows();
+    let Some(ev) = all.get(i) else { return false };
+    match ev.event_kind() {
+        Some(EventKind::CeAdd) => dropped && record_of(ev).is_some(),
+        Some(EventKind::PatchAdd) => next_move(all, i).is_some_and(|m| {
+            let mine = |r: &Event| record_of(r).is_some_and(|v| v >> 24 == ev.c());
+            all.get(m + 1..)
+                .unwrap_or(&[])
+                .iter()
+                .take_while(|r| r.event_kind() != Some(EventKind::ZoneMove))
+                .any(mine)
+                && gone(g, rows, m, live)
+        }),
+        _ => false,
+    }
+}
+
 /// Row `i` of `rows` (row `o` of `keys`) is about to be dropped: when it was a creature sacrificed for a
 /// permanent, that permanent devoured one creature less (CR 702.82a, 800.4a).
 fn not_devoured<G: EmitStore>(
@@ -560,7 +591,7 @@ pub(in crate::control) fn rebuilt<
 
 /// Where a rebuilt read-ahead-stage frame goes on ([`super::entry::rebuilt_ahead`]): `cursor` is the
 /// first row not final yet, for a frame that saved a place (`ahead`); `entering` is false when the
-/// token asked about is gone.
+/// token asked about is gone, and when the question is not about one: phase 1 then finds who is asked next.
 fn ahead_place(ahead: bool, entering: bool, cursor: usize) -> Result<usize, usize> {
     match (ahead, entering) {
         (false, _) => Ok(0),
@@ -579,7 +610,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // `cursor` is the first row not final yet, `here` the one the question is about.
     let mut here = super::decode::asked_row(f, rows, cursor)?;
     let ahead = f.pc == super::AHEAD && cursor > 0;
-    cursor -= usize::from(ahead);
+    cursor = turns::first(cursor, ahead);
     let live = cx.live_mask();
     super::super::sba::forget_left(cx, f.below)?;
     repl::milled::settle(cx.g, rows, live);
@@ -598,6 +629,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && names_left(cx.g, rows.rows(), i + 1);
         lost |= paid_to_enter(land_gone, &ev);
         lost |= goes_with_creature(cx.g, rows, (i, o), keys, live);
+        lost |= copies_nothing(cx.g, rows, (i, land_gone.is_some()), live);
         // The moves stand before the tokens made in place of them; damage that was replaced is no row any more.
         lost |= repl::rider::orphan(rows.rows(), i, live);
         o += 1;

@@ -314,10 +314,10 @@ pub(super) fn apply_own<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let create = ev.cause == Cause::Create as u8;
     // CR 614.1c, 616.1c, 707.2: "may enter as a copy" is asked first and the rest of its entry is
-    // staged once the answer is known (`copying::restage`).
-    if e.copies().is_some() && !create {
+    // staged once the answer is known (`copying::restage`). A token that is a copy of such a permanent
+    // has that text too (CR 707.5).
+    if asks_copy(Some(*e), ev) {
         return Ok((super::copying::stage_mark(rows, at, (ev.batch, me))?, true));
     }
     // CR 614.1c, 614.12, 701.20a, 118.12: a reveal land with a card to reveal
@@ -328,10 +328,27 @@ where
     if !tap {
         (tap, reveal) = revealed(g, d, pcx, (e, si, ev))?;
     }
+    // CR 614.1c: the keyword it enters with stays on it as a mark; whatever orders its counters leaves it.
+    let kw = crate::marks::link::ENTERED_KEYWORD;
+    if e.gives != 0
+        && !asks::marked(rows.rows(), me, kw)
+        && holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))?
+    {
+        let mark = Event::new(K::LinkSet, ev.batch).with_a(me);
+        insert(
+            rows,
+            at,
+            mark.with_b(u32::from(kw) | u32::from(e.gives) << 16),
+        )?;
+        at += 1;
+    }
     // CR 616.1e, 616.1f: beside another effect on this entering the choices are part of the object's
     // own option of the order and are asked when that option is applied ([`deferred_own`]).
-    let asks = Choices::of(e, chapter::ahead(g, pcx.prog, rows.rows(), ev), reveal);
-    let can_wait = !create || (*late && !picks_objects(e));
+    let mut asks = Choices::of(e, chapter::ahead(g, pcx.prog, rows.rows(), ev), reveal);
+    if asks.counters_if() && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))? {
+        asks = asks.no_counters();
+    }
+    let can_wait = ev.cause != Cause::Create as u8 || (*late && !picks_objects(e));
     let mut chose = !asks.none();
     if chose && can_wait && asks::beside((g, d, pcx), rows, defer, i)? {
         rows.result |= crate::replace::result::OWN_DEFERRED;
@@ -445,7 +462,12 @@ pub(crate) fn entered_tapped(ev: &Event) -> Event {
 
 /// Whether entry `e` asks something before its counters are replaced (CR 614.12, 702.136a).
 pub(super) const fn asks_any(e: &Entry) -> bool {
-    picks_objects(e) || e.riot || e.unleash || e.price() != 0
+    picks_objects(e)
+        || e.riot
+        || e.unleash
+        || e.price() != 0
+        || e.either.kinds[0] != 0
+        || e.copy.kind != gx_prog::spell::cond::NONE
 }
 
 /// Whether entry `e` asks for objects ([`pick_marks`]): a token's is not in the order (#7134).
@@ -471,7 +493,10 @@ fn says<G: EmitStore + ?Sized>(
 
 /// Whether the choices of entry `e`, a token staged at `cursor`, find no room.
 fn no_room(prog: &dyn Program, rows: &Rows<'_>, cursor: usize, e: &Entry) -> bool {
-    picks_objects(e) || asks_any(e) && super::late::spare(prog, rows, cursor).is_none_or(|n| n < 2)
+    // The question and a row for each counter it may bring.
+    let need = if e.either.kinds[0] != 0 { 4 } else { 2 };
+    picks_objects(e)
+        || asks_any(e) && super::late::spare(prog, rows, cursor).is_none_or(|n| n < need)
 }
 
 /// Probes (`apply == false`) or applies (`apply == true`) `cursor`'s deferred own entering
@@ -511,7 +536,10 @@ where
     if !tap {
         (tap, reveal) = revealed(g, d, pcx, (&e, si, &ev))?;
     }
-    let asks = Choices::of(&e, chapter::ahead(g, pcx.prog, rows.rows(), &ev), reveal);
+    let mut asks = Choices::of(&e, chapter::ahead(g, pcx.prog, rows.rows(), &ev), reveal);
+    if asks.counters_if() && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, &ev))? {
+        asks = asks.no_counters();
+    }
     // A token there is no room to ask has no option either.
     if create && no_room(pcx.prog, rows, cursor, &e) {
         return Ok(false);
@@ -586,7 +614,10 @@ type Where = (usize, u32, usize, Option<u8>, Option<Entry>);
 /// grants are read once the copy is answered, for the card it enters as (CR 616.1c;
 /// `copying::restage`).
 pub(super) fn asks_copy(entry: Option<Entry>, ev: &Event) -> bool {
-    ev.cause != Cause::Create as u8 && entry.is_some_and(|e| e.copies().is_some())
+    // Engine point (CR 707.5, wrong): a created token is not asked.
+    let skipped =
+        || ev.cause == Cause::Create as u8 && gx_state::mutant::on("entry-copy-skips-tokens");
+    entry.is_some_and(|e| e.copies().is_some()) && !skipped()
 }
 
 /// What battlefield permanents grant the object slot `si` entering by `ev`, and what effects gave

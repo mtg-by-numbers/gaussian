@@ -1,0 +1,56 @@
+# A real land (Oracle id 1bc44216-4e06-4f66-89b7-5c327004604e) may deal 3 damage when a Mountain enters if its
+# controller has at least five OTHER Mountains. The fifth enters and nothing triggers. The sixth enters and it triggers. In response one of the
+# others is destroyed: now there are four others and the new one, five Mountains in all, and the "if" is
+# asked again without the new one (CR 603.4), so nothing happens.
+scenario a-real-trigger-for-the-sixth-of-a-land-type-finds-too-few-others-later
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag oracle trigger enters other
+def "Stand-in Peak" oracle 1bc44216-4e06-4f66-89b7-5c327004604e
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Quarry" oracle d21a89eb-7c5b-459a-acc7-12b20b13bf79
+
+[setup]
+card p1 battlefield "Stand-in Peak" as @peak
+card p1 battlefield "Red Ridge" as @m1
+card p1 battlefield "Red Ridge" x 3
+card p1 hand "Red Ridge" as @m5
+card p1 hand "Red Ridge" as @m6
+card p2 battlefield "Stand-in Quarry" as @rot
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @m5 battlefield
+
+[expect]
+stack 0
+
+[actions]
+p1 play @m6
+p1 choose target p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @rot ability 1 target @m1
+p2 pass
+p1 pass
+
+[expect]
+zone @m1 graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 20
+stack 0

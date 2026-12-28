@@ -163,17 +163,41 @@ fn exiled_with<M>(
         slot,
         incarnation: s.incarnation,
     };
-    let given = || {
-        let link = crate::marks::link::GIVEN_SUSPEND;
-        crate::marks::used_rows(r.links_free, r.links.len())
-            .filter_map(|i| r.links.get(i))
-            .any(|l| l.owner == obj.to_u32() && l.link == link)
-    };
     s.zone == zone::exile(r.n)
         && s.status & status::FACE_DOWN == 0
         && has(counters_in(r.counter_spill, s, counter::TIME))
         && (prog.suspend(s.card).is_some()
-            || given() && !gx_state::mutant::on("given-suspend-unread"))
+            || given(r, obj) && !gx_state::mutant::on("given-suspend-unread"))
+}
+
+/// Whether an effect gave the exiled card `obj` suspend (CR 702.62a).
+fn given<M: ?Sized>(r: &gx_state::event::Regions<'_, M>, obj: ObjRef) -> bool {
+    let link = crate::marks::link::GIVEN_SUSPEND;
+    crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|l| l.owner == obj.to_u32() && l.link == link)
+}
+
+/// Marks the exiled card in slot `si` as one with suspend when an effect gave it that, for a
+/// filter `f` that asks for a keyword family (CR 702.62a, 702.62b).
+#[inline]
+pub(crate) fn fill_given<M: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::Regions<'_, M>,
+    si: usize,
+) {
+    if !f.reads_family() || gx_state::mutant::on("given-suspend-no-family") {
+        return;
+    }
+    let slot = si as u16;
+    let here = r.slots.get(si).filter(|s| s.zone == zone::exile(r.n));
+    if here.is_some_and(|s| {
+        let incarnation = s.incarnation;
+        given(r, ObjRef { slot, incarnation })
+    }) {
+        c.family |= gx_prog::filter::atom::family::SUSPEND;
+    }
 }
 
 /// Emits one `TriggerPend` of `ability` from `source`, controlled by `owner`.

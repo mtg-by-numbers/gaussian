@@ -5,6 +5,8 @@
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | `PlayerRule::HandSize` `"Unlimited"` | `Rule::NoMaxHandSize` | 402.2 |
+//! | `PlayerRule::HandSize` `Adjust` a constant | `Rule::HandSizeBy(n)` | 402.2 |
+//! | `PlayerRule::Prohibit` `PlayLand` of any land from anywhere | `Rule::CantPlayLands` | 305.2, 101.2 |
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
 //! | `PlayerRule::GrantKeyword` `"Hexproof"` | `Rule::Hexproof` | 702.11c |
@@ -12,10 +14,9 @@
 //! | `PlayerRule::Visibility` for `"Everyone"` of a hand or the top card of a library | `Change::PlayRevealed { hand, alone: false }` | 401.5, 402.3, 701.20 |
 //! | `PlayerRule::RetainMana { colors }` | one `Change::RetainMana(colour)` per colour | 500.5, 106.4 |
 //!
-//! The subject must be this static's controller ("you",
-//! `PlayerSet::One(AbilityController)`), which is the one subject the reader
-//! serves: it walks the permanents a seat controls. Any other subject refuses
-//! `shape:player rule players`. Refused by shape, one reason each: another
+//! The subject is this static's controller ("you"), its opponents or every player ([`subject`]); any
+//! other refuses `shape:player rule players`. A play permission and a boast discount are the
+//! controller's alone. Refused by shape, one reason each: another
 //! hand size (`shape:hand size`), another land-play count
 //! (`shape:additional land plays`), an empty or unknown colour list for retained
 //! mana (`shape:retain mana colours`), another timing (`shape:spell timing`),
@@ -67,8 +68,8 @@ fn owned(c: &Value) -> Option<&Value> {
         return None;
     }
     let a = args(c);
-    let (k, _) = only(a)?;
-    OWNED.contains(&k).then_some(a)
+    let (k, v) = only(a)?;
+    (OWNED.contains(&k) || k == "Prohibit" && only(v)?.0 == "PlayLand").then_some(a)
 }
 
 /// The number of additional land plays a `AdditionalLandPlays` names
@@ -85,6 +86,34 @@ pub(crate) fn land_plays(rule: &Value) -> Result<u8, Refusal> {
         .and_then(|n| u8::try_from(n).ok())
         .filter(|n| *n > 0)
         .ok_or_else(|| shape("additional land plays"))
+}
+
+/// The number an `Adjust` of the maximum hand size names (CR 402.2): a constant that is not zero.
+fn hand_change(v: &Value) -> Result<i8, Refusal> {
+    let by = match only(v) {
+        Some(("Adjust", n)) if kind(n) == Some("Constant") => args(n).int(),
+        _ => None,
+    };
+    by.and_then(|n| i8::try_from(n).ok())
+        .filter(|n| *n != 0)
+        .ok_or_else(|| shape("hand size"))
+}
+
+/// "Can't play lands" (CR 305.2, 101.2): any land, from anywhere. A ban on some lands or from one
+/// zone refuses.
+fn land_ban(v: &Value) -> Result<Rule, Refusal> {
+    let bad = || shape("land ban");
+    let Some(("PlayLand", x)) = only(v) else {
+        return Err(bad());
+    };
+    super::statics::check_keys(x, &["filter", "from"]).map_err(|_| bad())?;
+    let any = x
+        .get("filter")
+        .is_some_and(|f| f.str() == Some("Any") || kind(f) == Some("Any"));
+    if !any || x.get("from").is_some_and(|z| !z.is_null()) {
+        return Err(bad());
+    }
+    Ok(Rule::CantPlayLands)
 }
 
 /// The colours a `RetainMana` names, one change each (CR 500.5, 106.4): a
@@ -185,7 +214,10 @@ fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
         Some(("HandSize", s)) if s.str() == Some("Unlimited") => {
             Change::Rule(Box::new(Rule::NoMaxHandSize))
         }
-        Some(("HandSize", _)) => return Err(shape("hand size")),
+        // CR 402.2: "is reduced by", "is increased by". A size that is set refuses: the last effect
+        // that sets it would win (CR 613.7), and no row says when it began.
+        Some(("HandSize", s)) => Change::Rule(Box::new(Rule::HandSizeBy(hand_change(s)?))),
+        Some(("Prohibit", v)) => Change::Rule(Box::new(land_ban(v)?)),
         Some(("AdditionalLandPlays", v)) => {
             Change::Rule(Box::new(Rule::ExtraLands(land_plays(v)?)))
         }
@@ -214,13 +246,10 @@ fn subject(players: &Value) -> Option<PlayerSet> {
     })
 }
 
-/// The subject of a [`change`]: this static's controller, and no other player set.
+/// The subject of a static's changes ([`subject`]).
 fn who(affected: &Value) -> Result<PlayerSet, Refusal> {
-    affected
-        .get("Players")
-        .and_then(subject)
-        .filter(|p| *p == PlayerSet::One(PlayerRef::You))
-        .ok_or_else(|| shape("player rule players"))
+    let set = affected.get("Players").and_then(subject);
+    set.ok_or_else(|| shape("player rule players"))
 }
 
 /// The bare action the change `c` prohibits ("GainLife").
@@ -276,9 +305,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         // CR 401.5, 402.3: alone, "play with ... revealed" may speak of other players too.
         let shown: Vec<_> = changes.iter().filter_map(permit::revealed).collect();
         if shown.len() == changes.len() {
-            let set = affected.get("Players").and_then(subject);
             return Ok(Ability::Static(StaticAbility {
-                scope: Scope::Players(set.ok_or_else(|| shape("player rule players"))?),
+                scope: Scope::Players(who(affected)?),
                 changes: shown,
                 cond: None,
             }));
@@ -290,6 +318,11 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             .collect();
         let (permits, others): (Vec<_>, Vec<_>) =
             changes.into_iter().partition(|c| permit::owned(c));
+        // CR 401.5, 601.3: a look at the top card and a permission to play are the controller's; no
+        // card gives one to each player or to the opponents, so nothing shows how it would be played.
+        if !permits.is_empty() && who != PlayerSet::One(PlayerRef::You) {
+            return Err(shape("player rule players"));
+        }
         let mut changes = others
             .into_iter()
             .map(change)

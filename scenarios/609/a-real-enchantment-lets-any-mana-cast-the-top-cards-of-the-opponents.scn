@@ -1,0 +1,54 @@
+# Three seats. At its controller's upkeep the top card of each opponent's library is exiled, not their
+# own. They may cast spells from among those cards this turn with mana of any colour (CR 609.4b): a
+# green creature is cast with black mana, and the land is no spell.
+scenario a-real-enchantment-lets-any-mana-cast-the-top-cards-of-the-opponents
+cites 609.4b
+source cr-rule 609.4b
+seats 3
+format commander
+tag exile library permission mana oracle multiplayer
+def "Stand-in Tops" oracle 6807167a-e290-4259-940e-3cbbfa75d0a1
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Tops" as @e
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 battlefield "Stand-in Swamp" as @s2
+card p1 library "Stand-in Bear" as @own
+card p1 library "Stand-in Bear" x 3
+card p2 library "Stand-in Bear" as @b2
+card p2 library "Stand-in Bear" x 3
+card p3 library "Stand-in Forest" as @f3
+card p3 library "Stand-in Bear" x 3
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b2 exile
+zone @f3 exile
+zone @own library
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+castable-as @b2 held-colour
+not-castable-as @f3 held-colour
+
+[actions]
+p1 cast @b2 as held-colour pay @s1 pay @s2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b2 battlefield
+controller @b2 p1

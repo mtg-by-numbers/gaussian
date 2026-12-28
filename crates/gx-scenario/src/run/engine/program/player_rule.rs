@@ -43,7 +43,7 @@ pub(super) fn row(
     for r in &d.player_rule.rules {
         row.player_rules.push(match r {
             RuleWord::NoMaxHand => PlayerRule {
-                kind: kind::NO_MAX_HAND,
+                kind: kind::HAND_SIZE,
                 ..PlayerRule::NONE
             },
             RuleWord::ExtraLands(n) => PlayerRule {

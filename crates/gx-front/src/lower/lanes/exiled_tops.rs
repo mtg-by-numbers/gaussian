@@ -22,11 +22,9 @@ use gx_ir::ability::Ability;
 /// The parser kinds this lane lowers: none here (`ObjectSet::LibraryTops` is in `lower::kinds::LOWERED`).
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks.
-pub const HOOKS: Hooks = Hooks {
-    ability: Some(ability),
-    ..Hooks::NONE
-};
+/// This lane's hooks: none. `lower::ability` asks [`ability`] before the lanes that mark the moved
+/// cards, since a mark reads the instructions before it, which have to be in the form that lowers.
+pub const HOOKS: Hooks = Hooks::NONE;
 
 /// A loop variable no body of the release uses: ids there count from 0.
 const EACH: i64 = 0xEF;
@@ -42,7 +40,7 @@ fn node(k: &str, a: Value) -> Value {
 }
 
 /// An ability with such a move: lowered from the copy with loops.
-fn ability(a: &Value) -> Answer<Ability> {
+pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     match body_map_with(a, &rewrite) {
         Ok(Some(c)) => Some(super::m1_thisway::lowered_copy(a, &c)),
         Ok(None) => None,
@@ -63,10 +61,13 @@ fn rewrite(ins: &[Value], _lead: usize) -> Swap<Vec<Value>> {
     Ok(changed.then_some(out))
 }
 
-/// Whether `v` lets a player play cards.
+/// Whether `v` lets a player play cards, now (CR 608.2g) or for a time.
 fn permits(v: &Value) -> bool {
     let op = field(args(v), "operation");
     let changes = field(args(op), "changes").arr().unwrap_or(&[]);
+    if kind(op) == Some("PlayCards") {
+        return true;
+    }
     kind(op) == Some("CreateContinuousEffect")
         && changes.iter().any(|c| args(c).get("PlayPermission").is_some())
 }

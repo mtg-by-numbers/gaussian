@@ -1,4 +1,4 @@
-//! Compiling `Effect::CreateTokensAttacking` (CR 508.4, 111.1): collected into
+//! Compiling `EnterState::Attacking` (CR 508.4, 111.1): collected into
 //! `s0`, then per token `ENTER_ATTACKING` and, for the choice, `RESELECT`.
 
 gx_alloc::install!();
@@ -8,7 +8,7 @@ use gx_compile::routine::{self, assemble_text};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::PlayerRef;
 use gx_ir::players::{ForEach, Seats};
-use gx_ir::tokens::{CreateTokens, TokenFace};
+use gx_ir::tokens::{CreateTokens, EnterState, TokenFace, TokensEnter};
 use gx_ir::value::Value;
 
 fn made(count: i32) -> Box<CreateTokens> {
@@ -17,6 +17,12 @@ fn made(count: i32) -> Box<CreateTokens> {
         who: PlayerRef::You,
         face: TokenFace::default(),
     })
+}
+
+/// One tapped token that enters in `state`.
+fn entering(state: EnterState) -> Effect {
+    let make = Effect::CreateTokensTapped(made(1));
+    Effect::TokensEnter(Box::new(TokensEnter { make, state }))
 }
 
 fn body(effects: Vec<Effect>) -> Body {
@@ -52,7 +58,7 @@ fn each_opponent(body: Vec<Effect>) -> Effect {
 /// the token's controller's `RESELECT`.
 #[test]
 fn a_token_attacking_by_the_controllers_choice() {
-    let one = Effect::CreateTokensAttacking(made(1), true, None);
+    let one = entering(EnterState::Attacking(None));
     assert_ops(
         vec![one],
         "COLLECT_NEXT s0\n\
@@ -92,7 +98,7 @@ fn each_opponent_tail(enter: &str) -> String {
 
 #[test]
 fn a_token_attacking_the_loops_player() {
-    let at = Effect::CreateTokensAttacking(made(1), true, Some(PlayerRef::Bound(0)));
+    let at = entering(EnterState::Attacking(Some(PlayerRef::Bound(0))));
     assert_ops(
         vec![each_opponent(vec![at])],
         &each_opponent_tail("ENTER_ATTACKING r6, r2\n"),
@@ -103,7 +109,7 @@ fn a_token_attacking_the_loops_player() {
 /// controller's `RESELECT` of that seat (plus one) alone.
 #[test]
 fn a_token_attacking_the_loops_player_or_a_planeswalker() {
-    let at = Effect::CreateTokensAttackingOrWalker(made(1), true, PlayerRef::Bound(0));
+    let at = entering(EnterState::AttackingOrWalker(PlayerRef::Bound(0)));
     assert_ops(
         vec![each_opponent(vec![at])],
         &each_opponent_tail("ENTER_ATTACKING r6, r2\nADD r3, r2, #1\nRESELECT r6, r3\n"),
@@ -114,7 +120,7 @@ fn a_token_attacking_the_loops_player_or_a_planeswalker() {
 /// inside one.
 #[test]
 fn inside_another_batch_it_refuses() {
-    let at = Effect::CreateTokensAttacking(made(1), true, Some(PlayerRef::Bound(0)));
+    let at = entering(EnterState::Attacking(Some(PlayerRef::Bound(0))));
     let both = each_opponent(vec![Effect::CreateTokens(made(1)), at]);
     let err = routine::compile(&body(vec![both]), &Subtypes::default()).unwrap_err();
     assert_eq!(err, "engine:token attacking in a batch");
@@ -130,9 +136,9 @@ fn token_copy_and_card_put_attacking_collect_and_reselect() {
          RESELECT r1, #256\nNEXT #{}\nRET",
         b + 6, b + 5, b + 1, b + 13, b + 6
     );
-    let copy = Effect::CreateTokenCopiesAttacking(Box::new(CopyTokens {
+    let copy = Effect::TokensEnter(Box::new(TokensEnter { make: Effect::CreateTokenCopies(Box::new(CopyTokens {
         count: Value::Fixed(1), who: PlayerRef::You, of: ObjRef::Source, except: CopyExcept::default(), tapped: true,
-    }), None);
+    })), state: EnterState::Attacking(None) }));
     assert_ops(vec![copy], &format!("COLLECT_NEXT s0\nCREATE_TOKEN_COPY_TAPPED r0, ctx.self, ctx.controller\n{}", tail(2)));
     let put = Effect::Library(Box::new(Library::PutAttacking {
         from: Chosen::Set(ObjSet::One(ObjRef::Source)), controller: PlayerRef::You,

@@ -15,7 +15,7 @@ use crate::act::lki::BeforeRow;
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, bucket};
 use gx_state::store::d08_triggers::TrigEntry;
-use gx_state::zone::{self, ZoneClass, unpack_dest};
+use gx_state::zone::{self, Cause, ZoneClass, unpack_dest};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
@@ -40,6 +40,9 @@ pub(super) fn candidates<G: EmitStore + ?Sized>(
         if gx_state::mutant::on("token-leaving-ceases-at-once") && token_left(g, ev, c) {
             c = ZoneClass::Cease;
         }
+        if ev.cause == Cause::Play as u8 && c != ZoneClass::Enter {
+            return Some(played_elsewhere(idx, c));
+        }
         if idx.zq() & (1 << c as u16) == 0 {
             return None;
         }
@@ -48,6 +51,23 @@ pub(super) fn candidates<G: EmitStore + ?Sized>(
         ZoneClass::Enter
     };
     Some(idx.bucket(bucket::id(kind, cl)))
+}
+
+/// The candidate entries for a land play whose land goes to another zone than the battlefield (a
+/// move of class `c`; CR 614.6): those that hear such a move, and those that hear the play itself
+/// (CR 305.1, 116.2a), which happened wherever the land is put.
+#[cold]
+#[inline(never)]
+fn played_elsewhere(idx: &TrigIndex<'_>, c: ZoneClass) -> Bits {
+    let mut set = idx.bucket(bucket::id(K::ZoneMove, c));
+    // Engine point (CR 305.1, 614.6): wrong, only a land that enters was played.
+    if !gx_state::mutant::on("land-play-heard-only-as-it-enters") {
+        let plays = idx.bucket(bucket::id(K::ZoneMove, ZoneClass::Other));
+        for (to, of) in set.iter_mut().zip(plays) {
+            *to |= of;
+        }
+    }
+    set
 }
 
 /// The class of the `ZoneMove` `ev` from zone `from`, as a trigger hears it. A phased-in permanent
@@ -152,7 +172,7 @@ pub(super) struct Seen<'a> {
     pub(super) from: u8, // `Match::from`
     /// The row's place in the batch (its `Matches::before` slot).
     pub(super) ri: usize,
-    /// The card a discard row discards (`BeforeRow::discarded`).
+    /// The card a discard row discards or a land play plays (`BeforeRow::discarded`).
     pub(super) card: u16,
 }
 
@@ -608,36 +628,34 @@ fn main_phase(s: u32) -> bool {
         || s == u32::from(id::MAIN2) && !gx_state::mutant::on("next-main-is-precombat")
 }
 
-/// The tests after the bucket: qualifier, subject filter, "one or more",
-/// a once-only delayed trigger, and the intervening "if" (CR 603.4).
-pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+/// The tests [`test_entry`] makes of an event by its kind, for any kind but a move: the answer
+/// when one of them settles it.
+fn own_kind<G: EmitStore + ?Sized>(
     g: &mut G,
-    d: &D,
     prog: &dyn Program,
     (idx, e): (&TrigIndex<'_>, &TrigEntry),
     at: &Seen<'_>,
-    batch: u16,
     m: &Matches,
-) -> EntryMatch {
+) -> Option<EntryMatch> {
     let ev = at.ev;
     if kind_of(ev.kind) == Some(K::StepBegin)
         && e.qualifier != 0
         && ev.c() + 1 != u32::from(e.qualifier)
         && !(e.qualifier == gx_prog::delayed::EITHER_MAIN && main_phase(ev.c()))
     {
-        return EntryMatch::None;
+        return Some(EntryMatch::None);
     }
     if !crate::replace::chance::trig_ok(ev, e.qualifier) {
-        return EntryMatch::None;
+        return Some(EntryMatch::None);
     }
     // CR 121.4: a draw from an empty library draws no card, so
     // nothing triggers; the row itself stays for 704.5b and draw replacements.
     if kind_of(ev.kind) == Some(K::Draw) && m.before().get(at.ri).is_some_and(|b| b.no_card()) {
-        return EntryMatch::None;
+        return Some(EntryMatch::None);
     }
     // CR 122.1a, 702.63a: a counters row's qualifier is the counter kind it hears.
     if !last_removed::heard(g, ev, e.qualifier, || last_removed::every(prog, e)) {
-        return EntryMatch::None;
+        return Some(EntryMatch::None);
     }
     // CR 603.2c, 608.2f: the counters one instruction puts on one object are
     // one event, so a counters row already matched for this object in the
@@ -654,7 +672,28 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 603.2c: a row that hears each counter hears those of every placement.
         && !last_removed::each(prog, e)
     {
-        return EntryMatch::Fold;
+        return Some(EntryMatch::Fold);
+    }
+    None
+}
+
+/// The tests after the bucket: qualifier, subject filter, "one or more",
+/// a once-only delayed trigger, and the intervening "if" (CR 603.4).
+pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (idx, e): (&TrigIndex<'_>, &TrigEntry),
+    at: &Seen<'_>,
+    batch: u16,
+    m: &Matches,
+) -> EntryMatch {
+    let ev = at.ev;
+    // A move, of which a batch holds the most, has no test of its own kind.
+    if ev.kind != K::ZoneMove as u8
+        && let Some(out) = own_kind(g, prog, (idx, e), at, m)
+    {
+        return out;
     }
     // CR 603.2h: a once-each-turn row that fired this turn is spent (once a batch below).
     // CR 603.2h: the events of one printed ability share the limit, so a row of

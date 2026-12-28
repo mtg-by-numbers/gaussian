@@ -8,6 +8,18 @@ const _: () = {
     assert!(seat_at::LIFE - seat_at::COMMANDER == 12);
 };
 
+/// The record of data region `REG` that `event` `ev` writes at `offset` of `target`.
+#[inline(always)]
+fn data_rec<const REG: u8>(target: u16, offset: usize, ev: u16) -> UndoRec {
+    UndoRec {
+        region: REG,
+        len: 0,
+        target,
+        offset: offset as u16,
+        event: ev,
+    }
+}
+
 /// Pushes `prior` bytes of data region `REG` into `mb` without borrowing all of `Regions`.
 #[inline]
 fn push_region<const REG: u8>(
@@ -20,14 +32,7 @@ fn push_region<const REG: u8>(
     if !region::is_data(REG) {
         return Err(CapacityExceeded::record(prior.len()).into());
     }
-    let rec = UndoRec {
-        region: REG,
-        len: 0,
-        target,
-        offset: offset as u16,
-        event: ev,
-    };
-    mb.push_data(rec, prior)?;
+    mb.push_data(data_rec::<REG>(target, offset, ev), prior)?;
     Ok(())
 }
 
@@ -318,6 +323,21 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: u16,
     ) -> Result<(), EmitError> {
         push_region::<REG>(self.mb, target, offset, prior, ev)
+    }
+
+    /// [`Self::save`] of a whole row, whose length its type gives.
+    #[inline]
+    pub(super) fn save_image<const REG: u8, const N: usize>(
+        &mut self,
+        target: u16,
+        offset: usize,
+        prior: &[u8; N],
+        ev: u16,
+    ) -> Result<(), EmitError> {
+        const { assert!(region::is_data(REG)) };
+        self.mb
+            .push_image(data_rec::<REG>(target, offset, ev), prior)?;
+        Ok(())
     }
 
     #[inline]

@@ -96,7 +96,7 @@ doc comment names its page.
 | | `filter` | filter records, clauses and read-sets | `filter` |
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
 | | `part` | what each kind of cost part is: one line per kind, which makes its number and its entry ([05](05-cast-resolve.md#cost-parts)) | `table` |
-| | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c): the kinds, the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
+| | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c), or spells and permanents that a rule of the game passes over (CR 701.6a, 704.5j): the kinds, whom a rule binds (`whom`: its controller, each player or each opponent), the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
 | | `repl` | the one code table of replacement and prevention entries (CR 614.1, 615.1, 616.1): `class`, `flags`, `qual`, `filter`, `program`, `routine` and their sub-codes, shared by `gx-view` and `gx-compile` | `table` |
 | | `static_cond` | the one table of static ability condition codes (`gate`; CR 611.3a): zone masks, wake bits, build vs layer-walk timing, index packing, negation, and combat tap reads, shared by `gx-compile`, `gx-view` and `gx-core` | `table` |
 | | `cond_tree` | one tree of "and", "or", "not" and "some player" over conditions the caller knows by number (CR 608.2c, 611.3a), of a fixed size and depth; names no condition code. Static conditions hang on it (`static_cond::COMPOUND`); see [06-layers.md](06-layers.md) "Static conditions" | `table` |
@@ -128,7 +128,7 @@ doc comment names its page.
 | | `control::combat` | `DeclareAttackers`, `DeclareBlockers`, `CombatDamage` (CR 506 to 511) | `frame` |
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |
 | | `control::combat::map` | proposed, not built: the attack and block maps with their facts, and the reason a pair or `DONE` is withheld ([27](27-decision-api.md)) | `check`, `decision` |
-| | `control::player_rules` | the player rules a seat has now (CR 402.2, 305.2, 601.3e, 702.11c): one battlefield walk per read, behind the program's flag | `check` |
+| | `control::player_rules` | the player rules a seat has now (CR 402.2, 305.2, 601.3e, 702.11c): one battlefield walk per read, behind the program's flag; other players' permanents only in a program with a rule that binds more than its controller (`rare::WIDE_RULE`) | `check` |
 | | `control::monitor` | the rules monitors: what every reachable position must satisfy, checked by one hook after every `step` and `apply` of an armed thread; test builds only ([00-invariants](00-invariants.md#rules-monitors)) | `check` |
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
 | | `control::rad` | the rad counters' inherent triggered ability and the rows it stages (CR 122.1i, 729.1) | `event` |

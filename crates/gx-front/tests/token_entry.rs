@@ -1,11 +1,12 @@
 //! `CreateTokens` whose `entry.states` is one `Attacking` lowers to
-//! `Effect::CreateTokensAttacking` (CR 508.4, 506.3, 111.1), tapped or not, for
+//! `EnterState::Attacking` (CR 508.4, 506.3, 111.1), tapped or not, for
 //! the controller's choice or the loop's player. Hand-written samples.
 
 gx_alloc::install!();
 
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::PlayerRef;
+use gx_front::ir::tokens::EnterState;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::effects_of;
 
@@ -32,7 +33,10 @@ fn attacking(player: &str, walker: bool) -> String {
 
 fn made(v: &Value) -> Result<(bool, Option<PlayerRef>), String> {
     match effects_of(v)?.as_slice() {
-        [Effect::CreateTokensAttacking(_, tapped, at)] => Ok((*tapped, *at)),
+        [Effect::TokensEnter(x)] => match x.state {
+            EnterState::Attacking(at) => Ok((matches!(x.make, Effect::CreateTokensTapped(_)), at)),
+            s => Err(format!("{s:?}")),
+        },
         x => Err(format!("{x:?}")),
     }
 }
@@ -64,7 +68,9 @@ fn a_named_player_or_a_planeswalker_they_control_lowers() {
     let v = op(&attacking(BOUND0, true), true, ONE, RECIPE);
     assert!(matches!(
         effects_of(&v).as_deref(),
-        Ok([Effect::CreateTokensAttackingOrWalker(_, true, PlayerRef::Bound(0))])
+        Ok([Effect::TokensEnter(x)])
+            if x.state == EnterState::AttackingOrWalker(PlayerRef::Bound(0))
+                && matches!(x.make, Effect::CreateTokensTapped(_))
     ));
     refused(&op(&attacking("null", true), true, ONE, RECIPE), "engine:token entry");
 }
@@ -111,8 +117,8 @@ fn move_bf(tapped: bool, counters: &str, state: &str) -> Value {
 fn token_copy_and_card_put_attacking_lower() {
     use gx_front::ir::{effect::Counter, library::Library::PutAttacking};
     let c = op(&attacking("null", false), true, ONE, COPY_RECIPE);
-    assert!(matches!(effects_of(&c).as_deref(), Ok([Effect::CreateTokenCopiesAttacking(k, None)]) if k.tapped));
-    refused(&op(&attacking(BOUND0, true), true, ONE, COPY_RECIPE), "engine:token entry");
+    assert!(matches!(effects_of(&c).as_deref(), Ok([Effect::TokensEnter(x)])
+        if x.state == EnterState::Attacking(None) && matches!(&x.make, Effect::CreateTokenCopies(k) if k.tapped)));
     let plain = move_bf(true, "", &attacking("null", false));
     assert!(matches!(effects_of(&plain).as_deref(), Ok([Effect::Library(l)]) if matches!(&**l, PutAttacking { tapped: true, counters: None, at: None, .. })));
     let plus = r#"[{"PowerToughness":[1,1]},{"args":1,"kind":"Constant"}]"#;

@@ -129,7 +129,7 @@ impl<G: Layout> Game<G> {
     /// permanent's copiable face changes, copies that change onto live
     /// token copies of the same card outside `emit`.
     fn copy_tracks_original(&mut self, b: &Before) {
-        const FACE_BITS: u16 = status::TRANSFORMED | status::FLIPPED;
+        const FACE_BITS: u16 = status::FLIPPED;
         let updates: Vec<(usize, u8, u16)> = {
             let r = self.g.regions();
             let bf = zone::battlefield(r.n);

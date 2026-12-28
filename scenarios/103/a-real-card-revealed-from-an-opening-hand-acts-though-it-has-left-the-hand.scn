@@ -1,0 +1,76 @@
+# Four seats, p1 starts. p2 reveals a card from its opening hand (CR 103.6b): the others see that card and no other of the
+# hand. The card is exiled in p1's turn; at p2's first upkeep p2 scries 3 all the same.
+scenario a-real-card-revealed-from-an-opening-hand-acts-though-it-has-left-the-hand
+cites 103.6b
+source cr-rule 103.6b
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Seer" oracle d1108bd1-87b2-4795-9690-54ff4504e04f
+
+[setup]
+card p1 library "Filler Card" as @f
+card p1 library "Filler Card" x 11
+card p2 library "Stand-in Seer" as @s
+card p2 library "Filler Card" as @h
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[expect]
+known @s p2
+not-known @s p1
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p2 choose
+offered choose @s
+offered choose done
+
+[actions]
+p2 choose @s
+
+[expect]
+zone @s hand
+not-known @h p1
+not-known @h p3
+known @s p1
+known @s p2
+known @s p3
+known @s p4
+count p1 stack 0
+decision p1 priority upkeep
+
+[actions]
+p1 pass-to p1 main1
+p1 op EXILE @s
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @f
+
+[expect]
+zone @s exile
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose

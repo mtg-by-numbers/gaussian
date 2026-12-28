@@ -1,0 +1,45 @@
+# A sorcery shuffles its controller's library and exiles its top card, which they may play this turn
+# without paying its mana cost (Oracle id b3739b5a-5731-4c64-a244-815a363b0d5c). Casting a card
+# prototyped is no alternative cost (CR 719.3): the card (Oracle id
+# 7644148f-3b26-447d-9f52-28c94c111b69) is cast for nothing the normal way or prototyped, and prototyped
+# it is the smaller creature.
+scenario a-real-prototype-card-cast-for-nothing-may-be-prototyped
+cites 601.3e
+source cr-rule 601.3e
+seats 2
+format duel
+tag spell exile cast free oracle
+def "Stand-in Gift" oracle b3739b5a-5731-4c64-a244-815a363b0d5c
+def "Small Golem" oracle 7644148f-3b26-447d-9f52-28c94c111b69
+
+[setup]
+card p1 hand "Stand-in Gift" as @gift
+card p1 library "Small Golem" as @card
+card p2 library "Filler Card" x 8
+mana p1 {U}{U}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+tape shuffle p1 1
+
+[actions]
+p1 cast @gift
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @card exile
+castable-as @card plotted
+castable-as @card plotted-other
+
+[actions]
+p1 cast @card as plotted-other
+p1 pass
+p2 pass
+
+[expect]
+zone @card battlefield
+power @card 2
+toughness @card 3
+pool p1 0

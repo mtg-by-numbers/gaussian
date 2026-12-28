@@ -43,6 +43,9 @@ include!(env!("GX_GEN_LAYOUTS"));
 /// taps an untapped creature they control".
 pub const TAPPED_BY_ITS_CONTROLLER: u16 = 1;
 
+/// The second operand of `REGENERATE` that makes no shield: the permanent can't be regenerated this turn
+/// (CR 701.19c). A shield's duration code is far below.
+pub const CANT_REGENERATE: u16 = 0x100;
 /// The choice-slot immediate of `CHOOSE_VALUE` that offers `n` options is
 /// `OPTION_BASE + n` (CR 608.2d, 700.2; `gx-core::control::choose::option`);
 /// immediate 0 chooses a card name.
@@ -95,6 +98,39 @@ pub const SHIELD_PLAIN: u16 = 0x80;
 pub const SHIELD_BODY_ONCE: u16 = 1 << 10;
 /// Beside [`SHIELD_BODY_ONCE`]: the row covers the next `b` damage, so 0 makes none (CR 615.7).
 pub const SHIELD_BODY_COUNTED: u16 = 1 << 11;
+/// Where the `form` of a body row holds the code of what ends it, two bits: the shield row's own
+/// `expires` code (07-shield.toml; CR 611.2a).
+const SHIELD_BODY_ENDS: u32 = 12;
+
+/// The body row `form` that ends as the code `ends` says; `None` for a form that is no body row, and
+/// for a code no effect may state: 2 has no clock at all.
+pub const fn with_body_ends(form: u16, ends: u8) -> Option<u16> {
+    if form & 0xFF >= SHIELD_PLAIN || !matches!(ends, 0 | 1 | 3) {
+        return None;
+    }
+    Some(form & !(3 << SHIELD_BODY_ENDS) | (ends as u16) << SHIELD_BODY_ENDS)
+}
+
+/// The code of what ends the body row of `form`; `None` where [`with_body_ends`] writes none. In a
+/// form of a chosen source the same bits are properties of that source ([`SHIELD_PROPS_SHIFT`]).
+pub const fn body_ends(form: u16) -> Option<u8> {
+    let ends = (form >> SHIELD_BODY_ENDS & 3) as u8;
+    if form & 0xFF >= SHIELD_PLAIN || ends == 2 {
+        None
+    } else {
+        Some(ends)
+    }
+}
+
+/// No form with source properties or a destination in its high byte is a body row's.
+const _: () = {
+    let mut form = 0u16;
+    while form <= 0xFF {
+        assert!(!(once_source(form) || redirect_dest(form)) || body_ends(form).is_none());
+        form += 1;
+    }
+};
+
 /// `SHIELD`'s recipient `a` for a row that keeps no one object or player: no seat's
 /// departure ends it (CR 611.2a, 800.4a). `gx_state::event::SEAT_NONE`, held equal in gx-core.
 pub const SHIELD_NO_RECIPIENT: u16 = 15;

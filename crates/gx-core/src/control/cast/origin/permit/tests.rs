@@ -9,6 +9,7 @@ const fn row(until: u8) -> Permit {
         price: price::OWN,
         spells: None,
         cond: gx_prog::spell::Cond::NONE,
+        into_exile: false,
     }
 }
 

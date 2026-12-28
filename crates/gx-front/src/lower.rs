@@ -37,6 +37,7 @@ mod kinds;
 pub mod mech;
 pub mod meld;
 pub mod misread;
+pub mod opening;
 mod paragraphs;
 pub mod play;
 pub mod predefined;
@@ -60,6 +61,7 @@ pub mod arith;
 mod arrived;
 pub mod atkdef;
 pub mod attach;
+pub mod chosen;
 pub mod cmdr;
 pub mod costred;
 pub(crate) mod dice;
@@ -86,6 +88,7 @@ pub mod mostlife;
 mod pick_together;
 pub(crate) mod picks;
 pub(crate) mod thisway_lki;
+mod token_entry;
 mod token_may;
 mod total_word;
 mod xrun;
@@ -635,7 +638,7 @@ pub(crate) fn judge_as(
                 && !mech::kw3::cascade_given::exempt(a, k)
                 && !filter::paid_performed_exempt(a, k)
             {
-                match lanes::m1_z12::refuse(a, k).or_else(|| lanes::m1_t4_range::refuse(a, k)) {
+                match lanes::m1_t4_range::refuse(a, k) {
                     Some(names) => missing_set.extend(names),
                     None => {
                         missing_set.insert(k.clone());

@@ -277,8 +277,8 @@ fn an_attack_at_the_leader_is_the_defender_most_life_test() {
 }
 
 /// CR 702.105a, 508.1: the same player set in the attack event is tested once,
-/// when the attack is declared (dethrone's own shape); on any attackers but
-/// the source, or any other player set, it refuses.
+/// when the attack is declared (dethrone's own shape), and so is "the least life"; on any
+/// attackers but the source it refuses.
 #[test]
 fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
     let event = |attackers: &str, defenders: &str| {
@@ -297,7 +297,12 @@ fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
     let any = r#"{"args":"Creature","kind":"CardType"}"#;
     assert!(lowered(&triggered(&event(any, &leader), "null")).is_err());
     let least = leader.replace("Maximum", "Minimum");
-    assert!(lowered(&triggered(&event(me, &least), "null")).is_err());
+    let (event, effects) = lowered(&triggered(&event(me, &least), "null")).expect("lowers");
+    assert!(event.names_attacked(), "{event:?}");
+    let Some(Effect::Intervening(Cond::OnEvent(once))) = effects.first() else {
+        panic!("not tested once: {effects:?}");
+    };
+    assert_ne!(**once, Cond::DefenderHasMostLife);
 }
 
 /// CR 603.2, 119.3, 102.1: "whenever you lose life for the first time each
@@ -390,4 +395,44 @@ fn two_places_of_one_count_are_disjoint() {
     let overlap = gx_front::lower::anyof::overlap;
     assert!(!overlap(&nth(1), &nth(2)));
     assert!(overlap(&nth(2), &nth(2)));
+}
+
+/// CR 603.2, 701.26a: "if it's the first time that creature has become tapped this turn" counts each
+/// permanent's own taps, and the test of what it is goes onto the event; the same words around another
+/// event refuse, and so does "the first time each turn" of any permanent's tap.
+#[test]
+fn the_first_tap_of_each_permanent_lowers() {
+    let creature = r#"{"args":"Creature","kind":"CardType"}"#;
+    let tap = |event: &str| format!(r#"{{"Object":{{"event":"{event}","objects":{{"kind":"Any"}}}}}}"#);
+    let first = |event: &str| format!(r#"{{"FirstForObjectEachTurn":{}}}"#, tap(event));
+    let each = TriggerEvent::NthEachTurn(Box::new(TriggerEvent::BecomesTapped(Filter::Any)), 1);
+    assert_eq!(ev(&first("BecomesTapped")), Ok(each));
+    assert_eq!(
+        ev(&first("BecomesUntapped")),
+        Err("EventSpec::FirstForObjectEachTurn".to_owned())
+    );
+    assert_eq!(
+        ev(&format!(r#"{{"FirstEachTurn":{}}}"#, tap("BecomesTapped"))),
+        Err("shape:nth each turn".to_owned())
+    );
+    let tested = format!(
+        r#"{{"Filtered":{{"condition":{{"args":[{{"args":{{"filter":{creature},"object":{{"kind":"EventSubject"}}}},
+            "kind":"ObjectMatches"}},{{"args":{{"kind":"AbilityController"}},"kind":"PlayerIsActive"}}],"kind":"AllOf"}},
+            "event":{}}}}}"#,
+        first("BecomesTapped")
+    );
+    let Ok((event, _)) = lowered(&triggered(&tested, "null")) else {
+        panic!("a triggered ability");
+    };
+    let TriggerEvent::NthEachTurn(inner, 1) = event else {
+        panic!("a first time: {event:?}");
+    };
+    assert!(matches!(*inner, TriggerEvent::BecomesTapped(f) if f != Filter::Any));
+}
+
+/// CR 700.4, 603.6c: "leaves the battlefield without dying" is an event of its own.
+#[test]
+fn leaving_without_dying_lowers() {
+    let left = r#"{"Object":{"event":"LeavesWithoutDying","objects":{"kind":"Any"}}}"#;
+    assert_eq!(ev(left), Ok(TriggerEvent::LeavesAlive(Filter::Any)));
 }

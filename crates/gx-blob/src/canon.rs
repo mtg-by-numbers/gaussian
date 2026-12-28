@@ -470,6 +470,7 @@ fn until_is_obj(r: &CeRecord) -> bool {
             | dur::WHILE_CONTROLLED
             | dur::WHILE_TAPPED
             | dur::WHILE_PHASED_IN
+            | dur::UNTIL_CAST
     )
 }
 

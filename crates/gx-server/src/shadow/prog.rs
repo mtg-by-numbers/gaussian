@@ -876,7 +876,12 @@ pub(super) fn stack_ability_routine(
     let leaves = |on: On| {
         matches!(
             on,
-            On::Die | On::Leave | On::LeaveToExile | On::LeaveToHand | On::ToGraveyard
+            On::Die
+                | On::Leave
+                | On::LeaveAlive
+                | On::ToExile(_)
+                | On::LeaveToHand
+                | On::ToGraveyard
         )
     };
     let by_zone: Vec<_> = trigs

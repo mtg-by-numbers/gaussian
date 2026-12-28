@@ -1,0 +1,59 @@
+# Four seats. A real enchantment (Oracle id 8b067e44-2001-4b49-aa4a-2c86f8929751) exiles lands with different
+# names as it enters; in its controller's end step one of the cards it exiled, at random, comes in tapped. A
+# land card exiled by nothing of it is not among them (CR 607.2a).
+scenario a-real-enchantment-puts-one-of-its-exiled-lands-in-each-end-step
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle multiplayer exile search random
+def "Stand-in Paths" oracle 8b067e44-2001-4b49-aa4a-2c86f8929751
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Paths" as @s
+card p1 exile "Stand-in Grove" as @o
+card p1 library "Stand-in Grove" as @a
+card p1 library "Stand-in Peak" as @b
+card p1 library "Filler Card" x 3
+mana p1 {3}{G}{G}{R}
+tape shuffle p1 3 2 1
+tape pick 2 1
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+tapped @b
+zone @a exile
+zone @o exile
+stack 0

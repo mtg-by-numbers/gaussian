@@ -11,7 +11,6 @@ use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_layouts::M;
 use gx_core::legal::{class, code};
 use gx_prog::op::Opcode;
-use gx_state::zone::status;
 use gx_view::ce::part::Program;
 
 /// `layouts`'s expectation `f`, read from the game.
@@ -32,10 +31,8 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
             Some(si) => {
                 use gx_view::ce::part::{Program, layout};
                 let s = g.g.regions().slots[si];
-                // CR 712.9, 712.10: a modal double-faced card played or cast
-                // back face up has `face == 1` without `TRANSFORMED`.
-                let modal = g.prog.layout(s.card) == layout::MODAL;
-                let back = s.face != 0 && (modal || s.status & status::TRANSFORMED != 0);
+                let lay = g.prog.layout(s.card);
+                let back = s.face != 0 && matches!(lay, layout::TRANSFORMING | layout::MODAL);
                 if back == (f.word == "back-face-up") {
                     Observed::Holds
                 } else {

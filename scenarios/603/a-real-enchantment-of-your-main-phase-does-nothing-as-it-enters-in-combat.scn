@@ -1,0 +1,53 @@
+# A real enchantment (Oracle id de8c0e2d-3207-4bc6-83ef-91e33b26a981) enters at the beginning of combat with a
+# real permission to cast at instant speed. "If it's your main phase" is false, so the ability does not
+# trigger (CR 603.4): the attack untaps nothing and one main phase follows.
+scenario a-real-enchantment-of-your-main-phase-does-nothing-as-it-enters-in-combat
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag combat turn trigger oracle
+def "Stand-in Standard" oracle de8c0e2d-3207-4bc6-83ef-91e33b26a981
+def "Stand-in Orrery" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Standard" as @s
+card p1 battlefield "Stand-in Orrery" as @f
+card p1 battlefield "Stand-in Hound" as @h1
+turn p1 begin-combat number 3
+priority p1
+mana p1 {R}{R}{R}{W}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+
+[expect]
+events TriggerPend 0
+tapped @h1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+tapped @h1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

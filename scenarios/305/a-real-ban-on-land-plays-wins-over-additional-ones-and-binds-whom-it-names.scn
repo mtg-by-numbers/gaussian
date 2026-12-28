@@ -1,0 +1,57 @@
+# "Players can't play lands" (CR 101.2, 305.2) and "you can't play lands" (CR 109.5). While p1's permanent
+# is there p2 plays none, though another one gives each player an additional land. Destroyed, p2 plays two.
+# p3's own rule binds p3 alone, on p3's turn.
+scenario a-real-ban-on-land-plays-wins-over-additional-ones-and-binds-whom-it-names
+cites 305.2 101.2
+source cr-rule 305.2
+seats 4
+format commander
+tag play static multiplayer oracle
+def "Stand-in Quake" oracle a1785817-f17b-471b-a63b-866e7972df1f
+def "Stand-in Curse" oracle ff321c13-03ae-4cb9-b371-1242290f8433
+def "Stand-in Vault" oracle c6bb3a58-131a-4d7b-8c07-173a7de23b06
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Quake" as @all
+card p3 battlefield "Stand-in Curse" as @own
+card p4 battlefield "Stand-in Vault"
+card p2 hand "Stand-in Wood" as @a
+card p2 hand "Stand-in Wood" as @b
+card p2 hand "Stand-in Wood" as @c
+card p3 hand "Stand-in Wood" as @d
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[expect]
+not-playable @a
+
+[actions]
+p2 op DESTROY @all
+
+[expect]
+playable @a
+
+[actions]
+p2 play @a
+p2 play @b
+
+[expect]
+lands-played p2 2
+not-playable @c
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+not-playable @d
+
+[actions]
+p3 op DESTROY @own
+
+[expect]
+playable @d

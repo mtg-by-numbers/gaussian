@@ -393,6 +393,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &[
             "a-real-land-exiled-by-a-choice-returns-when-the-permanent-leaves",
             "two-real-permanents-each-return-the-land-chosen-for-them",
+            "a-real-copy-of-each-card-exiled-with-a-permanent-is-cast-or-not",
         ],
     ),
     (
@@ -414,6 +415,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
             "a-real-may-put-a-hand-card-on-the-bottom-then-draw-is-one-pick-list",
             "a-real-may-put-a-hand-card-on-the-bottom-with-an-empty-hand-asks-nothing",
             "a-real-free-cast-from-hand-is-one-pick-list",
+            "a-real-pirate-does-not-ask-about-a-discarded-card-that-cannot-be-cast",
+            "a-real-revealed-card-with-no-legal-target-is-not-asked-about",
+            "a-real-look-at-six-lands-asks-about-no-cast",
             "a-once-each-turn-action-with-a-payment-is-taken-when-the-payment-is-made",
         ],
     ),
@@ -642,23 +646,23 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     ),
     (
         M::PreventSourceDropsFilter,
-        "gx-front::lower::lanes::prevent_source",
+        "gx-front::lower::replace_made",
     ),
     (
         M::EnteredThisTurnFilterInverted,
-        "gx-front::lower::lanes::m1_z12",
+        "gx-front::lower::history::object",
     ),
     (
         M::WasDealtDamageThisTurnFilterInverted,
-        "gx-front::lower::lanes::m1_z12",
+        "gx-front::lower::history::object",
     ),
     (
         M::AttackedThisTurnFilterInverted,
-        "gx-front::lower::lanes::m1_z12",
+        "gx-front::lower::history::object",
     ),
     (
         M::DealtDamageThisTurnFilterInverted,
-        "gx-front::lower::lanes::m1_z12",
+        "gx-front::lower::history::object",
     ),
     (
         M::SpellCastHistoryDropsFilter,

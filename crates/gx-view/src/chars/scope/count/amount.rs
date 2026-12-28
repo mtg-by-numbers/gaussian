@@ -40,7 +40,7 @@ impl Walk<'_, '_> {
             }
             amount::ON_HOST => self.on_host(arg, e),
             // One for each object the part changes: [`Self::amount_of_it`].
-            _ if counts_filter(arg) => self.filtered_size(ctl, e),
+            _ if counts_filter(arg) => self.filtered_size(arg, ctl, e),
             _ if amount_each(arg) => 0,
             what => self.linked(what, arg as u8, e),
         }
@@ -82,13 +82,31 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// The permanents that pass the filter beside `e`'s static, counted as a condition counts them
+    /// The permanents that pass the filter beside `e`'s static, or what they add together, counted as a condition counts them
     /// ([`Walk::count_gate`], CR 107.1a, 611.3a); 0 without one.
-    fn filtered_size(&self, ctl: u8, e: &CeEntry) -> i32 {
+    fn filtered_size(&self, arg: u64, ctl: u8, e: &CeEntry) -> i32 {
         // Engine point (wrong): every permanent its controller has counts, whatever the filter asks.
         let all = gx_state::mutant::on("static-size-filter-ignored");
-        crate::ce::cond::size_filter(self.f, self.prog, e)
-            .map_or(0, |g| self.count_gate(e, 0, ctl, (!all).then_some(g)))
+        let Some(g) = crate::ce::cond::size_filter(self.f, self.prog, e) else {
+            return 0;
+        };
+        let g = (!all).then_some(g);
+        let (each, kind) = ((arg >> 32) as u8, (arg >> 40) as u8);
+        // Engine point (wrong): each permanent adds 1, whatever it should add.
+        if each == of_it::EACH_ONE || gx_state::mutant::on("static-size-sum-counts-objects") {
+            return self.count_gate(e, 0, ctl, g);
+        }
+        let n = core::cell::Cell::new(0i32);
+        self.gated(e, 0, ctl, g, |w, si| {
+            let adds = match each {
+                of_it::EACH_MANA_VALUE => w.mana_value.into(),
+                of_it::EACH_COUNTERS => self.counters_on(kind, si),
+                _ => 0,
+            };
+            n.set(n.get().saturating_add(adds));
+            false
+        });
+        n.get()
     }
 
     /// What is attached to the host of `e`'s source, of either subtype `arg` names (CR 301.5,

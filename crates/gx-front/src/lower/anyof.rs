@@ -80,7 +80,7 @@ fn event_mut(a: &mut Ability) -> Option<&mut TriggerEvent> {
 }
 
 /// `v` with its member `key` replaced.
-fn with(v: &Value, key: &str, new: &Value) -> Value {
+pub(super) fn with(v: &Value, key: &str, new: &Value) -> Value {
     let members = v.obj().unwrap_or_default().iter();
     Value::Obj(
         members
@@ -323,6 +323,7 @@ fn is_pure_source_event(e: &TriggerEvent) -> bool {
     match e {
         T::ZoneChange { objects, .. }
         | T::Leaves(objects)
+        | T::LeavesAlive(objects)
         | T::Attacks(objects)
         | T::AttacksAlone(objects)
         | T::Blocks(objects)
@@ -352,6 +353,7 @@ fn same_non_batch_kind(src_ev: &TriggerEvent, other: &TriggerEvent) -> bool {
                     == (&b.recipients, b.kind, b.subject, b.per)
         }
         (T::Leaves(_), T::Leaves(_))
+        | (T::LeavesAlive(_), T::LeavesAlive(_))
         | (T::Attacks(_), T::Attacks(_))
         | (T::AttacksAlone(_), T::AttacksAlone(_))
         | (T::Blocks(_), T::Blocks(_))
@@ -365,6 +367,7 @@ fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
     match e {
         T::ZoneChange { objects, .. }
         | T::Leaves(objects)
+        | T::LeavesAlive(objects)
         | T::Attacks(objects)
         | T::AttacksAlone(objects)
         | T::Blocks(objects)
@@ -397,9 +400,11 @@ fn class(e: &TriggerEvent) -> Class {
         | T::CreatesToken { .. }
         | T::PlaysLand { .. } => Class::Enter,
         // CR 701.21a: a sacrifice is a move off the battlefield.
-        T::ZoneChange { .. } | T::Leaves(_) | T::Sacrifices { .. } | T::LeavesGraveyard { .. } => {
-            Class::Moves
-        }
+        T::ZoneChange { .. }
+        | T::Leaves(_)
+        | T::LeavesAlive(_)
+        | T::Sacrifices { .. }
+        | T::LeavesGraveyard { .. } => Class::Moves,
         T::Step { step, .. } => Class::Step(*step as u8),
         T::Attacks(_) | T::AttacksAlone(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of
@@ -473,7 +478,9 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 702.122e: becoming crewed is its own occurrence.
         T::Crewed(_) => Class::Other(34),
         // CR 708.8: turning face up is its own occurrence.
-        T::TurnedFaceUp(_) => Class::Other(19),
+        T::TurnedFaceUp(_) | T::TurnsFaceUp { .. } => Class::Other(19),
+        // CR 702.170a: becoming plotted is its own occurrence.
+        T::BecomesPlotted(_) => Class::Other(43),
         // CR 603.9, 603.10b: each its own occurrence.
         T::PlayerLoses(_) => Class::Other(20),
         T::PhasesOut(_) => Class::Other(21),
@@ -498,6 +505,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::GetsEnergy(_) => Class::Other(27),
         // CR 309.4: a room's ability is its own occurrence.
         T::Room { .. } => Class::Other(25),
+        // CR 103.6: no event at all.
+        T::OpeningHand { .. } => Class::Other(43),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::FromNthEachTurn(inner, _) | T::OnceEachTurn(inner) => {
@@ -512,6 +521,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
     match e {
         T::ZoneChange { objects, .. } => Some(objects),
         T::Leaves(f)
+        | T::LeavesAlive(f)
         | T::Attacks(f)
         | T::AttacksAlone(f)
         | T::Blocks(f)
@@ -521,6 +531,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::BecomesBlockedBy(f)
         | T::AttacksUnblocked(f)
         | T::TurnedFaceUp(f)
+        | T::BecomesPlotted(f)
         | T::PhasesOut(f)
         | T::PhasesIn(f)
         | T::BecomesMonstrous(f)
@@ -538,6 +549,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::CreatesToken { objects, .. }
         | T::PlaysLand { objects, .. }
         | T::Taps { objects, .. }
+        | T::TurnsFaceUp { objects, .. }
         | T::Exerts { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::FromNthEachTurn(inner, _) | T::OnceEachTurn(inner) => {
             objects(inner)

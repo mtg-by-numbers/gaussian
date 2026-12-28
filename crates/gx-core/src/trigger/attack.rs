@@ -340,8 +340,9 @@ pub(super) fn member_key(
     event_key(ev).map_or(0, |s| u16::from(s) + 1)
 }
 
-/// The amount of the leader `e` of `ev`: of a per-player attack row it names the player
-/// attacked, who is its "that player" (CR 508.3b, 603.2); any other keeps `amount`.
+/// The amount of the leader `e` of `ev`: of an attack row about the player attacked, one
+/// creature's or a batch's, it names that player, its "that player" (CR 508.3a, 508.3b, 603.2);
+/// any other keeps `amount`.
 #[inline]
 pub(super) fn leader_amount(
     prog: &dyn gx_view::derive::Program,
@@ -350,11 +351,23 @@ pub(super) fn leader_amount(
     amount: u16,
 ) -> u16 {
     let attack = ev.kind == gx_state::event::EventKind::DeclareAttacker as u8;
-    if attack && e.flags & gx_view::trig_index::flags::BATCH != 0 {
+    // Engine point `attack-names-the-attacker` (CR 508.3a; wrong): "that player" of one
+    // creature's attack on a player is its controller.
+    if attack
+        && (e.flags & gx_view::trig_index::flags::BATCH != 0
+            || !gx_state::mutant::on("attack-names-the-attacker"))
+    {
         member_key(prog, e, ev)
     } else {
         amount
     }
+}
+
+/// The player attacked, of a declaration row `t` hears that names that player (CR 508.3a).
+pub(super) fn named_player(t: &gx_prog::spell::Trigger<'_>, ev: &Event) -> Option<u8> {
+    (t.on == gx_prog::spell::On::Attacks && t.this & gx_prog::spell::this::PER_PLAYER != 0)
+        .then(|| event_key(ev))
+        .flatten()
 }
 
 /// The key a group member must share with its leader's event (see

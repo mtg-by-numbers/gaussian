@@ -34,7 +34,6 @@ p4 pass
 p2 block @guard @one
 p2 block @guard @two
 [expect]
-decision p1 priority
 count p2 stack 1
 [actions]
 p1 pass

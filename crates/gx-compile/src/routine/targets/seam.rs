@@ -3,8 +3,9 @@
 //! lane may still refuse it in compile. Moved out of `targets.rs` whole.
 
 use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
-use gx_ir::effect::{ChooseCards, CounterAct, CounterHolder, Effect, Pick, RestChooser};
+use gx_ir::effect::{ChooseCards, CounterAct, CounterHolder, Effect, Pick, PickRule, RestChooser};
 use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::tokens::EnterState;
 
 /// CR 610.3a: the returning objects and the object whose leaving returns them.
 pub(super) fn return_after(objects: &ObjSet, until: ObjRef, seen: &mut Seen) {
@@ -117,23 +118,13 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             obj_set(&k.of, seen);
             player_ref(k.who, seen);
         }
-        Effect::CreateTokenCopiesAttacking(k, at) => {
-            super::leaf::copied(k.of, seen);
-            player_ref(k.who, seen);
-            value(&k.count, seen);
-            at.iter().for_each(|p| player_ref(*p, seen));
-        }
-        Effect::CreateTokensAttached(k, host, _) | Effect::CreateTokensBlocking(k, host) => {
-            super::tokens(k, seen);
-            obj_ref(*host, seen);
-        }
-        Effect::CreateTokensAttacking(k, _, at) => {
-            super::tokens(k, seen);
-            at.iter().for_each(|p| player_ref(*p, seen));
-        }
-        Effect::CreateTokensAttackingOrWalker(k, _, at) => {
-            super::tokens(k, seen);
-            player_ref(*at, seen);
+        Effect::TokensEnter(x) => {
+            super::effects(std::slice::from_ref(&x.make), seen);
+            match x.state {
+                EnterState::Attacking(at) => at.iter().for_each(|p| player_ref(*p, seen)),
+                EnterState::AttackingOrWalker(p) => player_ref(p, seen),
+                EnterState::Blocking(o) | EnterState::AttachedTo(o) => obj_ref(o, seen),
+            }
         }
         Effect::PutAttached {
             set,
@@ -176,6 +167,9 @@ fn pick(x: &Pick, seen: &mut Seen) {
     obj_set(&x.from, seen);
     x.also.iter().for_each(|s| obj_set(s, seen));
     if let Some(n) = &x.n {
+        value(n, seen);
+    }
+    if let Some(PickRule::TotalAtMost(_, n)) = &x.rule {
         value(n, seen);
     }
 }
@@ -223,9 +217,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // CR 603.7c: the target a delayed trigger's event follows or the set it
         // holds; its body is its own routine's (`routine::delayed_trigger`).
         Effect::DelayedTrigger(d) => delayed_trigger(d, seen),
-        // CR 601.3: the card the permission allows to be cast; the cast
-        // itself reads its own characteristics.
-        Effect::MayCastThisTurn(o) | Effect::ChangeTargets(o) | Effect::MustChangeTarget(o) => {
+        Effect::ChangeTargets(o) | Effect::MustChangeTarget(o) => {
             obj_ref(*o, seen);
         }
         // CR 611.2a: a rule of the controller names no object.

@@ -2,14 +2,15 @@
 //! settlement of a combat `DamageDealt` row whose recipient is a seat writes
 //! one per-turn link row (`gx_core::marks::link::DAMAGE_SEAT`) holding the
 //! seat mask this source dealt combat damage to, and a later turn's sweep
-//! frees it (CR 510.2, 120.3a). Every run is armed: zero allocations.
+//! frees it (CR 510.2, 120.3a). Beside it the mark of the players who put counters on an object
+//! this turn (`link::COUNTERS_PUT`, CR 122.6). Every run is armed: zero allocations.
 
 gx_alloc::install!();
 
 use gx_compile::layout::types::CREATURE;
 use gx_core::act;
 use gx_core::exec;
-use gx_core::marks::{damage_seats, link};
+use gx_core::marks::{damage_seats, link, link_value};
 use gx_core::replace::ReplError;
 use gx_state::event::emit::open_mark_logged;
 use gx_state::event::{Event, EventKind as K, rollback};
@@ -18,6 +19,7 @@ use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
+use gx_view::sba_cand::counter;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -40,6 +42,9 @@ impl Program for Faces {
     }
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
+    }
+    fn rare(&self) -> u32 {
+        gx_prog::rare::COUNTERS_PUT
     }
 }
 
@@ -299,4 +304,34 @@ fn link_clear_and_rollback_undo_the_record() {
         "the rolled back batch wrote nothing"
     );
     assert!(t.rows().is_empty());
+}
+
+/// `seat` puts one counter of `kind` on `obj`.
+fn put(obj: u32, seat: u8, kind: u8) -> Event {
+    Event::new(K::AddCounters, 0)
+        .with_a(obj)
+        .with_seat(seat)
+        .with_c(u32::from(kind) | 1 << 8)
+}
+
+/// CR 122.6: the mark holds every player who put a counter on the object, and apart from them those
+/// who put a +1/+1 counter, two rows of one batch as well; a removal leaves it, and a batch that is
+/// rolled back leaves no trace of itself.
+#[test]
+fn the_players_who_put_counters_are_marked_and_undone() {
+    let mut t = Game::new();
+    let obj = t.bf(FIGHTER, 0).to_u32();
+    t.act(&[put(obj, 1, counter::SHIELD), put(obj, 0, counter::PLUS_ONE)]);
+    assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b01_0000_0011);
+    let off = Event::new(K::RemoveCounters, 0)
+        .with_a(obj)
+        .with_c(u32::from(counter::PLUS_ONE) | 1 << 8);
+    t.act(&[off]);
+    assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b01_0000_0011, "it was put");
+
+    let h = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
+    t.act_undo(&[put(obj, 1, counter::PLUS_ONE)]);
+    assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b11_0000_0011);
+    t.rollback_to(h);
+    assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b01_0000_0011);
 }

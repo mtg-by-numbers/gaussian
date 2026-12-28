@@ -117,16 +117,43 @@ impl Exec<'_> {
     }
 
     /// `SOLE_TARGET`: the one object stack object `x` targets into `a`; `a` is
-    /// dead when it has none, several or a player (CR 115.1, 707.10d).
+    /// dead when it has none, several or a player (CR 115.1, 707.10d). One object
+    /// chosen for several targets is one, whether or not it is still there, and a
+    /// spell that left the stack has the targets it last had (CR 608.2h).
     fn sole_target<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg, x: Option<u32>) {
-        match x.and_then(|o| self.query_targets(g, o)) {
-            Some((ts, 1)) if live(g, ts[0]).is_some() => self.set(a, ts[0]),
-            _ => {
+        let found = x.and_then(|o| self.query_targets(g, o).or_else(|| self.held_targets(g, o)));
+        let sole = found.and_then(|(ts, n)| {
+            let (&t, rest) = ts.get(..n)?.split_first()?;
+            (t >= SEAT_LIMIT && rest.iter().all(|&u| u == t)).then_some(t)
+        });
+        match sole {
+            Some(t) => self.set(a, t),
+            None => {
                 if let Arg::Reg(r) = a {
                     self.regs.dead |= 1 << r;
                 }
             }
         }
+    }
+
+    /// The targets departed spell `o` last had, as the ability's event group holds them.
+    fn held_targets<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        o: u32,
+    ) -> Option<([u32; RUN], usize)> {
+        let (_, img) = crate::act::held_spell(g, self.group?, o)?;
+        let mut out = [0u32; RUN];
+        let mut n = 0;
+        let was = img.targets().iter();
+        for (to, &t) in out
+            .iter_mut()
+            .zip(was.filter(|&&t| t != crate::exec::UNCHOSEN))
+        {
+            *to = t;
+            n += 1;
+        }
+        Some((out, n))
     }
 
     /// The targets of stack object `o`, chosen when it was put on the stack
@@ -343,6 +370,7 @@ impl Exec<'_> {
         let prog = self.work.derive.prog;
         gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
         gx_view::chars::fill_family(&mut c, f, d.view().chars_spill, prog, e); // CR 702.51a
+        crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
         pf::test(f, &c, &cx)
     }
 
@@ -482,6 +510,13 @@ impl Exec<'_> {
             // Engine point: reads the printed power (CR 208.1, 613).
             if gx_state::mutant::on("distinct-reads-printed-power") {
                 e.power = gx_view::chars::face_of_patched(prog, g.regions().patches, e.copy).power;
+            }
+            if prop == pf::values::COUNTER_KINDS {
+                let r = g.regions();
+                let s = r.slots.get(usize::from(ObjRef::from_u32(o).slot));
+                s.and_then(|s| seen.add_counters(r.counter_spill, s, every))
+                    .ok_or(bad)?;
+                continue;
             }
             seen.add(prog, &e, every).ok_or(bad)?;
         }

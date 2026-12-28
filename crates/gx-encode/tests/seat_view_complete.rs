@@ -183,7 +183,7 @@ fn links_marks_extra_faces_and_zero_alloc() {
         (perm, link::CHOSEN_TYPE, 42), (perm, link::CHOSEN_COLOUR, 3), (perm, link::CHOSEN_WORD, 1),
         (perm, link::CHOSEN_SIZE, 1), (perm, link::CHOSEN_PLAYER, 2), (perm, link::EXERT, (1 << 1) | SKIP_UNTAP_BIT),
         (perm, link::DAMAGE_SEAT, 1 << 2), (perm, link::DAMAGE_SEAT_ANY, 1 << 2), (perm, link::FORETOLD, 1 | (5 << 3)),
-        (perm, link::CAST_THIS_TURN, 2), (perm, link::PLAY_PERMIT, 1 | (1 << 3) | (3 << 5)),
+        (perm, link::PLAY_PERMIT, 1 | (1 << 3) | (3 << 5)),
         (perm, link::HELD, 7), (perm, 3, link::tag(ex_pub)), (ex_pub, 4, link::tag(perm)),
         (ex_hid, 5, link::tag(perm)), (ex_hid, link::CHOSEN_TYPE, 99), (ex_hid, link::FORETOLD, 1 | (2 << 3)),
     ] { w.link(o, k, v); }
@@ -206,7 +206,7 @@ fn links_marks_extra_faces_and_zero_alloc() {
     for (k, v0, v1) in [
         (link::EXERT, (1 << 1) | SKIP_UNTAP_BIT, 1 | SKIP_UNTAP_BIT), (link::DAMAGE_SEAT, 1 << 2, 1 << 1),
         (link::DAMAGE_SEAT_ANY, 1 << 2, 1 << 1),
-        (link::FORETOLD, 1 | (5 << 3), 5 << 3), (link::CAST_THIS_TURN, 2, 1),
+        (link::FORETOLD, 1 | (5 << 3), 5 << 3),
         (link::PLAY_PERMIT, 1 | (1 << 3) | (3 << 5), (1 << 3) | (3 << 5)),
     ] { assert_eq!((mv(&ms0, k), mv(&ms1, k)), (v0, v1)); }
     for seed in 1..=4u64 {

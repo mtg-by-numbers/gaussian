@@ -138,9 +138,13 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
 fn makers_may_be_one(arms: &[Effect], targets: &[Target]) -> bool {
     let who: Vec<PlayerRef> = arms
         .iter()
+        .map(|e| match e {
+            Effect::TokensEnter(x) => &x.make,
+            _ => e,
+        })
         .filter_map(|e| match e {
             Effect::CreateTokens(k) | Effect::CreateTokensTapped(k) => Some(k.who),
-            Effect::CreateTokensSized(k, _) | Effect::CreateTokensAttached(k, ..) => Some(k.who),
+            Effect::CreateTokensSized(k, _) => Some(k.who),
             _ => None,
         })
         .collect();

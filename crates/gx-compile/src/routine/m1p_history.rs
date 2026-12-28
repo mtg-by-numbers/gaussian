@@ -56,6 +56,7 @@ pub(crate) fn id(h: History) -> Result<u16, Refusal> {
         History::CastFromGraveyard => Ok(tally::CAST_FROM_YARD),
         History::ActivatedFromGraveyard => Ok(tally::ACTIVATED_FROM_YARD),
         History::LandsPlayed => Ok(tally::LANDS_PLAYED),
+        History::Dilemmas => Ok(tally::DILEMMAS),
         History::LeftGraveyard => Ok(tally::LEFT_GRAVEYARD),
         History::Attacked => super::raid::not_built(),
     }
@@ -105,19 +106,18 @@ fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(
         | F::Compare(Prop::ManaValue | Prop::Power | Prop::Toughness, _, Value::Fixed(_)) => Ok(()),
         // CR 702.185a: the cost a spell was cast for, as it becomes cast.
         F::Warped if edge == WatchEdge::Cast => Ok(()),
-        // CR 107.3: {X} in the mana cost of the spell cast, read from its face (a copy's is not cast).
-        F::HasFamily(gx_ir::filter::KeywordFamily::HasX) if edge == WatchEdge::Cast => Ok(()),
-        // CR 601.2a, 400.3: "from your hand": the zone it was cast from, and its owner the caster.
-        F::CastFrom(_) if edge == WatchEdge::Cast => Ok(()),
-        F::AllOf(xs)
-            if edge == WatchEdge::Cast
-                && matches!(
-                    xs[..],
-                    [F::CastFrom(_), F::Owner(gx_ir::filter::Relation::You)]
-                ) =>
+        // CR 109.4: "on a creature you control", asked for the player who puts the counters.
+        F::Controller(gx_ir::filter::Relation::You)
+            if matches!(edge, WatchEdge::CountersPut | WatchEdge::PlusOnePut) =>
         {
             Ok(())
         }
+        // CR 601.2a: the zone it was cast from, and whose card it is (a hand is its owner's, CR 402.1).
+        F::CastFrom(_) | F::Owner(gx_ir::filter::Relation::You) if edge == WatchEdge::Cast => {
+            Ok(())
+        }
+        // CR 107.3: {X} in the mana cost of the spell cast, read from its face (a copy's is not cast).
+        F::HasFamily(gx_ir::filter::KeywordFamily::HasX) if edge == WatchEdge::Cast => Ok(()),
         F::Not(x) => reads_characteristics(x, edge),
         F::AllOf(xs) | F::AnyOf(xs) => xs.iter().try_for_each(|x| reads_characteristics(x, edge)),
         other => {
@@ -155,6 +155,29 @@ fn edge_code(edge: WatchEdge) -> u8 {
         WatchEdge::CombatDamage => watch_tally::edge::COMBAT_DAMAGE,
         WatchEdge::NoncombatDamage => watch_tally::edge::NONCOMBAT_DAMAGE,
         WatchEdge::AnotherEntered => watch_tally::edge::ANOTHER_ENTERED,
+        WatchEdge::CountersPut => watch_tally::edge::COUNTERS_PUT,
+        WatchEdge::PlusOnePut => watch_tally::edge::PLUS_ONE_PUT,
+        WatchEdge::Scried => watch_tally::edge::SCRIED,
+        WatchEdge::Surveilled => watch_tally::edge::SURVEILLED,
+        WatchEdge::Moved { from, to } => watch_tally::edge::moved(
+            from.map_or(watch_tally::edge::ANY_ZONE, zone_code),
+            zone_code(to),
+        ),
+    }
+}
+
+/// The zone code of [`watch_tally::edge::moved`].
+const fn zone_code(z: gx_ir::filter::Zone) -> u8 {
+    use gx_ir::filter::Zone as Z;
+    use watch_tally::edge;
+    match z {
+        Z::Library => edge::LIBRARY,
+        Z::Hand => edge::HAND,
+        Z::Graveyard => edge::GRAVEYARD,
+        Z::Battlefield => edge::BATTLEFIELD,
+        Z::Stack => edge::STACK,
+        Z::Exile => edge::EXILE,
+        Z::Command => edge::COMMAND,
     }
 }
 

@@ -315,14 +315,15 @@ fn the_bottom_in_a_picked_order_keeps_the_found_cards_mana_value() {
         PlayerSet::One(PlayerRef::You),
         Value::Expr(Box::new(Expr::Sum(Prop::ManaValue, ObjSet::Found(0)))),
     ));
-    let text = "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r0, #256; \
-         ADD r0, r0, #1; TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; \
-         REVEAL r1, #255; SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #4; \
-         GET r2, r1, #3; COUNT_SET r3, s1, #0; LE r3, r3, #1; JUMP_IF r3, #23; \
-         LOAD r4, #33025; SEARCH r4, #10, ctx.controller; SET_OP s1, s0, #3; \
-         MOVE_SET s0, #256, #0; COUNT_SET r3, s1, #0; LE r3, r3, #1; \
-         JUMP_IF r3, #23; JUMP #16; MOVE_SET s1, #256, #0; \
-         GAIN_LIFE ctx.controller, r2; RET";
+    let text = "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
+        TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
+        SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #4; GET r2, r1, #3; \
+        COUNT_SET r3, s1, #0; LE r3, r3, #1; JUMP_IF r3, #30; LOAD r4, #33025; \
+        SEARCH r4, #10, ctx.controller; COUNT_SET r3, s0, #0; JUMP_IF_NOT r3, #30; \
+        SET_OP s1, s0, #3; MOVE_SET s0, #256, #0; BATCH_OPEN; FOR_EACH_IN r3, s0, #25; \
+        LOOK_AT r3, ctx.controller; NEXT #22; BATCH_CLOSE; COUNT_SET r3, s1, #0; LE r3, r3, #1; \
+        JUMP_IF r3, #30; JUMP #16; MOVE_SET s1, #256, #0; BATCH_OPEN; FOR_EACH_IN r3, s1, #35; \
+        LOOK_AT r3, ctx.controller; NEXT #32; BATCH_CLOSE; GAIN_LIFE ctx.controller, r2; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 

@@ -1,6 +1,6 @@
 //! `gx-core::control::cast::origin_sig`: the zone a spell is cast from and its
-//! owner, set into the signature a cost modifier's filter reads (CR 601.2a,
-//! 404.1, 108.3). Split from `costmods` (its file's size).
+//! owner, set into the signature a cost modifier's filter reads, or a count of the spells
+//! cast (`act::tally::cast`) (CR 601.2a, 404.1, 108.3). Split from `costmods` (its file's size).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -15,7 +15,7 @@ use super::super::{Ctx, GameStore};
 /// ([`sig::CAST_FROM`], CR 601.2a), and, given a card's `owner`, that seat as its
 /// owner: a card in a hand or a graveyard is its owner's (CR 404.1, 108.3), which
 /// is not the caster's when a graveyard of another player is cast from.
-pub(super) fn with_origin(sig: u128, from: u8, owner: Option<u8>) -> u128 {
+pub(crate) fn with_origin(sig: u128, from: u8, owner: Option<u8>) -> u128 {
     let from_bits = if gx_state::mutant::on("cast-from-of-cost-ignored") {
         0x7f
     } else {

@@ -74,7 +74,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/22";
+pub const VERSION: &str = "cda/23";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -523,8 +523,11 @@ fn base_counts(v: &Value) -> bool {
         Some("CountManaSymbols") => super::lanes::m1_thisway::devotion(v).is_ok(),
         Some("Aggregate") => {
             let a = args(v);
-            a.get("aggregation").and_then(Value::str) == Some("Maximum")
-                && a.get("property").and_then(Value::str) == Some("ManaValue")
+            // The greatest mana value of a set, or the mana values together.
+            matches!(
+                a.get("aggregation").and_then(Value::str),
+                Some("Maximum" | "Sum")
+            ) && a.get("property").and_then(Value::str) == Some("ManaValue")
         }
         Some("Maximum") => matches!(
             args(v).arr(),

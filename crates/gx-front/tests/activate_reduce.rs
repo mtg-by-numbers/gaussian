@@ -340,8 +340,8 @@ fn a_graveyard_return_with_a_counter_lowers() {
             "CounterKind::PowerToughness",
         ),
         (
-            r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}],[{"PowerToughness":[-1,-1]},{"kind":"Constant","args":1}]]"#,
-            "shape:arrival",
+            r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}],[{"PowerToughness":[3,3]},{"kind":"Constant","args":1}]]"#,
+            "CounterKind::PowerToughness",
         ),
     ] {
         let got = lower::judge(&schema, &yard_face(bad)).expect_err("refuses");

@@ -121,7 +121,8 @@ fn entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = usize::from(f.at);
     let seat = byte(cx.g, at + SEAT);
     let live = cx.live_mask();
-    let mask = if has(live, seat) { offered(cx, at) } else { 0 };
+    let asked = has(live, seat) || super::player_choice_stays();
+    let mask = if asked { offered(cx, at) } else { 0 };
     let picked = byte(cx.g, at + PICKED) != 0;
     if !picked && mask.count_ones() > 1 {
         return Ok(Flow::Decide(Ask {
@@ -234,7 +235,12 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     }
     let ctl = byte(cx.g, at + SEAT);
     if byte(cx.g, at + PICKED) == 0 {
-        let mask = seats(cx.live_mask(), ctl);
+        let live = cx.live_mask();
+        // Nobody is left to name another player once the controller has gone too: the frame below
+        // declines (CR 800.4a).
+        // Engine point (CR 800.4g): wrong, a controller who left is asked who chooses.
+        let names = has(live, ctl) || gx_state::mutant::on("departed-controller-names-the-chooser");
+        let mask = if names { seats(live, ctl) } else { 0 };
         match mask.count_ones() {
             // No seat left to make it: the frame below declines (CR 800.4a).
             0 => {

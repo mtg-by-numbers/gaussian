@@ -24,12 +24,13 @@ use crate::replace::{ReplError, Rows, probe, result};
 
 /// The marks of [`Choices`] after its kinds of chosen value, in the order they
 /// are asked.
-const LINKS: [u16; 5] = [
+const LINKS: [u16; 6] = [
     link::CHOSEN_SIZE_LINK,
     chapter::READ_AHEAD_LINK,
     link::RIOT_LINK,
     link::UNLEASH_LINK,
     link::ENTER_PRICE_LINK,
+    link::COUNTER_CHOICE_LINK,
 ];
 
 /// What the own text of one entering object asks.
@@ -43,6 +44,8 @@ pub(super) struct Choices {
     reveal: Option<u32>,
     /// The life it may take to enter untapped (CR 119.4), 0 for none.
     price: u16,
+    /// The kinds of counter it may enter with (CR 614.12a).
+    either: gx_prog::enter::Either,
 }
 
 impl Choices {
@@ -56,6 +59,7 @@ impl Choices {
             e.riot,
             e.unleash,
             e.price() != 0,
+            e.either.kinds[0] != 0,
         ];
         let marks = (asks.iter().rev()).fold(0, |m, &a| m << 1 | u8::from(a));
         Self {
@@ -63,7 +67,19 @@ impl Choices {
             marks,
             reveal,
             price: e.price(),
+            either: e.either,
         }
+    }
+
+    /// Whether the choice of counters stands under the entry's test, `Entry::pair1_if` (CR 702.138c).
+    pub(super) const fn counters_if(self) -> bool {
+        self.marks & 1 << 5 != 0 && self.either.gated
+    }
+
+    /// Without the choice of counters.
+    pub(super) const fn no_counters(mut self) -> Self {
+        self.marks &= !(1 << 5);
+        self
     }
 
     /// Whether nothing is asked.
@@ -111,15 +127,29 @@ impl Choices {
             if self.marks & 1 << i != 0 {
                 let row = at;
                 at = stage_mark(rows, (at, batch, me), l, acc)?;
-                if l == link::ENTER_PRICE_LINK
-                    && let Some(r) = rows.ev.get_mut(row)
-                {
+                let Some(r) = rows.ev.get_mut(row) else {
+                    continue;
+                };
+                if l == link::ENTER_PRICE_LINK {
                     *r = r.with_c(u32::from(self.price));
+                } else if l == link::COUNTER_CHOICE_LINK {
+                    *r = either_row(r, self.either);
+                    // One of each: the answer takes away those not chosen (`control::replace::entry::counters`).
+                    for k in self.either.kinds.into_iter().filter(|&k| k != 0) {
+                        grant::add_counter(acc, k, 1)?;
+                    }
                 }
             }
         }
         Ok(at)
     }
+}
+
+/// The mark `r` with what the choice `either` offers.
+fn either_row(r: &Event, either: gx_prog::enter::Either) -> Event {
+    let [a, b, c] = either.kinds.map(u32::from);
+    let flags = if either.all_but { link::ALL_BUT } else { 0 };
+    r.with_c(a | b << 8 | c << 16).with_flags(flags)
 }
 
 /// Stages mark `l` of `me` at `at`, with the counter in `acc` that its answer raises or lowers

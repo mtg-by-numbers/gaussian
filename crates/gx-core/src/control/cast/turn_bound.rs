@@ -220,7 +220,17 @@ where
         .regions()
         .seat_facts
         .get(usize::from(seat))
-        .is_some_and(|f| f.turns_taken >= u16::from(n)))
+        .is_some_and(|f| f.turns_taken >= first_turn(n)))
+}
+
+/// The first of the caster's own turns that the bound `n` leaves open.
+#[inline]
+fn first_turn(n: u8) -> u16 {
+    // Engine points (CR 601.3): wrong, the bound ends a turn early, or a turn late.
+    if gx_state::mutant::on("turn-bound-ends-early") {
+        return u16::from(n).saturating_sub(1);
+    }
+    u16::from(n) + u16::from(gx_state::mutant::on("turn-bound-ends-late"))
 }
 
 /// Whether [`allows`] refuses face `face` of `card` to `seat`, keeping the
@@ -250,7 +260,7 @@ where
 /// timing test, and then never read the casting records). Exact when `chars`
 /// is fresh: [`allows`] only reads (never an error) and the tests it moves
 /// past are pure but for their `Chars` pulls (`legend`'s, and
-/// `player_rules::active`'s under `flash::ok`), each a no-op that cannot fail
+/// `player_rules::each`'s under `flash::ok`), each a no-op that cannot fail
 /// on the fresh view, so every refusal is the same and none can turn into an
 /// error. A card the timing test refuses first keeps no `memo.paid`; a later
 /// copy is then judged in full (or by the entry an earlier card left, which

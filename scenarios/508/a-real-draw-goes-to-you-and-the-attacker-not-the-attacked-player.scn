@@ -1,0 +1,47 @@
+# Four seats. A trigger on one opponent of its controller attacking another gives a card and takes a life of its
+# controller and of the attacker (CR 508.3e): p2 attacks p3; p1 and p2 draw and lose, p3 does not. An attack on
+# p1 is none.
+scenario a-real-draw-goes-to-you-and-the-attacker-not-the-attacked-player
+cites 508.3e
+source cr-rule 508.3e
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Many Eyes" oracle 47fde936-be71-4550-826b-b98d139cc57a
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Many Eyes"
+card p2 battlefield "Field Hound" as @a
+card p2 battlefield "Field Hound" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 39
+life p2 39
+life p3 40
+count p1 hand 1
+count p2 hand 1
+count p3 hand 0

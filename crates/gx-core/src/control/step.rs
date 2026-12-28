@@ -260,7 +260,10 @@ pub fn active<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
         .unwrap_or(0)
 }
 
-/// The `Step` frame's handler.
+/// The `Step` frame's handler. Every step of the turn comes through here. It and its stages have one caller
+/// each and are folded into it: left to the compiler, a change beside them moved some out, at a cost of 18
+/// to 22 instructions a step.
+#[inline(always)]
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -302,6 +305,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// 614.10). The stage moves to [`pc::ACTIONS`] first. A `StepBegin` that
 /// did not happen skips the step ([`began`]); one that waits in a `Replace`
 /// frame sets [`flag::PROPOSED`], checked when the frame is next on top.
+#[inline(always)]
 fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -485,6 +489,7 @@ fn give_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// `Choose` pops, so a hand over 255 cards above the maximum discards in
 /// further rounds of the same batch, and [`flag::ACTIONS_DONE`] is set only
 /// after the discard.
+#[inline(always)]
 fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -581,6 +586,7 @@ pub fn attackers_declared<G: EmitStore>(g: &mut G) -> bool {
 /// during this cleanup, the active seat receives priority and another
 /// cleanup follows ([`flag::REPEAT`]); otherwise the step ends with no
 /// priority (514.3; audit W4B-6).
+#[inline(always)]
 fn cleanup_check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -636,6 +642,7 @@ fn entry<G: EmitStore>(g: &mut G, z: u8, i: usize) -> Option<(ObjRef, u16, u8, u
 
 /// The end of the step: pools empty, `StepEnd` (CR 500.2, 500.4); then the
 /// frame pops, or a cleanup that gave priority begins again (514.3a).
+#[inline(always)]
 fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

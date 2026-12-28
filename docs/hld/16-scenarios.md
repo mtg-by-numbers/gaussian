@@ -1672,6 +1672,9 @@ taps a source too many, or asks where a plan pays that gives something up, is no
 decision, does two things that must change nothing (`run::trials`). Three targets play a third of the
 corpus each:
 
+<details>
+<summary>What is checked at each decision: 6 rows</summary>
+
 | Check | What must hold |
 |---|---|
 | Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at places inside every listing (the first eight, then each whose number is a power of two), for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
@@ -1679,6 +1682,9 @@ corpus each:
 | A listed mana ability is made as a trial and by the player's own answers (with automatic payment a trial also asks which mana pays for it, and is given the game's own way) | the two boards are equal |
 | Each closed packed row ([05](05-cast-resolve.md#packed-rows)) of the seat that decides is made as a trial, alone and after one other (`crates/gx-scenario/tests/packed.rs`) | the board is the one the records say, and so are the rows usable next and their picks |
 | The packed search ([05](05-cast-resolve.md#packed-rows)) is asked about every payment the listing asks about, and about the one that is open (`crates/gx-scenario/tests/asked.rs`) | a plan ends with the play paid; after a no, no answer that is tried does |
+| At each question each player leaves, on copies of the game, and what follows is answered, with the first answers and with the last ([04](04-control-stack.md); `crates/gx-scenario/tests/leaves.rs`) | each question has an answer and the game takes it (CR 104.3a, 800.4a) |
+
+</details>
 
 Three engines that are wrong on purpose show that it can fail: one that keeps the undone `CONTROL`
 generation, one that puts every generation back, one that puts nothing aside. The check is on in

@@ -110,13 +110,25 @@ fn you_attack_a_player_counts_your_creatures() {
     assert_eq!(event(&batch("null", YOU, OPPONENTS, "Defender", "null")), Ok(want));
 }
 
-/// A set `by` other than you, an `including` and a count that is not "at
+/// "An opponent attacks a player": the attackers are theirs (CR 508.3e).
+#[test]
+fn an_opponent_attacks_a_player_counts_their_creatures() {
+    let theirs = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(gx_front::ir::filter::Relation::Opponent),
+    ]);
+    let by = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    let want = TriggerEvent::AttacksPlayer { attackers: theirs, min: 1 };
+    assert_eq!(event(&batch("null", by, ALL, "Defender", "null")), Ok(want));
+}
+
+/// Attackers of a player other than you or an opponent, an `including` and a count that is not "at
 /// least" keep their refusals.
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let exactly = r#"["Equal",{"kind":"Constant","args":2}]"#;
     for ev in [
-        batch("null", r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#, ALL, "Defender", "null"),
+        batch("null", r#"{"kind":"One","args":{"kind":"Target","args":{}}}"#, ALL, "Defender", "null"),
         batch("null", "null", ALL, "Defender", r#"{"kind":"Source"}"#),
         batch(exactly, "null", ALL, "Defender", "null"),
         batch("null", "null", ALL, "Whole", "null"),

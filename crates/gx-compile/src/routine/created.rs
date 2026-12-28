@@ -8,6 +8,7 @@
 //! | a `CreateTokens` the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its creation ops | 111.1 |
 //! | a `Library::Put` of a zone set onto the battlefield the next instruction reads as `Created(_)` | `COLLECT_NEXT s0` ahead of its put loop: the objects that arrived | 400.7, 608.2c |
 //! | `AddCounters { on: Created(_) }` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c |
+//! | an act on `NotCreated(set)` | `SET_OP sR, sR, #0`; `FOR_EACH_OBJ` of the set: `SET_ADD sR`; `SET_OP sR, s0, #3`; the loop over `sR` | 608.2c |
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
 //!
 //! A reader may stand in an arm of an `If` or in what a clash's winner does.
@@ -48,7 +49,8 @@ fn reads(e: &Effect) -> bool {
         | Effect::Destroy(on)
         | Effect::DestroyNoRegen(on)
         | Effect::Regenerate(on)
-        | Effect::Move(on, _) => matches!(on, ObjSet::Created(_)),
+        | Effect::CantBeRegenerated(on)
+        | Effect::Move(on, _) => matches!(on, ObjSet::Created(_) | ObjSet::NotCreated(_)),
         Effect::Continuous(x) => matches!(x.on, Recipient::Objects(ObjSet::Created(_))),
         Effect::DelayedTrigger(d) => matches!(d.hold, Some(ObjSet::Created(_))),
         Effect::ForEachObject(x) => matches!(x.set, ObjSet::Created(_)),
@@ -112,13 +114,9 @@ fn is_creation(e: &Effect) -> bool {
         Effect::CreateTokens(_)
             | Effect::CreateTokensSized(..)
             | Effect::CreateTokensTapped(_)
-            | Effect::CreateTokensAttached(..)
-            | Effect::CreateTokensAttacking(..)
-            | Effect::CreateTokensAttackingOrWalker(..)
-            | Effect::CreateTokensBlocking(..)
+            | Effect::TokensEnter(_)
             | Effect::CreateTokenCopies(_)
             | Effect::CreateTokenCopiesEach(_)
-            | Effect::CreateTokenCopiesAttacking(..)
             | Effect::Populate(_)
     )
 }
@@ -196,8 +194,11 @@ pub(super) fn branch_lines(
         effects: list.to_vec(),
         ..gx_ir::effect::Body::default()
     };
-    let outer = core::mem::replace(&mut t.this_way, super::results::ThisWay::new(&body));
+    let new = super::results::ThisWay::new(&body, t.this_way.is_apart());
+    let outer = core::mem::replace(&mut t.this_way, new);
+    let mode = t.performed.leave_mode();
     let done = mode_lines(list, c, t);
+    t.performed.set_mode(mode);
     t.this_way = outer;
     done
 }
@@ -230,22 +231,41 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
             t.lines.push(COLLECT.into());
         }
         super::affected::gather(kept.as_ref(), i, c, t)?;
-        let open = match measured {
-            Some(m) if m == i => Some(super::arith::performed_open(&list[i], t)?),
-            _ => None,
-        };
-        super::reflexive::step(list, i, c, t)?;
-        if let Some(regs) = open {
-            super::arith::performed_after(&list[i], t.this_way.at, regs, t)?;
-        }
+        step(list, i, indexed, measured, c, t)?;
         t.release(mark, c);
         if indexed {
             super::look_back::keep(list, i, c, t)?;
+            super::results::set_apart(t)?;
         }
     }
     t.affected = outer;
     if measured.is_some() {
         t.performed.close_arm();
+    }
+    Ok(())
+}
+
+/// Compiles effect `i` of `list`, between the readings of what it does when a later one asks for it:
+/// in an arm the one effect `measured`, in a mode each that a read of the mode names (CR 608.2c).
+fn step(
+    list: &[Effect],
+    i: usize,
+    indexed: bool,
+    measured: Option<usize>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let open = if measured == Some(i) {
+        Some(super::arith::performed_open(&list[i], t)?)
+    } else if indexed && t.performed.is_mode() {
+        super::arith::performed_before(&list[i], i, t)?
+    } else {
+        None
+    };
+    super::reflexive::step(list, i, c, t)?;
+    if let Some(regs) = open {
+        let at = if indexed { i } else { t.this_way.at };
+        super::arith::performed_after(&list[i], at, regs, t)?;
     }
     Ok(())
 }

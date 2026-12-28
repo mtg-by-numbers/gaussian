@@ -2,6 +2,7 @@
 //! hears (03 "Bucket keys"; CR 603.6, 603.6c).
 
 use gx_prog::spell::On;
+use gx_prog::static_cond::zone_bit::BATTLEFIELD;
 use gx_state::zone::ZoneClass;
 
 /// The zone-move classes of a program trigger's zone change (03 "Bucket
@@ -13,7 +14,11 @@ pub fn zone_classes(on: On) -> u16 {
     match on {
         // Engine point (CR 603.6): wrong, an enters row hears a permanent dying.
         On::Enter if gx_state::mutant::on("enter-read-as-die") => b(ZoneClass::Die),
-        On::Enter | On::CreatesToken | On::PlaysLand => b(ZoneClass::Enter),
+        On::Enter | On::CreatesToken => b(ZoneClass::Enter),
+        // CR 305.1, 614.6: a play whose land is put elsewhere instead is heard too. `gx-core` asks
+        // the class `Other` for it beside the move's own, so that no other row of a move to a
+        // graveyard or exile is tested for a land play.
+        On::PlaysLand => b(ZoneClass::Enter) | b(ZoneClass::Other),
         On::Die => b(ZoneClass::Die),
         // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
         // subject test keeps only the moves whose cause is a sacrifice.
@@ -24,7 +29,23 @@ pub fn zone_classes(on: On) -> u16 {
                 | b(ZoneClass::LeaveLibrary)
                 | b(ZoneClass::LeaveOther)
         }
-        On::LeaveToExile => b(ZoneClass::LeaveExile),
+        // CR 700.4: every class out of the battlefield but the one into a graveyard.
+        On::LeaveAlive => {
+            let alive = b(ZoneClass::LeaveExile)
+                | b(ZoneClass::LeaveHand)
+                | b(ZoneClass::LeaveLibrary)
+                | b(ZoneClass::LeaveOther);
+            // Engine point: a permanent that dies is heard too.
+            if gx_state::mutant::on("leave-alive-hears-a-death") {
+                return alive | b(ZoneClass::Die);
+            }
+            alive
+        }
+        // CR 406.1: the zones it may leave; `gx-core` tells those off the battlefield apart.
+        On::ToExile(from) => {
+            let of = |zones: u8, class: u16| if from & zones != 0 { class } else { 0 };
+            of(BATTLEFIELD, b(ZoneClass::LeaveExile)) | of(!BATTLEFIELD, b(ZoneClass::ToExile))
+        }
         On::LeaveToHand => b(ZoneClass::LeaveHand),
         On::ToGraveyard => {
             // Engine point: a card put into a graveyard from a library or a

@@ -22,6 +22,7 @@
 //! the derive walk; D2, D5). Views are pulled through `Env::derive`.
 
 pub mod admit;
+mod again;
 mod answer;
 pub mod game;
 pub mod leave;
@@ -171,6 +172,9 @@ pub enum StepError {
     /// A `Resolve` frame's routine stopped with an exec error at this op
     /// index (05).
     Exec(u16),
+    /// The question above the frame at this offset is asked again and again, nobody answers it and
+    /// nothing changes: the routine would never end ([`again`]).
+    SameQuestion(u16),
 }
 
 impl From<EmitError> for StepError {
@@ -361,6 +365,9 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     /// The cast a listing or a test asks about, whose X a "can't cast" rule bounds
     /// (CR 601.3a; `cast::ban`); `None` elsewhere, where a spell on the stack says it.
     ban_for: Option<cast::ban::Asked>,
+    /// The face a listing under a permission on the card asks about, whose own terms say how mana
+    /// may be spent on it (CR 601.3e, 609.4b; `cast::origin::exile_permit::held_any`); 0 elsewhere.
+    face_for: u8,
     j: PhantomData<J>,
 }
 
@@ -386,6 +393,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             cost_x: gx_prog::filter::X_UNANNOUNCED,
             x_value: 0,
             ban_for: None,
+            face_for: 0,
             j: PhantomData,
         }
     }
@@ -699,6 +707,7 @@ fn count<T, C>(env: &mut Env<'_, C>, r: Result<T, StepError>) -> Result<T, StepE
 fn run_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Outcome, StepError> {
+    let mut again = again::Again::default();
     loop {
         if cx.g.regions().control.depth == 0 {
             return Err(StepError::NoGame);
@@ -719,6 +728,7 @@ fn run_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .top()
             .ok_or_else(|| StepError::BadFrame(cx.g.regions().control.top))?;
         match dispatch(cx, top)? {
+            Flow::Continue if top.kind == FrameKind::Choose => again.passed(cx)?,
             Flow::Continue => {}
             Flow::Over => return Ok(Outcome::Over),
             Flow::Halt(k) => return Ok(Outcome::Halt(k)),

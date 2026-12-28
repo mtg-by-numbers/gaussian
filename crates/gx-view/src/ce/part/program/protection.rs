@@ -77,6 +77,11 @@ macro_rules! items {
         fn gives_cast_ban(&self) -> bool {
             false
         }
+        /// Whether some [`granted_static`](Self::granted_static) says that a player can't play lands
+        /// (CR 101.2, 305.2).
+        fn gives_land_ban(&self) -> bool {
+            false
+        }
     };
 }
 

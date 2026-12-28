@@ -1,0 +1,45 @@
+# An effect exiles a creature and returns it, a creature with a +1/+1 counter. The card may enter as a copy of an
+# artifact or creature: as a copy of an artifact that is no creature it gets none (CR 616.1c, 614.12, 707.5).
+scenario a-returned-creature-that-enters-as-a-copy-of-an-artifact-gets-no-counter
+cites 616.1c 614.12 707.5
+source cr-rule 616.1c
+seats 2
+format duel
+tag replace entry counter oracle
+def "Stand-in Blink" oracle f5479d4f-bc4b-4452-a944-41be623f8367
+def "Relic" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Shifter" oracle 6c540822-4ceb-4ebf-b777-da172ada3f1b
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Relic" as @relic
+card p1 battlefield "Bear" as @bear sick
+card p1 hand "Stand-in Blink" as @a
+card p1 graveyard "Shifter" as @shifter
+mana p1 {U}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @shifter p1 0
+p1 choose @bear
+p1 cast @a target @shifter
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @relic
+
+[expect]
+zone @shifter battlefield
+not-type @shifter creature
+counter @shifter +1/+1 0

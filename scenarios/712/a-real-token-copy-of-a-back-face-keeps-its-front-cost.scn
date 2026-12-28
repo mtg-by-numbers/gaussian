@@ -1,5 +1,5 @@
 # A token copy, with no exception, of a double-faced permanent whose back face is up has the mana value of
-# its front face, 3 (CR 707.8a, 712.6d).
+# its front face, 3, and the toughness of its back face, 1 (CR 707.8a, 712.6d).
 scenario a-real-token-copy-of-a-back-face-keeps-its-front-cost
 cites 712.2
 source cr-rule 712.2
@@ -30,3 +30,4 @@ p4 pass
 
 [expect]
 mana-value @t 3
+toughness @t 1

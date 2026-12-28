@@ -12,7 +12,8 @@
 //!
 //! "When this creature is turned face up" (CR 708.8; `TriggerEvent::
 //! TurnedFaceUp`) is the `On::TurnedFaceUp` row the engine hears as a
-//! `TurnFaceUp` event (`gx-view::trig_index`).
+//! `TurnFaceUp` event (`gx-view::trig_index`); "whenever you turn a permanent face up"
+//! (`TriggerEvent::TurnsFaceUp`) is the same row with its seat relation, read of the player who did it.
 //!
 //! "Those creatures" (`ObjSet::EventGroup`) of a cast-targeting row are the
 //! spell's targets that pass the condition, as they were when the ability
@@ -24,7 +25,7 @@
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Body;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Cond, On, cond, seat};
 
@@ -42,6 +43,13 @@ pub(super) fn parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             players, spells, ..
         } => Ok((On::Cast, seat_of(players)?, spells)),
         TriggerEvent::TurnedFaceUp(f) => Ok((On::TurnedFaceUp, seat::ANY, f)),
+        TriggerEvent::TurnsFaceUp { players, objects } => {
+            Ok((On::TurnedFaceUp, seat_of(players)?, objects))
+        }
+        // CR 702.170a: the card's own, in exile (`crate::cycling::yard_triggers`).
+        TriggerEvent::BecomesPlotted(f @ Filter::SameObject(ObjRef::Source)) => {
+            Ok((On::Plotted, seat::ANY, f))
+        }
         _ => Err("engine:trigger event not built".into()),
     }
 }

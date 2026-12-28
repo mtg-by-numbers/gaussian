@@ -224,7 +224,7 @@ impl<G: Layout> Game<G> {
                 Some([c, c])
             }
             (Verb::Cast, [Arg::Handle(h), Arg::Int(mode)]) => {
-                let slot = self.slot_of(h).ok()? as u16;
+                let slot = self.slot_of_card(h).ok()? as u16;
                 let face = u8::try_from(*mode >> 8).ok()?;
                 let mode = (*mode & 0xff) as u8;
                 let c = |f| code(class::CAST, gx_core::control::cast::operand(slot, f, mode));

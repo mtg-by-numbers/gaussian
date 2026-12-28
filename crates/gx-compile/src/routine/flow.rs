@@ -145,7 +145,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         // left the game decides nothing and the steps are skipped.
         Effect::MayBy(who, steps) => may_by(who, steps, c, t)?,
         // CR 603.2: a trigger event's condition is the row's alone.
-        Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
+        Effect::Intervening(C::OnEvent(k)) if t.pc() == t.prologue => cmps::on_event(k, c, t)?,
         // CR 603.10a, 603.4: the subject as it last existed never changes; the row's test holds.
         Effect::Intervening(C::SubjectHadCounters) if t.trigger && t.pc() == t.prologue => {}
         // CR 603.4, 608.2a: false on resolution, the ability does nothing. The
@@ -280,7 +280,12 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         t.batch_zone_skip = batch_ones_of(then);
         t.after_batch.clear();
         let mark = t.next;
+        // CR 611.2e: what is on the objects as they enter is on those of each arm.
+        let enter = t.entering.clone();
         let res: Result<(), Refusal> = then.iter().try_for_each(|x| {
+            if !crate::toggle::on("entering-first-arm-only") {
+                t.entering.clone_from(&enter);
+            }
             act(x, c, t)?;
             t.release(mark, c);
             Ok(())
@@ -686,7 +691,12 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
             super::m1p::raid::compare(l, *op, r, t)?
         }
         C::Compare(l, op, r) => {
-            let (a, b) = (amount(l, c, t)?, amount(r, c, t)?);
+            let a = amount(l, c, t)?;
+            let least = match (op, r) {
+                (Cmp::Gt, Value::Expr(e)) => super::players::least_of_opponents(e, c, t),
+                _ => None,
+            };
+            let b = least.unwrap_or_else(|| amount(r, c, t))?;
             super::m1p::history::compares(l, r, c, t);
             let d = dst(&[&a, &b], t)?;
             let (name, x, y) = match op {

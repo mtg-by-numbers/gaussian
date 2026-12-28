@@ -32,6 +32,7 @@ use super::super::{Compiled, Text, filter_ref, player};
 use crate::filter::Refusal;
 use crate::routine::library::look::{LOOK, TAKE_MAX, each_in, guard, random_bottom, reveal_mask};
 use crate::routine::library::{put_found, searched};
+use crate::routine::put_from_hand;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, PlayerRef, Zone};
 use gx_ir::library::{Dest, Library, Rest, Take};
@@ -43,12 +44,12 @@ const GRAVEYARD: u16 = 3;
 const HAND: u16 = 1;
 /// `MOVE_SET`'s zone operand: exile, face up.
 const EXILE: u16 = 5;
+/// `MOVE_SET`'s zone operand: exile, face down and known to no player until one looks (CR 406.3).
+const EXILE_FACE_DOWN: u16 = EXILE | crate::routine::library::EXILE_FACE_DOWN;
 /// `MOVE_SET`'s zone operand: the owner's library, position 0 (top).
 pub(in crate::routine) const LIBRARY_TOP: u16 = 0;
 /// `MOVE_SET`'s zone operand: the owner's library, position 1 (bottom).
 pub(in crate::routine) const LIBRARY_BOTTOM: u16 = 256;
-/// `SEARCH`'s counts word for exactly one card from `s1`, the look's choice.
-const PICK_ONE: u32 = 1 | (1 << 8) | LOOK as u32;
 /// `SEARCH`'s count for any number of cards.
 const ANY: u16 = 255;
 /// The largest minimum `SEARCH`'s counts word holds under the look bit.
@@ -189,16 +190,31 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
             crate::routine::results::capture(0, true, t)?;
         }
         put_picks(x, (to, tapped, &seat, r), c, t)?;
-        // CR 608.2c: a later "this way" test of the cards taken reads `s0`.
-        if matches!(to, Dest::Zone(Destination::Hand)) {
-            crate::routine::results::leave(
-                t,
-                crate::routine::results::TAKEN + t.this_way.at,
-                crate::routine::results::Place::Set(0),
-            );
-        }
+        kept_take(to, rest, t)?;
     }
     leave_rest(rest, *n == Value::Fixed(1), &seat, c, t)
+}
+
+/// Leaves the cards taken, in `s0`, for a later instruction that reads them (CR 608.2c). What a
+/// look hid is all a later instruction reads of it: the front end refuses a read of the cards not
+/// taken.
+fn kept_take(to: Dest, rest: &Rest, t: &mut Text<'_>) -> Result<(), Refusal> {
+    use crate::routine::results::{Place, TAKEN, leave};
+    match to {
+        Dest::Zone(Destination::Hand) => leave(t, t.this_way.at + TAKEN, Place::Set(0)),
+        Dest::Zone(Destination::ExileFaceDown) => {
+            // The order of the cards not taken is picked in `s0` (CR 401.4).
+            let asked = matches!(rest, Rest::Top | Rest::BottomChosen);
+            let mut kept = 0;
+            if asked && t.this_way.read() {
+                kept = crate::routine::sacrifice::free_set(t, "look")?;
+                t.lines.push(format!("SET_OP s{kept}, s0, #1"));
+            }
+            leave(t, t.this_way.at, Place::Set(kept));
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// The picks in `s0` to `to`; a card that could not enter the battlefield joins the cards not
@@ -215,6 +231,13 @@ fn put_picks(
     } else if let Some(zone) = zone_of(to) {
         t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
         t.clear_found();
+        if zone == EXILE_FACE_DOWN {
+            // Wrong compile (scenario mutant, CR 406.3): the looker loses sight of it.
+            if !crate::toggle::on("look-take-face-down-unseen") {
+                each_in(0, r, "LOOK_AT {o}, ctx.controller", t);
+            }
+            crate::routine::linked::moved(0, EXILE, t)?;
+        }
         return Ok(());
     } else {
         put_found(to, tapped, seat, Some(r), t)?;
@@ -285,6 +308,7 @@ fn zone_of(to: Dest) -> Option<u16> {
     let zone = match to {
         Dest::Zone(Destination::Graveyard) => GRAVEYARD,
         Dest::Zone(Destination::Exile) => EXILE,
+        Dest::Zone(Destination::ExileFaceDown) => EXILE_FACE_DOWN,
         Dest::Zone(Destination::LibraryTop) => LIBRARY_TOP,
         _ => return None,
     };
@@ -422,7 +446,7 @@ fn put_with_counters(
 /// Puts the cards of `s1` (the looked-at cards not taken) back at `zone` (top
 /// or bottom of the library) one at a time, in the order `seat` picks them
 /// (CR 401.4): `SEARCH` with the look-choice bit asks without showing the
-/// order to anyone else, and the last card is moved without a choice.
+/// order to anyone else, and the last card is moved without a choice. `seat` keeps knowing them.
 pub(in crate::routine) fn order_rest(
     zone: u16,
     seat: &str,
@@ -440,25 +464,27 @@ pub(in crate::routine) fn order_rest(
     t.lines.push(format!("LE r{count}, r{count}, #1"));
     let to_last = t.pc();
     t.lines.push(String::new());
-    t.lines.push(format!("LOAD r{k}, #{PICK_ONE}"));
-    let head = t.pc();
-    t.lines.push(format!("SEARCH r{k}, {any}, {seat}"));
-    t.lines.push("SET_OP s1, s0, #3".into());
-    t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
-    t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
-    t.lines.push(format!("LE r{count}, r{count}, #1"));
-    let again = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(format!("JUMP #{head}"));
-    let last = t.pc();
-    t.lines.push(format!("MOVE_SET s1, #{zone}, #0"));
+    let last = put_from_hand::one_by_one((zone, 0, None), (&any, seat), (k, count), t);
     if let Some(l) = t.lines.get_mut(to_last) {
         *l = format!("JUMP_IF r{count}, #{last}");
     }
-    if let Some(l) = t.lines.get_mut(again) {
-        *l = format!("JUMP_IF r{count}, #{last}");
-    }
     Ok(())
+}
+
+/// The cards of set register `s`, just put at a place in a library that is not shuffled again, stay
+/// known to `seat`, who put them there, or to every player when they are `shown`: they saw the cards
+/// and where they went (CR 401.4, 701.24a). The move itself hides a card again. `r` is a free register.
+pub(in crate::routine) fn still_known(s: u8, r: u8, shown: bool, seat: &str, t: &mut Text<'_>) {
+    // Wrong compile (scenario mutant, CR 701.24a, 401.4): the card is hidden from who put it there.
+    if crate::toggle::on("found-card-lost-in-shuffle") {
+        return;
+    }
+    let line = if shown {
+        format!("REVEAL {{o}}, #{}", reveal_mask())
+    } else {
+        format!("LOOK_AT {{o}}, {seat}")
+    };
+    each_in(s, r, &line, t);
 }
 
 /// Compiles a `Library::PutFoundOnTop(n)` (CR 701.23a, 401.4): the search's
@@ -474,6 +500,10 @@ pub(crate) fn found_on_top(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     c.library = true;
     if most == 1 {
         t.lines.push(format!("MOVE_SET s0, #{LIBRARY_TOP}, #0"));
+        let (mark, seat) = (t.next, player(&who, t)?);
+        let r = t.reg()?;
+        still_known(0, r, t.found_shown, &seat, t);
+        t.release(mark, c);
     } else {
         // CR 401.4: several cards put on top are ordered by their owner.
         if t.batched || crate::routine::sacrifice::names_set(t, 1) {

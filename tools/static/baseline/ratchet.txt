@@ -53,7 +53,6 @@ fn-complexity	gx-core	crates/gx-core/src/exec/status.rs	Exec::status_step
 fn-complexity	gx-core	crates/gx-core/src/mana/multi.rs	choice_pays
 fn-complexity	gx-core	crates/gx-core/src/mana/multi.rs	within_bounds
 fn-complexity	gx-core	crates/gx-core/src/mana/rider.rs	record_spent_slow
-fn-complexity	gx-core	crates/gx-core/src/replace/apnap.rs	apnap_order
 fn-complexity	gx-core	crates/gx-core/src/trigger/dmgtrig.rs	matches
 fn-complexity	gx-core	crates/gx-core/src/trigger/group.rs	emit_grouped
 fn-complexity	gx-core	crates/gx-core/src/trigger/inherent.rs	combat_damage
@@ -89,7 +88,6 @@ fn-complexity	gx-scenario	crates/gx-scenario/bin/ledger.rs	parse_args
 fn-complexity	gx-scenario	crates/gx-scenario/src/dsl.rs	Parser::header_line
 fn-complexity	gx-scenario	crates/gx-scenario/src/dsl.rs	tokens
 fn-complexity	gx-scenario	crates/gx-scenario/src/run.rs	check_setup
-fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/control.rs	Game::start_game
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/ext/cr2_layouts.rs	observe
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr2_costs.rs	<M as Hooks>::after
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr2_delayed.rs	<M as Hooks>::after
@@ -125,7 +123,6 @@ fn-complexity	gx-view	crates/gx-view/src/chars.rs	Walk::apply_entry
 fn-complexity	gx-view	crates/gx-view/src/chars.rs	refresh
 fn-complexity	gx-view	crates/gx-view/src/chars/count.rs	each
 fn-complexity	gx-view	crates/gx-view/src/chars/dep/control.rs	provides
-fn-complexity	gx-view	crates/gx-view/src/chars/dep/trial.rs	applies_group_in
 fn-complexity	gx-view	crates/gx-view/src/chars/dep/types.rs	apply_wide_subtype
 fn-complexity	gx-view	crates/gx-view/src/chars/dep/types.rs	provides
 fn-complexity	gx-view	crates/gx-view/src/chars/scope.rs	Cx::program_filter
@@ -155,7 +152,6 @@ fn-length	gx-core	crates/gx-core/src/control/cast/castable.rs	printed
 fn-length	gx-core	crates/gx-core/src/control/cast/costmods.rs	Active::collect
 fn-length	gx-core	crates/gx-core/src/control/resolve.rs	run
 fn-length	gx-core	crates/gx-core/src/control/resolve/finish.rs	finish
-fn-length	gx-core	crates/gx-core/src/control/sba.rs	check
 fn-length	gx-core	crates/gx-core/src/exec.rs	Exec::step
 fn-length	gx-core	crates/gx-core/src/exec/delay.rs	Exec::delay_step
 fn-length	gx-core	crates/gx-core/src/exec/effect.rs	Exec::add_effect_step

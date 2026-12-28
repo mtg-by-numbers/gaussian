@@ -1,0 +1,29 @@
+# A creature is cast for its dash cost while an enchantment takes all abilities from creatures. The haste that
+# dash gives is from an ability of the creature itself, so it has no haste (CR 702.109a, 613.8a).
+scenario a-dashed-creature-that-loses-all-abilities-has-no-haste
+cites 702.109a
+source cr-rule 702.109a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Stand-in Silence" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+def "Runner" oracle c18ab011-c5e0-4174-b623-d89e4d745ce6
+
+[setup]
+card p1 battlefield "Stand-in Silence" as @silence
+card p1 hand "Runner" as @r
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @r battlefield
+not-keyword @r haste

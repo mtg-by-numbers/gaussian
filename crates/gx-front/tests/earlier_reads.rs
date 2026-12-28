@@ -126,6 +126,15 @@ const READS: &[(&str, &[&str])] = &[
         "5c780dda-ee76-482a-a610-53c321c4fdec",
         &["MovedWhere(0, Zone(Graveyard))"],
     ),
+    // The lands among what each player sacrificed, by who controlled them (CR 608.2h): who may
+    // search, and for how many. The compiler refuses the count.
+    (
+        "5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56",
+        &[
+            "Compare(Count(MovedBefore(0, AllOf([Controller(Bound(0)), Type(Land)]))), Gt, Fixed(0))",
+            "max: Count(MovedBefore(0, AllOf([Type(Land), Controller(Bound(0))])))",
+        ],
+    ),
 ];
 
 #[test]
@@ -142,19 +151,12 @@ fn a_later_instruction_reads_what_an_earlier_one_moved() {
 /// Reads that name no one instruction, or that the typed form writes as another text would
 /// be written, refuse by name.
 const REFUSED: &[(&str, &str)] = &[
-    // The lands among what each player sacrificed.
-    (
-        "5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56",
-        "shape:earlier per player",
-    ),
     // Of what was moved, only the cards now in one player's graveyard.
     ("658bccf8-fe73-4d6a-b37b-7a58034e5e5d", "shape:this way source"),
     // Every card but the ones moved.
     ("0fb9a8a2-4331-4259-9460-a37397554962", "shape:earlier read"),
     // Two instructions do the action the word names.
     ("9567d963-4815-466b-a319-6d138b6a0cd2", "shape:earlier ambiguous"),
-    // A commander put into the command zone instead was an artifact too (CR 903.9b).
-    ("54917578-9493-499e-b200-51d5cf7978ff", "shape:result before"),
 ];
 
 #[test]

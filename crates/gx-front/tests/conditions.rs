@@ -296,7 +296,7 @@ const INVESTIGATE_EACH: &str = r#"{"args":{"operation":{"args":{"action":{"Inves
 /// CR 701.16a, 608.2h: the count is bound once, then each Clue is its own
 /// creation, made when the count reaches it; none when it is 0.
 #[test]
-fn investigating_once_for_each_lowers_to_a_bound_count_and_separate_creations() {
+fn investigating_once_for_each_lowers_to_a_repeat_of_one_creation() {
     let ins = INVESTIGATE_EACH.replace("HAND_COUNT", HAND_COUNT);
     let card = creature(&format!(
         r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{ins}]}},"event":{UPKEEP},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}"#
@@ -306,23 +306,12 @@ fn investigating_once_for_each_lowers_to_a_bound_count_and_separate_creations() 
     let Ability::Triggered { body, .. } = &l.card.abilities[0] else {
         panic!("not a triggered ability");
     };
-    let Effect::BindValue(id, Num::Expr(e)) = &body.effects[0] else {
-        panic!("count not bound first: {:?}", body.effects[0]);
+    // The count is read once, then each creation is one time of the `Repeat` (CR 608.2h, 701.16a).
+    let [Effect::Repeat(Num::Expr(e), once)] = &body.effects[..] else {
+        panic!("not one repeat: {:?}", body.effects);
     };
     assert!(matches!(**e, Expr::OpponentsWithMore(_)));
-    let ifs = &body.effects[1..];
-    assert_eq!(ifs.len(), 7, "one creation for each possible opponent");
-    for (k, e) in ifs.iter().enumerate() {
-        let Effect::If { cond, then, .. } = e else {
-            panic!("not a branch: {e:?}");
-        };
-        let at = i32::try_from(k + 1).expect("small");
-        assert_eq!(
-            *cond,
-            Cond::Compare(Num::Bound(*id), gx_ir::value::Cmp::Ge, Num::Fixed(at))
-        );
-        assert!(matches!(&then[..], [Effect::CreateTokens(_)]), "{then:?}");
-    }
+    assert!(matches!(&once[..], [Effect::CreateTokens(k)] if k.count == Num::Fixed(1)), "{once:?}");
 }
 
 /// The `Matching` inside `HAND_COUNT`, its comparison `cmp`.
@@ -409,7 +398,7 @@ fn the_completed_dungeon_test_of_the_controller_lowers() {
 
 /// CR 122.1f, 505.1: `PlayerState::Poisoned` lowers to poison counters >= 1
 /// (and `OpponentCounters` under `ExistsPlayer`), and `InTheirMainPhase`
-/// lowers to active player + main phase.
+/// lowers to a main phase of either kind of the player's own turn.
 #[test]
 fn poisoned_and_in_their_main_phase_player_states_lower() {
     let poisoned = r#"{"args":{"player":{"kind":"AbilityController"},"state":"Poisoned"},"kind":"PlayerState"}"#;
@@ -435,12 +424,6 @@ fn poisoned_and_in_their_main_phase_player_states_lower() {
     };
     assert_eq!(
         cond,
-        Cond::All(vec![
-            Cond::ActivePlayerIs(PlayerRef::You),
-            Cond::Any(vec![
-                Cond::DuringStep(gx_ir::ability::Step::PrecombatMain),
-                Cond::DuringStep(gx_ir::ability::Step::PostcombatMain),
-            ]),
-        ])
+        Cond::During(gx_ir::casting::Period::Main, gx_ir::casting::Turns::Yours)
     );
 }

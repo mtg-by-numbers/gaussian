@@ -1,0 +1,48 @@
+# While a permanent would enter it goes to its owner's hand instead. A card is a Plains on its front
+# and a Forest on its back, and p1 plays the Forest. p2's ability asks for a Forest and triggers; p3's
+# asks for a Plains and does not: the land is asked as it was played (CR 305.1, 712.9), not as the card
+# lies in the hand, with its front up (CR 712.6a). Four seats.
+scenario a-played-land-that-goes-back-to-a-hand-instead-is-asked-as-it-was-played
+cites 305.1 712.9
+source cr-rule 305.1
+seats 4
+format commander
+tag land trigger replacement multiplayer
+def "Green Post" enchantment triggered opponent-plays-a-land from "subtype Forest" "GAIN_LIFE ctx.controller, #3; RET"
+def "White Post" enchantment triggered opponent-plays-a-land from "subtype Plains" "GAIN_LIFE ctx.controller, #5; RET"
+def "Turning Gate" artifact replacement entering-goes-to-the-hand-instead
+def "Chalk Ridge" land subtype Plains back "Pine Ridge" layout modal
+def "Pine Ridge" land subtype Forest
+
+[setup]
+card p2 battlefield "Green Post" as @green
+card p3 battlefield "White Post" as @white
+card p4 battlefield "Turning Gate" as @gate
+card p1 hand "Chalk Ridge" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land face 1
+
+[expect]
+zone @land hand
+lands-played p1 1
+count p2 stack 1
+count p3 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p2 43
+life p3 40
+not-playable @land

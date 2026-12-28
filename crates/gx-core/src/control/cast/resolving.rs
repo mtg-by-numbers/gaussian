@@ -388,23 +388,28 @@ pub(super) fn kept_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     at: usize,
     o: ObjRef,
     i: usize,
-) -> Option<u32> {
+) -> Result<Option<u32>, StepError> {
     if !renews_targets(cx, at)
         || must_change(cx, at)
         || gx_state::mutant::on("copy-target-must-change")
     {
-        return None;
+        return Ok(None);
     }
-    let v = *super::targets_of(cx.g, o, i + 1).get(i)?;
-    if v == crate::exec::UNCHOSEN || super::shared::has_to_change(cx, o, i) {
-        return None;
+    let v = super::targets_of(cx.g, o, i + 1).get(i).copied();
+    let Some(v) = v.filter(|&v| v != crate::exec::UNCHOSEN) else {
+        return Ok(None);
+    };
+    // Whether it has to change reads what the targets are (CR 115.7d).
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    if super::shared::has_to_change(cx, o, i) {
+        return Ok(None);
     }
     let seats = cx.seats() as u32;
-    Some(if v < seats {
+    Ok(Some(if v < seats {
         v
     } else {
         super::SLOT_BASE + u32::from(ObjRef::from_u32(v).slot)
-    })
+    }))
 }
 
 /// The target decision's candidates for target `i` of `o` (CR 601.2c): the
@@ -424,7 +429,7 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         joint::filter_word(specs, i).filter(|_| !super::candidates::total::has_cap(cx, o.slot, i));
     // CR 115.3, 115.7: the one it has is not offered again once the copy has
     // chosen it for an earlier target of the same word.
-    let mut keep = kept_answer(cx, at, o, i);
+    let mut keep = kept_answer(cx, at, o, i)?;
     if keep.is_some() && !gx_state::mutant::on("copy-kept-target-may-repeat") {
         // Engine point (CR 115.3, 707.10c): a place of a filter-form word may keep the
         // target an earlier place of its word now names.
@@ -617,7 +622,7 @@ pub(super) fn done_keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     o: ObjRef,
     i: usize,
 ) -> Result<bool, StepError> {
-    let Some(kept) = kept_answer(cx, at, o, i) else {
+    let Some(kept) = kept_answer(cx, at, o, i)? else {
         return Ok(false);
     };
     if !keeps_by_done_taken(cx, o.slot, i) {
@@ -667,7 +672,7 @@ pub(super) fn nothing_to_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(false);
     }
     let i = cx.read(at + super::CURSOR, 1) as usize;
-    let Some(kept) = kept_answer(cx, at, o, i) else {
+    let Some(kept) = kept_answer(cx, at, o, i)? else {
         return Ok(false);
     };
     let mut codes = [0u32; 2];

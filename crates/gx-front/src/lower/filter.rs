@@ -733,7 +733,9 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("ControlledBy") => controlled_by(a)?,
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
+        Some("Condition") => super::history::object::candidate(a)?,
         Some("SameObject") => same_object(a)?,
+        Some("InSet") => in_targets(v)?,
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
         // CR 301.5, 303.4: a permanent that passes the filter is attached to the object.
         Some("HasAttached") => Filter::HasAttached(Box::new(filter(a)?)),
@@ -939,12 +941,16 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
-            let f = filter(a.get("filter").unwrap_or(&Value::Null))?;
-            Ok(ObjSet::Zone {
+            let raw = a.get("filter").unwrap_or(&Value::Null);
+            let all = |f| ObjSet::Zone {
                 zone,
                 players,
                 filter: and(k, f),
-            })
+            };
+            match beside_created(raw) {
+                Some(rest) => Ok(ObjSet::NotCreated(Box::new(all(rest?)))),
+                None => Ok(all(filter(raw)?)),
+            }
         }
         // CR 401.1: the top cards of a library.
         Some("Take") => {
@@ -983,6 +989,49 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         // CR 607.2a, 607.3: "the exiled card", each card the source exiled that is still there.
         Some("InZone") => still_exiled(a).map_or_else(|| refuse("ObjectSet", v), set),
         _ => refuse("ObjectSet", v),
+    }
+}
+
+/// The rest of an `AllOf` with one member "is none of the objects just created" (CR 111.1,
+/// 608.2c); `None` for every other filter.
+fn beside_created(f: &Value) -> Option<Result<Filter, Refusal>> {
+    let made = |x: &&Value| {
+        let set = args(args(x));
+        kind(x) == Some("Not")
+            && kind(args(x)) == Some("InSet")
+            && kind(set) == Some("Created")
+            && args(set).int().is_some()
+    };
+    let xs = (kind(f) == Some("AllOf")).then(|| args(f).arr())??;
+    if xs.iter().filter(made).count() != 1 {
+        return None;
+    }
+    let rest = xs.iter().filter(|x| !made(x)).map(filter);
+    Some(rest.collect::<Result<_, _>>().map(Filter::AllOf))
+}
+
+/// "One of those", the targets of one word (CR 115.1, 608.2c): the object is one of its places.
+/// The picks of an "X target" word have no places to name, and every other set stays refused.
+fn in_targets(v: &Value) -> Result<Filter, Refusal> {
+    let whole = || refuse("ObjectFilter", v);
+    let set = args(v);
+    let places = match kind(set) {
+        Some("Targets") => std::slice::from_ref(set),
+        Some("Union") if set.get(super::xrun::RUN).is_none() => args(set).arr().unwrap_or(&[]),
+        _ => return whole(),
+    };
+    let one = |x: &Value| {
+        let place = (kind(x) == Some("Targets"))
+            .then(|| args(x).int())
+            .flatten();
+        let place = place.and_then(|p| u8::try_from(p).ok()).map(ObjRef::Target);
+        place.map_or_else(whole, |o| Ok(Filter::SameObject(o)))
+    };
+    let mut any = places.iter().map(one).collect::<Result<Vec<_>, _>>()?;
+    match any.len() {
+        0 => whole(),
+        1 => Ok(any.remove(0)),
+        _ => Ok(Filter::AnyOf(any)),
     }
 }
 
@@ -1214,6 +1263,8 @@ fn attacking(a: &Value) -> Result<Filter, Refusal> {
         } else {
             Filter::AttackingPlayer(r)
         }),
+        // CR 603.2, 508.3e: "attacking that player", the one the event names.
+        Some(r @ Relation::EventSubject) if !walkers => Ok(Filter::AttackingPlayer(r)),
         _ => Err(shape("attacking defender")),
     }
 }
@@ -1234,14 +1285,26 @@ mod tests {
     }
 
     #[test]
-    fn stack_run_word_lowers_and_general_inset_stays_refused() {
+    fn a_set_of_targets_is_its_places_and_a_run_word_the_run() {
         let s = parse_v(
             r#"{"kind":"Zone","args":{"scope":{"Shared":"Stack"},"kind":"Spell","filter":{"kind":"InSet","args":{"kind":"Union","args":[{"kind":"Targets","args":0}],"x_run_word":true}}}}"#,
         );
         assert_eq!(set(&s).unwrap(), ObjSet::RunWord);
 
         let tgt = parse_v(r#"{"kind":"InSet","args":{"kind":"Targets","args":0}}"#);
-        assert_eq!(filter(&tgt).unwrap_err(), "ObjectFilter::InSet");
+        let place = |i| Filter::SameObject(ObjRef::Target(i));
+        assert_eq!(filter(&tgt).unwrap(), place(0));
+        // Two words' places; the picks of an "X target" word, and any other set, stay refused.
+        let two = r#"{"kind":"InSet","args":{"kind":"Union","args":[{"kind":"Targets","args":0},{"kind":"Targets","args":1}]}}"#;
+        assert_eq!(
+            filter(&parse_v(two)).unwrap(),
+            Filter::AnyOf(vec![place(0), place(1)])
+        );
+        let run = two.replace("]}}", r#"],"x_run_word":true}}"#);
+        let made = r#"{"kind":"InSet","args":{"kind":"Created","args":0}}"#;
+        for no in [run.as_str(), made] {
+            assert_eq!(filter(&parse_v(no)).unwrap_err(), "ObjectFilter::InSet");
+        }
     }
 
     #[test]

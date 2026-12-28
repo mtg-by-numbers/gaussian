@@ -13,6 +13,10 @@ group! {
     /// An added colour of the effect adds none: the arrivals gain their types
     /// only (wrong, CR 613.1e).
     ColourAddDropped,
+    /// "All other creatures" are the tokens just created too (wrong, CR 701.8a, 400.7, 608.2c).
+    OthersHoldTheCreated,
+    /// "Any of those that are Walls" is a scan that finds a target no longer legal (wrong, CR 608.2b).
+    IllegalTargetInTheSet,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -24,17 +28,31 @@ const ARRIVES: &str = "a-real-sorcery-destroys-all-creatures-and-returns-one-as-
 
 const TARGETS: &str = "a-real-sorcery-returns-x-cards-and-with-six-or-more-they-are-four-four-creatures";
 
+const OTHERS: &str = "a-real-spell-makes-five-tokens-and-destroys-all-other-creatures";
+
+const ILLEGAL: [&str; 2] = [
+    "a-real-spell-leaves-the-wall-that-is-no-longer-a-legal-target",
+    "a-real-untap-of-two-words-of-targets-leaves-the-one-no-longer-legal",
+];
+
+const NIGHTMARES: &str = "a-real-copy-of-a-card-exiles-the-tokens-made-before-it-and-not-itself";
+
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::EffectSkipped, &["613.1e", "701.8a", "611.2c"], &[STEM, ARRIVES, TARGETS]),
     (M::ColourAddDropped, &["613.1e"], &[STEM]),
+    (M::OthersHoldTheCreated, &["701.8a"], &[OTHERS]),
+    (M::OthersHoldTheCreated, &["400.7"], &[NIGHTMARES]),
+    (M::IllegalTargetInTheSet, &["608.1"], &ILLEGAL),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::EffectSkipped, "gx-compile::effects"),
     (M::ColourAddDropped, "gx-compile::cda"),
+    (M::OthersHoldTheCreated, "gx-compile::routine::each_obj"),
+    (M::IllegalTargetInTheSet, "gx-compile::routine::each_obj"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -42,5 +60,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::EffectSkipped => "created-effect-skipped",
         M::ColourAddDropped => "effect-colour-add-dropped",
+        M::OthersHoldTheCreated => "others-hold-the-created",
+        M::IllegalTargetInTheSet => "illegal-target-in-the-set",
     }
 }

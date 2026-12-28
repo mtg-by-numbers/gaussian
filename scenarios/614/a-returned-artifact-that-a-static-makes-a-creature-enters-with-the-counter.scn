@@ -1,0 +1,44 @@
+# An effect returns an artifact card and says that a creature enters with a +1/+1 counter. The card is no
+# creature in the graveyard; an enchantment makes it one on the battlefield, so it enters with the counter (CR
+# 614.12): the 3/3 is a 4/4. Without the enchantment the same card has none.
+scenario a-returned-artifact-that-a-static-makes-a-creature-enters-with-the-counter
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry counter oracle
+def "Stand-in Rescue" oracle e43e8c00-f1e7-49d2-bb27-f1c16d85cc22
+def "Relic" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Wake" oracle 51092634-308e-4779-aa51-182715dbc734
+
+[setup]
+card p1 battlefield "Wake" as @wake
+card p1 graveyard "Relic" as @one
+card p1 graveyard "Relic" as @two
+card p1 hand "Stand-in Rescue" as @a
+card p1 hand "Stand-in Rescue" as @b
+mana p1 {W}{W}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @one
+p1 pass
+p2 pass
+
+[expect]
+zone @one battlefield
+counter @one +1/+1 1
+stats @one 4 4
+
+[actions]
+p1 op MOVE @wake graveyard
+p1 cast @b target @two
+p1 pass
+p2 pass
+
+[expect]
+zone @two battlefield
+counter @two +1/+1 0

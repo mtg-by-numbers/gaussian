@@ -1,0 +1,68 @@
+# A creature deals combat damage to a player, who exiles a card of their choice from their hand. The
+# creature's controller may play it for as long as it remains exiled (CR 611.2b): on their next turn
+# they still can, at its own cost.
+scenario a-real-permission-to-play-a-card-from-a-hand-lasts-past-the-turn
+cites 406.1
+source cr-rule 406.1
+seats 2
+format duel
+tag exile permission damage hand oracle
+def "Stand-in Vampire" oracle 3891a3b6-d8ac-4cd3-b2f6-d6d786e89a67
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Vampire" as @v
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p2 hand "Stand-in Bear" as @b
+card p2 hand "Stand-in Growth" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @v p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @b exile
+zone @g hand
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+castable-impulse @b
+not-castable-impulse @g
+
+[actions]
+p1 cast @b as impulse pay @f1 pay @f2
+p1 pass
+p2 pass
+
+[expect]
+zone @b battlefield
+controller @b p1

@@ -48,6 +48,7 @@ where
     if let [ev] = rows
         && pre.is_none()
         && ev.kind != K::DamageDealt as u8
+        && !super::counters_put::asked(pcx.prog, ev)
         && !g.regions().mb.is_open()
     {
         let mut row = Event { batch, ..*ev };
@@ -70,6 +71,31 @@ where
     }
     commit_guard::<J, L, G>(g, log, m)
         .map_err(|e| ActError::Batch(gx_state::event::EmitError::Mark(e)))
+}
+
+/// Writes what `row` leaves on an object for the rest of the turn, right behind it: the players a
+/// source damaged (CR 120.3a) and who put counters on an object (CR 122.6).
+fn turn_marks<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    prog: &dyn Program,
+    (row, i): (&Event, usize),
+    pay: Pay<'_>,
+) -> Result<(), ActError> {
+    let mut put = |g: &mut G, rec: &Event| {
+        emit::<J, L, G>(g, d, log, rec, pay.words)
+            .map(|_| ())
+            .map_err(|err| ActError::Emit { row: i as u16, err })
+    };
+    if row.kind == K::DamageDealt as u8 {
+        for rec in super::toxic::seat_records(g, prog, row) {
+            let Some(rec) = rec else { continue };
+            put(g, &rec)?;
+        }
+    }
+    match super::counters_put::record(g, prog, row) {
+        Some(rec) => put(g, &rec),
+        None => Ok(()),
+    }
 }
 
 /// Phase 3: takes the batch id, then emits every row in order.
@@ -117,13 +143,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
-        if row.kind == K::DamageDealt as u8 {
-            for rec in super::toxic::seat_records(g, prog, &row) {
-                let Some(rec) = rec else { continue };
-                emit::<J, L, G>(g, d, log, &rec, pay.words)
-                    .map_err(|err| ActError::Emit { row: i as u16, err })?;
-            }
-        }
+        turn_marks::<J, L, G>((g, d, log), prog, (&row, i), pay)?;
         for &(at, _) in due.iter().take(waiting).filter(|w| w.1 == i) {
             if let Some(m) = rows.get(at).and_then(shuffle::read) {
                 shuffle::settle::<J, L, G>(

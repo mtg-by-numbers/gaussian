@@ -17,8 +17,11 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::and;
+use super::lanes::m1_thisway::with;
+use super::mana::field;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
+use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
 use gx_ir::play::PlayCards;
@@ -110,6 +113,138 @@ fn priced(plain: Option<(&Value, &Value)>) -> Result<(bool, bool), Refusal> {
     }
 }
 
+/// The member of a `PlayCards` that [`of_copies`] adds: how many copies of each card.
+const COPIES: &str = "copies";
+
+/// How many copies of each card of the `PlayCards` `a` are cast in place of the cards (CR 707.12);
+/// `None` when the cards themselves are.
+pub(super) fn times(a: &Value) -> Result<Option<gx_ir::value::Value>, Refusal> {
+    a.get(COPIES).map(super::filter::number).transpose()
+}
+
+/// "Copy that card. You may cast the copy" (CR 707.12): the ability `a` lowered with each
+/// `CopyCards` and the one cast of its copies joined into that `PlayCards`, over the cards copied,
+/// whose [`COPIES`] member says how many of each. Nothing of the game can tell the copies made as
+/// they are cast from copies made just before. `None` for an ability that copies no cards, or whose
+/// copies something else reads too.
+pub(super) fn of_copies(a: &Value) -> Option<Result<Ability, Refusal>> {
+    let copy = joined(a)?;
+    let since = crate::fields::mark();
+    let lowered = super::ability::ability(&copy);
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(since, a, &copy);
+        read_joined(since, a, &copy);
+    }
+    Some(lowered)
+}
+
+/// Whether instruction `x` makes copies of cards.
+fn copies_cards(x: &Value) -> bool {
+    kind(field(args(x), "operation")) == Some("CopyCards")
+}
+
+/// `v` with the first instruction list in it that copies cards joined ([`join`]).
+fn joined(v: &Value) -> Option<Value> {
+    match v {
+        Value::Arr(xs) if xs.iter().any(copies_cards) => join(xs).map(Value::Arr),
+        Value::Arr(xs) => {
+            let (i, new) = xs
+                .iter()
+                .enumerate()
+                .find_map(|(i, x)| Some((i, joined(x)?)))?;
+            let mut out = xs.clone();
+            *out.get_mut(i)? = new;
+            Some(Value::Arr(out))
+        }
+        Value::Obj(m) => {
+            let (i, new) = m
+                .iter()
+                .enumerate()
+                .find_map(|(i, (_, x))| Some((i, joined(x)?)))?;
+            let mut out = m.clone();
+            out.get_mut(i)?.1 = new;
+            Some(Value::Obj(out))
+        }
+        _ => None,
+    }
+}
+
+/// Credits the members of the list that [`joined`] made one shorter in `old`, as read in `new`.
+fn read_joined(since: crate::fields::Mark, old: &Value, new: &Value) {
+    match (old, new) {
+        (Value::Arr(o), Value::Arr(n)) if o.len() == n.len() + 1 => {
+            let j = o.iter().position(copies_cards).unwrap_or(0);
+            for (i, x) in o.iter().enumerate() {
+                match n.get(i - usize::from(i > j)) {
+                    Some(y) if i != j => crate::fields::read_rewritten(since, x, y),
+                    _ => crate::fields::read(x),
+                }
+            }
+        }
+        (Value::Arr(o), Value::Arr(n)) => {
+            o.iter().zip(n).for_each(|(x, y)| read_joined(since, x, y));
+        }
+        (Value::Obj(o), Value::Obj(n)) => {
+            o.iter()
+                .zip(n)
+                .for_each(|(x, y)| read_joined(since, &x.1, &y.1));
+        }
+        _ => {}
+    }
+}
+
+/// The instructions `ins` without their first `CopyCards` by "you", when the only reader of its
+/// copies is a cast in the instruction after it.
+fn join(ins: &[Value]) -> Option<Vec<Value>> {
+    let j = ins.iter().position(copies_cards)?;
+    let made = args(ins.get(j)?);
+    let (copy, n) = (args(field(made, "operation")), field(made, "result").int()?);
+    let who = field(copy, "actor");
+    if kind(who) != Some("One") || kind(args(who)) != Some("AbilityController") {
+        return None;
+    }
+    let mut left = 0;
+    let mut out = ins.to_vec();
+    out.remove(j);
+    let cast = out.get_mut(j)?;
+    *cast = cast_of(cast, n, copy, &mut left);
+    let is = |v: &Value| kind(v) == Some("Copies") && args(v).int() == Some(n);
+    (left == 1 && !out.iter().any(|x| any_node(x, &is))).then_some(out)
+}
+
+/// Whether `is` holds for `v` or a node in it.
+fn any_node(v: &Value, is: &dyn Fn(&Value) -> bool) -> bool {
+    is(v)
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| any_node(x, is)),
+            Value::Arr(xs) => xs.iter().any(|x| any_node(x, is)),
+            _ => false,
+        }
+}
+
+/// `v` with each cast of the copies of result `n` made a cast over the cards of the `CopyCards`
+/// arguments `copy`; `hits` counts them.
+fn cast_of(v: &Value, n: i64, copy: &Value, hits: &mut usize) -> Value {
+    if kind(v) == Some("PlayCards") {
+        let cards = field(args(v), "cards");
+        if kind(cards) == Some("Copies") && args(cards).int() == Some(n) {
+            *hits += 1;
+            crate::fields::read(cards);
+            let over = with(args(v), "cards", field(copy, "objects").clone());
+            return with(v, "args", with(&over, COPIES, field(copy, "times").clone()));
+        }
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), cast_of(x, n, copy, hits)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| cast_of(x, n, copy, hits)).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// The cards of `set` whose spell passes `f`: a permission that names a kind of spell is a test of
 /// the cards it may be cast from, which the compiler asks of the face cast (CR 601.3e).
 fn whose_spell(set: ObjSet, f: Filter) -> Result<ObjSet, Refusal> {
@@ -157,8 +292,11 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("play cards count"));
     }
     let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
+    let copies = times(a)?;
     let asked = a.get("terms").and_then(|t| t.get("cast_filter"));
     let set = match asked.filter(|f| !null(Some(f))) {
+        // The set of a cast of copies is the cards that are copied, all of them.
+        Some(_) if copies.is_some() => return Err(shape("play copies terms")),
         Some(f) => whose_spell(set, super::filter::filter(f)?)?,
         None => set,
     };
@@ -173,6 +311,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     read_terms(a);
     let eff = Effect::PlayCards(Box::new(PlayCards {
         set,
+        copies,
         free,
         count: if any { ANY } else { up_to.unwrap_or(1) as u8 },
         into_exile,

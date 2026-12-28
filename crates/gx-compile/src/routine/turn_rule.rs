@@ -8,7 +8,7 @@
 //! | `TurnRuleUntilYourNextTurn(Rule::Hexproof)` | `GRANT_RULE #(HEXPROOF \| UNTIL_NEXT_TURN), #0` | 611.2a, 500.1 |
 //! | `TurnRule(Rule::FlashSpells(f))` | `GRANT_RULE #FLASH_FOR, #n` | 601.3e |
 //! | `TurnRule(Rule::CastFromGraveyard(f))` | `GRANT_RULE #CAST_FROM_GRAVE, #n` | 601.3 |
-//! | `GameRule(Rule::NoMaxHandSize)` | `GRANT_RULE #(NO_MAX_HAND \| FOR_GAME), #0` | 402.2 |
+//! | `GameRule(Rule::NoMaxHandSize)` | `GRANT_RULE #(HAND_SIZE \| FOR_GAME), #0` | 402.2 |
 //!
 //! The one instruction records the rule for the ability's controller until the
 //! turn ends (`gx-core`'s `marks::link::TURN_RULE`); the readers of the rule
@@ -100,7 +100,7 @@ pub(super) fn game_line(r: &Rule, t: &mut Text<'_>) -> Result<(), Refusal> {
     if !matches!(r, Rule::NoMaxHandSize) {
         return Err("engine:turn rule".to_owned());
     }
-    let code = u16::from(kind::NO_MAX_HAND) | FOR_GAME;
+    let code = u16::from(kind::HAND_SIZE) | FOR_GAME;
     let same = format!("GRANT_RULE #{code},");
     if t.lines.iter().any(|l| l.starts_with(&same)) {
         return Err("engine:turn rule given twice".to_owned());

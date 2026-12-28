@@ -41,6 +41,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::CardNameIsTheSourcesName,
+        &["601.2c"],
+        &["a-real-gained-ability-still-means-the-name-it-was-printed-with"],
+    ),
+    (
         M::NotNamedOffersNamesakes,
         &["601.2c", "604.1"],
         &[

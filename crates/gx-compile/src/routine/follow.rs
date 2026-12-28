@@ -69,6 +69,41 @@ pub(super) fn moves_source(e: &Effect, t: &mut Text<'_>) {
     }
 }
 
+/// The zone the source of an activated ability with the cost `cost` is in once that is paid: exile if
+/// the cost exiles it, else (a sacrifice, a discard) the graveyard.
+pub(super) fn paid_into(cost: &gx_ir::cost::Cost) -> Zone {
+    use gx_ir::cost::CostPart;
+    let exiled = |p: &CostPart| {
+        matches!(
+            p,
+            CostPart::Move {
+                set: ObjSet::One(ObjRef::Source),
+                to: Destination::Exile,
+                ..
+            }
+        )
+    };
+    if cost.parts.iter().any(exiled) {
+        Zone::Exile
+    } else {
+        Zone::Graveyard
+    }
+}
+
+/// Whether `d` ends as the source is cast from exile where the source is not in exile: refused, for the
+/// effect would never end (CR 611.2a).
+pub(crate) fn check_until_cast(
+    d: gx_ir::continuous::Duration,
+    t: &Text<'_>,
+) -> Result<(), Refusal> {
+    match d {
+        gx_ir::continuous::Duration::UntilSourceCast if t.became != Zone::Exile => {
+            Err("engine:until cast of a card not in exile".into())
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The set `ObjRef::SourceBecame` stands for: the one card in `zone` (a
 /// graveyard or exile) that is the source's own.
 pub(super) fn source_became(zone: Zone) -> Result<ObjSet, Refusal> {
@@ -147,7 +182,7 @@ fn own_leave(ev: &TriggerEvent) -> bool {
             objects,
             ..
         } => me(objects),
-        TriggerEvent::Leaves(objects) => me(objects),
+        TriggerEvent::Leaves(objects) | TriggerEvent::LeavesAlive(objects) => me(objects),
         _ => false,
     }
 }
@@ -181,7 +216,7 @@ fn left_battlefield(ev: &TriggerEvent) -> bool {
         TriggerEvent::ZoneChange { from, to, .. } => {
             from.is_none_or(|z| z == Zone::Battlefield) && *to != Zone::Battlefield
         }
-        TriggerEvent::Leaves(_) => true,
+        TriggerEvent::Leaves(_) | TriggerEvent::LeavesAlive(_) => true,
         TriggerEvent::NthEachTurn(inner, _)
         | TriggerEvent::FromNthEachTurn(inner, _)
         | TriggerEvent::OnceEachTurn(inner) => left_battlefield(inner),
@@ -191,19 +226,29 @@ fn left_battlefield(ev: &TriggerEvent) -> bool {
 
 std::thread_local! {
     static SOURCE_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static NAMES_ATTACKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Runs `f` with [`source_live`] set from `ev` (CR 608.2h, 122.2): any event but the source's own
-/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]).
+/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]); and [`names_attacked`].
 pub fn with_source_live<R>(ev: &TriggerEvent, f: impl FnOnce() -> R) -> R {
-    struct Restore(bool);
+    struct Restore(bool, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             SOURCE_LIVE.with(|c| c.set(self.0));
+            NAMES_ATTACKED.with(|c| c.set(self.1));
         }
     }
-    let _r = Restore(SOURCE_LIVE.with(|c| c.replace(!own_leave(ev))));
+    let _r = Restore(
+        SOURCE_LIVE.with(|c| c.replace(!own_leave(ev))),
+        NAMES_ATTACKED.with(|c| c.replace(ev.names_attacked())),
+    );
     f()
+}
+
+/// Whether the event of the trigger whose body is compiled names the player attacked (CR 508.3a).
+pub(super) fn names_attacked() -> bool {
+    NAMES_ATTACKED.with(std::cell::Cell::get)
 }
 
 pub(super) fn source_live() -> bool {

@@ -1,0 +1,41 @@
+# Four seats. An arrival destroys the artifacts and enchantments and finds one land for each player
+# who lost one or more (CR 608.2h): the one artifact is indestructible and stays (CR 702.12b), so
+# p1 finds nothing.
+scenario a-real-search-finds-nothing-when-no-permanent-was-destroyed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger destroy search land oracle multiplayer players
+def "Sand Wurm" oracle 155ee70b-898c-472f-a5e7-71f14da94894
+def "Hard Relic" oracle 04a0382f-7e4e-4450-ae70-18999379d875
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 hand "Sand Wurm" as @x
+card p2 battlefield "Hard Relic" as @a
+card p1 library "Green Wood" as @l1
+mana p1 {6}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @a battlefield
+zone @l1 library

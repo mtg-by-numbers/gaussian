@@ -1,11 +1,9 @@
 //! A resolving ability whose one change lets its controller cast one target
-//! card from the graveyard this turn lowers to `Effect::MayCastThisTurn`
+//! card from the graveyard this turn lowers to `Effect::PlayGrant`
 //! (CR 601.3, 611.2a): the affected player is the ability's controller and
 //! the permission names exactly one target card, so the permission has one
 //! designated object and both readings of the effect name it (CR 611.2c).
-//! Any other permission shape keeps the shared refusals: a live effect on a
-//! set (`EffectEvaluation::LiveObjects`), a permission for another action,
-//! another set of cards or another origin zone (`shape:cast permission`).
+//! A permission for another action, another set of cards or another origin zone is refused.
 //! Invented shapes only.
 
 gx_alloc::install!();
@@ -14,8 +12,8 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
-use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::effect::{Effect, GrantPrice, GrantUntil, PlayGrant};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::rule::Rule;
 
 fn json(s: &str) -> Value {
@@ -127,13 +125,27 @@ fn continuous(permission: &str) -> String {
     format!(r#"{{"kind": "CreateContinuousEffect", "args": {permission}}}"#)
 }
 
+/// The permission for this turn to cast the card `card` names at its own cost.
+fn grant(card: ObjRef) -> Effect {
+    Effect::PlayGrant(Box::new(PlayGrant {
+        cards: ObjSet::One(card),
+        player: PlayerRef::You,
+        until: GrantUntil::EndOfTurn,
+        cast_only: true,
+        price: GrantPrice::Own,
+        spells: Filter::Any,
+        cond: None,
+        into_exile: false,
+    }))
+}
+
 /// `{T}: You may cast target Zombie creature card from your graveyard this
 /// turn` lowers to the one permission for the target card (CR 601.3).
 #[test]
 fn a_cast_permission_for_one_target_lowers() {
     assert_eq!(
         effect_of(&tapper(&continuous(PERMISSION))),
-        Ok(vec![Effect::MayCastThisTurn(ObjRef::Target(0))])
+        Ok(vec![grant(ObjRef::Target(0))])
     );
 }
 
@@ -144,7 +156,7 @@ fn a_snapshot_reading_of_the_same_permission_lowers_the_same() {
     let snapshot = PERMISSION.replace(r#""LiveObjects""#, r#""Snapshot""#);
     assert_eq!(
         effect_of(&tapper(&continuous(&snapshot))),
-        Ok(vec![Effect::MayCastThisTurn(ObjRef::Target(0))])
+        Ok(vec![grant(ObjRef::Target(0))])
     );
 }
 
@@ -155,7 +167,7 @@ fn another_action_still_refuses() {
     let play = PERMISSION.replace(r#""action": "CastSpell""#, r#""action": "PlayLand""#);
     assert_eq!(
         effect_of(&tapper(&continuous(&play))).err().as_deref(),
-        Some("shape:cast permission")
+        Some("shape:permission to play named cards")
     );
 }
 
@@ -190,7 +202,7 @@ fn a_permission_for_the_controllers_graveyard_set_lowers() {
     );
     assert_eq!(
         effect_of(&tapper(&continuous(&all))).err().as_deref(),
-        Some("shape:cast permission")
+        Some("EffectEvaluation::LiveObjects")
     );
 }
 
@@ -200,7 +212,7 @@ fn another_origin_still_refuses() {
     let exile = PERMISSION.replace(r#"["Graveyard"]"#, r#"["Exile"]"#);
     assert_eq!(
         effect_of(&tapper(&continuous(&exile))).err().as_deref(),
-        Some("shape:cast permission")
+        Some("EffectEvaluation::LiveObjects")
     );
 }
 
@@ -214,6 +226,6 @@ fn a_permission_for_the_source_card_lowers() {
     );
     assert_eq!(
         effect_of(&tapper(&continuous(&own))),
-        Ok(vec![Effect::MayCastThisTurn(ObjRef::Source)])
+        Ok(vec![grant(ObjRef::Source)])
     );
 }

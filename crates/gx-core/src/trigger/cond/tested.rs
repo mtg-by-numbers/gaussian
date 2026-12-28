@@ -34,6 +34,8 @@ struct Run<'a, 'v> {
     effect: &'a Spell<'a>,
     ctl: u8,
     source: u32,
+    /// The player the event names, "that player" (CR 603.2).
+    player: Option<u32>,
     ev: &'a Event,
     regs: [Option<u32>; REGS as usize],
     /// The objects of the running loop, by slot: found once, as it starts.
@@ -41,7 +43,8 @@ struct Run<'a, 'v> {
 }
 
 /// Whether the condition the routine of `effect` starts with holds for its ability,
-/// controlled by `ctl`, whose source is `source`, right after event `ev`.
+/// controlled by `ctl`, whose source is `source`, right after event `ev`, an attack on the player
+/// `attacked` when the row names that player.
 #[cold]
 #[inline(never)]
 pub(in crate::trigger) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -49,10 +52,13 @@ pub(in crate::trigger) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Siz
     effect: &Spell<'_>,
     c: &Cond,
     (ctl, source): (u8, u32),
-    ev: &Event,
+    (ev, attacked): (&Event, Option<u8>),
 ) -> bool {
+    let v = &d.view();
+    let player = attacked.or_else(|| super::event_seat(g, v, Some(ev)));
     let mut run = Run {
-        v: &d.view(),
+        v,
+        player: player.map(u32::from),
         prog,
         effect,
         ctl,
@@ -93,7 +99,7 @@ impl Run<'_, '_> {
             Arg::Const(k) => self.effect.consts.get(usize::from(k)).copied(),
             Arg::Ctx(Ctx::Controller) => Some(u32::from(self.ctl)),
             Arg::Ctx(Ctx::Active) => Some(u32::from(g.regions().turn_plan.active)),
-            Arg::Ctx(Ctx::EventA) => super::event_seat(g, self.v, Some(self.ev)).map(u32::from),
+            Arg::Ctx(Ctx::EventA) => self.player,
             _ => None,
         }
     }

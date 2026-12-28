@@ -443,3 +443,38 @@ fn for_each_object_over_created_sized_token_compiles() {
     assert!(ops.iter().any(|i| i.op == Opcode::ForEachIn), "{ops:?}");
     assert!(ops.iter().any(|i| i.op == Opcode::DealDamage), "{ops:?}");
 }
+
+/// CR 603.10a, 608.2h: "attach all Equipment attached to that creature" means what it wore as it
+/// left, which the program can't read, so the set refuses; Equipment of any host compiles.
+#[test]
+fn attaching_what_one_object_wears_refuses() {
+    use gx_compile::routine::compile;
+    use gx_ir::each::ForEachObj;
+    use gx_ir::effect::Body;
+    use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
+
+    let body = |filter| Body {
+        effects: vec![Effect::ForEachObject(Box::new(ForEachObj {
+            binding: 0,
+            set: ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            },
+            body: vec![Effect::Attach {
+                what: ObjRef::Bound(0),
+                to: ObjRef::Source,
+            }],
+        }))],
+        ..Default::default()
+    };
+    let artifact = Filter::Type(CardType::Artifact);
+    compile(&body(artifact.clone()), &Subtypes::default()).expect("a set of any host compiles");
+    for o in [ObjRef::EventSubject, ObjRef::Target(0), ObjRef::Source] {
+        let worn = Filter::AllOf(vec![artifact.clone(), Filter::AttachedTo(o)]);
+        assert_eq!(
+            compile(&body(worn), &Subtypes::default()).unwrap_err(),
+            "engine:attach what was attached to an object"
+        );
+    }
+}

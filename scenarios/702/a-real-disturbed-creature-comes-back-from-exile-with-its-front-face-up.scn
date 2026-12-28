@@ -1,8 +1,8 @@
-# CR 712.14, 400.7: a permanent cast with disturb that is exiled and returned is a new object with its front
+# CR 712.11, 400.7: a permanent cast with disturb that is exiled and returned is a new object with its front
 # face up (Oracle id 600db821-4210-4996-a3f7-e05a143e50c2; the return by 0214805d-d207-42da-a25f-2a8e1990904e).
 # Its front face says nothing of a graveyard, so it goes there when it is destroyed.
 scenario a-real-disturbed-creature-comes-back-from-exile-with-its-front-face-up
-cites 702.146b 712.14 400.7
+cites 702.146b 400.7
 source cr-rule 702.146b
 seats 4
 format commander

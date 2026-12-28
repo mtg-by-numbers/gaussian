@@ -115,13 +115,28 @@ pub(in crate::lower) fn lowered_copy(a: &Value, copy: &Value) -> Result<Ability,
         crate::fields::read_rewritten(since, a, copy);
         let (ins, new) = (own_ins(a), own_ins(copy));
         crate::lower::players::willing::credit_given(since, ins, new);
-        // A first step that became two (`took::who_drew`): the steps after it line up from the end.
-        if ins.len() != new.len() {
-            let pairs = ins.iter().rev().zip(new.iter().rev());
-            pairs.for_each(|(x, y)| crate::fields::read_rewritten(since, x, y));
-        }
+        credit_steps(since, ins, new);
     }
     lowered
+}
+
+/// Credits the steps after one that became two (`took::who_drew`) or two that became one
+/// (`m1p_choose::before_reflexive`), in this list and in those a "you may" holds: they line up
+/// from the end.
+fn credit_steps(since: crate::fields::Mark, ins: &[Value], new: &[Value]) {
+    fn held(v: &Value) -> &[Value] {
+        let body = args(v)
+            .get("body")
+            .filter(|_| kind(v) == Some("Optional"));
+        body.and_then(|b| b.get("instructions")?.arr())
+            .unwrap_or(&[])
+    }
+    for (x, y) in ins.iter().rev().zip(new.iter().rev()) {
+        if ins.len() != new.len() {
+            crate::fields::read_rewritten(since, x, y);
+        }
+        credit_steps(since, held(x), held(y));
+    }
 }
 
 /// The instructions of ability `a`'s own body (through a presentation wrapper).

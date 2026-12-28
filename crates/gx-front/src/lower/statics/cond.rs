@@ -10,7 +10,7 @@ use crate::fields::{self, attempt};
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::change::Change;
-use gx_ir::filter::{Filter, PlayerRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_ir::flow::Cond;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
@@ -127,6 +127,10 @@ fn read(c: &Value) -> Result<StaticCond, Refusal> {
     let refuse = || format!("Condition::{}", kind(c).unwrap_or("?"));
     Ok(match crate::lower::flow::condition(c)? {
         Cond::Compare(left, cmp, Num::Fixed(v)) => gate::number(&left, cmp, v)?,
+        // CR 122.6: what was done to the source this turn.
+        Cond::Is(ObjRef::Source, f @ Filter::CountersPut { .. }) => {
+            StaticCond::SourceMatches(Box::new(f))
+        }
         // CR 726.2: "as long as you're the monarch".
         Cond::Monarch(PlayerRef::You) => StaticCond::YouAreMonarch,
         // CR 702.178a, 702.179e: "Max speed" on a static ability.

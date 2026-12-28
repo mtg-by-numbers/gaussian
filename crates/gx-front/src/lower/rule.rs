@@ -109,6 +109,7 @@ pub const KINDS: &[&str] = &[
     "BlockCapacity::Additional",
     "BlockCapacity::Unlimited",
     "RuleChange::CantAttackDefenderIf",
+    "RuleChange::LegendRuleExempt",
     "TapPowerCost::Crew",
     "AttackCheck::Defender",
     "CombatDamageRule::UseToughness",
@@ -128,11 +129,12 @@ pub const KINDS: &[&str] = &[
     "ObjectAction::Block",
     "ObjectAction::BeBlocked",
     "ObjectAction::Activate",
+    "ObjectAction::Regenerate",
     "ActivationFilter::Any",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/20";
+pub const VERSION: &str = "rule/22";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -180,16 +182,28 @@ pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
         | Rule::MustBlockObject(_)
         | Rule::MustAttackPlayer(_)
         | Rule::MayStayTapped
+        | Rule::CantBeCountered
+        | Rule::NoLegendRule
+        | Rule::CantPlayLands
+        | Rule::HandSizeBy(_)
+        | Rule::CantBeRegenerated
         | Rule::MayEnlist => false,
     }
 }
 
 /// The rule a `Prohibit` of action `a` lowers to (CR 508.1c, 509.1b).
 fn prohibit(a: &Value) -> Result<Rule, Refusal> {
+    // CR 701.19c: said of one permanent or of a set.
+    if a.str() == Some("Regenerate") {
+        return Ok(Rule::CantBeRegenerated);
+    }
     let Some([(k, v)]) = a.obj() else {
-        return Err(a
-            .str()
-            .map_or_else(|| shape("rule prohibit"), |s| format!("ObjectAction::{s}")));
+        return match a.str() {
+            // CR 101.2, 701.6a: "can't be countered", said of other spells than the source.
+            Some("Counter") => Ok(Rule::CantBeCountered),
+            Some(s) => Err(format!("ObjectAction::{s}")),
+            None => Err(shape("rule prohibit")),
+        };
     };
     match (k.as_str(), any(v)) {
         ("Attack", true) => Ok(Rule::CantAttack),
@@ -679,6 +693,8 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
             super::statics::defender_controls_one(c).map(Rule::CantAttackIf)
         }
         Some((k, _)) => Err(format!("RuleChange::{k}")),
+        // CR 704.5j.
+        None if args(c).str() == Some("LegendRuleExempt") => Ok(Rule::NoLegendRule),
         _ => Err(shape("rule change")),
     };
     Some(r.map(|r| Change::Rule(Box::new(r))))

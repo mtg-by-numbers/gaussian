@@ -717,9 +717,7 @@ fn for_granted_group(
         else {
             continue;
         };
-        let fixed = derive::has(w.started, eg.ce.effect as usize)
-            .then(|| w.fixed_set(eg.ce.effect))
-            .flatten();
+        let fixed = w.fixed(&eg.ce);
         let mem = mbuf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
         mem.fill(0);
         w.members(&eg.ce, &pg, fixed, mem);

@@ -1,0 +1,39 @@
+# CR 508.3a, 508.4. The creature with Oracle id d799e58a hears each creature of its controller's that attacks or enters
+# attacking. Two declared attackers did not enter attacking: one trigger each.
+scenario a-real-commander-that-hears-attacks-and-entries-hears-a-declared-attacker-once
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag trigger combat enters oracle multiplayer
+def "Card A" oracle d799e58a-0032-4df8-a77f-0d824ec15214
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Stand-in Bear" as @b
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2

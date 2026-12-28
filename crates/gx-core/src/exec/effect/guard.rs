@@ -17,6 +17,7 @@
 //! older timestamp is not seen here; the replacement is then one a later
 //! layer walk could have ordered another way.
 
+use gx_state::event::EmitStore;
 use gx_state::event::emit::ce_scope;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeRecord;
@@ -54,6 +55,28 @@ pub(super) fn while_until(
     Some((dur_kind, src))
 }
 
+/// Duration `(dur_kind, until)` for "until this card is cast from exile": the card in exile that the
+/// source `src` became as its ability's cost was paid (CR 400.7j). A card that has left exile since can't be
+/// cast from there as that object, so the effect has no end then (CR 611.2a). Any other duration
+/// `dur_kind` stays, with no object that ends it.
+pub(super) fn until_cast<G: EmitStore + ?Sized>(g: &mut G, dur_kind: u8, src: u32) -> (u8, u32) {
+    use gx_state::event::emit::dur;
+    use gx_state::store::ObjRef;
+    if dur_kind != dur::UNTIL_CAST {
+        return (dur_kind, 0);
+    }
+    let r = g.regions();
+    let o = ObjRef::from_u32(src);
+    let now = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    };
+    match gx_state::store::resolve(r.slots, now).and_then(|s| r.slots.get(usize::from(s))) {
+        Some(s) if s.zone == zone::exile(r.n) => (dur::UNTIL_CAST, now.to_u32()),
+        _ => (dur::INDEFINITE, 0),
+    }
+}
+
 /// Set register slot of `ADD_EFFECT`'s `a` operand (0 for a live scope, which
 /// uses those bits for a resolving seat register instead).
 pub(super) const fn set_reg(a: u16, live_scope: bool) -> usize {
@@ -79,6 +102,7 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::WHILE_TAPPED
                 | dur::WHILE_COUNTER
                 | dur::WHILE_PHASED_IN
+                | dur::UNTIL_CAST
         )
     })
 }

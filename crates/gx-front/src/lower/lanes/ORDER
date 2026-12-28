@@ -12,7 +12,6 @@ m1_z6
 m1_z8
 m1_z9
 m1_z10
-m1_z12
 m1_z13
 core_word
 core_copy
@@ -30,7 +29,6 @@ m1p_fight
 m1p_addcost
 m1p_delayed
 m1p_choose
-sb_colour
 sb_ctype
 sb_trig
 sb_delayed

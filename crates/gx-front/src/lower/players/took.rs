@@ -7,21 +7,23 @@
 //! inside the loop when `Not(PaymentChosen(0))`, and substitute `BoundValue(0)`
 //! in `E`.
 //!
-//! "For each opponent who does" of an act that moves no object, creating a token, is the same
-//! bound number: it goes up by one for each player who chose to act (CR 608.2c, 608.2d).
-//!
 //! "For each opponent who drew a card this way" after each opponent draws is that number too: up by
 //! one for each opponent whose draw gave a card, however many it gave (CR 608.2c, 121.2).
 //!
 //! "Each player who does draws seven cards": a loop asks each player and keeps those who choose
 //! to act (`Effect::KeepPlayer`), a second one has the kept ones do it, and the later
 //! instruction acts for them too (`crate::lower::players`). It takes the acts a player who says yes always does ([`always`]).
+//! "For each opponent who does" is a bound number that goes up by one for each player kept.
+//!
+//! A discard by all, then something done to those who can't: the players with a card in hand are kept
+//! before the discard, and the later instruction acts for the others.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use crate::json::Value;
 use crate::lower::ability::instructions;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::statics::check_keys;
+use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -263,54 +265,6 @@ pub(super) fn may_act(step: &Value) -> Option<(Value, i64)> {
     whole.then_some((node("Optional", may), field(a, "result").int()?))
 }
 
-/// The body whose loop counts the players who chose to act, for a later "for each opponent
-/// who does"; `None` when no loop of the body has that shape.
-fn rewrite_did(ins: &[Value]) -> Option<Vec<Value>> {
-    let i = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
-    let [step] = field(field(args(&ins[i]), "body"), "instructions").arr()? else {
-        return None;
-    };
-    let (may, res) = may_act(step)?;
-    let [act] = field(field(args(&may), "body"), "instructions").arr()? else {
-        return None;
-    };
-    // A player who chose to make tokens has made them; of any other act the choice is no
-    // proof (CR 609.3).
-    if kind(field(args(act), "operation")) != Some("CreateTokens") {
-        return None;
-    }
-    if ins.iter().any(|x| has_kind(x, "BindValue")) {
-        return None;
-    }
-    let mut hits = 0usize;
-    let after: Vec<Value> = ins[i + 1..]
-        .iter()
-        .map(|x| replace_did(x, res, &mut hits))
-        .collect();
-    if hits == 0 || after.iter().any(|x| has_kind(x, "PlayerTook")) {
-        return None;
-    }
-    let more = count_one_more();
-    // Wrong lowering (scenario mutant): a player who declines counts too.
-    let (inside, beside) = if crate::toggle::on("counts-a-player-who-declined") {
-        (vec![act.clone()], vec![more])
-    } else {
-        (vec![act.clone(), more], vec![])
-    };
-    let inside = obj(&[("instructions", Value::Arr(inside))]);
-    let mut steps = vec![node("Optional", set_field(args(&may), "body", inside)?)];
-    steps.extend(beside);
-    let steps = obj(&[("instructions", Value::Arr(steps))]);
-    let mut out = ins[..i].to_vec();
-    out.push(bind(node("Constant", Value::Int(0))));
-    out.push(node(
-        "ForEachPlayer",
-        set_field(args(&ins[i]), "body", steps)?,
-    ));
-    out.extend(after);
-    Some(out)
-}
-
 /// `v` with each count of the opponents who moved a card in `res` as the bound number.
 fn replace_drew(v: &Value, res: i64, hits: &mut usize) -> Value {
     if kind(v) == Some("CountPlayers") && opponents_who_moved(args(v), res) {
@@ -406,12 +360,18 @@ pub(in crate::lower) fn who_drew(ins: &[Value]) -> Option<Vec<Value>> {
 }
 
 /// Whether a player who chooses to do `steps` always does them, whatever they have: a shuffle
-/// of a library (CR 701.24a, 701.24d), or a discard of their hand, an empty one too, with a
-/// draw after it.
+/// of a library (CR 701.24a, 701.24d), the making of tokens (CR 111.1, 701.16a), or a discard of
+/// their hand, an empty one too, with a draw after it.
 fn always(steps: &[Value]) -> bool {
     let op = |x: &Value| field(args(x), "operation").clone();
     match steps {
         [.., last] if kind(&op(last)) == Some("Shuffle") => true,
+        [one] => {
+            let one = op(one);
+            kind(&one) == Some("CreateTokens")
+                || kind(&one) == Some("Keyword")
+                    && field(args(&one), "action").get("Investigate").is_some()
+        }
         [first, last] => {
             let first = op(first);
             let whole = field(args(&first), "amount");
@@ -444,52 +404,138 @@ fn replace_kept(v: &Value, res: i64, hits: &mut usize) -> Value {
     }
 }
 
-/// The body whose loop keeps the players who chose to act, for a later instruction done by or
-/// to them; `None` when no loop of the body has that shape.
-fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
+/// The loop's player `who` is kept.
+fn keep(who: &Value) -> Value {
+    let op = node("KeepPlayer", who.clone());
+    node("Effect", obj(&[("operation", op)]))
+}
+
+/// The body whose loop has each player discard a card, for a later instruction done to the ones who
+/// can't: the players with a card in hand are kept first, then all of them discard at once (CR
+/// 101.4, 608.2h, 701.9b). A player can't discard a card only when they have none. `None` for any
+/// other cost: what a player can sacrifice is not told by a count.
+fn rewrite_empty(ins: &[Value]) -> Option<Result<Vec<Value>, Refusal>> {
     let i = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
-    let [may] = field(field(args(&ins[i]), "body"), "instructions").arr()? else {
+    let [pay] = field(field(args(&ins[i]), "body"), "instructions").arr()? else {
         return None;
     };
-    let steps = (kind(may) == Some("Optional"))
-        .then(|| field(field(args(may), "body"), "instructions").arr())??;
-    let res = field(args(steps.last()?), "result").int()?;
-    if !always(steps) || ins[i + 1..].iter().any(|x| has_kind(x, "CountPlayers")) {
+    let (op, res) = (field(args(pay), "operation"), field(args(pay), "result"));
+    let [part] = field(field(args(op), "cost"), "parts").arr()? else {
+        return None;
+    };
+    let (cost, who) = (part.get("Discard")?, field(args(op), "player"));
+    let one = field(cost, "count");
+    if kind(op) != Some("PayCost")
+        || field(args(op), "optional") != &Value::Bool(false)
+        || (kind(one), args(one).int()) != (Some("Constant"), Some(1))
+        || kind(field(cost, "filter")) != Some("Any")
+        || check_keys(cost, &["count", "filter", "random"]).is_err()
+        || ins[i + 1..].iter().any(|x| has_kind(x, "CountPlayers"))
+    {
         return None;
     }
-    let mut hits = 0usize;
+    let (did, mut hits) = (res.int()?, 0usize);
     let after: Vec<Value> = ins[i + 1..]
         .iter()
-        .map(|x| replace_kept(x, res, &mut hits))
+        .map(|x| replace_kept(x, did, &mut hits))
         .collect();
     if hits == 0 {
         return None;
     }
-    let keep = node(
-        "Effect",
-        obj(&[(
-            "operation",
-            node("KeepPlayer", field(args(may), "decider").clone()),
-        )]),
-    );
-    let body = |v: Vec<Value>| obj(&[("instructions", Value::Arr(v))]);
-    let who = field(args(may), "decider").clone();
-    // CR 101.4, 608.2d: every player chooses before anyone acts, so what a player discards is
-    // not seen by the next one asked.
-    let ask = node("Optional", set_field(args(may), "body", body(vec![keep]))?);
-    let act = node(
-        "If",
-        obj(&[
-            ("condition", node("KeptPlayer", who)),
-            ("then", body(steps.to_vec())),
-            ("otherwise", Value::Null),
-        ]),
-    );
+    // CR 701.9b: a random card is not one of the player's choice.
+    if !matches!(field(cost, "random"), Value::Null | Value::Bool(false)) {
+        return Some(Err(shape("each player discards at random")));
+    }
+    let whose = node("One", who.clone());
+    let hand = obj(&[("players", whose), ("zone", Value::Str("Hand".into()))]);
+    let hand = obj(&[
+        ("filter", obj(&[("kind", Value::Str("Any".into()))])),
+        ("kind", Value::Str("Card".into())),
+        ("scope", obj(&[("Players", hand)])),
+    ]);
+    let least = obj(&[
+        ("comparison", Value::Str("GreaterOrEqual".into())),
+        ("value", one.clone()),
+    ]);
+    let has = obj(&[
+        ("left", node("CountObjects", node("Zone", hand))),
+        ("test", node("Compare", least)),
+    ]);
+    // One discard by all of them, each of their own choice.
+    let all = field(args(&ins[i]), "players").clone();
+    let discard = obj(&[("amount", one.clone()), ("players", all)]);
+    let steps = vec![when(node("Compare", has), keep(who))];
+    let steps = obj(&[("instructions", Value::Arr(steps))]);
     let mut out = ins[..i].to_vec();
-    for x in [ask, act] {
+    out.push(node(
+        "ForEachPlayer",
+        set_field(args(&ins[i]), "body", steps)?,
+    ));
+    out.push(node(
+        "Effect",
+        set_field(args(pay), "operation", node("Discard", discard))?,
+    ));
+    crate::fields::read(cost);
+    out.extend(after);
+    Some(Ok(out))
+}
+
+/// The body whose loop keeps the players who chose to act, for a later instruction done by or
+/// to them, or one that counts them ("for each opponent who does", a bound number that goes up
+/// by one for each); `None` when no loop of the body has that shape. A loop whose players are
+/// counted keeps its steps under the question: `gx-compile::routine::players::together` asks every
+/// player before one acts (CR 101.4).
+fn rewrite_kept(ins: &[Value]) -> Option<Vec<Value>> {
+    let i = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))?;
+    let [step] = field(field(args(&ins[i]), "body"), "instructions").arr()? else {
+        return None;
+    };
+    let (may, res) = may_act(step)?;
+    let steps = field(field(args(&may), "body"), "instructions").arr()?;
+    if !always(steps) {
+        return None;
+    }
+    let (mut counted, mut hits) = (0usize, 0usize);
+    let after: Vec<Value> = ins[i + 1..]
+        .iter()
+        .map(|x| replace_did(x, res, &mut counted))
+        .map(|x| replace_kept(&x, res, &mut hits))
+        .collect();
+    if (hits > 0) == (counted > 0)
+        || after.iter().any(|x| has_kind(x, "CountPlayers"))
+        || counted > 0 && ins.iter().any(|x| has_kind(x, "BindValue"))
+    {
+        return None;
+    }
+    let body = |v: Vec<Value>| obj(&[("instructions", Value::Arr(v))]);
+    let who = field(args(&may), "decider").clone();
+    let ask = |yes| Some(node("Optional", set_field(args(&may), "body", body(yes))?));
+    let mut out = ins[..i].to_vec();
+    let rounds = if counted > 0 {
+        out.push(bind(node("Constant", Value::Int(0))));
+        let mut yes = steps.to_vec();
+        // Wrong lowering (scenario mutant): a player who declines counts too.
+        if crate::toggle::on("counts-a-player-who-declined") {
+            vec![vec![ask(yes)?, count_one_more()]]
+        } else {
+            yes.push(count_one_more());
+            vec![vec![ask(yes)?]]
+        }
+    } else {
+        let act = node(
+            "If",
+            obj(&[
+                ("condition", node("KeptPlayer", who.clone())),
+                ("then", body(steps.to_vec())),
+                ("otherwise", Value::Null),
+            ]),
+        );
+        vec![vec![ask(vec![keep(&who)])?], vec![act]]
+    };
+    for x in rounds {
         out.push(node(
             "ForEachPlayer",
-            set_field(args(&ins[i]), "body", body(vec![x]))?,
+            set_field(args(&ins[i]), "body", body(x))?,
         ));
     }
     out.extend(after);
@@ -506,9 +552,13 @@ pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusa
     if let Some(r) = super::willing::body(ins).or_else(|| super::vote::body(ins)) {
         return Some(r);
     }
-    let copy = rewrite_pair(ins)
-        .or_else(|| rewrite_did(ins))
-        .or_else(|| rewrite_kept(ins))?;
+    let copy = match rewrite_pair(ins).or_else(|| rewrite_kept(ins)) {
+        Some(copy) => copy,
+        None => match rewrite_empty(ins)? {
+            Ok(copy) => copy,
+            Err(no) => return Some(Err(no)),
+        },
+    };
     let since = crate::fields::mark();
     let lowered = instructions(&copy);
     // #3536: the reader's count of players is the copy's bound number: the members the
@@ -519,9 +569,10 @@ pub(in crate::lower) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusa
         }
         // The loop `rewrite_kept` splits in two: its question, too.
         if copy.len() > ins.len()
-            && let Some(i) = ins.iter().position(|x| kind(x) == Some("ForEachPlayer"))
+            && let [Some(old), Some(new)] =
+                [ins, &copy].map(|v| v.iter().find(|x| kind(x) == Some("ForEachPlayer")))
         {
-            crate::fields::read_rewritten(since, &ins[i], &copy[i]);
+            crate::fields::read_rewritten(since, old, new);
         }
     }
     Some(lowered)

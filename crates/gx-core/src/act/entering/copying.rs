@@ -29,6 +29,7 @@ use gx_state::event::emit::{
 };
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, status};
 use gx_view::ce::BUILTIN_ENTRY_COPY_ROUTINE;
@@ -221,10 +222,12 @@ where
         } else {
             rows.remove(i);
         }
+        let slots = g.regions().slots;
+        let made = |m: &Event| {
+            super::made_ref_in(slots, m, usize::from(ObjRef::from_u32(m.a).slot)) == mark.a
+        };
         let Some(mi) = (0..i).rev().find(|&j| {
-            rows.ev.get(j).is_some_and(|m| {
-                m.event_kind() == Some(K::ZoneMove) && super::made_ref(m) == mark.a
-            })
+            (rows.ev.get(j)).is_some_and(|m| m.event_kind() == Some(K::ZoneMove) && made(m))
         }) else {
             continue;
         };
@@ -232,7 +235,8 @@ where
         used = one(g, d, pcx, rows, mi, (value, staging, used))?;
         i = mi + 1;
     }
-    Ok(())
+    // What stood behind a move that is gone goes with it.
+    super::when::settle(g, d, pcx, rows, false)
 }
 
 /// A free record index no staged `CeAdd` row of `rows` already claims.
@@ -399,10 +403,12 @@ fn record_row(rows: &[Event], ev: &Event) -> Option<usize> {
     let mv = (rows.iter()).position(|r| is(r, K::ZoneMove) && super::made_ref(r) == me)?;
     (mv + 1..rows.len())
         .take_while(|&i| rows.get(i).is_some_and(|r| !is(r, K::ZoneMove)))
-        .find(|&i| {
-            rows.get(i)
-                .is_some_and(|r| is(r, K::CeAdd) && r.b != 0 && !super::changed::is(r))
-        })
+        .find(|&i| rows.get(i).is_some_and(|r| record_of(r).is_some()))
+}
+
+/// The value that the row `r` makes an entering object a copy with; `None` for any other row.
+pub(crate) fn record_of(r: &Event) -> Option<u32> {
+    (r.event_kind() == Some(K::CeAdd) && r.b != 0 && !super::changed::is(r)).then_some(r.b)
 }
 
 /// The flag of a copy's record row while phase 1 runs: what the copied card does itself as it enters is an
@@ -674,6 +680,9 @@ where
         used += PATCH_WORDS;
         (mi, first, at) = (mi + 1, first + 1, at + 1);
     }
+    // CR 616.1c: what the put says of "it" as it enters is tested now that the copy is known, before what
+    // else replaces the entry reads the object.
+    super::when::settle(g, d, pcx, rows, false)?;
     own_effects(
         (g, d, pcx),
         rows,
@@ -705,7 +714,7 @@ where
     }
     let seat = super::entry_seat(g, pcx.prog, si, mv);
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
-    let mut a = (&mut acc, &mut Some(waits), false);
+    let mut a = (&mut acc, &mut Some(waits), super::late::is_create(mv));
     (at, _) = own::apply_own(g, d, pcx, rows, &mut a, (mi, at, si, me, mv, &e))?;
     if waits
         && rows.result & crate::replace::result::OWN_DEFERRED != 0

@@ -656,13 +656,14 @@ fn a_live_batch_trigger_acts_on_entering_members() {
 }
 
 /// Three triggers wait for the same creatures, which leave at once (CR 603.2c, 608.2h): each creature
-/// counts once towards the 64 that one batch can hold, each trigger keeps every one of them, and undo
-/// gives back every byte. 65 are a counted stall that writes nothing.
+/// is known once for them all, more than the 64 captured before the batch too, each trigger keeps every
+/// one of them, and undo gives back every byte. 81 that entered this turn are more than the pool of extra
+/// facts holds: a counted stall that writes nothing.
 #[test]
 fn members_that_leave_at_once_count_once_for_all_triggers() {
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
-    for (n, on_stack) in [(64, true), (64, false), (65, true)] {
+    for (n, on_stack) in [(64, true), (64, false), (65, true), (80, false), (81, true)] {
         let mut w = World::<Undo, ()>::new(9, &book, ());
         let (s0, _) = w.main1();
         for _ in 0..3 {
@@ -686,7 +687,7 @@ fn members_that_leave_at_once_count_once_for_all_triggers() {
         let snap = *w.g;
         let mark = open_mark::<Undo, (), St>(&mut *w.g, &()).unwrap();
         let left = w.destroy_all(&there);
-        assert_eq!(left.is_ok(), n == 64, "{left:?}");
+        assert_eq!(left.is_ok(), n <= 80, "{n}: {left:?}");
         if left.is_ok() {
             // The three runs name records now, the same ones: no live creature, `n` in all.
             let used = |i: &usize| !zone::bit(&w.g.targets_free, *i);

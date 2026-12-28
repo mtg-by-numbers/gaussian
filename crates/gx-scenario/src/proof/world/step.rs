@@ -223,13 +223,14 @@ impl World {
                 Some(())
             }
             Place::Field(tapped, own) => {
+                let tapped = *tapped || self.things[i].card.enters_tapped;
                 let types = &self.things[i].card.types;
                 (!types.is_empty() && types.iter().all(|k| k != "Instant" && k != "Sorcery"))
                     .then_some(())?;
                 self.put(i, Zone::Field)?;
                 let ctl = if *own { self.things[i].owner } else { self.you };
                 self.more.non_eot_ce |= ctl != self.things[i].owner;
-                (self.things[i].tapped, self.things[i].ctl) = (*tapped, ctl);
+                (self.things[i].tapped, self.things[i].ctl) = (tapped, ctl);
                 Some(())
             }
         }

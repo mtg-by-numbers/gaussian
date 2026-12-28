@@ -1,0 +1,48 @@
+# 52f0dcbd-ccf3-4525-8e55-2d38b4991834 leaves before its ability resolves: the melded permanent is not exiled (CR 610.3a, 713.8c).
+scenario a-real-exile-until-its-source-leaves-spares-a-melded-permanent-when-the-source-is-gone
+cites 713.8c
+source cr-rule 713.8c
+seats 4
+format commander
+tag meld exile oracle multiplayer
+def "Meld Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Meld Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+def "Leyline Seal" oracle 52f0dcbd-ccf3-4525-8e55-2d38b4991834
+
+[setup]
+card p1 battlefield "Meld Land" as @land
+card p1 battlefield "Meld Partner" as @partner
+await @whole "Whole Beast"
+mana p1 {R}{R}{R}{R}{R}
+card p1 hand "Leyline Seal" as @s
+mana p1 {W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @partner
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @whole
+p1 op DESTROY @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @whole battlefield
+stats @whole 7 4

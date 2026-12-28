@@ -3,10 +3,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md) ("Player rules").
 //!
-//! [`active`] walks the battlefield and the command zone's emblems once when `Program::has_player_rules()` is
+//! [`each`] walks the battlefield and the command zone's emblems once when `Program::has_player_rules()` is
 //! true (one program flag when false), keeping phased-in permanents the seat
 //! controls that have not lost all abilities (CR 613.1f, 702.26b), read
-//! through `chars::ability_face` and the layer-2 controller. It yields the
+//! through `chars::ability_face` and the layer-2 controller. It hands over the
 //! rules of one kind as they stand at that moment: the readers (the maximum
 //! hand size, the land limit, cast timing and player hexproof) each take one
 //! walk instead of scanning the battlefield again. A legal listing asks about
@@ -14,7 +14,7 @@
 //! permanents whose rules are active, and each reader filters that.
 
 use gx_prog::filter::FilterCx;
-use gx_prog::player_rule::{self, PlayerRule};
+use gx_prog::player_rule::{self, PlayerRule, gate};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -27,8 +27,8 @@ use gx_view::derive::{Buffer, Program, View, ViewId};
 
 use super::{Ctx, GameStore, StepError};
 
-/// Most active player-rule records collected from one battlefield.
-const MAX_ACTIVE: usize = 32;
+/// How many rules of a seat one walk of [`untaps_others`] or [`each_standing`] takes; more take another.
+const PAGE: usize = 32;
 
 /// Most permanents [`Sources`] holds; a seat with more is walked for each
 /// question. Small, since every listing fills and copies the rows.
@@ -49,90 +49,171 @@ pub(in crate::control) fn rules_of(prog: &dyn Program, card: u16, face: u8) -> &
     }
 }
 
-/// Where one active rule sits: `rules_of(prog, card, face)[idx]`. The
-/// rule itself is read back from the program, so a row costs three bytes.
-#[derive(Clone, Copy, Default)]
-struct Hit {
-    card: u16,
-    face: u8,
-    idx: u8,
-}
-
-/// The active rules of one kind, in battlefield order (`active`).
-pub struct Active<'a> {
-    prog: &'a dyn Program,
-    rows: [Hit; MAX_ACTIVE],
-    n: usize,
-    i: usize,
-}
-
-impl Iterator for Active<'_> {
-    type Item = PlayerRule;
-
-    fn next(&mut self) -> Option<PlayerRule> {
-        while let (true, Some(&h)) = (self.i < self.n, self.rows.get(self.i)) {
-            self.i += 1;
-            if let Some(r) = rules_of(self.prog, h.card, h.face).get(usize::from(h.idx)) {
-                return Some(*r);
-            }
-        }
-        None
-    }
-}
-
-/// The rules of `kind` that `seat` has now (CR 402.2, 305.2, 601.3e,
-/// 702.11c): one battlefield walk, nothing at all when the program has no
-/// player rule.
-pub fn active<'c, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &'c mut Ctx<'_, '_, J, L, G, C>,
+/// Calls `f` with every rule of `kind` that `seat` has now (CR 402.2, 305.2, 601.3e, 702.11c), in
+/// battlefield order: one battlefield walk, nothing at all when the program has no player rule. There is no
+/// list of them that could be full: a reader adds them up, or marks what it asked, as they come. The walk is out
+/// of line, so that a reader in the turn's steps pays for the flag alone in a program without a rule.
+#[inline]
+pub fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     kind: u8,
-) -> Result<Active<'c>, StepError> {
-    let prog = cx.env.derive.prog;
-    if !prog.has_player_rules() {
-        return Ok(empty(prog));
+    f: impl FnMut(&PlayerRule),
+) -> Result<(), StepError> {
+    if cx.env.derive.prog.has_player_rules() {
+        each_now(cx, seat, kind, f)
+    } else {
+        Ok(())
     }
+}
+
+/// [`each`] in a program with a player rule.
+#[inline(never)]
+fn each_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    kind: u8,
+    f: impl FnMut(&PlayerRule),
+) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
-    Ok(collect(prog, cx.g, &cx.d.view(), seat, kind))
+    each_of(cx.env.derive.prog, cx.g, &cx.d.view(), (seat, kind), f);
+    Ok(())
 }
 
 /// The same walk from an already pulled `chars` view and a store: a
 /// resolution reads a rule through [`crate::exec`], where no [`Ctx`] is in
 /// scope. Only a program with a player rule reaches the walk.
-pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
-    prog: &'a dyn Program,
+pub(crate) fn each_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    (seat, kind): (u8, u8),
+    f: impl FnMut(&PlayerRule),
+) {
+    each_where(prog, g, v, seat, |k| k == kind, f);
+}
+
+/// [`each_of`] for every kind that `want` takes. A rule under a condition comes only while that holds
+/// (CR 611.3a), after those without one.
+pub(in crate::control) fn each_where<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
     g: &mut G,
     v: &View<'_>,
     seat: u8,
-    kind: u8,
-) -> Active<'a> {
-    let mut out = empty(prog);
+    want: impl Fn(u8) -> bool,
+    mut f: impl FnMut(&PlayerRule),
+) {
     if !prog.has_player_rules() {
-        return out;
+        return;
     }
-    walk(prog, g, v, seat, |_, (card, face), list| {
-        for (idx, rule) in list.iter().enumerate() {
-            if rule.kind != kind {
-                continue;
+    let mut gated = false;
+    walk_all(prog, g, v, seat, |_, own, _, list| {
+        for r in list.iter().filter(|r| want(r.what()) && r.binds(own)) {
+            if gate::of(r).is_some() {
+                gated = true;
+            } else {
+                f(r);
             }
-            let Some(slot) = out.rows.get_mut(out.n) else {
-                break;
-            };
-            *slot = Hit {
-                card,
-                face,
-                idx: idx as u8,
-            };
-            out.n += 1;
         }
     });
-    out
+    // The walk holds the store: a rule under a condition is asked after it.
+    if gated {
+        each_standing(prog, g, v, seat, want, f);
+    }
 }
 
-/// Calls `each` for every effect that gives `seat` a rule ([`seat_statics`]), then for every
-/// permanent and then every emblem (CR 114.4) whose player rules `seat` has now, in zone order,
-/// with its slot, the card and face whose rules count and their list (never empty): phased in, the seat the layer-2
-/// controller, its abilities not all lost (CR 613.1f, 702.26b).
+/// The rules of [`each_where`] under a condition that holds now, [`PAGE`] of them with each walk.
+#[cold]
+#[inline(never)]
+fn each_standing<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    want: impl Fn(u8) -> bool,
+    mut f: impl FnMut(&PlayerRule),
+) {
+    let mut from = 0;
+    loop {
+        let mut rows = [(0u16, false, 0u16, 0u8, 0u8); PAGE];
+        let (mut n, mut seen) = (0, 0usize);
+        walk_all(prog, g, v, seat, |slot, own, (card, face), list| {
+            let of = |r: &PlayerRule| want(r.what()) && r.binds(own) && gate::of(r).is_some();
+            for (idx, _) in list.iter().enumerate().filter(|(_, r)| of(r)) {
+                if let Some(row) = seen.checked_sub(from).and_then(|k| rows.get_mut(k)) {
+                    *row = (slot, own, card, face, idx as u8);
+                    n += 1;
+                }
+                seen += 1;
+            }
+        });
+        for &(slot, own, card, face, idx) in rows.iter().take(n) {
+            // "You" is the controller of the permanent with the rule (CR 109.5).
+            let you = match own {
+                true => Some(seat),
+                false => chars::controller_at(v, usize::from(slot)),
+            };
+            let Some((you, r)) = you.zip(rules_of(prog, card, face).get(usize::from(idx))) else {
+                continue;
+            };
+            if stands(prog, g, v, (you, slot), (card, face), r.n) {
+                f(r);
+            }
+        }
+        if n < PAGE {
+            return;
+        }
+        from += n;
+    }
+}
+
+/// Whether the condition in `n` of a rule ([`gate::takes`]) of `(card, face)` holds now, or it has
+/// none: `seat` has the rule from the permanent in `slot` (CR 611.3a).
+pub(in crate::control) fn stands<G: EmitStore + gx_view::derive::Source + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    (seat, slot): (u8, u16),
+    (card, face): (u16, u8),
+    n: u8,
+) -> bool {
+    // Engine point (CR 611.3a): wrong, a rule is there although its condition does not hold.
+    if gx_state::mutant::on("permit-condition-ignored") {
+        return true;
+    }
+    gate::index(n).is_none_or(|k| {
+        let source = ObjRef {
+            slot,
+            incarnation: { g.regions().slots }
+                .get(usize::from(slot))
+                .map_or(0, |s| s.incarnation),
+        };
+        prog.repl_cond(card, face, k).is_some_and(|(c, _)| {
+            crate::trigger::cond::holds_view(g, v, prog, c, seat, source.to_u32())
+        })
+    })
+}
+
+/// [`walk_of`] the permanents of `seat`, and of every other player too in a program with a rule that
+/// binds more than its controller (`rare::WIDE_RULE`): `each` is told whether `seat` controls the
+/// source, for `PlayerRule::binds`.
+#[inline]
+pub(in crate::control) fn walk_all<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    each: impl FnMut(u16, bool, (u16, u8), &[PlayerRule]),
+) {
+    let wide = prog.rare() & gx_prog::rare::WIDE_RULE != 0
+        // Engine point (CR 109.5): wrong, a rule for every player is its controller's alone.
+        && !gx_state::mutant::on("wide-rule-is-its-controllers");
+    walk_of(prog, g, v, (seat, wide), each);
+}
+
+/// [`walk_of`] the permanents of `seat` alone: for a rule that binds only its controller, or a reader
+/// that asks for each controller in turn.
+#[inline]
 pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
@@ -140,13 +221,32 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     seat: u8,
     mut each: impl FnMut(u16, (u16, u8), &[PlayerRule]),
 ) {
+    walk_of(prog, g, v, (seat, false), |slot, _, at, list| {
+        each(slot, at, list);
+    });
+}
+
+/// Calls `each` for every effect that gives `seat` a rule ([`seat_statics`]), then for every
+/// permanent and then every emblem (CR 114.4) that `seat` controls, or that anyone does when `wide`, in zone order,
+/// with its slot, whether `seat` controls it, the card and face whose rules count and their list (never empty): phased in, the seat the layer-2
+/// controller, its abilities not all lost (CR 613.1f, 702.26b).
+#[inline(never)]
+fn walk_of<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    (seat, wide): (u8, bool),
+    mut each: impl FnMut(u16, bool, (u16, u8), &[PlayerRule]),
+) {
     let r = g.regions();
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     let command = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
     if can_give(prog) {
         seat_statics(prog, (r.ce, r.ce_free), seat)
             .filter(|(_, _, g)| !g.player_rules.is_empty())
-            .for_each(|(slot, routine, g)| each(slot, (routine, GRANTED_FACE), g.player_rules));
+            .for_each(|(slot, routine, g)| {
+                each(slot, true, (routine, GRANTED_FACE), g.player_rules)
+            });
     }
     if field.is_empty() && command.is_empty() {
         return;
@@ -168,27 +268,41 @@ pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
             continue;
         }
         let idx = usize::from(si);
-        if chars::controller_at(v, idx) != Some(seat) {
+        let own = chars::controller_at(v, idx) == Some(seat);
+        if !own && !wide {
             continue;
         }
-        let lost = chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL != 0
-            && !gx_state::mutant::on("player-rule-ignores-layer-six");
-        if !lost && let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx) {
-            let list = prog.player_rules(card, face);
-            let list = chars::rules_active(prog, s.ctl_base, (card, face), list);
-            if !list.is_empty()
-                && !(gx_state::event::emit::class_level(s.ctl_base) > 1
-                    && gx_state::mutant::on("class-unbarred-lapses"))
-            {
-                each(si, (card, face), list);
-            }
+        if let Some((at, list)) = own_list(prog, copies, s, v, idx) {
+            each(si, own, at, list);
         }
         if has_grants {
             for_granted(prog, v, idx, |routine, list| {
-                each(si, (routine, GRANTED_FACE), list);
+                each(si, own, (routine, GRANTED_FACE), list);
             });
         }
     }
+}
+
+/// The rules the permanent or emblem `s` in slot `idx` has of its own now, with the card and face they
+/// are on: `None` when it has none or lost its abilities (CR 613.1f).
+#[inline(always)]
+fn own_list<'p>(
+    prog: &'p dyn Program,
+    copies: bool,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    v: &View<'_>,
+    idx: usize,
+) -> Option<((u16, u8), &'p [PlayerRule])> {
+    if chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL != 0
+        && !gx_state::mutant::on("player-rule-ignores-layer-six")
+    {
+        return None;
+    }
+    let at = chars::ability_face(prog, copies, s, v.chars, idx)?;
+    let list = chars::rules_active(prog, s.ctl_base, at, prog.player_rules(at.0, at.1));
+    let lapsed = gx_state::event::emit::class_level(s.ctl_base) > 1
+        && gx_state::mutant::on("class-unbarred-lapses");
+    (!list.is_empty() && !lapsed).then_some((at, list))
 }
 
 /// The static abilities about players that effects give `seat` now (CR 611.2a, 611.2c): the slot of
@@ -293,9 +407,13 @@ pub(crate) struct Source {
     pub(crate) card: u16,
     /// Their face.
     pub(crate) face: u8,
-    /// How many of them work, from the first (CR 717.2a, 720.3c; [`chars::rules_active`]).
+    /// How many of them work, from the first (CR 717.2a, 720.3c; [`chars::rules_active`]), and [`OTHERS`].
     working: u8,
 }
+
+/// The bit of [`Source::working`] that says that the seat does not control the permanent
+/// (`PlayerRule::binds`). Not a field: every listing copies the rows.
+const OTHERS: u8 = 1 << 7;
 
 /// The permanents whose player rules a seat has, of every kind, in
 /// battlefield order: one walk, for a caller with several questions about one
@@ -325,8 +443,9 @@ impl Sources {
         (!self.over).then(|| {
             rows.iter().flat_map(move |s| {
                 let list = rules_of(prog, s.card, s.face).iter().enumerate();
-                let list = list.take(usize::from(s.working));
-                list.map(move |(i, r)| (*s, i, r))
+                let list = list.take(usize::from(s.working & !OTHERS));
+                list.filter(|(_, r)| r.binds(s.working & OTHERS == 0))
+                    .map(move |(i, r)| (*s, i, r))
             })
         })
     }
@@ -348,48 +467,134 @@ pub(crate) fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(out);
     }
     cx.pull(ViewId::Chars)?;
-    walk(
+    walk_all(
         prog,
         cx.g,
         &cx.d.view(),
         seat,
-        |slot, (card, face), list| match out.rows.get_mut(usize::from(out.n)) {
-            Some(row) => {
-                *row = Source {
-                    slot,
-                    card,
-                    face,
-                    working: u8::try_from(list.len()).unwrap_or(u8::MAX),
-                };
-                out.n += 1;
+        |slot, own, (card, face), list| {
+            if !own && !list.iter().any(|r| r.binds(own)) {
+                return;
             }
-            None => out.over = true,
+            match out.rows.get_mut(usize::from(out.n)) {
+                Some(row) => {
+                    let whose = if own { 0 } else { OTHERS };
+                    *row = Source {
+                        slot,
+                        card,
+                        face,
+                        working: whose | list.len().min(usize::from(!OTHERS)) as u8,
+                    };
+                    out.n += 1;
+                }
+                None => out.over = true,
+            }
         },
     );
     Ok(out)
 }
 
-/// A walk that reads nothing: the program has no player rule.
-fn empty(prog: &dyn Program) -> Active<'_> {
-    Active {
-        prog,
-        rows: [Hit::default(); MAX_ACTIVE],
-        n: 0,
-        i: 0,
+/// How much larger the maximum hand size of `seat` is now than it would be, or smaller when negative;
+/// `None` when it has no maximum (CR 402.2): by a permanent's rule, or by one an effect gave it for the
+/// rest of the game (CR 611.2a). No maximum stays none whatever is taken away, in either order.
+#[inline]
+pub fn hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<Option<i32>, StepError> {
+    let prog = cx.env.derive.prog;
+    if prog.has_player_rules() || prog.has_turn_rules() {
+        hand_size_now(cx, seat)
+    } else {
+        Ok(Some(0))
     }
 }
 
-/// Whether `seat` has no maximum hand size now (CR 402.2): a permanent's rule,
-/// or one an effect gave it for the rest of the game (CR 611.2a).
-pub fn no_max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// [`hand_size`] in a program with a rule about players.
+#[inline(never)]
+fn hand_size_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> Result<bool, StepError> {
-    let kind = player_rule::kind::NO_MAX_HAND;
+) -> Result<Option<i32>, StepError> {
+    let kind = player_rule::kind::HAND_SIZE;
     if cx.env.derive.prog.has_turn_rules() && crate::marks::turn_rule::game(cx.g, seat, kind) {
-        return Ok(true);
+        return Ok(None);
     }
-    any(cx, seat, kind)
+    // Engine point (CR 402.2): wrong, a maximum that is only changed is none.
+    let none = |n: u8| n == 0 || gx_state::mutant::on("changed-hand-size-is-none");
+    let mut more = Some(0i32);
+    each(cx, seat, kind, |r| {
+        more = more
+            .filter(|_| !none(r.n))
+            .map(|sum| sum + i32::from(r.n as i8));
+    })?;
+    Ok(more)
+}
+
+/// Whether a program has a rule that a player can't play lands (CR 101.2, 305.2), printed or given: one
+/// flag, asked at each listing.
+#[inline]
+pub(super) fn may_ban_lands(prog: &dyn Program) -> bool {
+    prog.rare() & gx_prog::rare::WIDE_RULE != 0
+}
+
+/// Whether some rule of `kind` names the object in slot `si` now: its [`PlayerRule::filter`] passes the
+/// object, read with the controller of the permanent that has the rule as "you" (CR 109.5). For
+/// [`player_rule::kind::CANT_BE_COUNTERED`] and [`player_rule::kind::NO_LEGEND_RULE`]; one flag test in a
+/// program with neither. The caller has pulled `chars`.
+#[inline]
+pub(crate) fn names_object<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    kind: u8,
+    si: usize,
+) -> bool {
+    prog.rare() & gx_prog::rare::WIDE_RULE != 0 && names_walk(prog, g, v, kind, si)
+}
+
+#[cold]
+#[inline(never)]
+fn names_walk<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    kind: u8,
+    si: usize,
+) -> bool {
+    // Engine point (CR 101.2, 704.5j): wrong, no rule names an object.
+    if gx_state::mutant::on("object-rule-unread") {
+        return false;
+    }
+    let (Some(e), Some(slot)) = (chars::get(v, si), g.regions().slots.get(si).copied()) else {
+        return false;
+    };
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    };
+    let mut hit = false;
+    // No seat's own rules: the walk is of every permanent.
+    walk_of(prog, g, v, (u8::MAX, true), |src, _, _, list| {
+        for r in list.iter().filter(|r| r.what() == kind) {
+            let Some(you) = chars::controller_at(v, usize::from(src)) else {
+                continue;
+            };
+            // Engine point (CR 109.5): wrong, "you" is the object's own controller.
+            let you = if gx_state::mutant::on("object-rule-is-its-objects") {
+                e.controller()
+            } else {
+                you
+            };
+            let cx = gx_prog::filter::FilterCx {
+                controller: you,
+                ..Default::default()
+            };
+            let c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
+            hit |= gx_prog::filter::test(&r.filter, &c, &cx);
+        }
+    });
+    hit
 }
 
 /// Whether `seat` has any rule of `kind` now.
@@ -398,7 +603,9 @@ pub fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     kind: u8,
 ) -> Result<bool, StepError> {
-    Ok(active(cx, seat, kind)?.next().is_some())
+    let mut any = false;
+    each(cx, seat, kind, |_| any = true)?;
+    Ok(any)
 }
 
 /// Calls `each` with the slot of every permanent of `seat` that its controller may choose not to
@@ -430,9 +637,7 @@ pub(crate) fn untaps_in_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<bool, StepError> {
-    Ok(active(cx, seat, player_rule::kind::UNTAP_OTHERS)?
-        .next()
-        .is_some())
+    any(cx, seat, player_rule::kind::UNTAP_OTHERS)
 }
 
 /// Whether a rule of `seat` untaps its permanent `o` in each other player's untap step (CR 502.3):
@@ -447,14 +652,14 @@ pub(crate) fn untaps_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     loop {
         let (names, n) = untaps_page(cx, seat, o, from);
         // Engine point (CR 502.3): wrong, only the first rules of a seat are read.
-        if names || n < MAX_ACTIVE || gx_state::mutant::on("untap-others-first-rules-only") {
+        if names || n < PAGE || gx_state::mutant::on("untap-others-first-rules-only") {
             return Ok(names);
         }
         from += n;
     }
 }
 
-/// [`untaps_others`] of the at most [`MAX_ACTIVE`] rules of the seat after its first `from`, and how
+/// [`untaps_others`] of the at most [`PAGE`] rules of the seat after its first `from`, and how
 /// many there were: a seat may have any number, one on each of its permanents.
 fn untaps_page<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -464,21 +669,20 @@ fn untaps_page<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> (bool, usize) {
     let kind = player_rule::kind::UNTAP_OTHERS;
     let prog = cx.env.derive.prog;
-    let mut rows = [(0u16, Hit::default()); MAX_ACTIVE];
+    let mut rows = [(0u16, 0u16, 0u8, 0u8); PAGE];
     let (mut n, mut seen) = (0, 0usize);
     let v = cx.d.view();
     walk(prog, cx.g, &v, seat, |slot, (card, face), list| {
         for (idx, _) in list.iter().enumerate().filter(|(_, r)| r.kind == kind) {
             if let Some(row) = seen.checked_sub(from).and_then(|k| rows.get_mut(k)) {
-                let idx = idx as u8;
-                *row = (slot, Hit { card, face, idx });
+                *row = (slot, card, face, idx as u8);
                 n += 1;
             }
             seen += 1;
         }
     });
-    let names = rows.iter().take(n).any(|&(slot, h)| {
-        let Some(rule) = rules_of(prog, h.card, h.face).get(usize::from(h.idx)) else {
+    let names = rows.iter().take(n).any(|&(slot, card, face, idx)| {
+        let Some(rule) = rules_of(prog, card, face).get(usize::from(idx)) else {
             return false;
         };
         let r = cx.g.regions();
@@ -497,7 +701,7 @@ fn untaps_page<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         named
             && (rule.n == 0
                 || prog
-                    .repl_cond(h.card, h.face, u16::from(rule.n) - 1)
+                    .repl_cond(card, face, u16::from(rule.n) - 1)
                     .is_some_and(|(c, _)| {
                         crate::trigger::cond::holds_view(cx.g, &v, prog, c, seat, source)
                     }))

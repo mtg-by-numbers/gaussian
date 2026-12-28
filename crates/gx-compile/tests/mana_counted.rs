@@ -339,3 +339,29 @@ fn a_counted_pick_in_a_spell_is_the_same_loop() {
     assert!(row.words.contains(&(base(2) | 1 << 16)), "{:?}", row.words);
     assert!(row.words.contains(&(base(4) | 1 << 16)), "{:?}", row.words);
 }
+
+/// CR 108.2, 707.12: a copy that waits in exile to be cast is no card there, and the count behind a mana
+/// ability would take it for one (#7828), so a mana ability that counts in exile is refused by name.
+#[test]
+fn a_mana_ability_that_counts_in_exile_is_refused_by_name() {
+    let exiled = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
+        "filter":{"kind":"CardType","args":"Artifact"},"kind":"Card","scope":{"Shared":"Exile"}}}}"#;
+    let card = |abilities| Card {
+        types: vec![CardType::Artifact],
+        abilities,
+        ..Card::default()
+    };
+    let body = Body {
+        effects: vec![lowered(exiled, "Green")],
+        ..Default::default()
+    };
+    let tap = Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Tap],
+        },
+        limits: Limits::default(),
+        body: body.clone(),
+    };
+    let why = compile(&card(vec![tap]), &Subtypes::default()).expect_err("counted in exile");
+    assert_eq!(why, "engine:mana counted in exile");
+}

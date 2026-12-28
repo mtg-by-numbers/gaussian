@@ -78,6 +78,7 @@ pub(crate) mod pay;
 pub mod player;
 pub mod role;
 mod round;
+pub(crate) mod rule;
 pub(crate) mod set;
 pub mod several;
 
@@ -379,8 +380,9 @@ pub fn kind_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Whether `Choose` frame `f` is an entry choice: `TYPE`, `COLOUR` or `WORD`, or a pick list that
-/// goes into the frame below it (devour's and amplify's; CR 702.82a, 702.38a).
+/// Whether the answer to `Choose` frame `f` goes into the frame right below it. Above a `Replace`
+/// frame that has a mark waiting, that is a choice of a permanent as it enters, whatever it asks for
+/// (CR 614.12a, 702.82a, 702.38a).
 pub(in crate::control) fn is_entry_choice<
     J: Journal,
     L: FullLog + ?Sized,
@@ -390,15 +392,20 @@ pub(in crate::control) fn is_entry_choice<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> bool {
-    match ckind(cx, f) & 0x0f {
-        kind::TYPE | kind::COLOUR | kind::WORD => true,
-        // Engine point (CR 800.4a): wrong, the pick list of a creature that left stays.
-        kind::OBJECT => {
-            cx.read(f.at as usize + DEST, 2) as u16 == f.below
-                && !gx_state::mutant::on("pick-list-outlives-its-creature")
-        }
+    // Engine points (CR 800.4a): wrong, the pick list of a creature that left stays, and so does
+    // the choice of a player.
+    let stays = match ckind(cx, f) & 0x0f {
+        kind::OBJECT => gx_state::mutant::on("pick-list-outlives-its-creature"),
+        kind::PLAYER => player_choice_stays(),
         _ => false,
-    }
+    };
+    cx.read(f.at as usize + DEST, 2) as u16 == f.below && !stays
+}
+
+/// Engine point (CR 800.4a): wrong, the choice of a player outlives its permanent, and waits for a
+/// player who left.
+fn player_choice_stays() -> bool {
+    gx_state::mutant::on("player-choice-outlives-its-permanent")
 }
 
 pub(crate) use chosen::frame_kind;
@@ -450,7 +457,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         picked
     };
-    if has(live, seat) && picked < max && left {
+    // Wrong engine (CR 800.4a): the question waits for a player who left.
+    let asked = has(live, seat) || gx_state::mutant::on("order-waits-for-a-departed-player");
+    if asked && picked < max && left {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,

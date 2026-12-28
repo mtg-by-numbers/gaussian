@@ -611,7 +611,7 @@ fn push_part(l: &mut Leaves, part: &Part) {
 
 #[rustfmt::skip]
 const ON_TABLE: [On; 48] = [
-    On::Enter, On::Die, On::Leave, On::LeaveToExile, On::LeaveToHand, On::ToGraveyard,
+    On::Enter, On::Die, On::Leave, On::ToExile(zone_bit::BATTLEFIELD), On::LeaveToHand, On::ToGraveyard,
     On::Step(0), On::Attacks, On::Blocks, On::Tapped, On::Cast, On::Draw, On::GainLife,
     On::LoseLife, On::Damage, On::Discard, On::Transforms, On::TurnedFaceUp, On::ManifestDread,
     On::RingTempts, On::Unattached, On::ClassLevel, On::Unblocked, On::BlockersDeclared,

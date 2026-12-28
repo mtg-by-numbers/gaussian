@@ -1,0 +1,56 @@
+# p1's real creature (Oracle id 97e1fcdf-04e8-40cf-b04a-8505d9b7cecc) asks at p1's end step whether a card was put
+# into exile this turn, from anywhere and whoever owns it. A token is no card (CR 111.7): nothing
+# triggers. In p1's next turn a creature p2 owns is exiled: it does.
+scenario a-real-end-step-trigger-asks-whether-a-card-was-exiled
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle 97e1fcdf-04e8-40cf-b04a-8505d9b7cecc
+def "Card B" oracle 424c6f5e-b386-47e9-b3fe-25b263097d40
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @it sick
+card p1 hand "Card B" as @sap
+card p2 battlefield "Card C" as @x sick
+mana p1 {G}
+await @tok "1/1"
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sap
+p1 pass
+p2 pass
+
+[expect]
+zone @tok battlefield
+
+[actions]
+p1 op EXILE @tok
+p1 pass-to p1 end
+
+[expect]
+stack 0
+tokens p1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+p1 op EXILE @x
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1

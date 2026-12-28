@@ -1,0 +1,40 @@
+# A sorcery (Oracle id 5d32dbf3-c157-4543-8813-da88f463de0e) makes a player discard two cards and puts up to one land card
+# discarded this way onto the battlefield (CR 400.7j). No land was discarded: the land card that was
+# in that graveyard before stays there.
+scenario a-real-discard-of-no-land-puts-no-land-onto-the-battlefield
+cites 400.7j
+source cr-rule 400.7j
+seats 3
+format commander
+tag discard choose land oracle multiplayer
+def "Stand-in Seizer" oracle 5d32dbf3-c157-4543-8813-da88f463de0e
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Seizer" as @s
+card p2 graveyard "Stand-in Mountain" as @old
+mana p1 {B}{G}{1}
+card p2 hand "Stand-in Bear" as @a
+card p2 hand "Stand-in Bear" as @b
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p2 choose @a
+p2 choose @b
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+not-offered choose @old
+not-offered choose @a
+zone @old graveyard
+stack 0

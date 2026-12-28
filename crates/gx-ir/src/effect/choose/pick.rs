@@ -2,7 +2,7 @@
 //! 608.2d): objects are picked out of a set, by a player or at random, and the
 //! picks are kept for the instructions after it.
 
-use crate::filter::{ObjSet, PlayerRef};
+use crate::filter::{ObjSet, PlayerRef, Prop};
 use crate::value::Value;
 
 /// The first id of a set a [`Pick`] keeps. [`ObjSet::Moved`] and its relatives
@@ -26,8 +26,21 @@ pub struct Pick {
     pub up_to: bool,
     /// Nobody chooses: each pick is random among those left.
     pub at_random: bool,
+    /// What the picks must have in common or add up to.
+    pub rule: Option<PickRule>,
     /// The id, from [`KEPT`], the picks are read by: `ObjSet::Moved(keep)`.
     pub keep: u8,
     /// The id the objects offered and not picked are read by.
     pub rest: Option<u8>,
+}
+
+/// What the objects of one [`Pick`] must have in common or add up to (CR 608.2d).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PickRule {
+    /// "With different powers": no two have the same number.
+    Different(Prop),
+    /// "With different names" (CR 201.2b).
+    DifferentNames,
+    /// "With total mana value 4 or less": the sum over all of them.
+    TotalAtMost(Prop, Value),
 }

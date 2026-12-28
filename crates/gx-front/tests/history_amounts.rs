@@ -8,8 +8,8 @@ gx_alloc::install!();
 
 use gx_front::json;
 use gx_front::lower;
-use gx_ir::arith::{Expr, History};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::arith::{Expr, History, WatchEdge};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value as Num;
 
 const TARGET: &str = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
@@ -112,8 +112,7 @@ fn every_other_shape_refuses() {
 /// source or one of a kind; a source the watch does not know by its characteristics refuses.
 #[test]
 fn damage_of_one_kind_is_a_watch_of_its_source() {
-    use gx_ir::arith::WatchEdge;
-    use gx_ir::filter::{Colour, Filter};
+    use gx_ir::filter::Colour;
     let of = |kind: &str, source: &str| {
         let d = damage(YOU)
             .replace(r#""kind":"Any","recipients""#, &format!(r#""kind":"{kind}","recipients""#))
@@ -129,4 +128,116 @@ fn damage_of_one_kind_is_a_watch_of_its_source() {
     assert_eq!(of("Noncombat", red), watch(WatchEdge::NoncombatDamage, Filter::Colour(Colour::R)));
     assert!(of("Any", red).is_err(), "the kept tally asks nothing of the source");
     assert!(of("Combat", r#"{"kind":"Source"}"#).is_err());
+}
+
+/// `event` counted this turn by `measure`, as the release spells it.
+fn counted(event: &str, measure: &str) -> Result<Num, String> {
+    lower(&format!(
+        r#"{{"args":{{"event":{event},"measure":"{measure}","window":"ThisTurn"}},"kind":"EventHistory"}}"#
+    ))
+}
+
+const CREATURE: &str = r#"{"args":"Creature","kind":"CardType"}"#;
+
+fn watch(edge: WatchEdge, filter: Filter) -> Expr {
+    let filter = Box::new(filter);
+    Expr::Watched { edge, filter }
+}
+
+fn num(e: Expr) -> Result<Num, String> {
+    Ok(Num::Expr(Box::new(e)))
+}
+
+/// CR 122.6, 109.4: the counters a player put on objects are a watch for that player, "you
+/// control" asked of the object as you put them; any other clause refuses.
+#[test]
+fn counters_put_are_a_watch_for_the_player_who_puts_them() {
+    let put = |by: &str, kind: &str, objects: &str| {
+        format!(
+            r#"{{"Batch":{{"count":null,"event":{{"Counters":{{"by":{by},"change":"Put","kind":{kind},"objects":{objects}}}}},"including":null,"per":"Subject"}}}}"#
+        )
+    };
+    let plus = r#"{"PowerToughness":[1,1]}"#;
+    let yours = format!(r#"{{"args":[{CREATURE},{{"args":{YOU},"kind":"ControlledBy"}}],"kind":"AllOf"}}"#);
+    let creature = Filter::Type(CardType::Creature);
+    let all = "TotalAmount";
+    assert_eq!(
+        counted(&put(YOU, "null", CREATURE), all),
+        num(watch(WatchEdge::CountersPut, creature.clone()))
+    );
+    let mine = Filter::AllOf(vec![creature, Filter::Controller(Relation::You)]);
+    assert_eq!(
+        counted(&put(YOU, plus, &yours), all),
+        num(watch(WatchEdge::PlusOnePut, mine))
+    );
+    let theirs = yours.replace(YOU, OPPONENTS);
+    for (e, measure) in [
+        (put("null", "null", CREATURE), all),
+        (put(YOU, r#"{"PowerToughness":[-1,-1]}"#, CREATURE), all),
+        (put(YOU, plus, &theirs), all),
+        (put(OPPONENTS, plus, &yours), all),
+        (put(YOU, plus, r#"{"kind":"Any"}"#), all),
+        (put(YOU, plus, CREATURE), "Occurrences"),
+        (put(YOU, plus, CREATURE).replace("Subject", "Whole"), all),
+        (put(YOU, plus, CREATURE).replace("Put", "Removed"), all),
+    ] {
+        assert!(counted(&e, measure).is_err(), "{e} {measure}");
+    }
+}
+
+/// CR 400.3, 400.7: an object put from one zone into another is a watch for its owner; "any of"
+/// adds up only events of which no one is two.
+#[test]
+fn a_move_between_two_zones_is_a_watch_for_the_owner() {
+    let went = |from: &str, to: &str, objects: &str| {
+        format!(r#"{{"ZoneChange":{{"from":{from},"objects":{objects},"to":"{to}"}}}}"#)
+    };
+    let owned = format!(r#"{{"args":{YOU},"kind":"OwnedBy"}}"#);
+    let card = r#"{"args":{"kind":"Token"},"kind":"Not"}"#;
+    let no_token = Filter::Not(Box::new(Filter::Token));
+    let of = |parts: &[&str]| format!(r#"{{"args":[{}],"kind":"AllOf"}}"#, parts.join(","));
+    let n = "Occurrences";
+    let edge = |from, to| WatchEdge::Moved { from, to };
+    let (hand, library) = (r#""Hand""#, r#""Library""#);
+    let bf = r#""Battlefield""#;
+    let e = went(bf, "Graveyard", &of(&[CREATURE, &owned, card]));
+    let f = Filter::AllOf(vec![Filter::Type(CardType::Creature), no_token.clone()]);
+    let died = edge(Some(Zone::Battlefield), Zone::Graveyard);
+    assert_eq!(counted(&e, n), num(watch(died, f)));
+    let who = PlayerSet::All;
+    let filter = Box::new(no_token);
+    let exiled = edge(None, Zone::Exile);
+    let any = Expr::WatchedBy { who, edge: exiled, filter };
+    assert_eq!(counted(&went("null", "Exile", card), n), num(any));
+    let either = |a: &str, b: &str| format!(r#"{{"AnyOf":[{a},{b}]}}"#);
+    let (h, l) = (went(hand, "Graveyard", &owned), went(library, "Graveyard", &owned));
+    let from = |z| Num::Expr(Box::new(watch(edge(Some(z), Zone::Graveyard), Filter::Any)));
+    let sum = Expr::Add(from(Zone::Hand), from(Zone::Library));
+    assert_eq!(counted(&either(&h, &l), n), num(sum));
+    let sacrificed = format!(r#"{{"Player":{{"event":"Sacrifices","objects":null,"players":{YOU}}}}}"#);
+    for e in [
+        either(&h, &h),
+        either(&went("null", "Exile", card), &went(hand, "Exile", card)),
+        either(&sacrificed, &h),
+        went(hand, "Hand", &owned),
+        went(library, "Graveyard", &of(&[CREATURE, &owned])),
+        went(bf, "Hand", &of(&[&owned, &format!(r#"{{"args":{YOU},"kind":"ControlledBy"}}"#)])),
+        went(r#""Stack""#, "Exile", &owned),
+    ] {
+        assert!(counted(&e, n).is_err(), "{e}");
+    }
+}
+
+/// CR 701.22d, 701.25d: a scry and a surveil are each their own watch, "or" their sum.
+#[test]
+fn a_scry_or_a_surveil_is_a_watch() {
+    let did = |e: &str| format!(r#"{{"Player":{{"event":"{e}","objects":null,"players":{YOU}}}}}"#);
+    let n = "Occurrences";
+    let one = |e| watch(e, Filter::Any);
+    assert_eq!(counted(&did("Surveils"), n), num(one(WatchEdge::Surveilled)));
+    let both = format!(r#"{{"AnyOf":[{},{}]}}"#, did("Scries"), did("Surveils"));
+    let part = |e| Num::Expr(Box::new(one(e)));
+    let sum = Expr::Add(part(WatchEdge::Scried), part(WatchEdge::Surveilled));
+    assert_eq!(counted(&both, n), num(sum));
+    assert!(counted(&did("Scries"), "TotalAmount").is_err());
 }

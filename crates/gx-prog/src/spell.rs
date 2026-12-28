@@ -338,8 +338,11 @@ pub enum On {
     Die,
     /// A permanent leaves the battlefield, any destination (CR 603.6c).
     Leave,
-    /// A permanent moves from the battlefield to exile.
-    LeaveToExile,
+    /// An object is put into exile from one of these zones ([`zone_bit`](crate::static_cond::zone_bit)):
+    /// the battlefield alone is "exiled from the battlefield", `ALL` "put into exile" from anywhere. The
+    /// row looks back when it names the battlefield or a graveyard (CR 603.10a), so the zones are the
+    /// row's and no part of its filter.
+    ToExile(u8),
     /// A permanent moves from the battlefield to its owner's hand.
     LeaveToHand,
     /// An object moves to a graveyard from anywhere.
@@ -508,6 +511,20 @@ pub enum On {
     /// (CR 122.6, 603.2): an `AddCounters` row of an object, `seat` the player who puts them.
     /// [`On::ANY_COUNTER`] hears every kind. Most +1/+1 and -1/-1 rows ride on [`On::Enter`] (`gx-compile::layout::counters`). Appended.
     Counter(u8),
+    /// A permanent leaves the battlefield for any zone but a graveyard, "without dying" (CR 603.6c,
+    /// 700.4). Appended.
+    LeaveAlive,
+    /// A card in exile becomes plotted (CR 702.170a, 702.170d): the `LinkSet` row that writes its plot
+    /// mark, for the special action and for an effect alike. Appended.
+    Plotted,
+    /// A creature enters attacking (CR 508.4): the `DeclareAttacker` row, marked entered, that follows
+    /// its entry. A declared attacker is no such event, and an entered one never "attacks". Appended.
+    EntersAttacking,
+    /// An action a player may take with this card in their opening hand (CR 103.6): never heard from
+    /// the event stream; the engine offers it once the mulligans are over
+    /// (`gx-core::control::game::opening`). `0` begins the game with the card on the battlefield,
+    /// `1` reveals it, and the row's routine runs at once, off the stack. Appended.
+    OpeningHand(u8),
 }
 
 impl On {
@@ -520,11 +537,16 @@ impl On {
     /// into a graveyard from anywhere is not a leaves-the-battlefield ability
     /// (CR 603.6c), so it is matched against the state after the event.
     pub const fn looks_back(self) -> bool {
+        use crate::static_cond::zone_bit::{ALL, BATTLEFIELD, GRAVEYARD};
+        // CR 603.6c, 603.10a: "put into exile from anywhere" is no leaves-the-battlefield ability.
+        if let Self::ToExile(from) = self {
+            return from != ALL && from & (BATTLEFIELD | GRAVEYARD) != 0;
+        }
         matches!(
             self,
             Self::Die
                 | Self::Leave
-                | Self::LeaveToExile
+                | Self::LeaveAlive
                 | Self::LeaveToHand
                 | Self::Unattached
                 | Self::Countered
@@ -569,8 +591,8 @@ pub mod this;
 
 mod cond_row;
 pub use cond_row::{
-    ATTACKS_TURN, Cond, TARGETED_TURN, first_targeted, mana_spent, obj_turn_nth, tally_nth,
-    turn_history,
+    ATTACKS_TURN, BECAME_TAPPED, Cond, DONE_THIS_TURN, TARGETED_TURN, first_tapped, first_targeted,
+    mana_spent, obj_turn_nth, tally_nth, turn_history,
 };
 
 pub mod tally;

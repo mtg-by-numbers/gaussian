@@ -41,6 +41,8 @@ group! {
     /// An added token enters untapped although the effect makes its tokens
     /// tapped (wrong, CR 614.6).
     AddedUntapped,
+    /// Only the first of doubled tokens enters attached (wrong, CR 614.1a, 303.4f).
+    DoubledNotAttached,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -57,6 +59,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MayFacesNotUsed, "token-may-faces-not-used"),
     (M::RepeatDropsExtra, "token-repeat-drops-extra"),
     (M::AddedUntapped, "added-token-untapped"),
+    (M::DoubledNotAttached, "doubled-token-not-attached"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -139,6 +142,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-added-token-attacks-and-is-tapped-like-the-tokens-the-effect-makes",
         ],
     ),
+    (
+        M::DoubledNotAttached,
+        &["614.1a"],
+        &["a-real-aura-token-whose-creation-is-doubled-makes-two-attached-tokens"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -155,4 +163,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MayFacesNotUsed, "gx-core::replace"),
     (M::RepeatDropsExtra, "gx-core::replace"),
     (M::AddedUntapped, "gx-core::replace"),
+    (M::DoubledNotAttached, "gx-core::replace"),
 ];

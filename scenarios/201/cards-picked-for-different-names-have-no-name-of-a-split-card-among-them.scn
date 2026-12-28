@@ -1,0 +1,64 @@
+# Four seats. Cards have different names only if no two of them have a name in common (CR 201.2b).
+# A split card in a graveyard has the names of both halves (CR 709.4a). The spell exiles any number
+# of cards with different names from a graveyard: after the split card neither the card with the
+# name of its left half nor the one with that of its right half is offered, a third card is. Then
+# the spell gains 1 life if the cards left there have different names: two of them have one name.
+scenario cards-picked-for-different-names-have-no-name-of-a-split-card-among-them
+cites 201.2b
+source cr-rule 201.2b
+seats 4
+format commander
+tag choice names faces graveyard
+def "Name Sweep" instant cost {U} filter "in-graveyard you-own" does "SET_OP s0, s0, #0; FOR_EACH_OBJ r0, #0, #4; SET_ADD s0, r0, #0; NEXT #1; LOAD r1, #1279; MUL r1, r1, #256; MUL r1, r1, #256; ADD r1, ctx.controller, r1; CHOOSE_HAND r0, #3, r1; MOVE_SET s0, #5, #0; NAMES_DISTINCT r3, #0; GAIN_LIFE ctx.controller, r3; RET"
+def "Ember and Frost" instant sorcery cost {R}{U} half "Ember Half" half "Frost Half" layout split
+def "Ember Half" sorcery cost {R} target player does "LOSE_LIFE r0, #5; RET"
+def "Frost Half" instant cost {U} target player does "LOSE_LIFE r0, #1; RET"
+def "Moss Plot" land
+
+[setup]
+life p1 40
+card p1 hand "Name Sweep" as @t
+mana p1 {U}
+card p1 graveyard "Ember and Frost" as @s
+card p1 graveyard "Ember Half" as @e
+card p1 graveyard "Ember Half" as @e2
+card p1 graveyard "Frost Half" as @f
+card p1 graveyard "Moss Plot" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s
+offered choose @e
+offered choose @f
+
+[actions]
+p1 choose @s
+
+[expect]
+not-offered choose @e
+not-offered choose @f
+offered choose @o
+offered choose done
+
+[actions]
+p1 choose @o
+
+[expect]
+zone @s exile
+zone @o exile
+zone @e graveyard
+life p1 40
+zone @f graveyard

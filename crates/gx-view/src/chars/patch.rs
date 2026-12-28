@@ -32,7 +32,8 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     } else {
         1
     };
-    let status = crate::emblem::status_bits(slot, r.facts.status(slot), zb, types) as u16;
+    let shown = super::copy::shown_status(r.facts, r.prog, slot);
+    let status = crate::emblem::status_bits(slot, shown, zb, types) as u16;
     let entry = r
         .parts
         .chars

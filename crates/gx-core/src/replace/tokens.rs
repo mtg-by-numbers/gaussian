@@ -62,9 +62,40 @@ pub(super) fn repeat<G: EmitStore + ?Sized>(
         {
             copy = copy.with_flags((copy.flags() & !CREATE_EXTRA) | CREATE_TOKEN);
         }
+        if create {
+            attach_too(g, rows, at, &copy)?;
+        }
         rows.insert_child(at, copy)?;
     }
     Ok(result::INSTEAD)
+}
+
+/// One more of the tokens of creation row `at`, made by `copy`, enters attached as that token does: the
+/// effect makes twice that many of those tokens (CR 614.1a, 303.4f, 301.5e).
+fn attach_too<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    copy: &Event,
+) -> Result<(), ReplError> {
+    // The effect stages the attachment behind the creation, so a batch of one row has none.
+    if rows.n <= at + 1 || gx_state::mutant::on("doubled-token-not-attached") {
+        return Ok(());
+    }
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let made =
+        |g: &mut G, r: &Event| crate::act::entering::made_ref_of(g, r, usize::from(r.a as u16));
+    let me = made(g, &ev);
+    let attach = |r: &&Event| {
+        r.event_kind() == Some(K::Attach)
+            && r.a == me
+            && !crate::act::entering::aura::host_pending(r)
+    };
+    let Some(row) = rows.rows().iter().skip(at + 1).find(attach).copied() else {
+        return Ok(());
+    };
+    let it = made(g, copy);
+    rows.insert_child(at, row.with_a(it))
 }
 
 /// After a [`routine::REPEAT`] token rider (`TOKEN_PLUS` or `TOKEN_SWAP`)

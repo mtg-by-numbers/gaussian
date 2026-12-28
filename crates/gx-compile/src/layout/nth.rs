@@ -77,7 +77,7 @@ fn tally(
     };
     // CR 102.1: "during each of your turns" rides on the tally row as a flag,
     // "during each of their turns" (the event's player) as another.
-    Ok(match asked(on, body, (st, c))? {
+    Ok(match asked((on, ev), body, (st, c))? {
         c if c.kind == spell::cond::ACTIVE && c.value == 1 => {
             alone(own(id | spell::tally::YOUR_TURN))
         }
@@ -91,11 +91,15 @@ fn tally(
 /// The row condition of `body`'s own intervening "if" (CR 603.4): the kind that asks it, else
 /// the ops its routine `c` asks it with ([`super::tested`]).
 fn asked(
-    on: On,
+    (on, ev): (On, &TriggerEvent),
     body: &Body,
     (st, c): (&Subtypes, &routine::Compiled),
 ) -> Result<spell::Cond, Refusal> {
-    routine::trigger_cond_on(body, on, st).or_else(|why| super::tested::row(on, c, why))
+    // CR 508.3a: the row kinds that read the event's player read an attacker's controller.
+    if ev.names_attacked() && super::tested::reads_player(c) {
+        return super::tested::row((on, ev), c, "engine:intervening if of that player".into());
+    }
+    routine::trigger_cond_on(body, on, st).or_else(|why| super::tested::row((on, ev), c, why))
 }
 
 /// The watch that counts the times "one or more" of `ev` happened to its controller: cards they
@@ -154,16 +158,16 @@ fn counter(nth: u8) -> spell::Cond {
 type Count = (Option<u8>, bool, bool, bool);
 
 /// A trigger row's condition and the members of a compound one.
-type Row = (spell::Cond, [spell::Cond; 2]);
+pub(super) type Row = (spell::Cond, [spell::Cond; 2]);
 
 /// The row of one condition.
-fn alone(c: spell::Cond) -> Row {
+pub(super) fn alone(c: spell::Cond) -> Row {
     (c, [spell::Cond::NONE; 2])
 }
 
-/// The row that asks the count `nth` and the condition `c` of the body (CR 603.4):
+/// The row that asks the count `nth` of the event and the condition `c` of the body (CR 603.4):
 /// [`spell::cond::ALL_OF`] over the two. A `c` that is compound itself refuses.
-fn both(nth: spell::Cond, c: spell::Cond) -> Result<Row, Refusal> {
+pub(super) fn both(nth: spell::Cond, c: spell::Cond) -> Result<Row, Refusal> {
     use spell::cond::{ALL_OF, ANY_OF, NONE};
     match c.kind {
         NONE => Ok(alone(nth)),
@@ -195,7 +199,7 @@ pub(super) fn cond(
     }
     // The condition of the body alone, with its own members.
     let plain = || -> Result<Row, Refusal> {
-        let c = asked(on, body, (st, c))?;
+        let c = asked((on, ev), body, (st, c))?;
         if let TriggerEvent::NthCounterPut { nth, .. } = ev {
             // CR 122.6, 603.4: the count, beside any condition of the body.
             return both(counter(*nth), c);
@@ -209,6 +213,15 @@ pub(super) fn cond(
         // CR 603.2, 601.2c: "the first time it becomes a target each turn" counts what the permanent was
         // a target of, never the once-each-turn mark.
         Some(1) if on == On::BecomesTarget && !once => targeted(ev, plain()?)?,
+        // CR 603.2, 701.26a: the first time a permanent becomes tapped each turn asks for no mark of an
+        // earlier time on it, never for the once-each-turn mark.
+        Some(1) if matches!(ev, TriggerEvent::BecomesTapped(_)) && !once && !batch => {
+            // Wrong compile (scenario mutant): the ability triggers once each turn, for one permanent.
+            if crate::toggle::on("first-tap-is-once-each-turn") {
+                return Ok((plain()?, this::ONCE_EACH_TURN));
+            }
+            (both(spell::first_tapped(), plain()?.0)?, 0)
+        }
         // CR 603.2h: the once-each-turn mark is on the row, not a tally.
         Some(_) if counters => (alone(spell::Cond::NONE), 0),
         // CR 603.2h: once each turn is the row's own mark, never the tally.

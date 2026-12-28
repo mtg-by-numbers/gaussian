@@ -1,0 +1,45 @@
+# A real permanent (Oracle id e4625704-1d52-44e4-804f-2f45644d76ac) lets p1 cast one permanent
+# spell of each permanent type from the graveyard on each of p1's turns. A card with bestow there
+# (Oracle id aedcd2fb-813a-4915-b7b9-ac7479863462) may be cast for its bestow cost, as an Aura
+# spell that is no creature (CR 702.103a): it uses the permission for enchantments. Four seats.
+scenario a-real-card-with-bestow-is-cast-bestowed-from-the-graveyard
+cites 702.103a
+source cr-rule 702.103a
+seats 4
+format commander
+tag cast faces permission oracle multiplayer
+def "Yard Captain" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Bestow Beast" oracle aedcd2fb-813a-4915-b7b9-ac7479863462
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Yard Captain" as @from
+card p1 battlefield "Plain Bear" as @bear
+card p1 graveyard "Bestow Beast" as @one
+card p1 graveyard "Plain Bear" as @other
+mana p1 {G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @one grave-creature
+castable-as @one grave-enchantment
+castable-as @one grave-other-1
+not-castable-as @one grave-other-2
+
+[actions]
+p1 cast @one as grave-other-1 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @one @bear
+stats @bear 6 4
+pool p1 2
+castable-as @other grave-creature

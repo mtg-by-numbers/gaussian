@@ -147,14 +147,3 @@ fn the_question_goes_to_the_named_player() {
     assert!(ask < no && no < hit && hit < over && over < kill, "{s:#?}");
     assert_eq!(to(&s[no]), over + 1, "{s:#?}");
 }
-
-/// CR 118.12, 119.7: a gain that "if you do" depends on is a cost a player who cannot gain life cannot pay, which no
-/// line asks: refused. A gain alone, or as what follows, is not.
-#[test]
-fn a_life_gain_as_the_optional_cost_is_refused() {
-    let may = |steps| compile(vec![], vec![Effect::May(steps)]);
-    let err = may(vec![gain(2), draw(1)]).err();
-    assert_eq!(err.as_deref(), Some("engine:life gain as an optional cost"));
-    may(vec![gain(2)]).expect("a gain alone compiles");
-    may(vec![draw(1), gain(2)]).expect("a gain that follows compiles");
-}

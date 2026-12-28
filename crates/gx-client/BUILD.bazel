@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -29,4 +30,11 @@ rust_binary(
 )
 
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
-gx_tests(lib = ":gx_client", deps = DEPS)
+gx_tests(
+    lib = ":gx_client",
+    # Both play a real game, so they read the card-data release.
+    card_data = ["lobby_flow", "term"],
+    census_data = ["lobby_flow", "term"],
+    oracle = ORACLE,
+    deps = DEPS,
+)

@@ -6,9 +6,11 @@
 //! |---|---|---|
 //! | `ChooseObjects { player, objects, count, constraints: AtRandom, CanMoveTo or none }`, result `r` | `Effect::Pick`, one pick list or random draws; the picks are kept as the set `KEPT + r` | 608.2c, 608.2d |
 //! | the same with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
+//! | the constraint `DifferentProperty`, `DifferentNames` or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
 //! | `WithSelections { steps, action }`, a step's chooser `Chance` or one player | one `Effect::Pick` for each step, then the action | 608.2c, 608.2d |
 //! | `Selected(r)`, `Prepared(k)`, `One(Result r)` after it | `ObjSet::Moved(id)` | 608.2c |
 //! | `Unselected(r)`, or the offered set "other than" `Result r` | `ObjSet::Moved(id + 64)`: what was offered and not picked | 608.2c |
+//! | `InZone { Exile, one of those }` | `ObjSet::MovedWhere(id, Zone(Exile))` | 400.7, 608.2c |
 //! | `Matching { filter, one of those }`; `ObjectMatches { Result r, filter }` | `ObjSet::MovedWhere(id, filter)`; a count of it of 1 or more | 608.2c |
 //!
 //! The lane is asked after every other one that takes a choice, so a shape with
@@ -26,11 +28,12 @@ use super::m1p_look::permanent;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::instructions_at;
+use crate::lower::arith::named;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
 use crate::lower::result_set::{CARDS, player_cards};
 use crate::lower::{Refusal, args, kind, null, shape};
-use gx_ir::effect::{Effect, KEPT, Pick};
-use gx_ir::filter::{Filter, ObjSet, PlayerSet, Zone};
+use gx_ir::effect::{Effect, KEPT, Pick, PickRule};
+use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -40,6 +43,7 @@ pub const KINDS: &[&str] = &[
     "ObjectSet::Unselected",
     "ObjectSet::Prepared",
     "SelectionConstraint::AtRandom",
+    "SelectionConstraint::DifferentProperty",
     "SelectionChooser::Chance",
     "SelectionChooser::Players",
     "Count::AnyNumber",
@@ -82,6 +86,11 @@ pub(crate) fn node(k: &str, a: Value) -> Value {
 /// The members of the kept set `id` that pass `filter`.
 pub(crate) fn kept_where(id: Value, filter: &Value) -> Value {
     node(KEPT_WHERE, obj(vec![("id", id), ("filter", filter.clone())]))
+}
+
+/// The filter "in exile", for a pick that has to be there still; no other zone is read.
+fn still_in(zone: &Value) -> Option<Value> {
+    (zone.str() == Some("Exile")).then(|| node("InZone", obj(vec![("Shared", zone.clone())])))
 }
 
 /// The condition that `set` has a member (CR 608.2c).
@@ -238,6 +247,10 @@ impl Reads<'_> {
             Some("Matching") => self.names(field(a, "objects")).map(|k| {
                 kept_where(whose(&k), field(a, "filter"))
             }),
+            // CR 400.7, 608.2c: "that card", still in the zone it was picked in.
+            Some("InZone") => self
+                .names(field(a, "objects"))
+                .and_then(|k| Some(kept_where(whose(&k), &still_in(field(a, "zone"))?))),
             // CR 608.2c, 608.2h: "that card's mana value / power / toughness / color count".
             Some("ObjectProperty") => self.prop_of_kept(a),
             // CR 608.2c: "if it's a creature card".
@@ -406,7 +419,7 @@ fn chosen(
     (base, shown): (usize, Option<PlayerSet>),
 ) -> Result<Vec<Effect>, Refusal> {
     let r = r.filter(|r| (0..STEPS).contains(r)).ok_or_else(|| shape("pick read"))?;
-    let (mut at_random, mut enters, mut kinds) = (false, false, None);
+    let (mut at_random, mut enters, mut kinds, mut rule) = (false, false, None, None);
     for c in field(x, "constraints").arr().unwrap_or(&[]) {
         match (c.str(), c.get("CanMoveTo")) {
             (Some("AtRandom"), _) => at_random = true,
@@ -418,22 +431,23 @@ fn chosen(
                 crate::fields::consume(to, "CR 608.2d, 400.6: a pick has to be able to go there");
             }
             _ if c.get("OneForEach").is_some() => kinds = field(c, "OneForEach").arr(),
+            _ if rule.is_none() => rule = Some(together(c)?),
             _ => return Err(constraint(c)),
         }
     }
     let from = field(x, "objects");
     let reads = Reads { r, prepared: false, id: i64::from(KEPT) + r, from, many: many(field(x, "count")), also: &[], enters, shown };
     if let Some(kinds) = kinds {
-        let sets = of_each(x, kinds).filter(|_| !at_random).ok_or_else(|| shape("pick for each"))?;
-        return picked(field(x, "player"), (&one_or_none(), false), (reads, sets), rest, base);
+        let sets = of_each(x, kinds).filter(|_| !at_random && rule.is_none()).ok_or_else(|| shape("pick for each"))?;
+        return picked(field(x, "player"), (&one_or_none(), false, None), (reads, sets), rest, base);
     }
     let (then, sets) = then_picks(x, r, rest);
-    if then.is_empty() || at_random || enters {
-        let count = (field(x, "count"), at_random);
+    if then.is_empty() || at_random || enters || rule.is_some() {
+        let count = (field(x, "count"), at_random, rule);
         return picked(field(x, "player"), count, (reads, Vec::new()), rest, base);
     }
     let reads = Reads { also: &then, many: true, ..reads };
-    let count = (field(x, "count"), false);
+    let count = (field(x, "count"), false, None);
     let out = picked(field(x, "player"), count, (reads, sets), &rest[then.len()..], base);
     if out.is_ok() {
         for y in &rest[..then.len()] {
@@ -518,6 +532,22 @@ fn then_picks(x: &Value, r: i64, rest: &[Value]) -> (Vec<i64>, Vec<ObjSet>) {
     (results, sets)
 }
 
+/// What the constraint `c` says of all the picks together (CR 608.2d).
+fn together(c: &Value) -> Result<PickRule, Refusal> {
+    let prop = |v: &Value| v.str().and_then(named).filter(|p| matches!(p, Prop::Power | Prop::ManaValue));
+    if c.str() == Some("DifferentNames") {
+        return Ok(PickRule::DifferentNames);
+    }
+    if let Some(p) = c.get("DifferentProperty").and_then(prop) {
+        return Ok(PickRule::Different(p));
+    }
+    let t = c.get("TotalProperty").filter(|t| field(t, "comparison").str() == Some("LessOrEqual"));
+    match t.and_then(|t| Some((prop(field(t, "property"))?, field(t, "amount")))) {
+        Some((p, n)) => Ok(PickRule::TotalAtMost(p, number(n)?)),
+        None => Err(constraint(c)),
+    }
+}
+
 fn constraint(c: &Value) -> Refusal {
     let k = c.str().or_else(|| c.obj().and_then(|m| m.first()).map(|(k, _)| k.as_str()));
     format!("SelectionConstraint::{}", k.unwrap_or("?"))
@@ -550,9 +580,11 @@ fn steps_from(
     let Some((step, later)) = steps.split_first() else {
         return instructions_at(rest, base);
     };
-    if let Some(c) = field(step, "constraints").arr().and_then(<[Value]>::first) {
-        return Err(constraint(c));
-    }
+    let rule = match field(step, "constraints").arr().unwrap_or(&[]) {
+        [] => None,
+        [c] => Some(together(c)?),
+        [c, ..] => return Err(constraint(c)),
+    };
     let chooser = field(step, "chooser");
     let you = node("AbilityController", Value::Null);
     let (by, at_random) = match (chooser.str(), chooser.get("Players")) {
@@ -573,7 +605,7 @@ fn steps_from(
         shown: None,
     };
     if later.is_empty() {
-        return picked(by, (field(step, "count"), at_random), (reads, Vec::new()), rest, base);
+        return picked(by, (field(step, "count"), at_random, rule), (reads, Vec::new()), rest, base);
     }
     Err(shape("pick in several steps"))
 }
@@ -582,7 +614,7 @@ fn steps_from(
 /// one set is out of, the first in place of `reads.from` unless `reads.also` counts the others.
 fn picked(
     by: &Value,
-    (count, at_random): (&Value, bool),
+    (count, at_random, rule): (&Value, bool, Option<PickRule>),
     (reads, mut sets): (Reads<'_>, Vec<ObjSet>),
     rest: &[Value],
     base: usize,
@@ -612,6 +644,9 @@ fn picked(
     if by_name(reads.from) {
         return Err(shape("pick name"));
     }
+    if at_random && rule.is_some() {
+        return Err(shape("pick at random with a rule"));
+    }
     if !sets.iter().all(|s| open(s, by, at_random, reads.shown)) {
         return Err(shape("pick set"));
     }
@@ -626,6 +661,7 @@ fn picked(
         n,
         up_to,
         at_random,
+        rule,
         keep: id(reads.id)?,
         rest: holds(&marked, reads.id + IDS).then(|| id(reads.id + IDS)).transpose()?,
     }))];

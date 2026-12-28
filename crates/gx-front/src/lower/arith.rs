@@ -99,10 +99,12 @@ pub const KINDS: &[&str] = &[
     "DistinctProperty::Colors",
     "DistinctProperty::ManaValues",
     "DistinctProperty::CreatureTypes",
+    "DistinctProperty::ColorPairs",
+    "DistinctProperty::CounterTypes",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/31";
+pub const VERSION: &str = "arith/32";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -374,7 +376,12 @@ fn conditional(a: &Value) -> Result<Expr, Refusal> {
 /// The number of an object that `property` of a node's arguments names (CR 208.1,
 /// 202.3; the number of its colours, CR 105.2, 202.2); `None` for any other.
 fn property(a: &Value) -> Option<Prop> {
-    match a.get("property").and_then(Value::str)? {
+    named(a.get("property").and_then(Value::str)?)
+}
+
+/// The number called `name` (CR 208.1, 202.3).
+pub(crate) fn named(name: &str) -> Option<Prop> {
+    match name {
         "Power" => Some(Prop::Power),
         "Toughness" => Some(Prop::Toughness),
         "ManaValue" => Some(Prop::ManaValue),
@@ -530,9 +537,56 @@ fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
         "Names" => DistinctProp::Names,
         "ManaValues" => DistinctProp::ManaValues,
         "CreatureTypes" => DistinctProp::CreatureTypes,
+        "ColorPairs" => DistinctProp::ColourPairs,
+        "CounterTypes" => DistinctProp::CounterKinds,
         _ => return None,
     };
-    Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| Expr::Distinct(s, p)))
+    let of = a.get("objects").unwrap_or(&Value::Null);
+    // CR 105.5: only an object of exactly two colours is of a pair, so the text's "that are exactly
+    // two colors" says nothing the property does not.
+    if p != DistinctProp::ColourPairs {
+        return Some(set(of).map(|s| Expr::Distinct(s, p)));
+    }
+    let copy = without_two_colours(of);
+    let since = crate::fields::mark();
+    let pairs = set(&copy).map(|s| Expr::Distinct(s, p));
+    crate::fields::read_rewritten(since, of, &copy);
+    Some(pairs)
+}
+
+/// `v`, a set of objects, without the test "exactly two colors" that must hold of all of them. One
+/// under an "or" or a "not" stays, and refuses.
+fn without_two_colours(v: &Value) -> Value {
+    let two = |f: &Value| {
+        let (a, t) = (args(f), args(f).get("test").unwrap_or(&Value::Null));
+        kind(f) == Some("Property")
+            && a.get("property").and_then(Value::str) == Some("ColorCount")
+            && kind(t) == Some("Compare")
+            && args(t).get("comparison").and_then(Value::str) == Some("Equal")
+            && matches!(args(t).get("value").map(operand), Some(Ok(Num::Fixed(2))))
+    };
+    let said = |f: &Value| {
+        let two = two(f);
+        if two {
+            crate::fields::consume(f, "CR 105.5: only two colours are a pair");
+        }
+        two
+    };
+    match v {
+        Value::Obj(pairs) if matches!(kind(v), None | Some("Zone" | "Permanent" | "AllOf")) => {
+            Value::Obj(
+                (pairs.iter())
+                    .map(|(k, x)| (k.clone(), without_two_colours(x)))
+                    .collect(),
+            )
+        }
+        Value::Arr(all) => Value::Arr(
+            (all.iter().filter(|f| !said(f)))
+                .map(without_two_colours)
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
 }
 
 /// `LargestSharedGroup`: how many objects of the set have one name (CR 201.2) or one creature

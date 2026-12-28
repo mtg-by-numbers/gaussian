@@ -905,17 +905,18 @@ where
         .unwrap();
     push_entering_ce(&mut rows, &mut pay, made_b, CE_ROUTINE, 1, 0);
 
-    // APNAP sorts seat 1's CeAdd (rank 0) ahead of seat 1's ZoneMove, behind seat 0's ZoneMove.
+    // Seat 1's effect stays right behind seat 1's move, where the replacement effects read what the
+    // permanent is as it enters (CR 101.4, 614.12).
     let mut pcx = PullCx::new(&NoProgram, &mut *x);
     gx_core::replace::apnap_order(&mut *g, &mut *d, &mut pcx, &mut rows).expect("apnap_order");
     assert_eq!(rows.ev[0].event_kind(), Some(K::ZoneMove));
-    assert_eq!(rows.ev[1].event_kind(), Some(K::CeAdd));
-    assert_eq!(rows.ev[2].event_kind(), Some(K::ZoneMove));
+    assert_eq!(rows.ev[1].event_kind(), Some(K::ZoneMove));
+    assert_eq!(rows.ev[2].event_kind(), Some(K::CeAdd));
 
     let (_, dec) = suspend_and_load(&mut *g, &mut *d, &mut *x, &rows, &pay);
     assert_eq!(dec.res, Ok((7, 0)));
     let scopes = ce_scopes(&dec);
-    assert_eq!(scopes, vec![(1, made_b, CE_ROUTINE)]);
+    assert_eq!(scopes, vec![(2, made_b, CE_ROUTINE)]);
     assert_ne!(scopes[0].1, made_a);
 }
 

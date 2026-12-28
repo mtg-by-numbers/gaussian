@@ -43,8 +43,7 @@ fn pair() -> (Candidate, Candidate) {
         worn: 0xff,
         family: 0xff,
         blocked_by: 1,
-        dealt_seats: 0xf,
-        dealt_combat_seats: 0xf,
+        seat_history: 0xff,
         host: 1,
         ..left
     };

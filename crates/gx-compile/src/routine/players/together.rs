@@ -339,6 +339,12 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     }
     if matches!(found.into, Into::Top) {
         t.lines.push(format!("MOVE_SET s{picks}, #0, #0"));
+        // Each one stays known to the player who found it, in their own library (CR 701.24a).
+        if !crate::toggle::on("found-card-lost-in-shuffle") {
+            let (o, seat) = (t.reg()?, t.reg()?);
+            let see = format!("GET r{seat}, {{o}}, #5\nLOOK_AT {{o}}, r{seat}");
+            super::super::library::look::each_in(picks, o, &see, t);
+        }
         t.clear_found();
     }
     t.release(mark, c);

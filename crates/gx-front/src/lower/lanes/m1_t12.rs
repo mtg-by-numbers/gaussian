@@ -341,8 +341,10 @@ fn mark(ins: &[Value]) -> Swap<Vec<Value>> {
 /// "if" or a filtered event, CR 603.4) come before this list's own, so its indices are
 /// raised by it; an inner list counts from its own first effect.
 fn marked_list(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    let one = super::m1p_choose::before_reflexive(ins)?;
+    let mut changed = one.is_some();
+    let ins = one.as_deref().unwrap_or(ins);
     let mut out = ins.to_vec();
-    let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {
         let new = match kind(inst) {
             Some("Effect") => marked_effect(ins, j, lead)?,
@@ -402,9 +404,14 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
     if kind(op) != Some("ReflexiveTrigger") || args(op).get(AFTER).is_some() {
         return Ok(None);
     }
+    // One with no members has nowhere to keep its index: each reading of the copy would ask again.
+    if args(op).obj().is_none() {
+        return Err(shape("reflexive index"));
+    }
     let r = args(op).get("performed").and_then(Value::int);
     // CR 603.12a: "when" a condition of the resolution holds: no instruction is waited for.
-    if r.is_none() {
+    // CR 701.66b: earthbending is done once its delayed trigger is made, which no step prevents.
+    if r.is_none() || r.is_some_and(|r| earthbent(ins, j, r)) {
         let op = with(op, "args", with(args(op), AFTER, Value::Int(CARRIED)));
         return Ok(Some(with(inst, "args", with(x, "operation", op))));
     }
@@ -419,7 +426,8 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
                 || picked(ins, j, r)
                 || rolled(ins, j, r)
                 || sacrificed_any(ins, j, r)
-                || moved_one(ins, j, r) =>
+                || moved_one(ins, j, r)
+                || chosen_any(ins, j, r) =>
         {
             let a = with(args(&op), "body", marked(args(&op).get("body"), r));
             let a = with(&a, "announcement", marked(args(&op).get("announcement"), r));
@@ -443,7 +451,12 @@ fn index(ins: &[Value], j: usize, r: Option<i64>) -> Result<i64, Refusal> {
     // CR 608.2d: the act of a chosen set lowers together with its choice, so
     // the prefix ends before the choice, never between the two.
     let from = if chose(ins, at) { at - 1 } else { at };
-    results::index(&ins[..from], &ins[..=at])?.ok_or_else(|| shape("reflexive index"))
+    let (n, upto) = (results::start(&ins[..from])?, results::start(&ins[..=at])?);
+    // A choice kept as a set of its own (`pick_set`) comes first; the act on it is waited for.
+    (upto == n + 1 || (from < at && upto == n + 2))
+        .then(|| i64::try_from(upto - 1).ok())
+        .flatten()
+        .ok_or_else(|| shape("reflexive index"))
 }
 
 /// Whether the instruction `ins[at]` acts on the set the instruction right
@@ -527,6 +540,37 @@ fn moved_one(ins: &[Value], j: usize, r: i64) -> bool {
     })
 }
 
+/// Whether result `r` moves the cards chosen just before it, any number of them.
+fn moved_any(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j].iter().enumerate().any(|(at, x)| {
+        kind(x) == Some("Effect")
+            && args(x).get("result").and_then(Value::int) == Some(r)
+            && args(x).get("operation").and_then(kind) == Some("Move")
+            && chose(ins, at)
+    })
+}
+
+/// Whether result `r` is an earthbending (CR 701.66b).
+fn earthbent(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j].iter().any(|x| {
+        kind(x) == Some("Effect")
+            && args(x).get("result").and_then(Value::int) == Some(r)
+            && args(x)
+                .get("operation")
+                .filter(|op| kind(op) == Some("Keyword"))
+                .is_some_and(|op| args(op).get("action").and_then(|k| k.get("Earthbend")).is_some())
+    })
+}
+
+/// Whether result `r` is an act on any number of chosen objects (`m1p_choose`).
+fn chosen_any(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j].iter().any(|x| {
+        kind(x) == Some("Effect")
+            && args(x).get("result").and_then(Value::int) == Some(r)
+            && args(x).get("operation").is_some_and(super::m1p_choose::acts)
+    }) || moved_any(ins, j, r)
+}
+
 /// The number `v` reads of the object result `r` moved, as it was before it, with that
 /// object marked [`CARRIED`]; `None` for any other node.
 fn of_the_moved(v: &Value, r: i64) -> Option<Value> {
@@ -553,10 +597,20 @@ fn counts(v: &Value, r: i64) -> bool {
     if matches!(kind(v), Some("DieResult" | "BoundValue")) {
         return t.int() == Some(r);
     }
-    kind(v) == Some("CountObjects")
-        && kind(t) == Some("Transition")
-        && args(t).get("phase").and_then(Value::str) == Some("Before")
-        && args(t).get("result").and_then(Value::int) == Some(r)
+    let of = |t: &Value, phase: &str| {
+        kind(t) == Some("Transition")
+            && args(t).get("phase").and_then(Value::str) == Some(phase)
+            && args(t).get("result").and_then(Value::int) == Some(r)
+    };
+    // CR 608.2c: the cards exiled this way are counted where they are now.
+    let exiled = || {
+        let f = args(t).get("filter").unwrap_or(&Value::Null);
+        kind(t) == Some("Matching")
+            && kind(f) == Some("InZone")
+            && args(f).get("Shared").and_then(Value::str) == Some("Exile")
+            && args(t).get("objects").is_some_and(|o| of(o, "After"))
+    };
+    kind(v) == Some("CountObjects") && (of(t, "Before") || exiled())
 }
 
 /// `v` with each `Performed` node naming result `r`, and each count of the objects it moved,

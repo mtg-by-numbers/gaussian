@@ -15,7 +15,7 @@
 //! state is what the text says the permanent "is" or "has". Any other shape of the pair keeps the
 //! refusal of its kinds.
 //!
-//! A `Move` of a target onto the battlefield under you whose arrival has the one state `Changes` lowers to the plain put and one `Continuous` on `Entering(i)` ([`moved`], CR 400.7, 611.2e, 613.1).
+//! A `Move` of a target onto the battlefield under you whose arrival has the one state `Changes`, or several kinds of counter, lowers to the plain put and one `Continuous` on `Entering(i)` ([`moved`], CR 400.7, 611.2e, 613.1).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -222,8 +222,8 @@ pub(super) fn enters(e: &mut Effect) {
     }
 }
 
-/// Whether `v` is a `Move` onto the battlefield with `states: [Changes(..)]`
-/// and no qualifiers or arrival-controller override: returns `(ma, b, arrival,
+/// Whether `v` is a `Move` onto the battlefield with `states: [Changes(..)]`, or none and more
+/// than one kind of counter, and no qualifiers or arrival-controller override: returns `(ma, b, arrival,
 /// changes)`.
 fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
     let (_, "Move", ma) = effect_op(inst)? else {
@@ -231,16 +231,17 @@ fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
     };
     let b = at(at(ma, "destination"), "Battlefield");
     let arrival = at(b, "arrival");
-    let [state] = at(arrival, "states").arr()? else {
-        return None;
+    let changes = match at(arrival, "states").arr()? {
+        [state] => state.get("Changes")?,
+        [] if at(arrival, "counters").arr()?.len() > 1 => &Value::Null,
+        _ => return None,
     };
-    let changes = state.get("Changes")?;
     let sel = at(ma, "objects");
     let ctrl = at(b, "controller");
     let ctrl_ok = ctrl.get("Player").is_some() || ctrl.str() == Some("Owner");
     if !matches!(
         kind(sel),
-        Some("Targets" | "One" | "Union" | "Zone" | "DelayedHeldSet")
+        Some("Targets" | "One" | "Union" | "Zone" | "InZone" | "DelayedHeldSet")
     )
         || !at(ma, "qualifiers").arr().is_some_and(<[Value]>::is_empty)
         || !ctrl_ok
@@ -269,7 +270,13 @@ pub(crate) fn run_moved(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Ef
 pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refusal>> {
     let (ma, b, arrival, changes) = moved_parts(inst)?;
     Some((|| {
-        let plain = with(arrival, "states", Value::Arr(Vec::new()));
+        let mut plain = with(arrival, "states", Value::Arr(Vec::new()));
+        // CR 122.6: the put has room for one kind of counter, the others are beside it.
+        let kinds = at(arrival, "counters").arr().unwrap_or_default();
+        let (first, others) = kinds.split_at(kinds.len().min(1));
+        if !others.is_empty() {
+            plain = with(&plain, "counters", Value::Arr(first.to_vec()));
+        }
         let dest = with(at(ma, "destination"), "Battlefield", with(b, "arrival", plain));
         let op = with(at(args(inst), "operation"), "args", with(ma, "destination", dest));
         let mut out = crate::lower::ability::effects(&op)?;
@@ -281,7 +288,21 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
         if !is_put {
             return Err(shape("arrival"));
         }
-        out.extend(changes_on(changes, idx)?);
+        let entering = u8::try_from(idx).map_err(|_| shape("arrival"))?;
+        for one in others {
+            let one = Value::Arr(vec![one.clone()]);
+            let (counter, count) =
+                crate::lower::library::arrival_counter(&with(arrival, "counters", one))?
+                    .ok_or_else(|| shape("arrival"))?;
+            out.push(Effect::AddCounters {
+                on: ObjSet::Entering(entering),
+                counter,
+                count,
+            });
+        }
+        if !null(Some(changes)) {
+            out.extend(changes_on(changes, idx)?);
+        }
         Ok(out)
     })())
 }

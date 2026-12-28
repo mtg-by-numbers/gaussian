@@ -92,7 +92,8 @@ pub(in crate::control) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 /// Writes, as the cast of `o` commits, what sends the spell elsewhere than a graveyard (read by
 /// `gx_view::repl_index::rebound`): `INTO_EXILE` when the instruction of the `Resolve` frame `below`
 /// that cast it says "if that spell would be put into a graveyard, exile it instead"
-/// (`cast_flag::INTO_EXILE`; CR 614.1a), and `BUYBACK` when that cost was paid (CR 702.27a). A fact,
+/// (`cast_flag::INTO_EXILE`; CR 614.1a) or the permission that `seat` cast it by does
+/// ([`super::permit::exiles`]), and `BUYBACK` when that cost was paid (CR 702.27a). A fact,
 /// not the announced option: the replacement index looks at a slot again when a fact is written.
 pub(in crate::control) fn note_leaving<
     J: Journal,
@@ -102,11 +103,13 @@ pub(in crate::control) fn note_leaving<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     below: u16,
-    o: ObjRef,
+    (seat, o): (u8, ObjRef),
 ) -> Result<(), StepError> {
     let frame = cx.frame(below);
     let by = frame.filter(|p| p.kind == crate::control::FrameKind::Resolve);
-    if by.is_some_and(|p| crate::control::resolve::exiles(cx, p.at)) {
+    if by.is_some_and(|p| crate::control::resolve::exiles(cx, p.at))
+        || super::permit::exiles(cx, seat, o)
+    {
         designate(cx, o, gx_state::facts::id::INTO_EXILE)?;
     }
     if bought_back(cx, o) {

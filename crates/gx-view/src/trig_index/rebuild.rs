@@ -103,8 +103,7 @@ struct Build<'b> {
     yard: bool,
     /// `Program::has_command_triggers`, read once per build.
     command: bool,
-    /// `Program::has_suspend` or `Program::has_graveyard_triggers` (an
-    /// [`own_discard`] row), read once per build: exile may list (CR 113.6b).
+    /// [`super::hear::lists_exile`], read once per build: exile may list (CR 113.6b).
     exile: bool,
     /// Engine point (CR 113.6b): a command-zone trigger is listed from a graveyard too.
     anywhere: bool,
@@ -846,7 +845,7 @@ fn new_build<'b>(buf: &'b mut [u8], lay: Layout, prog: &dyn Program) -> Build<'b
         state: 0,
         yard: prog.has_graveyard_triggers(),
         command,
-        exile: prog.has_suspend() || prog.has_graveyard_triggers(),
+        exile: super::hear::lists_exile(prog),
         anywhere: command && gx_state::mutant::on("command-zone-trigger-listed-everywhere"),
     }
 }

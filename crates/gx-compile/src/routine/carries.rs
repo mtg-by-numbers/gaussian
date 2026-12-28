@@ -18,10 +18,12 @@ pub fn carries_group(on: &On) -> bool {
         On::Enter
         | On::Die
         | On::Leave
-        | On::LeaveToExile
+        | On::LeaveAlive
+        | On::ToExile(_)
         | On::LeaveToHand
         | On::ToGraveyard
         | On::Attacks
+        | On::EntersAttacking
         | On::Blocks
         | On::Tapped
         | On::Untapped
@@ -30,6 +32,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Discard
         | On::Transforms
         | On::TurnedFaceUp
+        | On::Plotted
         | On::Countered
         | On::PhasesOut
         | On::PhasesIn
@@ -65,6 +68,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::Amasses
         | On::GetsEnergy
         | On::Room
+        | On::OpeningHand(_)
         | On::Unlock
         | On::FullyUnlock
         | On::ExertAttack

@@ -26,7 +26,6 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone;
-use gx_view::ce::part::layout;
 use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::super::SlotWalk;
@@ -210,13 +209,12 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let Some((p, (slot, card))) = held(cx, seat, i) else {
             continue;
         };
-        let second = prog.layout(card) != layout::NORMAL;
         let ok = if lands {
             land_faces(prog, prog.features().faces, card) != 0
                 && (!p.cast_only || gx_state::mutant::on("permit-row-cast-only-plays-lands"))
         } else {
             prog.face(card, 0).types & LAND == 0
-                && (covers(prog, p, seat, (card, 0)) || second && covers(prog, p, seat, (card, 1)))
+                && super::faced::faces_of(prog, card).any(|f| covers(prog, p, seat, (card, f)))
         };
         if ok {
             walk.insert(slot);
@@ -269,6 +267,96 @@ pub(super) fn terms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         t.own = t.own.max(Some(how));
     }
     out
+}
+
+/// Whether `seat` may cast face `face` of the card in `slot` at its own cost by a permission, or a rule
+/// of the turn, that lets the spell go where it goes, while another at that cost would exile it: which
+/// of the two they use is theirs to say (CR 601.2, 601.3, 614.1a), so the cast by the first is listed
+/// beside the other's, in the mode of a rule of the turn ([`super::TURN`]).
+pub(super) fn both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> bool {
+    let prog = cx.env.derive.prog;
+    // Engine point (CR 601.3): the exiling permission is the one used.
+    if prog.side_flags() & gx_prog::side::flag(gx_prog::side::PERMIT) == 0
+        || gx_state::mutant::on("exiling-permit-hides-the-other")
+    {
+        return false;
+    }
+    let (mut plain, mut exiling) = (false, false);
+    for i in 0..cx.g.regions().links.len() {
+        let here = (cx.g.regions().links.get(i))
+            .is_some_and(|r| r.link == PLAY_PERMIT && ObjRef::from_u32(r.owner).slot == slot);
+        if here
+            && let Some((p, (_, card))) = held(cx, seat, i)
+            && covers(prog, p, seat, (card, face))
+        {
+            match p.price {
+                price::FREE => {}
+                price::OWN if p.into_exile => exiling = true,
+                price::OWN => plain = true,
+                // The cost of the cast is read as this one's, whichever is used.
+                _ => return false,
+            }
+        }
+    }
+    exiling && (plain || super::turn_permit::names(cx, seat, (slot, face)))
+}
+
+/// Whether `seat` cast the spell `o` by a permission that exiles it instead of letting it be put
+/// into a graveyard (CR 614.1a). One flag of a program without permissions.
+#[inline]
+pub(super) fn exiles<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    o: ObjRef,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    prog.side_flags() & gx_prog::side::flag(gx_prog::side::PERMIT) != 0
+        && exiles_now(cx.g, prog, seat, o)
+}
+
+/// [`exiles`] of a program with permissions. The spell is the next object after the card that the
+/// row marks (CR 400.7), and how it was cast names the price of the permission it was cast by; of two
+/// permissions that fit the one that exiles counts. The other at the card's own cost has an entry of
+/// its own in the list ([`both`]). Known gap (CR 601.3): not where one of them has another price, nor
+/// for a cast face down or as an inset.
+#[cold]
+#[inline(never)]
+fn exiles_now<G: GameStore>(g: &mut G, prog: &dyn Program, seat: u8, o: ObjRef) -> bool {
+    use super::exile_permit::{HELD_CAST_AS, HELD_CAST_AS_COLOUR, HELD_CAST_AS_TWO};
+    use gx_state::event::emit::cast_as;
+    /// A cast whose mode is a face's says nothing of the price.
+    const FACE: u8 = u8::MAX - 1;
+    let r = g.regions();
+    let paid = match r.slots.get(usize::from(o.slot)).map(|s| s.cast_as) {
+        Some(super::plot::CAST_AS) => price::FREE,
+        Some(HELD_CAST_AS) => price::ANY_TYPE,
+        Some(HELD_CAST_AS_COLOUR) => price::ANY_COLOUR,
+        Some(HELD_CAST_AS_TWO) => price::TWO,
+        // The other face of a modal card at its own cost has no mode (CR 712.8c).
+        Some(super::EXILE_PERMIT | cast_as::NORMAL) => price::OWN,
+        // A face-down cast (CR 702.37c) is by any permission but a free one.
+        Some(cast_as::FACE_DOWN) => u8::MAX,
+        // A further face keeps its own mode at every price (`super::faced`, CR 709.3).
+        Some(cast_as::HALF | cast_as::INSET | cast_as::PROTOTYPE | cast_as::TRANSFORMED) => FACE,
+        _ => return false,
+    };
+    let by = |p: &Permit| match paid {
+        FACE => true,
+        u8::MAX => p.price != price::FREE,
+        _ => p.price == paid,
+    };
+    r.links.iter().any(|rec| {
+        let (was, (who, at)) = (ObjRef::from_u32(rec.owner), parts(rec.value));
+        rec.link == PLAY_PERMIT
+            && who == seat
+            && was.slot == o.slot
+            && zone::next_incarnation(was.incarnation) == o.incarnation
+            && prog.permit(at).is_some_and(|p| p.into_exile && by(p))
+    })
 }
 
 #[cfg(test)]

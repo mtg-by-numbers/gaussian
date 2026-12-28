@@ -56,13 +56,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 pub const HOMES: &[(M, &str)] = &[
-    (M::EveryListWhite, "gx-front::lower::lanes::sb_colour"),
-    (M::UntilEndOfTurnNeverEnds, "gx-front::lower::lanes::sb_colour"),
-    (M::NoEndStopsInCleanup, "gx-front::lower::lanes::sb_colour"),
-    (M::ColoursWubDropped, "gx-front::lower::lanes::sb_colour"),
-    (M::ColoursRgDropped, "gx-front::lower::lanes::sb_colour"),
+    (M::EveryListWhite, "gx-front::lower::chosen"),
+    (M::UntilEndOfTurnNeverEnds, "gx-front::lower::chosen"),
+    (M::NoEndStopsInCleanup, "gx-front::lower::chosen"),
+    (M::ColoursWubDropped, "gx-front::lower::chosen"),
+    (M::ColoursRgDropped, "gx-front::lower::chosen"),
     (M::ColoursNoneOffered, "gx-compile::routine::choose_among"),
-    (M::AbilityIsTheFirst, "gx-front::lower::lanes::sb_colour"),
+    (M::AbilityIsTheFirst, "gx-front::lower::chosen"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.

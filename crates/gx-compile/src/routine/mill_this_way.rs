@@ -23,8 +23,8 @@ use super::m1p::look;
 use super::results::{self, Place, fact};
 use super::{Compiled, Text, amount, dest, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
-use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::effect::{Destination, Effect, KEPT};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
@@ -210,40 +210,6 @@ pub(super) fn count(
     Ok(format!("r{acc}"))
 }
 
-/// Notes that effect `at` moved the one target `i` through set register `reg`
-/// (`sacrifice::move_this_way`), so a later return of that set writes the
-/// object it makes into target `i`'s register (CR 400.7, 400.7j, 603.7c).
-pub(super) fn note_target_move(
-    s: &ObjSet,
-    reg: u8,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let ObjSet::One(ObjRef::Target(i)) = s else {
-        return Ok(());
-    };
-    if !t.this_way.read() {
-        return Ok(());
-    }
-    results::leave_target(t, *i);
-    // Test-only wrong compile (CR 603.7c): the target's register names the
-    // card in exile at once, so a delayed ability that holds it acts on a
-    // card nothing returned.
-    if crate::toggle::on("delayed-holds-card-left-in-exile") {
-        let mark = t.next;
-        let o = t.reg()?;
-        let head = t.pc();
-        t.lines.push(String::new());
-        t.lines.push(format!("LOAD r{i}, r{o}"));
-        t.lines.push(format!("NEXT #{head}"));
-        let end = t.pc();
-        t.lines[head] = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
-        c.regs = c.regs.max(t.next);
-        t.next = mark;
-    }
-    Ok(())
-}
-
 /// `Move(Moved(k) | MovedWhere(k, f), d)`: moves every card in effect `k`'s
 /// recorded set that passes `f` (and is still where it was milled to when effect
 /// `k` was a mill) to `d` (CR 400.7, 608.2c, 701.17c).
@@ -271,12 +237,12 @@ pub(super) fn move_matching(
     }
     let bottom = d == Destination::LibraryBottom;
     if (d == Destination::LibraryTop || bottom)
-        && *f == Filter::Zone(Zone::Library)
+        && (*f == Filter::Zone(Zone::Library) || picks_in_exile(k, f, t)?)
         && !t.batched
         && !crate::toggle::on("shown-rest-stays-on-top")
     {
-        // CR 401.4, 400.7, 608.2c: collect the remaining revealed cards into
-        // `s1` and let the controller order them onto that end of their library.
+        // CR 401.4, 400.7, 608.2c: collect the remaining revealed cards, or the cards picked in
+        // exile, into `s1` and let the controller order them onto that end of their library.
         let reg = results::moved_reg(k, t)?;
         let dst = if reg == 1 {
             sacrifice::free_set(t, "move matching")?
@@ -294,10 +260,33 @@ pub(super) fn move_matching(
         } else {
             look::LIBRARY_TOP
         };
+        if *f == Filter::Zone(Zone::Exile) {
+            // CR 401.4: the picks go there together, and their owner arranges them there.
+            t.lines.push(format!("MOVE_SET s1, #{zone}, #0"));
+        }
         return look::order_rest(zone, "ctx.controller", c, t);
     }
     let op = dest::move_op(d, c)?;
     each_moved(k, f, !t.batched, c, t, |o| op.replace("{o}", o))
+}
+
+/// Whether `f` is "still in exile" of the cards pick `k` took. Those that go to a library are
+/// ordered by their owner (CR 401.4), so a pick not limited to its controller's own cards is refused.
+fn picks_in_exile(k: u8, f: &Filter, t: &Text<'_>) -> Result<bool, Refusal> {
+    if k < KEPT || *f != Filter::Zone(Zone::Exile) {
+        return Ok(false);
+    }
+    fn yours(f: &Filter) -> bool {
+        *f == Filter::Owner(Relation::You) || matches!(f, Filter::AllOf(v) if v.iter().any(yours))
+    }
+    let own = t.effects.iter().any(|e| match e {
+        Effect::Pick(x) if x.keep == k => {
+            matches!(&x.from, ObjSet::Zone { filter, .. } if yours(filter))
+        }
+        _ => false,
+    });
+    own.then_some(true)
+        .ok_or_else(|| "engine:library order of picks".into())
 }
 
 /// Iterates every member of effect `k`'s recorded set register that passes `f`
@@ -333,23 +322,31 @@ pub(super) fn each_moved_ops(
     } else {
         f
     };
-    // CR 400.7j: a later part of a discard finds a card only in a public
-    // zone, so a discarded card a replacement put into a library is not moved
-    // on (it was still discarded, CR 701.9c, and is counted and tested).
-    let hidden = f_bits & fact::DISCARDED != 0;
-    let effective = if let Some(found) = found(k, f, t) {
+    each_in(reg, to_act_on(k, f, t).as_ref(), wrap, c, t, op)
+}
+
+/// The test of the cards of effect `k`'s set that pass `f` and that a later instruction can move;
+/// `None` when it can move each of them. CR 400.7j: a later part of a discard finds a card only in
+/// a public zone, so a discarded card a replacement put into a library is not moved on (it was
+/// still discarded, CR 701.9c, and is counted and tested).
+pub(super) fn to_act_on(k: u8, f: &Filter, t: &Text<'_>) -> Option<Filter> {
+    if let Some(found) = found(k, f, t) {
         Some(found)
-    } else if hidden {
+    } else if results::facts(k, t) & fact::DISCARDED != 0 {
         Some(Filter::AllOf(vec![
             Filter::Not(Box::new(Filter::Zone(Zone::Library))),
             f.clone(),
         ]))
-    } else if *f != Filter::Any {
-        Some(f.clone())
     } else {
-        None
-    };
-    each_in(reg, effective.as_ref(), wrap, c, t, op)
+        (*f != Filter::Any).then(|| f.clone())
+    }
+}
+
+/// Whether what effect `k` moved is cards a player can pick among by `f`: it milled or discarded
+/// them, or `f` names the graveyard they went to (CR 400.7j).
+pub(super) fn to_pick_from(k: u8, f: &Filter, t: &Text<'_>) -> bool {
+    results::facts(k, t) & fact::MILLED != 0
+        || matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::Zone(Zone::Graveyard)))
 }
 
 /// Runs `op` for each object of set register `reg` that passes `f`, in one batch of its own

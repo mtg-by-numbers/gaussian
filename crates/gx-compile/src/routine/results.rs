@@ -56,6 +56,12 @@ pub(super) struct ThisWay {
     reads: u8,
     /// Bit `k` set: `MovedBefore(k, _)` needs `MOVE_SET` LKI capture (bit 8).
     lki_reads: u8,
+    /// Bit `i` set: a delayed trigger of the body holds what an exile of target `i` made.
+    held: u8,
+    /// The set register with every card that exile made of target `i` (CR 713.8c).
+    became: Vec<(u8, u8)>,
+    /// The empty set register for every card a later return of target `i` puts back.
+    pub(super) back: Vec<(u8, u8)>,
     /// The index of the top-level effect being compiled.
     pub(super) at: usize,
     /// The line it starts at ([`ThisWay::begin`]).
@@ -67,6 +73,8 @@ pub(super) struct ThisWay {
     /// Bit `k` set: that return is at the next end step, not when the source
     /// leaves (`m1p_delayed::mask`).
     ends: u8,
+    /// Bit `k` set: an instruction other than that return reads effect `k`'s exile (`until::others`).
+    also: u8,
     /// Bit `k` set: `until::exile` compiled effect `k` with its return.
     pub(super) returned: u8,
     /// Each `(k, p)` a later `Sum(p, Moved(k))` reads ([`prop_reads`]).
@@ -84,23 +92,31 @@ pub(super) struct ThisWay {
     pub(super) quiet: bool,
     /// The effect being compiled is an `Effect::Kept`'s: its move is read whatever its index.
     keep: bool,
+    /// The id that move is kept under, and whether a branch can skip it ([`ThisWay::moving`]).
+    kept_as: Option<(u8, bool)>,
     /// The sets a loop over players gathers its kept moves in, each with its id ([`gather`]).
     gathers: Vec<(u8, u8)>,
     /// The players whose libraries the instruction after the one being compiled shuffles, when
     /// that one puts cards into a library ([`ThisWay::shuffled_next`]).
     shuffles: Option<PlayerSet>,
+    /// Every result has a register of its own, and a put leaves the set it made
+    /// ([`set_apart`], [`arriving`]): the second compile of a body refused [`THIS_WAY`].
+    apart: bool,
 }
 
 impl ThisWay {
-    /// The state for compiling `b`.
-    pub(super) fn new(b: &Body) -> ThisWay {
+    /// The state for compiling `b`, with a register of its own for each result when `apart`.
+    pub(super) fn new(b: &Body, apart: bool) -> ThisWay {
         let ends = super::m1p::delayed::mask(b);
         let (reads, lki_reads) = super::asof::Plan::of(b).this_way();
         let props = prop_reads(b);
         ThisWay {
+            apart,
             reads,
+            held: super::delayed_trigger::held_targets(&b.effects),
             lki_reads: lki_reads | destroyed_props(b, &props),
             returns: super::until::mask(b) | ends,
+            also: super::until::others(b),
             ends,
             props,
             reads_back: (super::targets::reads_back(&b.effects).into_iter())
@@ -108,6 +124,11 @@ impl ThisWay {
                 .collect(),
             ..ThisWay::default()
         }
+    }
+
+    /// Whether the body is compiled with a register of its own for each result.
+    pub(super) fn is_apart(&self) -> bool {
+        self.apart
     }
 
     /// Begins top-level effect `i` at line `start`.
@@ -150,9 +171,34 @@ impl ThisWay {
         self.at < 8 && self.returns & (1 << self.at) != 0
     }
 
+    /// Whether an instruction beside the return reads the exile being compiled.
+    pub(super) fn read_beside_return(&self) -> bool {
+        self.at < 8 && self.also & (1 << self.at) != 0
+    }
+
     /// Whether the return of the exile being compiled is at the next end step.
     pub(super) fn ends(&self) -> bool {
         self.at < 8 && self.ends & (1 << self.at) != 0
+    }
+
+    /// Whether a delayed trigger of the body holds what an exile of target `i` made.
+    pub(super) fn holds(&self, i: u8) -> bool {
+        self.held & 1u8.checked_shl(u32::from(i)).unwrap_or(0) != 0
+    }
+
+    /// Notes that `s{set}` has every card the exile, or the return, of target `i` made.
+    pub(super) fn note_became(&mut self, i: u8, set: u8) {
+        self.became.push((i, set));
+    }
+
+    /// The set register with every card the last exile or return of target `i` made.
+    pub(super) fn became(&self, i: u8) -> Option<u8> {
+        self.became.iter().rev().find(|b| b.0 == i).map(|b| b.1)
+    }
+
+    /// The empty set register for the cards that target `i` comes back as, if a delayed trigger holds them.
+    pub(super) fn comes_back(&self, i: u8) -> Option<u8> {
+        self.back.iter().find(|b| b.0 == i).map(|b| b.1)
     }
 
     /// Whether some line reads the move of an effect before index `j`.
@@ -208,6 +254,17 @@ impl ThisWay {
         cap.max(drn).max(kept)
     }
 
+    /// Whether a read of the objects of key `k` means the move being compiled into `lines`: `Some`
+    /// of whether a branch or a "may" can skip that move, which leaves its registers unwritten.
+    pub(super) fn moving(&self, k: usize, lines: &[String]) -> Option<bool> {
+        let own = lines.get(self.start..).unwrap_or(&[]);
+        let skips = own.iter().any(|l| l.is_empty() || l.starts_with("JUMP"));
+        match self.kept_as {
+            Some((id, arm)) if usize::from(id) == k || self.at == k => Some(skips || arm),
+            _ => (self.at == k).then_some(skips),
+        }
+    }
+
     /// How many results the body has left so far.
     pub(super) fn mark(&self) -> usize {
         self.left.len()
@@ -260,9 +317,14 @@ pub(super) fn keep(
         return Err("engine:kept move in a loop or batch".into());
     }
     let (mark, start) = (t.this_way.mark(), t.this_way.start);
+    t.this_way.kept_as = Some((
+        id,
+        t.this_way.moving(t.this_way.at, &t.lines).unwrap_or(false),
+    ));
     (t.this_way.keep, t.this_way.start) = (true, t.lines.len());
     let done = body(t);
     (t.this_way.keep, t.this_way.start) = (false, start);
+    t.this_way.kept_as = None;
     done?;
     let Some(left) = t.this_way.left.get(mark).copied() else {
         return Err("engine:kept move".into());
@@ -339,11 +401,15 @@ fn skipped(place: Place, t: &Text<'_>) -> bool {
     let first = own
         .iter()
         .find(|l| **l == clear || l.is_empty() || l.starts_with("JUMP"));
-    first.is_some_and(|l| *l != clear)
-        && before.iter().any(|l| {
-            l.split(|ch: char| !ch.is_ascii_alphanumeric())
-                .any(|w| w == name)
-        })
+    first.is_some_and(|l| *l != clear) && named(before, &name)
+}
+
+/// Whether one of `lines` names the register `name`; one that none names holds 0 or no object.
+pub(super) fn named(lines: &[String], name: &str) -> bool {
+    lines.iter().any(|l| {
+        l.split(|ch: char| !ch.is_ascii_alphanumeric())
+            .any(|w| w == name)
+    })
 }
 
 /// The one target of the newest set result at the current effect (CR 400.7j).
@@ -358,6 +424,86 @@ pub(crate) fn leave_target(t: &mut Text<'_>, target: u8) {
     {
         l.target = Some(target);
     }
+}
+
+/// Copies each result of the effect just compiled out of `s0` and `s1`, which a later search, look
+/// or choice writes, into a register of its own (CR 608.2c), when the body asks for it
+/// ([`ThisWay::apart`]).
+pub(super) fn set_apart(t: &mut Text<'_>) -> Result<(), Refusal> {
+    let low = |l: &&Left| matches!(l.place, Place::Set(0 | 1));
+    let keys: Vec<usize> = (t.this_way.left.iter().filter(low)).map(|l| l.at).collect();
+    for k in keys {
+        if !t.this_way.apart || set_count(k, t) != 1 {
+            continue;
+        }
+        let Ok(from) = set_at(k, true, t) else {
+            continue;
+        };
+        let to = super::sacrifice::free_set_past_library(t, "kept move")?;
+        // Wrong compile (scenario mutant, CR 608.2c): the later instruction reads an empty set.
+        let how = u8::from(!crate::toggle::on("result-set-apart-is-empty"));
+        t.lines.push(format!("SET_OP s{to}, s{from}, #{how}"));
+        let now = t.lines.len();
+        for l in t.this_way.left.iter_mut().filter(|l| l.at == k) {
+            (l.place, l.from) = (Place::Set(to), now);
+        }
+    }
+    Ok(())
+}
+
+/// The line `at` was written again at the end of the text: a result recorded right after it is read
+/// from there on.
+pub(super) fn line_moved(at: usize, t: &mut Text<'_>) {
+    let now = t.lines.len();
+    for l in t.this_way.left.iter_mut().filter(|l| l.from == at + 1) {
+        l.from = now;
+    }
+}
+
+/// Collects what the put compiled next puts onto the battlefield, when a later instruction reads
+/// it and the body asks for it ([`ThisWay::apart`]); [`arrived`] records it.
+pub(super) fn arriving(t: &mut Text<'_>) -> Result<Option<(u8, usize)>, Refusal> {
+    if !t.this_way.apart || !t.this_way.read() || t.batched {
+        return Ok(None);
+    }
+    let all = super::sacrifice::free_set_past_library(t, "put")?;
+    t.lines.push(format!("COLLECT_NEXT s{all}"));
+    Ok(Some((all, t.lines.len())))
+}
+
+/// Leaves the objects the put since [`arriving`] made for a later read: those that arrived on the
+/// battlefield, as the objects they are there (CR 400.7, 608.2c, 614.1a). They are copied out of the
+/// collecting set, which a put of nothing leaves waiting for the next move.
+pub(super) fn arrived(
+    since: Option<(u8, usize)>,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some((all, start)) = since else {
+        return Ok(());
+    };
+    let own = &t.lines[start..];
+    let lines = |op: &str| own.iter().filter(|l| l.starts_with(op)).count();
+    // One batch is collected: the whole put has to be one.
+    if lines("COLLECT_NEXT ") != 0
+        || lines("BATCH_OPEN") > 1
+        || lines("BATCH_OPEN") == 0 && lines("PUT_ONTO_BATTLEFIELD ") != 1
+    {
+        return Err(THIS_WAY.into());
+    }
+    let to = super::sacrifice::free_set_past_library(t, "put")?;
+    t.lines.push(format!("SET_OP s{to}, s{to}, #0"));
+    let mark = t.next;
+    let there = Filter::Zone(gx_ir::filter::Zone::Battlefield);
+    // Wrong compile (scenario mutant, CR 608.2c): the later instruction reads an empty set.
+    let lost = crate::toggle::on("put-set-is-empty");
+    let from = if lost { to } else { all };
+    super::mill_this_way::each_in(from, Some(&there), false, c, t, |o, lines| {
+        lines.push(format!("SET_ADD s{to}, {o}, #0"));
+    })?;
+    t.release(mark, c);
+    leave(t, t.this_way.at, Place::Set(to));
+    Ok(())
 }
 
 /// Records fact bits (`fact::*`) on the current effect.
@@ -491,7 +637,7 @@ pub(crate) fn any<'a>(set: &'a ObjSet) -> Option<Read<'a>> {
         Moved(k) => (*k, None, false),
         MovedWhere(k, f) => (*k, Some(&**f), false),
         MovedBefore(k, f) => (*k, Some(&**f), true),
-        One(_) | Zone { .. } | EventGroup | Created(_) | Union(_) => return None,
+        One(_) | Zone { .. } | EventGroup | Created(_) | NotCreated(_) | Union(_) => return None,
         Found(_) | ChosenUpTo(_) | Held | RunWord | Affected(_) | Entering(_) | Top(_) => {
             return None;
         }

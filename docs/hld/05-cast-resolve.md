@@ -2207,22 +2207,14 @@ battlefield (608.3) and a countered one goes to its owner's graveyard. A
 listing whose graveyard holds such a card pulls `chars` once and walks the
 battlefield once per card with a yard record.
 
-A third graveyard permission is a fact of the game, not of the program
-(CR 601.3): a resolving ability that says "you may cast that card from your
-graveyard this turn" compiles to `MAY_CAST`
-(`gx-compile::routine::cast_permit`), which writes one links row on the card,
-`marks::link::CAST_THIS_TURN`, holding the ability's controller's seat.
-`cast::origin::turn_permit` offers that card to that seat, from the graveyard
-it lies in, as mode 10 in the operand and in `cast_as`: the same printed
-tests, the same printed price, and no exile on the way out, so a creature
-card resolves onto the battlefield (608.3). The mark names one object (slot
-and incarnation), so a card that left the graveyard and came back is a new
-object the permission does not name (400.7); the mark is a per-turn one, so
-the turn sweep frees it when any turn begins (514.2). The listing costs one
-bitmap word test when the program has no casting record and the pool holds
-no live row; with a live row, its marks are collected in one pass over the
-used rows and merged with the casting records' slots by slot number, so the
-codes stay ascending.
+A third graveyard permission is a fact of the game, not of the program (CR 601.3). For one card
+("you may cast that card from your graveyard this turn") it is a `PERMIT` mark, the same as for a
+card in exile. For every spell of a kind it is a rule of the turn, one `marks::link::TURN_RULE` row:
+`cast::origin::turn_permit` offers the cards of the graveyard it covers as mode 10 in the operand
+and in `cast_as`, with the same printed tests, the same printed price, and no exile on the way out.
+The turn sweep frees the row when any turn begins (514.2). The listing costs one bitmap word test
+when the program has no casting record and the pool holds no live row; the slots are merged with the
+casting records' by slot number, so the codes stay ascending.
 
 **A card of another layout** (`cast::origin::faced`). Every permission offers the
 face a card shows as it offers a plain card, so a transforming, modal, Adventurer,
@@ -3804,7 +3796,7 @@ it, traced at f44d59f4d (the cited lines were re-checked on 1a206676c's tree).
 | 2 | the seat with priority | `priority.rs`, `624` | header `HOLDER` | one list per seat |
 | 3 | empty stack, split second | `priority.rs`, `625-628` | the stack; each stack object's card, face and `base`; live `ce` records; `chars` keywords (CR 702.61a) | the timing gate, every listing |
 | 4 | any mana or other ability | `priority.rs` | the seat's activation sets; the program | source |
-| 5 | cast permissions | `cast/list_help.rs`, `cast/origin.rs`, `cast/origin/turn_permit.rs` | program flags; `CAST_THIS_TURN` rows naming the seat; its graveyard; exile (CR 601.3) | card; rebuild for the permission |
+| 5 | cast permissions | `cast/list_help.rs`, `cast/origin.rs`, `cast/origin/turn_permit.rs` | program flags; `PLAY_PERMIT` and `TURN_RULE` rows naming the seat; its graveyard; exile (CR 601.3) | card; rebuild for the permission |
 | 6 | the cards walked | `cast/list_help.rs` | the seat's hand, its commanders in the command zone (CR 903.8), its cards on an adventure in exile (CR 716.3d) | card |
 | 7 | turn bound | `cast.rs`, `cast/turn_bound.rs` | the seat's `turns_taken` (CR 601.3) | rebuild at `TurnBegin` |
 | 8 | legendary spell | `cast.rs`, `cast/legend.rs` | the seat's legendary creatures and planeswalkers (CR 205.4e) | source (own, other permanents) |

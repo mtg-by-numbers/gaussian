@@ -71,6 +71,61 @@ pub fn single_faced_token(patches: &[Patch], slot: &Slot) -> bool {
         && !gx_state::mutant::on("single-faced-token-copy-turns")
 }
 
+/// Whether a permanent represented by the one card or token `card` with face `face` up is a
+/// "transformed permanent": a double-faced one with its back face up, a modal one too (CR 701.27h,
+/// 712.1). What it copies says nothing about that. `single` is [`single_faced_token`].
+#[inline]
+pub fn is_transformed(prog: &dyn Program, (card, face): (u16, u8), single: bool) -> bool {
+    face != 0 && !single && matches!(prog.layout(card), layout::TRANSFORMING | layout::MODAL)
+}
+
+/// The status of the object in `slot`, with [`status::TRANSFORMED`] on a transformed permanent
+/// ([`is_transformed`]). The store has no such bit.
+#[inline]
+pub(super) fn shown_status(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> u16 {
+    let st = f.status(slot);
+    if gx_state::mutant::LIVE && turned_mutants(prog, slot) {
+        return st | status::TRANSFORMED;
+    }
+    if slot.face == 0 {
+        return st;
+    }
+    st | back_status(f, prog, slot)
+}
+
+/// Engine points (CR 701.27h): wrong, a double-faced permanent with its front face up is transformed;
+/// a melded one is.
+fn turned_mutants(prog: &dyn Program, slot: &Slot) -> bool {
+    (gx_state::mutant::on("transformed-status-sticks")
+        && prog.layout(slot.card) == layout::TRANSFORMING)
+        || (slot.pile != 0 && gx_state::mutant::on("melded-permanent-is-transformed"))
+}
+
+/// [`status::TRANSFORMED`] for a transformed permanent in `slot`, whose face is not its first, else 0.
+#[cold]
+#[inline(never)]
+fn back_status(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> u16 {
+    if slot.zone != zone::battlefield(f.n)
+        // CR 708.2, 712.12a: face down it shows neither face.
+        || slot.status & status::FACE_DOWN != 0
+        // CR 701.27h: an object that more than one card represents never is.
+        || slot.pile != 0
+        // Engine point (CR 707.8a): wrong, no token is.
+        || (slot.status & status::TOKEN != 0 && gx_state::mutant::on("token-back-face-is-not-transformed"))
+        // Engine point (CR 701.27h, 712.1): wrong, no modal one is.
+        || (prog.layout(slot.card) == layout::MODAL
+            && gx_state::mutant::on("modal-back-face-is-not-transformed"))
+    {
+        return 0;
+    }
+    let turned = is_transformed(
+        prog,
+        (slot.card, slot.face.max(1)),
+        single_faced_token(f.patches, slot),
+    );
+    u16::from(turned) * status::TRANSFORMED
+}
+
 /// A patch's size, when it has one, replaces the face's power and toughness.
 fn set_size(f: &mut Face, size: Option<(i16, i16)>) {
     if let Some((p, t)) = size {
@@ -489,7 +544,7 @@ fn face_mutants(prog: &dyn Program, slot: &Slot) -> u8 {
         // front face; (CR 712.6): wrong, a double-faced card's back face reads
         // as its front.
         && (gx_state::mutant::on("transformed-shows-front-face")
-            && slot.status & status::TRANSFORMED != 0
+            && prog.layout(slot.card) == layout::TRANSFORMING
             || gx_state::mutant::on("back-face-reads-front")
                 && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::MODAL))
     {

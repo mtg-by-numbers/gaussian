@@ -547,7 +547,7 @@ impl Seen {
         self.search |= op.is(Opcode::Search);
         self.put_bf |= put_bf;
         self.move_or_cast |=
-            put_bf || op.is(Opcode::Move) || op.is(Opcode::Cast) || op.is(Opcode::MayCast);
+            put_bf || op.is(Opcode::Move) || op.is(Opcode::Cast) || op.is(Opcode::Permit);
     }
 }
 

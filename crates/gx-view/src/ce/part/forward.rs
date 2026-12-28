@@ -393,6 +393,9 @@ macro_rules! forward_program {
         fn madness_x(&$s, card: u16, face: u8) -> u8 {
             $inner.madness_x(card, face)
         }
+        fn has_first_tap(&$s) -> bool {
+            $inner.has_first_tap()
+        }
         fn has_miracle(&$s) -> bool {
             $inner.has_miracle()
         }
@@ -555,6 +558,9 @@ macro_rules! forward_program {
         fn gives_cast_ban(&$s) -> bool {
             $inner.gives_cast_ban()
         }
+        fn gives_land_ban(&$s) -> bool {
+            $inner.gives_land_ban()
+        }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)
         }
@@ -701,6 +707,9 @@ macro_rules! forward_program {
         }
         fn history_watches(&$s) -> &[gx_prog::spell::tally::Watch] {
             $inner.history_watches()
+        }
+        fn reads_counters_put(&$s) -> bool {
+            $inner.reads_counters_put()
         }
         fn reads_arrivals(&$s) -> bool {
             $inner.reads_arrivals()

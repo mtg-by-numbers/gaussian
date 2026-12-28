@@ -99,7 +99,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     let au = AssignAsUnblocked { may: true };
     let mut ncd = bs(NoCombatDamage, "NoCombatDamage/0", "no combat damage");
     ncd.4 = pr.into();
-    let table: [Row; 38] = [
+    let table: [Row; 43] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -126,6 +126,15 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         plain(CrewBonus(2), CREW_BONUS),
         rr(UntapEachOtherStep, "player rule", pr),
         rr(MayStayTapped, "player rule", pr),
+        rr(
+            CantBeRegenerated,
+            "regeneration ban",
+            "engine:regeneration ban part",
+        ),
+        rr(CantBeCountered, "player rule", pr),
+        rr(NoLegendRule, "player rule", pr),
+        rr(CantPlayLands, "player rule", pr),
+        rr(HandSizeBy(-1), "player rule", pr),
         rr(FlashSpells(Filter::Any), "combat tax", tp),
         rr(CastFromGraveyard(Filter::Any), "combat tax", tp),
         bs(bb, "CantBeBlockedBy/0", "blocked by effect"),
@@ -169,7 +178,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             MayEnlist => {}
             IgnoreDefender | ToughnessDamage | CantActivate | CrewBonus(_) | Hexproof => {}
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}
-            MayStayTapped => {}
+            MayStayTapped | CantBeRegenerated => {}
+            CantBeCountered | NoLegendRule | CantPlayLands | HandSizeBy(_) => {}
             CastFromGraveyard(_) | AttackTax { .. } | BlockTax(_) | MustBeBlockedByAll => {}
             MustBeBlocked | MustBeBlockedByAllMatching(_) | MustAttackHostController => {}
             CantAttackYou { .. } | CantAttackUnless(_) | CantAttackIf(_) | BlockedBy(_) | MaxBlockers(_) => {}

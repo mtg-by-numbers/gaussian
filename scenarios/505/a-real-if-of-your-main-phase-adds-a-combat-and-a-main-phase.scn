@@ -1,0 +1,73 @@
+# A real sorcery (Oracle id e31235f0-1f25-4158-b46e-cacde2f58b7e) untaps the creatures its caster attacked
+# with and, as it is its caster's main phase (CR 505.1), adds a combat phase and a main phase.
+scenario a-real-if-of-your-main-phase-adds-a-combat-and-a-main-phase
+cites 505.1 500.8
+source cr-rule 505.1
+seats 2
+format duel
+tag combat turn oracle
+def "Stand-in Push" oracle e31235f0-1f25-4158-b46e-cacde2f58b7e
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 battlefield "Red Peak" as @m5
+card p1 hand "Stand-in Push" as @s
+card p1 battlefield "Stand-in Hound" as @h1
+turn p1 begin-combat number 3
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+untapped @h1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

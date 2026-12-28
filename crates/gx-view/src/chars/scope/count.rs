@@ -132,8 +132,21 @@ impl Walk<'_, '_> {
         ctl: u8,
         gate: Option<&pf::Filter>,
     ) -> i32 {
+        self.gated(e, types_any, ctl, gate, |_, _| true)
+    }
+
+    /// [`Self::count_gate`] with `last` asked of each permanent that passes, slot and all.
+    #[inline]
+    fn gated(
+        &self,
+        e: &CeEntry,
+        types_any: u16,
+        ctl: u8,
+        gate: Option<&pf::Filter>,
+        last: impl Fn(&ChEntry, usize) -> bool,
+    ) -> i32 {
         let Some(g) = gate.filter(|_| !gx_state::mutant::on("static-gate-filter-ignored")) else {
-            return self.count(types_any, 1, ctl, 0);
+            return self.count_if(types_any, 1, ctl, last);
         };
         let cx = super::Cx {
             f: self.f,
@@ -152,7 +165,7 @@ impl Walk<'_, '_> {
             0
         };
         self.count_if(types_any, rel, ctl, |w, si| {
-            cx.program_filter(g, e, w, ctl, si)
+            cx.program_filter(g, e, w, ctl, si) && last(w, si)
         })
     }
 

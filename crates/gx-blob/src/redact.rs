@@ -15,8 +15,9 @@
 //! of the combat table that is so hidden now, and seals the header's hash
 //! again. In the control stack it clears the bit of every hidden slot in a
 //! `Choose` frame's object picks and candidates and in a `Resolve` frame's
-//! set registers (CR 400.2: they name hidden cards); every other frame byte is
-//! public (12 "Redact"). Zone, owner, controller, position and counters stay. It reads the
+//! set registers (CR 400.2: they name hidden cards), zeroes what counts or tests
+//! hidden cards (`blank_counts`) and takes the question about a card just drawn from
+//! every seat not asked (`blank_drawn`); every other frame byte is public (12 "Redact"). Zone, owner, controller, position and counters stay. It reads the
 //! blob's bytes only, never `gx-view`: `gx-view::seat_view` is the other
 //! half of 12's agreement check, and tests hold the two equal.
 //!
@@ -33,10 +34,13 @@ use crate::codec::{CodecError, Reader, check_blob, seal, section_range};
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{Section, Wire};
 use gx_state::event::emit::{
-    CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, frame as fr, set_tail,
+    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, RESOLVE_KIND, TURN_KIND, choose_pick,
+    frame as fr, set_tail,
 };
 use gx_state::store::d01_store_identity_zones::slot_at;
-use gx_state::store::d04_control_stack::{Control, FrameChoose, FrameResolve};
+use gx_state::store::d04_control_stack::{
+    Control, FrameChoose, FrameGame, FrameResolve, FrameTurn,
+};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d10_combat::Combatant;
 use gx_state::zone::{self, ZoneKind, status};
@@ -213,6 +217,7 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
         .get_mut(..f1 - f0)
         .ok_or(CodecError::Truncated { at: f0, need: f1 })?;
     blank_frames(frames, ctl, slots, seat, n);
+    blank_told(dst, (c0, c1), (f0, f1), seat);
     if let Some(at) = c.mark {
         blank_marks(dst.get_mut(at..).unwrap_or(&mut []));
     }
@@ -298,6 +303,134 @@ fn blank_frames(frames: &mut [u8], ctl: &[u8], slots: &[u8], seat: u8, n: usize)
             return;
         }
         at = usize::from(below);
+    }
+}
+
+/// Takes out of the control stack what would tell `seat` of cards it may not look at.
+fn blank_told(dst: &mut [u8], c: (usize, usize), f: (usize, usize), seat: u8) {
+    blank_counts(dst, c, f, seat);
+    blank_drawn(dst, c, f, seat);
+}
+
+/// Takes the open question about a card just drawn off the control stack of a seat that is not
+/// asked, as if nobody were asked anything yet: the question itself tells what the card is
+/// (CR 402.3, 702.94a).
+fn blank_drawn(dst: &mut [u8], c: (usize, usize), f: (usize, usize), seat: u8) {
+    let Some(ctl) = dst.get(c.0..c.1) else { return };
+    let (top, used) = (
+        u16_at(ctl, offset_of!(Control, top)),
+        u16_at(ctl, offset_of!(Control, used)),
+    );
+    let asked = |at: usize| ctl.get(at) == Some(&seat);
+    let depth = ctl.get(offset_of!(Control, depth)).copied().unwrap_or(0);
+    let flags = ctl.get(offset_of!(Control, flags)).copied().unwrap_or(0);
+    let (from, to) = (usize::from(top), usize::from(used));
+    let frame = dst.get(f.0 + from..(f.0 + to).min(f.1)).unwrap_or(&[]);
+    let drawn = depth != 0
+        && frame.len() >= FrameChoose::SIZE
+        && frame[fr::KIND] == CHOOSE_KIND
+        && frame[offset_of!(FrameChoose, kindx)] == choose_pick::DRAWN_KIND;
+    if !drawn || asked(offset_of!(Control, seat)) || asked(offset_of!(Control, answerer)) {
+        return;
+    }
+    let below = match u16_at(frame, fr::BELOW) {
+        fr::NONE_BELOW => 0,
+        at => at,
+    };
+    if let Some(b) = dst.get_mut(f.0 + from..f.0 + to) {
+        b.fill(0);
+    }
+    let Some(ctl) = dst.get_mut(c.0..c.1) else {
+        return;
+    };
+    put(ctl, offset_of!(Control, top), &below.to_le_bytes());
+    put(ctl, offset_of!(Control, used), &top.to_le_bytes());
+    put(ctl, offset_of!(Control, depth), &[depth - 1]);
+    put(
+        ctl,
+        offset_of!(Control, flags),
+        &[flags & !DECISION_PENDING],
+    );
+    for at in [
+        offset_of!(Control, seat),
+        offset_of!(Control, answerer),
+        offset_of!(Control, dkind),
+        offset_of!(Control, dflags),
+    ] {
+        put(ctl, at, &[0]);
+    }
+    put(ctl, offset_of!(Control, frame), &[0; 2]);
+}
+
+/// Zeroes what the control stack counts about cards `seat` may not look at (CR 402.3, 401.2, 708.5):
+/// for a seat that neither decides nor answers the number of legal actions and the bounds of a
+/// choice of objects (`FrameChoose` `min` and `max`, cut to what can be chosen), and for every seat
+/// the registers and the saved word of a resolution (a test of a card another player looks at, the
+/// order of a scry),
+/// the answers of the turn that had a second option (`FrameTurn::choices`) and the loop detection's
+/// count and fingerprints, taken over every hidden card (`FrameGame` from `forced`).
+fn blank_counts(dst: &mut [u8], c: (usize, usize), f: (usize, usize), seat: u8) {
+    let Some((head, frames)) = dst.split_at_mut_checked(f.0) else {
+        return;
+    };
+    let Some(ctl) = head.get_mut(c.0..c.1).filter(|c| c.len() >= Control::SIZE) else {
+        return;
+    };
+    let asked =
+        ctl[offset_of!(Control, seat)] == seat || ctl[offset_of!(Control, answerer)] == seat;
+    if !asked {
+        put(ctl, offset_of!(Control, count), &[0; 2]);
+    }
+    let used = usize::from(u16_at(ctl, offset_of!(Control, used))).min(f.1 - f.0);
+    let mut at = usize::from(u16_at(ctl, offset_of!(Control, top)));
+    for _ in 0..ctl[offset_of!(Control, depth)] {
+        if at + fr::HEADER > used {
+            return;
+        }
+        let size = usize::from(u16_at(frames, at + fr::SIZE));
+        let below = u16_at(frames, at + fr::BELOW);
+        if size < fr::HEADER || at + size > used {
+            return;
+        }
+        let one = &mut frames[at..at + size];
+        blank_frame_counts(one, asked);
+        if below == fr::NONE_BELOW {
+            return;
+        }
+        at = usize::from(below);
+    }
+}
+
+/// [`blank_counts`] for the one frame `one`, header included.
+fn blank_frame_counts(one: &mut [u8], asked: bool) {
+    let size = one.len();
+    match one[fr::KIND] {
+        GAME_KIND if size >= FrameGame::SIZE => {
+            let (from, to) = (
+                offset_of!(FrameGame, forced),
+                offset_of!(FrameGame, reserve),
+            );
+            // Not armed, the ring may hold the mulligans' counts, which all players see.
+            if one[from..to] != [0; 4] {
+                one[from..to].fill(0);
+                one[offset_of!(FrameGame, ring)..FrameGame::SIZE].fill(0);
+            }
+        }
+        TURN_KIND if size >= FrameTurn::SIZE => {
+            put(one, offset_of!(FrameTurn, choices), &[0; 2]);
+        }
+        RESOLVE_KIND if size >= FrameResolve::SIZE => {
+            one[offset_of!(FrameResolve, regs)..offset_of!(FrameResolve, iter)].fill(0);
+            put(one, offset_of!(FrameResolve, aux), &[0; 4]);
+        }
+        CHOOSE_KIND if !asked && size >= FrameChoose::SIZE => {
+            let k = one[offset_of!(FrameChoose, ckind)] & 0x0f;
+            if choose_pick::OBJECT_KINDS >> k & 1 != 0 {
+                one[offset_of!(FrameChoose, min)] = 0;
+                one[offset_of!(FrameChoose, max)] = 0;
+            }
+        }
+        _ => {}
     }
 }
 

@@ -116,12 +116,21 @@ fn other_sets_are_refused_by_kind() {
     // The condition of a set is read by itself, so what it can't read is named.
     let matching = r#"{"kind":"Matching","args":{"binding":0,"condition":{"kind":"Not"}}}"#;
     assert_eq!(lowered(matching), Err("Condition::?".into()));
-    let one = format!(r#"{{"kind":"One","args":{YOU}}}"#);
-    assert_eq!(lowered(&one), Err("shape:player set One".into()));
     let others = r#"{"kind":"OthersThan","args":{"kind":"EventSubject"}}"#;
     assert_eq!(lowered(others), Err("shape:player set OthersThan".into()));
     let mixed = format!(r#"{{"kind":"Union","args":[{{"kind":"All"}},{matching}]}}"#);
     assert_eq!(lowered(&mixed), Err("shape:player set Matching".into()));
+}
+
+/// CR 608.2c: a loop over one named player is that player's steps, in their place.
+#[test]
+fn a_loop_over_one_player_is_that_players_steps() {
+    let one = format!(r#"{{"kind":"One","args":{YOU}}}"#);
+    let Ok(Ability::Spell(b)) = ability::ability(&spell(&one, r#""starting_with":null,"#)) else {
+        panic!("lowers");
+    };
+    let two = Effect::LoseLife(PlayerSet::One(PlayerRef::You), Num::Fixed(2));
+    assert_eq!(b.effects, [two]);
 }
 
 /// CR 608.2c: the opponents with enough poison are the loop over all of them with

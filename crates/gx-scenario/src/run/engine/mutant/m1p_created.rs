@@ -17,6 +17,8 @@ group! {
     /// A body shield row with definition index > 0 is dropped, so a second
     /// shield created by the same routine never takes effect (CR 615.1, 615.3).
     BodyShieldIndexIgnored,
+    /// A replacement made until its player's next turn ends with the turn it was made in (CR 611.2a).
+    MadeRowEndsWithTurn,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +26,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CreatedRowOutlivesTurn, "created-row-outlives-turn"),
     (M::CreatedShieldAnySource, "created-shield-any-source"),
     (M::BodyShieldIndexIgnored, "body-shield-index-ignored"),
+    (M::MadeRowEndsWithTurn, "made-row-ends-with-turn"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -48,6 +51,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.1"],
         &["a-real-activated-ability-prevents-combat-damage-to-and-by-target-creature"],
     ),
+    (
+        M::MadeRowEndsWithTurn,
+        &["615.1", "800.4m", "500.7"],
+        &[
+            "a-real-planeswalker-prevents-the-damage-of-a-permanent-until-its-next-turn",
+            "a-real-until-next-turn-prevention-lasts-until-its-departed-player-would-have-begun",
+            "a-real-until-next-turn-prevention-ends-with-an-extra-turn-of-its-player",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -58,6 +70,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::CreatedShieldAnySource, "gx-core::replace::source_ok"),
     (M::BodyShieldIndexIgnored, "gx-core::exec::effect::shield_step"),
+    (M::MadeRowEndsWithTurn, "gx-core::exec::effect::shield_step"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

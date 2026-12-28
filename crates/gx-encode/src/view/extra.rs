@@ -32,6 +32,9 @@ use gx_view::{chars, seat_view};
 use super::object::decode_counters;
 use super::{Listed, Object, Pending, Place, SeatView};
 
+/// The signature bit of a transformed permanent.
+const TURNED: u32 = chars::sig::STATUS + gx_prog::filter::status::TRANSFORMED;
+
 const _: () = assert!(chars::sig::KEYWORDS == 80);
 
 /// Maximum parent-frame hops followed from a `Choose` frame when locating the
@@ -321,8 +324,9 @@ impl SeatView<'_> {
         ObjectExtra {
             face: if known { s.face } else { 0 },
             cast_as: if readable { s.cast_as } else { 0 },
+            // The view works out "transformed" (CR 701.27h).
             status_full: if known {
-                s.status
+                s.status | (u16::from(sig >> TURNED & 1 != 0) * status::TRANSFORMED)
             } else {
                 s.status & seat_view::PUBLIC_STATUS
             },

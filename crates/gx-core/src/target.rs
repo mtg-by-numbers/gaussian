@@ -110,11 +110,11 @@ fn resolve_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let si = store::resolve(r.slots, ObjRef::from_u32(v))? as usize;
     // CR 702.26b: a phased-out permanent is treated as though it does not
     // exist.
-    let (z, st, ctl) = r
-        .slots
-        .get(si)
-        .map_or((zone::NONE, 0, 0), |s| (s.zone, s.status, s.controller()));
-    if st & zone::status::PHASED_OUT != 0 {
+    let (z, st, ctl, no_card) = r.slots.get(si).map_or((zone::NONE, 0, 0, false), |s| {
+        (s.zone, s.status, s.controller(), zone::no_card(s, n))
+    });
+    // CR 108.2, 707.12: a copy that waits in exile to be cast is no card there.
+    if st & zone::status::PHASED_OUT != 0 || no_card {
         return None;
     }
     let code = code_of(z, n)?;
@@ -383,6 +383,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if let Some(e) = &e {
         chars::fill_family(&mut c, &spec.filter, cx.d.view().chars_spill, prog, e); // CR 702.51a
     }
+    crate::trigger::suspend::fill_given(&mut c, &spec.filter, &regions, si);
     let fl = &spec.filter;
     if fl.reads_defender() {
         let m = gx_state::mutant::on("target-defender-unblocked-only");
@@ -684,13 +685,16 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 
 /// The `chars` entry and object of targeting object `o`, as [`source_types`]
 /// finds its types: an ability's source live or from last known information
-/// (CR 113.7a, 608.2h), else its own entry, else its printed face.
+/// (CR 113.7a, 608.2h), else its own entry, else its printed face; a departed
+/// spell's from last known information.
 fn source_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: u32,
 ) -> Result<Option<(gx_state::store::d06_layers::ChEntry, u32)>, StepError> {
     let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o)) else {
-        return Ok(None);
+        // CR 608.2h: a spell that left the stack is judged as it last was, for a copy of it.
+        let group = crate::act::lki::resolving_group(cx.g);
+        return Ok(crate::act::held_lki(cx.g, group, o).map(|e| (e, o)));
     };
     let s = cx.g.regions().slots.get(si as usize).copied();
     if let Some(obj) = s.filter(|x| x.stack_source != 0) {

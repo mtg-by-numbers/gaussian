@@ -1,0 +1,49 @@
+# Four seats. An attack trigger of an Equipment asks for the player whose life total is highest, a
+# tie included (CR 508.3a): p2 and p4 have 45. The 4/4 enters tapped and attacks p2 (CR 508.4).
+scenario a-real-angel-for-an-attack-on-a-player-tied-for-most-life-attacks-that-player
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger token oracle multiplayer
+def "Grave Blade" oracle 14a19102-00ed-4425-8837-1d05bc7ad8ba
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Grave Blade" attached @a as @blade
+life p2 45
+life p4 45
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass-to p1 damage
+
+[expect]
+life p2 37
+life p4 45
+life p3 40

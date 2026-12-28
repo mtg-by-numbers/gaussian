@@ -50,7 +50,17 @@ pub(super) fn effect(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
             tapped,
             counter,
             count,
-        } => line_with(set, (*controller, *tapped), (*counter, count), c, t),
+        } => {
+            // The put of a search's find records its card itself.
+            let found = matches!(set, ObjSet::Found(_));
+            let made = if found {
+                None
+            } else {
+                super::results::arriving(t)?
+            };
+            line_with(set, (*controller, *tapped), (*counter, count), c, t)?;
+            super::results::arrived(made, c, t)
+        }
         _ => Err("compile:not a put_counter line".into()),
     }
 }
@@ -86,7 +96,7 @@ fn line(set: &ObjSet, counter: Counter, c: &mut Compiled, t: &mut Text<'_>) -> R
 fn put_found_with(
     (controller, tap): (PlayerRef, u16),
     (enter_id, n): (u16, &str),
-    enter: &[(usize, bool)],
+    enter: &[super::entering::Enters],
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {

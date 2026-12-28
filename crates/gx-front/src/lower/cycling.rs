@@ -27,7 +27,7 @@
 //! | `shape:scoped mana` | a mana ability (CR 605.1a) |
 //! | `shape:scoped tap` | a `{T}` cost (a card in a hand has no tapped state) |
 //! | `shape:scoped cycling search` | a typecycling origin whose search filter no choice of the ability's search body carries |
-//! | `shape:scoped without discarding itself` | a hand ability whose cost does not discard the source |
+//! | `shape:scoped without discarding itself` | a hand ability whose cost neither discards, exiles nor reveals the source |
 //! | `ActivationOrigin::<kind>` | an origin other than ordinary or cycling |
 //!
 //! Typecycling's search body lowers through `super::library` once it takes
@@ -39,7 +39,7 @@ use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::scoped::{ScopeZone, Scoped};
 
@@ -493,13 +493,22 @@ fn cycling_search_matches_body(origin: &Value, inner: &Value) -> Result<(), Refu
     Ok(())
 }
 
-/// Whether a hand ability's cost discards its source or, as forecast does,
+/// Whether a hand ability's cost discards its source, exiles it (CR 602.2b) or, as forecast does,
 /// reveals it (CR 702.57b).
 fn moves_itself(parts: &[CostPart]) -> bool {
+    use gx_ir::filter::ObjSet;
     discards_itself(parts)
-        || parts
-            .iter()
-            .any(|p| matches!(p, CostPart::Behold(Filter::SameObject(ObjRef::Source))))
+        || parts.iter().any(|p| {
+            matches!(
+                p,
+                CostPart::Behold(Filter::SameObject(ObjRef::Source))
+                    | CostPart::Move {
+                        set: ObjSet::One(ObjRef::Source),
+                        count: 1,
+                        to: Destination::Exile,
+                    }
+            )
+        })
 }
 
 /// The toggle `typecycling-draws` (a wrong compile, CR 702.29e): a cycling

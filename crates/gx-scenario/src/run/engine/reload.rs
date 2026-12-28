@@ -44,6 +44,13 @@ fn loaded<G: Layout>(g: &mut Game<G>) -> (u64, Vec<String>) {
     }
     let now = Seen::of(g);
     let mut wrong = played.apart(&now);
+    // A listed answer is one that the player can give. Other errors come from what follows it: a
+    // random result that the scenario does not give, say.
+    for (code, r) in &played.boards {
+        if r.as_ref().is_err_and(|e| e == "OutOfRange") {
+            wrong.push(format!("answer {code:#x} is listed and refused"));
+        }
+    }
     if lists::blob(g) != saved {
         wrong.push("saved again it is another game".into());
     }

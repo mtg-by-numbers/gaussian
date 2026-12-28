@@ -53,7 +53,7 @@ fn static_reads_by_kind() {
         [
             ("engine:static host matches reads characteristic", 3),
             ("engine:static host matches reads status", 4),
-            ("engine:static source matches reads characteristic", 3),
+            ("engine:static source matches reads characteristic", 4),
         ]
     );
 }

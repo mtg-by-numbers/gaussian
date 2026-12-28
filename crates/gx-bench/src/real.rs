@@ -230,6 +230,9 @@ impl Program for RealBook {
     fn gives_cast_ban(&self) -> bool {
         self.statics.any_given_ban()
     }
+    fn gives_land_ban(&self) -> bool {
+        self.statics.any_given_land_ban()
+    }
     fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
         self.spell_row(self.dfc.row_of(card, f))
     }

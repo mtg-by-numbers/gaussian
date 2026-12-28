@@ -121,6 +121,7 @@ pub(crate) mod reflexive;
 mod reflexive_counter;
 mod regs;
 pub mod renowned;
+mod repeat;
 pub(crate) mod sacrifice;
 mod sacrifice_any;
 mod seam;
@@ -332,7 +333,7 @@ pub(crate) struct Text<'s> {
     /// The groups earlier effects acted on that a later one reads ([`affected`]).
     affected: affected::Kept,
     /// The part and creature guard of each effect the put compiled next puts on what it makes ([`entering`]).
-    entering: Vec<(usize, bool)>,
+    entering: Vec<entering::Enters>,
     /// The effects whose amount a later `Expr::Performed` reads (`arith`).
     performed: arith::Performed,
     /// The excess damage a later instruction reads ([`excess`]).
@@ -350,6 +351,8 @@ pub(crate) struct Text<'s> {
     pub(super) found_live: bool,
     /// `(max_found, searcher)` of the live search in `s0`, cleared with `found_live` (CR 401.4).
     pub(super) last_search: Option<(u8, PlayerRef)>,
+    /// Whether the cards of the live search were revealed as they were found (CR 701.20a).
+    pub(super) found_shown: bool,
     /// Set by a search: the register that says whether the library was searched, `None` in it when
     /// it always was (`Cond::LibrarySearched`, CR 701.24a).
     pub(super) library_asked: Option<Option<u8>>,
@@ -389,6 +392,7 @@ impl Text<'_> {
     pub(super) fn clear_found(&mut self) {
         self.found_live = false;
         self.last_search = None;
+        self.found_shown = false;
     }
 }
 
@@ -466,6 +470,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Untap(ObjSet::ChosenUpTo(x)) => chosen::untap(x, c, t)?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
+        Effect::CantBeRegenerated(s) => {
+            each_obj(s, alone, false, t, c, sacrifice::cant_regenerate)?;
+        }
         Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
         Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
         Effect::UnlockDoor(s) => door::line(s, false, alone, t, c)?,
@@ -521,8 +528,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     match e {
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => reveal_top::play(x, c, t)?,
-        Effect::MayCastThisTurn(_)
-        | Effect::TurnRule(_)
+        Effect::TurnRule(_)
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }
         | Effect::PreventNextFromChosenSource { .. }
@@ -552,7 +558,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::ExiledGains(set, gain) => cast_permit::gains(set, *gain, c, t)?,
         Effect::PlayGrant(x) => cast_permit::grant(x, c, t)?,
         Effect::ModalWeighted(x) => modal::line(&x.pick.modal, c, t)?,
-        Effect::AddCombatAfterThis
+        Effect::AddCombat { .. }
         | Effect::PutAttacking { .. }
         | Effect::PutSelfAttacking { .. }
         | Effect::BecomeBlocked(_)
@@ -584,12 +590,9 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
         }
-        Effect::CreateTokensAttached(..)
-        | Effect::CreateTokensAttacking(..)
-        | Effect::CreateTokensAttackingOrWalker(..)
-        | Effect::CreateTokensBlocking(..)
-        | Effect::CreateTokenCopiesAttacking(..)
-        | Effect::PutAttached { .. }
+        Effect::TokensEnter(x) => tokens::entering(x, c, t)?,
+        Effect::Repeat(n, v) => repeat::line(n, v, c, t)?,
+        Effect::PutAttached { .. }
         | Effect::AttachToChosen { .. }
         | Effect::ChoosePermanent(..) => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
@@ -679,6 +682,8 @@ pub(crate) struct Kind {
     paid_object: bool,
     /// A spell's own ([`compile_spell`]).
     spell: bool,
+    /// Compiled with a register of its own for each result ([`compile_tried`]).
+    apart: bool,
 }
 
 /// [`compile`] for the body of a spell: its source is the spell that resolves (CR 608.2).
@@ -694,6 +699,16 @@ pub(crate) fn compile_spell(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
     compile_tried(b, st, false, Zone::Graveyard, Kind::default())
+}
+
+/// [`compile`] for an activated ability with the cost `cost`: a source that the cost exiles is found in
+/// exile (CR 400.7j).
+pub fn compile_activated(
+    b: &Body,
+    cost: &gx_ir::cost::Cost,
+    st: &Subtypes,
+) -> Result<Compiled, Refusal> {
+    compile_tried(b, st, false, follow::paid_into(cost), Kind::default())
 }
 
 /// [`compile`] for an activated ability whose cost leg wrote the tapped
@@ -749,7 +764,16 @@ fn compile_tried(
     attach::picked::past_eight(b)?;
     targets::refuse_lost_controller(b)?;
     let first = compile_at(b, st, (trigger, became, kind), None);
-    word::retry(first, b, st, (trigger, became, kind))
+    let first = word::retry(first, b, st, (trigger, became, kind));
+    // CR 608.2c: a result that a later instruction wrote over, or that a put did not leave.
+    if first.as_ref().is_err_and(|e| e == results::THIS_WAY) {
+        let kind = Kind {
+            apart: true,
+            ..kind
+        };
+        return compile_at(b, st, (trigger, became, kind), None).or(first);
+    }
+    first
 }
 
 fn new_text<'s>(
@@ -791,7 +815,7 @@ fn new_text<'s>(
         pre_counts: Default::default(),
         token_dest: None,
         arm_regs: [None; 2],
-        this_way: results::ThisWay::new(b),
+        this_way: results::ThisWay::new(b, kind.apart),
         affected: Vec::new(),
         entering: Vec::new(),
         performed: arith::Performed::new(b),
@@ -801,6 +825,7 @@ fn new_text<'s>(
         carry: None,
         found_live: false,
         last_search: None,
+        found_shown: false,
         library_asked: None,
         look_used: false,
         library_done: 0,
@@ -861,6 +886,7 @@ fn compile_at(
         excess::after(i, &mut t)?;
         t.release(mark, &mut c);
         look_back::keep(&b.effects, i, &mut c, &mut t)?;
+        results::set_apart(&mut t)?;
     }
     t.lines.push("RET".into());
     keyword_act::end_is_last(&t.lines)?;

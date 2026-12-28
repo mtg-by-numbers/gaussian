@@ -24,6 +24,10 @@ group! {
     LeaversOwnChoicePassesOn,
     /// A player who has left stays on a list of players and in its picks (wrong, CR 800.4a).
     DepartedSeatStillOffered,
+    /// A player who has left is asked for the order of copies that left with them (wrong, CR 800.4a).
+    LeaverOrdersTheCopies,
+    /// A controller who has left is asked who makes a departed player's choice (wrong, CR 800.4g).
+    DepartedControllerNamesTheChooser,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -52,6 +56,11 @@ pub const POINTS: &[(M, &str)] = &[
         "leavers-own-choice-passes-on",
     ),
     (M::DepartedSeatStillOffered, "departed-seat-still-offered"),
+    (M::LeaverOrdersTheCopies, "leaver-orders-the-copies"),
+    (
+        M::DepartedControllerNamesTheChooser,
+        "departed-controller-names-the-chooser",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -122,6 +131,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["800.4"],
         &["a-player-who-leaves-during-a-proliferate-can-no-longer-be-chosen"],
     ),
+    (
+        M::LeaverOrdersTheCopies,
+        &["800.4"],
+        &[
+            "a-player-who-leaves-while-ordering-copies-takes-them-along",
+            "a-player-who-leaves-with-one-of-three-copies-ordered-takes-them-along",
+        ],
+    ),
+    (
+        M::DepartedControllerNamesTheChooser,
+        &["800.4g"],
+        &[
+            "a-controller-who-leaves-while-naming-who-chooses-leaves-the-choice-undone",
+            "a-controller-who-leaves-while-naming-who-chooses-a-pile-leaves-it-undone",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -138,4 +163,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartedPickStillCounts, "gx-core::control::choose"),
     (M::LeaversOwnChoicePassesOn, "gx-core::control::choose"),
     (M::DepartedSeatStillOffered, "gx-core::control::choose"),
+    (M::LeaverOrdersTheCopies, "gx-core::control::resolve"),
+    (
+        M::DepartedControllerNamesTheChooser,
+        "gx-core::control::choose",
+    ),
 ];

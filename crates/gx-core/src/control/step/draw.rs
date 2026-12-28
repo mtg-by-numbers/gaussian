@@ -38,19 +38,19 @@ pub(super) fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// The seat's maximum hand size (CR 402.2): seven plus its hand modifier
-/// (902.3), and no maximum at all while a "you have no maximum hand size"
-/// permanent it controls is active (CR 402.2, `Program::player_rules`).
+/// (902.3) and what the rules about it add or take away ([`player_rules::hand_size`]), and no
+/// maximum at all while one says so.
 pub fn max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     s: usize,
 ) -> Result<u32, StepError> {
     let m = cx.g.regions().seats.get(s).map_or(0, |x| x.hand_mod);
-    if player_rules::no_max_hand(cx, s as u8)? {
+    let Some(more) = player_rules::hand_size(cx, s as u8)? else {
         return Ok(u32::MAX);
-    }
+    };
     // Engine point (CR 703.4n): wrong, the cleanup leaves one card over the maximum.
     let over = i32::from(gx_state::mutant::on("hand-size-off-by-one"));
-    Ok((HAND_SIZE + m as i32 + over).max(0) as u32)
+    Ok((HAND_SIZE + m as i32 + more + over).max(0) as u32)
 }
 
 fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {
@@ -74,8 +74,22 @@ pub(super) fn discard_to_hand_size<
     a: usize,
 ) -> Result<bool, StepError> {
     let over = hand_count(cx.g, a).saturating_sub(max_hand(cx, a)?);
+    if over == 0 {
+        return Ok(false);
+    }
+    discard_over(cx, f, a, over)
+}
+
+/// [`discard_to_hand_size`] of a seat with `over` cards too many.
+#[inline(never)]
+fn discard_over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    a: usize,
+    over: u32,
+) -> Result<bool, StepError> {
     // CR 101.3: cards that can't be discarded stay.
-    if over == 0 || choose::discard::none(cx, a as u8)? {
+    if choose::discard::none(cx, a as u8)? {
         return Ok(false);
     }
     let at = f.at as usize;

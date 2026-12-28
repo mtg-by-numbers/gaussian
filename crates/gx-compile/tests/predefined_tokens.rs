@@ -55,10 +55,8 @@ fn made(e: &Effect) -> Option<&CreateTokens> {
     match e {
         Effect::CreateTokens(k)
         | Effect::CreateTokensTapped(k)
-        | Effect::CreateTokensAttached(k, ..)
-        | Effect::CreateTokensAttacking(k, ..)
-        | Effect::CreateTokensSized(k, ..)
-        | Effect::CreateTokensBlocking(k, ..) => Some(k),
+        | Effect::CreateTokensSized(k, ..) => Some(k),
+        Effect::TokensEnter(x) => made(&x.make),
         _ => None,
     }
 }

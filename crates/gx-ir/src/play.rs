@@ -3,6 +3,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::ObjSet;
+use crate::value::Value;
 
 /// Cast `count` objects of `set` during a resolution, without paying their
 /// mana costs when `free` (CR 608.2g, 118.9).
@@ -10,6 +11,9 @@ use crate::filter::ObjSet;
 pub struct PlayCards {
     /// Candidate objects to cast.
     pub set: ObjSet,
+    /// Copies of the cards of `set` are the candidates, this many of each, and not the cards
+    /// (CR 707.12): "copy that card. You may cast the copy".
+    pub copies: Option<Value>,
     /// Without paying their mana costs (CR 118.9).
     pub free: bool,
     /// How many objects to cast.

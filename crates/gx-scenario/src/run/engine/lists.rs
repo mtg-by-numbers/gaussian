@@ -22,6 +22,9 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
     if trials::asks() && g.mutation == super::Mutation::None {
         super::asked::check(g);
     }
+    if trials::leave() && g.mutation == super::Mutation::None {
+        leaves(g);
+    }
     if !trials::on() || g.mutation != super::Mutation::None {
         return;
     }
@@ -34,6 +37,17 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
         }
     }
     trial::arm(was);
+}
+
+/// Lets each player leave at each question, on copies of the game ([`super::leaves`]).
+fn leaves<G: Layout>(g: &mut Game<G>) {
+    let Some(dec) = pending(g).filter(|d| d.kind != ctl::DecisionKind::Priority) else {
+        return;
+    };
+    if trials::first(dec.tag, &blob(g)) {
+        let (n, wrong) = super::leaves::check(g, &dec);
+        trials::left(n, wrong);
+    }
 }
 
 /// Holds the packed rows of the seat that decides against the rules code, on a copy of the game.

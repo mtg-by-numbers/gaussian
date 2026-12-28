@@ -1,0 +1,57 @@
+# A real permanent (Oracle id e4625704-1d52-44e4-804f-2f45644d76ac) lets p1 cast one permanent
+# spell of each permanent type from the graveyard on each of p1's turns. A modal double-faced card
+# there (Oracle id acfc3e07-757f-4ccf-a65e-bee07ce87f40) is a creature with an artifact on its
+# back. Cast with its back face up (CR 712.8b) it is an artifact spell and uses the permission for
+# artifacts (CR 205.2a): the second such card may still be cast as the creature, and no more as the
+# artifact. Four seats.
+scenario a-real-back-face-is-cast-from-the-graveyard-as-its-own-type
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast faces permission oracle multiplayer
+def "Yard Captain" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Two Sides" oracle acfc3e07-757f-4ccf-a65e-bee07ce87f40
+
+[setup]
+card p1 battlefield "Yard Captain" as @from
+card p1 graveyard "Two Sides" as @one
+card p1 graveyard "Two Sides" as @two
+mana p1 {W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @one grave-creature
+castable-as @one grave-other-1
+not-castable-as @one grave-other-2
+
+[actions]
+p1 cast @one as grave-other-1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+has-type @one artifact
+not-type @one creature
+pool p1 4
+castable-as @two grave-creature
+not-castable-as @two grave-other-1
+
+[actions]
+p1 cast @two as grave-creature
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+has-type @two creature

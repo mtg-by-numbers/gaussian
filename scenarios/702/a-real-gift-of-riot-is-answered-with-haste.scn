@@ -1,0 +1,99 @@
+# CR 702.136a: "If you don't, it gains haste." Four seats, and no card of the game has riot of its own or
+# enters in a way of its own: a real enchantment (Oracle id acfa77fd-3610-4f12-9c3c-bd860ce91700) gives riot
+# to each nontoken creature p1 puts onto the battlefield. A 2/2 cast face up, one cast face down and a
+# card a real sorcery manifests are each answered with haste: no counter from riot, haste, and all three
+# attack in the turn they came (CR 708.2a, 302.6). A fourth takes the counter and has no haste.
+scenario a-real-gift-of-riot-is-answered-with-haste
+cites 702.136a
+source cr-rule 702.136a
+seats 4
+format commander
+tag keyword counter faces combat multiplayer oracle
+def "Stand-in Uproar" oracle acfa77fd-3610-4f12-9c3c-bd860ce91700
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Lurker" oracle 05221ba6-53fd-4f45-b8b4-493724f75963
+def "Veiled Surge" oracle 4e75fc29-68e3-41a9-9f59-adb4460663b2
+
+[setup]
+card p1 battlefield "Stand-in Uproar"
+card p1 hand "Ash Bear" as @open
+card p1 hand "Ash Bear" as @fourth
+card p1 hand "Stand-in Lurker" as @down
+card p1 hand "Veiled Surge" as @surge
+card p1 library "Ash Bear" as @top
+mana p1 {G}{G}{R}{R}{R}{R}{R}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @open
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+stats @open 2 2
+has-keyword @open haste
+
+[actions]
+p1 cast @down as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+face-down @down
+stats @down 2 2
+has-keyword @down haste
+
+[actions]
+p1 cast @surge
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+face-down @top
+counter @top +1/+1 2
+has-keyword @top haste
+
+[actions]
+p1 cast @fourth
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+stats @fourth 3 3
+not-keyword @fourth haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @open p2
+offered attack @down p3
+offered attack @top p4
+not-offered attack @fourth p2
+decision p1 attackers attackers

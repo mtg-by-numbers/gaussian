@@ -287,3 +287,71 @@ fn a_read_after_an_arm_of_two_steps_refuses() {
     let read = Effect::LoseLife(you(), num(Expr::Performed(0)));
     assert!(compile(vec![arm(then), read]).is_err());
 }
+
+/// "For each opponent, that player loses 2 life. You gain life equal to the life lost this way": the
+/// one step of a loop over players is measured around the whole loop (CR 608.2c), and a draw there
+/// by the cards drawn, never by life.
+#[test]
+fn a_step_in_a_loop_over_players_is_measured_around_the_loop() {
+    let each = |step: Effect| {
+        Effect::ForEachPlayer(Box::new(gx_ir::players::ForEach {
+            binding: 0,
+            seats: gx_ir::players::Seats::Opponents,
+            body: vec![step],
+        }))
+    };
+    let one = || PlayerSet::One(PlayerRef::Bound(0));
+    let gain = || Effect::GainLife(you(), num(Expr::Performed(0)));
+    let lost = compile(vec![each(Effect::LoseLife(one(), Value::Fixed(2))), gain()]);
+    let lost = lost.expect("compiles");
+    let at = |s: &str, got: &str| got.lines().filter(|l| l.contains(s)).count();
+    assert_eq!((at("#6", &lost), at("GET_TALLY", &lost)), (2, 0), "{lost}");
+    let drew = compile(vec![each(Effect::Draw(one(), Value::Fixed(1))), gain()]);
+    let drew = drew.expect("compiles");
+    assert_eq!(at("GET_TALLY", &drew), 2, "{drew}");
+}
+
+/// CR 700.2a: in a mode, "this way" names an effect by its place in that mode.
+#[test]
+fn a_mode_reads_the_amount_of_its_own_effect() {
+    let mode = |n| {
+        let draw = Effect::Draw(you(), Value::Fixed(n));
+        (0, vec![draw, Effect::LoseLife(you(), num(Expr::Performed(0)))])
+    };
+    let modal = gx_ir::modal::Modal {
+        modes: vec![mode(1), mode(2)],
+    };
+    let got = compile(vec![Effect::Modal(Box::new(modal))]).expect("compiles");
+    let reads = got.lines().filter(|l| l.starts_with("GET_TALLY")).count();
+    assert_eq!(reads, 4, "{got}");
+}
+
+/// CR 608.2h: "if you sacrificed a Forest this way" is counted before the sacrifice; one that a
+/// "may" can skip counts in a register that no line names before, so that a "no" reads 0.
+#[test]
+fn what_was_sacrificed_is_counted_before_it_goes() {
+    use gx_ir::filter::{CardType, ObjSet};
+    let give = || Effect::Sacrifice {
+        players: you(),
+        set: ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Any,
+        },
+        one: true,
+    };
+    let lands = || ObjSet::MovedWhere(0, Box::new(Filter::Type(CardType::Land)));
+    let gain = || Effect::GainLife(you(), Value::Count(Box::new(lands())));
+    let got = compile(vec![give(), gain()]).expect("compiles");
+    let at = |s: &str| got.lines().position(|l| l.starts_with(s)).expect(s);
+    assert!(at("TEST") < at("MOVE_SET"), "{got}");
+    let lose = Effect::LoseLife(you(), Value::Fixed(1));
+    let may = compile(vec![Effect::May(vec![lose, give()]), gain()]);
+    let may = may.expect("compiles");
+    let sum = may.lines().find(|l| l.starts_with("ADD")).expect("counts");
+    let count = sum.split([' ', ',']).nth(1).expect("a register");
+    let first = may.lines().position(|l| l.contains(count));
+    let load = format!("LOAD {count}, #0");
+    assert!(may.contains("JUMP"), "a no skips the count: {may}");
+    assert_eq!(first, may.lines().position(|l| l == load), "{may}");
+}

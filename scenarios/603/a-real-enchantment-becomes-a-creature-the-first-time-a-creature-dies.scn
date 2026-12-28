@@ -1,0 +1,81 @@
+# CR 603.1, 603.4, 205.1a. The enchantment with Oracle id 21e90420 turns into a 3/2 flier, and is no enchantment any more,
+# when a creature goes from the battlefield to the graveyard of an opponent. Two of p2's creatures die at once: the
+# ability triggers for each; the first makes it a creature and no enchantment, so the second does nothing. A creature of
+# p1's own is not heard, and a later one of p2's does not trigger it.
+scenario a-real-enchantment-becomes-a-creature-the-first-time-a-creature-dies
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger intervening-if dies oracle multiplayer
+def "Card A" oracle 21e90420-aedb-4a84-ba57-d5eae497b09b
+def "Card B" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @sk
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bear" as @own
+card p1 hand "Card B" as @wrath
+card p3 battlefield "Stand-in Bear" as @b3
+card p1 hand "Card C" as @k1
+mana p1 {3}{W}{W}{B}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @k1 target @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own graveyard
+events TriggerPend 0
+
+[actions]
+p1 cast @wrath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 graveyard
+zone @b2 graveyard
+zone @b3 graveyard
+events TriggerPend 3
+
+[actions]
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @sk 3 2
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sk battlefield
+stats @sk 3 2
+stack 0

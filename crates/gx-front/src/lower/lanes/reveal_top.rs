@@ -193,6 +193,7 @@ fn cast(a: &Value) -> Result<Effect, Refusal> {
     crate::fields::read_rewritten(since, a, &plain);
     let eff = Effect::PlayCards(Box::new(PlayCards {
         set,
+        copies: crate::lower::play::times(a)?,
         free: true,
         count: 1,
         into_exile: false,

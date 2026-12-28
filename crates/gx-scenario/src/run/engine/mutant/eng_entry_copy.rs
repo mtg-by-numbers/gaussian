@@ -57,6 +57,9 @@ group! {
     /// A token copy of a double-faced card that copies a back face has the mana value of the copied
     /// card's front face, not 0 (wrong, CR 202.3b, 707.8a).
     CopiedBackTokenHasFrontCost,
+    /// A token that is created as a copy of a card that may enter as a copy is never asked what to copy and
+    /// enters as the printed card (wrong, CR 707.5, 614.12).
+    TokenCopyNotAsked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -80,6 +83,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExceptionLosesFrontFace, "copy-exception-loses-front-face"),
     (M::CopiedBackKeepsFrontCost, "copied-back-face-keeps-front-cost"),
     (M::CopiedBackTokenHasFrontCost, "copied-back-token-has-front-cost"),
+    (M::TokenCopyNotAsked, "entry-copy-skips-tokens"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -113,6 +117,21 @@ const BACK_CLONE: &str = "a-real-permanent-that-copies-a-back-face-has-mana-valu
 const FACE_TOKEN_NIGHT: &str =
     "a-token-copy-of-a-copy-of-a-daybound-permanent-does-not-turn-at-night";
 
+const TOKEN_ASKED: &str =
+    "a-real-token-copy-of-a-permanent-that-copied-nothing-is-asked-what-to-copy";
+const TOKEN_DECLINES: &str = "a-real-token-copy-that-declines-to-copy-enters-as-printed";
+const TOKENS_CHOOSE: &str = "each-of-two-real-token-copies-chooses-what-it-copies";
+const TOKENS_EXCEPT: &str =
+    "each-of-two-real-token-copies-has-the-exception-of-the-copy-it-chooses";
+const TOKEN_THEIRS: &str =
+    "a-real-token-copy-another-player-creates-is-that-players-choice";
+const TOKEN_AURA: &str = "a-real-token-copy-that-enters-as-an-aura-chooses-its-host";
+const TOKEN_AGAIN: &str =
+    "a-real-token-copy-that-copies-a-permanent-that-copied-nothing-is-asked-again";
+const TOKEN_LEFT: &str = "a-player-who-leaves-while-a-real-token-copy-asks-creates-nothing";
+const TOKEN_NO_HOST: &str =
+    "a-real-token-copy-of-an-aura-with-nothing-to-enchant-is-not-created";
+
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -126,13 +145,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::PrintedEntryKept, &["614.12"], &[COPIED]),
     (M::CopyAsksOnce, &["707.5"], &[ASKED_AGAIN]),
     (M::OffersHadStates, &["707.5"], &[ENDS]),
+    (
+        M::TokenCopyNotAsked,
+        &["707.5"],
+        &[
+            TOKEN_ASKED,
+            TOKEN_DECLINES,
+            TOKENS_CHOOSE,
+            TOKENS_EXCEPT,
+            TOKEN_THEIRS,
+            TOKEN_AURA,
+            TOKEN_AGAIN,
+            TOKEN_LEFT,
+            TOKEN_NO_HOST,
+        ],
+    ),
     (M::ChainBlindToTapped, &["707.5"], &[ONCE_MORE]),
     (M::DeclinedLosesTapped, &["614.12"], &[STAYS_TAPPED]),
     (M::PrintedStatics, &["707.5"], &[LORD_COPY, LORD_SHAPE]),
     (M::CopyHasNoHaste, &["707.9a"], &[HASTY]),
     (M::CopyLastsForGood, &["614.1c"], &[TEMPORARY]),
     (M::SpellCopyKeepsPrintedStatics, &["613.1f", "613.1a"], &[SPELL_COPY, SPELL_COPY_ENDS]),
-    (M::SingleFacedTokenTurns, &["701.27c"], &[FACE_TOKEN]),
+    (M::SingleFacedTokenTurns, &["701.27a"], &[FACE_TOKEN]),
     (M::ExceptionLosesFrontFace, &["707.9"], &[BACK_TOKEN, BACK_AGAIN, BACK_SPIRIT]),
     (M::CopiedBackKeepsFrontCost, &["707.9"], &[BACK_CLONE]),
     (M::CopiedBackTokenHasFrontCost, &["707.9"], &[BACK_GUEST, BACK_GUEST_MIRROR]),
@@ -149,6 +183,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PumpedCopy, "gx-core::act::entering::copying"),
     (M::PrintedEntryKept, "gx-core::act::entering::copying"),
     (M::CopyAsksOnce, "gx-core::act::entering::copying"),
+    (M::TokenCopyNotAsked, "gx-core::act::entering::own"),
+    // The rule row's home: "enters as a copy" is a replacement effect, and the point leaves the
+    // one of a created token out (CR 707.5, 614.1c).
+    (M::TokenCopyNotAsked, "gx-core::replace"),
     (M::OffersHadStates, "gx-core::act::entering::copying"),
     (M::ChainBlindToTapped, "gx-core::act::entering::copying"),
     (M::DeclinedLosesTapped, "gx-core::act::entering::copying"),

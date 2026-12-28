@@ -29,6 +29,8 @@ group! {
     LeftWatchCountsAnyPermanent,
     /// No spell counts as cast for its warp cost (CR 702.185a).
     CastWatchMissesWarp,
+    /// Every spell a watch counts was cast from a hand (CR 601.2a).
+    CastWatchZoneIsHand,
     /// A phased-out permanent that leaves the game with its owner left the battlefield
     /// (CR 702.26k).
     PhasedOutLeaverCounted,
@@ -38,8 +40,15 @@ group! {
     DamageWatchCountsAnySource,
     /// "Another creature entered this turn" is met by the source's own entry (CR 400.7).
     AnotherCountsItself,
-    /// A watch of spells cast from a zone does not see where a spell was cast from (CR 601.2a, 601.2i).
-    CastWatchMissesTheZone,
+    /// A watch of objects put from one zone into another counts them from any zone (CR 400.7).
+    MovedWatchForgetsTheZoneItLeft,
+    /// A watch of objects put into their owner's hand or graveyard counts them for the player who
+    /// controlled them (CR 400.3).
+    MovedWatchReadsController,
+    /// A watch of a surveil is met by a scry (CR 701.22d, 701.25d).
+    ScryWatchCountsASurveil,
+    /// A counter put on a card in exile or a graveyard counts as put on a creature (CR 109.2).
+    CounterWatchAnyZone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -55,11 +64,15 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GraveyardWatchCountsTokens, "graveyard-watch-counts-tokens"),
     (M::LeftWatchCountsAnyPermanent, "left-watch-counts-any-permanent"),
     (M::CastWatchMissesWarp, "cast-watch-misses-warp"),
+    (M::CastWatchZoneIsHand, "cast-watch-zone-is-hand"),
     (M::PhasedOutLeaverCounted, "phased-out-leaver-counted"),
     (M::LaterSpellIsNoNth, "later-spell-is-no-nth"),
     (M::DamageWatchCountsAnySource, "damage-watch-counts-any-source"),
     (M::AnotherCountsItself, "another-counts-itself"),
-    (M::CastWatchMissesTheZone, "cast-watch-misses-the-zone"),
+    (M::MovedWatchForgetsTheZoneItLeft, "moved-watch-forgets-the-zone-it-left"),
+    (M::MovedWatchReadsController, "moved-watch-reads-controller"),
+    (M::ScryWatchCountsASurveil, "scry-watch-counts-a-surveil"),
+    (M::CounterWatchAnyZone, "counter-watch-any-zone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -68,6 +81,29 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must kill on an
 /// `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::MovedWatchForgetsTheZoneItLeft,
+        &["701.17a", "404.1"],
+        &[
+            "a-real-spell-draws-for-each-card-milled-this-turn",
+            "a-real-creature-counts-the-nontoken-creatures-put-into-your-graveyard",
+        ],
+    ),
+    (
+        M::MovedWatchReadsController,
+        &["404.1"],
+        &["a-real-creature-counts-the-nontoken-creatures-put-into-your-graveyard"],
+    ),
+    (
+        M::CounterWatchAnyZone,
+        &["122.6"],
+        &["a-real-counter-on-a-card-in-exile-is-not-on-a-creature"],
+    ),
+    (
+        M::ScryWatchCountsASurveil,
+        &["701.25d"],
+        &["a-real-creature-surveils-and-has-deathtouch-until-the-turn-ends"],
+    ),
     (
         M::CastWatchCountsAnySpell,
         &["603.2h", "608.2h", "107.3"],
@@ -88,23 +124,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::CastWatchMissesTheZone,
-        &["601.2a"],
-        &[
-            "a-real-end-step-draw-is-lost-by-a-spell-cast-from-the-hand",
-            "a-real-draw-counts-the-spells-cast-from-a-graveyard",
-        ],
-    ),
-    (
         M::DamageWatchCountsAnySource,
         &["608.2h"],
         &["a-real-prize-opens-only-after-a-legendary-creatures-combat-damage"],
     ),
     (
         M::CastWatchCountsNothing,
-        &["603.2h", "608.2h"],
+        &["603.2h", "608.2h", "601.2a"],
         &[
             "a-real-first-enchantment-spell-each-turn-is-counted-by-its-kind",
+            "a-real-end-step-draw-is-lost-by-a-spell-cast-from-the-hand",
             "a-real-enchantment-spell-cast-before-the-watcher-arrived-is-the-first",
             "a-real-arrival-looks-after-an-opponents-spell-of-the-colours",
             "a-real-attacker-counts-its-own-cast-of-a-costly-spell",
@@ -189,6 +218,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::CastWatchZoneIsHand,
+        &["601.2a"],
+        &[
+            "a-real-count-of-spells-asks-which-were-cast-from-the-casters-hand",
+            "a-real-draw-counts-the-spells-cast-from-a-graveyard",
+        ],
+    ),
+    (
         M::PhasedOutLeaverCounted,
         &["702.26k"],
         &[
@@ -218,9 +255,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GraveyardWatchCountsTokens, "gx-core::act::tally::moved"),
     (M::LeftWatchCountsAnyPermanent, "gx-core::act::tally::moved"),
     (M::CastWatchMissesWarp, "gx-core::act::tally::cast"),
+    (M::CastWatchZoneIsHand, "gx-core::act::tally::cast"),
     (M::PhasedOutLeaverCounted, "gx-core::act::tally"),
     (M::LaterSpellIsNoNth, "gx-core::trigger::cond::nth"),
     (M::DamageWatchCountsAnySource, "gx-core::act::tally::damage"),
     (M::AnotherCountsItself, "gx-core::act::tally::another"),
-    (M::CastWatchMissesTheZone, "gx-core::act::tally::cast"),
+    (M::MovedWatchForgetsTheZoneItLeft, "gx-core::act::tally"),
+    (M::MovedWatchReadsController, "gx-core::act::tally"),
+    (M::ScryWatchCountsASurveil, "gx-core::act::tally"),
+    (M::CounterWatchAnyZone, "gx-core::act::tally::acts"),
 ];

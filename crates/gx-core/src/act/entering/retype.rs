@@ -109,24 +109,66 @@ where
     Ok(())
 }
 
+/// Adds `n` counters of kind `id`, put by `seat`, to the object `me` that the move of row `i` makes. Phase 1
+/// has settled the rows before `place`. Counters of one kind are one event (CR 122.6): they join the row that
+/// phase 1 has settled or one it still comes to; with neither they are a row that it still comes to.
+fn add<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (i, place): (usize, usize),
+    (me, seat, batch): (u32, u8, u16),
+    (id, n): (u8, u16),
+) -> Result<Retyped, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let own = (rows.rows().iter()).position(|r| {
+        r.event_kind() == Some(K::AddCounters) && r.a == me && (r.c() & 0xff) as u8 == id
+    });
+    let n = match own {
+        Some(r) if r < place => crate::replace::later_counters(g, d, pcx, rows, (me, seat, id, n))?,
+        None if i < place => {
+            insert_counter(rows, place, batch, me, seat, (id, n))?;
+            return Ok(Retyped::Waits);
+        }
+        _ => n,
+    };
+    put(rows, (i + 1, batch, me, seat), (id, n))?;
+    Ok(Retyped::Done)
+}
+
+/// What [`after_type`] did to the batch.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Retyped {
+    /// Nothing.
+    Same,
+    /// Counters were added: to a row that is settled, or to those phase 1 comes to in any case.
+    Done,
+    /// A row of counters stands at the place phase 1 goes on from: other effects may change it (CR
+    /// 616.1f), in the order its player chooses (616.1).
+    Waits,
+}
+
 /// Gathers the entry grants again for the object whose type mark is row
 /// `mark` of `rows`, answered with creature type `ty`, and adds the counters
-/// the type switches on. Returns whether a row changed. A face-down object has
-/// no abilities and keeps what it had.
+/// the type switches on. Phase 1 has settled the rows before row `place`. A
+/// face-down object has no abilities and keeps what it had.
 pub(crate) fn after_type<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    (mark, ty): (usize, u16),
-) -> Result<bool, ReplError>
+    (mark, ty, place): (usize, u16, usize),
+) -> Result<Retyped, ReplError>
 where
     G::Derived: Buffer,
 {
     let prog = pcx.prog;
     if ty == 0 || !prog.has_entry_grants() || gx_state::mutant::on("entry-type-choice-gathers-once")
     {
-        return Ok(false);
+        return Ok(Retyped::Same);
     }
     let me = rows.ev.get(mark).ok_or(ReplError::Staging)?.a;
     let slot = gx_state::store::ObjRef::from_u32(me).slot;
@@ -137,21 +179,21 @@ where
                 && gx_state::store::ObjRef::from_u32(m.a).slot == slot
         })
     }) else {
-        return Ok(false);
+        return Ok(Retyped::Same);
     };
     let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
     let Some((si, _)) = own::entering_move(g, prog, rows.rows(), &ev, prog.has_entries(), true)
     else {
-        return Ok(false);
+        return Ok(Retyped::Same);
     };
     if super::face_down_profile(rows.rows(), &ev).is_some() {
-        return Ok(false);
+        return Ok(Retyped::Same);
     }
     if face_of(g, rows.rows(), si, &ev).is_none_or(|f| !adds_chosen(prog, f)) {
-        return Ok(false);
+        return Ok(Retyped::Same);
     }
     let Some(mut ent) = grant::entering_info(g, prog, rows.rows(), si, &ev, None) else {
-        return Ok(false);
+        return Ok(Retyped::Same);
     };
     project(g, d, pcx, &mut ent, si, (&ev, rows.rows()))?;
     let mut granters = Granters::read(g, d, pcx)?;
@@ -162,7 +204,7 @@ where
     ent.with_subtype(ty);
     let (after, _) = grant::counters(&mut *g, &*d, &mut granters, prog, (&ent, ev.a, had), none)?;
     let seat = super::entry_seat(g, prog, si, &ev);
-    let mut changed = false;
+    let mut out = Retyped::Same;
     for (id, n) in after {
         if n == 0 {
             break;
@@ -172,12 +214,20 @@ where
             .find(|p| p.1 != 0 && p.0 == id)
             .map_or(0, |p| p.1);
         if n > was {
-            // The counters are put in after phase 1 has run, so what replaces
-            // counters going on a permanent is applied to them here.
-            let more = crate::replace::later_counters(g, d, pcx, rows, (me, seat, id, n - was))?;
-            put(rows, (i + 1, ev.batch, me, seat), (id, more))?;
-            changed = true;
+            match add(
+                g,
+                d,
+                pcx,
+                rows,
+                (i, place),
+                (me, seat, ev.batch),
+                (id, n - was),
+            )? {
+                Retyped::Waits => out = Retyped::Waits,
+                done if out == Retyped::Same => out = done,
+                _ => {}
+            }
         }
     }
-    Ok(changed)
+    Ok(out)
 }

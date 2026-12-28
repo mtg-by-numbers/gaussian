@@ -74,6 +74,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mirror of link::TARGETED_TURN (gx-compile has no gx-core edge), pinned by the test below",
     ),
     (
+        "gx-prog/src/spell/cond_row.rs",
+        "0x7E93",
+        "mirror of link::DONE_THIS_TURN (gx-compile has no gx-core edge), pinned by the test below",
+    ),
+    (
         "gx-blob/src/canon/rewrite.rs",
         "0x7F70",
         "mirror of link::PREPARED_COPY (gx-blob cannot import gx-core), pinned by blob_link_tag",
@@ -264,6 +269,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the layout of the mark, which marks::link::OWN_ENTRY reads (gx-view has no gx-core edge)",
     ),
     (
+        "gx-prog/src/spell/tally.rs",
+        "0x7E96",
+        "the layout of the mark, which marks::link::COUNTERS_PUT reads (gx-view has no gx-core edge)",
+    ),
+    (
         "gx-prog/src/chosen.rs",
         "0x7F46",
         "the table of kept choices, which marks::link::CHOSEN_TYPE reads",
@@ -302,6 +312,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-view/src/ce/riot.rs",
         "0x7F5F",
         "mirror of marks::link::SUSPEND_HASTE: gx-view is below gx-core",
+    ),
+    (
+        "gx-view/src/ce/riot.rs",
+        "0x7FB7",
+        "mirror of marks::link::ENTERED_KEYWORD: gx-view is below gx-core",
     ),
 ];
 
@@ -579,6 +594,10 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
         gx_prog::spell::TARGETED_TURN,
         gx_core::marks::link::TARGETED_TURN
     );
+    assert_eq!(
+        gx_prog::spell::DONE_THIS_TURN,
+        gx_core::marks::link::DONE_THIS_TURN
+    );
 }
 
 /// Engine ids the turn sweep frees with their object without being in
@@ -606,6 +625,8 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::RING_LEVEL, "retired, never written"),
     (link::ENTRY_COPY, "staged, taken out by the entry stage"),
     (link::ENTER_PRICE, "staged, taken out by the entry stage"),
+    (link::COUNTER_CHOICE, "staged, taken out by the entry stage"),
+    (link::ENTERS_WHEN, "staged, taken out as the object's entry is settled"),
     (link::HELD, "its delayed record frees it (trigger::held)"),
     (link::PLAY_PERMIT, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),

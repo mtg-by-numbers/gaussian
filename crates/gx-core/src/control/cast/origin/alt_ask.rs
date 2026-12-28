@@ -74,13 +74,13 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 | given::CAST_AS
                 | MADNESS
                 | foretell::CAST_AS
-                | super::exile_permit::HELD_CAST_AS_TWO
                 | gx_state::event::emit::cast_as::FACE_DOWN
         )
     ) {
         return false;
     }
-    alt_cast::offered(cx, f, o)
+    // CR 118.9a: {2} instead of the mana cost is an alternative cost.
+    !super::exile_permit::for_two(cx.g, o.slot) && alt_cast::offered(cx, f, o)
 }
 
 /// Whether the cast of `o` has an alternative cost, or a way to pay a

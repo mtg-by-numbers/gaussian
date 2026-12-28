@@ -281,9 +281,10 @@ fn a_copy_that_takes_its_target_is_one_op_for_one_object_or_each_of_a_set() {
         filter: Filter::Any,
     };
     let each = copy_to(ObjRef::Target(0), PlayerRef::You, CopyTo::Each(set));
-    // The copies made are counted and ordered after the loop (CR 707.10d).
-    let ops = "LOAD r2, #0\nFOR_EACH_OBJ r4, #0, #7\nCOPY_STACK_OBJECT_TO r1, r0, r4\n\
-        LOAD r3, #0\nEQ r3, r1, r1\nADD r2, r2, r3\nNEXT #1\nORDER_COPIES r2\nRET";
+    // The copies made are counted, a member that got none is passed over, and they are
+    // ordered after the loop (CR 707.10d).
+    let ops = "LOAD r2, #0\nFOR_EACH_OBJ r3, #0, #7\nCOPY_STACK_OBJECT_TO r1, r0, r3\n\
+        JUMP_IF r1, #5\nJUMP #6\nADD r2, r2, #1\nNEXT #1\nORDER_COPIES r2\nRET";
     assert_eq!(compile(vec![each]), Ok(want(ops)));
 }
 

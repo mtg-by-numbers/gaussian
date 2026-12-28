@@ -154,3 +154,26 @@ pub struct CopyEach {
     /// Each token enters tapped (CR 701.7a, 110.5b).
     pub tapped: bool,
 }
+
+/// Tokens made by `make`, any effect that creates tokens and nothing else, that enter in `state`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TokensEnter {
+    /// How they are made, tapped or not.
+    pub make: crate::effect::Effect,
+    /// What they are doing as they enter.
+    pub state: EnterState,
+}
+
+/// What a token is doing as it enters the battlefield.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EnterState {
+    /// Attacking this player, or the player or planeswalker its controller chooses (CR 508.4).
+    Attacking(Option<PlayerRef>),
+    /// Attacking this player or a planeswalker they control, as its controller chooses (CR 508.4).
+    AttackingOrWalker(PlayerRef),
+    /// Blocking this attacker (CR 509.4).
+    Blocking(crate::filter::ObjRef),
+    /// Attached to this object (CR 303.4f, 303.7). An Aura with nothing to enchant is not made
+    /// (CR 303.4i).
+    AttachedTo(crate::filter::ObjRef),
+}

@@ -1,0 +1,50 @@
+# A sorcery shuffles its controller's library and exiles its top card, which they may play this turn
+# without paying its mana cost (Oracle id b3739b5a-5731-4c64-a244-815a363b0d5c). An aftermath half is
+# cast from a graveyard only (CR 702.127a): from exile the card (Oracle id
+# 7bc3f92f-68a2-4934-afc4-89f6d0e8cf98) is cast for nothing as its first half alone.
+scenario a-real-aftermath-card-is-cast-from-exile-for-nothing-as-its-first-half
+cites 702.127a 601.3e
+source cr-rule 702.127a
+seats 2
+format duel
+tag spell exile cast free oracle
+def "Stand-in Gift" oracle b3739b5a-5731-4c64-a244-815a363b0d5c
+def "Valley Beast" oracle 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7
+def "Night Morning" oracle 7bc3f92f-68a2-4934-afc4-89f6d0e8cf98
+
+[setup]
+card p1 hand "Stand-in Gift" as @gift
+card p1 library "Night Morning" as @card
+card p2 battlefield "Valley Beast" as @beast
+card p2 library "Filler Card" x 8
+mana p1 {U}{U}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+tape shuffle p1 1
+
+[actions]
+p1 cast @gift
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @card exile
+castable-as @card plotted-left
+not-castable-as @card plotted-right
+not-castable-as @card plotted
+
+[actions]
+p1 cast @card as plotted-left
+
+[expect]
+zone @card stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @beast graveyard
+zone @card graveyard

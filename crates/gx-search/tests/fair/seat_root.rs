@@ -216,7 +216,11 @@ fn against_redact(fx: &mut Fixture) -> u32 {
             let l = &r.label;
             assert!(slots == back.slots, "{l} d={d}: slots differ from redact's");
             assert!(s.store().links == back.links, "{l} d={d}: links differ");
-            assert!(s.store().frames == back.frames, "{l} d={d}: frames differ");
+            // The search plays on from its root, so it keeps what a seat blob zeroes.
+            let (mut frames, mut control) = (s.store().frames, s.store().control);
+            seat_view::redact_counts(&mut frames, &mut control, d);
+            seat_view::redact_drawn(&mut frames, &mut control, d);
+            assert!(frames == back.frames, "{l} d={d}: frames differ");
             let rows = s.store().combatants == back.combatants;
             assert!(rows, "{l} d={d}: combatants differ");
             cases += 1;

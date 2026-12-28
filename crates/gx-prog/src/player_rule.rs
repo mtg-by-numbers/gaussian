@@ -21,12 +21,13 @@ pub const FOR_GAME: u16 = 0x20;
 /// Most player rules one face holds.
 pub const MAX_PER_FACE: usize = 4;
 
-/// What a player rule grants (CR 402.2, 305.2, 601.3e, 702.11c).
+/// What a player rule grants (CR 402.2, 305.2, 601.3e, 702.11c): below 64, for the bits of [`whom`].
 pub mod kind {
     /// No rule.
     pub const NONE: u8 = 0;
-    /// The seat has no maximum hand size (CR 402.2).
-    pub const NO_MAX_HAND: u8 = 1;
+    /// The seat's maximum hand size (CR 402.2): `n` is 0 for none at all, else how much larger it is, or
+    /// smaller, as an `i8`.
+    pub const HAND_SIZE: u8 = 1;
     /// The seat may play `n` more lands each turn (CR 305.2).
     pub const EXTRA_LANDS: u8 = 2;
     /// The seat may cast the spells [`PlayerRule::filter`] passes as though
@@ -83,13 +84,11 @@ pub mod kind {
     pub const CAST_FROM_GRAVE: u8 = 15;
 
     /// Players can't cast the spells [`PlayerRule::filter`] passes, whichever
-    /// way they would (CR 101.2, 601.3): [`ban`](super::ban) in `n` says which
-    /// players, relative to the permanent's controller.
+    /// way they would (CR 101.2, 601.3), always or on a condition ([`ban`](super::ban) in `n`).
     pub const CANT_CAST: u8 = 16;
 
     /// Players skip a step (CR 614.10): [`skip`](super::skip) packs the step id
-    /// and either the players ([`ban`](super::ban)) or the conditional
-    /// replacement index (`Program::repl_cond`) into `n`.
+    /// and the conditional replacement index (`Program::repl_cond`) into `n`.
     pub const SKIP_STEP: u8 = 17;
 
     /// The permanent with the rule may stay tapped in its controller's untap step (CR 502.3): that
@@ -97,8 +96,19 @@ pub mod kind {
     pub const KEEP_TAPPED: u8 = 18;
 
     /// Players play with cards revealed (CR 401.5, 402.3, 701.20): [`shown`](super::shown) in `n` says
-    /// whose, relative to the permanent's controller, and which cards.
+    /// which cards.
     pub const SHOWN: u8 = 20;
+
+    /// The spells [`PlayerRule::filter`] passes can't be countered (CR 101.2, 701.6a); the filter is
+    /// read with the rule's controller as "you". A rule of the board, so it binds [`super::whom::EACH`].
+    pub const CANT_BE_COUNTERED: u8 = 21;
+
+    /// The seat can't play lands (CR 305.2, 101.2).
+    pub const CANT_PLAY_LANDS: u8 = 22;
+
+    /// The "legend rule" doesn't apply to the permanents [`PlayerRule::filter`] passes (CR 704.5j),
+    /// read as [`CANT_BE_COUNTERED`]'s.
+    pub const NO_LEGEND_RULE: u8 = 23;
 
     /// Whether `k` is read before a seat gets priority or lists its casts: a play permission or
     /// [`SHOWN`] (`Program::has_play_permits`).
@@ -120,24 +130,28 @@ pub mod kind {
     }
 }
 
-/// The players a [`kind::CANT_CAST`] rule's `n` names, and an optional
-/// `Program::repl_cond` index (CR 101.2, 601.3).
-///
-/// Low two bits are the players (`0` binds nobody). When [`COND`] (bit 7) is
-/// set, bits `4..7` hold the `0..=7` index into `Program::repl_cond`.
-pub mod ban {
-    /// The controller of the permanent with the rule.
-    pub const YOU: u8 = 1;
-    /// That player's opponents (CR 102.3).
-    pub const OPPONENTS: u8 = 2;
+/// Whom a rule binds, relative to the controller of the permanent with the rule (CR 109.5, 102.3):
+/// the two high bits of [`PlayerRule::kind`], above every [`kind`]. [`PlayerRule::binds`] reads them.
+pub mod whom {
+    /// The controller alone.
+    pub const CONTROLLER: u8 = 0;
     /// Every player.
-    pub const EACH: u8 = 3;
+    pub const EACH: u8 = 1 << 6;
+    /// Each opponent of the controller.
+    pub const OPPONENTS: u8 = 2 << 6;
+    /// The bits; both set binds nobody.
+    pub const MASK: u8 = 3 << 6;
+}
+
+/// The bits of a [`kind::CANT_CAST`] rule's `n`: 0, or a `Program::repl_cond` index (CR 101.2,
+/// 601.3): when [`COND`] (bit 7) is set, bits `4..7` hold the `0..=7` index.
+pub mod ban {
     /// Bit 7 set: the ban is gated by a `Program::repl_cond` row.
     pub const COND: u8 = 0x80;
 
-    /// Packs a conditional ban (`who` in `YOU..=EACH`, `cond_idx` in `0..8`).
-    pub const fn encode_cond(who: u8, cond_idx: u8) -> u8 {
-        COND | ((cond_idx & 0x07) << 4) | (who & 0x03)
+    /// Packs the condition of a ban (`cond_idx` in `0..8`).
+    pub const fn encode_cond(cond_idx: u8) -> u8 {
+        COND | ((cond_idx & 0x07) << 4)
     }
 
     /// Whether the ban is gated by a `Program::repl_cond` row.
@@ -149,19 +163,9 @@ pub mod ban {
     pub const fn cond_idx(n: u8) -> u16 {
         ((n >> 4) & 0x07) as u16
     }
-
-    /// Whether a rule with `n` of a permanent `controller` controls binds `caster`.
-    pub const fn binds(n: u8, controller: u8, caster: u8) -> bool {
-        match n & 0x03 {
-            YOU => controller == caster,
-            OPPONENTS => controller != caster,
-            EACH => true,
-            _ => false,
-        }
-    }
 }
 
-/// The bits of a [`kind::SHOWN`] rule's `n`: the players as in [`ban`], and the cards.
+/// The bits of a [`kind::SHOWN`] rule's `n`: the cards.
 pub mod shown {
     /// The players' hands; without it the top card of their libraries.
     pub const HAND: u8 = 4;
@@ -172,17 +176,16 @@ pub mod shown {
 /// Packing of [`PlayerRule::n`] for [`kind::SKIP_STEP`] (CR 614.10).
 ///
 /// Low nibble (`0..4`): step id (`0..=11`, matching `gx-core::control::step::id`).
-/// High bit (`0x80`) clear: unconditional; bits `4..6` hold [`ban`] (`YOU`,
-/// `OPPONENTS`, `EACH`). High bit set: conditional; bits `4..7` hold the
+/// High bit (`0x80`) clear: unconditional. High bit set: conditional; bits `4..7` hold the
 /// `0..=7` index into `Program::repl_cond` (which carries both the condition
 /// and the inner affected filter).
 pub mod skip {
     /// Bit 7 set: the skip is gated by a `Program::repl_cond` row.
     pub const COND: u8 = 0x80;
 
-    /// Packs an unconditional step skip (`who` is a [`super::ban`] constant).
-    pub const fn encode(who: u8, step: u8) -> u8 {
-        ((who & 0x03) << 4) | (step & 0x0F)
+    /// Packs an unconditional step skip.
+    pub const fn encode(step: u8) -> u8 {
+        step & 0x0F
     }
 
     /// Packs a conditional step skip (`cond_idx` in `0..8`).
@@ -198,11 +201,6 @@ pub mod skip {
     /// Step id (`0..=11`).
     pub const fn step(n: u8) -> u8 {
         n & 0x0F
-    }
-
-    /// Players code ([`super::ban`]) of an unconditional skip.
-    pub const fn who(n: u8) -> u8 {
-        (n >> 4) & 0x03
     }
 
     /// Index into `Program::repl_cond` (`0..8`) of a conditional skip.
@@ -235,9 +233,11 @@ pub mod limited {
     }
 }
 
-/// The condition a play permission ([`kind::is_permit`]) holds under, in the top three bits of its
+/// The condition a rule of the kinds [`gate::takes`] names holds under, in the top three bits of its
 /// `n`: 0 for none, else 1 plus the index into `Program::repl_cond` (CR 611.3a).
 pub mod gate {
+    use super::{PlayerRule, kind};
+
     /// The place of the three bits.
     const SHIFT: u8 = 5;
 
@@ -262,6 +262,26 @@ pub mod gate {
             k => Some(k as u16 - 1),
         }
     }
+
+    /// Whether a rule of kind `k` may hold under a condition: a play permission
+    /// ([`kind::is_permit`]), hexproof, additional land plays and "as though they had flash".
+    pub const fn takes(k: u8) -> bool {
+        kind::is_permit(k) || matches!(k, kind::HEXPROOF | kind::EXTRA_LANDS | kind::FLASH_FOR)
+    }
+
+    /// The index of `rule`'s condition, if its kind takes one and it has one.
+    pub const fn of(rule: &PlayerRule) -> Option<u16> {
+        if takes(rule.what()) {
+            index(rule.n)
+        } else {
+            None
+        }
+    }
+
+    /// `n` without its condition: the count of [`kind::EXTRA_LANDS`].
+    pub const fn count(n: u8) -> u8 {
+        n & ((1 << SHIFT) - 1)
+    }
 }
 
 /// The bits of a [`kind::PLAY_FROM_TOP`] rule's `n`.
@@ -285,10 +305,11 @@ pub mod permit {
 /// One player rule of a face (CR 402.2, 305.2, 601.3e, 702.11c).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerRule {
-    /// What it grants ([`kind`]).
+    /// What it grants ([`kind`]) and whom it binds ([`whom`]). A reader asks [`PlayerRule::what`]
+    /// and [`PlayerRule::binds`]; the bare byte is a [`kind`] only of a rule of the controller alone.
     pub kind: u8,
     /// Its count: lands for [`kind::EXTRA_LANDS`], the mana type for
-    /// [`kind::RETAIN_MANA`], the players for [`kind::CANT_CAST`] ([`ban`]),
+    /// [`kind::RETAIN_MANA`], the condition of a [`kind::CANT_CAST`] ([`ban`]),
     /// 0 for every other kind.
     pub n: u8,
     /// The spells it covers ([`kind::FLASH_FOR`], [`kind::CANT_CAST`]), tested on their printed
@@ -303,6 +324,33 @@ impl PlayerRule {
         n: 0,
         filter: Filter::ANY,
     };
+
+    /// What the rule grants ([`kind`]), without whom it binds.
+    #[inline]
+    pub const fn what(&self) -> u8 {
+        self.kind & !whom::MASK
+    }
+
+    /// Whether the rule binds a seat: `own` is whether that seat controls the permanent with the
+    /// rule (CR 109.5, 102.3).
+    #[inline]
+    pub const fn binds(&self, own: bool) -> bool {
+        match self.kind & whom::MASK {
+            whom::CONTROLLER => own,
+            whom::EACH => true,
+            whom::OPPONENTS => !own,
+            _ => false,
+        }
+    }
+
+    /// Whether a seat finds the rule on other players' permanents too ([`crate::rare::WIDE_RULE`]). The
+    /// readers of bans, skipped steps and shown cards look at every permanent themselves.
+    /// A ban on land plays counts whomever it binds, so that a program without one asks nothing.
+    pub const fn is_wide(&self) -> bool {
+        self.what() == kind::CANT_PLAY_LANDS
+            || self.kind & whom::MASK != whom::CONTROLLER
+                && !matches!(self.what(), kind::CANT_CAST | kind::SKIP_STEP | kind::SHOWN)
+    }
 }
 
 impl Default for PlayerRule {
@@ -313,12 +361,12 @@ impl Default for PlayerRule {
 
 /// Whether `rules` hold a [`kind::CANT_CAST`] (CR 101.2, 601.3).
 pub fn bans(rules: &[PlayerRule]) -> bool {
-    rules.iter().any(|r| r.kind == kind::CANT_CAST)
+    rules.iter().any(|r| r.what() == kind::CANT_CAST)
 }
 
 /// Whether `rules` hold a [`kind::SKIP_STEP`] (CR 614.10).
 pub fn skips(rules: &[PlayerRule]) -> bool {
-    rules.iter().any(|r| r.kind == kind::SKIP_STEP)
+    rules.iter().any(|r| r.what() == kind::SKIP_STEP)
 }
 
 /// `GRANT_RULE`'s kind operand with this bit set: the rule lasts until its

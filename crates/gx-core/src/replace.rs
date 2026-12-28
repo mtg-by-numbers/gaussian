@@ -19,7 +19,7 @@ use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkPa
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
 mod alike;
-mod apnap;
+pub(crate) mod apnap;
 mod body;
 pub(crate) mod chance;
 mod contest;
@@ -56,11 +56,13 @@ mod values;
 mod zone_redirect;
 pub use alike::{repeated, tapped_already};
 pub use apnap::apnap_order;
+pub(crate) use apnap::early_turn;
 pub(crate) use contest::{Apply, Contest};
 pub(crate) use filters::zone_class_of;
 pub use filters::{Affected, affected, decider, decider_in, source};
 use filters::{affected_ok, affected_ok_hot, controller_of, owner_of, slot_of, source_ok, you_of};
 pub use numbering::numbering_ok;
+pub(crate) use phase1::{Stop, TURN, phase1_to};
 pub use phase1::{phase1, phase1_via};
 use qual::qual_ok;
 pub use shield::add_event;
@@ -640,9 +642,10 @@ pub enum Phase1 {
         decider: u8,
     },
     /// How the token that creation row `cursor` makes enters is staged and asks something before
-    /// the counters it enters with are replaced (CR 616.1g, 614.12, 702.136a).
+    /// the counters it enters with are replaced (CR 616.1g, 614.12, 702.136a). Or, with the bit
+    /// `TURN`, the rows of a player whose permanents ask such a thing begin at that row (CR 101.4).
     Ahead {
-        /// The row.
+        /// The row, and the bit.
         cursor: usize,
     },
 }

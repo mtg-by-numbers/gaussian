@@ -399,3 +399,29 @@ fn cards_played_with_revealed_lower_for_each_subject() {
         assert!(judge(&revealed(players, hand, "AffectedPlayer")).is_none_or(|r| r.is_err()));
     }
 }
+
+/// A spell: look at the top two cards of a target opponent's library and exile them face down; the
+/// player `who` may look at and play them while they are exiled.
+fn hidden(who: &str) -> String {
+    let moved = r#"{"args":{"phase":"After","result":1},"kind":"Transition"}"#;
+    let target = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+    let looked = r#"{"args":{"objects":{"args":0,"kind":"Observed"},"zone":"Library"},"kind":"InZone"}"#;
+    format!(
+        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},"distribute":null,"filter":{{"kind":"Any"}},"kind":"Player","players":{{"args":{{"kind":"AbilityController"}},"kind":"OpponentsOf"}},"slot":0}}]}},"body":{{"instructions":[
+        {{"args":{{"operation":{{"args":{{"objects":{{"args":{{"count":{{"args":2,"kind":"Constant"}},"from":"Top","objects":{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{target},"zone":"Library"}}}}}},"kind":"Zone"}}}},"kind":"Take"}},"player":{{"kind":"AbilityController"}}}},"kind":"LookAt"}},"result":0}},"kind":"Effect"}},
+        {{"args":{{"operation":{{"args":{{"destination":{{"Exile":{{"arrival":{{"counters":[],"states":[]}},"visibility":"FaceDown"}}}},"objects":{looked},"qualifiers":[]}},"kind":"Move"}},"result":1}},"kind":"Effect"}},
+        {{"args":{{"operation":{{"args":{{"affected":{{"Players":{who}}},"changes":[{{"args":{{"Visibility":{{"audience":"AffectedPlayer","objects":{moved}}}}},"kind":"PlayerRule"}},{{"args":{{"PlayPermission":{{"action":"Either","cards":{moved},"cast_effects":null,"counter_payment":null,"filter":{{"kind":"Any"}},"origins":["Exile"],"terms":{{"cast_filter":null,"condition":null,"cost":"Normal","during":null,"effects":[],"face_down":null,"flash":false,"into_exile":false,"limit":null,"may_look":false,"spend_as":null,"then":null}}}}}},"kind":"PlayerRule"}}],"duration":{{"WhileAnyExiled":{moved}}},"evaluation":"LiveObjects","source":{{"kind":"Source"}}}},"kind":"CreateContinuousEffect"}},"result":4294967295}},"kind":"Effect"}}]}}}},"kind":"Spell"}}],"characteristics":{{"card_types":["Sorcery"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":3}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    )
+}
+
+/// CR 406.3: the player who looked may look at the cards already, so the leave to look says
+/// nothing more; given to another player it is a right of its own, and refuses by name.
+#[test]
+fn a_leave_to_look_is_dropped_only_for_the_player_who_looked() {
+    lower::lower(&face_rec(&hidden(MINE))).expect("the player who looked may look already");
+    let other = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+    assert_eq!(
+        lower::lower(&face_rec(&hidden(other))).err().as_deref(),
+        Some("shape:hidden cards another player may look at")
+    );
+}

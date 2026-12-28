@@ -1,0 +1,65 @@
+# Four seats. The artifact of Oracle id 8af33199-d3ad-44fe-8ee0-abbe36a2278b and an attacker with power 0, while no
+# player can gain life. A gain of 0 is no life gain (CR 119.9), so nothing stops it: p1 is asked, says yes, and the
+# cost is paid (CR 118.12): the attacker deals no combat damage although it has power 3 by then.
+scenario a-real-gain-of-no-life-can-be-chosen-by-a-player-who-cannot-gain
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag life may cost combat oracle multiplayer
+def "Quiet Horn" oracle 8af33199-d3ad-44fe-8ee0-abbe36a2278b
+def "Small Flier" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Dry Beast" oracle bd0c0e85-ff24-46c9-a547-4f633355c131
+def "Quick Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Plain Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Quiet Horn" as @horn
+card p1 battlefield "Small Flier" as @a
+card p1 battlefield "Plain Wood" as @w
+card p1 hand "Quick Growth" as @g
+card p4 battlefield "Dry Beast" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @horn ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @w
+p1 cast @g target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 40
+life p2 40

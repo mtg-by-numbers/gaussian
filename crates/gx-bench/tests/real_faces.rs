@@ -435,7 +435,6 @@ fn a_transform_ability_turns_the_permanent_over() {
         .expect("the activation names a placed copy");
     let was = before[slots.iter().position(|&s| s == slot).unwrap()];
     assert_eq!(was.face, 0, "it starts front face up");
-    assert_eq!(was.status & zone::status::TRANSFORMED, 0);
     let mut o = w.apply(&d, i);
     // Pass priority until the ability has resolved (the face bit moved).
     for _ in 0..4000 {
@@ -458,11 +457,6 @@ fn a_transform_ability_turns_the_permanent_over() {
     }
     let now = w.g.slots[usize::from(slot)];
     assert_eq!(now.face, 1, "it is back face up (CR 701.27a)");
-    assert_ne!(
-        now.status & zone::status::TRANSFORMED,
-        0,
-        "TRANSFORMED is set"
-    );
     assert_eq!(
         (now.incarnation, now.zone, now.controller()),
         (was.incarnation, was.zone, was.controller()),

@@ -417,15 +417,15 @@ pub(super) use sweep::Sweep;
 // ---------------------------------------------------------------- folds
 
 impl<B: MarkOps> Regions<'_, B> {
-    fn save_row<const REG: u8>(
+    fn save_row<const REG: u8, const N: usize>(
         &mut self,
         t: u16,
         off: usize,
-        b: &[u8],
+        b: &[u8; N],
         ev: u16,
     ) -> Result<(), EmitError> {
         if self.mb.is_open() {
-            self.save::<REG>(t, off, b, ev)?;
+            self.save_image::<REG, N>(t, off, b, ev)?;
         }
         Ok(())
     }
@@ -441,7 +441,7 @@ impl<B: MarkOps> Regions<'_, B> {
             _ => self.trig_free.get(word),
         };
         let w = *w.ok_or(word_full())?;
-        self.save_row::<REG>(t, 4 * word, &w.to_le_bytes(), ev)
+        self.save_row::<REG, _>(t, 4 * word, &w.to_le_bytes(), ev)
     }
 
     /// Sets free bit `i` of table `t` in region `reg` (see [`Self::free_word`]).
@@ -524,7 +524,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if take {
             self.free_word::<{ region::PENDING }>(target::MARKS_FREE, row / 32, ev)?;
         }
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::MARKS,
             TrigMark::SIZE * row,
             &mark_to_bytes(&prior),
@@ -570,7 +570,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .map(pending_to_bytes)
             .ok_or(pend_full())?;
         let off = Pending::SIZE * row;
-        self.save_row::<{ region::PENDING }>(target::PENDING, off, &prior, batch)?;
+        self.save_row::<{ region::PENDING }, _>(target::PENDING, off, &prior, batch)?;
         self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, batch)
     }
 
@@ -716,7 +716,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 Some((k, l))
             }
         };
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::DELAYED,
             Delayed::SIZE * row,
             &prior,
@@ -724,7 +724,7 @@ impl<B: MarkOps> Regions<'_, B> {
         )?;
         self.free_word::<{ region::PENDING }>(target::DELAYED_FREE, row / 32, ev.batch)?;
         if let Some((k, l)) = named {
-            self.save_row::<{ region::LKI }>(
+            self.save_row::<{ region::LKI }, _>(
                 target::LKI,
                 Lki::SIZE * k,
                 &lki_to_bytes(&l),
@@ -749,7 +749,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let rec = self.delayed.get(row).copied().ok_or(bad)?;
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::DELAYED,
             Delayed::SIZE * row,
             &delayed_to_bytes(&rec),

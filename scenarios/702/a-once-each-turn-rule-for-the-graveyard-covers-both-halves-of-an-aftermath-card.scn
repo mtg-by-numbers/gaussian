@@ -1,0 +1,43 @@
+# Once each turn p1 may cast an instant spell from the graveyard without paying its mana cost. The
+# rule covers either half of an aftermath card (CR 709.3), and the aftermath half may be cast by
+# its own permission too, for its mana cost (CR 702.127a). p1 has no mana: only the free casts are
+# offered. The first half is put into the graveyard afterwards. Four seats.
+scenario a-once-each-turn-rule-for-the-graveyard-covers-both-halves-of-an-aftermath-card
+cites 702.127a
+source cr-rule 702.127a
+seats 4
+format commander
+tag cast faces limit aftermath multiplayer
+def "Lens of Yard" enchantment player-rule play-limited grave "instant" free
+def "Ash and Ember" instant cost {1}{R}{2}{B} half "Ash Half" half "Ember Half" layout split aftermath
+def "Ash Half" instant cost {1}{R} target player does "LOSE_LIFE r0, #10; RET"
+def "Ember Half" instant cost {2}{B} target player does "SET_LIFE r0, #7; RET"
+
+[setup]
+card p1 battlefield "Lens of Yard" as @lens
+card p1 graveyard "Ash and Ember" as @one
+card p1 graveyard "Ash and Ember" as @two
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @one grave-limited-free-left
+castable-as @one grave-limited-free-right
+not-castable-as @one aftermath
+
+[actions]
+p1 cast @one as grave-limited-free-left target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 30
+zone @one graveyard
+not-castable-as @two grave-limited-free-left
+not-castable-as @two grave-limited-free-right

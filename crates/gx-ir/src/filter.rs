@@ -478,6 +478,14 @@ pub enum Filter {
         /// Only combat damage counts.
         combat: bool,
     },
+    /// Counters were put on the object this turn (CR 122.6), those it entered with included, by a
+    /// player of `by`, read against the ability's controller, or by anyone.
+    CountersPut {
+        /// Who put them; `None` for any player.
+        by: Option<Relation>,
+        /// Only +1/+1 counters count, not every kind.
+        plus_one: bool,
+    },
     // #4988 shares a characteristic with an earlier target (D-LABEL append)
     /// The object shares the characteristic with the referenced object (CR
     /// 109.3, 105.2, 205.2): "each other creature that shares a color with it".
@@ -734,6 +742,9 @@ pub enum ObjSet {
     /// fewer when the library holds fewer (CR 401.1, 608.2c): "put the top card of your
     /// library into your graveyard", which mills nothing.
     Top(Box<Top>),
+    /// The members of a zone set that the token creation before this instruction did not make:
+    /// "all other creatures" after "create X tokens" (CR 111.1, 608.2c).
+    NotCreated(Box<ObjSet>),
 }
 
 /// The payload of [`ObjSet::Top`].

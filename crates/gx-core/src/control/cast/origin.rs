@@ -36,13 +36,10 @@
 //! ([`printed_testable`]) with the cost left alone; the spell is not exiled
 //! when it leaves the stack, since `leave_to` names no zone for it.
 //!
-//! **A permission this turn's** (CR 601.3): a card a resolving ability
-//! marked with `marks::link::CAST_THIS_TURN` is offered to the seat the mark
-//! names, from the graveyard it lies in, as a cast whose operand names the
-//! cast-as mode [`TURN`]. It is the same permission at the card's own cost
-//! ([`turn_permit`]): the same printed tests, the same price, and no exile
-//! when it leaves the stack. A mark is an `ObjRef`, so it dies with its
-//! object (CR 400.7); a per-turn one, so it dies with the turn (CR 514.2).
+//! **A rule of the turn** (CR 601.3): the cards a resolving ability's rule lets the seat cast from
+//! its graveyard this turn are offered as casts whose operand names the cast-as mode [`TURN`]
+//! ([`turn_permit`]): the same printed tests, the same price, and no exile when they leave the
+//! stack. The rule's row is a per-turn one, so it dies with the turn (CR 514.2).
 //!
 //! Cost: with no casting record (`has_casting` false) and no live mark, one
 //! bitmap test per listing; otherwise graveyard/mark/permit scans filtered by
@@ -137,7 +134,7 @@ pub(super) mod alt_cast;
 pub(in crate::control::cast) mod disturb;
 pub(in crate::control) mod escape;
 pub(crate) mod exile_permit;
-mod faced;
+pub(super) mod faced;
 pub(crate) mod foretell;
 pub(in crate::control) mod given;
 pub(in crate::control::cast) mod harmonize;
@@ -208,6 +205,31 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
+/// The codes of a card with more than one face, whichever permission names it; `None` for any other
+/// card, whose codes the caller lists, `Some(false)` when the list is full.
+fn faces_of<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    named: (bool, bool, bool),
+    by: Option<&top_permit::Permits>,
+    (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
+) -> Option<bool> {
+    if cx.env.derive.prog.layout(card) == layout::NORMAL {
+        return None;
+    }
+    let all = faced::codes(cx, seat, (slot, card), named, (&mut *sink, &mut *memo))?;
+    // CR 709.3: a static permission lets a half be cast too.
+    Some(all && top_permit::faces::offer(cx, seat, (slot, card), sink, memo, by))
+}
+
 /// [`list`] over one `memo`: graveyard casting records, turn/exile permits,
 /// and static play permits merged by slot (ascending modes 8, 9, 10, 13..=15).
 #[inline(never)]
@@ -257,21 +279,30 @@ fn others<
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
-        if prog.layout(card) != layout::NORMAL {
-            let out = (&mut *sink, &mut *memo);
-            match faced::codes(cx, seat, (slot, card), (recorded, permitted), out) {
-                Some(true) => continue,
-                Some(false) => break,
-                None => {}
-            }
+        let by = granted.as_ref().filter(|_| offered);
+        let out = (&mut *sink, &mut *memo);
+        match faces_of(
+            cx,
+            seat,
+            (slot, card),
+            (recorded, permitted, marked),
+            by,
+            out,
+        ) {
+            Some(true) => continue,
+            Some(false) => break,
+            None => {}
         }
         if recorded && !record_codes(cx, seat, (slot, card), sink, memo) {
             break;
         }
-        if marked && !turn_permit::push(cx, seat, (slot, card), sink, memo) {
+        // CR 601.3e: a rule may cover another face of the card alone.
+        let ruled = marked
+            && (prog.layout(card) == layout::NORMAL || turn_permit::names(cx, seat, (slot, 0)));
+        if ruled && !turn_permit::push(cx, seat, (slot, card, 0), sink, memo) {
             break;
         }
-        if permitted && !exile_permit::push(cx, seat, (slot, card), sink, memo) {
+        if permitted && !permitted_codes(cx, seat, (slot, card), ruled, (&mut *sink, &mut *memo)) {
             break;
         }
         if offered
@@ -311,6 +342,28 @@ fn return_shared<const MODS: bool, const FLEX: bool>(
     if let Some(af) = af {
         memo.return_afford(af, cond_read);
     }
+}
+
+/// Pushes the casts of `(slot, card)` by the permissions on it, `marked` when a rule of the turn has
+/// listed the card already; `false` when the sink is full. A permission that exiles the spell does not
+/// hide one that doesn't (CR 601.3).
+fn permitted_codes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    marked: bool,
+    (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
+) -> bool {
+    let plain = !marked && permit::both(cx, seat, (slot, 0));
+    (!plain || turn_permit::push(cx, seat, (slot, card, 0), sink, memo))
+        && exile_permit::push(cx, seat, (slot, card), sink, memo)
 }
 
 /// The next slot of four ascending walks (casting records, this turn's marks,
@@ -885,7 +938,9 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         foretell::CAST_AS => return foretell::cost(prog, card, spell),
         escape::CAST_AS => return escape::cost(prog, card, face, spell),
         TRANSFORMED => return disturb::cost(prog, card),
-        exile_permit::HELD_CAST_AS_TWO => return Some(exile_permit::pay_two(spell.cost)),
+        _ if exile_permit::for_two(cx.g, o.slot) => {
+            return Some(exile_permit::pay_two(spell.cost));
+        }
         _ => {}
     }
     // CR 601.2b, 118.9: the alternative cost replaces the mana cost.

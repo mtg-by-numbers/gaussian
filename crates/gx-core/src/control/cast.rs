@@ -77,10 +77,11 @@ pub(crate) mod modes;
 mod must;
 pub(in crate::control) mod on_stack;
 pub(crate) mod origin;
-mod origin_sig;
+pub(crate) mod origin_sig;
 pub(in crate::control) mod paid_cost;
 pub(crate) mod paid_object;
 mod per_target;
+mod price;
 pub(super) mod question;
 mod required_cost;
 pub(crate) mod reserve;
@@ -112,6 +113,7 @@ pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};
 mod begin;
 mod resolving;
+mod until_cast;
 pub use begin::{Ready, begin, open, prepare, push_spell};
 pub(crate) use resolving::face_payable;
 pub(super) use resolving::keep_unlisted;
@@ -775,7 +777,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
         let from = origin::rebound::note(cx, at, o)?;
-        origin::rebound::note_leaving(cx, f.below, o)?;
+        origin::rebound::note_leaving(cx, f.below, (seat, o))?;
         let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
             .with_cause(from);
@@ -784,6 +786,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(Flow::Continue);
         }
     }
+    until_cast::end(cx, o)?;
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
@@ -1023,8 +1026,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let by = controller(cx.g, o);
-    let colours = target::source_colours(cx, o.to_u32())?;
-    let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let (source, colours, q) = candidates::resolve_source_pulled(cx, o.slot, 0);
+    let ok = target::legal_from(cx, &spec, v, (by, source), colours, q)?
         && candidates::total::within_spell(cx, o, spell.as_ref(), (usize::from(i), v))?;
     // CR 707.10c: a target kept as it is (`DONE`) is answered before this.
     let repeats = usize::from(i) < spell.map_or(0, |s| s.targets.len())

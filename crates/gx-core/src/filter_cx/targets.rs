@@ -35,7 +35,15 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     set_alike(cx, f, fx, true);
     // CR 108.4a, 608.2b: a card that left a graveyard since it was chosen was its owner's, and
     // its slot keeps the owner wherever the card goes. Engine point: it says nobody's.
-    if f.reads_target_controller() && !gx_state::mutant::on("gone-target-shares-no-player") {
+    // Two targets "controlled by different players" are permanents: the one that left has no
+    // controller, so the one still there breaks no rule. Engine point: its owner stands for one.
+    let apart = f.alike().is_none()
+        && f.pair_rule().is_some()
+        && !gx_state::mutant::on("gone-target-keeps-its-owner");
+    if f.reads_target_controller()
+        && !apart
+        && !gx_state::mutant::on("gone-target-shares-no-player")
+    {
         for (to, &t) in fx.target_seats.iter_mut().zip(&fx.targets) {
             if t != 0
                 && *to == gx_prog::filter::NO_TARGET_SEAT
@@ -87,8 +95,8 @@ pub(crate) fn set_alike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
 }
 
-/// Whether the targets of a word that `spec`, its later place, compares by a type
-/// ([`atom::ALIKE`]) are both there and break its rule (CR 601.2c, 608.2b): `v` is this one, and
+/// Whether the targets of a word that `spec`, its later place, sets against the first by a type or
+/// their controllers ([`Filter::pair_rule`]) are both there and break its rule (CR 601.2c, 608.2b): `v` is this one, and
 /// `targets` hold the first. Characteristics must be pulled.
 pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -96,7 +104,7 @@ pub(crate) fn unlike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     targets: &[u32],
     v: u32,
 ) -> bool {
-    let Some(a) = spec.alike() else {
+    let Some(a) = spec.pair_rule() else {
         return false;
     };
     let mut f = Filter::ANY;

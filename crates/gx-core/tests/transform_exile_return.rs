@@ -23,7 +23,7 @@ use gx_state::journal::Full;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program, layout};
 use gx_view::chars::{self, kw};
@@ -383,7 +383,6 @@ fn transforming_saga_final_chapter_exiles_and_returns_transformed() {
         (sl.zone, sl.controller(), sl.face),
         (zone::battlefield(4), me, 1)
     );
-    assert_ne!(sl.status & status::TRANSFORMED, 0);
     assert_ne!(sl.incarnation, orig_inc, "new object (CR 400.7)");
     assert_eq!(w.lore(saga.slot), 0, "lore counters cleared");
 
@@ -420,7 +419,6 @@ fn transforming_return_respects_owner_vs_controller() {
             (sl.zone, sl.face, sl.controller()),
             (zone::battlefield(4), 1, want)
         );
-        assert_ne!(sl.status & status::TRANSFORMED, 0);
         assert_ne!(sl.incarnation, orig_inc);
     }
 }
@@ -439,8 +437,5 @@ fn non_dfc_stays_in_exile_when_returned_transformed() {
     assert_eq!(armed.disarm(), 0, "non-DFC transform-return allocated");
 
     let sl = w.g.slots[usize::from(normal.slot)];
-    assert_eq!(
-        (sl.zone, sl.face, sl.status & status::TRANSFORMED),
-        (zone::exile(4), 0, 0)
-    );
+    assert_eq!((sl.zone, sl.face), (zone::exile(4), 0));
 }

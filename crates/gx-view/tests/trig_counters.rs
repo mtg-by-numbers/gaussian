@@ -57,5 +57,5 @@ fn an_each_counter_row_hears_every_counter_put() {
     assert!(put_each(row(counters::EACH).this) && !put_each(row(0).this));
     assert!(!removal_each(row(counters::EACH).this));
     assert!(!put_each(row(counters::EACH | 0x80).this));
-    assert!(!put_each(this::FROM_GRAVEYARD));
+    assert!(!put_each(this::FROM_ZONE));
 }

@@ -697,6 +697,10 @@ fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
         (act || (cards && to != Some("Battlefield")))
             && !strayed
             && (to != Some("Battlefield") || (!before && kind(n) != Some("CountObjects")))
+    } else if before && !act && r.zones.is_empty() && kind(op) == Some("Sacrifice") {
+        // How many of the permanents sacrificed this way were a Forest: each is tested as it last
+        // was (CR 608.2h).
+        kind(n) == Some("CountObjects") || kind(n) == Some("Matching")
     } else {
         r.zones.iter().all(|z| Some(*z) == to) && (cards || (act && !before && !r.zones.is_empty()))
     }
@@ -714,6 +718,7 @@ pub(in crate::lower) fn resolve(
     if let Some(m) = found(ins, j, n)?.or(acted(ins, j, n)?) {
         return Ok(Some(m));
     }
+    one_of_several(ins, j, n)?;
     // CR 608.2h, 400.7j: a characteristic of a permanent that moved is its last known one in
     // the "before" phase and the new object's in the "after" phase. The set form does not
     // say which, so a read that is no act on the objects takes only cards that have one.
@@ -751,6 +756,26 @@ pub(in crate::lower) fn resolve(
         n,
         &mut |x| Ok(std::ptr::eq(x, r.of).then(|| marked.clone())),
     )
+}
+
+/// Refuses `n` when it is the first object of what several players sacrificed or discarded: the
+/// reading does not say whose of them the text means (CR 608.2c).
+fn one_of_several(ins: &[Value], j: usize, n: &Value) -> Result<(), Refusal> {
+    let of = args(n)
+        .get("objects")
+        .filter(|o| kind(n) == Some("Query") && is_moved(o));
+    let Some(id) = of.filter(|o| o.get(EFFECT).is_none()).and_then(result) else {
+        return Ok(());
+    };
+    match producer(ins, j, n, id)? {
+        Some((_, op))
+            if matches!(kind(op), Some("Sacrifice" | "Discard"))
+                && args(op).get("players").and_then(kind) != Some("One") =>
+        {
+            Err(shape("this way one of several"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// `Reveal` and `DiscardObjects` of a set an earlier instruction left: the cards drawn, or what

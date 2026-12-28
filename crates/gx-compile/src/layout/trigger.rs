@@ -56,6 +56,19 @@ fn once_body(body: &Body) -> Result<bool, Refusal> {
     }
 }
 
+/// What a card revealed from an opening hand does must be over at once, with no question and no
+/// event of its own that could wait (CR 103.6b): delayed triggers only.
+fn opening_body(ev: &TriggerEvent, body: &Body) -> Result<(), Refusal> {
+    use gx_ir::effect::Effect;
+    let later = |e: &Effect| matches!(e, Effect::DelayedTrigger(_));
+    match ev {
+        TriggerEvent::OpeningHand { .. } if !body.effects.iter().all(later) => {
+            Err("engine:opening hand body".into())
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The trigger's routine: a held delayed trigger's, one whose whole body is
 /// limited to once each turn under mark `once_ix` (CR 603.2h), or a plain one.
 fn routine_of(
@@ -139,6 +152,7 @@ pub(super) fn trigger_row_with(
     (held, once_ix): (bool, Option<u8>),
 ) -> Result<TriggerRow, Refusal> {
     let (row, limited) = (routine::reflexive::take_in_row(), once_body(body)?);
+    opening_body(ev, body)?;
     if limited && (held || once_ix.is_none_or(|i| i >= gx_prog::spell::cond::ONCE_TAKEN_N)) {
         return Err("engine:once each turn outside a face's trigger".into());
     }
@@ -157,7 +171,7 @@ pub(super) fn trigger_row_with(
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
     manatrig::target_x(ev, &targets)?;
     let (mut this, rest) = this_of(objects);
-    let rest = library::from_library(ev, rest);
+    let rest = library::from_zone(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     subject_state(&filter, on, ev)?;
     let other = other_object(ev, held, st)?;
@@ -170,16 +184,16 @@ pub(super) fn trigger_row_with(
     // not a batch of the event's objects: its row carries no `GROUP` mark.
     let group = (c.reads_group || reads) && !held && !row;
     let (on, counters) = counters::grouped(ev, on, (group, counters))?;
-    this |= event_bits(ev, batch, nth, group);
+    this |= event_bits(ev, batch, nth, group) | atkwith::named(ev, &c, &targets);
     // CR 107.3e: the row's amount is the X of the spell cast ([`routine::cast_x`]).
     this |= u8::from(c.reads_cast_x) * this::SPELL_X;
     let count = ((nth, once, counters, own_attack(ev)), (from_nth, batch));
-    let ((got, members), marks) = nth::cond((on, ev), count, body, (st, &mut c))?;
-    let got = atkwith::cond(ev, (got, marks), this, st)?;
-    let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
+    let row = nth::cond((on, ev), count, body, (st, &mut c))?;
+    let ((got, members), marks) = atkwith::cond(ev, row, this, st)?;
+    let got = statetrig::cond(ev, blocked::cond(ev, (got, marks))?, st)?;
     let got = blocked::pair_cond(ev, pair_other, got, st)?;
     let (cond, once) = targeting::cond((ev, body), got, st)?;
-    let cond = once_cond(cond, once_ix)?;
+    let cond = once_cond(library::entered((ev, this), cond)?, once_ix)?;
     let this = manatrig::finish(this | once, cond, (for_mana, ev))?;
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     let this =
@@ -320,8 +334,9 @@ fn reflex_marks(
     if sum && (held || row || !(routine::carries_group(on) && dmgtrig_groups(ev, batch))) {
         return Err("engine:event group without a batch of objects".into());
     }
-    // CR 603.12: a held or reflexive row's stack object keeps no amount for a target to read.
-    if (held || row) && targets.iter().any(|t| t.filter.reads_event_amount()) {
+    // CR 603.7: a held row's stack object keeps no amount for a target to read; a reflexive one
+    // keeps the amount it was put with (CR 603.12).
+    if held && targets.iter().any(|t| t.filter.reads_event_amount()) {
         return Err("engine:filter number".into());
     }
     Ok(reads || sum)
@@ -370,10 +385,10 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
     flags
         | match ev {
             TriggerEvent::ZoneChange {
-                from: Some(gx_ir::filter::Zone::Graveyard),
+                from: Some(_),
                 to: gx_ir::filter::Zone::Battlefield,
                 ..
-            } => this::FROM_GRAVEYARD,
+            } => this::FROM_ZONE,
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::Discarded { .. } => crate::discard::this_bits(ev),
@@ -417,26 +432,16 @@ fn block_seat(ev: &TriggerEvent) -> u8 {
     }
 }
 
-/// The parts of a row for the move `on` of `objects`. A creature that enters attacking (CR 508.4) gets its attack
-/// one event after its entry, so an enter row that asks for an attacker would not hear it: refused.
-fn moved(on: On, objects: &Filter) -> Result<(On, u8, &Filter), Refusal> {
-    let attacker = match objects {
-        Filter::AllOf(v) => v.contains(&Filter::Attacking),
-        f => *f == Filter::Attacking,
-    };
-    if on == On::Enter && attacker {
-        return Err("engine:enters attacking, trigger".into());
-    }
-    Ok((on, seat::ANY, objects))
-}
-
 /// The row's event, seat relation and object filter for one trigger event
 /// (CR 603.2), batch and per-turn wrappers already taken off; `batch`: there was a batch.
 pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Filter), Refusal> {
     use TriggerEvent as T;
     Ok(match ev {
-        T::ZoneChange { from, to, objects } => moved(zone_change(*from, *to)?, objects)?,
+        T::ZoneChange { from, to, objects } => {
+            (zone_change(*from, *to, objects)?, seat::ANY, objects)
+        }
         T::Leaves(f) => (On::Leave, seat::ANY, f),
+        T::LeavesAlive(f) => (On::LeaveAlive, seat::ANY, f),
         T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &ANY),
         // CR 506.5: the plain attack row; `atkwith::cond` adds the alone test.
         T::Attacks(f) | T::AttacksAlone(f) => (On::Attacks, seat::ANY, f),
@@ -451,8 +456,8 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
                 (On::Unblocked, seat::ANY, f)
             }
         }
-        T::CastTargeting { .. } | T::TurnedFaceUp(_) => targeting::parts(ev)?,
-        T::CastTargetingOnly { .. } => targeting::parts(ev)?,
+        T::CastTargeting { .. } | T::CastTargetingOnly { .. } => targeting::parts(ev)?,
+        T::TurnedFaceUp(_) | T::TurnsFaceUp { .. } | T::BecomesPlotted(_) => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Taps { players, objects } => (On::Tapped, seat_of(players)?, objects),
         T::BecomesUntapped(f) => (On::Untapped, seat::ANY, f),
@@ -497,8 +502,7 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         T::FacesDilemma(p) => (On::Dilemma, seat_of(p)?, &ANY),
         // CR 107.14: the seat that gets the energy is the row's seat relation.
         T::GetsEnergy(p) => (On::GetsEnergy, seat_of(p)?, &ANY),
-        // CR 309.4: an inert row; the engine pends a room's ability itself.
-        T::Room { .. } => (On::Room, seat::ANY, &ANY),
+        T::Room { .. } | T::OpeningHand { .. } => (inert(ev), seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         // CR 701.9a, 702.29c: the discarder is the row's seat relation.
         T::Discards(_) | T::Discarded { .. } => crate::discard::row(ev, seat_of)?,
@@ -546,6 +550,16 @@ pub(super) fn event_parts(ev: &TriggerEvent, batch: bool) -> Result<(On, u8, &Fi
         | T::AttacksWith { .. }
         | T::AttacksTogether { .. } => attack_parts(ev)?,
     })
+}
+
+/// The kind of an inert row: no event is heard for it.
+fn inert(ev: &TriggerEvent) -> On {
+    match ev {
+        // CR 103.6: the engine offers it as the mulligans end.
+        TriggerEvent::OpeningHand { reveal } => On::OpeningHand(u8::from(*reveal)),
+        // CR 309.4: the engine pends a room's ability itself.
+        _ => On::Room,
+    }
 }
 
 /// The refusal of an event that is no row of its own: a wrapper inside another, or one the layout
@@ -708,6 +722,10 @@ fn subject_state(
 ) -> Result<(), Refusal> {
     worn_subject(filter, ev)?;
     goaded_subject(filter, on, ev)?;
+    // CR 508.4: a creature joins the attack one row after it entered; any other way to ask it is refused.
+    if on == On::Enter && library::asks_attacking(filter) {
+        return Err("engine:attacking as it enters".into());
+    }
     if filter.reads_paid_option() && on != On::Cast {
         return Err(filter::KICKED_SITE.into());
     }

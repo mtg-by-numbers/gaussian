@@ -1,0 +1,35 @@
+# A creature that was kicked entered with flying. Exiled and returned, it is a new object that was not kicked: it has
+# only the counter the effect gives (CR 400.7, 614.1c).
+scenario a-creature-that-entered-with-a-keyword-returns-without-it
+cites 400.7 614.1c
+source cr-rule 400.7
+seats 2
+format duel
+tag replace entry counter oracle
+def "Stand-in Blink" oracle f5479d4f-bc4b-4452-a944-41be623f8367
+def "Sprite" oracle 109f7a7d-dc08-4c8f-8065-93c620a9194e
+
+[setup]
+card p1 hand "Sprite" as @k
+card p1 hand "Stand-in Blink" as @a
+mana p1 {U}{U}{U}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k kick 1
+p1 pass
+p2 pass
+p1 cast @a target @k
+p1 pass
+p2 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @k battlefield
+not-keyword @k flying
+counter @k +1/+1 1

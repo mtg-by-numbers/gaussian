@@ -1,0 +1,63 @@
+# "Creature spells can't be countered" (CR 101.2, 701.6a): of any player, whoever has the permanent, here
+# p1. p3 can't counter p2's creature spell; p2's instant, no creature spell, is countered.
+scenario a-real-creature-spell-of-any-player-cant-be-countered-but-another-spell-can
+cites 101.2 701.6a
+source cr-rule 101.2
+seats 4
+format commander
+tag counter static multiplayer oracle
+def "Stand-in Elf" oracle f21c3d22-6149-475f-ae6e-37a25ef020e5
+def "Stand-in Denial" oracle c4851768-e210-4aaf-935e-715942e198f9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Tremor" oracle 8dc48180-1482-40c4-8c5f-1724018e9c5b
+
+[setup]
+card p1 battlefield "Stand-in Elf" as @src
+card p2 hand "Stand-in Bear" as @kept
+card p2 hand "Stand-in Tremor" as @own
+card p3 hand "Stand-in Denial" as @no1
+card p3 hand "Stand-in Denial" as @no2
+mana p2 {G}{R}{3}
+mana p3 {G}{G}{U}{U}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @kept
+p2 pass
+p3 cast @no1 target @kept
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @no1 graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @kept battlefield
+
+[actions]
+p2 cast @own target p4
+p2 pass
+p3 cast @no2 target @own
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @own graveyard
+stack 0
+count p2 library 9

@@ -1,7 +1,8 @@
 // group: EngDamagePair + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::eng_damage_pair`: engine points for
 //! per-turn (source, recipient) damage-pair tracking (`marks::link::DAMAGE_PAIR`;
-//! CR 120.3, 400.7, 603.10a). Each variant turns on a `gx_state::mutant::on`
+//! CR 120.3, 400.7, 603.10a) and the turn's mark of counters put on an object
+//! (`marks::link::COUNTERS_PUT`, CR 122.6). Each variant turns on a `gx_state::mutant::on`
 //! branch in `gx-core` in debug builds only.
 
 group! {
@@ -31,6 +32,15 @@ group! {
     /// The read of "dealt damage to the event's object" matches a damage row of
     /// the candidate to any recipient (wrong, CR 120.3).
     PairEventIgnoresRecipient,
+    /// A counter of any kind put on an object is remembered as a +1/+1 counter
+    /// (wrong, CR 122.6).
+    PutAnyIsPlusOne,
+    /// Only the last player who put counters on an object is remembered (wrong,
+    /// CR 122.6).
+    PutKeepsTheLast,
+    /// The turn ends and a static ability that asked about its counters is not
+    /// looked at again (wrong, CR 611.3a).
+    PutStaticNotRewalked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,7 +53,13 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SeatAnyKeepsTheLast, "damage-seat-any-keeps-the-last"),
     (M::CombatSeatsReadAny, "damage-seat-combat-reads-any"),
     (M::PairEventReversed, "damage-pair-event-reversed"),
-    (M::PairEventIgnoresRecipient, "damage-pair-ignores-recipient"),
+    (
+        M::PairEventIgnoresRecipient,
+        "damage-pair-ignores-recipient",
+    ),
+    (M::PutAnyIsPlusOne, "counters-put-any-is-plus-one"),
+    (M::PutKeepsTheLast, "counters-put-keeps-the-last"),
+    (M::PutStaticNotRewalked, "static-counters-put-not-rewalked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -52,10 +68,18 @@ pub const ALL: &[(M, &[&str])] = &[];
 const DIES: &str = "creature-dealt-damage-by-source-this-turn-dies-triggers";
 const BLINK: &str = "creature-returned-after-damage-by-source-does-not-trigger";
 const SEAT_ANY: &str = "a-real-instant-exiles-only-a-creature-that-dealt-damage-to-you-this-turn";
-const SEAT_OPP: &str = "a-real-end-step-trigger-grows-only-a-creature-that-dealt-damage-to-an-opponent";
+const SEAT_OPP: &str =
+    "a-real-end-step-trigger-grows-only-a-creature-that-dealt-damage-to-an-opponent";
 const SEAT_EACH: &str = "damage-to-each-opponent-at-once-is-recorded-for-the-first";
 const RESET: &str = "a-dying-creature-resets-only-the-creatures-that-damaged-it-this-turn";
-const SEAT_COMBAT: &str = "a-real-trigger-sacrifices-only-a-creature-that-dealt-combat-damage-to-you";
+const SEAT_COMBAT: &str =
+    "a-real-trigger-sacrifices-only-a-creature-that-dealt-combat-damage-to-you";
+
+const PUT_FLIES: &str =
+    "a-real-creature-flies-only-while-you-put-a-plus-one-counter-on-it-this-turn";
+const PUT_ENDS: &str = "a-real-static-is-read-again-when-the-turn-of-its-counter-ends";
+const PUT_EACH: &str =
+    "a-real-creature-gives-hexproof-to-each-creature-you-put-a-plus-one-counter-on";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -69,6 +93,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CombatSeatsReadAny, &["510.2"], &[SEAT_COMBAT]),
     (M::PairEventReversed, &["120.3"], &[RESET]),
     (M::PairEventIgnoresRecipient, &["120.3"], &[RESET]),
+    (M::PutAnyIsPlusOne, &["122.6"], &[PUT_FLIES]),
+    (M::PutKeepsTheLast, &["122.6"], &[PUT_EACH]),
+    (M::PutStaticNotRewalked, &["611.3a"], &[PUT_ENDS]),
 ];
 
 /// The module each engine point breaks.
@@ -82,4 +109,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CombatSeatsReadAny, "gx-core::facts"),
     (M::PairEventReversed, "gx-core::facts"),
     (M::PairEventIgnoresRecipient, "gx-core::facts"),
+    (M::PutAnyIsPlusOne, "gx-core::act"),
+    (M::PutKeepsTheLast, "gx-core::act"),
+    (M::PutStaticNotRewalked, "gx-view::derive"),
 ];

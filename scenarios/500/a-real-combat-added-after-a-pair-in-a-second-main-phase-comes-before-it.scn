@@ -1,0 +1,66 @@
+# In the second main phase a real sorcery (Oracle id dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc) adds a combat
+# phase and a main phase, then a real Aura (Oracle id 99a6d7fe-40a1-4f2f-a3f6-6777884d5d1a) adds a combat
+# phase. The latest comes first (CR 500.8): two combat phases in a row, then the main phase of the pair.
+scenario a-real-combat-added-after-a-pair-in-a-second-main-phase-comes-before-it
+cites 500.8
+source cr-rule 500.8
+seats 2
+format duel
+tag combat turn trigger oracle
+def "Stand-in Charge" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+def "Stand-in Fervor" oracle 99a6d7fe-40a1-4f2f-a3f6-6777884d5d1a
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Charge" as @s1
+card p1 hand "Stand-in Charge" as @s2
+card p1 hand "Stand-in Fervor" as @s
+card p2 battlefield "Stand-in Hound" as @h1
+turn p1 main2 number 3
+priority p1
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p1 cast @s target @h1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

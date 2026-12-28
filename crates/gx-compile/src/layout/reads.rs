@@ -9,11 +9,28 @@ use gx_prog::spell;
 use super::Row;
 
 impl Row {
+    /// Whether any filter of this face asks who put counters on an object this turn
+    /// (`Program::reads_counters_put`, CR 122.6): its statics' scopes and conditions too.
+    pub fn reads_counters_put(&self) -> bool {
+        let put = Filter::reads_counters_put;
+        self.any_filter(put)
+            || (self.statics.iter()).any(|s| s.filters().any(put))
+            || self.player_rules.iter().any(|r| put(&r.filter))
+            || (self.abilities.iter()).any(|a| a.legs.iter().any(|l| put(&l.filter)))
+    }
+
     /// Whether any filter of this face reads the graveyard arrival code
     /// (`Program::reads_arrivals`, CR 400.7, 404.1, 500.4), or the face has mayhem, whose
     /// discard is recorded beside it (CR 702.187b).
     pub fn reads_arrivals(&self) -> bool {
         self.any_filter(Filter::reads_arrived) || self.casting.records.iter().any(|c| c.mayhem())
+    }
+
+    /// Whether a trigger of this face, its own or one it gives, compares the per-turn count under
+    /// `link` on its event's object (`cond::OBJ_TURN_NTH`; CR 603.2).
+    pub fn asks_turn_link(&self, link: u16) -> bool {
+        let asks = |c: &spell::Cond| c.link_id() == Some(link);
+        (self.triggers.iter()).any(|t| asks(&t.cond) || t.members.iter().any(asks))
     }
 
     /// The conditions that say how many modes this face's spell and triggers choose (CR 700.2).

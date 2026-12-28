@@ -55,6 +55,23 @@ impl Filter {
         (self.atoms.iter().take(usize::from(self.atoms_n))).find(|a| a.kind == atom::ALIKE)
     }
 
+    /// The atom that sets the second of two targets against the first: what they have in common
+    /// ([`Self::alike`]), or "controlled by different players" (CR 601.2c). It is a rule of both, so
+    /// both are illegal while they break it (CR 608.2b).
+    pub fn pair_rule(&self) -> Option<&super::Atom> {
+        let apart = |a: &&super::Atom| {
+            a.kind == atom::CONTROLLER_TARGET_PLAYER
+                && a.cmp == super::cmp::NE
+                && a.value & atom::OF_OBJECT != 0
+        };
+        self.alike().or_else(|| {
+            self.atoms
+                .iter()
+                .take(usize::from(self.atoms_n))
+                .find(apart)
+        })
+    }
+
     /// Whether a target player is set against the one the event names
     /// ([`atom::seat_quality::EVENT`]).
     pub fn asks_event_seat(&self) -> bool {

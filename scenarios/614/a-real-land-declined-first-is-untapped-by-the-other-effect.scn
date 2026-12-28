@@ -2,7 +2,8 @@
 # e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2) has p1's lands enter untapped, and this land (Oracle id
 # 16052b52-ade1-406f-a06b-ce7ea607fb63) has its own effect; p1 orders the two. The land's own
 # first: p1 declines, and the other effect then has it enter untapped, at no cost.
-# p2's land, put down at the same time, is asked for once.
+# p2's land, put down at the same time, is asked for once, after p1, whose turn it is, has made
+# every choice (CR 101.4).
 scenario a-real-land-declined-first-is-untapped-by-the-other-effect
 cites 614.12a
 source cr-rule 614.12a
@@ -38,12 +39,6 @@ p1 choose @mine
 p2 choose @theirs
 
 [expect]
-decision p2 choose
-
-[actions]
-p2 choose 1
-
-[expect]
 decision p1 choose
 
 [actions]
@@ -54,6 +49,12 @@ decision p1 choose
 
 [actions]
 p1 choose 1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
 
 [expect]
 decision p1 priority main1

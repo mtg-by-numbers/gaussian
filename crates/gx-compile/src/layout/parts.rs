@@ -337,27 +337,31 @@ pub(super) fn check_mana_limits(
 
 /// A mana ability's amount may count only what the mana potential can count: the seat's and the source's
 /// name (`gx_prog::filter::parts::MANA_COUNT`, CR 601.2g, 605.3a). A count of the type the source chose is
-/// "not known" there, so no spell would be offered for that mana.
+/// "not known" there, so no spell would be offered for that mana. One that a card in exile passes would
+/// count the copies that wait there to be cast, which are no cards (CR 108.2, 707.12; #7828).
 pub(super) fn check_mana_counts(mana: bool, c: &routine::Compiled) -> Result<(), Refusal> {
     use gx_prog::filter::{Filter as Counted, parts::MANA_COUNT};
     use gx_prog::op::{Arg, Instr, Opcode};
-    let unknown = |ins: &Instr| match ins.args.get(1) {
-        Some(&Arg::Imm(k)) if matches!(ins.op, Opcode::Count | Opcode::ForEachObj) => {
-            // The filter words follow the mana words ([`routine::Compiled::words`]).
-            let off = usize::from(k).checked_sub(c.adds.len());
-            off.and_then(|o| c.words.get(o..))
-                .and_then(Counted::decode)
-                .is_none_or(|f| f.parts() & !MANA_COUNT != 0)
+    if !mana {
+        return Ok(());
+    }
+    for ins in c.ops.iter().filter_map(|&o| Instr::decode(o).ok()) {
+        let Some(&Arg::Imm(k)) = ins.args.get(1) else {
+            continue;
+        };
+        if !matches!(ins.op, Opcode::Count | Opcode::ForEachObj) {
+            continue;
         }
-        _ => false,
-    };
-    if mana
-        && c.ops
-            .iter()
-            .filter_map(|&o| Instr::decode(o).ok())
-            .any(|i| unknown(&i))
-    {
-        return Err("engine:count in a mana ability".into());
+        // The filter words follow the mana words ([`routine::Compiled::words`]).
+        let off = usize::from(k).checked_sub(c.adds.len());
+        let f = off
+            .and_then(|o| c.words.get(o..))
+            .and_then(Counted::decode)
+            .filter(|f| f.parts() & !MANA_COUNT == 0)
+            .ok_or("engine:count in a mana ability")?;
+        if f.admits_zone(gx_prog::static_cond::zone_bit::EXILE) {
+            return Err("engine:mana counted in exile".into());
+        }
     }
     Ok(())
 }
@@ -609,15 +613,22 @@ pub(super) fn this_of(f: &Filter) -> (u8, Filter) {
 
 /// The event of a zone change (from, to), if the engine buckets it (03
 /// "Bucket keys").
-pub(super) fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
+pub(super) fn zone_change(
+    from: Option<Zone>,
+    to: Zone,
+    objects: &gx_ir::filter::Filter,
+) -> Result<On, Refusal> {
     use Zone::{Battlefield, Exile, Graveyard, Hand, Library};
+    // CR 508.4: "enters attacking" is the attack row that follows the entry.
+    let attacking = super::library::attacking(objects);
     Ok(match (from, to) {
+        (None, Battlefield) if attacking => On::EntersAttacking,
         (None, Battlefield) => On::Enter,
-        // CR 603.6a: an enter row; `trigger_row` sets `this::FROM_GRAVEYARD`.
-        (Some(Graveyard), Battlefield) => On::Enter,
+        // CR 603.6a: an enter row; `trigger_row` sets `this::FROM_ZONE` and names the zone in the filter.
+        (Some(Graveyard | Exile | Hand), Battlefield) => On::Enter,
         (Some(Battlefield), Graveyard) => On::Die,
-        (Some(Battlefield), Exile) => On::LeaveToExile,
         (Some(Battlefield), Hand) => On::LeaveToHand,
+        (_, Exile) => super::library::exiled(from, objects)?,
         (None, Graveyard) => On::ToGraveyard,
         // CR 701.17a: a milled card is put into a graveyard from a library; the
         // row hears the graveyard bucket and `trigger_row` adds the zone test.

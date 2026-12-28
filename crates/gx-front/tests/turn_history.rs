@@ -20,7 +20,7 @@ use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
 use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -242,8 +242,8 @@ fn a_life_loss_other_than_at_least_one_refuses() {
     );
 }
 
-/// CR 700.4, 110.1: the zone-change history counts lower only for a creature
-/// dying and a nonland permanent entering under the controller's control;
+/// CR 700.4, 110.1: a creature dying and a nonland permanent entering under the
+/// controller's control lower to their own tallies, a creature exiled to a watch;
 /// another zone, object, measure or window refuses by shape.
 #[test]
 fn a_zone_change_history_lowers_only_its_two_shapes() {
@@ -259,8 +259,19 @@ fn a_zone_change_history_lowers_only_its_two_shapes() {
         lower(entered),
         expr(PlayerSet::One(PlayerRef::You), History::NonlandEntered)
     );
+    // CR 400.7: a creature exiled from the battlefield is a move between two zones, whoever owns it.
+    let exiled = Expr::WatchedBy {
+        who: PlayerSet::All,
+        edge: WatchEdge::Moved {
+            from: Some(Zone::Battlefield),
+            to: Zone::Exile,
+        },
+        filter: Box::new(Filter::Type(CardType::Creature)),
+    };
+    let to_exile = died.replacen(r#""Graveyard""#, r#""Exile""#, 1);
+    assert_eq!(lower(&to_exile), Ok(Num::Expr(Box::new(exiled))));
     for (base, from, to) in [
-        (died, r#""Graveyard""#, r#""Exile""#),
+        (died, r#""Graveyard""#, r#""Library""#),
         (died, r#""Occurrences""#, r#""TotalAmount""#),
         (died, r#""ThisTurn""#, r#""ThisCombat""#),
         (entered, r#""from":null"#, r#""from":"Graveyard""#),

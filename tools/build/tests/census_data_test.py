@@ -116,9 +116,7 @@ CRATE_SOURCES_BZL = "tools/build/crate_sources.bzl"
 # Crates whose data tests are scheduled for a later brief (part of #479): their
 # data tests do not read the release through `@oracle_grammar` yet. Drop each entry
 # as its crate adds `card_data` or `census_data`; the guard fails if one already has.
-PENDING_CENSUS_CRATES = frozenset({
-    "gx-client",
-})
+PENDING_CENSUS_CRATES: frozenset[str] = frozenset()
 
 
 def repo_root() -> pathlib.Path:

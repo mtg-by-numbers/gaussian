@@ -1,0 +1,57 @@
+# CR 508.4, 603.2. The creature with Oracle id d799e58a attacks and puts a creature onto the battlefield attacking. The
+# player chooses what it attacks. It enters attacking, so the ability triggers again.
+scenario a-creature-put-in-attacking-gets-a-defender-d799e58a
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle d799e58a-0032-4df8-a77f-0d824ec15214
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card D" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @c1
+card p1 hand "Card B" as @c2
+card p1 hand "Card C" as @c3
+card p1 battlefield "Card D" as @c4
+card p1 battlefield "Card D" as @c5
+card p1 battlefield "Card D" as @c6
+card p1 battlefield "Card D" as @c7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @c4
+p1 activate @c5
+p1 choose done
+p1 choose @c2
+p1 choose 0
+
+[expect]
+zone @c2 battlefield
+tapped @c2
+attacking @c2
+events TriggerPend 2
+stack 1

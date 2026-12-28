@@ -39,13 +39,25 @@ group! {
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::OpNamesNoPutter, "add-counters-op-names-no-putter"),
-    (M::PutterIsRecipientController, "counter-putter-is-recipient-controller"),
-    (M::RemoveOpNamesNoRemover, "remove-counters-op-names-no-remover"),
+    (
+        M::PutterIsRecipientController,
+        "counter-putter-is-recipient-controller",
+    ),
+    (
+        M::RemoveOpNamesNoRemover,
+        "remove-counters-op-names-no-remover",
+    ),
     (M::CostNamesNoPayer, "counter-cost-names-no-payer"),
-    (M::NoRemoverIsActiveSeat, "removal-by-no-player-is-the-active-seat"),
+    (
+        M::NoRemoverIsActiveSeat,
+        "removal-by-no-player-is-the-active-seat",
+    ),
     (M::RemoverIsHolder, "removal-by-the-holder"),
     (M::RemovalOneOccurrence, "removed-counters-one-occurrence"),
-    (M::DamageCountersNameNoPutter, "damage-counters-name-no-putter"),
+    (
+        M::DamageCountersNameNoPutter,
+        "damage-counters-name-no-putter",
+    ),
     (M::PutOneOccurrence, "put-counters-one-occurrence"),
 ];
 
@@ -97,6 +109,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "counters-from-a-real-infect-source-are-put-by-its-controller",
             "counters-from-a-stolen-infect-source-are-put-by-its-last-controller",
             "counters-from-real-wither-combat-damage-are-put-by-the-attacker",
+            "a-real-source-that-left-still-put-the-counters-its-damage-became",
         ],
     ),
     (
@@ -115,7 +128,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OpNamesNoPutter, "gx-core::exec::seat_ops"),
     (M::PutterIsRecipientController, "gx-core::replace::filters"),
     (M::RemoveOpNamesNoRemover, "gx-core::exec::seat_ops"),
-    (M::CostNamesNoPayer, "gx-core::control::activate::costs::counters"),
+    (
+        M::CostNamesNoPayer,
+        "gx-core::control::activate::costs::counters",
+    ),
     (M::NoRemoverIsActiveSeat, "gx-core::trigger::last_removed"),
     (M::RemoverIsHolder, "gx-core::trigger::program"),
     (M::RemovalOneOccurrence, "gx-core::trigger::last_removed"),

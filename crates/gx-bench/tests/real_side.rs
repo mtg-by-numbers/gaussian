@@ -23,6 +23,7 @@ const PERMIT: Permit = Permit {
     price: side::price::OWN,
     spells: None,
     cond: gx_prog::spell::Cond::NONE,
+    into_exile: false,
 };
 
 #[test]

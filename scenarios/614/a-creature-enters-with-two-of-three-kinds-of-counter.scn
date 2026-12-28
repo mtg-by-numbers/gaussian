@@ -1,0 +1,36 @@
+# A creature enters with two different counters from among menace, deathtouch and lifelink. Its controller names the one
+# it goes without (CR 614.12a, 122.1b).
+scenario a-creature-enters-with-two-of-three-kinds-of-counter
+cites 614.12a
+source cr-rule 614.12a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Night Runner" oracle 4afd88fa-f8bb-46d4-9ba7-09419e6f858c
+
+[setup]
+card p1 hand "Night Runner" as @one
+card p1 hand "Night Runner" as @two
+mana p1 {B}{B}{B}{B}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p1 choose 0
+p1 cast @two
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+counter @one menace 0
+counter @one deathtouch 1
+counter @one lifelink 1
+counter @two menace 1
+counter @two deathtouch 1
+counter @two lifelink 0

@@ -1,0 +1,52 @@
+# Four seats. The creature of Oracle id 3bba3b36 has three chorus counters and deals combat damage to
+# p2: the fourth is put, p1 draws and discards a land card. A land is no spell (CR 305.9), so p1 is
+# not asked whether to cast it: an option that cannot be done is not offered (CR 608.2d).
+scenario a-real-pirate-does-not-ask-about-a-discarded-card-that-cannot-be-cast
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Chorus Pirate" oracle 3bba3b36-f8d7-4fd6-892a-797226210b6e
+def "Bare Rock" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Chorus Pirate" as @m counter chorus 3
+card p1 hand "Bare Rock" as @a
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+counter @m chorus 4
+zone @a graveyard
+decision p1 priority damage
+count p1 stack 0

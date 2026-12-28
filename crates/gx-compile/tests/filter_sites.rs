@@ -333,6 +333,7 @@ fn listed(f: &Filter) {
         | F::ConvokedSource
         | F::HasAttached(_)
         | F::DealtDamageToPlayer { .. }
+        | F::CountersPut { .. }
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
         | F::AttachedToMatching(_)
@@ -474,6 +475,32 @@ fn blocking_an_object_compiles_and_gates_sites() {
         kind(two, Site::Routine, u16::MAX),
         Err("engine:filter blocking two objects".into())
     );
+}
+
+/// CR 508.1b, 603.2: "attacking that player" of a trigger has an atom of its own, and only where
+/// both the attacks and the event's player are read: a static's scope, a cost and a trigger's
+/// subject refuse it, and so does a filter that asks about the source's pairs beside it.
+#[test]
+fn attacking_the_events_player_compiles_and_gates_sites() {
+    use gx_prog::filter::atom;
+    let st = Subtypes::default();
+    let that = Filter::AttackingPlayer(Relation::EventSubject);
+    let kind = |f: Filter, site, fl| compile_with(&f, site, &st, fl).map(|c| c.atoms[0].kind);
+    assert_eq!(
+        kind(that.clone(), Site::Routine, fills::ROUTINE),
+        Ok(atom::ATTACKING_EVENT_PLAYER)
+    );
+    for (site, fl) in [
+        (Site::Static, fills::SCOPE),
+        (Site::Cost, 0),
+        (Site::TriggerSubject, 0),
+        (Site::Combat, 0),
+        (Site::Other, 0),
+    ] {
+        assert!(kind(that.clone(), site, fl).is_err());
+    }
+    let two = Filter::AllOf(vec![that, Filter::BlockingObject(ObjRef::Source)]);
+    assert!(kind(two, Site::Routine, u16::MAX).is_err());
 }
 
 #[test]

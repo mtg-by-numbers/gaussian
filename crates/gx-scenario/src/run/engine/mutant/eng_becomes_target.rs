@@ -30,6 +30,12 @@ group! {
     BecomesTargetOfAnything,
     /// What a permanent was a target of this turn is not remembered, so each time is the first (CR 603.2).
     TargetedTurnNotWritten,
+    /// That a permanent became tapped this turn is not remembered, so each time is the first (CR 603.2).
+    TappedTurnNotWritten,
+    /// Anything noted on a permanent this turn counts as "became tapped" (CR 603.2).
+    TappedTurnReadsAnyMark,
+    /// "Leaves the battlefield without dying" hears a permanent that dies too (CR 700.4 broken).
+    LeaveAliveHearsADeath,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +49,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastGroupFirstTargetOnly, "cast-group-first-target-only"),
     (M::BecomesTargetOfAnything, "becomes-target-of-anything"),
     (M::TargetedTurnNotWritten, "targeted-turn-not-written"),
+    (M::TappedTurnNotWritten, "tapped-turn-not-written"),
+    (M::TappedTurnReadsAnyMark, "tapped-turn-reads-any-mark"),
+    (M::LeaveAliveHearsADeath, "leave-alive-hears-a-death"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -137,6 +146,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.1"],
         &["the-first-time-as-a-target-of-its-controller-each-turn-is-heard-once"],
     ),
+    (
+        M::TappedTurnNotWritten,
+        &["701.26a"],
+        &["a-real-creature-untaps-the-first-time-it-becomes-tapped-in-a-turn"],
+    ),
+    (
+        M::TappedTurnReadsAnyMark,
+        &["701.26a"],
+        &["a-real-creature-that-cant-be-regenerated-still-becomes-tapped-for-the-first-time"],
+    ),
+    (
+        M::LeaveAliveHearsADeath,
+        &["603.1", "614.6"],
+        &[
+            "a-real-token-that-dies-has-not-left-without-dying",
+            "a-real-creature-exiled-instead-of-dying-left-without-dying",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -150,4 +177,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastGroupFirstTargetOnly, "gx-core::trigger::group"),
     (M::BecomesTargetOfAnything, "gx-core::trigger::program"),
     (M::TargetedTurnNotWritten, "gx-core::trigger::becomes_target"),
+    (M::TappedTurnNotWritten, "gx-core::trigger::tapped"),
+    (M::TappedTurnReadsAnyMark, "gx-core::trigger::cond"),
+    (M::LeaveAliveHearsADeath, "gx-view::trig_index::classes"),
 ];

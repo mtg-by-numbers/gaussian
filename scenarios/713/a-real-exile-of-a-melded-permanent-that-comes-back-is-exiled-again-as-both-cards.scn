@@ -1,0 +1,56 @@
+# d6b478d1-5015-49ba-b1aa-cbc2b08107a6 exiles a melded permanent of mana value 3 and returns it: both cards come back, each
+# under p2. "Exile it at the beginning of the next end step" then exiles both (CR 713.8c, 603.7c).
+scenario a-real-exile-of-a-melded-permanent-that-comes-back-is-exiled-again-as-both-cards
+cites 713.8c 603.7c
+source cr-rule 713.8c
+seats 4
+format commander
+tag exile delayed oracle multiplayer
+def "Stand-in Ruin" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Stand-in Part" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Stand-in Whole" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+def "Brief Return" oracle d6b478d1-5015-49ba-b1aa-cbc2b08107a6
+
+[setup]
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{9}
+mana p2 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+card p1 battlefield "Stand-in Ruin" as @land
+card p1 battlefield "Stand-in Part" as @part
+await @w "Stand-in Whole"
+card p2 hand "Brief Return" as @s
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @part
+p1 pass
+p2 cast @s target @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land battlefield
+zone @part battlefield
+controller @part p2
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @part exile

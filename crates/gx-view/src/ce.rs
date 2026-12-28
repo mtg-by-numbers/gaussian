@@ -22,7 +22,7 @@
 
 mod apart;
 mod build;
-mod builtin;
+pub(crate) mod builtin;
 pub(crate) mod cond;
 pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
 pub use cond::{designated, designation_gate, designations_given, seat_has};

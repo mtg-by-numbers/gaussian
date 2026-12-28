@@ -149,7 +149,7 @@ fn an_object_returned_from_elsewhere_is_refused() {
     ] {
         assert_eq!(
             lower::lower(&face_rec(&returned(object, zones))).unwrap_err(),
-            "shape:result before",
+            "shape:color count",
             "{zones}"
         );
     }

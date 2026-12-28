@@ -197,7 +197,8 @@ impl SeatView<'_> {
             dur::WHILE_ON_BATTLEFIELD
             | dur::WHILE_CONTROLLED
             | dur::WHILE_TAPPED
-            | dur::WHILE_PHASED_IN => out.until_object = self.named_obj_ref(r.until),
+            | dur::WHILE_PHASED_IN
+            | dur::UNTIL_CAST => out.until_object = self.named_obj_ref(r.until),
             dur::UNTIL_STEP | dur::WHILE_COUNTER => out.until_num = r.until,
             _ => {}
         }
@@ -305,6 +306,15 @@ impl SeatView<'_> {
                 }
                 out
             }
+            // Two masks of seats (`gx_prog::spell::tally::COUNTERS_PUT`).
+            link::COUNTERS_PUT => {
+                let turned = |m: u16| {
+                    (0..self.seats().min(MAX_SEATS) as u8)
+                        .filter(|&s| m >> s & 1 != 0)
+                        .fold(0u16, |m, s| m | 1 << self.rel(s))
+                };
+                turned(val & 0xFF) | turned(val >> 8) << 8
+            }
             link::FORETOLD
             | link::PLOTTED
             | link::WARPED
@@ -312,7 +322,7 @@ impl SeatView<'_> {
             | link::TURN_RULE
             | link::GAME_RULE
             | link::UNTAP_SKIP => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),
-            link::CAST_THIS_TURN | link::CHOSEN_PLAYER => u16::from(self.rel(val as u8)),
+            link::CHOSEN_PLAYER => u16::from(self.rel(val as u8)),
             _ => val,
         }
     }

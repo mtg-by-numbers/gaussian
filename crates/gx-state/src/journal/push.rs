@@ -26,6 +26,17 @@ fn pack_small(prior: &[u8]) -> [u8; 8] {
     }
 }
 
+/// The header bytes of `rec` with `plen` prior bytes.
+#[inline(always)]
+fn head_bytes(rec: UndoRec, plen: usize) -> [u8; UndoRec::SIZE] {
+    let (t, o, e) = (
+        rec.target.to_le_bytes(),
+        rec.offset.to_le_bytes(),
+        rec.event.to_le_bytes(),
+    );
+    [rec.region, plen as u8, t[0], t[1], o[0], o[1], e[0], e[1]]
+}
+
 impl<const LEN: usize> MarkBuffer<LEN> {
     /// Pushes one record: `rec`'s region, target, offset and event index, and
     /// the `prior` bytes the write is about to replace (`len` is set from it;
@@ -51,12 +62,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             return Ok(false);
         }
         let plen = prior.len();
-        let (t, o, e) = (
-            rec.target.to_le_bytes(),
-            rec.offset.to_le_bytes(),
-            rec.event.to_le_bytes(),
-        );
-        let hd = [rec.region, plen as u8, t[0], t[1], o[0], o[1], e[0], e[1]];
+        let hd = head_bytes(rec, plen);
         if (1..=8).contains(&plen) {
             const TOTAL: usize = UndoRec::SIZE + 8;
             let at = self.head();
@@ -84,10 +90,37 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         self.push_data_large(hd, prior)
     }
 
+    /// [`MarkBuffer::push_data`] of a whole row, whose length the caller's type gives: the
+    /// length tests and the copy are settled when it is compiled.
+    #[inline(always)]
+    pub fn push_image<const N: usize>(
+        &mut self,
+        rec: UndoRec,
+        prior: &[u8; N],
+    ) -> Result<bool, CapacityExceeded> {
+        if N <= 8 {
+            return self.push_data(rec, prior);
+        }
+        if !self.is_open() {
+            return Ok(false);
+        }
+        self.push_record(head_bytes(rec, N), prior)
+    }
+
     /// Out-of-line push for prior slices over 8 bytes, keeping the hot
     /// `<= 8`-byte path free of variable-length `memcpy` and padding logic.
     #[inline(never)]
     fn push_data_large(
+        &mut self,
+        hd: [u8; UndoRec::SIZE],
+        prior: &[u8],
+    ) -> Result<bool, CapacityExceeded> {
+        self.push_record(hd, prior)
+    }
+
+    /// Writes one record of over 8 prior bytes at the head.
+    #[inline(always)]
+    fn push_record(
         &mut self,
         hd: [u8; UndoRec::SIZE],
         prior: &[u8],

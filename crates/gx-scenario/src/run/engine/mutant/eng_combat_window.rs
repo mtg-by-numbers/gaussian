@@ -33,6 +33,10 @@ group! {
     /// A bound on the caster's first turns refuses the cast in other players'
     /// turns too (CR 109.5).
     TurnBoundBindsOtherTurns,
+    /// "Not during your first, second, or third turns" is over on the third (wrong, CR 601.3).
+    TurnBoundEndsEarly,
+    /// It still holds on the fourth (wrong, CR 601.3).
+    TurnBoundEndsLate,
     // fam-periods
     /// A window of one player's turns is open in every player's (CR 102.1).
     WindowAnyTurn,
@@ -42,6 +46,14 @@ group! {
     AddedCombatIsFirst,
     /// A trigger whose event names a part of the turn fires in any other (CR 505.1, 506.1).
     TrigWindowIgnored,
+    /// "After this main phase" adds its phases after a phase of any kind (wrong, CR 505.1, 500.8).
+    AddedPairAfterAnyPhase,
+    /// A combat phase added with a main phase after it comes alone (wrong, CR 500.8).
+    AddedCombatWithoutItsMain,
+    /// A combat phase added in a second main phase waits for an older pair's main phase (wrong, CR 500.8).
+    AddedCombatWaitsForOlderMain,
+    /// The main phase added with a combat phase goes when that combat is skipped (wrong, CR 500.11).
+    SkippedCombatTakesItsMain,
 }
 
 /// Engine point names.
@@ -60,10 +72,16 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BecomeBlockedUnannounced, "become-blocked-unannounced"),
     (M::AfterBlkSkipped, "after-blockers-opens-when-skipped"),
     (M::TurnBoundBindsOtherTurns, "turn-bound-binds-other-turns"),
+    (M::TurnBoundEndsEarly, "turn-bound-ends-early"),
+    (M::TurnBoundEndsLate, "turn-bound-ends-late"),
     (M::WindowAnyTurn, "window-any-players-turn"),
     (M::StepWindowAnyStep, "step-window-any-step"),
     (M::AddedCombatIsFirst, "first-combat-phase-is-any"),
     (M::TrigWindowIgnored, "trigger-window-ignored"),
+    (M::AddedPairAfterAnyPhase, "added-pair-after-any-phase"),
+    (M::AddedCombatWithoutItsMain, "added-combat-without-its-main"),
+    (M::AddedCombatWaitsForOlderMain, "added-combat-waits-for-an-older-main"),
+    (M::SkippedCombatTakesItsMain, "skipped-combat-takes-its-added-main"),
 ];
 
 /// No rule-wide mutants.
@@ -94,6 +112,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AfterBlkSkipped, &["506.8f"], &["after-blockers-closes-when-the-declare-blockers-step-is-skipped"]),
     (M::BecomeBlockedUnannounced, &["509.3c"], &["an-attacker-made-blocked-by-a-spell-becomes-blocked"]),
     (M::TurnBoundBindsOtherTurns, &["101.2"], &["a-real-spell-barred-in-its-casters-first-turns-is-cast-in-an-opponents-turn"]),
+    (M::TurnBoundEndsEarly, &["101.2"], &["a-real-planeswalker-is-cast-from-its-players-fourth-turn-on"]),
+    (M::TurnBoundEndsLate, &["101.2"], &["a-real-planeswalker-is-cast-from-its-players-fourth-turn-on"]),
     (M::WindowAnyTurn, &["506.8c"], &["a-real-spell-of-combat-on-an-opponents-turn-is-not-cast-in-its-casters-own"]),
     (M::StepWindowAnyStep, &["602.5"], &["a-real-ability-of-any-upkeep-step-is-offered-in-another-players-upkeep-only"]),
     (M::StepWindowAnyStep, &["601.3"], &["a-real-spell-of-its-casters-end-step-waits-for-that-players-own"]),
@@ -103,6 +123,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CastIgnored, &["601.3"], &["a-real-spell-after-an-opponents-upkeep-waits-for-the-draw-step"]),
     (M::ActIgnored, &["506.8b"], &["a-real-ability-before-blockers-closes-when-the-block-is-made"]),
     (M::TrigWindowIgnored, &["505.1"], &["a-real-trigger-of-a-spell-cast-in-your-main-phase-is-silent-in-combat"]),
+    (M::AddedPairAfterAnyPhase, &["505.1"], &["a-real-pair-of-phases-after-this-main-phase-is-not-added-in-combat"]),
+    (M::AddedCombatWaitsForOlderMain, &["500.8"], &[
+        "a-real-combat-added-after-a-pair-in-a-second-main-phase-comes-before-it",
+    ]),
+    (M::SkippedCombatTakesItsMain, &["500.11"], &[
+        "a-real-skip-of-an-added-combat-leaves-the-main-phase-after-it",
+        "a-real-skip-takes-one-of-two-combats-added-in-a-second-main-phase",
+    ]),
+    (M::AddedCombatWithoutItsMain, &["500.8"], &[
+        "a-real-sorcery-in-a-main-phase-adds-a-combat-and-a-main-phase",
+        "two-real-pairs-of-phases-added-in-one-main-phase-run-one-pair-after-the-other",
+        "a-real-pair-of-phases-added-in-an-added-main-phase-follows-that-phase",
+    ]),
     (M::TrigWindowIgnored, &["506.1"], &["a-real-trigger-of-dying-during-combat-is-silent-in-the-main-phase"]),
 ];
 
@@ -122,8 +155,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BecomeBlockedUnannounced, "gx-core::exec::enter_blocking"),
     (M::AfterBlkSkipped, "gx-core::control::cast::turn_bound"),
     (M::TurnBoundBindsOtherTurns, "gx-core::control::cast::turn_bound"),
+    (M::TurnBoundEndsEarly, "gx-core::control::cast::turn_bound"),
+    (M::TurnBoundEndsLate, "gx-core::control::cast::turn_bound"),
     (M::WindowAnyTurn, "gx-core::control::cast::turn_bound"),
     (M::StepWindowAnyStep, "gx-core::control::cast::turn_bound"),
     (M::AddedCombatIsFirst, "gx-core::control::cast::turn_bound"),
     (M::TrigWindowIgnored, "gx-core::trigger::cond"),
+    (M::AddedPairAfterAnyPhase, "gx-core::exec::route"),
+    (M::AddedCombatWithoutItsMain, "gx-core::exec::route"),
+    (M::AddedCombatWaitsForOlderMain, "gx-core::control::turn"),
+    (M::SkippedCombatTakesItsMain, "gx-core::control::turn"),
 ];

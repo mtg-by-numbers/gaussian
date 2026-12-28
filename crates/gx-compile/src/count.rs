@@ -61,6 +61,7 @@ use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::cda::CdaChange;
 use gx_ir::change::Change;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::statics::{StaticAbility, StaticCond};
 use gx_ir::value::Value;
 
 pub use gx_prog::count::{
@@ -72,7 +73,7 @@ pub use gx_prog::count::{
 use gx_prog::count::{
     COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, DISTINCT_COLOURS, DISTINCT_LAND_TYPES,
     EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_FORM,
-    EXT_TOKEN, SCALE_EXT, SCALE_MAX, SCALE_MIN, divided_word, pack_scale,
+    EXT_TOKEN, SCALE_EXT, SCALE_MAX, SCALE_MIN, divided_word, filtered_word, of_it, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -296,18 +297,30 @@ pub fn pump_parts(
     Ok(parts)
 }
 
-/// The filter of `v`, a set of permanents, for a count by the filter beside the static
-/// (`gx_prog::count::of_it::FILTERED`); `None` for any other number.
-fn by_filter(v: &Value) -> Option<&Filter> {
-    let Value::Count(set) = v else {
-        return None;
+/// The filter of `v`, a number over a set of permanents, for a count by the filter beside the static
+/// (`gx_prog::count::of_it::FILTERED`), and the count's word: how many they are, or their mana values
+/// or counters together (CR 107.1a, 122.1, 202.3); `None` for any other number.
+fn by_filter(v: &Value) -> Option<(&Filter, u64)> {
+    let (set, word) = match v {
+        Value::Count(set) => (&**set, filtered_word(of_it::EACH_ONE, 0)),
+        Value::Expr(e) => match &**e {
+            Expr::Sum(Prop::ManaValue, set) => (set, filtered_word(of_it::EACH_MANA_VALUE, 0)),
+            Expr::CountersIn(k, set) => {
+                let id = k.map_or(Ok(gx_prog::filter::atom::ANY_COUNTER), |k| {
+                    crate::routine::counter::of(k)
+                });
+                (set, filtered_word(of_it::EACH_COUNTERS, id.ok()?))
+            }
+            _ => return None,
+        },
+        _ => return None,
     };
-    match &**set {
+    match set {
         ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
             filter,
-        } => Some(filter),
+        } => Some((filter, word)),
         _ => None,
     }
 }
@@ -331,7 +344,7 @@ fn sizes(c: &Change) -> Vec<&Value> {
 /// constant stands around them.
 fn counted_by_filter<'a>(v: &'a Value, st: &Subtypes, found: &mut Vec<&'a Filter>) {
     if let Some((arg, _)) = cda::size_base(v, st) {
-        found.extend(by_filter(v).filter(|_| gx_prog::count::counts_filter(arg)));
+        found.extend(by_filter(v).filter(|(_, w)| *w == arg).map(|(f, _)| f));
         return;
     }
     let Value::Expr(e) = v else {
@@ -341,6 +354,19 @@ fn counted_by_filter<'a>(v: &'a Value, st: &Subtypes, found: &mut Vec<&'a Filter
         counted_by_filter(a, st, found);
         counted_by_filter(b, st, found);
     }
+}
+
+/// The condition of static `s` that its row needs. Beside a size that counts by a filter, "as long as
+/// enchanted permanent is a creature" says nothing and leaves its place free: a permanent that is no
+/// creature has no power or toughness to change (CR 208.3).
+pub fn needed_cond<'a>(s: &'a StaticAbility, parts: &[PartRow]) -> Option<&'a StaticCond> {
+    let sizes_only = s.scope == gx_ir::statics::Scope::Attached
+        && parts.iter().all(|p| p.op.count_word().is_some());
+    let filtered = |p: &PartRow| p.op.count_word().is_some_and(gx_prog::count::counts_filter);
+    let creature = matches!(&s.cond, Some(StaticCond::HostMatches(f))
+        if **f == Filter::Type(gx_ir::filter::CardType::Creature));
+    let needless = creature && sizes_only && parts.iter().any(filtered);
+    s.cond.as_ref().filter(|_| !needless)
 }
 
 /// The filter that rides beside a static of changes `changes` and parts `parts`, `None` when no part

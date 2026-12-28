@@ -325,7 +325,7 @@ fn transform_keeps_the_object_with_a_new_stamp() {
     t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
     assert!(t.live(a), "same object");
     let s = t.g.slots[a.slot as usize];
-    assert_eq!((s.face, s.status & status::TRANSFORMED != 0), (1, true));
+    assert_eq!(s.face, 1);
     assert!(s.timestamp > ts);
     assert_eq!(t.chars(a).0, 3);
     t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
@@ -489,14 +489,11 @@ fn a_transformed_card_that_leaves_shows_its_front() {
     t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
     t.run("DESTROY r0", &[a.to_u32()]).unwrap();
     let s = t.g.slots[a.slot as usize];
-    assert_eq!(
-        (s.zone, s.face, s.status & status::TRANSFORMED),
-        (zone::graveyard(0), 0, 0)
-    );
+    assert_eq!((s.zone, s.face), (zone::graveyard(0), 0));
 }
 
 /// 02 `SET_FACE`: `b` is the face-change code, `c` the face. Code 2 is a
-/// flip (CR 710.4): the flipped permanent has `FLIPPED`, never `TRANSFORMED`.
+/// flip (CR 710.4): the flipped permanent has `FLIPPED`.
 #[test]
 fn set_face_reads_the_code_from_b_and_the_face_from_c() {
     let mut t = Game::new();
@@ -505,7 +502,6 @@ fn set_face_reads_the_code_from_b_and_the_face_from_c() {
     let s = t.g.slots[a.slot as usize];
     assert_eq!(s.face, 1);
     assert_ne!(s.status & status::FLIPPED, 0, "flipped");
-    assert_eq!(s.status & status::TRANSFORMED, 0, "not transformed");
 }
 
 /// CR 701.27e: only an instant or sorcery face is refused; a face that is a

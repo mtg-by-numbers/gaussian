@@ -7,9 +7,11 @@
 
 use crate::chars::{self, sig};
 use crate::derive::Program;
+use crate::sba_cand::counter::each_kind;
 use gx_prog::filter::values;
 use gx_prog::subtype_kinds::CREATURE_TYPES;
 use gx_prog::table::name::{each, shares, stays};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::store::d06_layers::ChEntry;
 
 /// The most different values told apart.
@@ -55,6 +57,8 @@ impl Values {
             values::CARD_TYPES => self.mask |= sig::type_bits(sig),
             // CR 105.2: WUBRG; colourless is no colour.
             values::COLOURS => self.mask |= (sig >> gx_prog::filter::sig::COLOURS) as u32 & 0x1F,
+            // CR 105.5: the pair of an object of exactly two colours.
+            values::COLOUR_PAIRS => return self.add_pair(sig, every),
             // CR 201.2: the names; an object with none shares none.
             values::NAMES | values::ONE_NAME if e.name == 0 => {}
             // CR 201.2a: an object that shares a name with one counted has no new name.
@@ -92,6 +96,27 @@ impl Values {
                 }
             }
             _ => return None,
+        }
+        Some(())
+    }
+
+    /// Adds the kinds of counters on slot `s` (CR 122.1), for [`values::COUNTER_KINDS`]; `None` as
+    /// [`Self::add`] has it.
+    pub fn add_counters(&mut self, pool: &[CounterCell], s: &Slot, every: bool) -> Option<()> {
+        let mut all = Some(());
+        each_kind(pool, s, |id, _| {
+            all = all.and(self.note(u32::from(id), every));
+        });
+        all
+    }
+
+    /// Adds the colour pair of an object with signature `sig`, when it is exactly two colours (CR 105.5).
+    fn add_pair(&mut self, sig: u128, every: bool) -> Option<()> {
+        let of = (sig >> gx_prog::filter::sig::COLOURS) as u32 & 0x1F;
+        // Engine point: an object of three colours or more is a pair too.
+        let many = gx_state::mutant::on("colour-pairs-of-any-gold-object");
+        if of.count_ones() == 2 || many && of.count_ones() > 2 {
+            return self.note(of, every);
         }
         Some(())
     }

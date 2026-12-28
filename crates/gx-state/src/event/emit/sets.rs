@@ -18,6 +18,11 @@ use super::*;
 use crate::store::d01_store_identity_zones::Lki;
 use crate::store::d04_control_stack::{FrameResolve, FrameResolveSets};
 
+/// The kind bytes of the `Game` and the `Turn` frame (gx-core `control::FrameKind`, pinned equal by
+/// a gx-core test). A seat blob redacts what they count.
+pub const GAME_KIND: u8 = 0;
+pub const TURN_KIND: u8 = 1;
+
 /// The `Resolve` frame's kind byte: its index in 04's frame table
 /// (gx-core `control::FrameKind::Resolve`, which a gx-core test pins equal).
 pub const RESOLVE_KIND: u8 = 6;
@@ -38,6 +43,10 @@ pub mod choose_pick {
     /// Kinds that keep a second slot bitset, their candidates, after the pick
     /// set: LIBRARY 4, OBJECT 8, SET 12.
     pub const FRAMED_KINDS: u16 = 1 << 4 | 1 << 8 | 1 << 12;
+
+    /// The kind (`FrameChoose::kindx`) of the question about a card its player just drew: that it
+    /// is asked tells which card it is, so another seat sees no such frame (CR 402.3, 702.94a).
+    pub const DRAWN_KIND: u8 = 17;
 }
 
 /// The `Resolve` frame's `obj` field byte offset (04-frame-resolve.toml):

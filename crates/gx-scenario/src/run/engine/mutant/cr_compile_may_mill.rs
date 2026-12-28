@@ -20,6 +20,18 @@ group! {
     /// "Tap all" or "untap all" is not offered while there is none to tap or untap, though it
     /// applies to however many there are (wrong, CR 608.2d).
     AllOfNoneImpossible,
+    /// "You may attach it" is asked with nothing to attach or nothing left to attach it to
+    /// (wrong, CR 608.2d, 701.3b).
+    MayAttachNothingAsks,
+    /// "You may cast it, once each turn" is used up by the offer, with nothing cast (wrong, CR
+    /// 603.2h).
+    OnceMarkWithoutTheCast,
+    /// "You may cast an instant or sorcery spell" and "a noncreature spell" ask the front face
+    /// its card shows, not the face the spell would have (wrong, CR 601.3e).
+    CastTypeAskedOfTheCard,
+    /// "Tap any number. When you do" makes no trigger for a tap of none (wrong, CR 107.1c,
+    /// 603.12).
+    TapOfNoneIsNotDone,
 }
 
 const NOT_ASKED: &str = "an-optional-mill-the-library-cannot-meet-is-not-asked";
@@ -33,6 +45,14 @@ const TAPPED: &str = "a-real-tap-or-untap-offers-only-what-can-be-done";
 const FABRICATE: &str = "a-real-fabricate-creature-takes-counters-or-servos";
 const ENDURE: &str = "a-real-endure-with-the-creature-gone-makes-the-token-and-asks-nothing";
 const EVERY: &str = "a-real-tap-all-or-untap-all-is-offered-with-none-to-tap";
+const NO_EQUIPMENT: &str = "a-real-creature-that-returns-asks-nothing-with-no-equipment-there";
+const HOST_GONE: &str = "a-real-artifact-creature-that-has-left-asks-about-no-equipment";
+const DECLINED: &str = "a-real-artifact-whose-cast-is-turned-down-offers-one-again-in-the-turn";
+const NONCREATURE: &str = "a-real-free-cast-of-a-noncreature-spell-is-of-the-adventure";
+const SORCERY: &str = "a-real-free-cast-of-sorceries-is-of-the-adventure-of-a-creature";
+const INSTANT: &str = "a-real-free-cast-from-an-opponents-library-is-of-the-adventure";
+const NONE_TAPPED: &str = "a-real-saga-taps-no-artifact-and-its-trigger-is-still-made";
+const NONE_THERE: &str = "a-real-saga-with-no-artifact-to-tap-still-makes-its-trigger";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -45,6 +65,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ImpossibleOptionOffered, &["702.123a"], &[FABRICATE]),
     (M::ImpossibleOptionOffered, &["701.63a"], &[ENDURE]),
     (M::AllOfNoneImpossible, &["701.26b"], &[EVERY]),
+    (M::MayAttachNothingAsks, &["608.2d"], &[NO_EQUIPMENT, HOST_GONE]),
+    (M::OnceMarkWithoutTheCast, &["608.2g"], &[DECLINED]),
+    (M::CastTypeAskedOfTheCard, &["601.3e"], &[NONCREATURE, SORCERY, INSTANT]),
+    (M::TapOfNoneIsNotDone, &["107.1c"], &[NONE_TAPPED, NONE_THERE]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -53,6 +77,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MayPutNothingAsks, "gx-compile::routine::flow"),
     (M::ImpossibleOptionOffered, "gx-compile::routine::flow"),
     (M::AllOfNoneImpossible, "gx-compile::routine::flow"),
+    (M::MayAttachNothingAsks, "gx-compile::routine::flow"),
+    (M::OnceMarkWithoutTheCast, "gx-compile::routine::flow"),
+    (M::CastTypeAskedOfTheCard, "gx-compile::effects"),
+    (M::TapOfNoneIsNotDone, "gx-compile::routine::reflexive"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -63,5 +91,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::MayPutNothingAsks => "may-put-nothing-asks",
         M::ImpossibleOptionOffered => "impossible-option-offered",
         M::AllOfNoneImpossible => "all-of-none-is-impossible",
+        M::MayAttachNothingAsks => "may-attach-nothing-asks",
+        M::OnceMarkWithoutTheCast => "once-mark-without-the-cast",
+        M::CastTypeAskedOfTheCard => "cast-type-asked-of-the-card",
+        M::TapOfNoneIsNotDone => "tap-of-none-is-not-done",
     }
 }

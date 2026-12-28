@@ -5,8 +5,8 @@ gx_alloc::install!();
 
 use gx_front::json::parse;
 use gx_front::lower::ability;
-use gx_ir::effect::{Destination, Effect, KEPT, Pick};
-use gx_ir::filter::{ObjSet, PlayerRef, Zone};
+use gx_ir::effect::{Destination, Effect, KEPT, Pick, PickRule};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Zone};
 use gx_ir::value::Value;
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
@@ -93,14 +93,61 @@ fn a_library_and_another_constraint_are_refused() {
     ]);
     assert_eq!(library.expect_err("a library"), "shape:pick set");
     let names = lower(&[
-        choose(r#""AnyNumber""#, &cards("Hand"), r#"["DifferentNames"]"#),
+        choose(r#""AnyNumber""#, &cards("Hand"), r#"["NamedAfterOneEach"]"#),
         to_hand(SELECTED),
     ]);
     assert_eq!(
         names.expect_err("names"),
-        "SelectionConstraint::DifferentNames"
+        "SelectionConstraint::NamedAfterOneEach"
     );
     let named = cards("Graveyard").replace(r#""kind":"CardType","args":"Creature""#, r#""kind":"Name","args":"Stub""#);
     let by_name = lower(&[choose(r#""AnyNumber""#, &named, "[]"), to_hand(SELECTED)]);
     assert_eq!(by_name.expect_err("a card name"), "shape:pick name");
+}
+
+/// CR 608.2d: what holds for all the picks together is the pick's rule; one the engine has no rule
+/// for, or a second one, keeps the refusal.
+#[test]
+fn a_constraint_on_all_the_picks_is_the_rule_of_the_pick() {
+    let total = |cmp: &str| {
+        format!(
+            r#"{{"TotalProperty":{{"property":"ManaValue","comparison":"{cmp}",
+                "amount":{{"kind":"Constant","args":4}}}}}}"#
+        )
+    };
+    let rule = |constraints: &str| {
+        lower(&[
+            choose(r#""AnyNumber""#, &cards("Graveyard"), &format!("[{constraints}]")),
+            to_hand(SELECTED),
+        ])
+        .map(|e| pick(&e[0]).rule.clone())
+    };
+    let power = r#"{"DifferentProperty":"Power"}"#;
+    assert_eq!(rule(""), Ok(None));
+    assert_eq!(rule(power), Ok(Some(PickRule::Different(Prop::Power))));
+    assert_eq!(rule(r#""DifferentNames""#), Ok(Some(PickRule::DifferentNames)));
+    let four = PickRule::TotalAtMost(Prop::ManaValue, Value::Fixed(4));
+    assert_eq!(rule(&total("LessOrEqual")), Ok(Some(four)));
+    assert!(rule(&total("GreaterOrEqual")).is_err());
+    assert!(rule(&format!(r#"{power},"DifferentNames""#)).is_err());
+    assert!(rule(&format!(r#""AtRandom",{power}"#)).is_err());
+}
+
+/// CR 400.7, 608.2c: "that card", if it is still in exile, is one of the picks that is there; a
+/// pick that has to be in another zone is refused.
+#[test]
+fn a_pick_still_in_exile_is_a_test_of_the_kept_set() {
+    let still = |zone: &str| {
+        let ins = [
+            choose(r#""AnyNumber""#, &cards("Graveyard"), "[]"),
+            to_hand(&format!(
+                r#"{{"kind":"InZone","args":{{"objects":{SELECTED},"zone":"{zone}"}}}}"#
+            )),
+        ];
+        lower(&ins)
+    };
+    let set = ObjSet::MovedWhere(KEPT, Box::new(Filter::Zone(Zone::Exile)));
+    let e = still("Exile").expect("lowers");
+    assert_eq!(e[1..], [Effect::Move(set, Destination::Hand)]);
+    assert!(still("Graveyard").is_err());
 }

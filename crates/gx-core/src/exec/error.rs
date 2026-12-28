@@ -110,6 +110,8 @@ pub enum ExecError {
         spell: u32,
         /// The object the copy would target.
         cand: u32,
+        /// The seat that would control the copy.
+        by: u8,
         /// The op's destination register.
         dst: u8,
     },

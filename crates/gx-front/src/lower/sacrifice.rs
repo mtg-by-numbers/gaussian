@@ -74,6 +74,7 @@ fn single_counted(who: PlayerRef, from: ObjSet, count: Num) -> Effect {
                 up_to: false,
                 also: Vec::new(),
                 at_random: false,
+                rule: None,
                 keep: SAC_PICK_ID,
                 rest: None,
             })),

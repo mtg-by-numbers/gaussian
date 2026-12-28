@@ -250,7 +250,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DistinctCountsObjects,
         &["608.2h"],
-        &["a-real-spell-draws-for-each-different-mana-value-among-permanents"],
+        &[
+            "a-real-spell-draws-for-each-different-mana-value-among-permanents",
+            "a-real-attack-trigger-counts-the-kinds-of-counters-among-your-permanents",
+        ],
     ),
     (
         M::LargestGroupSkipsChangelings,

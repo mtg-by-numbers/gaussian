@@ -8,7 +8,11 @@
 //!
 //! | Change | Rule | CR | State |
 //! |---|---|---|---|
-//! | `Rule::NoMaxHandSize` | [`kind::NO_MAX_HAND`] | 402.2 | built |
+//! | `Rule::NoMaxHandSize` | [`kind::HAND_SIZE`] | 402.2 | built |
+//! | `Rule::HandSizeBy(n)` | [`kind::HAND_SIZE`], `n` | 402.2 | built |
+//! | `Rule::CantPlayLands` | [`kind::CANT_PLAY_LANDS`] | 305.2, 101.2 | built |
+//! | `Rule::CantBeCountered`, over spells on the stack | [`kind::CANT_BE_COUNTERED`], the filter the spells | 101.2, 701.6a | built (a condition refuses `engine:player rule scope`) |
+//! | `Rule::NoLegendRule`, over permanents | [`kind::NO_LEGEND_RULE`], the filter the permanents | 704.5j | built (as above) |
 //! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
 //! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | built |
@@ -33,13 +37,7 @@ use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::MAX_PER_FACE;
-use gx_prog::player_rule::{PlayerRule, kind};
-
-/// Whether the static's subject is its controller ("you"), the one subject a
-/// player rule serves: the reader walks the permanents a seat controls.
-fn seat_scope(sc: &IrScope) -> bool {
-    matches!(sc, IrScope::Players(PlayerSet::One(PlayerRef::You)))
-}
+use gx_prog::player_rule::{PlayerRule, kind, whom};
 
 /// The player rule a seat rule or a flash grant compiles to (CR 402.2, 305.2,
 /// 601.3e, 702.11c).
@@ -50,15 +48,27 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 kind: if crate::toggle::on("no-max-hand-grants-nothing") {
                     kind::NONE
                 } else {
-                    kind::NO_MAX_HAND
+                    kind::HAND_SIZE
                 },
                 ..PlayerRule::NONE
             },
-            Rule::ExtraLands(n) if *n > 0 => PlayerRule {
-                kind: kind::EXTRA_LANDS,
-                n: *n,
+            Rule::HandSizeBy(n) => PlayerRule {
+                kind: kind::HAND_SIZE,
+                n: *n as u8,
                 ..PlayerRule::NONE
             },
+            Rule::CantPlayLands => PlayerRule {
+                kind: kind::CANT_PLAY_LANDS,
+                ..PlayerRule::NONE
+            },
+            // The bits over the count hold the condition (`gate`): a count that reaches them refuses.
+            Rule::ExtraLands(n) if *n > 0 && gx_prog::player_rule::gate::count(*n) == *n => {
+                PlayerRule {
+                    kind: kind::EXTRA_LANDS,
+                    n: *n,
+                    ..PlayerRule::NONE
+                }
+            }
             // Zero more lands is no rule: the compile refuses rather than
             // serve a row the reader would count.
             Rule::ExtraLands(_) => return Err("engine:extra lands".to_owned()),
@@ -109,7 +119,7 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 },
             }
         }
-        Change::PlayRevealed { .. } => shown_rule(c, gx_prog::player_rule::ban::YOU),
+        Change::PlayRevealed { .. } => shown_rule(c, whom::CONTROLLER),
         // CR 601.3: the three play permissions (M1P-4).
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,
         _ => return Err("engine:player rule scope".to_owned()),
@@ -120,7 +130,29 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
 /// "you may choose not to untap this" ([`Rule::MayStayTapped`]), which the untap step asks the
 /// permanent's controller (CR 502.3).
 pub fn of_the_seat(s: &StaticAbility) -> bool {
-    untap_others(s) || stays_tapped(s)
+    untap_others(s) || stays_tapped(s) || over(s).is_some()
+}
+
+/// The kind of a rule about objects that the engine asks where it would matter, and those objects:
+/// spells that can't be countered (CR 701.6a), permanents the legend rule passes over (CR 704.5j).
+fn over(s: &StaticAbility) -> Option<(u8, &gx_ir::filter::Filter)> {
+    use gx_ir::filter::{ObjSet, Zone};
+    let (
+        [Change::Rule(r)],
+        IrScope::Objects(ObjSet::Zone {
+            zone,
+            players: None,
+            filter,
+        }),
+    ) = (s.changes.as_slice(), &s.scope)
+    else {
+        return None;
+    };
+    match (&**r, zone) {
+        (Rule::CantBeCountered, Zone::Stack) => Some((kind::CANT_BE_COUNTERED, filter)),
+        (Rule::NoLegendRule, Zone::Battlefield) => Some((kind::NO_LEGEND_RULE, filter)),
+        _ => None,
+    }
 }
 
 fn stays_tapped(s: &StaticAbility) -> bool {
@@ -194,7 +226,16 @@ pub fn seat_static(
     Ok(())
 }
 
-/// Compiles play permissions that hold under a condition ("as long as this attacked this turn, you
+/// Whether the engine asks a condition of the rule `c` makes ([`gx_prog::player_rule::gate::takes`]).
+fn takes_condition(c: &Change) -> bool {
+    match c {
+        Change::Rule(r) => matches!(**r, Rule::Hexproof | Rule::ExtraLands(_)),
+        Change::FlashFor(_) => true,
+        c => crate::routine::m1p::permit::is_permit(c),
+    }
+}
+
+/// Compiles player rules that hold under a condition ("as long as this attacked this turn, you
 /// may play the top card of your library"; CR 611.3a, 601.3) into `face`, each with the place of the
 /// condition in `repl_conds` ([`gx_prog::player_rule::gate`]).
 fn permit_while(
@@ -208,11 +249,7 @@ fn permit_while(
         cond: None,
         ..s.clone()
     };
-    if !free
-        .changes
-        .iter()
-        .all(crate::routine::m1p::permit::is_permit)
-    {
+    if !free.changes.iter().all(takes_condition) {
         return refused();
     }
     // "Once during each of your turns" is a bit of the limited permission.
@@ -244,6 +281,7 @@ fn seat_cond(
 ) -> Result<gx_prog::spell::Cond, Refusal> {
     use gx_ir::flow::Cond as IrCond;
     use gx_ir::statics::StaticCond;
+    use gx_ir::value::{Cmp, Value};
     use gx_prog::spell::{Cond, cond};
     match c {
         // `holds_view` reads the source's state and counters (CR 122.1).
@@ -255,6 +293,24 @@ fn seat_cond(
         StaticCond::DuringYourTurn => {
             crate::replace::turn::repl_cond(&IrCond::ActivePlayerIs(PlayerRef::You), st, false)
         }
+        StaticCond::ControlsWhere { filter, n } => {
+            let set = gx_ir::filter::ObjSet::Zone {
+                zone: gx_ir::filter::Zone::Battlefield,
+                players: None,
+                filter: (**filter).clone(),
+            };
+            let count = Value::Count(Box::new(set));
+            let least = IrCond::Compare(count, Cmp::Ge, Value::Fixed(i32::from(*n)));
+            crate::replace::turn::repl_cond(&least, st, false)
+        }
+        StaticCond::SomePlayer(PlayerSet::Opponents(PlayerRef::You), one) => match &**one {
+            StaticCond::TurnHistory(h, n) => {
+                let least = Value::Fixed(i32::from(*n));
+                let some = IrCond::OpponentHistory(*h, Cmp::Ge, least);
+                crate::replace::turn::repl_cond(&some, st, false)
+            }
+            _ => Err("engine:player rule scope".to_owned()),
+        },
         _ => Err("engine:player rule scope".to_owned()),
     }
 }
@@ -267,11 +323,19 @@ fn untap_rule(
     st: &Subtypes,
     face: &mut crate::layout::Row,
 ) -> Result<(), Refusal> {
-    let mut rule = unconditional(s, st)?;
+    let mut rule = match over(s) {
+        // The filter names "you" itself, so the rule is asked for every object.
+        Some((k, f)) => PlayerRule {
+            kind: k | whom::EACH,
+            n: 0,
+            filter: crate::filter::compile(f, Site::Other, st)?,
+        },
+        None => unconditional(s, st)?,
+    };
     match &s.cond {
         None => {}
-        // The untap step reads no condition of "may stay tapped".
-        Some(_) if rule.kind == kind::KEEP_TAPPED => {
+        // Only the rule that untaps in other players' steps is read with a condition.
+        Some(_) if rule.kind != kind::UNTAP_OTHERS => {
             return Err("engine:player rule scope".to_owned());
         }
         Some(c @ gx_ir::statics::StaticCond::SourceMatches(_)) => {
@@ -305,14 +369,12 @@ fn unconditional(s: &StaticAbility, st: &Subtypes) -> Result<PlayerRule, Refusal
     Ok(rule)
 }
 
-/// The code of the players `who` in a rule that binds players relative to its controller
-/// ([`gx_prog::player_rule::ban`]).
+/// The bits of the players `who` ([`whom`]), relative to the controller of the rule's source.
 fn bound(who: PlayerSet) -> Option<u8> {
-    use gx_prog::player_rule::ban;
     match who {
-        PlayerSet::One(PlayerRef::You) => Some(ban::YOU),
-        PlayerSet::Opponents(PlayerRef::You) => Some(ban::OPPONENTS),
-        PlayerSet::All => Some(ban::EACH),
+        PlayerSet::One(PlayerRef::You) => Some(whom::CONTROLLER),
+        PlayerSet::Opponents(PlayerRef::You) => Some(whom::OPPONENTS),
+        PlayerSet::All => Some(whom::EACH),
         _ => None,
     }
 }
@@ -342,8 +404,8 @@ fn shown_rule(c: &Change, who: u8) -> PlayerRule {
     };
     let cards = if hand { shown::HAND } else { 0 };
     PlayerRule {
-        kind: kind::SHOWN,
-        n: who | cards | if alone { shown::ALONE } else { 0 },
+        kind: kind::SHOWN | who,
+        n: cards | if alone { shown::ALONE } else { 0 },
         ..PlayerRule::NONE
     }
 }
@@ -367,7 +429,7 @@ pub fn ban(
         st,
     )?)?;
     let n = match cond {
-        None => who_code,
+        None => 0,
         Some(ir_cond) => {
             let c = crate::replace::turn::repl_cond(ir_cond, st, true)?;
             let k = u8::try_from(face.repl_conds.len())
@@ -375,11 +437,11 @@ pub fn ban(
                 .filter(|&k| k < 8)
                 .ok_or("engine:conditional replacement rows")?;
             face.repl_conds.push((c, crate::replace::filter::ANY));
-            ban::encode_cond(who_code, k)
+            ban::encode_cond(k)
         }
     };
     face.player_rules.push(PlayerRule {
-        kind: kind::CANT_CAST,
+        kind: kind::CANT_CAST | who_code,
         n,
         filter,
     });
@@ -397,23 +459,23 @@ pub fn skip_step(
 ) -> Result<(), Refusal> {
     use crate::replace::filter as rf;
     use gx_ir::ability::Step;
-    use gx_prog::player_rule::{ban, skip};
+    use gx_prog::player_rule::skip;
 
     if !matches!(step, Step::Untap | Step::Upkeep | Step::Draw) {
         return Err("engine:skip step section".to_owned());
     }
     let step_id = crate::layout::parts::step_id(step);
     let (who_code, affected) = match who {
-        PlayerSet::One(PlayerRef::You) => (ban::YOU, rf::YOU),
-        PlayerSet::Opponents(PlayerRef::You) => (ban::OPPONENTS, rf::OPPONENT),
-        PlayerSet::All => (ban::EACH, rf::ANY),
+        PlayerSet::One(PlayerRef::You) => (whom::CONTROLLER, rf::YOU),
+        PlayerSet::Opponents(PlayerRef::You) => (whom::OPPONENTS, rf::OPPONENT),
+        PlayerSet::All => (whom::EACH, rf::ANY),
         _ => return Err("engine:skip step players".to_owned()),
     };
     if face.player_rules.len() >= MAX_PER_FACE {
         return Err("engine:player rules".to_owned());
     }
     let n = match cond {
-        None => skip::encode(who_code, step_id),
+        None => skip::encode(step_id),
         Some(ir_cond) => {
             let c = crate::replace::turn::repl_cond(ir_cond, st, false)?;
             let k = u8::try_from(face.repl_conds.len())
@@ -425,28 +487,51 @@ pub fn skip_step(
         }
     };
     face.player_rules.push(PlayerRule {
-        kind: kind::SKIP_STEP,
+        kind: kind::SKIP_STEP | who_code,
         n,
         ..PlayerRule::NONE
     });
     Ok(())
 }
 
+/// `rule` for the players `who` ([`whom`]). A play permission, a boast discount and the untap rules
+/// are read for the controller alone, and a filter that speaks of a player means the controller of the
+/// source, not the player who is bound (CR 109.5).
+fn for_players(mut rule: PlayerRule, who: u8) -> Result<PlayerRule, Refusal> {
+    let read = matches!(
+        rule.kind,
+        kind::HAND_SIZE
+            | kind::EXTRA_LANDS
+            | kind::CANT_PLAY_LANDS
+            | kind::FLASH_FOR
+            | kind::HEXPROOF
+            | kind::RETAIN_MANA
+    );
+    if who != whom::CONTROLLER {
+        if !read || rule.filter.ctx_reads != 0 {
+            return Err("engine:player rule scope".to_owned());
+        }
+        rule.kind |= who;
+    }
+    Ok(rule)
+}
+
 /// Compiles a static ability whose subject is a player into `out`: `Ok(true)`
 /// when it is one (every change a player rule), `Ok(false)` when its subject
 /// is an object and it belongs to the layer walk.
 pub fn row(s: &StaticAbility, st: &Subtypes, out: &mut Vec<PlayerRule>) -> Result<bool, Refusal> {
-    let untaps = untap_others(s);
-    if !untaps && !matches!(s.scope, IrScope::Players(_)) {
-        return Ok(false);
-    }
+    let players = match &s.scope {
+        IrScope::Players(p) => Some(*p),
+        _ if untap_others(s) => None,
+        _ => return Ok(false),
+    };
     if s.cond.is_some() {
         return Err("engine:player rule scope".to_owned());
     }
-    if untaps {
+    let Some(players) = players else {
         out.push(unconditional(s, st)?);
         return Ok(true);
-    }
+    };
     if let Some(rules) = shown(s) {
         out.extend(rules?);
         return if out.len() > MAX_PER_FACE {
@@ -455,14 +540,12 @@ pub fn row(s: &StaticAbility, st: &Subtypes, out: &mut Vec<PlayerRule>) -> Resul
             Ok(true)
         };
     }
-    if !seat_scope(&s.scope) {
-        return Err("engine:player rule scope".to_owned());
-    }
+    let who = bound(players).ok_or("engine:player rule scope")?;
     if s.changes.is_empty() {
         return Err("engine:player rule scope".to_owned());
     }
     for c in &s.changes {
-        out.push(one(c, st)?);
+        out.push(for_players(one(c, st)?, who)?);
     }
     if out.len() > MAX_PER_FACE {
         return Err("engine:player rules".to_owned());

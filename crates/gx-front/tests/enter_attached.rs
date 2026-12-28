@@ -1,5 +1,5 @@
 //! `CreateTokens` whose `entry.states` is one `AttachedTo` lowers to
-//! `Effect::CreateTokensAttached` (CR 303.4f, 303.7, 701.7a); any other state,
+//! `EnterState::AttachedTo` (CR 303.4f, 303.7, 701.7a); any other state,
 //! two states, counters beside it, or several players keep the refusal
 //! `engine:token entry` or `engine:token controller`. The samples are written
 //! by hand in the parser's shape: no card text.
@@ -8,6 +8,7 @@ gx_alloc::install!();
 
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::ObjRef;
+use gx_front::ir::tokens::EnterState;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::effects_of;
 
@@ -37,7 +38,10 @@ const SOURCE: &str = r#"{"kind":"Source"}"#;
 
 fn host_of(v: &Value) -> Result<(ObjRef, bool), String> {
     match effects_of(v)?.as_slice() {
-        [Effect::CreateTokensAttached(_, h, t)] => Ok((*h, *t)),
+        [Effect::TokensEnter(x)] => match x.state {
+            EnterState::AttachedTo(h) => Ok((h, matches!(x.make, Effect::CreateTokensTapped(_)))),
+            s => Err(format!("{s:?}")),
+        },
         x => Err(format!("{x:?}")),
     }
 }

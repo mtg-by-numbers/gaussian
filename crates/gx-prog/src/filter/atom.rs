@@ -239,9 +239,8 @@ pub const WAS_DEALT_DAMAGE_BY_SOURCE: u8 = 45;
 pub const CONVOKED_SOURCE: u8 = 46;
 /// Candidate dealt damage to a player this turn (CR 120.3a, 510.2): `value` is
 /// [`player_damage::relation`] bits plus [`player_damage::COMBAT`] for combat damage only.
-/// Read against [`Candidate::dealt_seats`](super::Candidate::dealt_seats) (or
-/// [`Candidate::dealt_combat_seats`](super::Candidate::dealt_combat_seats)) and the
-/// ability controller's seat; `EQ` did, `NE` did not.
+/// Read against [`Candidate::seat_history`](super::Candidate::seat_history); `EQ` did, `NE`
+/// did not.
 pub const DEALT_DAMAGE_TO_PLAYER: u8 = 47;
 /// Current characteristics of the permanent the candidate is attached to
 /// (`value` is a [`host`] bitmask; CR 301.5, 303.4, 613): `EQ` holds when every
@@ -333,6 +332,14 @@ pub const SHARES_TYPE: u8 = 49;
 /// [`seat_quality`], read by `gx-core::target::quality` alone. The rest of its filter is what one
 /// player's objects are counted by; no object passes a filter with this atom.
 pub const SEAT_QUALITY: u8 = 67;
+/// Counters were put on the candidate this turn (CR 122.6): `value` is who put them and, with
+/// [`counters_put::PLUS_ONE`], that they were +1/+1 counters. Read against
+/// [`Candidate::seat_history`](super::Candidate::seat_history); `EQ` were, `NE` were not.
+pub const COUNTERS_PUT: u8 = 68;
+/// The candidate attacks the player the triggering event names (CR 508.1b, 603.2), and not a
+/// planeswalker of that player: read against the [`blocked_by::SOURCE`] bit, as
+/// [`BLOCKING_EVENT_OBJECT`] is, and never beside an atom about a pair of the source.
+pub const ATTACKING_EVENT_PLAYER: u8 = 69;
 /// The colour bits (white to green; CR 105.1) of the signature's colour field that
 /// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
 pub const SHARED_COLOURS: u32 = 0x1f;
@@ -494,6 +501,10 @@ pub const ROWS: &[Row] = &[
     row!(ALIKE, needs: n::TARGETS | n::SUBTYPES, parts: p::TARGETS, chars: cf::CHARS_TYPES | cf::CHARS_SUBTYPES),
     // CR 115.1: read of a seat, never of a candidate object.
     row!(SEAT_QUALITY),
+    // CR 122.6: the candidate's own per-turn mark of the seats that put counters on it.
+    row!(COUNTERS_PUT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    // CR 508.1b, 603.2: combat rows and the player the stack object's event names.
+    row!(ATTACKING_EVENT_PLAYER, needs: n::DEFENDER | n::EVENT_PLAYER, parts: p::COMBAT | p::EVENT_PLAYER, own: f::COMBAT, ctx: f::STACK),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -618,6 +629,44 @@ pub mod player_damage {
     pub const RELATION: i16 = 3;
     /// Only combat damage counts (CR 510.2).
     pub const COMBAT: i16 = 4;
+}
+
+/// The `value` of a [`COUNTERS_PUT`] atom (CR 122.6, 102.2).
+pub mod counters_put {
+    /// By the ability's controller.
+    pub const YOU: i16 = 0;
+    /// By an opponent of the ability's controller.
+    pub const OPPONENT: i16 = 1;
+    /// By any player.
+    pub const ANYONE: i16 = 2;
+    /// Mask of who.
+    pub const WHO: i16 = 3;
+    /// Only +1/+1 counters count.
+    pub const PLUS_ONE: i16 = 4;
+}
+
+/// [`Candidate::seat_history`](super::Candidate::seat_history): what the object did to players,
+/// or players to it, this turn. Each history is two bits, "you" and above it "an opponent", as
+/// the ability's controller is when the candidate is filled (CR 109.5, 102.2).
+pub mod seat_history {
+    /// It dealt damage to the player (CR 120.3a).
+    pub const DAMAGED: u32 = 0;
+    /// It dealt combat damage to the player (CR 510.2).
+    pub const COMBAT_DAMAGED: u32 = 2;
+    /// The player put counters on it (CR 122.6).
+    pub const COUNTERS: u32 = 4;
+    /// The player put +1/+1 counters on it.
+    pub const PLUS_ONE: u32 = 6;
+
+    /// The bits of the history at `of` for an object whose record names the seats `seats`, said
+    /// of the controller `you`.
+    pub const fn bits(of: u32, seats: u8, you: u8) -> u8 {
+        let me = match 1u8.checked_shl(you as u32) {
+            Some(b) => b,
+            None => 0,
+        };
+        ((seats & me != 0) as u8 | ((seats & !me != 0) as u8) << 1) << of
+    }
 }
 
 /// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.

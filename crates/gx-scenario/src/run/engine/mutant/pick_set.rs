@@ -17,6 +17,9 @@ group! {
     PickUpToSwapped,
     /// The first player left is chosen, whatever was drawn (wrong, CR 608.2h).
     SeatAtRandomTakesFirst,
+    /// Any objects may be picked together, whatever they must differ in or may add up to (wrong, CR
+    /// 608.2d).
+    PickRuleIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine variant turns on.
@@ -24,6 +27,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PickAtRandomTakesFirst, "random-pick-takes-first"),
     (M::PickAtRandomRepeats, "random-pick-repeats"),
     (M::SeatAtRandomTakesFirst, "random-seat-takes-first"),
+    (M::PickRuleIgnored, "pick-rule-ignored"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -62,6 +66,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2d"],
         &["a-real-spell-returns-up-to-as-many-as-the-colours-spent"],
     ),
+    (
+        M::PickRuleIgnored,
+        &["608.2d", "701.8a", "701.23", "201.2b", "709.4b"],
+        &[
+            "cards-picked-for-different-names-have-no-name-of-a-split-card-among-them",
+            "a-split-card-is-picked-by-the-mana-value-of-both-halves",
+            "a-real-search-finds-cards-of-different-names-only",
+            "a-creature-of-each-power-is-chosen-and-the-others-are-destroyed",
+            "creatures-of-different-powers-are-picked-one-of-each-power",
+            "cards-of-different-mana-values-return-one-of-each",
+            "permanent-cards-of-different-names-return-one-of-each",
+            "picks-stay-within-their-total-mana-value",
+            "picks-stay-within-the-power-the-dying-creature-had",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -70,4 +89,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickAtRandomRepeats, "gx-core::exec::choice"),
     (M::SeatAtRandomTakesFirst, "gx-core::exec::choice"),
     (M::PickUpToSwapped, "gx-compile::routine::pick"),
+    (M::PickRuleIgnored, "gx-core::control::choose::rule"),
 ];

@@ -1,0 +1,30 @@
+# The copy of a prepared creature's spell is in exile (CR 723.2b) and is no card (CR 108.2): a creature whose power is the
+# number of instant and sorcery cards its controller owns in exile and graveyard does not count it.
+scenario a-prepared-copy-in-exile-is-not-counted-as-a-card
+cites 108.2 723.2b
+source cr-rule 108.2
+seats 2
+format duel
+tag copy designation oracle
+engine-only "the creature is prepared by an op: a trigger would only add its cause to the copy that is counted or not"
+def "Stand-in Collector" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+def "Counting Drake" oracle c8b4eba6-88ce-42d7-a235-5a4765a4a981
+
+[setup]
+card p1 battlefield "Stand-in Collector" as @collector
+card p1 battlefield "Counting Drake" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @d 0
+
+[actions]
+p1 op DESIGNATE @collector prepared 0
+
+[expect]
+prepared @collector
+count p1 exile 1
+power @d 0

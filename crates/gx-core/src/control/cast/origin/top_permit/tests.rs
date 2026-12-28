@@ -14,7 +14,7 @@ const fn rule(kind: u8, n: u8, needs: u16) -> PlayerRule {
 /// Card 3's face 1: a rule that is not a permission, then two that are,
 /// with filters unlike each other's and [`Filter::ANY`].
 const RULES: [PlayerRule; 3] = [
-    rule(kind::NO_MAX_HAND, 0, 0),
+    rule(kind::HAND_SIZE, 0, 0),
     rule(kind::PLAY_FROM_TOP, permit::LOOK | permit::ANY_MANA, 1),
     rule(kind::CAST_FROM_HAND_FREE, 0, 2),
 ];

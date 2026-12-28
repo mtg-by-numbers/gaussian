@@ -37,6 +37,7 @@ pub(super) struct Aside<'e> {
     cost_x: i16,
     x_value: u8,
     ban_for: Option<crate::control::cast::ban::Asked>,
+    face_for: u8,
 }
 
 impl<'e> Aside<'e> {
@@ -71,6 +72,7 @@ impl<'e> Aside<'e> {
             cost_x: replace(&mut cx.cost_x, gx_prog::filter::X_UNANNOUNCED),
             x_value: take(&mut cx.x_value),
             ban_for: cx.ban_for.take(),
+            face_for: take(&mut cx.face_for),
         }
     }
 
@@ -107,6 +109,7 @@ impl<'e> Aside<'e> {
         cx.cost_x = self.cost_x;
         cx.x_value = self.x_value;
         cx.ban_for = self.ban_for.take();
+        cx.face_for = self.face_for;
     }
 }
 
