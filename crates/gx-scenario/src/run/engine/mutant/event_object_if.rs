@@ -10,6 +10,8 @@ group! {
     SubjectIfNotTestedAtEvent,
     /// The object is not tested again as the ability resolves (wrong, CR 603.4).
     SubjectIfNotRetested,
+    /// "Two or more other creatures" counts the event's object with the others (wrong, CR 603.4).
+    OthersHoldTheSubject,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -30,6 +32,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-real-enters-trigger-finds-no-counter-left-as-it-resolves"],
     ),
+    (
+        M::SubjectIfNotRetested,
+        &["603.4"],
+        &["a-real-trigger-for-the-sixth-of-a-land-type-finds-too-few-others-later"],
+    ),
+    (
+        M::OthersHoldTheSubject,
+        &["603.4"],
+        &["a-real-exile-of-an-arriving-creature-asks-for-two-others"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -42,6 +54,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::SubjectIfNotRetested,
         "gx-front::lower::lanes::evsubj_ref",
     ),
+    (
+        M::OthersHoldTheSubject,
+        "gx-front::lower::lanes::evsubj_ref",
+    ),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -49,5 +65,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::SubjectIfNotTestedAtEvent => "subject-if-not-tested-at-event",
         M::SubjectIfNotRetested => "subject-if-not-retested",
+        M::OthersHoldTheSubject => "subject-is-one-of-the-others",
     }
 }

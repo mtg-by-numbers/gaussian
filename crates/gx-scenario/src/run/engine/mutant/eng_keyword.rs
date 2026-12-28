@@ -28,6 +28,8 @@ group! {
     /// A regeneration shield replaces a destruction that can't be regenerated
     /// (CR 701.19c).
     NoRegenShieldApplies,
+    /// "Can't be regenerated this turn" is not asked when a permanent would be destroyed (CR 701.19c).
+    RegenerationBanUnread,
     /// A reselected attacker may be pointed at its own controller (CR 508.7c).
     ReselectOffersAttackingSeat,
     /// A trigger's subject test reads no characteristic of its source, so
@@ -117,6 +119,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnkickedLookaheadReadsKickedTarget, "unkicked-lookahead-reads-kicked-target"),
     (M::GiftDeadEndUnchecked, "gift-dead-end-unchecked"),
     (M::NoRegenShieldApplies, "no-regen-shield-applies"),
+    (M::RegenerationBanUnread, "regeneration-ban-unread"),
     (M::ReselectOffersAttackingSeat, "reselect-offers-attacking-seat"),
     (M::TriggerOperandUnread, "trigger-operand-unread"),
     (M::SubjectCountersReadNone, "subject-counters-read-none"),
@@ -189,6 +192,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-destroy-that-cant-be-regenerated-ignores-the-shield",
             "cant-be-regenerated-does-not-stop-the-regenerate-ability",
+        ],
+    ),
+    (
+        M::RegenerationBanUnread,
+        &["701.19c"],
+        &[
+            "a-real-creature-that-cant-be-regenerated-leaves-its-shield-unused",
+            "real-damage-that-forbids-regenerating-kills-what-had-a-shield",
         ],
     ),
     (
@@ -369,6 +380,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnkickedLookaheadReadsKickedTarget, "gx-core::control::cast"),
     (M::GiftDeadEndUnchecked, "gx-core::control::cast::announce"),
     (M::NoRegenShieldApplies, "gx-core::replace::regen"),
+    (M::RegenerationBanUnread, "gx-core::replace::regen"),
     (M::ReselectOffersAttackingSeat, "gx-core::control::combat::reselect"),
     (M::TriggerOperandUnread, "gx-core::trigger::operand"),
     (M::SubjectCountersReadNone, "gx-core::trigger::cond"),

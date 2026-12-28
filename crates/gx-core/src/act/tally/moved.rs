@@ -1,6 +1,6 @@
 //! `gx-core::act::tally::moved`: the watches of what moved a card or a permanent (CR 400.7):
-//! `gx_prog::spell::tally::edge::DISCARDED`, `SACRIFICED` and `LEFT_BATTLEFIELD`,
-//! and `PUT_INTO_GRAVEYARD`, read once the batch is written ([`to_graveyard`]). One look at each
+//! `gx_prog::spell::tally::edge::DISCARDED`, `SACRIFICED` and `LEFT_BATTLEFIELD`, an object put
+//! from one zone into another (`edge::moved`), and `PUT_INTO_GRAVEYARD`, read once the batch is written ([`to_graveyard`]). One look at each
 //! `ZoneMove` row of a batch. The caller asks first whether the program has any watch: one with none
 //! never gets here.
 
@@ -10,6 +10,20 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
 use super::{ActError, Pre, ReplError, edge, watch_hits};
+
+/// The zone code of [`edge::moved`] for zone number `z` at `n` seats, `None` for a reserved zone.
+fn code(z: u8, n: usize) -> Option<u8> {
+    let k = zone::kind(z, n) as u8;
+    (k < edge::ANY_ZONE).then_some(k)
+}
+
+const _: () = {
+    use ZoneKind as Z;
+    assert!(Z::Library as u8 == edge::LIBRARY && Z::Hand as u8 == edge::HAND);
+    assert!(Z::Graveyard as u8 == edge::GRAVEYARD && Z::Battlefield as u8 == edge::BATTLEFIELD);
+    assert!(Z::Stack as u8 == edge::STACK && Z::Exile as u8 == edge::EXILE);
+    assert!(Z::Command as u8 == edge::COMMAND && edge::COMMAND < edge::ANY_ZONE);
+};
 
 /// Counts batch row `i`, the move `ev` of slot `si` between two zones, in the watches of its edge:
 /// now, or for a card that a graveyard gets once the batch is written. `leaves` is whether a
@@ -29,7 +43,7 @@ where
         !pcx.prog.history_watches().is_empty(),
         "the caller asks for watches first"
     );
-    scan(g, d, pcx, (ev, si, leaves), pulled, pre)?;
+    scan(g, d, pcx, (ev, si, (from, to), leaves), pulled, pre)?;
     if to_graveyard(g, pcx.prog, (si, from, to)) {
         pre.read_after(i);
     }
@@ -42,7 +56,7 @@ fn scan<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    (ev, si, leaves): (&Event, usize, bool),
+    (ev, si, (from, to), leaves): (&Event, usize, (u8, u8), bool),
     pulled: &mut bool,
     pre: &mut Pre<'_>,
 ) -> Result<(), ActError>
@@ -55,8 +69,14 @@ where
         Some(Cause::Sacrifice) => Some(edge::SACRIFICED),
         _ => None,
     };
+    let [exact, into] = between(g, si, (from, to), leaves);
     // CR 603.6c: a sacrificed permanent left the battlefield as well.
-    let crossed = [by_cause, leaves.then_some(edge::LEFT_BATTLEFIELD)];
+    let crossed = [
+        by_cause,
+        leaves.then_some(edge::LEFT_BATTLEFIELD),
+        exact,
+        into,
+    ];
     if !watches.iter().any(|w| crossed.contains(&Some(w.edge)))
         || gx_state::mutant::on("move-watch-counts-nothing")
     {
@@ -79,6 +99,7 @@ where
         let by = if gx_state::mutant::on("move-watch-counts-for-the-active-player") {
             active
         } else if what == edge::DISCARDED
+            || what & edge::MOVED != 0 && !gx_state::mutant::on("moved-watch-reads-controller")
             || what == edge::SACRIFICED && gx_state::mutant::on("sacrifice-watch-reads-owner")
         {
             slot.owner()
@@ -98,6 +119,36 @@ where
         }
     }
     Ok(())
+}
+
+/// The edges of a move from zone `from` to `to` of the object in slot `si` (CR 400.7): from that zone,
+/// and from any. A move within one zone is none, nor is a phased-out permanent's (`leaves`, CR
+/// 702.26k), nor that of a copy of a spell or card, which is no card (CR 707.10a).
+fn between<G: EmitStore>(
+    g: &mut G,
+    si: usize,
+    (from, to): (u8, u8),
+    leaves: bool,
+) -> [Option<u8>; 2] {
+    let r = g.regions();
+    let (n, permanent) = (r.n, from == zone::battlefield(r.n));
+    let copy = r
+        .slots
+        .get(si)
+        .is_none_or(|s| s.status & zone::status::COPY != 0);
+    let (Some(f), Some(t)) = (code(from, n), code(to, n)) else {
+        return [None; 2];
+    };
+    if from == to || permanent && !leaves || copy && !permanent {
+        return [None; 2];
+    }
+    // Engine point: a move from any other zone counts as well.
+    let any = gx_state::mutant::on("moved-watch-forgets-the-zone-it-left");
+    let f = if any { edge::ANY_ZONE } else { f };
+    [
+        (!any).then_some(edge::moved(f, t)),
+        Some(edge::moved(edge::ANY_ZONE, t)),
+    ]
 }
 
 /// CR 404.1, 111.7, 707.10: whether row `ev` moves the card in slot `si` from zone `from` into a

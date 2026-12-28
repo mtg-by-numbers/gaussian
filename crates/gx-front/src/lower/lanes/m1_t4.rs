@@ -12,6 +12,8 @@
 //! | the same word on an activated ability (X announced with its cost), or "any number of" on a triggered one (two such words share the places the other targets leave, half each); "X" and "up to X" on a triggered ability are refused (its X is not announced) | 602.2b, 603.3d |
 //! | that "any number of" word with the one constraint "total mana value or power N or less" (N a number, or the cast X of the source) in a spell, activated or triggered ability with no modes, also under `Scoped` | spread as above, the constraint dropped and kept as a `Body::totals` row the announce step reads | 601.2c, 608.2b |
 //! | an "up to N" or plain word with the one constraint `CommonProperty(Owners)` ("from a single graveyard") | the constraint dropped, each later target filtered "controlled by the controller of the word's first target" ([`share`]) | 601.2c, 108.4a |
+//! | "two" or "up to two target" permanents with the one constraint `DifferentControllers` | the constraint dropped, the second target filtered not "controlled by the controller of the first" ([`share`]) | 601.2c, 608.2b |
+//! | one target with the one constraint `DifferentFromTarget(j)` ("any other target"), spec `j` one plain target | the constraint dropped, the target filtered not the same as target `j` ([`share`]) | 115.3, 601.2c |
 //! | "two target" objects with the one constraint `CommonProperty(CardTypes)`, `CommonProperty(CreatureTypes)` or `NoCommonProperty(CreatureTypes)` | the constraint dropped, the second target filtered `Filter::Alike` with the first ([`share`]) | 601.2c, 608.2b |
 //! | the same word on a target of a mode of a modal spell | spread as above inside the mode ([`spread_mode`]); the modes' targets stay concatenated in mode order | 700.2c, 601.2c |
 //!
@@ -21,8 +23,8 @@
 //! its word, and a later target of the word never repeats an earlier one.
 //! Any other count, a body that names the word as one object while `n > 1`
 //! (a damage recipient, a player set), or more than eight targets in all
-//! keeps its refusal, and so does "other" on a plain target or after an
-//! optional one (DONE there would end the "other" word too).
+//! keeps its refusal, and so does "other" after an optional target (DONE
+//! there would end the "other" word too).
 
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -37,6 +39,8 @@ pub const KINDS: &[&str] = &[
     "Count::PerPlayer",
     // Of a target word ([`shared`]): any other site refuses the constraint by its shape.
     "DistinctProperty::Owners",
+    "SelectionConstraint::DifferentControllers",
+    "SelectionConstraint::DifferentOwners",
     "SelectionConstraint::NoCommonProperty",
 ];
 
@@ -72,7 +76,7 @@ fn up_to_with(t: &Value, totals: Option<bool>) -> Option<(i64, bool)> {
         && totals.is_some_and(|tr| total_of(t, tr).is_some());
     ((1..=MAX_TARGETS as i64).contains(&n)
         && plain("chooser")
-        && (plain("constraints") || other(t).is_some() || totaled || shared(t) == Some(Shared::Owner))
+        && (plain("constraints") || other(t).is_some() || totaled || matches!(shared(t), Some(Shared::Owner | Shared::Apart)))
         && plain("distribute"))
     .then_some((n, totaled))
 }
@@ -84,7 +88,7 @@ fn up_to(t: &Value) -> Option<i64> {
 
 use super::m1_t4_range::{fixed_multi, per_player, place, range};
 pub(in crate::lower) use crate::lower::total_word::{
-    Shared, Var, share, shared, total_of, variable, variable_with,
+    Shared, Var, apart, share, shared, total_of, variable, variable_with,
 };
 
 /// The target specs of `a` when it is a spell or ability with no modes.
@@ -138,6 +142,15 @@ fn first_place(specs: &[Value], s: usize) -> Option<u8> {
         Some(j) if s > 0 && j == s as i64 - 1 && continuable(&specs[s - 1]) => Some(1),
         Some(_) => None,
     }
+}
+
+/// The earlier plain target that spec `s`, "any other target", must differ from (CR 115.3).
+fn other_one(specs: &[Value], s: usize) -> Option<i64> {
+    let (t, j) = (&specs[s], other(&specs[s])?);
+    let plain = |k: &str| t.get(k).is_none_or(Value::is_null);
+    let one = super::super::ability::count_one(t.get("count")?) == Ok(1);
+    let first = specs[..s].get(usize::try_from(j).ok()?)?;
+    (one && plain("chooser") && plain("distribute") && continuable(first)).then_some(j)
 }
 
 /// Sets field `k` of `c` to `v` when it has one.
@@ -414,6 +427,8 @@ enum SpecKind {
     /// One to this many targets ([`range`]).
     Range(i64),
     PerPlayer(&'static [Relation]),
+    /// One required target, another than the one of this earlier spec ([`other_one`]).
+    Another(i64),
     /// A variable-count word spread to `places` optional places.
     Var {
         places: i64,
@@ -424,7 +439,7 @@ enum SpecKind {
 /// How many targets a spec of `kind` spreads to.
 fn places(kind: &SpecKind) -> i64 {
     match *kind {
-        SpecKind::Plain => 1,
+        SpecKind::Plain | SpecKind::Another(_) => 1,
         SpecKind::UpTo { n, .. } | SpecKind::Fixed(n) | SpecKind::Range(n) => n,
         SpecKind::PerPlayer(rs) => rs.len() as i64,
         SpecKind::Var { places, .. } => places,
@@ -469,6 +484,9 @@ fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKi
     if allow_fixed && let Some(n) = range(t) {
         return Some(SpecKind::Range(n));
     }
+    if allow_fixed && let Some(j) = other_one(specs, s) {
+        return Some(SpecKind::Another(j));
+    }
     if let Some((n, total)) = up_to_with(t, allow.totals.then_some(allow.any_only)) {
         return Some(SpecKind::UpTo {
             n,
@@ -477,6 +495,31 @@ fn classify(specs: &[Value], s: usize, allow: Allow, rest: i64) -> Option<SpecKi
         });
     }
     Some(SpecKind::Plain)
+}
+
+/// Turns the constraint of spec `t`, at `slot`, into the filter of `c`, its place `p` ([`share`]).
+fn join(c: &mut Value, t: &Value, kind: &SpecKind, (p, slot): (i64, usize)) {
+    let how = match *kind {
+        SpecKind::Another(j) => Some((j as usize, Shared::Another)),
+        SpecKind::PerPlayer(_) if apart(t) => None,
+        _ => match shared(t) {
+            Some(how) => Some((slot, how)),
+            None => return,
+        },
+    };
+    clear(c, "constraints", Value::Arr(vec![]));
+    let Some((first, how)) = how.filter(|&(first, _)| p > 0 || first < slot) else {
+        return;
+    };
+    // Scoped wrong lowerings (CR 601.2c, 115.3): the cards may stand in any graveyards, or the
+    // targets be of one player or the same one.
+    let dropped = match how {
+        Shared::Apart | Shared::Another => "targets-apart-dropped",
+        _ => "one-graveyard-dropped",
+    };
+    if !crate::toggle::on(dropped) {
+        share(c, first, how);
+    }
 }
 
 fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
@@ -506,15 +549,9 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
         {
             clear(&mut c, "constraints", Value::Arr(vec![]));
         }
-        if let Some(how) = shared(t) {
-            clear(&mut c, "constraints", Value::Arr(vec![]));
-            // Scoped wrong lowering (CR 601.2c): the cards may stand in any graveyards.
-            if p > 0 && !crate::toggle::on("one-graveyard-dropped") {
-                share(&mut c, out.map.start.len() - 1, how);
-            }
-        }
+        join(&mut c, t, &kind, (p, out.map.start.len() - 1));
         let (place, opp, excl) = match kind {
-            SpecKind::Plain => (None, None, (0, 0)),
+            SpecKind::Plain | SpecKind::Another(_) => (None, None, (0, 0)),
             SpecKind::UpTo { first, .. } => (Some(first + p as u8), None, (0, 0)),
             SpecKind::Fixed(_) => (
                 None,
@@ -529,7 +566,10 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
                 let (at, excl) = place(p, start as u8);
                 (at, None, excl)
             }
-            SpecKind::PerPlayer(rs) => (Some(0), Some(rs[p as usize]), (0, 0)),
+            SpecKind::PerPlayer(rs) => {
+                let apart = !(apart(t) && crate::toggle::on("targets-apart-dropped"));
+                (Some(0), apart.then_some(rs[p as usize]), (0, 0))
+            }
             SpecKind::Var { .. } => (Some(p as u8), None, (0, 0)),
         };
         out.places.push(place);
@@ -558,7 +598,8 @@ pub(in crate::lower) fn spread_specs(
     allow: Allow,
     room: usize,
 ) -> Option<SpreadSpecs> {
-    if !specs.iter().any(|t| spreads(t, allow)) {
+    let another = |s| allow.fixed && other_one(specs, s).is_some();
+    if !(0..specs.len()).any(|s| spreads(&specs[s], allow) || another(s)) {
         return None;
     }
     // One variable word takes the places the other targets leave (the

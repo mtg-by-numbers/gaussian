@@ -20,6 +20,13 @@ use gx_ir::value::{Cmp, Value as Num};
 /// so "at most `v`" is not `v + 1` or more, and "exactly `v`" is `v` or more and not `v + 1` or
 /// more. The count byte of a negated gate holds at most 127.
 pub(super) fn number(left: &Num, cmp: Cmp, v: i32) -> Result<StaticCond, Refusal> {
+    // A bound on the source's own power is a test of the source itself (CR 208.4a).
+    if let Num::Expr(e) = left
+        && let Expr::Of(p, ObjRef::Source) = &**e
+    {
+        let test = Filter::Compare(*p, cmp, Num::Fixed(v));
+        return Ok(StaticCond::SourceMatches(Box::new(test)));
+    }
     let refuse = || "Condition::Compare".to_owned();
     let least = |n: i32| at_least(left, u8::try_from(n).map_err(|_| refuse())?);
     let less = |n: i32| match n {

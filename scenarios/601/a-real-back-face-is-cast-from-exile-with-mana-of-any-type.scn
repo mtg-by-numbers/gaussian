@@ -1,0 +1,49 @@
+# The creature (Oracle id 579f9a86-a1af-4c2a-a7e5-8fea0bd0eb61) deals combat damage to a player, who
+# exiles a card; its controller puts no counter on it, may cast that card this turn, and mana of any
+# type pays for it (CR 609.4b). A modal card (Oracle id 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389) is cast as
+# its back face (712.8b), red mana for its black cost.
+scenario a-real-back-face-is-cast-from-exile-with-mana-of-any-type
+cites 601.3e 609.4b
+source cr-rule 601.3e
+seats 2
+format duel
+tag trigger combat exile cast mana oracle
+def "Stand-in Spy" oracle 579f9a86-a1af-4c2a-a7e5-8fea0bd0eb61
+def "Death God" oracle 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Spy" as @src
+card p1 battlefield "Red Peak" as @r1
+card p2 library "Death God" as @card
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @src p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p1 choose no
+p1 pass-to p1 main2
+
+[expect]
+not-castable-as @card held-any
+castable-as @card held-any-other
+not-castable-face @card 1
+
+[actions]
+p1 activate @r1
+p1 cast @card as held-any-other
+p1 pass
+p2 pass
+
+[expect]
+zone @card battlefield
+back-face-up @card
+controller @card p1
+pool p1 0

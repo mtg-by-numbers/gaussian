@@ -7,6 +7,7 @@ pub(super) mod each;
 pub(super) mod empower;
 mod learn;
 mod skip;
+mod time_travel;
 
 use super::filter::{number, obj_ref, player_ref, player_set, set, set_list};
 use super::{Refusal, args, kind, shape};
@@ -62,6 +63,9 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     let actor = field(a, "actor");
     if let Some(x) = act.get("TakeExtraTurn") {
         return Some(extra_turn(actor, x));
+    }
+    if let Some(x) = act.get("TimeTravel") {
+        return Some(time_travel::lower(actor, x));
     }
     if let Some(x) = act.get("Skip") {
         return Some(skip::lower(actor, x));
@@ -534,7 +538,13 @@ fn awaken(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     let set = Types::Listed(vec!["Elemental".to_owned()]);
     let mode = Mode::Add;
     changes.push(cda_change(CdaChange::CreatureTypes { mode, set }));
-    awakened(i, changes, number(field(x, "amount"))?)
+    let mut out = awakened(i, changes, number(field(x, "amount"))?)?;
+    // CR 702.113a: the counters are put first, on a land that need be no creature yet; earthbend
+    // is the other way round (CR 701.66a). Mutant: awaken takes earthbend's order.
+    if !crate::toggle::on("awaken-counters-late") {
+        out.reverse();
+    }
+    Ok(out)
 }
 
 /// One printed change of a characteristic (CR 613.1).
@@ -571,8 +581,8 @@ fn land_creature(
     Ok((i, changes))
 }
 
-/// `changes` on target `i` with no end, and `n` +1/+1 counters on it: one resolution, so the
-/// 0/0 has them before a player could have it die (CR 704.3).
+/// `changes` on target `i` with no end, and then `n` +1/+1 counters on it: one resolution, so a
+/// 0/0 has them before it could die, in either order (CR 704.3).
 fn awakened(
     i: u8,
     changes: Vec<gx_ir::change::Change>,

@@ -58,12 +58,13 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> Result<(), EmitError> {
         let prior = self.lki.get(row).map(lki_to_bytes).ok_or(lki_full(1))?;
         if fresh {
-            self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * row, &prior, ev)?;
+            self.save_row::<{ region::LKI }, _>(target::LKI, Lki::SIZE * row, &prior, ev)?;
             self.free_word::<{ region::LKI }>(target::LKI_FREE, row / 32, ev)?;
         } else {
-            let refs = prior.get(REFS_AT..REFS_AT + 1).ok_or(lki_full(1))?;
+            let refs = prior.get(REFS_AT..).and_then(|b| b.first_chunk::<1>());
+            let refs = refs.ok_or(lki_full(1))?;
             let off = Lki::SIZE * row + REFS_AT;
-            self.save_row::<{ region::LKI }>(target::LKI_REFS, off, refs, ev)?;
+            self.save_row::<{ region::LKI }, _>(target::LKI_REFS, off, refs, ev)?;
         }
         Ok(())
     }
@@ -193,11 +194,12 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         let b = lki_to_bytes(&prior);
         if prior.refs > n {
-            let refs = b.get(REFS_AT..REFS_AT + 1).ok_or(lki_full(1))?;
+            let refs = b.get(REFS_AT..).and_then(|b| b.first_chunk::<1>());
+            let refs = refs.ok_or(lki_full(1))?;
             let off = Lki::SIZE * k + REFS_AT;
-            self.save_row::<{ region::LKI }>(target::LKI_REFS, off, refs, ev)?;
+            self.save_row::<{ region::LKI }, _>(target::LKI_REFS, off, refs, ev)?;
         } else {
-            self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * k, &b, ev)?;
+            self.save_row::<{ region::LKI }, _>(target::LKI, Lki::SIZE * k, &b, ev)?;
             self.free_word::<{ region::LKI }>(target::LKI_FREE, k / 32, ev)?;
             self.lki_spill_free_save(k, ev)?;
         }
@@ -325,7 +327,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let hit = self.attacked_now((lki_row, fresh), (ev, pending_lki::ATTACKED), obj)?;
         self.patch_hold_save(lki_img_patch_fresh(fresh, &img), K::PendingLki, ev.batch)?;
         self.lki_save(lki_row, fresh, ev.batch)?;
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::PENDING,
             Pending::SIZE * row,
             &pending_to_bytes(&p),

@@ -33,11 +33,15 @@ fn each_seat_sees_the_same_options_of_an_open_choice() {
             _ => continue,
         };
         let whole = save(&mut e);
+        let count = four(&mut e).g.regions().control.count;
         for seat in 0..4 {
             let mut view = vec![0; <n4::Store as gx_blob::StoreCodec>::MAX_BYTES];
             let n = gx_blob::redact::redact(&gx_blob::redact::N4, &whole, seat, &mut view);
             view.truncate(n.expect("a view"));
             load(&mut e, &view);
+            // How many answers there are is told only to who answers (CR 402.3); the answers
+            // themselves are read off the frame.
+            four(&mut e).g.regions().control.count = count;
             let o = e.observe(x);
             assert!(matches!(o, Observed::Holds), "seat {seat}: {x:?} {o:?}");
             seen += 1;

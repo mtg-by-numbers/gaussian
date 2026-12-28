@@ -9,10 +9,10 @@
 //! second lowering), a count the engine reads (a constant, X or a count of
 //! objects, [`super::filter::number`]), created by one player and put onto
 //! the battlefield, tapped (`Effect::CreateTokensTapped`, CR 111.1, 614.1d)
-//! or untapped, optionally attached to one host (`entry.states` of one
-//! `AttachedTo`, `Effect::CreateTokensAttached`), with nothing else. Everything else refuses
+//! or untapped, optionally attached, attacking or blocking as they enter
+//! ([`super::token_entry`], `Effect::TokensEnter`). Everything else refuses
 //! with a named kind, `engine:token <feature>`, so the census counts it: `controller` (a set
-//! of players), `entry` (attacking, another state, counters or another controller), `several`
+//! of players), `entry` (counters or another controller), `several`
 //! (two recipes in one instruction), `pt` (a size [`size`] does not lower), `abilities of` and `chosen`
 //! (characteristics read from another object or a choice). Other recipes and names
 //! refuse by their kind names.
@@ -20,8 +20,8 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod size;
-use super::filter::{card_type, colour, number, obj_ref, player_set, subtype, supertype};
-use super::{Refusal, args, empty, kind, null, shape};
+use super::filter::{card_type, colour, number, player_set, subtype, supertype};
+use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
@@ -46,26 +46,6 @@ pub const KINDS: [&str; 8] = [
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
-}
-
-/// The entry: its creator's control, no counters, and at most one state, an
-/// attachment (`{"AttachedTo": host}`, CR 303.4f, 303.7); whether the tokens
-/// enter tapped (CR 614.1d: a replacement as they enter, no `Tap`) and the
-/// host they enter attached to.
-fn entry(e: &Value) -> Result<(bool, Option<ObjRef>), Refusal> {
-    let refuse = || "engine:token entry".to_owned();
-    if !(null(e.get("controller")) && empty(e.get("counters"))) {
-        return Err(refuse());
-    }
-    let host = match e.get("states").and_then(Value::arr) {
-        _ if empty(e.get("states")) => None,
-        Some([s]) => match s.obj() {
-            Some([(k, h)]) if k == "AttachedTo" => Some(obj_ref(h)?),
-            _ => return Err(refuse()),
-        },
-        _ => return Err(refuse()),
-    };
-    Ok((matches!(e.get("tapped"), Some(Value::Bool(true))), host))
 }
 
 fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
@@ -171,7 +151,8 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if let Some(r) = super::lanes::effect("CreateTokens", a) {
         return r.map(|e| vec![e]);
     }
-    let (tapped, host) = entry(field(a, "entry"))?;
+    let entry = super::token_entry::read(a)?;
+    let tapped = entry.tapped;
     let (who, seats) = match player_set(field(a, "players"))? {
         PlayerSet::One(p) => (p, None),
         PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
@@ -180,17 +161,17 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
         }
         _ => return Err("engine:token controller".into()),
     };
+    // One set of tokens that enter so is one player's.
+    if entry.state.is_some() && seats.is_some() {
+        return Err("engine:token controller".into());
+    }
     // CR 101.4: a tapped creation for several players would need the batch the
     // for-each-player body opens (`routine::players`); refused until built.
     if tapped && seats.is_some() {
         return Err("engine:token tapped controller".into());
     }
-    // One attached token set has one host, not one per player.
-    if host.is_some() && seats.is_some() {
-        return Err("engine:token controller".into());
-    }
     let list = field(a, "tokens").arr().unwrap_or(&[]);
-    if list.is_empty() {
+    if list.is_empty() || entry.fights() && list.len() > 1 {
         return Err("engine:token several".into());
     }
     let mut out = Vec::with_capacity(list.len());
@@ -202,22 +183,20 @@ pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
                 .map_or("?", |(k, _)| k.as_str());
             return Err(format!("TokenRecipe::{k}"));
         };
-        let (mut made_face, size) = size::face(d, host.is_none() && !tapped && seats.is_none())?;
+        let (mut made_face, size) = size::face(d, !tapped && seats.is_none())?;
         super::predefined::complete(&mut made_face, field(t, "words"));
         let made = Box::new(CreateTokens {
             count: number(field(t, "amount"))?,
             who,
             face: made_face,
         });
-        out.push(if let Some((p, n)) = size {
+        out.push(entry.of(if let Some((p, n)) = size {
             Effect::CreateTokensSized(made, (p, n))
-        } else if let Some(h) = host {
-            Effect::CreateTokensAttached(made, h, tapped)
         } else if tapped {
             Effect::CreateTokensTapped(made)
         } else {
             Effect::CreateTokens(made)
-        });
+        }));
     }
     if let Some(seats) = seats {
         Ok(vec![Effect::ForEachPlayer(Box::new(ForEach {
@@ -518,29 +497,21 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         }
         _ => return Err("engine:token controller".into()),
     };
-    if let (Num::Expr(e), None) = (&count, seats)
-        && matches!(
-            **e,
-            gx_ir::arith::Expr::OpponentsWithMore(_)
-                | gx_ir::arith::Expr::Players(PlayerSet::Opponents(PlayerRef::You))
-        )
-    {
-        return Ok(investigate_counted(count, who));
-    }
-    let n = match count {
-        Num::Fixed(0) => return Ok(Vec::new()),
-        Num::Fixed(n) if (1..=MAX_INVESTIGATE_TIMES).contains(&n) => n,
-        _ => return Err("engine:investigate count".into()),
-    };
-    let clue = clue_face();
-    let one = || {
+    let once = || {
         Effect::CreateTokens(Box::new(CreateTokens {
             count: Num::Fixed(1),
             who,
-            face: clue.clone(),
+            face: clue_face(),
         }))
     };
-    let makes: Vec<Effect> = (0..n).map(|_| one()).collect();
+    let n = match count {
+        Num::Fixed(0) => return Ok(Vec::new()),
+        Num::Fixed(n) if (1..=MAX_INVESTIGATE_TIMES).contains(&n) => n,
+        Num::Fixed(_) => return Err("engine:investigate count".into()),
+        n if seats.is_none() => return Ok(vec![Effect::Repeat(n, vec![once()])]),
+        _ => return Err("engine:investigate count".into()),
+    };
+    let makes: Vec<Effect> = (0..n).map(|_| once()).collect();
     Ok(match seats {
         // CR 101.4: the players choose in APNAP order, then each step's
         // actions happen simultaneously, so a seat set gets one batched
@@ -550,53 +521,12 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
                 Effect::ForEachPlayer(Box::new(ForEach {
                     binding: SYNTHETIC_BINDING,
                     seats,
-                    body: vec![one()],
+                    body: vec![once()],
                 }))
             })
             .collect(),
         None => makes,
     })
-}
-
-/// The binding of the count an "investigate N times" computes once.
-const INVESTIGATE_COUNT: u8 = u8::MAX - 1;
-
-/// Most opponents a seat has (`SEAT_LIMIT` less the seat itself): the longest
-/// run a count of opponents can reach.
-const MAX_OPPONENTS: i32 = 7;
-
-/// "Investigate once for each opponent who ..." (CR 701.16a, 608.2h): the
-/// count `n` is computed once as the ability resolves, then the `k`th
-/// separate Clue creation happens when it is at least `k`; a count of 0
-/// creates nothing. Each creation is its own action, not one batch.
-fn investigate_counted(n: Num, who: PlayerRef) -> Vec<Effect> {
-    let mut v = vec![Effect::BindValue(INVESTIGATE_COUNT, n)];
-    let most = if crate::toggle::on("investigate-counted-once") {
-        1
-    } else {
-        MAX_OPPONENTS
-    };
-    for k in 1..=most {
-        let at = if k == 1 && crate::toggle::on("investigate-counted-at-least-once") {
-            0
-        } else {
-            k
-        };
-        v.push(Effect::If {
-            cond: gx_ir::flow::Cond::Compare(
-                Num::Bound(INVESTIGATE_COUNT),
-                gx_ir::value::Cmp::Ge,
-                Num::Fixed(at),
-            ),
-            then: vec![Effect::CreateTokens(Box::new(CreateTokens {
-                count: Num::Fixed(1),
-                who,
-                face: clue_face(),
-            }))],
-            otherwise: Vec::new(),
-        });
-    }
-    v
 }
 
 /// One single-effect `Operation::Keyword`.
@@ -629,11 +559,11 @@ fn ops<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
 /// characteristics a `Defined` recipe names (types, subtype and colour
 /// counts, power and toughness, keyword count, other ability kinds).
 fn profile(a: &Value) -> String {
-    let e = field(a, "entry");
-    let entry = match entry(e) {
-        Ok((false, None)) => "plain",
-        Ok((true, None)) => "tapped",
-        Ok((_, Some(_))) => "attached",
+    let entry = match super::token_entry::read(a) {
+        Ok(e) if e.fights() => "in combat",
+        Ok(e) if e.state.is_some() => "attached",
+        Ok(e) if e.tapped => "tapped",
+        Ok(_) => "plain",
         Err(_) => "entry other",
     };
     let p = field(a, "players");

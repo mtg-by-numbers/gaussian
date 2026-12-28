@@ -135,6 +135,10 @@ pub const LOWERED: &[&str] = &[
     "Ability::Saga",
     "Ability::Mystery",
     "Ability::Prototype",
+    // What a player may do with a card in their opening hand (CR 103.6), `lower::opening`.
+    "Ability::OpeningHand",
+    "Operation::BeginOnBattlefield",
+    "Operand::Term[EnterFlag/EntersNormally]",
     // Backup N (CR 702.165a), `lower::backup`.
     "Ability::Backup",
     "Ability::Spree",
@@ -153,6 +157,7 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Batch",
     "EventSpec::FirstEachTurn",
     "EventSpec::NthEachTurn",
+    "EventSpec::FirstForObjectEachTurn",
     "NthCount::PerPlayer",
     "EventSpec::ClassLevel",
     "EventSpec::SagaChapter",
@@ -181,6 +186,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::BecomesTapped",
     "ObjectEvent::BecomesUntapped",
     "ObjectEvent::LeavesBattlefield",
+    "ObjectEvent::LeavesWithoutDying",
     // "Whenever a card leaves your graveyard" (CR 603.10a), `TriggerEvent::LeavesGraveyard`.
     "ObjectEvent::LeavesGraveyard",
     // A state trigger (CR 603.8), `TriggerEvent::State`.
@@ -372,9 +378,14 @@ pub const LOWERED: &[&str] = &[
     // bare reference, as it does for `EventSubject`.
     "ObjectRef::Affected",
     "ObjectSet::InZone",
+    // A cast of copies: `play::of_copies` (CR 707.12).
+    "ObjectSet::Copies",
+    "Operation::CopyCards",
     "ObjectSet::One",
     "ObjectSet::Targets",
     "ObjectSet::Zone",
+    // Read only as the sources one is chosen from (`replace_made::pair`; CR 609.7a).
+    "ObjectSet::DamageSources",
     "ObjectSet::Union",
     "ObjectSet::EventGroup",
     "ZoneScope::Shared",
@@ -467,6 +478,7 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Explore",
     "KeywordAction::Connive",
     "KeywordAction::TakeExtraTurn",
+    "KeywordAction::TimeTravel",
     // One-shot skips of a turn, untap step, draw step or combat phase (CR 500.11, 614.10).
     "KeywordAction::Skip",
     "SkippedPart::Turn",
@@ -606,6 +618,7 @@ pub const LOWERED: &[&str] = &[
     // `lanes::m1_earlier` and `players::took`.
     "Instruction::ForEachPlayer",
     "PlayerRef::Bound",
+    "PlayerRef::EventOtherPlayer",
     "PlayerRef::EventSubject",
     "PlayerRef::EnchantedBy",
     "PlayerRef::Active",
@@ -639,6 +652,10 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::PlaysLand",
     // CR 701.26a: `TriggerEvent::Taps`.
     "PlayerEvent::TapsPermanent",
+    // CR 708.7: `TriggerEvent::TurnsFaceUp`.
+    "PlayerEvent::TurnsFaceUp",
+    // CR 702.170a: `TriggerEvent::BecomesPlotted`.
+    "ObjectEvent::Plotted",
     "Condition::PlayerIsActive",
     // `lower::effect_on`.
     "Operation::EffectOn",
@@ -690,6 +707,7 @@ pub const LOWERED: &[&str] = &[
     "EffectSubjects::Players",
     "PlayerRule::HandSize",
     "HandSizeRule::Unlimited",
+    "HandSizeRule::Adjust",
     "PlayerRule::AdditionalLandPlays",
     "PlayerRule::SpellTiming",
     "SpellTiming::Flash",
@@ -715,6 +733,7 @@ pub const LOWERED: &[&str] = &[
     "PlayerRule::Skip",
     "PlayerAction::CastSpell",
     "PlayerAction::CastOutside",
+    "PlayerAction::PlayLand",
     "PlayerAction::GainLife",
     "PlayerAction::Draw",
     "ObjectAction::Cast",
@@ -728,6 +747,8 @@ pub const LOWERED: &[&str] = &[
     "Expr::CountersRemoved",
     // fam-powerup: a power-up ability's limits (CR 702.193a), `ability::limits`.
     "ActivatedKeyword::PowerUp",
+    // Said of a permanent as it enters by what puts it there (CR 614.12): `enter::when`.
+    "BattlefieldState::When",
 ];
 
 /// Prefixes of kinds that are always table entries (excluding `::Custom`

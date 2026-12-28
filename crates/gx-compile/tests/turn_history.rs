@@ -12,7 +12,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::{compile, trigger_cond};
 use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::cmp as gxcmp;
@@ -594,6 +594,27 @@ fn a_watched_filter_that_reads_more_than_characteristics_refuses_by_name() {
     assert_eq!(with(Filter::AllOf(vec![sub(), Filter::Token])), None);
 }
 
+/// CR 601.2a: the zone a spell was cast from, and whose card it is, are known of a spell as it becomes
+/// cast and of nothing else.
+#[test]
+fn only_a_watch_of_spells_reads_the_zone_they_were_cast_from() {
+    let of = |edge| {
+        let mine = vec![Filter::CastFrom(Zone::Hand), Filter::Owner(Relation::You)];
+        let v = Value::Expr(Box::new(Expr::Watched {
+            edge,
+            filter: Box::new(Filter::Not(Box::new(Filter::AllOf(mine)))),
+        }));
+        let r = compile(
+            &branch(Cond::Compare(v, Cmp::Ge, Value::Fixed(1))),
+            &Subtypes::default(),
+        );
+        r.map(|c| c.watches.iter().all(|w| w.filter.reads_cast_from()))
+    };
+    assert_eq!(of(WatchEdge::Cast), Ok(true));
+    let refused = Err("engine:watched filter reads CastFrom".to_owned());
+    assert_eq!(of(WatchEdge::Died), refused);
+}
+
 /// CR 508.6, 500.4: the number of opponents a player attacked this turn reads
 /// the mask of seats with `BIT_COUNT` (which counts its bits), sets the
 /// tally's read bit and keeps the whole value in the loop fingerprint; a mask
@@ -744,7 +765,7 @@ fn event_subject_watched_and_turn_history_compile_with_event_seat() {
 fn opponent_count_at_least_one_compiles_for_casting_cost() {
     use gx_compile::casting::{Rows, row};
     use gx_ir::casting::Casting;
-    use gx_ir::filter::{Colour, Relation, Zone};
+    use gx_ir::filter::Colour;
     let st = Subtypes::default();
     let rule = Casting::ReduceSelf(vec![(None, 2)]);
     let bf = |extra: Vec<Filter>| {

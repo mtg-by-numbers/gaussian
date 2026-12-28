@@ -22,6 +22,7 @@ files! {
     chosen_kinds = "chosen_kinds.rs",
     counter_atom = "counter_atom.rs",
     declared_atom = "declared_atom.rs",
+    entry_size = "entry_size.rs",
     family_atom = "family_atom.rs",
     filter_anyclause = "filter_anyclause.rs",
     filter_operand = "filter_operand.rs",

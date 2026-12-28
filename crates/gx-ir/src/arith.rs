@@ -7,7 +7,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use crate::value::Value;
 
 /// How a division rounds a fraction (CR 107.1a).
@@ -98,6 +98,9 @@ pub enum History {
     /// 603.10a, 500.4); a token ceasing to exist there (CR 108.2b, 111.7) and
     /// an undone cast from it (CR 601.2, 734.1) are not counted.
     LeftGraveyard,
+    // fam-conditions (D-LABEL append)
+    /// Dilemmas the player faced this turn, one each (CR 700.17).
+    Dilemmas,
 }
 
 /// A number computed from other numbers (CR 107.1).
@@ -361,6 +364,24 @@ pub enum WatchEdge {
     /// A permanent other than the source entering the battlefield (CR 603.6a, "another creature
     /// entered"): counted as `Entered` is, less the source's own entry (CR 400.7).
     AnotherEntered,
+    // fam-conditions (D-LABEL append)
+    /// Counters of any kind put on an object (CR 122.6), those it enters with included (CR 122.6a):
+    /// each counts for the player who puts it, the object as it is with them.
+    CountersPut,
+    /// +1/+1 counters, counted as `CountersPut` are.
+    PlusOnePut,
+    /// A player scried (CR 701.22d); a scry of 0 is none (CR 701.22b).
+    Scried,
+    /// A player surveilled (CR 701.25d); a surveil of 0 is none (CR 701.25c).
+    Surveilled,
+    /// An object moved into the zone `to`, from the zone `from` or from any other (CR 400.7):
+    /// counted for its owner (CR 400.3), as it last was in the zone it left (CR 608.2h).
+    Moved {
+        /// The zone it left; `None` for any.
+        from: Option<Zone>,
+        /// The zone it was put into.
+        to: Zone,
+    },
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.
@@ -387,4 +408,8 @@ pub enum DistinctProp {
     ManaValues,
     /// The creature types among the objects (CR 205.3m), each one an object has.
     CreatureTypes,
+    /// The colour pairs of the objects that are exactly two colours (CR 105.5).
+    ColourPairs,
+    /// The kinds of counters on the objects (CR 122.1).
+    CounterKinds,
 }

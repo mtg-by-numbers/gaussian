@@ -55,7 +55,7 @@ pub mod status {
     pub const FACE_DOWN: u32 = 2;
     /// A token (CR 111.1).
     pub const TOKEN: u32 = 4;
-    /// Transformed (CR 712.6, 701.27): the slot's TRANSFORMED bit, signature status bit 6.
+    /// Transformed (CR 701.27h): `gx_view::chars::is_transformed`, signature status bit 6.
     pub const TRANSFORMED: u32 = 6;
     /// Attacking (CR 506.4).
     pub const ATTACKING: u32 = 7;
@@ -586,10 +586,8 @@ pub struct Candidate {
     pub name: u32,
     /// Blocked-by bits ([`blocked_by`], CR 509.1h, 509.2), filled when `reads_blocked_by`.
     pub blocked_by: u8,
-    /// Seats it dealt any damage to this turn (CR 120.3a), when `reads_damage_seats`.
-    pub dealt_seats: u8,
-    /// Seats it dealt combat damage to this turn (CR 510.2), when `reads_damage_seats`.
-    pub dealt_combat_seats: u8,
+    /// Its [`atom::seat_history`] bits, filled when `reads_seat_history`, else 0.
+    pub seat_history: u8,
     /// Its [`atom::fact`] bits 0 to 15, filled beside `turn_history`, else 0.
     pub desig: u16,
     /// Host [`atom::host`] bits (CR 301.5, 303.4, 613), filled when `reads_host`, else 0.

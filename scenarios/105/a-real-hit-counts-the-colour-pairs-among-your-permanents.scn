@@ -1,0 +1,67 @@
+# Four seats. A real 6/6 of five colours deals combat damage to a player: its ability deals X damage to any target, target
+# player draws X cards and its controller gains X life, X the number of different colour pairs among the permanents its
+# controller controls that are exactly two colours (Oracle id 46570366; CR 105.5). Two creatures of one pair and one of
+# another make 2; the five-coloured one, one of three colours, one of one, one of none and an opponent's of a third pair add nothing.
+scenario a-real-hit-counts-the-colour-pairs-among-your-permanents
+cites 105.5
+source cr-rule 105.5
+seats 4
+format commander
+tag trigger count colours oracle multiplayer
+def "Stand-in Dragon" oracle 46570366-5e58-40b7-b725-833321a3b7b1
+def "Riot Ape" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Tide Elf" oracle 22c044ad-77d7-4c93-953d-e2daa9686ff7
+def "Night Priest" oracle 2916f041-f080-450f-ae79-dc09076d971a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wide Beast" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @dragon
+card p1 battlefield "Riot Ape"
+card p1 battlefield "Riot Ape"
+card p1 battlefield "Tide Elf"
+card p1 battlefield "Moss Bear"
+card p1 battlefield "Dull Golem"
+card p1 battlefield "Wide Beast"
+card p2 battlefield "Night Priest"
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @dragon p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 choose target p4
+
+[expect]
+life p2 34
+count p4 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p3 38
+life p4 40
+count p4 hand 2

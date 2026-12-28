@@ -7,7 +7,7 @@ use gx_state::event::EmitStore;
 use gx_state::zone::{self, status};
 
 use super::{SET, chosen, damage, flow, library, modal, name, object, option, pay, player, set};
-use super::{byte, kind, mixed, slots};
+use super::{byte, kind, mixed, rule, slots};
 use gx_view::chars;
 use gx_view::derive::View;
 
@@ -111,9 +111,9 @@ pub(super) fn marked<G: EmitStore>(
     i: usize,
 ) -> bool {
     if k == kind::LIBRARY {
-        library::member(g, at, seat, i)
+        library::member(g, v, at, seat, i)
     } else if k == kind::SET {
-        set::member(g, at, i)
+        set::member(g, at, i) && rule::fits(g, v, at, i)
     } else {
         object::member(g, v, at, seat, i)
     }

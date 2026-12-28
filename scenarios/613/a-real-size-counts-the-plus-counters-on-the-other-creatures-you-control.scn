@@ -1,0 +1,62 @@
+# Four seats. A real Aura gives its host +1/+1 for each +1/+1 counter on the other creatures its controller controls
+# (Oracle id 68a91b87; CR 122.1, 613.4c). Three counters on one and one on another make 4: the host's own counters, a
+# counter of another kind and an opponent's add nothing. The size follows a second counter on a creature that has one,
+# a counter that comes off, and the Aura as it moves: then the creature it was on counts and its new host does not.
+scenario a-real-size-counts-the-plus-counters-on-the-other-creatures-you-control
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag static count counters aura oracle multiplayer
+def "Stand-in Cloth" oracle 68a91b87-1845-419b-aae7-ee1237554946
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Slay" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Moss Bear" as @host counter +1/+1 2
+card p1 battlefield "Stand-in Cloth" attached @host as @cloth
+card p1 battlefield "Moss Bear" as @three counter +1/+1 3
+card p1 battlefield "Moss Bear" as @one counter +1/+1 1
+card p1 battlefield "Moss Bear" as @other counter charge 1
+card p2 battlefield "Moss Bear" as @theirs counter +1/+1 1
+card p1 hand "Plain Slay" as @slay
+mana p1 {C}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+[expect]
+stats @host 8 8
+stats @three 5 5
+
+[actions]
+p1 op ADD_COUNTERS @one +1/+1 1
+
+[expect]
+stats @host 9 9
+
+[actions]
+p1 op REMOVE_COUNTERS @three +1/+1 1
+
+[expect]
+stats @host 8 8
+
+[actions]
+p1 op ATTACH_TO @cloth @three
+
+[expect]
+stats @host 4 4
+stats @three 8 8
+
+[actions]
+p1 cast @slay
+p1 choose target @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @three 6 6

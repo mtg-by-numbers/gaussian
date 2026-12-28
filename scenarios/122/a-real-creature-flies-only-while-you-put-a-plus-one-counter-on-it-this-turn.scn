@@ -1,0 +1,55 @@
+# p1's real creature (191ba5f0-45f4-4b7f-910d-4bd4d2d28b33) flies as long as p1 has put a +1/+1
+# counter on it this turn. A shield counter of p1's and a +1/+1 counter that p2 puts do not
+# count. One that p1 puts does (CR 122.6), also after it is removed again: it was still put. In
+# the next turn none was put and the creature does not fly.
+scenario a-real-creature-flies-only-while-you-put-a-plus-one-counter-on-it-this-turn
+cites 122.6 611.3a
+source cr-rule 122.6
+seats 2
+format duel
+tag counter static history oracle
+def "Card A" oracle 191ba5f0-45f4-4b7f-910d-4bd4d2d28b33
+def "Card B" oracle 34f0beae-a8e2-4474-9f7f-4735d3f26863
+
+[setup]
+card p1 battlefield "Card A" as @it sick
+card p1 hand "Card B" as @shield
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @it flying
+
+[actions]
+p1 cast @shield target @it
+p1 pass
+p2 pass
+p1 choose done
+p2 op ADD_COUNTERS @it +1/+1 1
+
+[expect]
+now-counter @it shield 1
+now-counter @it +1/+1 1
+not-keyword @it flying
+
+[actions]
+p1 op ADD_COUNTERS @it +1/+1 1
+
+[expect]
+has-keyword @it flying
+
+[actions]
+p1 op REMOVE_COUNTERS @it +1/+1 2
+
+[expect]
+now-counter @it +1/+1 0
+has-keyword @it flying
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @it flying

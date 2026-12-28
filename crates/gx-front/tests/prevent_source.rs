@@ -1,6 +1,6 @@
 //! Lowering of two-instruction `ChooseObjects(DamageSources)` +
 //! `CreateReplacement(NextOccurrence)` prevention shields
-//! (`gx_front::lower::lanes::prevent_source`; CR 608.2d, 615.1, 615.6, 615.9).
+//! (`gx_front::lower::replace_made`; CR 608.2d, 615.1, 615.6, 615.9).
 
 gx_alloc::install!();
 
@@ -104,14 +104,13 @@ fn shapes_lower_and_read_all_fields() {
 
 /// Out-of-scope shapes stay refused: target `RedirectDamage`, `UntilExpired` with a
 /// redirect destination (never silently lowered to `ONCE`), extra body instructions,
-/// combat-only, non-`EndOfTurn`, mismatched `Result` id, unsupported source filter,
-/// and `Players(All)`.
+/// combat-only, non-`EndOfTurn`, mismatched `Result` id and `Players(All)`. (A source filter the
+/// row can't check again is refused by the compiler.)
 #[test]
 fn out_of_scope_shapes_stay_refused() {
     let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"args":{"index":0,"slot":1},"kind":"Target"},"kind":"One"},"kind":"Objects"}}}},"kind":"ModifyEvent"}"#;
     let redirect_you = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"Players"}}}},"kind":"ModifyEvent"}"#;
     let gain_life = r#"{"args":{"amount":{"args":1,"kind":"Performed"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"}"#;
-    let ctl = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}"#;
     let refused = [
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[redirect]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""UntilExpired""#, "EndOfTurn", "Any", &[redirect_you]),
@@ -119,7 +118,6 @@ fn out_of_scope_shapes_stay_refused() {
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Combat", &[PREVENT]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "Indefinite", "Any", &[PREVENT]),
         pair_body(0, ANY_SRC, YOU_REC, 1, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]),
-        pair_body(0, ctl, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]),
         pair_body(0, ANY_SRC, r#"{"Players":{"kind":"All"}}"#, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]),
     ];
     for body in &refused {

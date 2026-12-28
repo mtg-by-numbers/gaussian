@@ -27,11 +27,18 @@ group! {
     NewFirstGoesWithNone,
     /// The later target may stay though it is unlike the new first one (CR 115.7d).
     KeptUnlikeNewFirst,
+    /// The owner of a first target that left stands for its controller, against the later target
+    /// "of a different player" (CR 608.2b).
+    GoneTargetKeepsItsOwner,
 }
 
 const ANY_TWO: &str = "two-targets-of-one-spell-are-chosen-by-two-opponents";
 const NAMED: &str = "an-ability-names-an-opponent-who-has-a-creature-to-choose";
 const UNLIKE: &str = "a-real-chapter-whose-two-targets-share-no-type-any-more-asks-nothing";
+const ONE_PLAYER: &str =
+    "two-targets-of-different-players-that-one-player-now-controls-are-both-illegal";
+const COPY_PLAYERS: &str = "a-copys-second-target-changes-with-a-first-of-the-same-player";
+const OWNER: &str = "a-target-stays-legal-when-its-player-owned-the-other-that-left";
 const COPY_PAIR: &str = "a-copys-second-target-changes-with-a-first-of-another-type";
 const COPY: &str = "a-real-copys-new-first-graveyard-card-needs-one-for-every-later-place";
 const CHANGED: &str = "a-real-spells-new-targets-all-come-from-the-new-first-ones-graveyard";
@@ -56,6 +63,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnlikeFirstStaysLegal, "unlike-first-target-stays-legal"),
     (M::NewFirstGoesWithNone, "new-first-target-goes-with-none"),
     (M::KeptUnlikeNewFirst, "kept-target-unlike-new-first"),
+    (M::GoneTargetKeepsItsOwner, "gone-target-keeps-its-owner"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -78,9 +86,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::KeptOfAnotherGraveyard, &["115.7d"], &[COPY, CHANGED]),
     (M::NamesOpponentWithNoTarget, &["601.2c"], &[NAMED]),
     (M::OpponentNamedOnce, &["601.2c"], &[ANY_TWO]),
-    (M::UnlikeFirstStaysLegal, &["608.2b"], &[UNLIKE]),
+    (M::UnlikeFirstStaysLegal, &["608.2b", "601.2c"], &[UNLIKE, ONE_PLAYER]),
     (M::NewFirstGoesWithNone, &["707.10c"], &[COPY_PAIR]),
-    (M::KeptUnlikeNewFirst, &["707.10c"], &[COPY_PAIR]),
+    (M::KeptUnlikeNewFirst, &["707.10c"], &[COPY_PAIR, COPY_PLAYERS]),
+    (M::GoneTargetKeepsItsOwner, &["601.2c"], &[OWNER]),
 ];
 
 /// The module each engine point breaks.
@@ -103,4 +112,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnlikeFirstStaysLegal, "gx-core::control::cast::shared"),
     (M::NewFirstGoesWithNone, "gx-core::control::cast::shared"),
     (M::KeptUnlikeNewFirst, "gx-core::control::cast::shared"),
+    (M::GoneTargetKeepsItsOwner, "gx-core::filter_cx::targets"),
 ];

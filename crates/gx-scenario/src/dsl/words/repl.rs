@@ -65,6 +65,23 @@ pub struct Name {
     pub def: ReplDef,
 }
 
+/// "If a permanent would enter, put it into zone `to` instead" (an exec zone code).
+const fn entering(name: &'static str, to: u16) -> Name {
+    Name {
+        name,
+        def: ReplDef {
+            kind: EventKind::ZoneMove,
+            zq: 1 << ZoneClass::Enter as u16,
+            qualifier: qual::ANY,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::REDIRECT, to),
+            affected: filter::ANY,
+            source: filter::ANY,
+        },
+    }
+}
+
 /// The named definitions: the M1 cards' own replacements (07 "Data").
 pub const NAMES: &[Name] = &[
     // "Prevent all combat damage that would be dealt to this permanent"
@@ -174,6 +191,11 @@ pub const NAMES: &[Name] = &[
             source: filter::ANY,
         },
     },
+    // "If a permanent would enter, exile it instead" (CR 614.1a, 614.6), or it is put into its
+    // owner's graveyard or hand.
+    entering("entering-is-exiled-instead", 5),
+    entering("entering-goes-to-the-graveyard-instead", 3),
+    entering("entering-goes-to-the-hand-instead", 1),
     // Umbra armor (CR 702.89a, 614.1a): if enchanted permanent would be
     // destroyed, instead remove all damage from it and destroy this Aura.
     Name {
@@ -435,7 +457,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "replacement",
         parse: replacement,
-        help: "replacement prevent-combat-damage-to-self | prevent-noncombat-damage-to-you-for-life | gain-life-plus-one | regenerate-self | reveal-and-shuffle-self-instead | spell-cards-to-exile-instead | opponents-creatures-enter-tapped | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
+        help: "replacement prevent-combat-damage-to-self | prevent-noncombat-damage-to-you-for-life | gain-life-plus-one | regenerate-self | reveal-and-shuffle-self-instead | spell-cards-to-exile-instead | opponents-creatures-enter-tapped | entering-is-exiled-instead | entering-goes-to-the-graveyard-instead | entering-goes-to-the-hand-instead | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
     },
     Word {
         name: "replacement-routine",

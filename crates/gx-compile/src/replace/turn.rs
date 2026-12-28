@@ -75,9 +75,9 @@ pub(crate) fn repl_cond(
             cond::NONE => false,
             cond::ACTIVE => allow_actor || c.value & 2 == 0,
             cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
-                let actor = id & gx_prog::spell::tally::EVENT_SEAT != 0;
-                (!actor || allow_actor)
-                    && (id & !gx_prog::spell::tally::EVENT_SEAT) < gx_prog::spell::tally::WATCH_FROM
+                use gx_prog::spell::tally::{ANY_OPPONENT, EVENT_SEAT, WATCH_FROM};
+                let actor = id & EVENT_SEAT != 0;
+                (!actor || allow_actor) && (id & !(EVENT_SEAT | ANY_OPPONENT)) < WATCH_FROM
             }),
             cond::MAX_SPEED => c.value != 1,
             _ => true,

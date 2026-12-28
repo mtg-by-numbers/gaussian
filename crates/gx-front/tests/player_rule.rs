@@ -160,6 +160,29 @@ fn another_hand_size_refuses() {
     assert_eq!(refused(&v), "shape:hand size");
 }
 
+/// CR 402.2: a hand size reduced by a number is a change of it; zero is none.
+#[test]
+fn a_changed_hand_size_lowers_to_its_number() {
+    let by = |n: i32| {
+        let c = format!(r#"{{"HandSize":{{"Adjust":{{"kind":"Constant","args":{n}}}}}}}"#);
+        statics(OPPONENTS, &[&player_rule_change(&c)])
+    };
+    assert_eq!(changes(&by(-2)), vec![seat_rule(Rule::HandSizeBy(-2))]);
+    assert_eq!(refused(&by(0)), "shape:hand size");
+    assert_eq!(refused(&by(300)), "shape:hand size");
+}
+
+/// CR 305.2, 101.2: "can't play lands" is any land from anywhere; a ban from one zone refuses.
+#[test]
+fn a_ban_on_land_plays_is_of_any_land_from_anywhere() {
+    let ban = |from: &str| {
+        let c = format!(r#"{{"Prohibit":{{"PlayLand":{{"filter":"Any","from":{from}}}}}}}"#);
+        statics(YOU, &[&player_rule_change(&c)])
+    };
+    assert_eq!(changes(&ban("null")), vec![seat_rule(Rule::CantPlayLands)]);
+    assert_eq!(refused(&ban(r#"["Graveyard"]"#)), "shape:land ban");
+}
+
 /// A land-play count that is not a positive constant is no rule.
 #[test]
 fn another_land_play_count_refuses() {
@@ -192,15 +215,18 @@ fn another_player_keyword_refuses() {
     assert_eq!(refused(&v), "shape:player keyword");
 }
 
-/// The reader walks the permanents a seat controls, so a rule for another
-/// seat or for every seat has no home.
+/// CR 109.5, 102.3: a rule names its players, you, your opponents or every player; the engine tells
+/// no other player from these.
 #[test]
-fn a_rule_for_another_seat_refuses() {
-    let v = statics(
-        OPPONENTS,
-        &[&player_rule_change(r#"{"HandSize":"Unlimited"}"#)],
-    );
-    assert_eq!(refused(&v), "shape:player rule players");
+fn a_rule_keeps_the_players_it_names() {
+    let change = player_rule_change(r#"{"HandSize":"Unlimited"}"#);
+    let of = |who: &str| statics(who, &[&change]);
+    let foes = PlayerSet::Opponents(PlayerRef::You);
+    assert_eq!(lowered(&of(OPPONENTS)).0, Scope::Players(foes));
+    let all = lowered(&of(r#"{"Players":{"kind":"All"}}"#)).0;
+    assert_eq!(all, Scope::Players(PlayerSet::All));
+    let active = r#"{"Players":{"kind":"One","args":{"kind":"ActivePlayer"}}}"#;
+    assert_eq!(refused(&of(active)), "shape:player rule players");
 }
 
 /// A player rule the family does not lower keeps today's refusal

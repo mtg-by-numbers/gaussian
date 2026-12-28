@@ -17,6 +17,16 @@ group! {
     /// The card that a land of another player asks for is put among the active player's rows, away from its question
     /// (wrong, CR 614.1c).
     ShownCardRankedAlone,
+    /// A riot, a devour or another early choice is asked before that of a player who comes first (wrong, CR 101.4).
+    EarlyChoiceOutOfTurn,
+    /// A devour or another early choice of a later player is asked before an earlier one orders the effects on
+    /// their own permanents (wrong, CR 101.4).
+    EarlyChoiceBeforeAnyOrder,
+    /// An early choice waits for the other effects on its own permanent when a token of another player stands before it
+    /// (wrong, CR 101.4).
+    EarlyTurnAtTheMark,
+    /// A player's other choices as their permanents enter are asked after a later player's orders (wrong, CR 101.4).
+    PlainChoiceAfterLaterOrders,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +36,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TokenEntryGoesFirst, "token-entry-goes-first"),
     (M::CopiedEntryGoesFirst, "copied-entry-goes-first"),
     (M::ShownCardRankedAlone, "shown-card-ranked-alone"),
+    (M::EarlyChoiceOutOfTurn, "early-choice-out-of-turn"),
+    (M::EarlyChoiceBeforeAnyOrder, "early-choice-before-any-order"),
+    (M::EarlyTurnAtTheMark, "early-turn-at-the-mark"),
+    (M::PlainChoiceAfterLaterOrders, "plain-choice-after-later-orders"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -72,6 +86,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-land-of-another-player-shows-no-card-when-they-decline",
             "two-lands-of-two-other-players-show-one-card-and-none",
+            "two-lands-of-two-other-players-show-no-card-and-then-one",
+        ],
+    ),
+    (
+        M::EarlyChoiceOutOfTurn,
+        &["101.4"],
+        &[
+            "a-land-asks-before-the-riot-of-a-later-player",
+            "a-creature-type-is-chosen-before-the-riot-of-a-later-player",
+            "a-land-of-the-active-player-asks-before-the-devour-of-another",
+            "three-players-answer-as-their-permanents-enter-in-turn-order",
+        ],
+    ),
+    (
+        M::EarlyChoiceBeforeAnyOrder,
+        &["101.4"],
+        &[
+            "a-player-orders-effects-before-the-devour-of-a-later-player",
+            "three-players-devour-and-order-in-turn-order",
+        ],
+    ),
+    (
+        M::EarlyTurnAtTheMark,
+        &["101.4"],
+        &[
+            "a-devour-after-two-players-orders-comes-before-the-token-it-stands-behind",
+            "a-devour-behind-a-token-is-asked-before-the-orders-of-its-player",
+            "a-later-players-copy-behind-a-token-is-chosen-before-its-other-effects",
+        ],
+    ),
+    (
+        M::PlainChoiceAfterLaterOrders,
+        &["101.4"],
+        &[
+            "a-plain-choice-an-order-and-a-copy-are-asked-in-turn-order",
+            "a-plain-choice-of-the-first-player-is-asked-before-the-order-of-a-later-one",
+            "a-type-chosen-before-a-later-players-order-brings-its-counter",
         ],
     ),
 ];
@@ -83,4 +134,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TokenEntryGoesFirst, "gx-core::act::entering"),
     (M::CopiedEntryGoesFirst, "gx-core::act::entering"),
     (M::ShownCardRankedAlone, "gx-core::replace::apnap"),
+    (M::EarlyChoiceOutOfTurn, "gx-core::control::replace"),
+    (M::EarlyChoiceBeforeAnyOrder, "gx-core::replace::apnap"),
+    (M::EarlyTurnAtTheMark, "gx-core::replace::apnap"),
+    (M::PlainChoiceAfterLaterOrders, "gx-core::replace::apnap"),
 ];

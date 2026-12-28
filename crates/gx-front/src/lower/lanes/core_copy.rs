@@ -67,6 +67,9 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::EndOfCombat => {
                 return Err("Duration::EndOfCombat".into());
             }
+            gx_ir::continuous::Duration::UntilSourceCast => {
+                return Err("shape:copy until cast".into());
+            }
         };
         let except = super::m1p_copytok::except(ca.get("exceptions").unwrap_or(&Value::Null))?;
         Ok(Effect::Continuous(Continuous {

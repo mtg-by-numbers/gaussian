@@ -1,0 +1,46 @@
+# p1's real creature (19ef0329-08de-4835-8079-2e791e19f3a6) gives hexproof to each creature
+# p1 controls that p1 has put a +1/+1 counter on this turn. Of three others one gets a counter of
+# p1 and then one of p2, one gets a counter of p2 alone and one gets none: only the first has
+# hexproof, and the later put of p2 does not take it away (CR 122.6). Next turn none has it.
+scenario a-real-creature-gives-hexproof-to-each-creature-you-put-a-plus-one-counter-on
+cites 122.6 611.3a
+source cr-rule 122.6
+seats 4
+format commander
+tag counter static history multiplayer oracle
+def "Card A" oracle 19ef0329-08de-4835-8079-2e791e19f3a6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @it sick
+card p1 battlefield "Card B" as @both sick
+card p1 battlefield "Card B" as @theirs sick
+card p1 battlefield "Card B" as @none sick
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @both +1/+1 1
+
+[expect]
+has-keyword @both hexproof
+not-keyword @it hexproof
+
+[actions]
+p2 op ADD_COUNTERS @both +1/+1 1
+p2 op ADD_COUNTERS @theirs +1/+1 1
+
+[expect]
+has-keyword @both hexproof
+not-keyword @theirs hexproof
+not-keyword @none hexproof
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @both hexproof

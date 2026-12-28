@@ -1,0 +1,63 @@
+# Four seats, p1's turn. Each player returns their creature cards at the same time. The creature of p1 has "as this
+# creature enters, choose a creature type"; one like it of p1 gives creatures of its chosen type a counter more as
+# they enter. Two effects of p2 change the number of counters the creature of p2 enters with. p1 chooses first,
+# the type brings the counter, and p2 orders after (CR 101.4, 614.12, 616.1).
+scenario a-type-chosen-before-a-later-players-order-brings-its-counter
+cites 101.4 614.12 616.1
+source cr-rule 101.4
+seats 4
+format commander
+tag replace choose subtype oracle multiplayer
+def "Card Return" oracle ae0a1d9c-19cb-42ee-97c3-464e38e84615
+def "Card Plain" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Type" oracle 1f91297a-ec2b-4ea8-9198-aa1daac20ff8
+def "Card Adds" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Card Twice" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+def "Card More" oracle a1f3da21-af6d-450e-bf0b-985d158418e6
+
+[setup]
+card p1 hand "Card Return" as @r
+card p1 graveyard "Card Type" as @a
+card p1 hand "Card Type" as @g
+card p2 graveyard "Card Plain" as @b
+card p2 battlefield "Card Adds" as @x
+card p2 battlefield "Card Twice" as @t
+card p2 battlefield "Card More" as @u
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Bear
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Bear
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @t
+
+[expect]
+decision p1 priority main1
+zone @a battlefield
+counter @a +1/+1 1
+counter @b +1/+1 3

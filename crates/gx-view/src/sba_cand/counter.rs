@@ -141,24 +141,36 @@ pub fn counters_in(pool: &[CounterCell], s: &Slot, id: u8) -> u32 {
 /// cells and its spill chain. Loyalty and defense counters count (CR 306.5b,
 /// 310.4b: they are counters on the object).
 pub fn counters_total(pool: &[CounterCell], s: &Slot) -> u32 {
+    let mut n = 0u32;
+    each_kind(pool, s, |_, held| n = n.saturating_add(held));
+    n
+}
+
+/// Each kind of counter on a slot and how many of it (CR 122.1): its inline cells, then its spill
+/// chain; each kind sits in one cell.
+#[inline]
+pub fn each_kind(pool: &[CounterCell], s: &Slot, mut f: impl FnMut(u8, u32)) {
     // CR 122.1: a stack ability has no counters (`counters_1` carries event amount).
     if s.stack_source != 0 {
-        return 0;
+        return;
     }
-    let mut n: u32 = [s.counters_0, s.counters_1, s.counters_2]
+    let mut held = |c: u32| {
+        if c >> 8 != 0 {
+            f(c as u8, c >> 8);
+        }
+    };
+    [s.counters_0, s.counters_1, s.counters_2]
         .into_iter()
-        .map(|c| c >> 8)
-        .sum();
+        .for_each(&mut held);
     let mut cell = s.spill;
     // A chain is at most the pool long; a longer walk is a corrupt chain.
     for _ in 0..pool.len() {
         let Some(c) = pool.get(usize::from(cell)) else {
             break;
         };
-        n = n.saturating_add(c.cell >> 8);
+        held(c.cell);
         cell = c.next;
     }
-    n
 }
 
 /// The count a filter's counters atom reads off a slot (`Candidate::counters`,

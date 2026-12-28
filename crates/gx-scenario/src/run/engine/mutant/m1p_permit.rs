@@ -69,6 +69,24 @@ group! {
     /// Mana of any colour pays {C} too (CR 609.4b). Engine point
     /// `any-colour-pays-colourless` in `gx-core::control::cast::origin::spend`.
     AnyColourPaysColourless,
+    /// A permission lists a card's printed face alone: no half, back face, Adventure or fused
+    /// spell (CR 709.3, 712.8b, 716.3, 702.102a). Engine point `play-permit-lists-the-printed-face`.
+    PermitListsPrintedFace,
+    /// A permission is asked about the printed face, not the face the spell would have (CR
+    /// 601.3e). Engine point `play-permit-asks-the-printed-face`.
+    PermitAsksPrintedFace,
+    /// The top card of the library is offered fused (CR 702.102a). Engine point
+    /// `top-permit-offers-fused`.
+    TopOffersFused,
+    /// A card with bestow is cast bestowed without paying too, by a permission to cast without
+    /// paying the mana cost (CR 118.9a, 702.103a broken).
+    FreeCastTakesASecondCost,
+    /// A rule for one spell of each permanent type from the graveyard lists the printed face alone
+    /// (CR 709.3, 712.8b). Engine point `grave-type-lists-the-printed-face`.
+    GraveTypeListsPrintedFace,
+    /// An effect that permits a cast from a graveyard offers the aftermath half alone (CR 709.3,
+    /// 702.127a). Engine point `aftermath-hides-the-first-half`.
+    AftermathHidesTheFirstHalf,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -88,6 +106,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LimitedAnyTurn, "limited-permit-any-turn"),
     (M::UnlimitedBurned, "unlimited-permit-burned"),
     (M::AnyColourPaysColourless, "any-colour-pays-colourless"),
+    (M::PermitListsPrintedFace, "play-permit-lists-the-printed-face"),
+    (M::PermitAsksPrintedFace, "play-permit-asks-the-printed-face"),
+    (M::TopOffersFused, "top-permit-offers-fused"),
+    (M::FreeCastTakesASecondCost, "free-cast-takes-a-second-cost"),
+    (M::GraveTypeListsPrintedFace, "grave-type-lists-the-printed-face"),
+    (M::AftermathHidesTheFirstHalf, "aftermath-hides-the-first-half"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -189,6 +213,57 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "any-colour-does-not-pay-colourless-from-exile",
         ],
     ),
+    (
+        M::PermitListsPrintedFace,
+        &["601.3e", "702.102a"],
+        &[
+            "a-once-each-turn-free-cast-is-of-one-half-of-a-card",
+            "a-real-adventure-is-cast-from-the-hand-without-paying-its-mana-cost",
+            "a-real-back-face-is-cast-from-the-hand-without-paying-its-mana-cost",
+            "a-real-fused-spell-is-cast-from-the-hand-without-paying-its-mana-cost",
+            "a-real-half-is-cast-from-the-hand-without-paying-its-mana-cost",
+            "a-real-top-card-is-cast-as-a-half-and-never-fused",
+            "a-real-top-card-is-cast-as-the-face-the-permission-names",
+        ],
+    ),
+    (
+        M::PermitAsksPrintedFace,
+        &["601.3e"],
+        &["a-real-top-card-is-cast-as-the-face-the-permission-names"],
+    ),
+    (
+        M::TopOffersFused,
+        &["702.102a"],
+        &["a-real-top-card-is-cast-as-a-half-and-never-fused"],
+    ),
+    (
+        M::FreeCastTakesASecondCost,
+        &["702.103a"],
+        &[
+            "a-real-bestow-card-is-not-bestowed-for-nothing",
+            "a-real-airbent-bestow-card-is-cast-as-the-creature-alone",
+            "a-real-card-with-bestow-is-not-cast-bestowed-without-paying",
+            "a-once-each-turn-free-cast-is-not-bestowed",
+        ],
+    ),
+    (
+        M::GraveTypeListsPrintedFace,
+        &["601.3e", "702.103a"],
+        &[
+            "a-real-card-with-bestow-is-cast-bestowed-from-the-graveyard",
+            "a-real-room-is-cast-from-the-graveyard-as-either-half",
+            "a-real-back-face-is-cast-from-the-graveyard-as-its-own-type",
+            "a-real-prototype-card-is-cast-prototyped-from-the-graveyard",
+        ],
+    ),
+    (
+        M::AftermathHidesTheFirstHalf,
+        &["601.3e", "702.127a"],
+        &[
+            "a-once-each-turn-rule-for-the-graveyard-covers-both-halves-of-an-aftermath-card",
+            "a-real-aftermath-card-is-cast-as-the-half-of-few-enough-mana-value",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -204,6 +279,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LimitedNeverBurned, "gx-core::control::cast::origin"),
     (M::LimitedAnyTurn, "gx-core::control::cast::origin"),
     (M::AnyColourPaysColourless, "gx-core::control::cast::origin"),
+    (M::PermitListsPrintedFace, "gx-core::control::cast::origin"),
+    (M::PermitAsksPrintedFace, "gx-core::control::cast::origin"),
+    (M::TopOffersFused, "gx-core::control::cast::origin"),
+    (M::FreeCastTakesASecondCost, "gx-core::control::cast::origin"),
+    (M::GraveTypeListsPrintedFace, "gx-core::control::cast::origin"),
+    (M::AftermathHidesTheFirstHalf, "gx-core::control::cast::faces"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

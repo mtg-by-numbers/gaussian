@@ -170,8 +170,8 @@ fn convert(es: &mut [Effect]) -> usize {
             Effect::CreateTokens(t)
             | Effect::CreateTokenAndAttach(t)
             | Effect::CreateTokensTapped(t)
-            | Effect::CreateTokensAttached(t, _, _)
             | Effect::CreateTokensSized(t, ..) => convert_token(t),
+            Effect::TokensEnter(x) => convert(std::slice::from_mut(&mut x.make)),
             _ => 0,
         };
     }

@@ -443,8 +443,35 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::choose::set::begin(cx, frame, f.at, reg)?;
+    if let Some(w) = pick_rule(cx, f, last, regs) {
+        crate::control::choose::rule::set(cx, frame, w)?;
+    }
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
+}
+
+/// The rule the `CHOOSE_HAND` at `last` has for its picks (CR 608.2d, `choose::rule`), with the limit
+/// its register holds.
+fn pick_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+    regs: &Regs,
+) -> Option<u16> {
+    use gx_prog::op::choose_hand::rule;
+    let Some(Instr {
+        op: Opcode::ChooseHand,
+        args: [_, Arg::Imm(w), _],
+    }) = posed_instr(cx, f, last)
+    else {
+        return None;
+    };
+    let (kind, at) = rule::unpack(w);
+    if w & rule::REG == 0 {
+        return (w != 0).then_some(w);
+    }
+    let n = *regs.r.get(usize::try_from(at).ok()?)?;
+    Some(rule::pack(kind, n as i32))
 }
 
 /// Prunes set register `reg` of `Resolve` frame `f` to cards with at least one

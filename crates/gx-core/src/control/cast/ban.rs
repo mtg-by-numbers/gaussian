@@ -143,12 +143,12 @@ fn binding<G: GameStore>(
     for ctl in 0..g.regions().n as u8 {
         player_rules::walk(prog, g, v, ctl, |slot, (card, face), list| {
             for (idx, r) in list.iter().enumerate() {
-                if r.kind != kind::CANT_CAST {
+                if r.what() != kind::CANT_CAST {
                     continue;
                 }
                 conditional |= ban::is_cond(r.n);
                 // Wrong on purpose under a mutant: a ban binds every player.
-                if ban::binds(r.n, ctl, caster) || gx_state::mutant::on("cast-ban-binds-everyone") {
+                if r.binds(ctl == caster) || gx_state::mutant::on("cast-ban-binds-everyone") {
                     let idx = idx as u8;
                     each(slot, ctl, Row { card, face, idx }, r.n);
                 }
@@ -437,6 +437,7 @@ fn asked_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         from: r.from,
     };
     let free = r.flags & flag::FREE != 0
+        || r.price == super::price::TWO
         || matches!(
             r.cast_as,
             origin::FREE_HAND | origin::plot::CAST_AS | origin::exile_permit::HELD_CAST_AS_TWO

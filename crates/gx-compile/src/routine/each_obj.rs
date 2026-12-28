@@ -69,7 +69,8 @@ pub(super) fn each_obj_ops(
 }
 
 /// A set no filter finds by a scan, put into a set register of its own first: the top cards
-/// of a library (CR 401.1) and the cards in exile linked to the source (CR 607.2a). The
+/// of a library (CR 401.1), the cards in exile linked to the source (CR 607.2a), a set
+/// without the objects just created (CR 608.2c) and those of the targets that pass a test (CR 608.2b). The
 /// register and the test its members still have to pass; `None` for every other set.
 fn gathered(
     s: &ObjSet,
@@ -77,16 +78,39 @@ fn gathered(
     t: &mut Text<'_>,
 ) -> Result<Option<(u8, Option<Filter>)>, Refusal> {
     let linked = linked::picked_mapped(s);
-    if linked.is_none() && !matches!(s, ObjSet::Top(_)) {
+    // Scoped wrong compile (CR 608.2b): a scan finds a target that is no longer legal too.
+    let targets = members::tested(s).filter(|_| !crate::toggle::on("illegal-target-in-the-set"));
+    if linked.is_none() && targets.is_none() && !matches!(s, ObjSet::Top(_) | ObjSet::NotCreated(_))
+    {
         return Ok(None);
     }
     if t.batched || t.found_live {
         return Err("engine:gathered set in a batch".into());
     }
+    if matches!(s, ObjSet::NotCreated(_)) {
+        created::ready(t)?;
+    }
     let reg = sacrifice::free_set(t, "gathered set")?;
     if let Some((link, f)) = linked {
         t.lines.push(format!("LINKED_SET s{reg}, #{link}"));
         return Ok(Some((reg, Some(f).filter(|f| *f != Filter::Any))));
+    }
+    if let Some((refs, rest)) = targets {
+        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        for o in refs {
+            one_obj(o, false, false, t, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
+        }
+        return Ok(Some((reg, Some(rest))));
+    }
+    if let ObjSet::NotCreated(all) = s {
+        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        each_zone_ops(all, true, t, c, |o, lines| {
+            lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+        })?;
+        // Scoped wrong compile (CR 608.2c): the objects just created are among them.
+        if !crate::toggle::on("others-hold-the-created") {
+            t.lines.push(format!("SET_OP s{reg}, s0, #3"));
+        }
     }
     if let ObjSet::Top(x) = s {
         let mark = t.next;
@@ -156,6 +180,7 @@ fn each_zone_ops(
     let f = if zs.event_group {
         event_group_filter_ref(c)
     } else {
+        members::only_legal(&zs.filter, t)?;
         filter_ref(c, &zs.filter, t)?
     };
     let r = t.reg()?;

@@ -171,8 +171,8 @@ impl BeforeRow {
     pub(crate) const fn kicks(self) -> u16 {
         (self.meta >> 16) as u16
     }
-    /// The card a discard's row discards (CR 701.9a): a card in a hand has no kick
-    /// bits, and a shuffle may move the card to another slot before it is read.
+    /// The card a discard's row discards (CR 701.9a) or a land play's row plays (305.1): neither
+    /// has kick bits, and a shuffle may move the card to another slot before it is read.
     pub(crate) const fn discarded(self) -> u16 {
         self.kicks()
     }
@@ -195,7 +195,7 @@ impl BeforeRow {
                         r.slots.get(usize::from(si)).map(|s| (s, facts))
                     })
                     .map_or((Self::NONE, false, 0), |(s, facts)| {
-                        let word = match ev.cause == zone::Cause::Discard as u8 {
+                        let word = match names_its_card(ev) {
                             true => s.card,
                             false => slot_kicks(s),
                         };
@@ -229,12 +229,12 @@ impl BeforeRow {
     }
 
     /// Finds the pre-batch record phase 2 saved for moving object `obj`; a discarded
-    /// card's has no kick bits.
+    /// card's and a played land's has no kick bits.
     pub(crate) fn find(before: &[Self], rows: &[Event], obj: u32) -> Option<Self> {
         rows.iter()
             .zip(before.iter())
             .find(|(ev, _)| kind_of(ev.kind) == Some(K::ZoneMove) && ev.a == obj)
-            .map(|(ev, &b)| match ev.cause == zone::Cause::Discard as u8 {
+            .map(|(ev, &b)| match names_its_card(ev) {
                 true => Self {
                     meta: b.meta & 0xFFFF,
                     ..b
@@ -242,6 +242,13 @@ impl BeforeRow {
                 false => b,
             })
     }
+}
+
+/// Whether the record of the move `ev` keeps the card in place of the kick bits
+/// ([`BeforeRow::discarded`]): of a discard and of a land play, whose cards have none (CR 701.9a,
+/// 305.1, 702.33d).
+pub(crate) fn names_its_card(ev: &Event) -> bool {
+    ev.cause == zone::Cause::Discard as u8 || ev.cause == zone::Cause::Play as u8
 }
 
 /// The pre-batch copy of the object `ev` moves (D4 phase 2, D17).
@@ -306,6 +313,8 @@ pub(super) struct Snaps<'a> {
     pub(super) stack_images: &'a [PendingImage],
     pub(super) pending: PendingSnaps<'a>,
     pub(super) groups: &'a [GroupSnap],
+    /// More event-group members leave than `groups` holds ([`group::emit_rest`]).
+    pub(super) more: bool,
     /// The innermost `Resolve` frame's object the targets belong to.
     pub(super) target_obj: u32,
     pub(super) targets: &'a [TargetSnap],
@@ -318,6 +327,7 @@ impl Snaps<'_> {
         stack_images: &[],
         pending: PendingSnaps::EMPTY,
         groups: &[],
+        more: false,
         target_obj: 0,
         targets: &[],
         set: &[],
@@ -568,6 +578,31 @@ fn live_host(
     if ok { a } else { ObjRef::NONE.to_u32() }
 }
 
+/// The object that `ev` takes away, as it is before the batch; its controller only when `ctl` is asked
+/// for.
+fn packed<'a, B: ?Sized>(
+    r: &'a emit::Regions<'_, B>,
+    v: &'a gx_view::derive::View<'_>,
+    ev: &Event,
+    ctl: bool,
+) -> Option<target::Packed<'a>> {
+    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))?;
+    let at = usize::from(si);
+    let slot = r.slots.get(at)?;
+    Some(target::Packed {
+        si,
+        slot,
+        raw: v.chars.get(ChEntry::SIZE * at..ChEntry::SIZE * (at + 1))?,
+        host: live_host(r.slots, slot),
+        ctl: if ctl {
+            chars::get(v, at).map_or(slot.controller(), |ch| ch.controller())
+        } else {
+            0
+        },
+        facts: r.facts.get(at).copied().unwrap_or(0),
+    })
+}
+
 /// Captures pre-batch `ChEntry` and `Lki` snapshots for every stack ability,
 /// live pending trigger, live event-group member, and resolving target whose
 /// object is moved by `rows`, then invokes `f` with the collected slices. Kept
@@ -608,6 +643,7 @@ where
     let mut stack_stage = StackStage::NEW;
     let mut pending_stage = PendingStage::NEW;
     let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
+    let mut more = false;
     let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
     let mut set = SetStage::<N>::new();
     let tail = target::target_tail(g);
@@ -624,32 +660,17 @@ where
             if !is_move && !member && !(tail.is_some() && is_target_departure(ev)) {
                 continue;
             }
-            let Some(src_si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
+            let Some(packed) = packed(&r, &v, ev, capture_ctl) else {
                 continue;
             };
-            let Some(src_slot) = r.slots.get(usize::from(src_si)) else {
-                continue;
-            };
-            let Some(raw) = v.chars.get(
-                ChEntry::SIZE * usize::from(src_si)..ChEntry::SIZE * (usize::from(src_si) + 1),
-            ) else {
-                continue;
-            };
-            let host = live_host(r.slots, src_slot);
-            let ctl = if capture_ctl {
-                chars::get(&v, usize::from(src_si))
-                    .map_or(src_slot.controller(), |ch| ch.controller())
-            } else {
-                0
-            };
-            let packed = target::Packed {
+            let target::Packed {
                 si: src_si,
                 slot: src_slot,
                 raw,
                 host,
                 ctl,
-                facts: r.facts.get(usize::from(src_si)).copied().unwrap_or(0),
-            };
+                ..
+            } = packed;
             // One staged image serves every holder of this departure: a stack
             // ability and a pending trigger of the same source stage the same
             // words, so `lki_find` gives them one row (CR 113.7a, 608.2h).
@@ -679,7 +700,7 @@ where
                 }
             }
             if member {
-                group::record_group(
+                more |= !group::record_group(
                     &r,
                     stack,
                     (pending_any, pcx.prog.has_spell_copy()),
@@ -687,7 +708,7 @@ where
                     &packed,
                     &mut group_snaps,
                     &mut gn,
-                )?;
+                );
             }
             set.record(ev, &packed)?;
             if let Some(t) = tail.as_ref() {
@@ -700,6 +721,7 @@ where
         stack_images: stack_stage.images.get(..stack_stage.ni).unwrap_or(&[]),
         pending: pending_stage.view(),
         groups: group_snaps.get(..gn).unwrap_or(&[]),
+        more,
         target_obj: tail.as_ref().map_or(0, |t| t.obj()),
         targets: target_snaps.get(..tn).unwrap_or(&[]),
         set: set.view(),
@@ -730,8 +752,11 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     d: &mut G::Derived,
     log: &mut L,
     snaps: Snaps<'_>,
-    batch: u16,
-) -> Result<(), ActError> {
+    (rows, prog, batch): (&[Event], &dyn gx_view::ce::part::Program, u16),
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
     for snap in snaps.stack {
         let Some(img) = snaps.stack_images.get(usize::from(snap.image)) else {
             continue;
@@ -758,6 +783,9 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     }
     emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
     group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, batch)?;
+    if snaps.more {
+        group::emit_rest::<J, L, G>(g, d, log, rows, (prog.has_spell_copy(), batch))?;
+    }
     target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)?;
     emit_set_snaps::<J, L, G>(g, d, log, snaps.set, batch)
 }

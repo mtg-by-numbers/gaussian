@@ -27,6 +27,8 @@ group! {
     CopyToKeepsTarget,
     /// The copies go on the stack in set order, never asked (CR 707.10d).
     CopyOrderSetOrder,
+    /// A creature that gets no copy ends the count, so the others' order is not asked (CR 707.10d).
+    CopyOrderCountLost,
     /// "Each other" creature leaves out nothing: the spell's sole target gets a copy too (CR 115.1, 707.10d).
     CopyKeepsSoleTarget,
     /// A copy for a given player is the ability controller's (CR 707.10d, 112.2).
@@ -35,6 +37,12 @@ group! {
     ChangeTargetsLost,
     /// The effect changes the targets of its own ability, not the spell it names (CR 115.7a).
     ChangeTargetsOwnSpell,
+    /// "Copy that card. You may cast the copy" casts the card itself (CR 707.12).
+    CopiedCardIsTheCard,
+    /// A card copied three times has one copy (CR 707.12, 707.12a).
+    CopiedCardOnce,
+    /// A copy that waits in exile to be cast is a card there (wrong, CR 108.2).
+    WaitingCopyIsACard,
 }
 
 const CAST: &str = "a-real-spell-copy-spell-is-not-cast-and-takes-a-new-target";
@@ -46,9 +54,13 @@ const REAL_ONLY: &str = "a-real-cast-trigger-hears-only-a-spell-with-one-target"
 const EACH: &str = "a-real-cast-trigger-copies-a-spell-for-each-other-creature-it-could-target";
 const TO: &str = "a-real-cast-trigger-copy-targets-the-named-creature-without-asking";
 const ORDER: &str = "a-real-cast-trigger-copies-go-on-the-stack-in-the-order-their-controller-chooses";
+const COUNT: &str = "a-copy-for-each-of-two-creatures-is-ordered-though-a-third-gets-none";
 const TRIGGERER: &str = "a-copy-controlled-by-the-triggering-player";
 const SOLE: &str = "a-real-cast-trigger-copies-a-spell-for-each-creature-but-its-sole-target";
 const CHANGED: &str = "a-real-effect-changes-the-target-of-a-spell";
+const THRICE: &str = "a-real-sorcery-copies-an-exiled-card-three-times-and-each-copy-is-cast-or-not";
+const EXILED: &str = "a-real-copy-of-each-card-exiled-with-a-permanent-is-cast-or-not";
+const TOKEN: &str = "a-real-copy-of-a-creature-card-is-cast-and-becomes-a-token";
 const REAL_CMDR: &str = "a-real-delayed-trigger-copies-once-per-commander-cast";
 
 /// The `gx_state::mutant::on` name of each engine point.
@@ -59,6 +71,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyToSkipsLegality, "copy-to-skips-legality"),
     (M::CopyToKeepsTarget, "copy-to-keeps-target"),
     (M::CopyOrderSetOrder, "copy-order-set-order"),
+    (M::CopiedCardIsTheCard, "copied-card-is-the-card"),
+    (M::CopiedCardOnce, "copied-card-once"),
+    (M::WaitingCopyIsACard, "waiting-copy-is-a-card"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -80,14 +95,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyToSkipsLegality, &["707.10d"], &[EACH]),
     (M::CopyToKeepsTarget, &["707.10d", "707.10e"], &[EACH, TO]),
     (M::CopyOrderSetOrder, &["707.10d"], &[ORDER]),
+    (M::CopyOrderCountLost, &["707.10d"], &[COUNT]),
     (M::CopyKeepsSoleTarget, &["707.10d"], &[SOLE]),
     (M::CopyToForTheController, &["707.10d", "112.2"], &[TRIGGERER]),
     (M::ChangeTargetsLost, &["115.7d"], &[CHANGED]),
     (M::ChangeTargetsOwnSpell, &["115.7d"], &[CHANGED]),
+    (M::CopiedCardIsTheCard, &["707.12"], &[THRICE, TOKEN, EXILED]),
+    (M::CopiedCardOnce, &["707.12"], &[THRICE]),
+    (M::WaitingCopyIsACard, &["108.2"], &["real-copies-that-wait-in-exile-are-not-counted-as-cards", "a-real-copy-that-waits-in-exile-is-no-target-exiled-card", "a-prepared-copy-in-exile-is-not-counted-as-a-card"]),
 ];
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::CopiedCardIsTheCard, "gx-core::exec::sets"),
+    (M::CopiedCardOnce, "gx-core::exec::sets"),
+    (M::WaitingCopyIsACard, "gx-state::zone"),
     (M::CopyBelongsToCaster, "gx-compile::routine::copy_spell"),
     (M::RetargetSkipped, "gx-core::exec::faces"),
     (M::CopyCountedAsCast, "gx-core::exec::faces"),
@@ -99,6 +121,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyToSkipsLegality, "gx-core::control::resolve::copy_legal"),
     (M::CopyToKeepsTarget, "gx-core::exec::copy_to"),
     (M::CopyOrderSetOrder, "gx-core::exec::copy_order"),
+    (M::CopyOrderCountLost, "gx-compile::routine::copy_spell"),
     (M::CopyKeepsSoleTarget, "gx-compile::routine::guards"),
     (M::CopyToForTheController, "gx-compile::routine::copy_spell"),
     (M::ChangeTargetsLost, "gx-compile::routine::copy_spell"),
@@ -113,6 +136,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CopyEventSubjectCopiesSource => Some("copy-event-subject-copies-source"),
         M::CopyCountFixedOne => Some("copy-spell-count-fixed-one"),
         M::CastOnlyHearsAny => Some("spell-targets-only-dropped"),
+        M::CopyOrderCountLost => Some("copy-order-count-lost"),
         M::CopyKeepsSoleTarget => Some("copy-keeps-sole-target"),
         M::CopyToForTheController => Some("copy-to-for-the-controller"),
         M::ChangeTargetsLost => Some("change-targets-lost"),
@@ -122,6 +146,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::SameCopyAsks
         | M::CopyToSkipsLegality
         | M::CopyToKeepsTarget
-        | M::CopyOrderSetOrder => None,
+        | M::CopyOrderSetOrder
+        | M::CopiedCardIsTheCard
+        | M::CopiedCardOnce
+        | M::WaitingCopyIsACard => None,
     }
 }

@@ -29,6 +29,8 @@ const OTHER_OBJECT: &str = "bbdb731d-c533-48ef-b82a-cf1a8ba36208";
 
 const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
 
+const ALL: &str = r#"{"kind":"All"}"#;
+
 fn test(object: &str, filter: &str) -> Value {
     let s = format!(
         r#"{{"kind":"ObjectMatches","args":{{"object":{{"kind":"{object}"}},"filter":{filter}}}}}"#
@@ -349,4 +351,51 @@ fn real_caster_of_cost_and_source_faces_lower() {
     ] {
         assert!(lowered(&ix, oid).is_some(), "{oid} refused");
     }
+}
+
+/// CR 601.2a, 112.2: a count of spells cast may ask which came from their caster's hand, whoever
+/// cast them: each player's tally asks as that player would. "Your hand" in the count of another
+/// player's spells is not the hand of the one who asks, and is refused.
+#[test]
+fn a_count_of_the_spells_cast_may_ask_for_the_casters_hand() {
+    use gx_front::lower::cast_filter::exempt;
+    use gx_front::lower::filter::number;
+    use gx_ir::arith::{Expr, WatchEdge};
+    use gx_ir::filter::{Filter, PlayerSet, Relation};
+    use gx_ir::value::Value as Num;
+    let caster = r#"{"kind":"One","args":{"kind":"CasterOf","args":{"kind":"Candidate"}}}"#;
+    let of = cast("null", &players(caster, "Hand"));
+    let history = |who: &str, event: &str, spells: &str| {
+        let s = format!(
+            r#"{{"kind":"EventHistory","args":{{"event":{{"Spell":{{"event":"{event}","players":{who},"spells":{spells}}}}},"measure":"Occurrences","window":"ThisTurn"}}}}"#
+        );
+        parse(s.as_bytes()).expect("sample JSON parses")
+    };
+    for k in ["PlayerRef::CasterOf", "ObjectRef::Candidate"] {
+        assert!(exempt(&history(YOU, "Cast", &of), k));
+        let not = format!(r#"{{"kind":"Not","args":{of}}}"#);
+        assert!(exempt(&history(YOU, "Cast", &not), k));
+        assert!(exempt(&history(ALL, "Cast", &of), k));
+    }
+    let hand = Filter::AllOf(vec![
+        Filter::CastFrom(Zone::Hand),
+        Filter::Owner(Relation::You),
+    ]);
+    let (edge, filter) = (WatchEdge::Cast, Box::new(hand));
+    let everyone = Expr::WatchedBy {
+        who: PlayerSet::All,
+        edge,
+        filter: filter.clone(),
+    };
+    let mine = Expr::Watched { edge, filter };
+    let counted = |e: &Expr| Ok(Num::Expr(Box::new(e.clone())));
+    assert_eq!(number(&history(YOU, "Cast", &of)), counted(&mine));
+    assert_eq!(number(&history(ALL, "Cast", &of)), counted(&everyone));
+    let yours = cast("null", &players(YOU, "Hand"));
+    assert_eq!(number(&history(YOU, "Cast", &yours)), counted(&mine));
+    assert_eq!(
+        number(&history(ALL, "Cast", &yours)),
+        Err("shape:history of others names you".to_owned())
+    );
+    assert!(number(&history(YOU, "Copied", &of)).is_err());
 }

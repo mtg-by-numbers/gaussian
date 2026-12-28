@@ -1,0 +1,56 @@
+# Four seats. A real creature of p1 (Oracle id 9f7d5e1c-bf5b-4ab9-bd6e-2627b4d22b36) copies p1's instant for
+# each of three other creatures. p1 puts one copy on the stack and leaves at the question for the next: every
+# copy goes with p1 (CR 800.4a), and the game goes on with p2.
+scenario a-player-who-leaves-with-one-of-three-copies-ordered-takes-them-along
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag copy stack multiplayer leave oracle
+def "Card G" oracle 9f7d5e1c-bf5b-4ab9-bd6e-2627b4d22b36
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card S" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p1 battlefield "Card B" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card B" as @c
+card p1 hand "Card S" as @s
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+decision p2 priority
+stale @a
+
+[actions]
+p2 pass-to p2 main1
+
+[expect]
+decision p2 priority main1

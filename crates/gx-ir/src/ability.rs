@@ -802,3 +802,31 @@ pub struct DelayedTrigger {
     /// (CR 608.2h) and named in the body by `Expr::EventAmount`.
     pub number: Option<crate::value::Value>,
 }
+
+impl TriggerEvent {
+    /// Whether "that player" of the event is the player attacked (CR 508.3a, 508.3b, 508.3e): an
+    /// attack on a player it names, and not only "a creature attacks", whose player is the
+    /// attacker's controller.
+    pub fn names_attacked(&self) -> bool {
+        use crate::filter::{Filter, Relation};
+        let one = |f: &Filter| {
+            matches!(
+                f,
+                Filter::AttackingPlayer(Relation::Opponent)
+                    | Filter::AttackingPlayerOrWalker(Relation::Opponent)
+            )
+        };
+        let mine = Filter::AttackingPlayer(Relation::You);
+        let at = |f: &Filter| match f {
+            Filter::AnyOf(v) => v.iter().all(|f| one(f) || *f == mine),
+            f => one(f),
+        };
+        match self {
+            Self::Attacks(Filter::AllOf(v)) => matches!(&v[..], [_, f] if at(f)),
+            Self::AttacksPlayer { .. }
+            | Self::AttacksEnchantedPlayer { .. }
+            | Self::AttacksEachDefender { .. } => true,
+            _ => false,
+        }
+    }
+}

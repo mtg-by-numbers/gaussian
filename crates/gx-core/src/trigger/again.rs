@@ -249,7 +249,11 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     at: &Seen<'_>,
     you: u8,
 ) -> bool {
+    use gx_prog::spell::On;
     let ev = at.ev;
+    let mut on = c.on;
+    let entered = ev.event_kind() == Some(K::DeclareAttacker)
+        && ev.flags() & super::program::ENTERED_ATTACKER != 0;
     if let Some(k) = cause_kind(c.on) {
         if ev.event_kind() != Some(k) {
             return false;
@@ -261,6 +265,12 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         {
             return false;
         }
+    } else if entered {
+        // CR 508.4: it entered attacking, so its entry caused the trigger.
+        if on != On::Enter {
+            return false;
+        }
+        on = On::EntersAttacking;
     } else {
         if ev.event_kind() != Some(K::ZoneMove) {
             return false;
@@ -271,7 +281,7 @@ fn cause_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
     }
     let t = gx_prog::spell::Trigger {
-        on: c.on,
+        on,
         // Engine point (CR 603.2d): a cast cause hears every player's spells.
         seat: if c.on == gx_prog::spell::On::Cast
             && gx_state::mutant::on("extra-trigger-cast-any-seat")

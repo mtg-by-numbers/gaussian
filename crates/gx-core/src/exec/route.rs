@@ -151,8 +151,6 @@ impl Exec<'_> {
             Opcode::Hideaway | Opcode::Hidden => {
                 self.hideaway_step::<G>(g, d, at)?;
             }
-            // CR 601.3: a this-turn cast permission on one card.
-            Opcode::MayCast => self.may_cast_step(g, at)?,
             // CR 305.1, 601.3: a this-turn play permission on one graveyard card.
             Opcode::MayPlay => self.may_play_step(g, at)?,
             // CR 601.3, 611.2a: a permission of the program's on one card.
@@ -161,7 +159,9 @@ impl Exec<'_> {
             Opcode::LinkedSet => self.linked_set_step::<J, L, G>(g, d, log, at)?,
             // CR 707.2: an object's copiable values (CORE-4).
             Opcode::CopyValue => self.copy_value_step(g, d, at)?,
-            Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::TakeTop | Opcode::CopyCard => {
+                self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?
+            }
             // The set family's; a random order draws from `chance` (CR 401.4).
             Opcode::MoveSet => self.move_set_step::<J, L, G, C>(g, d, log, chance, at)?,
             Opcode::Delay | Opcode::Reflex => {

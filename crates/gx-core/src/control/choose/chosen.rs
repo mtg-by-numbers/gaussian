@@ -192,6 +192,7 @@ fn ahead_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let g = cx.frame(dest)?;
     super::super::replace::ahead_chapters(cx, g)
         .or_else(|| super::super::replace::tribute_options(cx, g))
+        .or_else(|| super::super::replace::counter_options(cx, g))
 }
 
 /// The colour index the entry colour choice in the frame at `at` does not

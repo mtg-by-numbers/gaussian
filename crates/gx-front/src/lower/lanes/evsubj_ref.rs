@@ -8,6 +8,7 @@
 //! | `ObjectRef::EventSubject` anywhere else | `None`: the shared lowering's refusal | |
 //!
 //! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up, an attacks or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
+//! | an intervening "if there are at least N other ..." than the event's object, on an enters trigger whose event asks no less of the object ([`others`], [`beside`]) | a test on the event for N + 1 of the set, and the body in an `If` that counts the set without the object | 603.4, 608.2h |
 //!
 //! The compiler reads the reference as the one member of the trigger's event
 //! group (`routine::evmember`): a live member now, a member that left as it
@@ -98,18 +99,100 @@ fn objects_of(event: &mut TriggerEvent) -> Option<&mut Filter> {
 /// the event's objects, and again on resolution with the object as it is, or as it last existed
 /// (CR 608.2h), as `evolve` does (`lower::mech::kw3::kw4`).
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
-    let f = subject_filter(x.get("intervening_if")?)?;
+    let test = x.get("intervening_if")?;
     let at = moment(ev)?;
-    let without = Value::Obj(
-        x.obj()?
-            .iter()
-            .map(|(k, v)| {
-                let v = if k == "intervening_if" { Value::Null } else { v.clone() };
-                (k.clone(), v)
-            })
-            .collect(),
-    );
-    Some(tested(f, at, shared_triggered(&without, ev)))
+    let rest = || {
+        let null = |(k, v): &(String, Value)| {
+            let v = if k == "intervening_if" { Value::Null } else { v.clone() };
+            (k.clone(), v)
+        };
+        Some(shared_triggered(&Value::Obj(x.obj()?.iter().map(null).collect()), ev))
+    };
+    if let Some(f) = subject_filter(test) {
+        return Some(tested(f, at, rest()?));
+    }
+    let (set, n) = others(test).filter(|_| at == Moment::Here)?;
+    Some(beside(&set, n, rest()?))
+}
+
+/// The set and the number of "if there are at least `n` other" than the event's object: a count of
+/// a battlefield set without it, at least a constant. `None` for any other condition.
+fn others(test: &Value) -> Option<(Value, i32)> {
+    let (is, a) = (|v: &Value, k: &str| kind(v) == Some(k), args(test));
+    let t = a.get("test").filter(|t| is(test, "Compare") && is(t, "Compare"))?;
+    let n = args(t).get("value").filter(|n| is(n, "Constant"))?;
+    if args(t).get("comparison").and_then(Value::str) != Some("GreaterOrEqual") {
+        return None;
+    }
+    let set = args(a.get("left").filter(|l| is(l, "CountObjects"))?);
+    let n = i32::try_from(args(n).int()?).ok()?;
+    if is(set, "Difference") {
+        let out = args(set).get("excluding").filter(|o| is(o, "One"))?;
+        return is(args(out), "EventSubject").then(|| args(set).get("objects").cloned())?.map(|s| (s, n));
+    }
+    let it = |f: &Value| is(f, "Not") && is(args(f), "SameObject") && is(args(args(f)), "EventSubject");
+    let f = args(set).get("filter").filter(|f| is(set, "Zone") && is(f, "AllOf"))?;
+    let (out, rest): (Vec<_>, Vec<_>) = args(f).arr()?.iter().cloned().partition(it);
+    let mut all = set.clone();
+    let slot = body_filter(&mut all)?;
+    *slot = Value::Arr(rest);
+    (out.len() == 1).then_some((all, n))
+}
+
+/// The members of the `AllOf` that filters the `Zone` set `set`.
+fn body_filter(set: &mut Value) -> Option<&mut Value> {
+    use super::m1_t4::field_mut;
+    field_mut(field_mut(field_mut(set, "args")?, "filter")?, "args")
+}
+
+/// The filters that all hold when `f` does.
+fn members(f: &Filter) -> Vec<&Filter> {
+    match f {
+        Filter::AllOf(xs) => xs.iter().flat_map(members).collect(),
+        Filter::Any | Filter::Permanent => Vec::new(),
+        f => vec![f],
+    }
+}
+
+/// The ability `rest`, lowered without its "if", that triggers and does something only if there are
+/// at least `n` of `set` beside its event's object (CR 603.4). The object is one of the set as the
+/// event occurs, since the event asks no less of it than the set does: then the set has one more.
+fn beside(
+    set: &Value,
+    n: i32,
+    rest: Result<Ability, crate::lower::Refusal>,
+) -> Result<Ability, crate::lower::Refusal> {
+    let set = crate::lower::filter::set(set)?;
+    let Ability::Triggered { mut event, mut body } = rest? else {
+        return Err(shape("event subject condition"));
+    };
+    let ObjSet::Zone { zone, players: None, filter } = &set else {
+        return Err(shape("event subject condition"));
+    };
+    let of = objects_of(&mut event).ok_or_else(|| shape("event subject condition"))?;
+    let known = members(of);
+    if !members(filter).iter().all(|f| known.contains(f))
+        || matches!(body.effects.first(), Some(Effect::Intervening(_)))
+    {
+        return Err(shape("event subject condition"));
+    }
+    let count = |s: ObjSet, n| Cond::Compare(Num::Count(Box::new(s)), Cmp::Ge, Num::Fixed(n));
+    let it = Filter::Not(Box::new(Filter::SameObject(ObjRef::EventSubject)));
+    let beside = ObjSet::Zone {
+        zone: *zone,
+        players: None,
+        filter: Filter::AllOf(vec![filter.clone(), it]),
+    };
+    let mut then = std::mem::take(&mut body.effects);
+    // Scoped wrong lowering (CR 603.4): the test on resolution is dropped.
+    if !crate::toggle::on("subject-if-not-retested") {
+        then = vec![Effect::If { cond: count(beside, n), then, otherwise: Vec::new() }];
+    }
+    // Scoped wrong lowering (CR 603.4): the object is one of the "other" ones.
+    let more = i32::from(!crate::toggle::on("subject-is-one-of-the-others"));
+    then.insert(0, Effect::Intervening(Cond::OnEvent(Box::new(count(set, n + more)))));
+    body.effects = then;
+    Ok(Ability::Triggered { event, body })
 }
 
 /// The ability `rest`, lowered without its "if", with the "if" `f` about its event's object.

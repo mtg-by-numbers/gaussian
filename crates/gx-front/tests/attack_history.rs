@@ -8,8 +8,9 @@
 gx_alloc::install!();
 
 use gx_front::census::Schema;
-use gx_front::json;
+use gx_front::json::{self, Value};
 use gx_front::lower;
+use gx_front::lower::filter::filter;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
 
@@ -124,6 +125,15 @@ fn the_counted_attack_batches_lower_to_attacks_with() {
     );
 }
 
+/// The first object filter `Condition` in `v`.
+fn condition(v: &Value) -> Option<&Value> {
+    if v.get("kind").and_then(Value::str) == Some("Condition") {
+        return Some(v);
+    }
+    (v.arr().unwrap_or(&[]).iter().find_map(condition))
+        .or_else(|| v.obj()?.iter().find_map(|(_, x)| condition(x)))
+}
+
 /// Any other window, measure, event shape, count or comparison keeps a named
 /// refusal, never a lowering by guess. A tree that no longer names the candidate
 /// keeps the kind.
@@ -138,7 +148,7 @@ fn every_other_history_shape_refuses() {
         (
             r#""measure":"Occurrences""#,
             r#""measure":"Total""#,
-            "HistoryMeasure::Total",
+            "shape:candidate other",
         ),
         (
             r#""comparison":"GreaterOrEqual","value":{"args":1"#,
@@ -169,12 +179,12 @@ fn every_other_history_shape_refuses() {
     for (from, to, why) in cases {
         let card = with_plain_triggers();
         assert!(card.contains(from), "{from} is not in the card");
-        let Some(r) = judge(&card.replacen(from, to, 1)) else {
-            return;
-        };
-        let Err(e) = r else {
-            panic!("{to} must refuse");
-        };
-        assert!(e.iter().any(|x| x == why), "{to}: {e:?}");
+        let card = card.replacen(from, to, 1);
+        let v = json::parse(card.as_bytes()).expect("sample JSON parses");
+        let e = filter(condition(&v).expect("a filter condition")).expect_err(to);
+        assert_eq!(e, why, "{to}");
+        if let Some(r) = judge(&card) {
+            assert!(r.is_err(), "{to} must refuse");
+        }
     }
 }

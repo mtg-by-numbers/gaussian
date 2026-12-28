@@ -1,0 +1,77 @@
+# p2 has the melded permanent of p1 for the turn (634d6357-af76-4e25-8c63-81522bc726f5) and exiles it with 631f04d6-5693-4414-a378-fd839c3b6f6d:
+# both cards return, under their owner's control (CR 713.8c, 110.2a).
+scenario a-real-exile-of-a-stolen-melded-permanent-returns-both-cards-to-their-owner
+cites 713.8c
+source cr-rule 713.8c
+seats 4
+format commander
+tag meld exile oracle multiplayer
+def "Meld Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Meld Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Brief Exile" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
+def "Mind Theft" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Meld Land" as @land
+card p1 battlefield "Meld Partner" as @partner
+await @whole "Whole Beast"
+mana p1 {R}{R}{R}{R}{R}
+card p2 hand "Brief Exile" as @s
+card p2 hand "Mind Theft" as @theft
+card p2 battlefield "Field" as @l1
+card p2 battlefield "Field" as @l2
+mana p2 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @partner
+p1 pass
+p2 cast @theft target @whole
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @whole p2
+
+[actions]
+p1 pass
+p2 activate @l1
+p2 activate @l2
+p2 cast @s
+p2 choose 0
+p2 choose target @whole
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land exile
+zone @partner exile
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land battlefield
+zone @partner battlefield
+controller @land p1
+controller @partner p1

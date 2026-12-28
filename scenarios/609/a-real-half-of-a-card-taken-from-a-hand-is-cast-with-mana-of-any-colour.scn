@@ -1,0 +1,55 @@
+# The spell that exiles a nonland card of a player's hand and lets its caster cast it with mana of any colour (Oracle id
+# 6f52008f-3365-4cf9-9cae-8e761d657902) takes a split card (Oracle id ae92942b-919c-4ea9-b693-85fcef765d5a): either half
+# can be cast so and never the whole card (CR 709.3, 609.4b). The half that costs blue mana is paid with green.
+scenario a-real-half-of-a-card-taken-from-a-hand-is-cast-with-mana-of-any-colour
+cites 609.4b
+source cr-rule 609.4b
+seats 3
+format commander
+tag cast exile split mana permission oracle multiplayer
+def "Stand-in Urge" oracle 6f52008f-3365-4cf9-9cae-8e761d657902
+def "Stand-in Split" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Urge" as @s
+card p2 hand "Stand-in Split" as @x
+card p2 battlefield "Stand-in Bear" as @g
+mana p1 {U}{U}{U}{U}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose 0
+p1 choose 0
+p1 choose 0
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p1 choose @x
+
+[expect]
+zone @x exile
+castable-as @x held-colour-left
+castable-as @x held-colour-right
+not-castable-as @x held-colour
+not-castable-face @x 2 half
+
+[actions]
+p1 cast @x as held-colour-right target @g
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tapped @g
+zone @x graveyard
+count p1 hand 1
+count p2 graveyard 1
+pool p1 0

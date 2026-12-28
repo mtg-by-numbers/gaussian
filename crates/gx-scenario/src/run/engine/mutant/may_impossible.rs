@@ -1,8 +1,8 @@
 // group: MayImpossible + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::may_impossible`: the engine points for a "you may" that nobody is asked because
-//! it can't be done (`gx-core::exec::choice`; CR 608.2d): a tap of a permanent that has left, and a hidden card with no
-//! legal target. Each is a cold wrong branch behind `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine
-//! points"), compiled in a debug build only.
+//! it can't be done (`gx-core::exec::choice`; CR 608.2d): a tap of a permanent that has left, a hidden card with no
+//! legal target, and a life gain of a player who can't gain life. Each is a cold wrong branch behind
+//! `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine points"), compiled in a debug build only.
 
 group! {
     MayImpossible;
@@ -10,12 +10,15 @@ group! {
     MayTapOfGoneAsked,
     /// "You may play the exiled card" is asked although the card cannot be cast (wrong, CR 608.2d).
     MayHiddenUncastableAsked,
+    /// "You may gain life" is asked of a player who can't gain life, and "if you do" follows (wrong, CR 118.12, 119.7).
+    StoppedGainOffered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::MayTapOfGoneAsked, "may-tap-of-gone-asked"),
     (M::MayHiddenUncastableAsked, "may-hidden-uncastable-asked"),
+    (M::StoppedGainOffered, "stopped-gain-offered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -34,10 +37,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2d"],
         &["a-real-hidden-counterspell-is-not-asked-about-with-no-spell-to-counter"],
     ),
+    (
+        M::StoppedGainOffered,
+        &["118.12"],
+        &["a-real-may-gain-life-is-no-choice-for-a-player-who-cannot-gain"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::MayTapOfGoneAsked, "gx-core::exec::choice"),
     (M::MayHiddenUncastableAsked, "gx-core::exec::choice"),
+    (M::StoppedGainOffered, "gx-core::exec::choice"),
 ];

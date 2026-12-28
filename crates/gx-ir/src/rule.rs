@@ -136,6 +136,17 @@ pub enum Rule {
     // fam-untap
     /// The object's controller may choose not to untap it during their untap step (CR 502.3).
     MayStayTapped,
+    // rules of players and of the counter action
+    /// The spells can't be countered (CR 101.2, 701.6a).
+    CantBeCountered,
+    /// The "legend rule" doesn't apply to the permanents (CR 704.5j).
+    NoLegendRule,
+    /// The seat can't play lands (CR 305.2, 101.2): putting one onto the battlefield is no play (305.4).
+    CantPlayLands,
+    /// The seat's maximum hand size is this much larger, or smaller when negative (CR 402.2).
+    HandSizeBy(i8),
+    /// The objects can't be regenerated (CR 701.19c).
+    CantBeRegenerated,
 }
 
 /// Deterministic FNV-1a fold of `x`'s derived [`core::hash::Hash`] into `i32`.
@@ -211,6 +222,11 @@ impl Rule {
             Self::AssignAsUnblocked { may } => (29, i32::from(*may)),
             Self::CantAttackIf(f) => (30, hash_of(f)),
             Self::MayStayTapped => (31, 0),
+            Self::CantBeCountered => (32, 0),
+            Self::NoLegendRule => (33, 0),
+            Self::CantPlayLands => (34, 0),
+            Self::HandSizeBy(n) => (35, i32::from(*n)),
+            Self::CantBeRegenerated => (39, 0),
         };
         (4, a, b, None)
     }

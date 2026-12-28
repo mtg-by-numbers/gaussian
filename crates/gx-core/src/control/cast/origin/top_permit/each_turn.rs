@@ -23,12 +23,13 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
+use gx_view::ce::part::layout;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Permits, Src, TOP, TYPES, castable, down, gather, header_byte, passes,
-    spent,
+    FREE_HAND, GRAVE_TYPE, Permits, Src, TOP, TYPES, castable, down, faces, gather, header_byte,
+    passes_face, spent,
 };
 use crate::control::cast::{Listing, flag, operand};
 use crate::control::{Ctx, GameStore, StepError};
@@ -37,7 +38,7 @@ use crate::legal::{Sink, class, code};
 /// The operand's face nibble of a cast for the card's mana cost.
 pub(super) const FACE: u8 = 8;
 /// The operand's face nibble of a cast without paying the mana cost (CR 118.9).
-const FREE_FACE: u8 = 9;
+pub(super) const FREE_FACE: u8 = 9;
 /// The mark `begin` leaves for [`burn`]: this bit, and the free bit below it.
 pub(super) const BURN: u8 = 0x80;
 
@@ -77,14 +78,14 @@ fn zone_of(z: u8, seat: u8) -> Option<(u8, u8)> {
     }
 }
 
-/// The source whose use is unspent, or that has any number of them, and covers the card
-/// `(card, entry)` in the zone `zbits` names, cast `free` or not, and face down or not, now; with the
+/// The source whose use is unspent, or that has any number of them, and covers the card and
+/// face `at`, of the entry `entry`, in the zone `zbits` names, cast `free` or not, and face down or not, now; with the
 /// row it would write, `None` for a rule that counts no use. Such a rule comes first: the seat keeps
 /// the uses it has.
 fn pick<G: EmitStore>(
     (prog, g): (&dyn Program, &mut G),
     seat: u8,
-    (card, entry): (u16, Option<gx_state::store::d06_layers::ChEntry>),
+    (at, entry): ((u16, u8), Option<gx_state::store::d06_layers::ChEntry>),
     (zbits, free, face_down): (u8, bool, bool),
     used: &[(ObjRef, u16)],
     p: &Permits,
@@ -110,9 +111,9 @@ fn pick<G: EmitStore>(
             && (mine || any_turn || s.n & limited::YOUR_TURN == 0)
             && !(counts(s) && row & bit(s.idx) != 0)
             && if face_down {
-                down::covers(prog, g, seat, card, s)
+                down::covers(prog, g, seat, at.0, s)
             } else {
-                passes(prog, g, seat, card, entry, s)
+                passes_face(prog, g, seat, at, entry, s)
             };
         ok.then(|| (s.obj, counts(s).then_some(row | bit(s.idx))))
     })
@@ -131,7 +132,7 @@ pub(super) fn covers_down<G: EmitStore>(
     p: &Permits,
 ) -> bool {
     let how = (limited::GRAVE, false, true);
-    pick((prog, g), seat, (card, None), how, used, p).is_some()
+    pick((prog, g), seat, ((card, 0), None), how, used, p).is_some()
 }
 
 /// Pushes the limited casts of the offered card `(slot, card)` (CR 118.9,
@@ -156,6 +157,58 @@ pub(super) fn push<
         return true;
     }
     let prog = cx.env.derive.prog;
+    let whole = !faces::only_halves(prog, card);
+    if whole
+        && !face(
+            cx,
+            seat,
+            (slot, card, 0),
+            (FACE, Some(FREE_FACE)),
+            sink,
+            memo,
+            p,
+        )
+    {
+        return false;
+    }
+    if prog.layout(card) == layout::NORMAL {
+        return true;
+    }
+    let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
+    let yard = z == Some(zone::graveyard(usize::from(seat)));
+    for (i, f, _) in faces::others(prog, (card, yard)) {
+        // CR 702.102a: fused only from a hand.
+        if f == 0 && z != Some(zone::hand(usize::from(seat))) {
+            continue;
+        }
+        let free = (!faces::at_own_cost(prog, card, true)).then(|| faces::limited(i, true));
+        let codes = (faces::limited(i, false), free);
+        if !face(cx, seat, (slot, card, f), codes, sink, memo, p) {
+            return false;
+        }
+    }
+    true
+}
+
+/// [`push`] of the card `(slot, card)` as its face `f`, under the operand's face nibbles `codes`:
+/// for its cost, and free where that may be.
+fn face<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, f): (u16, u16, u8),
+    codes: (u8, Option<u8>),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+    p: &Permits,
+) -> bool {
+    let prog = cx.env.derive.prog;
     let Some((zbits, mode)) =
         cx.g.regions()
             .slots
@@ -164,25 +217,22 @@ pub(super) fn push<
     else {
         return true;
     };
-    let Some(spell) = prog.spell(card, 0) else {
+    let Some(spell) = prog.spell(card, f) else {
         return true;
     };
-    if prog.face(card, 0).no_cost {
+    if prog.face(card, f).no_cost {
         return true;
     }
-    let entry = chars::get(&cx.d.view(), usize::from(slot));
+    let entry = (f == 0)
+        .then(|| chars::get(&cx.d.view(), usize::from(slot)))
+        .flatten();
     let used = spent(cx.g, p);
-    for (free, face) in [(false, FACE), (true, FREE_FACE)] {
-        if pick(
-            (prog, cx.g),
-            seat,
-            (card, entry),
-            (zbits, free, false),
-            &used,
-            p,
-        )
-        .is_none()
-        {
+    for (free, nibble) in [(false, Some(codes.0)), (true, codes.1)] {
+        let Some(nibble) = nibble else {
+            continue;
+        };
+        let how = (zbits, free, false);
+        if pick((prog, cx.g), seat, ((card, f), entry), how, &used, p).is_none() {
             continue;
         }
         // CR 118.9: no mana cost is paid; additional costs still apply.
@@ -190,8 +240,8 @@ pub(super) fn push<
         if free {
             priced.cost = [0; 8];
         }
-        if castable(cx, seat, (slot, card), &priced, memo, !free)
-            && !sink.push(code(class::CAST, operand(slot, face, mode)))
+        if castable(cx, seat, (slot, card, f), &priced, memo, !free)
+            && !sink.push(code(class::CAST, operand(slot, nibble, mode)))
         {
             return false;
         }
@@ -225,11 +275,15 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some((zbits, _)) = zone_of(z, seat) else {
         return Ok(());
     };
-    let entry = chars::get(&cx.d.view(), usize::from(obj.slot));
+    let f = faces::marked(prog, (card, zbits == limited::GRAVE), mark);
+    let entry = (f == 0)
+        .then(|| chars::get(&cx.d.view(), usize::from(obj.slot)))
+        .flatten();
     let used = spent(cx.g, &p);
     let free = mark & 1 != 0;
     let how = (zbits, free, mark & down::MARK != 0);
-    let Some((src, Some(value))) = pick((prog, cx.g), seat, (card, entry), how, &used, &p) else {
+    let Some((src, Some(value))) = pick((prog, cx.g), seat, ((card, f), entry), how, &used, &p)
+    else {
         return Ok(());
     };
     let b = cx.batch()?;

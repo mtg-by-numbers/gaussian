@@ -436,9 +436,13 @@ fn yours(f: Filter) -> ObjSet {
 
 #[test]
 fn a_set_that_no_word_says_is_counted_by_the_filter_beside_the_static() {
-    // CR 107.1a, 613.4c: four subtypes, "modified" (CR 700.9).
+    // CR 107.1a, 613.4c: four subtypes, "modified" (CR 700.9), "transformed" (CR 701.27h).
     let four = ["Stub", "Other", "Third", "Fourth"].map(|t| Filter::Subtype(t.into()));
-    for f in [Filter::AnyOf(four.to_vec()), Filter::Modified] {
+    for f in [
+        Filter::AnyOf(four.to_vec()),
+        Filter::Modified,
+        Filter::Transformed,
+    ] {
         let s = StaticAbility {
             scope: IrScope::This,
             changes: vec![counted_pump(yours(f.clone()))],
@@ -472,12 +476,8 @@ fn a_static_has_one_filter_and_what_a_payment_cannot_ask_about_refuses() {
     let kinds = Value::Count(Box::new(yours(Filter::AnyOf(four.to_vec()))));
     assert_eq!(compile(modified(), kinds, None), place);
     assert_eq!(compile(modified(), plus, None), Ok(2));
-    // CR 707.8a: a token copy of a turned permanent has no such status yet.
     let turned = || Value::Count(Box::new(yours(Filter::Transformed)));
-    assert_eq!(
-        compile(turned(), turned(), None),
-        Err("engine:static count of transformed permanents".to_owned())
-    );
+    assert_eq!(compile(turned(), turned(), None), Ok(1));
     let host = StaticCond::HostMatches(Box::new(Filter::Type(CardType::Creature)));
     assert_eq!(compile(modified(), modified(), Some(host)), place);
     // CR 110.5, 208.1: a tapped permanent of four kinds, and one of some power.

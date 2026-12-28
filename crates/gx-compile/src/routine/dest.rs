@@ -77,20 +77,44 @@ pub(super) fn line(
         return super::sacrifice::move_this_way(s, d, c, t);
     }
     if let Some((k, f)) = super::results::as_set(s, t) {
+        // CR 607.2a: a set exiled on a face that reads "the exiled cards" is linked as it moves.
+        if d == Destination::Exile && !t.batched && super::linked::face_link().is_some() {
+            return super::sacrifice::move_this_way(s, d, c, t);
+        }
         return super::mill_this_way::move_matching(k, f, d, c, t);
     }
     if let Some(done) = super::linked::line(s, d, alone, c, t) {
         return done;
     }
     if t.this_way.read() {
+        if let Some(i) = held_exile(s, d, t) {
+            // Emptied here: the return may stand in a branch this body does not take.
+            let set = super::sacrifice::free_set_past_library(t, "exile")?;
+            t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+            t.this_way.back.push((i, set));
+        }
         super::sacrifice::move_this_way(s, d, c, t)?;
         return super::put_from_hand::order_moved(s, d, c, t);
     }
     if let Some(done) = super::word_library::together(s, d, c, t) {
         return done;
     }
+    if let Some(i) = held_exile(s, d, t) {
+        let set = super::until::collect(t)?;
+        t.this_way.note_became(i, set);
+    }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
+}
+
+/// The target whose exile this is, when a delayed trigger of the body holds what it becomes.
+fn held_exile(s: &ObjSet, d: Destination, t: &super::Text<'_>) -> Option<u8> {
+    match s {
+        ObjSet::One(ObjRef::Target(i)) if d == Destination::Exile && !t.batched => {
+            Some(*i).filter(|i| t.this_way.holds(*i))
+        }
+        _ => None,
+    }
 }
 
 /// Compiles `Counter(s, d)`: each spell countered goes to `d` (CR 701.6a, 614.6); the graveyard,
@@ -146,6 +170,8 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => {
             return Err("compile:attached battlefield move".into());
         }
+        // Only the take of a look names it (`m1p_look`).
+        Destination::ExileFaceDown => return Err("compile:face-down exile move".into()),
     })
 }
 
@@ -164,7 +190,8 @@ pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom
         | Destination::BattlefieldAttached(_)
-        | Destination::BattlefieldYours => {
+        | Destination::BattlefieldYours
+        | Destination::ExileFaceDown => {
             return Err(super::sacrifice::THIS_WAY.into());
         }
     })
@@ -458,7 +485,8 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom
-        | Destination::LibraryTopYourOrder => false,
+        | Destination::LibraryTopYourOrder
+        | Destination::ExileFaceDown => false,
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => true,
     }
 }

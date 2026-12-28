@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | a `TargetSpec` with `count: Between { minimum: 1, maximum: m }`, both constants, `2 <= m <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability, or a mode of a modal ability | one required target, then `m - 1` places `TargetKind::UpTo(base, k)`, `k` from 1, that continue its word: none may be left out before the first target, none repeats an earlier one | 601.2c, 115.3, 700.2c |
 //! | a battlefield object `TargetSpec` with `count: PerPlayer { each: UpTo(Constant 1), players }`, `players` the controller's opponents (`OpponentsOf`) or `All`, plain chooser, constraints and division | 7 (`OpponentsOf`) or 8 (`All`) independent `UpTo(base, 0)` places, filtered by `Relation::You` (for `All`) and `Relation::OpponentSeat(0..7)` | 115.1c, 101.4, 601.2c |
+//! | "any number of target ..." with the one constraint `DifferentOwners`, cards in graveyards | the 8 places of the row above: one of each player at most | 601.2c, 108.4a |
 //!
 //! A range word is the row "up to N other targets" already has, written by one spec. Every
 //! reference to the word and to a later target is rewritten as for the other words of `m1_t4`.
@@ -17,6 +18,7 @@ use super::Hooks;
 use super::m1_t4::{MAX_TARGETS, MAX_WORD, spell_specs};
 use crate::json::Value;
 use crate::lower::shape;
+use crate::lower::total_word::apart;
 use gx_ir::filter::Relation;
 
 /// The parser kinds this lane lowers: none; [`exempt`] answers for each ability.
@@ -72,6 +74,15 @@ pub(super) fn fixed_multi(t: &Value) -> Option<i64> {
 /// The seat controller relations of a per-player "up to one target" object spec
 /// (`Count::PerPlayer { each: UpTo(1), players }`, CR 115.1c, 101.4) that `m1_t4` lowers.
 pub(super) fn per_player(t: &Value) -> Option<&'static [Relation]> {
+    let buried = || {
+        let zones = t.get("kind")?.get("Object")?.get("zones")?.arr()?;
+        Some(matches!(zones, [z] if z.str() == Some("Graveyard")))
+    };
+    if t.get("count")?.str() == Some("AnyNumber") && apart(t) && buried()? && plain(t, "chooser") {
+        // One of each graveyard at most: a card there never changes its owner. A permanent's
+        // controller may change, and one of a player's place would be illegal for it (CR 608.2b).
+        return plain(t, "distribute").then_some(&ALL_SEATS);
+    }
     let pp = t.get("count")?.get("PerPlayer")?;
     let each_one = pp
         .get("each")

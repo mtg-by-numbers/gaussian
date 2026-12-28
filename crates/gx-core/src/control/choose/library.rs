@@ -24,13 +24,14 @@
 //! A shared land type search ([`SHARED`]) is a pair whose registers are the
 //! five basic land types: the picks fit while one register holds them all
 //! ([`share`]). A search for cards with different names ([`NAMES`]) offers a card only while no
-//! pick has its name ([`new_name`]).
+//! pick has a name of it (`choose::rule`, the one test of what picks must differ in).
 //!
 //! Cost: one `pf::test` per card of the library when a search is posed (a
 //! resolution-time cost, not a per-priority one), and one `FrameSet` per
 //! 64 slots that hold a candidate.
 
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::op::choose_hand::rule::DIFFERENT_NAME;
 use gx_state::event::emit::set_tail;
 use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
@@ -77,7 +78,7 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
 /// a look's set may be another seat's revealed cards, which that seat separates (CR 700.3c), and a
 /// search of several zones marks graveyards and hands too ([`zones`]).
 #[inline]
-pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> bool {
+pub(super) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8, i: usize) -> bool {
     let _ = seat;
     let s = g.regions().slots.len();
     let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
@@ -87,7 +88,7 @@ pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> 
             .slots
             .get(i)
             .is_some_and(|sl| sl.zone < zone::battlefield(n));
-    here && (byte(g, at + CKIND) & PAIR == 0 || fits(g, at, s, i))
+    here && (byte(g, at + CKIND) & PAIR == 0 || fits(g, v, at, (s, i)))
 }
 
 /// The pair's filters card `slot` passes, one bit each ([`mark_filter`]'s registers).
@@ -101,10 +102,10 @@ fn passes<G: EmitStore>(g: &mut G, dest: usize, n: usize, s: usize, slot: usize)
 /// Whether the picks of the pair frame at `at`, and slot `i`, fit (CR 701.23b).
 #[cold]
 #[inline(never)]
-fn fits<G: EmitStore>(g: &mut G, at: usize, s: usize, i: usize) -> bool {
+fn fits<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, (s, i): (usize, usize)) -> bool {
     let head = byte(g, at + FILTER);
     if head & NAMES != 0 {
-        return new_name(g, at, s, i);
+        return super::rule::keeps(g, v, at, (DIFFERENT_NAME, i));
     }
     let n = usize::from(head & 7);
     let dest = usize::from(byte(g, at + DEST)) | usize::from(byte(g, at + DEST + 1)) << 8;
@@ -131,25 +132,6 @@ fn fits<G: EmitStore>(g: &mut G, at: usize, s: usize, i: usize) -> bool {
     // Engine point `search-pair-takes-two-of-one-kind`: any candidate fits, so
     // two cards may stand for one filter (the wrong engine for CR 701.23b).
     gx_state::mutant::on("search-pair-takes-two-of-one-kind") || cards.get(..k).is_some_and(fit)
-}
-
-/// Whether no other pick of the frame at `at` is a card of slot `i`'s name (CR 201.2c). One card id
-/// is one name: a card in a library has its printed name, and no two cards print the same one.
-fn new_name<G: EmitStore>(g: &mut G, at: usize, s: usize, i: usize) -> bool {
-    // Engine point `search-names-may-repeat`: any two cards fit.
-    if gx_state::mutant::on("search-names-may-repeat") {
-        return true;
-    }
-    let card = |g: &mut G, j: usize| g.regions().slots.get(j).map(|sl| sl.card);
-    let own = card(g, i);
-    (0..s / 8).all(|b| {
-        let picked = byte(g, at + SET + b);
-        picked == 0
-            || (0..8).all(|k| {
-                let j = b * 8 + k;
-                picked >> k & 1 == 0 || j == i || card(g, j) != own
-            })
-    })
 }
 
 /// Whether the cards (a bit each for the basic land types it has, CR 305.6)

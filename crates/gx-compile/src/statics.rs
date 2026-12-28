@@ -310,6 +310,17 @@ pub struct StaticRow {
     pub casting: Option<gx_prog::casting::Casting>,
 }
 
+impl StaticRow {
+    /// The filters of its scopes and of its condition.
+    pub(crate) fn filters(&self) -> impl Iterator<Item = &gx_prog::filter::Filter> {
+        let leaves = self.cond_tree.iter().flat_map(|t| &t.leaves);
+        (self.parts.iter())
+            .filter_map(|p| p.scope.prog.as_ref())
+            .chain(&self.cond_filter)
+            .chain(leaves.filter_map(|l| l.filter.as_ref()))
+    }
+}
+
 /// A face's static abilities, in printed order (`layout::Row::statics`).
 pub type Rows = Vec<StaticRow>;
 
@@ -353,16 +364,17 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
     // a counter put or removed dirties the slot's `COUNTERS`, a `chars` slot
     // input, so the walk re-tests it (FILT-14). No static sets counters, so a
     // scope that reads them is no layer dependency (CR 613.8).
-    // The history bit is let through only so the refusal below names the static.
+    // The history bit is let through for the counters put this turn, the one history the walk
+    // reads (CR 122.6); any other is refused below, by a name that says so.
     let fills = crate::filter::fills::SCOPE | gx_prog::filter::needs::MARK;
     let pf = crate::filter::compile_with(filter, Site::Other, st, fills)?;
-    // CR 510.2: a scope is read with no seat mask, so a history atom would never hold.
-    if pf.reads_mark() {
-        return Err(HISTORY_IN_STATIC.into());
-    }
-    // CR 509.1h, 506.7: the walk fills whom a member attacks, not these facts.
+    // CR 120.3a, 509.1h, 506.7: the walk fills whom a member attacks, not these facts.
     if let Some(fact) = crate::filter::sites::unwalked(&pf) {
-        return Err(atom(fact));
+        return Err(if pf.reads_mark() {
+            HISTORY_IN_STATIC.into()
+        } else {
+            atom(fact)
+        });
     }
     if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));
@@ -576,6 +588,7 @@ fn rule_part(
         // A rule for players is refused before (`crate::rule::for_players`).
         RuleKind::Seat
         | RuleKind::NoCombatDamage
+        | RuleKind::NoRegen
         | RuleKind::Flag(_)
         | RuleKind::Goad
         | RuleKind::TurnSeat => {
@@ -771,7 +784,7 @@ fn cond_gate(
 
 /// The `AddKeywords` argument of a granted keyword (CR 613.1f); a protection
 /// from a quality that is not a colour carries its filter id (CR 702.16a).
-fn granted_keyword_bits(k: Keyword, st: &Subtypes) -> Result<u64, Refusal> {
+pub(crate) fn granted_keyword_bits(k: Keyword, st: &Subtypes) -> Result<u64, Refusal> {
     match k {
         Keyword::Devoid => Err("engine:granted devoid".to_owned()),
         Keyword::ProtectionFrom(ref q) => crate::granted_protection::static_bits(q, st),
@@ -944,7 +957,8 @@ pub fn row_with(
     // abilities" scope before it has counters (`gx-core`
     // `act::entering::remove_all`), so that scope may not count them.
     counter_site(&sc, &parts)?;
-    let gate = tree::gate_of(s.cond.as_ref(), &parts, tax_flags | req_flags, st)?;
+    let needed = crate::count::needed_cond(s, &parts);
+    let gate = tree::gate_of(needed, &parts, tax_flags | req_flags, st)?;
     let size = crate::count::size_filter(&s.changes, &parts, gate.cond, st)?;
     Ok(StaticRow {
         ascend: gate.cond == cond::TEN_PERMANENTS && parts.is_empty(),
@@ -953,7 +967,7 @@ pub fn row_with(
         arg: gate.arg,
         cond_filter: gate.filter.or(size),
         cond_tree: gate.tree,
-        watch: cond_watch(s.cond.as_ref(), st)?,
+        watch: cond_watch(needed, st)?,
         ..StaticRow::default()
     })
 }

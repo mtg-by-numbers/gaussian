@@ -103,8 +103,11 @@ fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
             Expr::Most(p, set) => most(*p, set, st),
             // CR 603.2c, 608.2h: the total over the trigger's event group.
             Expr::Sum(p, ObjSet::EventGroup) => Ok(read(kind::SUM_GROUP, prop_atom(*p)?, 0, 0)),
-            // CR 603.2, 608.2h: the triggering event's own amount.
-            Expr::EventAmount => Ok(read(kind::EVENT_AMOUNT, 0, 0, 0)),
+            // CR 603.2, 608.2h: the triggering event's own amount; of a reflexive trigger, what the
+            // instruction before it did (CR 603.12).
+            Expr::EventAmount | Expr::Performed(crate::routine::reflexive::CARRIED) => {
+                Ok(read(kind::EVENT_AMOUNT, 0, 0, 0))
+            }
             // CR 119.1: the controller's life total.
             Expr::Life(PlayerRef::You) => Ok(read(kind::LIFE, 0, 0, 0)),
             // CR 500.4, 608.2h: the controller's life gained or lost this turn.

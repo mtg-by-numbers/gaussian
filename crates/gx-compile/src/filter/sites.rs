@@ -138,6 +138,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",
             atom::ATTACKING_SEAT
             | atom::ATTACKING_SEAT_OR_WALKER
+            | atom::ATTACKING_EVENT_PLAYER
             | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
             atom::UNBLOCKED => "unblocked attackers",
             atom::HAD_TO_ATTACK => "attackers that had to attack",
@@ -152,6 +153,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::WAS_DEALT_DAMAGE_BY_SOURCE
             | atom::DEALT_DAMAGE_TO_EVENT_OBJECT
             | atom::DEALT_DAMAGE_TO_PLAYER => "damage by the source",
+            atom::COUNTERS_PUT => "counters put this turn",
             atom::EVENT_OBJECT => "the event's object",
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
                 "a named player"
@@ -165,10 +167,10 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
     })
 }
 
-/// The first combat fact `f` reads that the layer walk does not fill, by its
-/// name. The walk (`gx-view::chars::scope`) shares [`Fact::Defender`]'s bit
-/// with these and fills whom a member attacks and what it blocks only, so
-/// each of them would read as false there (CR 509.1h, 506.7, 701.15b).
+/// The first fact `f` reads that the layer walk does not fill though it fills others of the same
+/// bit, by its name. Of [`Fact::Defender`] the walk (`gx-view::chars::scope`) fills whom a member
+/// attacks and what it blocks, and of [`Fact::Mark`] the counters put this turn (CR 122.6), so
+/// each of these would read as false there (CR 509.1h, 506.7, 701.15b, 120.3a, 702.51c).
 pub fn unwalked(f: &gx_prog::filter::Filter) -> Option<&'static str> {
     use gx_prog::filter::atom;
     [
@@ -176,6 +178,11 @@ pub fn unwalked(f: &gx_prog::filter::Filter) -> Option<&'static str> {
         (atom::BLOCKED, "blocked"),
         (atom::HAD_TO_ATTACK, "had to attack"),
         (atom::GOADED, "goaded"),
+        (atom::DEALT_TO_CONTROLLER, "damage history"),
+        (atom::WAS_DEALT_DAMAGE_BY_SOURCE, "damage history"),
+        (atom::DEALT_DAMAGE_TO_EVENT_OBJECT, "damage history"),
+        (atom::DEALT_DAMAGE_TO_PLAYER, "damage history"),
+        (atom::CONVOKED_SOURCE, "convoked"),
     ]
     .into_iter()
     .find_map(|(kind, name)| f.holds(kind).then_some(name))

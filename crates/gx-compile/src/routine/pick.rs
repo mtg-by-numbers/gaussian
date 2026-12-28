@@ -6,6 +6,7 @@
 //! | the objects offered | `SET_OP sP, sP, #0`; one `SET_ADD sP` for each (`mill_this_way::collect_into`) | 608.2c |
 //! | a player picks | `CHOOSE_HAND rP, #0, rK` in the mode `AMONG`: one pick list over `sP`; the picks replace it | 608.2d, 609.3 |
 //! | picked at random | `CHOOSE_RANDOM rP, #0, rK` in the mode `AMONG`: one draw for each pick, among those left | 608.2d, 701.9b |
+//! | `rule` | `CHOOSE_HAND`'s second operand (`choose_hand::rule`), a limit the game gives in a register | 608.2d |
 //! | `also` | for each: its objects into `sN` without the picks (`#3`), the same pick over `sN`, and `SET_OP sP, sN, #2` | 608.2d |
 //! | `rest` | `SET_OP sR, sP, #2` before the pick and `#3` after it: what was offered and not picked | 608.2c |
 //! | a later read of `Moved(keep)` | the ops of a move's set (`mill_this_way::each_moved`): `FOR_EACH_IN`, `COUNT_SET` | 608.2c |
@@ -20,14 +21,15 @@
 
 use super::results::{self, Place, fact};
 use super::{
-    Compiled, Text, discard, emit_choose_hand_word, mill_this_way, pick_together, player, sacrifice,
+    Compiled, Text, amount, discard, emit_choose_hand_word, mill_this_way, pick_together, player,
+    sacrifice,
 };
 use crate::filter::Refusal;
 use crate::toggle::on;
-use gx_ir::effect::{Effect, KEPT, Pick};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation};
+use gx_ir::effect::{Effect, KEPT, Pick, PickRule};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation};
 use gx_ir::value::Value;
-use gx_prog::op::choose_hand;
+use gx_prog::op::choose_hand::{self, rule};
 
 /// `SET_OP`'s codes of the union and of the difference of two sets.
 const UNION: u8 = 2;
@@ -118,6 +120,7 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
         }
         None => None,
     };
+    let rule = rule_of(x, c, t)?;
     let k = word(x, c, t)?;
     let word = t.next;
     let op = if x.at_random {
@@ -125,7 +128,7 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     } else {
         "CHOOSE_HAND"
     };
-    t.lines.push(format!("{op} r{set}, #0, r{k}"));
+    t.lines.push(format!("{op} r{set}, #{rule}, r{k}"));
     if let Some((first, more)) = x.also.split_first() {
         // CR 608.2d: each object fills one place, so what is picked is offered no more.
         let next = sacrifice::free_set(t, "pick")?;
@@ -164,6 +167,39 @@ fn shared(x: &Pick, t: &Text<'_>) -> bool {
 /// Takes the picks `set` out of the offered objects in `r`.
 pub(super) fn left_over(r: u8, set: u8, t: &mut Text<'_>) {
     t.lines.push(format!("SET_OP s{r}, s{set}, #{DIFFERENCE}"));
+}
+
+/// `CHOOSE_HAND`'s second operand: what the picks have in common or add up to (CR 608.2d).
+fn rule_of(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal> {
+    let Some(r) = &x.rule else { return Ok(0) };
+    if !x.also.is_empty() || x.at_random {
+        return Err("engine:pick rule over several picks".into());
+    }
+    let of = |p: Prop, power: u16, value: u16| match p {
+        Prop::Power => Ok(power),
+        Prop::ManaValue => Ok(value),
+        _ => Err(Refusal::from("engine:pick rule property")),
+    };
+    // One card of two names shuts out two others, and one of a high value two of low ones: with a
+    // least number, a list could be begun that ends too short. One power shuts out only its equals.
+    if !(x.up_to || x.n.is_none() || matches!(r, PickRule::Different(_))) {
+        return Err("engine:pick rule with a least number".into());
+    }
+    Ok(match r {
+        PickRule::DifferentNames => rule::DIFFERENT_NAME,
+        PickRule::Different(p) => of(*p, rule::DIFFERENT_POWER, rule::DIFFERENT_MANA_VALUE)?,
+        PickRule::TotalAtMost(p, n) => {
+            let kind = of(*p, rule::TOTAL_POWER, rule::TOTAL_MANA_VALUE)?;
+            match n {
+                Value::Fixed(n) => rule::pack(kind, *n),
+                n => {
+                    let (n, r) = (amount(n, c, t)?, t.reg()?);
+                    t.lines.push(format!("MAX r{r}, {n}, #0"));
+                    rule::pack(kind, i32::from(r)) | rule::REG
+                }
+            }
+        }
+    })
 }
 
 /// The register of the pick's seat word.

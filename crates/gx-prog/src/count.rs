@@ -135,8 +135,22 @@ pub mod of_it {
     pub const COLOURS: u8 = 3;
     /// The permanents that pass the filter beside the static (`Program::static_cond_filter`, whose
     /// condition is then `NONE`), as "as long as you control a [filter]" counts them (CR 107.1a,
-    /// 604.3, 611.3a). Program data; the word names no filter of its own.
+    /// 604.3, 611.3a). Program data; the word names no filter of its own. Bits 32..40 of the word say
+    /// what each of them adds ([`EACH_ONE`]).
     pub const FILTERED: u8 = 4;
+    /// Bits 32..40 of a [`FILTERED`] word: each permanent adds 1.
+    pub const EACH_ONE: u8 = 0;
+    /// Each adds its mana value (CR 202.3).
+    pub const EACH_MANA_VALUE: u8 = 1;
+    /// Each adds the counters on it of the kind bits 40..48 name, or of every kind (CR 122.1).
+    pub const EACH_COUNTERS: u8 = 2;
+}
+
+/// The word of the count by the filter beside the static ([`of_it::FILTERED`]) in which each
+/// permanent adds `each`, `kind` the counters' id.
+#[must_use]
+pub const fn filtered_word(each: u8, kind: u8) -> u64 {
+    amount_word(amount::OF_IT, of_it::FILTERED) | (each as u64) << 32 | (kind as u64) << 40
 }
 
 /// Whether the word `arg` names one number for each object the part changes, not one for them all.

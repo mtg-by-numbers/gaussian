@@ -130,7 +130,7 @@ fn a_game_rule_carries_the_game_bit() {
         ..Default::default()
     };
     let op = grant(&game);
-    assert_eq!(op.args[0], Arg::Imm(u16::from(kind::NO_MAX_HAND) | FOR_GAME));
+    assert_eq!(op.args[0], Arg::Imm(u16::from(kind::HAND_SIZE) | FOR_GAME));
 }
 
 /// Casting spells from your graveyard this turn is `GRANT_RULE #CAST_FROM_GRAVE`

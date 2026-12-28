@@ -225,22 +225,9 @@ fn each_owner(zone: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     t.lines.push(format!("LE r{n}, r{n}, #1"));
     let skip = t.pc();
     t.lines.push(String::new());
-    t.lines
-        .push(format!("LOAD r{k}, #{}", put_from_hand::PICK_ONE_FROM_LOOK));
-    let pick = t.pc();
-    t.lines.push(format!("SEARCH r{k}, {any}, r{seat}"));
-    t.lines.push("SET_OP s1, s0, #3".into());
-    t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
-    t.lines.push(format!("COUNT_SET r{n}, s1, #0"));
-    t.lines.push(format!("LE r{n}, r{n}, #1"));
-    let to_last = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(format!("JUMP #{pick}"));
-    let last = t.pc();
-    t.lines.push(format!("MOVE_SET s1, #{zone}, #0"));
+    put_from_hand::one_by_one((zone, 0, None), (&any, &format!("r{seat}")), (k, n), t);
     let next_seat = t.pc();
     t.lines.push(format!("NEXT #{seats_head}"));
-    t.lines[to_last] = format!("JUMP_IF r{n}, #{last}");
     t.lines[skip] = format!("JUMP_IF r{n}, #{next_seat}");
     let end = t.pc();
     t.lines[seats_head] = format!("FOR_EACH_SEAT r{seat}, #{}, #{end}", seats::ALL);

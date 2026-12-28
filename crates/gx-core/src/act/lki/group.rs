@@ -15,15 +15,15 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::zone;
+use gx_view::derive::Buffer;
 
-use super::pending::{LkiWords, used_pending};
+use super::pending::{LkiWords, has_pending, used_pending};
 use super::target::Packed;
 use super::{canon_chars, is_object_move, slot_kicks};
 use crate::act::ActError;
-use crate::replace::ReplError;
 
-/// Maximum event-group members captured in one batch, each once however many triggers wait for it; past
-/// this is a capacity stall ([`ReplError::Staging`]), never a silent drop.
+/// The event-group members of one batch that are captured before it, each once however many triggers wait for
+/// it. Those past it are captured one at a time as the batch is written ([`emit_rest`]).
 pub(super) const MAX_GROUP_SNAPS: usize = 64;
 
 /// One departing live event-group member and its staged `Lki` image words
@@ -121,16 +121,12 @@ pub(super) fn group_watching<B: ?Sized>(
         }
         let obj = ObjRef::from_u32(ev.a);
         (pend
-            && used_pending(r.pending_free, r.pending.len()).any(|row| {
-                r.pending
-                    .get(row)
-                    .is_some_and(|p| group_has_live(r.targets, p.group_at, obj))
-            }))
+            && used_pending(r.pending_free, r.pending.len())
+                .any(|row| waits_for(r.targets, pending_group(r, row), obj)))
             || (stk
-                && stack.iter().any(|&slot| {
-                    ability_group_whole(r.slots, r.choices, usize::from(slot))
-                        .is_some_and(|(group_at, _)| group_has_live(r.targets, group_at, obj))
-                }))
+                && stack
+                    .iter()
+                    .any(|&slot| waits_for(r.targets, stack_group(r, slot), obj)))
     })
 }
 
@@ -174,41 +170,60 @@ fn waits_for(targets: &[ObjRef], group_at: Option<u16>, obj: ObjRef) -> bool {
     group_at.is_some_and(|at| group_has_live(targets, at, obj))
 }
 
-/// The group of the used pending row `row`, if it has one.
-fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<u16> {
-    let at = r.pending.get(row)?.group_at;
-    (at != 0).then_some(at)
+/// Whether seat `s` is out of the game. A trigger of theirs that waits, or that is on the stack below
+/// one that resolves, ends in the batch that takes their objects along (CR 800.4a, 800.4d): nothing
+/// asks it about them any more.
+fn out<B: ?Sized>(r: &Regions<'_, B>, s: u8) -> bool {
+    let at = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+    let left = r.header.seat_fields.get(at).copied().unwrap_or(0);
+    left & 1u8.checked_shl(u32::from(s)).unwrap_or(0) != 0
 }
 
-/// The group of the ability in stack slot `slot`, if it has one.
+/// The group of the used pending row `row`, if it has one that is still read. An "until" return is no
+/// trigger: it is done after its controller left (CR 610.3).
+fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<u16> {
+    let p = r.pending.get(row)?;
+    let once = p.flags & emit::pflag::ONE_SHOT != 0;
+    (p.group_at != 0 && (once || !out(r, p.controller & 15))).then_some(p.group_at)
+}
+
+/// The group of the ability in stack slot `slot`, if it has one that is still read. The one on top may be
+/// resolving, and then it goes on (CR 608.2m).
 fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16) -> Option<u16> {
+    let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+    let s = r.slots.get(usize::from(slot))?;
+    if stack.last() != Some(&slot) && out(r, s.controller()) {
+        return None;
+    }
     ability_group_whole(r.slots, r.choices, usize::from(slot)).map(|(at, _)| at)
 }
 
 /// Appends one `GroupSnap` for live moving object `ev.a` when the event group of a pending trigger or
-/// of a triggered ability on the stack holds it. Past `MAX_GROUP_SNAPS` objects returns
-/// `Err(ReplError::Staging)`.
+/// of a triggered ability on the stack holds it. `false`: `out` has no room for it.
 pub(super) fn record_group<B: ?Sized>(
     r: &Regions<'_, B>,
     stack: &[u16],
     (pending_any, copies_spells): (bool, bool),
     ev: &Event,
     p: &Packed<'_>,
-    out: &mut [GroupSnap; MAX_GROUP_SNAPS],
+    out: &mut [GroupSnap],
     n: &mut usize,
-) -> Result<(), ReplError> {
+) -> bool {
     let obj = ObjRef::from_u32(ev.a);
     let pends = pending_any
         && used_pending(r.pending_free, r.pending.len())
             .any(|row| waits_for(r.targets, pending_group(r, row), obj));
     if !pends && !(stack.iter()).any(|&slot| waits_for(r.targets, stack_group(r, slot), obj)) {
-        return Ok(());
+        return true;
     }
     if out.iter().take(*n).any(|x| x.old == ev.a) {
-        return Ok(());
+        return true;
     }
+    let Some(room) = out.get_mut(*n) else {
+        return false;
+    };
     let (lki_words, facts) = pack_group_lki(ev, p.slot, p.raw, p.host, p.ctl, p.facts);
-    *out.get_mut(*n).ok_or(ReplError::Staging)? = GroupSnap {
+    *room = GroupSnap {
         old: ev.a,
         lki_words,
         facts,
@@ -216,6 +231,48 @@ pub(super) fn record_group<B: ?Sized>(
         spell: copies_spells && p.slot.stack_source == 0 && p.slot.zone == zone::stack(r.n),
     };
     *n += 1;
+    true
+}
+
+/// The members past [`MAX_GROUP_SNAPS`], one at a time: each is captured and told to its triggers before the next is
+/// read. No row of the batch has run yet, and one that was told is waited for no more, so nothing is done
+/// twice.
+///
+/// Limit: a game of four players has room for 80 members that entered this turn, one entry each of the pool of
+/// extra facts (`gx-state`'s `triggers/spill.rs`), and for 96 looks at all (`LKI_ROWS`). Past either the batch
+/// is a counted capacity stall.
+#[cold]
+#[inline(never)]
+pub(super) fn emit_rest<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &[Event],
+    (copies_spells, batch): (bool, u16),
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point (CR 608.2h): wrong, nothing is known of the members past the first ones.
+    if gx_state::mutant::on("wide-departure-forgets-the-rest") {
+        return Ok(());
+    }
+    for ev in rows {
+        if !is_object_move(ev) && !counters_ability(ev) {
+            continue;
+        }
+        let (mut one, mut n) = ([GroupSnap::ZERO], 0);
+        {
+            let v = d.view();
+            let r = g.regions();
+            let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+            let holders = (has_pending(r.pending.len(), r.pending_free), copies_spells);
+            if let Some(p) = super::packed(&r, &v, ev, true) {
+                record_group(&r, stack, holders, ev, &p, &mut one, &mut n);
+            }
+        }
+        emit_group_snaps::<J, L, G>(g, d, log, one.get(..n).unwrap_or(&[]), batch)?;
+    }
     Ok(())
 }
 

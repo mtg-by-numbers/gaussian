@@ -622,7 +622,6 @@ fn removing_last_defense_counter_exiles_and_casts_siege_transformed() {
     let sl = w.g.slots[siege.slot as usize];
     assert_eq!(sl.zone, zone::battlefield(n4::N));
     assert_eq!(sl.face, 1);
-    assert_ne!(sl.status & status::TRANSFORMED, 0);
     assert_eq!(sl.controller(), active);
 }
 

@@ -8,9 +8,10 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer as _;
 
 use super::super::{Ctx, FrameRef, GameStore, Off, StepError, act, step_error};
-use super::{frame_row, mark_seat, packed, pending_mark, rebuilt_ahead};
+use super::{frame_row, mark_seat, packed, pending_mark, rebuilt_ahead, turns};
 use crate::act::entering::copying::{Chain, enters_as};
-use crate::replace::Rows;
+use crate::act::entering::late::is_create;
+use crate::replace::{Rows, creation};
 
 /// The row and seat of the "may enter as a copy" choice the entry-stage frame `f` asks now
 /// (CR 614.1c, 707.2); `None` for any other mark.
@@ -172,8 +173,15 @@ pub(super) fn copy_staged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     rows: &mut Rows<'_>,
-    batch: u16,
+    (batch, cursor): (u16, usize),
 ) -> Result<act::Acted, StepError> {
+    // The slot of the token the question is about: it goes on behind it, also when the answer put a row before it.
+    let token = if turns::is_turn(cursor) {
+        None
+    } else {
+        let row = super::super::decode::asked_row(f, rows, cursor)?;
+        rows.rows().get(row).map(creation::slot)
+    };
     let used = super::super::stage::payload_need(&mut *cx.g, rows, cx.env.staging)?;
     let env = &mut *cx.env;
     crate::act::entering::copying::restage(
@@ -184,7 +192,11 @@ pub(super) fn copy_staged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         (&mut *env.staging, used),
     )
     .map_err(|e| step_error(act::ActError::Replace(e), f))?;
-    rebuilt_ahead(cx, f, rows, (batch, Ok(0)))
+    // A token that would be a copy of an Aura with nothing to enchant is not created (CR 303.4g).
+    let there = |t| (rows.rows().iter()).any(|r| is_create(r) && creation::slot(r) == t);
+    let gone = token.is_some_and(|t| !there(t));
+    let place = if gone { Err(cursor - 1) } else { Ok(cursor) };
+    rebuilt_ahead(cx, f, rows, (batch, place))
 }
 
 /// Writes "copies nothing" (answer 0) into the pending copy mark `row` of `f`: no permanent to

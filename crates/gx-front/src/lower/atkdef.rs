@@ -267,6 +267,14 @@ fn attacks_other(
     match players {
         PlayerSet::Opponents(PlayerRef::You) => {}
         PlayerSet::All if mine && !walkers => {}
+        // The creature this is attached to, whoever controls it: any player, no planeswalker.
+        PlayerSet::All if !walkers && attackers == Filter::SameObject(ObjRef::AttachedToSource) => {
+            let each = [Relation::You, Relation::Opponent].map(Filter::AttackingPlayer);
+            return Ok(TriggerEvent::Attacks(Filter::AllOf(vec![
+                attackers,
+                Filter::AnyOf(each.to_vec()),
+            ])));
+        }
         _ => return Err(shape("attack defenders")),
     }
     // Wrong lowering (scenario mutant): an attack on anyone is heard.
@@ -279,19 +287,6 @@ fn attacks_other(
         Filter::AttackingPlayer(Relation::Opponent)
     };
     Ok(TriggerEvent::Attacks(Filter::AllOf(vec![attackers, at])))
-}
-
-/// Whether `ev` is [`attacks_other`]'s: its player, "that player", is the one attacked and not
-/// the attacker's controller.
-pub fn names_attacked(ev: &TriggerEvent) -> bool {
-    let at = |f: &Filter| {
-        matches!(
-            f,
-            Filter::AttackingPlayer(Relation::Opponent)
-                | Filter::AttackingPlayerOrWalker(Relation::Opponent)
-        )
-    };
-    matches!(ev, TriggerEvent::Attacks(Filter::AllOf(v)) if matches!(&v[..], [_, f] if at(f)))
 }
 
 /// The member `k` of `v`, or null.

@@ -328,7 +328,9 @@ impl super::Mutation {
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
             Self::CountExt(m) => super::count_ext::toggle(m),
+            Self::ResultApart(m) => Some(super::result_apart::toggle(m)),
             Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
+            Self::TimeTravel(m) => super::time_travel::toggle(m),
             Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
             Self::UntapSkip(m) => Some(super::untap_skip::toggle(m)),
             Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),

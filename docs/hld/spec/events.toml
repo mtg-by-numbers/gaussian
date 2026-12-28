@@ -162,7 +162,7 @@ ordinal = 11
 name = "TurnFaceUp"
 group = "status"
 writes = ["FACE_DOWN", "CHARS_BASE", "KNOWN", "TIMESTAMP"]
-payload = [{ operand = "a", width = 32, means = "obj" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "who turns it face up, none for a card revealed as it is cast" }]
 names = "turn face up (701.40, 702.37)"
 
 [[kind]]

@@ -11,20 +11,21 @@
 //! JUMP_IF rA, #+2
 //! JUMP #end                     ; CR 610.3a, 610.3b: it left, nothing moves
 //! LOAD rT, o                    ; the moving copy (CR 608.2h)
+//! COLLECT_NEXT sK               ; every card it becomes (CR 713.8c)
 //! EXILE rT
 //! TEST rA, #in-exile, rT        ; moved to exile (no target, or a
 //! JUMP_IF_NOT rA, #end          ; replacement sent it elsewhere: no return)
-//! LINK rT, #UNTIL_RETURN
-//! DELAY #UNTIL_RETURN, #SELF, #once|ZoneMove
+//! DELAY #UNTIL_RETURN, #SELF, #once|ZoneMove|held(sK)
 //! end:
 //! ```
 //!
-//! `DELAY` takes the link row as the record's named object (`gx-core::exec::
-//! delay`), so the record returns that object when the source moves (CR
-//! 610.3); the engine's routine [`ROUTINE`] puts it onto the battlefield
+//! `DELAY` holds what the exile moved (`gx-core::exec::delay`: one card is the record's named
+//! object, the two of a melded permanent are a held set), so the record returns it when the source
+//! moves (CR 610.3, 713.8c); the engine's routine [`ROUTINE`] puts it onto the battlefield
 //! under its owner's control, together with the event's other returns
 //! (`gx-core::control::trigger::until`, CR 610.3d). The `ReturnAfter` itself
-//! then emits nothing ([`returned`]). `Move(EventGroup, Exile)` ("exile that creature
+//! then emits nothing ([`returned`]). A later instruction that reads what one exile moved ("you may
+//! cast that card") reads the same set. `Move(EventGroup, Exile)` ("exile that creature
 //! until this leaves" off a trigger's event) does the same for each object of the
 //! event's group ([`exile_group`]), and `Move(Zone, Exile)` ("exile all ...") for each
 //! object it moved ([`exile_all`]). Any other moved set, a batch, or a return that no exile
@@ -72,6 +73,27 @@ pub(super) fn mask(b: &Body) -> u8 {
     })
 }
 
+/// The effects of `b` that a return names ([`mask`]) and another instruction reads too, by index.
+pub(super) fn others(b: &Body) -> u8 {
+    let returned = mask(b);
+    if returned == 0 {
+        return 0;
+    }
+    let mut rest = b.clone();
+    let blank = |e: &mut Effect| {
+        if matches!(e, Effect::ReturnAfter { .. }) {
+            *e = Effect::May(Vec::new());
+        }
+    };
+    for e in &mut rest.effects {
+        match e {
+            Effect::May(steps) => steps.iter_mut().for_each(blank),
+            e => blank(e),
+        }
+    }
+    super::asof::Plan::of(&rest).this_way().0 & returned
+}
+
 /// Compiles the exile at effect `t.this_way.at` that a later return reads.
 pub(super) fn exile(
     s: &ObjSet,
@@ -116,6 +138,9 @@ pub(super) fn exile(
     } else {
         None
     };
+    // Each record takes the set as it is made, so one register serves every object.
+    let set = super::sacrifice::free_set_past_library(t, "exile")?;
+    let kept = kept(!end && m.is_some(), set, t);
     let left = if end { None } else { guard(a, t) };
     for o in resolved {
         let reg = match m {
@@ -125,14 +150,15 @@ pub(super) fn exile(
             }
             None => o,
         };
+        t.lines.push(format!("COLLECT_NEXT s{set}"));
         t.lines.push(format!("EXILE {reg}"));
-        if end && end_return(m, t)? {
+        if end && end_return(m, set, t)? {
             continue;
         }
         t.lines.push(format!("TEST r{a}, {in_exile}, {reg}"));
         let missing = t.pc();
         t.lines.push(String::new());
-        record_after_test(end, m, &reg, t)?;
+        record_after_test(end, m, set, t)?;
         let next = t.pc();
         t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");
     }
@@ -140,8 +166,22 @@ pub(super) fn exile(
     if let Some(at) = left {
         t.lines[at] = format!("JUMP #{after}");
     }
+    if kept {
+        super::sacrifice::record_this_way_reg(t, set);
+    }
     t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
     Ok(())
+}
+
+/// Whether an instruction beside the return reads what the exile of the `one` object leaves in
+/// `s{set}` (CR 608.2c), every card that a melded permanent became (CR 713.8c). The set is empty when
+/// the source has left and nothing is exiled.
+fn kept(one: bool, set: u8, t: &mut Text<'_>) -> bool {
+    let read = one && t.this_way.read_beside_return();
+    if read {
+        t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    }
+    read
 }
 
 /// The exile of a chosen, an event's or a filter's set, whichever `s` is.
@@ -176,6 +216,15 @@ fn guard(a: u8, t: &mut Text<'_>) -> Option<usize> {
     Some(at + 1)
 }
 
+/// Has the next batch, the exile of one object, leave every card the object becomes in the set
+/// register returned: a melded permanent becomes two (CR 713.8c), of which the object's own register
+/// follows one. Never `s0` or `s1`, which a search, a choice or a look in between writes.
+pub(super) fn collect(t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let set = super::sacrifice::free_set_past_library(t, "exile")?;
+    t.lines.push(format!("COLLECT_NEXT s{set}"));
+    Ok(set)
+}
+
 /// The return record of `routine` that holds every object in `s{reg}` (CR 610.3, 610.3d): one for
 /// the whole set, whatever its size.
 fn hold(reg: u8, routine: u16, t: &mut Text<'_>) {
@@ -187,23 +236,22 @@ fn hold(reg: u8, routine: u16, t: &mut Text<'_>) {
 /// object reached exile (CR 603.7a: it may be gone already; the return's routine
 /// checks the zone when it triggers, CR 603.7c, 400.7). `false` when a test-only
 /// wrong compile asks for the return only after the exile took.
-fn end_return(m: Option<u8>, t: &mut Text<'_>) -> Result<bool, Refusal> {
+fn end_return(m: Option<u8>, set: u8, t: &mut Text<'_>) -> Result<bool, Refusal> {
     if crate::toggle::on("delayed-return-needs-exile") {
         return Ok(false);
     }
-    m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, t);
+    m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, set, t);
     Ok(true)
 }
 
 /// The return record after the test that the object reached exile: the next-end-step
-/// delayed return (M1P-17) or the "until this leaves" link and delay.
-fn record_after_test(end: bool, m: Option<u8>, reg: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// delayed return (M1P-17) or the "until this leaves" one.
+fn record_after_test(end: bool, m: Option<u8>, set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     if end {
-        m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, t);
+        m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, set, t);
     } else if !crate::toggle::on("until-return-dropped") {
         // Test-only wrong compile: the exile is never undone.
-        t.lines.push(format!("LINK {reg}, #{ROUTINE}"));
-        t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+        hold(set, ROUTINE, t);
     }
     Ok(())
 }
@@ -217,7 +265,7 @@ fn is_group(s: &ObjSet, d: Destination, end: bool, t: &Text<'_>) -> bool {
 /// Compiles `Move(EventGroup, Exile)` that a later `ReturnAfter` reads ("exile
 /// that creature until this leaves", CR 610.3a): the guard of [`exile`], then
 /// for each object of the trigger event's group the `EXILE`, the test that it
-/// reached exile and the link and return record (one object at a time, so a
+/// reached exile and the return record (one object at a time, so a
 /// replacement that sends one elsewhere drops only that one, CR 614.1a).
 fn exile_group(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let a = t.reg()?;
@@ -227,14 +275,14 @@ fn exile_group(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let group = super::event_group_filter_ref(c);
     let head = t.pc();
     t.lines.push(String::new());
+    let set = collect(t)?;
     t.lines.push(format!("EXILE r{o}"));
     t.lines.push(format!("TEST r{a}, {in_exile}, r{o}"));
     let missing = t.pc();
     t.lines.push(String::new());
     // Test-only wrong compile: the exile is never undone.
     if !crate::toggle::on("until-return-dropped") {
-        t.lines.push(format!("LINK r{o}, #{ROUTINE}"));
-        t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+        hold(set, ROUTINE, t);
     }
     let next = t.pc();
     t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");

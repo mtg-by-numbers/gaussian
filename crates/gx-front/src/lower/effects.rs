@@ -44,7 +44,7 @@ use gx_ir::rule::Rule;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 15] = [
+pub const KINDS: [&str; 16] = [
     "Operation::CreateContinuousEffect",
     // [`spell_change`].
     "Operation::ChangeSpell",
@@ -58,6 +58,7 @@ pub const KINDS: [&str; 15] = [
     // `UntilNextTurn` of the ability's controller (CR 611.2a, 500.1); of another
     // player it stays refused.
     "Duration::UntilNextTurn",
+    "Duration::UntilCast",
     // `super::untap_next` (CR 502.3).
     "Duration::DuringControllersNextUntapStep",
     "Duration::DuringNextUntapStep",
@@ -194,7 +195,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         // now); an effect's goad is the keyword action's `Rule::Goad` with its duration.
         Some("Rule") if a.get("GoadedBy").is_some() => Err("RuleChange::GoadedBy".to_owned()),
         // A resolved effect's "becomes the colour of your choice" is rewritten
-        // by `lanes::sb_colour`; without a choice before it, keep the refusal.
+        // by `super::chosen`; without a choice before it, keep the refusal.
         Some("ChosenColor") => Err("Change::ChosenColor".to_owned()),
         other => super::cda::change(c)
             .or_else(|| super::rule::change(c))
@@ -261,12 +262,20 @@ pub(super) fn each_named(objs: &Value) -> Option<Vec<&Value>> {
     xs.iter().map(one).collect()
 }
 
+/// Whether `objs` are permanents "dealt damage this way", by an earlier instruction of the same body.
+fn damaged_this_way(objs: &Value) -> bool {
+    let is = |f: &Value| kind(f) == Some("DamagedBy") && args(f).int().is_some();
+    let f = args(objs).get("filter").unwrap_or(&Value::Null);
+    is(f) || kind(f) == Some("AllOf") && args(f).arr().is_some_and(|xs| xs.iter().any(is))
+}
+
 /// One `ObjectSet` of designated objects, or a non-empty union of them.
 fn designated(objs: &Value) -> bool {
     match kind(objs) {
         // A single fixed object determined as the effect resolves (CR 608.2c, 608.2h, 611.2c).
         Some("One") => fixed(args(objs)),
-        Some("Zone") => each_named(objs).is_some(),
+        // Those an earlier instruction dealt damage to are fixed as well (CR 608.2c).
+        Some("Zone") => each_named(objs).is_some() || damaged_this_way(objs),
         // The objects an earlier instruction made are fixed too (CR 608.2c, 611.2c).
         Some("Targets" | "Created") => args(objs).int().is_some(),
         // A resolved `Transition` or `Affected` names the specific objects an earlier
@@ -544,21 +553,31 @@ pub(crate) fn spell_effect(a: &Value) -> Result<Effect, Refusal> {
     Ok(e)
 }
 
+/// The duration `d` of an effect that a point of the game ends, whatever becomes of its source
+/// (CR 611.2a): the one reader of these for continuous and for replacement effects.
+pub(super) fn clock(d: &Value) -> Option<Duration> {
+    match d.str() {
+        Some("EndOfTurn") => Some(Duration::EndOfTurn),
+        // CR 500.5a, 511.2: "this combat" and "until end of combat" end as the combat phase ends.
+        // Wrong lowering: they last the turn.
+        Some("EndOfCombat") if crate::toggle::on("end-of-combat-lasts-the-turn") => {
+            Some(Duration::EndOfTurn)
+        }
+        Some("EndOfCombat") => Some(Duration::EndOfCombat),
+        _ => your_next_turn(d).then_some(Duration::UntilYourNextTurn),
+    }
+}
+
 /// The parts of one `CreateContinuousEffect` that every change shares: an
 /// until-end-of-turn duration (CR 611.2a), its evaluation, and its source.
 pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
     let d = a.get("duration").unwrap_or(&Value::Null);
     let dur = match d.str() {
-        Some("EndOfTurn") => Duration::EndOfTurn,
-        // CR 500.5a, 511.2: "this combat" and "until end of combat" end as the combat phase ends.
-        // Wrong lowering: they last the turn.
-        Some("EndOfCombat") if crate::toggle::on("end-of-combat-lasts-the-turn") => {
-            Duration::EndOfTurn
-        }
-        Some("EndOfCombat") => Duration::EndOfCombat,
+        _ if let Some(dur) = clock(d) => dur,
         // CR 611.2a: no stated end; the effect lasts as long as the game does.
         Some("Indefinite") => Duration::Indefinite,
-        _ if your_next_turn(d) => Duration::UntilYourNextTurn,
+        // CR 611.2a, 400.7j: "until this card is cast from exile".
+        _ if d.get("UntilCast").and_then(kind) == Some("Source") => Duration::UntilSourceCast,
         _ if while_counter(a).is_some() => counter_duration(a)?,
         _ => while_duration(d)
             .or_else(|| leaves_duration(d))
@@ -569,6 +588,26 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         return Err(shape("effect source"));
     }
     Ok(dur)
+}
+
+/// The effect that gives `changes` to `on` for `duration`: a continuous one, but "can't be regenerated
+/// this turn" is noted on the objects it names now (CR 701.19c, 611.2a). A set read live keeps its refusal.
+fn made(duration: Duration, changes: Vec<Change>, on: Recipient) -> Effect {
+    let ban = matches!(&changes[..], [Change::Rule(r)] if **r == Rule::CantBeRegenerated);
+    if ban && duration == Duration::EndOfTurn {
+        match on {
+            Recipient::Target(i) => {
+                return Effect::CantBeRegenerated(ObjSet::One(ObjRef::Target(i)));
+            }
+            Recipient::Objects(s) => return Effect::CantBeRegenerated(s),
+            _ => {}
+        }
+    }
+    Effect::Continuous(Continuous {
+        duration,
+        changes,
+        on,
+    })
 }
 
 /// The arguments of one `CreateContinuousEffect`, expanding an
@@ -607,11 +646,8 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(sets
         .into_iter()
         .map(|s| {
-            Effect::Continuous(Continuous {
-                duration,
-                changes: changes.clone(),
-                on: read_as(a, recipient(s)),
-            })
+            let on = read_as(a, recipient(s));
+            made(duration, changes.clone(), on)
         })
         .collect())
 }
@@ -753,9 +789,5 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     } else {
         duration
     };
-    Ok(Effect::Continuous(Continuous {
-        duration,
-        changes,
-        on,
-    }))
+    Ok(made(duration, changes, on))
 }

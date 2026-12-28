@@ -424,17 +424,6 @@ pub(super) fn later(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Effect::Attach { what, to } => line(*what, *to, c, t),
         Effect::AttachToChosen { .. } => choose_host(e, false, c, t),
         Effect::ChoosePermanent(..) => picked::line(e, c, t),
-        Effect::CreateTokensAttached(k, host, _) => super::tokens::line_attached(k, *host, c, t),
-        Effect::CreateTokensBlocking(k, host) => super::tokens::line_blocking(k, *host, c, t),
-        Effect::CreateTokensAttacking(k, _, at) => {
-            super::tokens::line_attacking(k, at.as_ref(), false, c, t)
-        }
-        Effect::CreateTokensAttackingOrWalker(k, _, at) => {
-            super::tokens::line_attacking(k, Some(at), true, c, t)
-        }
-        Effect::CreateTokenCopiesAttacking(k, at) => {
-            super::tokens::line_copy_attacking(k, at.as_ref(), c, t)
-        }
         Effect::PutAttached {
             set,
             controller,

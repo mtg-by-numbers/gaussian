@@ -272,6 +272,7 @@ impl Exec<'_> {
             chars::fill_counters(&mut c, f, st.1, st.0.get(si)); // CR 122.1
             chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
             chars::fill_face(&mut c, f, (v.chars_spill, prog), r.slots.get(si), &e); // CR 702.29b, 702.51a
+            crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
                 c.blocked_by =

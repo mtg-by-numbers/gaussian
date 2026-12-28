@@ -254,7 +254,7 @@ fn shield_union(f: &Filter) -> Option<Vec<u8>> {
 /// registers ran out, or an effect that names objects one at a time met the
 /// word as one set.
 pub(super) fn wants(e: &str) -> bool {
-    e == "compile:registers" || e == "compile:one object as a set"
+    e == "compile:registers" || e == "compile:one object as a set" || e == super::results::THIS_WAY
 }
 
 /// `b` with each simultaneous batch of one act on single targets read as that

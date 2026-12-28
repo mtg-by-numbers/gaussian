@@ -51,6 +51,9 @@
 //! of a permanent that passes the filter (CR 614.1c, 614.12, 707.2, 707.9a). Another exception
 //! refuses by its kind, another zone or duration `shape:enter copy zone`, `shape:enter copy until`.
 //!
+//! An entry change `CountersOfChoice` lowers to [`Entry::either`] (CR 614.1c, 614.12a); a number that is
+//! no constant, or several counters of one chosen kind, refuses `shape:enter counter choice`.
+//!
 //! Refused by name: a condition of another shape (`shape:enter condition`), a payment
 //! (`shape:enter payment`), a choice of another shape (`shape:enter choice`), any other
 //! counter amount (`shape:enter counter amount`) and any other grant shape
@@ -62,13 +65,15 @@ mod escaped;
 mod own;
 mod price;
 mod sums;
+pub(in crate::lower) mod when;
 
 use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
+use gx_ir::change::Change;
 use gx_ir::effect::Counter;
-use gx_ir::enter::{Choose, CopyEntry, Entry, Grant};
+use gx_ir::enter::{Choose, CopyEntry, CounterChoice, Entry, Grant};
 use gx_ir::filter::{Colour, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
@@ -89,6 +94,8 @@ pub const KINDS: &[&str] = &[
     "ObjectState::Escaped",
     // The optional enter-as-a-copy choice (CR 614.1c, 707.2).
     "BattlefieldState::CopyOf",
+    // Counters of kinds its controller chooses (CR 614.1c, 614.12a).
+    "BattlefieldState::CountersOfChoice",
     "Instruction::Optional",
     // The X of the spell the permanent was (CR 107.3m); lowered to `Num::X`
     // by `filter::number` and checked at compile time per site.
@@ -106,7 +113,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/19";
+pub const VERSION: &str = "enter/21";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -449,12 +456,19 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
     }
     let mut then = Entry::default();
     body(list("then"), &mut then)?;
-    if then.tapped_if.is_some() || then.choose.is_some() || !then.grants.is_empty() {
+    if then.tapped_if.is_some()
+        || then.choose.is_some()
+        || then.either.is_some()
+        || !then.grants.is_empty()
+    {
         return Err(shape("enter condition"));
     }
     let c = a.get("condition").ok_or_else(|| shape("enter condition"))?;
-    if let Some(d) = then.neither_becomes {
+    if let Some(d) = then.neither_becomes.filter(|_| then.gives.is_none()) {
         return day::conditional(&then, d, flow::condition(c)?);
+    }
+    if then.gives.is_some() && (then.tapped || then.counters.is_empty()) {
+        return Err(shape("enter ability"));
     }
     match (then.tapped, then.counters.is_empty()) {
         (true, true) => Ok(Entry {
@@ -478,6 +492,7 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
                 .collect();
             Ok(Entry {
                 counters,
+                gives: then.gives,
                 ..Entry::default()
             })
         }
@@ -550,6 +565,8 @@ fn reveal_entry(p: &Value, part: &Value, test: &Value) -> Result<Entry, Refusal>
         || !not_paid
         || !then.tapped
         || !then.counters.is_empty()
+        || then.gives.is_some()
+        || then.either.is_some()
     {
         return Err(shape("enter payment"));
     }
@@ -711,12 +728,54 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
         e.counters.push((k, n));
         return Ok(());
     }
+    if let Some(a) = c.get("Entry").and_then(|x| x.get("CountersOfChoice")) {
+        if e.either.is_some() {
+            return Err(shape("enter counter choice"));
+        }
+        e.either = Some(counter_choice(a)?);
+        return Ok(());
+    }
+    // "With flying" beside the counters (CR 614.1c): `conditional` says when.
+    if let Some([one]) = c
+        .get("Entry")
+        .and_then(|x| x.get("Changes"))
+        .and_then(Value::arr)
+        && e.gives.is_none()
+    {
+        let Change::GrantKeyword(k) = super::statics::change(one)? else {
+            return Err(shape("enter ability"));
+        };
+        e.gives = Some(k);
+        return Ok(());
+    }
     let name = match c {
         Value::Obj(m) => m.first().map(|(k, _)| k.as_str()).unwrap_or("?"),
         Value::Str(s) => s.as_str(),
         _ => "?",
     };
     Err(format!("EventChange::{name}"))
+}
+
+/// "Your choice of a flying counter or a first strike counter" (CR 614.1c, 614.12a): one counter of one
+/// kind, or one counter each of several different kinds.
+fn counter_choice(a: &Value) -> Result<CounterChoice, Refusal> {
+    let refuse = || shape("enter counter choice");
+    let take = match amount(a.get("amount").unwrap_or(&Value::Null))? {
+        Num::Fixed(n) => u8::try_from(n).map_err(|_| refuse())?,
+        _ => return Err(refuse()),
+    };
+    // Two counters of one chosen kind are another choice than one each of two kinds.
+    match a.get("distinct") {
+        Some(Value::Bool(true)) => {}
+        Some(Value::Bool(false)) if take == 1 => {}
+        _ => return Err(refuse()),
+    }
+    let kinds = a.get("kinds").and_then(Value::arr).ok_or_else(refuse)?;
+    Ok(CounterChoice {
+        kinds: kinds.iter().map(counter).collect::<Result<_, _>>()?,
+        take,
+        when: None,
+    })
 }
 
 /// A counter kind (CR 122.1), as `PutCounters` reads it: `±1/±1` and the

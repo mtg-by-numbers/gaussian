@@ -27,14 +27,14 @@
 //! kicked "create five of those tokens instead" is the kicked branch's own
 //! constant. Refused by name: any other exception (`CopyException::<kind>`:
 //! `RemoveManaCost`, a computed size), several recipes (`engine:token
-//! several`), a set of players (`engine:token controller`) and any entry
-//! state, counters or controller (`engine:token entry`; "tapped" is allowed).
+//! several`), a set of players (`engine:token controller`) and what
+//! [`token_entry`] refuses. A copy may enter attached, attacking or blocking.
 //! Every other `CreateTokens` answers `None`, which keeps the shared lowering.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{card_type, number, obj_ref, player_set, supertype};
-use crate::lower::{args, empty, kind, null, Refusal};
+use crate::lower::{args, kind, token_entry, Refusal};
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::effect::Effect;
@@ -307,17 +307,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             return Err("engine:token several".into());
         }
         let except = except(copy.get("exceptions").unwrap_or(&Value::Null))?;
-        let e = a.get("entry").unwrap_or(&Value::Null);
-        let at = match e.get("states").and_then(Value::arr) {
-            None | Some([]) => None,
-            Some([s]) if s.get("Attacking").and_then(Value::obj).is_some() => {
-                Some(super::token_attacking::defender(s.get("Attacking").unwrap())?)
-            }
-            _ => return Err("engine:token entry".into()),
-        };
-        if !(null(e.get("controller")) && empty(e.get("counters"))) {
-            return Err("engine:token entry".into());
-        }
+        let entry = token_entry::read(a)?;
         let PlayerSet::One(who) = player_set(a.get("players").unwrap_or(&Value::Null))? else {
             return Err("engine:token controller".into());
         };
@@ -329,12 +319,9 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             who,
             of,
             except,
-            tapped: matches!(e.get("tapped"), Some(Value::Bool(true))),
+            tapped: entry.tapped,
         });
-        Ok(match at {
-            None => Effect::CreateTokenCopies(made),
-            Some(at) => Effect::CreateTokenCopiesAttacking(made, at),
-        })
+        Ok(entry.of(Effect::CreateTokenCopies(made)))
     })())
 }
 
@@ -343,10 +330,7 @@ fn copy_each(tokens: &[Value], each: &Value, a: &Value) -> Result<Effect, Refusa
     if tokens.len() != 1 {
         return Err("engine:token several".into());
     }
-    let e = a.get("entry").unwrap_or(&Value::Null);
-    if !(null(e.get("controller")) && empty(e.get("counters")) && empty(e.get("states"))) {
-        return Err("engine:token entry".into());
-    }
+    let entry = token_entry::read(a)?;
     let PlayerSet::One(who) = player_set(a.get("players").unwrap_or(&Value::Null))? else {
         return Err("engine:token controller".into());
     };
@@ -354,10 +338,10 @@ fn copy_each(tokens: &[Value], each: &Value, a: &Value) -> Result<Effect, Refusa
     if !matches!(number(amount.unwrap_or(&Value::Null))?, gx_ir::value::Value::Fixed(1)) {
         return Err("engine:token copy each amount".into());
     }
-    Ok(Effect::CreateTokenCopiesEach(Box::new(CopyEach {
+    Ok(entry.of(Effect::CreateTokenCopiesEach(Box::new(CopyEach {
         who,
         of: crate::lower::filter::set(each.get("objects").unwrap_or(&Value::Null))?,
         except: except(each.get("exceptions").unwrap_or(&Value::Null))?,
-        tapped: matches!(e.get("tapped"), Some(Value::Bool(true))),
-    })))
+        tapped: entry.tapped,
+    }))))
 }

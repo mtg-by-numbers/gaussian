@@ -140,7 +140,8 @@ pub(super) struct Reads {
     pub seat: FacetSet,
     /// The active player.
     pub active: bool,
-    /// The rows that link a card to the source that exiled it.
+    /// The rows that link a card to the source that exiled it, or mark the counters put on
+    /// an object this turn ([`link_read`]).
     pub link: bool,
     /// An unclassified code is recorded: nothing is known of its reads.
     pub always: bool,
@@ -185,6 +186,7 @@ pub(super) const fn reads(codes: u16) -> Reads {
     }
     if codes & dyn_code::TURN_HISTORY != 0 {
         r.seat |= TALLIES;
+        r.link = true;
     }
     if codes & dyn_code::OPPONENT_SEAT_COUNTERS != 0 {
         r.seat |= facet::SEAT_COUNTERS | facet::SEAT_STATUS;
@@ -292,7 +294,7 @@ fn take(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program) {
     }
     if r.link {
         for s in 0..parts.dr.high() {
-            if parts.dr.dirty_slot(s) & facet::LINK != 0 && crate::ce::link_owner(f, prog, s) {
+            if parts.dr.dirty_slot(s) & facet::LINK != 0 && link_read(f, prog, codes, s) {
                 parts.dr.take_slot(s, facet::LINK);
             }
         }
@@ -309,16 +311,33 @@ pub(crate) fn turn_moved(ce_orders: &[u8], active: u8) -> bool {
 /// row of a card may be written after the walk that saw the card enter exile.
 /// [`take_read`] takes the bits and so owes the slots to `repl_index`, the one
 /// view that reads them; its own pull refreshes `chars` before it takes any.
-fn link_moved(dr: &DerivedRegions<'_>, f: &Facts<'_>, prog: &dyn Program) -> bool {
-    super::any_dirty(dr, facet::LINK, |si| crate::ce::link_owner(f, prog, si))
+fn link_moved(dr: &DerivedRegions<'_>, f: &Facts<'_>, prog: &dyn Program, codes: u16) -> bool {
+    super::any_dirty(dr, facet::LINK, |si| link_read(f, prog, codes, si))
 }
 
-/// Whether a turn-history read is recorded and some seat's tally bits are
-/// set: a condition on a tally, or a scope over the history flags, may have
+/// Whether a condition or a scope recorded in `codes` may read a link row of slot `si`: the rows
+/// of a card in exile (CR 607.2a), or the mark of the counters put on a permanent this turn (CR
+/// 122.6), which goes after the turn's tallies do (`gx-core::control::turn`).
+fn link_read(f: &Facts<'_>, prog: &dyn Program, codes: u16, si: usize) -> bool {
+    codes & dyn_code::LINKED_CREATURE_CARD != 0 && crate::ce::link_owner(f, prog, si)
+        || codes & dyn_code::TURN_HISTORY != 0
+            && prog.reads_counters_put()
+            && !gx_state::mutant::on("static-counters-put-not-rewalked")
+            && (f.slots.get(si)).is_none_or(|s| s.zone == gx_state::zone::battlefield(f.n))
+}
+
+/// Whether a turn-history read is recorded and some seat's tally bits, or a mark of the counters
+/// put on an object, are set: a condition on a tally, or a scope over the history flags, may have
 /// moved (CR 611.3a).
-pub(crate) fn history_moved(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
+pub(crate) fn history_moved(
+    dr: &DerivedRegions<'_>,
+    ce_orders: &[u8],
+    f: &Facts<'_>,
+    prog: &dyn Program,
+) -> bool {
     crate::ce::dyn_codes(ce_orders) & dyn_code::TURN_HISTORY != 0
-        && (0..n_seats).any(|s| dr.dirty_seat(s) & TALLIES != 0)
+        && ((0..live_seats(f)).any(|s| dr.dirty_seat(s) & TALLIES != 0)
+            || link_moved(dr, f, prog, dyn_code::TURN_HISTORY))
 }
 
 /// Whether any facet read by a dynamic static condition recorded in the last
@@ -355,7 +374,7 @@ pub(crate) fn dirty(
     if r.own != 0 && super::any_dirty(dr, r.own, |si| crate::ce::status_source(f, prog, si)) {
         return true;
     }
-    if r.active && turn_moved(ce_orders, f.active) || r.link && link_moved(dr, f, prog) {
+    if r.active && turn_moved(ce_orders, f.active) || r.link && link_moved(dr, f, prog, codes) {
         return true;
     }
     r.seat != 0 && (0..live_seats(f)).any(|s| dr.dirty_seat(s) & r.seat != 0)
@@ -377,7 +396,9 @@ fn life_dirty(
     if codes & dyn_code::DURING_YOUR_TURN != 0 && turn_moved(ce_orders, f.active) {
         return true;
     }
-    if codes & dyn_code::LINKED_CREATURE_CARD != 0 && link_moved(dr, f, prog) {
+    if codes & (dyn_code::LINKED_CREATURE_CARD | dyn_code::TURN_HISTORY) != 0
+        && link_moved(dr, f, prog, codes)
+    {
         return true;
     }
     let tally = codes & dyn_code::TURN_HISTORY != 0;

@@ -1,10 +1,10 @@
 # A real counterspell (Oracle id 16de96d0-a58e-42a7-9a13-45358542a246) counters a
 # sorcery and offers a spell that shares a card type with it. The types are those of
-# the half being cast (CR 601.3e, 715.3a): a creature card whose Adventure is a
+# the half being cast (CR 601.3e, 716.3a): a creature card whose Adventure is a
 # sorcery (Oracle id 0296d57e-e5b9-456f-bb21-eb584adefb4c) is offered and cast as
 # that Adventure, a plain creature is not offered.
 scenario a-real-offer-of-a-spell-that-shares-a-type-tests-the-half-being-cast
-cites 601.3e 715.3a
+cites 601.3e
 source cr-rule 601.3e
 seats 2
 format duel

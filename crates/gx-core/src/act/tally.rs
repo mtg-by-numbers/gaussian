@@ -80,6 +80,9 @@
 //!   A watch of edge `ANOTHER_ENTERED` counts as `ENTERED` does and marks what it counts
 //!   ([`another`]), so its source can tell its own entry from another's (CR 400.7).
 //!
+//!   A watch of `COUNTERS_PUT`, `PLUS_ONE_PUT`, `SCRIED` or `SURVEILLED` counts what a player did
+//!   ([`acts`]); one of `edge::moved` an object put from one zone into another ([`moved`]).
+//!
 //! Cost: a program that watches nothing pays one length test a batch that holds
 //! an enter or a die. A batch with no `ZoneMove`, `CastCommitted`, or combat `DamageDealt`
 //! to a player pays one kind test per row; a batch whose moves neither die nor
@@ -87,6 +90,7 @@
 //! holds such a move, committed spell cast, or combat damage to a player; a
 //! land play is not one.
 
+mod acts;
 mod another;
 mod arrived;
 mod attacked;
@@ -97,6 +101,7 @@ mod descended;
 mod left_yard;
 mod moved;
 
+pub(super) use acts::may_watch;
 pub(super) use arrived::Arrived;
 pub(crate) use attacked::attack_flags;
 
@@ -313,12 +318,12 @@ where
         if created_read {
             created::tally(g, ev, si, pre);
         }
-        let (from, owner) = si
+        let (from, owner, status) = si
             .and_then(|si| g.regions().slots.get(usize::from(si)))
-            .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
+            .map_or((zone::NONE, 0, 0), |s| (s.zone, s.owner(), s.status));
         let to = unpack_dest(ev.c()).0;
         if let Some(si) = si {
-            let leaves = to != bf && leaves(g, usize::from(si));
+            let leaves = to != bf && from == bf && leaving_is_seen(status);
             if leaves {
                 tally_leave(g, d, pcx, &mut pulled, (usize::from(si), ev.cause), pre)?;
             }
@@ -400,16 +405,11 @@ fn scan_yard<G: EmitStore>(
     }
 }
 
-/// Whether the permanent in slot `si` is one whose leaving is seen (CR 603.6c): on the battlefield
-/// and phased in before the batch. A phased-out one that leaves the game with its owner is not
-/// (CR 702.26k). Engine point: it is.
-fn leaves<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> bool {
-    let r = g.regions();
-    r.slots.get(si).is_some_and(|s| {
-        s.zone == zone::battlefield(r.n)
-            && (s.status & zone::status::PHASED_OUT == 0
-                || gx_state::mutant::on("phased-out-leaver-counted"))
-    })
+/// Whether a permanent of status `status` before the batch is one whose leaving is seen (CR 603.6c).
+/// A phased-out one that leaves the game with its owner is not (CR 702.26k). Engine point: it is.
+#[inline]
+fn leaving_is_seen(status: u16) -> bool {
+    status & zone::status::PHASED_OUT == 0 || gx_state::mutant::on("phased-out-leaver-counted")
 }
 
 /// CR 400.7, 701.21a: tallies a permanent leaving the battlefield (`LEFT_BATTLEFIELD`,
@@ -486,7 +486,8 @@ where
                 continue;
             }
             let si = usize::from(ObjRef::from_u32(ev.a).slot);
-            if g.regions().slots.get(si).is_none_or(|s| s.zone != bf) {
+            let moved = ev.kind == K::ZoneMove as u8;
+            if !moved || g.regions().slots.get(si).is_none_or(|s| s.zone != bf) {
                 continue;
             }
             let Some(e) = chars::get(&d.view(), si) else {
@@ -656,19 +657,21 @@ fn watch_hits(
     ctl: u8,
     hit: impl FnMut(usize),
 ) {
-    watch_hits_of(prog, watches, edge, (e, obj, slot, 0), ctl, hit);
+    watch_hits_of(prog, watches, edge, (e, obj, slot, 0, None), ctl, hit);
 }
 
-/// [`watch_hits`] of an object with the `gx_prog::filter::atom::stack_fact` bits `facts`.
+/// [`watch_hits`] of an object with the `gx_prog::filter::atom::stack_fact` bits `facts`,
+/// cast from the zone of the code `from` when it is a spell being cast (CR 601.2a).
 fn watch_hits_of(
     prog: &dyn gx_view::derive::Program,
     watches: &[Watch],
     edge: u8,
-    (e, obj, slot, facts): (
+    (e, obj, slot, facts, from): (
         &gx_state::store::d06_layers::ChEntry,
         u32,
         Option<&gx_state::store::d01_store_identity_zones::Slot>,
         u8,
+        Option<u8>,
     ),
     ctl: u8,
     mut hit: impl FnMut(usize),
@@ -683,6 +686,9 @@ fn watch_hits_of(
         }
         let mut cand = chars::candidate(prog, e, obj, &w.filter, slot);
         cand.worn |= facts;
+        if let Some(from) = from {
+            cand.sig = crate::control::cast::origin_sig::with_origin(cand.sig, from, None);
+        }
         chars::fill_face(&mut cand, &w.filter, (&[], prog), slot, e); // CR 107.3: {X} in its cost
         if pf::test(&w.filter, &cand, &cx) {
             hit(k);
@@ -712,6 +718,10 @@ where
     let bf = zone::battlefield(g.regions().n);
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if pre.enter.get(i / 64).is_none_or(|w| w & 1 << (i % 64) == 0) {
+            continue;
+        }
+        if ev.kind == K::AddCounters as u8 {
+            acts::counters(g, d, pcx.prog, ev, &mut came);
             continue;
         }
         let si = usize::from(ObjRef::from_u32(ev.a).slot);
@@ -865,9 +875,13 @@ where
     G::Derived: Buffer,
 {
     let (mut pulled, mut moves) = (false, false);
-    for ev in rows.iter().take(MAX_ROWS) {
+    for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         let k = kind_of(ev.kind);
         moves |= k == Some(K::ZoneMove);
+        if matches!(k, Some(K::AddCounters | K::Act)) {
+            acts::watch(pcx.prog, (i, ev), pre);
+            continue;
+        }
         if k == Some(K::CastCommitted) {
             committed_cast(g, d, pcx, ev, (&mut pulled, pre))?;
             continue;

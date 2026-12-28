@@ -284,11 +284,11 @@ fn can_rewrite(ins: &[Value], at: usize, p: &Pair<'_>) -> bool {
         Pair::DiscardAny { res } | Pair::DestroyObjs { res, .. } => {
             !has_reflexive_on(tail, *res)
         }
-        Pair::MoveObjs { res, dest, .. } => {
+        Pair::MoveObjs { res, dest, n, .. } => {
             let plain = tail
                 .iter()
                 .all(|x| !any_node(x, &|v| kind(v) == Some("ReturnAfter")));
-            !has_reflexive_on(tail, *res)
+            (*n == u8::MAX || !has_reflexive_on(tail, *res))
                 && (plain || (dest.get("Exile").is_some() && returns_of_set(tail, *res)))
         }
         Pair::SetTapped {
@@ -297,13 +297,15 @@ fn can_rewrite(ins: &[Value], at: usize, p: &Pair<'_>) -> bool {
             tapped,
             res,
         } => {
-            !has_reflexive_on(tail, *res)
-                && (!uses_transition(tail, *res)
+            if has_reflexive_on(tail, *res) {
+                return *tapped && *n == u8::MAX;
+            }
+            !uses_transition(tail, *res)
                     || (*tapped
                         && *n == u8::MAX
                         && is_untapped(field(args(objects), "filter"))
                         && tail.iter().all(|x| only_counted_before(x, *res))
-                        && fresh_bind(ins).is_some()))
+                        && fresh_bind(ins).is_some())
         }
     }
 }
@@ -364,6 +366,24 @@ fn replace_counted(v: &Value, r: i64, bind: i64) -> Value {
     })
 }
 
+/// The body `ins` with its pair of any number made one instruction when a "when you do" waits for
+/// that act (CR 603.12), for `m1_t12` to index; `None` for any other body.
+pub(super) fn before_reflexive(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
+    let waits = (0..ins.len()).find_map(|i| {
+        let (res, any) = match matched(ins, i)? {
+            Pair::MoveObjs { res, n, .. } | Pair::SetTapped { res, n, .. } => (res, n == u8::MAX),
+            Pair::DiscardAny { .. } | Pair::DestroyObjs { .. } => return None,
+        };
+        (any && has_reflexive_on(&ins[i + 2..], res)).then_some(())
+    });
+    if waits.is_none() { Ok(None) } else { rewrite(ins) }
+}
+
+/// Whether `op` is the one act [`rewrite`] makes of a pair.
+pub(super) fn acts(op: &Value) -> bool {
+    kind(op) == Some(CHOOSE_ACT)
+}
+
 fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
     let mut out = Vec::with_capacity(ins.len());
     let mut i = 0;
@@ -380,7 +400,9 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
                 out.push(synth(DISCARD_ANY, Value::Null, res));
                 out.extend(tail.iter().map(|x| mark(x, res, idx, false)));
             }
-            Pair::SetTapped { objects, res, .. } if uses_transition(tail, res) => {
+            Pair::SetTapped { objects, res, .. }
+                if uses_transition(tail, res) && !has_reflexive_on(tail, res) =>
+            {
                 let Some(bind) = fresh_bind(ins) else {
                     return Ok(None);
                 };

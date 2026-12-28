@@ -100,6 +100,7 @@ impl From<ReplError> for ActError {
 
 mod combat_skip;
 mod commit;
+mod counters_put;
 pub mod echo;
 pub(crate) mod entering;
 pub(crate) mod gone_token;
@@ -120,7 +121,8 @@ pub mod observe;
 
 pub(crate) use lki::{
     ability_source_lki, group_lki_row, held_lki, held_lki_attached, held_lki_cells,
-    held_lki_counters, held_lki_owner, held_spell_row, lki_card_slot, pending_source_lki,
+    held_lki_counters, held_lki_owner, held_spell, held_spell_row, held_spell_x, lki_card_slot,
+    pending_source_lki,
 };
 
 /// A collecting set member's last-known image (CR 608.2h, 400.7j): see
@@ -384,6 +386,23 @@ where
     })
 }
 
+/// The row phase 1 stops at for an open choice ([`replace::early_turn`]), if one waits.
+#[inline(always)]
+fn early_turn<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &Rows<'_>,
+) -> Result<Option<usize>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    if !rows.rows().iter().any(entering::chosen::pending) {
+        return Ok(None);
+    }
+    replace::early_turn(g, d, pcx, rows)
+}
+
 fn finish_observed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
@@ -399,11 +418,14 @@ where
 {
     // CR 702.155b, 614.12: a read-ahead Saga's chosen number is made before
     // the replacements of the counters it enters with modify it, so the
-    // question comes before phase 1 runs on the batch.
-    if choosing
-        && !gx_state::mutant::on("read-ahead-asked-after-replacements")
-        && rows.rows().iter().any(entering::chosen::ahead_pending)
-    {
+    // question comes before phase 1 runs on the rows of its player. The
+    // players before that one order theirs first (CR 101.4).
+    let turn = if choosing && !gx_state::mutant::on("read-ahead-asked-after-replacements") {
+        early_turn(g, d, pcx, rows)?
+    } else {
+        None
+    };
+    if turn == Some(0) {
         take_batch(g, batch)?;
         entering::late::staged_so(rows);
         let frame =
@@ -416,7 +438,13 @@ where
     } else {
         None
     };
-    let next = replace::phase1_via(g, d, pcx, rows, 0, None, chance_shuf)?;
+    let next = match turn.and_then(|at| replace::Stop::of(rows, at)) {
+        None => replace::phase1_via(g, d, pcx, rows, 0, None, chance_shuf)?,
+        Some(stop) => {
+            let from = (0, None, chance_shuf);
+            replace::phase1_to((&mut *g, &mut *d, &mut *pcx), rows, from, stop)?
+        }
+    };
     if let Phase1::Choose { cursor, .. } = next
         && replace::drawn::waits(rows, cursor)
     {

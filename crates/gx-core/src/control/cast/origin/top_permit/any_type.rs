@@ -35,7 +35,7 @@ pub(in crate::control::cast) fn spends<
 }
 
 /// [`spends`] under the permissions `p`.
-fn spend_of<G: EmitStore + ?Sized>(
+pub(super) fn spend_of<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     seat: u8,

@@ -35,6 +35,7 @@ fn needs_flush(i: &Instr) -> bool {
         | Opcode::CopyStackObjectSame
         | Opcode::CopyStackObjectTo
         | Opcode::CopyStackObjectExcept
+        | Opcode::CopyCard
         | Opcode::OrderCopies
         | Opcode::ChangeTargets
         | Opcode::MustChangeTarget

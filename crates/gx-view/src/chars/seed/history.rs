@@ -20,7 +20,7 @@ pub(super) fn counted(
     out: &mut Seeded,
 ) {
     let (orders, ents) = (&*parts.ce_orders, &*parts.ce_entries);
-    if dynamic::history_moved(&parts.dr, orders, dynamic::live_seats(facts))
+    if dynamic::history_moved(&parts.dr, orders, facts, prog)
         && ce::history_scoped(prog, ents, ce::count_raw(orders))
     {
         if !out.nonempty {

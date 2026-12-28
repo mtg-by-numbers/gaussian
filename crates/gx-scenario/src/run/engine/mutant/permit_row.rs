@@ -20,6 +20,8 @@ group! {
     FreeCastPays,
     /// A modal two-faced card is a land by its main face alone (wrong, CR 712.12).
     BackLandNotOffered,
+    /// Of two permissions the one that exiles the spell is the one used (wrong, CR 601.3).
+    ExilingHidesTheOther,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastOnlyPlaysLands, "permit-row-cast-only-plays-lands"),
     (M::FreeCastPays, "permit-row-free-pays"),
     (M::BackLandNotOffered, "permitted-land-front-face-only"),
+    (M::ExilingHidesTheOther, "exiling-permit-hides-the-other"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -58,6 +61,11 @@ const BACK_TOP: &str = "a-real-permission-to-play-lands-from-the-library-plays-a
 const BACK_CAST: &str = "a-real-permission-to-cast-does-not-play-the-land-on-a-cards-back";
 const BACK_NEXT: &str = "a-real-permission-for-your-next-turn-plays-the-land-on-a-cards-back";
 
+const TWO: &str = "a-real-spell-with-two-permissions-is-exiled-only-by-the-one-that-says-so";
+const TWO_HALF: &str = "a-real-half-with-two-permissions-is-exiled-only-by-the-one-that-says-so";
+const RULE_HALF: &str =
+    "a-real-half-cast-by-a-rule-of-the-turn-is-not-exiled-by-a-permission-beside-it";
+
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -72,6 +80,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CastOnlyPlaysLands, &["601.3", "611.1", "406.1"], &[FREE, BACK_CAST, COMBAT]),
     (M::FreeCastPays, &["601.2f", "601.3"], &[FREE, X_FREE, KEPT_OF_THEIRS]),
     (M::BackLandNotOffered, &["305.1"], &[BACK, BACK_NEXT, BACK_GROUP, BACK_YARD, BACK_TOP]),
+    (M::ExilingHidesTheOther, &["614.1a"], &[TWO, TWO_HALF, RULE_HALF]),
 ];
 
 /// The module each wrong engine breaks.
@@ -83,4 +92,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastOnlyPlaysLands, "gx-core::control::cast::origin::permit"),
     (M::FreeCastPays, "gx-core::control::cast::origin::permit"),
     (M::BackLandNotOffered, "gx-core::control::land"),
+    (M::ExilingHidesTheOther, "gx-core::control::cast::origin::permit"),
 ];

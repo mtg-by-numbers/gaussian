@@ -102,6 +102,7 @@ mod spell_entry;
 pub(crate) mod spell_fact;
 pub(crate) mod stamps;
 pub(crate) mod turn;
+pub(crate) mod when;
 
 use own::entry_seat;
 pub(crate) use own::{create_owner, deferred_own};
@@ -394,7 +395,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
     let mut seen = stamps::Seen::default();
     for ev in events {
         if ev.kind != K::ZoneMove as u8 || ev.cause == Cause::Cease as u8 {
-            flags |= if ev.kind == K::CeAdd as u8 && changed::is_if_creature(ev) {
+            flags |= if when::is(ev) {
                 Scan::ENTRIES
             } else if prog.has_turn_entries() && turn::has_entry(g, prog, ev) {
                 Scan::TURNS
@@ -510,7 +511,6 @@ where
         let ev = room::staged(g, pcx.prog, ev, scan.0 & room::FLAG != 0);
         rows.push(Event { batch, ..ev })?;
     }
-    changed::filter_conditional(g, d, pcx, rows)?;
     let mut choosing = hosting;
     // CR 616.1g: how a created token enters is settled in phase 1.
     let which = if late::at_once(pcx.prog, rows.rows(), payload, scan.no_abilities()) {
@@ -520,7 +520,9 @@ where
         Which::Moved
     };
     if scan.has_entries() {
+        when::settle(g, d, pcx, rows, true)?;
         choosing |= apply(g, d, pcx, (rows, payload), (scan, which), &mut None)?;
+        when::settle(g, d, pcx, rows, false)?;
     }
     if scan.0 & Scan::TURNS != 0 {
         choosing |= turn::apply(g, d, pcx, rows)?;

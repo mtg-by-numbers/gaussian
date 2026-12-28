@@ -1,9 +1,9 @@
 # An attack costs {W}. The seat makes {R} for half its life and can pay no more, so the
-# declaration is taken back (CR 508.1, 733.1): the creature is untapped, not attacking and has
+# declaration is taken back (CR 508.1, 734.1): the creature is untapped, not attacking and has
 # power 3. Declared again it still has power 3 while mana is made (CR 508.1i), and power 4 once
 # the cost is paid (CR 508.1k).
 scenario an-attacker-whose-declaration-is-taken-back-has-no-bonus-and-gets-it-once-paid
-cites 508.1i 508.1k 733.1
+cites 508.1i 508.1k
 source cr-rule 508.1k
 seats 2
 format duel

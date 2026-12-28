@@ -1,0 +1,46 @@
+# Four seats. One of the two artifacts is tapped: 1 damage does not kill a creature with 2
+# toughness.
+scenario a-real-saga-taps-one-artifact-and-deals-one-damage
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag saga trigger oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Saga" oracle 4ce785b9-aee0-4ac6-ab20-ee20d0551be4
+
+[setup]
+card p1 battlefield "Stand-in Saga" as @c counter lore 1
+card p1 battlefield "Stand-in Ring" as @r
+card p1 battlefield "Stand-in Blade" as @f
+card p2 battlefield "Stand-in Bear" as @x
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r
+p1 choose done
+
+[expect]
+untapped @f
+
+[actions]
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @x 1

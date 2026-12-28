@@ -88,6 +88,10 @@ pub mod dur {
     /// For as long as an object stays on the battlefield and phased in: `until` is its ObjRef
     /// (CR 611.2b, 702.26f).
     pub const WHILE_PHASED_IN: u8 = 10;
+    /// Until the card in exile whose ObjRef is `until` is cast from there (CR 611.2a): the cast ends it
+    /// as the spell becomes cast (CR 601.2i), no check does. A stale `until` proves nothing: a card that
+    /// left exile another way was not cast, and the effect goes on.
+    pub const UNTIL_CAST: u8 = 11;
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
     /// a step or a turn beginning, the end of combat), never at a plain

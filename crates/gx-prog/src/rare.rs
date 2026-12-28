@@ -41,12 +41,24 @@ pub const MANA_TRIGGER: u32 = 1 << 12;
 pub const PRINTED_BAN: u32 = 1 << 13;
 /// Some card has miracle (CR 702.94): the first card a player draws in a turn can ask.
 pub const MIRACLE: u32 = 1 << 14;
+/// Some card asks who put counters on an object this turn (CR 122.6): each put is marked
+/// ([`crate::spell::tally::COUNTERS_PUT`]).
+pub const COUNTERS_PUT: u32 = 1 << 17;
+
 /// Some card reads excess damage (CR 120.10), or the program cannot say.
 pub const EXCESS: u32 = 1 << 16;
 
 /// Some ability makes an effect for as long as its source remains tapped, controlled or phased in (CR
 /// 611.2b): such a duration can end before the effect begins.
 pub const SOURCE_WHILE: u32 = 1 << 15;
+/// Some row asks whether this is the first time a permanent became tapped this turn
+/// ([`crate::spell::first_tapped`]; CR 603.2), so each one that becomes tapped is marked.
+pub const FIRST_TAP: u32 = 1 << 20;
+
+/// Some permanent has a rule about players that also binds players who do not control it (CR 402.2,
+/// 305.2): a seat's rules are then looked for on every permanent. Or some card or effect says that a player
+/// can't play lands: the one flag a seat's first land of a turn is asked with.
+pub const WIDE_RULE: u32 = 1 << 18;
 
 /// The bits whose rule reads the rows of a batch.
 pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM | MANA_TRIGGER;

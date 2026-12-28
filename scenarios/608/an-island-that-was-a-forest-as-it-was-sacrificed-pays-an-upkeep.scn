@@ -1,0 +1,38 @@
+# Four seats. A real creature (Oracle id 8314bdf5-1539-4215-949e-f46584cb43bb) asks for a land of one type at each upkeep of p2.
+# While each land is of that one type (Oracle id 8dd5f5af-d2d8-4356-8617-8381081b930c), p2 sacrifices an Island: it was a
+# Forest as it last was on the battlefield, so the creature stays and p2 takes no damage (CR 608.2h).
+scenario an-island-that-was-a-forest-as-it-was-sacrificed-pays-an-upkeep
+cites 608.2h 608.2i
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer
+def "The Force" oracle 8314bdf5-1539-4215-949e-f46584cb43bb
+def "The Cradle" oracle 8dd5f5af-d2d8-4356-8617-8381081b930c
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p3 battlefield "The Cradle" as @c
+card p2 battlefield "The Force" as @f
+card p2 battlefield "Blue Land" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p2 choose @l
+
+[expect]
+zone @l graveyard
+zone @f battlefield
+life p2 40
+not-keyword @f trample

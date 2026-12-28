@@ -1,0 +1,51 @@
+# Four seats, p1 starts and reveals 8ce2a750-1137-4f8d-803c-9aac30db4193 from its opening hand (CR 103.6b): at the first
+# upkeep each opponent loses 3 life, and p1 gains the 9 life lost this way. It happens once.
+scenario a-real-card-revealed-from-an-opening-hand-drains-each-opponent-at-the-first-upkeep
+cites 103.6b
+source cr-rule 103.6b
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Drain" oracle 8ce2a750-1137-4f8d-803c-9aac30db4193
+
+[setup]
+card p1 library "Stand-in Drain" as @s
+card p1 library "Filler Card" x 11
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @s
+
+[expect]
+count p1 stack 1
+life p2 20
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 29
+life p2 17
+life p3 17
+life p4 17
+count p1 stack 0

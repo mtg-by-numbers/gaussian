@@ -12,7 +12,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::lower::filter::filter;
 use gx_front::lower::index::Index;
-use gx_front::ogram::{self, FaceRec, Release};
+use gx_front::ogram::{self, Release};
 use gx_ir::filter::Filter;
 
 fn json(s: &str) -> Value {
@@ -381,35 +381,54 @@ fn player_damage_this_turn_lowers_by_relation_and_kind() {
     }
 }
 
-/// A face whose one ability counts the permanents matching `cond`, as the
-/// release prints a filter `Condition` (CR 115.1).
-fn counting_card(cond: &str) -> String {
-    format!(
-        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"args":{{"condition":{{"args":{{"left":{{"args":{{"args":{{"filter":{{"args":{cond},"kind":"Condition"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}},"kind":"CountObjects"}},"test":{{"args":{{"comparison":"Equal","value":{{"args":0,"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"otherwise":{{"instructions":[]}},"then":{{"instructions":[{{"args":{{"operation":{{"args":{{"amount":{{"args":1,"kind":"Constant"}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"kind":"Draw"}},"result":4294967295}},"kind":"Effect"}}]}}}},"kind":"If"}}]}},"event":{{"Attack":{{"attackers":{{"args":"Creature","kind":"CardType"}},"by":null,"defenders":"Any"}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}],"characteristics":{{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":3}}],"power_toughness":[2,2],"subtypes":[],"supertypes":[]}},"name":"Stub Candidate Condition","schema_version":235}}"#
-    )
+/// CR 122.6, 102.2: "counters were put on the candidate this turn" lowers to `CountersPut` by who
+/// put them and whether only +1/+1 counters count, its negation too; any other history of
+/// counters refuses.
+#[test]
+fn counters_put_this_turn_lower_by_who_and_kind() {
+    use gx_ir::filter::Relation;
+    let ev = |by: &str, change: &str, kind: &str| {
+        format!(r#"{{"Counters":{{"by":{by},"change":"{change}","kind":{kind},"objects":{CAND}}}}}"#)
+    };
+    let batch = |e: &str, per: &str| {
+        format!(r#"{{"Batch":{{"count":null,"event":{e},"including":null,"per":"{per}"}}}}"#)
+    };
+    let me = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    let opp = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let plus = r#"{"PowerToughness":[1,1]}"#;
+    let put = |by, plus_one| Filter::CountersPut { by, plus_one };
+    let read = |ev: &str, measure: &str, n: i32, neg: bool| {
+        let v = cond_wrap(&history_cmp(ev, measure, "ThisTurn", "GreaterOrEqual", n), neg);
+        let (res, ledger) = fields::armed(&v, || filter(&v));
+        if res.is_ok() {
+            assert!(ledger.unread(&v).is_empty(), "unread fields: {:?}", ledger.unread(&v));
+        }
+        res
+    };
+    for (by, who) in [(me, Some(Relation::You)), (opp, Some(Relation::Opponent)), ("null", None)] {
+        for (kind, plus_one) in [(plus, true), ("null", false)] {
+            let e = ev(by, "Put", kind);
+            assert_eq!(read(&e, "Occurrences", 1, false), Ok(put(who, plus_one)));
+            assert_eq!(read(&e, "Occurrences", 1, true), Ok(Filter::Not(Box::new(put(who, plus_one)))));
+            assert_eq!(read(&batch(&e, "Subject"), "TotalAmount", 1, false), Ok(put(who, plus_one)));
+        }
+    }
+    let e = ev(me, "Put", "null");
+    for (tree, measure, n) in [
+        (e.clone(), "Occurrences", 2),
+        (e.clone(), "TotalAmount", 1),
+        (batch(&e, "Whole"), "TotalAmount", 1),
+        (ev(me, "Removed", "null"), "Occurrences", 1),
+        (ev(me, "Put", r#"{"PowerToughness":[-1,-1]}"#), "Occurrences", 1),
+        (ev(r#"{"args":{"kind":"EventSubject"},"kind":"One"}"#, "Put", "null"), "Occurrences", 1),
+    ] {
+        assert_eq!(read(&tree, measure, n, false), Err("shape:candidate counters this turn".into()), "{tree}");
+    }
 }
 
-/// The census refusals of a face holding `cond`, or `None` with no release.
-fn refusals(cond: &str) -> Option<Vec<String>> {
-    let Some(dir) = ogram::default_dir() else {
-        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
-        return None;
-    };
-    let rel = Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
-    let face = FaceRec {
-        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
-        name: "Stub Candidate Condition".into(),
-        pool: true,
-        layout: "normal".into(),
-        status: "unique".into(),
-        readings: 1,
-        face_index: 0,
-        printed_pt: "Known".into(),
-        meld: None,
-        card: parse(counting_card(cond).as_bytes()).expect("sample JSON parses"),
-    };
-    Some(lower::judge(&schema, &face).expect_err("the tree is refused"))
+/// The refusals of the filter `Condition` whose condition is `cond` (CR 115.1).
+fn refusals(cond: &str) -> Vec<String> {
+    vec![filter(&cond_wrap(cond, false)).expect_err("refuses")]
 }
 
 const CAND: &str = r#"{"args":{"kind":"Candidate"},"kind":"SameObject"}"#;
@@ -462,9 +481,7 @@ fn candidate_conditions_refuse_by_form_name() {
         (history_cmp(ETB_EV, "Occurrences", "ThisTurn", "GreaterOrEqual", 2), "other"),
     ];
     for (tree, name) in cases {
-        let Some(e) = refusals(&tree) else {
-            return;
-        };
+        let e = refusals(&tree);
         let want = format!("shape:candidate {name}");
         assert!(e.contains(&want), "{name}: {e:?}");
         assert!(!e.iter().any(|x| x == "ObjectFilter::Condition"), "{name}: {e:?}");
@@ -475,9 +492,7 @@ fn candidate_conditions_refuse_by_form_name() {
 #[test]
 fn non_candidate_condition_keeps_the_kind() {
     let tree = r#"{"args":{"action":{"Revealed":{"args":"Dragon","kind":"Subtype"}},"player":{"kind":"AbilityController"}},"kind":"AsCast"}"#;
-    let Some(e) = refusals(tree) else {
-        return;
-    };
+    let e = refusals(tree);
     assert!(e.iter().any(|x| x == "ObjectFilter::Condition"), "{e:?}");
     assert!(!e.iter().any(|x| x.starts_with("shape:candidate")), "{e:?}");
 }
@@ -494,9 +509,8 @@ fn release_candidate_condition_names() {
     let schema = Schema::new(&rel.schema).expect("schema");
     let cases = [
         ("680766e2-637b-40bc-a15f-0b4dc55bd619", "shape:candidate block pair this turn"),
-        ("09117016-5fd1-4590-9867-aad65d3097e3", "shape:candidate mana spent"),
-        ("19ef0329-08de-4835-8079-2e791e19f3a6", "shape:candidate counters this turn"),
-        ("1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0", "ObjectFilter::Condition"),
+        ("09117016-5fd1-4590-9867-aad65d3097e3", "shape:cast filter without a zone"),
+        ("1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0", "Condition::AsCast"),
     ];
     for (id, want) in cases {
         let mut seen = 0;

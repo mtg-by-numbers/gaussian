@@ -26,10 +26,20 @@ fn kept<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !cx.env.derive.prog.has_retain_mana() || gx_state::mutant::on("retain-mana-ignored") {
         return Ok(0);
     }
+    kept_types(cx, s)
+}
+
+/// [`kept`] in a program with such a rule.
+#[cold]
+#[inline(never)]
+fn kept_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    s: u8,
+) -> Result<u8, StepError> {
     let mut types = 0u8;
-    for r in player_rules::active(cx, s, gx_prog::player_rule::kind::RETAIN_MANA)? {
+    player_rules::each(cx, s, gx_prog::player_rule::kind::RETAIN_MANA, |r| {
         types |= 1u8.checked_shl(u32::from(r.n)).unwrap_or(0);
-    }
+    })?;
     Ok(types)
 }
 
@@ -73,36 +83,46 @@ pub(super) fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         if !full {
             continue;
         }
-        let seat = s as u8;
-        let types = kept(cx, seat)?;
-        // Wrong engines (scenario mutants): such mana goes with its step, or stays past combat.
-        let combat = !gx_state::mutant::on("mana-combat-persist-ignored")
-            && (!super::super::turn_end::combat_ends(cx, step)
-                || gx_state::mutant::on("mana-combat-persist-past-combat"));
-        let cells = crate::mana::pool(cx.g, seat);
-        let stays = |c: &u32| mana::count(*c) != 0 && keeps(*c, types, combat);
-        if !cells.iter().any(stays) {
-            cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
-            continue;
-        }
-        // As combat ends its units turn plain. Engine point (CR 511.3): wrong, they stay marked.
-        let worn = if combat || gx_state::mutant::on("mana-combat-persist-never-worn") {
-            0
-        } else {
-            PERSIST_COMBAT_CLASS
-        };
-        let same = |c: &u32| worn == 0 || mana::class(mana::key_of(*c)) != worn;
-        // Everything in the pool stays as it is: nothing empties.
-        if cells
-            .iter()
-            .all(|c| mana::count(*c) == 0 || stays(c) && same(c))
-        {
-            continue;
-        }
-        cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
-        add_back(cx, b, seat, cells.iter().copied().filter(stays), worn)?;
+        empty_pool(cx, b, step, s as u8)?;
     }
     Ok(())
+}
+
+/// [`empty_pools`] of `seat`, whose pool holds something.
+#[inline(never)]
+fn empty_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: u16,
+    step: u8,
+    seat: u8,
+) -> Result<(), StepError> {
+    let types = kept(cx, seat)?;
+    // Wrong engines (scenario mutants): such mana goes with its step, or stays past combat.
+    let combat = !gx_state::mutant::on("mana-combat-persist-ignored")
+        && (!super::super::turn_end::combat_ends(cx, step)
+            || gx_state::mutant::on("mana-combat-persist-past-combat"));
+    let cells = crate::mana::pool(cx.g, seat);
+    let stays = |c: &u32| mana::count(*c) != 0 && keeps(*c, types, combat);
+    if !cells.iter().any(stays) {
+        cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
+        return Ok(());
+    }
+    // As combat ends its units turn plain. Engine point (CR 511.3): wrong, they stay marked.
+    let worn = if combat || gx_state::mutant::on("mana-combat-persist-never-worn") {
+        0
+    } else {
+        PERSIST_COMBAT_CLASS
+    };
+    let same = |c: &u32| worn == 0 || mana::class(mana::key_of(*c)) != worn;
+    // Everything in the pool stays as it is: nothing empties.
+    if cells
+        .iter()
+        .all(|c| mana::count(*c) == 0 || stays(c) && same(c))
+    {
+        return Ok(());
+    }
+    cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
+    add_back(cx, b, seat, cells.iter().copied().filter(stays), worn)
 }
 
 /// Adds each cell of `cells` back to `seat`'s emptied pool (the fold joins equal keys); a unit
@@ -135,6 +155,7 @@ fn add_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// CR 514.2: as the cleanup step's "until end of turn" effects end, each seat's persisting units
 /// become plain mana, which the cleanup step's end empties. Mana made later in the cleanup step
 /// (CR 514.3a) stays until the next cleanup's 514.2.
+#[inline(always)]
 pub(super) fn wear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {

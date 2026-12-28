@@ -234,7 +234,7 @@ impl OpGroup {
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"; 0xBE and 0xBF stay unused). It starts
 /// past the last row; a hole below it (0xC1 to 0xDB) is assignable too.
-pub const FREE: (u8, u8) = (0xDD, 0xFF);
+pub const FREE: (u8, u8) = (0xDE, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -400,7 +400,7 @@ ops! {
         reads [TALLY LIFE_TALLY DRAW_TALLY CAST_TALLY] chars [] emits [];
     CountSet = 0x2E "COUNT_SET" Query [Dst Set Filter] reads [ZONE] chars [] emits [];
     CountDistinct = 0x2F "COUNT_DISTINCT" Query [Dst Filter Index]
-        reads [ZONE ORDER] chars [CHARS_PT CHARS_TYPES CHARS_COLORS CHARS_SUBTYPES] emits [];
+        reads [ZONE ORDER COUNTERS] chars [CHARS_PT CHARS_TYPES CHARS_COLORS CHARS_SUBTYPES] emits [];
 
     Target = 0x30 "TARGET" Choice [Dst Index None] reads [STACK ZONE] chars [] emits [];
     ChooseMay = 0x31 "CHOOSE_MAY" Choice [Dst Obj None] reads [CONTROL] chars [] emits [ChoiceMade];
@@ -433,9 +433,9 @@ ops! {
     Shuffle = 0x49 "SHUFFLE" Zone [Obj None None] reads [ORDER RNG] chars [] emits [Shuffle];
     Search = 0x4A "SEARCH" Zone [Dst Filter Obj] reads [ZONE ORDER KNOWN] chars [] emits [LookAt ChoiceMade];
     Scry = 0x4B "SCRY" Zone [Obj Val Obj] reads [ZONE ORDER KNOWN] chars []
-        emits [LookAt ChoiceMade LibraryOrder];
+        emits [LookAt ChoiceMade LibraryOrder Conceal];
     Surveil = 0x4C "SURVEIL" Zone [Obj Val None] reads [ZONE ORDER KNOWN] chars []
-        emits [LookAt ChoiceMade ZoneMove LibraryOrder];
+        emits [LookAt ChoiceMade ZoneMove LibraryOrder Conceal];
     Reveal = 0x4D "REVEAL" Zone [Obj Val None] reads [KNOWN] chars [] emits [Reveal];
     LookAt = 0x4E "LOOK_AT" Zone [Obj Obj None] reads [KNOWN] chars [] emits [LookAt];
     TakeTop = 0x4F "TAKE_TOP" Zone [Set Obj Val] reads [ZONE ORDER] chars [] emits [FrameSet];
@@ -526,7 +526,6 @@ ops! {
         emits [ZoneMove TurnFaceDown LinkSet];
     Hidden = 0x8D "HIDDEN" Effect [Index None None] reads [LINK ZONE CONTROL SEAT_STATUS TURN] chars []
         emits [ZoneMove];
-    MayCast = 0x8E "MAY_CAST" Effect [Obj None None] reads [LINK ZONE] chars [] emits [LinkSet];
     LinkedSet = 0x8F "LINKED_SET" Effect [Set Index None] reads [LINK ZONE INCARNATION] chars [] emits [];
 
     AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
@@ -616,6 +615,9 @@ ops! {
     // its controller may choose new targets, and the template.
     CopyStackObjectExcept = 0xDC "COPY_STACK_OBJECT_EXCEPT" Overflow [Index Obj Obj] reads [STACK] chars [CHARS_COPY]
         emits [CopyStack StackWord];
+    // CR 707.12: `val` copies of each card of the set, made in the zone the card is in and owned by the seat; the set
+    // then holds the copies in place of the cards.
+    CopyCard = 0xDD "COPY_CARD" Overflow [Set Val Obj] reads [ZONE] chars [] emits [ZoneMove FrameSet];
 }
 
 const NO_ROW: u8 = 0xFF;

@@ -1,0 +1,66 @@
+# The last chapter of a Saga sacrifices any number of creatures and searches library and graveyard for a creature card
+# with mana value at most that number (Oracle id 356edd68-7dd5-4ab6-a738-6cb0eb2d4e56; CR 608.2h). A token that was
+# sacrificed counts, and the search in between does not change the number.
+scenario a-real-saga-finds-a-creature-no-greater-than-the-number-sacrificed
+cites 608.2h
+source cr-rule 608.2h
+seats 3
+format commander
+tag saga sacrifice search oracle multiplayer
+def "Stand-in Saga" oracle 356edd68-7dd5-4ab6-a738-6cb0eb2d4e56
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+tape shuffle p1 10 9 8 7 6 5 4 3 2 1
+card p1 battlefield "Stand-in Saga" as @saga counter lore 3
+card p1 battlefield "Stand-in Wurm" as @a
+card p1 battlefield "Stand-in Bear" as @tok token
+card p1 battlefield "Stand-in Bear" as @stay
+card p2 battlefield "Stand-in Bear" as @theirs
+card p1 library "Stand-in Bear" as @b1
+card p1 library "Stand-in Wurm" as @w1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered choose @a
+offered choose @tok
+offered choose @stay
+not-offered choose @theirs
+
+[actions]
+p1 choose @a
+p1 choose @tok
+p1 choose done
+
+[expect]
+zone @a graveyard
+zone @stay battlefield
+offered choose yes
+
+[actions]
+p1 choose yes
+
+[expect]
+offered choose @b1
+not-offered choose @w1
+not-offered choose @a
+
+[actions]
+p1 choose @b1
+
+[expect]
+zone @b1 battlefield
+zone @w1 library
+zone @saga graveyard
+events Shuffle 1

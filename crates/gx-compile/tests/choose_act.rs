@@ -299,8 +299,37 @@ fn each(seats: EachSeats, chooser: EachChooser) -> Body {
 fn each_opponent_chooses_in_a_seat_loop_and_the_picks_are_one_batch() {
     same(
         &each(EachSeats::Opponents, EachChooser::Seat),
-        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #16\nLOAD r1, #0\nSUB r1, r1, #32767\nLOAD r2, r1\nFOR_EACH_OBJ r3, #0, #13\nGET r5, r3, #4\nEQ r6, r5, r0\nJUMP_IF r6, #10\nJUMP #12\nGET r4, r3, #1\nMAX r2, r2, r4\nNEXT #5\nCHOOSE_OBJ r1, #10, r0\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #20\nDESTROY r0\nNEXT #17\nBATCH_CLOSE\nRET",
+        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #19\nLOAD r1, #0\nSUB r1, r1, #32767\nLOAD r2, r1\nFOR_EACH_OBJ r3, #0, #13\nGET r5, r3, #4\nEQ r6, r5, r0\nJUMP_IF r6, #10\nJUMP #12\nGET r4, r3, #1\nMAX r2, r2, r4\nNEXT #5\nEQ r1, r2, r1\nJUMP_IF_NOT r1, #16\nLOAD r2, #0\nCHOOSE_OBJ r1, #10, r0\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #23\nDESTROY r0\nNEXT #20\nBATCH_CLOSE\nRET",
     );
+}
+
+/// "Destroy each creature your opponents control with power greater than the greatest power among
+/// creatures you control": two different sets. With none of yours the number is 0 (CR 107.2), and
+/// with only negative sizes it keeps its sign (CR 107.1b).
+#[test]
+fn a_size_is_compared_with_0_when_the_other_set_is_empty() {
+    let of = |r: Relation, more: Vec<Filter>| ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(
+            [Filter::Permanent, Filter::Type(CardType::Creature), Filter::Controller(r)]
+                .into_iter()
+                .chain(more)
+                .collect(),
+        ),
+    };
+    let most = Expr::Most(Prop::Power, of(Relation::You, Vec::new()));
+    let over = Filter::Compare(Prop::Power, Cmp::Gt, Value::Expr(Box::new(most)));
+    let b = body(Vec::new(), vec![Effect::Destroy(of(Relation::Opponent, vec![over]))]);
+    let ops = routine::compile(&b, &Subtypes::default()).expect("compiles").ops;
+    let mut asm = String::new();
+    gx_prog::op::disassemble(&ops, &mut asm).expect("disassembles");
+    let l: Vec<&str> = asm.lines().collect();
+    let end = l.iter().position(|x| x.contains("NEXT")).expect("the fold's loop");
+    assert!(l[..end].iter().any(|x| x.contains("SUB")), "starts below every size: {asm}");
+    assert!(l[end + 1].contains("EQ"), "{asm}");
+    assert!(l[end + 2].contains("JUMP_IF_NOT"), "{asm}");
+    assert!(l[end + 3].contains("LOAD") && l[end + 3].ends_with("#0"), "{asm}");
 }
 
 /// The controller picks one for each opponent offset, exactly one each.

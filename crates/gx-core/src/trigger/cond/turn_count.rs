@@ -39,6 +39,11 @@ pub(super) fn obj_turn_nth<G: EmitStore + ?Sized>(
     }
     let count = if link == crate::marks::link::ATTACKS_TURN {
         crate::marks::attacks::of(g, obj).times
+    } else if link == crate::marks::link::DONE_THIS_TURN
+        && !gx_state::mutant::on("tapped-turn-reads-any-mark")
+    {
+        // CR 603.2: whether it became tapped, not whether anything else is noted on it.
+        u16::from(crate::marks::done::has(g, obj, crate::marks::done::TAPPED))
     } else {
         crate::marks::link_value(g, obj, link)
     };

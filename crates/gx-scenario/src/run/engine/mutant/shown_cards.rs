@@ -1,7 +1,8 @@
 // group: ShownCards + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::shown_cards`: the wrong engines of players who play with cards
 //! revealed (CR 401.5, 402.3, 701.20a), and of permissions under a condition (CR 611.3a). An engine point is a one-line wrong branch in
-//! `gx-core::control::cast::origin::top_permit::look` behind `gx_state::mutant::on("name")`
+//! `gx-core::control::cast::origin::top_permit::look` or `gx-core::control::player_rules`,
+//! behind `gx_state::mutant::on("name")`
 //! (docs/hld/16-scenarios.md, "Engine points"). Compiled in a debug build only.
 
 group! {
@@ -10,7 +11,7 @@ group! {
     OwnerAlone,
     /// Only the cards of the source's controller are shown, whoever the rule names (wrong, CR 402.3).
     ControllersOnly,
-    /// A play permission is there although its condition does not hold (wrong, CR 611.3a).
+    /// A rule about a player is there although its condition does not hold (wrong, CR 611.3a).
     PermitConditionIgnored,
     /// A list full of permissions whose conditions do not hold has no room for one that does (wrong, CR 601.3).
     PermitsCutUnasked,
@@ -86,6 +87,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-top-card-is-castable-only-while-the-equipment-is-attached",
             "a-real-top-card-is-playable-only-while-the-reconfigured-creature-is-attached",
             "a-real-graveyard-is-not-playable-during-another-players-turn",
+            "a-real-player-has-hexproof-only-during-their-own-turn",
+            "a-real-player-has-hexproof-while-a-counter-is-on-its-source",
+            "a-real-player-casts-as-though-with-flash-only-while-the-source-is-tapped",
+            "a-real-player-casts-as-though-with-flash-once-an-opponent-cast-a-spell",
+            "a-real-player-has-an-additional-land-play-only-beside-another-elf",
         ],
     ),
 ];

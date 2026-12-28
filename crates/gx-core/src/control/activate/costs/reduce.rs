@@ -15,6 +15,7 @@
 //! An ability with no leg past mana and `{T}` returns its cost at once, so
 //! every compiled card keeps today's path.
 
+use gx_prog::player_rule::PlayerRule;
 use gx_prog::player_rule::kind as rule;
 use gx_prog::spell::{Ability, FlexKind, GENERIC, Leg, Pips, SNOW, leg};
 use gx_state::journal::{FullLog, Journal};
@@ -22,6 +23,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, GameStore, StepError};
+use crate::control::player_rules;
 
 /// `ab`'s mana cost with every `REDUCE_EACH` leg's reduction applied to the
 /// generic part (CR 601.2f, 118.7).
@@ -150,22 +152,33 @@ fn boast_cut<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return 0;
     }
     let prog = cx.env.derive.prog;
-    let (fixed, each) = {
+    let mut cut = 0usize;
+    // Different rules that count, each with how many permanents have it: the count is of the board, and so
+    // is asked once the walk is done.
+    let mut each = [(PlayerRule::NONE, 0usize); 8];
+    let mut n_each = 0;
+    {
         let v = cx.d.view();
-        (
-            crate::control::player_rules::collect(prog, cx.g, &v, seat, rule::REDUCE_BOAST),
-            crate::control::player_rules::collect(prog, cx.g, &v, seat, rule::REDUCE_BOAST_EACH),
-        )
-    };
-    let mut cut = fixed.fold(0usize, |a, r| a.saturating_add(usize::from(r.n)));
-    for r in each {
+        player_rules::each_of(prog, cx.g, &v, (seat, rule::REDUCE_BOAST), |r| {
+            cut = cut.saturating_add(usize::from(r.n));
+        });
+        player_rules::each_of(prog, cx.g, &v, (seat, rule::REDUCE_BOAST_EACH), |r| {
+            if let Some(x) = each.iter_mut().take(n_each).find(|x| x.0 == *r) {
+                x.1 += 1;
+            } else if let Some(x) = each.get_mut(n_each) {
+                *x = (*r, 1);
+                n_each += 1;
+            }
+        });
+    }
+    for (r, times) in each.into_iter().take(n_each) {
         let l = Leg {
             kind: leg::REDUCE_EACH,
             n: u16::from(r.n),
             filter: r.filter,
         };
         let n = usize::from(super::requires::count(cx, seat, slot, &l));
-        cut = cut.saturating_add(n.saturating_mul(usize::from(r.n)));
+        cut = cut.saturating_add(n.saturating_mul(usize::from(r.n) * times));
     }
     cut
 }

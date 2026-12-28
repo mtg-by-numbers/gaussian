@@ -1,5 +1,5 @@
 //! An "enters from a graveyard" trigger (CR 603.6a): an `On::Enter` row with
-//! the `FROM_GRAVEYARD` mark; a move into a library stays refused. The cards
+//! the `FROM_ZONE` mark and the zone in its filter, as from exile or a hand; a move into a library stays refused. The cards
 //! are invented IR: no card text.
 
 gx_alloc::install!();
@@ -9,16 +9,21 @@ use gx_compile::layout;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use gx_prog::spell::{On, this};
+use gx_prog::static_cond::zone_bit;
 
 fn row_of(event: TriggerEvent) -> Result<layout::TriggerRow, String> {
+    row_if(event, None)
+}
+
+/// The row of `event` with the "if" `cond` that draws a card.
+fn row_if(event: TriggerEvent, cond: Option<Cond>) -> Result<layout::TriggerRow, String> {
+    let draw = Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1));
     let body = Body {
         targets: Vec::new(),
-        effects: vec![Effect::Draw(
-            PlayerSet::One(PlayerRef::You),
-            Value::Fixed(1),
-        )],
+        effects: cond.map(Effect::Intervening).into_iter().chain([draw]).collect(),
         ..Default::default()
     };
     layout::trigger_row(&event, &body, &Subtypes::default())
@@ -35,18 +40,26 @@ fn change_of(from: Option<Zone>, to: Zone, objects: Filter) -> TriggerEvent {
 /// CR 603.6a: a battlefield arrival from a graveyard is an enter row marked
 /// with its source zone.
 #[test]
-fn enters_from_a_graveyard_is_a_marked_enter_row() {
-    let row = row_of(change(Some(Zone::Graveyard), Zone::Battlefield)).expect("compiles");
-    assert_eq!(row.on, On::Enter);
-    assert_eq!(row.this & this::RELATION_MASK, this::SOURCE);
-    assert_eq!(row.this & this::FROM_GRAVEYARD, this::FROM_GRAVEYARD);
+fn enters_from_a_zone_is_a_marked_enter_row() {
+    for (from, bit) in [
+        (Zone::Graveyard, zone_bit::GRAVEYARD),
+        (Zone::Exile, zone_bit::EXILE),
+        (Zone::Hand, zone_bit::HAND),
+    ] {
+        let row = row_of(change(Some(from), Zone::Battlefield)).expect("compiles");
+        assert_eq!(row.on, On::Enter);
+        assert_eq!(row.this & this::RELATION_MASK, this::SOURCE);
+        assert_eq!(row.this & this::FROM_ZONE, this::FROM_ZONE);
+        assert!(row.filter.only_zone(bit), "{from:?}");
+    }
 }
 
 /// CR 603.6a: an arrival from anywhere carries no mark.
 #[test]
 fn enters_from_anywhere_is_unmarked() {
     let row = row_of(change(None, Zone::Battlefield)).expect("compiles");
-    assert_eq!(row.this & this::FROM_GRAVEYARD, 0);
+    assert_eq!(row.this & this::FROM_ZONE, 0);
+    assert!(!row.filter.reads_zone());
 }
 
 /// A move into a library has no event: refused (owner decision, option C).
@@ -56,15 +69,69 @@ fn a_move_into_a_library_stays_refused() {
     assert_eq!(err, "engine:zone change trigger to library");
 }
 
-/// CR 508.4: the engine writes the attack of a creature that enters attacking after its entry, so an
-/// enter row that asks for an attacker is refused; one that asks as the creature dies is not.
+/// CR 508.4, 603.4: a creature put onto the battlefield attacking joins the attack after it entered, so
+/// "when this enters, if it's attacking" is refused; "if it's tapped" is not.
 #[test]
-fn an_attacker_as_it_enters_is_refused() {
+fn attacking_as_it_enters_is_refused() {
+    let asked = |f| {
+        let cond = Cond::Is(ObjRef::Source, f);
+        row_if(change(Some(Zone::Hand), Zone::Battlefield), Some(cond))
+    };
+    let err = asked(Filter::Attacking).expect_err("refused");
+    assert_eq!(err, "engine:attacking as it enters");
+    assert!(asked(Filter::Tapped).is_ok());
+}
+
+/// CR 406.1, 603.10a: a row about a move into exile holds the zones the object may leave, and looks back when
+/// one of them is the battlefield or a graveyard; "from anywhere" does not.
+#[test]
+fn a_move_into_exile_holds_the_zones_it_leaves() {
+    use gx_prog::static_cond::zone_bit::{ALL, BATTLEFIELD, GRAVEYARD, LIBRARY};
+    let into = |from, objects| {
+        let to = Zone::Exile;
+        row_of(TriggerEvent::ZoneChange { from, to, objects }).map(|r| r.on)
+    };
+    let either = Filter::AnyOf(vec![
+        Filter::Zone(Zone::Graveyard),
+        Filter::Zone(Zone::Library),
+    ]);
+    let card = Filter::Not(Box::new(Filter::Token));
+    for (from, objects, zones, back) in [
+        (Some(Zone::Battlefield), Filter::Any, BATTLEFIELD, true),
+        (Some(Zone::Graveyard), Filter::Any, GRAVEYARD, true),
+        (Some(Zone::Library), Filter::Any, LIBRARY, false),
+        (None, either, GRAVEYARD | LIBRARY, true),
+        (None, card, ALL, false),
+    ] {
+        let on = into(from, objects).expect("compiles");
+        assert_eq!(on, On::ToExile(zones));
+        assert_eq!(on.looks_back(), back, "{from:?}");
+    }
+    let err = into(Some(Zone::Exile), Filter::Any).expect_err("refused");
+    assert_eq!(err, "engine:zone change trigger");
+}
+
+/// CR 508.4: "enters attacking" is the attack row that follows the entry; the entry row cannot ask whether the
+/// creature is not attacking, nor one from a named zone whether it is.
+#[test]
+fn enters_attacking_is_a_row_of_its_own() {
+    let enters = |from, objects| {
+        let to = Zone::Battlefield;
+        row_of(TriggerEvent::ZoneChange { from, to, objects })
+    };
     let mine = || Filter::AllOf(vec![Filter::Attacking, Filter::Controller(Relation::You)]);
     for objects in [mine(), Filter::Attacking] {
-        let err = row_of(change_of(None, Zone::Battlefield, objects)).expect_err("refused");
-        assert_eq!(err, "engine:enters attacking, trigger");
+        let on = enters(None, objects).expect("compiles").on;
+        assert_eq!(on, On::EntersAttacking);
+        assert!(!on.looks_back());
     }
     let dies = change_of(Some(Zone::Battlefield), Zone::Graveyard, mine());
     assert_eq!(row_of(dies).expect("compiles").on, On::Die);
+    for (from, objects) in [
+        (Some(Zone::Hand), Filter::Attacking),
+        (None, Filter::Not(Box::new(Filter::Attacking))),
+    ] {
+        let err = enters(from, objects).expect_err("refused");
+        assert_eq!(err, "engine:attacking as it enters");
+    }
 }

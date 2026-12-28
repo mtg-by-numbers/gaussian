@@ -5,7 +5,8 @@
 //!
 //! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
 //! One(AbilityController) }` (an additional combat phase after this phase)
-//! lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
+//! lowers to [`Effect::AddCombat`] (CR 500.8, 506.1); with `phases: CombatAndMain`
+//! ("after this main phase, an additional combat phase followed by an additional main phase") too.
 //! The release writes this kind only for "there is an additional combat phase",
 //! which adds it in any player's turn. "You get" one (CR 500.10a) is the other
 //! kind, `Operation::AddPhases`, which refuses by that name.
@@ -45,6 +46,7 @@ pub const KINDS: &[&str] = &[
     "BlockRole::Blocker",
     "BlockRole::Other",
     "AddedPhases::Combat",
+    "AddedPhases::CombatAndMain",
 ];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -87,7 +89,9 @@ pub(crate) fn single_defender_batch(b: &Value) -> Option<bool> {
         kv.iter()
             .any(|(k, x)| !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null())
     });
+    // CR 508.3e: "a player attacks you" is any player's attack.
     let by_ok = by.is_null()
+        || kind(by) == Some("All")
         || (matches!(kind(by), Some("OpponentsOf" | "OthersThan"))
             && kind(args(by)) == Some("AbilityController"));
     if extra || !by_ok {
@@ -250,13 +254,15 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     if at(b, "per").str() != Some("Defender") || !at(b, "including").is_null() || !plain_attack(a) {
         return None;
     }
-    // "You attack a player": the attackers are the controller's (CR 508.3e).
-    let mine = match at(a, "by") {
-        by if by.is_null() => false,
-        // "A creature attacks enchanted player": any player's creatures.
-        by if kind(by) == Some("All") && enchanted_defender(a) => false,
-        by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => true,
-        _ => return None,
+    // "You attack a player", "an opponent attacks": whose creatures count (CR 508.3e); with
+    // `All`, or nobody named, any player's do.
+    let by = match at(a, "by") {
+        by if by.is_null() || kind(by) == Some("All") => None,
+        by => match player_set(by).ok()? {
+            PlayerSet::One(PlayerRef::You) => Some(Relation::You),
+            PlayerSet::Opponents(PlayerRef::You) => Some(Relation::Opponent),
+            _ => return None,
+        },
     };
     let [(k, set)] = at(a, "defenders").obj()? else {
         return None;
@@ -268,20 +274,17 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     let set = player_set(set).ok()?;
     // CR 508.3b, 303.4, 701.3a: "whenever enchanted player is attacked".
     if set == PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) {
-        if walkers || mine {
+        if walkers {
             return None;
         }
-        return Some(filter(at(a, "attackers")).map(|attackers| {
-            TriggerEvent::AttacksEnchantedPlayer { attackers, min }
+        return Some(filter(at(a, "attackers")).map(|f| {
+            TriggerEvent::AttacksEnchantedPlayer { attackers: attack_of(f, by), min }
         }));
     }
-    let mut attackers = match filter(at(a, "attackers")) {
-        Ok(f) => f,
+    let attackers = match filter(at(a, "attackers")) {
+        Ok(f) => attack_of(f, by),
         Err(e) => return Some(Err(e)),
     };
-    if mine && !yours(&attackers) {
-        attackers = Filter::AllOf(vec![attackers, Filter::Controller(Relation::You)]);
-    }
     // "One of your opponents" says nothing more only when the attackers are
     // yours: another player's creatures may attack you, which is no trigger.
     let opponents = match set {
@@ -296,14 +299,12 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     }))
 }
 
-/// Whether the attack `a` names the player its source is enchanting as its
-/// one defender (`Players(One(EnchantedBy(Source)))`).
-fn enchanted_defender(a: &Value) -> bool {
-    match at(a, "defenders").obj() {
-        Some([(k, set)]) if k == "Players" => {
-            player_set(set).ok() == Some(PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)))
-        }
-        _ => false,
+/// The attackers `f`, of the player `by` when the event names one (CR 508.1a, 508.3e).
+fn attack_of(f: Filter, by: Option<Relation>) -> Filter {
+    match by {
+        Some(Relation::You) if yours(&f) => f,
+        Some(r) => Filter::AllOf(vec![f, Filter::Controller(r)]),
+        None => f,
     }
 }
 
@@ -366,16 +367,18 @@ fn this_and_others_attack(b: &Value, a: &Value, min: u8) -> Option<Result<Trigge
 }
 
 /// "After this phase, there is an additional combat phase" (CR 500.8): the
-/// combat phase of `Keyword(AdditionalPhase)` by the ability's controller;
-/// `None` for every other operation.
+/// combat phase of `Keyword(AdditionalPhase)` by the ability's controller, alone or with a main
+/// phase after it; `None` for every other operation.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     let phases = a.get("action")?.get("AdditionalPhase")?.get("phases")?;
-    if k != "Keyword" || phases.str() != Some("Combat") {
-        return None;
-    }
+    let then_main = match phases.str() {
+        Some("Combat") if k == "Keyword" => false,
+        Some("CombatAndMain") if k == "Keyword" => true,
+        _ => return None,
+    };
     let actor = a.get("actor").unwrap_or(&Value::Null);
     if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
         return Some(Err("shape:additional phase actor".into()));
     }
-    Some(Ok(Effect::AddCombatAfterThis))
+    Some(Ok(Effect::AddCombat { then_main }))
 }

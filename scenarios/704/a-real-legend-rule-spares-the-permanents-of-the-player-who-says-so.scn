@@ -1,0 +1,44 @@
+# "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j, 109.5). p1 keeps both creatures of
+# one name; p2, who has two as well, keeps one. When p1's own rule-giver is destroyed the rule applies again.
+scenario a-real-legend-rule-spares-the-permanents-of-the-player-who-says-so
+cites 704.5j
+source cr-rule 704.5j
+seats 4
+format commander
+tag sba legend static multiplayer oracle
+def "Stand-in Mirror" oracle 33fa949c-f29e-4a98-9381-ecfa9e5c3f6d
+def "Stand-in Legend" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+
+[setup]
+card p1 battlefield "Stand-in Mirror" as @src
+card p1 battlefield "Stand-in Legend" as @a
+card p1 battlefield "Stand-in Legend" as @b
+card p2 battlefield "Stand-in Legend" as @c
+card p2 battlefield "Stand-in Legend" as @d
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @c
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @c battlefield
+zone @d graveyard
+decision p1 priority main1
+
+[actions]
+p1 op DESTROY @src
+p1 choose @b
+
+[expect]
+zone @a graveyard
+zone @b battlefield

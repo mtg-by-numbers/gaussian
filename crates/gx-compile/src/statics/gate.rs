@@ -192,8 +192,7 @@ pub(super) fn filter(
 /// CR 107.1a, 613.4c). The count is taken in layer 7, so what a [`filter`] may read is final, and so
 /// is what is attached (CR 700.9). A filter that names no controller counts everybody's. One that asks
 /// for a tapped permanent, a size or a keyword refuses `engine:static count filter reads`: the
-/// questions a payment asks about sizes read those from the count word alone. "Transformed" refuses by
-/// name: a token that copies a permanent with its back face up does not carry that status yet (CR 707.8a).
+/// questions a payment asks about sizes read those from the count word alone.
 pub(in crate::statics) fn size(
     f: &Filter,
     st: &Subtypes,
@@ -208,7 +207,7 @@ pub(in crate::statics) fn size(
     };
     if pf.chars_reads & !(CHARS | cf::CHARS_NAME) != 0
         || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::COUNTERS | worn) != 0
-        || pf.ctx_reads & !(f::ZONE | f::CONTROLLER) != 0
+        || pf.ctx_reads & !(f::ZONE | f::CONTROLLER | worn & f::ATTACH) != 0
         || pf.reads_host()
         || pf.reads_turn_history()
         || pf.reads_combat_defender()
@@ -216,11 +215,6 @@ pub(in crate::statics) fn size(
         || pf.reads_mark()
     {
         return Err(format!("engine:static {what} reads{}", read_kind(&pf)));
-    }
-    let turned = 1 << (gx_prog::filter::sig::STATUS + gx_prog::filter::status::TRANSFORMED);
-    let mut clauses = pf.clauses.iter().take(usize::from(pf.n));
-    if clauses.any(|c| c.mask & turned != 0) {
-        return Err("engine:static count of transformed permanents".into());
     }
     Ok(pf)
 }
@@ -231,7 +225,7 @@ pub(in crate::statics) fn size(
 /// filter reads) its characteristics. A filter that reads a characteristic
 /// needs every part in layer 6 or later and reads only [`CHARS`]
 /// (`engine:static source matches layer` / `reads`, CR 613.1, 613.8); one that
-/// reads the history of the turn, a mark or a choice refuses
+/// reads damage dealt this turn or a choice refuses
 /// `engine:static source matches reads`.
 pub(super) fn source_filter(
     filter: &Filter,
@@ -240,12 +234,14 @@ pub(super) fn source_filter(
 ) -> Result<gx_prog::filter::Filter, Refusal> {
     let what = "source matches";
     no_common_colour(filter, what)?;
-    let pf = crate::filter::compile_with(filter, Site::Other, st, crate::filter::fills::SCOPE)?;
-    let status = f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
-    if pf.chars_reads & !CHARS != 0
+    let fills = crate::filter::fills::SCOPE | gx_prog::filter::needs::MARK;
+    let pf = crate::filter::compile_with(filter, Site::Other, st, fills)?;
+    let put = if pf.reads_counters_put() { f::LINK } else { 0 };
+    let status = put | f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
+    if crate::filter::sites::unwalked(&pf).is_some()
+        || pf.chars_reads & !CHARS != 0
         || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::CONTROLLER | status) != 0
         || pf.ctx_reads & !(f::ZONE | f::CONTROLLER) != 0
-        || pf.reads_mark()
         || pf.reads_chosen()
         || pf.reads_defending()
         || (pf.reads_defender() && !pf.reads_turn_history())

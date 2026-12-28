@@ -18,7 +18,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, results::ThisWay};
+use super::{Compiled, Text, arith::Performed, results::ThisWay};
 use crate::filter::Refusal;
 use gx_ir::effect::Body;
 use gx_ir::modal::{MAX_MODES, Modal};
@@ -50,9 +50,12 @@ pub(super) fn line(x: &Modal, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
             effects: effects.clone(),
             ..Body::default()
         };
-        let outer = core::mem::replace(&mut t.this_way, ThisWay::new(&mode));
+        let new = ThisWay::new(&mode, t.this_way.is_apart());
+        let outer = core::mem::replace(&mut t.this_way, new);
+        let own = Performed::of_mode(&mode, &t.performed);
+        let amounts = core::mem::replace(&mut t.performed, own);
         let done = super::created::mode_lines(effects, c, t);
-        t.this_way = outer;
+        (t.this_way, t.performed) = (outer, amounts);
         done?;
         t.release(mark, c);
         let next = t.pc();

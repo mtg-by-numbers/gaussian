@@ -25,8 +25,8 @@ group! {
     /// own instruction runs, so a card an instruction between moved on is not
     /// counted (wrong, CR 608.2i).
     ThisWayReadAfterLaterMoves,
-    /// A test of a permanent exiled this way reads the card in exile, not the
-    /// permanent as it was exiled (wrong, CR 109.2, 608.2i).
+    /// A test of a permanent exiled or sacrificed this way reads the card where it went, not
+    /// the permanent as it was (wrong, CR 109.2, 608.2h, 608.2i).
     MovedPermanentTestedAsCard,
     /// A pump amount computed from a negative number stays negative: "gets
     /// +X/+X where X is its power" subtracts when the power is below 0
@@ -70,6 +70,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-land-discarded-this-way-is-no-nonland-card-after-dredge",
             "a-land-discarded-this-way-draws-again-after-dredge-returns-it",
             "a-pirate-exiled-this-way-is-read-after-its-return",
+            "an-island-that-was-a-mountain-as-it-was-sacrificed-costs-no-life",
+            "an-island-that-was-a-forest-as-it-was-sacrificed-pays-an-upkeep",
         ],
     ),
     (
@@ -79,6 +81,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-copy-of-a-pirate-exiled-this-way-draws",
             "a-creature-made-a-pirate-exiled-this-way-draws",
             "a-face-down-pirate-exiled-this-way-draws-nothing",
+            "an-island-that-was-a-mountain-as-it-was-sacrificed-costs-no-life",
+            "an-island-that-was-a-forest-as-it-was-sacrificed-pays-an-upkeep",
         ],
     ),
     (

@@ -44,6 +44,9 @@ pub struct Ready {
     /// The permanent type a graveyard permission spends, one more than its
     /// index (0 for none; `origin::top_permit`).
     burn: u8,
+    /// What a permission on the card makes of its cost where `cast_as` is the face's own mode
+    /// ([`super::price`]).
+    pub(super) price: u16,
 }
 
 impl Ready {
@@ -64,10 +67,13 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Ready, StepError> {
     let (slot, face, cast_as) = faces::split(arg);
     // CR 118.9, 205.2a: a static play permission's mode makes its own frame flags.
-    let (face, burn, flags, cast_as) = super::origin::top_permit::begin(face, cast_as);
+    let at = (slot, face, cast_as);
+    let (face, burn, flags, cast_as) =
+        super::origin::top_permit::faces::begin(cx.env.derive.prog, cx.g, at);
     // CR 702.170d: a plotted card's cast (face nibble 2 under the impulse
     // mode), without paying its mana cost.
-    let (face, cast_as, free) = super::origin::plot::begin(face, cast_as);
+    let (face, cast_as, free, price) =
+        super::origin::faced::begin(cx.env.derive.prog, cx.g, (slot, face, cast_as));
     let flags = flags | free;
     // CR 702.143a: a foretold card's cast (face nibble 1 under the impulse mode).
     let (face, cast_as) = super::origin::foretell::begin(face, cast_as);
@@ -103,6 +109,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         face,
         cast_as,
         burn,
+        price,
     })
 }
 
@@ -126,6 +133,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(&mut body, FROM - H, &[r.from]);
     put(&mut body, FLAGS - H, &[r.flags]);
     put(&mut body, FACE - H, &[r.face, r.cast_as]);
+    super::price::put(&mut body, r.price);
     if let Err(e) = cx.push(FrameKind::Cast, stage::PROPOSE, &body) {
         crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);

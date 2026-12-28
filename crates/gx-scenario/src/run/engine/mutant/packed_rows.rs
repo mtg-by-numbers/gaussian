@@ -22,7 +22,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::PackedRowDropped,
     &["614.12a"],
-    &["a-real-riot-choice-among-very-many-tokens-keeps-every-token"],
+    &[
+        "a-real-riot-choice-among-very-many-tokens-keeps-every-token",
+        "devours-after-hundreds-of-creatures-are-asked-in-turn-order",
+    ],
 )];
 
 /// The module each engine point breaks.

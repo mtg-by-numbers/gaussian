@@ -26,6 +26,7 @@ use super::{
 };
 
 mod cast;
+mod copy_card;
 mod random;
 
 /// `SET_OP`'s `c` codes (02 "Planned ops": clear, copy, union, difference,
@@ -60,8 +61,6 @@ pub mod cast_flag {
     /// "You may cast": a `Choose` (`kind::FLOW`) first, after `begin_cast`
     /// verifies at least one face is legally and affordably castable (CR 608.2g).
     pub const MAY: u16 = 2;
-    /// A copy is cast (CR 707.12; not built).
-    pub const COPY: u16 = 4;
     /// Any number of the candidates, one at a time, the caster's choice each
     /// time (CR 608.2g, 608.2d, 107.1c): one pick list (min 0, `DONE`) over
     /// the castable candidates, posed again after each cast until `DONE` or
@@ -421,6 +420,7 @@ impl Exec<'_> {
                 }
             }
             Opcode::TakeTop => self.take_top::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::CopyCard => self.copy_card::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Cast => self.cast::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }

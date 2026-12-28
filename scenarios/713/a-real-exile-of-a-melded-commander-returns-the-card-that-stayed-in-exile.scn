@@ -1,0 +1,66 @@
+# The commander among the two cards of a melded permanent exiled by 631f04d6-5693-4414-a378-fd839c3b6f6d goes to the command zone (CR 903.9a): it is
+# another object there, and the other card returns alone (CR 713.8c, 400.7).
+scenario a-real-exile-of-a-melded-commander-returns-the-card-that-stayed-in-exile
+cites 713.8c
+source cr-rule 713.8c
+seats 4
+format commander
+tag meld exile oracle multiplayer
+def "Meld Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Meld Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Brief Exile" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
+
+[setup]
+card p1 battlefield "Meld Land" as @land
+commander p1 "Meld Partner" battlefield as @partner
+await @whole "Whole Beast"
+mana p1 {R}{R}{R}{R}{R}
+card p1 hand "Brief Exile" as @s
+card p1 battlefield "Field" as @l1
+card p1 battlefield "Field" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @partner
+p1 activate @l1
+p1 activate @l2
+p1 cast @s
+p1 choose 0
+p1 choose target @whole
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @partner command
+zone @land exile
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @partner command
+zone @land battlefield

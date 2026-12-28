@@ -48,4 +48,7 @@ pub enum Destination {
     /// Its owner's library, on top, several in the order the ability's controller picks: the text
     /// gives the order to them, where [`Destination::LibraryTop`] leaves it to the owner (CR 401.4, 101.1).
     LibraryTopYourOrder,
+    /// Exile, face down: the player who looked at the card before may look at it as long as it stays
+    /// there, and no other player (CR 406.3). Only the take of a look names it.
+    ExileFaceDown,
 }

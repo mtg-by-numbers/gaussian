@@ -1,0 +1,43 @@
+# CR 702.189a. Oracle id a129423d: firebending X, where X is its power. It has a +1/+1 counter and attacks: p1 has that much
+# red mana until the end of combat.
+scenario a-real-attacker-adds-red-mana-equal-to-its-power-as-it-attacks
+cites 702.189a
+source cr-rule 702.189a
+seats 4
+format commander
+tag trigger mana combat firebending oracle multiplayer
+def "Card A" oracle a129423d-c886-4120-96f7-c2517ea7eb83
+
+[setup]
+card p1 battlefield "Card A" as @lord counter +1/+1 1
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lord p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 3
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+pool p1 0

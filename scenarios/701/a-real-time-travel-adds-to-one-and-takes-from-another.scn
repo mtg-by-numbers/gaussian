@@ -1,0 +1,77 @@
+# Time travel (CR 701.56a) of a real sorcery (Oracle id 5207621d-aecf-40ae-8108-2bd571e3a427). p1 may
+# choose the permanents p1 controls with a time counter and the suspended cards p1 owns: not a permanent
+# with none, not an exiled card with counters and no suspend, and nothing of p2's. What gets a counter is
+# not offered to lose one, and what is in neither list keeps its counters. Four seats.
+scenario a-real-time-travel-adds-to-one-and-takes-from-another
+cites 701.56a
+source cr-rule 701.56a
+seats 4
+format commander
+tag oracle counters suspend multiplayer
+def "Card T" oracle 5207621d-aecf-40ae-8108-2bd571e3a427
+def "Slow Bull" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Plain Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 hand "Card T" as @t
+card p1 battlefield "Plain Raider" as @a counter time 3
+card p1 battlefield "Plain Raider" as @b counter time 1
+card p1 battlefield "Plain Raider" as @none
+card p1 exile "Slow Bull" as @sus counter time 2
+card p1 exile "Slow Bull" as @kept counter time 4
+card p1 exile "Plain Raider" as @x counter time 2
+card p2 battlefield "Plain Raider" as @pb counter time 2
+card p2 exile "Slow Bull" as @ps counter time 2
+mana p1 {U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @sus
+offered choose @kept
+offered choose done
+not-offered choose @none
+not-offered choose @x
+not-offered choose @pb
+not-offered choose @ps
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+decision p1 choose
+not-offered choose @a
+offered choose @b
+offered choose @sus
+
+[actions]
+p1 choose @sus
+p1 choose @b
+p1 choose done
+
+[expect]
+decision p1 priority
+now-counter @a time 4
+now-counter @b time 0
+now-counter @sus time 1
+now-counter @kept time 4
+now-counter @x time 2
+now-counter @pb time 2
+now-counter @ps time 2
+zone @t graveyard
+count p1 hand 1

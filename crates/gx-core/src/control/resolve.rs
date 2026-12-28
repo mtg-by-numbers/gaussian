@@ -50,6 +50,7 @@ use crate::exec::{Context, Exec, ExecError, Regs, Routine, Work};
 use crate::legal::Sink;
 use crate::target;
 
+pub(in crate::control) mod aside;
 pub(crate) mod battle;
 pub(crate) mod begin_cast;
 mod bestow;

@@ -1,0 +1,37 @@
+# Four seats. Under a real enchantment (Oracle id 94fac5fe-97d5-4c12-a80c-8efff9d853ae) p2's nonbasic land is a
+# Mountain. p2 sacrifices it to a real creature (Oracle id 683e7135-de54-49c8-a978-4f84628a6a91): the card is an
+# Island in the graveyard, the permanent was none, so nothing is dealt (CR 608.2h).
+scenario an-island-that-was-a-mountain-as-it-was-sacrificed-costs-no-life
+cites 608.2h 608.2i
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer
+def "The Wyrm" oracle 683e7135-de54-49c8-a978-4f84628a6a91
+def "The Moon" oracle 94fac5fe-97d5-4c12-a80c-8efff9d853ae
+def "Two Land" oracle c718911c-c955-4eb9-9e16-be4bd49a4e4e
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "The Moon" as @m
+card p2 battlefield "The Wyrm" as @w
+card p2 battlefield "Two Land" as @i
+card p2 battlefield "Green Land" as @f
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @i
+
+[expect]
+zone @i graveyard
+life p2 40

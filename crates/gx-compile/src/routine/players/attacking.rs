@@ -5,7 +5,7 @@
 //!
 //! | IR body | Ops |
 //! |---|---|
-//! | one `CreateTokensAttacking(k, _, Some(Bound))` (or `...OrWalker`), `k.count` one | `COLLECT_NEXT s0`; `FOR_EACH_SEAT` pushes each seat plus one on a base-16 list `l`; `BATCH_OPEN`; one `CREATE_TOKEN` per digit; `BATCH_CLOSE`; `FOR_EACH_IN o, s0`: the digit of the same list is the seat, `ENTER_ATTACKING o, seat` and, "or a planeswalker", `RESELECT o, seat + 1` |
+//! | one `TokensEnter` that makes one token `Attacking(Some(Bound))` (or `AttackingOrWalker`) | `COLLECT_NEXT s0`; `FOR_EACH_SEAT` pushes each seat plus one on a base-16 list `l`; `BATCH_OPEN`; one `CREATE_TOKEN` per digit; `BATCH_CLOSE`; `FOR_EACH_IN o, s0`: the digit of the same list is the seat, `ENTER_ATTACKING o, seat` and, "or a planeswalker", `RESELECT o, seat + 1` |
 //!
 //! The tokens are in creation order, the order the list is popped in, so token
 //! `i` attacks the `i`-th seat. Any other body keeps `players::line`'s loop.
@@ -15,6 +15,7 @@ use crate::filter::Refusal;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::players::ForEach;
+use gx_ir::tokens::EnterState;
 
 /// `r{d}` = the low base-16 digit of `r{l}`, `r{l}` = the rest.
 fn pop(t: &mut Text<'_>, l: u8, d: u8, q: u8) {
@@ -33,11 +34,14 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     }
     let me = PlayerRef::Bound(x.binding);
     let (k, walker) = match &x.body[..] {
-        [Effect::CreateTokensAttacking(k, _, Some(p))] if *p == me => (k, false),
-        [Effect::CreateTokensAttackingOrWalker(k, _, p)] if *p == me => (k, true),
+        [Effect::TokensEnter(x)] => match x.state {
+            EnterState::Attacking(Some(p)) if p == me => (&x.make, false),
+            EnterState::AttackingOrWalker(p) if p == me => (&x.make, true),
+            _ => return Ok(false),
+        },
         _ => return Ok(false),
     };
-    if k.count != gx_ir::value::Value::Fixed(1) || !c.adds.is_empty() {
+    if !tokens::makes_one(k) || !c.adds.is_empty() {
         return Ok(false);
     }
     let code = super::super::seats::code(x.seats);
@@ -64,7 +68,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     t.lines.push(String::new());
     pop(t, p, d, q);
     t.batched = true;
-    let made = tokens::line(k, c, t);
+    let made = tokens::make(k, c, t);
     t.batched = false;
     made?;
     t.lines.push(format!("JUMP #{top}"));

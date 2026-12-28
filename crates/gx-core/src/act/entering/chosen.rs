@@ -27,8 +27,9 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use crate::chosen::{
-    AMPLIFY_LINK, DEVOUR_LINK, ENTER_PRICE_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK,
-    RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
+    AMPLIFY_LINK, COUNTER_CHOICE_LINK, DEVOUR_LINK, ENTER_PRICE_LINK, ENTERS_WHEN_LINK,
+    ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK,
+    UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in the order they are
@@ -67,6 +68,9 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | AMPLIFY_LINK
             | TRIBUTE_LINK
             | ENTRY_COPY_LINK
+            | ENTERS_WHEN_LINK
+            | COUNTER_CHOICE_LINK
+            | crate::marks::link::ENTERED_KEYWORD
     ) || table::of_link(link).is_some())
     .then_some(link)
 }
@@ -78,7 +82,12 @@ pub(crate) fn asks_reveal(ev: &Event) -> bool {
 
 /// Whether `ev` is a mark row still waiting for its controller's answer, or
 /// an Aura's host row still waiting for its choice (CR 303.4f).
+#[inline(always)]
 pub(crate) fn pending(ev: &Event) -> bool {
+    (ev.kind == K::LinkSet as u8 || ev.kind == K::Attach as u8) && waits(ev)
+}
+
+fn waits(ev: &Event) -> bool {
     let v = (ev.b >> 16) as u16;
     // CR 702.104a: tribute asks twice, the opponent to ask and then that opponent.
     let asking = link_of(ev) == Some(TRIBUTE_LINK) && v & 0xFF00 == TRIBUTE_ASKING;
@@ -99,6 +108,7 @@ pub(crate) fn is_ahead(link: u16) -> bool {
     link == super::chapter::READ_AHEAD_LINK
         || link == ENTRY_COPY_LINK
         || link == ENTER_PRICE_LINK
+        || link == COUNTER_CHOICE_LINK
         || link == UNLEASH_LINK
         || link == DEVOUR_LINK
         || link == AMPLIFY_LINK
@@ -189,12 +199,13 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
     chooser(g, me)
 }
 
-/// Phase 1 is over: the answered marks of a price paid to enter go
-/// (`control::replace::entry::price` keeps them while own effects wait for the order).
+/// Phase 1 is over: the answered marks of a price paid to enter and of a choice of counters go
+/// (`control::replace::entry::price` and `counters` keep them while own effects wait for the order).
 pub(crate) fn settled(rows: &mut crate::replace::Rows<'_>) {
     let mut i = 0;
     while let Some(ev) = rows.rows().get(i) {
-        if link_of(ev) == Some(ENTER_PRICE_LINK) && !pending(ev) {
+        let staged = [Some(ENTER_PRICE_LINK), Some(COUNTER_CHOICE_LINK)];
+        if staged.contains(&link_of(ev)) && !pending(ev) {
             rows.remove(i);
         } else {
             i += 1;

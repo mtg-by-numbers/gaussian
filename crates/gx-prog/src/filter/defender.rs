@@ -174,6 +174,7 @@ impl super::Filter {
                         | super::atom::BLOCKING_SOURCE
                         | super::atom::BLOCKING_TARGET
                         | super::atom::BLOCKING_EVENT_OBJECT
+                        | super::atom::ATTACKING_EVENT_PLAYER
                         | super::atom::CONVOKED_SOURCE
                 )
             })
@@ -204,6 +205,7 @@ impl super::Filter {
                     | super::atom::BLOCKING_SOURCE
                     | super::atom::BLOCKING_TARGET
                     | super::atom::BLOCKING_EVENT_OBJECT
+                    | super::atom::ATTACKING_EVENT_PLAYER
                     | super::atom::CONVOKED_SOURCE
             )
         })
@@ -237,17 +239,26 @@ impl super::Filter {
             || self.reads_event_defending()
     }
 
-    /// Whether an atom tests [`atom::DEALT_DAMAGE_TO_PLAYER`] (CR 120.3a):
-    /// shares [`needs::MARK`](super::needs::MARK).
-    pub fn reads_damage_seats(&self) -> bool {
+    /// Whether an atom tests [`Candidate::seat_history`](super::Candidate::seat_history) (CR
+    /// 120.3a, 122.6): shares [`needs::MARK`](super::needs::MARK).
+    pub fn reads_seat_history(&self) -> bool {
+        use super::atom::{COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER};
         self.needs & super::needs::MARK != 0
             && (self.atoms.iter().take(self.atoms_n.into()))
-                .any(|a| a.kind == super::atom::DEALT_DAMAGE_TO_PLAYER)
+                .any(|a| matches!(a.kind, DEALT_DAMAGE_TO_PLAYER | COUNTERS_PUT))
+    }
+
+    /// Whether an atom tests [`atom::COUNTERS_PUT`] (CR 122.6): the engine marks each put only
+    /// for a program that asks ([`crate::rare::COUNTERS_PUT`]).
+    pub fn reads_counters_put(&self) -> bool {
+        self.needs & super::needs::MARK != 0
+            && (self.atoms.iter().take(self.atoms_n.into()))
+                .any(|a| a.kind == super::atom::COUNTERS_PUT)
     }
 
     /// Whether an atom tests [`atom::DEALT_DAMAGE_TO_PLAYER`] for damage of any
     /// kind (CR 120.3a): the read that needs the `DAMAGE_SEAT_ANY` row written
-    /// ([`reads_damage_seats`](Self::reads_damage_seats) with a combat limit
+    /// ([`DEALT_DAMAGE_TO_PLAYER`](super::atom::DEALT_DAMAGE_TO_PLAYER) with a combat limit
     /// reads the always-written combat row).
     pub fn reads_damage_seats_any(&self) -> bool {
         use super::atom::{DEALT_DAMAGE_TO_PLAYER, SEAT_QUALITY, player_damage, seat_quality};

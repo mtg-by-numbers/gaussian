@@ -1,0 +1,32 @@
+scenario a-saga-is-sacrificed-after-its-last-chapter-de4e5120
+cites 715.4
+source cr-rule 715.4
+seats 4
+format commander
+tag oracle
+def "Card A" oracle de4e5120-b958-4dcb-ad78-d0f726b7a881
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter lore 2
+await @c2 "6/6"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 graveyard
+count p1 battlefield 1
+colour @c2 R
+has-keyword @c2 flying
+has-keyword @c2 haste
+is-legendary @c2

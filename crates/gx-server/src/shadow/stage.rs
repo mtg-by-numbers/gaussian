@@ -528,11 +528,8 @@ impl<'a> Stager<'a> {
         if has("solved") {
             sl.ctl_base = with_solved(sl.ctl_base, true);
         }
-        if tr {
-            sl.status |= status::TRANSFORMED;
-            if lay == layout::TRANSFORMING {
-                sl.face = 1;
-            }
+        if tr && matches!(lay, layout::TRANSFORMING | layout::MODAL) {
+            sl.face = 1;
         }
         if fl {
             sl.status |= status::FLIPPED;

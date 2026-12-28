@@ -170,36 +170,24 @@ fn a_filtered_event_leads_with_an_event_condition() {
     );
 }
 
-/// CR 603.10a, 603.4, 608.2h: a self-dies trigger that tests its own source
-/// joins that test into the look-back event filter (`subj_if`), while a dies
-/// trigger of another permanent that tests the source still refuses.
+/// CR 603.10a, 603.4, 608.2h: the "if" of a trigger that looks back tests its source, whether the trigger
+/// hears its own source, another permanent, or a card put into a graveyard from anywhere.
 #[test]
-fn a_source_test_on_a_look_back_trigger_refuses() {
+fn a_source_test_on_a_look_back_trigger_lowers() {
     let src = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},
         "filter":{"kind":"CardType","args":"Creature"}}}"#;
-    let self_dies = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard",
-        "objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
-    let other_dies = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard",
-        "objects":{"kind":"CardType","args":"Creature"}}}"#;
-    assert!(ability::ability(&triggered(src, self_dies)).is_ok());
-    assert_eq!(
-        refusal(ability::ability(&triggered(src, other_dies))),
-        "shape:source test on a look-back trigger"
-    );
+    let own = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    for (from, objects) in [
+        ("\"Battlefield\"", own),
+        ("\"Battlefield\"", creature),
+        ("null", own),
+    ] {
+        let ev =
+            format!(r#"{{"ZoneChange":{{"from":{from},"to":"Graveyard","objects":{objects}}}}}"#);
+        assert!(ability::ability(&triggered(src, &ev)).is_ok(), "{ev}");
+    }
     assert!(ability::ability(&triggered(src, UPKEEP)).is_ok());
-}
-
-/// CR 603.10a: a to-graveyard trigger from any zone is a look-back too.
-#[test]
-fn a_source_test_on_a_to_graveyard_trigger_refuses() {
-    let src = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},
-        "filter":{"kind":"CardType","args":"Creature"}}}"#;
-    let ev = r#"{"ZoneChange":{"from":null,"to":"Graveyard",
-        "objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
-    assert_eq!(
-        refusal(ability::ability(&triggered(src, ev))),
-        "shape:source test on a look-back trigger"
-    );
 }
 
 /// A body instruction of a kind that no lane lowers is refused by its name.

@@ -1,0 +1,36 @@
+# A creature is cast for its dash cost and becomes a copy of another creature that has dash. It has that ability now, and
+# this permanent's dash cost was paid, so it still has haste (CR 702.109a, 707.2).
+scenario a-dashed-creature-that-becomes-a-copy-with-dash-keeps-its-haste
+cites 702.109a
+source cr-rule 702.109a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Runner" oracle c18ab011-c5e0-4174-b623-d89e4d745ce6
+def "Shape" oracle 14221c18-7801-49c9-a2c8-53b8c5181d63
+def "Second" oracle ab52988f-ffd0-4154-9052-593a9d450d98
+
+[setup]
+card p1 battlefield "Second" as @two
+card p1 hand "Runner" as @r
+card p1 hand "Shape" as @shape
+mana p1 {R}{R}{R}{R}{G}{U}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 choose yes
+p1 pass
+p2 pass
+p1 cast @shape target @r
+p1 pass
+p2 pass
+p1 choose @two
+
+[expect]
+subtype @r Berserker
+has-keyword @r haste
+not-keyword @two haste

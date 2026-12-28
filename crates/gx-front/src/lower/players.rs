@@ -98,12 +98,19 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         // CR 102.1: the active player, read when the instruction is followed.
         Some("Active") => Some(Ok(PlayerRef::ActivePlayer)),
         // CR 508.3e, 508.1: "that attacking player" of "whenever a player attacks
-        // enchanted player" is the active player.
-        Some("EventSubject")
-            if super::evsubj::enchanted_attacked() && super::evsubj::attacker_named() =>
-        {
+        // [a player]" is the active player, and the other one, the player attacked, is the
+        // one the pending trigger carries.
+        Some("EventSubject") if super::evsubj::attacker_named() => {
             Some(Ok(PlayerRef::ActivePlayer))
         }
+        // Wrong lowering (scenario mutant): the attacking player again.
+        Some("EventOtherPlayer") if super::evsubj::attacker_named() => Some(Ok(
+            if crate::toggle::on("attacked-player-is-the-attacker") {
+                PlayerRef::ActivePlayer
+            } else {
+                PlayerRef::EventSubject
+            },
+        )),
         // CR 508.3b, 303.4: "that player" of "whenever enchanted player is attacked"
         // is the attacked player, the one the source is attached to.
         Some("EventSubject") if super::evsubj::enchanted_attacked() => {
@@ -117,11 +124,6 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
             } else {
                 PlayerRef::ActivePlayer
             }))
-        }
-        // CR 508.3a, 508.7a: the player a creature was declared attacking is the event's, whom
-        // no read gives: its defending player follows an attack that is moved.
-        Some("EventSubject") if super::evsubj::opponent_attacked() => {
-            Some(Err(shape("attacked player")))
         }
         // CR 109.5, 603.2: damage "to you" names one player more, the one who controls its source;
         // the release writes both the same way, and the engine's event player is the damaged one.
@@ -516,7 +518,7 @@ fn still(x: &Value) -> bool {
 }
 
 /// Whether some member of `v` is the word `w`, read without a mark.
-fn holds_word(v: &Value, w: &str) -> bool {
+pub(super) fn holds_word(v: &Value, w: &str) -> bool {
     match v {
         Value::Str(s) => s == w,
         Value::Arr(xs) => xs.iter().any(|x| holds_word(x, w)),
@@ -588,6 +590,10 @@ fn matching_raw(set: &Value) -> Option<(Option<&Value>, &Value)> {
     };
     match &xs[..] {
         [m, o] | [o, m] if is(m) && !is(o) => Some((Some(o), raw(m, "args")?)),
+        // "Each opponent who can't", of each player or each opponent: the loop's players again.
+        [o, inner] => matching_raw(inner)
+            .filter(|(of, _)| of.is_none_or(|of| of == o || raw_kind(of) == Some("All")))
+            .map(|(_, m)| (Some(o), m)),
         _ => None,
     }
 }

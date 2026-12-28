@@ -58,6 +58,10 @@ pub enum Duration {
     /// Until the combat phase it is in, or the next one, ends: "this combat" and "until end
     /// of combat" (CR 500.5a, 511.2). It holds through the end of combat step.
     EndOfCombat,
+    // fam-periods (appended)
+    /// Until the source, a card that the cost of its ability put into exile, is cast from there: it ends
+    /// as that spell becomes cast (CR 611.2a, 601.2i), and never if the card leaves exile another way.
+    UntilSourceCast,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

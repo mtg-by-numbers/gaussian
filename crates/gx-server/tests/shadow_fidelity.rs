@@ -117,14 +117,14 @@ fn token_copy_transformed_face_down_and_phased_out_status_bits() {
 
     for id in ["dfc_full", "dfc_back"] {
         let sl = slot_of(id);
-        assert_ne!(
-            sl.status & status::TRANSFORMED,
-            0,
-            "{id} should be transformed"
-        );
         assert_eq!(sl.face, 1, "{id} should use back face 1");
         let ch = gx_view::chars::get(&staged.buf.1.view(), usize::from(staged.v2_to_obj[id].slot))
             .unwrap();
+        assert_ne!(
+            u32::from(gx_view::chars::status(&ch)) >> gx_prog::filter::status::TRANSFORMED & 1,
+            0,
+            "{id} should be transformed"
+        );
         assert_eq!((ch.power, ch.toughness), (2, 3), "{id} back face P/T");
     }
 

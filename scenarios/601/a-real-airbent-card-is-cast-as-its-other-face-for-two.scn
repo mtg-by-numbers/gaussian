@@ -1,0 +1,82 @@
+# A sorcery airbends two creatures (Oracle id a4477852-66eb-4a54-b4c1-760cbf624f82): their owner may
+# cast each for {2} rather than its mana cost while it is exiled (CR 701.65a). That covers each spell
+# the card can be: the Adventure of one (716.3; Oracle id 7e84aff5-2cb6-4214-befd-3d2de31229e5) and the
+# back face of the other (712.8b; Oracle id 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389). Each costs {2}, not
+# its own cost.
+scenario a-real-airbent-card-is-cast-as-its-other-face-for-two
+cites 601.3e 701.65a
+source cr-rule 601.3e
+seats 4
+format duel
+tag keyword cast exile oracle
+def "Technique Stand-in" oracle a4477852-66eb-4a54-b4c1-760cbf624f82
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+def "Death God" oracle 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Technique Stand-in" as @tech
+card p1 battlefield "Rose Beast" as @ad
+card p1 battlefield "Death God" as @god
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Red Peak" as @r3
+card p1 battlefield "Red Peak" as @r4
+card p1 hand "Filler Card" as @junk
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @tech target p1 target @ad target @god
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @junk
+
+[expect]
+zone @ad exile
+zone @god exile
+castable-as @ad airbent
+castable-as @ad airbent-other
+castable-as @god airbent
+castable-as @god airbent-other
+
+[actions]
+p1 cast @ad as airbent-other
+p1 activate @r1
+p1 activate @r2
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ad exile
+count p1 battlefield 5
+pool p1 0
+
+[actions]
+p1 activate @r3
+p1 activate @r4
+p1 cast @god as airbent-other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @god battlefield
+back-face-up @god
+pool p1 0

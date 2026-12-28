@@ -1,22 +1,12 @@
-//! `gx-compile::routine::cast_permit`: a cast permission for the turn
+//! `gx-compile::routine::cast_permit`: a permission to play cards for a time
 //! (CR 601.3, 601.2f).
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `MayCastThisTurn(o)` | `MAY_CAST o` | 601.3 |
 //! | `MayPlayThisTurn(Moved(k) \| MovedWhere(k, f), cast_only)` after a mill `k` | `PERMIT o, ctx.controller, #i` for each card the mill put in a graveyard that passes `f` | 305.1, 601.3, 701.17a |
 //! | `Library::MayPlayLinked { link, until, cast_only, owned }` | `LINKED_SET s0, #link`; for each card (that the controller owns, when `owned`) `PERMIT o, ctx.controller, #i` | 607.2a, 305.1, 601.3, 611.2a |
 //! | `PlayGrant(x)` | `PERMIT o, seat, #i` for each card of the set (a move's, or one an `ExileUntil` or a pick kept), `i` the permission in `Compiled::permits` | 601.3, 611.2a |
 //! | `ExiledGains(set, Suspend \| Plotted)` | `MAY_PLAY o, #8` or `#16` for each card of the set | 702.62a, 702.170d |
-//!
-//! The permission's one instruction records that its controller may cast the
-//! card `o` names from its graveyard until the turn ends: `MAY_CAST` marks
-//! the card for the ability's controller (`gx-core`'s
-//! `marks::link::CAST_THIS_TURN`), and the cast listing offers it from then
-//! on at its own mana cost and with its normal timing
-//! (`gx-core`'s `control::cast::origin`). Nothing else is priced here: the
-//! permission names no cost to replace (CR 118.9 does not apply), so stage 5
-//! locks the card's printed cost.
 //!
 //! The operand is an object the `Resolve` frame has already rechecked
 //! (CR 608.2b): a card that left the graveyard before this resolved is a new
@@ -31,13 +21,6 @@ use gx_ir::library::{Library, PlayUntil};
 use gx_prog::casting::exiled_gains;
 use gx_prog::side::{Permit, price, until};
 use gx_prog::spell::Cond;
-
-/// Compiles the permission `o` grants into `t`.
-pub(super) fn line(o: ObjRef, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let card = resolve_obj(o, t)?;
-    t.lines.push(format!("MAY_CAST {card}"));
-    Ok(())
-}
 
 /// The number of permission `row` in its routine (`Compiled::permits`).
 pub(super) fn made(row: Permit, c: &mut Compiled) -> Result<u8, Refusal> {
@@ -90,7 +73,12 @@ pub(super) fn grant(x: &PlayGrant, c: &mut Compiled, t: &mut Text<'_>) -> Result
             }
             None => Cond::NONE,
         },
+        into_exile: x.into_exile,
     };
+    // CR 611.2a: a permission for the source is for the card the cost put into exile, nowhere else.
+    if x.cards == ObjSet::One(ObjRef::SourceBecame) && t.became != gx_ir::filter::Zone::Exile {
+        return Err("engine:permission for a source not in exile".into());
+    }
     let i = made(row, c)?;
     let who = super::value::player(&x.player, t)?;
     super::each_obj::each_obj(&x.cards, false, false, t, c, |o| {

@@ -1,0 +1,77 @@
+# Four seats. A real artifact has its controller scry 2; one card goes to the bottom. Whenever
+# they scry they look at the top card of the library and may cast it free, once each turn:
+# after the second scry of the turn it does not trigger.
+scenario a-real-artifact-looks-at-the-top-card-after-a-scry-and-casts-it
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast scry library oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Glimpse" oracle 362fc643-ab76-4160-a73e-73397464db40
+def "Stand-in Orb" oracle f89d093d-c815-4df7-a348-2005aa227586
+
+[setup]
+card p1 battlefield "Stand-in Orb" as @c
+card p1 hand "Stand-in Glimpse" as @g
+card p1 library "Stand-in Bear" as @m
+card p1 library "Stand-in Bolt" as @s
+card p1 library "Stand-in Bolt" as @t
+card p1 library "Stand-in Bolt" as @u
+mana p1 {2}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @m
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @s
+not-offered choose @t
+offered choose done
+
+[actions]
+p1 choose @s
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @t
+
+[expect]
+zone @t hand
+zone @u library
+count p1 stack 0
+decision p1 priority main1

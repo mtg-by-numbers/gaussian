@@ -2,7 +2,7 @@
 # graveyard of p1 onto the battlefield, and a creature p1 controls may take it up. The
 # creature of p2 is not offered.
 scenario a-real-saga-puts-an-equipment-card-in-and-a-creature-takes-it-up
-cites 701.3 714.2b
+cites 701.3 715.2b
 source cr-rule 701.3
 seats 4
 format commander

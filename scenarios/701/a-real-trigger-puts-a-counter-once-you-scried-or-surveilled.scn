@@ -1,0 +1,45 @@
+# At the beginning of combat a real creature (Oracle id 83c12f50-e5a1-479d-afab-edb0b40412f2) puts a +1/+1
+# counter on its target once p1 scried or surveilled this turn: one, though p1 did both.
+scenario a-real-trigger-puts-a-counter-once-you-scried-or-surveilled
+cites 701.22d 701.25d
+source cr-rule 701.22d
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle 83c12f50-e5a1-479d-afab-edb0b40412f2
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 362fc643-ab76-4160-a73e-73397464db40
+def "Card D" oracle 4c9bcba6-87b5-4fb3-97ee-6fe5b739337d
+
+[setup]
+card p1 battlefield "Card A" as @scout sick
+card p1 battlefield "Card B" as @bear sick
+card p1 hand "Card C" as @scry
+card p1 hand "Card D" as @surveil
+mana p1 {1}{U}{W}{U}{B}{R}{G}{2}
+card p1 library "Filler Card" as @c1
+card p1 library "Filler Card" as @c2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scry
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @c1
+p1 cast @surveil
+p1 pass
+p2 pass
+p1 choose done
+p1 pass
+p2 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+now-counter @bear +1/+1 1
+power @bear 3

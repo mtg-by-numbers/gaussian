@@ -1,0 +1,75 @@
+# A creature exiles p2's creature until it leaves the battlefield, and p1 may cast that card while it is in exile,
+# with mana of any type (Oracle id c5c2d209-e3ef-4b0d-85f5-e7402dcf09eb; CR 406.1, 609.4b, 610.3). p1 casts one such
+# card, and that one does not come back as the creature leaves. The one p1 did not cast returns to p3, and p1
+# may cast it no more.
+scenario a-real-hostage-is-cast-by-the-player-who-took-it-while-it-stays-exiled
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag exile permission mana cast trigger oracle multiplayer
+def "Stand-in Taker" oracle c5c2d209-e3ef-4b0d-85f5-e7402dcf09eb
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Taker" as @t1
+card p1 hand "Stand-in Taker" as @t2
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @b3
+mana p1 {4}{U}{U}{U}{U}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 exile
+zone @b3 exile
+castable-as @b2 held-any
+castable-as @b3 held-any
+
+[actions]
+p1 cast @b2 as held-any
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 battlefield
+controller @b2 p1
+pool p1 0
+
+[actions]
+p1 op MOVE @t1 graveyard
+p1 op MOVE @t2 graveyard
+p1 pass-to p2 upkeep
+
+[expect]
+controller @b2 p1
+zone @b3 battlefield
+controller @b3 p3

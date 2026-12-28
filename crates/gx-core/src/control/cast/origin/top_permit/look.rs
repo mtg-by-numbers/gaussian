@@ -4,7 +4,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
-use gx_prog::player_rule::{PlayerRule, ban, gate, kind, permit, shown};
+use gx_prog::player_rule::{PlayerRule, gate, kind, permit, shown};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -154,15 +154,7 @@ pub(super) fn holds<G: EmitStore + Source + ?Sized>(
     seat: u8,
     s: &Src,
 ) -> bool {
-    // Engine point (CR 611.3a): wrong, a permission is there although its condition does not hold.
-    if gx_state::mutant::on("permit-condition-ignored") {
-        return true;
-    }
-    gate::index(s.n).is_none_or(|k| {
-        prog.repl_cond(s.card, s.face, k).is_some_and(|(c, _)| {
-            crate::trigger::cond::holds_view(g, v, prog, c, seat, s.obj.to_u32())
-        })
-    })
+    player_rules::stands(prog, g, v, (seat, s.obj.slot), (s.card, s.face), s.n)
 }
 
 /// What the player rules show now, a bit for each seat.
@@ -215,7 +207,7 @@ impl Sight {
         if rule.kind == kind::PLAY_FROM_TOP && rule.n & permit::LOOK != 0 {
             self.looks |= 1 << seat;
         }
-        if rule.kind != kind::SHOWN {
+        if rule.what() != kind::SHOWN {
             return;
         }
         // Engine point (CR 401.5, 402.3): wrong, only the controller's own cards are shown.
@@ -225,7 +217,7 @@ impl Sight {
                 if own {
                     s == seat
                 } else {
-                    ban::binds(rule.n, seat, s)
+                    rule.binds(s == seat)
                 }
             })
             .fold(0, |m, s| m | 1 << s);

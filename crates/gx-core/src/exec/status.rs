@@ -138,9 +138,9 @@ impl Exec<'_> {
                 };
                 if x >= SEAT_LIMIT
                     && op == Opcode::Designate
-                    && let Some(link) = gx_prog::enter::given_link(id)
+                    && let Some(done) = self.of_entering(g, x, (id, v), pc)
                 {
-                    return self.enters_with(g, x, (link, v), pc);
+                    return done;
                 }
                 if id > 0xff || v > 0xffff {
                     return Err(ExecError::Operand { pc, op });
@@ -724,6 +724,44 @@ impl Exec<'_> {
         };
         let b = u32::from(link) | u32::from(sum) << 16;
         self.stage(Event::new(K::LinkSet, 0).with_a(obj).with_b(b), pc)
+    }
+
+    /// The `DESIGNATE` ids that say how an object enters: the counters its spell gives it, or the gate of
+    /// what follows ([`Self::enters_when`]); `None` for another id.
+    fn of_entering<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        (id, v): (u16, u32),
+        pc: u16,
+    ) -> Option<Result<(), ExecError>> {
+        if let Some(link) = gx_prog::enter::given_link(id) {
+            return Some(self.enters_with(g, obj, (link, v), pc));
+        }
+        (id as u8 == gx_prog::enter::DESIGNATE_ENTERS_WHEN)
+            .then(|| self.enters_when(g, obj, (id, v), pc))
+    }
+
+    /// `DESIGNATE obj, DESIGNATE_ENTERS_WHEN, f` (CR 614.1c, 614.12): stages the gate of the counters
+    /// staged next for `obj`, which a staged move makes; nothing when none does.
+    fn enters_when<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        (id, f): (u16, u32),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let f = u16::try_from(f).map_err(|_| ExecError::Operand {
+            pc,
+            op: Opcode::Designate,
+        })?;
+        let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        if !crate::act::entering::made(g, staged, staged.len(), obj) {
+            return Ok(());
+        }
+        let tapped = id & gx_prog::enter::ENTERS_WHEN_TAPPED != 0;
+        let gate = crate::act::entering::when::row(obj, (self.routine_id(g), f), tapped);
+        self.stage(gate, pc)
     }
 
     /// `DESIGNATE obj, OBJ_EXERT, seat` (CR 701.43, 701.43a): marks a live,

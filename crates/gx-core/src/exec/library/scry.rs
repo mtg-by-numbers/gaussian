@@ -25,6 +25,10 @@
 //!    the `Act` of `SCRIED` or `SURVEILED` (CR 701.22d, 701.25d). An empty
 //!    library stages that `Act` alone on the first run; 0 stages nothing.
 //!
+//!    The player says how many cards went to each end, not which (CR 401.2, 701.22a): of two or more
+//!    cards put back, a card some other player knew is no longer known to them (one `Conceal` row).
+//!    One card alone, put back, stays known: they see where it went.
+//!
 //! Cost: one `LookAt` row per card, one `Choose` frame per decision and
 //! two rows at most at the end; at most `n` decisions, none when `n` is 0.
 
@@ -369,6 +373,39 @@ impl Exec<'_> {
         } else if away != 0 {
             let k = st.order(away, &mut buf);
             self.order_row(seat, true, buf.get(..k).unwrap_or(&[]), top, pc)?;
+        }
+        let back = if surveil { keep } else { st.full() };
+        // Engine point `scry-order-seen-by-all` (CR 401.2): who knew the cards still does.
+        if back.count_ones() > 1 && !gx_state::mutant::on("scry-order-seen-by-all") {
+            self.hide_order(g, seat, back, top, pc)?;
+        }
+        Ok(())
+    }
+
+    /// Hides each card at the positions `back`, put back out of sight, from the players who knew it,
+    /// but for `seat`, who put it there, and who controls them (CR 401.2, 724.4).
+    fn hide_order<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        seat: u8,
+        back: u8,
+        top: &Top,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        for (p, &si) in top.as_slice().iter().enumerate() {
+            let r = g.regions();
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            let others = s.known & !zone::widen_seat(seat, r.seat_facts);
+            if back >> p & 1 != 0 && others != 0 {
+                let o = ObjRef {
+                    slot: si,
+                    incarnation: s.incarnation,
+                };
+                let ev = Event::new(K::Conceal, 0).with_a(o.to_u32());
+                self.stage(ev.with_b(u32::from(others)), pc)?;
+            }
         }
         Ok(())
     }

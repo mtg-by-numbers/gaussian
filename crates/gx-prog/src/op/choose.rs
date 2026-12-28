@@ -60,6 +60,44 @@ pub mod choose_hand {
     /// (CR 102.3, 608.2c); `dst` is the seat.
     pub const SEATS: u8 = 5;
 
+    /// The rule of an [`AMONG`] pick, `CHOOSE_HAND`'s second operand, and `filter` of the `Choose`
+    /// frame it poses (CR 608.2d): 0 for none. Bits 0 to 2 say what the picks share or add up to,
+    /// bits 4 to 15 the most a total may be, signed; with [`rule::REG`] they name the register
+    /// that holds it, which the frame no longer has: it keeps the number.
+    pub mod rule {
+        /// No two picks have the same power.
+        pub const DIFFERENT_POWER: u16 = 1;
+        /// No two picks have the same mana value.
+        pub const DIFFERENT_MANA_VALUE: u16 = 2;
+        /// No two picks have the same name (CR 201.2b).
+        pub const DIFFERENT_NAME: u16 = 3;
+        /// The powers of the picks add up to the limit at most.
+        pub const TOTAL_POWER: u16 = 4;
+        /// The mana values of the picks add up to the limit at most.
+        pub const TOTAL_MANA_VALUE: u16 = 5;
+        /// The limit is in the register the upper bits name.
+        pub const REG: u16 = 8;
+        /// The bits that say which rule.
+        pub const KIND: u16 = 7;
+
+        /// `kind` with the limit `n`, kept within its 12 bits.
+        pub const fn pack(kind: u16, n: i32) -> u16 {
+            let n = if n > 2047 {
+                2047
+            } else if n < -2048 {
+                -2048
+            } else {
+                n
+            };
+            kind & KIND | (n as u16) << 4
+        }
+
+        /// The rule and its limit, or the register's number with [`REG`].
+        pub const fn unpack(w: u16) -> (u16, i32) {
+            (w & KIND, (w as i16 >> 4) as i32)
+        }
+    }
+
     pub const fn pack(min: u8, max: u8, mode: u8) -> u32 {
         ((min as u32) << 8) | ((max as u32) << 16) | ((mode as u32) << 24)
     }

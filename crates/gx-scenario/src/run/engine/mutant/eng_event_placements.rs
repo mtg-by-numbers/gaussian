@@ -31,8 +31,8 @@ group! {
     DamageBatchCountsOnePlayer,
     /// A trigger on noncombat damage hears combat damage too (CR 603.2, 120.2 broken).
     NoncombatRowHearsCombat,
-    /// "Whenever you tap a permanent" reads who controls the permanent, not whose effect tapped
-    /// it (CR 701.26a broken).
+    /// "Whenever you tap a permanent" and "turn a permanent face up" read who controls the permanent, not
+    /// whose effect did it (CR 701.26a, 708.7 broken).
     TappedByItsController,
     /// What another player chooses and taps by the ability's instruction is tapped by the
     /// ability's controller (CR 701.26a, 608.2d broken).
@@ -40,6 +40,14 @@ group! {
     /// "One or more cards for the first time each turn" counts each card of the batch, so two cards
     /// at once are no first time (CR 603.2, 603.2c broken).
     BatchWatchCountsEachObject,
+    /// "Put into exile from your graveyard" hears a card from any zone (CR 603.6c broken).
+    ExileHeardFromAnyZone,
+    /// No card hears itself become plotted (CR 702.170a broken).
+    PlottedNotHeard,
+    /// "Enters attacking" hears no creature put into the attack (CR 508.4 broken).
+    EnteredAttackerUnheard,
+    /// "Enters attacking" hears a declared attacker too (CR 508.3a broken).
+    DeclaredAttackerEnters,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -72,6 +80,10 @@ pub const POINTS: &[(M, &str)] = &[
         M::BatchWatchCountsEachObject,
         "batch-watch-counts-each-object",
     ),
+    (M::ExileHeardFromAnyZone, "exile-trigger-from-any-zone"),
+    (M::PlottedNotHeard, "plotted-not-heard"),
+    (M::EnteredAttackerUnheard, "entered-attacker-unheard"),
+    (M::DeclaredAttackerEnters, "declared-attacker-enters"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -80,6 +92,39 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ExileHeardFromAnyZone,
+        &["603.1"],
+        &["a-real-creature-grows-by-the-number-of-cards-exiled-from-your-graveyard"],
+    ),
+    (
+        M::PlottedNotHeard,
+        &["702.170a"],
+        &[
+            "a-real-card-deals-damage-as-it-is-plotted",
+            "a-real-card-pumps-a-creature-as-it-is-plotted",
+        ],
+    ),
+    (
+        M::EnteredAttackerUnheard,
+        &["508.4"],
+        &["a-creature-put-in-attacking-gets-a-defender-d799e58a"],
+    ),
+    (
+        M::DeclaredAttackerEnters,
+        &["508.3a"],
+        &["a-real-commander-that-hears-attacks-and-entries-hears-a-declared-attacker-once"],
+    ),
+    (
+        M::PlottedNotHeard,
+        &["702.170d"],
+        &["a-real-card-another-spell-plots-hears-it"],
+    ),
+    (
+        M::TappedByItsController,
+        &["603.1"],
+        &["a-real-enchantment-puts-a-counter-on-an-opponents-creature-its-controller-turns-face-up"],
+    ),
     (
         M::CastSubjectReadsSource,
         &["608.2h"],
@@ -146,6 +191,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::ExileHeardFromAnyZone, "gx-core::trigger::program"),
+    (M::PlottedNotHeard, "gx-core::trigger::subject"),
+    (M::EnteredAttackerUnheard, "gx-core::trigger::program"),
+    (M::DeclaredAttackerEnters, "gx-core::trigger::program"),
     (M::CastSubjectReadsSource, "gx-core::trigger::observe"),
     (M::SecondPlacementDropped, "gx-core::exec::seat_ops"),
     (M::CounterPlacementsTriggerEach, "gx-core::trigger::observe"),

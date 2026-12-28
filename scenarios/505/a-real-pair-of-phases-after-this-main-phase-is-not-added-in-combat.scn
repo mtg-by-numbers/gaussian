@@ -1,0 +1,57 @@
+# Cast at instant speed in the end of combat step, a real sorcery (Oracle id
+# 2a6abd59-e448-46f1-9af8-bb9040645971) untaps its target and adds no phase: "after this main phase" names
+# a phase the turn is not in. The postcombat main phase follows, then the ending phase.
+scenario a-real-pair-of-phases-after-this-main-phase-is-not-added-in-combat
+cites 505.1
+source cr-rule 505.1
+seats 2
+format duel
+tag combat turn oracle
+def "Stand-in Rally" oracle 2a6abd59-e448-46f1-9af8-bb9040645971
+def "Stand-in Orrery" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 hand "Stand-in Rally" as @s
+card p1 battlefield "Stand-in Orrery" as @f
+card p1 battlefield "Stand-in Hound" as @h1
+turn p1 begin-combat number 3
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 cast @s target @h1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end-combat
+untapped @h1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

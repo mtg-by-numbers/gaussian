@@ -142,15 +142,16 @@ fn has(ops: &[u16], x: Opcode) -> bool {
     ops.contains(&(x as u16))
 }
 
-/// CR 603.7c, 400.7: the object a move of target 0 made is put in the held set
-/// by the register the move left, after the move (never the target's original).
+/// CR 603.7c, 400.7, 713.8c: what the exile of target 0 makes is collected in the held set as it is made
+/// (never the target's original), both cards of a melded permanent.
 #[test]
-fn a_held_object_a_move_made_is_read_from_its_register() {
+fn a_held_object_an_exile_made_is_collected_by_the_exile() {
     let exile = Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile);
     let got = ops(vec![exile, holding(ObjSet::One(ObjRef::TargetBecame(0)))], false)
         .expect("compiles");
     let at = |x: Opcode| got.iter().position(|&c| c == x as u16).expect("op");
-    assert!(at(Opcode::Exile) < at(Opcode::SetAdd));
+    assert_eq!(at(Opcode::CollectNext) + 1, at(Opcode::Exile));
+    assert!(!has(&got, Opcode::SetAdd));
     assert!(has(&got, Opcode::Delay));
 }
 

@@ -1,0 +1,65 @@
+# Four seats. A real 3/3 attacks and its controller may pay {X}; when they do, a creature card with mana value X returns
+# from their graveyard (Oracle id 7af0e2da; CR 603.12, 107.3f). Two is paid (the third amount offered), so the card of mana value 2 may be the
+# target; the one of 3 and an opponent's of 2 may not. It comes back with a corpse counter, and is exiled as it leaves.
+scenario a-real-when-you-do-returns-a-card-of-the-mana-value-just-paid
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger target payment x oracle multiplayer
+def "Stand-in Summoner" oracle 7af0e2da-9163-42d9-bf69-439cc61cd28d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dull Golem" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Summoner" as @lord
+card p1 battlefield "Deep Woods" as @one
+card p1 battlefield "Deep Woods" as @other
+card p1 graveyard "Moss Bear" as @two
+card p1 graveyard "Dull Golem" as @three
+card p2 graveyard "Moss Bear" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lord p2
+p1 activate @one
+p1 activate @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered target @two
+not-offered target @three
+not-offered target @theirs
+
+[actions]
+p1 choose target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+counter @two corpse 1
+
+[actions]
+p3 op DESTROY @two
+
+[expect]
+zone @two exile

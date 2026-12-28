@@ -33,6 +33,7 @@ fn you() -> PlayerSet {
 fn hand_cast(free: bool) -> Effect {
     let set = ObjSet::Zone { zone: Zone::Hand, players: Some(you()), filter: Filter::Any };
     Effect::PlayCards(Box::new(PlayCards {
+copies: None,
         set,
         free,
         count: 1,

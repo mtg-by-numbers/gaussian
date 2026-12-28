@@ -29,39 +29,58 @@
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, Zone};
 use gx_prog::filter::cmp;
-use gx_prog::spell::{Cond, cond, this};
+use gx_prog::spell::{self, Cond, cond, this};
 
+use super::nth::Row;
 use crate::filter::{self, Refusal, Site, Subtypes};
+use crate::routine::Compiled;
 
-/// The row's condition and extra `this` bits: for an `AttacksWith` event the
-/// count of its attackers (`got`, from `nth::cond`, must be empty), else
-/// `got` unchanged. `bits` is the row's `this` byte so far.
+/// The row's condition with its members and extra `this` bits: for an `AttacksWith` event the
+/// count of its attackers (`got`, from `nth::cond`, must be empty), for an attack on a player the
+/// count beside `got`, else `got` unchanged. `bits` is the row's `this` byte so far.
 pub(super) fn cond(
+    ev: &TriggerEvent,
+    (got, marks): (Row, u8),
+    bits: u8,
+    st: &Subtypes,
+) -> Result<(Row, u8), Refusal> {
+    let (attackers, min, kind) = match ev {
+        TriggerEvent::AttacksPlayer { attackers, min }
+        | TriggerEvent::AttacksEnchantedPlayer { attackers, min } => {
+            (attackers, *min, cond::ATTACKERS_ON_PLAYER)
+        }
+        TriggerEvent::AttacksEachDefender {
+            attackers,
+            min,
+            walkers,
+            ..
+        } => {
+            let kind = match walkers {
+                true => cond::ATTACKERS_ON_DEFENDER,
+                false => cond::ATTACKERS_ON_PLAYER,
+            };
+            (attackers, *min, kind)
+        }
+        _ => return declared(ev, (got.0, marks), bits, st).map(|(c, m)| ((c, got.1), m)),
+    };
+    let (count, marks) = per_player(attackers, min, kind, (marks, bits), st)?;
+    Ok((super::nth::both(count, got.0)?, marks))
+}
+
+/// [`this::PER_PLAYER`] when the event is an attack on a player it names and the routine `c` or one
+/// of the `targets` reads "that player" (CR 508.3a, 603.2): the row then names the one attacked.
+pub(super) fn named(ev: &TriggerEvent, c: &Compiled, targets: &[spell::Target]) -> u8 {
+    let read = c.reads_event_subject || targets.iter().any(|t| t.filter.reads_event_player());
+    u8::from(ev.names_attacked() && read) * this::PER_PLAYER
+}
+
+/// [`cond`] of an event of the whole declaration, or of any other event.
+fn declared(
     ev: &TriggerEvent,
     got: (Cond, u8),
     bits: u8,
     st: &Subtypes,
 ) -> Result<(Cond, u8), Refusal> {
-    if let TriggerEvent::AttacksPlayer { attackers, min } = ev {
-        return per_player(attackers, *min, cond::ATTACKERS_ON_PLAYER, (got, bits), st);
-    }
-    if let TriggerEvent::AttacksEnchantedPlayer { attackers, min } = ev {
-        return per_player(attackers, *min, cond::ATTACKERS_ON_PLAYER, (got, bits), st);
-    }
-    if let TriggerEvent::AttacksEachDefender {
-        attackers,
-        min,
-        walkers,
-        ..
-    } = ev
-    {
-        let kind = if *walkers {
-            cond::ATTACKERS_ON_DEFENDER
-        } else {
-            cond::ATTACKERS_ON_PLAYER
-        };
-        return per_player(attackers, *min, kind, (got, bits), st);
-    }
     if matches!(ev, TriggerEvent::AttacksAlone(_)) {
         return alone(got);
     }
@@ -160,11 +179,11 @@ fn per_player(
     attackers: &Filter,
     min: u8,
     kind: u8,
-    (got, bits): ((Cond, u8), u8),
+    (marks, bits): (u8, u8),
     st: &Subtypes,
 ) -> Result<(Cond, u8), Refusal> {
-    if got.0.kind != cond::NONE || got.1 != 0 {
-        return Err("engine:attacks a player with an intervening if".into());
+    if marks != 0 {
+        return Err("engine:attacks a player with a turn limit".into());
     }
     // The attackers of a player are the group a body reads (CR 603.2c): the
     // row keeps `this::GROUP`, and the engine joins an attacker only to the

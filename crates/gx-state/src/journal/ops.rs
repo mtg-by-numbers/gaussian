@@ -41,6 +41,12 @@ pub trait MarkOps: Copy {
     fn push(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::push_data`]: a record whose region the caller checked.
     fn push_data(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded>;
+    /// [`MarkBuffer::push_image`].
+    fn push_image<const N: usize>(
+        &mut self,
+        rec: UndoRec,
+        prior: &[u8; N],
+    ) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::push_keep`].
     fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::push_keep_data`].
@@ -135,6 +141,14 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     #[inline(always)]
     fn push_data(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
         Self::push_data(self, rec, prior)
+    }
+    #[inline(always)]
+    fn push_image<const N: usize>(
+        &mut self,
+        rec: UndoRec,
+        prior: &[u8; N],
+    ) -> Result<bool, CapacityExceeded> {
+        Self::push_image(self, rec, prior)
     }
     fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded> {
         Self::push_keep(self, event, events)

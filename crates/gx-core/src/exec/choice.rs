@@ -130,12 +130,12 @@ impl Exec<'_> {
                 {
                     return Ok(());
                 }
-                // CR 121.3, 122.5, 608.2d, 701.14b, 701.26a, 702.58a: skip posing
+                // CR 118.12, 119.7, 121.3, 122.5, 608.2d, 701.14b, 701.26a, 702.58a: skip posing
                 // a `may` choice when its guarded action cannot happen.
                 if self.skip_impossible_move_counters(g, routine, a, pc)
                     || self.skip_impossible_fight(g, d, routine, a, pc)
                     || self.skip_tap_of_gone(g, routine, a, pc)
-                    || self.skip_cant_draw(g, d, routine, a, pc)
+                    || self.skip_stopped(g, d, routine, a, pc)
                 {
                     return Ok(());
                 }
@@ -372,6 +372,7 @@ impl Exec<'_> {
                 gx_view::chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
                 gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
                 gx_view::chars::fill_family(&mut c, f, v.chars_spill, prog, &e); // CR 702.51a
+                crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
                 pf::test(f, &c, &cx)
             }));
         }

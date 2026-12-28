@@ -64,6 +64,17 @@ pub use crate::marks::link::REVEAL as REVEAL_LINK;
 /// 119.4), its row operand the life; from the engine mark registry.
 pub use crate::marks::link::ENTER_PRICE as ENTER_PRICE_LINK;
 
+/// `LinkSet` link id of a staged choice between kinds of counter (CR 614.1c, 614.12a), its row operand
+/// the kinds; from the engine mark registry.
+pub use crate::marks::link::COUNTER_CHOICE as COUNTER_CHOICE_LINK;
+
+/// Flag of a [`COUNTER_CHOICE_LINK`] row: the answer names the kind it goes without.
+pub const ALL_BUT: u8 = 2;
+
+/// `LinkSet` link id of a staged "if it is ..., it enters with ..." (CR 614.12), from the engine mark
+/// registry.
+pub use crate::marks::link::ENTERS_WHEN as ENTERS_WHEN_LINK;
+
 /// The answer that pays nothing: the permanent enters tapped.
 pub const ENTER_PRICE_DECLINE: u16 = 1;
 

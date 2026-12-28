@@ -1,0 +1,49 @@
+# Four seats. The same instant, and p2 exiles the spell: it does nothing and p1 casts nothing.
+# A creature spell cannot be the target.
+scenario a-real-spell-its-controller-exiles-gives-no-free-cast
+cites 608.2d 608.2g
+source cr-rule 608.2d
+seats 4
+format commander
+tag cast stack choose oracle
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Offer" oracle 9ac20f38-adc4-40a9-95c9-bbdc689b928b
+def "Stand-in Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+card p1 hand "Stand-in Offer" as @c
+card p1 hand "Stand-in Study" as @s
+card p2 hand "Stand-in Bolt" as @t
+mana p1 {R}{R}
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @t target p3
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+zone @t exile
+zone @s hand
+decision p1 priority main1
+count p1 stack 0
+life p3 40

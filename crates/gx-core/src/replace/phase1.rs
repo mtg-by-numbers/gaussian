@@ -9,11 +9,11 @@
 
 use super::{
     Chosen, Contest, DECLINE, Phase1, PullCx, Reads, ReplEntry, ReplError, Rows, advance,
-    advance_plain, alike, apply_entry, creation, drawn, each_token, narrow, noted, owner_of, probe,
-    protection, result, rider, shield_answer_ok,
+    advance_plain, alike, apnap, apply_entry, creation, drawn, each_token, narrow, noted, owner_of,
+    probe, protection, result, rider, shield_answer_ok,
 };
-use crate::act::entering::changed;
 use crate::act::entering::late::{self, Late};
+use crate::act::entering::{changed, chosen};
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::emit::patch::patch_from_row;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -26,7 +26,8 @@ use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 /// [`super::DECLINE`] with an optional entry it declined. A lone candidate
 /// applies with no choice only when it is mandatory, and so does the first of
 /// several that are one ability over again ([`super::alike`]; 07 "Replace
-/// frame step").
+/// frame step"). The usual batch waits for no choice: it pays one test for the stops of [`phase1_open`].
+#[inline(always)]
 pub fn phase1<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -39,7 +40,65 @@ where
     G::Derived: Buffer,
 {
     late::older(g, pcx.prog, rows, cursor)?;
+    if rows.rows().iter().any(chosen::pending) {
+        return phase1_open((g, d, pcx), rows, (cursor, chosen, None));
+    }
     phase1_via(g, d, pcx, rows, cursor, chosen, None)
+}
+
+/// [`phase1`] of a batch in which a choice is still open: it stops where the early choices of a player come
+/// first ([`apnap::early_turn`], CR 101.4).
+#[cold]
+#[inline(never)]
+fn phase1_open<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    from: (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
+) -> Result<Phase1, ReplError>
+where
+    G::Derived: Buffer,
+{
+    match apnap::early_turn(g, d, pcx, rows)?.and_then(|at| Stop::of(rows, at)) {
+        None => phase1_loop::<false, G>((g, d, pcx), rows, from, Stop::NEVER),
+        Some(stop) => phase1_to((g, d, pcx), rows, from, stop),
+    }
+}
+
+/// The bit of a place in the batch that says that the rows of a player begin there and that the question
+/// before phase 1 goes on is about any of them; without it, it is about the token that the row creates.
+pub(crate) const TURN: usize = 0x8000;
+
+/// The row phase 1 stops at for the early choices of the player whose rows begin there ([`apnap::early_turn`]),
+/// named by what it does: the rows before it may become more or fewer.
+#[derive(Clone, Copy)]
+pub(crate) struct Stop {
+    kind: u8,
+    a: u32,
+}
+
+impl Stop {
+    const NEVER: Self = Self { kind: 0, a: 0 };
+
+    /// The stop at row `at`.
+    pub(crate) fn of(rows: &Rows<'_>, at: usize) -> Option<Self> {
+        let r = rows.rows().get(at)?;
+        Some(Self {
+            kind: r.kind,
+            a: r.a,
+        })
+    }
+
+    #[inline(always)]
+    fn at(self, rows: &Rows<'_>, cursor: usize) -> bool {
+        (rows.rows().get(cursor)).is_some_and(|r| r.kind == self.kind && r.a == self.a)
+    }
+
+    /// Phase 1 stopped before row `cursor`.
+    const fn ask(cursor: usize) -> Phase1 {
+        Phase1::Ahead {
+            cursor: TURN | cursor,
+        }
+    }
 }
 
 /// Outcome of one shared-index pass over `rows`.
@@ -52,15 +111,45 @@ enum Pass {
     Creation(usize, Option<Chosen>),
 }
 
-/// [`phase1`] with an optional chance source for die rerolls (CR 706.2b).
+/// [`phase1`] with an optional chance source for die rerolls (CR 706.2b), on a batch with no early choice open.
+#[inline(always)]
 pub fn phase1_via<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    mut cursor: usize,
-    mut chosen: Option<Chosen>,
+    cursor: usize,
+    chosen: Option<Chosen>,
     shuf: Option<&dyn ShuffleSource>,
+) -> Result<Phase1, ReplError>
+where
+    G::Derived: Buffer,
+{
+    phase1_loop::<false, G>((g, d, pcx), rows, (cursor, chosen, shuf), Stop::NEVER)
+}
+
+/// [`phase1_via`] that stops at `stop` (CR 101.4).
+#[cold]
+#[inline(never)]
+pub(crate) fn phase1_to<G: EmitStore + Source>(
+    parts: (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    from: (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
+    stop: Stop,
+) -> Result<Phase1, ReplError>
+where
+    G::Derived: Buffer,
+{
+    phase1_loop::<true, G>(parts, rows, from, stop)
+}
+
+/// The loop of [`phase1_via`], and with `STOPS` that of [`phase1_to`]; without it there is no test for `stop`.
+#[inline(always)]
+fn phase1_loop<const STOPS: bool, G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    (mut cursor, mut chosen, shuf): (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
+    stop: Stop,
 ) -> Result<Phase1, ReplError>
 where
     G::Derived: Buffer,
@@ -73,7 +162,7 @@ where
         let dv: &G::Derived = d;
         let ic = (repl_index::read(dv)?, dv.view());
         let from = (cursor, chosen.take(), shuf);
-        match phase1_pass(g, pcx, ic, rows, from, settled)? {
+        match phase1_pass::<STOPS, G>(g, pcx, ic, rows, from, (settled, stop))? {
             Pass::Done => break,
             Pass::Choose(choose) => return Ok(choose),
             Pass::Damage(at) => cursor = advance(g, d, pcx, rows, at)?,
@@ -92,7 +181,8 @@ where
     // token's once its creation is settled.
     if rows.result & result::OWN_DEFERRED != 0 {
         let from = (cursor, chosen, shuf);
-        if let Some(c) = phase1_own((g, d, pcx), rows, from, (settled, entries))? {
+        let stop = STOPS.then_some(stop);
+        if let Some(c) = phase1_own((g, d, pcx), rows, from, (settled, entries, stop))? {
             return Ok(c);
         }
     }
@@ -105,26 +195,19 @@ where
 }
 
 #[inline(always)]
-fn phase1_pass<G: EmitStore + Source + ?Sized>(
+fn phase1_pass<const STOPS: bool, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     pcx: &PullCx<'_>,
     (idx, ch): (ReplIndex<'_>, View<'_>),
     rows: &mut Rows<'_>,
     (mut cursor, mut chosen, shuf): (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
-    settled: u32,
+    (settled, stop): (u32, Stop),
 ) -> Result<Pass, ReplError> {
     while cursor < rows.n {
-        let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
-        // A later draw stops the pass with nothing to choose: the caller writes the rows before it,
-        // and looks at it anew (CR 121.2).
-        if chosen.is_none() && drawn::waits(rows, cursor) {
-            return Ok(Pass::Choose(Phase1::Choose {
-                cursor,
-                cand: repl_index::EMPTY,
-                own_cand: false,
-                decider: 0,
-            }));
+        if let Some(ask) = halts::<STOPS>(rows, cursor, chosen.is_none(), stop) {
+            return Ok(Pass::Choose(ask));
         }
+        let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
         // Only a damage row can meet protection: every other row skips it.
         if ev.kind == K::DamageDealt as u8 {
             match protected(g, pcx, (&idx, &ch), rows, (cursor, &ev, &mut chosen, shuf))? {
@@ -183,6 +266,27 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
         }));
     }
     Ok(Pass::Done)
+}
+
+/// What stops the pass before row `cursor` is looked at: the player whose rows begin there has early
+/// choices (`stop`), or a later draw, with nothing to choose (CR 121.2): the caller writes the rows
+/// before it, and looks at it anew. `fresh`: no answer waits for the row.
+#[inline(always)]
+fn halts<const STOPS: bool>(
+    rows: &Rows<'_>,
+    cursor: usize,
+    fresh: bool,
+    stop: Stop,
+) -> Option<Phase1> {
+    if STOPS && stop.at(rows, cursor) {
+        return Some(Stop::ask(cursor));
+    }
+    (fresh && drawn::waits(rows, cursor)).then_some(Phase1::Choose {
+        cursor,
+        cand: repl_index::EMPTY,
+        own_cand: false,
+        decider: 0,
+    })
 }
 
 /// The candidates `sub` of `ev`, where several of them may be one effect for all the damage of one
@@ -373,14 +477,15 @@ fn protected<G: EmitStore + Source + ?Sized>(
 }
 
 /// [`phase1_via`] from `cursor` on when an entering permanent deferred its own modifiers or choices
-/// (`result::OWN_DEFERRED`; CR 614.1c, 616.1e): `settled` and `entries` as there.
+/// (`result::OWN_DEFERRED`; CR 614.1c, 616.1e): `settled`,
+/// `entries` and `stop` as there.
 #[cold]
 #[inline(never)]
 fn phase1_own<'a, G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'a>),
     rows: &mut Rows<'_>,
     (mut cursor, mut chosen, shuf): (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
-    (mut settled, mut entries): (u32, Late<'a>),
+    (mut settled, mut entries, stop): (u32, Late<'a>, Option<Stop>),
 ) -> Result<Option<Phase1>, ReplError>
 where
     G::Derived: Buffer,
@@ -392,7 +497,7 @@ where
             stale = false;
         }
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
-        if let Some(ask) = own_ask(rows, cursor, &ev) {
+        if let Some(ask) = own_ask(rows, cursor, &ev, stop) {
             return Ok(Some(ask));
         }
         if protection::prevents(g, pcx.prog, &d.view(), &ev) {
@@ -463,8 +568,11 @@ where
 
 /// Phase 1 stopped at `cursor` while the choice of the object the move `mv` makes, staged when its
 /// own option was applied, is still unanswered (CR 616.1e, 616.1f): no candidate is open, which says
-/// so in the frame.
-fn own_ask(rows: &Rows<'_>, cursor: usize, mv: &gx_state::event::Event) -> Option<Phase1> {
+/// so in the frame. First of all, phase 1 stops at `stop`.
+fn own_ask(rows: &Rows<'_>, cursor: usize, mv: &Event, stop: Option<Stop>) -> Option<Phase1> {
+    if stop.is_some_and(|s| s.at(rows, cursor)) {
+        return Some(Stop::ask(cursor));
+    }
     let asked = |r| crate::act::entering::chosen::own_asked(mv, r);
     let open = rows.result & result::OWN_APPLIED != 0 && rows.rows().iter().any(asked);
     open.then_some(Phase1::Choose {
@@ -581,6 +689,7 @@ fn prune_orphan_patches(rows: &mut Rows<'_>) {
 /// The decider's answer `c` for row `at` among candidates `cand`: apply
 /// the entry (with split amount for a contested finite shield), or decline an
 /// optional entry or declinable contested shield (it joins the applied set).
+#[inline(always)]
 pub(super) fn answer_row<G: EmitStore + Source + ?Sized>(
     reads: &mut Reads<'_, G>,
     idx: &ReplIndex<'_>,

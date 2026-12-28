@@ -640,7 +640,7 @@ batch (`gx-compile::routine::put_counter`). Undying and persist lower to the two
 
 **The M1+ seam** (IR 44; per #2249). One append-only IR bump gives the M1+ lanes
 their shapes: new `Expr::TurnHistory`, `Cond::ActivePlayerIs`, effects such as
-`AddCombatAfterThis`, `PutAttacking`, `Fight` and `CreateEmblem`, further
+`AddCombat`, `PutAttacking`, `Fight` and `CreateEmblem`, further
 counter kinds, and eight opcodes in the overflow group (0xA6 to 0xAD). Every
 appended variant is refused by its lane's name (`engine:m1p <lane> not built`)
 until that lane lands, so no card behaves differently. Each lane has its own
@@ -1397,7 +1397,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `FOLLOW` | 0x2C | `dst` | `val` the named subject, `#65535` (`FOLLOW_SUBJECT`) | - | `LKI`, `ZONE` | none | [01](01-store-identity-zones.md) | [glossary](../glossary.md) |
 | `GET_TALLY` | 0x2D | `dst` | `obj` seat | `index` tally id | `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` | none | [03](03-events-journal.md) | new |
 | `COUNT_SET` | 0x2E | `dst` | `set` | `filter`, 0 for every member | `ZONE` | none | [02](#set-registers) | new |
-| `COUNT_DISTINCT` | 0x2F | `dst` | `filter` | `index` property: 0 powers, 1 basic land types, 2 card types, 3 colours, 4 names; bit 7 leaves the source out ("other") | `ZONE`, `ORDER`, `CHARS_PT`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_SUBTYPES` | none | [208](../rules/200-213-parts-of-a-card.md) | new |
+| `COUNT_DISTINCT` | 0x2F | `dst` | `filter` | `index` property: 0 powers, 1 basic land types, 2 card types, 3 colours, 4 names, 5 mana values, 6 creature types, 7 and 8 the largest group of one name or creature type, 9 colour pairs, 10 kinds of counters; bit 7 leaves the source out ("other") | `ZONE`, `ORDER`, `COUNTERS`, `CHARS_PT`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_SUBTYPES` | none | [208](../rules/200-213-parts-of-a-card.md) | new |
 | `TARGET` | 0x30 | `dst` | `index` target | - | `STACK`, `ZONE` | none | [115](../rules/115-targets.md) | [02](#algorithms) |
 | `CHOOSE_MAY` | 0x31 | `dst` | `obj` chooser | - | `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | [02](#algorithms) |
 | `CHOOSE_OBJ` | 0x32 | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
@@ -1419,8 +1419,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DRAW` | 0x48 | `obj` seat | `val` count | - | `ZONE`, `ORDER` | `Draw` | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |
 | `SHUFFLE` | 0x49 | `obj` seat | - | - | `ORDER`, `RNG` | `Shuffle` | [701](../rules/701-information.md) | new |
 | `SEARCH` | 0x4A | `dst` counts, max and min; bit 15 a look's choice among the cards of set register 1 | `filter`, or a pair header (low byte 255, `n` in bits 8 to 10) followed by `n` filter rows: one search for cards that fit together, each pick offered while the picks fit (CR 701.23b); set registers 1 to `n` hold the cards each filter passes; header bits 12 to 14 name the zones searched in one list, library, graveyard and hand (`n` 0: one filter row), and bit 15 makes the graveyard's matches count towards the fewest found (CR 701.23a, 400.2); bit 16: the controller searches the library of the player in the register `obj` (CR 701.23a) | `obj` searcher, or the library's owner with header bit 16 | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
-| `SCRY` | 0x4B | `obj` library owner | `val` count | `obj` chooser | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
-| `SURVEIL` | 0x4C | `obj` seat | `val` count | - | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `SCRY` | 0x4B | `obj` library owner | `val` count | `obj` chooser | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `LibraryOrder`, `Conceal` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `SURVEIL` | 0x4C | `obj` seat | `val` count | - | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder`, `Conceal` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `REVEAL` | 0x4D | `obj` | `val` seat mask, bits past the game's seats ignored | - | `KNOWN` | `Reveal` | [701](../rules/701-information.md) | new |
 | `LOOK_AT` | 0x4E | `obj` | `obj` seat | - | `KNOWN` | `LookAt` | [701](../rules/701-information.md) | new |
 | `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom; a register value of bit 16 only the card at that depth | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
@@ -1439,7 +1439,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CREATE_TOKEN_COPY_EXCEPT` | 0x5C | `index` reg, tapped, template | `obj` copied | `obj` controller | `LKI`, `CHARS_BASE`, `CHARS_COPY` | `ZoneMove` | [707](../rules/707-copying.md) | new |
 | `CREATE_TOKEN_SIZED` | 0x5D | `index` reg for the token, reg of the size | `card` | `obj` controller | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `COPY_STACK_OBJECT_SAME` | 0x5E | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack` | [707](../rules/707-copying.md) | new |
-| `COPY_STACK_OBJECT_TO` | 0x5F | `dst` | `obj` copied | `obj` the one object the copy targets, legal for each target of the spell; else no copy, `dst` dead; the copy's controller is the routine's | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
+| `COPY_STACK_OBJECT_TO` | 0x5F | `dst` | `obj` copied | `obj` the one object the copy targets, legal for each target of the spell; else no copy, `dst` dead; the copy's controller is the routine's; a spell that left the stack is copied as it last was (CR 608.2h) | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `TAP` | 0x60 | `obj` | `index?` | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
 | `PHASE_OUT` | 0x62 | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseOut` | [702](../rules/702-b-statics.md) | new |
@@ -1474,13 +1474,12 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `FLIP` | 0x85 | `dst` | `obj` seat | - | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
 | `ROLL` | 0x86 | `dst` | `val` sides | `obj` seat | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
 | `UNEARTH` | 0x87 | `obj` | - | - | `LINK`, `DELAYED` | `LinkSet`, `DelayedAdd` | [702](../rules/702-a-zone-permissions.md) | new |
-| `SHIELD` | 0x88 | `val` recipient (0 = none) | `val` remaining (or chosen source ObjRef for `0x81`/`0x82`) | `index` form (`0x00..=0x7F` body row def index, with bit 10 its first use ends it and bit 11 it covers the next `b` damage only; `0x80` plain prevention row; `0x81` `ONCE` chosen-source row for recipient `a`; `0x82` `ONCE` chosen-source row for any recipient) | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
+| `SHIELD` | 0x88 | `val` recipient (0 = none) | `val` remaining (or chosen source ObjRef for `0x81`/`0x82`) | `index` form (`0x00..=0x7F` body row def index, with bit 10 its first use ends it and bit 11 it covers the next `b` damage only, bits 12 and 13 what ends it, the row's own `expires` code: 0 the turn, 1 its controller's next turn, 3 the combat phase, never 2 (CR 611.2a); `0x80` plain prevention row; `0x81` `ONCE` chosen-source row for recipient `a`; `0x82` `ONCE` chosen-source row for any recipient) | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
 | `DEAL_DAMAGE_EXCESS` | 0x89 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [120](../rules/120-damage.md) | new |
 | `COLLECT_NEXT` | 0x8A | `set` (flags: `0x80` leave added tokens out, `0x40` split them into the next set) | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
 | `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [701](../rules/701-moving-cards.md) | new |
 | `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
 | `HIDDEN` | 0x8D | `index` link id (flag: `0x100` cast only, never a land) | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove` | [702](../rules/702-a-triggered.md) | new |
-| `MAY_CAST` | 0x8E | `obj` card | - | - | `LINK`, `ZONE` | `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `LINKED_SET` | 0x8F | `set` | `index` link id | - | `LINK`, `ZONE`, `INCARNATION` | none | [607](../rules/607-linked-abilities.md) | new |
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
@@ -1503,7 +1502,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DESTROY_NO_REGEN` | 0xA5 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
 | `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` bit 0 choose one (only the cards of `s0`, a `SEARCH` look's pick among `TAKE_TOP s1`, get the permission); bit 1 the controller plays, not `seat`; bit 2 face down, shown to the player who may play it alone; bits 3 to 5 the set register plus one that holds the cards taken (a later instruction reads them: a delayed trigger that holds "those cards", CR 603.7c); bits 6 to 13 the routine's permission (`Program::permit_made`) | `ZONE`, `LINK` | `ZoneMove`, `TurnFaceDown`, `Conceal`, `LookAt`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `LOOK_ARRANGE` | 0xA7 | `set` looked at | `index` mode | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
-| `ADD_COMBAT` | 0xA9 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | new |
+| `ADD_COMBAT` | 0xA9 | `step`, in the high byte the main phase after it (only from a main phase) | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `FIGHT` | 0xAA | `obj` | `obj` | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [701](../rules/701-moving-cards.md) | new |
 | `DIE_EXILE` | 0xAB | `set` | - | - | `ZONE` | `DelayedAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
 | `RETURN_END_STEP` | 0xAC | `set` | `index` mode | - | `ZONE`, `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | new |
@@ -1517,8 +1516,9 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `AIRBEND` | 0xB4 | `obj` | `index` the routine's permission its owner gets | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
 | `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
 | `MAY_PLAY` | 0xB6 | `obj` a card in exile | `index` 8 it has suspend, 16 its owner plotted it this turn | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [702](../rules/702-a-zone-permissions.md) | new |
-| `SOLE_TARGET` | 0xB7 | `dst` | `obj` a stack object | - | `STACK` | none | [115](../rules/115-targets.md) | new |
+| `SOLE_TARGET` | 0xB7 | `dst` | `obj` a stack object, or a spell that left the stack, as the event group holds it (CR 608.2h) | - | `STACK` | none | [115](../rules/115-targets.md) | new |
 | `COPY_STACK_OBJECT_EXCEPT` | 0xDC | `index` reg, new targets may be chosen, template | `obj` the spell | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
+| `COPY_CARD` | 0xDD | `set` the cards, then their copies | `val` copies of each | `obj` owner | `ZONE` | `ZoneMove`, `FrameSet` | [707](../rules/707-copying.md) | new |
 | `COPY_STACK_OBJECT_FOR` | 0xB8 | `dst` (holds the copy's controller on entry) | `obj` the spell | `obj` its new target | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `RESOLVED` | 0xB9 | `dst` (the resolutions this turn, this one included) | `index` ability index | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
@@ -1534,7 +1534,7 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 30]
+  bar [13, 16, 16, 10, 32, 12, 14, 15, 14, 31]
 ```
 
 173 ops, against the 120 target of the vocabulary chart below. Every op that
@@ -1569,10 +1569,6 @@ emits an event may suspend, because `act` can push a `Replace` frame
   register skips.
 - Ops that move cards to a zone always use the owner's zone (CR 400.3), so
   `MOVE` needs no seat; `PUT_ONTO_BATTLEFIELD` names the controller.
-- `MAY_CAST` writes one links row on the card it names, `CAST_THIS_TURN`
-  holding the resolving ability's controller, and does nothing for a card
-  that has left its zone (CR 601.3, 400.7). The cast listing offers that
-  card to that seat at its own mana cost until any turn begins (CR 514.2).
 - `MOVE_COUNTERS` moves counters of kind `c & 0xff` from `a` to `b` in one event
   batch (CR 122.5): high byte `c >> 8` caps how many move (`0` = every counter of
   that kind, `1..=255` = up to that many), doing nothing if either object is
@@ -2008,6 +2004,13 @@ where the dungeon functions (`gx-view::emblem::functions`, the command zone). A 
 on its bottom room with no ability of it pending or stacked is removed by 704.5t
 (`gx-core::control::sba`, [09](09-sba.md)); a venture from the bottom room completes it as
 well. Both add one to the seat fact `DUNGEONS_DONE`.
+
+Actions with an opening hand (CR 103.6; `gx-front::lower::opening`): "you may begin the game with it
+on the battlefield" and "you may reveal this card from your opening hand" are one `Triggered` ability of
+`TriggerEvent::OpeningHand { reveal }`, compiled to a trigger row of `On::OpeningHand(0 | 1)` that no
+event wakes: `control::game::opening` reads it. The body of the first is empty; that of the second is
+what the reveal does at once, delayed triggers alone (`engine:opening hand body` for any other). A card
+that acts with something else than itself stays refused as `Ability::OpeningHand`.
 
 Real dungeon cards (`gx-front::lower::dungeon`, `gx-compile::dungeon`): a dungeon has no legality
 in any tracked format, so the census pool never holds one; `lower::dungeon::cards` reads the

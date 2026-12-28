@@ -214,6 +214,7 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         | E::Mill(_, amount)
         | E::BindValue(_, amount)
         | E::AddCounters { count: amount, .. }
+        | E::Repeat(amount, _)
         | E::RemoveCounters(_, _, amount) => value_mana_spent_colours(amount),
         E::Discard(d) => match &**d {
             gx_ir::discard::Discard::Cards { count: n, .. }
@@ -223,20 +224,13 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
             }
             _ => 0,
         },
-        E::CreateTokens(t)
-        | E::CreateTokensTapped(t)
-        | E::CreateTokensAttached(t, ..)
-        | E::CreateTokensAttacking(t, ..)
-        | E::CreateTokensAttackingOrWalker(t, ..) => value_mana_spent_colours(&t.count),
+        E::CreateTokens(t) | E::CreateTokensTapped(t) => value_mana_spent_colours(&t.count),
         E::CreateTokensSized(t, (p, n)) => {
             value_mana_spent_colours(&t.count)
                 | value_mana_spent_colours(p)
                 | value_mana_spent_colours(n)
         }
-        E::CreateTokensBlocking(t, _) => value_mana_spent_colours(&t.count),
-        E::CreateTokenCopies(t) | E::CreateTokenCopiesAttacking(t, _) => {
-            value_mana_spent_colours(&t.count) | copied_colours(&t.except)
-        }
+        E::CreateTokenCopies(t) => value_mana_spent_colours(&t.count) | copied_colours(&t.except),
         E::CreateTokenCopiesEach(t) => copied_colours(&t.except),
         E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
             gx_ir::change::Change::PumpExpr { power, toughness } => {

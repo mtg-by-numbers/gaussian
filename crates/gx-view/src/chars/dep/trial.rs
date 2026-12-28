@@ -143,8 +143,7 @@ pub(super) fn applies_in(
     let Some(py) = y.part else {
         return Ok(0);
     };
-    let started = derive::has(w.started, y.ce.effect as usize);
-    let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
+    let fixed = w.fixed(&y.ce);
     let mut buf = [0u32; MAX_WORDS];
     let mem = buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
     if win == ALL {
@@ -279,7 +278,7 @@ pub(super) fn applies_group_in(
             apply_group_part(w, y, &py, mem, out, &mut n)?;
         } else {
             let started = local_started || derive::has(w.started, y.ce.effect as usize);
-            let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
+            let fixed = w.fixed(&y.ce);
             let mem = part_buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
             mem.fill(0);
             if win == ALL {
@@ -338,8 +337,7 @@ fn any_copy_single(
     let Some(py) = y.part else {
         return Ok(false);
     };
-    let started = derive::has(w.started, y.ce.effect as usize);
-    let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
+    let fixed = w.fixed(&y.ce);
     let mut buf = [0u32; MAX_WORDS];
     let mem = buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
     w.members(&y.ce, &py, fixed, mem);
@@ -450,11 +448,8 @@ pub(super) fn member_in(w: &Walk<'_, '_>, x: &Entry, c: &ChEntry, si: usize) -> 
     let Some(px) = x.part else {
         return false;
     };
-    let fixed = derive::has(w.started, x.ce.effect as usize)
-        .then(|| w.fixed_set(x.ce.effect))
-        .flatten();
-    if let Some(set) = fixed.and_then(|k| w.sets.get(k * w.stride..k * w.stride + w.words)) {
-        return derive::has(set, si);
+    if let Some(fixed) = w.fixed(&x.ce) {
+        return w.fixed_has(fixed, si);
     }
     let you = effect_controller(w.f, w.walk, &x.ce);
     let pf = (w.pfs && x.ce.record == NO_RECORD)

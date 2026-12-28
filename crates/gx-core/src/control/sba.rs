@@ -11,7 +11,7 @@
 //!    `Sba` frame's bitsets (CR 704.3, D21): one `FramePush`.
 //! 2. **Choose**: each open 704.5j legend group's controller, in APNAP order
 //!    from the active seat, keeps one; the frame poses that `Choose` decision
-//!    itself and the kept slot's bit is cleared (CR 704.5j, 101.4).
+//!    itself and the kept slot's bit is cleared (CR 704.5j, 101.4; [`legend`]).
 //! 3. **Propose**: every pending action becomes one event, and the whole set
 //!    goes to `act` as one event batch under 03's four phases (CR 704.3,
 //!    603.10a; D4, D21): the 903.9a clears of the offered commanders, one
@@ -49,6 +49,8 @@ use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, obj
 
 mod bestow;
 mod board;
+mod exempt;
+pub(super) mod legend;
 pub(crate) mod prepared;
 pub use prepared::copy_slot as prepared_copy_slot;
 mod protector;
@@ -65,15 +67,15 @@ use super::size::frame_size;
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::act::{self, ActError, Acted};
 use crate::legal::operand::OBJECT_BASE;
-use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::legal::{Sink, arg_of, class, class_of};
 
 const H: usize = FrameHeader::SIZE;
 const STEP: usize = offset_of!(SbaFrame, step);
 const CHOICE: usize = offset_of!(SbaFrame, choice);
 const SEAT: usize = offset_of!(SbaFrame, seat);
 /// The head's `count` u16 holds the bookkeeping rows (`kept`) of the batch
-/// that went to `act`, written by `propose` before the call (09 "Pass"); a
-/// frame never reads it for pending actions.
+/// that went to `act`, written by `propose` before the call (09 "Pass"). Before that, while
+/// legends are chosen, it counts the choices made over legends with two names ([`legend`]).
 const COUNT: usize = offset_of!(SbaFrame, count);
 /// The object bitsets start after the 16-byte head (09-sba-frame-map).
 const SETS: usize = SbaFrame::SIZE;
@@ -189,7 +191,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut any = false;
     // The body is zeroed only once a candidate exists: most passes have
     // none, and the buffer is sized for the largest layout.
-    let (mut body, mut summary, mut loss) = {
+    let (mut body, mut summary, mut loss, held_back) = {
         let env = &mut *cx.env;
         let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
             .map_err(super::derive_error)?;
@@ -197,6 +199,9 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if summary == 0 {
             return Ok(false);
         }
+        // CR 704.5j: with a permanent that says the legend rule doesn't apply, the groups are asked again.
+        let again = summary & exempt::MASK != 0 && exempt::possible(env.derive.prog);
+        let held_back = if again { exempt::MASK } else { 0 };
         let mut body = [0u8; MAX_BODY];
         for c in 0..OBJ_CHECKS {
             let at = SETS - H + c * sb;
@@ -210,7 +215,8 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             ) {
                 let src = cand.slots(c);
                 dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
-                if (protector::MASK | siege::MASK | saga::MASK | DUNGEON_MASK) & (1 << c) == 0 {
+                let asked = protector::MASK | siege::MASK | saga::MASK | DUNGEON_MASK | held_back;
+                if asked & (1 << c) == 0 {
                     any |= src.iter().any(|&b| b != 0);
                 }
             }
@@ -221,7 +227,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 *b = cand.seats(chk) & live;
             }
         }
-        (body, summary, loss)
+        (body, summary, loss, held_back)
     };
     zero_life_point(cx.g, &mut loss, &mut summary);
     // CR 104.3a: a "can't lose" entry removes its seats from the loss
@@ -239,20 +245,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if summary == 0 {
         return Ok(false);
     }
-    if summary & siege::MASK != 0 {
-        any |= siege::filter_triggered(cx.g, &mut body, sb, obj::SIEGE_DEFENSE);
-    }
-    // CR 309.6, 704.5t: a dungeon with a room ability pending or stacked stays.
-    // Engine point: it goes before the ability resolves.
-    if summary & DUNGEON_MASK != 0 {
-        any |= gx_state::mutant::on("dungeon-removed-before-ability")
-            || siege::filter_triggered(cx.g, &mut body, sb, obj::DUNGEON_DONE);
-    }
-    if summary & saga::MASK != 0 {
-        cx.pull(ViewId::Chars)?;
-        let prog = cx.env.derive.prog;
-        any |= saga::filter_chapters(cx.g, prog, &cx.d.view(), &mut body, sb);
-    }
+    any |= filter_waiting(cx, (summary, held_back), &mut body, sb)?;
     let n_prot = if summary & protector::MASK != 0 {
         protector::filter_attacked(cx.g, &mut body, sb);
         let hi = usize::from(cx.g.regions().header.slot_high);
@@ -279,6 +272,37 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(true)
 }
 
+/// Takes out of the sets of `body` what does not go now: a Siege or a dungeon with an ability that is
+/// pending or stacked, a Saga with a chapter to come and, for the checks `held_back` holds, the legends the
+/// rule doesn't apply to. Whether one of these sets still has a member.
+#[inline(always)]
+fn filter_waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (summary, held_back): (u32, u32),
+    body: &mut [u8; MAX_BODY],
+    sb: usize,
+) -> Result<bool, StepError> {
+    let mut any = false;
+    if summary & siege::MASK != 0 {
+        any |= siege::filter_triggered(cx.g, body, sb, obj::SIEGE_DEFENSE);
+    }
+    // CR 309.6, 704.5t: a dungeon with a room ability pending or stacked stays.
+    // Engine point: it goes before the ability resolves.
+    if summary & DUNGEON_MASK != 0 {
+        any |= gx_state::mutant::on("dungeon-removed-before-ability")
+            || siege::filter_triggered(cx.g, body, sb, obj::DUNGEON_DONE);
+    }
+    if summary & saga::MASK != 0 {
+        cx.pull(ViewId::Chars)?;
+        let prog = cx.env.derive.prog;
+        any |= saga::filter_chapters(cx.g, prog, &cx.d.view(), body, sb);
+    }
+    if summary & held_back != 0 {
+        any |= exempt::filter(cx, body, sb)?;
+    }
+    Ok(any)
+}
+
 /// The seat asked whether its commander returns: the owner, `seat` (CR
 /// 704.6d). Engine point `commander-return-asks-active` (wrong): the active
 /// seat is asked instead.
@@ -298,9 +322,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     match cx.read(at + STEP, 1) as u8 {
-        stage::CHOOSE if regather(cx, f)? => Ok(Flow::Continue),
-        stage::CHOOSE => match open_legend(cx, f)? {
-            Some((seat, _)) => {
+        stage::CHOOSE if legend::regather(cx, f)? => Ok(Flow::Continue),
+        stage::CHOOSE => match legend::open(cx, f)? {
+            Some(legend::Group { seat, .. }) => {
                 cx.set(at + CHOICE, 1, obj::LEGEND as u64)?;
                 cx.set(at + SEAT, 1, seat as u64)?;
                 Ok(Flow::Decide(Ask {
@@ -390,149 +414,6 @@ fn seat_masks<G: EmitStore>(g: &mut G, f: FrameRef) -> [u8; SEAT_CHECKS] {
     m
 }
 
-/// A legend group's (name, controller) key (09-legend-group).
-type LegendKey = (u32, u8);
-
-/// Whether a legend with key `y` is of the group of `k` (CR 704.5j, 201.2a).
-fn in_group(y: Option<LegendKey>, k: LegendKey) -> bool {
-    y.is_some_and(|y| sba_cand::same_legend(y, k))
-}
-
-/// Decided groups `open_legend` remembers in one pass; past this it falls
-/// back to a scan per candidate.
-const KEPT: usize = 32;
-
-/// The open legend group (CR 704.5j): the first, in APNAP order from the
-/// active seat and then by slot, whose members are all still pending (a
-/// decided group has its kept member's bit cleared). Its (seat, key).
-fn open_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-) -> Result<Option<(u8, LegendKey)>, StepError> {
-    // Only the 704.5j set is copied, not the frame: `facts` borrows the store.
-    let mut set = [0u8; MAX_SET];
-    {
-        let r = cx.g.regions();
-        let src = obj_set(r.frames, f, r.slots.len() / 8, obj::LEGEND);
-        if src.iter().all(|&b| b == 0) {
-            return Ok(None);
-        }
-        if let Some(dst) = set.get_mut(..src.len()) {
-            dst.copy_from_slice(src);
-        }
-    }
-    let set = set.as_slice();
-    cx.pull(ViewId::Chars)?;
-    let live = cx.live_mask();
-    // No slot at or past `slot_high` has held an object, so no walk goes there.
-    let hi = usize::from(cx.g.regions().header.slot_high);
-    let n = cx.seats();
-    let facts = cx.g.facts();
-    let v = cx.d.view();
-    let key = |si: usize| sba_cand::legend_key(&facts, &v, si);
-    // A group is decided when a member is no longer pending (the kept one):
-    // collect those keys once, so the walk is O(S), not S squared (W4B-7
-    // item 7).
-    let s = hi.min(facts.slots.len());
-    let (mut kept, mut nk, mut overflow) = ([(0u32, 0u8); KEPT], 0usize, false);
-    for k in (0..s).filter(|&y| !has(set, y)).filter_map(key) {
-        match kept.get_mut(nk) {
-            Some(x) => {
-                *x = k;
-                nk += 1;
-            }
-            None => overflow = true,
-        }
-    }
-    let decided = |k: LegendKey| {
-        if overflow {
-            (0..s).any(|y| !has(set, y) && in_group(key(y), k))
-        } else {
-            kept.iter().take(nk).any(|&x| sba_cand::same_legend(x, k))
-        }
-    };
-    for seat in super::priority::apnap(facts.active, live, n) {
-        for si in bits(set, s) {
-            let Some(k) = key(si).filter(|k| k.1 == seat) else {
-                continue;
-            };
-            if !decided(k) {
-                return Ok(Some((seat, k)));
-            }
-        }
-    }
-    Ok(None)
-}
-
-/// CR 704.5j, 800.4a: a seat that left between the gather and now (a
-/// concession at a choice) can have ended a control effect that handed a
-/// pending legend back to its owner, so the legend's group key is not the
-/// gather's. The store controller still holds the gather's (it follows
-/// layer 2 only where SBAs are checked, `follow::sync`): each pending legend
-/// whose layer-2 controller differs leaves the set, and the members of its
-/// new group join it when that group has two or more, so the group is open
-/// and its controller chooses. The store controller then follows whenever a
-/// legend moved, even when the set is unchanged (two legends returned
-/// together), so this runs once per departure. A departure
-/// can also take a member out of a group (it ceased or was exiled): a
-/// pending legend left with no other of its name and controller leaves the
-/// set, so no one-option choice is posed (F3). Returns whether a batch the
-/// follow proposed waits in a `Replace` frame now on top (CR 800.4c).
-fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-) -> Result<bool, StepError> {
-    let (sb, hi, mut set) = {
-        let r = cx.g.regions();
-        let sb = r.slots.len() / 8;
-        let src = obj_set(r.frames, f, sb, obj::LEGEND);
-        if src.iter().all(|&b| b == 0) {
-            return Ok(false);
-        }
-        let mut set = [0u8; MAX_SET];
-        if let Some(dst) = set.get_mut(..src.len()) {
-            dst.copy_from_slice(src);
-        }
-        (sb, usize::from(r.header.slot_high), set)
-    };
-    cx.pull(ViewId::Chars)?;
-    let was = set;
-    let mut moved = false;
-    {
-        let facts = cx.g.facts();
-        let v = cx.d.view();
-        let key = |si: usize| sba_cand::legend_key(&facts, &v, si);
-        for si in bits(&was, hi) {
-            let Some((s, k)) = facts.slots.get(si).zip(key(si)) else {
-                continue;
-            };
-            let group = (0..hi).filter(|&y| in_group(key(y), k));
-            let two = group.clone().nth(1).is_some();
-            if s.controller() != k.1 {
-                moved = true;
-                put_bit(&mut set, si, false);
-                group.for_each(|y| put_bit(&mut set, y, two));
-            } else if !two {
-                put_bit(&mut set, si, false);
-            }
-        }
-    }
-    if set != was {
-        let base = f.at as usize + SETS + obj::LEGEND * sb;
-        for (i, (now, then)) in set.chunks(8).zip(was.chunks(8)).enumerate().take(sb / 8) {
-            if now != then {
-                let w = now.iter().rev().fold(0u64, |a, &b| a << 8 | u64::from(b));
-                cx.set(base + 8 * i, 8, w)?;
-            }
-        }
-    }
-    if moved {
-        super::follow::sync(cx)
-    } else {
-        Ok(false)
-    }
-}
-
 /// The legend choice's legal list: `CHOOSE | OBJECT_BASE + slot` per member
 /// of the open group, by slot (canonical order). A view-pool capacity stall
 /// is returned, so `step` and `apply` count it (D5).
@@ -556,24 +437,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         _ => {}
     }
-    let Some((_, k)) = open_legend(cx, f)? else {
-        return Ok(());
-    };
-    let hi = usize::from(cx.g.regions().header.slot_high);
-    let facts = cx.g.facts();
-    let v = cx.d.view();
-    for si in 0..hi.min(facts.slots.len()) {
-        if in_group(sba_cand::legend_key(&facts, &v, si), k)
-            && !sink.push(code(class::CHOOSE, OBJECT_BASE + si as u32))
-        {
-            return Ok(());
-        }
-    }
-    Ok(())
+    legend::enumerate(cx, f, sink)
 }
 
-/// Answers the legend choice: the kept slot must be a member of the open
-/// group; its bit is cleared, so the rest of its group goes in the batch.
+/// Answers the open choice; the legend choice keeps one slot ([`legend::keep`]).
 #[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -592,19 +459,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let x = arg_of(action)
         .checked_sub(OBJECT_BASE)
         .ok_or(StepError::OutOfRange)? as usize;
-    let (_, k) = open_legend(cx, f)?.ok_or(StepError::OutOfRange)?;
-    let member = {
-        let facts = cx.g.facts();
-        let v = cx.d.view();
-        in_group(sba_cand::legend_key(&facts, &v, x), k)
-    };
-    if !member {
-        return Err(StepError::OutOfRange);
-    }
-    let sb = cx.g.regions().slots.len() / 8;
-    let word = f.at as usize + SETS + obj::LEGEND * sb + (x / 64) * 8;
-    let w = cx.read(word, 8) & !(1u64 << (x % 64));
-    cx.set(word, 8, w)
+    legend::keep(cx, f, x)
 }
 
 /// The SBA check whose choice is open (the frame's `choice` byte).

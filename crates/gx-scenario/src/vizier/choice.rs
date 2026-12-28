@@ -56,6 +56,13 @@ fn numbering(p: &PendingChoice) -> Numbering {
     }
 }
 
+/// Six arms at a resolving option list: artifacts and the five colours.
+fn artifacts_or_colour(p: &PendingChoice) -> bool {
+    p.options == Some(Options::OneOf)
+        && p.ckind == Some(crate::run::engine::ckind::OPTION)
+        && p.choices == [0, 1, 2, 3, 4, 5]
+}
+
 /// The engine's answer to a fixture's `true`/`false` at an optional
 /// replacement that offers a decline code (`DECLINE` | entry, a dredge,
 /// CR 702.52a, 616.1): `true` applies the first entry, `false` declines.
@@ -154,6 +161,12 @@ impl Driver<'_> {
 
     /// Answers `p` with the fixture's `n` as [`numbering`] reads it.
     fn numbered(&mut self, by: usize, n: i64, p: &PendingChoice) -> Result<(), Refusal> {
+        // "Protection from artifacts or from the colour of your choice": a case
+        // counts artifacts first, the engine's six arms list it last (CR 702.16a).
+        if artifacts_or_colour(p) && (1..=6).contains(&n) {
+            let arm = if n == 1 { 5 } else { n - 2 };
+            return self.apply(by, Verb::Choose, vec![Arg::Int(arm)]);
+        }
         match numbering(p) {
             Numbering::OneBased if n < 1 => Err(Refusal::illegal("a number counts from 1")),
             Numbering::OneBased => self.apply(by, Verb::Choose, vec![Arg::Int(n - 1)]),

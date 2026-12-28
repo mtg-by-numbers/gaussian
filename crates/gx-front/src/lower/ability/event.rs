@@ -144,8 +144,11 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
                         }
                 ) => {}
         // CR 603.2, 508.1: "the first time this creature attacks each turn",
-        // counted by the object's own declared attacks (CR 508.4).
-        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)) if n == 1 => {}
+        // counted by the object's own declared attacks (CR 508.4). CR 603.2, 701.26a: "this
+        // becomes tapped for the first time each turn".
+        TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source))
+        | TriggerEvent::BecomesTapped(Filter::SameObject(ObjRef::Source))
+            if n == 1 => {}
         // CR 603.2, 601.2c: "the first time this becomes the target each turn"; whose spells and
         // abilities are counted is the compiler's to say.
         TriggerEvent::BecomesTarget {
@@ -155,6 +158,92 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         _ => return Err(shape("nth each turn")),
     }
     Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))
+}
+
+/// `FirstForObjectEachTurn` around `a` (CR 603.2): the first time each turn for each object, whatever the
+/// others did. The engine remembers it of a permanent that became tapped (CR 701.26a).
+fn first_for_object(a: &Value) -> Result<TriggerEvent, Refusal> {
+    match trigger_event(a)? {
+        ev @ TriggerEvent::BecomesTapped(_) => Ok(TriggerEvent::NthEachTurn(Box::new(ev), 1)),
+        _ => Err("EventSpec::FirstForObjectEachTurn".to_owned()),
+    }
+}
+
+/// A trigger on the first tap of such a permanent in a turn (CR 603.2): the event `ev` with
+/// the test of what its object is, one member of its condition, as the objects of the tap. What was
+/// tapped before is remembered of every permanent, so the test is asked of this tap alone. `None` for any
+/// other event.
+pub(super) fn tested_object(ev: &Value) -> Option<Value> {
+    let f = ev.get("Filtered")?;
+    let tap = f
+        .get("event")?
+        .get("FirstForObjectEachTurn")?
+        .get("Object")?;
+    let tests = args(f.get("condition").filter(|c| kind(c) == Some("AllOf"))?).arr()?;
+    let is = |c: &&Value| {
+        kind(c) == Some("ObjectMatches")
+            && args(c).get("object").and_then(kind) == Some("EventSubject")
+    };
+    let [object] = tests.iter().filter(is).collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let mut rest = tests.iter().filter(|c| !is(c));
+    let (Some(cond), None) = (rest.next(), rest.next()) else {
+        return None;
+    };
+    if kind(tap.get("objects")?) != Some("Any") {
+        return None;
+    }
+    let one = |k: &str, v: Value| Value::Obj(vec![(k.into(), v)]);
+    use crate::lower::anyof::with;
+    let tap = with(tap, "objects", args(object).get("filter")?);
+    let tap = one("FirstForObjectEachTurn", one("Object", tap));
+    Some(one(
+        "Filtered",
+        with(&with(f, "event", &tap), "condition", cond),
+    ))
+}
+
+/// A trigger on a cast that asks whether the spell is the second creature spell of the turn: the
+/// event of the controller's casts and the condition `c` as the `NthEachTurn` of the casts of such spells.
+/// Which spell of the turn it was stays true while the ability waits, so the check as it resolves
+/// always passes (CR 603.2, 603.4, 601.2i). `None` for any other event or condition.
+pub(super) fn nth_cast_subject(ev: &Value, c: &Value) -> Option<Value> {
+    use crate::lower::anyof::with;
+    let cast = ev.get("Spell")?;
+    let (a, you) = (args(c), |p: Option<&Value>| {
+        p.is_some_and(|p| kind(p) == Some("One") && kind(args(p)) == Some("AbilityController"))
+    });
+    let nth = a.get("filter").filter(|f| kind(f) == Some("NthCast"))?;
+    let of = args(nth);
+    (kind(c) == Some("ObjectMatches")
+        && a.get("object").and_then(kind) == Some("EventSubject")
+        && cast.get("event").and_then(Value::str) == Some("Cast")
+        && cast.get("spells").and_then(kind) == Some("Any")
+        && you(cast.get("players"))
+        && you(of.get("by"))
+        && of.get("scope").and_then(Value::str) == Some("Turn"))
+    .then_some(())?;
+    let node = |k: &str, v: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), v),
+        ])
+    };
+    let test = Value::Obj(vec![
+        ("comparison".into(), Value::Str("Equal".into())),
+        ("value".into(), of.get("ordinal")?.clone()),
+    ]);
+    let spell = Value::Obj(vec![(
+        "Spell".into(),
+        with(cast, "spells", of.get("spells")?),
+    )]);
+    let nth = Value::Obj(vec![
+        ("count".into(), Value::Str("PerPlayer".into())),
+        ("event".into(), spell),
+        ("test".into(), node("Compare", test)),
+    ]);
+    Some(Value::Obj(vec![("NthEachTurn".into(), nth)]))
 }
 
 /// An `NthEachTurn` event `a`: the Nth occurrence of its inner event, except
@@ -537,6 +626,11 @@ fn player_event(a: &Value) -> Result<Option<TriggerEvent>, Refusal> {
             objects: objects()?,
         },
         "TapsPermanent" => taps_permanent(players()?, objects()?)?,
+        // CR 708.7: "whenever you turn a permanent face up".
+        "TurnsFaceUp" if objects()? == Filter::Any => TriggerEvent::TurnsFaceUp {
+            players: players()?,
+            objects: Filter::Any,
+        },
         "GainsLife" | "LosesLife" | "Draws" | "GetsEnergy" => player_only(event, players()?, a)?,
         // "Enters under your control": a move onto the battlefield whose
         // object filter names its controller (CR 603.6a).
@@ -575,14 +669,14 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     let players = || player_set(field(a, "players"));
     let ev = field(a, "event").str();
     Ok(match (k.as_str(), ev) {
-        ("ZoneChange", _) => TriggerEvent::ZoneChange {
+        ("ZoneChange", _) => exiled_card(TriggerEvent::ZoneChange {
             from: match a.get("from") {
                 None | Some(Value::Null) => None,
                 Some(z) => Some(zone(z.str())?),
             },
             to: zone(field(a, "to").str())?,
             objects: objects()?,
-        },
+        })?,
         ("Turn", _) => TriggerEvent::Step {
             step: step(field(a, "point").str())?,
             players: players()?,
@@ -599,6 +693,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("BecomesUntapped")) => TriggerEvent::BecomesUntapped(objects()?),
         ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
+        ("Object", Some("LeavesWithoutDying")) => TriggerEvent::LeavesAlive(objects()?),
         // CR 603.10b: "when this phases out"; looks back at the permanent.
         ("Object", Some("PhasesOut")) => TriggerEvent::PhasesOut(objects()?),
         // CR 702.26a, 702.26c, 603.10: "when this phases in"; post-event check.
@@ -610,6 +705,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         // CR 701.44b: "whenever a creature you control explores".
         ("Object", Some("Explores")) => TriggerEvent::Explores(objects()?),
         // CR 702.122e: "whenever this Vehicle becomes crewed".
+        // CR 702.170a: "when this card becomes plotted".
+        ("Object", Some("Plotted")) => TriggerEvent::BecomesPlotted(objects()?),
         ("Object", Some("Crewed")) => TriggerEvent::Crewed(objects()?),
         // CR 603.10e: a spell is countered.
         ("Object", Some("Countered")) => countered(field(a, "objects"))?,
@@ -644,6 +741,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         // around a player event's own points or cards.
         ("FirstEachTurn", None) => nth(trigger_event(a)?, 1)?,
         ("NthEachTurn", None) => nth_event(a)?,
+        ("FirstForObjectEachTurn", None) => first_for_object(a)?,
         (k, e) => {
             // An attack event, then damage and discard events: their
             // families, else today's refusal.
@@ -656,6 +754,49 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 });
         }
     })
+}
+
+/// "Whenever a card is put into exile" from anywhere names cards, and a token is none (CR 108.2b, 111.6);
+/// the event says no more than "any object". Any other object from anywhere is refused: a permanent's
+/// row looks back and a card's does not (CR 603.10a), and the event does not say which it is.
+fn exiled_card(ev: TriggerEvent) -> Result<TriggerEvent, Refusal> {
+    let TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Exile,
+        objects,
+    } = ev
+    else {
+        return Ok(ev);
+    };
+    if objects != Filter::Any {
+        return Err(shape("put into exile from anywhere"));
+    }
+    Ok(TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Exile,
+        objects: Filter::Not(Box::new(Filter::Token)),
+    })
+}
+
+/// "One or more cards are put into exile from your library and/or your graveyard" (CR 603.2c): one event
+/// over the zones, each object of one of them, so a batch from both triggers once. `None` for any other
+/// event.
+fn from_either(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let moves = ev.get("AnyOf")?.arr()?;
+    let one = |v: &Value| match trigger_event(v) {
+        Ok(TriggerEvent::ZoneChange {
+            from: Some(from),
+            to: Zone::Exile,
+            objects,
+        }) => Some(super::super::filter::and(objects, Filter::Zone(from))),
+        _ => None,
+    };
+    let objects = moves.iter().map(one).collect::<Option<Vec<_>>>()?;
+    Some(Ok(TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Exile,
+        objects: Filter::AnyOf(objects),
+    }))
 }
 
 /// CR 603.2c: a "one or more" batch trigger (whole-batch, uncounted), or "whenever [a player]
@@ -689,7 +830,10 @@ fn batch(a: &Value) -> Result<TriggerEvent, Refusal> {
         let each_object = crate::lower::counter::heard::event(c, false)?;
         return Ok(TriggerEvent::Batch(Box::new(each_object)));
     }
-    let inner = trigger_event(field(a, "event"))?;
+    let inner = match from_either(field(a, "event")) {
+        Some(ev) => ev?,
+        None => trigger_event(field(a, "event"))?,
+    };
     if matches!(inner, TriggerEvent::Batch(_)) {
         return Err(shape("nested batch"));
     }

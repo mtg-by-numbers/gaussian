@@ -177,6 +177,10 @@ pub enum KeywordAct {
     Unattach(ObjSet),
     /// Each attacking creature of the set becomes blocked, by nothing (CR 509.1h).
     BecomeBlocked(ObjSet),
+    /// The controller time travels (CR 701.56a): of the permanents they control
+    /// with a time counter and the suspended cards they own they choose any number, and put one
+    /// time counter on each chosen or take one off it.
+    TimeTravel,
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

@@ -15,7 +15,9 @@
 //! The control stack names hidden cards too (CR 400.2): a `Choose` frame's
 //! pick set, and for a framed kind its candidate set, and a `Resolve` frame's
 //! set registers are slot bitsets. [`redact_frames`] clears the bit of every
-//! hidden slot in them; every other frame byte is public (12 "Redact").
+//! hidden slot in them, [`redact_counts`] zeroes what counts or tests hidden cards, and
+//! [`redact_drawn`] takes away the question about a card just drawn; every other frame byte is
+//! public (12 "Redact").
 //!
 //! [`sees`] and [`hidden`] are the per-slot query a session calls;
 //! [`redact_slot`], [`redact_links`], [`redact_left`] and [`redact_frames`] are the store-side
@@ -28,9 +30,14 @@
 //! is computed on demand, not kept per transition.
 
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
-use gx_state::event::emit::{CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, frame, set_tail};
+use gx_state::event::emit::{
+    CHOOSE_KIND, DECISION_PENDING, GAME_KIND, MAX_SETS, RESOLVE_KIND, TURN_KIND, choose_pick,
+    frame, set_tail,
+};
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::d04_control_stack::{Control, FrameChoose, FrameResolve};
+use gx_state::store::d04_control_stack::{
+    Control, FrameChoose, FrameGame, FrameResolve, FrameTurn,
+};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d10_combat::Combatant;
 use gx_state::zone::{self, ZoneKind, status};
@@ -328,6 +335,112 @@ pub fn redact_frames(
         at = usize::from(below);
     }
     cleared
+}
+
+/// Takes the open question about a card just drawn off the control stack of a seat that is not
+/// asked, as if nobody were asked anything yet: the question itself tells what the card is
+/// (CR 402.3, 702.94a). Call it after [`redact_frames`] and [`redact_counts`].
+pub fn redact_drawn(frames: &mut [u8], control: &mut Control, seat: u8) {
+    let (top, used) = (usize::from(control.top), usize::from(control.used));
+    let Some(f) = frames.get_mut(top..used) else {
+        return;
+    };
+    let kindx = core::mem::offset_of!(FrameChoose, kindx);
+    let drawn = control.depth != 0
+        && f.first() == Some(&CHOOSE_KIND)
+        && f.get(kindx) == Some(&choose_pick::DRAWN_KIND);
+    let Some(&[_, _, _, _, _, _, b0, b1]) = f.get(..frame::HEADER) else {
+        return;
+    };
+    if !drawn || control.seat == seat || control.answerer == seat {
+        return;
+    }
+    let below = u16::from_le_bytes([b0, b1]);
+    f.fill(0);
+    *control = Control {
+        top: if below == frame::NONE_BELOW { 0 } else { below },
+        used: control.top,
+        depth: control.depth - 1,
+        flags: control.flags & !DECISION_PENDING,
+        reserve: control.reserve,
+        ..Control::ZERO
+    };
+}
+
+/// Zeroes what the control stack counts about cards `seat` may not look at (CR 402.3, 401.2, 708.5).
+/// For a seat that neither decides nor answers: the number of legal actions, and the least and the
+/// most of a choice of objects, both cut to what is there to choose. For every seat: the registers
+/// and the saved word of a resolution, which no player is told (a test of a card another player
+/// looks at, the order of a scry), how many
+/// answers of the turn had a second option, and the loop detection's count and fingerprints, which
+/// are taken over every hidden card. Call it before [`redact_drawn`].
+pub fn redact_counts(frames: &mut [u8], control: &mut Control, seat: u8) {
+    let asked = control.seat == seat || control.answerer == seat;
+    if !asked {
+        control.count = 0;
+    }
+    let used = usize::from(control.used).min(frames.len());
+    let mut at = usize::from(control.top);
+    for _ in 0..control.depth {
+        let Some(&[_, _, s0, s1, _, _, b0, b1]) = frames.get(at..at + frame::HEADER) else {
+            return;
+        };
+        let end = at + usize::from(u16::from_le_bytes([s0, s1]));
+        let Some(f) = frames.get_mut(at..end).filter(|_| end <= used) else {
+            return;
+        };
+        redact_frame_counts(f, asked);
+        let below = u16::from_le_bytes([b0, b1]);
+        if below == frame::NONE_BELOW {
+            return;
+        }
+        at = usize::from(below);
+    }
+}
+
+/// Zeroes the bytes `run` of `f`.
+fn zero(f: &mut [u8], run: core::ops::Range<usize>) {
+    f.get_mut(run).unwrap_or(&mut []).fill(0);
+}
+
+/// [`redact_counts`] for the one frame `f`, header included.
+fn redact_frame_counts(f: &mut [u8], asked: bool) {
+    use core::mem::offset_of;
+    let size = f.len();
+    match f.first().copied() {
+        Some(GAME_KIND) if size >= FrameGame::SIZE => {
+            // Not armed, the ring may hold the mulligans' counts, which all players see.
+            let armed = offset_of!(FrameGame, forced)..offset_of!(FrameGame, reserve);
+            if f.get(armed.clone())
+                .is_some_and(|b| b.iter().any(|&b| b != 0))
+            {
+                zero(f, armed);
+                zero(f, offset_of!(FrameGame, ring)..FrameGame::SIZE);
+            }
+        }
+        Some(TURN_KIND) if size >= FrameTurn::SIZE => {
+            let at = offset_of!(FrameTurn, choices);
+            zero(f, at..at + 2);
+        }
+        Some(RESOLVE_KIND) if size >= FrameResolve::SIZE => {
+            let aux = offset_of!(FrameResolve, aux);
+            zero(
+                f,
+                offset_of!(FrameResolve, regs)..offset_of!(FrameResolve, iter),
+            );
+            zero(f, aux..aux + 4);
+        }
+        Some(CHOOSE_KIND) if !asked && size >= FrameChoose::SIZE => {
+            let k = f
+                .get(offset_of!(FrameChoose, ckind))
+                .map_or(0x0f, |c| c & 0x0f);
+            if choose_pick::OBJECT_KINDS >> k & 1 != 0 {
+                let min = offset_of!(FrameChoose, min);
+                zero(f, min..min + 2);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Pulls the view current; reports [`DeriveError::NotBuilt`]: the seat view

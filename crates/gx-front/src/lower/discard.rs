@@ -35,7 +35,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "discard/4";
+pub const VERSION: &str = "discard/5";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -124,14 +124,21 @@ const EVERY_ZONE: [&str; 8] = [
 
 /// A scope `x` of every zone around a trigger on its own card's discard,
 /// "when you cycle this card" (CR 702.29c: it triggers from whatever zone the
-/// cycled card is put in), as that trigger with no scope: the event names the
-/// card, and the compiler lists it where the discard put it. `None` for any
-/// other scope.
+/// cycled card is put in), or on its own card becoming plotted (CR 702.170a), as
+/// that trigger with no scope: the event names the card, and the compiler lists
+/// it where the discard or the plot put it. `None` for any other scope.
 pub fn own_scope(x: &Value) -> Option<Result<Ability, Refusal>> {
     let inner = field(x, "ability");
-    let own = field(super::args(inner), "event")
-        .get("Discard")
+    let event = field(super::args(inner), "event");
+    let discarded = (event.get("Discard"))
         .is_some_and(|d| matches!(d.get("source_only"), Some(Value::Bool(true))));
+    let plotted = (event.get("Object")).is_some_and(|o| {
+        let of = field(o, "objects");
+        field(o, "event").str() == Some("Plotted")
+            && super::kind(of) == Some("SameObject")
+            && super::kind(super::args(of)) == Some("Source")
+    });
+    let own = discarded || plotted;
     let zones = field(x, "zones").arr().unwrap_or(&[]);
     let every = zones.len() == EVERY_ZONE.len()
         && EVERY_ZONE

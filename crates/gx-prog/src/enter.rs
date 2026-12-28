@@ -154,6 +154,14 @@ pub struct EntersWith {
     pub creature: u8,
 }
 
+/// `DESIGNATE obj, DESIGNATE_ENTERS_WHEN, f`: the counters staged next for `obj`, the object a move of
+/// the open batch puts onto the battlefield, are on it only if it passes the routine's filter constant
+/// `f` as it enters (CR 614.1c, 614.12); with [`ENTERS_WHEN_TAPPED`] it also enters tapped then.
+pub const DESIGNATE_ENTERS_WHEN: u8 = 31;
+
+/// The bit of the `DESIGNATE` id beside [`DESIGNATE_ENTERS_WHEN`]: "it enters tapped" (CR 614.1d).
+pub const ENTERS_WHEN_TAPPED: u16 = 0x100;
+
 /// The kinds an effect may add to a spell: +1/+1, loyalty, and the counters of a given sunburst
 /// (charge, or +1/+1 on a creature; CR 702.44a). A further kind is a row.
 pub const ENTERS_WITH: [EntersWith; 3] = [
@@ -252,8 +260,14 @@ pub struct Entry {
     /// permanent would enter, before it is on the battlefield ("if it was
     /// kicked, it enters with two +1/+1 counters", CR 702.33d; "if you
     /// attacked this turn", CR 508.1; CR 614.1c, 614.12, 608.2c).
-    /// [`Cond::NONE`] for an unconditional pair 1.
+    /// [`Cond::NONE`] for an unconditional pair 1. [`Entry::gives`] and a gated [`Entry::either`] stand
+    /// under the same test.
     pub pair1_if: Cond,
+    /// The keyword it enters with when that test holds ("and with flying", CR 614.1c, 702.33d): its
+    /// bit number in the keyword word plus 1, 0 for none.
+    pub gives: u8,
+    /// It enters with counters of kinds its controller chooses (CR 614.1c, 614.12a).
+    pub either: Either,
     /// A reveal land (CR 614.1c, 614.12, 701.20a, 118.12): the test that its
     /// controller holds a card to reveal, read as it would enter.
     /// [`Cond::NONE`] for no reveal. With a card to reveal, its controller
@@ -307,6 +321,8 @@ impl Entry {
         amplify: 0,
         tribute: 0,
         pair1_if: Cond::NONE,
+        gives: 0,
+        either: Either::NONE,
         reveal: Cond::NONE,
         except: 0,
         prepared: false,
@@ -330,6 +346,7 @@ impl Entry {
             || self.devour != 0
             || self.amplify != 0
             || self.tribute != 0
+            || self.either.kinds[0] != 0
             || self.prepared
             || self.made_tapped
             || self.bound != bound::NONE
@@ -397,6 +414,29 @@ impl Entry {
         let n = if self.flags & bit != 0 { x } else { n };
         (n != 0).then_some((id, n))
     }
+}
+
+/// "It enters with your choice of a flying counter or a first strike counter" (CR 614.1c, 614.12a):
+/// two or three kinds of counter, of which it gets one counter each of the one its controller names, or
+/// of all but the one they name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Either {
+    /// The counter ids in the order the card lists them, 0 for none.
+    pub kinds: [u8; 3],
+    /// The answer names the kind it goes without ("two different counters from among" three).
+    pub all_but: bool,
+    /// Only when [`Entry::pair1_if`] holds as it enters ("this escapes with", CR 702.138c): one card has
+    /// one test for its counters, so the entry holds no second one (`tests/entry_size.rs`).
+    pub gated: bool,
+}
+
+impl Either {
+    /// No choice of counters.
+    pub const NONE: Self = Self {
+        kinds: [0; 3],
+        all_but: false,
+        gated: false,
+    };
 }
 
 /// The bits of [`Grant::flags`].

@@ -273,9 +273,9 @@ fn a_reflexive_exile_until_the_source_leaves_follows_a_counter() {
 
 /// CR 603.4, 610.3a: "exile that creature until this leaves" under an
 /// intervening "if" (effect 0) exiles each creature of the trigger event's
-/// group, guarded on the source, and links each one that reached exile.
+/// group, guarded on the source, with a return record for each one that reached exile.
 #[test]
-fn an_event_group_exile_until_the_source_leaves_links_each_object() {
+fn an_event_group_exile_until_the_source_leaves_returns_each_object() {
     use gx_ir::flow::Cond;
     let b = body(vec![
         Effect::Intervening(Cond::All(Vec::new())),
@@ -290,7 +290,7 @@ fn an_event_group_exile_until_the_source_leaves_links_each_object() {
         .iter()
         .map(|o| gx_prog::op::Instr::decode(*o).expect("valid op").op)
         .collect();
-    for want in [Opcode::ForEachObj, Opcode::Exile, Opcode::Link, Opcode::Delay] {
+    for want in [Opcode::ForEachObj, Opcode::CollectNext, Opcode::Exile, Opcode::Delay] {
         assert!(codes.contains(&want), "{want:?} in {codes:?}");
     }
 }

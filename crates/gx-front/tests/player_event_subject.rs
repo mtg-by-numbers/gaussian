@@ -47,3 +47,30 @@ fn a_lose_life_by_the_events_player_lowers() {
         Effect::LoseLife(PlayerSet::One(PlayerRef::EventSubject), Num::Fixed(1))
     );
 }
+
+/// "Each opponent discards a card, and those who can't lose 3 life": a discard at random is not
+/// read as one of the player's choice (CR 701.9b); it is refused by name.
+#[test]
+fn a_random_discard_by_each_player_is_refused_where_those_who_cant_are_kept() {
+    let body = |random: &str| {
+        json(&format!(
+            r#"{{"instructions":[{{"kind":"ForEachPlayer","args":{{"binding":0,"starting_with":null,
+            "in_chosen_direction":false,
+            "players":{{"kind":"OpponentsOf","args":{{"kind":"AbilityController"}}}},
+            "body":{{"instructions":[{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"PayCost",
+            "args":{{"optional":false,"player":{{"kind":"Bound","args":0}},"cost":{{"parts":[{{"Discard":
+            {{"count":{{"kind":"Constant","args":1}},"filter":{{"kind":"Any"}},"random":{random}}}}}]}}}}}}}}}}]}}}}}},
+            {{"kind":"Effect","args":{{"result":1,"operation":{{"kind":"LoseLife","args":{{
+            "amount":{{"kind":"Constant","args":3}},"players":{{"kind":"Intersection","args":[
+            {{"kind":"OpponentsOf","args":{{"kind":"AbilityController"}}}},
+            {{"kind":"Matching","args":{{"binding":0,"condition":{{"kind":"Not","args":{{"kind":"PlayerTook",
+            "args":{{"player":{{"kind":"Bound","args":0}},"result":0}}}}}}}}}}]}}}}}}}}}}]}}"#
+        ))
+    };
+    let lower = |random| ability::body(Some(&body(random)), Vec::new());
+    lower("false").expect("a discard of the player's choice lowers");
+    assert_eq!(
+        lower("true").unwrap_err(),
+        "shape:each player discards at random"
+    );
+}

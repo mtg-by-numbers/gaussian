@@ -1,0 +1,109 @@
+# A creature taps to let its controller cast a target Zombie creature card from their graveyard this turn (Oracle id
+# a7c6c9b3-91f2-4ecf-b2b0-b0edd96974d9; CR 601.3). The permission changes no timing: with the ability on the stack still
+# to resolve, or without the mana, the card is not castable (CR 302.1). It ends with the turn (CR 514.2),
+# and a card that has left the graveyard and is back is another object (CR 400.7).
+scenario a-real-creature-lets-its-player-cast-a-zombie-card-from-their-graveyard
+cites 400.7
+source cr-rule 400.7
+seats 3
+format commander
+tag cast graveyard permission activate creature oracle multiplayer
+def "Stand-in Warlock" oracle a7c6c9b3-91f2-4ecf-b2b0-b0edd96974d9
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Old Zombie" oracle 6048fc70-0dcc-4b54-977d-16e240225f82
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Warlock" as @w
+card p1 graveyard "Old Zombie" as @z1
+card p1 graveyard "Old Zombie" as @z2
+card p1 graveyard "Stand-in Bear" as @bear
+card p2 graveyard "Old Zombie" as @theirs
+mana p1 {B}
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @w 0
+
+[actions]
+p1 activate @w
+
+[expect]
+offered target @z1
+not-offered target @bear
+not-offered target @theirs
+
+[actions]
+p1 choose target @z1
+
+[expect]
+not-castable-impulse @z1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+castable-impulse @z1
+not-castable-impulse @z2
+
+[actions]
+p1 cast @z1 as impulse
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @z1 battlefield
+
+[actions]
+p1 op UNTAP @w
+p1 activate @w ability 0 target @z2
+p1 pass
+p2 pass
+p3 pass
+p1 activate @s1
+
+[expect]
+castable-impulse @z2
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+not-castable-impulse @z2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @s1
+
+[expect]
+not-castable-impulse @z2
+
+[actions]
+p1 activate @w ability 0 target @z2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+castable-impulse @z2
+
+[actions]
+p1 op MOVE @z2 battlefield
+p1 op DESTROY @z2
+
+[expect]
+zone @z2 graveyard
+not-castable-impulse @z2

@@ -1,0 +1,43 @@
+# A real creature (Oracle id a1602bd0-f346-43cf-86ec-1dd300a7f2ed) lets p1 cast creature spells
+# with power 4 or greater from the top of the library, and a spell cast that way gains haste. The
+# top card (Oracle id 8dd929cb-0fe1-4cb3-bc8d-96ca37f194f3) has power 3 on its front face and power
+# 4 on its back: p1 may cast it with its back face up (CR 712.8b, 601.3e), and not the front. The
+# permanent has haste. Four seats.
+scenario a-real-back-face-cast-from-the-top-gains-haste
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast faces permission keyword oracle multiplayer
+def "Sky Guide" oracle a1602bd0-f346-43cf-86ec-1dd300a7f2ed
+def "Two Heroes" oracle 8dd929cb-0fe1-4cb3-bc8d-96ca37f194f3
+
+[setup]
+card p1 battlefield "Sky Guide" as @guide
+card p1 library "Two Heroes" as @card
+mana p1 {R}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @card top
+not-castable-as @card top-granted
+not-castable-as @card top-other
+castable-as @card top-granted-other
+
+[actions]
+p1 cast @card as top-granted-other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+power @card 4
+has-keyword @card haste
+pool p1 1

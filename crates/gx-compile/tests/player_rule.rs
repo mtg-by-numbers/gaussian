@@ -76,10 +76,109 @@ fn an_unlimited_hand_size_compiles_to_one_rule() {
     assert_eq!(
         r,
         vec![PlayerRule {
-            kind: kind::NO_MAX_HAND,
+            kind: kind::HAND_SIZE,
             ..PlayerRule::NONE
         }]
     );
+}
+
+/// CR 402.2, 305.2, 109.5: a rule says whom it binds beside what it grants; a play permission is its
+/// controller's alone, and a spell filter that reads the source's controller refuses for others.
+#[test]
+fn a_rule_for_more_than_its_controller_says_whom_it_binds() {
+    use gx_ir::filter::{Filter, Relation};
+    use gx_prog::player_rule::whom;
+    let of = |set, c| {
+        let stat = StaticAbility {
+            scope: IrScope::Players(set),
+            changes: vec![c],
+            cond: None,
+        };
+        let mut out = Vec::new();
+        gx_compile::player_rule::row(&stat, &Subtypes::default(), &mut out).map(|_| out)
+    };
+    let hand = || Change::Rule(Box::new(Rule::NoMaxHandSize));
+    let foes = PlayerSet::Opponents(PlayerRef::You);
+    for (set, bits) in [(PlayerSet::All, whom::EACH), (foes, whom::OPPONENTS)] {
+        let r = of(set, hand()).expect("compiles");
+        assert_eq!(r[0].kind, kind::HAND_SIZE | bits);
+        assert!(r[0].is_wide() && r[0].binds(false));
+        assert_eq!(r[0].binds(true), bits == whom::EACH);
+    }
+    let refused = Err("engine:player rule scope".to_owned());
+    let active = PlayerSet::One(PlayerRef::ActivePlayer);
+    assert_eq!(of(active, hand()), refused);
+    assert_eq!(of(PlayerSet::All, Change::PlayFromGraveyardPerType), refused);
+    let own = Change::FlashFor(Box::new(Filter::Controller(Relation::You)));
+    assert_eq!(of(PlayerSet::All, own), refused);
+}
+
+/// CR 101.2, 704.5j: a rule about spells or about legends is one of the board, whose filter names
+/// "you" itself; under a condition, or over another zone, it refuses.
+#[test]
+fn a_rule_about_objects_keeps_their_filter() {
+    use gx_front::ir::filter::{Filter, Relation};
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::whom;
+    let mine = || Filter::Controller(Relation::You);
+    let of = |zone: Zone, rule: Rule, cond: Option<StaticCond>| {
+        let stat = StaticAbility {
+            scope: IrScope::Objects(ObjSet::Zone {
+                zone,
+                players: None,
+                filter: mine(),
+            }),
+            changes: vec![Change::Rule(Box::new(rule))],
+            cond,
+        };
+        let mut row = Row::default();
+        gx_compile::player_rule::of_the_seat(&stat)
+            .then(|| gx_compile::player_rule::seat_static(&stat, &Subtypes::default(), &mut row))
+            .map(|r| r.map(|()| row.player_rules))
+    };
+    let filter = gx_compile::filter::compile(
+        &mine(),
+        gx_compile::filter::Site::Other,
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    for (zone, rule, k) in [
+        (Zone::Stack, Rule::CantBeCountered, kind::CANT_BE_COUNTERED),
+        (Zone::Battlefield, Rule::NoLegendRule, kind::NO_LEGEND_RULE),
+    ] {
+        let want = PlayerRule {
+            kind: k | whom::EACH,
+            n: 0,
+            filter,
+        };
+        assert!(want.is_wide());
+        assert_eq!(of(zone, rule.clone(), None), Some(Ok(vec![want])));
+        let refused = Some(Err("engine:player rule scope".to_owned()));
+        let when = Some(StaticCond::SourceAttackingAlone);
+        assert_eq!(of(zone, rule.clone(), when), refused);
+        assert_eq!(of(Zone::Graveyard, rule, None), None);
+    }
+}
+
+/// CR 402.2, 305.2: a changed hand size keeps its sign, and a ban on land plays is asked for in every
+/// program that has one, though it binds its controller alone.
+#[test]
+fn a_changed_hand_size_and_a_land_ban_are_rules_of_the_seat() {
+    let of = |rule: Rule| {
+        let stat = StaticAbility {
+            scope: IrScope::Players(PlayerSet::One(PlayerRef::You)),
+            changes: vec![Change::Rule(Box::new(rule))],
+            cond: None,
+        };
+        let mut out = Vec::new();
+        gx_compile::player_rule::row(&stat, &Subtypes::default(), &mut out).map(|_| out[0])
+    };
+    let less = of(Rule::HandSizeBy(-2)).expect("compiles");
+    assert_eq!((less.kind, less.n as i8), (kind::HAND_SIZE, -2));
+    assert!(!less.is_wide());
+    let ban = of(Rule::CantPlayLands).expect("compiles");
+    assert_eq!(ban.kind, kind::CANT_PLAY_LANDS);
+    assert!(ban.is_wide() && !ban.binds(false));
 }
 
 /// CR 702.11c: the seat's hexproof is one rule, with no filter.
@@ -112,19 +211,30 @@ fn an_additional_land_compiles_to_its_count() {
     assert_eq!(r[0].n, 2);
 }
 
-/// Zero more lands is no rule the reader would count.
-#[test]
-fn zero_additional_lands_refuses() {
+/// The row of `n` additional land plays for the controller.
+fn extra_lands(n: u8) -> Result<Vec<PlayerRule>, String> {
     let stat = StaticAbility {
         scope: IrScope::Players(PlayerSet::One(PlayerRef::You)),
-        changes: vec![Change::Rule(Box::new(Rule::ExtraLands(0)))],
+        changes: vec![Change::Rule(Box::new(Rule::ExtraLands(n)))],
         cond: None,
     };
     let mut out = Vec::new();
-    assert_eq!(
-        gx_compile::player_rule::row(&stat, &Subtypes::default(), &mut out).expect_err("refused"),
-        "engine:extra lands"
-    );
+    gx_compile::player_rule::row(&stat, &Subtypes::default(), &mut out).map(|_| out)
+}
+
+/// Zero more lands is no rule the reader would count.
+#[test]
+fn zero_additional_lands_refuses() {
+    assert_eq!(extra_lands(0).expect_err("refused"), "engine:extra lands");
+}
+
+/// A count that reaches the bits of a rule's condition would read as one: refused, never cut.
+#[test]
+fn additional_lands_past_the_count_bits_refuse() {
+    assert_eq!(extra_lands(31).expect("compiles")[0].n, 31);
+    for n in [32, 64, 255] {
+        assert_eq!(extra_lands(n).expect_err("refused"), "engine:extra lands", "{n}");
+    }
 }
 
 /// CR 601.3e: the spell filter is the compiled one, tested on a spell's
@@ -217,23 +327,6 @@ fn a_player_rule_under_an_object_scope_refuses() {
     let mut out = Vec::new();
     assert_eq!(
         gx_compile::statics::row(&stat, &Subtypes::default(), &mut out).expect_err("refused"),
-        "engine:player rule scope"
-    );
-    assert!(out.is_empty());
-}
-
-/// A rule for every seat has no home: the reader walks the permanents one
-/// seat controls (a hand-built static).
-#[test]
-fn a_rule_for_every_seat_refuses() {
-    let stat = StaticAbility {
-        scope: IrScope::Players(PlayerSet::All),
-        changes: vec![Change::Rule(Box::new(Rule::NoMaxHandSize))],
-        cond: None,
-    };
-    let mut out = Vec::new();
-    assert_eq!(
-        gx_compile::player_rule::row(&stat, &Subtypes::default(), &mut out).expect_err("refused"),
         "engine:player rule scope"
     );
     assert!(out.is_empty());

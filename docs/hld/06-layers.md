@@ -294,7 +294,10 @@ timestamp the store's next (613.7), its end cleanup (514.2), or, by the duration
 code, the controller's next turn (`UNTIL_YOUR_NEXT_TURN`) or the source leaving
 the battlefield (`WHILE_ON_BATTLEFIELD`, 611.2a) or that and its phasing out
 (`WHILE_PHASED_IN`, 611.2b, 702.26f): `until` is the source, and a source
-already gone makes no record. A clock kind `NEXT_TURN_OF` (7) holds a player-control
+already gone makes no record. "Until this card is cast from exile" (`UNTIL_CAST`, 611.2a) names
+the card its ability's cost exiled; `gx-core::control::cast::until_cast` ends it as that spell
+becomes cast (601.2i), and no check does: a card that leaves exile another way was not cast.
+A clock kind `NEXT_TURN_OF` (7) holds a player-control
 effect (CR 724.1) until the turn of the seat in its `regs[0]` begins; it is a
 clock kind, so a record of it costs the turn-start sweep and nothing else. The priority loop runs the `Check` watch
 before each state-based check, so the second ends at once. Cost: only routines
@@ -729,11 +732,13 @@ the source's host (301.5, 303.4; their subtype ids in bits 32 to 63), or an amou
 changes, worked out for each one (`amount_each`: the counters of a kind on it, its creature types, ten at
 most, the other creatures that share one with it, its mana value, or how many colours it is, 122.1, 205.3m,
 702.73a, 202.3, 105.2).
-A set of permanents that no bit of the word says ("modified", a chosen colour, a name, four subtypes) is counted by the filter beside the static, the place of "as long as you control a [filter]"
+A set of permanents that no bit of the word says ("modified", "transformed", a chosen colour, a name, four subtypes) is counted by the filter beside the static, the place of "as long as you control a [filter]"
 (`of_it::FILTERED`, `static_cond_filter`): one filter for a static, so a condition or a second such set
 refuses (`engine:static count filter place`), and so does a filter that reads what a payment's judge of sizes
 cannot ask (`engine:static count filter reads …`). Such a count is worked out again as an attachment moves
-(700.9) by what every counted size has: `FULL_WALK`, and the attachment's dirty slot.
+(700.9) by what every counted size has: `FULL_WALK`, and the attachment's dirty slot. Bits 32 to 47 of the
+word say that each permanent adds its mana value or its counters of a kind in place of 1
+(`of_it::EACH_MANA_VALUE`, `of_it::EACH_COUNTERS`, 202.3, 122.1).
 `Part::seat_codes` is what each wakes on; one reader, `chars::scope::count::amount`, works it out. A counter put on or taken off the source dirties its `COUNTERS` facet, which
 `ce` reads (`SLOT_INPUTS`), and a counted entry then re-walks the battlefield as for any
 counted size. Bit 5 (`EXT_DISTINCT_TYPES`) counts different values, not objects: under `COUNT_YARD`

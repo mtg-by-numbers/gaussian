@@ -1,0 +1,48 @@
+# p1's real creature (d5e2ca35-053e-4155-97e7-73f75ae87d52) taps for one token for each
+# permanent p1 controls that p1 has put a counter on this turn (CR 122.6). One got two counters
+# and counts once; one had its counter taken off again and still counts; one got its counter from
+# p2 and does not; one left with its counter and came back as a new object, which has had none
+# (CR 400.7). Two tokens.
+scenario a-real-ability-counts-the-permanents-you-put-a-counter-on-this-turn
+cites 122.6 400.7
+source cr-rule 122.6
+seats 2
+format duel
+tag counter activated history oracle
+def "Card A" oracle d5e2ca35-053e-4155-97e7-73f75ae87d52
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 00b36996-43c6-42a5-892c-c7c8864cf973
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 hand "Card C" as @blink
+mana p1 {2}{W}{U}
+card p1 battlefield "Card B" as @twice
+card p1 battlefield "Card B" as @off
+card p1 battlefield "Card B" as @theirs
+card p1 battlefield "Card B" as @new
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @twice +1/+1 1
+p1 op ADD_COUNTERS @twice shield 1
+p1 op ADD_COUNTERS @off +1/+1 1
+p1 op REMOVE_COUNTERS @off +1/+1 1
+p2 op ADD_COUNTERS @theirs +1/+1 1
+p1 op ADD_COUNTERS @new +1/+1 1
+p1 cast @blink target @new
+p1 pass
+p2 pass
+p1 activate @it
+p1 pass
+p2 pass
+
+[expect]
+now-counter @twice +1/+1 1
+now-counter @off +1/+1 0
+now-counter @theirs +1/+1 1
+now-counter @new +1/+1 0
+tokens p1 2 creature

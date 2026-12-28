@@ -25,6 +25,7 @@
 //!   it in `lands_played`. The player keeps priority with the pass count at
 //!   zero, and CR 117.5's loop runs again before the next decision.
 
+use gx_prog::player_rule::{gate, kind};
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -86,8 +87,8 @@ pub(crate) const LAND: u16 = 1 << 8;
 
 /// Lands a seat may play this turn (CR 305.2): one, plus one more for each
 /// active "you may play an additional land on each of your turns" permanent
-/// that seat controls (CR 305.2, `Program::player_rules`). The one place the
-/// limit is read. A program with no player rule pays one flag test here and
+/// that seat controls (CR 305.2, `Program::player_rules`), and none while a rule says that
+/// the seat can't play lands (CR 101.2). The one place the limit is read. A program with no player rule pays one flag test here and
 /// never walks the battlefield.
 pub fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -111,7 +112,7 @@ pub fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Only a program with a player rule reaches this walk (CR 305.2).
 #[cold]
 #[inline(never)]
-pub(crate) fn limit_of<G: EmitStore + ?Sized>(
+pub(crate) fn limit_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
     prog: &dyn gx_view::derive::Program,
     g: &mut G,
     v: &gx_view::derive::View<'_>,
@@ -122,8 +123,17 @@ pub(crate) fn limit_of<G: EmitStore + ?Sized>(
     } else {
         1
     };
-    for r in player_rules::collect(prog, g, v, seat, gx_prog::player_rule::kind::EXTRA_LANDS) {
-        n += u16::from(r.n);
+    // CR 101.2: "can't play lands" wins over every permission to, so no play is left, however many the
+    // seat has made.
+    let mut banned = false;
+    let want = |k| matches!(k, kind::EXTRA_LANDS | kind::CANT_PLAY_LANDS);
+    player_rules::each_where(prog, g, v, seat, want, |r| match r.what() {
+        kind::EXTRA_LANDS => n = n.saturating_add(u16::from(gate::count(r.n))),
+        _ => banned = true,
+    });
+    // Engine point (CR 305.2): wrong, the ban is not read.
+    if banned && !gx_state::mutant::on("land-play-ban-unread") {
+        return 0;
     }
     n.min(u16::from(u8::MAX)) as u8
 }
@@ -192,10 +202,9 @@ pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         return Ok(false);
     }
     let played = played(cx.g, seat);
-    // CR 305.2: the base land-play limit is always at least 1 (no rule lowers
-    // it below 1), so zero lands played always leaves a play open without
-    // walking the battlefield for `EXTRA_LANDS`.
-    if played == 0 {
+    // CR 305.2: the base land-play limit is at least 1 unless a rule says that the seat can't play
+    // lands, so in a program without one, zero lands played leaves a play open without a walk of the battlefield.
+    if played == 0 && !player_rules::may_ban_lands(cx.env.derive.prog) {
         return Ok(true);
     }
     let limit = limit(cx, seat)?;

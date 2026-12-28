@@ -14,6 +14,8 @@ group! {
     /// A permanent that enters as a copy meets no entry grant, as if the grants were
     /// read only for the card that moves (CR 616.1c, 614.12).
     EntryCopyMeetsNoGrants,
+    /// The counters a chosen type brings are changed by no other effect: nothing is ordered (CR 616.1).
+    TypeCountersMeetNothing,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +25,7 @@ pub const POINTS: &[(M, &str)] = &[
         "entry-type-choice-gathers-once",
     ),
     (M::EntryCopyMeetsNoGrants, "entry-copy-meets-no-grants"),
+    (M::TypeCountersMeetNothing, "type-counters-meet-nothing"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -45,6 +48,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.12"],
         &["a-clone-entering-as-a-chosen-type-creature-gets-the-grant"],
     ),
+    (
+        M::TypeCountersMeetNothing,
+        &["616.1"],
+        &[
+            "the-counter-of-a-chosen-type-is-ordered-by-two-effects-as-any-other",
+            "a-returned-creatures-type-counter-is-ordered-by-two-effects",
+            "the-counters-of-two-creatures-and-of-a-chosen-type-are-ordered-one-by-one",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -54,4 +66,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::act::entering::retype",
     ),
     (M::EntryCopyMeetsNoGrants, "gx-core::act::entering::copying"),
+    (
+        M::TypeCountersMeetNothing,
+        "gx-core::control::replace::entry",
+    ),
 ];

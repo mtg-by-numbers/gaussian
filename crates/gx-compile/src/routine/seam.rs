@@ -1,7 +1,7 @@
 //! The planned M1T and M1-IR2 effects, routed to the stub of the lane that
 //! builds each (seam M1T-IR, #1893; seam M1-IR2).
 
-use super::{Compiled, Refusal, Text, cast_permit, hidden, populate, proliferate};
+use super::{Compiled, Refusal, Text, hidden, populate, proliferate};
 use super::{m1z_8, m1z_9, sacrifice_any, shield, tokens};
 use super::{put_from_hand, reflexive};
 use gx_ir::effect::Effect;
@@ -14,7 +14,6 @@ mod owners;
 /// Compile one of the planned effects through its own module.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
-        Effect::MayCastThisTurn(o) => cast_permit::line(*o, c, t),
         Effect::TurnRule(r) => super::turn_rule::line(r, false, t),
         Effect::CreateShield(x) => shield::line(x, c, t),
         Effect::PreventNext { to, amount } => shield::prevent_next(to, amount, None, c, t),

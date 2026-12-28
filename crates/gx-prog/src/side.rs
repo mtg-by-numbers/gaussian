@@ -103,6 +103,8 @@ pub struct Permit {
     pub spells: Option<Filter>,
     /// It holds only while this does, with its player as "you"; [`Cond::NONE`] for always.
     pub cond: Cond,
+    /// A spell cast by it is exiled instead of being put into a graveyard (CR 614.1a).
+    pub into_exile: bool,
 }
 
 impl Permit {
@@ -113,6 +115,7 @@ impl Permit {
         price: price::OWN,
         spells: None,
         cond: Cond::NONE,
+        into_exile: false,
     };
 }
 

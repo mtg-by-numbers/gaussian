@@ -1,0 +1,44 @@
+# p1's real instant (Oracle id c7076e2c-81f1-44ad-a4dd-45a01802d364) gains twice the damage artifacts
+# dealt p1 this turn. p2's artifact creature and another creature deal 2 combat damage each, then the
+# artifact deals 1 that is not combat damage (CR 120.1, 510.2). Artifacts dealt 3, so p1 gains 6.
+scenario a-real-instant-gains-twice-the-damage-artifacts-dealt-you-this-turn
+cites 119.3
+source cr-rule 119.3
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle c7076e2c-81f1-44ad-a4dd-45a01802d364
+def "Card B" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @i
+card p2 battlefield "Card B" as @art
+card p2 battlefield "Card C" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @art p1
+p2 attack @bear p1
+p2 pass-to p2 main2
+p2 op DEAL_DAMAGE @art p1 1
+p2 op DEAL_DAMAGE @bear p1 1
+
+[expect]
+life p1 14
+
+[actions]
+p1 op ADD_MANA p1 139264
+p2 pass
+p1 cast @i
+p1 pass
+p2 pass
+
+[expect]
+life p1 20

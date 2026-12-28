@@ -160,23 +160,14 @@ impl Cx<'_, '_> {
             let w = facts.slot_facts.get(o).copied().unwrap_or(0);
             super::fill_facts(&mut c, w, super::paid_options(slot));
         }
+        if f.reads_counters_put() {
+            c.seat_history = self.counters_put(obj, you);
+        }
         let mut cx = FilterCx {
             controller: you,
             source: e.src,
             attached: if f.reads_attached() {
-                facts
-                    .resolve(e.src)
-                    .and_then(|si| facts.slots.get(si))
-                    .map(|x| x.attached)
-                    // CR 303.4, 701.3a: a player host has no slot to resolve; the
-                    // enchanted-player atom reads it as it is.
-                    .filter(|&a| {
-                        a != 0
-                            && (facts.resolve(a).is_some()
-                                || (gx_state::event::emit::host_seat(a).is_some()
-                                    && !gx_state::mutant::on("curse-static-host-unread")))
-                    })
-                    .unwrap_or(0)
+                host_of(facts, e.src)
             } else {
                 0
             },
@@ -230,6 +221,19 @@ impl Cx<'_, '_> {
             }
         }
         pf::test(f, &c, &cx)
+    }
+
+    /// The [`gx_prog::filter::atom::seat_history`] bits of the counters put on the object `obj`
+    /// this turn, said of `you` (CR 122.6, 611.3a). The mark moves the walk by
+    /// `derive::dynamic`'s `link_moved`.
+    #[cold]
+    fn counters_put(&self, obj: u32, you: u8) -> u8 {
+        use crate::repl_index::unearth::live_links;
+        use gx_prog::spell::tally::{COUNTERS_PUT, counters_put_bits};
+        live_links(self.f.links_free, self.f.links.len())
+            .filter_map(|i| self.f.links.get(i))
+            .find(|r| r.link == COUNTERS_PUT && r.owner == obj)
+            .map_or(0, |r| counters_put_bits(r.value, you))
     }
 
     /// Engine point `attached-needs-attach-kind` (CR 301.5f): wrong, "equipped"
@@ -298,7 +302,13 @@ impl Walk<'_, '_> {
 
     /// `e`'s members in R, decided for every slot before any slot changes
     /// (613.6, F3): its fixed set once started, else its scope now.
-    pub(super) fn members(&self, e: &CeEntry, p: &Part, fixed: Option<usize>, out: &mut [u32]) {
+    pub(super) fn members(
+        &self,
+        e: &CeEntry,
+        p: &Part,
+        fixed: Option<super::Fixed>,
+        out: &mut [u32],
+    ) {
         let w = self.words;
         let stride = self.stride;
         let you = effect_controller(self.f, self.walk, e);
@@ -308,7 +318,8 @@ impl Walk<'_, '_> {
         // A fixed set (613.6) or a locked set (611.2c): its members in R, a
         // word at a time.
         let set = match fixed {
-            Some(k) => self.sets.get(k * stride..k * stride + w),
+            Some(super::Fixed::Object(o)) => return derive::put(out, o, derive::has(r, o)),
+            Some(super::Fixed::Set(k)) => self.fixed_words(k),
             None => ce_scope::set(e.scope)
                 .map(|k| self.f.locked.get(k * stride..k * stride + w).unwrap_or(&[])),
         };
@@ -337,7 +348,7 @@ impl Walk<'_, '_> {
         &self,
         e: &CeEntry,
         p: &Part,
-        fixed: Option<usize>,
+        fixed: Option<super::Fixed>,
         win: (usize, usize),
         out: &mut [u32],
     ) {
@@ -347,7 +358,10 @@ impl Walk<'_, '_> {
         let pf = self.pfs.then(|| ce::scope_filter(self.prog, e)).flatten();
         let r = self.sets.get(..w).unwrap_or(&[]);
         let set = match fixed {
-            Some(k) => self.sets.get(k * stride..k * stride + w),
+            Some(super::Fixed::Object(o)) => {
+                return derive::put(out, o, o >= win.0 && o < win.1 && derive::has(r, o));
+            }
+            Some(super::Fixed::Set(k)) => self.fixed_words(k),
             None => ce_scope::set(e.scope)
                 .map(|k| self.f.locked.get(k * stride..k * stride + w).unwrap_or(&[])),
         };
@@ -425,7 +439,13 @@ impl Walk<'_, '_> {
     /// table (CR 113.10b, 113.10c), or a printed static while its source still
     /// has its abilities.
     pub(super) fn present(&self, e: &CeEntry) -> bool {
-        if e.record != NO_RECORD || derive::has(self.started, e.effect as usize) {
+        // Engine points (CR 613.7, 702.136a, 702.109a): wrong, the haste of riot is an ability of the
+        // permanent; wrong, that of dash is none.
+        let own = ce::builtin::from_ability(e)
+            && !(e.routine == ce::BUILTIN_RIOT_HASTE_ROUTINE
+                && gx_state::mutant::on("dash-haste-is-no-ability"))
+            || e.record == NO_RECORD && gx_state::mutant::on("riot-haste-is-an-ability");
+        if !own || derive::has(self.started, e.effect as usize) {
             return true;
         }
         let src = e.src as u16 as usize;
@@ -694,4 +714,18 @@ fn word_mask(k: usize, (lo, hi): (usize, usize)) -> u32 {
     let start = lo.saturating_sub(base);
     let end = (hi - base).min(32);
     (u32::MAX << start) & (u32::MAX >> (32 - end))
+}
+
+/// What the object `src` is attached to, 0 for nothing. A player host has no slot to resolve; the
+/// enchanted-player atom reads it as it is (CR 303.4, 701.3a).
+fn host_of(facts: &Facts<'_>, src: u32) -> u32 {
+    let host = facts.resolve(src).and_then(|si| facts.slots.get(si));
+    host.map(|x| x.attached)
+        .filter(|&a| {
+            a != 0
+                && (facts.resolve(a).is_some()
+                    || (gx_state::event::emit::host_seat(a).is_some()
+                        && !gx_state::mutant::on("curse-static-host-unread")))
+        })
+        .unwrap_or(0)
 }

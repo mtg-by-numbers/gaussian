@@ -308,6 +308,20 @@ card's (`gx-core::act::entering::copying`). Asked before the order are the choic
 that way. One case is left out: a copy that enters together with a permanent whose own entry was staged
 with the batch, as nothing met it, has its copied entry staged with the answer too.
 
+What the effect that puts a permanent onto the battlefield says of it as it enters, "if it's a creature,
+it enters with a +1/+1 counter on it" or "if it's a creature, it's a Zombie in addition", is one gate
+(`gx-core::act::entering::when`; CR 614.1c, 614.12, 608.2c). The routine stages a `LinkSet` row
+`ENTERS_WHEN` behind the move (`DESIGNATE r, #ENTERS_WHEN, #filter`), and behind it the counters and effects
+it guards. The test is made of the permanent as it would exist on the battlefield, before what else replaces
+the entry reads it, and the gate goes, with what it guards when the test fails. For a permanent that may enter
+as a copy the gate waits in the `Replace` frame until that is answered (CR 616.1c). "If that card is a
+creature card" asks the card instead and has no reader here.
+
+"It enters with your choice of a flying counter or a first strike counter" (CR 614.1c, 614.12a) stages one
+counter of each kind behind the entry and the question `COUNTER_CHOICE` before them. The answer comes ahead of
+what else replaces the entry, in turn order with the other players' questions, and takes away the counters
+that were not chosen (`gx-core::control::replace::entry::counters`), so a doubler sees only the chosen kind.
+
 "Instead create one of each" of several tokens is one effect and one entry
 (`gx-core::replace::each_token`; CR 614.1a). When it applies, it takes every
 creation row of the event it meets, not only the one at the cursor, and is spent
@@ -330,7 +344,21 @@ An entry can ask something before its counters are replaced (read ahead, riot,
 unleash, devour, amplify, tribute). Phase 1 then stops at that token
 (`Phase1::Ahead`) and the frame at its `AHEAD` stage saves the place: `cursor` is
 the creation row + 1, with the applied sets of that row and of those after it. A
-`cursor` of 0 is a question about a card, before phase 1.
+`cursor` of 0 is a question about a card of the first player of the batch, before phase 1.
+
+Players answer in turn order (CR 101.4): the players before a card that asks something early
+order the effects on their own rows first. Phase 1 therefore stops at the first row of
+that card's player (`gx-core::replace::apnap::early_turn`), asks all early questions of that
+player, and goes on with their rows. The frame saves that row + 1 in `cursor`, with the bit
+`TURN` (`gx-core::replace::phase1`), which tells it from a token's place; nothing of the
+rows from there on is settled. The entry questions of the players before are asked there
+too, before the early ones. When no early choice comes sooner, phase 1 stops for such a question as
+well, at the first row after its player's, so nobody behind orders anything before it is answered. The player's rows begin at the first of their moves: a
+token made for another player can stand between a move and its question (`rider::join`). Phase 1 reads the
+state before the batch (CR 614.12), so an answer gives the rows before no new effect, and
+they are not looked at again. It can make a token for an earlier player (a devoured creature whose death is
+replaced); that player orders the token's effects when phase 1 comes to it, after what is left of the
+later player's own orders, where CR 101.4d would ask them first: not built. A batch about one player never stops there.
 
 A token made in place of a death, a sacrifice or another move goes with that move
 (`gx-core::replace::rider`; CR 614.6, 800.4a). While the batch is staged, the
@@ -463,6 +491,12 @@ resolves, while a live permanent keeps its mark. One batch making several
 such entries asks its choices in APNAP order (CR 101.4), each move grouped
 with its own mark row.
 
+A type chosen that way can switch on another permanent's "enters with an additional counter" (CR 616.1f;
+`gx-core::act::entering::retype`). The new counters join the object's row of that kind when phase 1 has
+settled one. Otherwise they are a row at the first place phase 1 has not settled, and it goes on from there:
+at the entry stage, where all is settled, the frame goes back to the early stage with that row last. So one
+effect applies unasked, and for several that differ the player gets the ordinary question (616.1).
+
 An effect that exiles an object instead of letting it leave the battlefield in any other way
 (`Effect::ExileIfLeaves`, CR 614.1a) writes that same unearthed fact by `DESIGNATE obj,
 DESIGNATE_LEAVES_EXILED`, with no end step of its own: one mark and one redirect for both.
@@ -521,7 +555,7 @@ that passes the filter as `chars` reads it (a choice, so hexproof does not matte
 Once the answers are in, `act::entering::copying::restage` stages the entry the chosen permanent's
 copiable values name (`ChEntry::copy`), else the printed one, and for a permanent one `CeAdd` of the
 built-in layer-1a routine `BUILTIN_ENTRY_COPY_ROUTINE`, in the entering batch, lasting while it is on
-the battlefield (CR 603.6a). A copied card's own "may enter as a copy" is asked again, the records staged so far say what the entry is now (CR 707.5, 614.5, 616.2; declining keeps that card as printed). A permanent that only leads back to a
+the battlefield (CR 603.6a). A created token has the text of the card it copies, so it is asked too, once its creation is settled, each token for itself, and it stops the batch at its own row (CR 707.5, 616.1g). A copied card's own "may enter as a copy" is asked again, the records staged so far say what the entry is now (CR 707.5, 614.5, 616.2; declining keeps that card as printed). A permanent that only leads back to a
 state the entry already had (the same copied values, tapped or not as it is now) is not offered: that
 is a lap of an optional loop (CR 733.2), so the asking ends whoever answers (`copying::Chain`). Cost: the
 read-ahead path of a batch whose move has such an entry; the grant gate (`act::entering::gate`)

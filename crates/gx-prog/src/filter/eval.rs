@@ -126,6 +126,13 @@ fn rare_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     })
 }
 
+/// Whether the one seat of the mask `seats` is the player chosen as earlier target `k`.
+fn is_target_seat(k: u16, seats: u8, cx: &FilterCx) -> bool {
+    (cx.target_seats.get(usize::from(k))).is_some_and(|&s| {
+        s != NO_TARGET_SEAT && seats != 0 && seats.trailing_zeros() == u32::from(s)
+    })
+}
+
 /// Evaluates a per-object this-turn history or inverse attachment atom; `None`
 /// for any other atom kind.
 #[inline]
@@ -163,30 +170,16 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         )),
         // CR 108.3, 115.1: the candidate's owner is the player chosen as
         // earlier target `value`.
-        atom::OWNER_TARGET_PLAYER => Some((
-            i16::from(
-                cx.target_seats
-                    .get(a.value as u16 as usize)
-                    .is_some_and(|&s| {
-                        let own = (c.sig >> sig::OWNER) as u8;
-                        s != NO_TARGET_SEAT && own != 0 && own.trailing_zeros() == u32::from(s)
-                    }),
-            ),
-            1,
-        )),
+        atom::OWNER_TARGET_PLAYER => {
+            let own = (c.sig >> sig::OWNER) as u8;
+            Some((i16::from(is_target_seat(a.value as u16, own, cx)), 1))
+        }
         // CR 109.4, 115.1: the candidate's controller is the player chosen as
         // earlier target `value`.
-        atom::CONTROLLER_TARGET_PLAYER => Some((
-            i16::from(
-                cx.target_seats
-                    .get(a.value as u8 as usize)
-                    .is_some_and(|&s| {
-                        let ctl = (c.sig >> sig::CTL) as u8;
-                        s != NO_TARGET_SEAT && ctl != 0 && ctl.trailing_zeros() == u32::from(s)
-                    }),
-            ),
-            1,
-        )),
+        atom::CONTROLLER_TARGET_PLAYER => {
+            let ctl = (c.sig >> sig::CTL) as u8;
+            Some((i16::from(is_target_seat(a.value as u16 & 0xFF, ctl, cx)), 1))
+        }
         // CR 301.5, 608.2h, 205.3m: the host, or a creature type shared with it.
         atom::HOST_REF => Some(super::host_ref::eval(a.value, c, cx)),
         // CR 201.2a, 105.2, 205.2a: a name, a colour or a card type in common with earlier target `value`.
@@ -210,8 +203,11 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             1,
         )),
         // CR 509.1g, 509.1h, 509.2, 603.2, 608.2h: candidate is blocked by, or blocks, the
-        // ability's source, or blocks the object the event names.
-        atom::BLOCKED_BY_SOURCE | atom::BLOCKING_SOURCE | atom::BLOCKING_EVENT_OBJECT => {
+        // ability's source, or blocks the object, or attacks the player, the event names.
+        atom::BLOCKED_BY_SOURCE
+        | atom::BLOCKING_SOURCE
+        | atom::BLOCKING_EVENT_OBJECT
+        | atom::ATTACKING_EVENT_PLAYER => {
             Some((i16::from(c.blocked_by & super::blocked_by::SOURCE != 0), 1))
         }
         // CR 509.1g, 509.1h, 509.2, 115.3: candidate is blocked by, or blocks, earlier
@@ -228,7 +224,9 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             i16::from(c.blocked_by & super::blocked_by::CONVOKED_SOURCE != 0),
             1,
         )),
-        atom::DEALT_DAMAGE_TO_PLAYER => Some((i16::from(dealt_to_player(a, c, cx)), 1)),
+        atom::DEALT_DAMAGE_TO_PLAYER | atom::COUNTERS_PUT => {
+            Some((i16::from(seat_history(a, c)), 1))
+        }
         _ => bit_lhs(a, c),
     }
 }
@@ -253,21 +251,29 @@ const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
     turn_history_lhs(a.kind, c.turn_history)
 }
 
-/// CR 120.3a, 510.2, 102.2: whether the candidate's damage record holds the
-/// controller's seat (`YOU`) or another seat (`OPPONENT`), for any damage or,
-/// with `COMBAT`, combat damage only.
-fn dealt_to_player(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
-    let m = if a.value & atom::player_damage::COMBAT != 0 {
-        u16::from(c.dealt_combat_seats)
+/// CR 120.3a, 510.2, 122.6, 102.2: whether the candidate's history with players holds what `a`
+/// asks of "you", an opponent or anyone.
+const fn seat_history(a: &Atom, c: &Candidate) -> bool {
+    use atom::{counters_put, player_damage, seat_history as h};
+    let (of, who) = if a.kind == atom::COUNTERS_PUT {
+        let plus = a.value & counters_put::PLUS_ONE != 0;
+        let of = if plus { h::PLUS_ONE } else { h::COUNTERS };
+        (of, a.value & counters_put::WHO)
     } else {
-        u16::from(c.dealt_seats)
+        let combat = a.value & player_damage::COMBAT != 0;
+        let of = if combat {
+            h::COMBAT_DAMAGED
+        } else {
+            h::DAMAGED
+        };
+        (of, a.value & player_damage::RELATION)
     };
-    let me = 1u16.checked_shl(u32::from(cx.controller)).unwrap_or(0);
-    if a.value & atom::player_damage::RELATION == atom::player_damage::YOU {
-        m & me != 0
-    } else {
-        m & !me != 0
-    }
+    let who = match who {
+        counters_put::YOU => 0b01,
+        counters_put::OPPONENT => 0b10,
+        _ => 0b11,
+    };
+    c.seat_history >> of & who != 0
 }
 
 /// Evaluates a per-object this-turn history atom against `c.turn_history`

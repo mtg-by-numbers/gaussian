@@ -71,6 +71,8 @@ fn code(d: Duration) -> u16 {
         Duration::WhileSourcePhasedIn => 10,
         // `ce::dur::END_OF_COMBAT` (CR 511.2).
         Duration::EndOfCombat => 6,
+        // `ce::dur::UNTIL_CAST` (CR 611.2a).
+        Duration::UntilSourceCast => 11,
     }
 }
 
@@ -93,4 +95,15 @@ fn every_duration_compiles_to_its_own_code() {
         assert!(!seen.contains(&got), "{d:?} shares a code");
         seen.push(got);
     }
+}
+
+/// "Until this card is cast from exile" is refused where the source is not in exile as the effect begins:
+/// it would never end (CR 611.2a).
+#[test]
+fn until_the_source_is_cast_needs_a_source_in_exile() {
+    let row = compile(&spell(Duration::UntilSourceCast), &Subtypes::default());
+    assert_eq!(
+        row.err().as_deref(),
+        Some("engine:until cast of a card not in exile")
+    );
 }

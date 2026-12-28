@@ -99,6 +99,7 @@ pub(crate) fn held(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             Some(_) if timed => return Err("engine:impulse held condition".into()),
             Some(cond) => watched(cond, c, t)?,
         },
+        into_exile: false,
     };
     let window = w::CONTROLLER.put(1) | w::FACE_DOWN.put(u16::from(face_down));
     emit(owner, n, false, (window, row), c, t)

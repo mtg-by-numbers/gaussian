@@ -97,8 +97,13 @@ holds `cast_as` and `down` at offsets 50 and 51 and `base` at 52 ([01](01-store-
 ![Pile, 48 bytes](img/11-pile.svg)
 
 The slot already holds `face` (the row up), `pile` and the status bits flipped,
-face-down, copy and transformed ([01](01-store-identity-zones.md)). This topic
+face-down and copy ([01](01-store-identity-zones.md)). This topic
 needs the store pools below; the ledger in 01 sizes and places them (D8).
+
+A "transformed permanent" (CR 701.27h) is a double-faced card or token, a modal one too, on the battlefield with
+its back face up. It is read off the slot's own card and `face` (`gx_view::chars::is_transformed`), never off what
+it copies, so nothing stores it: a permanent keeps it while it is a copy of something else, and a single-faced one
+that copies a back face has it not. A melded or merged permanent and a face-down one never are.
 
 | Need | Record | Count | Lifetime owner |
 |---|---|---|---|

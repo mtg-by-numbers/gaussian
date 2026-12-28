@@ -19,6 +19,7 @@
 //! over the pool's used rows.
 
 use gx_prog::spell::{GENERIC, Pips};
+use gx_state::event::emit::cast_as;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -26,7 +27,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
 
-use super::super::{Listing, SlotWalk, operand};
+use super::super::{Listing, SlotWalk, operand, price};
 use super::permit::Turned;
 use super::spend::Spend;
 use super::top_permit::generic;
@@ -46,6 +47,19 @@ pub const HELD_CAST_AS_COLOUR: u8 = 23;
 /// The same for an airbent card's cast, which pays {2} (CR 701.65a).
 pub const HELD_FACE_TWO: u8 = 6;
 pub const HELD_CAST_AS_TWO: u8 = 26;
+
+/// How a cast in the mode `mode` of a face with a mode of its own is paid for ([`price`]); any other
+/// mode says it itself.
+fn priced<G: GameStore>(g: &mut G, (slot, mode): (u16, u8)) -> u16 {
+    if matches!(
+        mode,
+        cast_as::HALF | cast_as::INSET | cast_as::PROTOTYPE | super::AFTERMATH
+    ) {
+        price::of(g, slot)
+    } else {
+        price::OWN
+    }
+}
 
 /// The {2} an airbent card's cast pays (CR 701.65a) in place of its mana cost
 /// `cost`. The wrong engine (`airbent-pays-mana-cost`) keeps the mana cost.
@@ -183,6 +197,32 @@ pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     rows(cx, seat, (slot, face)).is_some_and(|t| t.own.is_some())
 }
 
+/// The price ([`price`]) at which a permission lets `seat` cast the nonland card in `slot` as its
+/// face `face` for a cost now: {2} before the spell's own cost, as for its printed face.
+pub(super) fn price_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u8),
+) -> Option<u16> {
+    let t = rows(cx, seat, at)?;
+    let own = t.own.map(|s| match s {
+        Spend::No => price::OWN,
+        Spend::Colour => price::ANY_COLOUR,
+        Spend::Type => price::ANY_TYPE,
+    });
+    if t.two { Some(price::TWO) } else { own }
+}
+
+/// Whether `seat` may cast the nonland card in `slot` as its face `face` now without paying its mana
+/// cost, by a permission or as a plotted card (CR 118.9, 702.170d, 601.3e).
+pub(super) fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> bool {
+    rows(cx, seat, (slot, face)).is_some_and(|t| t.free) || super::plot::open(cx, seat, slot)
+}
+
 /// What the program's permissions on the card in `slot` let `seat` do with its face `face`
 /// ([`super::permit::terms`]). One bitmap test when no link row is used.
 fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -276,8 +316,9 @@ pub(super) fn push<
     };
     // CR 609.4b: a held permission that lets mana of any type pay prices every
     // coloured pip as generic, and its cast says so.
-    let any = held_any(cx, seat, slot);
-    let fixed = held_two(cx, seat, slot);
+    let own = rows(cx, seat, (slot, 0));
+    let any = own.and_then(|t| t.own).unwrap_or(Spend::No);
+    let fixed = own.is_some_and(|t| t.two);
     spell.cost = if fixed {
         // CR 107.3b, 118.9: {2} instead of the mana cost leaves X no choice but 0.
         spell.x = 0;
@@ -350,7 +391,8 @@ pub(super) fn held_two<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     rows(cx, seat, (slot, 0)).is_some_and(|t| t.two)
 }
 
-/// How the permissions on the card in `slot` let `seat` spend mana to cast it (CR 609.4b).
+/// How the permissions on the card in `slot` let `seat` spend mana to cast it as the face the listing
+/// asks about ([`Ctx`]'s `face_for`; CR 609.4b).
 pub(in crate::control::cast) fn held_any<
     J: Journal,
     L: FullLog + ?Sized,
@@ -361,7 +403,7 @@ pub(in crate::control::cast) fn held_any<
     seat: u8,
     slot: u16,
 ) -> Spend {
-    rows(cx, seat, (slot, 0))
+    rows(cx, seat, (slot, cx.face_for))
         .and_then(|t| t.own)
         .unwrap_or(Spend::No)
 }
@@ -369,9 +411,12 @@ pub(in crate::control::cast) fn held_any<
 /// How the spell in `slot` was cast under a held permission that lets mana of
 /// any type or colour pay for it (CR 609.4b).
 pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> Spend {
-    match g.regions().slots.get(usize::from(slot)).map(|s| s.cast_as) {
-        Some(HELD_CAST_AS) => Spend::Type,
-        Some(HELD_CAST_AS_COLOUR) => Spend::Colour,
+    let Some(mode) = g.regions().slots.get(usize::from(slot)).map(|s| s.cast_as) else {
+        return Spend::No;
+    };
+    match (mode, priced(g, (slot, mode))) {
+        (HELD_CAST_AS, _) | (_, price::ANY_TYPE) => Spend::Type,
+        (HELD_CAST_AS_COLOUR, _) | (_, price::ANY_COLOUR) => Spend::Colour,
         _ => Spend::No,
     }
 }
@@ -380,9 +425,13 @@ pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> 
 /// has no X to choose, as a spell cast without paying its mana cost has none (CR 107.3b,
 /// 118.9).
 pub(in crate::control::cast) fn paid_two<G: GameStore>(g: &mut G, slot: u16) -> bool {
-    let s = g.regions().slots.get(usize::from(slot));
-    s.is_some_and(|s| s.cast_as == HELD_CAST_AS_TWO)
-        && !gx_state::mutant::on("held-cast-for-two-announces-x")
+    for_two(g, slot) && !gx_state::mutant::on("held-cast-for-two-announces-x")
+}
+
+/// Whether the spell in `slot` was cast for {2} instead of its mana cost.
+pub(super) fn for_two<G: GameStore>(g: &mut G, slot: u16) -> bool {
+    let mode = g.regions().slots.get(usize::from(slot)).map(|s| s.cast_as);
+    mode.is_some_and(|m| m == HELD_CAST_AS_TWO || priced(g, (slot, m)) == price::TWO)
 }
 
 /// A held cast with mana of any type (face nibble [`HELD_FACE`] under the

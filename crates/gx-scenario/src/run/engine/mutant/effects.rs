@@ -25,6 +25,10 @@ group! {
     ReturnsEvenIfSourceGone,
 }
 
+/// The `gx_state::mutant::on` name each variant turns on: a card's own duration is no word of the
+/// scenario, so the engine does not end it.
+pub const POINTS: &[(M, &str)] = &[(M::EffectNeverEnds, "until-cast-never-ends")];
+
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[

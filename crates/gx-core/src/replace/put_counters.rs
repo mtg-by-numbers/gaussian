@@ -118,9 +118,8 @@ pub(super) fn apply(rows: &mut Rows<'_>, at: usize, id: u16) -> u8 {
 /// How many counters of kind `id` are put on object `me` of `rows` when `n` more
 /// of them join its row after phase 1 (`act::entering::retype`; CR 616.1f,
 /// 122.6). They are one event with the counters already there, to which every
-/// replacement has been applied: a multiplier multiplies these too, and an
-/// effect that adds has added already. Without such a row they are an event of
-/// their own. Effects whose order would be a choice (CR 616.1) refuse by name.
+/// replacement has been applied in the order its player chose: a multiplier
+/// multiplies these too, and an effect that adds has added already.
 #[cold]
 #[inline(never)]
 pub(crate) fn later<G: EmitStore + Source>(
@@ -139,35 +138,23 @@ where
     if idx.kinds() & K::AddCounters.mask() == 0 {
         return Ok(n);
     }
-    let word = |n: u32| u32::from(id) | n << 8;
     let mut ev = Event::new(K::AddCounters, 0)
         .with_a(me)
-        .with_c(word(u32::from(n)))
+        .with_c(u32::from(id) | u32::from(n) << 8)
         .with_seat(seat);
-    let joins = rows.rows().iter().any(|r| {
-        r.event_kind() == Some(K::AddCounters) && r.a == me && r.c() & 0xff == u32::from(id)
-    });
     let mut m = probe(g, pcx.prog, &idx, &ch, &ev, &EMPTY, rows.rows());
-    let mut forms = 0u8;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        let e = idx.entry(i);
-        let (form, by) = (
-            routine::form(e.routine),
-            arg::number(routine::arg(e.routine)),
-        );
-        let adds = form == routine::ADD;
-        if by > arg::MAX || !(adds || form == routine::MULTIPLY) {
+        let id = idx.entry(i).routine;
+        let adds = routine::form(id) == routine::ADD;
+        if arg::number(routine::arg(id)) > arg::MAX
+            || !(adds || routine::form(id) == routine::MULTIPLY)
+        {
             return Err(ReplError::EntryCounterReplaced);
         }
-        if adds && joins {
-            continue;
+        if !adds {
+            ev = changed(&ev, id);
         }
-        forms |= 1 << u8::from(adds);
-        ev = changed(&ev, e.routine);
-    }
-    if forms == 3 {
-        return Err(ReplError::EntryCounterReplaced);
     }
     Ok(u16::try_from(amount(&ev)).unwrap_or(u16::MAX))
 }

@@ -1,0 +1,38 @@
+# Three creatures of p2 with one name are exiled, one of them a token. p2, not the caster, investigates twice; the
+# creature of p3 with that name stays (CR 701.16a). Four seats.
+scenario the-other-player-investigates-for-each-nontoken-creature-exiled
+cites 701.16a
+source cr-rule 701.16a
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 49554441-bb48-4829-b8d6-55e687a6c2e2
+
+[setup]
+card p1 hand "Card B" as @s
+card p2 battlefield "Card A" as @a
+card p2 battlefield "Card A" as @b
+card p2 battlefield "Card A" as @t token
+card p3 battlefield "Card A" as @o
+mana p1 {W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @o battlefield
+tokens p2 2 artifact
+tokens p1 0

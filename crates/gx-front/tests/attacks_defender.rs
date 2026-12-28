@@ -175,7 +175,11 @@ fn an_attack_on_an_opponent_tests_whom_it_attacks() {
             event,
             TriggerEvent::Attacks(Filter::AllOf(vec![creature(), at]))
         );
-        assert_eq!(refusal(&on(that)), "shape:attacked player");
+        // "That player" is the one attacked (CR 508.3a): the event says whose it is.
+        let (event, effects) = triggered(&on(that));
+        assert!(event.names_attacked(), "{event:?}");
+        let subject = PlayerSet::One(PlayerRef::EventSubject);
+        assert_eq!(effects, [Effect::LoseLife(subject, Num::Fixed(1))]);
     }
 }
 
@@ -363,7 +367,7 @@ fn defender_count_attack_lowers_and_rejects_other_shapes() {
     // A `by`, a second/non-source attacker, or a planeswalker set still refuses.
     assert_eq!(refusal(&mk(me, YOU, &players)), "shape:attack by");
     let any = r#"{"args":"Creature","kind":"CardType"}"#;
-    assert_eq!(refusal(&mk(any, "null", &players)), "PlayerSet::Matching");
+    assert_eq!(refusal(&mk(any, "null", &players)), "shape:attack defenders");
     let walkers = format!(r#"{{"PlayersAndPlaneswalkers":{matching}}}"#);
     assert_eq!(refusal(&mk(me, "null", &walkers)), "PlayerSet::Matching");
 }

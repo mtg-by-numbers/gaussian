@@ -110,7 +110,7 @@ pub(super) fn provides(
     {
         return Ok(false);
     }
-    if derive::has(w.started, x0.ce.effect as usize) && w.fixed_set(x0.ce.effect).is_some() {
+    if w.fixed(&x0.ce).is_some() {
         return Ok(false);
     }
     if !group_rw(w, buf, y_mask, x_mask) {
@@ -137,7 +137,7 @@ pub(super) fn waits_on_counter(w: &Walk<'_, '_>, group: &[Entry], from: u64) -> 
     if x0.ce.layer != layer::L6 {
         return false;
     }
-    if derive::has(w.started, x0.ce.effect as usize) && w.fixed_set(x0.ce.effect).is_some() {
+    if w.fixed(&x0.ce).is_some() {
         return false;
     }
     let mut read_kw = 0u64;

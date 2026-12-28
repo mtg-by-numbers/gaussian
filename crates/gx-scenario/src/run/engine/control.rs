@@ -60,6 +60,29 @@ impl<G: Layout> Game<G> {
         })
     }
 
+    /// Binds each handle to a card of its seat: a seat may hold a card another holds, or two of one
+    /// card, and each handle has its own.
+    fn bind_dealt(&mut self, handles: Vec<(String, u16, u8)>) -> Result<(), Refusal> {
+        for (h, card, owner) in handles {
+            let r = self.g.regions();
+            let slot = (0..r.slots.len())
+                .find(|&i| {
+                    let s = &r.slots[i];
+                    !zone::bit(r.free, i)
+                        && s.card == card
+                        && s.owner() == owner
+                        && !self.handles.values().any(|b| usize::from(b.obj.slot) == i)
+                })
+                .ok_or_else(|| refused("handle card not created"))?;
+            let obj = ObjRef {
+                slot: slot as u16,
+                incarnation: r.slots[slot].incarnation,
+            };
+            self.handles.insert(h, Bound { obj, card });
+        }
+        Ok(())
+    }
+
     /// `start game` (16, CR 103): every `card pN library` line is that seat's
     /// deck, in file order; `control::game` deals from the tape, and the run
     /// stops at the first mulligan decision. A statement's refusal carries
@@ -98,7 +121,7 @@ impl<G: Layout> Game<G> {
                             .ok_or_else(|| at(st.line)(refused("seat past the game")))?
                             .push(id);
                         if let (0, Some(h)) = (i, handle) {
-                            handles.push((h.clone(), id));
+                            handles.push((h.clone(), id, owner.0));
                         }
                     }
                 }
@@ -121,7 +144,7 @@ impl<G: Layout> Game<G> {
                         .ok_or_else(|| at(st.line)(refused("seat past the game")))?
                         .push(id);
                     if let Some(h) = handle {
-                        handles.push((h.clone(), id));
+                        handles.push((h.clone(), id, owner.0));
                         self.cmdr_handles.push(h.clone());
                     }
                 }
@@ -166,17 +189,7 @@ impl<G: Layout> Game<G> {
             });
         self.tape.deal_next = None;
         dealt.map_err(at(0))?;
-        for (h, card) in handles {
-            let r = self.g.regions();
-            let slot = (0..r.slots.len())
-                .find(|&i| !zone::bit(r.free, i) && r.slots[i].card == card)
-                .ok_or_else(|| at(0)(refused("handle card not created")))?;
-            let obj = ObjRef {
-                slot: slot as u16,
-                incarnation: r.slots[slot].incarnation,
-            };
-            self.handles.insert(h, Bound { obj, card });
-        }
+        self.bind_dealt(handles).map_err(at(0))?;
         self.mutate_deal(sc).map_err(at(0))?;
         self.ext_dealt().map_err(at(0))
     }

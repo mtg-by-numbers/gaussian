@@ -1,0 +1,53 @@
+# A real permanent (Oracle id e4625704-1d52-44e4-804f-2f45644d76ac) lets p1 cast one permanent
+# spell of each permanent type from the graveyard on each of p1's turns. A Room there (Oracle id
+# f7574379-d10e-4bbf-b0b1-13feee753d8b) is an enchantment spell as either half, and p1 chooses the
+# half (CR 709.3, 601.3e). The second half is cast for its own mana cost, its door is the one
+# unlocked, and no other enchantment spell may be cast that way this turn. Four seats.
+scenario a-real-room-is-cast-from-the-graveyard-as-either-half
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast faces permission oracle multiplayer
+def "Yard Captain" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Twin Room" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Yard Captain" as @from
+card p1 battlefield "Plain Bear" as @bear
+card p1 graveyard "Twin Room" as @one
+card p1 graveyard "Twin Room" as @two
+mana p1 {W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @one grave-other-1
+castable-as @one grave-other-2
+not-castable-as @one grave-other-3
+not-castable-as @one grave-enchantment
+
+[actions]
+p1 cast @one as grave-other-2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+stats @bear 3 3
+pool p1 2
+not-castable-as @two grave-other-1
+not-castable-as @two grave-other-2

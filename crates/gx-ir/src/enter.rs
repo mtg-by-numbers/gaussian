@@ -11,6 +11,7 @@
 use crate::effect::Counter;
 use crate::filter::{Colour, Filter};
 use crate::flow::{Cond, DayNight};
+use crate::keyword::Keyword;
 use crate::value::Value;
 
 /// A permanent's replacement on how other objects its controller will control
@@ -26,6 +27,18 @@ pub struct Grant {
     /// The number of counters: a constant or the count of a set taken before
     /// the batch (CR 614.12).
     pub amount: Value,
+}
+
+/// "If it's a creature, it enters with a +1/+1 counter on it", said by the effect that puts the
+/// permanent onto the battlefield (CR 614.1c, 614.1d, 614.12).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntersWhen {
+    /// What it must be as it enters, not where it was (CR 614.12).
+    pub test: Filter,
+    /// It enters tapped (CR 614.1d).
+    pub tapped: bool,
+    /// It enters with these counters (CR 122.6).
+    pub counters: Vec<(Counter, Value)>,
 }
 
 /// A choice its controller makes as it enters (CR 614.1c, 614.12); the
@@ -139,4 +152,22 @@ pub struct Entry {
     /// (CR 732.1, 614.1c): the game's designation named in the batch that
     /// makes the permanent, when the game has neither.
     pub neither_becomes: Option<DayNight>,
+    /// "If it was kicked, it enters with [counters] and with flying": the keyword it has besides the
+    /// counters of its one conditional amount ([`Value::When`]), for as long as it is there (CR 614.1c,
+    /// 702.33d). No ability of the card, so a copy of the permanent does not have it (CR 707.2).
+    pub gives: Option<Keyword>,
+    /// "It enters with your choice of a flying counter or a first strike counter" (CR 614.1c, 614.12a).
+    pub either: Option<CounterChoice>,
+}
+
+/// "It enters with your choice of" one counter of these kinds (CR 614.1c, 614.12a, 122.1).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CounterChoice {
+    /// The kinds to choose from.
+    pub kinds: Vec<Counter>,
+    /// One counter each of as many different kinds as this; the choice is the kinds it goes without
+    /// when that is one less than all of them.
+    pub take: u8,
+    /// Only if this holds as it enters ("this escapes with", CR 702.138c).
+    pub when: Option<Cond>,
 }

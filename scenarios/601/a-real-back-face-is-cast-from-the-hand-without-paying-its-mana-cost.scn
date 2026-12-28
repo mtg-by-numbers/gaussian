@@ -1,0 +1,38 @@
+# A real permanent (Oracle id 730e39e6-c61d-48b5-8827-bfd952bf1be7) lets p1 cast spells from the
+# hand without paying their mana costs. A modal double-faced card (Oracle id
+# 92023a5d-a143-4950-a71b-d736e6b8e959) is cast with its back face up that way (CR 118.9,
+# 712.8b): the permanent is an enchantment. p1 has no mana. Four seats.
+scenario a-real-back-face-is-cast-from-the-hand-without-paying-its-mana-cost
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast faces oracle multiplayer
+def "Free Hand" oracle 730e39e6-c61d-48b5-8827-bfd952bf1be7
+def "Elder Bridge" oracle 92023a5d-a143-4950-a71b-d736e6b8e959
+
+[setup]
+card p1 battlefield "Free Hand" as @free
+card p1 hand "Elder Bridge" as @card
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @card free
+castable-as @card free-other
+
+[actions]
+p1 cast @card as free-other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+has-type @card enchantment
+not-type @card creature

@@ -99,10 +99,12 @@ fn arith_registers_its_kinds() {
         "DistinctProperty::ManaValues",
         "DistinctProperty::CreatureTypes",
         "Expr::LargestSharedGroup",
+        "DistinctProperty::ColorPairs",
+        "DistinctProperty::CounterTypes",
     ] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::KINDS.len(), 43);
+    assert_eq!(arith::KINDS.len(), 45);
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.

@@ -29,6 +29,8 @@ mod run_twice;
 mod runs;
 #[path = "corpus/scoped.rs"]
 mod scoped;
+#[path = "corpus/twins.rs"]
+mod twins;
 #[path = "corpus/spell_entry.rs"]
 mod spell_entry;
 

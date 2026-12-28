@@ -203,8 +203,15 @@ fn texts(op: Opcode) -> &'static [&'static str] {
         Opcode::ImpulseExile => &["IMPULSE_EXILE ctx.controller, r0, #0"],
         Opcode::Roll => &["ROLL r3, r0, ctx.controller"],
         Opcode::Shield => &["SHIELD r1, r0, #128"],
+        Opcode::CopyCard => &["SET_ADD s0, r1, #0\nCOPY_CARD s0, r0, ctx.controller"],
         _ => &[],
     }
+}
+
+/// The rows a run emits even when its amount is 0: the card is put in the set register, and that
+/// register keeps the copies alone, so the card goes from it (CR 707.12). No other op writes one.
+fn rows_of_none(op: Opcode) -> u32 {
+    if op == Opcode::CopyCard { 2 } else { 0 }
 }
 
 /// Every op with a `val` operand is an amount or says why it is not; the amount's operand is a `val`.
@@ -231,11 +238,11 @@ fn every_val_op_is_on_a_list() {
 }
 
 /// What a run did: its result, the rows emitted, and the board after.
-fn outcome(text: &str, amount: u32) -> (String, bool) {
+fn outcome(op: Opcode, text: &str, amount: u32) -> (String, bool) {
     let (mut b, perm) = Board::new();
     let before = b.snapshot();
     let r = b.run(&format!("{text}\nRET"), &[0, perm.to_u32(), 1], amount);
-    let quiet = matches!(r, Ok(0) | Err(_)) && b.snapshot() == before;
+    let quiet = r.as_ref().ok().is_none_or(|&n| n == rows_of_none(op)) && b.snapshot() == before;
     (format!("{r:?}"), quiet)
 }
 
@@ -246,12 +253,12 @@ fn a_negative_amount_does_nothing() {
     let mut bad = Vec::new();
     for &(op, _) in &AMOUNTS {
         for text in texts(op) {
-            let (zero, quiet) = outcome(text, 0);
+            let (zero, quiet) = outcome(op, text, 0);
             if !quiet {
                 bad.push(format!("{text} with 0 changed the board: {zero}"));
             }
             for amount in [u32::MAX, i32::MIN as u32] {
-                let (got, quiet) = outcome(text, amount);
+                let (got, quiet) = outcome(op, text, amount);
                 if got != zero || !quiet {
                     bad.push(format!("{text} with {}: {got}, 0 gives {zero}", amount as i32));
                 }

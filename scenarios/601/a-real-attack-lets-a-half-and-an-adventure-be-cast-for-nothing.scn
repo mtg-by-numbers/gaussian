@@ -1,0 +1,88 @@
+# Whenever the attacker attacks, four cards are exiled and its controller may cast noncreature spells
+# from among them this turn without paying their mana costs (Oracle id
+# aeaf7768-ed67-487d-8506-e667babb88ba). A spell has the characteristics of the face it is cast as (CR
+# 601.3e): either half of a split card (709.3; Oracle id ae92942b-919c-4ea9-b693-85fcef765d5a), never
+# fused (702.102a; Oracle id 9842734c-1eac-4509-a731-4c22017ae586), the Adventure of a creature card but
+# not the creature (716.3; Oracle id 7e84aff5-2cb6-4214-befd-3d2de31229e5), and the artifact on the back
+# of a modal creature card but not its front (712.8b; Oracle id 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389).
+# There is no mana.
+scenario a-real-attack-lets-a-half-and-an-adventure-be-cast-for-nothing
+cites 601.3e
+source cr-rule 601.3e
+seats 2
+format duel
+tag trigger combat exile cast free split oracle
+def "Stand-in Monk" oracle aeaf7768-ed67-487d-8506-e667babb88ba
+def "Burn Freeze" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+def "Break Both" oracle 9842734c-1eac-4509-a731-4c22017ae586
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+def "Death God" oracle 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389
+def "Chest" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "Banner" oracle 022dae2e-7fc3-486e-9168-59652d9ab21c
+
+[setup]
+card p1 battlefield "Stand-in Monk" as @monk
+card p1 library "Burn Freeze" as @fi
+card p1 library "Break Both" as @fu
+card p1 library "Rose Beast" as @ad
+card p1 library "Death God" as @god
+card p2 battlefield "Chest" as @chest
+card p2 battlefield "Banner" as @banner
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @monk p2
+p1 pass
+p2 pass
+
+[expect]
+zone @fi exile
+zone @god exile
+castable-as @fi plotted-left
+castable-as @fi plotted-right
+not-castable-as @fi plotted
+not-castable-face @fi 2 half
+not-castable-as @ad plotted-other
+not-castable-as @god plotted-other
+
+[actions]
+p1 cast @fi as plotted-right target @chest
+p1 pass
+p2 pass
+
+[expect]
+zone @fi graveyard
+tapped @chest
+count p1 hand 1
+pool p1 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+castable-as @fu plotted-left
+castable-as @fu plotted-right
+not-castable-as @fu plotted-fused
+castable-as @ad plotted-other
+not-castable-as @ad plotted
+castable-as @god plotted-other
+not-castable-as @god plotted
+
+[actions]
+p1 cast @ad as plotted-other
+p1 pass
+p2 pass
+p1 cast @god as plotted-other
+p1 pass
+p2 pass
+
+[expect]
+zone @ad exile
+not-castable-as @ad plotted-other
+zone @god battlefield
+back-face-up @god
+pool p1 0

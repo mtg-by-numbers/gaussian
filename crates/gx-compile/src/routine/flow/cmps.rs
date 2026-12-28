@@ -226,6 +226,39 @@ pub(super) fn retest(
     Ok(())
 }
 
+/// A condition `k` of the event alone (CR 603.2). What the player attacked is, "a player who has
+/// more life than you" (CR 508.3a), no row kind asks: the row runs the ops the routine holds for it
+/// (`layout::tested`), which the ability jumps over as it resolves. Any other writes nothing here.
+pub(super) fn on_event(
+    k: &C,
+    c: &mut super::Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    if !super::super::follow::names_attacked() {
+        return Ok(());
+    }
+    let (at, next, named) = (t.lines.len(), t.next, t.reads_event_subject);
+    t.reads_event_subject = false;
+    t.lines.push(String::new());
+    let asked = retest(k, c, t);
+    if t.reads_event_subject {
+        asked?;
+        // Wrong compile (scenario mutant): the ability asks again as it resolves.
+        let past = match crate::toggle::on("attacked-player-tested-again") {
+            true => at + 1,
+            false => t.pc(),
+        };
+        if let Some(l) = t.lines.get_mut(at) {
+            *l = format!("JUMP #{past}");
+        }
+        return Ok(());
+    }
+    // The source's defending player has kinds of its own (dethrone).
+    (t.next, t.reads_event_subject, c.asks) = (next, named, None);
+    t.lines.truncate(at);
+    Ok(())
+}
+
 /// "If you win the flip" (CR 705.2): `FLIP rF, ctx.controller`, then 1 in a
 /// register when the controller, calling heads, wins (heads is 0).
 pub(super) fn flip_won(t: &mut super::Text<'_>) -> Result<String, Refusal> {

@@ -77,8 +77,8 @@ pub enum Site {
     /// holding its event group (CR 603.3d, 603.2c): what [`Site::Other`] is, and
     /// the total over the event group is read.
     TriggerTarget,
-    /// A watch of the spells cast (CR 601.2i): what [`Site::Other`] is, and the cost the spell
-    /// was cast for is read as it becomes cast.
+    /// A watch of the spells cast (CR 601.2i): what [`Site::Other`] is, and the zone the spell
+    /// was cast from and the cost it was cast for are read as it becomes cast.
     CastWatch,
     /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
@@ -391,6 +391,22 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
                 value,
             )));
         }
+        // CR 122.6, 102.2: counters put on it by "you", an opponent or anyone this turn.
+        Filter::CountersPut { by, plus_one } => {
+            use atom::counters_put as cp;
+            let who = match by {
+                Some(Relation::You) => cp::YOU,
+                Some(Relation::Opponent) => cp::OPPONENT,
+                None => cp::ANYONE,
+                Some(_) => return Some(Err("engine:filter counters put relation".into())),
+            };
+            let value = who | if *plus_one { cp::PLUS_ONE } else { 0 };
+            return Some(Ok(Lit::Atom(
+                atom::COUNTERS_PUT,
+                [cmp::EQ, cmp::NE][usize::from(neg)],
+                value,
+            )));
+        }
         _ => return None,
     };
     Some(Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1)))
@@ -453,7 +469,7 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
         Filter::Token => st(status::TOKEN),
         Filter::Attacking => st(status::ATTACKING),
         Filter::Blocking => st(status::BLOCKING),
-        // CR 712.6, 701.27: the slot's TRANSFORMED bit.
+        // CR 701.27h: the signature says it.
         Filter::Transformed => st(status::TRANSFORMED),
         // CR 708.2, 406.3: the slot's FACE_DOWN bit.
         Filter::FaceDown => st(status::FACE_DOWN),
@@ -473,6 +489,14 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
 /// A test of how a spell on the stack was cast or of what it targets.
 fn cast_or_targets(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
     Ok(match f {
+        // CR 601.2a, 601.2f, 601.2i: the zone a spell is cast from, read only where a cost is set and
+        // as the spell becomes cast.
+        Filter::CastFrom(z) => {
+            if !matches!(site, Site::SpellCost | Site::CastWatch) {
+                return Err("engine:cast from filter site".into());
+            }
+            sig_lit(sig::CAST_FROM + zone_code(*z), neg)
+        }
         // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
         // CR 115.9b: some target passes the clauses `build` adds for it.
         Filter::HasTargetMatching(_) => stack::fact(stack::matched(), neg),
@@ -555,7 +579,8 @@ pub(super) fn literal(
         | Filter::DealtDamageTo(_)
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
-        | Filter::DealtDamageToPlayer { .. } => return Err("compile:filter literal".into()),
+        | Filter::DealtDamageToPlayer { .. }
+        | Filter::CountersPut { .. } => return Err("compile:filter literal".into()),
         // CR 113.1c, 113.3: an ability on the stack, of either sort or of one (`stack`).
         Filter::StackAbility(a) => stack::sort(*a, neg)?,
         // CR 701.42b, 201.2a: in a meld set a name in the IR is the name of the
@@ -603,13 +628,8 @@ pub(super) fn literal(
             relation::shares(f, neg, site)?
         }
         Filter::SharesColourAmong(a) => colour_among_lit(*a, neg),
-        // CR 601.2a, 601.2f, 601.2i: the zone a spell is cast from, read only where a cost is set
-        // and as the spell becomes cast.
-        Filter::CastFrom(z) if matches!(site, Site::SpellCost | Site::CastWatch) => {
-            sig_lit(sig::CAST_FROM + zone_code(*z), neg)
-        }
-        Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
-        Filter::HasTargetMatching(_)
+        Filter::CastFrom(_)
+        | Filter::HasTargetMatching(_)
         | Filter::HasTargetPlayer(_)
         | Filter::NthCast(..)
         | Filter::Warped
@@ -636,6 +656,11 @@ fn colour_among_lit(a: ColourAmong, neg: bool) -> Lit {
 /// [`defender::OTHER`]) or of "attacking you or a planeswalker you control"
 /// (`atom::ATTACKING_SEAT_OR_WALKER`: `You` only; CR 508.1b, 506.4c).
 fn attacking(kind: u8, r: Relation, neg: bool) -> Result<Lit, Refusal> {
+    // CR 603.2: the player the event names has an atom of its own.
+    if (kind, r) == (atom::ATTACKING_SEAT, Relation::EventSubject) {
+        let op = if neg { cmp::NE } else { cmp::EQ };
+        return Ok(Lit::Atom(atom::ATTACKING_EVENT_PLAYER, op, 1));
+    }
     let code = match (r, kind) {
         (Relation::You, _) => defender::YOU,
         (Relation::Opponent, atom::ATTACKING_SEAT_OR_WALKER) => defender::OTHER,
@@ -757,10 +782,14 @@ pub(crate) fn compile_in(
     sx: &Scratch<'_>,
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
-    // CR 509.1g, 603.2: the source's pairs and the event object's share one bit.
-    if pf.holds(atom::BLOCKING_EVENT_OBJECT)
-        && (pf.holds(atom::BLOCKING_SOURCE) || pf.holds(atom::BLOCKED_BY_SOURCE))
-    {
+    // CR 509.1g, 603.2: the source's pairs, the event object's and the attacks on the event's
+    // player share one bit.
+    let shared = [
+        pf.holds(atom::BLOCKING_SOURCE) || pf.holds(atom::BLOCKED_BY_SOURCE),
+        pf.holds(atom::BLOCKING_EVENT_OBJECT),
+        pf.holds(atom::ATTACKING_EVENT_PLAYER),
+    ];
+    if shared.iter().filter(|x| **x).count() > 1 {
         return Err("engine:filter blocking two objects".into());
     }
     // CR 400.7e: one word holds the event's object or what it became, never both.

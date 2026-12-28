@@ -709,7 +709,7 @@ fn exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             all || r
                 .slots
                 .get(usize::from(si))
-                .is_some_and(|s| s.owner() == seat)
+                .is_some_and(|s| s.owner() == seat && !zone::no_card(s, r.n))
         })
         .count()
 }

@@ -154,7 +154,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         match holder {
             GroupHolder::Pending { row, p } if p.flags & pflag::GROUP_LKI == 0 => {
-                self.save_row::<{ region::PENDING }>(
+                self.save_row::<{ region::PENDING }, _>(
                     target::PENDING,
                     Pending::SIZE * row,
                     &pending_to_bytes(&p),

@@ -45,10 +45,15 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
 /// that is a count (`spell_legs::MAX_PER_COUNT`) included, as the scenario
 /// language's `OncePerTurnDropped` drops its limit words
 /// (`gx-scenario::run::engine::program::words::cost_legs`).
-fn use_limits(limits: &gx_ir::ability::Limits, legs: &mut Vec<spell::Leg>) {
+fn use_limits(
+    limits: &gx_ir::ability::Limits,
+    body: &Body,
+    legs: &mut Vec<spell::Leg>,
+) -> Result<(), Refusal> {
+    repeated_phases(limits, body)?;
     if crate::toggle::on("once-per-turn-dropped") {
         legs.retain(|l| l.kind != gx_prog::spell_legs::MAX_PER_TURN);
-        return;
+        return Ok(());
     }
     let once = |kind| spell::Leg {
         kind,
@@ -61,6 +66,19 @@ fn use_limits(limits: &gx_ir::ability::Limits, legs: &mut Vec<spell::Leg>) {
     if limits.once {
         legs.push(once(gx_prog::spell_legs::ONCE_EVER));
     }
+    Ok(())
+}
+
+/// The turn's plan holds eight added phases and steps, and a used one keeps its place: an ability
+/// with no use limit that adds a combat phase and a main phase would stop the game at its fifth
+/// activation in a turn. Refused until used entries are freed (CR 500.8).
+fn repeated_phases(limits: &gx_ir::ability::Limits, body: &Body) -> Result<(), Refusal> {
+    use gx_ir::effect::Effect::AddCombat;
+    let adds = |e: &&gx_ir::effect::Effect| matches!(e, AddCombat { then_main: true });
+    if !limits.once && !limits.once_each_turn && crate::walk::all(&body.effects).iter().any(adds) {
+        return Err("engine:a combat and a main phase added by a repeatable activation".into());
+    }
+    Ok(())
 }
 
 pub(crate) fn ability_row(
@@ -93,7 +111,7 @@ pub(crate) fn ability_row(
         Some(cond) => parts::act_mode::push(cond, &mut legs, st)?,
         None => {}
     }
-    use_limits(limits, &mut legs);
+    use_limits(limits, body, &mut legs)?;
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs, st)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
@@ -104,7 +122,7 @@ pub(crate) fn ability_row(
     let (modes, mode_targets, targets, extra_up_to) =
         parts::ability_modal_targets(body, &legs, st)?;
     let picks = super::upto::picks(body, &targets, (modes, false))?;
-    let mut c = routine::compile(body, st)?;
+    let mut c = routine::compile_activated(body, cost, st)?;
     // CR 602.5b, 500.4: the leg of a count of one kind of event reads the ability's watch.
     if let Some(cond) = &limits.cond {
         parts::act_mode::name_watches(cond, &mut legs, &mut c.watches, st)?;
@@ -387,7 +405,7 @@ pub(super) fn abilities<'a>(
                 crate::cycling::scoped_static(x, st, row, granted)?;
             }
             Ability::Scoped(x) => {
-                let (t, e) = crate::cycling::row(x, st, row)?;
+                let (t, e) = crate::cycling::row(x, st, row, granted)?;
                 ta.push(t);
                 ea.push(e);
             }

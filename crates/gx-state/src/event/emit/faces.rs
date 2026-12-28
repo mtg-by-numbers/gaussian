@@ -160,7 +160,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// `SetFace` (11 "Face changes"): face `c` is up, with a new timestamp
-    /// (CR 613.7g, 712.15). Transform and convert toggle `TRANSFORMED`;
+    /// (CR 613.7g, 712.15). What is transformed (701.27h) is read off the face;
     /// flip sets `FLIPPED` (710.4); meld allocates a pile and shows the
     /// combined back face (701.42a, 713.5c); day-night sets the game's
     /// designation (732.1); unlock gives a door its designation (709.5c).
@@ -216,15 +216,17 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(touched(si));
         }
         let face = u8::try_from(ev.c()).map_err(|_| EmitError::BadOperand(k))?;
-        let bit = match ev.cause {
-            face_change::TRANSFORM | face_change::CONVERT => status::TRANSFORMED,
-            face_change::FLIP => status::FLIPPED,
+        let flips = match ev.cause {
+            face_change::TRANSFORM | face_change::CONVERT => false,
+            face_change::FLIP => true,
             _ => return Err(EmitError::BadOperand(k)),
         };
         self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
-        self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        if flips {
+            self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        }
         // Engine point (CR 712.15): turning over makes a new object, no damage on it.
-        if bit == status::TRANSFORMED && crate::mutant::on("transform-clears-damage") {
+        if !flips && crate::mutant::on("transform-clears-damage") {
             self.forget_damage(si, ev)?;
         }
         self.transform_new_object(si, ev)?;
@@ -232,13 +234,11 @@ impl<B: MarkOps> Regions<'_, B> {
         let s = self.slot_mut(si, ev)?;
         s.face = face;
         // Engine point (CR 613.7g): a transform or convert keeps the old timestamp.
-        if !(bit == status::TRANSFORMED && crate::mutant::on("transform-keeps-timestamp")) {
+        if flips || !crate::mutant::on("transform-keeps-timestamp") {
             s.timestamp = ts;
         }
-        if bit == status::FLIPPED || crate::mutant::on("transformed-status-sticks") {
-            s.status |= bit;
-        } else {
-            s.status ^= bit;
+        if flips {
+            s.status |= status::FLIPPED;
         }
         Ok(touched(si))
     }

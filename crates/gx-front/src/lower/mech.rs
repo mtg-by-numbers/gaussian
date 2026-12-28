@@ -53,6 +53,13 @@ pub const LOWERED: &[&str] = &[
     // `super::attach`: a test of the chosen host; in any other filter it still refuses.
     "ObjectFilter::CouldBeEnchantedBy",
     "Operation::AttachEach",
+    // `super::chosen`: one of the abilities the text lists, or one or more colours, chosen as the
+    // ability resolves; any other use refuses where it is read.
+    "ValueKind::Ability",
+    "Change::ChosenAbility",
+    "Operand::Term[CheckHasable/TheChosenAbility]",
+    "ChoiceCount::AtLeast",
+    "KeywordAction::ChooseProtection",
     "EnchantHosts::Permanents",
     "EnchantHosts::Players",
     "Keyword::Protection",
@@ -61,6 +68,10 @@ pub const LOWERED: &[&str] = &[
     "Keyword::Prowess",
     "Protection::Objects",
     "Protection::Each",
+    // `history::object`: what an object did this turn.
+    "HistoryWindow::ThisCombat",
+    "ObjectFilter::Condition",
+    "ObjectRef::Candidate",
 ];
 
 /// The `Ability::Mechanic` names that lower.

@@ -1,0 +1,59 @@
+# 84dc94b2-95fb-4d53-aaa2-191cb645639f makes two tokens of the one 9e2adca5-f39c-4a09-bcce-8238ebac2c4a creates. Each is a copy of
+# 42226b87-0746-4ebf-9fd0-108d508462af and has a choice of its own (CR 707.5, 616.1g): one enters as a 2/2, one as the card
+# that enters with three counters. Neither is offered the other: they enter at the same time.
+scenario each-of-two-real-token-copies-chooses-what-it-copies
+cites 707.5 616.1g
+source cr-rule 707.5
+seats 4
+format commander
+tag copy token entry oracle multiplayer
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Stand-in Hulk" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Spell" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+def "Doubler" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+
+[setup]
+card p1 battlefield "Doubler" as @d
+card p1 battlefield "Stand-in Mimic" as @m counter +1/+1 1
+card p3 battlefield "Stand-in Hulk" as @hulk counter +1/+1 3
+card p3 battlefield "Moss Bear" as @bear
+card p1 hand "Twin Spell" as @s
+await-copy @t1 @m
+await-copy @t2 @m
+mana p1 {U}{U}{W}{W}{G}{G}{R}{R}{9}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+decision p1 choose
+offered choose @hulk
+offered choose @bear
+
+[actions]
+p1 choose @hulk
+
+[expect]
+tokens p1 2 creature
+stats @t1 2 2
+counter @t1 +1/+1 0
+stats @t2 3 3
+counter @t2 +1/+1 3
+decision p1 priority main1

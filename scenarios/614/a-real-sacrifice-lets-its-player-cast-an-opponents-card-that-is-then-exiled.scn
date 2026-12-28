@@ -1,0 +1,64 @@
+# An ability exiles a target instant or sorcery card of an opponent's graveyard for its controller to cast this turn with
+# mana of any type; the spell is exiled instead of going to a graveyard (Oracle id
+# f589e5ee-399c-4613-b7a2-9ab2866cc830; CR 614.1a, 609.4b). Its other ability sees the cast of a spell its controller
+# does not own. A card not cast stays in exile, and the permission ends with the turn (CR 514.2).
+scenario a-real-sacrifice-lets-its-player-cast-an-opponents-card-that-is-then-exiled
+cites 614.1a
+source cr-rule 614.1a
+seats 3
+format commander
+tag exile permission graveyard cast mana oracle multiplayer
+def "Stand-in Advisor" oracle f589e5ee-399c-4613-b7a2-9ab2866cc830
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @a tapped
+card p1 battlefield "Stand-in Bear" as @x1
+card p1 battlefield "Stand-in Bear" as @x2
+card p2 graveyard "Stand-in Bolt" as @b2
+card p3 graveyard "Stand-in Bolt" as @b3
+mana p1 {W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0 target @b2
+p1 choose @x1
+p1 pass
+p2 pass
+p3 pass
+p1 activate @a ability 0 target @b3
+p1 choose @x2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+castable-as @b2 held-any
+castable-as @b3 held-any
+
+[actions]
+p1 cast @b2 as held-any target p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 37
+zone @b2 exile
+counter @a +1/+1 1
+pool p1 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+zone @b3 exile
+not-castable-as @b3 held-any

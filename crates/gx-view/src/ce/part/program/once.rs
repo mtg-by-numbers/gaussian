@@ -77,6 +77,11 @@ macro_rules! items {
             let _ = (card, face);
             0
         }
+        /// Whether some row asks for the first time a permanent became tapped this turn
+        /// (`gx_prog::spell::first_tapped`; CR 603.2). False by default.
+        fn has_first_tap(&self) -> bool {
+            false
+        }
         /// Whether some card has miracle (CR 702.94a): the first card drawn in a turn is looked at
         /// only then. False by default.
         fn has_miracle(&self) -> bool {

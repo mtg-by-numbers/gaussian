@@ -524,8 +524,7 @@ impl Active {
             name: 0,
             blocked_by: 0,
             // CR 120.3a: a spell has dealt no damage.
-            dealt_seats: 0,
-            dealt_combat_seats: 0,
+            seat_history: 0,
             desig: 0,
             host: 0,
         };
@@ -592,8 +591,7 @@ pub(super) fn face_candidate(
         name: 0,
         blocked_by: 0,
         // CR 120.3a: a spell has dealt no damage.
-        dealt_seats: 0,
-        dealt_combat_seats: 0,
+        seat_history: 0,
         desig: 0,
         host: 0,
     }

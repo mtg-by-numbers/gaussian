@@ -70,7 +70,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     };
     match super::filter::set(objects)? {
         // CR 118.3, 400.7j: a card exiled to pay a cost is the card it became there.
-        cards @ (ObjSet::MovedWhere(..) | ObjSet::One(ObjRef::Paid(..))) => {
+        cards @ (ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::One(ObjRef::Paid(..))) => {
             Ok(Effect::ExiledGains(cards, gain))
         }
         _ => Err(shape("effect on an object subject")),

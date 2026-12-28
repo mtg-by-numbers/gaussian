@@ -27,6 +27,7 @@
 use super::super::filter::{comparison, number, relation_of, set};
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation, Zone};
@@ -50,6 +51,140 @@ pub(in crate::lower) fn unbound(v: &Value, b: i64) -> Value {
         Value::Arr(a) => Value::Arr(a.iter().map(|x| unbound(x, b)).collect()),
         Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), unbound(x, b))).collect()),
         other => other.clone(),
+    }
+}
+
+/// Whether the instructions `steps` discard cards, which are the same before and after (CR 701.9a).
+fn discards(steps: &[Value], r: i64) -> bool {
+    steps.iter().any(|s| {
+        let a = args(s);
+        a.get("result").and_then(Value::int) == Some(r)
+            && matches!(
+                a.get("operation").and_then(kind),
+                Some("Discard" | "DiscardObjects")
+            )
+    })
+}
+
+/// The named player, the binding and the steps of a loop `x` over that one player.
+fn over_one(x: &Value) -> Option<(&Value, i64, &[Value])> {
+    let a = (kind(x) == Some("ForEachPlayer")).then(|| args(x))?;
+    let set = a.get("players").filter(|p| kind(p) == Some("One"))?;
+    let plain = a.get("starting_with").is_none_or(Value::is_null)
+        && !matches!(a.get("in_chosen_direction"), Some(Value::Bool(true)))
+        && !super::holds_word(set, "Bound");
+    let b = a.get("binding").and_then(Value::int).filter(|_| plain)?;
+    Some((args(set), b, a.get("body")?.get("instructions")?.arr()?))
+}
+
+/// `a` lowered with each loop over one named player (a target who discards and then draws as many)
+/// as the steps that player follows (CR 608.2c); `None` without one.
+pub(in crate::lower) fn of_one_player(a: &Value) -> Option<Result<Ability, Refusal>> {
+    let mut found = false;
+    let copy = without_loops(a, &mut found);
+    found.then(|| {
+        let since = crate::fields::mark();
+        let lowered = crate::lower::ability::ability(&copy)?;
+        crate::fields::read_rewritten(since, a, &copy);
+        credit(since, a, &copy);
+        Ok(lowered)
+    })
+}
+
+/// `v` with the steps of each loop over one player in its place; `found` is set when it holds one.
+fn without_loops(v: &Value, found: &mut bool) -> Value {
+    match v {
+        Value::Arr(xs) => match steps(xs) {
+            Some((out, _)) => {
+                *found = true;
+                Value::Arr(out)
+            }
+            None => Value::Arr(xs.iter().map(|x| without_loops(x, found)).collect()),
+        },
+        Value::Obj(m) => {
+            let of = m.iter().map(|(k, x)| (k.clone(), without_loops(x, found)));
+            Value::Obj(of.collect())
+        }
+        x => x.clone(),
+    }
+}
+
+/// Credits what the lowering of `copy`, [`without_loops`] of `v`, read of those steps to `v`.
+fn credit(since: crate::fields::Mark, v: &Value, copy: &Value) {
+    match (v, copy) {
+        (Value::Arr(xs), Value::Arr(ys)) => match steps(xs) {
+            Some((_, from)) => {
+                for (old, at) in from {
+                    crate::fields::read_rewritten(since, old, &ys[at]);
+                }
+            }
+            None => xs.iter().zip(ys).for_each(|(x, y)| credit(since, x, y)),
+        },
+        (Value::Obj(m), Value::Obj(n)) => {
+            m.iter()
+                .zip(n)
+                .for_each(|((_, x), (_, y))| credit(since, x, y));
+        }
+        _ => {}
+    }
+}
+
+/// The instructions without their loops, and each loop's body with the place it had.
+type Steps<'a> = (Vec<Value>, Vec<(&'a Value, usize)>);
+
+/// The instructions `ins` with the steps of each loop over one player in its place, and each
+/// instruction beside its copy; `None` without such a loop.
+fn steps(ins: &[Value]) -> Option<Steps<'_>> {
+    ins.iter().find_map(over_one)?;
+    let (mut out, mut from) = (Vec::new(), Vec::new());
+    // The results of the discards so far, and whose they are.
+    let mut done: Vec<(i64, &Value)> = Vec::new();
+    for x in ins {
+        let Some((p, b, steps)) = over_one(x) else {
+            from.push((x, out.len()));
+            out.push(x.clone());
+            continue;
+        };
+        for s in steps {
+            from.push((s, out.len()));
+            let theirs = |r| done.iter().any(|(d, who)| *d == r && *who == p);
+            out.push(step_of(s, (b, p), &theirs));
+            let r = args(s).get("result").and_then(Value::int);
+            done.extend(r.filter(|r| discards(steps, *r)).map(|r| (r, p)));
+        }
+    }
+    Some((out, from))
+}
+
+/// The step `v` with the player `p` in place of the loop's player `b`. What `b` discarded by a
+/// result that is all `theirs` is all that instruction discarded.
+fn step_of(v: &Value, (b, p): (i64, &Value), theirs: &dyn Fn(i64) -> bool) -> Value {
+    let bound = |v: &Value| kind(v) == Some("Bound") && args(v).int() == Some(b);
+    if bound(v) {
+        return p.clone();
+    }
+    let own = (kind(v) == Some("MovedBy")).then(|| args(v)).filter(|a| {
+        a.get("player").is_some_and(bound)
+            && a.get("result").and_then(Value::int).is_some_and(theirs)
+    });
+    if let Some(a) = own {
+        let kept = a.obj().unwrap_or(&[]).iter();
+        let of = kept.filter(|(k, _)| k == "result").cloned();
+        let of = of
+            .chain([("phase".to_owned(), Value::Str("Before".to_owned()))])
+            .collect();
+        return Value::Obj(vec![
+            ("kind".to_owned(), Value::Str("Transition".to_owned())),
+            ("args".to_owned(), Value::Obj(of)),
+        ]);
+    }
+    match v {
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| step_of(x, (b, p), theirs)).collect()),
+        Value::Obj(m) => {
+            let of = |(k, x): &(String, Value)| (k.clone(), step_of(x, (b, p), theirs));
+            Value::Obj(m.iter().map(of).collect())
+        }
+        x => x.clone(),
     }
 }
 
@@ -182,15 +317,27 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
     })
 }
 
+/// Whether `v` reads what a player did earlier, but for a read of what each of them moved that
+/// `lanes::m1_earlier` has marked with its instruction.
+fn unread(v: &Value) -> bool {
+    if crate::lower::lanes::m1_earlier::marked(v) {
+        return false;
+    }
+    match v {
+        Value::Str(s) => matches!(&**s, "PlayerTook" | "MovedBy" | "Transition"),
+        Value::Arr(xs) => xs.iter().any(unread),
+        Value::Obj(m) => m.iter().any(|(_, x)| unread(x)),
+        _ => false,
+    }
+}
+
 /// The players of `players` (all of them without a set) of whom `cond` is true, `bound` its name
 /// for that player.
 fn who(players: Option<&Value>, bound: &Value, cond: &Value) -> Result<Who, Refusal> {
     // What a player did earlier in the body is read by the loop that asked it
     // (`super::took`, `super::moved_by`), and what they lost is no longer theirs.
-    for did in ["PlayerTook", "MovedBy", "Transition"] {
-        if super::holds_word(cond, did) {
-            return Err(shape("players who did"));
-        }
+    if unread(cond) {
+        return Err(shape("players who did"));
     }
     if bound.int().is_none_or(|b| unbound(cond, b) == *cond) {
         return Err(shape("exists player binding unused"));

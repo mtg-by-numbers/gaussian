@@ -1,0 +1,68 @@
+# CR 603.2c, 603.10a. The creature with Oracle id a0be9bb2 grows by one as cards go into exile from its controller's
+# library or graveyard. A creature of p1's exiled from the battlefield and a card of p2's graveyard: nothing. Three
+# cards of p1's graveyard at once: one trigger.
+scenario a-real-creature-grows-as-cards-leave-its-controllers-graveyard-for-exile-and-not-as-a-creature-does
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger zone exile oracle multiplayer
+def "Card A" oracle a0be9bb2-3234-4c6c-b8ce-0879b1f43003
+def "Card B" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+def "Card C" oracle 1be3eea4-eaff-469c-9689-abadac1e848c
+def "Card D" oracle 7c943883-06af-45a4-b5ed-b4564835dbb0
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @k
+card p1 hand "Card C" as @c
+card p1 hand "Card D" as @e
+card p1 battlefield "Stand-in Bear" as @b
+card p2 graveyard "Stand-in Bear" as @o
+mana p1 {4}{B}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @c target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @e target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+zone @o exile
+stack 0
+events TriggerPend 0
+
+[actions]
+p1 activate @k target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c exile
+zone @e exile
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1

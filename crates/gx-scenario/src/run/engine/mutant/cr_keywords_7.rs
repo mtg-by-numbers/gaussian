@@ -1,6 +1,6 @@
 // group: CrKeywords7 + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_keywords_7`: a wrong engine of its own
-//! for the keyword actions built in #4858's seventh batch (learn, earthbend, recruit, endure, forage) and for tiered. Each is a
+//! for the keyword actions built in #4858's seventh batch (learn, earthbend, recruit, endure, forage), for tiered and for awaken. Each is a
 //! wrong lowering behind `toggle::on("name")` ([`toggle`] names it); debug
 //! builds only.
 
@@ -53,6 +53,8 @@ group! {
     EvidenceShortByOne,
     /// A tiered spell may take more than one of its modes (wrong, CR 702.183a).
     TieredTakesSeveral,
+    /// Awaken puts its counters after the land is a creature (wrong, CR 702.113a).
+    AwakenCountersLate,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -77,6 +79,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::DetainFirstTargetOnly => Some("detain-first-target-only"),
         M::EvidenceShortByOne => Some("evidence-short-by-one"),
         M::TieredTakesSeveral => Some("tiered-takes-several"),
+        M::AwakenCountersLate => Some("awaken-counters-late"),
     }
 }
 
@@ -205,6 +208,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.183a"],
         &["a-real-tiered-spell-takes-one-mode-it-can-pay"],
     ),
+    (
+        M::AwakenCountersLate,
+        &["702.113a"],
+        &["an-awakened-land-takes-its-counters-before-it-is-a-creature"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -225,4 +233,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EvidenceShortByOne, "gx-front::lower::ability::costs"),
     (M::RecruitReadsTheDraw, "gx-compile::routine::value"),
     (M::TieredTakesSeveral, "gx-front::lower::spree"),
+    (M::AwakenCountersLate, "gx-front::lower::keyword_act"),
 ];

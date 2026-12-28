@@ -17,6 +17,8 @@ group! {
     TokensForTheFirstPlayerOnly,
     /// The player who exiled the card face down may look at it (CR 406.3).
     FaceDownExileShownToItsOwner,
+    /// A card taken from a look and exiled face down is known to nobody (CR 406.3).
+    LookTakeFaceDownUnseen,
 }
 
 /// The `gx_state::mutant::on` name the engine point turns on.
@@ -60,6 +62,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-card-hidden-by-a-granted-damage-trigger-is-shown-to-one-player",
         ],
     ),
+    (
+        M::LookTakeFaceDownUnseen,
+        &["406.3"],
+        &["a-real-look-at-an-opponents-cards-hides-one-that-one-player-may-cast"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -71,6 +78,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-front::lower::ability::unions",
     ),
     (M::FaceDownExileShownToItsOwner, "gx-core::exec::m1p_impulse"),
+    (M::LookTakeFaceDownUnseen, "gx-compile::routine::m1p_look"),
 ];
 
 /// The wrong-lowering toggle a variant turns on while the oracle card table is
@@ -80,6 +88,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::MatchingPlayersIgnored => Some("matching-players-ignored"),
         M::ActingPlayerIsYou => Some("acting-player-is-you"),
         M::TokensForTheFirstPlayerOnly => Some("tokens-for-the-first-player-only"),
+        M::LookTakeFaceDownUnseen => Some("look-take-face-down-unseen"),
         M::FaceDownExileShownToItsOwner => None,
     }
 }

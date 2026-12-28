@@ -1,0 +1,80 @@
+# Four seats, p3 starts. p1, p3 and p4 each hold 492e0e6c-8c27-4376-938b-f8a8b6205810 in their opening hand and may begin the
+# game with it on the battlefield. p3 has a second such card. p3 is asked first and does all it
+# wants, then p4, then p1 (CR 103.6); p2 holds none and is not asked. p4 takes none and keeps the card in hand, which
+# nobody else sees.
+scenario real-opening-hands-are-acted-with-in-turn-order-from-the-starting-player
+cites 103.6 103.6a
+source cr-rule 103.6
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Ward" oracle 492e0e6c-8c27-4376-938b-f8a8b6205810
+def "Stand-in Law" oracle bc9f159b-984d-4b9f-8904-b38b5cb79636
+
+[setup]
+card p1 library "Stand-in Ward" as @a
+card p1 library "Filler Card" x 11
+card p2 library "Filler Card" x 12
+card p3 library "Stand-in Ward" as @c
+card p3 library "Stand-in Law" as @e
+card p3 library "Filler Card" x 10
+card p4 library "Stand-in Ward" as @d
+card p4 library "Filler Card" x 11
+tape seating p3
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p3 keep
+p4 keep
+p1 keep
+p2 keep
+
+[expect]
+decision p3 choose
+offered choose @c
+offered choose done
+not-offered choose @a
+
+[actions]
+p3 choose @c
+
+[expect]
+zone @c battlefield
+controller @c p3
+decision p3 choose
+offered choose @e
+not-offered choose @c
+
+[actions]
+p3 choose @e
+
+[expect]
+zone @e battlefield
+decision p4 choose
+offered choose @d
+not-offered choose @a
+
+[actions]
+p4 choose done
+
+[expect]
+decision p1 choose
+zone @d hand
+known @d p4
+not-known @d p1
+not-known @d p2
+not-known @d p3
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a battlefield
+zone @d hand
+count p1 hand 6
+count p4 hand 7
+decision p3 priority upkeep

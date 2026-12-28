@@ -15,14 +15,17 @@ use super::{
     under_mark,
 };
 use crate::act::entering::chapter::READ_AHEAD_LINK;
+use crate::act::entering::retype::Retyped;
 use crate::legal::operand::{OBJECT_BASE, Ref};
-use crate::replace::{self as repl, Rows};
+use crate::replace::{self as repl, Rows, TURN};
 
 mod copy;
+pub(super) mod counters;
 pub(super) mod devour;
 mod price;
 pub(super) mod tribute;
 mod turn;
+pub(super) mod turns;
 use copy::{copied_value, copy_none, copy_staged};
 pub(in crate::control) use copy::{copy_choice, copy_options};
 
@@ -66,8 +69,8 @@ pub(super) fn asks(ev: &Event, ahead: bool) -> Option<u16> {
 }
 
 /// The staged mark row of `f` still waiting for its controller's answer: its row
-/// index and link (CR 614.1c, 614.12). A frame at the `AHEAD` stage asks only the
-/// read-ahead mark.
+/// index and link (CR 614.1c, 614.12). A frame at the `AHEAD` stage asks the early marks of one player
+/// ([`turns`]), in turn order with the others ([`turn_first`]).
 pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -86,16 +89,43 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             crate::act::entering::chosen::own_asked(&mv, &ev).then_some((i, link))
         });
     }
+    let any = first_mark(cx, f, (&o, k), false)?;
+    if !ahead {
+        return Some(any);
+    }
+    let cursor = cx.read(f.at as usize + o.cursor(), 2) as usize;
+    let row = |g: &mut G, i: usize| packed::any_row(g, f, &o, i);
+    let first =
+        first_mark(cx, f, (&o, k), true).filter(|m| turns::belongs(cx.g, (cursor, m.0, k), row));
+    let Some(first) = first else {
+        return turns::earlier(cx.g, (cursor, any.0), row).then_some(any);
+    };
+    if any.0 < first.0 && turn_first(mark_seat(cx, f, any.0), mark_seat(cx, f, first.0)) {
+        return Some(any);
+    }
+    Some(first)
+}
+
+/// The first row of `f` (`k` rows) that [`asks`], and its link.
+fn first_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, k): (&Off, usize),
+    ahead: bool,
+) -> Option<(usize, u16)> {
     if packed::is(f) {
-        return packed::first(cx.g, f, &o, |ev| asks(ev, ahead));
+        return packed::first(cx.g, f, o, |ev| asks(ev, ahead));
     }
-    for i in 0..k {
-        let ev = plain_row(cx, f, &o, i);
-        if let Some(link) = asks(&ev, ahead) {
-            return Some((i, link));
-        }
-    }
-    None
+    (0..k).find_map(|i| asks(&plain_row(cx, f, o, i), ahead).map(|link| (i, link)))
+}
+
+/// Whether the first waiting mark, answered by `any`, is asked before the first early one, answered by
+/// `early`, which stands behind it: when another player answers it. That player comes first in turn order,
+/// as the rows of the batch do (CR 101.4; `replace::apnap`), so every mark of a player before `early` is
+/// asked before theirs. Among the marks of one player the early ones come first.
+pub(super) fn turn_first(any: Option<u8>, early: Option<u8>) -> bool {
+    // Engine point (CR 101.4, wrong): the early choices of all players come first.
+    any != early && !gx_state::mutant::on("early-choice-out-of-turn")
 }
 
 /// The seat that chooses for staged mark `row` of `f`: the entering
@@ -300,12 +330,12 @@ fn ahead_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut Rows<'_>,
 ) -> Result<act::Acted, StepError> {
     let (batch, cursor) = load(cx, f, rows)?;
-    if cursor == 0
-        && rows.rows().iter().any(|e| {
-            crate::act::entering::chosen::link_of(e) == Some(crate::chosen::ENTRY_COPY_LINK)
-        })
+    if rows
+        .rows()
+        .iter()
+        .any(|e| crate::act::entering::chosen::link_of(e) == Some(crate::chosen::ENTRY_COPY_LINK))
     {
-        return copy_staged(cx, f, rows, batch);
+        return copy_staged(cx, f, rows, (batch, cursor));
     }
     let from = go_on(f, rows, cursor)?;
     let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, from, None)
@@ -336,11 +366,13 @@ fn own_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The row phase 1 goes on from on `rows` of read-ahead-stage frame `f` with `cursor`: the first one
-/// not final yet. The token asked about is past its creation ([`Rows::entered`], CR 616.1g).
+/// not final yet. At the first row of a player nothing is settled; the token asked about is past its
+/// creation ([`Rows::entered`], CR 616.1g).
 fn go_on(f: FrameRef, rows: &mut Rows<'_>, cursor: usize) -> Result<usize, StepError> {
-    let Some(from) = cursor.checked_sub(1) else {
-        return Ok(0);
-    };
+    let from = turns::place(cursor).saturating_sub(1);
+    if turns::is_turn(cursor) {
+        return Ok(from);
+    }
     let row = super::decode::asked_row(f, rows, cursor)?;
     if let Some(ev) = rows.rows().get(row) {
         rows.entered = repl::creation::slot(ev);
@@ -426,9 +458,11 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
     let (batch, cursor) = load(cx, f, rows)?;
+    let k = rows.n;
     for _ in 0..n {
         rows.remove(row);
     }
+    let cursor = turns::moved(f.pc, cursor, (row, k), rows);
     put_back(cx, f, rows, (batch, cursor), false)
 }
 
@@ -443,6 +477,17 @@ pub(super) fn put_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<(), StepError> {
     let o = Off::at(G::SLOTS);
     let step = cx.read(f.at as usize + o.step(), 1) as u16;
+    put_back_at(cx, f, rows, (step, batch, cursor), pack)
+}
+
+/// [`put_back`] at stage `step`.
+fn put_back_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &Rows<'_>,
+    (step, batch, cursor): (u16, u16, usize),
+    pack: bool,
+) -> Result<(), StepError> {
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
         let to = super::Open {
@@ -523,6 +568,9 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         let pays = value != crate::chosen::ENTER_PRICE_DECLINE;
         return price::settle(cx, f, row, (seat, pays));
     }
+    if link == crate::chosen::COUNTER_CHOICE_LINK {
+        return counters::settle(cx, f, row, value);
+    }
     if link == crate::chosen::RIOT_LINK || link == crate::chosen::UNLEASH_LINK {
         return answer_counter(cx, f, row, at, link, value);
     }
@@ -550,7 +598,8 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 /// Gathers the entry grants again for the object whose type mark `row` was just
 /// answered with `ty` (CR 614.12, 616.1f): a type it takes as it enters can
 /// switch on a grant it did not meet before. The batch goes back into its
-/// stage when a row was added; no question is asked again.
+/// stage when a row was added; no question is asked again. Counters that other
+/// effects may change stand at the first row phase 1 has not settled.
 fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -573,18 +622,31 @@ fn regather_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
     let (batch, cursor) = load(cx, f, rows)?;
-    let changed = crate::act::entering::retype::after_type(
+    let place = match f.pc {
+        super::ENTRY => rows.n,
+        super::AHEAD => turns::place(cursor).saturating_sub(1),
+        _ => cursor,
+    };
+    let retyped = crate::act::entering::retype::after_type(
         &mut *cx.g,
         &mut *cx.d,
         &mut cx.env.derive,
         rows,
-        (row, ty),
+        (row, ty, place),
     )
     .map_err(|e| step_error(act::ActError::Replace(e), f))?;
-    if !changed {
-        return Ok(());
+    match retyped {
+        Retyped::Same => Ok(()),
+        // CR 616.1: phase 1 was over; it goes on at the counters alone, once the choices left are made.
+        // Engine point (CR 616.1, wrong): no effect is applied to these counters.
+        Retyped::Waits
+            if f.pc == super::ENTRY && !gx_state::mutant::on("type-counters-meet-nothing") =>
+        {
+            let at = (super::AHEAD, batch, TURN | (place + 1));
+            put_back_at(cx, f, rows, at, false)
+        }
+        Retyped::Waits | Retyped::Done => put_back(cx, f, rows, (batch, cursor), false),
     }
-    put_back(cx, f, rows, (batch, cursor), false)
 }
 
 /// Raises the lore `AddCounters` row after staged mark `row` of `f` (the
@@ -743,7 +805,7 @@ fn set_plus_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Finishes rebuilding a `Replace(AHEAD)` frame after a departure (CR 800.4a,
-/// 702.155b): re-suspend in `AHEAD` while a read-ahead mark remains, else run phase 1 on the
+/// 702.155b): re-suspend in `AHEAD` while an early mark of its player remains, else run phase 1 on the
 /// surviving rows from the place it stopped at. `cursor` is the frame's, or `Err` of the row to go on
 /// from when the token asked about is gone.
 pub(super) fn rebuilt_ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -752,11 +814,7 @@ pub(super) fn rebuilt_ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     rows: &mut Rows<'_>,
     (batch, cursor): (u16, Result<usize, usize>),
 ) -> Result<crate::act::Acted, StepError> {
-    let pending = cursor.is_ok()
-        && rows
-            .rows()
-            .iter()
-            .any(crate::act::entering::chosen::ahead_pending);
+    let pending = cursor.is_ok_and(|at| turns::open(cx.g, rows.rows(), at).is_some());
     let next = if pending {
         None
     } else {

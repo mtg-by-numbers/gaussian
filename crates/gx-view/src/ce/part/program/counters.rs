@@ -35,6 +35,16 @@ macro_rules! items {
                         .any(|(c, f)| gx_prog::player_rule::skips(self.player_rules(c, f)))
                 })
             };
+            // A program with player rules and no bitset cannot tell whom they bind.
+            let wide = || {
+                self.card_masks().is_none_or(|m| {
+                    m.cards_with_rules().any(|(c, f)| {
+                        self.player_rules(c, f)
+                            .iter()
+                            .any(gx_prog::player_rule::PlayerRule::is_wide)
+                    })
+                })
+            };
             r::STATE
                 | r::EXCESS
                 | flag(!ds.is_empty(), r::DUNGEON)
@@ -44,6 +54,7 @@ macro_rules! items {
                 | flag(self.siege_subtype() != 0, r::SIEGE)
                 | flag(self.has_madness() || self.has_rebound(), r::MADNESS)
                 | flag(self.has_miracle(), r::MIRACLE)
+                | flag(self.has_first_tap(), r::FIRST_TAP)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
                 | match self.has_player_rules() {
@@ -54,7 +65,17 @@ macro_rules! items {
                 | flag(self.has_source_pick(), r::SOURCE_PICK)
                 | flag(self.has_source_while(), r::SOURCE_WHILE)
                 | flag(self.has_player_rules() && skip(), r::SKIP_STEP)
+                | flag(
+                    self.has_player_rules() && (wide() || self.gives_land_ban()),
+                    r::WIDE_RULE,
+                )
                 | flag(self.has_mana_trigger(), r::MANA_TRIGGER)
+                | flag(self.reads_counters_put(), r::COUNTERS_PUT)
+        }
+        /// Whether some filter asks who put counters on an object this turn (CR 122.6;
+        /// `gx_prog::filter::atom::COUNTERS_PUT`): each put is marked only then. False by default.
+        fn reads_counters_put(&self) -> bool {
+            false
         }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.

@@ -1,0 +1,56 @@
+# Four seats. A real artifact (Oracle id 8af33199-d3ad-44fe-8ee0-abbe36a2278b) lets its controller gain life when the
+# chosen attacker isn't blocked, and if they do, the attacker deals no combat damage. A creature of p4 says that no
+# player can gain life. The gain is the cost of the rest (CR 118.12), and a player who can't gain life can't pay it
+# (CR 119.7): nothing is asked, and the attacker deals its 2.
+scenario a-real-may-gain-life-is-no-choice-for-a-player-who-cannot-gain
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag life may cost combat oracle multiplayer
+def "Quiet Horn" oracle 8af33199-d3ad-44fe-8ee0-abbe36a2278b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dry Beast" oracle bd0c0e85-ff24-46c9-a547-4f633355c131
+
+[setup]
+card p1 battlefield "Quiet Horn" as @horn
+card p1 battlefield "Plain Bear" as @a
+card p4 battlefield "Dry Beast" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @horn ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 40
+life p2 38

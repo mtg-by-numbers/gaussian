@@ -1,0 +1,69 @@
+# The creature (Oracle id 4cf10cb6-b082-4c0d-89e9-43cd39716201) deals combat damage to a player and
+# exiles the top card of that player's library; its controller may cast it this turn and spend mana as
+# though it were mana of any color (CR 609.4b). A split card with fuse (Oracle id
+# 9842734c-1eac-4509-a731-4c22017ae586) is cast as either half (709.3), red mana for the white one, and
+# never fused (702.102a).
+scenario a-real-half-is-cast-from-exile-with-mana-of-any-colour
+cites 601.3e 609.4b
+source cr-rule 601.3e
+seats 4
+format duel
+tag trigger combat exile cast mana oracle
+def "Stand-in Dax" oracle 4cf10cb6-b082-4c0d-89e9-43cd39716201
+def "Break Both" oracle 9842734c-1eac-4509-a731-4c22017ae586
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Banner" oracle 022dae2e-7fc3-486e-9168-59652d9ab21c
+def "Chest" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+
+[setup]
+card p1 battlefield "Stand-in Dax" as @src
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Red Peak" as @r3
+card p2 library "Break Both" as @card
+card p2 battlefield "Banner" as @banner
+card p2 battlefield "Chest" as @chest
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @src p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+castable-as @card held-colour-left
+castable-as @card held-colour-right
+not-castable-as @card held-colour
+not-castable-as @card held-colour-fused
+
+[actions]
+p1 cast @card as held-colour-right target @banner
+p1 activate @r1
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @banner graveyard
+zone @card graveyard
+pool p1 0

@@ -4,7 +4,7 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::enter::Entry;
+use gx_ir::enter::{CounterChoice, Entry};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
@@ -32,10 +32,15 @@ pub(super) fn counters(e: Entry) -> Result<Entry, Refusal> {
         && e.grants.is_empty()
         && e.choose.is_none()
         && e.reveal.is_none()
-        && e.copy.is_none();
-    if !plain || e.counters.is_empty() {
+        && e.copy.is_none()
+        && e.gives.is_none();
+    if !plain || e.counters.is_empty() && e.either.is_none() {
         return Err(shape("enter condition"));
     }
+    let either = e.either.map(|c| CounterChoice {
+        when: Some(Cond::AltCostPaid),
+        ..c
+    });
     let counters = e
         .counters
         .into_iter()
@@ -43,6 +48,7 @@ pub(super) fn counters(e: Entry) -> Result<Entry, Refusal> {
         .collect();
     Ok(Entry {
         counters,
+        either,
         ..Entry::default()
     })
 }

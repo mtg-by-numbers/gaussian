@@ -6,7 +6,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::effects::{CAST_FREE, CAST_MAY, CAST_ONE};
+use gx_compile::effects::{CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_MAY, CAST_ONE};
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::Ability;
@@ -44,6 +44,7 @@ fn hand_mv5() -> ObjSet {
 #[test]
 fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
     let card = sorcery_with(Effect::May(vec![Effect::PlayCards(Box::new(PlayCards {
+copies: None,
         set: hand_mv5(),
         free: true,
         count: 1,
@@ -82,6 +83,7 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
 #[test]
 fn paid_play_cards_clears_free_flag() {
     let card = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
+copies: None,
         set: hand_mv5(),
         free: false,
         count: 1,
@@ -100,6 +102,7 @@ fn paid_play_cards_clears_free_flag() {
 #[test]
 fn refuses_a_count_past_four_and_a_set_of_no_zone() {
     let bad_count = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
+copies: None,
         set: hand_mv5(),
         free: true,
         count: 5,
@@ -114,6 +117,7 @@ fn refuses_a_count_past_four_and_a_set_of_no_zone() {
 
     // Cards of a zone or one card the text names; what the source is attached to is neither.
     let bad_set = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
+copies: None,
         set: ObjSet::One(ObjRef::AttachedToSource),
         free: true,
         count: 1,
@@ -129,7 +133,7 @@ fn refuses_a_count_past_four_and_a_set_of_no_zone() {
 
 /// The type asked for is that of the face being cast, not the card's (CR 601.3e, 712.8c).
 #[test]
-fn refuses_a_type_only_the_card_would_be_asked() {
+fn a_type_is_asked_of_the_face_being_cast() {
     use CardType::{Creature, Instant};
     let of = |filter: Filter| {
         let e = Effect::PlayCards(Box::new(PlayCards {
@@ -141,19 +145,27 @@ fn refuses_a_type_only_the_card_would_be_asked() {
             free: true,
             count: 1,
             into_exile: false,
+            copies: None,
         }));
-        layout::compile(&sorcery_with(e), &Subtypes::default()).err()
+        let row = layout::compile(&sorcery_with(e), &Subtypes::default()).expect("compiles");
+        let mut ops = row.ops.iter().filter_map(|o| Instr::decode(*o).ok());
+        match ops.find(|i| i.op == Opcode::Cast).expect("CAST op").args[1] {
+            Arg::Imm(flags) => flags & !(CAST_FREE | CAST_ONE),
+            other => panic!("flags {other:?}"),
+        }
     };
     let (instant, creature) = (Filter::Type(Instant), Filter::Type(Creature));
     let either = Filter::AnyOf(vec![instant.clone(), creature.clone()]);
     let beside = Filter::AllOf(vec![Filter::Zone(Zone::Hand), instant.clone()]);
     let not = Filter::Not(Box::new(creature));
-    for (filter, refusal) in [
-        (either, Some("engine:spell type of either kind")),
-        (beside, Some("engine:spell type beside a zone")),
-        (not, Some("engine:spell not of a type")),
-        (instant, None),
+    let not_land = Filter::Not(Box::new(Filter::Type(CardType::Land)));
+    for (filter, flags) in [
+        (either, CAST_FACE_FILTER),
+        (not, CAST_FACE_FILTER),
+        (beside, CAST_INSTANT_FACE),
+        (instant, CAST_INSTANT_FACE),
+        (not_land, 0),
     ] {
-        assert_eq!(of(filter).as_deref(), refusal);
+        assert_eq!(of(filter), flags);
     }
 }

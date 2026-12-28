@@ -76,7 +76,7 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
     Ok(match e {
         Effect::CreateTokens(_)
         | Effect::CreateTokensTapped(_)
-        | Effect::CreateTokensAttached(..)
+        | Effect::TokensEnter(_)
         | Effect::CreateTokenCopies(_)
         | Effect::Damage { .. }
         | Effect::DamageFrom { .. }
@@ -94,6 +94,18 @@ pub(super) fn either(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         }
         Effect::ForEachObject(x) => line(x, c, t),
         _ => Err("compile:loop".into()),
+    }
+}
+
+/// Whether `f` asks for what is attached to one object. Nothing is attached to one that has left by
+/// the time the set is read, though the instruction means what was attached as it left
+/// (CR 603.10a, 608.2h).
+fn worn_by_one(f: &Filter) -> bool {
+    match f {
+        Filter::AttachedTo(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(worn_by_one),
+        Filter::Not(x) => worn_by_one(x),
+        _ => false,
     }
 }
 
@@ -126,6 +138,11 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     }
     if t.batched {
         return Err("engine:each object in a batch".into());
+    }
+    if let (ObjSet::Zone { filter, .. }, [Effect::Attach { .. }]) = (&x.set, &x.body[..])
+        && worn_by_one(filter)
+    {
+        return Err("engine:attach what was attached to an object".into());
     }
     let mark = t.next;
     let (set, test, moved) = members(&x.set, c, t)?;

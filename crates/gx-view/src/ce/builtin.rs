@@ -2,12 +2,29 @@
 //! `part_of`, which resolves them before the program.
 
 use super::{Program, layer, part};
+use gx_state::store::d06_layers::CeEntry;
 
 /// Built-in routine id for an indefinite layer-2 control effect staged by
 /// `EXCHANGE_CONTROL` (CR 701.12b): sets the scoped object's controller to
 /// the record's controller ([`part::Part::EFFECT_CONTROLLER`]). No compiled or
 /// scenario routine reaches `0xFFFE` (`0xFFFF` stays [`NO_RECORD`]).
 pub const BUILTIN_CONTROL_ROUTINE: u16 = 0xFFFE;
+
+/// The part of [`BUILTIN_RIOT_HASTE_ROUTINE`] that is an ability of the permanent: "as long as this
+/// permanent's dash cost was paid, it has haste" (CR 702.109a, 702.152a). The haste of suspend is read as one too
+/// (a limit, [`super::riot`]).
+pub const ABILITY: u8 = 0;
+
+/// Whether the entry `e` comes from an ability of its source, which ends with the abilities of that object.
+/// An effect with a record does not, and no other part of a built-in routine does: riot's haste, a keyword a
+/// permanent entered with and the hone counter's bonus are effects of their own (CR 611.2, 614.1c, 122.1j),
+/// so what takes the abilities takes only what is older (CR 613.7).
+#[inline(always)]
+pub const fn from_ability(e: &CeEntry) -> bool {
+    e.record == super::NO_RECORD
+        && (e.routine < BUILTIN_ENTRY_COPY_ROUTINE
+            || e.routine == BUILTIN_RIOT_HASTE_ROUTINE && e.part == ABILITY)
+}
 
 /// Layer part for `(routine, part)`: returns the built-in layer-2 control
 /// part for `(`[`BUILTIN_CONTROL_ROUTINE`]`, 0)`, else delegates to
@@ -60,11 +77,11 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
         });
     }
     if routine == BUILTIN_RIOT_HASTE_ROUTINE {
-        return (part == 0).then_some(part::Part {
+        return Some(part::Part {
             ext: 0,
             layer: layer::L6,
             op: part::Op::AddKeywords,
-            arg: crate::chars::kw::HASTE,
+            arg: marked_keyword(part)?,
             p: 0,
             t: 0,
             from_regs: false,
@@ -93,6 +110,22 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
     } else {
         p
     })
+}
+
+/// The part of [`BUILTIN_RIOT_HASTE_ROUTINE`] that gives the keyword of bit `n - 1`, `n` being the value of
+/// [`super::riot::ENTERED_LINK`]. No part follows another: a record is every part from its own up to the
+/// first that is none, and one that gives haste for a turn gives nothing else.
+pub(super) const fn keyword_part(n: u8) -> Option<u8> {
+    if n == 0 || n > 64 { None } else { Some(2 * n) }
+}
+
+/// The keyword that part `part` of [`BUILTIN_RIOT_HASTE_ROUTINE`] gives ([`ABILITY`], [`keyword_part`]).
+const fn marked_keyword(part: u8) -> Option<u64> {
+    match part {
+        ABILITY => Some(crate::chars::kw::HASTE),
+        p if p % 2 == 0 && p <= 128 => Some(1 << (p / 2 - 1)),
+        _ => None,
+    }
 }
 
 /// Engine points (CR 613.1d, 613.4, 613.4d, 613.11): a program part read in

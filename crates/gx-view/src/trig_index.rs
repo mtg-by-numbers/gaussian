@@ -281,7 +281,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::PlaysLand
             | On::Die
             | On::Leave
-            | On::LeaveToExile
+            | On::LeaveAlive
+            | On::ToExile(_)
             | On::LeaveToHand
             | On::ToGraveyard
             | On::Countered
@@ -290,7 +291,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Unattached
             | On::Discard => (EventKind::ZoneMove, 0), // CR 702.29c-d, `zone_classes`
             On::Step(s) => (EventKind::StepBegin, step_begin(s)),
-            On::Attacks => (EventKind::DeclareAttacker, 0),
+            On::Attacks | On::EntersAttacking => (EventKind::DeclareAttacker, 0),
             On::Blocks => (EventKind::DeclareBlocker, 0),
             On::Tapped => (EventKind::Tap, 0),
             On::Untapped => (EventKind::Untap, 0),
@@ -315,6 +316,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // Engine point: the bucket also hears a face change.
             On::TurnedFaceUp if mutant::on("face-up-hears-set-face") => (EventKind::SetFace, 0),
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
+            // CR 702.170a, 702.170d: the row that writes the plot mark.
+            On::Plotted => (EventKind::LinkSet, 0),
             // CR 603.9, 603.10b, 603.10f: a seat leaves; a permanent phases out.
             On::PlayerLoses => (EventKind::SeatLeaves, 0),
             // Engine point (CR 603.10b): the row hears a permanent phasing in.
@@ -334,6 +337,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::RingTempts
             | On::CommitsCrime
             | On::Room
+            | On::OpeningHand(_)
             | On::Unlock
             | On::FullyUnlock
             | On::Unblocked

@@ -19,8 +19,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::look::{
-    const_i64, effect_op, is_look_take, is_moved_ref, is_random_bottom, is_you, move_dest,
-    selected_id,
+    const_i64, effect_op, is_look_take, is_moved_ref, is_you, move_dest, selected_id,
 };
 use super::{field, plain};
 use crate::json::Value;
@@ -66,12 +65,17 @@ fn shuffles(i: &Value) -> bool {
 
 /// Whether `d` is exile, face up, with nothing added (CR 406.3).
 fn exiled(d: &Value) -> bool {
+    exiled_as(d, "FaceUp")
+}
+
+/// Whether `d` is exile, `FaceUp` or `FaceDown` as `side` says, with nothing added (CR 406.3).
+pub(in crate::lower) fn exiled_as(d: &Value, side: &str) -> bool {
     d.get("Exile").is_some_and(|e| {
         let arrival = field(e, "arrival");
         plain(e)
             && empty(arrival.get("states"))
             && empty(arrival.get("counters"))
-            && field(e, "visibility").str() == Some("FaceUp")
+            && field(e, "visibility").str() == Some(side)
     })
 }
 
@@ -111,19 +115,14 @@ fn rest_to(
         (_, "ReorderLibrary", a)
             if is_you(field(a, "chooser"))
                 && field(a, "library_owner") == owner
-                && field(a, "order").str() == Some("Chosen")
                 && rest_of(field(a, "objects"), r0, moved, pick_res) =>
         {
-            match field(a, "end").str() {
-                Some("Top") => Some("Top"),
-                Some("Bottom") => Some("BottomChosen"),
+            match (field(a, "order").str()?, field(a, "end").str()?) {
+                ("Chosen", "Top") => Some("Top"),
+                ("Chosen", "Bottom") => Some("BottomChosen"),
+                ("Random", "Bottom") => Some("Bottom"),
                 _ => None,
             }
-        }
-        (_, "ReorderLibrary", a)
-            if is_random_bottom(a) && rest_of(field(a, "objects"), r0, moved, pick_res) =>
-        {
-            Some("Bottom")
         }
         _ => None,
     }
@@ -186,6 +185,7 @@ fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static st
     let to = match move_dest(field(m, "destination")) {
         Some((Dest::Zone(Destination::Hand), t)) => ("Hand", t),
         Some((Dest::Battlefield, t)) => ("Battlefield", t),
+        _ if exiled_as(field(m, "destination"), "FaceDown") => ("ExileFaceDown", false),
         _ => return Err("to"),
     };
     // The wrong engine of `EveryCardTakeIsOptional`: the player may leave some.
@@ -232,6 +232,7 @@ fn take_dest(d: &Value) -> Option<(Take0, Option<(&Value, &Value)>)> {
         Some((Dest::Battlefield, t)) => Some((("Battlefield", t), None)),
         _ if d.get("OwnersGraveyard").is_some_and(plain) => Some((("Graveyard", false), None)),
         _ if exiled(d) => Some((("Exile", false), None)),
+        _ if exiled_as(d, "FaceDown") => Some((("ExileFaceDown", false), None)),
         _ => arrives_with(d).map(|(t, k)| (("Battlefield", t), Some(k))),
     }
 }
@@ -455,7 +456,10 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
 /// zones or to exile (CR 400.3, 701.20e).
 fn who_reads(head: &str, h: &Value, other: bool, take: &Take<'_>) -> bool {
     let look = head == "LookAt";
-    let theirs = matches!(take.to.0, "Graveyard" | "Exile" | "LibraryTop");
+    let theirs = matches!(
+        take.to.0,
+        "Graveyard" | "Exile" | "ExileFaceDown" | "LibraryTop"
+    );
     (!other || (look && theirs && !take.show)) && (!look || is_you(field(h, "player")))
 }
 
@@ -505,8 +509,10 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     }
     // A take that enters with counters, and one your shuffle follows, leaves the
     // others where they are (CR 401.4, 701.24a).
+    // Nothing is left of a look whose cards are all exiled face down.
+    let all = take.to.0 == "ExileFaceDown" && take.pick.is_none() && take.take_n == Some(EVERY);
     let stays = !rest_at.is_some_and(|i| mentions(i, r0))
-        && (take.counters.is_some() || !other && rest_at.is_some_and(shuffles));
+        && (all || take.counters.is_some() || !other && rest_at.is_some_and(shuffles));
     let rest = if stays {
         Some("Stay")
     } else {
@@ -585,7 +591,9 @@ pub(in crate::lower) fn rest_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Va
     // The chain that ends with that instruction, and nothing shorter.
     let Some(start) = (0..i).find(|&k| {
         matches!(read(ins, k), Some((used, Ok(p))) if k + used == i + 1
-            && p.iter().any(|(n, v)| *n == "rest" && v.str() == Some("Graveyard")))
+            && p.iter().any(|(n, v)| *n == "rest" && v.str() == Some("Graveyard"))
+            // The compiler finds the cards taken under this mark when they are hidden.
+            && !p.iter().any(|(n, v)| *n == "to" && v.str() == Some("ExileFaceDown")))
     }) else {
         return Ok(None);
     };
@@ -604,7 +612,38 @@ pub(in crate::lower) fn is_taken(n: &Value) -> bool {
     } else {
         n
     };
-    taken_of(objects).is_some()
+    taken_of(objects).is_some() || hidden_of(n).is_some()
+}
+
+/// The unmarked `Transition { After }` of `n`, the cards of it that are in exile.
+fn hidden_of(n: &Value) -> Option<&Value> {
+    let t = field(args(n), "objects");
+    let after = field(args(t), "phase").str() == Some("After");
+    (kind(n) == Some("InZone")
+        && field(args(n), "zone").str() == Some("Exile")
+        && kind(t) == Some("Transition")
+        && after
+        && t.get(EFFECT).is_none())
+    .then_some(t)
+}
+
+/// `n` (see [`hidden_of`]) marked as [`taken_mark`] does, when the look whose take it reads exiled
+/// the cards face down.
+fn hidden_mark(ins: &[Value], j: usize, n: &Value, t: &Value) -> Swap<Value> {
+    let r = field(args(t), "result").int();
+    let start = (0..j).find(|&k| {
+        matches!(read(ins, k), Some((used, Ok(p)))
+            if p.iter().any(|(n, v)| *n == "to" && v.str() == Some("ExileFaceDown"))
+                && ins[k..j.min(k + used)]
+                    .iter()
+                    .any(|x| matches!(effect_op(x), Some((m, "Move", _)) if m == r && r.is_some())))
+    });
+    let Some(start) = start else {
+        return Ok(None);
+    };
+    let k = i64::try_from(results::start(&ins[..start])?).map_err(|_| shape("this way source"))?;
+    let t = with(&with(t, EFFECT, Value::Int(k)), TAKEN, Value::Bool(true));
+    Ok(Some(with(n, "args", with(args(n), "objects", t))))
 }
 
 /// The unmarked `Transition { Before }` `objects` names, alone or as the one
@@ -624,6 +663,9 @@ fn taken_of(objects: &Value) -> Option<&Value> {
 /// that pass the filter, as they are in the hand (CR 608.2c, 400.7j, 701.20a).
 /// `Ok(None)` for any other read, which keeps its refusal.
 pub(in crate::lower) fn taken_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    if let Some(t) = hidden_of(n) {
+        return hidden_mark(ins, j, n, t);
+    }
     let bare = kind(n) != Some("Matching");
     let objects = if bare {
         n

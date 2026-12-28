@@ -419,7 +419,13 @@ fn create_tokens_attached_and_put_attached_compile() {
             who: PlayerRef::You,
             face,
         });
-        Effect::CreateTokensAttached(tokens, host, tapped)
+        let make = if tapped {
+            Effect::CreateTokensTapped(tokens)
+        } else {
+            Effect::CreateTokens(tokens)
+        };
+        let state = EnterState::AttachedTo(host);
+        Effect::TokensEnter(Box::new(TokensEnter { make, state }))
     };
     let tgt = |z, filter| Target {
         kind: TargetKind::Object(z),

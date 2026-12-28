@@ -45,7 +45,7 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
     let keyword = Ability::Keyword(Keyword::Gift);
     let mut out = vec![keyword];
     if one_shot {
-        let (promised_targets, promised, required) = branch(field(a, "promised"))?;
+        let (promised_targets, mut promised, required) = branch(field(a, "promised"))?;
         let (unpromised_targets, unpromised, _) = branch(field(a, "unpromised"))?;
         // A declined gift with one legal object rewinds when the word's extra
         // place is required: the engine picks it before dropping it (CR 702.174m).
@@ -53,21 +53,27 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
             return Err(shape("gift targets"));
         }
         let targets = targets(&promised_targets, &unpromised_targets)?;
+        // CR 702.174j: the gift is given first.
+        let mut effects = vec![Effect::If {
+            cond: Cond::GiftPromised,
+            then: gift,
+            otherwise: Vec::new(),
+        }];
+        let (then, otherwise) = if kept_start(&promised, &unpromised) {
+            let more = promised.split_off(unpromised.len());
+            effects.append(&mut promised);
+            (more, Vec::new())
+        } else {
+            (promised, unpromised)
+        };
+        effects.push(Effect::If {
+            cond: Cond::GiftPromised,
+            then,
+            otherwise,
+        });
         out.push(Ability::Spell(Body {
             targets,
-            effects: vec![
-                // CR 702.174j: the gift is given first.
-                Effect::If {
-                    cond: Cond::GiftPromised,
-                    then: gift,
-                    otherwise: Vec::new(),
-                },
-                Effect::If {
-                    cond: Cond::GiftPromised,
-                    then: promised,
-                    otherwise: unpromised,
-                },
-            ],
+            effects,
             ..Default::default()
         }));
     } else {
@@ -94,6 +100,21 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
     Ok(out)
 }
 
+/// Whether the `promised` branch is the `unpromised` one and then more, which reads what it kept
+/// ([`Effect::Kept`]): the common part is done once, whatever was promised (CR 608.2c, 702.174j).
+fn kept_start(promised: &[Effect], unpromised: &[Effect]) -> bool {
+    let Some(start) = promised.get(..unpromised.len()) else {
+        return false;
+    };
+    let bare = |e: &Effect| match e {
+        Effect::Kept(_, e) => (**e).clone(),
+        e => e.clone(),
+    };
+    promised.len() > start.len()
+        && start.iter().any(|e| matches!(e, Effect::Kept(..)))
+        && start.iter().zip(unpromised).all(|(a, b)| bare(a) == *b)
+}
+
 /// A branch's targets, its effects, and where its optional part starts, when it has one.
 type Branch = (Vec<Target>, Vec<Effect>, Option<usize>);
 
@@ -105,13 +126,15 @@ fn branch(v: &Value) -> Result<Branch, Refusal> {
         return Err(shape("gift branches"));
     }
     // CR 608.2c, 603.7c: a later instruction or delayed trigger reads what an earlier one moved.
-    let marked = super::lanes::m1_l19::branch(v)?;
-    let cur = marked.as_ref().unwrap_or(v);
+    let named = super::player_rule::named::branch(v);
+    let one = named.as_ref().unwrap_or(v);
+    let marked = super::lanes::m1_l19::branch(one)?;
+    let cur = marked.as_ref().unwrap_or(one);
     let delayed = super::lanes::m1p_delayed::branch(cur)?;
+    let since = crate::fields::mark();
     let x = args(delayed.as_ref().unwrap_or(cur));
     let (a, bd) = (field(x, "announcement"), field(x, "body"));
     let spread = super::modeword::spread_mode(a, bd, None, false, false, false);
-    let since = crate::fields::mark();
     let (targets, effects) = match &spread {
         Some(ms) => {
             let mut ts = announcement(Some(&ms.ann))?;
@@ -131,7 +154,10 @@ fn branch(v: &Value) -> Result<Branch, Refusal> {
         crate::fields::read_rewritten(since, cur, d);
     }
     if let Some(m) = &marked {
-        crate::fields::read_rewritten(since, v, m);
+        crate::fields::read_rewritten(since, one, m);
+    }
+    if let Some(n) = &named {
+        super::player_rule::named::credited(since, v, n);
     }
     let required = spread.as_ref().and_then(|ms| {
         ms.distinct.iter().enumerate().rposition(|(i, &(lo, hi))| {

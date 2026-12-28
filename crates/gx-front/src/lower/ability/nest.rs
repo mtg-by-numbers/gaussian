@@ -31,6 +31,9 @@ pub(super) fn effects_at(
         ENCLOSING.set(prev);
         return r.map(|e| vec![e]);
     }
+    if let Some(r) = crate::lower::enter::when::put(op, |op| effects_at(op, base, enclosing)) {
+        return r;
+    }
     if let Some(r) = crate::lower::library::exile_with_counters(op, enclosing.unwrap_or(base)) {
         return r;
     }

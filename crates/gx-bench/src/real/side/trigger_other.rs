@@ -6,15 +6,12 @@ use super::super::trigger_routine;
 use gx_compile::layout::Row;
 use gx_prog::filter::Filter;
 use gx_prog::side;
-use gx_prog::spell::{Cond, TARGETED_TURN};
+use gx_prog::spell::TARGETED_TURN;
 
 /// Whether a trigger of `rows` hears only the first time a permanent becomes a target in a turn
 /// ([`gx_prog::spell::first_targeted`]; CR 603.2).
 pub(super) fn asks_targeted(rows: &[Row]) -> bool {
-    let first = |c: &Cond| c.link_id() == Some(TARGETED_TURN);
-    rows.iter()
-        .flat_map(|r| &r.triggers)
-        .any(|t| first(&t.cond) || t.members.iter().any(first))
+    rows.iter().any(|r| r.asks_turn_link(TARGETED_TURN))
 }
 
 /// The rows of the table: the filter of trigger routine `r` is `key(r, 0, 0)`.

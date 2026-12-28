@@ -453,8 +453,7 @@ pub(super) fn provides(
     // Once started with a fixed member set from an earlier layer (CR 613.6),
     // `x`'s membership cannot change in layer 4, though a card-type change can
     // still alter what a subtype op does to a shared member (CR 613.8a).
-    let fixed =
-        derive::has(w.started, x0.ce.effect as usize) && w.fixed_set(x0.ce.effect).is_some();
+    let fixed = w.fixed(&x0.ce).is_some();
     let (yw, xr, sub_out) = group_rw(w, buf, y_mask, x_mask);
     let output_check = sub_out && yw & cf::CHARS_TYPES != 0;
     // CR 613.8a: a conditional entry's existence depends on a layer-4 type

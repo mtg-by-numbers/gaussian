@@ -28,6 +28,9 @@ group! {
     /// The choice of new targets asks for the division again (CR 115.7f
     /// broken).
     NewTargetsDivideAgain,
+    /// A copied ability's new targets are compared with the ability on the stack, not with its
+    /// source (CR 113.7, 707.10c broken).
+    NewTargetReadsTheAbility,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -38,6 +41,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SoleTargetAsked, "copy-target-always-asked"),
     (M::NewTargetsAddOne, "new-targets-adds-one"),
     (M::NewTargetsDivideAgain, "new-targets-divides-again"),
+    (M::NewTargetReadsTheAbility, "new-target-reads-the-ability"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -83,6 +87,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "new-targets-for-a-divided-spell-keep-its-division",
         ],
     ),
+    (
+        M::NewTargetReadsTheAbility,
+        &["707.10c"],
+        &[
+            "a-copied-abilitys-new-target-has-less-power-than-its-source",
+            "a-copied-abilitys-new-target-is-compared-with-its-source",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -93,4 +105,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SoleTargetAsked, "gx-core::control::cast::resolving"),
     (M::NewTargetsAddOne, "gx-core::control::cast::modes"),
     (M::NewTargetsDivideAgain, "gx-core::control::cast::modes"),
+    (M::NewTargetReadsTheAbility, "gx-core::control::cast::candidates"),
 ];

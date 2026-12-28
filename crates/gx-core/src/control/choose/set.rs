@@ -29,6 +29,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::zone;
 use gx_view::derive::View;
 
 use super::{CKIND, DEST, Pick, REG, SEAT, SET, byte, has, set_bytes};
@@ -53,10 +54,23 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
 
 /// Whether slot `i` is a candidate of the frame at `at`: a bit of the set
 /// register [`begin`] copied in, which the `CAST` op had already tested
-/// (CR 608.2g). No zone or controller test runs here.
+/// (CR 608.2g), of an object that is still there: a card whose owner left the
+/// game while the question was open is nobody's to choose (CR 800.4a). The
+/// delivery drops a pick by the same test (`delivery::drop_departed`).
 pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
     let s = g.regions().slots.len();
-    byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0
+    if byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) == 0 {
+        return false;
+    }
+    // Engine point (CR 800.4a): wrong, a card that left with its owner is still offered.
+    if gx_state::mutant::on("shown-card-outlives-its-owner") {
+        return true;
+    }
+    let r = g.regions();
+    let n = r.n;
+    r.slots
+        .get(i)
+        .is_some_and(|sl| !matches!(zone::kind(sl.zone, n), zone::ZoneKind::None))
 }
 
 /// The row an object pick of `seat` becomes at a destination of kind

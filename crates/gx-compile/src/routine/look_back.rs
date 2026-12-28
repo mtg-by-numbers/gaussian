@@ -15,7 +15,8 @@
 //! | `Count(MovedWhere(k, f))` of what a reveal left, `f` testing that the card is in the library | the ops at the read: a card put elsewhere since is not there (CR 701.20b) | 608.2c |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
-//! | the same of several permanents | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
+//! | the same of the permanents a sacrifice moves | `LOAD rN, #0`; `FOR_EACH_IN rO, sK, #end`; `TEST rT, #f, rO`; `ADD rN, rN, rT`; `NEXT` right before the `MOVE_SET`; the read is `rN` | 109.2, 608.2h, 701.21a |
+//! | the same of several permanents another move takes | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
 //! | the same reads of a step done for each player ([`mover`]), whose cards moved as one batch | as above, right after that batch | 101.4, 608.2h |
 //! | an instruction that acts on `Moved(k)` or `MovedWhere(k, f)` | its loop over the set as it runs: a card that moved on is not found | 608.2i, 400.7j |
 //!
@@ -250,6 +251,47 @@ pub(super) fn before(
         }
     }
     Ok(out)
+}
+
+/// Right before the sacrifice of set register `s` by the effect being compiled: counts, for each
+/// later read that describes the permanents ([`permanent_test`]), those that pass its test as
+/// they last existed on the battlefield (CR 109.2, 608.2h). A permanent a replacement sent
+/// elsewhere was sacrificed all the same (CR 701.21a), so nothing is asked after the move.
+pub(super) fn sacrificed(s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if tests_the_card() {
+        return Ok(());
+    }
+    for v in t.this_way.reads_back.clone() {
+        let Some((k, _)) = looks_at(&v) else {
+            continue;
+        };
+        let k = usize::from(k);
+        let (Some(skips), Some(f)) = (t.this_way.moving(k, &t.lines), permanent_test(&v, k)) else {
+            continue;
+        };
+        let mut n = t.reg()?;
+        // Declined, the sacrifice leaves the count as it was: 0 in a register no line wrote.
+        while skips && super::results::named(&t.lines, &format!("r{n}")) {
+            n = t.reg()?;
+        }
+        t.lines.push(format!("LOAD r{n}, #0"));
+        let mark = t.next;
+        let f = filter_ref(c, &f, t)?;
+        let (o, r) = (t.reg()?, t.reg()?);
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("TEST r{r}, {f}, r{o}"));
+        t.lines.push(format!("ADD r{n}, r{n}, r{r}"));
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(head) {
+            *l = format!("FOR_EACH_IN r{o}, s{s}, #{end}");
+        }
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+        t.this_way.kept.push((v, n));
+    }
+    Ok(())
 }
 
 /// Right after that move left its set in register `set`: a permanent that did not arrive (a

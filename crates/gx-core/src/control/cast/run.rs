@@ -53,6 +53,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::Program;
 
 use super::costmods::taxed::{Set, holds, number};
 use super::{
@@ -817,6 +818,18 @@ fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     cx.set(f.at as usize + CURSOR, 1, i as u64 + 1)
+}
+
+/// The spec of entry `i` of `spell`'s targets run when it is a pick of the run word (CR 601.2c).
+pub(in crate::control) fn pick_spec(
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    i: usize,
+) -> Option<Target> {
+    let start = usize::from(prog.run_word(spell.routine)).checked_sub(1)?;
+    let place = place_of(prog.target_counts(spell.routine), start)?;
+    let word = spell.targets.get(place).copied();
+    word.filter(|_| i >= start)
 }
 
 /// Rechecks the picks of `spell`'s run word on stack object `o` as it resolves (CR

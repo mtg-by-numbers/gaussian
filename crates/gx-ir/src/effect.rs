@@ -188,9 +188,6 @@ pub enum Effect {
         /// The objects they fight.
         others: ObjSet,
     },
-    /// The controller may cast that card from the graveyard it lies in until
-    /// the turn ends, paying its costs (CR 601.3, 601.2f).
-    MayCastThisTurn(ObjRef),
     /// Prevent all [combat] damage that would be dealt this turn by sources
     /// passing the filter (CR 615.1, 615.3).
     CreateShield(Box<crate::shield::CreatedShield>),
@@ -259,6 +256,9 @@ pub enum Effect {
     /// 614.8): the next time it would be destroyed this turn, it is tapped, its
     /// damage removed and it leaves combat instead. Appended variant (D-AP6).
     Regenerate(ObjSet),
+    /// Each object of the set can't be regenerated this turn (CR 701.19c): no regeneration shield of it
+    /// is applied, whenever it was made. The set is fixed as the instruction is followed.
+    CantBeRegenerated(ObjSet),
     // M1Z-7 (seam M1Z-3)
     /// The controller of the effect chooses which player, planeswalker or
     /// battle the attacking creature is attacking (CR 508.7).
@@ -305,7 +305,11 @@ pub enum Effect {
     DestroyNoRegen(ObjSet),
     // M1P-0b (seam M1P)
     /// After this phase, an additional combat phase happens (CR 500.8, 506.1).
-    AddCombatAfterThis,
+    AddCombat {
+        /// "After this main phase", and a main phase follows that combat: in no other phase is anything
+        /// added (CR 505.1a).
+        then_main: bool,
+    },
     /// `a` and `b` fight: each deals damage equal to its power to the other (CR 701.14a).
     Fight {
         /// The first fighter.
@@ -540,8 +544,6 @@ pub enum Effect {
     /// (CR 614.1a, 614.6): a turn-duration replacement evaluated live against
     /// each dying permanent, including permanents that enter later in the turn.
     DieExileMatching { objects: Filter },
-    /// Create tokens entering attached to `ObjRef` (`bool`: enters tapped; CR 111.1, 303.4i, 701.7a).
-    CreateTokensAttached(Box<crate::tokens::CreateTokens>, ObjRef, bool),
     /// Put `set` onto the battlefield under `controller`, attached to `host` (CR 303.4h-i, 110.2a).
     PutAttached {
         set: ObjSet,
@@ -576,14 +578,6 @@ pub enum Effect {
     // #4577 mana when spent (D-LABEL append)
     /// Mana that makes a trigger when spent on a spell of a kind (CR 106.6, 603.7a).
     AddManaWhenSpent(Box<crate::mana::ManaWhenSpent>),
-    /// Create tokens that enter attacking (CR 508.4, 111.1, 506.3): `bool` is
-    /// tapped, and `Option<PlayerRef>` the player each one attacks, or `None`
-    /// for the controller's choice of a player or planeswalker. Appended variant.
-    CreateTokensAttacking(
-        Box<crate::tokens::CreateTokens>,
-        bool,
-        Option<crate::filter::PlayerRef>,
-    ),
     // #2732 turn player rules (D-LABEL append)
     /// The controller has a rule until the turn ends (CR 611.2a, 514.2): `Rule::ExtraLands`,
     /// `Hexproof`, `FlashSpells`. It applies to whatever it concerns when checked (CR 611.2c).
@@ -683,18 +677,8 @@ pub enum Effect {
     /// The controller gets one emblem with all of these abilities (CR 114.1,
     /// 114.3): two or more, in printed order; one is [`Effect::CreateEmblem`].
     CreateEmblemOf(Vec<crate::ability::Ability>),
-    /// Create token copies that enter attacking (CR 508.4, 707.2, 506.3): `Option<PlayerRef>` is the
-    /// player each attacks, or `None` for the controller's choice of a player or planeswalker.
-    CreateTokenCopiesAttacking(
-        Box<crate::tokens::CopyTokens>,
-        Option<crate::filter::PlayerRef>,
-    ),
     /// An unblocked attacking creature becomes blocked, though no creature blocks it (CR 509.1h, 509.3c).
     BecomeBlocked(ObjRef),
-    /// Tokens entering attacking a player or a planeswalker they control (CR 508.4, 508.7).
-    CreateTokensAttackingOrWalker(Box<crate::tokens::CreateTokens>, bool, PlayerRef),
-    /// Tokens that enter blocking the attacker (CR 509.4, 111.1). Appended.
-    CreateTokensBlocking(Box<crate::tokens::CreateTokens>, ObjRef),
     /// A copy of a spell for named objects, without asking (CR 707.10d, 707.10e).
     CopySpellTo(Box<CopySpellTo>),
     // SIGN: #5159 list 098 PR b, appended
@@ -852,4 +836,15 @@ pub enum Effect {
     /// The permanents of the set don't untap during that player's next untap step (CR 502.3, 611.2a).
     /// The set is read in that step, so it holds what came into it later (CR 611.2c).
     SkipSeatsNextUntap(PlayerRef, ObjSet),
+    // fam-tokens (appended)
+    /// Tokens that are attacking, blocking or attached to something as they enter (CR 303.4f,
+    /// 508.4, 509.4), whatever makes them.
+    TokensEnter(Box<crate::tokens::TokensEnter>),
+    /// The body, done as many times as the number says, one after the other (CR 608.2c). The number
+    /// is read once, before the first time (CR 608.2h).
+    Repeat(Value, Vec<Effect>),
+    // fam-enter (appended)
+    /// The permanent that the put before it in the body makes enters tapped, or with counters, if it
+    /// passes a filter as it enters (CR 614.1c, 614.1d, 614.12).
+    EntersWhen(Box<crate::enter::EntersWhen>),
 }

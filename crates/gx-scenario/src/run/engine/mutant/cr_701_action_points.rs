@@ -51,6 +51,9 @@ group! {
     /// `SURVEIL` with count 0 looks at 1 card instead of doing nothing
     /// (CR 701.25c).
     SurveilZeroLooks,
+    /// Who knew the cards of a scry or surveil still knows each of them once two or more were put
+    /// back in an order out of sight (CR 401.2).
+    ScryOrderSeen,
     /// A reveal pulls the card out of its zone (CR 701.20b).
     RevealMovesCard,
     /// Revealing a revealed card hides it again (CR 701.20c).
@@ -162,6 +165,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MilledCardLost, "milled-card-lost"),
     (M::ScryZeroLooks, "scry-zero-looks"),
     (M::SurveilZeroLooks, "surveil-zero-looks"),
+    (M::ScryOrderSeen, "scry-order-seen-by-all"),
     (M::RevealMovesCard, "reveal-moves-card"),
     (M::RevealTwiceHides, "reveal-twice-hides"),
     (M::ShuffleKeepsReveal, "shuffle-keeps-reveal"),
@@ -239,6 +243,15 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ScryOrderSeen,
+        &["401.2"],
+        &[
+            "a-real-scry-of-two-hides-the-cards-from-who-had-seen-them",
+            "a-real-scry-that-sends-one-of-two-to-the-bottom-hides-which",
+            "a-real-surveil-of-two-hides-the-kept-cards-from-who-had-seen-them",
+        ],
+    ),
     (
         M::CounteredAlwaysToYard,
         &["701.6a"],
@@ -376,6 +389,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MilledCardLost, "gx-core::exec::library"),
     (M::ScryZeroLooks, "gx-core::exec::library"),
     (M::SurveilZeroLooks, "gx-core::exec::library"),
+    (M::ScryOrderSeen, "gx-core::exec::library"),
     (M::RevealMovesCard, "gx-core::exec"),
     (M::RevealTwiceHides, "gx-state::event"),
     (M::ShuffleKeepsReveal, "gx-state::event"),

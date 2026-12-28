@@ -17,6 +17,9 @@ group! {
     /// An ability about one object, which its `choice_at` names in place of a run, has lost that
     /// object (wrong, CR 608.2h, 700.2b, 707.10, 800.4a).
     LoneEventObjectUnread,
+    /// Of the objects that leave together only the first 64 are known to the abilities about them
+    /// (wrong, CR 608.2h).
+    WideDepartureForgetsTheRest,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +31,10 @@ pub const POINTS: &[(M, &str)] = &[
         "leaving-member-told-to-one-trigger",
     ),
     (M::LoneEventObjectUnread, "lone-event-object-unread"),
+    (
+        M::WideDepartureForgetsTheRest,
+        "wide-departure-forgets-the-rest",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -70,6 +77,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-trigger-of-a-player-who-stays-keeps-its-creature-when-another-watcher-leaves",
         ],
     ),
+    (
+        M::WideDepartureForgetsTheRest,
+        &["608.2h"],
+        &[
+            "sixty-five-creatures-that-leave-at-once-are-each-known-to-their-ability",
+            "sixty-five-creatures-that-leave-at-once-are-each-known-to-two-abilities",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -81,4 +96,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::LoneEventObjectUnread,
         "gx-state::event::emit::triggers::group",
     ),
+    (M::WideDepartureForgetsTheRest, "gx-core::act::lki::group"),
 ];

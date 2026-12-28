@@ -245,7 +245,12 @@ impl<B: MarkOps> Regions<'_, B> {
         let own = usize::from(spare && !k.attacks);
         if !fresh && self.mb.is_open() {
             let l = *self.lki.get(row).ok_or_else(pool_full)?;
-            self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * row, &lki_to_bytes(&l), ev)?;
+            self.save_row::<{ region::LKI }, _>(
+                target::LKI,
+                Lki::SIZE * row,
+                &lki_to_bytes(&l),
+                ev,
+            )?;
             let head = chain_head(&l);
             let last = self.spill_last(head);
             for id in [head, last] {

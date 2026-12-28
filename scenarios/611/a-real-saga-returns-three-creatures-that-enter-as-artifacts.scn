@@ -1,0 +1,69 @@
+# The last chapter of a Saga returns up to three target creature cards with a counter each, and they are artifacts too
+# (Oracle id 5924cbb0-19b5-449c-a7c5-722e744a54f8; CR 611.2e): they enter as artifacts, so what watches for artifacts
+# triggers for each. A target that left the graveyard in the meantime stays where it is.
+scenario a-real-saga-returns-three-creatures-that-enter-as-artifacts
+cites 611.2e
+source cr-rule 611.2e
+seats 3
+format commander
+tag saga return artifact oracle multiplayer
+def "Stand-in Saga" oracle 5924cbb0-19b5-449c-a7c5-722e744a54f8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Pinger" oracle 180e1a7e-890d-477c-80a5-da8a5f2857b3
+def "Stand-in Exiler" oracle 1dafc03b-6c45-4f28-8a1f-b4f1044adc97
+def "Stand-in Great Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+card p1 battlefield "Stand-in Saga" as @saga counter lore 2
+card p1 battlefield "Stand-in Pinger" as @ping
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Bear" as @b
+card p1 graveyard "Stand-in Bear" as @c
+card p1 graveyard "Stand-in Great Wurm" as @d
+card p2 hand "Stand-in Exiler" as @x
+mana p2 {W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 choose @a
+p1 choose @b
+
+[expect]
+not-offered choose @d
+
+[actions]
+p1 choose @c
+p1 pass
+p2 cast @x target @b
+p2 pass
+p3 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a battlefield
+zone @b exile
+zone @c battlefield
+has-type @c artifact
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 38
+life p3 38
+stack 0

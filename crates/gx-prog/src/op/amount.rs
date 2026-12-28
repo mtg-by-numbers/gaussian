@@ -12,7 +12,7 @@
 use super::Opcode;
 
 /// Ops whose `val` operand at the index is an amount: a negative number is 0 (CR 107.1b).
-pub const AMOUNTS: [(Opcode, usize); 18] = [
+pub const AMOUNTS: [(Opcode, usize); 19] = [
     (Opcode::Discard, 1),
     (Opcode::Mill, 1),
     (Opcode::Draw, 1),
@@ -31,6 +31,7 @@ pub const AMOUNTS: [(Opcode, usize); 18] = [
     (Opcode::ImpulseExile, 1),
     (Opcode::Roll, 1),
     (Opcode::Shield, 1),
+    (Opcode::CopyCard, 1),
 ];
 
 /// Ops with a `val` operand that is not an amount, each with the reason.

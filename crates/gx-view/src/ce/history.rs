@@ -8,9 +8,9 @@ use gx_prog::filter::Filter;
 use gx_state::event::facet;
 
 /// Whether filter `f` reads a history flag through the facts word
-/// (`DESIGNATION`).
+/// (`DESIGNATION`), or the turn's mark of counters put on the object (CR 122.6).
 pub(super) fn reads_history(f: &Filter) -> bool {
-    f.self_reads & facet::DESIGNATION != 0 && f.reads_turn_history()
+    f.self_reads & facet::DESIGNATION != 0 && f.reads_turn_history() || f.reads_counters_put()
 }
 
 /// Whether some static entry's scope reads the history flags: which objects

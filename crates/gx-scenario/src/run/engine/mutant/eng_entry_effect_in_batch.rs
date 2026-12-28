@@ -20,6 +20,9 @@ group! {
     /// it is as it enters, so creatures that enter as artifacts enter tapped
     /// under "creatures enter tapped" (CR 611.2e, 614.12).
     EntryEffectUnread,
+    /// That effect is put among the active player's rows, in front of the move of another player's
+    /// permanent, so a replacement effect reads the permanent without it (CR 614.12, 101.4).
+    EntryEffectRankedAlone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EntryEffectAfterEntry, "entry-effect-after-entry"),
     (M::BecomesInEntryBatch, "becomes-in-entry-batch"),
     (M::EntryEffectUnread, "entry-effect-unread"),
+    (M::EntryEffectRankedAlone, "entry-effect-ranked-alone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -61,6 +65,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-paid-return-made-a-zombie-gets-type-counter",
         ],
     ),
+    (
+        M::EntryEffectRankedAlone,
+        &["614.12"],
+        &["a-permanent-returned-as-an-enchantment-in-another-players-turn-is-judged-as-one"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -68,4 +77,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EntryEffectAfterEntry, "gx-core::exec::effect"),
     (M::BecomesInEntryBatch, "gx-core::exec::entry_mutant"),
     (M::EntryEffectUnread, "gx-core::act::entering::changed"),
+    (M::EntryEffectRankedAlone, "gx-core::replace::apnap"),
 ];

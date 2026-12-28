@@ -95,6 +95,7 @@ fn redact_equals_the_seat_view_for_every_seat() {
             seat_view::redact_frames(&mut copy.frames, &copy.control, &copy.slots, seat, N),
             0
         );
+        seat_view::redact_counts(&mut copy.frames, &mut copy.control, seat);
         // 3 hands of 3 and 4 libraries of 5; the face-down permanent for
         // all but its controller.
         assert_eq!(hid, 9 + 20 + usize::from(seat != 1), "seat {seat}");

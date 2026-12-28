@@ -10,20 +10,19 @@ pub const SOURCE: u8 = 1;
 pub const OTHER: u8 = 2;
 /// Mask of the object relation (`ANY`, `SOURCE`, `OTHER`).
 pub const RELATION_MASK: u8 = 0x03;
-/// An enter row (`On::Enter`) that hears only an object put onto the
-/// battlefield from a graveyard, "enters from a graveyard" (CR 603.6a). The
-/// engine reads the move's source zone; the subject's filter is tested as the
-/// object is on the battlefield.
-pub const FROM_GRAVEYARD: u8 = 0x04;
+/// An enter row (`On::Enter`) that hears only an object put onto the battlefield from the zone its filter
+/// names, "enters from a graveyard" (CR 603.6a). The engine reads the zone from the move; the rest of the
+/// filter is tested as the object is on the battlefield.
+pub const FROM_ZONE: u8 = 0x04;
 /// A cast row (`On::Cast`) of an ability a permanent gives to the spells it
 /// hears (CR 113.7, 702.85a): the pending ability's source is the spell cast,
 /// not the permanent that lists the row. It shares a bit with
-/// [`FROM_GRAVEYARD`] (only on `On::Enter`) and [`EXCESS`] (only on
+/// [`FROM_ZONE`] (only on `On::Enter`) and [`EXCESS`] (only on
 /// `On::Damage`): every test of this bit also checks `On::Cast`.
 pub const SPELL_SOURCE: u8 = 0x04;
 /// A damage row (`On::Damage`) that hears only the damage a recipient is
 /// dealt beyond its lethal damage, read over the whole event batch (CR 120.10);
-/// its event amount is that excess. It shares a bit with [`FROM_GRAVEYARD`],
+/// its event amount is that excess. It shares a bit with [`FROM_ZONE`],
 /// which only an enter row carries.
 pub const EXCESS: u8 = 0x04;
 /// "This ability triggers only once each turn" (CR 603.2h) on a row that
@@ -38,7 +37,8 @@ pub const PER_RECIPIENT: u8 = 0x20;
 /// An attack row (`On::Attacks`) with [`BATCH`] triggers once for each player
 /// the declaration attacks, not once a declaration (CR 508.3b, 603.2c): it
 /// reuses this bit as `FOR_MANA` does on a tap row, so every test of it also
-/// checks the row's `On`.
+/// checks the row's `On`. Without [`BATCH`] it changes nothing but whom the row names: the
+/// player attacked, not the attacker's controller (CR 508.3a, 603.2).
 pub const PER_PLAYER: u8 = PER_RECIPIENT;
 /// A damage row (`On::Damage`) triggers once per source of a batch, for
 /// every recipient that passes its test (CR 603.2, 603.2c, 510.2, 120.3),
@@ -62,7 +62,7 @@ pub const FOR_MANA: u8 = PER_RECIPIENT;
 /// A [`FOR_MANA`] row that hears a tap for any mana type, "whenever a land is
 /// tapped for mana" (CR 106.12a), and adds its routine's constant mana for the
 /// player who tapped, "its controller" (CR 605.4a). It shares a bit with
-/// [`FROM_GRAVEYARD`], [`SPELL_SOURCE`] and [`EXCESS`] (other rows only): every
+/// [`FROM_ZONE`], [`SPELL_SOURCE`] and [`EXCESS`] (other rows only): every
 /// test of it also tests `On::Tapped`.
 pub const FOR_MANA_TAPPER: u8 = 0x04;
 /// The `trig_index` qualifier of a [`FOR_MANA_TAPPER`] row: it hears every mana

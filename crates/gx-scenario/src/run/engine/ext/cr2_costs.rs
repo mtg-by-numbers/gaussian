@@ -69,6 +69,35 @@ fn mode_castable<G: Layout>(g: &mut Game<G>, h: &str, mode: u8, want: bool) -> O
 /// 118.9, 205.2a): `top`, `free` or `grave-` and a permanent type.
 fn permit_mode(w: &str) -> Option<(u8, u8)> {
     match w {
+        // CR 611.2c, 712.8b: the back face by a permission that grants a keyword.
+        "top-granted-other" => return Some((TOP, 2)),
+        // CR 205.2a, 709.3: a permanent type of another face, by its place among them.
+        "grave-other-1" => return Some((GRAVE_TYPE, 5)),
+        "grave-other-2" => return Some((GRAVE_TYPE, 6)),
+        "grave-other-3" => return Some((GRAVE_TYPE, 7)),
+        _ => {}
+    }
+    // CR 709.3, 716.3, 712.8b, 702.102a: the same as another face, by its place among the card's
+    // options (`gx_core::control::cast::origin::top_permit::faces`): a half, the back face or the
+    // inset (`other`), fused.
+    for (end, i) in [("-left", 0), ("-right", 1), ("-other", 1), ("-fused", 2)] {
+        let base = w.strip_suffix(end).filter(|b| !b.starts_with("given"));
+        if let Some((mode, face)) = base.and_then(permit_mode) {
+            let nibble = match mode {
+                // `gx_core::control::cast::origin::faced::FREE`.
+                IMPULSE => match face {
+                    2 => 8 + i,
+                    3 => 10 + i,
+                    4 => 12 + i,
+                    _ => 14 + i,
+                },
+                _ if face < 8 => 4 + i,
+                _ => 10 + 2 * i + (face & 1),
+            };
+            return Some((mode, nibble));
+        }
+    }
+    match w {
         "top" => Some((TOP, 0)),
         // CR 611.2c: the top cast of a permission that grants a keyword
         // (`gx_core::control::cast::origin::top_permit::GRANT_FACE`).

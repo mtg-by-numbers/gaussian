@@ -183,7 +183,10 @@ fn distinct_kind(p: DistinctProp) -> Option<u8> {
         DistinctProp::Names => cond::DISTINCT_NAMES,
         DistinctProp::ManaValues => cond::DISTINCT_MANA_VALUES,
         DistinctProp::Colours => cond::DISTINCT_COLOURS,
-        DistinctProp::BasicLandTypes | DistinctProp::CreatureTypes => {
+        DistinctProp::BasicLandTypes
+        | DistinctProp::CreatureTypes
+        | DistinctProp::ColourPairs
+        | DistinctProp::CounterKinds => {
             return None;
         }
     })

@@ -1,0 +1,57 @@
+# Four seats. A split card in a graveyard has the mana value of both halves together (CR 709.4b):
+# {R} and {U} make 2. The spell exiles any number of cards with different mana values from a
+# graveyard: beside the split card a card of mana value 2 is not offered, one of mana value 1, the
+# value of either half alone, is.
+scenario a-split-card-is-picked-by-the-mana-value-of-both-halves
+cites 709.4b
+source cr-rule 709.4b
+seats 4
+format commander
+tag choice faces graveyard
+def "Value Sweep" instant cost {U} filter "in-graveyard you-own" does "SET_OP s0, s0, #0; FOR_EACH_OBJ r0, #0, #4; SET_ADD s0, r0, #0; NEXT #1; LOAD r1, #1279; MUL r1, r1, #256; MUL r1, r1, #256; ADD r1, ctx.controller, r1; CHOOSE_HAND r0, #2, r1; MOVE_SET s0, #5, #0; RET"
+def "Wide Moss" creature 2/2 cost {G}{G}
+def "Ember and Frost" instant sorcery cost {R}{U} half "Ember Half" half "Frost Half" layout split
+def "Ember Half" sorcery cost {R} target player does "LOSE_LIFE r0, #5; RET"
+def "Frost Half" instant cost {U} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Value Sweep" as @t
+mana p1 {U}
+card p1 graveyard "Ember and Frost" as @s
+card p1 graveyard "Ember Half" as @e
+card p1 graveyard "Wide Moss" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s
+offered choose @e
+offered choose @w
+
+[actions]
+p1 choose @s
+
+[expect]
+not-offered choose @w
+offered choose @e
+offered choose done
+
+[actions]
+p1 choose @e
+
+[expect]
+zone @s exile
+zone @e exile
+zone @w graveyard

@@ -1,0 +1,57 @@
+# Four seats, p1 starts and reveals 2a521811-7106-4531-b69c-631e207b8988 from its opening hand (CR 103.6b): nothing waits at
+# the upkeep. As the first main phase begins a triggered ability goes on the stack and adds {G}.
+scenario a-real-card-revealed-from-an-opening-hand-adds-mana-at-its-player-s-first-main-phase
+cites 103.6b
+source cr-rule 103.6b
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Dawn" oracle 2a521811-7106-4531-b69c-631e207b8988
+
+[setup]
+card p1 library "Stand-in Dawn" as @s
+card p1 library "Filler Card" x 11
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @s
+
+[expect]
+known @s p2
+count p1 stack 0
+decision p1 priority upkeep
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+pool p1 1
+decision p1 priority main1

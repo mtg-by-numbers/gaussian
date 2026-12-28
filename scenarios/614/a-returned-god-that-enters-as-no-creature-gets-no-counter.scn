@@ -1,0 +1,52 @@
+# An effect exiles a permanent and returns it, a creature with a +1/+1 counter. The card is a creature card in
+# exile, but its owner's devotion is too low: it enters as no creature (CR 614.12) and gets none. A plain
+# creature returned the same way gets one.
+scenario a-returned-god-that-enters-as-no-creature-gets-no-counter
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry counter oracle
+def "Stand-in Blink" oracle f5479d4f-bc4b-4452-a944-41be623f8367
+def "Deity" oracle 4ea488b2-5ba0-4565-b928-570c8e03b926
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Deity" as @god
+card p1 battlefield "Bear" as @bear
+card p1 hand "Stand-in Blink" as @a
+card p1 hand "Stand-in Blink" as @b
+mana p1 {U}{U}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @god
+p1 pass
+p2 pass
+p1 cast @b target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @god exile
+zone @bear exile
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @god battlefield
+not-type @god creature
+counter @god +1/+1 0
+zone @bear battlefield
+counter @bear +1/+1 1

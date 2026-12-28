@@ -1,0 +1,55 @@
+# Four seats. An instant or sorcery spell is cast free from the cards p2 exiled: a creature
+# card with an instant Adventure may be cast as that Adventure, not as the creature.
+scenario a-real-free-cast-from-an-opponents-library-is-of-the-adventure
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast free adventure exile oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Knight" oracle 10c0f814-e302-49ff-aded-1b8d8424fd60
+def "Stand-in Officer" oracle d55f0074-2772-48b1-8d60-ca2da52d4c9d
+
+[setup]
+card p1 battlefield "Stand-in Officer" as @c
+card p1 battlefield "Stand-in Forest" as @f
+card p1 battlefield "Stand-in Island" as @f2
+card p2 library "Stand-in Knight" as @k
+card p2 library "Stand-in Bear" as @b
+mana p1 {4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @k
+not-offered choose @b
+
+[actions]
+p1 choose @k
+
+[expect]
+zone @k stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k exile
+life p1 39
+count p1 hand 1

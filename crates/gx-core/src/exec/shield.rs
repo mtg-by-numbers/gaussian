@@ -2,7 +2,7 @@
 //! single-event (`ONCE`) chosen-source prevention shields (CR 615.1, 615.6–615.8).
 
 use gx_prog::op::{self as pop, Ctx, Instr, Opcode};
-use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
+use gx_state::event::emit::{SHIELD_WORDS, shield_dur, shield_flag, shield_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
@@ -42,6 +42,20 @@ pub(super) fn redirect_rider(form: u16) -> Option<u16> {
         }
         _ => None,
     }
+}
+
+/// The body row of `form` as its index, its flags and the code of what ends it (CR 611.2a); any other
+/// form is itself, a plain row that ends with the turn. `None` for a code no effect may state.
+pub(super) fn body_form(form: u16) -> Option<(u16, u8, u8)> {
+    if form & 0xFF > 0x7F {
+        return Some((form, 0, shield_dur::END_OF_TURN));
+    }
+    let once = if form & pop::SHIELD_BODY_ONCE != 0 {
+        shield_flag::ONCE
+    } else {
+        0
+    };
+    Some((form & 0xFF, shield_flag::BODY | once, pop::body_ends(form)?))
 }
 
 /// Whether `form` stages a chosen-source or destination-register shield row.

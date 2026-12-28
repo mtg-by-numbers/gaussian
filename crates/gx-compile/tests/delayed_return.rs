@@ -28,14 +28,15 @@ fn compiled(effects: Vec<Effect>) -> Result<Vec<u8>, String> {
     compile(&body, &Subtypes::default()).map(|c| c.ops.iter().map(|o| o.opcode).collect())
 }
 
-/// CR 603.7a, 610.3: the exile, then a delayed record naming it.
+/// CR 603.7a, 610.3: the exile, then a delayed record of what it moved.
 #[test]
 fn the_exile_makes_one_delayed_record() {
     let ops = compiled(vec![exile(ObjRef::Target(0)), back(ObjSet::Moved(0), true)])
         .expect("the pair compiles");
     let count = |x: Opcode| ops.iter().filter(|&&o| o == x as u8).count();
     assert_eq!(count(Opcode::Exile), 1);
-    assert_eq!(count(Opcode::Link), 1);
+    // CR 713.8c: every card the exile makes is held.
+    assert_eq!(count(Opcode::CollectNext), 1);
     assert_eq!(count(Opcode::Delay), 1);
 }
 
@@ -168,7 +169,7 @@ fn source_and_zone_exiles_make_next_end_step_delayed_records() {
         .expect("source exile + next-end-step return compiles");
     let count = |ops: &[u8], x: Opcode| ops.iter().filter(|&&o| o == x as u8).count();
     assert_eq!(count(&src_ops, Opcode::Exile), 1);
-    assert_eq!(count(&src_ops, Opcode::Link), 1);
+    assert_eq!(count(&src_ops, Opcode::CollectNext), 1);
     assert_eq!(count(&src_ops, Opcode::Delay), 1);
 
     let zone = ObjSet::Zone {

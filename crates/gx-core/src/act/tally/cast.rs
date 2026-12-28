@@ -3,7 +3,7 @@
 //! `CAST_FROM_YARD`, `FREERUNNING_DAMAGE`). Split out of `act/tally.rs`; a
 //! behaviour-identical move.
 
-use gx_prog::filter::{atom, sig};
+use gx_prog::filter::atom;
 use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, SORCERY};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
@@ -12,7 +12,6 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Pre, edge, watch_hits_of};
 use crate::control::cast::origin::rider;
-use crate::exec::zone_code;
 
 /// CR 601.2i, 205.2a: counts a committed spell cast in its controller's
 /// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
@@ -58,14 +57,9 @@ pub(super) fn watch<G: EmitStore + Source>(
 ) where
     G::Derived: Buffer,
 {
-    let Some(mut e) = chars::get(&d.view(), si) else {
+    let Some(e) = chars::get(&d.view(), si) else {
         return;
     };
-    // CR 601.2a: the zone it was cast from, as a cost modifier's filter reads it.
-    if from <= zone_code::COMMAND && !gx_state::mutant::on("cast-watch-misses-the-zone") {
-        let from = 1u128 << from << sig::CAST_FROM;
-        e.signature = (u128::from_le_bytes(e.signature) | from).to_le_bytes();
-    }
     let slot = g.regions().slots.get(si).copied();
     let by = e.controller();
     let watches = prog.history_watches();
@@ -90,7 +84,13 @@ pub(super) fn watch<G: EmitStore + Source>(
     if gx_state::mutant::on("cast-watch-counts-nothing") {
         return;
     }
-    let of = (&e, obj, slot.as_ref(), facts);
+    // Engine point (CR 601.2a): wrong, every spell was cast from a hand.
+    let from = if gx_state::mutant::on("cast-watch-zone-is-hand") {
+        crate::exec::zone_code::HAND
+    } else {
+        from
+    };
+    let of = (&e, obj, slot.as_ref(), facts, Some(from));
     watch_hits_of(prog, watches, edge::CAST, of, by, count);
 }
 

@@ -14,7 +14,7 @@ use gx_view::repl_index::qual;
 /// regeneration shield never hears a destruction that can't be regenerated
 /// (CR 701.19c, [`super::regen::shield_may_apply`]).
 pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
-    if !super::regen::shield_may_apply(e, ev) {
+    if !super::regen::shield_may_apply(g, e, ev) {
         return false;
     }
     // Engine point (CR 614.17d): a "can't" effect of another permanent is not

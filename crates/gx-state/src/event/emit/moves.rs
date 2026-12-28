@@ -79,7 +79,8 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let si = p.slot as usize;
-        self.save_slot(si, 0, SLOT_BYTES, ev)?;
+        let was = bytes::slot_to_bytes(self.slots.get(si).ok_or(MoveError::BadSlot)?);
+        self.save_image::<{ region::SLOT }, _>(p.slot, 0, &was, ev)?;
         if p.hf.is_some() || p.ht.is_some() {
             let flags = if p.hf.is_some() { ORDER_REMOVED } else { 0 }
                 | if p.ht.is_some() { ORDER_INSERTED } else { 0 };
@@ -162,9 +163,6 @@ impl<B: MarkOps> Regions<'_, B> {
             if b & !enter_face::TAPPED != 0 {
                 sl.face = (b & enter_face::FACE) as u8;
             }
-            if b & enter_face::TRANSFORMED != 0 {
-                sl.status |= status::TRANSFORMED;
-            }
             if b & enter_face::TAPPED != 0 {
                 sl.status |= status::TAPPED;
             }
@@ -190,7 +188,6 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         if back {
             sl.face = 1;
-            sl.status |= status::TRANSFORMED;
         }
     }
 
@@ -403,9 +400,12 @@ impl<B: MarkOps> Regions<'_, B> {
     /// CR 305.2: the seat a land played counts toward (`lands_played`,
     /// cleared by that seat's `TurnBegin`): the row's seat, the player who
     /// played it, who need not be its owner; a row with no seat charges the
-    /// card's controller (its hand's seat). `None` for any other move.
+    /// card's controller (its hand's seat). A land that is put elsewhere instead was played all
+    /// the same (CR 305.1, 614.6). `None` for any other move.
     fn played_seat(&self, ev: &Event, si: usize, cause: Cause, to: u8) -> Option<usize> {
-        if cause != Cause::Play || to != zone::battlefield(self.n) {
+        // Engine point (CR 305.2, 614.6): wrong, a land put elsewhere instead uses up no play.
+        let entered = to == zone::battlefield(self.n);
+        if cause != Cause::Play || !entered && crate::mutant::on("land-put-elsewhere-is-no-play") {
             return None;
         }
         match ev.seat() {
@@ -746,7 +746,7 @@ pub(super) fn incarnation_wrap() -> EmitError {
 pub mod enter_face {
     /// The face index (low 4 bits).
     pub const FACE: u32 = 0xf;
-    /// It enters transformed (the `TRANSFORMED` status, 712.11a).
+    /// It enters transformed, with its back face up (712.11a); [`FACE`] says the face.
     pub const TRANSFORMED: u32 = 1 << 8;
     /// It enters tapped (the `TAPPED` status, 614.1d).
     pub const TAPPED: u32 = 1 << 9;

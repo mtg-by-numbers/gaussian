@@ -4,22 +4,22 @@
 //!
 //! The IR states it as `Move(One(o), Exile)` at effect `k`, then
 //! `ReturnAtNextEndStep { set: Moved(k), under_owner: true }`. The exile
-//! compiles in [`crate::routine::until::exile`] (the same `LINK` and `DELAY` an "until"
+//! compiles in [`crate::routine::until::exile`] (the same lines an "until"
 //! return writes), with this lane's record in place of the source-leaves one:
 //! the engine's own return routine ([`crate::routine::until::ROUTINE`]), at the
 //! `StepBegin` of any seat's end step, once ([`KEY`], [`FILTER`]).
 //!
 //! ```text
 //! LOAD rT, o
+//! COLLECT_NEXT sK
 //! EXILE rT
-//! LINK rT, #UNTIL_RETURN
-//! DELAY #UNTIL_RETURN, #FILTER, #KEY
+//! DELAY #UNTIL_RETURN, #FILTER, #held(KEY, K)
 //! ```
 //!
 //! The delayed trigger is made whether or not anything reached exile (CR
 //! 603.7a); several objects are held by one record ([`record_set`]).
 //!
-//! The record names the object the exile moved (CR 400.7: a new object that
+//! The record holds what the exile moved (both cards of a melded permanent, CR 713.8c; CR 400.7: a new object that
 //! left and came back is not it), and the engine's return puts it onto the
 //! battlefield under its owner's control with the other returns of that step.
 //! The `ReturnAtNextEndStep` itself then emits nothing ([`returned`]). Any
@@ -80,10 +80,10 @@ pub(crate) fn refused() -> Refusal {
     REFUSED.into()
 }
 
-/// The lines that make the delayed return of the object in register `m` (CR
-/// 603.7a, 610.3): `LINK` it, then `DELAY` the engine's return at the next end
-/// step.
-pub(crate) fn record(m: u8, t: &mut Text<'_>) {
+/// The lines that make the delayed return of the object in register `m`, whose exile left every
+/// card it became in `s{set}` (CR 603.7a, 610.3, 713.8c): `DELAY` the engine's return at the next
+/// end step.
+pub(crate) fn record(m: u8, set: u8, t: &mut Text<'_>) {
     // Test-only wrong compile: the object is never returned.
     if crate::toggle::on("next-end-return-dropped") {
         return;
@@ -95,8 +95,8 @@ pub(crate) fn record(m: u8, t: &mut Text<'_>) {
         return;
     }
     let routine = crate::routine::until::ROUTINE;
-    t.lines.push(format!("LINK r{m}, #{routine}"));
-    t.lines.push(format!("DELAY #{routine}, #{FILTER}, #{KEY}"));
+    let key = held_key(set);
+    t.lines.push(format!("DELAY #{routine}, #{FILTER}, #{key}"));
 }
 
 /// The lines that make one delayed return for the whole set of exiled objects

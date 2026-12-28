@@ -61,6 +61,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-has-each-player-who-sacrificed-none-discard",
             "a-real-creature-takes-life-only-from-the-opponents-who-sacrificed-nothing",
             "a-real-permanent-draws-for-the-opponents-who-put-no-land",
+            "a-real-spell-has-each-player-draw-as-many-cards-as-they-discarded",
+            "a-real-spell-deals-each-player-one-less-damage-for-each-card-they-discarded",
+            "a-real-search-finds-a-land-for-each-player-whose-permanent-was-destroyed",
+            "a-real-token-is-not-made-when-only-others-sacrificed",
+            "a-real-card-is-drawn-for-each-opponent-who-did-not-discard-two-nonland-cards",
         ],
     ),
     (
@@ -76,7 +81,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PerPlayerDiscardsInTurn,
         &["608.2h"],
-        &["a-real-creature-lets-only-the-players-who-discarded-search"],
+        &[
+            "a-real-creature-lets-only-the-players-who-discarded-search",
+            "a-real-spell-has-each-player-draw-as-many-cards-as-they-discarded",
+        ],
     ),
     (
         M::PerPlayerKindsReadLate,

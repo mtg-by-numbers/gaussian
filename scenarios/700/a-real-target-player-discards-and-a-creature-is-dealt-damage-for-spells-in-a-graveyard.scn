@@ -1,0 +1,42 @@
+# Four seats. Both modes of the spell (CR 700.2d): p3 discards one card and draws one, then the
+# spell deals damage to the target creature for each instant and sorcery card in its controller's
+# graveyard. That is 2: the spell itself is still on the stack and creature cards do not count.
+scenario a-real-target-player-discards-and-a-creature-is-dealt-damage-for-spells-in-a-graveyard
+cites 700.2d
+source cr-rule 700.2d
+seats 4
+format commander
+tag discard draw modal damage oracle multiplayer players
+def "Quick Change" oracle de403543-e61a-44fc-85e1-1e621d90ca8b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Great Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 hand "Quick Change" as @x
+card p1 graveyard "Quick Change"
+card p1 graveyard "Quick Change"
+card p1 graveyard "Moss Bear"
+card p3 hand "Moss Bear" as @a
+card p2 battlefield "Great Wurm" as @wurm
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x mode 0 mode 1 target p3 target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 choose @a
+
+[expect]
+decision p1 priority main1
+count p3 hand 1
+count p3 library 7
+zone @a graveyard
+damage @wurm 2

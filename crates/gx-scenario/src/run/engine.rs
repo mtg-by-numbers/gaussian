@@ -35,6 +35,8 @@ mod flags;
 mod flex;
 mod follow;
 #[cfg(debug_assertions)]
+mod leaves;
+#[cfg(debug_assertions)]
 mod lists;
 mod may;
 mod meld;
@@ -56,6 +58,7 @@ mod setup;
 mod snapshot;
 mod tape;
 mod trigger_order;
+pub mod twin;
 mod verbs;
 pub mod views;
 
@@ -654,8 +657,6 @@ macro_rules! each {
 }
 
 mod core_engine;
-#[cfg(test)]
-mod leaver_tests;
 #[cfg(test)]
 mod older_saves_tests;
 #[cfg(test)]

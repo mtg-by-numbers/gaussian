@@ -318,7 +318,7 @@ impl Program for OracleBook {
             Mutation::NoReplacements | Mutation::SkipIgnored
         ) && rules
             .iter()
-            .all(|r| r.kind == gx_prog::player_rule::kind::SKIP_STEP)
+            .all(|r| r.what() == gx_prog::player_rule::kind::SKIP_STEP)
         {
             &[]
         } else {
@@ -445,6 +445,7 @@ impl Program for OracleBook {
         fn has_spell_copy(&self) -> bool;
         fn has_damage_pairs(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
+        fn reads_counters_put(&self) -> bool;
         fn has_prevented_trigger(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
@@ -526,6 +527,7 @@ impl Program for OracleBook {
         fn has_madness(&self) -> bool;
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
         fn madness_x(&self, card: u16, face: u8) -> u8;
+        fn has_first_tap(&self) -> bool;
         fn has_miracle(&self) -> bool;
         fn miracle(&self, card: u16, face: u8) -> bool;
         fn has_rebound(&self) -> bool;
@@ -544,6 +546,7 @@ impl Program for OracleBook {
         fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
         fn gives_cast_ban(&self) -> bool;
+        fn gives_land_ban(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
         fn cant_be_countered(&self, card: u16, face: u8) -> bool;

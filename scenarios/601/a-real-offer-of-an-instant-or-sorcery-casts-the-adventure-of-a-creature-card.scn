@@ -2,10 +2,10 @@
 # controller one instant or sorcery in hand asks about the spell, not the card (CR 601.3e): a
 # creature card whose Adventure is an instant (Oracle id
 # 1080c5b5-6651-4c6a-93e6-099fbe389e26) is offered, and only as that Adventure (CR
-# 715.3a); a plain creature card (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is not.
+# 716.3a); a plain creature card (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is not.
 # The Adventure destroys p2's creature and the card goes on an adventure in exile.
 scenario a-real-offer-of-an-instant-or-sorcery-casts-the-adventure-of-a-creature-card
-cites 601.3e 715.3a 608.2g
+cites 601.3e 608.2g
 source cr-rule 601.3e
 seats 2
 format duel

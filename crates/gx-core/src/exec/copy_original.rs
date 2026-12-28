@@ -2,16 +2,20 @@
 //! or a spell that left the stack, as an ability's event group last held it.
 
 use gx_state::event::emit::copies::{copy_c, copy_cause};
+use gx_state::event::emit::lki_row_spell;
 use gx_state::event::emit::patch::{PatchBody, copy_val};
+use gx_state::event::stack_word::{MAX_TARGETS, UNCHOSEN};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::zone;
+use gx_view::chars;
 
 use super::{Exec, ExecError, live};
+use crate::control::cast;
 use crate::control::resolve::splice;
 
 /// What a copy is made from.
-pub(super) struct CopyOriginal {
+pub(crate) struct CopyOriginal {
     /// The original (a departed spell: the object it was).
     pub(super) obj: ObjRef,
     /// Whether it had targets, so its copy's controller may choose new ones.
@@ -35,6 +39,42 @@ impl CopyOriginal {
     /// stack, so that spell is not found.
     pub(super) fn misread(&self, patch: u8) -> bool {
         gx_state::mutant::on("copy-row-read-with-patch") && self.row.is_some() && patch != 0
+    }
+
+    /// Whether it left the stack.
+    pub(crate) fn left(&self) -> bool {
+        self.row.is_some()
+    }
+
+    /// The card and face it is, whose text names its targets (CR 707.2), and an ability's source.
+    pub(crate) fn face<G: EmitStore + ?Sized>(&self, g: &mut G) -> Option<(u16, u8, u32)> {
+        let r = g.regions();
+        let Some(row) = self.row else {
+            let s = r.slots.get(usize::from(self.obj.slot))?;
+            return Some((s.card, s.face, s.stack_source));
+        };
+        let e = chars::from_bytes(&r.lki.get(row as usize)?.chars_copy);
+        Some((e.copy as u16, (e.copy >> 16) as u8, 0))
+    }
+
+    /// Its targets, as it has them or last had them (CR 608.2h), and how many.
+    pub(crate) fn run<G: EmitStore + ?Sized>(&self, g: &mut G) -> ([u32; MAX_TARGETS], usize) {
+        let Some(row) = self.row else {
+            return cast::targets_run(g, self.obj);
+        };
+        let mut out = [UNCHOSEN; MAX_TARGETS];
+        let r = g.regions();
+        let img = r
+            .lki
+            .get(row as usize)
+            .and_then(|l| lki_row_spell(l, r.lki_spill));
+        let n = img.map_or(0, |i| {
+            for (to, &t) in out.iter_mut().zip(i.targets()) {
+                *to = t;
+            }
+            i.targets().len()
+        });
+        (out, n)
     }
 
     /// Whether it may have cards spliced onto it (CR 702.47a). A spell that
@@ -75,37 +115,45 @@ impl Exec<'_> {
         self.stage_patch(g, &body, pc)
     }
 
-    /// The original named by `raw`: a spell or ability on the stack, else a
-    /// departed spell whose image the resolving ability's event group holds
-    /// (CR 608.2h). None: nothing to copy.
+    /// The original named by `raw` ([`original`]).
     pub(super) fn copy_original<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
         raw: Option<u32>,
     ) -> Option<CopyOriginal> {
-        let raw = raw?;
-        if let Some(i) = live(g, raw) {
-            let r = g.regions();
-            if let Some(s) = r.slots.get(i).filter(|s| s.zone == zone::stack(r.n)) {
-                let obj = ObjRef {
-                    slot: i as u16,
-                    incarnation: s.incarnation,
-                };
-                return Some(CopyOriginal {
-                    obj,
-                    targets: s.targets_at != 0,
-                    row: None,
-                });
-            }
-        }
-        if gx_state::mutant::on("departed-spell-copies-nothing") {
-            return None;
-        }
-        let (row, targets) = crate::act::held_spell_row(g, self.group?, raw)?;
-        Some(CopyOriginal {
-            obj: ObjRef::from_u32(raw),
-            targets,
-            row: Some(row as u32),
-        })
+        original(g, self.group, raw?)
     }
+}
+
+/// The original named by `raw`: a spell or ability on the stack, else a
+/// departed spell whose image the resolving ability's event `group` holds
+/// (CR 608.2h). None: nothing to copy.
+pub(crate) fn original<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    raw: u32,
+) -> Option<CopyOriginal> {
+    if let Some(i) = live(g, raw) {
+        let r = g.regions();
+        if let Some(s) = r.slots.get(i).filter(|s| s.zone == zone::stack(r.n)) {
+            let obj = ObjRef {
+                slot: i as u16,
+                incarnation: s.incarnation,
+            };
+            return Some(CopyOriginal {
+                obj,
+                targets: s.targets_at != 0,
+                row: None,
+            });
+        }
+    }
+    if gx_state::mutant::on("departed-spell-copies-nothing") {
+        return None;
+    }
+    let (row, targets) = crate::act::held_spell_row(g, group?, raw)?;
+    Some(CopyOriginal {
+        obj: ObjRef::from_u32(raw),
+        targets,
+        row: Some(row as u32),
+    })
 }

@@ -22,6 +22,9 @@ group! {
     TotalCapXZero,
     /// Cards "from a single graveyard" may stand in any graveyards (CR 601.2c).
     OneGraveyardDropped,
+    /// Targets of different players may be of one player, and "any other target" the first one
+    /// again (CR 601.2c, 115.3).
+    TargetsApartDropped,
 }
 
 const KICKED: &str = "a-real-kicked-spell-gives-any-number-of-creatures-indestructible";
@@ -46,6 +49,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TotalCapPlusOne, &["601.2c"], &[MV8, MV10]),
     (M::TotalCapXZero, &["601.2c"], &[XCAP]),
     (M::OneGraveyardDropped, &["601.2c"], &[THREE, UP_TO_TWO]),
+    (
+        M::TargetsApartDropped,
+        &["601.2c"],
+        &[
+            "two-targets-of-different-players-are-never-both-of-one",
+            "two-targets-of-different-players-that-one-player-now-controls-are-both-illegal",
+            "any-other-target-is-never-the-first-player-again",
+            "one-target-card-of-each-graveyard-is-chosen-at-most",
+        ],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -56,6 +69,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TotalCapPlusOne, "gx-front::lower::lanes::m1_t4"),
     (M::TotalCapXZero, "gx-front::lower::lanes::m1_t4"),
     (M::OneGraveyardDropped, "gx-front::lower::lanes::m1_t4"),
+    (M::TargetsApartDropped, "gx-front::lower::lanes::m1_t4"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -68,5 +82,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::TotalCapPlusOne => "total-cap-plus-one",
         M::TotalCapXZero => "total-cap-x-zero",
         M::OneGraveyardDropped => "one-graveyard-dropped",
+        M::TargetsApartDropped => "targets-apart-dropped",
     }
 }

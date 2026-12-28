@@ -100,6 +100,10 @@ impl Walk<'_, '_> {
             let Some(slot) = self.f.slots.get(si) else {
                 continue;
             };
+            // CR 108.2, 707.12: a copy that waits in exile to be cast is no card.
+            if zone::no_card(slot, self.f.n) {
+                continue;
+            }
             let owner = slot.owner();
             let ok = match rel_exile {
                 1 => owner == ctl,

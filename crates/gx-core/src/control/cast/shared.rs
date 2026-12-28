@@ -11,7 +11,8 @@
 //! The same holds for two targets that must share a type, or must share none
 //! ([`atom::ALIKE`]), but what they have in common is read from the two as they are now: a
 //! first target that is gone leaves the later one only as it is, and two that broke the rule
-//! before may both stay (CR 115.7d). On resolution both are illegal once the two, both still
+//! before may both stay (CR 115.7d). Two targets "controlled by different players" are such a pair
+//! too ([`Filter::pair_rule`]). On resolution both are illegal once the two, both still
 //! there, break the rule ([`recheck_resolve`], CR 608.2b).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
@@ -117,7 +118,7 @@ fn alike_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Option<Filter> {
     let spell = super::spell_of(cx.g, cx.env.derive.prog, o.slot)?;
     let t = spell.targets.get(k)?;
-    t.filter.alike().map(|_| t.filter)
+    t.filter.pair_rule().map(|_| t.filter)
 }
 
 /// Whether target `k` of `o`, whose new targets the top frame chooses, was changed: the frame's
@@ -156,7 +157,7 @@ pub(crate) fn recheck_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Ok(());
     }
     for (k, (spec, &v)) in specs.iter().zip(targets).enumerate() {
-        let Some(lo) = spec.filter.alike().and_then(Atom::earlier) else {
+        let Some(lo) = spec.filter.pair_rule().and_then(Atom::earlier) else {
             continue;
         };
         if *dead >> k & 1 == 0 || *live_mask >> lo & 1 == 0 {
@@ -239,7 +240,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     mut each: impl FnMut(u32) -> bool,
 ) -> Result<(), StepError> {
     let ts = targets_of(cx.g, o, hi);
-    if let Some(second) = specs.get(lo + 1).filter(|t| t.filter.alike().is_some()) {
+    if let Some(second) = specs.get(lo + 1).filter(|t| t.filter.pair_rule().is_some()) {
         return pair(cx, (o, i), (specs, second, lo), &ts, each);
     }
     let mut later = 0;

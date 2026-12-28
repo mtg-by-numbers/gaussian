@@ -659,6 +659,11 @@ fn blocked_by_slow<B: ?Sized>(r: &Regions<'_, B>, f: &Filter, c: u32, fx: &Filte
                 bits |= target().map_or(0, |(i, t)| blocking_bit(r, blocked_by::target(i), t, c));
                 continue;
             }
+            // CR 508.1b: the player itself, not a planeswalker of theirs.
+            atom::ATTACKING_EVENT_PLAYER => {
+                bits |= attacking_bit(r, fx.event_player, c);
+                continue;
+            }
             atom::CONVOKED_SOURCE => {
                 if super::cast::convoke::convoked_by(r, fx.source, c) {
                     bits |= blocked_by::CONVOKED_SOURCE;
@@ -680,6 +685,14 @@ fn blocked_by_slow<B: ?Sized>(r: &Regions<'_, B>, f: &Filter, c: u32, fx: &Filte
         }
     }
     bits
+}
+
+/// [`blocked_by::SOURCE`] when `c` attacks the player `seat` (CR 508.1b).
+fn attacking_bit<B: ?Sized>(r: &Regions<'_, B>, seat: u8, c: u32) -> u8 {
+    // Engine point (wrong): a creature that attacks any player counts.
+    let any = gx_state::mutant::on("attacking-any-player-is-that-player");
+    let at = defended::attacked_seat(r, usize::from(ObjRef::from_u32(c).slot));
+    u8::from(at.is_some_and(|s| any || s == seat)) * blocked_by::SOURCE
 }
 
 /// `bit` when `c` blocks the attacker `atk` (CR 509.1g): the pair [`blocked_by_slow`] reads, the

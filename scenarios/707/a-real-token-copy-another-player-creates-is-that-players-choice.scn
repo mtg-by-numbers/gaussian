@@ -1,0 +1,61 @@
+# p2 casts a7ff1b64-8eab-4309-892c-17a619cd302e and copies nothing. The trigger of p1's 5e26a688-67d7-48a5-8862-653851bf3784 has
+# that creature's controller create a token copy of it. The token enters under p2, so p2 and not p1 chooses what it
+# enters as (CR 707.5, 614.12).
+scenario a-real-token-copy-another-player-creates-is-that-players-choice
+cites 707.5 614.12
+source cr-rule 707.5
+seats 4
+format commander
+tag copy token entry oracle multiplayer
+def "Quick Mimic" oracle a7ff1b64-8eab-4309-892c-17a619cd302e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Copy Dryad" oracle 5e26a688-67d7-48a5-8862-653851bf3784
+def "Banner" oracle 3754dce0-3e97-406f-8807-a4942a222c41
+
+[setup]
+card p1 battlefield "Copy Dryad" as @d
+card p2 battlefield "Banner" as @a
+card p3 battlefield "Moss Bear" as @bear
+card p2 hand "Quick Mimic" as @m
+await-copy @t @m
+mana p2 {U}{U}{9}
+mana p1 {U}{U}{W}{W}{G}{G}{R}{R}{9}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+tokens p2 0 creature
+decision p2 choose
+offered choose @bear
+offered choose @m
+
+[actions]
+p2 choose @bear
+
+[expect]
+tokens p2 1 creature
+tokens p1 0 creature
+stats @t 3 3

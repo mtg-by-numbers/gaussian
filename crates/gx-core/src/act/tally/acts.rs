@@ -1,0 +1,97 @@
+//! `gx-core::act::tally::acts`: the watches of what no move of an object shows: counters put on an
+//! object (CR 122.6; `edge::COUNTERS_PUT`, `edge::PLUS_ONE_PUT`), each counted for the player who puts
+//! it, and a scry or surveil (CR 701.22d, 701.25d; `edge::SCRIED`, `edge::SURVEILLED`).
+//!
+//! An object may enter with its counters (CR 122.6a), so it is read once the batch is written.
+
+use gx_state::event::emit::act_kind;
+use gx_state::event::emit::kind_of;
+use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
+use gx_state::store::ObjRef;
+use gx_state::zone;
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, Source};
+use gx_view::sba_cand::counter;
+
+use super::{MAX_ROWS, Pre, WatchDied, edge, watch_hits};
+
+/// Whether `rows` hold an event one of these watches may count. A program that watches nothing
+/// pays one length test.
+#[inline]
+pub(in crate::act) fn may_watch(prog: &dyn Program, rows: &[Event]) -> bool {
+    !prog.history_watches().is_empty() && any(rows)
+}
+
+#[cold]
+fn any(rows: &[Event]) -> bool {
+    const KINDS: u128 = K::AddCounters.mask() | K::Act.mask();
+    rows.iter()
+        .take(MAX_ROWS)
+        .any(|e| kind_of(e.kind).is_some_and(|k| KINDS & k.mask() != 0))
+}
+
+/// The look at row `i`, `ev`, before the batch is written: counts a scry or a surveil, and has the
+/// object that counters are put on read afterwards.
+pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), pre: &mut Pre<'_>) {
+    let watches = prog.history_watches();
+    if ev.kind == K::AddCounters as u8 {
+        let asked = |e: u8| e == edge::COUNTERS_PUT || e == edge::PLUS_ONE_PUT;
+        if ev.a != 0 && ev.seat() != SEAT_NONE && watches.iter().any(|w| asked(w.edge)) {
+            pre.read_after(i);
+        }
+        return;
+    }
+    let what = match ev.cause {
+        act_kind::SCRIED => edge::SCRIED,
+        act_kind::SURVEILED => edge::SURVEILLED,
+        _ => return,
+    };
+    // Engine point (CR 701.22, 701.25): wrong, a scry and a surveil are one action.
+    let one = gx_state::mutant::on("scry-watch-counts-a-surveil");
+    let both = |e: u8| one && (e == edge::SCRIED || e == edge::SURVEILLED);
+    for (k, _) in (watches.iter().enumerate()).filter(|(_, w)| w.edge == what || both(w.edge)) {
+        pre.watched(ev.seat(), k);
+    }
+}
+
+/// Counts the counters of the `AddCounters` row `ev`, now written, for the player who put them.
+pub(super) fn counters<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn Program,
+    ev: &Event,
+    came: &mut WatchDied,
+) where
+    G::Derived: Buffer,
+{
+    let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a)) else {
+        return;
+    };
+    let Some(e) = chars::get(&d.view(), usize::from(si)) else {
+        return;
+    };
+    let r = g.regions();
+    let (bf, slot) = (zone::battlefield(r.n), r.slots.get(usize::from(si)));
+    // "A creature" is a permanent on the battlefield (CR 109.2), never a card in another zone.
+    // Engine point (CR 109.2): wrong, a counter on a card in exile or a graveyard counts too.
+    if slot.is_none_or(|s| s.zone != bf) && !gx_state::mutant::on("counter-watch-any-zone") {
+        return;
+    }
+    let n = (ev.c() >> 8).min(u32::from(u16::MAX)) as u16;
+    let by = ev.seat();
+    let plus = (ev.c() & 0xFF == u32::from(counter::PLUS_ONE)).then_some(edge::PLUS_ONE_PUT);
+    for what in [Some(edge::COUNTERS_PUT), plus].into_iter().flatten() {
+        watch_hits(
+            prog,
+            prog.history_watches(),
+            what,
+            (&e, ev.a, slot),
+            by,
+            |w| {
+                if let Some(c) = came.get_mut(usize::from(by)).and_then(|r| r.get_mut(w)) {
+                    *c = c.saturating_add(n);
+                }
+            },
+        );
+    }
+}

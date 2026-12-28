@@ -111,9 +111,9 @@ pub mod devotion;
 pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{
-    ability_face, copies, every_creature_type, face_of, face_of_patched, marked_frontless,
-    marked_single_faced, own_mana_value, printed_face, rewrites_abilities, single_faced_token,
-    values_patched,
+    ability_face, copies, every_creature_type, face_of, face_of_patched, is_transformed,
+    marked_frontless, marked_single_faced, own_mana_value, printed_face, rewrites_abilities,
+    single_faced_token, values_patched,
 };
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
@@ -400,6 +400,15 @@ struct Walk<'w, 'f> {
     visit: Option<trace::Visit<'w>>,
 }
 
+/// The members an effect keeps from its first part on (CR 613.6).
+#[derive(Clone, Copy)]
+enum Fixed {
+    /// A member set, by index in `Walk::sets`.
+    Set(usize),
+    /// One object.
+    Object(usize),
+}
+
 impl Walk<'_, '_> {
     /// After layer 7b, tells a [`base_size`] trace the size its slot has (CR 208.4b).
     #[inline]
@@ -427,12 +436,71 @@ impl Walk<'_, '_> {
         scope::entries::Entries::Walk(self.walk, self.chars, r)
     }
 
-    fn fixed_set(&self, effect: u16) -> Option<usize> {
-        self.fixed
-            .get(..self.nfixed)?
-            .iter()
-            .position(|&x| x == effect)
-            .map(|i| i + 1)
+    /// The members of `e`'s effect, once it has started (CR 613.6); `None` before, and for an
+    /// effect whose scope is read anew.
+    fn fixed(&self, e: &CeEntry) -> Option<Fixed> {
+        if !derive::has(self.started, e.effect as usize) {
+            return None;
+        }
+        let sets = self.fixed.get(..self.nfixed)?;
+        match sets.iter().position(|&x| x == e.effect) {
+            Some(i) => Some(Fixed::Set(i + 1)),
+            None => self.own_object(e).map(Fixed::Object),
+        }
+    }
+
+    /// The set of member set `k`, below the walk's words.
+    fn fixed_words(&self, k: usize) -> Option<&[u32]> {
+        self.sets.get(k * self.stride..k * self.stride + self.words)
+    }
+
+    /// Whether `o` is a member of `fixed`.
+    pub(super) fn fixed_has(&self, fixed: Fixed, o: usize) -> bool {
+        match fixed {
+            Fixed::Set(k) => self.fixed_words(k).is_some_and(|s| derive::has(s, o)),
+            Fixed::Object(own) => own == o,
+        }
+    }
+
+    /// The one object an ability granted to it reaches by all its parts (CR 113.10a): such an
+    /// effect needs no member set, however many objects have the ability.
+    fn own_object(&self, e: &CeEntry) -> Option<usize> {
+        let granted = flag::GRANTED | flag::MULTI;
+        if e.flags & granted != granted || e.scope != gx_state::event::emit::ce_scope::NONE {
+            return None;
+        }
+        let gs = self.prog.granted_static(e.routine)?;
+        let own =
+            |j| ce::part_of(self.prog, e.routine, j).is_none_or(|p| p.filter.self_only || p.cda);
+        (0..gs.parts)
+            .all(own)
+            .then(|| self.f.resolve(e.src))
+            .flatten()
+    }
+
+    /// Keeps `mem`, the members of `e` as its first part applies, for its later parts (CR 613.6).
+    /// An effect that reaches its own object alone is remembered by the entry; one whose object is
+    /// no member at its first part keeps its empty set.
+    fn keep_members(&mut self, e: &CeEntry, mem: &[u32]) -> Result<(), DeriveError> {
+        let named =
+            |o| self.fixed_words(0).is_some_and(|r| !derive::has(r, o)) || derive::has(mem, o);
+        if self.own_object(e).is_some_and(named) {
+            return Ok(());
+        }
+        if self.nfixed + usize::from(self.made.sets) >= self.fixed.len() {
+            return Err(DeriveError::Capacity(ID));
+        }
+        let k = self.nfixed + 1;
+        let dst = self
+            .sets
+            .get_mut(k * self.stride..k * self.stride + mem.len())
+            .ok_or(DeriveError::Mismatch)?;
+        dst.copy_from_slice(mem);
+        if let Some(slot) = self.fixed.get_mut(self.nfixed) {
+            *slot = e.effect;
+        }
+        self.nfixed += 1;
+        Ok(())
     }
 
     /// Applies `e` to its members in R. More than 63 started multi-part
@@ -450,32 +518,19 @@ impl Walk<'_, '_> {
             return Ok(());
         }
         let started = derive::has(self.started, e.effect as usize);
-        let fixed = started.then(|| self.fixed_set(e.effect)).flatten();
+        let fixed = self.fixed(e);
         // CR 611.2c: locked-scope records (`e.scope != NONE`) already keep
         // immutable members in `e.scope` or `f.locked`; only dynamic-scope
         // multi-part effects need per-walk fixed-member storage (CR 613.6).
         let record_new = !started
             && e.flags & flag::MULTI != 0
             && e.scope == gx_state::event::emit::ce_scope::NONE;
-        if record_new && self.nfixed + usize::from(self.made.sets) >= self.fixed.len() {
-            return Err(DeriveError::Capacity(ID));
-        }
         let w = self.words;
         let mem = mem_buf.get_mut(..w).ok_or(DeriveError::Mismatch)?;
         mem.fill(0);
         self.members(e, &p, fixed, mem);
         if record_new {
-            let k = self.nfixed + 1;
-            let stride = self.stride;
-            let dst = self
-                .sets
-                .get_mut(k * stride..k * stride + w)
-                .ok_or(DeriveError::Mismatch)?;
-            dst.copy_from_slice(mem);
-            if let Some(slot) = self.fixed.get_mut(self.nfixed) {
-                *slot = e.effect;
-            }
-            self.nfixed += 1;
+            self.keep_members(e, mem)?;
         }
         // One branch per entry, not per member: the trace reports a layer-6
         // entry once, with the member set the walk fixed for it (613.6).

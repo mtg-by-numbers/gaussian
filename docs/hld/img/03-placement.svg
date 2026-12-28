@@ -21,7 +21,7 @@
 <rect class="home" x="250" y="132" width="200" height="40" rx="6"/><text x="260" y="149" class="b">links pool, per-turn id</text><text x="260" y="164" class="m">0x7E02, value = seat mask</text>
 <text x="470" y="156">8 per row</text><text x="560" y="149">turn sweep</text><text x="560" y="164" class="m">frees every 0x7E00 row</text>
 <rect class="c1" x="10" y="182" width="220" height="40" rx="6"/><text x="20" y="199" class="b">Once each turn; may cast this turn</text><text x="20" y="214" class="m">per object, per ability</text>
-<rect class="home" x="250" y="182" width="200" height="40" rx="6"/><text x="260" y="199" class="b">links pool, key rows</text><text x="260" y="214" class="m">0x8000+routine; 0x7E03</text>
+<rect class="home" x="250" y="182" width="200" height="40" rx="6"/><text x="260" y="199" class="b">links pool, key rows</text><text x="260" y="214" class="m">0x8000+routine</text>
 <text x="470" y="206">8 per row</text><text x="560" y="199">turn sweep</text><text x="560" y="214" class="m">stale turn number</text>
 <rect class="c1" x="10" y="232" width="220" height="40" rx="6"/><text x="20" y="249" class="b">Lands played</text><text x="20" y="264" class="m">one count per seat</text>
 <rect class="home" x="250" y="232" width="200" height="40" rx="6"/><text x="260" y="249" class="b">seat record field</text><text x="260" y="264" class="m">lands_played</text>

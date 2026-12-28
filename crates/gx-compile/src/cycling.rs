@@ -76,13 +76,15 @@ pub const REINFORCE: u8 = 1 << 6;
 pub const CYCLING: u8 = 1 << 7;
 
 /// Compiles a scoped ability `x` into `row`'s ability rows and returns its
-/// row-aligned token and continuous-effect tables.
+/// row-aligned token and continuous-effect tables. An ability its effect gives another object
+/// joins the card's `granted` ones (CR 113.10).
 pub fn row(
     x: &Scoped,
     st: &Subtypes,
     row: &mut Row,
+    granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<(Vec<tokens::Face>, effects::Table), Refusal> {
-    let Ability::Activated { .. } = &x.ability else {
+    let Ability::Activated { body, .. } = &x.ability else {
         return Err("engine:scoped ability".into());
     };
     if row.abilities.len() == MAX_ABILITIES {
@@ -96,9 +98,16 @@ pub fn row(
         abilities: vec![ability],
         ..Card::default()
     };
-    let one = crate::layout::compile(&face, st)?;
+    let mut one = crate::layout::compile(&face, st)?;
+    // The rows after its own are those it gives, which the card's own list holds below.
+    let gives = usize::from(one.granted_abilities);
+    one.abilities
+        .truncate(one.abilities.len().saturating_sub(gives));
     let [mut a] = <[AbilityRow; 1]>::try_from(one.abilities)
         .map_err(|_| Refusal::from("engine:scoped ability"))?;
+    if one.granted_statics != 0 {
+        return Err("engine:scoped granted static".into());
+    }
     if !one.triggers.is_empty() {
         return Err("engine:scoped triggers".into());
     }
@@ -124,7 +133,10 @@ pub fn row(
     };
     row.abilities.push(a);
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
-    let eff = one.effects.abilities.into_iter().next().unwrap_or_default();
+    let eff = match gives {
+        0 => one.effects.abilities.into_iter().next().unwrap_or_default(),
+        _ => effects::table_with(body, st, granted)?,
+    };
     Ok((tok, eff))
 }
 
@@ -196,6 +208,8 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
         // CR 702.29c, 113.6b: a trigger on its own card's discard works where
         // the discard put the card.
         Ability::Triggered { event, .. } if crate::discard::own(event) => GRAVEYARD,
+        // CR 702.170a, 113.6b: a plotted card is in exile.
+        Ability::Triggered { event, .. } if plotted(event) => EXILE,
         _ => 0,
     };
     if !c.abilities.iter().any(|a| zone(a) != 0) {
@@ -224,7 +238,18 @@ pub fn exile_ok(c: &Card) -> Result<(), Refusal> {
     if c.abilities.iter().any(exile) && !c.abilities.iter().any(suspend) {
         return Err("engine:exile trigger without suspend".into());
     }
+    let hears = |a: &Ability| matches!(a, Ability::Triggered { event, .. } if plotted(event));
+    let plot = |a: &Ability| matches!(a, Ability::Keyword(gx_ir::keyword::Keyword::Plot(..)));
+    if c.abilities.iter().any(hears) && !c.abilities.iter().any(plot) {
+        return Err("engine:plotted trigger without plot".into());
+    }
     Ok(())
+}
+
+/// Whether `event` is "when this card becomes plotted" (CR 702.170a).
+fn plotted(event: &gx_ir::ability::TriggerEvent) -> bool {
+    use gx_ir::filter::{Filter, ObjRef};
+    *event == gx_ir::ability::TriggerEvent::BecomesPlotted(Filter::SameObject(ObjRef::Source))
 }
 
 /// A graveyard ability is activated by the card's owner alone (CR 113.6b,

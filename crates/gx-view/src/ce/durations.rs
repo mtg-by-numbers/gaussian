@@ -81,6 +81,10 @@ fn ends_at(
             rec.controller() == s && !gx_state::mutant::on("next-turn-effect-never-ends")
         }
         (dur::WHILE_PHASED_IN, _) => seen(rec.until).is_none(),
+        // Engine point (CR 611.2a): wrong, the card leaving exile another way than by a cast ends it.
+        (dur::UNTIL_CAST, _) if gx_state::mutant::on("until-cast-ends-as-the-card-leaves") => {
+            f.resolve(rec.until).is_none()
+        }
         // CR 702.26d: it has not left while it is phased out. Engine point: wrong, it ends.
         (dur::WHILE_ON_BATTLEFIELD, _) => {
             on_bf(rec.until).is_none()
@@ -111,7 +115,7 @@ fn ends_at(
         // once that object leaves its zone (new incarnation; phasing keeps it,
         // CR 702.26d). Unscoped (`NONE`) and locked-set (`SET..`) records stay
         // indefinite (CR 611.2c).
-        (dur::INDEFINITE, _) => {
+        (dur::INDEFINITE | dur::UNTIL_CAST, _) => {
             rec.scope != ce_scope::NONE
                 && ce_scope::set(rec.scope).is_none()
                 && f.resolve(rec.scope).is_none()

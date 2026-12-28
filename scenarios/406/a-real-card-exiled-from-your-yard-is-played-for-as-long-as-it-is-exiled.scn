@@ -1,0 +1,46 @@
+# A creature that enters exiles a permanent card from its controller's graveyard, and they may play it
+# for as long as it remains exiled (CR 611.2b). It is not cast from their hand, so it costs {1} less:
+# a {1}{G} creature for {G}. An instant is no permanent card and no target.
+scenario a-real-card-exiled-from-your-yard-is-played-for-as-long-as-it-is-exiled
+cites 406.1
+source cr-rule 406.1
+seats 2
+format duel
+tag exile permission graveyard cost oracle
+def "Stand-in Citizen" oracle c1aba8c7-d940-4d5d-a176-68cc226906de
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 hand "Stand-in Citizen" as @c
+card p1 graveyard "Stand-in Bear" as @b
+card p1 graveyard "Stand-in Growth" as @g
+mana p1 {G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+
+[expect]
+not-offered choose @g
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+
+[expect]
+zone @b exile
+
+[actions]
+p1 cast @b as impulse
+p1 pass
+p2 pass
+
+[expect]
+zone @b battlefield

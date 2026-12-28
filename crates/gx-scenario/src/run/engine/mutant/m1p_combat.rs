@@ -31,6 +31,12 @@ group! {
     /// "That player" of such a trigger lowers to the controller of the trigger's
     /// source, not the attackers' controller (wrong, CR 508.1, 608.2c).
     UnblockedBatchPlayerIsYou,
+    /// "That player" of "whenever a player attacks one of your opponents" lowers to the
+    /// attacking player, not the one attacked (wrong, CR 508.3e).
+    AttackedPlayerIsTheAttacker,
+    /// A condition on the player attacked ("a player who has more life than you") is asked again
+    /// as the ability resolves (wrong, CR 508.3a, 603.4).
+    AttackedPlayerTestedAgain,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -70,6 +76,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.3g"],
         &["a-real-unblocked-attack-on-you-hands-the-artifact-to-the-attacker"],
     ),
+    (
+        M::AttackedPlayerIsTheAttacker,
+        &["508.3e"],
+        &["a-real-draw-for-an-attack-on-a-richer-opponent-names-attacker-and-attacked"],
+    ),
+    (
+        M::AttackedPlayerTestedAgain,
+        &["508.3a"],
+        &["a-real-attack-on-the-richest-player-counts-though-they-lose-life-after"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -80,6 +96,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnblockedBatchPerAttacker, "gx-front::lower::atkdef"),
     (M::UnblockedBatchAnyDefender, "gx-front::lower::atkdef"),
     (M::UnblockedBatchPlayerIsYou, "gx-front::lower::players"),
+    (M::AttackedPlayerIsTheAttacker, "gx-front::lower::players"),
+    (M::AttackedPlayerTestedAgain, "gx-compile::routine::flow"),
 ];
 
 /// The wrong-compile toggle a mutant turns on in `gx_front::toggle` and
@@ -92,6 +110,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::UnblockedBatchPerAttacker => Some("unblocked-batch-per-attacker"),
         M::UnblockedBatchAnyDefender => Some("unblocked-batch-any-defender"),
         M::UnblockedBatchPlayerIsYou => Some("unblocked-batch-player-is-you"),
+        M::AttackedPlayerIsTheAttacker => Some("attacked-player-is-the-attacker"),
+        M::AttackedPlayerTestedAgain => Some("attacked-player-tested-again"),
     }
 }
 

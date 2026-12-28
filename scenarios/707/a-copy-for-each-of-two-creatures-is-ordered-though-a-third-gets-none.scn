@@ -1,0 +1,75 @@
+# Four seats: a real creature (Oracle id 9f7d5e1c-bf5b-4ab9-bd6e-2627b4d22b36;
+# CR 707.10d) hears a removal instant (Oracle id
+# 938b4e2c-88d9-4637-bc00-e228920c9a78) cast at it alone. A creature with
+# protection from black (Oracle id ddb021df-ae4a-4ac1-8353-d0b375761714)
+# gets no copy; the copies for the two others go on the stack in the order their
+# controller chooses. The one that resolves first takes the creature (Oracle id
+# ecb198fc-5663-4380-b2da-ad54421e966d) that keeps the other from being
+# destroyed, so the second takes that one too.
+scenario a-copy-for-each-of-two-creatures-is-ordered-though-a-third-gets-none
+cites 707.10d
+source cr-rule 707.10d
+seats 4
+format commander
+tag copy stack trigger targets oracle multiplayer
+def "Echo Grinder" oracle 9f7d5e1c-bf5b-4ab9-bd6e-2627b4d22b36
+def "Pale Rider" oracle ddb021df-ae4a-4ac1-8353-d0b375761714
+def "Model Rider" oracle ecb198fc-5663-4380-b2da-ad54421e966d
+def "Young Rider" oracle ef2a24f5-ce5e-4054-843a-2cae0c66318a
+def "Sharp End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Echo Grinder" as @grinder
+card p1 battlefield "Model Rider" as @model
+card p1 battlefield "Pale Rider" as @pale
+card p1 battlefield "Young Rider" as @young
+card p1 hand "Sharp End" as @cut
+mana p1 {C}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cut target @grinder
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @model graveyard
+zone @young battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @young graveyard
+zone @pale battlefield
+zone @grinder graveyard
+count p1 stack 0

@@ -1,0 +1,57 @@
+# CR 603.2, 406.1. The creature with Oracle id 87266dec grows once in each turn of its controller's in which a card is
+# put into exile, from whatever zone. An artifact exiles two cards of p2's graveyard at once: one counter. A creature
+# exiled from the battlefield the same turn: no second one.
+scenario a-real-creature-grows-once-as-cards-are-exiled-on-its-controllers-turn
+cites 603.1 406.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger zone exile oracle multiplayer
+def "Card A" oracle 87266dec-ac03-4f21-b235-67c14c3024db
+def "Card B" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+def "Card C" oracle 1be3eea4-eaff-469c-9689-abadac1e848c
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @crypt
+card p1 hand "Card C" as @c
+card p2 graveyard "Stand-in Bear" as @g1
+card p2 graveyard "Stand-in Bear" as @g2
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {4}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @crypt target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+stack 0
+events TriggerPend 1
+counter @a +1/+1 1

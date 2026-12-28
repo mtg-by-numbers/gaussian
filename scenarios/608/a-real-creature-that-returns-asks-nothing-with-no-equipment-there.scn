@@ -1,0 +1,33 @@
+# Four seats. The creature returns with a finality counter. Its controller has no Equipment
+# and is not asked; that of p2 does not count.
+scenario a-real-creature-that-returns-asks-nothing-with-no-equipment-there
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag attach graveyard oracle
+def "Stand-in Axe" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Guard" oracle 6f4c94b6-f829-4646-a574-083997b78dfb
+
+[setup]
+card p1 graveyard "Stand-in Guard" as @c
+card p2 battlefield "Stand-in Axe" as @e
+mana p1 {3}{W}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @c battlefield
+counter @c finality 1

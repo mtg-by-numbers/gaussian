@@ -1,0 +1,57 @@
+# Four seats. p1 controls the ability "whenever a player attacks one of your opponents"; p2
+# attacks p3 and p1 (CR 508.3e). The attack on p1 is none. The attacking player p2, not p1, gets
+# the token, and it attacks p3 (CR 508.4).
+scenario a-real-token-of-the-attacking-player-attacks-the-attacked-opponent
+cites 508.3e
+source cr-rule 508.3e
+seats 4
+format commander
+tag combat attack trigger token oracle multiplayer
+def "Horde Decoy" oracle 299ff264-c6db-4b48-88fb-ca006cb84f88
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Horde Decoy"
+card p2 battlefield "Field Hound" as @a
+card p2 battlefield "Field Hound" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 1 creature
+tokens p1 0 creature
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass-to p2 damage
+
+[expect]
+life p3 37
+life p1 38
+life p4 40
+life p2 40

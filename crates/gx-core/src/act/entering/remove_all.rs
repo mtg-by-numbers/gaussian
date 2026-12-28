@@ -114,7 +114,8 @@ struct EnterInfo {
     owner: u8,
     is_token: bool,
     is_copy: bool,
-    transformed: bool,
+    /// The one card or token it is, by the face that will be up, whatever it copies.
+    shown: (u16, u8),
     tapped: bool,
     commander: bool,
     prev_inc: u16,
@@ -133,7 +134,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
             owner: ctl,
             is_token: ev.flags() & CREATE_TOKEN != 0,
             is_copy: ev.flags() & CREATE_EXTRA == CREATE_COPY,
-            transformed: false,
+            shown: (card, face),
             tapped: ev.flags() & enter_face::CREATE_TAPPED != 0,
             commander: false,
             prev_inc: r.slots.get(si).map_or(0, |s| s.incarnation),
@@ -160,11 +161,14 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
         owner,
         is_token: slot.status & status::TOKEN != 0,
         is_copy: slot.status & status::COPY != 0,
-        transformed: if turn {
-            face != 0
-        } else {
-            ev.b & enter_face::TRANSFORMED != 0
-        },
+        shown: (
+            slot.card,
+            if turn {
+                face
+            } else {
+                super::enter_face_of(ev, slot)
+            },
+        ),
         tapped: if turn {
             slot.status & status::TAPPED != 0
         } else {
@@ -211,8 +215,11 @@ fn prospective<G: EmitStore + ?Sized>(
     if info.is_copy {
         st |= 1u64 << 5; // 02-signature status bit 5: copy
     }
-    if info.transformed {
-        st |= 1u64 << 6;
+    // CR 707.8a: a token copy of a double-faced permanent has both faces, unless its copy says otherwise.
+    let single =
+        info.is_token && made.over(r.patches, |all| chars::marked_single_faced(all, made.id()));
+    if chars::is_transformed(prog, info.shown, single) {
+        st |= 1u64 << pf::status::TRANSFORMED;
     }
     if !info.is_token && !info.is_copy {
         st |= 1u64 << pf::status::CARD;

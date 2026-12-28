@@ -276,7 +276,7 @@ apart.
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
 | `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off), or the count of a watch over batches (`Watch::batches`, CR 603.2c, read in the controller's row: "whenever you discard one or more cards for the first time each turn"); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1); "the Nth time each turn", built by `spell::tally_nth` |
-| `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth` |
+| `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth`. `spell::first_tapped` asks for no mark `TAPPED_TURN` (`0x7E93`) on it: the first time that permanent became tapped this turn. `trigger::tapped::mark` writes the mark once the batch that taps it is heard, only in a program with `rare::FIRST_TAP` |
 | `COUNTER_NTH` | the put takes the counters of the event's kind on the event's object from below its value to its value or more (CR 122.7): "when the fourth plan counter is put on this" |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
 | `TESTED` | the condition the trigger's own routine starts with: the row runs those ops (`gx-core::trigger::cond::tested`) on the state right after the event, writing nothing. The general one, for a condition no other kind asks |
@@ -672,9 +672,11 @@ a spell or activated ability.
 
 | `On` | Event row | Player |
 |---|---|---|
-| `Enter`, `Die`, `Leave`, `LeaveToExile`, `LeaveToHand`, `ToGraveyard`, `Discard`, `Unattached` | `ZoneMove`, `Unattach` | the object's controller at the event (a discard's is the discarding player, CR 701.9a) |
+| `Enter`, `Die`, `Leave`, `LeaveAlive` ("without dying": every class off the battlefield but `Die`, CR 700.4), `ToExile` (its operand holds the zones it hears a move out of; it looks back when they include the battlefield or a graveyard, but not when it hears every zone, CR 603.6c, 603.10a), `LeaveToHand`, `ToGraveyard`, `Discard`, `Unattached` | `ZoneMove`, `Unattach` | the object's controller at the event (a discard's is the discarding player, CR 701.9a) |
 | `Attacks`, `Blocks`, `Tapped` | `DeclareAttacker`, `DeclareBlocker`, `Tap` | the object's controller at the event |
-| `Transforms`, `TurnedFaceUp` | `SetFace`, `TurnFaceUp` | the permanent's controller |
+| `Transforms`, `TurnedFaceUp` | `SetFace`, `TurnFaceUp` | the permanent's controller; the row's own seat test reads who turned it face up, the event's `seat` (CR 708.7) |
+| `Plotted` (CR 702.170a, listed from exile) | `LinkSet` of the plot mark | the card's owner |
+| `EntersAttacking` (CR 508.4) | `DeclareAttacker` marked entered; `Attacks` never hears that row (CR 508.3a), and a creature that attacks nothing writes none (CR 508.4a) | the object's controller at the event |
 | `Cast` | `CastCommitted` | the spell's controller, which is its caster (CR 601.2a) |
 | `Damage` | `DamageDealt` | a player recipient's seat; an object recipient's controller (CR 120.3) |
 | `Draw`, `GainLife`, `LoseLife` | the same kind | the row's `seat` |

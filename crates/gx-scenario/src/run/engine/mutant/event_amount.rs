@@ -27,6 +27,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-hit-returns-a-creature-card-no-dearer-than-the-damage-dealt",
             "a-real-vehicle-returns-a-card-no-dearer-than-the-x-it-was-cast-with",
+            "a-real-when-you-do-returns-a-card-of-the-mana-value-just-paid",
+            "a-real-when-you-do-casts-a-spell-of-the-mana-value-just-paid",
         ],
     ),
     (

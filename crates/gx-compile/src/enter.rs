@@ -75,6 +75,10 @@ pub struct Rows {
     /// Counter pair 1 is added only when this test holds as it enters
     /// ([`gx_prog::enter::Entry::pair1_if`]; CR 608.2c, 614.1c, 614.12).
     pub pair1_if: Option<Cond>,
+    /// The keyword it enters with when that test holds ([`gx_prog::enter::Entry::gives`]).
+    pub gives: u8,
+    /// It enters with counters of kinds its controller chooses ([`gx_prog::enter::Entry::either`]).
+    pub either: Option<gx_prog::enter::Either>,
     /// It has an echo trigger ([`is_echo`]): its echo is due whenever it
     /// comes under a player's control (CR 702.30a,
     /// [`gx_prog::enter::flags::ECHO`]).
@@ -152,6 +156,8 @@ impl Rows {
             bound: self.bound,                     // CR 702.145a
             copy: self.copy.unwrap_or(Cond::NONE),
             pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
+            gives: self.gives,
+            either: self.either.unwrap_or(gx_prog::enter::Either::NONE),
             // CR 105.1: the colour it may not choose, as its index plus 1.
             except: match self.choose {
                 Some(Choose::ColourExcept(c))
@@ -273,6 +279,20 @@ pub fn row_with_filters(
     conditions(e, st, rows)?;
     for (k, n) in &e.counters {
         counters(rows, *k, n, st)?;
+    }
+    if let Some(c) = &e.either {
+        let row = counter_choice(c, st, rows)?;
+        if rows.either.replace(row).is_some() {
+            return Err("engine:enter counter choice twice".into());
+        }
+    }
+    if let Some(k) = &e.gives {
+        let bits = crate::statics::granted_keyword_bits(k.clone(), st)?;
+        // One keyword of the word, beside the counters of the same condition (CR 614.1c).
+        if rows.pair1_if.is_none() || rows.gives != 0 || !bits.is_power_of_two() {
+            return Err("engine:enter keyword".into());
+        }
+        rows.gives = bits.trailing_zeros() as u8 + 1;
     }
     for g in &e.grants {
         if rows.grants.len() >= MAX_GRANTS {
@@ -727,6 +747,50 @@ fn add(rows: &mut Rows, id: u8, n: u8, x: bool) -> Result<(), Refusal> {
         .ok_or("engine:enter counters")?;
     *free = (id, n, x);
     Ok(())
+}
+
+/// The choice of counters `c` (CR 614.1c, 614.12a): one of two or three kinds, or all but one of three.
+fn counter_choice(
+    c: &gx_ir::enter::CounterChoice,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<gx_prog::enter::Either, Refusal> {
+    let refuse = || -> Refusal { "engine:enter counter choice".into() };
+    let mut kinds = [0; 3];
+    for (i, k) in c.kinds.iter().enumerate() {
+        let id = counter_id(*k)?;
+        if kinds.contains(&id) {
+            return Err(refuse());
+        }
+        *kinds.get_mut(i).ok_or_else(refuse)? = id;
+    }
+    let all_but = match (usize::from(c.take), c.kinds.len()) {
+        (1, 2 | 3) => false,
+        (2, 3) => true,
+        _ => return Err(refuse()),
+    };
+    let when = match &c.when {
+        None => Cond::NONE,
+        Some(c) => match tests(c, st)? {
+            [k, rest] if rest == Cond::NONE => k,
+            _ => return Err(refuse()),
+        },
+    };
+    // Scoped wrong compile (CR 614.1c): the counters come whether or not it escaped.
+    let gated = when != Cond::NONE && !crate::toggle::on("enter-counter-choice-always");
+    // The test is that of a second pair of counters too, so they share it or there is no such pair.
+    if gated {
+        match rows.pair1_if {
+            Some(x) if x == when => {}
+            None if rows.counters[1].0 == 0 => rows.pair1_if = Some(when),
+            _ => return Err(refuse()),
+        }
+    }
+    Ok(gx_prog::enter::Either {
+        kinds,
+        all_but,
+        gated,
+    })
 }
 
 /// The refusal for a condition `kind` an entry cannot test.

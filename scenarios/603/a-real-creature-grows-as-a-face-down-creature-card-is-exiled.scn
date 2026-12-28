@@ -1,0 +1,43 @@
+# CR 603.1, 603.2, 708.2. The creature with Oracle id 87266dec grows as a face-down permanent is exiled: it is a card,
+# whatever it shows.
+scenario a-real-creature-grows-as-a-face-down-creature-card-is-exiled
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger zone exile oracle multiplayer
+def "Card A" oracle 87266dec-ac03-4f21-b235-67c14c3024db
+def "Card C" oracle 1be3eea4-eaff-469c-9689-abadac1e848c
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card C" as @c
+card p2 battlefield "Stand-in Bear" as @b face-down
+mana p1 {4}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @c target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1

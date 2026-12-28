@@ -95,11 +95,6 @@ pub mod link {
     /// id, `0x7E01`, stays free: `tests/link_turn_class.rs` holds it as the
     /// per-turn stand-in that equals no registered id.
     pub const DAMAGE_SEAT: u16 = 0x7E02;
-    /// Id on a card its controller may cast from the graveyard until the turn
-    /// ends, holding that controller's seat (CR 601.3): the `MAY_CAST` op
-    /// writes it and the cast listing (`control::cast::origin::turn_permit`)
-    /// reads it. M1T-7's.
-    pub const CAST_THIS_TURN: u16 = 0x7E03;
     /// Id on a card with mayhem in the graveyard its owner discarded it to this turn (CR
     /// 702.187b, 400.7), written as it arrives (`act::tally::arrived`). Per-turn; no value:
     /// a hand holds only its owner's cards (CR 400.3), so who discarded it is its owner, the
@@ -109,6 +104,10 @@ pub mod link {
     /// (`gx_prog::spell::tally::OWN_ENTRY`, which says what the value holds), written by
     /// `act::tally::another`. Per-turn; no row in a game without such a text.
     pub const OWN_ENTRY: u16 = gx_prog::spell::tally::OWN_ENTRY;
+    /// Id on an object that counters were put on this turn, those it entered with included (CR
+    /// 122.6): who put them (`gx_prog::spell::tally::COUNTERS_PUT`, which says what the value
+    /// holds), written by `act::counters_put`. Per-turn; no row in a game that does not ask.
+    pub const COUNTERS_PUT: u16 = gx_prog::spell::tally::COUNTERS_PUT;
     /// Id on a Saga with read ahead holding the chapter number its controller
     /// chose as it entered (1 to its final chapter number; CR 702.155b,
     /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
@@ -280,6 +279,10 @@ pub mod link {
     /// 601.2c, 603.2). Per-turn; written where targets are heard (`trigger::becomes_target`), in a program
     /// that asks for the first one.
     pub const TARGETED_TURN: u16 = 0x7E91;
+    /// What happened to this object this turn, a bit each: read and written through [`super::done`] alone.
+    /// Per-turn. "Became tapped" is noted in the commit of the batch that taps it (`trigger::tapped::mark`),
+    /// in a program that asks for the first time; "can't be regenerated" by the effect that says it.
+    pub const DONE_THIS_TURN: u16 = 0x7E93;
     /// Id on a permanent holding the excess damage dealt to it this turn (CR 120.10), up to
     /// `u16::MAX`: written and read by `replace::excess` alone, in a program that reads excess
     /// damage (`gx_prog::rare::EXCESS`). It stays when the permanent leaves (CR 608.2h). Per-turn.
@@ -319,6 +322,17 @@ pub mod link {
     /// Id on a card in exile that an effect gave suspend (CR 702.62a): value 1. Read only by
     /// `trigger::suspend`; an object-lifetime mark, so CR 400.7 ends it when the card leaves.
     pub const GIVEN_SUSPEND: u16 = 0x7FB1;
+    /// Id of a staged gate: what follows it for the object holds only if that passes a filter as it
+    /// enters (CR 614.12; `act::entering::when`). It is taken out of the batch and never emitted.
+    pub const ENTERS_WHEN: u16 = 0x7FB6;
+    /// Id on a permanent that entered with a keyword its card does not have ("and with flying",
+    /// CR 614.1c, 702.33d): value one more than the keyword's bit number. `gx_view::ce::riot` reads
+    /// it; an object-lifetime mark.
+    pub const ENTERED_KEYWORD: u16 = 0x7FB7;
+    /// Id of a staged "it enters with your choice of a flying counter or a first strike counter"
+    /// (CR 614.1c, 614.12a): its row operand the counter kinds, one in each byte, and
+    /// `chosen::ALL_BUT` in its flags. Staged only: the entry stage of a `Replace` frame takes it out.
+    pub const COUNTER_CHOICE: u16 = 0x7FB8;
     /// Id on a card its owner foretold (CR 702.143a, 702.143c): value
     /// `seat | turn << 3`, the seat that may cast it and the low 13 bits of
     /// the turn it was foretold in (`control::cast::origin::foretell`). Staged
@@ -484,7 +498,6 @@ pub mod link {
         (MADE_UNLINKED, "MADE_UNLINKED"),
         (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
-        (CAST_THIS_TURN, "CAST_THIS_TURN"),
         (READ_AHEAD, "READ_AHEAD"),
         (PLAY_PERMIT, "PLAY_PERMIT"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
@@ -605,9 +618,11 @@ pub mod link {
         (MODES_GAME, "MODES_GAME"),
         (DISCARDED, "DISCARDED"),
         (OWN_ENTRY, "OWN_ENTRY"),
+        (COUNTERS_PUT, "COUNTERS_PUT"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),
+        (DONE_THIS_TURN, "DONE_THIS_TURN"),
         (EXCESS_DAMAGE, "EXCESS_DAMAGE"),
         (WHILE_OVER, "WHILE_OVER"),
         (RIOT, "RIOT"),
@@ -632,6 +647,9 @@ pub mod link {
         (LATER_OBJECT.1, "LATER_OBJECT_7"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (GIVEN_SUSPEND, "GIVEN_SUSPEND"),
+        (ENTERS_WHEN, "ENTERS_WHEN"),
+        (ENTERED_KEYWORD, "ENTERED_KEYWORD"),
+        (COUNTER_CHOICE, "COUNTER_CHOICE"),
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),
@@ -835,6 +853,7 @@ pub mod routine {
 }
 
 pub mod attacks;
+pub mod done;
 pub mod read;
 pub mod turn_rule;
 

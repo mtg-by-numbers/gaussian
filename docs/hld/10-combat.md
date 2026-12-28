@@ -512,7 +512,7 @@ of that resolution's tokens: one delayed trigger, whose resolution exiles them
 together (702.116a). Two instances (702.116b) make two. The token
 attacks the player; a planeswalker the opponent controls is not offered.
 
-A defined token that enters attacking (`Effect::CreateTokensAttacking`,
+A token that enters attacking (`Effect::TokensEnter` with `EnterState::Attacking`,
 `gx-compile::routine::tokens`, 508.4, 506.3) is collected (`COLLECT_NEXT`), then
 each token is `ENTER_ATTACKING` what its source attacks (`GET #ATTACKED`, dead
 for an enchantment), again at the first live opponent of the ability's controller,
@@ -524,7 +524,7 @@ token for each opponent (`players::attacking`) is made in one batch: the seats
 are pushed on a base-16 list, one `CREATE_TOKEN` per digit between `BATCH_OPEN`
 and `BATCH_CLOSE` (603.2c), then each collected token is `ENTER_ATTACKING` the
 seat of the same digit. "That player or a planeswalker they control"
-(`Effect::CreateTokensAttackingOrWalker`) adds `RESELECT token, seat + 1`: the
+(`EnterState::AttackingOrWalker`) adds `RESELECT token, seat + 1`: the
 second operand of `RESELECT` narrows the defenders offered to that seat and the
 planeswalkers it controls (0: every defender; 256 added: the creature's
 controller chooses, not the ability's), so one defender is no question

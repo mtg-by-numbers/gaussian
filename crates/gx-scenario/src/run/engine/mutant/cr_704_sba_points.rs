@@ -23,6 +23,15 @@ group! {
     /// Two legends with one of two names in common are no group: all their names have to be the
     /// same (wrong, CR 704.5j, 201.2a).
     LegendsNeedEveryName,
+    /// A legend with two names that lost one choice stays when it is kept in the other (wrong,
+    /// CR 704.5j, 704.3).
+    LegendKeptAfterItLost,
+    /// The choices over legends with two names stand when a player leaves with one of the legends
+    /// (wrong, CR 704.5j, 800.4a).
+    LegendChoicesOutlastADeparture,
+    /// A legend that waits for a choice goes though the rule stopped applying to it when a player
+    /// left (wrong, CR 704.5j, 800.4a).
+    LegendPendsThoughSpared,
     /// +1/+1 and -1/-1 counters stay side by side (CR 704.5q).
     OpposedCountersStay,
 }
@@ -37,6 +46,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DeathtouchMarkUnread, "deathtouch-mark-unread"),
     (M::LegendRuleUnread, "legend-rule-unread"),
     (M::LegendsNeedEveryName, "legends-need-every-name"),
+    (M::LegendKeptAfterItLost, "legend-kept-after-it-lost"),
+    (
+        M::LegendChoicesOutlastADeparture,
+        "legend-choices-outlast-a-departure",
+    ),
+    (M::LegendPendsThoughSpared, "legend-pends-though-spared"),
     (M::OpposedCountersStay, "opposed-counters-stay"),
 ];
 
@@ -90,6 +105,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "legends-that-share-one-of-two-names-are-one-group",
             "two-real-legendary-rooms-that-share-one-name-are-one-group",
         ],
+    ),
+    (
+        M::LegendKeptAfterItLost,
+        &["704.5j"],
+        &[
+            "a-legend-with-two-names-first-is-kept-by-one-choice-and-goes-by-the-other",
+            "a-legend-with-two-names-second-is-kept-by-one-choice-and-goes-by-the-other",
+            "a-legend-with-two-names-last-is-kept-by-one-choice-and-goes-by-the-other",
+        ],
+    ),
+    (
+        M::LegendChoicesOutlastADeparture,
+        &["704.5j"],
+        &[
+            "a-legend-that-lost-leaves-with-its-owner-and-the-other-choice-is-still-made",
+            "a-legend-that-was-kept-leaves-with-its-owner-and-the-choice-is-made-again",
+        ],
+    ),
+    (
+        M::LegendPendsThoughSpared,
+        &["704.5j"],
+        &["a-real-legend-rule-stops-applying-when-the-player-who-took-its-ban-leaves"],
     ),
     (M::OpposedCountersStay, &["704.5q"], &["counters-annihilate"]),
 ];

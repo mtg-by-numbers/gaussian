@@ -153,7 +153,7 @@ pub(crate) fn face_wide(r: &Row) -> (u64, [usize; 10]) {
     let tables = [
         // The index of skipped steps does not hear a new level.
         (r.player_rules.iter())
-            .filter(|p| p.kind == gx_prog::player_rule::kind::SKIP_STEP)
+            .filter(|p| p.what() == gx_prog::player_rule::kind::SKIP_STEP)
             .count(),
         r.repl.len(),
         r.cost_mods.mods.len(),

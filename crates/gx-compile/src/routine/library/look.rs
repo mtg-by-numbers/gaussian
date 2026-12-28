@@ -113,7 +113,8 @@ pub(in crate::routine) fn each_in(s: u8, r: u8, op: &str, t: &mut Text<'_>) {
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(op.replace("{o}", &format!("r{r}")));
+    t.lines
+        .extend(op.lines().map(|l| l.replace("{o}", &format!("r{r}"))));
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     t.lines.push("BATCH_CLOSE".into());
@@ -242,5 +243,6 @@ pub(super) fn found(into: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     c.library = true;
     let r = t.reg()?;
     each_in(0, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
+    t.found_shown = true;
     Ok(())
 }

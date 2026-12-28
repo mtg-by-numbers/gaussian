@@ -140,23 +140,24 @@ pub(crate) fn fill_damage_pair<B: ?Sized>(
     if f.reads_damage_pair() {
         fill_damage_pair_slow(c, f, r, cx, cand);
     }
-    if f.reads_damage_seats() {
-        fill_damage_seats_slow(c, r, cand);
+    if f.reads_seat_history() {
+        fill_seat_history(c, r, (cand, cx.controller));
     }
 }
 
-/// Fills [`Candidate::dealt_seats`](gx_prog::filter::Candidate::dealt_seats) and
-/// `dealt_combat_seats` from `cand`'s per-turn seat rows (CR 120.3a, 510.2): one
-/// pass over the used link rows, none when the pool holds none. A departed
-/// candidate's rows stay until the turn sweep (CR 608.2h).
+/// Fills [`Candidate::seat_history`](gx_prog::filter::Candidate::seat_history), as `you` reads
+/// it, from `cand`'s per-turn seat rows (CR 120.3a, 510.2, 122.6): one pass over the used link
+/// rows, none when the pool holds none. A departed candidate's rows stay until the turn sweep
+/// (CR 608.2h).
 #[cold]
 #[inline(never)]
-fn fill_damage_seats_slow<B: ?Sized>(
+fn fill_seat_history<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
     r: &gx_state::event::emit::Regions<'_, B>,
-    cand: u32,
+    (cand, you): (u32, u8),
 ) {
-    use crate::marks::link::{DAMAGE_SEAT, DAMAGE_SEAT_ANY};
+    use crate::marks::link::{COUNTERS_PUT, DAMAGE_SEAT, DAMAGE_SEAT_ANY};
+    use gx_prog::filter::atom::seat_history::{COMBAT_DAMAGED, DAMAGED, bits};
     if cand == 0 || crate::control::step::none_used(r.links_free, r.links.len()) {
         return;
     }
@@ -171,10 +172,13 @@ fn fill_damage_seats_slow<B: ?Sized>(
             continue;
         }
         if rec.link == DAMAGE_SEAT_ANY {
-            c.dealt_seats = rec.value as u8;
+            c.seat_history |= bits(DAMAGED, rec.value as u8, you);
         }
         if rec.link == combat_id {
-            c.dealt_combat_seats = rec.value as u8;
+            c.seat_history |= bits(COMBAT_DAMAGED, rec.value as u8, you);
+        }
+        if rec.link == COUNTERS_PUT {
+            c.seat_history |= gx_prog::spell::tally::counters_put_bits(rec.value, you);
         }
     }
 }

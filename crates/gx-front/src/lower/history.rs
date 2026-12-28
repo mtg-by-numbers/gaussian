@@ -14,12 +14,15 @@
 //! | a spell cast (CR 601.2i), a permanent sacrificed (CR 701.21a), a card discarded (CR 701.9a) | the players', any kind of object the shared filter reads |
 //! | a token created (CR 111.2) | your own: any token, or one of four predefined kinds (CR 111.10) |
 //! | a permanent entering, dying (CR 700.4), leaving (CR 603.6c) or attacking (CR 508.1a) | its controller's ([`crossing`]) |
-//! | a card put into a graveyard (CR 404.1) or leaving one | its owner's |
+//! | a card put into a graveyard (CR 404.1) or leaving one, an object put from one zone into another (CR 400.7) | its owner's |
+//! | counters put on an object (CR 122.6) | the player's who puts them |
+//! | a scry or a surveil (CR 701.22d, 701.25d) | the player's |
 //!
 //! No gain, loss or damage is of 0 points (CR 119.10, 120.8), so a history that counts the events
 //! of a tally of points reads only as "at least one" (1 point or more) and "none" (0 points).
 //! Any other event is `None`, and any other measure, window, player or object refuses by shape.
 //!
+//! [`object`] reads what one object did or had done to it this turn, as a filter of that object.
 //! [`last_turn`] is the count of spells cast in the turn before, [`player_did`] what a player did
 //! this turn or this combat, and [`another`] "another spell" and "another creature" said of the
 //! object the ability is about.
@@ -27,13 +30,14 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 pub(super) mod another;
+pub(super) mod object;
 
 use super::filter::{comparison, filter, number as amount, player_set};
 use super::lanes::Answer;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{Expr, History, WatchEdge};
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -106,6 +110,10 @@ fn measured(h: &Value, points: bool) -> Result<(), Refusal> {
 pub(super) fn cond(left: &Value, t: &Value) -> Answer<Cond> {
     if let Some(r) = last_turn(left, t, None) {
         return Some(r);
+    }
+    // CR 122.6: a test of the object the counters were put on, not a count of the turn.
+    if let Some(f) = object::source(left, t) {
+        return Some(f.map(|f| Cond::Is(ObjRef::Source, f)));
     }
     history(left)?;
     let (op, Ok(Num::Fixed(n))) = (
@@ -191,24 +199,70 @@ pub(super) fn opponent(b: i64, left: &Value, t: &Value, every: bool) -> Result<C
 /// an event read elsewhere.
 fn tally(h: &Value) -> Answer<(Expr, bool)> {
     let ev = at(h, "event");
+    let read = match ev.get("AnyOf") {
+        Some(v) => Some(any_event(v.arr()?)?),
+        None => event(ev),
+    };
+    // CR 506.1: the attackers of one combat are another count, refused by its own name.
+    let window = match at(at(ev, "Object"), "event").str() {
+        Some("Attacks") => "attack count window",
+        _ => "history window",
+    };
+    Some(is(h, "window", "ThisTurn", window).and(read?))
+}
+
+/// The events of any of `v` ("scried or surveilled", "from your hand or library"): their sum, for
+/// events of which no one is two: scries, surveils and moves out of zones that differ.
+fn any_event(v: &[Value]) -> Answer<(Expr, bool)> {
+    let mut sum = None;
+    let mut seen = Vec::new();
+    for ev in v {
+        let (e, points) = match event(ev)? {
+            Ok(r) => r,
+            Err(why) => return Some(Err(why)),
+        };
+        let edge = match &e {
+            Expr::Watched { edge, .. } | Expr::WatchedBy { edge, .. } => *edge,
+            _ => return Some(Err(shape("history event"))),
+        };
+        let apart = match edge {
+            WatchEdge::Scried | WatchEdge::Surveilled => true,
+            WatchEdge::Moved { from, .. } => from.is_some(),
+            _ => false,
+        };
+        if points || !apart || seen.contains(&edge) {
+            return Some(Err(shape("history event")));
+        }
+        seen.push(edge);
+        sum = Some(match sum {
+            None => e,
+            Some(s) => Expr::Add(expr(s), expr(e)),
+        });
+    }
+    sum.map(|e| Ok((e, false)))
+}
+
+/// The count of one event `ev` of a history, as [`tally`] names it.
+fn event(ev: &Value) -> Answer<(Expr, bool)> {
     let (points, read) = if let Some(p) = ev.get("Player") {
         let life = |h| points(h, at(p, "players"), at(p, "objects").is_null());
         match at(p, "event").str()? {
             "GainsLife" => (true, life(History::LifeGained)),
             "LosesLife" => (true, life(History::LifeLost)),
             "Draws" => (false, one(History::Draws, p, false)),
+            "FacesDilemma" => (false, one(History::Dilemmas, p, false)),
             "PlaysLand" => (false, one(History::LandsPlayed, p, true)),
             "Sacrifices" => (false, by(WatchEdge::Sacrificed, p, "objects")),
             "CreatesToken" => (false, created(p)),
+            "Scries" => (false, by(WatchEdge::Scried, p, "objects")),
+            "Surveils" => (false, by(WatchEdge::Surveilled, p, "objects")),
             _ => return None,
         }
     } else if let Some(d) = ev.get("Damage") {
         (true, damaged(d))
     } else if let Some(s) = ev.get("Spell") {
         (at(s, "event").str() == Some("Cast")).then_some(())?;
-        // A watch asks each spell as its caster would (CR 112.2, 601.2i): its "you" is the caster.
-        let of = || by(WatchEdge::Cast, s, "spells");
-        (false, super::cast_filter::with_caster_is_you(true, of))
+        (false, by(WatchEdge::Cast, s, "spells"))
     } else if let Some(d) = ev.get("Discard") {
         (
             false,
@@ -223,19 +277,48 @@ fn tally(h: &Value) -> Answer<(Expr, bool)> {
             _ => return None,
         };
         (false, read)
+    } else if let Some(b) = ev.get("Batch") {
+        (true, counters(b, at(b, "event").get("Counters")?))
     } else {
         (false, zone_change(ev.get("ZoneChange")?))
     };
-    // CR 506.1: the attackers of one combat are another count, refused by its own name.
-    let window = match at(at(ev, "Object"), "event").str() {
-        Some("Attacks") => "attack count window",
-        _ => "history window",
+    Some(read.map(|e| (e, points)))
+}
+
+/// The counters `c` that the players it names put on objects (CR 122.6), the batch `b` being one
+/// for each object: any kind or +1/+1 counters, on what the shared filter reads and, for your own,
+/// on one you control as you put them.
+fn counters(b: &Value, c: &Value) -> Result<Expr, Refusal> {
+    let refuse = || shape("history counters");
+    is(b, "per", "Subject", "history counters")?;
+    is(c, "change", "Put", "history counters")?;
+    if !at(b, "count").is_null() || !at(b, "including").is_null() {
+        return Err(refuse());
+    }
+    let edge = match at(c, "kind") {
+        k if k.is_null() => WatchEdge::CountersPut,
+        k => match k.get("PowerToughness").and_then(Value::arr) {
+            Some([p, t]) if (p.int(), t.int()) == (Some(1), Some(1)) => WatchEdge::PlusOnePut,
+            _ => return Err(refuse()),
+        },
     };
-    Some(
-        is(h, "window", "ThisTurn", window)
-            .and(read)
-            .map(|e| (e, points)),
-    )
+    // "Was put", by whoever: the count is of the player who puts, so nobody is named here.
+    if at(c, "by").is_null() {
+        return Err(shape("history counters put by anyone"));
+    }
+    let who = players(at(c, "by"))?;
+    let (under, of) = clause(at(c, "objects"), "ControlledBy").map_err(|_| refuse())?;
+    if of.is_empty() || !of.iter().all(|p| what(p)) || under.is_some_and(|u| u != YOU || who != YOU)
+    {
+        return Err(refuse());
+    }
+    let kind = all(&of)?;
+    let of = if under.is_some() {
+        Filter::AllOf(vec![kind, Filter::Controller(Relation::You)])
+    } else {
+        kind
+    };
+    count(edge, who, of)
 }
 
 /// The events `edge` counts of `who` over the objects that pass `of`: a tally the engine always
@@ -346,19 +429,22 @@ fn one(h: History, p: &Value, any: bool) -> Result<Expr, Refusal> {
     }
 }
 
-/// The count of `edge` by the players of the event `p` over its objects, the member `of`.
+/// The count of `edge` by the players of the event `p` over its objects, the member `of`. Each
+/// player's tally asks as that player would, so "you" in it is the one who did it: the filter of
+/// another player's count can't name the ability's controller.
 fn by(edge: WatchEdge, p: &Value, of: &str) -> Result<Expr, Refusal> {
     let who = players(at(p, "players"))?;
     let of = at(p, of);
-    count(
-        edge,
-        who,
-        if of.is_null() {
-            Filter::Any
-        } else {
-            filter(of)?
-        },
-    )
+    if of.is_null() {
+        return count(edge, who, Filter::Any);
+    }
+    // CR 601.2a, 112.2: whoever cast it, its caster's hand is the hand of the one asking.
+    let cast = edge == WatchEdge::Cast;
+    let f = super::cast_filter::with_caster_is_you(cast, || filter(of))?;
+    if who != YOU && super::players::holds_word(of, "AbilityController") {
+        return Err(shape("history of others names you"));
+    }
+    count(edge, who, f)
 }
 
 /// The tokens you created, whoever they entered under (CR 111.2).
@@ -388,6 +474,9 @@ fn damaged(d: &Value) -> Result<Expr, Refusal> {
         .get("Players")
         .ok_or_else(|| shape("history recipient"))?;
     let edge = match at(d, "kind").str() {
+        Some("Any") if at(d, "source_kind").str() == Some("Permanent") => {
+            return by_permanents(d, who);
+        }
         Some("Any") => {
             is(d, "source_kind", "Any", "history source")?;
             if kind(at(d, "sources")) != Some("Any") {
@@ -409,6 +498,20 @@ fn damaged(d: &Value) -> Result<Expr, Refusal> {
         return Err(shape("history source"));
     }
     count(edge, players(who)?, filter(of)?)
+}
+
+/// The points of any damage dealt to the players `who` by the permanents that are what `d` says: of
+/// combat damage, whose source is always one (CR 510.2), and of any other by a permanent.
+fn by_permanents(d: &Value, who: &Value) -> Result<Expr, Refusal> {
+    let of = at(d, "sources");
+    if !source(of) {
+        return Err(shape("history source"));
+    }
+    let (who, of) = (players(who)?, filter(of)?);
+    let other = Filter::AllOf(vec![Filter::Permanent, of.clone()]);
+    let combat = count(WatchEdge::CombatDamage, who, of)?;
+    let other = count(WatchEdge::NoncombatDamage, who, other)?;
+    Ok(Expr::Add(expr(combat), expr(other)))
 }
 
 /// `v` says what a source is by its characteristics: a card type, supertype, subtype or colour, or
@@ -559,11 +662,18 @@ fn left_graveyard(o: &Value) -> Result<Expr, Refusal> {
 fn zone_change(z: &Value) -> Result<Expr, Refusal> {
     let (from, o) = (at(z, "from"), at(z, "objects"));
     let owned = || clause(o, "OwnedBy").and_then(|(who, of)| Ok((who, all(&of)?)));
+    // Of an object that moved: what it was, by the clauses an entry or a death may ask.
+    let went = || match clause(o, "OwnedBy") {
+        Ok((who, of)) if of.iter().all(|p| what(p)) => Ok((who, all(&of)?)),
+        _ => Err(shape("history zone change")),
+    };
     match (from.str(), at(z, "to").str()) {
         (Some("Battlefield"), Some("Graveyard")) => match owned() {
             Ok((Some(YOU), Filter::Type(CardType::Creature))) => {
                 Ok(Expr::TurnHistory(YOU, History::CreaturesDied))
             }
+            // CR 404.1: into its owner's graveyard, whoever controlled it.
+            Ok((Some(who), _)) if who != PlayerSet::All => moved(z, who, went()?.1),
             _ => crossing(WatchEdge::Died, o),
         },
         (None, Some("Battlefield")) if from.is_null() => crossing(WatchEdge::Entered, o),
@@ -571,8 +681,34 @@ fn zone_change(z: &Value) -> Result<Expr, Refusal> {
             (Some(who), of) => count(WatchEdge::PutIntoGraveyard, who, of),
             _ => Err(shape("history zone change")),
         },
+        (_, Some("Hand" | "Graveyard" | "Exile")) => {
+            let (who, of) = went()?;
+            moved(z, who.unwrap_or(PlayerSet::All), of)
+        }
         _ => Err(shape("history zone change")),
     }
+}
+
+/// The objects that pass `of` and moved from one zone into another as the zone change `z` says, for
+/// their owners `who` (CR 400.3, 400.7). Of a permanent any of its characteristics may be asked; of
+/// a card elsewhere only that it is no token (CR 111.7).
+fn moved(z: &Value, who: PlayerSet, of: Filter) -> Result<Expr, Refusal> {
+    let refuse = || shape("history zone change");
+    let zone = |v: &Value| match v.str() {
+        Some("Battlefield") => Ok(Zone::Battlefield),
+        Some("Hand") => Ok(Zone::Hand),
+        Some("Library") => Ok(Zone::Library),
+        Some("Graveyard") => Ok(Zone::Graveyard),
+        Some("Exile") => Ok(Zone::Exile),
+        _ => Err(refuse()),
+    };
+    let from = Some(at(z, "from")).filter(|v| !v.is_null());
+    let (from, to) = (from.map(zone).transpose()?, zone(at(z, "to"))?);
+    let token = |f: &Filter| *f == Filter::Not(Box::new(Filter::Token));
+    if from == Some(to) || from != Some(Zone::Battlefield) && of != Filter::Any && !token(&of) {
+        return Err(refuse());
+    }
+    count(WatchEdge::Moved { from, to }, who, of)
 }
 
 /// The spells cast in the turn before this one (CR 603.4, 601.2i, 500.1), `left` tested by `t`:

@@ -9,7 +9,7 @@ source cr-rule 122.6a
 seats 2
 format duel
 tag entry counters trigger cast
-def "Pale Reliquary" artifact cost {0} activated {0} "EXILE r0; MAY_CAST r0; RET" target graveyard-card
+def "Pale Reliquary" artifact cost {0} activated {0} "EXILE r0; PERMIT r0, ctx.controller, #0; RET" target graveyard-card
 def "Grave Bulwark" creature 2/2 cost {0} enters-with +1/+1 2 triggered-counters-put plus-one by you "DRAW ctx.controller, #1; RET"
 
 [setup]
@@ -29,14 +29,14 @@ p2 pass
 
 [expect]
 zone @bulwark exile
-castable-turn @bulwark
+castable-impulse @bulwark
 count p1 library 6
 
 # It resolves under p1's control with two +1/+1 counters, which p1 put: the
 # creature's own trigger for its controller putting a +1/+1 counter on it
 # fires for p1, and p1 draws (CR 122.6a).
 [actions]
-p1 cast @bulwark as turn
+p1 cast @bulwark as impulse
 p1 pass
 p2 pass
 

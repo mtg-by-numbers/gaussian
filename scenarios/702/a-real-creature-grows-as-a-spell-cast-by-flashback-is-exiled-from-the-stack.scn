@@ -1,0 +1,46 @@
+# CR 702.34a, 603.2. The creature with Oracle id 87266dec grows as a card is put into exile from the stack: a spell cast
+# with flashback is exiled as it leaves.
+scenario a-real-creature-grows-as-a-spell-cast-by-flashback-is-exiled-from-the-stack
+cites 702.34a
+source cr-rule 702.34a
+seats 4
+format commander
+tag trigger zone exile oracle multiplayer
+def "Card A" oracle 87266dec-ac03-4f21-b235-67c14c3024db
+def "Card B" oracle 55c7ce94-3cd3-42f3-9dd8-0c118fa626c8
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 graveyard "Card B" as @s
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @s as flashback
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1

@@ -1,0 +1,67 @@
+# When a Samurai or Warrior its controller controls attacks alone, that player may cast a target artifact card from their
+# graveyard this turn (Oracle id a4d67f2d-6b0f-4feb-bf7d-90ab4f2e46ab; CR 601.3, 506.5). Two attackers are not alone. In
+# the next turn of its controller another Warrior attacks alone and the card is cast.
+scenario a-real-attack-by-two-warriors-lets-no-artifact-be-cast
+cites 506.5
+source cr-rule 506.5
+seats 3
+format commander
+tag cast graveyard permission trigger attack artifact oracle multiplayer
+def "Stand-in Samurai" oracle a4d67f2d-6b0f-4feb-bf7d-90ab4f2e46ab
+def "Spare Warrior" oracle 2ef2f417-2061-4796-974a-92f800ef05e4
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Spare Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Samurai" as @s
+card p1 battlefield "Spare Warrior" as @w
+card p1 graveyard "Spare Relic" as @r
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @s p2
+p1 attack @w p2
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @w p2
+
+[expect]
+offered target @r
+
+[actions]
+p1 choose target @r
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 main2
+p1 activate @f1
+
+[expect]
+castable-impulse @r
+
+[actions]
+p1 cast @r as impulse
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @r battlefield

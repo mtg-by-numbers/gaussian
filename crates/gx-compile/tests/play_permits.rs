@@ -232,18 +232,18 @@ fn a_filter_refusal_passes_through() {
 /// it has no code for refuses.
 #[test]
 fn revealed_cards_compile_to_one_rule_for_each_subject() {
-    use gx_prog::player_rule::{ban, shown};
+    use gx_prog::player_rule::{shown, whom};
     for (set, who) in [
-        (PlayerSet::One(PlayerRef::You), ban::YOU),
-        (PlayerSet::Opponents(PlayerRef::You), ban::OPPONENTS),
-        (PlayerSet::All, ban::EACH),
+        (PlayerSet::One(PlayerRef::You), whom::CONTROLLER),
+        (PlayerSet::Opponents(PlayerRef::You), whom::OPPONENTS),
+        (PlayerSet::All, whom::EACH),
     ] {
         let forms = [(false, false, 0), (true, false, shown::HAND), (false, true, shown::ALONE)];
         for (hand, alone, bit) in forms {
             let row = compile(Scope::Players(set), Change::PlayRevealed { hand, alone }).unwrap();
             let want = PlayerRule {
-                kind: kind::SHOWN,
-                n: who | bit,
+                kind: kind::SHOWN | who,
+                n: bit,
                 ..PlayerRule::NONE
             };
             assert_eq!(row.player_rules, [want]);

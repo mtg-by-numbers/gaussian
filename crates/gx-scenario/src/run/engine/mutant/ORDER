@@ -26,7 +26,7 @@ control::Control + SCOPED
 words::Words + SCOPED
 statics::Statics + HOMES + SCOPED
 tokens::Tokens
-effects::Effects
+effects::Effects + POINTS
 mana::Mana + SCOPED
 flow::Flow + SCOPED
 cr_1a::Cr1a

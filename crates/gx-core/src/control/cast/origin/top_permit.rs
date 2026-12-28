@@ -23,6 +23,9 @@
 //! card's own cost, with every coloured pip made generic for mana of any type
 //! (CR 609.4b), or nothing (CR 118.9; an additional cost still applies).
 //!
+//! A card of another layout is cast as any face its hand cast offers, when the
+//! permission's filter passes that face (module `faces`; CR 601.3e, 709.3).
+//!
 //! The top card's face-down cast, when it has one, is tested by itself and as
 //! the face-down spell (module `down`; CR 708.4, 601.3e).
 //!
@@ -358,7 +361,7 @@ fn passes<G: EmitStore + ?Sized>(
 ) -> bool {
     passes_face(prog, g, seat, (card, 0), entry, src)
 }
-/// [`passes`] of face `face` of `card` alone: what it would be played as (CR 712.12).
+/// [`passes`] of face `face` of `card` alone: what it would be played as (CR 712.9).
 fn passes_face<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
@@ -427,6 +430,16 @@ pub(in crate::control::cast) fn generic(cost: Pips, spend: Spend) -> Pips {
     out
 }
 
+/// What is left of mana cost `cost` in a cast without paying it (CR 118.9): nothing; additional
+/// costs still apply.
+pub(super) fn unpaid(cost: Pips) -> Pips {
+    if gx_state::mutant::on("permit-free-keeps-cost") {
+        cost
+    } else {
+        [0; 8]
+    }
+}
+
 /// [`generic`] over a 16-bit generic pip count (CR 609.4b, 107.3a).
 pub(in crate::control::cast) fn generic_wide(mut cost: WidePips, spend: Spend) -> WidePips {
     if !any_mana_off() {
@@ -480,12 +493,10 @@ pub(super) fn offers<
     // CR 601.3: a permanent card of the graveyard on the seat's own turn.
     if permits.any(kind::PLAY_FROM_GRAVE_PER_TYPE) {
         for &s in slots(zone::graveyard(usize::from(seat))) {
-            let spell = r.slots.get(usize::from(s)).is_some_and(|x| {
-                x.status & (status::TOKEN | status::COPY) == 0
-                    && (prog.face(x.card, 0).types & TYPES_OF.iter().fold(0, |a, t| a | t) != 0
-                        || prog.has_face_down_cast(x.card))
-            });
-            if spell {
+            let card = (r.slots.get(usize::from(s)))
+                .filter(|x| x.status & (status::TOKEN | status::COPY) == 0)
+                .map(|x| x.card);
+            if card.is_some_and(|c| faces::permanent(prog, c)) {
                 walk.insert(s);
             }
         }
@@ -573,6 +584,8 @@ pub(super) fn offer<
 ) -> bool {
     down::yard(cx, seat, at, sink, memo, p)
         && push(cx, seat, at, sink, memo, p)
+        && (cx.env.derive.prog.layout(at.1) == gx_view::ce::part::layout::NORMAL
+            || faces::push(cx, seat, at, sink, memo, p))
         && each_turn::push(cx, seat, at, sink, memo, p)
 }
 
@@ -625,7 +638,7 @@ fn push<
         // The printed hybrid and Phyrexian symbols are paid as the cost's own,
         // with mana of any type when the rule says so (CR 609.4b, 107.4e).
         let printed_cost = !(any.any() && gx_state::mutant::on("permit-top-skips-flex"));
-        let ok = castable(cx, seat, (slot, card), &spell, memo, printed_cost);
+        let ok = castable(cx, seat, (slot, card, 0), &spell, memo, printed_cost);
         // CR 611.2c: a rule that grants a keyword is cast in its own mode.
         return !ok
             || (!hit || sink.push(code(class::CAST, operand(slot, 0, TOP))))
@@ -642,11 +655,8 @@ fn push<
         {
             return true;
         }
-        // CR 118.9: no mana cost is paid; additional costs still apply.
-        if !gx_state::mutant::on("permit-free-keeps-cost") {
-            spell.cost = [0; 8];
-        }
-        let ok = castable(cx, seat, (slot, card), &spell, memo, false);
+        spell.cost = unpaid(spell.cost);
+        let ok = castable(cx, seat, (slot, card, 0), &spell, memo, false);
         return !ok || sink.push(code(class::CAST, operand(slot, 0, FREE_HAND)));
     }
     if z == Some(zone::graveyard(n)) {
@@ -662,7 +672,7 @@ fn push<
         }
         let used = spent(cx.g, p);
         let open = open_types(prog.face(card, 0).types, &used, p);
-        if open == 0 || !castable(cx, seat, (slot, card), &spell, memo, true) {
+        if open == 0 || !castable(cx, seat, (slot, card, 0), &spell, memo, true) {
             return true;
         }
         // CR 205.2a: one operand per type the caster may choose.
@@ -675,7 +685,7 @@ fn push<
     true
 }
 
-/// Whether the card may be cast now by the permission, the printed cast's
+/// Whether the card may be cast now as the face `at` names by the permission, the printed cast's
 /// tests with `spell`'s cost (CR 601.2f, 601.2g, 601.3).
 fn castable<
     J: Journal,
@@ -687,16 +697,16 @@ fn castable<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    at: (u16, u16),
+    (slot, card, face): (u16, u16, u8),
     spell: &gx_prog::spell::Spell<'_>,
     memo: &mut Listing<MODS, FLEX>,
     printed_cost: bool,
 ) -> bool {
-    let printed = cx.env.derive.prog.face(at.1, 0);
+    let printed = cx.env.derive.prog.face(card, face);
     if printed.types & super::super::UNCASTABLE != 0 {
         return false;
     }
-    printed_testable(cx, seat, at, spell, memo, printed_cost, 0).unwrap_or(false)
+    printed_testable(cx, seat, (slot, card), spell, memo, printed_cost, face).unwrap_or(false)
 }
 
 /// What a cast operand's face nibble and mode make of its frame: the face the
@@ -704,7 +714,7 @@ fn castable<
 /// [`TYPES_OF`], 0 for none) and the frame's first flags (CR 118.9: a free
 /// cast pays no mana cost). A mode that is no play permission's keeps the
 /// operand's face and flags nothing.
-pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8, u8, u8) {
+const fn begin(face: u8, cast_as: u8) -> (u8, u8, u8, u8) {
     // CR 118.9, 601.3: a once-each-turn rule's cast.
     if let Some(l) = each_turn::begin(face, cast_as) {
         return l;
@@ -795,6 +805,7 @@ pub(in crate::control::cast) fn any_mana<
 }
 
 mod down;
+pub(in crate::control::cast) mod faces;
 mod grant;
 pub(in crate::control) use grant::entering;
 mod lands;

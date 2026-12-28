@@ -1,0 +1,76 @@
+# A real sorcery (Oracle id dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc) adds a combat phase and a main phase in
+# the first main phase, and a real creature (Oracle id 942f6260-055e-4cc7-bec6-3a46fd4b048e) makes its
+# controller skip the next combat phase. The added combat is passed over as though it did not exist
+# (CR 500.11): its main phase comes at once, then the combat and main phases the turn has of its own.
+scenario a-real-skip-of-an-added-combat-leaves-the-main-phase-after-it
+cites 500.11
+source cr-rule 500.11
+seats 2
+format duel
+tag combat turn skip trigger oracle
+def "Stand-in Charge" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+def "Stand-in Spirit" oracle 942f6260-055e-4cc7-bec6-3a46fd4b048e
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 hand "Stand-in Charge" as @s1
+card p1 hand "Stand-in Charge" as @s2
+card p1 hand "Stand-in Spirit" as @k
+card p1 battlefield "White Field" as @w
+card p1 battlefield "Black Mire" as @b
+turn p1 main1 number 3
+priority p1
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @w
+p1 activate @b
+p1 cast @k
+p1 pass
+p2 pass
+p1 choose p1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

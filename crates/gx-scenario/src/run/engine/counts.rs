@@ -87,7 +87,8 @@ pub struct Counts {
     resolutions: u32,
     /// `(kind, extra, batch, slot)` per appended row: `extra` holds seat for `Shuffle`,
     /// added loss mask for `SeatLeaves`, or cause byte for `PopStack` / `ZoneMove`;
-    /// `slot` holds the moving object's slot on `Cause::Discard` moves.
+    /// `slot` holds the moving object's slot on `Cause::Discard` moves, and the card's slot on
+    /// a row that shows a card (`LookAt`, `Reveal`).
     rows: Box<[(u8, u8, u16, u16)]>,
     tail: u64,
     /// What the cards of the run did ([`super::acted`]).
@@ -141,7 +142,8 @@ impl Counts {
             .map(|c| c.0)
             .collect();
         let mut epoch = 0;
-        let mut list: Option<u16> = None;
+        // The last row of the list being put back, and its cards so far.
+        let mut list: Option<(LibRow, Vec<u16>)> = None;
         for r in &self.lib_rows {
             let here = usize::from(r.seat) == seat;
             match r.what {
@@ -149,11 +151,16 @@ impl Counts {
                     if !inside.contains(&r.slot) {
                         inside.push(r.slot);
                     } else {
-                        // The cards of one list are put back in batches that follow each other.
-                        if list.is_none_or(|b| r.batch.wrapping_sub(b) > 1) {
-                            epoch += 1;
-                        }
-                        list = Some(r.batch);
+                        // The cards of one list are put back in batches that follow each other,
+                        // but for those that show a card of the list where it now is.
+                        let more = list.take().filter(|(last, cards)| {
+                            let shown = self.shown_between(last.at + 1..r.at, cards);
+                            r.batch.wrapping_sub(last.batch) <= shown + 1
+                        });
+                        epoch += u32::from(more.is_none());
+                        let mut cards = more.map_or_else(Vec::new, |m| m.1);
+                        cards.push(r.slot);
+                        list = Some((*r, cards));
                     }
                 }
                 LibWhat::Put | LibWhat::Gone => inside.retain(|&s| s != r.slot),
@@ -162,6 +169,22 @@ impl Counts {
             }
         }
         epoch
+    }
+
+    /// How many batches of the rows of `span` show one of `cards` to a player (CR 401.4: who puts
+    /// a card back still knows it).
+    fn shown_between(&self, span: core::ops::Range<u64>, cards: &[u16]) -> u16 {
+        if self.tail.saturating_sub(span.start) > RING as u64 {
+            return 0;
+        }
+        let (mut n, mut seen) = (0, None);
+        for &(kind, _, batch, slot) in span.filter_map(|t| self.rows.get(self.at(t)?)) {
+            let shows = kind == EventKind::LookAt as u8 || kind == EventKind::Reveal as u8;
+            if shows && cards.contains(&slot) && seen != Some(batch) {
+                (n, seen) = (n + 1, Some(batch));
+            }
+        }
+        n
     }
 
     /// Whether the card in `slot` last came to its library from another zone, and has not been
@@ -414,6 +437,8 @@ impl FullLog for Counts {
             extra = self.note_shuffle(ev);
         } else if k == EventKind::Chance as u8 && ev.cause == Purpose::Coin as u8 {
             extra = COIN | (ev.seat() & 7);
+        } else if k == EventKind::LookAt as u8 || k == EventKind::Reveal as u8 {
+            slot = ObjRef::from_u32(ev.a).slot;
         } else if k == EventKind::SbaChecked as u8 {
             self.sba_drew = Some((ev.batch, ev.a as u8));
         } else if k == EventKind::SeatLeaves as u8
@@ -634,6 +659,26 @@ mod tests {
         log.append(&Event::shuffle(5, 0, 0, SourceFlag::Rng));
         assert_eq!(log.epoch_of(0), 2);
         log.append(&put(9, 4));
+        assert_eq!(log.epoch_of(0), 3);
+    }
+
+    #[test]
+    fn a_list_whose_cards_stay_known_is_one_order_and_a_second_list_another() {
+        let look = |batch, slot| {
+            let o = put(batch, slot).a;
+            Event::new(EventKind::LookAt, batch).with_a(o).with_b(1)
+        };
+        let mut log = library_of(5);
+        for (batch, slot) in [(2, 1), (4, 2), (6, 3)] {
+            log.append(&put(batch, slot));
+            log.append(&look(batch + 1, slot));
+        }
+        assert_eq!(log.epoch_of(0), 1);
+        // Another list after rows of another kind (8), and one after a look at a card of no list.
+        log.append(&put(9, 1));
+        assert_eq!(log.epoch_of(0), 2);
+        log.append(&look(10, 5));
+        log.append(&put(11, 2));
         assert_eq!(log.epoch_of(0), 3);
     }
 

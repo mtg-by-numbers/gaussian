@@ -21,7 +21,8 @@
 //! step of that phase. The active seat's skip bits (500.11) drop its next
 //! untap, upkeep or draw step or combat phase, base or inserted, or its next
 //! turn, and clear as they are used; a skipped or dropped step leaves the
-//! position where it was, so nothing queued after it runs. Declare blockers
+//! position where it was, so nothing queued after it runs but the main phase of
+//! a pair whose combat is skipped. Declare blockers
 //! and combat damage are dropped when no creature attacks (508.8); the
 //! starting seat skips the first draw at two seats (103.8a).
 //!
@@ -143,13 +144,24 @@ fn n_ins(p: &Plan) -> u8 {
 
 /// The entry that entry `e` was added together with and follows (CR 500.8):
 /// the one just before it, when `e` follows that one's id and is of another
-/// kind, as the main phase of a "combat, then main" pair follows its own
-/// combat. An entry of the kind it follows ("another combat after this one", a
-/// second combat damage step) has none: it follows the one that is running.
+/// kind. Of two phases that is the main phase of a "combat, then main" pair
+/// alone: a combat phase added in a main phase follows the one that is running,
+/// though the main phase of an older pair stands just before it. An entry of
+/// the kind it follows ("another combat after this one", a second combat damage
+/// step) has none either.
 fn mate(p: &Plan, e: u8) -> Option<u8> {
     let m = e.checked_sub(1)?;
     let (id, after) = ins(p, e);
-    (id != after && ins(p, m).0 == after).then_some(m)
+    // Engine point (CR 500.8): wrong, a new combat waits for an older pair's main phase.
+    let pair = is_main(id)
+        || id & after & PHASE == 0
+        || gx_state::mutant::on("added-combat-waits-for-an-older-main");
+    (pair && id != after && ins(p, m).0 == after).then_some(m)
+}
+
+/// Whether entry id `s` is a main phase, of either kind.
+fn is_main(s: u8) -> bool {
+    matches!(s & !PHASE, step::phase::MAIN1 | step::phase::MAIN2) && s & PHASE != 0
 }
 
 /// Entry `e` and the entries that wait for it alone, a bit each: what goes
@@ -309,12 +321,20 @@ fn phase_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
 /// Takes inserted entry `e`: a step is pushed, a phase begins, a skipped or
 /// dropped entry is passed over with the walk's position unchanged, and the
 /// entries that wait for it alone go with it (CR 500.11: as though it did not
-/// exist; 508.8).
+/// exist; 508.8). The main phase added with a combat phase still comes when the
+/// combat is skipped, as the turn's own does (CR 505.1a, 500.11): the walk then
+/// stands at the skipped entry.
 fn take(pos: &mut Pos, p: &Plan, e: u8) -> Option<Next> {
     pos.done |= 1 << e;
     let entry = ins(p, e).0;
     if let Some(bit) = skip_bit(entry, p) {
-        pos.done |= with_mates(p, e);
+        // Engine point (CR 500.11): wrong, the main phase goes with the skipped combat.
+        let lost = gx_state::mutant::on("skipped-combat-takes-its-added-main");
+        if !lost && e + 1 < n_ins(p) && mate(p, e + 1).is_some() && is_main(ins(p, e + 1).0) {
+            pos.last = ENTRY | e;
+        } else {
+            pos.done |= with_mates(p, e);
+        }
         return Some(Next::Skip(bit));
     }
     if entry & PHASE != 0 {

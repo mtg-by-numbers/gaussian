@@ -1,0 +1,49 @@
+# While a permanent would enter it goes to its owner's graveyard instead. p2 gains 3 life whenever an
+# opponent plays a land, and p3 gains 5 whenever a card is put into a graveyard. p1 plays a land:
+# each ability triggers once, for the play and for the move are both what happened (CR 305.1, 614.6).
+# Four seats.
+scenario a-played-land-that-goes-to-a-graveyard-instead-is-heard-for-both
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag land trigger replacement multiplayer
+def "Border Post" enchantment triggered opponent-plays-a-land "GAIN_LIFE ctx.controller, #3; RET"
+def "Grave Bell" enchantment triggered to-graveyard "GAIN_LIFE ctx.controller, #5; RET"
+def "Sinking Gate" artifact replacement entering-goes-to-the-graveyard-instead
+def "Plain Field" land
+
+[setup]
+card p2 battlefield "Border Post" as @post
+card p3 battlefield "Grave Bell" as @bell
+card p4 battlefield "Sinking Gate" as @gate
+card p1 hand "Plain Field" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land graveyard
+count p2 stack 1
+count p3 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p2 43
+life p3 45

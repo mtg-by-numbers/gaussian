@@ -1,0 +1,39 @@
+# A creature entered with a vigilance counter its controller chose. Its trigger puts
+# the same counters on each nontoken creature they control that enters, itself first and then the next one (CR 614.12a,
+# 122.1).
+scenario a-creature-copies-the-chosen-counters-of-the-one-that-came-before
+cites 614.12a
+source cr-rule 614.12a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tribune" oracle ba477a45-84cc-4a85-98e4-50dca3e58788
+
+[setup]
+card p1 hand "Tribune" as @t
+card p1 hand "Bear" as @bear
+mana p1 {W}{U}{G}{G}{G}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p1 choose 2
+p1 pass
+p2 pass
+p1 cast @bear
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @t vigilance 2
+counter @bear vigilance 2
+counter @bear +1/+1 0
+counter @bear first-strike 0

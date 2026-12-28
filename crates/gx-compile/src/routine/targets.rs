@@ -215,26 +215,30 @@ pub(super) fn excess_reads(list: &[Effect]) -> Vec<super::excess::Key> {
     seen.excess
 }
 
-/// Whether the body reads the amount its reflexive trigger carries
-/// (`Expr::Performed(reflexive::CARRIED)` in its effects or `read`, or
-/// `TotalCap::X` in its `totals`, CR 603.12).
-pub(super) fn reads_carried(b: &Body) -> bool {
+/// What the effects, the read and the target tests of a reflexive trigger's body take from outside it.
+fn outside(b: &Body) -> Seen {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     if let Some(r) = &b.read {
         value(&r.max, &mut seen);
     }
-    seen.carried || b.totals.iter().any(|t| t.cap == gx_ir::effect::TotalCap::X)
+    for t in &b.targets {
+        filter(&t.filter, &mut seen);
+    }
+    seen
+}
+
+/// Whether the body reads the amount its reflexive trigger carries
+/// (`Expr::Performed(reflexive::CARRIED)` in its effects, its targets or `read`, or
+/// `TotalCap::X` in its `totals`, CR 603.12).
+pub(super) fn reads_carried(b: &Body) -> bool {
+    outside(b).carried || b.totals.iter().any(|t| t.cap == gx_ir::effect::TotalCap::X)
 }
 
 /// The property of the one object the instruction before a reflexive trigger moved that its
 /// body reads (CR 603.12, 608.2h); one number goes with the trigger, so a second refuses.
 pub(super) fn carried_prop(b: &Body) -> Result<Option<Prop>, Refusal> {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    if let Some(r) = &b.read {
-        value(&r.max, &mut seen);
-    }
+    let seen = outside(b);
     let other = u8::from(reads_carried(b)) + u8::from(seen.event_amount);
     match seen.carries[..] {
         [] if other < 2 => Ok(None),
@@ -246,12 +250,7 @@ pub(super) fn carried_prop(b: &Body) -> Result<Option<Prop>, Refusal> {
 /// Whether the body reads the amount of the event its first trigger is about
 /// (`Expr::EventAmount`): a reflexive trigger takes it along (CR 603.12, 603.2).
 pub(super) fn reads_event_amount(b: &Body) -> bool {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    if let Some(r) = &b.read {
-        value(&r.max, &mut seen);
-    }
-    seen.event_amount
+    outside(b).event_amount
 }
 
 /// Whether the body reads `Expr::TimesResolved` (CR 603.7h).
@@ -488,6 +487,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
+        ObjSet::NotCreated(all) => obj_set(all, seen),
         ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => {
@@ -606,6 +606,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayer { .. }
+        | Filter::CountersPut { .. }
         | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
@@ -881,9 +882,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::MakePrinted(x) => x.on.iter().for_each(|p| player_ref(*p, seen)),
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
-            if let Some(to) = to {
-                recipient(to, seen);
-            }
+            to.iter().for_each(|to| recipient(to, seen));
         }
         Effect::DamageFrom { source, to, amount } => damage_from(*source, to, amount, seen),
         Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
@@ -898,6 +897,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)
+        | Effect::CantBeRegenerated(s)
         | Effect::Transform(s)
         | Effect::Convert(s)
         | Effect::UnlockDoor(s)
@@ -967,6 +967,7 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         | KeywordAct::SkipNext { player: p, .. }
         | KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
         KeywordAct::BecomeDayNight(_)
+        | KeywordAct::TimeTravel
         | KeywordAct::Exploit
         | KeywordAct::EndTurn
         | KeywordAct::EndCombat
@@ -1011,6 +1012,12 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             obj_ref(*o, seen);
             value(n, seen);
         }
+        Effect::EntersWhen(w) => {
+            filter(&w.test, seen);
+            for (_, n) in &w.counters {
+                value(n, seen);
+            }
+        }
         Effect::Continuous(ce) => continuous(ce, seen),
         Effect::If {
             cond: c,
@@ -1038,12 +1045,19 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => paid_by::reads(p, seen),
         Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
+        Effect::Repeat(n, v) => {
+            value(n, seen);
+            effects(v, seen);
+        }
         Effect::ForEachObject(x) => for_each_object(x, seen),
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
         Effect::KeywordAct(a) => keyword_act(a, seen),
-        Effect::PlayCards(p) => obj_set(&p.set, seen),
+        Effect::PlayCards(p) => {
+            obj_set(&p.set, seen);
+            p.copies.iter().for_each(|n| value(n, seen));
+        }
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
         // keeps an exhaustive match over `Effect`).
         other => seam::other(other, seen),
@@ -1054,7 +1068,9 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
 /// information of a target that left before the resolution is not kept, so the later target
 /// would be called illegal with it. When every instruction is damage dealt by target `i`,
 /// nothing happens either way. Two cards in graveyards are safe: a card there has no controller,
-/// its owner stands for one (CR 108.4a), and the engine reads the owner of a card that left.
+/// its owner stands for one (CR 108.4a), and the engine reads the owner of a card that left. So
+/// is a target "not controlled by" that player: a target that left has no controller in common
+/// with it.
 pub(super) fn refuse_lost_controller(b: &Body) -> Result<(), super::Refusal> {
     let by = |i: u8| {
         let from = |e: &Effect| matches!(e, Effect::DamageFrom { source: ObjRef::Target(s), .. } if *s == i);
@@ -1081,7 +1097,7 @@ fn controller_of_target(f: &Filter) -> Option<u8> {
     match f {
         Filter::Controller(Relation::ControllerOf(ObjRef::Target(i))) => Some(*i),
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().find_map(controller_of_target),
-        Filter::Not(x) => controller_of_target(x),
+        Filter::Not(x) if !matches!(**x, Filter::Controller(_)) => controller_of_target(x),
         _ => None,
     }
 }

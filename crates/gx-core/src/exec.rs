@@ -37,7 +37,7 @@ mod attach;
 pub(crate) mod choice;
 mod codes;
 pub(crate) mod copy_order;
-mod copy_original;
+pub(crate) mod copy_original;
 mod copy_to;
 pub(crate) mod counters;
 mod damage;
@@ -390,7 +390,6 @@ impl<'w> Exec<'w> {
                 }
             };
         }
-        let bad = ExecError::Operand { pc, op };
         let source = self.ctx_of(Ctx::Source);
         match op {
             // ---------------- control
@@ -437,54 +436,12 @@ impl<'w> Exec<'w> {
             | Opcode::Lt
             | Opcode::Le => self.arith_op(routine, op, [a, b, c], pc)?,
             // ---------------- queries over folded state
-            Opcode::CountCounters => {
-                let Some(o) = v(b)? else {
-                    self.kill(a);
-                    return Ok(None);
-                };
-                let id = Self::imm(c);
-                if id > 0xff {
-                    return Err(bad);
-                }
-                let n = if o < SEAT_LIMIT {
-                    let s = Self::seat(g, o, pc, op)? as usize;
-                    counters::seat_counter(g, s, id as u8)
-                } else {
-                    // CR 107.2: an object that no longer exists has no counters;
-                    // CR 608.2h: its ability reads the count it last had, from
-                    // the last-known row it holds (zero when it holds none).
-                    match live(g, o) {
-                        Some(si) if gx_state::mutant::on("mana-amount-counters-fixed-at-one") => {
-                            counters_on(g, si, id as u8).min(1)
-                        }
-                        Some(si) => counters_on(g, si, id as u8),
-                        None => crate::act::held_lki_counters(g, self.group, o, id as u8)
-                            .unwrap_or_else(|| {
-                                u32::from(gx_state::mutant::on("undetermined-count-is-one"))
-                            }),
-                    }
-                };
-                self.set(a, n);
-            }
+            Opcode::CountCounters => self.count_counters(g, routine, ins, pc)?,
             Opcode::Mode | Opcode::TargetShare => {
                 let v = self.choice_word(g, ins.op, Self::imm(b) as usize);
                 self.set(a, v);
             }
-            Opcode::GetTally => {
-                let Some(raw) = v(b)? else {
-                    self.kill(a);
-                    return Ok(None);
-                };
-                let s = Self::seat(g, raw, pc, op)? as usize;
-                gx_prog::spell::tally::assert_read(
-                    self.work.derive.prog.tally_reads(),
-                    Self::imm(c),
-                );
-                let source = self.ctx_of(gx_prog::op::Ctx::Source);
-                let n = tally::read_for(g, self.work.derive.prog, (s, Self::imm(c)), source)
-                    .ok_or(bad)?;
-                self.set(a, n);
-            }
+            Opcode::GetTally => self.get_tally(g, routine, ins, pc)?,
             // ---------------- zone moves (CR 400, 701)
             Opcode::Move => {
                 if !self.sacrifice_rechecked(g, d, routine, ins, pc)?
@@ -701,6 +658,70 @@ impl<'w> Exec<'w> {
             }
         }
         Ok(None)
+    }
+
+    /// `COUNT_COUNTERS` (CR 122.1): the counters of one kind on an object or a seat.
+    #[inline]
+    fn count_counters<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (op, [a, b, c]) = (ins.op, ins.args);
+        let Some(o) = self.val(routine, b, pc, op)? else {
+            self.kill(a);
+            return Ok(());
+        };
+        let id = Self::imm(c);
+        if id > 0xff {
+            return Err(ExecError::Operand { pc, op });
+        }
+        let n = if o < SEAT_LIMIT {
+            let s = Self::seat(g, o, pc, op)? as usize;
+            counters::seat_counter(g, s, id as u8)
+        } else {
+            // CR 107.2: an object that no longer exists has no counters;
+            // CR 608.2h: its ability reads the count it last had, from
+            // the last-known row it holds (zero when it holds none).
+            match live(g, o) {
+                Some(si) if gx_state::mutant::on("mana-amount-counters-fixed-at-one") => {
+                    counters_on(g, si, id as u8).min(1)
+                }
+                Some(si) => counters_on(g, si, id as u8),
+                None => {
+                    crate::act::held_lki_counters(g, self.group, o, id as u8).unwrap_or_else(|| {
+                        u32::from(gx_state::mutant::on("undetermined-count-is-one"))
+                    })
+                }
+            }
+        };
+        self.set(a, n);
+        Ok(())
+    }
+
+    /// `GET_TALLY`: what a seat did this turn, by its tally.
+    #[inline]
+    fn get_tally<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (op, [a, b, c]) = (ins.op, ins.args);
+        let Some(raw) = self.val(routine, b, pc, op)? else {
+            self.kill(a);
+            return Ok(());
+        };
+        let s = Self::seat(g, raw, pc, op)? as usize;
+        gx_prog::spell::tally::assert_read(self.work.derive.prog.tally_reads(), Self::imm(c));
+        let source = self.ctx_of(gx_prog::op::Ctx::Source);
+        let n = tally::read_for(g, self.work.derive.prog, (s, Self::imm(c)), source)
+            .ok_or(ExecError::Operand { pc, op })?;
+        self.set(a, n);
+        Ok(())
     }
 }
 

@@ -398,7 +398,8 @@ pub(crate) fn each_passing<G: EmitStore + ?Sized>(
     let off_board = gx_state::mutant::on("permanent-scan-takes-other-zones");
     let named = f.only_zone(zone_bit::BATTLEFIELD) && !off_board;
     for (si, s) in r.slots.iter().enumerate() {
-        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+        // CR 108.2: a copy of a card that waits to be cast is no card of its zone.
+        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 || zone::no_card(s, r.n) {
             continue;
         }
         if wrong_non_attacker(r.turn_plan.cursor, s.status) {

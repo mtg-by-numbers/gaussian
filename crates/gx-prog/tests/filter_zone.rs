@@ -1,4 +1,4 @@
-//! `Filter::only_zone`: whether the compiled clauses, not the card, let only
+//! `Filter::only_zone` and `Filter::admits_zone`: whether the compiled clauses, not the card, let only
 //! one zone's objects pass (CR 109.2, 400.1).
 
 gx_alloc::install!();
@@ -41,6 +41,10 @@ fn only_the_named_zone_can_pass() {
     for &a in &pairs {
         for &b in &pairs {
             for f in [of(&[a]), of(&[a, b])] {
+                for bit in (0..7).map(|k| 1u8 << k) {
+                    let admits = f.admits_zone(bit);
+                    assert!(admits || !passes(&f, bit), "{a:?} {b:?} admits zone bit {bit}");
+                }
                 if f.only_zone(ON_FIELD) {
                     named += 1;
                     for bit in (0..7).map(|k| 1u8 << k).filter(|&b| b != ON_FIELD) {
@@ -59,4 +63,6 @@ fn only_the_named_zone_can_pass() {
         "on it, or in a graveyard"
     );
     assert!(!Filter::ANY.only_zone(ON_FIELD));
+    assert!(Filter::ANY.admits_zone(IN_YARD));
+    assert!(!of(&[(ON_FIELD, ON_FIELD)]).admits_zone(IN_YARD));
 }

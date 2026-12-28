@@ -89,12 +89,12 @@ impl ScenarioProgram {
             play_permits: any(|r| {
                 r.player_rules
                     .iter()
-                    .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.kind))
+                    .any(|p| gx_prog::player_rule::kind::is_permit_or_shown(p.what()))
             }),
             retain_mana: any(|r| {
                 r.player_rules
                     .iter()
-                    .any(|p| p.kind == gx_prog::player_rule::kind::RETAIN_MANA)
+                    .any(|p| p.what() == gx_prog::player_rule::kind::RETAIN_MANA)
             }),
             mana_spent: {
                 fn cond_ms(c: &gx_prog::spell::Cond) -> bool {

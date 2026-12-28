@@ -500,6 +500,8 @@ The `status` bits are numbered in listing order from bit 0: tapped, flipped,
 face-down, phased out (CR 110.5), token, copy, summoning sick, transformed,
 attacking, blocking, revealed on top (CR 401.5), face-down in a pile
 (CR 406.4) and, bit 12, the `DEATHTOUCHED` flag (CR 704.5h). Bits 13 to 15 are free.
+No slot sets the transformed bit: it is the place of that status in a word a view gives,
+and `gx_view::chars::is_transformed` works it out from `face` (CR 701.27h).
 
 **Ids.** Seat counters, seat designations and tallies are numbered as below;
 `gx-state::event` holds them as the `counter`, `designation` and `tally` modules.

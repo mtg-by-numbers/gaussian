@@ -5,6 +5,8 @@
 //! |---|---|---|
 //! | a mover of result `r` ([`super::MOVERS`]), alone or in an arm of an `If` or an `Optional`, whose moved set a later instruction of the same list reads | `Effect::Kept(KEPT + r, mover)`; the read is `ObjSet::Moved(KEPT + r)` or `MovedWhere(KEPT + r, ..)` | 608.2c |
 //! | `Result { After, r }` of such a mover, as `One` of it, in `ObjectMatches` or in `ObjectProperty` | the kept set, a count of its members that pass, the sum over it | 608.2c, 608.2h |
+//! | `Result { Before, r }`, or `Recorded { r }` as one object, `r` a mover of one target | the target itself, as it last was; after a destroy no test of it, which asks whether it was destroyed | 608.2h |
+//! | the same, `r` a sacrifice of one permanent its player picks | the kept set, as for `After` | 608.2h, 701.21a |
 //! | `Search` of result `r`, its cards revealed and then offered to a player by `ChooseObjects { objects: Selected(r) }` | the same, the offered set `Moved(KEPT + r)` | 701.23a, 701.20a, 608.2d |
 //!
 //! Asked last, for the reads that `m1_thisway` could not name by the index of an effect; the
@@ -18,11 +20,12 @@ use super::{
 };
 use crate::json::Value;
 use crate::lower::ability::instructions_at;
+use crate::lower::lanes::Answer;
 use crate::lower::lanes::entered_ref::ENTERED;
 use crate::lower::lanes::m1_thisway::{EFFECT, with};
 use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
 use crate::lower::lanes::shown_set::one_found;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{Effect, KEPT};
 
 /// The member of a mover's `Effect` node that holds the id its objects are kept under.
@@ -68,6 +71,27 @@ pub(in crate::lower) fn run(
         }
         (ins.len() - at, out)
     })
+}
+
+/// The instructions `rest` with each read of what the mover `by` of result `r` moved marked by its
+/// id, for a lane that lowers `by`, a move of cards, itself ([`keep_as`]); `None` when no instruction reads it there.
+pub(in crate::lower) fn later(rest: &[Value], r: u64, by: &Value) -> Option<Vec<Value>> {
+    let r = i64::try_from(r).ok().filter(|r| IDS.contains(r))?;
+    let op = args(by).get("operation").filter(|op| leaves(op))?;
+    let new = |n: &Value| read(n, r, op, true).inspect(|_| crate::fields::read(n));
+    let hits: Vec<_> = rest.iter().map(|x| map(x, &new)).collect();
+    hits.iter().any(Option::is_some).then(|| {
+        let both = rest.iter().zip(hits);
+        both.map(|(x, new)| new.unwrap_or_else(|| x.clone()))
+            .collect()
+    })
+}
+
+/// The one effect `e` of a mover of result `r`, kept under its id.
+pub(in crate::lower) fn keep_as(r: u64, e: Effect) -> Result<Effect, Refusal> {
+    let id = u8::try_from(r).ok().and_then(|r| KEPT.checked_add(r));
+    let id = id.ok_or_else(|| shape("kept move"))?;
+    Ok(Effect::Kept(id, Box::new(e)))
 }
 
 /// The choices of `rest` among the cards that the search `r` found, each reading the kept set, once
@@ -172,20 +196,100 @@ fn keep(x: &Value, r: i64) -> Value {
     with(x, "args", a)
 }
 
-/// Lowers the instructions of a body in which some `Result { After }` has no reader of its own
-/// (`shape:result after`): each such read of a mover before it names the mover's kept set.
-pub(in crate::lower) fn results(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
-    let list = marked_list(ins).ok_or_else(|| shape("result after"))?;
-    let since = crate::fields::mark();
-    let out = instructions_at(&list, 0)?;
-    for (old, new) in ins.iter().zip(&list) {
-        crate::fields::read_rewritten(since, old, new);
-    }
-    Ok(out)
+/// Whether `r` refuses a body for a `Result` with no reader of its own ([`results`] is asked next).
+pub(in crate::lower) fn unnamed<T>(r: &Result<T, Refusal>) -> bool {
+    r.as_ref().is_err_and(|e| {
+        ["result after", "result before", "this way source"]
+            .map(shape)
+            .contains(e)
+    })
 }
 
-/// The copy of the list `ins`, and of the lists in its arms, with each mover whose one object is
-/// read by `Result` kept and the reads marked.
+/// Lowers the instructions of a body that [`unnamed`] says a read of an earlier move refuses: each
+/// such read names the mover's kept set, or the target it moved, of the `places` the ability has.
+/// `None` when no mover answers one.
+pub(in crate::lower) fn results(ins: &[Value], places: usize) -> Answer<Vec<Effect>> {
+    let named = targets_named(ins, places);
+    let list = marked_list(&named).unwrap_or(named);
+    if list == ins {
+        return None;
+    }
+    let since = crate::fields::mark();
+    let out = instructions_at(&list, 0);
+    if out.is_ok() {
+        for (old, new) in ins.iter().zip(&list) {
+            crate::fields::read_rewritten(since, old, new);
+        }
+    }
+    Some(out)
+}
+
+/// The copy of `ins` with each later name of the one target a mover of the list moved, as it was
+/// before the move, turned into the target (CR 608.2h).
+fn targets_named(ins: &[Value], places: usize) -> Vec<Value> {
+    let mut list = ins.to_vec();
+    for at in 0..list.len() {
+        let mut found = Vec::new();
+        let first = list.get(at).cloned().unwrap_or(Value::Null);
+        // A move a player may decline tests nothing, so none in an arm.
+        if kind(&first) == Some("Effect") {
+            movers(&first, &mut found);
+        }
+        for (r, op) in found {
+            let Some(target) = one_target(op, places) else {
+                continue;
+            };
+            let tests = kind(op) == Some("Move");
+            let named = |n: &Value| {
+                let object = args(n).get("object");
+                if !tests && kind(n) == Some("ObjectMatches") && object.is_some_and(|o| was(o, r)) {
+                    // "If it was destroyed this way": the reader of the destroy answers.
+                    return Some(n.clone());
+                }
+                was(n, r).then(|| target.clone())
+            };
+            for x in list.iter_mut().skip(at + 1) {
+                if let Some(new) = map(x, &named) {
+                    crate::fields::read(x);
+                    *x = new;
+                }
+            }
+        }
+    }
+    list
+}
+
+/// The one target `op` acts on: named alone, or by a word that is the only one of an ability with
+/// one place for a target.
+fn one_target(op: &Value, places: usize) -> Option<Value> {
+    let o = args(op).get("objects")?;
+    match kind(o) {
+        Some("One") => Some(args(o).clone()).filter(|t| kind(t) == Some("Target")),
+        Some("Targets") if places == 1 => {
+            let at = [("index", Value::Int(0)), ("slot", args(o).clone())];
+            let at = at.map(|(k, v)| (k.into(), v));
+            Some(node("Target", Value::Obj(at.into())))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `v` names the one object the mover of result `r` moved, as it was before.
+fn was(v: &Value, r: i64) -> bool {
+    let a = args(v);
+    a.get("result").and_then(Value::int) == Some(r)
+        && match kind(v) {
+            Some("Result") => {
+                a.get("phase").and_then(Value::str) == Some("Before")
+                    && matches!(a.get("index").and_then(Value::int), None | Some(0))
+            }
+            Some("Recorded") => null(a.get("by")),
+            _ => false,
+        }
+}
+
+/// The copy of the list `ins`, and of the lists in its arms, with each mover whose set, or one
+/// object, a later instruction reads kept and the reads marked.
 fn marked_list(ins: &[Value]) -> Option<Vec<Value>> {
     let mut list = ins.to_vec();
     let mut changed = false;
@@ -193,11 +297,14 @@ fn marked_list(ins: &[Value]) -> Option<Vec<Value>> {
         let at_first = list.get(at)?.clone();
         let mut found = Vec::new();
         movers(&at_first, &mut found);
-        found.retain(|(_, op)| moves_one(&list, at, op));
         for (r, op) in found {
-            let hits: Vec<_> = (list.iter().skip(at + 1))
-                .map(|x| map(x, &|n| one(n, r, op).inspect(|_| crate::fields::read(n))))
-                .collect();
+            let single = moves_one(&list, at, op);
+            let new = |n: &Value| {
+                let of_one = single.then(|| one(n, r, op)).flatten();
+                (of_one.or_else(|| read(n, r, op, cards_only(op))))
+                    .inspect(|_| crate::fields::read(n))
+            };
+            let hits: Vec<_> = list.iter().skip(at + 1).map(|x| map(x, &new)).collect();
             let mut read = list
                 .iter()
                 .skip(at + 1)
@@ -232,6 +339,12 @@ fn marked_list(ins: &[Value]) -> Option<Vec<Value>> {
 /// Whether the move `op` in `list[at]` moves one object at most, the one a later "it" names: one
 /// object, one chosen, or the one card a reveal found (CR 608.2c).
 fn moves_one(list: &[Value], at: usize, op: &Value) -> bool {
+    if kind(op) == Some("Sacrifice") {
+        let a = args(op);
+        let n = a.get("choose").and_then(|c| c.get("AsManyAsCan"));
+        return n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1))
+            && a.get("players").and_then(kind) == Some("One");
+    }
     let objects = args(op).get("objects").filter(|_| kind(op) == Some("Move"));
     objects.is_some_and(|o| {
         kind(o) == Some("One") || moved_one_choice(list, at, op) || one_found(&list[..at], o)
@@ -246,7 +359,9 @@ fn two_ways(x: &Value) -> bool {
 
 /// `v` with each read of what `op`, the mover of result `r`, moved marked by the id.
 fn mark(v: &Value, r: i64, op: &Value) -> Option<Value> {
-    map(v, &|n| read(n, r, op).inspect(|_| crate::fields::read(n)))
+    map(v, &|n| {
+        read(n, r, op, cards_only(op)).inspect(|_| crate::fields::read(n))
+    })
 }
 
 /// The copy of `v` with each outermost node that `new` answers for changed; `None` for no change.
@@ -284,17 +399,15 @@ fn map(v: &Value, new: &dyn Fn(&Value) -> Option<Value>) -> Option<Value> {
     }
 }
 
-/// The marked copy of node `n` when it, or what it acts on, is a read of the moved set.
-fn read(n: &Value, r: i64, op: &Value) -> Option<Value> {
+/// The marked copy of node `n` when it, or what it acts on, is a read of the moved set. `cards`: no
+/// permanent was among what moved.
+fn read(n: &Value, r: i64, op: &Value, cards: bool) -> Option<Value> {
     let (v, act) = match acted_on(n) {
         Some(v) => (v, true),
         None => (n, false),
     };
     let set: Read<'_> = parse(v)?;
-    if set.of.get(EFFECT).is_some()
-        || result(set.of) != Some(r)
-        || !fits(n, &set, op, act, cards_only(op))
-    {
+    if set.of.get(EFFECT).is_some() || result(set.of) != Some(r) || !fits(n, &set, op, act, cards) {
         return None;
     }
     let arrivals = whole(&set) && sent_to(op) == Some("Battlefield") && kind(n) == Some("Objects");
@@ -302,7 +415,7 @@ fn read(n: &Value, r: i64, op: &Value) -> Option<Value> {
     let marked = if arrivals {
         with(&of, ENTERED, Value::Bool(true))
     } else {
-        with(&of, FAM, Value::Bool(!cards_only(op)))
+        with(&of, FAM, Value::Bool(!cards))
     };
     Some(replace(n, set.of, &marked))
 }
@@ -320,7 +433,9 @@ fn one(n: &Value, r: i64, op: &Value) -> Option<Value> {
     };
     let a = args(n);
     let id = Value::Int(i64::from(KEPT) + r);
-    let object = || a.get("object").is_some_and(after);
+    // CR 608.2h: a sacrificed permanent is read as it last was, whichever the text says.
+    let last = |v: &Value| kind(op) == Some("Sacrifice") && was(v, r);
+    let object = || a.get("object").is_some_and(|o| after(o) || last(o));
     let new = match kind(n)? {
         "One" if after(a) => node(KEPT_SET, id),
         "ObjectMatches" if object() => any_of(kept_where(id, a.get("filter")?)),

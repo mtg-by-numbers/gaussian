@@ -102,6 +102,11 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "leaves-opponents-graveyard",
         on: |_| (On::LeaveGraveyard, seat::OPPONENT),
     },
+    // "Whenever an opponent plays a land" (CR 305.1, 603.2).
+    TriggerWord {
+        name: "opponent-plays-a-land",
+        on: |_| (On::PlaysLand, seat::OPPONENT),
+    },
     // "Whenever an opponent sacrifices a permanent" (CR 701.21a, 603.10a).
     TriggerWord {
         name: "opponent-sacrifices",

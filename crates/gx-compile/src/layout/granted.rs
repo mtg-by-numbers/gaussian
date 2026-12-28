@@ -629,7 +629,7 @@ fn compile_static(
             && pr.iter().all(|r| {
                 matches!(
                     r.kind,
-                    pr_kind::NO_MAX_HAND
+                    pr_kind::HAND_SIZE
                         | pr_kind::EXTRA_LANDS
                         | pr_kind::PLAY_LANDS_FROM_GRAVE
                         | pr_kind::UNTAP_OTHERS

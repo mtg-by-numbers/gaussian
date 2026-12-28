@@ -11,7 +11,11 @@ pub const UNTIL_TURN: u16 = 0x8000;
 
 /// The value of a row: the seat in bits 0 to 2, the rule's kind
 /// (`gx_prog::player_rule::kind`) in bits 3 to 6, its number in bits 7 to 14.
+///
+/// A rule for the turn has a kind below 16 and binds one seat; the compile makes no other
+/// (`gx-compile::routine::turn_rule`), and `GRANT_RULE` refuses one (`crate::exec::grant_rule`).
 pub const fn pack(seat: u8, kind: u8, n: u8) -> u16 {
+    debug_assert!(kind < 16, "a kind that a turn row holds");
     (seat as u16 & 7) | (kind as u16 & 15) << 3 | (n as u16) << 7
 }
 

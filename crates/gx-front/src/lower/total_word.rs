@@ -83,6 +83,10 @@ fn cap_of(a: &Value, triggered: bool) -> Option<TotalCap> {
 pub(in crate::lower) enum Shared {
     /// "From a single graveyard" (CR 400.3): their owner.
     Owner,
+    /// "Two target ... controlled by different players".
+    Apart,
+    /// "Any other target": a target of its own beside an earlier one (CR 115.3).
+    Another,
     /// "Two target ... that share" a property of this name, or that share none (`false`).
     Property(&'static str, bool),
 }
@@ -93,6 +97,11 @@ pub(in crate::lower) fn shared(t: &Value) -> Option<Shared> {
         return None;
     };
     let zones = (t.get("kind").and_then(|k| k.get("Object"))).and_then(|o| o.get("zones"));
+    if one.str().is_some() {
+        let n = |k| t.get("count")?.get(k)?.get("args")?.int();
+        let two = n("Exactly").or_else(|| n("UpTo")) == Some(2);
+        return (two && apart(t)).then_some(Shared::Apart);
+    }
     let (name, some) = match one.get("CommonProperty") {
         Some(p) => (p.str()?, true),
         None => (one.get("NoCommonProperty")?.str()?, false),
@@ -111,6 +120,24 @@ pub(in crate::lower) fn shared(t: &Value) -> Option<Shared> {
     }
 }
 
+/// Whether the targets of spec `t` have different controllers, or lie in different players'
+/// graveyards (CR 108.4a), by its one constraint.
+pub(in crate::lower) fn apart(t: &Value) -> bool {
+    let of = || {
+        let [one] = t.get("constraints")?.arr()? else {
+            return None;
+        };
+        let [zone] = t.get("kind")?.get("Object")?.get("zones")?.arr()? else {
+            return None;
+        };
+        Some((one.str()?, zone.str()?))
+    };
+    matches!(
+        of(),
+        Some(("DifferentControllers", "Battlefield") | ("DifferentOwners", "Graveyard"))
+    )
+}
+
 /// Adds to target spec `t`, a later target of the word at slot `slot`, what it has in common
 /// with the first target of the word: its controller (a card in a graveyard: its owner, CR
 /// 108.4a) or the property, as the filter `Alike` ([`super::shares::ALIKE`]).
@@ -123,6 +150,11 @@ pub(in crate::lower) fn share(t: &mut Value, slot: usize, how: Shared) {
     let first = node("Target", obj(place));
     let same = match how {
         Shared::Owner => node("ControlledBy", node("One", node("ControllerOf", first))),
+        Shared::Apart => {
+            let same = node("ControlledBy", node("One", node("ControllerOf", first)));
+            node("Not", same)
+        }
+        Shared::Another => node("Not", node("SameObject", first)),
         Shared::Property(p, some) => {
             let args = vec![
                 ("property", Value::Str(p.into())),

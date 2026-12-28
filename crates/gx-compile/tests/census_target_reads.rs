@@ -29,6 +29,7 @@ use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Library, Pair};
+use gx_ir::tokens::EnterState;
 use gx_ir::value::Value;
 
 #[path = "census_target_reads/asof.rs"]
@@ -187,6 +188,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Entering(_) => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
+        ObjSet::NotCreated(all) => obj_set(all, seen),
         ObjSet::Top(x) => {
             player_ref(x.player, seen);
             value(&x.n, seen);
@@ -282,6 +284,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::DealtDamageToPlayer { .. }
+        | Filter::CountersPut { .. }
         | Filter::CastFrom(_)
         | Filter::Warped
         | Filter::ArrivedThisTurn(_) => {}
@@ -438,6 +441,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)
+        | Effect::CantBeRegenerated(s)
         | Effect::Transform(s)
         | Effect::Convert(s)
         | Effect::UnlockDoor(s)
@@ -502,35 +506,17 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(p, seen);
             value(n, seen);
         }
-        Effect::CreateTokensAttached(k, host, _) => {
-            player_ref(k.who, seen);
-            value(&k.count, seen);
-            obj_ref(*host, seen);
-        }
-        Effect::CreateTokensBlocking(k, host) => {
-            player_ref(k.who, seen);
-            value(&k.count, seen);
-            obj_ref(*host, seen);
-        }
-        Effect::CreateTokensAttacking(k, _, at) => {
-            player_ref(k.who, seen);
-            value(&k.count, seen);
-            at.iter().for_each(|p| player_ref(*p, seen));
-        }
-        Effect::CreateTokensAttackingOrWalker(k, _, at) => {
-            player_ref(k.who, seen);
-            value(&k.count, seen);
-            player_ref(*at, seen);
+        Effect::TokensEnter(x) => {
+            effects(std::slice::from_ref(&x.make), seen);
+            match x.state {
+                EnterState::Attacking(at) => at.iter().for_each(|p| player_ref(*p, seen)),
+                EnterState::AttackingOrWalker(p) => player_ref(p, seen),
+                EnterState::Blocking(o) | EnterState::AttachedTo(o) => obj_ref(o, seen),
+            }
         }
         Effect::CreateTokenCopiesEach(k) => {
             obj_set(&k.of, seen);
             player_ref(k.who, seen);
-        }
-        Effect::CreateTokenCopiesAttacking(k, at) => {
-            obj_ref(k.of, seen);
-            player_ref(k.who, seen);
-            value(&k.count, seen);
-            at.iter().for_each(|p| player_ref(*p, seen));
         }
         Effect::PutAttached {
             set,
@@ -610,6 +596,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             cost(&p.pay.cost, seen);
         }
         Effect::ForEachPlayer(x) => effects(&x.body, seen),
+        Effect::Repeat(n, v) => {
+            value(n, seen);
+            effects(v, seen);
+        }
         Effect::ForEachObject(x) => {
             obj_set(&x.set, seen);
             effects(&x.body, seen);
@@ -664,6 +654,12 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 obj_ref(to, seen);
             }
         }
+        Effect::EntersWhen(w) => {
+            filter(&w.test, seen);
+            for (_, n) in &w.counters {
+                value(n, seen);
+            }
+        }
         Effect::SpellEntersWith(o, _, v) => {
             obj_ref(*o, seen);
             value(v, seen);
@@ -680,6 +676,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             | gx_ir::effect::KeywordAct::SkipNext { player: p, .. }
             | gx_ir::effect::KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
+            | gx_ir::effect::KeywordAct::TimeTravel
             | gx_ir::effect::KeywordAct::Exploit
             | gx_ir::effect::KeywordAct::EndTurn
             | gx_ir::effect::KeywordAct::EndCombat
@@ -728,7 +725,6 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(set, seen);
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
-        Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
         Effect::MayPlayThisTurn(set, _)
         | Effect::ExiledGains(set, _) => obj_set(set, seen),
         Effect::PlayGrant(x) => {
@@ -780,7 +776,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 gx_ir::effect::CopyTo::Each(set) => obj_set(set, seen),
             }
         }
-        Effect::AddCombatAfterThis
+        Effect::AddCombat { .. }
         | Effect::CreateEmblem(_)
         | Effect::CreateEmblemOf(_)
         | Effect::LoseGame(_)
@@ -889,6 +885,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.from, seen);
             x.also.iter().for_each(|s| obj_set(s, seen));
             if let Some(n) = &x.n {
+                value(n, seen);
+            }
+            // CR 608.2h: "with total mana value N or less" reads what N counts.
+            if let Some(gx_ir::effect::PickRule::TotalAtMost(_, n)) = &x.rule {
                 value(n, seen);
             }
         }

@@ -35,6 +35,36 @@ fn face_operands(
     }
 }
 
+/// What the filter `f` of the cards of `x` asks: of the spell to cast ([`spell_asked`]), or, of cards
+/// that are copied first, of the card alone (CR 707.12).
+fn asked_of<'a>(x: &PlayCards, f: &'a Filter) -> Asked<'a> {
+    if x.copies.is_none() {
+        return spell_asked(f);
+    }
+    Asked {
+        kind: 0,
+        cap: None,
+        face: None,
+        card: f.clone(),
+    }
+}
+
+/// Puts the copies that `x` casts in the place of the cards of set register `reg` (CR 707.12).
+pub(crate) fn copy_cards(
+    x: &PlayCards,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(n) = &x.copies else {
+        return Ok(());
+    };
+    let n = crate::routine::amount(n, c, t)?;
+    t.lines
+        .push(format!("COPY_CARD s{reg}, {n}, ctx.controller"));
+    Ok(())
+}
+
 /// Splits the test `f` of a spell. "An instant or sorcery spell with mana value 3 or
 /// less" is a test of the face being cast, so an adventurer creature card whose
 /// Adventure is one passes; "a creature spell" is not cast as that Adventure. Beside
@@ -44,16 +74,22 @@ fn spell_asked(f: &Filter) -> Asked<'_> {
     let mut all = Vec::new();
     conjuncts(f, &mut all);
     all.retain(|x| **x != Filter::Card);
-    // "A spell that shares a card type with it", "with mana value equal to / less than ...".
-    if all.iter().any(|x| only_face(x)) && all.iter().all(|x| only_face(x) || of_types(x)) {
+    // Where the card is says nothing of the spell.
+    let zone = all.iter().position(|x| matches!(x, Filter::Zone(_)));
+    let zone = zone.map(|i| all.remove(i));
+    let capped = |x: &&Filter| matches!(x, Filter::Compare(Prop::ManaValue, Cmp::Le, _));
+    // "A spell that shares a card type with it", "with mana value equal to / less than ...", "a
+    // noncreature spell", "a creature or sorcery spell".
+    if all.iter().any(|x| only_face(x))
+        && all.iter().all(|x| only_face(x) || of_types(x) || capped(x))
+    {
         return Asked {
             kind: 0,
             cap: None,
             face: Some(Filter::AllOf(all.into_iter().cloned().collect())),
-            card: Filter::Card,
+            card: zone.cloned().unwrap_or(Filter::Card),
         };
     }
-    let capped = |x: &&Filter| matches!(x, Filter::Compare(Prop::ManaValue, Cmp::Le, _));
     let mut cap = None;
     if all.iter().filter(|x| capped(x)).count() == 1 {
         let at = all.iter().position(capped);
@@ -62,11 +98,16 @@ fn spell_asked(f: &Filter) -> Asked<'_> {
         }
     }
     let mut kind = all.iter().fold(0, |m, x| m | spell_types(x));
-    if kind != 0 && all.iter().all(|x| spell_types(x) != 0) {
+    // Wrong compile (scenario mutant, CR 601.3e): the card is asked.
+    let of_card = crate::toggle::on("cast-type-asked-of-the-card");
+    if of_card {
+        kind = 0;
+    } else if kind != 0 && all.iter().all(|x| spell_types(x) != 0) {
         all.clear();
     } else if kind == 0 && all.iter().any(|x| is_permanent(x)) {
         kind = CAST_PERMANENT_FACE;
     }
+    all.extend(zone);
     let card = match all.as_slice() {
         [] => Filter::Card,
         [one] => (*one).clone(),
@@ -80,39 +121,27 @@ fn spell_asked(f: &Filter) -> Asked<'_> {
     }
 }
 
-/// Refuses the tests of a spell's type that [`spell_asked`] would leave to the card, whose types are
-/// its front face's: an instant or sorcery beside the zone of the card, one type of both kinds, and
-/// a type the spell may not have. The face being cast has to be asked (CR 601.3e, 709.3a, 712.8c).
-fn by_card(f: &Filter) -> Result<(), Refusal> {
-    let mut all = Vec::new();
-    conjuncts(f, &mut all);
-    let typed = all.iter().any(|x| spell_types(x) != 0);
-    if typed && all.iter().any(|x| matches!(x, Filter::Zone(_))) {
-        return Err("engine:spell type beside a zone".into());
+/// A test of the spell that `CAST`'s flags and cap do not say: a list of types of both kinds, a
+/// type the spell may not have, or a subtype is asked of the face being cast, not of the front face its card
+/// shows (CR 601.3e, 709.3a, 712.8c). "Nonland" says nothing of a spell.
+fn only_face(f: &Filter) -> bool {
+    match f {
+        Filter::SharesWith(SharedProp::CardTypes, _)
+        | Filter::Compare(Prop::ManaValue, Cmp::Eq | Cmp::Lt, _) => true,
+        Filter::Not(n) if matches!(**n, Filter::Type(CardType::Land)) => false,
+        // Wrong compile (scenario mutant, CR 601.3e): the card is asked.
+        _ => printed(f) && !of_types(f) && !crate::toggle::on("cast-type-asked-of-the-card"),
     }
-    for x in all {
-        match x {
-            Filter::AnyOf(v)
-                if v.iter().any(|x| spell_types(x) != 0) && v.iter().any(is_permanent) =>
-            {
-                return Err("engine:spell type of either kind".into());
-            }
-            Filter::Not(n) if matches!(&**n, Filter::Type(t) if *t != CardType::Land) => {
-                return Err("engine:spell not of a type".into());
-            }
-            _ => {}
-        }
-    }
-    Ok(())
 }
 
-/// A test of the spell that `CAST`'s flags and cap do not say.
-fn only_face(f: &Filter) -> bool {
-    matches!(
-        f,
-        Filter::SharesWith(SharedProp::CardTypes, _)
-            | Filter::Compare(Prop::ManaValue, Cmp::Eq | Cmp::Lt, _)
-    )
+/// A test of the printed card types and subtypes alone.
+fn printed(f: &Filter) -> bool {
+    match f {
+        Filter::Type(_) | Filter::Subtype(_) => true,
+        Filter::Not(n) => printed(n),
+        Filter::AnyOf(v) | Filter::AllOf(v) => v.iter().all(printed),
+        _ => false,
+    }
 }
 
 /// A card type, or one of several.
@@ -223,7 +252,8 @@ pub(crate) fn cast_among(
 ) -> Result<(), Refusal> {
     use crate::routine::sacrifice::{free_pair, free_set};
     let any = x.count == u8::MAX;
-    if x.count == 0 || x.count > 4 && !any {
+    // Two casts out of one lot of copies would copy the cards twice.
+    if x.count == 0 || x.count > 4 && !any || x.count != 1 && !any && x.copies.is_some() {
         return Err("engine:play cards count".into());
     }
     let pick = if any {
@@ -231,8 +261,7 @@ pub(crate) fn cast_among(
     } else {
         free_set(t, "play cards")?
     };
-    by_card(f)?;
-    let asked = spell_asked(f);
+    let asked = asked_of(x, f);
     let (kind, cap) = face_operands(&asked, c, t)?;
     let (count, times) = if any {
         (CAST_ANY, 1)
@@ -244,6 +273,7 @@ pub(crate) fn cast_among(
     for _ in 0..times {
         t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
         gather(&asked.card, pick, c, t)?;
+        copy_cards(x, pick, c, t)?;
         if any {
             // Names the pick list, so the routine's set count holds it.
             t.lines.push(format!("SET_OP s{0}, s{0}, #0", pick + 1));

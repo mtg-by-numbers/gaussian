@@ -225,11 +225,35 @@ fn active_player_is_compiles() {
 
 // --- lanes combat, fight, loyalty, created, delayed: the effects.
 
-/// `Effect::AddCombatAfterThis` (CR 500.8, 506.1): built by the combat lane
+/// `Effect::AddCombat` (CR 500.8, 506.1): built by the combat lane
 /// (`ADD_COMBAT`).
 #[test]
 fn add_combat_after_this_compiles() {
-    assert_eq!(refusal(Effect::AddCombatAfterThis), None);
+    for then_main in [false, true] {
+        assert_eq!(refusal(Effect::AddCombat { then_main }), None);
+    }
+}
+
+/// A pair of phases added by an ability with no use limit is refused by its form; with a limit, or
+/// for a lone combat phase, it is built.
+#[test]
+fn a_repeatable_activation_adds_no_pair_of_phases() {
+    let row = |once_each_turn, then_main| {
+        face(Ability::Activated {
+            cost: gx_ir::cost::Cost { parts: Vec::new() },
+            limits: gx_ir::ability::Limits {
+                once_each_turn,
+                ..Default::default()
+            },
+            body: Body {
+                effects: vec![Effect::AddCombat { then_main }],
+                ..Default::default()
+            },
+        })
+    };
+    let form = "engine:a combat and a main phase added by a repeatable activation";
+    assert_eq!(row(false, true), want(form));
+    assert_eq!((row(true, true), row(false, false)), (None, None));
 }
 
 /// `Effect::Fight` (CR 701.14a): built by the fight lane (`FIGHT_EACH`).

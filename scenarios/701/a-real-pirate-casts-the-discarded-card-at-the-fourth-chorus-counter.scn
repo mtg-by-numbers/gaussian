@@ -48,9 +48,10 @@ p1 choose @a
 [expect]
 counter @m chorus 4
 zone @a graveyard
+decision p1 choose
 
 [actions]
-p1 choose yes
+p1 choose @a
 
 [expect]
 zone @a stack

@@ -54,9 +54,6 @@ std::thread_local! {
     /// Whether the body belongs to a "whenever enchanted player is attacked"
     /// trigger, whose event player is the enchanted player (CR 508.3b, 303.4).
     static ENCHANTED_ATTACKED: Cell<bool> = const { Cell::new(false) };
-    /// Whether it is that of a creature's attack on an opponent, whose player is the one
-    /// attacked (CR 508.3a).
-    static OPPONENT_ATTACKED: Cell<bool> = const { Cell::new(false) };
     /// Whether the event of the trigger being lowered is a player's attack on a
     /// player, whose event player is the attacker (CR 508.3e; [`naming_attacker`]).
     static ATTACKER_NAMED: Cell<bool> = const { Cell::new(false) };
@@ -102,6 +99,7 @@ fn about_source(ev: &TriggerEvent) -> bool {
     match ev {
         TriggerEvent::ZoneChange { objects: f, .. }
         | TriggerEvent::Leaves(f)
+        | TriggerEvent::LeavesAlive(f)
         | TriggerEvent::BecomesTapped(f)
         | TriggerEvent::BecomesUntapped(f)
         | TriggerEvent::Attacks(f)
@@ -163,8 +161,11 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
     match single_event(event) {
         TriggerEvent::ZoneChange { .. }
         | TriggerEvent::Leaves(_)
+        | TriggerEvent::LeavesAlive(_)
         | TriggerEvent::BecomesTapped(_)
         | TriggerEvent::Taps { .. }
+        | TriggerEvent::TurnsFaceUp { .. }
+        | TriggerEvent::BecomesPlotted(_)
         | TriggerEvent::BecomesUntapped(_)
         | TriggerEvent::Attacks(_)
         | TriggerEvent::AttacksAlone(_)
@@ -237,8 +238,11 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     let obj = matches!(
         ev,
         TriggerEvent::Leaves(_)
+            | TriggerEvent::LeavesAlive(_)
             | TriggerEvent::BecomesTapped(_)
             | TriggerEvent::Taps { .. }
+            | TriggerEvent::TurnsFaceUp { .. }
+            | TriggerEvent::BecomesPlotted(_)
             | TriggerEvent::BecomesUntapped(_)
             | TriggerEvent::Attacks(_)
             | TriggerEvent::AttacksAlone(_)
@@ -304,25 +308,16 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     out
 }
 
-/// Runs `f` with [`enchanted_attacked`] set when `ev` is the enchanted player's attack, and
-/// [`opponent_attacked`] when it is an attack on an opponent.
+/// Runs `f` with [`enchanted_attacked`] set when `ev` is the enchanted player's attack.
 fn enchanted_scope<T>(ev: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let on = matches!(
         ev,
         TriggerEvent::AttacksEnchantedPlayer { .. } | TriggerEvent::AttacksEnchanted { .. }
     );
     let before = ENCHANTED_ATTACKED.with(|c| c.replace(on));
-    let other = OPPONENT_ATTACKED.with(|c| c.replace(super::atkdef::names_attacked(ev)));
     let out = f();
     ENCHANTED_ATTACKED.with(|c| c.set(before));
-    OPPONENT_ATTACKED.with(|c| c.set(other));
     out
-}
-
-/// Whether the body being lowered is that of a creature's attack on an opponent of the
-/// ability's controller: a player it names is the one attacked, which is refused.
-pub fn opponent_attacked() -> bool {
-    OPPONENT_ATTACKED.with(Cell::get)
 }
 
 /// Whether the body being lowered is that of "whenever enchanted player is
@@ -338,7 +333,7 @@ pub fn enchanted_attacked() -> bool {
 /// attacked", CR 508.3b) has the attacked player as its event's player.
 pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     let by = |b: &Value| {
-        b.get("per").and_then(Value::str) == Some("Defender")
+        super::lanes::m1p_combat::per_player(b)
             && b.get("event")
                 .and_then(|e| e.get("Attack")?.get("by"))
                 .is_some_and(|x| !x.is_null())

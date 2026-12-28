@@ -12,7 +12,7 @@ source cr-rule 601.3
 seats 2
 format duel
 tag cast
-def "Ossuary Warden" creature 2/2 activated {T} "MAY_CAST r0; RET" target graveyard-card where subtype Zombie
+def "Ossuary Warden" creature 2/2 activated {T} "PERMIT r0, ctx.controller, #0; RET" target graveyard-card where subtype Zombie
 def "Grave Shambler" creature 2/1 subtype Zombie cost {1}{B}
 def "Grave Herder" creature 2/1 subtype Zombie cost {0}
 def "Pale Courier" creature 2/1 subtype Zombie cost {0}
@@ -48,8 +48,8 @@ p2 pass
 
 [expect]
 decision p1 priority upkeep
-not-castable-turn @herder
-not-castable-turn @codger
+not-castable-impulse @herder
+not-castable-impulse @codger
 
 # The same mark is live in the main phase: the card is offered, at its own
 # mana cost, and it is cast from the graveyard and resolves (CR 601.3).
@@ -58,17 +58,17 @@ p1 pass-to p1 main1
 
 [expect]
 decision p1 priority main1
-castable-turn @herder
-not-castable-turn @codger
+castable-impulse @herder
+not-castable-impulse @codger
 
 [actions]
-p1 cast @herder as turn
+p1 cast @herder as impulse
 p1 pass
 p2 pass
 
 [expect]
 zone @herder battlefield
-not-castable-turn @herder
+not-castable-impulse @herder
 
 # Case 2: a named card is cast at its own mana cost: {1}{B} is paid out of the
 # pool the two lands make, so nothing is left when the spell is on the stack.
@@ -79,7 +79,7 @@ p2 pass
 
 [expect]
 decision p1 priority main1
-castable-turn @shambler
+castable-impulse @shambler
 
 [actions]
 p1 activate @mill
@@ -89,7 +89,7 @@ p1 activate @field
 pool p1 2
 
 [actions]
-p1 cast @shambler as turn
+p1 cast @shambler as impulse
 
 [expect]
 decision p1 priority main1
@@ -111,7 +111,7 @@ p2 pass
 
 [expect]
 decision p1 priority main1
-castable-turn @courier
+castable-impulse @courier
 
 [actions]
 p1 pass-to p1 begin-combat
@@ -126,7 +126,7 @@ p2 pass-to p1 main1
 
 [expect]
 decision p1 priority main1
-not-castable-turn @courier
+not-castable-impulse @courier
 
 # Case 4: a named card leaves the graveyard before the cast and comes back;
 # the permission named the old object, so the new one is not offered
@@ -138,7 +138,7 @@ p2 pass
 
 [expect]
 decision p1 priority main1
-castable-turn @crier
+castable-impulse @crier
 
 [actions]
 p1 op MOVE @crier battlefield
@@ -152,4 +152,4 @@ p1 op DESTROY @crier
 
 [expect]
 zone @crier graveyard
-not-castable-turn @crier
+not-castable-impulse @crier

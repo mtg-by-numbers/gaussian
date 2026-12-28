@@ -86,6 +86,9 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.answer(d.frame, WITHDRAWN)?;
     crate::legal::clear_tag(cx.env.legal_tag);
     let top = cx.top().is_some_and(|t| t.at == d.frame);
+    if let Some(f) = cx.frame(d.frame) {
+        super::super::sba::legend::departed(cx, f)?;
+    }
     match cx.frame(d.frame) {
         Some(f) if f.kind == FrameKind::TriggerOrder => {
             super::super::trigger::withdrawn(cx, f, left)

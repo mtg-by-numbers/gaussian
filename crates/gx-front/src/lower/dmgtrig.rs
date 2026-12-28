@@ -240,21 +240,28 @@ fn sides(mut d: DamageEvent) -> TriggerEvent {
     TriggerEvent::PairOther(Box::new(TriggerEvent::Damage(Box::new(d))), sources)
 }
 
-/// A damage event `ev` whose recipients are "a player who <condition>"
-/// (`Players(Matching)`, CR 603.2, 510.2): the same event to any player, as
+/// A damage event `ev` whose recipients, or an attack whose defenders, are "a player who
+/// <condition>" (`Players(Matching)`, CR 603.2, 510.2, 508.3a): the same event to any player, as
 /// JSON, and the leading effect that tests that player at the event and never
 /// again (it is no intervening "if", CR 603.4). The player the loop names by its
 /// binding is the event's player; or `None` for any other event.
 pub fn matching(ev: &Value) -> Option<Result<(Value, Effect), Refusal>> {
-    let d = ev.get("Damage")?;
-    let m = d.get("recipients")?.get("Players")?;
-    if kind(m) != Some("Matching") {
+    let (event, who) = [("Damage", "recipients"), ("Attack", "defenders")]
+        .into_iter()
+        .find(|(event, _)| ev.get(event).is_some())?;
+    let d = ev.get(event)?;
+    let m = d.get(who)?.get("Players")?;
+    if kind(m) != Some("Matching") || super::atkdef::defender_cond(ev).is_some() {
         return None;
     }
-    Some(matching_of(d, args(m)))
+    Some(matching_of((event, d), who, args(m)))
 }
 
-fn matching_of(d: &Value, m: &Value) -> Result<(Value, Effect), Refusal> {
+fn matching_of(
+    (event, d): (&str, &Value),
+    who: &str,
+    m: &Value,
+) -> Result<(Value, Effect), Refusal> {
     let n = m
         .get("binding")
         .and_then(Value::int)
@@ -272,11 +279,11 @@ fn matching_of(d: &Value, m: &Value) -> Result<(Value, Effect), Refusal> {
     let members = members
         .iter()
         .map(|(k, v)| match k.as_str() {
-            "recipients" => (k.clone(), Value::Obj(vec![("Players".into(), any.clone())])),
+            k if k == who => (k.into(), Value::Obj(vec![("Players".into(), any.clone())])),
             _ => (k.clone(), v.clone()),
         })
         .collect();
-    let ev = Value::Obj(vec![("Damage".into(), Value::Obj(members))]);
+    let ev = Value::Obj(vec![(event.into(), Value::Obj(members))]);
     Ok((ev, Effect::Intervening(Cond::OnEvent(Box::new(cond)))))
 }
 

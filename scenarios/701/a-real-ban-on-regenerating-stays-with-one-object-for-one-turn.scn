@@ -1,0 +1,74 @@
+# CR 701.19c, 400.7, 611.2a. p1 says of two creatures of p2 that they can't be regenerated this turn (Oracle id
+# cc87a268). One of them leaves the battlefield and comes back: it is another object, and a shield regenerates it. The
+# other one is destroyed on the next turn, with a shield of that turn, and regenerates: the turn is over.
+scenario a-real-ban-on-regenerating-stays-with-one-object-for-one-turn
+cites 701.19c
+source cr-rule 701.19c
+seats 4
+format commander
+tag replace oracle multiplayer
+def "Stand-in Ember" oracle cc87a268-253b-4377-bdc5-474940de8878
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Charm" oracle 79791c7f-dd33-406a-8c2e-6b722abd5161
+
+[setup]
+card p1 battlefield "Stand-in Ember" as @src
+card p2 battlefield "Stand-in Bear" as @back
+card p2 battlefield "Stand-in Bear" as @stays
+card p2 battlefield "Stand-in Charm" as @c1
+card p2 battlefield "Stand-in Charm" as @c2
+mana p1 {R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 end
+priority p1
+
+[actions]
+p1 activate @src target @back
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @src target @stays
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op EXILE @back
+p1 op MOVE @back battlefield
+p1 pass
+p2 activate @c1 target @back
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 op DESTROY @back
+
+[expect]
+zone @back battlefield
+tapped @back
+events ShieldUse 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 activate @c2 target @stays
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 op DESTROY @stays
+
+[expect]
+zone @stays battlefield
+tapped @stays
+events ShieldUse 2
