@@ -45,19 +45,10 @@ fn the_row_compares_the_players_lands_with_the_controllers() {
     assert_eq!((row.cond.kind, row.cond.cmp), (cond::COUNT_VS_EVENT, gx_prog::filter::cmp::GT));
 }
 
-/// CR 608.2h, 508.6: how many of the attackers attack, or attacked, you is no count over the
-/// battlefield, which forgets an attacker that left before the ability resolved.
+/// CR 508.3d, 508.1b: an opponent's attack at the controller or a planeswalker.
 #[test]
-fn attackers_of_you_counted_over_the_battlefield_refuse() {
-    for id in [
-        "2ef0961a-0543-4371-8c2a-333881b735e5",
-        "ac675899-25bb-4f06-9c8c-bf188024495f",
-        "c6639b52-b51d-46e7-a83c-c4621b1cecaa",
-        "cbcb6d9a-6ae5-4bcd-8013-2b657553764a",
-    ] {
-        let got = compiles(id).expect_err(id);
-        assert!(got.contains("attackers of you counted after they left"), "{id}: {got}");
-    }
+fn an_opponents_attack_at_you_or_your_walker_compiles() {
+    assert_eq!(compiles("c6639b52-b51d-46e7-a83c-c4621b1cecaa"), Ok(()));
 }
 
 /// CR 615.1, 611.3a, 508.1k, 608.2g, 401.4: conditional prevention and exile-cast-bottom (list 098).

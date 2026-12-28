@@ -7,6 +7,7 @@ use gx_state::event::{open_mark, rollback};
 
 mod added_phases;
 mod another_entry;
+mod attack_group;
 mod cast_price;
 mod cast_targets;
 mod chosen_name;

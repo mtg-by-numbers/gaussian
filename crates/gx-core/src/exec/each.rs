@@ -289,6 +289,10 @@ impl Exec<'_> {
         // CR 903.3, 707.2: departed physical card keeps its slot marker; token or copy has none.
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
         let mut c = gx_view::chars::candidate(prog, &e, raw, f, slot);
+        if f.reads_defender() {
+            let at = (self.group, raw);
+            c.defender = crate::control::combat::departed_code(g, at, cx.controller, f);
+        }
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, raw);
         gx_view::chars::fill_family(&mut c, f, &[], prog, &e); // CR 702.51a: the face it had

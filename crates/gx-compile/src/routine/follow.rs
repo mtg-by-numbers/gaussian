@@ -231,21 +231,25 @@ fn left_battlefield(ev: &TriggerEvent) -> bool {
 std::thread_local! {
     static SOURCE_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static NAMES_ATTACKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DECLARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Runs `f` with [`source_live`] set from `ev` (CR 608.2h, 122.2): any event but the source's own
-/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]); and [`names_attacked`].
+/// leaving, whose match carries the +1/+1 counters ([`counters_lki`]); [`names_attacked`]; and
+/// [`declared`].
 pub fn with_source_live<R>(ev: &TriggerEvent, f: impl FnOnce() -> R) -> R {
-    struct Restore(bool, bool);
+    struct Restore(bool, bool, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             SOURCE_LIVE.with(|c| c.set(self.0));
             NAMES_ATTACKED.with(|c| c.set(self.1));
+            DECLARED.with(|c| c.set(self.2));
         }
     }
     let _r = Restore(
         SOURCE_LIVE.with(|c| c.replace(!own_leave(ev))),
         NAMES_ATTACKED.with(|c| c.replace(ev.names_attacked())),
+        DECLARED.with(|c| c.replace(is_declaration(ev))),
     );
     f()
 }
@@ -253,6 +257,20 @@ pub fn with_source_live<R>(ev: &TriggerEvent, f: impl FnOnce() -> R) -> R {
 /// Whether the event of the trigger whose body is compiled names the player attacked (CR 508.3a).
 pub(super) fn names_attacked() -> bool {
     NAMES_ATTACKED.with(std::cell::Cell::get)
+}
+
+/// Whether the event is a player's declaration of attackers (CR 508.3d), whose group they are.
+fn is_declaration(ev: &TriggerEvent) -> bool {
+    match ev {
+        TriggerEvent::AttacksWith { .. } => true,
+        TriggerEvent::OnceEachTurn(inner) => is_declaration(inner),
+        _ => false,
+    }
+}
+
+/// Whether the trigger whose body is compiled hears a declaration of attackers.
+pub(super) fn declared() -> bool {
+    DECLARED.with(std::cell::Cell::get)
 }
 
 pub(super) fn source_live() -> bool {

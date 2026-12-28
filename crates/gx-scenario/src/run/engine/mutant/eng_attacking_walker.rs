@@ -50,12 +50,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttackingWalkerNotCounted,
         &["508.1b"],
-        &["attacking-you-or-your-planeswalker-is-a-legal-target"],
+        &[
+            "attacking-you-or-your-planeswalker-is-a-legal-target",
+            "two-attackers-at-you-and-your-planeswalker-draw-a-card",
+        ],
     ),
     (
         M::AttackingWalkerAnyController,
         &["508.1b"],
-        &["attacking-you-or-your-planeswalker-is-a-legal-target"],
+        &[
+            "attacking-you-or-your-planeswalker-is-a-legal-target",
+            "a-real-attack-watcher-ignores-an-attack-on-anothers-planeswalker",
+        ],
     ),
     (
         M::AttackingOpponentsWalkerNotCounted,

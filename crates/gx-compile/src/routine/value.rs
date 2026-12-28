@@ -195,6 +195,11 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             } else {
                 &**s
             };
+            if let Some(f) = super::attackers::group(s, c, t)? {
+                let r = t.reg()?;
+                t.lines.push(format!("COUNT r{r}, {f}"));
+                return Ok(format!("r{r}"));
+            }
             let zs = set_filter_owner(s)?;
             if zs.owner.is_none() && zs.excluded.is_empty() && zs.guards.is_empty() {
                 let f = if zs.event_group {

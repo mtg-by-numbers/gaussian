@@ -1,0 +1,48 @@
+# A real creature (Oracle id cbcb6d9a: when an opponent attacks, if two or more of the creatures
+# are attacking its controller or a planeswalker of theirs, it draws a card). One creature attacks
+# p1 and one a planeswalker of theirs. That attacker leaves, and then the planeswalker. As the
+# creature left it was attacking a planeswalker that p1 controlled (CR 608.2h), so there are two.
+scenario an-attacker-that-left-was-attacking-your-planeswalker-that-left-after-it
+cites 608.2h 508.1b
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Gate Warden" oracle cbcb6d9a-6ae5-4bcd-8013-2b657553764a
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Ash Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Gate Warden"
+card p1 battlefield "Ash Seer" as @mine counter loyalty 9
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b @mine
+p1 op DESTROY @b
+p1 op DESTROY @mine
+
+[expect]
+zone @b graveyard
+zone @mine graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 1

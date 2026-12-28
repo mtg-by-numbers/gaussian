@@ -154,6 +154,12 @@ impl super::Filter {
             .any(|a| a.kind == super::atom::ATTACKING_SEAT_OR_WALKER)
     }
 
+    /// Whether an atom reads which player, or whose planeswalker, the candidate attacks now
+    /// (CR 508.1b).
+    pub fn reads_attacked(&self) -> bool {
+        self.reads_walker() || self.holds(super::atom::ATTACKING_SEAT)
+    }
+
     /// A constant-time hint that [`reads_walker`](Self::reads_walker) may be
     /// true: the filter reads the defender word and a controller (no other
     /// defender atom reads one), so the common filter skips the atom scan.

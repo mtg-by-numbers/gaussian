@@ -15,11 +15,11 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::zone;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, Program, View};
 
 use super::pending::{LkiWords, has_pending, used_pending};
 use super::target::Packed;
-use super::{canon_chars, is_object_move, slot_kicks};
+use super::{canon_chars, is_object_move, left, slot_kicks};
 use crate::act::ActError;
 
 /// The event-group members of one batch that are captured before it, each once however many triggers wait for
@@ -38,6 +38,9 @@ pub(in crate::act) struct GroupSnap {
     /// Whether the member is a spell that an ability of the program copies:
     /// its row keeps the spell's image too (CR 608.2h, 707.10).
     spell: bool,
+    /// Whether a trigger that waits counts the objects of its event by whom they attack: the row
+    /// keeps what the member was attacking (CR 608.2h).
+    attacked: bool,
 }
 
 impl GroupSnap {
@@ -46,6 +49,7 @@ impl GroupSnap {
         lki_words: [0; TRIG_LKI_WORDS + gx_state::facts::WORDS],
         facts: false,
         spell: false,
+        attacked: false,
     };
 }
 
@@ -203,7 +207,7 @@ fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16) -> Option<u16> {
 pub(super) fn record_group<B: ?Sized>(
     r: &Regions<'_, B>,
     stack: &[u16],
-    (pending_any, copies_spells): (bool, bool),
+    (pending_any, prog, v): (bool, &dyn Program, &View<'_>),
     ev: &Event,
     p: &Packed<'_>,
     out: &mut [GroupSnap],
@@ -228,7 +232,17 @@ pub(super) fn record_group<B: ?Sized>(
         lki_words,
         facts,
         // A spell on the stack, in a program that copies one: one test, no walk.
-        spell: copies_spells && p.slot.stack_source == 0 && p.slot.zone == zone::stack(r.n),
+        spell: prog.has_spell_copy() && p.slot.stack_source == 0 && p.slot.zone == zone::stack(r.n),
+        attacked: left::attacks_no_battle(r, v, ev.a)
+            && ((pending_any
+                && used_pending(r.pending_free, r.pending.len()).any(|row| {
+                    waits_for(r.targets, pending_group(r, row), obj)
+                        && left::pending_counts(r, prog, row)
+                }))
+                || stack.iter().any(|&slot| {
+                    waits_for(r.targets, stack_group(r, slot), obj)
+                        && left::stack_counts(r, prog, slot)
+                })),
     };
     *n += 1;
     true
@@ -248,7 +262,7 @@ pub(super) fn emit_rest<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     d: &mut G::Derived,
     log: &mut L,
     rows: &[Event],
-    (copies_spells, batch): (bool, u16),
+    (prog, batch): (&dyn Program, u16),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -266,7 +280,7 @@ where
             let v = d.view();
             let r = g.regions();
             let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
-            let holders = (has_pending(r.pending.len(), r.pending_free), copies_spells);
+            let holders = (has_pending(r.pending.len(), r.pending_free), prog, &v);
             if let Some(p) = super::packed(&r, &v, ev, true) {
                 record_group(&r, stack, holders, ev, &p, &mut one, &mut n);
             }
@@ -291,7 +305,12 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
     for gs in groups {
         let obj = ObjRef::from_u32(gs.old);
         let cause = if gs.facts { group_lki_cause::FACTS } else { 0 }
-            | if gs.spell { group_lki_cause::SPELL } else { 0 };
+            | if gs.spell { group_lki_cause::SPELL } else { 0 }
+            | if gs.attacked {
+                group_lki_cause::ATTACKED
+            } else {
+                0
+            };
         let n = TRIG_LKI_WORDS + if gs.facts { gx_state::facts::WORDS } else { 0 };
         let words = gs.lki_words.get(..n).unwrap_or(&gs.lki_words);
         // Engine point (CR 603.2c, 608.2h): wrong, only the first trigger that waits is told.

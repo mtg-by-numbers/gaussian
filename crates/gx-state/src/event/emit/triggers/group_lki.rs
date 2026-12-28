@@ -19,6 +19,11 @@ pub mod group_lki_cause {
     /// program copies: the row also keeps the spell's X, flags, choices and
     /// targets as they last were (CR 608.2h, 707.10), in `SPELL` entries.
     pub const SPELL: u8 = 4;
+    /// The holder reads what the members were attacking: the row keeps it (CR 608.2h;
+    /// `spill::attacking`).
+    pub const ATTACKED: u8 = 8;
+    /// The bits that say what the row keeps, not who holds it.
+    pub const KEEPS: u8 = FACTS | SPELL | ATTACKED;
 }
 
 /// The LKI write one `GroupLki` makes: the row it holds, whether that row is
@@ -53,7 +58,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// run for `GroupLki`.
     fn group_lki_holder(&self, ev: &Event) -> Result<(GroupHolder, usize, usize), EmitError> {
         let bad = EmitError::BadOperand(K::GroupLki);
-        match ev.cause & !(group_lki_cause::FACTS | group_lki_cause::SPELL) {
+        match ev.cause & !group_lki_cause::KEEPS {
             group_lki_cause::PENDING => {
                 if ev.b != 0 {
                     return Err(bad);
@@ -284,7 +289,10 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let positions = match_pos.get(..hits).unwrap_or(&[]);
         self.group_lki_save(&mut hold, &img, positions, ev.batch, holder)?;
+        let asked = (ev, group_lki_cause::ATTACKED);
+        let hit = self.attacked_now((row, fresh), asked, target_obj.to_u32())?;
         self.group_lki_write(holder, &img, positions, &mut hold);
+        self.attacked_put(row, hit);
         Ok((ObjRef::NONE, Touched::default()))
     }
 }

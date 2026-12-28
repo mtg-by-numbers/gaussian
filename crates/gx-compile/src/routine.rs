@@ -42,6 +42,7 @@ pub(crate) mod affected;
 pub(crate) mod arith;
 pub mod asof;
 mod attach;
+mod attackers;
 mod carries;
 mod cast_permit;
 mod choose_act;
