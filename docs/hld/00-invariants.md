@@ -58,7 +58,7 @@ broken; an amber number means the check covers only part of the rule. The
 11. **The server never trusts the client.**
     A client sends an option id the server listed; seat, tag and id are checked first.
 
-    Enforced by: [`session`](../../crates/gx-server/tests/session.rs) (invalid answers change nothing); [`limits`](../../crates/gx-server/tests/limits.rs), [`web_bounds`](../../crates/gx-web/tests/web_bounds.rs).
+    Enforced by: [`session`](../../crates/gx-server/tests/session.rs) (invalid answers change nothing); [`limits`](../../crates/gx-server/tests/limits.rs).
 
 12. **Capacity is declared; a full pool is a counted stall.**
     Every pool has a fixed size; running out is a counted capacity stall, never silent.

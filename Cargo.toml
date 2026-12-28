@@ -27,7 +27,6 @@ members = [
     "crates/gx-train",
     "crates/gx-server",
     "crates/gx-client",
-    "crates/gx-web",
     "crates/gx-oracle",
     "crates/gx-bench",
     "crates/gx-run",

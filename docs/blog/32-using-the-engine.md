@@ -38,7 +38,7 @@ servers and the run drivers cannot build a real-card game, and Cargo tests that 
 |---|---|---|---|
 | `dev` | `cargo build -p <crate>`, `cargo test -p <crate>` | `target/debug/` | tests, clippy, `gx-ledger`, anything that runs mutants |
 | `fast` | `cargo build --profile fast -p <crate>` | `target/fast/` | a game you only need played: local servers, repro, coverage, cross-engine correctness, the eval panel, research tools |
-| `release` | `cargo build --release -p <crate>` | `target/release/` | the bench gate and its baseline, published play numbers, profile-guided builds, the container image |
+| `release` | `cargo build --release -p <crate>` | `target/release/` | the bench gate and its baseline, published play numbers, profile-guided builds |
 | `profiling` | `cargo build --profile profiling -p <crate>` | `target/profiling/` | a profiler that needs line tables; never a published number |
 
 `release` is fat LTO with one codegen unit: the fastest binary and the slowest build.
@@ -62,7 +62,7 @@ nothing runs them except the census table's build. Use Cargo for every binary yo
 <!-- main-table -->
 | Job | Command | Profile | Others, and the issue that removes them |
 |---|---|---|---|
-| play one game | `gx-server` with `gx-play`, or `gx-web` (part 1) | `fast` locally; `release` in the image | none |
+| play one game | `gx-server` with `gx-play` (part 1) | `fast` | none |
 | play a batch of games | `cargo run --release -p gx-run --bin pair -- --seats fixed-commander,fixed-commander,fixed-commander,fixed-commander --seeds 1..16 --commit $(git rev-parse --short HEAD)` | `release` for a published run; `--profile fast` otherwise | none |
 | compare two bots | `cargo run --profile fast -p gx-run --bin pair -- --candidate <name> --field hbot --seeds 1..10 --commit $(git rev-parse --short HEAD)` | `fast` (the eval panel builds it so) | a binary of gx-run |
 | replay one seed | `bash tools/repro/seed.sh SEED` | `fast` | none |
@@ -73,7 +73,6 @@ nothing runs them except the census table's build. Use Cargo for every binary yo
 | where a bench row's instructions go | `bash tools/repro/cost.sh ROW@SEATS` | `release` | none |
 | the fastest `pair` binary | `bash tools/repro/fast.sh` | `release` plus profile-guided optimisation | `--bin gx-bench` builds the bench binary the same way |
 | cross-engine traces | the `xengine` binary of `gx-bench`, `tools/xengine/gaussian/README.md` | `fast` for correctness, `release` for a speed comparison | the gorge half moves out ([#2689](https://github.com/mtg-by-numbers/gaussian/issues/2689)) |
-| the container image | push a `v*` tag; `image.yml` builds `deploy/docker/Dockerfile` | `release` | none |
 
 Each script prints one verdict line at the end. Long output goes to a file under `.spike/`
 (gitignored); read its tail. Nothing is written under `/tmp`.

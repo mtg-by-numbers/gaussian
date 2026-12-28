@@ -85,8 +85,8 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
    runs all four groups and every crate's tests, with no commit status (its `bench` group says SKIP unless
    a hand run passes `-f bench=true`); a red
    run (`gh run list --workflow gate --event schedule --branch main --limit 1`) is the orchestrator's
-   first priority. A push to main runs no gate and posts no status; it starts only `image.yml` (when
-   `deploy/docker/**` changes). `pins.yml` and `pages.yml` (the docs site) run once a day.
+   first priority. A push to main runs no gate and posts no status.
+   `pins.yml` and `pages.yml` (the docs site) run once a day.
 
 Every job has `timeout-minutes: 10` and ends with a `gate:` verdict line (one exception, below). A timeout is not a red test:
 it ends `gate: TIMEOUT <what>` and `retry.yml` re-runs it once; any other failure ends `gate: FAIL` and
@@ -130,7 +130,7 @@ module map in `docs/hld/00-overview.md` first. Each module's doc comment names i
 | state blob, canonical order, redaction; logs and replays; seat rows | `gx-blob`, `gx-log`, `gx-encode` |
 | bot policies (the `Policy` trait, the seeded draw, baselines, registry) | `gx-policy` |
 | scenarios and the CR ledger; search; evaluators | `gx-scenario`, `gx-search`, `gx-infer` |
-| sessions; the browser client; reference-engine exporters and harness | `gx-server`, `gx-client`, `gx-oracle` |
+| sessions; the terminal client; reference-engine exporters and harness | `gx-server`, `gx-client`, `gx-oracle` |
 | instruction-count benches; allocation sign-off and pools | `gx-bench`, `gx-alloc` |
 | SIMD kernels and dispatch levels | `gx-simd` |
 

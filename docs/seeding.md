@@ -117,7 +117,7 @@ The bot-policy plan counted five pre-primitive seedings, assuming a fixed-policy
 ## What this page does not cover
 
 - **Chance after the deal across engines.** Phase 1 parity runs exclude cards that draw a random result after the deal; unifying post-deal chance streams across engines belongs to phase 2, while single-engine replays already record every `Chance` and `Shuffle` result on a `Tape`.
-- **Cryptographic strength.** SplitMix64 is not a cryptographic generator and is not used where unpredictability against an adversary is required. Live server tables draw independent host-entropy seeds for the deal and for bot seats (`Seeds::draw` in [`gx-web/src/table/make.rs`](../crates/gx-web/src/table/make.rs#L15-L38), fed by `gx_server::real::fresh_seed`, which reads `/dev/urandom`), and never reveal the game seed until the game ends.
+- **Cryptographic strength.** SplitMix64 is not a cryptographic generator and is not used where unpredictability against an adversary is required. Live tables draw independent host-entropy seeds for the deal and for bot seats (`gx_server::real::fresh_seed`, which reads `/dev/urandom`), and never reveal the game seed until the game ends.
 - **Bot traits, view modes and parity runs.** See the consolidated hub [Bots and policies](policies.md) and its design doc [26 policies](hld/26-policies.md).
 
 ## The search determinism contract of other engines' play drivers

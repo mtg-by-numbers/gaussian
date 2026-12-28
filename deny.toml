@@ -57,7 +57,6 @@ allow = [
     { crate = "gx-train", reason = "workspace" },
     { crate = "gx-server", reason = "workspace" },
     { crate = "gx-client", reason = "workspace" },
-    { crate = "gx-web", reason = "workspace" },
     { crate = "gx-oracle", reason = "workspace" },
     { crate = "gx-bench", reason = "workspace" },
     { crate = "gx-run", reason = "workspace" },

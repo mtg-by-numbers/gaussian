@@ -30,7 +30,7 @@
 <rect x="398" y="62" width="182" height="58" rx="6" class="c1n"/>
 <text x="489" y="83" text-anchor="middle" class="b">Extendable prefixes</text>
 <text x="489" y="99" text-anchor="middle" class="mu">every step keeps M reachable</text>
-<text x="489" y="112" text-anchor="middle" class="mu">core, gx-search, gx-web</text>
+<text x="489" y="112" text-anchor="middle" class="mu">core, gx-search</text>
 <path d="M148 91H184" class="lk" marker-end="url(#s28cf-k)"/>
 <rect x="170" y="156" width="424" height="220" rx="10" class="c3b"/>
 <rect x="182" y="148" width="276" height="16" rx="3" class="chip"/><text x="187" y="160" class="s c3t">substeps · per-creature sequence (§4, GNN)</text>
