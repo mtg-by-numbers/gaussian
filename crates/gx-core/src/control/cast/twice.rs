@@ -98,7 +98,7 @@ fn refused<
     {
         return !ok;
     }
-    if move_matters(cx, memo) && !gx_state::mutant::on("listing-asks-before-the-card-moves") {
+    if move_matters(cx, seat, memo) && !gx_state::mutant::on("listing-asks-before-the-card-moves") {
         return false;
     }
     at_each_price(cx, memo, (seat, slot, card, face), symbols)
@@ -259,8 +259,9 @@ fn move_matters<
     const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     memo: &Listing<MODS, FLEX>,
 ) -> bool {
     let own = memo.shared.as_ref().map(|s| &s.1);
-    own.is_some_and(|m| list_help::moved_differs(cx, m).unwrap_or(true))
+    own.is_some_and(|m| list_help::moved_differs(cx, seat, m).unwrap_or(true))
 }

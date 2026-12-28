@@ -69,13 +69,6 @@ pub mod flag {
     /// not permanents (CR 601.2f, 118.7a: "for each instant and sorcery card in
     /// your graveyard"); the card cast is on the stack by then (CR 601.2a).
     pub const FROM_YARD: u32 = 2048;
-    /// With [`PER_TYPE`]: a condition, not a count (CR 601.2f, 118.7): the
-    /// reduction [`super::Casting::pips`] applies once while the count is at
-    /// least [`super::Casting::at_least`] ("costs {1} less if you control a
-    /// Wizard"). With [`ALTERNATIVE`] instead: the alternative cost may be paid
-    /// only while that count reaches `at_least` (CR 118.9: "if there are
-    /// thirteen or more creatures on the battlefield").
-    pub const AT_LEAST: u32 = 4096;
     /// A required additional cost the caster pays one way of two, chosen as
     /// the spell is announced (CR 601.2b, 118.8): the
     /// [`super::Casting::alt`] leg, or the mana [`super::Casting::pips`]
@@ -91,25 +84,13 @@ pub mod flag {
     /// spell's total cost; each card exiled this way pays for `{1}` of its
     /// generic mana cost (CR 702.66a).
     pub const DELVE: u32 = 65536;
-    /// With [`AT_LEAST`] on an [`ALTERNATIVE`] record (CR 702.137a spectacle,
-    /// 118.9): the condition reads a this-turn tally (`gx_prog::spell::tally`
-    /// id in [`super::Casting::subtype`], with
-    /// [`crate::spell::tally::ANY_OPPONENT`] for some opponent still in the
-    /// game, CR 102.2, 800.4a) instead of counting permanents; the alternative
-    /// cost is offered only while that tally reaches [`super::Casting::at_least`].
+    /// With [`REDUCE`] (CR 601.2f, 118.7a): the reduction counts a this-turn tally
+    /// (`gx_prog::spell::tally` id in [`super::Casting::subtype`]) instead of permanents.
     pub const TALLY: u32 = 131072;
     /// CR 702.81a: retrace — its owner may cast this card from their graveyard
     /// by discarding a land card as an additional cost to cast it; it is not
     /// exiled when it leaves the stack.
     pub const RETRACE: u32 = 262144;
-    /// With [`AT_LEAST`] on a [`REDUCE`] or [`ALTERNATIVE`] record (CR 122.1f,
-    /// 601.2f, 118.7, 118.9): the condition reads a seat counter
-    /// (`gx_state::event::counter` id in [`super::Casting::subtype`], with
-    /// [`crate::spell::tally::ANY_OPPONENT`] for some living opponent, CR
-    /// 102.2, 800.4a) instead of counting permanents; the reduction or
-    /// alternative cost applies while that count reaches
-    /// [`super::Casting::at_least`].
-    pub const SEAT_COUNTER: u32 = 524288;
     /// CR 702.42a: entwine — optional additional cost on a modal spell (always
     /// paired with [`KICK`]); paying it chooses all modes of the spell instead
     /// of its normal mode count (CR 118.8, 601.2b).
@@ -128,26 +109,13 @@ pub mod flag {
     /// leg (`alt`), like escape's but without the escaped mark (CR 601.3,
     /// 118.9): the spell stays on the normal path off the stack.
     pub const YARD_COST: u32 = 16777216;
-    /// Cast only during [`super::Casting::at_least`]'s combat window (CR 506.8).
+    /// Cast only during [`super::Casting::window`]'s combat window (CR 506.8).
     pub const COMBAT_WINDOW: u32 = 33_554_432;
     /// With [`REDUCE`] (CR 601.2f, 118.7a): the reduction counts a value of
     /// the caster instead of permanents. [`super::Casting::subtype`] names
     /// it: 0, the size of the caster's party (CR 700.8); else the colours
     /// (WUBRG bits 0 to 4) the caster's devotion is counted to (CR 700.5).
     pub const VALUE: u32 = 67_108_864;
-    /// With [`REDUCE`] and [`AT_LEAST`]: this record's condition is conjoined
-    /// with the next casting reduction record's condition (CR 601.2f, 118.7);
-    /// its own `pips` are zero and the final record of the chain applies its
-    /// reduction only when every chained condition holds.
-    pub const AND_NEXT: u32 = 134_217_728;
-    /// With [`PER_TYPE`] or [`ALTERNATIVE`] and [`AT_LEAST`]: count the
-    /// matching cards in the caster's own hand, never the card being cast
-    /// (CR 601.2a, 601.2b, 601.2f: "no land cards in hand").
-    pub const FROM_HAND: u32 = 268_435_456;
-    /// With [`AT_LEAST`]: invert the threshold test so the condition holds
-    /// while the count is at most [`super::Casting::at_least`] (`<= 0` for
-    /// "no <type> cards in hand", CR 118.9, 601.2b, 601.2f).
-    pub const AT_MOST: u32 = 536_870_912;
     /// A required additional cost paid once for each chosen target past
     /// [`super::Casting::beyond`] (CR 601.2c, 601.2f, 118.9d):
     /// [`super::Casting::pips`] holds the increase per extra target.
@@ -197,12 +165,6 @@ pub mod combat_window {
     /// (`crate::spell::leg::COMBAT_WINDOW`).
     pub const MASK: u8 = 0x7F;
 }
-
-/// The seat-counter id (low byte of [`Casting::subtype`], with
-/// [`crate::spell::tally::ANY_OPPONENT`] set) of a [`flag::REDUCE`] and
-/// [`flag::SEAT_COUNTER`] record with no [`flag::AT_LEAST`] that counts the
-/// caster's opponents still in the game, not a counter (CR 702.125a-b).
-pub const LIVING_OPPONENTS: u16 = 0xFF;
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
 /// permanent its spell, cast for that cost, became has and does (CR 702.109a,
@@ -339,9 +301,8 @@ pub struct Casting {
     /// Not cast during the caster's own turns before their `min_turns`-th (CR
     /// 601.3, 117.1a, 109.5), reading the seat's turns-begun count; 0 when there is no turn bound.
     pub min_turns: u8,
-    /// With [`flag::AT_LEAST`], the least count for which the reduction
-    /// applies (1 to 255); 0 otherwise.
-    pub at_least: u8,
+    /// With [`flag::COMBAT_WINDOW`], the window's code ([`combat_window`]); 0 otherwise.
+    pub window: u8,
     /// Target index mask of unpaid-alternative-only targets on this face's
     /// spell (bit `i` for target `i`, CR 118.9, 601.2c, 702.96a, 702.148a):
     /// chosen only when this alternative cost is not paid; 0 when none.
@@ -378,7 +339,7 @@ impl Casting {
             filter: crate::filter::Filter::ANY,
         },
         min_turns: 0,
-        at_least: 0,
+        window: 0,
         unpaid_targets: 0,
         paid_targets: 0,
         beyond: 0,
@@ -504,18 +465,6 @@ impl Casting {
         self.flags & flag::FROM_YARD != 0
     }
 
-    /// Whether a record's count reads cards in the caster's own hand
-    /// ([`flag::FROM_HAND`], CR 601.2a, 601.2b, 601.2f).
-    pub const fn from_hand(&self) -> bool {
-        self.flags & flag::FROM_HAND != 0
-    }
-
-    /// Whether an [`flag::AT_LEAST`] condition tests `count <= at_least`
-    /// instead of `count >= at_least` ([`flag::AT_MOST`]).
-    pub const fn at_most(&self) -> bool {
-        self.flags & flag::AT_MOST != 0
-    }
-
     /// Whether this record reduces cost per point of total power of matching
     /// permanents its caster controls (CR 601.2f, 118.7a).
     pub const fn per_power(&self) -> bool {
@@ -528,20 +477,7 @@ impl Casting {
         self.flags & (flag::PER_TYPE | flag::PER_POWER) != 0
     }
 
-    /// Whether a [`flag::PER_TYPE`] record is a condition on its count
-    /// ([`flag::AT_LEAST`]).
-    pub const fn at_least(&self) -> bool {
-        self.flags & flag::AT_LEAST != 0
-    }
-
-    /// Whether this record's condition gates the next reduction record in a
-    /// conjunction chain ([`flag::AND_NEXT`], CR 601.2f, 118.7).
-    pub const fn and_next(&self) -> bool {
-        self.flags & flag::AND_NEXT != 0
-    }
-
-    /// Whether an [`flag::AT_LEAST`] condition reads a this-turn tally
-    /// ([`flag::TALLY`]) instead of counting permanents (CR 702.137a).
+    /// Whether a [`flag::REDUCE`] record counts a this-turn tally ([`flag::TALLY`]).
     pub const fn tally(&self) -> bool {
         self.flags & flag::TALLY != 0
     }
@@ -567,23 +503,12 @@ impl Casting {
         }
     }
 
-    /// Whether an [`flag::AT_LEAST`] condition reads a seat counter
-    /// ([`flag::SEAT_COUNTER`]) instead of counting permanents (CR 122.1f).
-    pub const fn seat_counter(&self) -> bool {
-        self.flags & flag::SEAT_COUNTER != 0
-    }
-
-    /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost),
-    /// or the [`flag::AT_LEAST`] condition of an alternative cost with no leg of
-    /// its own, counts the battlefield objects that pass `alt.filter`, with the caster
-    /// as "you", instead of a type mask or a subtype (CR 601.2f, 118.7a):
+    /// Whether a counted reduction ([`flag::PER_TYPE`]) counts the battlefield objects that pass
+    /// `alt.filter`, with the caster as "you", instead of a type mask or a subtype (CR 601.2f, 118.7a):
     /// both are 0 and the filter is set. The filter decides the controller.
     pub fn filtered(&self) -> bool {
-        // An alternative cost of mana alone (kind 0) leaves the filter free.
-        (self.per_type() && !self.alternative()
-            || self.alternative() && self.at_least() && self.alt.kind == 0)
+        self.per_type()
             && !self.from_yard()
-            && !self.from_hand()
             && self.per_types == 0
             && self.subtype == 0
             && !self.alt.filter.is_any()
@@ -668,7 +593,7 @@ impl Casting {
     /// CR 506.8), 0 when none.
     pub const fn combat_window(&self) -> u8 {
         if self.flags & flag::COMBAT_WINDOW != 0 {
-            self.at_least
+            self.window
         } else {
             combat_window::NONE
         }

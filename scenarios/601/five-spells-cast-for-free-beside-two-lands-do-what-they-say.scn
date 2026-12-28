@@ -1,0 +1,120 @@
+# Five real instant and sorcery cards (Oracle ids 0923ad85-2ea4-4463-8f71-b7d0a162b486,
+# 99427ebe-c00d-4206-84ca-9764f6e952c6, c5edfaae-3ecd-41ad-970f-8cecb09bf1e4,
+# c6f69168-71c2-41a2-ab95-cfd7baf0ba68, ce1866e9-28de-4bcc-9999-11958e6c13a6) are cast without paying their mana
+# cost while an opponent controls one basic land and their caster another (CR 118.9): no mana is spent. One
+# destroys an artifact, whoever controls it; one puts a creature on top of its owner's library; one prevents this
+# turn's damage to the creatures its caster controls, to no other creature and to no player; one gives a player 6
+# life; one gives every creature -2/-2 until end of turn.
+scenario five-spells-cast-for-free-beside-two-lands-do-what-they-say
+cites 601.2f 701.8a 401.4
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost alternative oracle
+def "Card A" oracle 0923ad85-2ea4-4463-8f71-b7d0a162b486
+def "Card E" oracle 99427ebe-c00d-4206-84ca-9764f6e952c6
+def "Card F" oracle c5edfaae-3ecd-41ad-970f-8cecb09bf1e4
+def "Card G" oracle c6f69168-71c2-41a2-ab95-cfd7baf0ba68
+def "Card H" oracle ce1866e9-28de-4bcc-9999-11958e6c13a6
+def "Island A" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Swamp A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Mountain A" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Forest A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plains A" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Rock" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 hand "Card E" as @e
+card p1 hand "Card F" as @f
+card p1 hand "Card G" as @g
+card p1 hand "Card H" as @h
+card p2 battlefield "Island A" tapped
+card p2 battlefield "Swamp A" tapped
+card p3 battlefield "Mountain A" tapped
+card p3 battlefield "Forest A" tapped
+card p4 battlefield "Plains A" tapped
+card p1 battlefield "Island A" tapped
+card p1 battlefield "Swamp A" tapped
+card p1 battlefield "Mountain A" tapped
+card p1 battlefield "Forest A" tapped
+card p1 battlefield "Plains A" tapped
+card p4 battlefield "Rock" as @rock
+card p3 battlefield "Bear" as @bear3
+card p2 battlefield "Wurm" as @wurm2
+card p1 battlefield "Wurm" as @wurm1
+card p1 hand "Wurm" as @wurm3
+card p1 battlefield "Bear" as @bear1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @rock
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @e target @bear3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @g target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rock graveyard
+zone @bear3 library
+life p3 46
+life p1 40
+
+[actions]
+p1 op DEAL_DAMAGE @wurm2 @wurm1 1
+p1 op DEAL_DAMAGE @wurm1 @wurm2 1
+p1 op DEAL_DAMAGE @wurm2 p1 1
+
+[expect]
+damage @wurm1 0
+damage @wurm2 1
+life p1 39
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @wurm1 2 1
+zone @wurm2 graveyard
+zone @bear1 graveyard
+pool p1 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p1 op DEAL_DAMAGE @wurm3 @wurm1 1
+
+[expect]
+stats @wurm1 4 3
+damage @wurm1 1

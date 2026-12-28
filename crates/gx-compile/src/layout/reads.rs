@@ -173,7 +173,6 @@ impl Row {
             || may(&self.permits)
             || self.created_filters.iter().any(reads)
             || self.repl_conds.iter().any(|(c, _)| cond(c))
-            || self.casting.conds.iter().any(|(_, c)| cond(c))
             || self.mode_conds().any(cond)
             || self.enter.tests().any(cond)
             || ts(&self.targets)

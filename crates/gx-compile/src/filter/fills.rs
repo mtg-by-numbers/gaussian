@@ -38,6 +38,9 @@ pub const ROUTINE: u16 = needs::X
     | needs::MARK
     | needs::DEFENDER
     | needs::CHOSEN;
+/// The objects a number of a spell's cost counts (CR 601.2f): the same ops ask as in [`ROUTINE`], and
+/// before the cast there is no X, no target, no event and no permanent that made a choice.
+pub const NUMBER: u16 = counters::AT_ROUTINE | family::AT_ROUTINE | needs::DEFENDER;
 /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
 pub const TRIGGER: u16 = operand_read::AT_TRIGGER
     | counters::AT_TRIGGER

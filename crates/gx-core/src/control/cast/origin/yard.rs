@@ -72,7 +72,7 @@ pub(super) fn exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard, or of its own in exile, by a
 /// permission at its own mana cost now: the record's condition holds
-/// ([`affinity::extra_holds`], CR 601.3) and the printed cast's tests pass with the card's own
+/// ([`affinity::holds`], CR 601.3) and the printed cast's tests pass with the card's own
 /// cost (CR 118.6, 601.2f, 601.2g).
 pub(super) fn yard_castable<
     J: Journal,
@@ -106,7 +106,7 @@ pub(super) fn yard_castable<
         }
     };
     for record in chars::casting_active(prog, card, 0).filter(from) {
-        if affinity::extra_holds(cx, (seat, slot), (card, 0), record)? {
+        if affinity::holds(cx, (seat, slot), (card, 0), record)? {
             held = true;
             break;
         }

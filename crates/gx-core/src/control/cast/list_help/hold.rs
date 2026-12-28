@@ -49,7 +49,6 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
-use gx_view::derive::Buffer;
 
 use super::super::super::activate::{
     Afford, HandFor, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, held, pays_again,
@@ -159,13 +158,13 @@ fn hand_differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
     // A failed read is answered by the move, which reads it again.
-    let differs =
-        hand.iter().any(|&slot| met.took_slot(slot)) || moved_differs(cx, &met).unwrap_or(true);
+    let differs = hand.iter().any(|&slot| met.took_slot(slot))
+        || moved_differs(cx, seat, &met).unwrap_or(true);
     af.put_pot(pot, met, exact);
     differs
 }
 
-/// Whether the move of a card from a hand to the stack may change what the
+/// Whether the move of a card from the hand of `seat` to the stack may change what the
 /// walk `met` read (CR 601.2a, 602.5b): something the move changes whatever
 /// the board reads ([`Met::always`]: a count of a hand or of exile, a graveyard
 /// total, a counted mana amount or branch, a sorcery-speed timing), or, on a board that reads a hand or
@@ -184,18 +183,15 @@ pub(in crate::control::cast) fn moved_differs<
     C: ChanceSource,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     met: &Met,
 ) -> Result<bool, StepError> {
     use gx_state::event::chars_field::CHARS_PT;
     if met.always {
         return Ok(true);
     }
-    if !on_stack::board_reads(cx)? {
-        return Ok(false);
-    }
-    let prog = cx.env.derive.prog;
-    let w = gx_view::chars::hand_stack_writes(&cx.g.facts(), prog, &cx.d.view(), &mut |_| {});
-    Ok(w & !CHARS_PT != 0 || met.reads_unnoted() || met.fields & w != 0)
+    let w = on_stack::writes(cx, seat)?;
+    Ok(w & !CHARS_PT != 0 || w != 0 && met.reads_unnoted() || met.fields & w != 0)
 }
 
 /// `list_with`, or with `MOVED` [`list_moved`]: what the cast dispatch
@@ -276,7 +272,7 @@ fn moved_slots<
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
     let faced = cx.env.derive.prog.features().faces;
-    let wide = memo.moved_differs(cx);
+    let wide = memo.moved_differs(cx, seat);
     let mut walk = SlotWalk::empty();
     walk_of(cx, seat, faced, &mut walk);
     while let Some(slot) = walk.pop() {
@@ -641,10 +637,11 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     >(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
     ) -> bool {
         self.met
             .as_ref()
-            .is_none_or(|m| moved_differs(cx, m).unwrap_or(true))
+            .is_none_or(|m| moved_differs(cx, seat, m).unwrap_or(true))
     }
 
     /// Which board the payment judge reads for the cast of the card in `slot` that has not begun
@@ -664,7 +661,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> Option<Reads> {
         let own = self.shared.as_ref().map(|(_, m, _)| m);
         let met = own.or(self.met.as_ref());
-        let differs = met.is_some_and(|m| m.cond && moved_differs(cx, m).unwrap_or(true));
+        let differs = met.is_some_and(|m| m.cond && moved_differs(cx, seat, m).unwrap_or(true));
         let held = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
         let in_hand = held == Some(zone::hand(usize::from(seat)));
         let again = own.is_none() && differs && in_hand;

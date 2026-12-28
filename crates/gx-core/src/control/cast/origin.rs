@@ -32,7 +32,7 @@
 //! [`gx_prog::casting::Casting::yard`] is offered from its owner's graveyard
 //! at its own mana cost, as a cast whose operand names the cast-as mode
 //! [`YARD`], while the condition beside the record holds
-//! (`affinity::extra_holds`). It shares the printed cast's tests
+//! (`affinity::holds`). It shares the printed cast's tests
 //! ([`printed_testable`]) with the cost left alone; the spell is not exiled
 //! when it leaves the stack, since `leave_to` names no zone for it.
 //!
@@ -761,13 +761,7 @@ pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, fac
     let mut red: Pips = [0; 8];
     if prog.has_casting() {
         for c in chars::casting_active(prog, card, face).filter(|c| {
-            c.reduces()
-                && !c.counted()
-                && !c.targets_match()
-                && !c.seat_counter()
-                && !c.tally()
-                && !c.by_value()
-                && !super::affinity::conditioned(prog, (card, face), c)
+            c.reduces() && !c.counted() && !c.targets_match() && !c.tally() && !c.by_value()
         }) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
@@ -848,7 +842,6 @@ pub(super) fn untargeted_reduction<
     for (r, p) in red.iter_mut().zip(aff) {
         *r = r.saturating_add(p);
     }
-    super::affinity::add_conditional(cx, seat, slot, (card, face), &mut red)?;
     let recs = cx.env.derive.prog.casting(card, face);
     if recs.iter().any(gx_prog::casting::Casting::harmonize) {
         harmonize::reduction(cx, slot, &mut red)?;

@@ -1,0 +1,165 @@
+# Five real creature cards (Oracle ids 414eb407-dd39-41d2-bf25-a7a77ff35cb4, 41b46aa5-6091-4bc4-8d17-d2c6b5fe1c5e,
+# 780c9cb2-9d98-4789-87e0-cb81db477204, d20b62fc-e248-4c84-87ac-7319b92531d4,
+# f3623759-bf3a-4846-9ef7-1b732ad4355f) are cast without paying their mana cost while an opponent controls one
+# basic land and their caster another (CR 118.9): no mana is spent, each enters, the first grows by {B} until end
+# of turn, the second attacks at once (CR 702.10b), the third is no target of a black spell (CR 702.16b), and the
+# fourth flies.
+scenario five-creatures-cast-for-free-beside-two-lands-do-what-they-say
+cites 601.2f 702.10b 702.16b
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost alternative oracle
+def "Card B" oracle 414eb407-dd39-41d2-bf25-a7a77ff35cb4
+def "Card C" oracle 41b46aa5-6091-4bc4-8d17-d2c6b5fe1c5e
+def "Card D" oracle 780c9cb2-9d98-4789-87e0-cb81db477204
+def "Card I" oracle d20b62fc-e248-4c84-87ac-7319b92531d4
+def "Card J" oracle f3623759-bf3a-4846-9ef7-1b732ad4355f
+def "Island A" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Swamp A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Mountain A" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Forest A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plains A" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Night Fall" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Card B" as @b
+card p1 hand "Card C" as @c
+card p1 hand "Card D" as @d
+card p1 hand "Card I" as @i
+card p1 hand "Card J" as @j
+card p2 battlefield "Island A" tapped
+card p2 battlefield "Swamp A" tapped
+card p3 battlefield "Mountain A" tapped
+card p3 battlefield "Forest A" tapped
+card p4 battlefield "Plains A" tapped
+card p1 battlefield "Island A" tapped
+card p1 battlefield "Swamp A" tapped
+card p1 battlefield "Mountain A" tapped
+card p1 battlefield "Forest A" tapped
+card p1 battlefield "Plains A" tapped
+card p2 hand "Night Fall" as @fall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+pool p1 0
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+pool p1 0
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d battlefield
+pool p1 0
+
+[actions]
+p1 cast @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @i battlefield
+pool p1 0
+
+[actions]
+p1 cast @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @j battlefield
+pool p1 0
+
+[actions]
+p1 op ADD_MANA p1 139776
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 2 2
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 3 3
+has-keyword @c haste
+has-keyword @i flying
+
+# A black spell of an opponent's: the third card is no target of it.
+[actions]
+p1 pass
+p2 op ADD_MANA p2 205312
+p2 cast @fall
+
+[expect]
+not-offered target @d
+offered target @c
+
+[actions]
+p2 choose target @j
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @j graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @c p2
+not-offered attack @b p2
+not-offered attack @i p2
+
+[actions]
+p1 attack @c p2
+p1 pass-to p2 main1
+
+[expect]
+stats @b 1 1
+life p2 39

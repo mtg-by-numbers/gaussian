@@ -15,6 +15,7 @@
 
 use gx_prog::filter::needs;
 use gx_prog::spell::Spell;
+use gx_state::event::chars_field::FieldMask;
 use gx_state::event::emit::open_mark;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
@@ -53,7 +54,26 @@ fn board_reads_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(gx_view::chars::board_reads_hand_or_stack(&cx.d.view()))
 }
 
-/// Whether the move of the spell's card from the hand to the stack can change
+/// The characteristics that the move of a card from the hand of `seat` to the stack can change on the
+/// committed board ([`gx_view::chars::hand_stack_writes`]): none while [`board_reads`] says no.
+pub(in crate::control) fn writes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<FieldMask, StepError> {
+    if !board_reads(cx)? {
+        return Ok(0);
+    }
+    let (f, prog, v) = (cx.g.facts(), cx.env.derive.prog, cx.d.view());
+    Ok(gx_view::chars::hand_stack_writes(
+        &f,
+        prog,
+        &v,
+        seat,
+        &mut |_| {},
+    ))
+}
+
+/// Whether the move of the spell's card from the hand of `seat` to the stack can change
 /// a candidate of one of its targets (CR 601.2a, 601.2c), for a board that reads
 /// a hand or the stack. A candidate is judged by its characteristics, its zone
 /// and its status, and the move changes only the fields a hand or stack reading
@@ -66,6 +86,7 @@ fn board_reads_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// line, after [`board_reads`].
 pub(super) fn differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     spell: &Spell<'_>,
 ) -> bool {
     use gx_state::event::chars_field::CHARS_PT;
@@ -75,6 +96,7 @@ pub(super) fn differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         &cx.g.facts(),
         cx.env.derive.prog,
         &cx.d.view(),
+        seat,
         &mut |s| {
             match own.get_mut(n) {
                 Some(at) if s != gx_view::chars::WIDE => *at = s,

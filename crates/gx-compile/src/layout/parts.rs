@@ -918,26 +918,34 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
     let paid = super::paid::mark_spell(row, b, st)?;
-    let mut r = routine::compile_spell(b, st)?;
+    check_gift_targets(b)?;
+    let x = own_routine(row, b, st)?;
+    if x && row.x == 0 && !paid && !lx && row.madness_x == 0 {
+        return Err("compile:X without {X}".into());
+    }
+    spell_modes(row, b, st)?;
+    mode_watch(b, row.mode_when.as_mut(), &mut row.watches, st)?;
+    modal_check(row.modes, &row.targets)
+}
+
+/// Fills `row`'s own routine from the spell ability `b`, and behind its end the numbers its cost asks
+/// for (CR 601.2f); whether the routine reads X.
+pub(super) fn own_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<bool, Refusal> {
+    let numbers: Vec<_> = row.casting.numbers.iter().map(|n| n.1.clone()).collect();
+    let r = routine::compile_spell(b, &numbers, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
-    }
-    if r.x && row.x == 0 && !paid && !lx && row.madness_x == 0 {
-        return Err("compile:X without {X}".into());
     }
     if r.reads_group {
         return Err("engine:event group outside batch trigger".into());
     }
-    check_gift_targets(b)?;
+    row.casting.reads = r.numbers;
     row.count_read = r.count_read;
     row.tally = r.tally;
     row.ops = r.ops;
     row.adds = r.adds;
     row.words = r.words;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
-    spell_modes(row, b, st)?;
-    mode_watch(b, row.mode_when.as_mut(), &mut r.watches, st)?;
-    modal_check(row.modes, &row.targets)?;
     row.created = r.created;
     row.created_filters = r.created_filters;
     row.created_bodies = r.created_bodies;
@@ -962,7 +970,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         all.append(&mut row.watches);
         row.watches = all;
     }
-    Ok(())
+    Ok(r.x)
 }
 
 /// Whether `cost` is a loyalty ability's (CR 605.1a: never a mana ability).

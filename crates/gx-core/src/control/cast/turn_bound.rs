@@ -169,7 +169,7 @@ where
     for rec in chars::casting_active(prog, card, face).filter(|c| c.only_if()) {
         // Whose turn it is and what happened this turn are no change of the board.
         cx.env.step_read = true;
-        if !super::affinity::extra_holds(cx, (seat, slot), (card, face), rec)? && !unrestricted() {
+        if !super::affinity::holds(cx, (seat, slot), (card, face), rec)? && !unrestricted() {
             return Ok(false);
         }
     }

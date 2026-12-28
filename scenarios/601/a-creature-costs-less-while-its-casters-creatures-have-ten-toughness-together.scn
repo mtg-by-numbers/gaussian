@@ -1,0 +1,62 @@
+# A real {4}{U} creature (Oracle id cf56a5b4-48fa-4d53-a4b9-14afe079c1d3) costs {3} less to cast if the creatures
+# its caster controls have total toughness 10 or greater, read as its total cost is determined (CR 601.2f): 9 is
+# not enough, whatever the creatures of others have, and a counter makes it 10. It draws two cards as it enters.
+scenario a-creature-costs-less-while-its-casters-creatures-have-ten-toughness-together
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle cf56a5b4-48fa-4d53-a4b9-14afe079c1d3
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Wurm" as @a
+card p1 battlefield "Wurm"
+card p1 battlefield "Wurm"
+card p2 battlefield "Wurm" x 3
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 73984
+p1 op ADD_MANA p1 75008
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op ADD_COUNTERS @a +1/+1 1
+
+[expect]
+stats @a 5 4
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 hand
+zone @l2 hand
+zone @l3 library

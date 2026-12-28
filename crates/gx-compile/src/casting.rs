@@ -39,15 +39,12 @@ pub struct Rows {
     /// kicker record (`prog::rider`), 0 for none (CR 702.109a, 702.152a,
     /// 702.27a), served by `Program::alt_rider`.
     pub rider: u8,
-    /// The records that count only while a condition holds, by their place in
-    /// `records` (CR 601.2f), served by `Program::cast_extra`.
-    pub conds: Vec<(u8, gx_prog::spell::Cond)>,
-    /// The record whose number the spell's own routine counts, its place in
-    /// `records`, and that number (CR 601.2f); `layout` compiles it.
-    pub amount: Option<(u8, gx_ir::value::Value)>,
-    /// Where its count ops stand in the spell's routine, served by
+    /// The records whose number the spell's own routine counts, each by its place in `records`, and
+    /// that number (CR 601.2f); `layout` compiles it.
+    pub numbers: Vec<(u8, gx_ir::value::Value)>,
+    /// Where the count ops of each of `numbers` stand in the spell's routine, served by
     /// `Program::cast_extra`.
-    pub read: Option<gx_prog::spell::CountRead>,
+    pub reads: Vec<gx_prog::spell::CountRead>,
 }
 
 /// The [`Pips`] index of a coloured type: W U B R G C.
@@ -197,7 +194,7 @@ fn reduced(
     };
     match packed {
         Ok(r) => Ok(Some(r)),
-        Err(why) => crate::routine::m1p::castcond::amount(&v, rows, why).map(|()| None),
+        Err(why) => crate::routine::m1p::castcond::amount(&v, st, rows, why).map(|()| None),
     }
 }
 
@@ -316,7 +313,6 @@ pub(crate) fn row_with_watches(
             pips: pips_of(m)?,
             ..Default::default()
         },
-        Casting::ReducePerOpponent(m) => crate::routine::m1p::costred::per_opponent(m)?,
         Casting::AdditionalMana(m) => prog::Casting {
             flags: flag::ADDITIONAL,
             pips: pips_of(m)?,
@@ -360,9 +356,13 @@ pub(crate) fn row_with_watches(
         Casting::Entwine(c) => entwine(c, st, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
+        // CR 702.125a: a reduction for each opponent still in the game.
+        Casting::ReducePerOpponent(m) => {
+            return crate::routine::m1p::castcond::per_opponent(m, st, rows);
+        }
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
         Casting::If(cond, rule) => {
-            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows, watches);
+            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows);
         }
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,
@@ -805,11 +805,11 @@ pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
     xlife::check_alt(row)
 }
 
-/// A `Casting` record holding only `flags` and `at_least`.
-fn flag_only(flags: u32, at_least: u8) -> prog::Casting {
+/// A `Casting` record holding only `flags` and `window`.
+fn flag_only(flags: u32, window: u8) -> prog::Casting {
     prog::Casting {
         flags,
-        at_least,
+        window,
         ..Default::default()
     }
 }

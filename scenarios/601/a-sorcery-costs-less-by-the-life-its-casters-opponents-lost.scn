@@ -1,0 +1,110 @@
+# A real modal double-faced card (Oracle id c52fc8a1-43c6-41f8-b010-03be7c89ef1d), whose front face is a
+# {5}{B/R}{B/R} sorcery, costs {1} less to cast for each 1 life its caster's opponents have lost this turn (CR
+# 601.2f): that of all of them together, life they gained back is still lost, and the caster's own does not count.
+# It exiles the top three cards of an opponent's library; its caster may play them until the end of their next
+# turn, with mana of any type. Its back face is a land that enters tapped and adds {B} or {R}.
+scenario a-sorcery-costs-less-by-the-life-its-casters-opponents-lost
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle c52fc8a1-43c6-41f8-b010-03be7c89ef1d
+def "Merfolk" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Life A" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+def "Forest A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card A" as @land
+card p2 library "Merfolk" as @fish
+card p2 library "Forest A" as @forest
+card p2 library "Life A" as @life
+card p2 library "Filler Card" as @stays
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 74496
+p1 op LOSE_LIFE p1 9
+p1 op LOSE_LIFE p2 2
+p1 op GAIN_LIFE p2 2
+p1 op LOSE_LIFE p3 2
+
+[expect]
+not-castable-face @spell 0
+
+[actions]
+p1 op LOSE_LIFE p4 1
+
+[expect]
+castable-face @spell 0
+
+[actions]
+p1 cast @spell face 0 target p2
+p1 choose 0
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @fish exile
+zone @forest exile
+zone @life exile
+zone @stays library
+playable @forest
+
+[actions]
+p1 play @forest
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 75008
+
+[expect]
+zone @forest battlefield
+castable-as @fish held-any
+
+[actions]
+p1 cast @fish as held-any
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @fish battlefield
+
+[actions]
+p1 op MOVE @fish hand
+p1 pass-to p1 upkeep
+p1 pass-to p1 main1
+p1 play @land face 1
+
+[expect]
+tapped @land
+
+[actions]
+p1 pass-to p1 end
+p1 op ADD_MANA p1 140032
+
+[expect]
+castable-as @life held-any
+
+[actions]
+p1 pass-to p2 upkeep
+p1 op ADD_MANA p1 140032
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable-as @life held-any

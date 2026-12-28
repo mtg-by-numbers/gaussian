@@ -86,10 +86,14 @@ pub(crate) fn seat_from<G: EmitStore + ?Sized>(
     );
     let seat0 = gx_state::mutant::on("each-seat-from-seat-zero"); // CR 701.38a
     let from = from * usize::from(!seat0);
+    // CR 702.125b: those who left aren't counted, but what they did is found (CR 800.4i).
+    let forgets = gx_state::mutant::on("watch-forgets-a-player-who-left");
+    let counts_left = gx_state::mutant::on("undaunted-counts-departed")
+        || set == seat_set::EVERY_OPPONENT && !forgets;
     (k..n)
         .map(|i| (from + i) % n.max(1))
         .find(|&s| {
-            (left & (1 << s) == 0 || set == seat_set::EVERY_OPPONENT)
+            (left & (1 << s) == 0 || counts_left)
                 && (matches!(set, seat_set::ALL | seat_set::FROM_YOU) || s != me)
         })
         .map(|s| s as u32)

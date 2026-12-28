@@ -1,0 +1,53 @@
+# A real {4}{U} creature (Oracle id cf56a5b4-48fa-4d53-a4b9-14afe079c1d3) costs {3} less to cast if the creatures
+# its caster controls have total toughness 10 or greater. One of them is as large as its controller's hand (Oracle
+# id 2876e74f-a242-4995-9702-0b737a1ab67a). The card goes to the stack before the total cost is determined (CR
+# 601.2a, 601.2f), so it is not in that hand any more: with 10 while it is still there and 9 after it left, two
+# mana do not cast it, and it is not offered. With one more card in hand it is.
+scenario a-total-of-toughness-that-counts-the-cards-in-hand-is-read-once-the-card-is-on-the-stack
+cites 601.2a 601.2f
+source cr-rule 601.2a
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle cf56a5b4-48fa-4d53-a4b9-14afe079c1d3
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Crawler" oracle 2876e74f-a242-4995-9702-0b737a1ab67a
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Wurm" x 3
+card p1 battlefield "Wurm" x 2
+card p1 battlefield "Crawler" as @crawler
+card p1 library "Wurm" as @more
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 73984
+p1 op ADD_MANA p1 75008
+
+[expect]
+stats @crawler 4 4
+not-castable @spell
+
+[actions]
+p1 op MOVE @more hand
+
+[expect]
+stats @crawler 5 5
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield
+pool p1 0

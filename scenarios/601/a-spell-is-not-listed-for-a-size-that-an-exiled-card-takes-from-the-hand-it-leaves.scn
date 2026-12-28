@@ -1,0 +1,62 @@
+# A real spell destroys a creature with power 4 or greater (Oracle id 649512ed-4908-450a-9652-b2c80df5e24d). The only
+# large creature adds the power of a creature card it exiled to its own 3 (ec9c35f2-6a68-45e7-a86e-9f5af9fe28fc), and
+# that card, another player's, has the most cards that an opponent of its owner holds as its power
+# (18f34bfd-7675-49df-91ea-695c510cd3c3): those of the caster. A target is chosen once the spell is on the stack
+# (CR 601.2a, 601.2c): with it alone in the hand the power is 3 then, and there is no target. With one card more there is.
+scenario a-spell-is-not-listed-for-a-size-that-an-exiled-card-takes-from-the-hand-it-leaves
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast target oracle
+def "Fell the Big" oracle 649512ed-4908-450a-9652-b2c80df5e24d
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Size" oracle 18f34bfd-7675-49df-91ea-695c510cd3c3
+def "Copycat" oracle ec9c35f2-6a68-45e7-a86e-9f5af9fe28fc
+
+[setup]
+card p1 hand "Fell the Big" as @a
+card p1 library "Copycat" as @size
+card p1 library "Wurm" as @more
+card p3 library "Wurm" as @other
+card p1 library "Filler Card" x 5
+card p2 battlefield "Size" as @gone
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {W}{W}{W}{W}{B}{B}{B}{R}{R}{R}{G}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @size battlefield
+p1 choose @gone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @gone exile
+stats @size 4 4
+not-castable @a
+
+[actions]
+p1 op MOVE @more hand
+
+[expect]
+stats @size 5 5
+castable @a
+
+[actions]
+p1 op MOVE @other battlefield
+p1 cast @a target @size
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @size graveyard
+zone @other battlefield

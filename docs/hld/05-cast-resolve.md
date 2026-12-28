@@ -2129,22 +2129,22 @@ reductions touch only generic and never `{S}` (107.4h), coloured reductions
 beyond the coloured part reduce generic (118.7c), and so on. One routine, run
 once, locked.
 
-A way to cast that counts only while a condition holds, with no packed form, is a
-plain record with the condition beside it (`Program::cast_extra`,
-[02](02-ir-program-filters.md)): a reduction, one alternative cost (118.9), or
-flash with no added cost (601.3d). The condition is a count of objects, one
-opponent's count, whose turn it is or the caster's life; other kinds are refused
-by name. A count of a zone off the battlefield leaves the card itself out. A
-cost reads it as the total is determined; flash reads it once, as the spell is
-begun.
-
-A reduction by a number with no packed form (a greatest power, a count of
-distinct names, a sum over two zones) keeps count ops at the head of the spell's
-own routine and their place beside the record (`CastExtra::amount`): the engine
-runs them for the caster as the total is determined
-(`gx-core::control::cast::affinity`), and the card itself is left out in the
-same way. A face holds one such number; a second one, and one beside a target
-count read from the game, are refused.
+A condition of a cost is a number: 1 while it holds, else 0. A reduction under
+one, one alternative cost (118.9), flash with no added cost (601.3d) and "cast
+only if" (601.3) are each a plain record with that number beside it
+(`Program::cast_extra`, `CastExtra::number`, [02](02-ir-program-filters.md)). So
+is a reduction by a number the record cannot count itself: a greatest power, the
+opponents still in the game (702.125a), a sum over two zones. The ops that count
+a number stand behind the end of the spell's own routine, where no resolution
+reaches them, so a permanent spell has such a routine too. The engine runs them
+alone for the caster (`gx-core::control::cast::affinity`), before any choice of
+the spell is made, so a condition may read players and the objects of a zone and
+nothing the spell chooses. The card is on the stack while a cost is counted (CR
+601.2a, 601.2f), for the offer as for the charge, so no count of a hand or a
+graveyard has it in. A cost reads its number as the total is determined and then
+holds the total; flash and "cast only if" read it as the spell is begun. Two
+equal records on one face are refused, as no reader could tell which number is
+whose.
 
 Hybrid (`{a/b}`, `{2/c}`, CR 107.4e, 202.3f) and Phyrexian (`{c/P}`, `{a/b/P}`,
 CR 107.4f, 202.3g) mana symbols sit in an optional side-list (`Program::flex_pips`)
@@ -2959,8 +2959,7 @@ kind.
 - **IR and program.** `Keyword::Splice { onto: Box<crate::filter::Filter>, cost: Box<crate::cost::Cost> }`
   appends at the end of `gx-ir`'s `Keyword` enum (pure append, no existing
   variant shifts). `gx-compile::casting` emits one `gx_prog::casting::Casting`
-  record with `flag::SPLICE` (`1 << 30` at `696aef7d1`; bits 0 to 29 are taken
-  through `AT_MOST`): `subtype` holds the spell subtype (such as Arcane) or
+  record with `flag::SPLICE` (`1 << 30` at `696aef7d1`): `subtype` holds the spell subtype (such as Arcane) or
   `per_types` holds the card-type bits ("instant or sorcery"), `pips` holds the
   splice mana cost and `alt` holds the one non-mana leg (`leg::NONE` for
   mana-only). Every `.casting(` reader in `gx-core` and `gx-view` ignores
